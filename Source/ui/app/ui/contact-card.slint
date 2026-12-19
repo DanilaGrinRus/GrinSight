@@ -75,7 +75,7 @@ export component ContactCardFace inherits Rectangle {
             spacing: 14px;
             if root.ask: Rectangle {
                 border-radius: Theme.corner(12px);
-                background: Theme.soft;
+                background: Theme.text.with-alpha(0.045);
                 VerticalLayout {
                     padding: 12px;
                     spacing: 8px;
@@ -103,13 +103,11 @@ export component ContactCardFace inherits Rectangle {
             Rectangle {
                 border-radius: Theme.corner(20px);
                 border-width: 1px;
-                border-color: Theme.accent.with-alpha(0.45);
-                background: @linear-gradient(135deg, Theme.soft 0%, Theme.card 55%, Theme.bg 100%);
+                border-color: Theme.line-strong;
+                background: @linear-gradient(135deg, Theme.text.mix(Theme.card, 0.055) 0%, Theme.card 55%, Theme.bg 100%);
                 drop-shadow-blur: 18px;
                 drop-shadow-color: #00000066;
                 clip: true;
-                // a thin band of the accent along the top, as on a printed card
-                Rectangle { x: 0px; y: 0px; width: parent.width; height: 4px; background: Theme.accent; }
                 GridLayout {
                     padding: 22px;
                     padding-top: 26px;
@@ -139,14 +137,14 @@ export component ContactCardFace inherits Rectangle {
                         if root.unkept: HorizontalLayout {
                             alignment: start;
                             Btn {
-                                kind: primary;
+                                kind: outline;
                                 size: S;
                                 text: @tr("Keep this name");
                                 clicked => { Settings.card-name = root.card-name; Settings.save(); root.editing = false; }
                             }
                         }
                         if root.link == "": Muted {
-                            text: @tr("Enter a name of 1 to 40 characters without line breaks or control characters.");
+                            text: Theme.caution + @tr("Enter a name of 1 to 40 characters without line breaks or control characters.");
                             color: Theme.warn;
                         }
                         Rectangle { height: 1px; background: Theme.line; }
@@ -243,15 +241,15 @@ export component ContactCardFace inherits Rectangle {
                 }
             }
             if root.can-invite && ChatRequests.card-id == "" && ChatRequests.cards-full: Muted {
-                text: @tr("All 128 codes are active. Wait for one to run out or revoke all invitations.");
+                text: Theme.caution + @tr("All 128 codes are active. Wait for one to run out or revoke all invitations.");
                 color: Theme.warn; wrap: word-wrap;
             }
             if root.can-invite && ChatRequests.include-invite && ChatRequests.card-code == "" && !ChatRequests.busy && !ChatRequests.cards-full: Muted {
                 text: @tr("Could not complete the action. Check the contact details and chat requests.");
-                color: Theme.warn; wrap: word-wrap;
+                color: Theme.failure; wrap: word-wrap;
             }
             // what the card is for
-            if root.error != "": Muted { text: root.error; color: Theme.warn; }
+            if root.error != "": Muted { text: root.error; color: Theme.failure; }
             GridLayout {
                 spacing: 8px;
                 if Device.phone: Btn {
@@ -301,7 +299,7 @@ export component ContactCardFace inherits Rectangle {
             if Marketplace.board-available: HorizontalLayout {
                 spacing: 10px;
                 card-publish := Btn {
-                    kind: Marketplace.own-contact == "yes" ? BtnKind.outline : BtnKind.tonal;
+                    kind: BtnKind.outline;
                     leading-icon: Marketplace.own-contact == "yes" ? Icons.find : Icons.relay;
                     text: Marketplace.own-contact == "checking" ? @tr("Checking the board…")
                         : Marketplace.own-contact == "yes" ? @tr("Show my contact")
@@ -313,7 +311,7 @@ export component ContactCardFace inherits Rectangle {
                 }
                 if Marketplace.own-contact == "yes" || Marketplace.own-contact == "error": Text {
                     text: Marketplace.own-contact == "yes" ? @tr("Your contact is already in the address book of the board.") : @tr("The board did not answer: try again.");
-                    color: Marketplace.own-contact == "error" ? Theme.warn : Theme.muted;
+                    color: Marketplace.own-contact == "error" ? Theme.failure : Theme.muted;
                     font-size: 12px;
                     wrap: word-wrap;
                     vertical-alignment: center;
@@ -324,7 +322,7 @@ export component ContactCardFace inherits Rectangle {
             if root.file-note != "": Muted { text: root.file-note; font-size: 12px; wrap: word-wrap; }
             if Files.export-kind == "qr" && Files.export-note != "": Muted { text: Files.export-note; font-size: 12px; wrap: word-wrap; }
             Muted { text: @tr("The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."); font-size: 12px; }
-            Muted { text: @tr("Anyone with the invitation can request a chat. Compare the six words in person or by phone."); font-size: 12px; }
+            Muted { color: Theme.warn; text: Theme.caution + @tr("Anyone with the invitation can request a chat. Compare the six words in person or by phone."); font-size: 12px; }
         }
     }
     copy-link := TextInput { text: root.link; read-only: true; width: 0px; height: 0px; visible: false; }

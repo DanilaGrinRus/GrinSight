@@ -86,7 +86,7 @@ export component RailButton inherits Rectangle {
         horizontal-alignment: center; vertical-alignment: center;
         font-size: 11px; overflow: elide; wrap: word-wrap;
     }
-    if root.news: Rectangle { x: 54px; y: 9px; width: 8px; height: 8px; border-radius: 4px; background: Theme.warn; }
+    if root.news: Rectangle { x: 54px; y: 9px; width: 8px; height: 8px; border-radius: 4px; background: Theme.accent; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -395,7 +395,7 @@ export component WaitTile inherits Rectangle {
     border-radius: 14px;
     background: Theme.card;
     border-width: 1px;
-    border-color: Theme.warn;
+    border-color: Theme.accent;
     min-height: tile.preferred-height;
     tile := VerticalLayout {
         padding: 16px;
@@ -420,7 +420,7 @@ export component WayTile inherits Rectangle {
     border-radius: 14px;
     background: Theme.card;
     border-width: 1px;
-    border-color: root.payment.warning != "" ? Theme.warn : Theme.line;
+    border-color: Theme.line;
     min-height: tile.preferred-height;
     accessible-role: button;
     accessible-label: root.payment.who + " · " + root.payment.status;
@@ -443,7 +443,7 @@ export component WayTile inherits Rectangle {
             thick: 3px;
             gap: 4px;
         }
-        Text { text: root.payment.warning != "" ? root.payment.warning : root.payment.status; color: root.payment.warning != "" ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; }
+        Text { text: root.payment.warning != "" ? Theme.caution + root.payment.warning : root.payment.status; color: root.payment.warning != "" ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; }
     }
 }
 
@@ -451,7 +451,6 @@ export component WayTile inherits Rectangle {
 export component FeedRow inherits Rectangle {
     in property <OpLine> line;
     callback open();
-    fraction-size := Text { visible: false; accessible-role: none; text: ".000000000"; font-size: feed-value.font-size; }
     // 0.5.3B: a payment Tor did not take: again over Tor, or its text by hand
     callback retry();
     callback show-text();
@@ -473,28 +472,15 @@ export component FeedRow inherits Rectangle {
             min-width: 0px;
             spacing: 2px;
             Text { text: root.line.who; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-            Text { text: root.line.retry-pending ? @tr("Sending…") : root.line.retry-note != "" ? root.line.retry-note : root.line.sub; color: root.line.tor-failed ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; }
+            Text { text: root.line.retry-pending ? @tr("Sending…") : (root.line.tor-failed ? Theme.caution : "") + (root.line.retry-note != "" ? root.line.retry-note : root.line.sub); color: root.line.tor-failed && !root.line.retry-pending ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; }
         }
-        // A fixed fractional column avoids cumulative rounding of glyph
-        // widths. Keep every digit visible without adding trailing zeroes.
-        HorizontalLayout {
-            spacing: 0px;
+        feed-value := Text {
+            text: root.line.amount;
+            color: Theme.text;
+            font-size: 14px;
             horizontal-stretch: 0;
-            Text {
-                text: root.line.feed-fraction == "" ? root.line.amount : root.line.feed-whole;
-                color: feed-value.color;
-                font-size: feed-value.font-size;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-            }
-            feed-value := Text {
-                width: fraction-size.preferred-width + 2px;
-                text: root.line.feed-fraction;
-                color: root.line.tor-failed ? Theme.warn : Theme.text;
-                font-size: 14px;
-                horizontal-alignment: left;
-                vertical-alignment: center;
-            }
+            horizontal-alignment: right;
+            vertical-alignment: center;
         }
         if root.line.tor-failed: Rectangle { width: 86px; }
     }
@@ -531,8 +517,8 @@ export component NoteRow inherits Rectangle {
                 width: 30px;
                 height: 30px;
                 border-radius: 8px;
-                background: (root.attention ? Theme.warn : Theme.text).with-alpha(0.14);
-                Icon { x: 6.5px; y: 6.5px; size: 17px; sign: FlowSigns.board; tint: root.attention ? Theme.warn : Theme.text; }
+                background: Theme.text.with-alpha(0.08);
+                Icon { x: 6.5px; y: 6.5px; size: 17px; sign: FlowSigns.board; tint: Theme.text; }
             }
         }
         VerticalLayout {
@@ -540,10 +526,10 @@ export component NoteRow inherits Rectangle {
             horizontal-stretch: 1;
             min-width: 0px;
             spacing: 2px;
-            Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+            Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: root.attention ? 700 : 500; overflow: elide; }
             Text { text: root.sub; color: Theme.muted; font-size: 13px; overflow: elide; }
         }
-        if root.action != "": VerticalLayout { alignment: center; Btn { size: S; kind: tonal; text: root.action; clicked => { root.clicked(); } } }
+        if root.action != "": VerticalLayout { alignment: center; Btn { size: S; kind: text; text: root.action; clicked => { root.clicked(); } } }
     }
 }
 

@@ -31,7 +31,7 @@ component ReleaseMenu inherits Btn {
 
 export component ReleaseFlag inherits ReleaseMenu {
     text: @tr("Update available");
-    ink: Theme.state-ok;
+    ink: Theme.accent;
     border-width: 0px;
 }
 
@@ -81,7 +81,7 @@ export component WalletActions inherits HorizontalLayout {
         && (ReleaseNews.available || ReleaseNews.version != ""): ReleaseMenu {
         text: root.version;
         leading-icon: "";
-        ink: ReleaseNews.version != "" ? Theme.state-ok : Theme.muted;
+        ink: ReleaseNews.version != "" ? Theme.accent : Theme.muted;
         inset: 5px;
         min-width: self.preferred-width;
         accessible-label: @tr("Updates") + " · " + root.version;
@@ -96,17 +96,18 @@ export component WalletActions inherits HorizontalLayout {
         border-color: root.active-problems > 0 ? Theme.warn : Theme.line;
         // Прибор: a small button like the others, with the warning sign when there is something
         size: Theme.instrument ? BtnSize.S : BtnSize.M;
-        leading-icon: root.compact || (Theme.instrument && root.active-problems > 0) ? "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2" : "";
+        leading-icon: root.compact || root.active-problems > 0 ? Icons.caution : "";
         inset: root.compact ? 6px : 12px;
         min-width: root.compact ? max(44px, self.preferred-width) : Theme.instrument ? self.preferred-width : 126px;
         horizontal-stretch: 0;
         clicked => { root.problems(); }
     }
     if root.show-problems && Device.phone: phone-problems-button := IconBtn {
-        sign: "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2";
+        sign: Icons.caution;
+        ink: root.active-problems > 0 ? Theme.warn : Theme.text;
         says: @tr("Problems") + (root.active-problems > 0 ? " · " + root.active-problems : "");
-        background: self.hover || root.active-problems > 0 ? Theme.warn-soft : transparent;
-        border-color: self.hover ? Theme.warn : transparent;
+        background: root.active-problems > 0 || self.hover ? Theme.card : transparent;
+        border-color: self.hover ? Theme.line-strong : transparent;
         clicked => { root.problems(); }
         if root.active-problems > 0: Rectangle {
             x: parent.width - self.width - 2px;
@@ -114,10 +115,10 @@ export component WalletActions inherits HorizontalLayout {
             width: 20px;
             height: 16px;
             border-radius: Theme.corner(8px);
-            background: Theme.warn;
+            background: Theme.accent;
             Text {
                 text: root.active-problems > 99 ? "99+" : "" + root.active-problems;
-                color: Theme.bg;
+                color: Theme.on-accent;
                 font-size: 10px;
                 font-weight: 700;
                 horizontal-alignment: center;
@@ -189,7 +190,7 @@ export component ReleaseOption inherits HorizontalLayout {
         horizontal-stretch: 1;
         Text { text: @tr("Check for new versions after sync"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
         Muted { text: @tr("Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."); wrap: word-wrap; }
-        if ReleaseNews.save-error: Text { text: @tr("This choice could not be saved."); color: Theme.warn; wrap: word-wrap; }
+        if ReleaseNews.save-error: Text { text: @tr("This choice could not be saved."); color: Theme.failure; wrap: word-wrap; }
     }
     VerticalLayout {
         alignment: center;
@@ -244,11 +245,11 @@ export component UpdateSheet inherits Sheet {
         url: ReleaseNews.github-url;
     }
     ReleaseLink { destination: 2; label: @tr("Website"); url: Settings.language == "en" ? ReleaseNews.site-en-url : ReleaseNews.site-url; }
-    if ReleaseNews.link-error: Text { text: @tr("Could not open the browser. Copy the link instead."); color: Theme.warn; wrap: word-wrap; }
+    if ReleaseNews.link-error: Text { text: @tr("Could not open the browser. Copy the link instead."); color: Theme.failure; wrap: word-wrap; }
     if ReleaseNews.available: ReleaseOption { }
     if ReleaseNews.previous-install-failed: Muted {
         text: @tr("The installer could not complete the update.");
-        color: Theme.warn;
+        color: Theme.failure;
         wrap: word-wrap;
     }
     // 0.4.9A: the program does not update itself: the new version is taken
@@ -260,7 +261,7 @@ export component UpdateSheet inherits Sheet {
             wrap: word-wrap;
         }
         if Device.phone: Text {
-            text: @tr("Install it over this version. Removing GrinSight first deletes the wallet files on this phone.");
+            text: Theme.caution + @tr("Install it over this version. Removing GrinSight first deletes the wallet files on this phone.");
             color: Theme.warn;
             wrap: word-wrap;
         }

@@ -413,7 +413,7 @@ export component PasswordAdvice inherits Text {
     wrap: word-wrap;
     font-size: 12px;
     color: typed > 0 && typed < 12 ? Theme.warn : Theme.muted;
-    text: typed < 12 ? @tr("Use at least twelve characters for the new password.")
+    text: typed < 12 ? (typed > 0 ? Theme.caution : "") + @tr("Use at least twelve characters for the new password.")
         : @tr("The password is twelve characters or longer.");
 }
 
@@ -625,7 +625,7 @@ export component Sheet inherits Rectangle {
                     border-radius: Theme.corner(9px);
                     border-width: 1px;
                     border-color: Theme.line-strong;
-                    Icon { x: 8px; y: 8px; size: 18px; sign: root.title-icon; tint: Theme.accent; }
+                    Icon { x: 8px; y: 8px; size: 18px; sign: root.title-icon; tint: Theme.text; }
                 }
             }
             title-text := Heading {
@@ -788,8 +788,8 @@ export component SignSheet inherits Sheet {
     Muted { text: @tr("To"); font-size: 12px; font-weight: 600; }
     Text { text: root.who; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
     if root.who-groups.length > 0: AddressLine { groups: root.who-groups; copyable: false; }
-    if root.who-note != "": Text { text: root.who-note; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-    if root.chain-wait != "" && !root.chain-soon: Text { text: root.chain-wait; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.who-note != "": Text { text: Theme.caution + root.who-note; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    if root.chain-wait != "" && !root.chain-soon: Text { text: root.chain-wait; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
     if root.chain-wait != "" && root.chain-soon: Muted { text: @tr("A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."); font-size: 13px; wrap: word-wrap; }
     if root.tor-doubt != "": Rectangle {
         background: Theme.bg;
@@ -797,13 +797,13 @@ export component SignSheet inherits Sheet {
         VerticalLayout {
             padding: 12px;
             spacing: 10px;
-            if root.tor-doubt != "": Text { text: root.tor-doubt; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+            if root.tor-doubt != "": Text { text: Theme.caution + root.tor-doubt; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
             if root.bridges-offered: Btn { size: S; text: @tr("Try through Tor bridges"); clicked => { if (!root.busy) { root.try-bridges(); } } }
             if root.tor-doubt != "": Btn { text: @tr("Sign, and send this one directly"); enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign-direct(); } } }
             if root.tor-doubt != "": Btn { kind: danger; text: @tr("Switch Tor off for all payments"); clicked => { if (!root.busy) { root.tor-off(); } } }
         }
     }
-    if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; }
     if !root.pin-sign && root.width >= 520px: HorizontalLayout {
         spacing: 10px;
         Btn { kind: root.tor-doubt == "" ? primary : outline; size: root.tor-doubt == "" ? L : M; text: root.sign-text; horizontal-stretch: 2; enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign(); } } }
@@ -917,7 +917,7 @@ export component ShortPasswordChoice inherits VerticalLayout {
     }
     if !root.checked: PasswordAdvice { password: root.password; }
     if root.checked: Text {
-        text: @tr("A short password is easier to guess.");
+        text: Theme.caution + @tr("A short password is easier to guess.");
         color: Theme.warn;
         font-size: 12px;
         wrap: word-wrap;
@@ -1063,7 +1063,7 @@ export component CreatePage inherits Rectangle {
                     clicked => { root.copy-words(); root.copied = true; }
                 }
             }
-            if step == 1 && root.copied: Text { text: @tr("Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."); color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
+            if step == 1 && root.copied: Text { text: Theme.caution + @tr("Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."); color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
             if step == 1 && Device.phone: WalletCheckBox {
                 text: @tr("I wrote down all the words");
                 accessible-label: @tr("I wrote the words down");
@@ -1112,7 +1112,7 @@ export component CreatePage inherits Rectangle {
             }
             if step == 2: Btn { kind: primary; size: L; text: @tr("Check"); clicked => { root.error = ""; root.check(root.a1, root.a2, root.a3); } }
 
-            if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
+            if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
             if step != 1: HorizontalLayout { alignment: center; Btn { size: S; text: step == 2 ? @tr("Show the words again") : @tr("Back"); clicked => { root.back(); } } }
         }
     }
@@ -1283,7 +1283,7 @@ export component RestorePage inherits Rectangle {
                 text <=> root.words;
                 box-height: 110px;
             }
-            if !root.own-keys && Device.phone: Muted { text: @tr("The phone's keyboard sees what is typed and may remember it."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+            if !root.own-keys && Device.phone: Muted { text: Theme.caution + @tr("The phone's keyboard sees what is typed and may remember it."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
             if !root.own-keys && Device.phone: HorizontalLayout { alignment: start; Btn { size: S; text: @tr("Use the wallet's own keys"); clicked => { root.words = ""; root.typing = ""; root.own-keys = true; } } }
             if root.own-keys: HorizontalLayout {
                 Muted { text: @tr("The words, in their order"); font-size: 12px; font-weight: 600; }
@@ -1354,7 +1354,7 @@ export component RestorePage inherits Rectangle {
                     }
                 }
             }
-            if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
+            if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; horizontal-alignment: center; }
             HorizontalLayout { alignment: center; Btn { size: S; text: @tr("Back"); clicked => { root.back(); } } }
         }
     }
@@ -1598,7 +1598,7 @@ export component SendSheet inherits Sheet {
             Rectangle {
                 height: 3px;
                 border-radius: 2px;
-                background: i + 1 < root.step ? Theme.state-ok : i + 1 == root.step ? Theme.accent : Theme.line;
+                background: i + 1 < root.step ? Theme.muted : i + 1 == root.step ? Theme.accent : Theme.line;
             }
             Text { text: "\{i + 1} · \{name}"; color: i + 1 == root.step ? Theme.accent : Theme.muted; font-size: 12px; font-weight: i + 1 == root.step ? 700 : 500; wrap: word-wrap; }
         }
@@ -1670,7 +1670,7 @@ export component SendSheet inherits Sheet {
                     border-width: 1px;
                     border-color: Theme.line-strong;
                     border-radius: Theme.corner(4px);
-                    Icon { x: 6px; y: 6px; sign: Icons.outgoing-payment; size: 18px; tint: Theme.accent; }
+                    Icon { x: 6px; y: 6px; sign: Icons.outgoing-payment; size: 18px; tint: Theme.text; }
                 }
             }
             VerticalLayout {
@@ -1733,13 +1733,13 @@ export component SendSheet inherits Sheet {
             }
         }
         if root.over-tor && !root.picker-open: Muted { text: root.saved-address; wrap: char-wrap; }
-        if root.contact-chosen && !root.by-hand && root.contact-reason != "": Muted { text: root.contact-reason; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+        if root.contact-chosen && !root.by-hand && root.contact-reason != "": Muted { text: Theme.caution + root.contact-reason; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
         if root.selected-delivery && !root.over-tor && !root.contact-glaux && (root.contact-tor-wait || root.contact-waiting): VerticalLayout {
             spacing: 4px;
             contact-wait-hint := Muted {
                 text: root.contact-waiting ? @tr("Message delivery is starting")
                     : @tr("Tor has not connected yet: the payment goes when there is a connection");
-                color: Theme.warn;
+                color: Theme.muted;
                 wrap: word-wrap;
             }
             if root.contact-tor-wait: tor-bridges-link := Btn {
@@ -1831,14 +1831,14 @@ export component SendSheet inherits Sheet {
                     return value;
                 }
             }
-            if root.memo-used && root.memo-good: Text { text: @tr("The decimals of {} GRIN are your MEMO.", root.amount); color: Theme.state-ok; font-size: 13px; wrap: word-wrap; }
-            if root.memo-used && !root.memo-good: Text { text: @tr("The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-            Text { text: @tr("Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+            if root.memo-used && root.memo-good: Text { text: @tr("The decimals of {} GRIN are your MEMO.", root.amount); color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            if root.memo-used && !root.memo-good: Text { text: Theme.caution + @tr("The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+            Text { text: Theme.caution + @tr("Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
         }
     }
     if root.on1 && (!Theme.instrument && root.to == -1): Muted { text: @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."); font-size: 12px; }
-    if root.on2 && (!root.on1 || !root.memo-open) && root.memo-used && root.memo-good: Text { text: @tr("The decimals of {} GRIN are your MEMO.", root.amount); color: Theme.state-ok; font-size: 13px; wrap: word-wrap; }
-    if root.on2 && (!root.on1 || !root.memo-open) && root.memo-used && !root.memo-good: Text { text: @tr("The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    if root.on2 && (!root.on1 || !root.memo-open) && root.memo-used && root.memo-good: Text { text: @tr("The decimals of {} GRIN are your MEMO.", root.amount); color: Theme.text; font-size: 13px; wrap: word-wrap; }
+    if root.on2 && (!root.on1 || !root.memo-open) && root.memo-used && !root.memo-good: Text { text: Theme.caution + @tr("The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.on2: send-amount-field := Field {
         label: root.includes-fee ? @tr("Amount including fee, GRIN") : @tr("Amount, GRIN");
         hint: @tr("for example 1.5");
@@ -1920,12 +1920,12 @@ export component SendSheet inherits Sheet {
             clicked => { root.choose-share("100"); }
         }
     }
-    if root.on2 && (!root.share-valid): Text { text: @tr("Enter a percentage from 0 to 100"); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    if root.on2 && (!root.share-valid): Text { text: @tr("Enter a percentage from 0 to 100"); color: Theme.failure; font-size: 13px; wrap: word-wrap; }
     // Reserve the preview line on the dedicated amount step only.
     if root.on2 && (root.stepped || root.quote-line != "" || root.quote-note != ""): send-fee-summary := Muted {
         min-height: 18px;
         text: root.quote-line != "" ? root.quote-line : root.quote-note;
-        color: root.quote-ready ? Theme.text : root.quote-note != "" ? Theme.warn : Theme.muted;
+        color: root.quote-ready ? Theme.text : Theme.muted;
     }
     if root.on2 && root.quote-ready && root.quote-note != "": Muted { text: root.quote-note; }
     if root.on2 && (!root.compact && !Theme.flow): Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; }
@@ -2091,7 +2091,7 @@ export component SendSheet inherits Sheet {
             VerticalLayout {
                 padding: 10px;
                 spacing: 8px;
-                Text { text: @tr("You chose an output you marked “not to be spent”. It is spent only if you say so here, for this payment."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+                Text { text: Theme.caution + @tr("You chose an output you marked “not to be spent”. It is spent only if you say so here, for this payment."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
                 HorizontalLayout { alignment: start; ToggleChip { text: @tr("Spend it in this payment"); selected: root.spend-kept; enabled: !root.busy; clicked => { root.spend-kept = !root.spend-kept; } } }
             }
         }
@@ -2108,8 +2108,8 @@ export component SendSheet inherits Sheet {
             HorizontalLayout {
                 spacing: 12px;
                 Rectangle {
-                    width: 44px; height: 44px; border-radius: 22px; background: Theme.accent;
-                    Icon { x: 11px; y: 11px; sign: root.contact-chosen ? Icons.person : Icons.outgoing-payment; size: 22px; tint: Theme.on-accent; }
+                    width: 44px; height: 44px; border-radius: 22px; background: Theme.text.with-alpha(0.085);
+                    Icon { x: 11px; y: 11px; sign: root.contact-chosen ? Icons.person : Icons.outgoing-payment; size: 22px; tint: Theme.text; }
                 }
                 VerticalLayout {
                     alignment: center;
@@ -2137,7 +2137,7 @@ export component SendSheet inherits Sheet {
             }
             Text {
                 text: root.quote-line != "" ? root.quote-line : root.quote-note;
-                color: root.quote-ready ? Theme.text : root.quote-note != "" ? Theme.warn : Theme.muted;
+                color: root.quote-ready ? Theme.text : Theme.muted;
                 font-size: 13px;
                 wrap: word-wrap;
                 horizontal-alignment: center;
@@ -2156,17 +2156,18 @@ export component SendSheet inherits Sheet {
     }
     if root.stepped && root.step == 3: Rectangle {
         border-radius: Theme.corner(12px);
-        background: Theme.warn-soft;
+        background: Theme.warn.mix(Theme.card, 0.10);
         HorizontalLayout {
             padding: 12px;
             spacing: 10px;
-            Text { text: @tr("Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."); color: Theme.text; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+            Icon { sign: Icons.caution; size: 17px; tint: Theme.warn; }
+            Text { text: @tr("Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."); color: Theme.warn; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
         }
     }
-    if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; }
     if root.check-code-mismatch: check-code-warning := Text {
         text: @tr("The check code with this contact does not match. Check their Grin address before paying.");
-        color: #FF786F;
+        color: Theme.failure;
         font-size: 13px;
         wrap: word-wrap;
         min-width: 0px;
@@ -2330,7 +2331,7 @@ export component OutputsSheet inherits Sheet {
                 horizontal-stretch: 1;
                 output-amount := Text { text: o.amount; color: o.kept || o.held ? Theme.muted : Theme.text; font-size: 14px; font-weight: 700; }
                 Muted { text: (o.state != "" ? o.state + " · " : "") + @tr("block ") + o.block + (o.key != "" ? " · " + @tr("key {}", o.key) : ""); font-size: 12px; wrap: word-wrap; }
-                if o.account == 2: Text { text: @tr("only in GrinSight"); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+                if o.account == 2: Text { text: @tr("only in GrinSight"); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
             }
             if !o.held: VerticalLayout {
                 alignment: center;
@@ -2370,21 +2371,21 @@ export component OutputsSheet inherits Sheet {
                 clicked => { root.set-gather(!root.gather); }
             }
             if root.plan == "" && root.gather: Muted { text: @tr("A payment that has change now also spends up to eight of the smallest outputs, and they come back inside the change. The amount paid is the same; the fee is a little higher; the outputs spent together are seen to have one owner. Marked outputs are not touched."); font-size: 13px; wrap: word-wrap; }
-            if root.plan != "": Text { text: root.plan; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+            if root.plan != "": Text { text: root.plan; color: Theme.text; font-size: 13px; wrap: word-wrap; }
             if root.plan != "": HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
                 Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Signing…"); text: @tr("Collect"); enabled: !root.busy; clicked => { if (!root.busy) { root.collect-do(); } } }
                 Btn { size: S; text: @tr("Cancel"); enabled: !root.busy; clicked => { if (!root.busy) { root.collect-cancel(); } } }
             }
-            if root.done != "": Text { text: root.done; color: Theme.accent; font-size: 13px; wrap: word-wrap; }
+            if root.done != "": Text { text: root.done; color: Theme.state-ok; font-size: 13px; wrap: word-wrap; }
         }
     }
-    if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; }
     if root.plan == "": VerticalLayout {
         spacing: 6px;
         if StandardKeys.hidden > 0: Text {
-            text: @tr("Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them.", StandardKeys.hidden);
+            text: Theme.caution + @tr("Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them.", StandardKeys.hidden);
             color: Theme.warn;
             font-size: 13px;
             wrap: word-wrap;
@@ -2396,7 +2397,7 @@ export component OutputsSheet inherits Sheet {
         }
         HorizontalLayout {
             spacing: 6px;
-            Muted { color: root.picked-count > 0 ? Theme.accent : Theme.muted; font-weight: 600; text: @tr("{} selected · {} GRIN", root.picked-count, root.picked-count > 0 ? root.picked-sum : "0.00"); horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
+            Muted { color: root.picked-count > 0 ? Theme.text : Theme.muted; font-weight: 600; text: @tr("{} selected · {} GRIN", root.picked-count, root.picked-count > 0 ? root.picked-sum : "0.00"); horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
             if root.picked-count > 0: Btn { size: S; text: @tr("Clear selection"); enabled: root.editable; clicked => { root.unpick(); } }
         }
         Btn {
@@ -2452,13 +2453,13 @@ export component SlateSheet inherits Sheet {
     property <string> back-text;
     if root.waiting: Rectangle {
         border-radius: Theme.corner(10px);
-        background: Theme.soft;
+        background: Theme.text.with-alpha(0.045);
         min-height: 44px;
         HorizontalLayout {
             padding: 12px;
             spacing: 10px;
-            VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: Theme.corner(5px); background: Theme.accent; } }
-            Text { text: @tr("Waiting for the wallet at this address to answer — this can take up to two minutes. The window to sign opens by itself."); color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: Theme.corner(5px); background: Theme.muted; } }
+            Text { text: @tr("Waiting for the wallet at this address to answer — this can take up to two minutes. The window to sign opens by itself."); color: Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
         }
     }
     Muted { text: root.note; font-size: 14px; }
@@ -2475,7 +2476,7 @@ export component SlateSheet inherits Sheet {
         VerticalLayout {
             padding: 12px;
             spacing: 10px;
-            Text { text: @tr("Send this one payment without Tor? The node that takes it sees the address of your device. Other payments still go through Tor."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+            Text { text: Theme.caution + @tr("Send this one payment without Tor? The node that takes it sees the address of your device. Other payments still go through Tor."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
             HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
@@ -2489,7 +2490,7 @@ export component SlateSheet inherits Sheet {
     if root.can-request: Btn { text: @tr("Show the payment as it came"); clicked => { root.request(); } }
     if root.resend-note != "": Muted { text: root.resend-note; font-size: 13px; wrap: word-wrap; }
     if root.wants-reply: TextBox { with-files: true; label: @tr("The recipient's reply"); hint: @tr("paste the BEGINSLATEPACK… ENDSLATEPACK. text here"); text <=> root.back-text; box-height: 110px; }
-    if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; }
     if root.wants-reply: Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Checking…"); text: @tr("Next"); clicked => { if (!root.busy) { root.reply(root.back-text); } } }
     if !root.wants-reply: Btn { text: @tr("Done"); clicked => { root.close(); } }
 }
@@ -2624,7 +2625,7 @@ export component ReceiveSheet inherits Sheet {
             clicked => { if (!root.busy) { root.read(root.text); } }
         }
     }
-    if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; }
 }
 
 // An incoming payment waiting for a yes or a no.
@@ -2652,14 +2653,14 @@ export component IncomingSheet inherits Sheet {
     }
     if !Theme.instrument: HorizontalLayout {
         Muted { text: @tr("You receive"); vertical-alignment: center; horizontal-stretch: 1; }
-        Text { text: root.amount + " GRIN"; color: Theme.accent; font-size: 22px; font-weight: 700; }
+        Text { text: root.amount + " GRIN"; color: Theme.text; font-size: 22px; font-weight: 700; }
     }
     Muted { text: @tr("The sender pays the network fee."); font-size: 12px; }
     Muted { text: @tr("From"); font-size: 12px; font-weight: 600; }
     Text { text: root.from; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
     if root.from-groups.length > 0: AddressLine { groups: root.from-groups; copyable: false; }
     if root.from-note != "": Text { text: root.from-note; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
-    if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; }
     if !Theme.instrument: HorizontalLayout {
         spacing: 10px;
         Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Accepting…"); text: @tr("Accept"); horizontal-stretch: 2; clicked => { if (!root.busy) { root.accept(); } } }
@@ -2712,14 +2713,14 @@ export component InvoiceSheet inherits Sheet {
     Rectangle { height: 1px; background: Theme.line; }
     if root.address != "": Muted { text: @tr("Recipient address"); }
     if root.address != "": AddressLine { groups: root.groups; full: root.address; per-row: Device.phone ? 5 : 8; }
-    if !root.request: Text { text: @tr("An invoice does not say who issued it. Pay only an invoice you were expecting."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    if !root.request: Text { text: Theme.caution + @tr("An invoice does not say who issued it. Pay only an invoice you were expecting."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.address != "" && !root.finished: Muted { text: @tr("Send the payment text to the recipient, then paste their reply to sign."); wrap: word-wrap; }
     if root.finished: Muted { text: @tr("This request already has a payment. Check its status in Payments."); wrap: word-wrap; }
     if !root.request: Muted { text: @tr("Once signed, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."); font-size: 13px; }
     if root.until != "": Muted { text: root.until; font-size: 13px; }
-    if root.chain-wait != "" && !root.chain-soon: Text { text: root.chain-wait; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.chain-wait != "" && !root.chain-soon: Text { text: root.chain-wait; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
     if root.chain-wait != "" && root.chain-soon: Muted { text: @tr("A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."); font-size: 13px; wrap: word-wrap; }
-    if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; }
     if root.width >= 520px: HorizontalLayout {
         spacing: 10px;
         Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Signing…"); text: root.resume ? @tr("Show saved payment text") : root.request ? @tr("Prepare payment") : @tr("Sign the payment"); horizontal-stretch: 2; enabled: root.can-pay; clicked => { if (root.can-pay) { root.pay(); } } }
@@ -2744,9 +2745,9 @@ export component ReleaseSheet inherits Sheet {
     title: @tr("Review the payment reserve");
     title-icon: Icons.lock;
     Text { text: root.note; color: Theme.text; font-size: 14px; wrap: word-wrap; }
-    Text { text: @tr("If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    Text { text: Theme.caution + @tr("If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     Muted { text: @tr("The payment history records a manual release of the reserve."); font-size: 13px; }
-    if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; }
     if root.width >= 520px: HorizontalLayout {
         spacing: 10px;
         Btn { kind: primary; size: L; text: @tr("Keep it reserved"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.close(); } } }
@@ -2768,13 +2769,13 @@ component ContactChannelV2 inherits HorizontalLayout {
     in property <string> sign;
     in property <bool> present: true;
     spacing: 9px;
-    Icon { sign: root.sign; size: 18px; tint: Theme.accent; }
+    Icon { sign: root.sign; size: 18px; tint: Theme.text; }
     VerticalLayout {
         horizontal-stretch: 1;
         Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 600; }
         Muted { text: root.note; font-size: 12px; overflow: elide; }
     }
-    if root.present: Icon { sign: Icons.tick; size: 16px; tint: Theme.state-ok; }
+    if root.present: Icon { sign: Icons.tick; size: 16px; tint: Theme.muted; }
 }
 
 component ContactChannelsV2 inherits Rectangle {
@@ -2782,7 +2783,7 @@ component ContactChannelsV2 inherits Rectangle {
     in property <bool> has-i2p;
     in property <string> grin;
     in property <bool> invited;
-    border-width: 1px; border-color: Theme.line; background: Theme.soft; border-radius: Theme.corner(12px);
+    border-width: 1px; border-color: Theme.line; background: Theme.text.with-alpha(0.045); border-radius: Theme.corner(12px);
     VerticalLayout {
         padding: 10px; spacing: 6px;
         ContactChannelV2 { title: "Nostr"; sign: Icons.send; note: @tr("Relays") + " · " + root.relay-count; }
@@ -2881,12 +2882,12 @@ export component ContactPreviewV2 inherits Sheet {
     HorizontalLayout {
         spacing: 10px;
         Rectangle {
-            width: 42px; height: 42px; border-radius: 21px; background: Theme.soft;
-            Icon { size: 22px; x: 10px; y: 10px; sign: Icons.contact-card; tint: Theme.accent; }
+            width: 42px; height: 42px; border-radius: 21px; background: Theme.text.with-alpha(0.045);
+            Icon { size: 22px; x: 10px; y: 10px; sign: Icons.contact-card; tint: Theme.text; }
         }
         VerticalLayout {
             Heading { text: root.name; wrap: char-wrap; }
-            Muted { text: @tr("Signature valid") + " · " + @tr("Identity not verified"); color: Theme.warn; wrap: word-wrap; }
+            Muted { text: @tr("Signature valid") + " · " + @tr("Identity not verified"); color: Theme.muted; wrap: word-wrap; }
         }
     }
     if !root.saved && (root.width >= 440px || root.expanded): ContactChannelsV2 {
@@ -2915,7 +2916,7 @@ export component ContactPreviewV2 inherits Sheet {
         }
         if root.expanded: Muted { text: root.details; wrap: char-wrap; }
         if !root.nostr-enabled && (root.incoming == 0 || root.incoming == 1): Muted {
-            text: @tr("Nostr is off. Exchange QR codes in person."); wrap: word-wrap; color: Theme.warn;
+            text: @tr("Nostr is off. Exchange QR codes in person."); wrap: word-wrap; color: Theme.muted;
         }
         if root.incoming == 0: HorizontalLayout {
             spacing: 8px;
@@ -2945,7 +2946,7 @@ export component ContactPreviewV2 inherits Sheet {
             if root.own != "": Muted { text: root.own; wrap: char-wrap; }
             if root.incoming == 0 && root.invited: Muted { text: @tr("Invitation included in the link."); wrap: word-wrap; }
             if root.incoming == 0 && !root.invited && root.invitation == "": Muted {
-                text: @tr("Without a code, the request only reaches people who accept requests from everyone.");
+                text: Theme.caution + @tr("Without a code, the request only reaches people who accept requests from everyone.");
                 wrap: word-wrap; color: Theme.warn;
             }
             if root.incoming == 0 && !root.invited: Field {
@@ -2965,7 +2966,7 @@ export component ContactPreviewV2 inherits Sheet {
         }
         if root.merging: Muted { text: @tr("Existing contacts") + "\n" + root.legacy; wrap: char-wrap; }
         if root.merging: Muted {
-            text: @tr("Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit.");
+            text: Theme.caution + @tr("Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit.");
             wrap: word-wrap; color: Theme.warn;
         }
         if root.merging: WalletCheckBox {
@@ -2974,7 +2975,7 @@ export component ContactPreviewV2 inherits Sheet {
             enabled: !root.busy;
         }
         if root.upgrades: Muted {
-            text: @tr("Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged.");
+            text: Theme.caution + @tr("Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged.");
             wrap: word-wrap;
             color: Theme.warn;
         }
@@ -2989,7 +2990,7 @@ export component ContactPreviewV2 inherits Sheet {
             text <=> root.password;
             enabled: !root.busy && root.ready;
         }
-        if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
+        if root.error != "": Muted { text: root.error; color: Theme.failure; wrap: word-wrap; }
     }
 }
 
@@ -3060,13 +3061,13 @@ export component ContactCheckV2 inherits Sheet {
         if root.words.length == 0 && root.details != "": Muted { text: root.details; wrap: char-wrap; }
         if root.words.length == 0 && root.verdict == 0: Muted {
             text: root.verified ? @tr("Verified by six words") : @tr("Identity not verified");
-            color: root.verified ? Theme.state-ok : Theme.warn; wrap: word-wrap;
+            color: root.verified ? Theme.state-ok : Theme.muted; wrap: word-wrap;
         }
-        if root.blocked: Muted { text: @tr("An existing contact conflicts with this card. Nothing will be overwritten."); wrap: word-wrap; color: Theme.warn; }
+        if root.blocked: Muted { text: Theme.caution + @tr("An existing contact conflicts with this card. Nothing will be overwritten."); wrap: word-wrap; color: Theme.warn; }
     }
     if root.words.length == 6: VerticalLayout {
         spacing: 8px;
-        Muted { text: @tr("Compare in person or by a trusted call. Do not send the words in this chat."); color: Theme.warn; wrap: word-wrap; }
+        Muted { text: Theme.caution + @tr("Compare in person or by a trusted call. Do not send the words in this chat."); color: Theme.warn; wrap: word-wrap; }
         for row in 3: HorizontalLayout {
             spacing: 8px;
             for col in 2: Heading { text: "" + (row * 2 + col + 1) + " · " + root.words[row * 2 + col]; horizontal-stretch: 1; }
@@ -3080,7 +3081,7 @@ export component ContactCheckV2 inherits Sheet {
     }
     if root.verdict != 0: Muted {
         text: root.verdict == 1 ? @tr("Verified by six words") : @tr("Possible address substitution. Do not pay. Ask for a fresh card another way.");
-        color: root.verdict == 1 ? Theme.state-ok : Theme.warn;
+        color: root.verdict == 1 ? Theme.state-ok : Theme.failure;
         wrap: word-wrap;
     }
     if !root.reviewed && root.manual == "" && root.selection == -1: Btn {
@@ -3116,7 +3117,7 @@ export component ContactCheckV2 inherits Sheet {
         text: @tr("Show six words"); enabled: !root.busy && root.password != "" && root.identity != "";
         clicked => { root.check(root.identity, root.password, 0); root.password = ""; }
     }
-    if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
+    if root.error != "": Muted { text: root.error; color: Theme.failure; wrap: word-wrap; }
 }
 
 export component ContactMoveV2 inherits Sheet {
@@ -3160,8 +3161,8 @@ export component ContactMoveV2 inherits Sheet {
     if root.reviewed && root.mode != 0 && !root.finished: VerticalLayout {
         spacing: 8px;
         Muted {
-            text: root.mode == 3 ? @tr("Anyone with the old recovery words can claim a move. Check independently. Verification will be reset.")
-                : @tr("Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here.");
+            text: root.mode == 3 ? Theme.caution + @tr("Anyone with the old recovery words can claim a move. Check independently. Verification will be reset.")
+                : Theme.caution + @tr("Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here.");
             color: Theme.warn; wrap: word-wrap;
         }
         WalletCheckBox { text: @tr("I checked both IDs and agree to the move"); checked <=> root.agreed; enabled: !root.busy; }
@@ -3191,7 +3192,7 @@ export component ContactMoveV2 inherits Sheet {
         }
         data-copy := TextInput { visible: false; width: 0px; height: 0px; }
     }
-    if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
+    if root.error != "": Muted { text: root.error; color: Theme.failure; wrap: word-wrap; }
 }
 
 component CardRelayChoices inherits VerticalLayout {
@@ -3320,7 +3321,7 @@ export component ContactIssueV2 inherits Sheet {
     }
     if root.revoke: VerticalLayout {
         spacing: 6px;
-        Muted { text: root.pending == "new" ? @tr("The old QR code will stop working for new requests. Your other invitations will still work.") : @tr("All issued invitations will stop working. Pending requests will stay in your inbox."); wrap: word-wrap; }
+        Muted { text: root.pending == "new" ? Theme.caution + @tr("The old QR code will stop working for new requests. Your other invitations will still work.") : Theme.caution + @tr("All issued invitations will stop working. Pending requests will stay in your inbox."); color: Theme.warn; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 6px;
             Btn { text: @tr("Cancel"); enabled: !root.busy; clicked => { root.reset-form(); } }
@@ -3329,13 +3330,13 @@ export component ContactIssueV2 inherits Sheet {
     }
     if root.mode == "off": VerticalLayout {
         spacing: 4px;
-        Muted { text: @tr("Chat requests will not arrive."); color: Theme.warn; wrap: word-wrap; }
+        Muted { text: @tr("Chat requests will not arrive."); color: Theme.muted; wrap: word-wrap; }
         Btn { text: @tr("Change setting"); size: S; enabled: !root.busy; clicked => { root.reset-form(); ChatRequests.show(false); } }
     }
     if root.status == "loading": Muted { text: @tr("Please wait…"); }
-    if root.status == "changed": Muted { text: @tr("Details changed. Update your card."); color: Theme.warn; wrap: word-wrap; }
+    if root.status == "changed": Muted { text: Theme.caution + @tr("Details changed. Update your card."); color: Theme.warn; wrap: word-wrap; }
     if root.status == "revoked": Muted { text: @tr("Invitations revoked. Reopen your card to get a new code."); wrap: word-wrap; }
-    if root.status == "full": Muted { text: @tr("All 128 codes are active. Wait for one to run out or revoke all invitations."); color: Theme.warn; wrap: word-wrap; }
+    if root.status == "full": Muted { text: Theme.caution + @tr("All 128 codes are active. Wait for one to run out or revoke all invitations."); color: Theme.warn; wrap: word-wrap; }
     if root.status == "unavailable" || root.status == "full": Btn { text: @tr("Try again"); enabled: !root.busy; clicked => { root.present("retry"); } }
     if root.draft: VerticalLayout {
         spacing: 7px;
@@ -3347,11 +3348,11 @@ export component ContactIssueV2 inherits Sheet {
         if root.publishable: Field { label: @tr("Name"); text <=> root.public-name; enabled: !root.busy; }
         if !root.publishable: Field { label: @tr("Name"); text <=> root.personal-name; enabled: !root.busy; }
         Rectangle {
-            border-radius: Theme.corner(12px); border-width: 1px; border-color: Theme.line; background: Theme.soft;
+            border-radius: Theme.corner(12px); border-width: 1px; border-color: Theme.line; background: Theme.card;
             VerticalLayout {
                 padding: 10px; spacing: 5px;
                 ContactChannelV2 { title: "Nostr"; sign: Icons.send; note: @tr("Key and relays"); present: root.selected != 0 && root.relays.length > 0; }
-                if root.relays.length == 0: Muted { text: @tr("Choose Nostr relays in the connection settings first."); color: Theme.warn; wrap: word-wrap; }
+                if root.relays.length == 0: Muted { text: Theme.caution + @tr("Choose Nostr relays in the connection settings first."); color: Theme.warn; wrap: word-wrap; }
                 if !root.publishable: CardRelayChoices {
                     relays: root.relays; busy: root.busy;
                     first <=> root.first; second <=> root.second; third <=> root.third;
@@ -3363,14 +3364,14 @@ export component ContactIssueV2 inherits Sheet {
                 Rectangle { height: 1px; background: Theme.line; }
                 ContactChannelV2 { title: "GlauxMail"; sign: Icons.key; note: @tr("Public keys"); }
                 if !root.publishable && root.i2p-ready: WalletCheckBox { text: @tr("Include my I2P address"); checked <=> root.i2p; enabled: !root.busy; }
-                if !root.publishable && root.i2p-ready && root.i2p: Muted { text: @tr("This address can reveal when you are online."); color: Theme.warn; wrap: word-wrap; }
+                if !root.publishable && root.i2p-ready && root.i2p: Muted { text: Theme.caution + @tr("This address can reveal when you are online."); color: Theme.warn; wrap: word-wrap; }
                 Rectangle { height: 1px; background: Theme.line; }
                 if root.grin-ready && !root.publishable: WalletCheckBox { text: @tr("Include my GRIN address"); checked <=> root.grin; enabled: !root.busy; }
                 if root.grin-ready && root.publishable: WalletCheckBox { text: @tr("Include my GRIN address"); checked <=> root.public-grin; enabled: !root.busy; }
             }
         }
         if root.upgrade: Muted {
-            text: @tr("Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged.");
+            text: Theme.caution + @tr("Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged.");
             color: Theme.warn; wrap: word-wrap;
         }
         if root.upgrade: WalletCheckBox { text: @tr("I agree to upgrade this profile"); checked <=> root.confirmed; enabled: !root.busy; }
@@ -3380,7 +3381,7 @@ export component ContactIssueV2 inherits Sheet {
     if root.ready && !root.revoke: VerticalLayout {
         spacing: 8px;
         if root.invite && !root.publishable: Heading { text: @tr("Permanent code"); horizontal-alignment: center; }
-        if root.previous-invalid && root.invite: Muted { text: @tr("The previous QR code no longer works for new requests."); color: Theme.warn; wrap: word-wrap; }
+        if root.previous-invalid && root.invite: Muted { text: Theme.caution + @tr("The previous QR code no longer works for new requests."); color: Theme.warn; wrap: word-wrap; }
         QrView { text: root.link; max-side: min(root.width - 38px, 316px); allow-save: false; }
         Heading { text: root.card-name; wrap: char-wrap; horizontal-alignment: center; }
         HorizontalLayout {
@@ -3389,15 +3390,15 @@ export component ContactIssueV2 inherits Sheet {
             Btn { text: @tr("Edit"); leading-icon: Icons.edit; enabled: !root.busy; clicked => { root.load-card(); root.present("edit"); } }
         }
         if root.invite: Muted {
-            text: @tr("If your card is forwarded, a stranger can request a chat. The chat starts only if you agree.");
-            wrap: word-wrap;
+            text: Theme.caution + @tr("If your card is forwarded, a stranger can request a chat. The chat starts only if you agree.");
+            color: Theme.warn; wrap: word-wrap;
         }
         ContactChannelsV2 {
             relay-count: root.relay-count;
             has-i2p: root.signed-i2p; grin: root.signed-grin ? @tr("Included") : ""; invited: root.invite;
         }
     }
-    if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
+    if root.error != "": Muted { text: root.error; color: Theme.failure; wrap: word-wrap; }
 }
 
 export component ContactSheet inherits Sheet {
@@ -3537,19 +3538,19 @@ export component ContactSheet inherits Sheet {
             Muted { text: @tr("Public Nostr key"); font-size: 12px; font-weight: 700; }
             Text {
                 text: root.stored-key == "" ? @tr("Missing") : root.stored-key;
-                color: root.stored-key == "" ? Theme.warn : Theme.text;
+                color: root.stored-key == "" ? Theme.muted : Theme.text;
                 font-size: 13px;
                 wrap: word-wrap;
             }
             Muted { text: @tr("Grin address"); font-size: 12px; font-weight: 700; }
             Text {
                 text: root.stored-address == "" ? @tr("Missing") : root.stored-address;
-                color: root.stored-address == "" ? Theme.warn : Theme.text;
+                color: root.stored-address == "" ? Theme.muted : Theme.text;
                 font-size: 13px;
                 wrap: word-wrap;
             }
             if root.stored-key != "" && root.stored-address == "": Muted {
-                text: @tr("Save the Grin address before you start the check.");
+                text: Theme.caution + @tr("Save the Grin address before you start the check.");
                 color: Theme.warn;
                 font-size: 13px;
                 wrap: word-wrap;
@@ -3561,7 +3562,7 @@ export component ContactSheet inherits Sheet {
                 clicked => { if (!root.busy) { grin-address-field.focus-it(); } }
             }
             if root.stored-address != "" && root.address != root.stored-address: Muted {
-                text: @tr("Save a changed address first: the code is of the saved one, and the mark goes when the address changes.");
+                text: Theme.caution + @tr("Save a changed address first: the code is of the saved one, and the mark goes when the address changes.");
                 color: Theme.warn;
                 font-size: 13px;
                 wrap: word-wrap;
@@ -3573,7 +3574,7 @@ export component ContactSheet inherits Sheet {
             }
             if root.can-compare && (root.mismatch-reported || root.phrase == 3): Text {
                 text: "! " + @tr("check code does not match — check the address");
-                color: #FF786F;
+                color: Theme.failure;
                 font-size: 13px;
                 font-weight: 700;
                 wrap: word-wrap;
@@ -3589,8 +3590,8 @@ export component ContactSheet inherits Sheet {
             if root.can-compare && !root.checked && !root.mismatch-reported && root.phrase == 2: Rectangle {
                 border-radius: Theme.corner(10px);
                 border-width: 1px;
-                border-color: Theme.accent;
-                background: Theme.soft;
+                border-color: Theme.line-strong;
+                background: Theme.text.with-alpha(0.045);
                 VerticalLayout {
                     padding: 10px;
                     spacing: 6px;
@@ -3664,7 +3665,7 @@ export component ContactSheet inherits Sheet {
         Text { text: root.previous-address == "" ? @tr("Missing") : root.previous-address; color: Theme.text; wrap: word-wrap; font-size: 13px; }
         Muted { text: @tr("New address"); }
         Text { text: root.address; color: Theme.text; wrap: word-wrap; font-size: 13px; }
-        if root.confirming-update: Muted { text: @tr("Updating the address clears the contact’s check mark."); color: Theme.warn; }
+        if root.confirming-update: Muted { text: Theme.caution + @tr("Updating the address clears the contact’s check mark."); color: Theme.warn; }
         Btn {
             kind: root.confirming-update ? primary : outline;
             size: L;
@@ -3679,7 +3680,7 @@ export component ContactSheet inherits Sheet {
             }
         }
     }
-    if root.error != "": Text { text: root.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.error != "": Text { text: root.error; color: Theme.failure; font-size: 14px; wrap: word-wrap; }
     if root.duplicate == "" && !(root.check-only && root.can-compare): Btn {
         kind: primary;
         size: L;

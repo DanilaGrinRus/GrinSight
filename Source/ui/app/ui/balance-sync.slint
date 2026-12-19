@@ -30,13 +30,13 @@ export component BalanceSync inherits Rectangle {
             spacing: 7px;
             VerticalLayout { alignment: center;
                 Icon {
-                    size: 17px; tint: root.done ? Theme.state-ok : Theme.state-busy;
+                    size: 17px; tint: root.done ? Theme.state-ok : Theme.muted;
                     sign: root.done ? "M 21 12 A 9 9 0 1 1 3 12 A 9 9 0 1 1 21 12 M 8 12 L 11 15 L 16 9" : Icons.retry;
                 }
             }
-            Text { text: root.summary; color: root.done ? Theme.state-ok : Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center; min-width: 0px; overflow: elide; }
+            Text { text: root.summary; color: root.done ? Theme.state-ok : Theme.muted; font-size: 14px; font-weight: 600; vertical-alignment: center; min-width: 0px; overflow: elide; }
             if root.running && Gauge.from != "" && Gauge.to != "": Text {
-                text: Gauge.from + " – " + Gauge.to; color: Gauge.good ? Theme.muted : Theme.warn;
+                text: Gauge.from + " – " + Gauge.to; color: Theme.muted;
                 vertical-alignment: center; font-size: 12px; min-width: 0px; overflow: elide;
             }
             Rectangle { horizontal-stretch: 1; }
@@ -45,7 +45,7 @@ export component BalanceSync inherits Rectangle {
         }
         if root.running: Rectangle {
             height: 3px; border-radius: 2px; background: Theme.line;
-            Rectangle { x: 0px; width: parent.width * clamp(Gauge.at, 0, 1); height: parent.height; border-radius: 2px; background: Gauge.good ? Theme.accent : Theme.warn; }
+            Rectangle { x: 0px; width: parent.width * clamp(Gauge.at, 0, 1); height: parent.height; border-radius: 2px; background: Gauge.good ? Theme.state-busy : Theme.muted; }
         }
         if root.expanded && root.stages.length > 0: GridLayout {
             spacing: 5px;
@@ -54,11 +54,11 @@ export component BalanceSync inherits Rectangle {
                 spacing: 4px;
                 Text {
                     text: stage.tone == 1 ? "✓" : stage.tone == 2 ? "!" : stage.tone == 3 ? "●" : "○";
-                    color: stage.tone == 1 ? Theme.state-ok : stage.tone == 2 ? Theme.warn : stage.tone == 3 ? Theme.state-busy : Theme.muted;
+                    color: stage.tone == 1 ? Theme.state-ok : stage.tone == 2 ? Theme.warn : Theme.muted;
                     vertical-alignment: center; font-size: 13px;
                 }
                 Text {
-                    text: stage.label; color: stage.tone == 0 ? Theme.muted : Theme.text;
+                    text: stage.label; color: stage.tone == 2 ? Theme.warn : stage.tone == 1 ? Theme.text : Theme.muted;
                     font-size: 12px; vertical-alignment: center; min-width: 0px; wrap: word-wrap;
                 }
             }
