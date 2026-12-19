@@ -1,7 +1,7 @@
-# GrinSight's copy of `i-slint-renderer-software` 1.19.0
+# GrinSight's copy of `i-slint-renderer-software` 1.19.1
 
-This folder is the crate `i-slint-renderer-software` 1.19.0 as published on
-crates.io (Slint commit `e436f546f71481d786cbc2a74316b1be1ef678c1`, path
+This folder is the crate `i-slint-renderer-software` 1.19.1 as published on
+crates.io (Slint commit `5d235f5fbf237c74d18c1c6af4dd1821fe46acd0`, path
 `internal/renderers/software`), with two changes. The interface is built with
 this copy instead of the one in `ui/vendor-crates`
 (`[patch.crates-io]` in `ui/app/Cargo.toml`). The crate stays under its own

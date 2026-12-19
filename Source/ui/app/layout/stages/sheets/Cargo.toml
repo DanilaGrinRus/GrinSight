@@ -14,5 +14,5 @@ path = "../lib.rs"
 layout-audit = ["fly-ui-panels/layout-audit"]
 
 [dependencies]
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 fly-ui-panels = { path = "../panels" }
