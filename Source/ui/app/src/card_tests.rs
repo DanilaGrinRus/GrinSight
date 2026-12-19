@@ -1173,7 +1173,7 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         app.on_contact_check(move |_| report.set(true));
 
         show_phase(0, true, false);
-        button(&app, "identity confirmed")?.invoke_accessible_default_action();
+        button(&app, "Contact verified")?.invoke_accessible_default_action();
         assert_eq!(&*compared.borrow(), &[1]);
         assert_eq!(app.get_sheet(), 0);
         assert_eq!(app.get_page(), page);
@@ -1189,7 +1189,7 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         // 0.5.2: the shield tells that the details matched, and the wallet
         // offers to confirm the automatic check in one step
         let status = "details match · confirm it";
-        assert!(!ElementHandle::find_by_accessible_label(&app, "✓ identity confirmed").any(|_| true));
+        assert!(!ElementHandle::find_by_accessible_label(&app, "✓ Contact verified").any(|_| true));
         button(&app, status)?.invoke_accessible_default_action();
         assert_eq!(&*compared.borrow(), &[1, 1]);
         button(&app, "Confirm…")?.invoke_accessible_default_action();

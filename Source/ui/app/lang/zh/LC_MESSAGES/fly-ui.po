@@ -428,7 +428,7 @@ msgid "Coming in: {} GRIN · waiting for a block"
 msgstr "即将到账：{} GRIN · 等待区块"
 
 msgid "Compare the check code"
-msgstr "核对校验码"
+msgstr "核对"
 
 #. runtime
 msgid "Confirmation"
@@ -10742,9 +10742,6 @@ msgstr "重新查询中继"
 msgid "Blocked"
 msgstr "已屏蔽"
 
-msgid "By name"
-msgstr "按名称"
-
 msgid "Conversations"
 msgstr "会话"
 
@@ -10905,3 +10902,42 @@ msgstr "发消息"
 
 msgid "alice@service"
 msgstr "alice@service"
+
+msgid "Contact verified"
+msgstr "已核对"
+
+msgid "Contact not verified"
+msgstr "未核对"
+
+msgid "Partially verified"
+msgstr "部分核对"
+
+msgid "Verified contacts"
+msgstr "已核对"
+
+msgid "Who to show"
+msgstr "显示哪些人"
+
+msgid "Except hidden"
+msgstr "隐藏的除外"
+
+msgid "Six words match"
+msgstr "六个词一致"
+
+msgid "Group conversations"
+msgstr "群聊"
+
+msgid "Hidden from the main list"
+msgstr "不显示在主列表中"
+
+msgid "{} of {}"
+msgstr "{} / {}"
+
+msgid "No verified channel ready"
+msgstr "没有可用的已核对渠道"
+
+msgid "Manual text"
+msgstr "手动传递文本"
+
+msgid "Payment priority"
+msgstr "付款顺序：Nostr → Tor → GlauxMail"

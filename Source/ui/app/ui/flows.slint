@@ -50,6 +50,7 @@ component PasswordEye inherits Rectangle {
 
 // One line of input with a label and a hint.
 export component Field inherits VerticalLayout {
+    in property <bool> seamless: false;
     in property <string> label;
     in property <string> help;
     in property <string> hint;
@@ -88,7 +89,7 @@ export component Field inherits VerticalLayout {
     Rectangle {
         height: root.input-height;
         border-radius: Theme.corner(10px);
-        border-width: 1px;
+        border-width: root.seamless && !ti.has-focus ? 0px : 1px;
         border-color: ti.has-focus ? Theme.accent : Theme.line;
         background: root.input-fill;
         clip: true;
@@ -3580,7 +3581,7 @@ export component ContactSheet inherits Sheet {
                 wrap: word-wrap;
             }
             if root.can-compare && root.checked && !root.mismatch-reported && root.phrase != 3: Text {
-                text: "✓ " + @tr("identity confirmed");
+                text: "✓ " + @tr("Contact verified");
                 color: Theme.state-ok;
                 font-size: 13px;
                 font-weight: 700;

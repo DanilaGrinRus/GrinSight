@@ -35,24 +35,70 @@ fn contact_entry_recommends_only_a_ready_verified_endpoint() -> Result<(), Box<d
     let log = result.clone();
     routes.on_payment(move |key, tor| log.borrow_mut().push((key.to_string(), tor)));
     app.invoke_choose_payment(0);
-    let button = |s: &str| ElementHandle::find_by_accessible_label(&app, s).next();
+    let button = |s: &str| ElementHandle::find_by_element_id(&app, "PaymentMethods::method-choice")
+        .find(|e| e.accessible_label().is_some_and(|label| label.starts_with(s)));
     screen.draw(360,800);
     assert_eq!(app.get_sheet(), 115);
-    assert!(button("Nostr · Recommended").is_none());
+    assert!(button("Auto · Nostr").is_none());
     routes.set_rows(crate::model(vec![ContactEndpoint { verified: true, ..row.clone() }]));
     screen.draw(360,800);
-    assert!(button("Nostr · Recommended").is_some(), "choices: {:?}",
+    assert!(button("Auto · Nostr").is_some(), "choices: {:?}",
         ElementHandle::find_by_element_id(&app, "PaymentMethods::method-choice")
             .map(|e| e.accessible_label()).collect::<Vec<_>>());
+    let g = app.global::<Glaux>();
+    g.set_known(true);
+    g.set_enabled(true);
+    g.set_route("i2p".into());
+    g.set_i2p_state("ready".into());
+    g.set_i2p("test-contact.b32.i2p".into());
+    let linked = |verified, mode| crate::model(vec![
+        ContactEndpoint { peer: 1, mode, verified: true, address_verified: true, available: true, ..row.clone() },
+        ContactEndpoint { peer: 0, mode, key: "mail".into(), glaux: true, verified, available: true, pay_ready: true, i2p: true, ..Default::default() },
+    ]);
+    routes.set_rows(linked(true, 0));
+    screen.draw(360,800);
+    assert!(button("Auto · Nostr").is_some());
+    lamps.set_nostr_tone(2);
+    lamps.set_nostr_configured("tor".into());
+    lamps.set_nostr_fault("payments".into());
+    screen.draw(360,800);
+    assert!(button("Auto · Tor").is_some());
+    lamps.set_nostr_fault("chat".into());
+    screen.draw(360,800);
+    assert!(button("Auto · Nostr").is_some());
+    lamps.set_nostr_fault("".into());
+    lamps.set_nostr_tone(1);
+    routes.set_rows(linked(true, 1));
+    screen.draw(360,800);
+    assert!(button("Auto · Nostr").and_then(|e| e.accessible_label()).is_some_and(|s| s.contains("Payment priority")));
     lamps.set_nostr_tone(3);
     screen.draw(360,800);
-    assert!(button("Nostr · Recommended").is_none());
-    assert!(button("Tor · Recommended").is_none());
+    assert!(button("Auto · Tor").is_some());
+    lamps.set_tor_tone(3);
+    screen.draw(360,800);
+    assert!(button("Auto · GlauxMail").is_some());
+    routes.set_rows(linked(false, 0));
+    screen.draw(360,800);
+    assert!(button("Auto · No verified channel ready").is_some());
+    lamps.set_tor_tone(1);
+    routes.set_rows(crate::model(vec![ContactEndpoint { verified: true, ..row.clone() }]));
+    lamps.set_nostr_tone(3);
+    screen.draw(360,800);
+    assert!(button("Auto · Nostr").is_none());
+    assert!(button("Auto · Tor").is_none());
     routes.set_rows(crate::model(vec![ContactEndpoint { address_verified: true, ..row.clone() }]));
     screen.draw(360,800);
     assert!(result.borrow().is_empty());
-    button("Tor · Recommended").ok_or("missing Tor choice")?.invoke_accessible_default_action();
+    button("Auto · Tor").ok_or("missing Tor choice")?.invoke_accessible_default_action();
     assert_eq!(*result.borrow(), [("a".to_string(), true)]);
+    app.invoke_choose_payment(0);
+    screen.draw(360,800);
+    let manual = Rc::new(std::cell::Cell::new(0));
+    let picked = manual.clone();
+    app.on_contact_pay(move |i| picked.set(i));
+    button("Manual text").ok_or("missing Slatepack choice")?.invoke_accessible_default_action();
+    assert_eq!(manual.get(), -1);
+    assert_eq!(app.get_sheet(), 0);
     app.invoke_choose_payment(0);
     routes.set_rows(crate::model(vec![ContactEndpoint { key: "b".into(), ..row }]));
     screen.draw(360,800);

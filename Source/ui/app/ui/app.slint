@@ -1,5 +1,5 @@
 import { People, PaymentMethods } from "people.slint";
-export { People } from "people.slint";
+export { People, PeopleFilter } from "people.slint";
 import { PrivacyView } from "privacy.slint";
 import { ProfileTransferSheet } from "pages.slint";
 import { ContactRoutes, ContactEndpoint, LinkChoice } from "contact-routes.slint";
@@ -531,7 +531,7 @@ export component App inherits Window {
     private property <string> payment-key;
     public function choose-payment(i: int) {
         if root.sheet-busy || root.sheet != 0 { return; }
-        if Settings.by-hand || i < 0 || i >= ContactRoutes.rows.length {
+        if i < 0 || i >= ContactRoutes.rows.length {
             root.contact-pay(i);
             return;
         }
@@ -1125,7 +1125,7 @@ export component App inherits Window {
             }
             identity-made: root.identity-made;
             auto-on: root.auto-on; auto-known: root.auto-known;
-            chat(i) => { root.open-chat(i); }
+            chat(i) => { root.open-chat(ContactRoutes.preferred(i)); }
             close-chat => { root.chat-closed(); }
             chat-name: root.chat-name;
             chat-note: root.chat-note;
@@ -1345,6 +1345,13 @@ export component App inherits Window {
             if self.valid: PaymentMethods {
                 contact: root.payment-index;
                 address-up: root.addr-good;
+                manual => {
+                    if parent.valid && !root.sheet-busy && !root.send-contact-retry {
+                        ContactRoutes.pending-tor = "";
+                        root.sheet = 0;
+                        root.contact-pay(-1);
+                    }
+                }
                 choose(key, tor) => {
                     if parent.valid && !root.sheet-busy {
                         root.sheet = 0;
@@ -1639,7 +1646,7 @@ export component App inherits Window {
             busy: root.sheet-busy;
             error: root.sheet-error;
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
-            chat(i) => { root.sheet-closed(root.sheet); root.sheet = 0; root.open-chat(i); }
+            chat(i) => { root.sheet-closed(root.sheet); root.sheet = 0; root.open-chat(ContactRoutes.preferred(i)); }
             remove(i) => { root.contact-remove(i); }
             renew(i) => { root.contact-edit(i); }
             remove-all => { root.contacts-remove-all(); }

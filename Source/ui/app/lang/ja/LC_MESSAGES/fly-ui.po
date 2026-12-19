@@ -428,7 +428,7 @@ msgid "Coming in: {} GRIN · waiting for a block"
 msgstr "受取予定：{} GRIN · ブロック待ち"
 
 msgid "Compare the check code"
-msgstr "確認コードを照合"
+msgstr "照合"
 
 #. runtime
 msgid "Confirmation"
@@ -10742,9 +10742,6 @@ msgstr "リレーに再照会"
 msgid "Blocked"
 msgstr "ブロック中"
 
-msgid "By name"
-msgstr "名前で"
-
 msgid "Conversations"
 msgstr "チャット"
 
@@ -10905,3 +10902,42 @@ msgstr "メッセージ"
 
 msgid "alice@service"
 msgstr "alice@service"
+
+msgid "Contact verified"
+msgstr "照合済み"
+
+msgid "Contact not verified"
+msgstr "未照合"
+
+msgid "Partially verified"
+msgstr "一部照合済み"
+
+msgid "Verified contacts"
+msgstr "照合済み"
+
+msgid "Who to show"
+msgstr "表示する相手"
+
+msgid "Except hidden"
+msgstr "非表示の相手を除く"
+
+msgid "Six words match"
+msgstr "6 単語が一致"
+
+msgid "Group conversations"
+msgstr "グループの会話"
+
+msgid "Hidden from the main list"
+msgstr "一覧には表示されません"
+
+msgid "{} of {}"
+msgstr "{} / {}"
+
+msgid "No verified channel ready"
+msgstr "照合済みの経路が利用できません"
+
+msgid "Manual text"
+msgstr "テキストを手動で渡す"
+
+msgid "Payment priority"
+msgstr "支払いの優先順: Nostr → Tor → GlauxMail"

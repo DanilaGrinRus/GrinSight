@@ -428,7 +428,7 @@ msgid "Coming in: {} GRIN · waiting for a block"
 msgstr "입금 예정: {} GRIN · 블록 대기 중"
 
 msgid "Compare the check code"
-msgstr "확인 코드 대조"
+msgstr "확인"
 
 #. runtime
 msgid "Confirmation"
@@ -10374,7 +10374,7 @@ msgid "Show events"
 msgstr "이벤트 보기"
 
 msgid "Compare six words"
-msgstr "단어 6개 비교"
+msgstr "여섯 단어 확인"
 
 msgid "Signature valid"
 msgstr "유효한 서명"
@@ -10742,9 +10742,6 @@ msgstr "릴레이에 다시 요청"
 msgid "Blocked"
 msgstr "차단 목록"
 
-msgid "By name"
-msgstr "이름으로"
-
 msgid "Conversations"
 msgstr "대화"
 
@@ -10905,3 +10902,42 @@ msgstr "메시지"
 
 msgid "alice@service"
 msgstr "alice@service"
+
+msgid "Contact verified"
+msgstr "확인됨"
+
+msgid "Contact not verified"
+msgstr "미확인"
+
+msgid "Partially verified"
+msgstr "일부 확인됨"
+
+msgid "Verified contacts"
+msgstr "확인됨"
+
+msgid "Who to show"
+msgstr "표시할 대상"
+
+msgid "Except hidden"
+msgstr "숨긴 연락처 제외"
+
+msgid "Six words match"
+msgstr "여섯 단어 일치"
+
+msgid "Group conversations"
+msgstr "그룹 대화"
+
+msgid "Hidden from the main list"
+msgstr "기본 목록에서 숨김"
+
+msgid "{} of {}"
+msgstr "{} / {}"
+
+msgid "No verified channel ready"
+msgstr "사용 가능한 확인된 채널 없음"
+
+msgid "Manual text"
+msgstr "텍스트 직접 전달"
+
+msgid "Payment priority"
+msgstr "결제 우선순위: Nostr → Tor → GlauxMail"

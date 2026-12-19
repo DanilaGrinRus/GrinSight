@@ -66,6 +66,7 @@ mod language;
 mod alt_codes;
 mod last_ui_failure;
 mod live;
+mod people_filter;
 mod qr;
 mod release_news;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
@@ -1180,6 +1181,8 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     // In particular, an omitted proxy address does not mean Tor.
     let route = facts.configured_nostr_route();
     lamps.set_nostr_configured(route.into());
+    lamps.set_nostr_fault(if tone == 2 && !route.is_empty() && facts.transport.phase == "ready"
+        && !facts.transport.problem.is_empty() { facts.problem_channel.as_str() } else { "" }.into());
     lamps.set_nostr_route(if tone == 1 { route } else { "" }.into());
     lamps.set_chain_running(facts.answered && facts.chain.configured && facts.chain.phase == "ready");
     lamps.set_chain_verified(facts.verified_sync());

@@ -590,7 +590,7 @@ export component ContactCheckAction inherits Rectangle {
     }
     if !root.active-result: IconBtn {
         sign: Icons.shield;
-        says: root.checked ? @tr("identity confirmed") : root.phrase == 2 ? @tr("details match · confirm it") : @tr("Compare the check code");
+        says: root.checked ? @tr("Contact verified") : root.phrase == 2 ? @tr("details match · confirm it") : @tr("Compare the check code");
         ink: root.checked ? Theme.state-ok : root.phrase == 2 ? Theme.accent : transparent;
         clicked => { root.compare(); }
     }
@@ -687,7 +687,7 @@ export component ChatPage inherits Rectangle {
                     Text { text: root.name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
                     if root.show-manual-check && root.mismatch: Text { text: "! " + @tr("check code does not match — check the address"); color: #FF786F; font-size: 12px; overflow: elide; }
                     if root.show-manual-check && root.checked && !root.mismatch: Text {
-                        text: "✓ " + @tr("identity confirmed");
+                        text: "✓ " + @tr("Contact verified");
                         color: Theme.state-ok;
                         font-size: 12px;
                         overflow: elide;

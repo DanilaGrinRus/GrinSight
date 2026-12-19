@@ -1332,15 +1332,21 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
         app.set_addr_good(true);
         app.global::<ui::Lamps>().set_tor_tone(1);
         app.global::<ui::Lamps>().set_nostr_tone(1);
-        app.global::<ui::Lamps>().set_nostr_route("tor".into());
+        app.global::<ui::Lamps>().set_nostr_route("direct".into());
         routes.set_count(3);
-        routes.set_rows(model(vec![
+        crate::people_filter::wire(&app);
+        app.global::<ui::Groups>().set_list(model(vec![ui::GroupRow {
+            name: tr("Hike", "Поход").into(), members: "3".into(), ..Default::default()
+        }]));
+        let mut endpoints = vec![
             ui::ContactEndpoint { key: "anna".into(), preview: tr("See you!", "До встречи!").into(),
-                short_address: "tgrin1…x9".into(), verified: true, address_verified: true, peer: 3, nostr: true, available: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
-            ui::ContactEndpoint { key: "paul".into(), preview: tr("Thank you!", "Спасибо!").into(), peer: -1, nostr: true, available: true, pay_ready: true, ..Default::default() },
-            ui::ContactEndpoint { key: "coffee".into(), peer: -1, glaux: true, available: false, i2p: true, ..Default::default() },
+                route: "direct".into(), short_address: "tgrin1…x9".into(), verified: true, address_verified: true, peer: 3, nostr: true, available: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+            ui::ContactEndpoint { key: "paul".into(), preview: tr("Thank you!", "Спасибо!").into(), peer: -1, verified: true, nostr: true, available: true, pay_ready: true, ..Default::default() },
+            ui::ContactEndpoint { key: "coffee".into(), peer: -1, hidden: true, glaux: true, available: false, i2p: true, ..Default::default() },
             ui::ContactEndpoint { key: "anna-mail".into(), peer: 0, glaux: true, available: true, i2p: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
-        ]));
+        ];
+        crate::people_filter::coverage(&mut endpoints);
+        routes.set_rows(model(endpoints));
         app.set_verified_good(true);
         app.set_verified_chip(tr("Synced", "Синхронизирован").into());
         app.set_waiting(model(vec![Waiting {
@@ -1389,8 +1395,14 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                     people.set_tab(1);
                     slint::platform::update_timers_and_animations();
                     let compact = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "PeoplePage::people-add").next().is_some();
-                    if compact { activate("PeoplePage::people-filters")?; }
+                    activate("PeoplePage::people-filters")?;
                     shot("filters")?;
+                    let filters: Vec<_> = i_slint_backend_testing::ElementHandle::find_by_element_id(&app,"PeoplePage::filter-option").collect();
+                    assert_eq!(filters.len(), 4);
+                    filters[1].invoke_accessible_default_action();
+                    shot("filtered")?;
+                    activate("PeoplePage::clear-filter")?;
+                    slint::platform::update_timers_and_animations();
                     activate("PeoplePage::people-book")?;
                     shot("book")?;
                     if compact { activate("PeoplePage::book-back")?; }

@@ -82,6 +82,8 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             choices.insert(row.key.to_string(), (peer.key, row.mode));
         }
     }
+    let lamps = app.global::<crate::ui::Lamps>();
+    let only_payments_down = lamps.get_nostr_fault() == "payments";
     let mut endpoints = Vec::with_capacity(rows.len());
     let count = rows.len() - f.links.len() / 2;
     for (i, c) in f.contacts.iter().enumerate() {
@@ -123,14 +125,16 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             key: c.key.clone().into(),
             glaux: c.glaux,
             nostr: !c.glaux && !c.npub.is_empty(),
+            nostr_down: !c.glaux && matches!(lamps.get_nostr_tone(), 0 | 2) && !only_payments_down,
             available: glaux::can_chat(app, c),
             verified: c.checked && !rows[i].mismatch,
+            fully_verified: false, partial: false,
             // A linked transport does not inherit its neighbour's verification.
             address_verified: c.checked && !rows[i].mismatch && c.address.is_some(),
             pay_ready: can_pay(app, c),
             tor_ready: tor_enabled(app),
             route: if c.glaux { app.global::<crate::ui::Glaux>().get_route() }
-                else { app.global::<crate::ui::Lamps>().get_nostr_route() },
+                else if only_payments_down { lamps.get_nostr_configured() } else { lamps.get_nostr_route() },
             reason: if c.glaux {
                 if c.needs_signed_invite { glaux::renew_note().into() }
                 else if !app.global::<crate::ui::Glaux>().get_enabled() { tr("Off", "Выключено").into() }
@@ -147,6 +151,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             unread,
         });
     }
+    crate::people_filter::coverage(&mut endpoints);
     routes.set_rows(model(endpoints));
     routes.set_count(if f.links.is_empty() { -1 } else { count as i32 });
 }
@@ -222,6 +227,7 @@ fn tor_enabled(app: &App) -> bool {
 }
 
 pub(super) fn wire(app: &App) {
+    crate::people_filter::wire(app);
     let weak = app.as_weak();
     app.global::<ContactRoutes>().on_hide(move |key, hidden| {
         let Some(app) = weak.upgrade() else { return };

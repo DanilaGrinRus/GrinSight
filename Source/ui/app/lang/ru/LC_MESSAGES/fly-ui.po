@@ -913,7 +913,7 @@ msgid "More"
 msgstr "Ещё"
 
 msgid "Compare the check code"
-msgstr "Сверить код"
+msgstr "Сверить"
 
 msgid "Delete the contact…"
 msgstr "Удалить контакт…"
@@ -2956,7 +2956,7 @@ msgid "The automatic check passed. Do you confirm it?"
 msgstr "Автоматическая проверка прошла. Подтверждаете?"
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
-msgstr "Убедитесь, что {} сам прислал эту ссылку. Затем сверьте шесть слов — это даёт «личность подтверждена»."
+msgstr "Убедитесь, что {} сам прислал эту ссылку. Затем сверьте шесть слов — появится отметка «Сверен»."
 
 msgid "Show the key to carry it to another wallet, or bring one from there"
 msgstr "Показать ключ, чтобы перенести его в другой кошелёк, или принести ключ оттуда"
@@ -5436,7 +5436,7 @@ msgid "Use a different password for the file. At least 12 characters, up to 512 
 msgstr "Пароль файла должен отличаться от пароля кошелька. Минимум 12 символов, максимум 512 байт в UTF-8."
 
 msgid "Chat via"
-msgstr "Канал"
+msgstr "Как связываться"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "Сохраните оба контакта. В карточке Nostr нажмите «Привязать контакт GlauxMail»."
@@ -5869,9 +5869,6 @@ msgstr "Запросить у реле снова"
 msgid "Blocked"
 msgstr "Заблокированные"
 
-msgid "By name"
-msgstr "По имени"
-
 msgid "Conversations"
 msgstr "Беседы"
 
@@ -6024,3 +6021,42 @@ msgstr "Написать"
 
 msgid "alice@service"
 msgstr "алиса@сервис"
+
+msgid "Contact verified"
+msgstr "Сверен"
+
+msgid "Contact not verified"
+msgstr "Не сверен"
+
+msgid "Partially verified"
+msgstr "Сверен не полностью"
+
+msgid "Verified contacts"
+msgstr "Сверенные"
+
+msgid "Who to show"
+msgstr "Кого показать"
+
+msgid "Except hidden"
+msgstr "Кроме скрытых"
+
+msgid "Six words match"
+msgstr "Шесть слов совпали"
+
+msgid "Group conversations"
+msgstr "Общие беседы"
+
+msgid "Hidden from the main list"
+msgstr "В общем списке не видны"
+
+msgid "{} of {}"
+msgstr "{} из {}"
+
+msgid "No verified channel ready"
+msgstr "Нет готового сверенного канала"
+
+msgid "Manual text"
+msgstr "Текстом вручную"
+
+msgid "Payment priority"
+msgstr "Приоритет оплаты: Nostr → Tor → GlauxMail"

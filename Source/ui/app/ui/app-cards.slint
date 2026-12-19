@@ -577,7 +577,7 @@ export component ContactsCard inherits Card {
                     spacing: 2px;
                     HorizontalLayout {
                         spacing: 6px;
-                        Text { text: c.checked ? c.name + " ✓" : c.name; color: Theme.text; font-size: 15px; font-weight: c.unread > 0 ? 700 : 500; overflow: elide; horizontal-stretch: 1; }
+                        Text { text: ContactRoutes.complete(i, c.checked) ? c.name + " ✓" : c.name; color: Theme.text; font-size: 15px; font-weight: c.unread > 0 ? 700 : 500; overflow: elide; horizontal-stretch: 1; }
                         Text { text: c.time; color: Theme.muted; font-size: 12px; }
                     }
                     HorizontalLayout {
@@ -597,17 +597,20 @@ export component ContactsCard inherits Card {
 
 // O75: what is said of a contact under its name in a conversation.
 export component ContactState inherits Text {
+    in property <int> index: -1;
+    private property <bool> partial: root.index >= 0 && root.index < ContactRoutes.rows.length && ContactRoutes.rows[root.index].partial;
     in property <Contact> c;
     in property <string> note;
     in property <bool> show-tick;
     private property <bool> inconsistent: root.c.mismatch || root.c.phrase == 3;
     text: root.note != "" ? root.note
         : root.inconsistent ? Theme.caution + @tr("check code does not match — check the address")
-        : root.c.checked ? (root.show-tick ? "✓ " : "") + @tr("identity confirmed")
+        : root.partial ? @tr("Partially verified")
+        : root.c.checked ? (root.show-tick ? "✓ " : "") + @tr("Contact verified")
         : root.c.phrase == 2 ? @tr("details match · confirm it")
         : root.c.traded ? @tr("you have paid them · check code not compared")
-        : @tr("check code not compared");
-    color: root.inconsistent ? Theme.warn : root.note != "" ? Theme.muted : root.c.checked ? Theme.state-ok : Theme.muted;
+        : @tr("Contact not verified");
+    color: root.inconsistent ? Theme.warn : root.note != "" || root.partial ? Theme.muted : root.c.checked ? Theme.state-ok : Theme.muted;
     font-size: 13px;
     overflow: elide;
     accessible-role: text;
@@ -682,13 +685,13 @@ export component RecentContacts inherits Card {
                             Avatar {
                                 letter: contact.initial;
                                 side: 30px;
-                                background: contact.checked && !Theme.dots ? Theme.state-ok.with-alpha(0.18) : Theme.text.with-alpha(0.08);
+                                background: ContactRoutes.complete(index, contact.checked) && !Theme.dots ? Theme.state-ok.with-alpha(0.18) : Theme.text.with-alpha(0.08);
                             }
                         }
                         VerticalLayout {
                             alignment: center;
                             horizontal-stretch: 1;
-                            Text { text: contact.mismatch ? contact.name + " !" : contact.checked ? contact.name + " ✓" : contact.name; color: Theme.text; font-size: 15px; font-weight: contact.unread > 0 ? 700 : 500; overflow: elide; }
+                            Text { text: contact.mismatch ? contact.name + " !" : ContactRoutes.complete(index, contact.checked) ? contact.name + " ✓" : contact.name; color: Theme.text; font-size: 15px; font-weight: contact.unread > 0 ? 700 : 500; overflow: elide; }
                             Text { text: (contact.attention ? Theme.caution : "") + contact.last; color: contact.attention ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; }
                         }
                         if contact.unread > 0: VerticalLayout {
@@ -853,14 +856,14 @@ export component ConversationCard inherits Card {
                             horizontal-stretch: 1;
                             spacing: 2px;
                             Text {
-                                text: root.current.checked && !root.current.mismatch && root.current.phrase != 3 ? root.chat-name + " ✓" : root.chat-name;
+                                text: ContactRoutes.complete(root.picked, root.current.checked) && !root.current.mismatch && root.current.phrase != 3 ? root.chat-name + " ✓" : root.chat-name;
                                 color: Theme.text;
                                 font-size: 16px;
                                 font-weight: 700;
                                 overflow: elide;
                             }
                             if root.current.phrase == 0 || root.current.phrase >= 4 || (root.current.checked && root.current.phrase == 2)
-                                || root.chat-note != "": ContactState { c: root.current; note: root.chat-note; }
+                                || root.chat-note != "": ContactState { index: root.picked; c: root.current; note: root.chat-note; }
                         }
                         if root.compact-empty: VerticalLayout {
                             alignment: center;
@@ -902,7 +905,7 @@ export component ConversationCard inherits Card {
                     alignment: center;
                     ContactCheckAction {
                         phrase: root.current.phrase;
-                        checked: root.current.checked;
+                        checked: ContactRoutes.complete(root.picked, root.current.checked);
                         compare => { root.compare(root.picked); }
                     }
                 }
@@ -958,7 +961,7 @@ export component ConversationCard inherits Card {
         }
         if root.selected: ContactConfirmOffer {
             phrase: root.current.phrase;
-            checked: root.current.checked;
+            checked: ContactRoutes.complete(root.picked, root.current.checked);
             name: root.chat-name;
             padding-left: 18px;
             padding-right: 14px;
@@ -1073,7 +1076,7 @@ export component GlauxSheet inherits Sheet {
     property <bool> reviewed: root.peer-invite == Glaux.reviewed-invite && Glaux.check-code != "" && Glaux.reviewed-endpoint != "";
     changed added => { root.peer-name = ""; root.peer-invite = ""; }
     property <int> step: 1;
-    init => { root.step = Glaux.can-invite && !root.paused ? 2 : 1; }
+    init => { root.step = Glaux.expected-key != "" ? 3 : Glaux.can-invite && !root.paused ? 2 : 1; }
     if root.paused: Muted {
         text: ConnectionCheck.pending ? @tr("Offline")
             : Theme.caution + @tr("GlauxMail is paused. Resuming allows connections outside Tor.") + " · " + Glaux.route-label;
@@ -1394,7 +1397,7 @@ export component ContactsSheet inherits Sheet {
                     spacing: 3px;
                     Text { text: c.name; color: Theme.text; font-size: 15px; font-weight: c.unread > 0 ? 700 : 500; overflow: elide; }
                     if c.last != "": Text { text: (c.attention ? Theme.caution : "") + c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
-                    if c.checked || c.mismatch || c.phrase == 2 || c.phrase == 3: ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
+                    if c.checked || c.mismatch || c.phrase == 2 || c.phrase == 3: ContactState { index: i; c: c; show-tick: true; font-size: 12px; min-width: 0px; }
                     if c.traded: Muted { text: @tr("you have paid them: a payment is in a block"); font-size: 12px; wrap: word-wrap; min-width: 0px; }
                 }
                 if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }

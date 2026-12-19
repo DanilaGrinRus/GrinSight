@@ -165,7 +165,7 @@ export component AddressBookWindow inherits Window {
                                     min-width: 0px;
                                     Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: c.unread > 0 ? 700 : 500; overflow: elide; }
                                     if c.last != "": Text { text: (c.attention ? Theme.caution : "") + c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
-                                    if c.last == "": ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
+                                    if c.last == "": ContactState { index: i; c: c; show-tick: true; font-size: 12px; min-width: 0px; }
                                 }
                                 if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
                             }

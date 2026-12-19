@@ -428,7 +428,7 @@ msgid "Coming in: {} GRIN · waiting for a block"
 msgstr "À recevoir : {} GRIN · en attente d’un bloc"
 
 msgid "Compare the check code"
-msgstr "Comparer le code de vérification"
+msgstr "Vérifier"
 
 #. runtime
 msgid "Confirmation"
@@ -10374,7 +10374,7 @@ msgid "Show events"
 msgstr "Afficher les événements"
 
 msgid "Compare six words"
-msgstr "Comparer six mots"
+msgstr "Vérifier les six mots"
 
 msgid "Signature valid"
 msgstr "Signature valide"
@@ -10742,9 +10742,6 @@ msgstr "Interroger à nouveau les relais"
 msgid "Blocked"
 msgstr "Bloqués"
 
-msgid "By name"
-msgstr "Par nom"
-
 msgid "Conversations"
 msgstr "Discussions"
 
@@ -10905,3 +10902,42 @@ msgstr "Écrire"
 
 msgid "alice@service"
 msgstr "alice@service"
+
+msgid "Contact verified"
+msgstr "Vérifié"
+
+msgid "Contact not verified"
+msgstr "Non vérifié"
+
+msgid "Partially verified"
+msgstr "Partiellement vérifié"
+
+msgid "Verified contacts"
+msgstr "Vérifiés"
+
+msgid "Who to show"
+msgstr "Qui afficher"
+
+msgid "Except hidden"
+msgstr "Sauf les contacts masqués"
+
+msgid "Six words match"
+msgstr "Les six mots correspondent"
+
+msgid "Group conversations"
+msgstr "Conversations de groupe"
+
+msgid "Hidden from the main list"
+msgstr "Masqués dans la liste principale"
+
+msgid "{} of {}"
+msgstr "{} sur {}"
+
+msgid "No verified channel ready"
+msgstr "Aucun canal vérifié disponible"
+
+msgid "Manual text"
+msgstr "Texte à transmettre soi-même"
+
+msgid "Payment priority"
+msgstr "Priorité de paiement : Nostr → Tor → GlauxMail"

@@ -241,6 +241,10 @@ export global Lamps {
     in-out property <string> nostr;
     in-out property <string> nostr-route;
     in-out property <string> nostr-configured;
+    // Only a ready service can report an isolated failure for one operation.
+    in-out property <string> nostr-fault;
+    out property <string> nostr-payment-route: root.nostr-tone == 1 ? root.nostr-route
+        : root.nostr-fault == "chat" ? root.nostr-configured : "";
     in-out property <bool> chain-verified;
     in-out property <bool> chain-running;
     // what each state means and what to do about it

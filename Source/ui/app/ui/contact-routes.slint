@@ -3,10 +3,10 @@ import { Theme } from "theme.slint";
 
 export struct ContactEndpoint {
     preview: string, short-address: string, npub: string, hidden: bool, blocked: bool,
-    verified: bool, address-verified: bool,
+    verified: bool, address-verified: bool, fully-verified: bool, partial: bool,
     pay-ready: bool, tor-ready: bool,
     mode: int, available: bool, i2p: bool, route: string, reason: string,
-    key: string, glaux: bool, nostr: bool, peer: int, address: string, unread: int,
+    key: string, glaux: bool, nostr: bool, nostr-down: bool, peer: int, address: string, unread: int,
 }
 
 export struct LinkChoice {
@@ -31,11 +31,22 @@ export global ContactRoutes {
     callback goblin();
     callback hide(string, bool);
     in-out property <int> book-action;
+    public pure function complete(i: int, fallback: bool) -> bool {
+        return i >= 0 && i < self.rows.length ? self.rows[i].fully-verified : fallback;
+    }
+    public pure function automatic(i: int) -> int {
+        let g = self.endpoint(i, true);
+        let n = self.endpoint(i, false);
+        // A pending probe alone is not a reason to change transports.
+        if n < 0 { return g; }
+        if g < 0 || !self.rows[g].available { return n; }
+        return self.rows[n].available && !self.rows[n].nostr-down ? n : g;
+    }
     public pure function preferred(i: int) -> int {
         if self.peer(i) < 0 { return i; }
         let g = self.rows[i].glaux ? i : self.peer(i);
         let n = self.rows[i].glaux ? self.peer(i) : i;
-        return self.rows[i].mode == 1 || (self.rows[i].mode == 0 && self.rows[g].available) ? g : n;
+        return self.rows[i].mode == 0 ? self.automatic(i) : self.rows[i].mode == 1 ? g : n;
     }
     in property <[ContactEndpoint]> rows;
     // The visible prefix contains one row per person. A hidden endpoint still
@@ -78,7 +89,7 @@ export component ChatChannels inherits VerticalLayout {
         if !root.busy && root.other >= 0 {
             ContactRoutes.prefer(ContactRoutes.rows[root.current].key, mode);
             root.expanded = false;
-            let target = mode == 1 || (mode == 0 && ContactRoutes.rows[root.g].available) ? root.g : root.n;
+            let target = mode == 0 ? ContactRoutes.automatic(root.current) : mode == 1 ? root.g : root.n;
             if target != root.current { root.choose(target); }
         }
     }
@@ -97,7 +108,7 @@ export component ChatChannels inherits VerticalLayout {
             size: S; kind: root.mode == 0 ? tonal : outline; text: @tr("Auto");
             enabled: !root.busy; clicked => { root.select(0); }
         }
-        for i in [root.g, root.n]: VerticalLayout {
+        for i in [root.n, root.g]: VerticalLayout {
             private property <bool> valid: ContactRoutes.chat(i);
             private property <bool> g: self.valid && ContactRoutes.rows[i].glaux;
             private property <string> route: self.valid ? ContactRoutes.rows[i].route : "";
@@ -108,7 +119,7 @@ export component ChatChannels inherits VerticalLayout {
                 clicked => { root.select(parent.g ? 1 : 2); }
             }
             if self.valid: Muted {
-                private property <bool> direct-risk: ContactRoutes.rows[i].available && !ContactRoutes.rows[i].i2p && (parent.route == "direct" || parent.route == "auto");
+                private property <bool> direct-risk: ContactRoutes.rows[i].available && !ContactRoutes.rows[i].i2p && parent.route != "tor" && parent.route != "socks5";
                 color: self.direct-risk ? Theme.warn : Theme.muted;
                 text: (self.direct-risk ? Theme.caution : "") + (!ContactRoutes.rows[i].available ? @tr("Unavailable")
                     : parent.g ? @tr("Ready") : ContactRoutes.rows[i].reason)
