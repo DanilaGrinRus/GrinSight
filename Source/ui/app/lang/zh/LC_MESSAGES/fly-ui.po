@@ -5101,6 +5101,7 @@ msgstr "翡翠与冰"
 msgid "Colour"
 msgstr "颜色"
 
+#. runtime
 msgid "Contact"
 msgstr "联系人"
 
@@ -6447,6 +6448,7 @@ msgstr "已添加联系人：{}。钱包中已有：{}。来自存档的消息�
 msgid "I cleared our conversation history on my side."
 msgstr "我已清空我这边的对话记录。"
 
+#. runtime
 msgid "Address book"
 msgstr "通讯录"
 
@@ -8239,6 +8241,7 @@ msgstr "{} 更改了群组名称或成员"
 msgid "Notices are off: they are kept in the journals, no counters"
 msgstr "通知已关闭：仍保存在日志中，不显示计数"
 
+#. runtime
 msgid "Listings"
 msgstr "分类信息"
 
@@ -10365,3 +10368,54 @@ msgstr "已有账户"
 
 msgid "If the browser didn’t open, copy this address and open it in your browser."
 msgstr "如果浏览器未打开，请复制此地址并在浏览器中打开。"
+
+#. runtime
+msgid "Payment no longer pending"
+msgstr "付款已无需处理"
+
+#. runtime
+msgid "Peer connection lost"
+msgstr "节点连接已断开"
+
+#. runtime
+msgid "Peer connection restored"
+msgstr "节点连接已恢复"
+
+#. runtime
+msgid "Check the exchange status"
+msgstr "检查交易所状态"
+
+#. runtime
+msgid "You are now contacts"
+msgstr "你们已成为联系人"
+
+#. runtime
+msgid "{} (unverified)"
+msgstr "{}（未核实）"
+
+#. runtime
+msgid "Chat request"
+msgstr "聊天请求"
+
+#. runtime
+msgid "New group message"
+msgstr "新群消息"
+
+#. runtime
+msgid "Reply to {}"
+msgstr "回复 {}"
+
+msgid "Payments to review: {}"
+msgstr "待审核付款：{}"
+
+msgid " · {} more"
+msgstr " · 另有 {} 条"
+
+msgid "Dismiss notification"
+msgstr "关闭通知"
+
+msgid "Show events"
+msgstr "查看事件"
+
+msgid "Compare six words"
+msgstr "核对六个词"

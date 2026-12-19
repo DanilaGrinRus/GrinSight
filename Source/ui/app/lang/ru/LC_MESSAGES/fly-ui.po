@@ -5617,3 +5617,22 @@ msgstr "У меня уже есть аккаунт"
 
 msgid "If the browser didn’t open, copy this address and open it in your browser."
 msgstr "Если браузер не открылся, скопируйте адрес и откройте его в браузере."
+
+#. runtime
+msgid "You are now contacts"
+msgstr "Теперь вы в контактах"
+
+msgid "Payments to review: {}"
+msgstr "Платежей на проверку: {}"
+
+msgid " · {} more"
+msgstr " · ещё {}"
+
+msgid "Dismiss notification"
+msgstr "Закрыть уведомление"
+
+msgid "Show events"
+msgstr "Показать события"
+
+msgid "Compare six words"
+msgstr "Сверить шесть слов"

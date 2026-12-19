@@ -5101,6 +5101,7 @@ msgstr "エメラルドと氷"
 msgid "Colour"
 msgstr "色"
 
+#. runtime
 msgid "Contact"
 msgstr "連絡先"
 
@@ -6447,6 +6448,7 @@ msgstr "追加した連絡先：{}。既にあった：{}。アーカイブか�
 msgid "I cleared our conversation history on my side."
 msgstr "こちら側の会話履歴を消去しました。"
 
+#. runtime
 msgid "Address book"
 msgstr "アドレス帳"
 
@@ -8239,6 +8241,7 @@ msgstr "{} がグループの名前かメンバーを変更しました"
 msgid "Notices are off: they are kept in the journals, no counters"
 msgstr "通知はオフ：記録には残り、件数は表示されません"
 
+#. runtime
 msgid "Listings"
 msgstr "掲示"
 
@@ -10365,3 +10368,54 @@ msgstr "アカウントをお持ちの方"
 
 msgid "If the browser didn’t open, copy this address and open it in your browser."
 msgstr "ブラウザが開かない場合は、このアドレスをコピーしてブラウザで開いてください。"
+
+#. runtime
+msgid "Payment no longer pending"
+msgstr "保留中の支払いではありません"
+
+#. runtime
+msgid "Peer connection lost"
+msgstr "ピアとの接続が切れました"
+
+#. runtime
+msgid "Peer connection restored"
+msgstr "ピアとの接続が復旧しました"
+
+#. runtime
+msgid "Check the exchange status"
+msgstr "取引所の状態を確認"
+
+#. runtime
+msgid "You are now contacts"
+msgstr "連絡先に追加しました"
+
+#. runtime
+msgid "{} (unverified)"
+msgstr "{}（未確認）"
+
+#. runtime
+msgid "Chat request"
+msgstr "チャットリクエスト"
+
+#. runtime
+msgid "New group message"
+msgstr "グループの新着メッセージ"
+
+#. runtime
+msgid "Reply to {}"
+msgstr "{} への返信"
+
+msgid "Payments to review: {}"
+msgstr "要確認の支払い：{} 件"
+
+msgid " · {} more"
+msgstr " · ほか {} 件"
+
+msgid "Dismiss notification"
+msgstr "通知を閉じる"
+
+msgid "Show events"
+msgstr "イベントを表示"
+
+msgid "Compare six words"
+msgstr "6 単語を照合"

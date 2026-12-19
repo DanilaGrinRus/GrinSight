@@ -5101,6 +5101,7 @@ msgstr "Émeraude et glace"
 msgid "Colour"
 msgstr "Couleur"
 
+#. runtime
 msgid "Contact"
 msgstr "Contact"
 
@@ -6447,6 +6448,7 @@ msgstr "Contacts ajoutés : {}. Déjà dans le portefeuille : {}. Messages de l�
 msgid "I cleared our conversation history on my side."
 msgstr "J’ai effacé l’historique de notre conversation de mon côté."
 
+#. runtime
 msgid "Address book"
 msgstr "Carnet d’adresses"
 
@@ -8239,6 +8241,7 @@ msgstr "{} a changé le nom ou les membres du groupe"
 msgid "Notices are off: they are kept in the journals, no counters"
 msgstr "Avis désactivés : ils restent dans les journaux, sans compteurs"
 
+#. runtime
 msgid "Listings"
 msgstr "Annonces"
 
@@ -10365,3 +10368,54 @@ msgstr "J’ai déjà un compte"
 
 msgid "If the browser didn’t open, copy this address and open it in your browser."
 msgstr "Si le navigateur ne s’ouvre pas, copiez cette adresse et ouvrez-la dans votre navigateur."
+
+#. runtime
+msgid "Payment no longer pending"
+msgstr "Ce paiement n’est plus en attente"
+
+#. runtime
+msgid "Peer connection lost"
+msgstr "Connexion aux pairs perdue"
+
+#. runtime
+msgid "Peer connection restored"
+msgstr "Connexion aux pairs rétablie"
+
+#. runtime
+msgid "Check the exchange status"
+msgstr "Vérifier l’état de la plateforme"
+
+#. runtime
+msgid "You are now contacts"
+msgstr "Vous êtes maintenant en contact"
+
+#. runtime
+msgid "{} (unverified)"
+msgstr "{} (non vérifié)"
+
+#. runtime
+msgid "Chat request"
+msgstr "Demande de discussion"
+
+#. runtime
+msgid "New group message"
+msgstr "Nouveau message de groupe"
+
+#. runtime
+msgid "Reply to {}"
+msgstr "Réponse à {}"
+
+msgid "Payments to review: {}"
+msgstr "Paiements à vérifier : {}"
+
+msgid " · {} more"
+msgstr " · {} de plus"
+
+msgid "Dismiss notification"
+msgstr "Fermer la notification"
+
+msgid "Show events"
+msgstr "Afficher les événements"
+
+msgid "Compare six words"
+msgstr "Comparer six mots"

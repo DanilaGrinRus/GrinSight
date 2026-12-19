@@ -5101,6 +5101,7 @@ msgstr "에메랄드와 얼음"
 msgid "Colour"
 msgstr "색상"
 
+#. runtime
 msgid "Contact"
 msgstr "연락처"
 
@@ -6447,6 +6448,7 @@ msgstr "추가된 연락처: {}. 이미 있음: {}. 보관본 메시지: {}."
 msgid "I cleared our conversation history on my side."
 msgstr "제 쪽에서 대화 기록을 지웠습니다."
 
+#. runtime
 msgid "Address book"
 msgstr "주소록"
 
@@ -8239,6 +8241,7 @@ msgstr "{} 님이 그룹 이름이나 멤버를 바꿨습니다"
 msgid "Notices are off: they are kept in the journals, no counters"
 msgstr "알림이 꺼져 있습니다: 기록에는 남고 숫자는 표시되지 않습니다"
 
+#. runtime
 msgid "Listings"
 msgstr "게시물"
 
@@ -10365,3 +10368,54 @@ msgstr "이미 계정이 있습니다"
 
 msgid "If the browser didn’t open, copy this address and open it in your browser."
 msgstr "브라우저가 열리지 않으면 이 주소를 복사하여 브라우저에서 여세요."
+
+#. runtime
+msgid "Payment no longer pending"
+msgstr "더 이상 대기 중인 결제가 아닙니다"
+
+#. runtime
+msgid "Peer connection lost"
+msgstr "피어 연결이 끊겼습니다"
+
+#. runtime
+msgid "Peer connection restored"
+msgstr "피어 연결이 복구되었습니다"
+
+#. runtime
+msgid "Check the exchange status"
+msgstr "거래소 상태 확인"
+
+#. runtime
+msgid "You are now contacts"
+msgstr "연락처에 추가되었습니다"
+
+#. runtime
+msgid "{} (unverified)"
+msgstr "{} (미확인)"
+
+#. runtime
+msgid "Chat request"
+msgstr "대화 요청"
+
+#. runtime
+msgid "New group message"
+msgstr "새 그룹 메시지"
+
+#. runtime
+msgid "Reply to {}"
+msgstr "{}에 대한 답변"
+
+msgid "Payments to review: {}"
+msgstr "검토할 결제: {}건"
+
+msgid " · {} more"
+msgstr " · 외 {}건"
+
+msgid "Dismiss notification"
+msgstr "알림 닫기"
+
+msgid "Show events"
+msgstr "이벤트 보기"
+
+msgid "Compare six words"
+msgstr "단어 6개 비교"
