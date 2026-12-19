@@ -42,3 +42,6 @@ required-features = ["native-tor"]
 name = "fly-exchange-fixture"
 path = "src/bin/fly-exchange-fixture.rs"
 required-features = ["loopback-fixture"]
+
+[profile.release]
+overflow-checks = true

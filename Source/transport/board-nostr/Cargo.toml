@@ -41,3 +41,6 @@ tor-dirmgr = { path = "../vendor/tor-dirmgr-0.48.0-sqlite" }
 nostr-relay-pool = { path = "../vendor/nostr-relay-pool-0.44.3-privacy" }
 nostr-database = { path = "../vendor/nostr-database-0.44.0-lru" }
 nostr-sdk = { path = "../vendor/nostr-sdk-0.44.1-privacy" }
+
+[profile.release]
+overflow-checks = true
