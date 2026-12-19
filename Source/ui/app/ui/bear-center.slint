@@ -234,10 +234,10 @@ export component BearMap inherits Rectangle {
     function configure(i: int) { root.editing = root.editing == i ? -1 : i; }
     function choose(i: int, direct: bool) {
         root.editing = -1;
-        if ConnectionCheck.uses-tor && !ConnectionCheck.pending && !ConnectionCheck.busy {
+        if !ConnectionCheck.pending && !ConnectionCheck.busy {
             if i == 1 { ConnectionCheck.choose-nostr(direct); }
             else if i == 3 { ConnectionCheck.choose-sync(!direct); }
-            else if i == 2 || i == 5 { ConnectionCheck.choose-module(i, direct); }
+            else if i == 2 || i == 5 { ConnectionCheck.set-module-route(i, direct, true); }
         }
     }
     in property <length> room;
@@ -326,8 +326,8 @@ export component BearMap inherits Rectangle {
             accessible-role: button; accessible-label: item.title + " " + item.status
                 + (i == 3 && !row.changeable && item.route != "" ? " · " + row.route-label : "");
             accessible-action-default => { root.inspect(i); }
-            property <bool> changeable: (i == 1 || i == 3 || (i == 2 && Marketplace.exchange-enabled) || (i == 5 && Marketplace.board-enabled))
-                && ConnectionCheck.uses-tor && !ConnectionCheck.pending && !ConnectionCheck.busy
+            property <bool> changeable: (((i == 1 || i == 3) && ConnectionCheck.uses-tor) || (i == 2 && Marketplace.exchange-available) || (i == 5 && Marketplace.board-available))
+                && !ConnectionCheck.pending && !ConnectionCheck.busy
                 && (i != 2 || !Marketplace.exchange-busy) && (i != 5 || !Marketplace.board-busy);
             property <string> route-label: item.route == "i2p" ? "I2P" : item.route == "mixed" ? "I2P + IP" : item.route == "tor" ? "Tor" : item.route == "direct" ? "Direct" : item.route == "lan" ? "LAN" : item.route == "socks5" ? "SOCKS5" : "—";
             tap := TouchArea { mouse-cursor: pointer; clicked => { root.highlight = row.via-tor ? 0 : item.route == "direct" || item.route == "lan" ? 1 : -1; root.inspect(i); } }
@@ -361,22 +361,25 @@ export component BearMap inherits Rectangle {
                 }
                 if root.editing == i && row.changeable: HorizontalLayout {
                     spacing: 4px; alignment: center;
-                    for name[j] in ["Tor", "Direct"]: VerticalLayout {
+                    if ConnectionCheck.uses-tor: VerticalLayout {
                         alignment: center;
-                        Btn {
-                            width: j == 0 ? 46px : 62px; size: S; inset: 4px; text: name;
-                            accessible-label: item.title + " · " + name;
-                            kind: row.route-label == name ? tonal : outline;
-                            clicked => {
-                                if j == 1 && i == 5 && Marketplace.board-phase == "consent" {
-                                    root.editing = -1;
-                                    Marketplace.allow-board(true);
-                                } else if j == 1 && i == 2 && Marketplace.exchange-reason == "exchange_direct_consent" {
-                                    root.editing = -1;
-                                    Marketplace.allow-exchange(true);
-                                } else if row.route-label == name { root.editing = -1; }
-                                else { root.choose(i, j == 1); }
-                            }
+                        Btn { width: 46px; size: S; inset: 4px; text: "Tor";
+                            accessible-label: item.title + " · Tor"; kind: row.route-label == "Tor" ? tonal : outline;
+                            clicked => { root.choose(i, false); }
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Btn { width: 62px; size: S; inset: 4px; text: "Direct";
+                            accessible-label: item.title + " · Direct"; kind: row.route-label == "Direct" ? tonal : outline;
+                            clicked => { root.choose(i, true); }
+                        }
+                    }
+                    if i == 2 || i == 5: VerticalLayout {
+                        alignment: center;
+                        Btn { width: 42px; size: S; inset: 4px; text: @tr("Off");
+                            accessible-label: item.title + " · " + @tr("Off");
+                            clicked => { root.editing = -1; ConnectionCheck.disable-service(i); }
                         }
                     }
                 }

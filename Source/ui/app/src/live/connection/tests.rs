@@ -166,7 +166,12 @@ fn unconfirmed_direct_routes_never_reach_the_host() -> Result<(), Box<dyn std::e
         let params = request.get("params").checked()?;
         assert_eq!(params.get("confirmed"), Some(&json!(true)));
         if method == "host.connection" {
-            assert_eq!(params.get("action").and_then(Value::as_str), Some(action));
+            if matches!(action, "board_route" | "exchange_route") {
+                assert_eq!(params["action"], "services");
+                assert_eq!(params[action], "direct");
+            } else {
+                assert_eq!(params.get("action").and_then(Value::as_str), Some(action));
+            }
             assert_eq!(params.get("expected_revision"), Some(&json!(7)));
         } else {
             assert_eq!(params.get(action), Some(&json!(true)));

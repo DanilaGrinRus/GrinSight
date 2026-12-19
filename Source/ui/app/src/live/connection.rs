@@ -2054,37 +2054,40 @@ fn resume_glaux(app: &App, confirmed: bool) {
 }
 
 fn set_module_route(app: &App, id: i32, direct: bool, accepted: bool) {
-    let confirmed = !direct || accepted;
-    if !confirmed { return; }
+    if direct && !accepted { return; }
+    select_service(app, id, if direct { "direct" } else { "tor" });
+}
+
+// Only an explicit choice in the connection centre can grant or withdraw access.
+// The host persists the service and route together under the same revision.
+fn select_service(app: &App, id: i32, choice: &'static str) {
     use crate::ui::Marketplace;
     let check = app.global::<ConnectionCheck>();
     let modules = app.global::<Marketplace>();
-    if app.get_page() != 1 || check.get_busy() || check.get_pending() || !check.get_uses_tor() { return; }
-    let (action, grant) = match id {
-        2 if modules.get_exchange_enabled() && !modules.get_exchange_busy() => ("exchange_route", "exchange-direct-only"),
-        5 if modules.get_board_enabled() && !modules.get_board_busy() => ("board_route", "board-direct-only"),
+    if app.get_page() != 1 || check.get_busy() || check.get_pending() { return; }
+    let field = match id {
+        2 if modules.get_exchange_available() && !modules.get_exchange_busy() => "exchange_route",
+        5 if modules.get_board_available() && !modules.get_board_busy() => "board_route",
         _ => return,
     };
-    let Some(revision) = STATE.with(|s| s.borrow().status.as_ref().and_then(|s| s.revision)) else { return };
+    let Some((revision, route)) = STATE.with(|s| {
+        let state = s.borrow();
+        let status = state.status.as_ref()?;
+        Some((status.revision?, status.route))
+    }) else { return };
+    if route == Route::Pending || (choice == "tor" && route == Route::Direct) { return; }
     let Some(host) = client() else { return };
     begin_route_change(app);
-    let params = json!({"action":action, "enabled":direct, "confirmed":confirmed, "expected_revision":revision});
+    let params = json!({"action":"services", (field):choice, "confirmed":true, "expected_revision":revision});
     spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
-        let check = app.global::<ConnectionCheck>();
-        check.set_busy(false);
+        app.global::<ConnectionCheck>().set_busy(false);
         if app.get_page() != 1 { return; }
-        let status = result.ok().as_ref().and_then(HostStatus::read).filter(|s| {
-            let (wants, forced) = if id == 2 { (s.exchange_wants_direct, s.exchange_forced_tor) }
-                else { (s.board_wants_direct, s.board_forced_tor) };
-            matches!(s.route, Route::Tor(_)) && s.revision == revision.checked_add(1)
-                && s.route_profile == 0 && wants == direct && forced != direct
-        });
-        let Some(status) = status else { route_error(app, action); show(app); return };
-        let committed_revision = status.revision;
+        let status = result.ok().filter(|v| v.get(field).and_then(Value::as_str) == Some(choice))
+            .as_ref().and_then(HostStatus::read)
+            .filter(|s| s.route == route && s.revision == revision.checked_add(1));
+        let Some(status) = status else { route_error(app, field); show(app); return };
         update(app, status);
-        if STATE.with(|s| s.borrow().status.as_ref().and_then(|s| s.revision)) == committed_revision {
-            app.global::<Marketplace>().invoke_configure(grant.into(), direct, accepted);
-        }
+        super::refresh(app);
         show(app);
     });
 }
@@ -2504,6 +2507,8 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     check.on_fetch_webtunnel(move || { if let Some(app) = weak.upgrade() { fetch_webtunnel_now(&app); } });
     let weak = app.as_weak();
     check.on_resume_glaux(move |confirmed| { if let Some(app) = weak.upgrade() { resume_glaux(&app, confirmed); } });
+    let weak = app.as_weak();
+    check.on_disable_service(move |id| { if let Some(app) = weak.upgrade() { select_service(&app, id, "off"); } });
     let weak = app.as_weak();
     check.on_set_module_route(move |id, direct, accepted| { if let Some(app) = weak.upgrade() { set_module_route(&app, id, direct, accepted); } });
     let weak = app.as_weak();

@@ -130,6 +130,7 @@ export global ConnectionCheck {
     in-out property <bool> glaux-paused;
     out property <bool> can-resume-glaux: root.glaux-paused && !root.pending;
     callback resume-glaux(bool);
+    callback disable-service(int);
     callback set-module-route(int, bool, bool);
     in property <bool> nostr-direct;
     callback set-nostr-direct(bool, bool);
