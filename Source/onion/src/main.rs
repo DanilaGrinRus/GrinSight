@@ -393,7 +393,7 @@ fn post_problem(bad: http::Bad) -> String {
 async fn serve_one(shared: &Arc<Shared>, request: tor_hsservice::StreamRequest) {
     use tor_proto::stream::IncomingStreamRequest;
     let port = match request.request() {
-        IncomingStreamRequest::Begin(begin) => Some(begin.port()),
+        IncomingStreamRequest::Begin(begin) => Some(begin.port().get()),
         _ => None,
     };
     if port != Some(80) {
