@@ -13,7 +13,7 @@ use futures_rustls::{
     TlsConnector,
 };
 use rand::seq::SliceRandom;
-use rsa::{BoxedUint, Pkcs1v15Sign, RsaPublicKey};
+use rsa::{BoxedUint, Pkcs1v15Sign, PublicKey as RsaPublicKey};
 use sha2::{Digest, Sha512};
 use std::{
     collections::BTreeMap,
