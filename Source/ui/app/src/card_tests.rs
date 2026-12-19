@@ -3330,10 +3330,10 @@ fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<d
                 }.with_feed_amount(value.into())).collect()));
             screen.paint(width);
             let positions: Vec<_> = ElementHandle::find_by_element_id(&app, "FeedRow::feed-value")
-                .map(|row| row.absolute_position().x).collect();
+                .map(|row| row.absolute_position().x + row.size().width).collect();
             assert_eq!(positions.len(), 3);
             for x in &positions {
-                assert!((x - positions.first().checked()?).abs() <= 1., "decimal columns at {width}px: {positions:?}");
+                assert!((x - positions.first().checked()?).abs() <= 1., "right edges at {width}px: {positions:?}");
             }
             let mut previous = 0.;
             for id in ["Dashboard::flow-send", "Dashboard::flow-receive", "Dashboard::flow-card"] {
