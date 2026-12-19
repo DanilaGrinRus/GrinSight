@@ -25,6 +25,10 @@ fn reset_review(app: &App) {
         f.card_v2_merge = None;
     });
     app.set_contact_v2_incoming(0);
+    app.set_contact_v2_invite(false);
+    app.set_contact_v2_count(0);
+    app.set_contact_v2_grin(SharedString::new());
+    app.set_contact_v2_i2p(false);
     app.set_contact_v2_own(SharedString::new());
     app.set_contact_v2_result(SharedString::new());
     app.set_contact_v2_open(false);
@@ -53,6 +57,10 @@ struct Preview {
     id: String,
     name: String,
     details: String,
+    count: i32,
+    grin: String,
+    i2p: bool,
+    invited: bool,
     upgrade: bool,
     legacy: String,
     merge: Option<Zeroizing<String>>,
@@ -113,7 +121,12 @@ fn read(value: &Value, testnet: bool) -> Option<Preview> {
         (false, Some(_)) => Some(Zeroizing::new(key("merge_token")?.to_owned())),
         _ => return None,
     };
-    Some(Preview { id, name: label.text, details, upgrade: value.get("upgrade_required")?.as_bool()?,
+    Some(Preview { id, name: label.text, details,
+        count: i32::try_from(relays.len()).ok()?,
+        grin: value["address"].as_str().unwrap_or_default().to_owned(),
+        i2p: value["i2p"].as_bool()?,
+        invited: value.get("has_invitation").map_or(Some(false), Value::as_bool)?,
+        upgrade: value.get("upgrade_required")?.as_bool()?,
         legacy: legacy.join("\n"), merge })
 }
 
@@ -127,8 +140,15 @@ fn merge_token(confirmed: bool) -> Option<Zeroizing<String>> {
 
 /// True means consumed, including malformed or unsupported v2 links.
 pub(super) fn preview(app: &App, text: &str, testnet: bool) -> bool {
-    if !text.contains("grinsight:contact?v=2") { return false; }
-    begin(app, text, testnet, None);
+    let text = text.trim();
+    if let Some(data) = text.strip_prefix("grinsight://contact?v=2&d=") {
+        let canonical = Zeroizing::new(format!("{PREFIX}{data}"));
+        begin(app, &canonical, testnet, None);
+    } else if text.contains("grinsight:contact?v=2") || text.contains("grinsight://contact?v=2") {
+        begin(app, text, testnet, None);
+    } else {
+        return false;
+    }
     true
 }
 
@@ -176,6 +196,10 @@ fn begin(app: &App, text: &str, testnet: bool, source: Option<(String, bool)>) {
             app.set_contact_v2_name(card.name.into());
             app.set_contact_v2_id(card.id.into());
             app.set_contact_v2_details(card.details.into());
+            app.set_contact_v2_count(card.count);
+            app.set_contact_v2_i2p(card.i2p);
+            app.set_contact_v2_grin(card.grin.into());
+            app.set_contact_v2_invite(card.invited);
             app.set_contact_v2_upgrade(card.upgrade);
             app.set_contact_v2_incoming(source.map_or(0, |(_, reply)| if reply { 2 } else { 1 }));
             app.set_contact_v2_open(true);

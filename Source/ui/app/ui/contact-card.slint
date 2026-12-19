@@ -339,8 +339,10 @@ export component MyContactCard inherits Sheet {
     in-out property <string> error;
     pure callback make-link(string, string, string) -> string;
     callback share(string);
-    title: @tr("My contact card");
+    callback signed-card();
+    title: @tr("My contact card") + " · v1";
     card-width: 600px;
+    Btn { size: S; text: @tr("Create my signed v2 card"); clicked => { root.signed-card(); } }
     ContactCardFace {
         wallet-name: root.wallet-name;
         key: root.key;

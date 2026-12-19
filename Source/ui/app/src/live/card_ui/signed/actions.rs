@@ -63,15 +63,15 @@ fn compare(app: &App, id: &str, password: &str, choice: i32) {
     if stored != id || !matches!(choice, 1 | -1) { return; }
     let yes = choice == 1;
     app.set_sheet_busy(true);
-    spawn(app, move || client.call_secret("host.contact_v2.compare",
+    spawn(app, move || {client.call_secret("host.contact_v2.compare",
         json!({"id":id, "words":list.as_slice(), "confirmed":yes}), "password", &password, SLOW)
-        .is_ok_and(|r| r["checked"] == yes), move |app, ok| {
+        .is_ok_and(|r| r["checked"] == yes).then(||routes::reload(&client,&id,&password))}, move |app, outcome| {
             if !issue::current_tool(app, 2, &ticket) { return; }
             app.set_sheet_busy(false);
-            if !ok { return invalid(app); }
+            let Some(route) = outcome else { return invalid(app); };
             with(|f| f.card_v2_words = None);
             app.set_contact_v2_words(model(Vec::new()));
-            routes::compared(app, yes);
+            routes::updated(app, route.filter(|r|r.checked==yes));
             app.set_contact_v2_match(choice);
         });
 }

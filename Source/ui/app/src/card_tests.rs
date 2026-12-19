@@ -376,6 +376,46 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
 }
 
 #[test]
+fn signed_card_ui_keeps_the_legacy_card_and_never_auto_sends() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::signed_card_ui_keeps_the_legacy_card_and_never_auto_sends")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    crate::live::wire_test_contact_cards(&app);
+    let writes = Rc::new(Cell::new(0usize));
+    let saved = writes.clone();
+    app.on_contact_v2_accept(move |_,_,_,_| saved.set(saved.get().saturating_add(1)));
+    let sent = writes.clone();
+    app.on_contact_v2_mail(move |_,_,_,_,_,_| sent.set(sent.get().saturating_add(1)));
+    app.set_sheet(23);
+    app.set_contact_v2_tool(1);
+    app.set_contact_v2_relays(crate::model(vec!["wss://relay.test".into()]));
+    screen.paint(360);
+    button(&app,"For publication")?.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app,"For older versions")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(app.get_contact_v2_tool(),0);
+    button(&app,"Copy the card")?;
+    app.set_sheet(6);
+    app.set_contact_v2_open(true);
+    app.set_contact_v2_count(2);
+    app.set_contact_v2_name("Ana".into());
+    app.set_contact_v2_id("a".repeat(64).into());
+    app.set_contact_v2_invite(true);
+    app.set_contact_v2_upgrade(true);
+    app.set_nostr_on(false);
+    screen.paint(360);
+    button(&app,"Show signed details")?.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app,"Hide details")?;
+    assert_eq!(writes.get(),0);
+    Ok(())
+}
+
+#[test]
 fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::contact_card_clipboard_prefills_before_the_owner_saves")? {
         return Ok(());

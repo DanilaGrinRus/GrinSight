@@ -10,9 +10,10 @@ pub(crate) struct Person {
 #[derive(Clone)]
 pub(crate) struct Routes {
     person: Person,
-    checked: bool,
+    pub(super) checked: bool,
     blocked: bool,
     live: bool,
+    can_glaux: bool,
     details: String,
 }
 
@@ -71,6 +72,9 @@ fn parse(v: &Value, id: &str, selected: Option<&Person>) -> Option<Routes> {
     Some(Routes {
         person: p,
         checked,
+        can_glaux: !glaux_live
+            && v.get("can_enable_glaux")
+                .map_or(Some(false), Value::as_bool)?,
         blocked,
         live,
         details,
@@ -106,6 +110,7 @@ pub(super) fn clear(app: &App) {
     app.set_contact_v2_route_checked(false);
     app.set_contact_v2_route_blocked(false);
     app.set_contact_v2_route_enabled(false);
+    app.set_contact_v2_route_glaux(false);
 }
 
 fn list(app: &App, pw: &str) {
@@ -217,13 +222,7 @@ fn review(app: &App, index: i32, manual: &str, pw: &str) {
                 return invalid(app);
             };
             clear(app);
-            app.set_contact_v2_route_id(route.person.id.as_str().into());
-            app.set_contact_v2_route_name(route.person.name.as_str().into());
-            app.set_contact_v2_route_info(route.details.as_str().into());
-            app.set_contact_v2_route_checked(route.checked);
-            app.set_contact_v2_route_blocked(route.blocked);
-            app.set_contact_v2_route_enabled(route.live);
-            with(|f| f.card_v2_route = Some(route));
+            display(app, route);
         },
     );
 }
@@ -239,16 +238,49 @@ pub(super) fn matches_review(app: &App, id: &str) -> bool {
     })
 }
 
-pub(super) fn compared(app: &App, yes: bool) {
-    with(|f| {
-        if let Some(r) = &mut f.card_v2_route {
-            r.checked = yes;
-        }
-    });
-    app.set_contact_v2_route_checked(yes);
+fn display(app: &App, route: Routes) {
+    app.set_contact_v2_route_id(route.person.id.as_str().into());
+    app.set_contact_v2_route_name(route.person.name.as_str().into());
+    app.set_contact_v2_route_info(route.details.as_str().into());
+    app.set_contact_v2_route_checked(route.checked);
+    app.set_contact_v2_route_blocked(route.blocked);
+    app.set_contact_v2_route_enabled(route.live);
+    app.set_contact_v2_route_glaux(route.can_glaux);
+    with(|f| f.card_v2_route = Some(route));
 }
 
-fn enable(app: &App, pw: &str, consent: bool) {
+pub(super) fn reload(client: &Client, id: &str, password: &str) -> Option<Routes> {
+    let v = client
+        .call_secret(
+            "host.contact_v2.routes",
+            json!({"id":id}),
+            "password",
+            password,
+            SLOW,
+        )
+        .ok()?;
+    parse(&v, id, None)
+}
+
+pub(super) fn updated(app: &App, route: Option<Routes>) {
+    let old = with(|f| f.card_v2_route.take());
+    if let Some(r) = route.filter(|r| old.is_some_and(|was| was.person == r.person)) {
+        display(app, r);
+    } else {
+        app.set_contact_v2_route_blocked(true);
+        app.set_contact_v2_route_glaux(false);
+        app.set_contact_v2_route_info(SharedString::new());
+        sheet_error(
+            app,
+            tr(
+                "Changes saved. Reopen the latest card to see its channels.",
+                "Изменения сохранены. Откройте свежую визитку для просмотра каналов.",
+            ),
+        );
+    }
+}
+
+fn enable(app: &App, pw: &str, consent: bool, glaux: bool) {
     let Some(ticket) = issue::ticket(app, 2) else {
         return;
     };
@@ -262,7 +294,14 @@ fn enable(app: &App, pw: &str, consent: bool) {
     }) else {
         return;
     };
-    if !r.checked || r.live || r.blocked || !matches_review(app, &r.person.id) {
+    if r.blocked
+        || (if glaux {
+            !r.can_glaux || app.get_contact_v2_match() < 0
+        } else {
+            !r.checked || r.live
+        })
+        || !matches_review(app, &r.person.id)
+    {
         return;
     }
     let Some(client) = client() else { return };
@@ -272,9 +311,13 @@ fn enable(app: &App, pw: &str, consent: bool) {
     spawn(
         app,
         move || {
-            client
+            let ok = client
                 .call_secret(
-                    "host.contact_v2.enable_nostr",
+                    if glaux {
+                        "host.contact_v2.enable_glaux"
+                    } else {
+                        "host.contact_v2.enable_nostr"
+                    },
                     json!({
                         "id":r.person.id, "serial":r.person.serial, "confirm_enable":true
                     }),
@@ -282,25 +325,24 @@ fn enable(app: &App, pw: &str, consent: bool) {
                     &pw,
                     SLOW,
                 )
-                .is_ok_and(|v| v["enabled"] == true)
+                .is_ok_and(|v| v["enabled"] == true);
+            ok.then(|| reload(&client, &r.person.id, &pw))
         },
-        move |app, ok| {
+        move |app, outcome| {
             if !issue::current_tool(app, 2, &ticket) {
                 return;
             }
             app.set_sheet_busy(false);
-            if !ok {
+            let Some(route) = outcome else {
                 return sheet_error(
                     app,
                     tr(
-                        "Could not add Nostr. Check the password and review the latest card first.",
-                        "Не удалось добавить Nostr. Проверьте пароль и откройте последнюю визитку.",
+                        "Could not add this channel. Check the password and review the latest card.",
+                        "Не удалось добавить канал. Проверьте пароль и откройте свежую визитку.",
                     ),
                 );
-            }
-            with(|f| f.card_v2_route = None);
-            app.set_contact_v2_route_enabled(true);
-            app.set_contact_v2_route_info(SharedString::new());
+            };
+            updated(app, route);
             refresh(app);
         },
     );
@@ -322,7 +364,13 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     app.on_contact_v2_enable_nostr(move |pw, confirmed| {
         if let Some(app) = weak.upgrade() {
-            enable(&app, &pw, confirmed);
+            enable(&app, &pw, confirmed, false);
+        }
+    });
+    let weak = app.as_weak();
+    app.on_contact_v2_enable_glaux(move |pw, confirmed| {
+        if let Some(app) = weak.upgrade() {
+            enable(&app, &pw, confirmed, true);
         }
     });
 }
