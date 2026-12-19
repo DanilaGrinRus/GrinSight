@@ -1,6 +1,57 @@
 use super::*;
 use crate::profile;
 use std::{fs, path::Path};
+
+#[test]
+#[ignore = "isolated portable Testnet copy only; repeat on the same copy to verify persistence"]
+fn persist_contact_on_legacy_testnet_copy() -> Result<()> {
+    let dir = std::path::PathBuf::from(
+        std::env::var_os("GS_TEST_PROFILE_V2").ok_or("test profile missing")?,
+    );
+    let pass =
+        Zeroizing::new(std::env::var("GS_TEST_PASSWORD_V2").map_err(|_| "test password missing")?);
+    if !dir.is_absolute()
+        || !dir.ends_with("data/profile")
+        || profile::network(&dir) != Ok(Network::Test)
+    {
+        return Err("expected an absolute portable Testnet profile path");
+    }
+    let open = || {
+        profile::open_profile(&dir, pass.as_bytes(), 10).map_err(|_| "test profile authentication")
+    };
+    let before = open()?;
+    if before.secrets.network != Network::Test {
+        return Err("Testnet only");
+    }
+    let peer = card(7)?;
+    let expected = (Network::Test, before.secrets.instance);
+    if before.contact_generation().is_none() {
+        transaction(&dir, pass.as_bytes(), 10, expected, true, |_, draft| {
+            draft.book().accept(&peer, Evidence::MutualQr, &[], false)
+        })?;
+    }
+    let published = open()?;
+    let generation = published
+        .contact_generation()
+        .ok_or("missing contact generation")?;
+    if let Some(original) = before.contact_generation() {
+        assert_eq!(original, generation);
+    }
+    assert!(dir.join(ACTIVE).is_file());
+    transaction(&dir, pass.as_bytes(), 10, expected, false, |_, draft| {
+        assert_eq!(draft.book().rows.len(), 1);
+        let row = draft
+            .book()
+            .lookup(peer.id())?
+            .ok_or("missing test contact")?;
+        assert_eq!(row.card, peer);
+        assert_eq!(row.destination, peer.channels().i2p);
+        assert!(!row.checked && !row.auto_nostr && !row.auto_glaux);
+        Ok(())
+    })?;
+    assert_eq!(open()?.contact_generation(), Some(generation));
+    Ok(())
+}
 fn install(dir: &Path, n: u8) -> Result<()> {
     let text = profile::seal(&profile(n), b"test", 10).map_err(|_| "fixture password")?;
     profile::write_new(dir, &text).map_err(|_| "fixture profile")
