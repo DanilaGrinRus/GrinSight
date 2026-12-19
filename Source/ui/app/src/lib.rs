@@ -4,10 +4,11 @@
 //! With `--host <fly-paycore-host> --profile <folder> [host options]` it
 //! starts the wallet process and shows the real wallet: the password goes to
 //! the host, the screens are filled from `paycore.*` answers. Without
-//! `--host` it shows the screens on sample data. Text from others, amounts
+//! `--host` a packaged app resolves its bundled host. Text from others, amounts
 //! and addresses go through `fly-safe-display` before they reach a screen.
 //! The interface holds no keys.
 //!
+//! Only builds with `--features qa-tools` support `--snapshot` and `--scenario`.
 //! `fly-ui --snapshot <folder> [...]` draws every screen in every theme
 //! without a window (software renderer) and writes BMP files: for checking
 //! the screens on a machine without a display. With `--host` it creates a
@@ -91,14 +92,19 @@ pub(crate) const APP_SLINT: &str = concat!(
     include_str!("../ui/app-dashboard.slint"),
 );
 
-use fly_safe_display::{address, amount, foreign_line, NAME_CHARS, NANO};
+use fly_safe_display::{foreign_line, NAME_CHARS};
+#[cfg(any(test, feature = "qa-tools"))]
+use fly_safe_display::{address, amount, NANO};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use ui::{App, ChatLine, Contact, Device, Op, OpLine, Problem, Settings, SyncRow, Theme, ThemeName, Waiting};
+use ui::{App, Device, Problem, Settings, SyncRow, Theme, ThemeName};
+#[cfg(any(test, feature = "qa-tools"))]
+use ui::{ChatLine, Contact, Op, OpLine, Waiting};
 
 /// Sample words for drawing the creation screen. Not a wallet: made-up
 /// words in the shape of a phrase.
+#[cfg(any(test, feature = "qa-tools"))]
 const SAMPLE_WORDS: [&str; 24] = [
     "sample", "not", "a", "wallet", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
     "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
@@ -106,6 +112,7 @@ const SAMPLE_WORDS: [&str; 24] = [
 ];
 
 /// Fills the windows over the main screen with sample values, for snapshots.
+#[cfg(any(test, feature = "qa-tools"))]
 fn fill_sample_sheets(app: &App) {
     app.set_contact_names(model(vec![name(tr("Anna", "Аня")), name(tr("Paul", "Павел")), name(tr("“Coffee shop”", "«Кофейня»"))]));
     app.set_address_full(SAMPLE_ADDRESS.into());
@@ -1233,6 +1240,7 @@ fn show_problem_report(app: &App, journal: &sync::Journal) {
 }
 
 /// Made-up facts for the sample screens only.
+#[cfg(any(test, feature = "qa-tools"))]
 fn sample_facts() -> sync::Facts {
     let part = |phase: &str| sync::Part { configured: true, phase: phase.into(), starts: 1, ..sync::Part::default() };
     sync::Facts {
@@ -1270,6 +1278,7 @@ fn sample_facts() -> sync::Facts {
     }
 }
 
+#[cfg(any(test, feature = "qa-tools"))]
 fn sample_journal() -> sync::Journal {
     let mut journal = sync::Journal::default();
     let trouble = sync::Trouble { kind: sync::Kind::DeliveryProblem, detail: "relay wss://relay.floonet.dev: no answer".into() };
@@ -1280,6 +1289,7 @@ fn sample_journal() -> sync::Journal {
 }
 
 /// A made-up address of the right form, for the sample screens only.
+#[cfg(any(test, feature = "qa-tools"))]
 pub(crate) const SAMPLE_ADDRESS: &str = "grin16ftxnj66xzq76xgk2958h5jy0qjgmwafcchw2ujts6thug24msxj6pathw";
 
 /// 0.5.3 (D1): a name for the contact card as it may be kept in the
@@ -1336,6 +1346,7 @@ pub(crate) fn fill_common(app: &App) {
     app.set_own_nodes(tr("None · up to 4, they get transactions first", "Не заданы · до 4, получат транзакции первыми").into());
 }
 
+#[cfg(any(test, feature = "qa-tools"))]
 fn fill_sample(app: &App) {
     fill_common(app);
     // The sample screens offer every delivery route.
@@ -1398,7 +1409,9 @@ fn fill_sample(app: &App) {
 /// What the command line asked for.
 #[derive(Default)]
 pub struct Args {
+    #[cfg(any(test, feature = "qa-tools"))]
     snapshot: Option<PathBuf>,
+    #[cfg(any(test, feature = "qa-tools"))]
     scenario: Option<PathBuf>,
     host: Option<PathBuf>,
     /// Passed to the host as they are (none of them secret).
@@ -1421,7 +1434,9 @@ fn parse_args() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
+            #[cfg(any(test, feature = "qa-tools"))]
             "--snapshot" => args.snapshot = Some(it.next().ok_or("--snapshot needs a folder")?.into()),
+            #[cfg(any(test, feature = "qa-tools"))]
             "--scenario" => args.scenario = Some(it.next().ok_or("--scenario needs a folder")?.into()),
             "--host" => args.host = Some(it.next().ok_or("--host needs a program")?.into()),
             "--wallet-root" => {
@@ -1493,6 +1508,7 @@ fn guard_args(args: &mut Args, roots: app_layout::GuardRoots) {
 /// before reading any preferences or starting the wallet process.
 #[cfg(not(target_os = "android"))]
 fn portable(args: &mut Args) {
+    #[cfg(any(test, feature = "qa-tools"))]
     if args.snapshot.is_some() || args.scenario.is_some() {
         return;
     }
@@ -1634,6 +1650,16 @@ fn keep_failures() {
 }
 
 pub fn desktop_main() {
+    // A final package must load its own UI without reading a profile,
+    // contacting the network or allowing a test driver into the package.
+    #[cfg(not(any(test, feature = "qa-tools", target_os = "android")))]
+    if std::env::args_os().skip(1).eq([std::ffi::OsString::from("--check-install")]) {
+        if let Err(err) = check_install() {
+            eprintln!("GrinSight: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
     keep_failures();
     let mut args = match parse_args() {
         Ok(args) => args,
@@ -1664,10 +1690,7 @@ pub fn desktop_main() {
     }
     #[cfg(windows)]
     alt_codes::watch_crashes();
-    // several wallets side by side: open the one chosen last; drawn pictures and scenarios keep their own folder
-    if args.snapshot.is_none() && args.scenario.is_none() {
-        wallets::apply(&mut args.host_args, saved_wallet);
-    }
+    #[cfg(any(test, feature = "qa-tools"))]
     if let Some(dir) = &args.scenario {
         match scenario::run(dir, &args) {
             Ok(true) => return,
@@ -1678,6 +1701,7 @@ pub fn desktop_main() {
             }
         }
     }
+    #[cfg(any(test, feature = "qa-tools"))]
     if let Some(dir) = &args.snapshot {
         if let Err(err) = snapshot::run(dir, &args) {
             eprintln!("snapshot: {err}");
@@ -1685,7 +1709,28 @@ pub fn desktop_main() {
         }
         return;
     }
+    wallets::apply(&mut args.host_args, saved_wallet);
     run_window(&args);
+}
+
+#[cfg(not(any(test, feature = "qa-tools", target_os = "android")))]
+fn check_install() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    #[cfg(target_os = "linux")]
+    update_install::check_portable_startup()?;
+    struct Offline;
+    impl slint::platform::Platform for Offline {
+        fn create_window_adapter(&self) -> Result<Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
+            Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+        }
+    }
+    slint::platform::set_platform(Box::new(Offline))?;
+    let app = App::new()?;
+    fill_common(&app);
+    app.window().set_size(slint::PhysicalSize::new(640, 480));
+    app.show()?;
+    app.hide()?;
+    Ok(())
 }
 
 fn missing_host(app: &App) {
@@ -1910,6 +1955,7 @@ fn native_lib_dir() -> Option<PathBuf> {
         .and_then(|path| Path::new(path).parent().map(Path::to_path_buf))
 }
 
+#[cfg(any(test, feature = "qa-tools"))]
 mod snapshot;
 
 /// `fly-ui --scenario <folder> --host <fly-paycore-host> --profile <folder>
@@ -1919,6 +1965,7 @@ mod snapshot;
 /// profile and guard folders (`a`, `b`), which must not exist yet. The
 /// words of the throwaway wallet stay in memory: never written to the log
 /// or drawn.
+#[cfg(any(test, feature = "qa-tools"))]
 mod scenario;
 
 #[cfg(test)]

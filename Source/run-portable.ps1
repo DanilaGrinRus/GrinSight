@@ -3,6 +3,7 @@
 # with SHA256SUMS.txt inside. Then runs the interface scenario against the packed
 # programs (two throwaway Testnet profiles, no funds, no network).
 # Run: powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\run-portable.ps1
+param([Parameter(Mandatory)][string]$QaUi)
 $ErrorActionPreference = 'Continue'
 $core = Split-Path -Parent $MyInvocation.MyCommand.Path
 $stamp = Get-Date -Format 'yyyyMMdd-HHmm'
@@ -79,8 +80,11 @@ Say ("zip: $zip  {0:N0} bytes  sha256 {1}" -f (Get-Item $zip).Length, (Get-FileH
 # the packed folder, so the package stays clean.
 $scn = Join-Path $dist "$name-scenario"
 $err = Join-Path $dist "$name-scenario.err"
-$p = Start-Process -FilePath "$pack\GrinSight.exe" -ArgumentList @('--scenario', "$scn\out", '--host', "$pack\bin\grinsight-host.exe", '--profile', "$scn\profiles", '--guard-dir', "$scn\guards") -Wait -PassThru -NoNewWindow -RedirectStandardError $err
+$smoke = Start-Process -FilePath "$pack\GrinSight.exe" -ArgumentList '--check-install' -Wait -PassThru -NoNewWindow -ErrorAction Stop
+if ($smoke.ExitCode -ne 0) { throw 'Portable UI load failed.' }
+$p = Start-Process -FilePath $QaUi -ErrorAction Stop -ArgumentList @('--scenario', "$scn\out", '--host', "$pack\bin\grinsight-host.exe", '--profile', "$scn\profiles", '--guard-dir', "$scn\guards") -Wait -PassThru -NoNewWindow -RedirectStandardError $err
 Say "scenario exit=$($p.ExitCode)"
 if (Test-Path "$scn\out\scenario.log") { Get-Content "$scn\out\scenario.log" | ForEach-Object { Say $_ } }
+if ($p.ExitCode -ne 0) { throw "Scenario failed" }
 Say "finished $(Get-Date -Format s)"
 Say "Folder: $pack"

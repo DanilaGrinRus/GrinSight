@@ -65,6 +65,13 @@ try {
                 $kind = if ($ui) { 'ui' } else { 'core' }
                 $limit = & py -3 "$source\tools-release\build-jobs.py" $kind
                 if ($LASTEXITCODE -ne 0 -or $limit -notmatch '^[1-8]$') { throw 'Invalid build job count.' }
+                if ($ui) {
+                    # Build the QA driver first, then restore the production binary in Cargo's output.
+                    & cargo build --offline --locked --release --target $windowsTarget --bin fly-ui --features qa-tools --jobs $limit --timings
+                    if ($LASTEXITCODE -ne 0) { throw 'QA driver build failed' }
+                    $qaUi = Join-Path $stage 'qa-ui.exe'
+                    [IO.File]::Copy("$env:CARGO_TARGET_DIR\$windowsTarget\release\fly-ui.exe", $qaUi)
+                }
                 $watch = [Diagnostics.Stopwatch]::StartNew()
                 & cargo build --offline --locked --release --target $windowsTarget --bin $job.bin @features --jobs $limit --timings
                 if ($LASTEXITCODE -ne 0) { throw "Build failed: $($job.bin)" }
@@ -98,7 +105,7 @@ try {
 $mark = Get-GrinSightPackageMark
 $portableName = "GrinSight-$version$mark-windows-x64-portable.exe"
 $portable = Join-Path $stage $portableName
-$smokeLog = @(& "$source\test-autonomous-portable.ps1" -Executable $portable -TestRoot $SmokeRoot)
+$smokeLog = @(& "$source\test-autonomous-portable.ps1" -Executable $portable -TestRoot $SmokeRoot -QaUi $qaUi)
 $smokeLog | ForEach-Object { Write-Output $_ }
 $dest = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
 function Deliver([string]$from, [string]$name) {
@@ -132,7 +139,7 @@ if ($Phase -eq 'Portable') {
     }
     return
 }
-$log = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$source\run-installer.ps1" -RuntimeDirectory $runtime -OutputDirectory $stage
+$log = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$source\run-installer.ps1" -RuntimeDirectory $runtime -OutputDirectory $stage -QaUi $qaUi
 $log | ForEach-Object { Write-Output $_ }
 if ($LASTEXITCODE -ne 0) { throw 'Windows setup check failed' }
 $passed = @($log | Where-Object { $_ -like 'BUILT_SETUP=*' })

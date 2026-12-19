@@ -186,22 +186,19 @@ internal static class PortableLauncher
     private static string[] WindowArgs(string[] args, string runtime, bool bundledOnion)
     {
         var result = new List<string>(args);
-        if (result.Contains("--snapshot") || result.Contains("--host")) return args;
+        if (result.Contains("--host") || (args.Length == 1 && args[0] == "--check-install")) return args;
         string bin = Path.Combine(runtime, "bin");
         result.AddRange(new[] { "--host", Path.Combine(bin, "grinsight-host.exe") });
         if (!result.Contains("--profile") && !result.Contains("--wallet-root"))
             result.AddRange(new[] { "--wallet-root", Path.Combine(Path.GetDirectoryName(Self.Location), "data", "profile") });
-        if (!result.Contains("--scenario"))
-        {
-            if (!result.Contains("--chain"))
-                result.AddRange(new[] { "--chain", Path.Combine(bin, "grinsight-chain.exe") });
-            if (bundledOnion && !result.Contains("--onion"))
-                result.AddRange(new[] { "--onion", Path.Combine(bin, "grinsight-onion.exe") });
-            if (!result.Contains("--transport"))
-                result.AddRange(new[] { "--transport", Path.Combine(bin, "grinsight-mailbox.exe") });
-            if (!result.Contains("--relay"))
-                result.AddRange(new[] { "--relay", "wss://relay.floonet.dev" });
-        }
+        if (!result.Contains("--chain"))
+            result.AddRange(new[] { "--chain", Path.Combine(bin, "grinsight-chain.exe") });
+        if (bundledOnion && !result.Contains("--onion"))
+            result.AddRange(new[] { "--onion", Path.Combine(bin, "grinsight-onion.exe") });
+        if (!result.Contains("--transport"))
+            result.AddRange(new[] { "--transport", Path.Combine(bin, "grinsight-mailbox.exe") });
+        if (!result.Contains("--relay"))
+            result.AddRange(new[] { "--relay", "wss://relay.floonet.dev" });
         return result.ToArray();
     }
 

@@ -1,5 +1,5 @@
 # Isolated offline smoke test of the delivered one-file executable. No existing profiles.
-param([Parameter(Mandatory)][string]$Executable,[string]$TestRoot = [IO.Path]::GetTempPath())
+param([Parameter(Mandatory)][string]$Executable,[Parameter(Mandatory)][string]$QaUi,[string]$TestRoot = [IO.Path]::GetTempPath())
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 . (Join-Path $PSScriptRoot 'package-version.ps1')
@@ -25,7 +25,11 @@ Copy-Item -LiteralPath (Join-Path $fixtures 'main.json') -Destination (Join-Path
 Copy-Item -LiteralPath (Join-Path $fixtures 'main.history') -Destination (Join-Path $pair 'history.proof')
 $runtime = $null
 foreach ($mode in @('--prepare-only', ('--verify-checkpoint main "{0}"' -f $pair),
-                    ('--verify-checkpoint test "{0}"' -f $pair), $argsForScenario)) {
+                    ('--verify-checkpoint test "{0}"' -f $pair), '--check-install', $argsForScenario)) {
+    if ($mode -eq $argsForScenario) {
+        $start.FileName = (Resolve-Path -LiteralPath $QaUi).Path
+        $mode += ' --host "{0}\bin\grinsight-host.exe"' -f $runtime
+    }
     $expected = if ($mode.StartsWith('--verify-checkpoint test')) {1} else {0}
     $prepare = $mode -eq '--prepare-only'
     $start.Arguments = $mode
@@ -67,6 +71,7 @@ $foreign = [IO.Directory]::CreateDirectory((Join-Path $otherLocal 'GrinSight')).
 $sentinel = Join-Path $foreign 'owner.txt'
 [IO.File]::WriteAllText($sentinel, 'another application')
 $start.EnvironmentVariables['LOCALAPPDATA'] = $otherLocal
+$start.FileName = $exe
 $start.Arguments = '--prepare-only'
 $start.RedirectStandardOutput = $true
 $start.StandardOutputEncoding = [Text.Encoding]::UTF8

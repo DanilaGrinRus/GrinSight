@@ -156,6 +156,8 @@ chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_D
   if [[ $4 == 1 ]]; then b transport/exchange-orkoswap --bin fly-exchange; fi
   b onion --bin fly-onion
   if [[ $1 == core ]]; then exit 0; fi
+  CARGO_TARGET_DIR="$7/target-ui" b ui/app --jobs "$6" --features qa-tools --bin fly-ui
+  cp "$7/target-ui/release/fly-ui" "$build_dir/qa-ui"
   CARGO_TARGET_DIR="$7/target-ui" b ui/app --jobs "$6" --bin fly-ui' bash "$PHASE" "$CHROOT_WORK" "$host_features_csv" "$with_exchange" "$core_jobs" "$ui_jobs" "$CHROOT_CACHE"
 if [[ $PHASE == core ]]; then say "core phase complete"; exit 0; fi
 
@@ -169,7 +171,8 @@ fi
 
 say "scenario on Debian 10 (the oldest system)"
 chroot "$OLD" bash -c 'set -euo pipefail; T=$(mktemp -d); trap '\''rm -rf "$T"'\'' EXIT
-  "$1/target-ui/release/fly-ui" --scenario "$T/out" --host "$1/target/release/fly-paycore-host" --profile "$T/p" --guard-dir "$T/g" | tail -1' bash "$CHROOT_CACHE"
+  "$1/target-ui/release/fly-ui" --check-install
+  "$2/qa-ui" --scenario "$T/out" --host "$1/target/release/fly-paycore-host" --profile "$T/p" --guard-dir "$T/g" | tail -1' bash "$CHROOT_CACHE" "$CHROOT_WORK"
 
 # ---- one fresh tree for every package
 PACK_WORK=$(mktemp -d /tmp/grinsight-linux-package.XXXXXXXX)
@@ -343,9 +346,11 @@ TOR_PT_MANAGED_TRANSPORT_VER=1 TOR_PT_STATE_LOCATION="$T/pt" TOR_PT_CLIENT_TRANS
 grep -Fxq 'VERSION 1' "$T/pt-handshake"
 grep -Exq 'CMETHOD webtunnel socks5 127\.0\.0\.1:[1-9][0-9]{0,4}' "$T/pt-handshake"
 grep -Fxq 'CMETHODS DONE' "$T/pt-handshake"
-"$app/grinsight" --scenario "$T/out" --host "$app/bin/grinsight-host" --profile "$T/p" --guard-dir "$T/g" | tail -1
+"$app/grinsight" --check-install
+"$WORK/qa-ui" --scenario "$T/out" --host "$app/bin/grinsight-host" --profile "$T/p" --guard-dir "$T/g" | tail -1
 tar_app="$PACK_WORK/tar-check$LIB"
-"$PACK_WORK/tar-check/usr/bin/$PACKAGE" --scenario "$T/tar-out" --host "$tar_app/bin/grinsight-host" --profile "$T/tar-p" --guard-dir "$T/tar-g" | tail -1
+"$PACK_WORK/tar-check/usr/bin/$PACKAGE" --check-install
+"$WORK/qa-ui" --scenario "$T/tar-out" --host "$tar_app/bin/grinsight-host" --profile "$T/tar-p" --guard-dir "$T/tar-g" | tail -1
 
 artifacts=("$(basename "$DEB")" "$RELEASE_RPM" "$TGZ" PKGBUILD)
 (cd "$OUT" && sha256sum -- "${artifacts[@]}" > SHA256SUMS.txt)

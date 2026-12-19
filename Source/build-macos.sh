@@ -84,6 +84,8 @@ for t in "${targets[@]}"; do
   build board transport/board-nostr "$t" --bin fly-board
   if [[ "$with_exchange" == 1 ]]; then build exchange transport/exchange-orkoswap "$t" --bin fly-exchange; fi
   build onion onion "$t" --bin fly-onion
+  build ui ui/app "$t" --features qa-tools --bin fly-ui
+  cp "$CARGO_TARGET_DIR/$t/release/fly-ui" "$CARGO_TARGET_DIR/$t/release/qa-ui"
   build ui ui/app "$t" --bin fly-ui
   python3 "$ROOT/ui/app/layout/stages/check.py" --dep-info "$CARGO_TARGET_DIR/$t/release/fly-ui.d"
 done
@@ -155,7 +157,10 @@ lipo -info "$MACOS/grinsight"
 
 say "scenario against the packed programs"
 T=$(mktemp -d)
-if "$MACOS/grinsight" --scenario "$T/out" --host "$MACOS/bin/grinsight-host" --profile "$T/p" --guard-dir "$T/g"; then
+"$MACOS/grinsight" --check-install
+universal qa-ui "$T/qa-ui"
+codesign --force -s - "$T/qa-ui"
+if "$T/qa-ui" --scenario "$T/out" --host "$MACOS/bin/grinsight-host" --profile "$T/p" --guard-dir "$T/g"; then
   say "scenario: passed"
 else
   say "scenario: FAILED"; tail -5 "$T/out/scenario.log" 2>/dev/null || true; exit 1

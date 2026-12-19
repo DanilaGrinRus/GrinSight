@@ -2,7 +2,8 @@
 # clean Windows test account or Windows Sandbox and explicit opt-in.
 param([string]$Pack = '', [string]$RuntimeDirectory = '',
       [string]$OutputDirectory = 'C:\DHW\dist',
-      [switch]$IsolatedInstallCheck)
+      [string]$QaUi = '', [switch]$IsolatedInstallCheck)
+if ($IsolatedInstallCheck -and (!$QaUi -or !(Test-Path -LiteralPath $QaUi -PathType Leaf))) { throw 'Provide -QaUi built with qa-tools.' }
 $ErrorActionPreference = 'Continue'
 $core = $PSScriptRoot
 $dist = 'C:\DHW\dist'
@@ -130,7 +131,9 @@ if ($failed -eq 0) {
     $scenarioArgs = @('--scenario', ('"{0}\out"' -f $scn),
         '--host', ('"{0}\bin\grinsight-host.exe"' -f $app),
         '--profile', ('"{0}\profiles"' -f $scn), '--guard-dir', ('"{0}\guards"' -f $scn))
-    $p = Start-Process -FilePath (Join-Path $app 'GrinSight.exe') -ArgumentList $scenarioArgs -Wait -PassThru -NoNewWindow -RedirectStandardError (Join-Path $check 'scenario.err')
+    $smoke = Start-Process -FilePath (Join-Path $app 'GrinSight.exe') -ArgumentList '--check-install' -Wait -PassThru -NoNewWindow
+    if ($smoke.ExitCode -ne 0) { $failed++ }
+    $p = Start-Process -FilePath $QaUi -ArgumentList $scenarioArgs -Wait -PassThru -NoNewWindow -RedirectStandardError (Join-Path $check 'scenario.err')
     Say "scenario exit=$($p.ExitCode)"
     if ($p.ExitCode -ne 0) { $failed++ }
     if (Test-Path "$scn\out\scenario.log") { Get-Content "$scn\out\scenario.log" | Select-Object -Last 1 | ForEach-Object { Say "scenario: $_" } }

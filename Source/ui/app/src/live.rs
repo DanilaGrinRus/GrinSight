@@ -2892,6 +2892,7 @@ impl Live {
 /// For `--snapshot` with a host: a Testnet profile with a throwaway password
 /// is made in the given folder if there is none (its words are dropped
 /// unread), opened, and the screens are filled from the host's answers.
+#[cfg(any(test, feature = "qa-tools"))]
 pub fn snapshot_fill(app: &App, program: &Path, args: &[String]) -> Result<Host, String> {
     const THROWAWAY: &str = "snapshot-only-not-a-wallet";
     fill_common(app);
