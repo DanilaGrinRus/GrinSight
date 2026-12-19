@@ -61,6 +61,37 @@ fn movement(a: u8, b: u8) -> Result<Move> {
 }
 
 #[test]
+fn retired_channel_cannot_be_reassigned_to_another_person() -> Result<()> {
+    let mut book = Book::new(&identity(6)?);
+    let first = card(7)?;
+    book.accept(&first, Evidence::MutualQr, &[], false)?;
+    book.reserve_glaux(first.id(), first.serial())?;
+    let old = first.channels().signing;
+    let mut fresh = channels()?;
+    fresh.signing = identity(21)?.id();
+    let update = identity(7)?.issue(fresh, Audience::Personal, 2, 0, |_| Ok(()))?;
+    book.accept(&update, Evidence::MutualQr, &[], false)?;
+    assert!(!book.routes()?.get(&old).ok_or("missing history")?.active);
+    let mut other = channels()?;
+    other.nostr = hex::decode("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5")
+        .map_err(|_| "fixture")?
+        .try_into()
+        .map_err(|_| "fixture")?;
+    other.encryption = [11; 32];
+    other.grin = None;
+    other.i2p = None;
+    let conflict = identity(8)?.issue(other.clone(), Audience::Personal, 2, 0, |_| Ok(()))?;
+    assert!(book
+        .accept(&conflict, Evidence::MutualQr, &[], false)
+        .is_err());
+    other.signing = identity(22)?.id();
+    let separate = identity(8)?.issue(other, Audience::Personal, 2, 0, |_| Ok(()))?;
+    book.accept(&separate, Evidence::MutualQr, &[], false)?;
+    book.validate()?;
+    Ok(())
+}
+
+#[test]
 fn move_requires_unbroken_chain_and_keeps_history_without_old_permissions() -> Result<()> {
     let mut book = Book::new(&identity(6)?);
     let a = card(7)?;

@@ -180,9 +180,18 @@ impl Book {
         let mut ids = BTreeSet::from([self.owner]);
         let mut channels = BTreeSet::new();
         let mut references = BTreeSet::new();
+        let mut routes = std::collections::BTreeMap::new();
         for row in &self.rows {
             let card = Card::parse(&row.card, self.network)?;
             let c = card.channels();
+            for key in row.links.iter().chain([&c.nostr, &c.signing]) {
+                if routes
+                    .insert(*key, card.id())
+                    .is_some_and(|owner| owner != card.id())
+                {
+                    return Err("ambiguous saved channel");
+                }
+            }
             if !ids.insert(card.id())
                 || row.card != card.link()
                 || (row.i2p_enabled
@@ -311,6 +320,10 @@ impl Book {
             if row.holds(self.network, card.id())?
                 || c.nostr == o.nostr
                 || c.signing == o.signing
+                || c.signing == o.nostr
+                || c.nostr == o.signing
+                || row.links.contains(&c.signing)
+                || row.links.contains(&c.nostr)
                 || c.encryption == o.encryption
                 || c.i2p.is_some() && c.i2p == row.private_address
                 || c.grin.is_some() && c.grin == o.grin
@@ -384,6 +397,9 @@ impl Book {
         let previous = next.links.len();
         let known_nostr = legacy.iter().any(|old| old.nostr == Some(c.nostr));
         for old in legacy {
+            if old.nostr == Some(c.signing) || old.glaux.is_some_and(|(key, _)| key == c.nostr) {
+                return Err("contact transport conflict");
+            }
             if next.links.contains(&old.reference) {
                 continue;
             }

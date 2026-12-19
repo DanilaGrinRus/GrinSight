@@ -86,6 +86,9 @@ impl Channels {
                 return Err("invalid or repeated relay");
             }
         }
+        if self.nostr == self.signing {
+            return Err("ambiguous contact key");
+        }
         let mut compressed = vec![2];
         compressed.extend_from_slice(&self.nostr);
         bip32::secp256k1::PublicKey::from_sec1_bytes(&compressed)
