@@ -195,41 +195,13 @@ fn round(route: &Route, end: Instant) -> wire::Round {
     }
 }
 
-pub(super) struct Config {
-    pub sources: Vec<String>,
-    pub listen: Option<SocketAddr>,
-}
-
-pub(super) fn parse(data: &Value, route: &Route) -> Option<Config> {
-    let sources = data["sources"].as_array()?;
-    if sources.len() > wire::MAX_SOURCES {
+// Pinned releases are publisher-only. Reject legacy mixed share/fetch
+// requests before resolving a seed, opening a socket or scheduling a job.
+pub(super) fn parse(data: &Value, route: &Route) -> Option<SocketAddr> {
+    if data["mode"] != "share" || !permitted(route) || !data["sources"].as_array()?.is_empty() {
         return None;
     }
-    let listen = match data["mode"].as_str()? {
-        "share" if permitted(route) => Some(endpoint(data["listen"].as_str()?)?),
-        "receive" if !sources.is_empty() && data["listen"].as_str().unwrap_or("").is_empty() => {
-            None
-        }
-        _ => return None,
-    };
-    let mut valid = Vec::new();
-    for source in sources {
-        let s = source.as_str()?.trim();
-        if s.len() > 255
-            || !(endpoint(s).is_some_and(|addr| route.allowed(addr.ip().to_canonical()))
-                || matches!(route, Route::Native) && seed(s)
-                || route.is_tor() && onion(s).is_some())
-        {
-            return None;
-        }
-        if !valid.iter().any(|old| old == s) {
-            valid.push(s.to_owned())
-        }
-    }
-    Some(Config {
-        sources: valid,
-        listen,
-    })
+    endpoint(data["listen"].as_str()?)
 }
 
 type RangePoint = crate::node::range_history::Candidate;
@@ -292,6 +264,7 @@ pub(super) fn authenticate(
 
 pub(super) enum Source {
     Disk(PathBuf),
+    #[cfg_attr(not(test), expect(dead_code, reason = "constructed only by GSZKR interoperability tests"))]
     Remote {
         sources: Vec<String>,
         route: Route,
@@ -624,7 +597,11 @@ mod tests {
     #[test]
     fn explicit_service_only() {
         let request = json!({"mode":"receive","sources":["127.0.0.1:19451"]});
-        assert!(parse(&request, &Route::Native).is_some());
+        assert!(parse(&request, &Route::Native).is_none());
+        for source in ["127.0.0.1:19451", "dns:points.example:19451"] {
+            let mixed = json!({"mode":"share","sources":[source],"listen":"127.0.0.1:19141"});
+            assert!(parse(&mixed, &Route::Native).is_none());
+        }
         for target in [
             "https://example.org",
             "peer.example.org:19451",
@@ -634,7 +611,7 @@ mod tests {
             "[::ffff:0.0.0.0]:8080",
         ] {
             assert!(parse(
-                &json!({"mode":"receive","sources":[target]}),
+                &json!({"mode":"share","sources":[],"listen":target}),
                 &Route::Native
             )
             .is_none());
