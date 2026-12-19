@@ -122,10 +122,11 @@ pub(super) fn apply(app: &App, status: Value) {
     }
     // Preserve focus and in-progress clicks across unchanged periodic polls.
     let arrivals: Vec<_> = list(&status, "incoming").filter_map(incoming).collect();
+    let sent: Vec<_> = list(&status, "outgoing").filter_map(outgoing).collect();
+    super::notices::grouped::requests(app, &arrivals, &sent);
     if !ui.get_incoming().iter().eq(arrivals.iter().cloned()) {
         ui.set_incoming(model(arrivals));
     }
-    let sent: Vec<_> = list(&status, "outgoing").filter_map(outgoing).collect();
     if !ui.get_outgoing().iter().eq(sent.iter().cloned()) {
         ui.set_outgoing(model(sent));
     }
@@ -218,6 +219,7 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
     };
     ui.set_busy(true);
     ui.set_failed(false);
+    let accepting = string(&params, "action") == "accept";
     spawn(
         app,
         move || match code {
@@ -230,6 +232,7 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
             match result {
                 Ok(status) => {
                     if let Some(key) = status.get("added_key").and_then(Value::as_str) {
+                        if accepting { super::notices::grouped::accepted(key); }
                         super::contact_phrase::after_add(app, key.to_owned());
                     }
                     let saved = !ui.get_editing_limit() || select_card(app, &status);

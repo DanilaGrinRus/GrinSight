@@ -4,6 +4,7 @@
 //! Nothing is written to disk; with the notices off, they are still kept in
 //! the journals, only the counters stay at zero.
 use super::*;
+pub(super) mod grouped;
 use crate::ui::{Activity, Marketplace, NoticeRow};
 use std::collections::BTreeMap;
 
@@ -61,6 +62,7 @@ pub(super) fn note(app: &App, kind: usize, text: &str, target: &str) {
         if list.len() > MOST { list.remove(0); }
         if !muted && kind != CONTACTS { n.unseen[kind] = n.unseen[kind].saturating_add(1); }
     });
+    grouped::note(app, kind, text, target);
     show(app);
 }
 
@@ -121,11 +123,13 @@ pub(super) fn displayed(app: &App, key: &str, through: u64, remaining: i32) {
         pending.retain(|&end| end > through);
         before != pending.len()
     });
+    if remaining == 0 { grouped::read_chat(app, key, false); }
     if changed { show(app); }
 }
 
 /// Clear only this contact's previews and reset the notification baseline.
 pub(super) fn cleared(app: &App, key: &str) {
+    grouped::read_chat(app, key, true);
     NOTICES.with(|n| {
         let mut n = n.borrow_mut();
         n.kinds[CONTACTS].retain(|notice| notice.target != key);
@@ -176,6 +180,7 @@ pub(super) fn publication(app: &App) {
 }
 
 pub(super) fn wire(app: &App) {
+    grouped::wire(app);
     let activity = app.global::<Activity>();
     let weak = app.as_weak();
     activity.on_seen(move |kind| {
@@ -222,6 +227,7 @@ pub(super) fn wire(app: &App) {
 
 /// A newly opened wallet starts with no notices.
 pub(super) fn forget(app: &App) {
+    grouped::forget(app);
     app.global::<Activity>().set_open(-1);
     NOTICES.with(|n| *n.borrow_mut() = Notices::default());
     show(app);

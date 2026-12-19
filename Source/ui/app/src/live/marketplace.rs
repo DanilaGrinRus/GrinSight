@@ -116,6 +116,8 @@ pub(super) fn reply_arrived(app: &App, event: &Value) {
     let listing = field(event, "listing");
     if stable_id(listing) && matches!(app.get_page(), 1 | 4 | 5) {
         app.global::<Marketplace>().set_reply_notice(listing.into());
+        let peer = field(event, "from");
+        super::notices::grouped::reply(app, listing, if stable_id(peer) { peer } else { "" });
     }
 }
 

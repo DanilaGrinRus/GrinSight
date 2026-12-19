@@ -414,8 +414,13 @@ pub(super) fn show(app: &App, groups: Vec<Group>) {
     }).collect();
     let window = app.global::<crate::ui::Groups>();
     window.set_unread(rows.iter().map(|r| r.unread).fold(0, i32::saturating_add));
-    window.set_list(model(rows));
     let open = OPEN.with(|o| o.borrow().clone());
+    for (group, row) in groups.iter().zip(&rows) {
+        let reading = window.get_open() && window.get_view() == 2 && open.as_ref() == Some(&group.id)
+            && crate::mobile_visibility::reading_window(app.window()) && !app.get_private_screen();
+        super::notices::grouped::group(app, &group.id, &row.name, group.arrivals.len(), reading);
+    }
+    window.set_list(model(rows));
     if let Some(group) = open.as_ref().and_then(|id| groups.iter().find(|g| &g.id == id)) {
         show_group(app, group, &contacts, &own);
     } else if open.is_some() && !window.get_busy() {
@@ -657,6 +662,16 @@ fn send_kind(app: &App, group: &Group, post: Post<'_>, done: impl FnOnce(&App) +
         }
         super::refresh(app);
     });
+}
+
+pub(super) fn open_notice(app: &App, key: &str) {
+    let ui = app.global::<crate::ui::Groups>();
+    if !ui.get_draft().is_empty() || ui.get_busy() { return; }
+    let at = GROUPS.with_borrow(|list| list.iter().position(|group| group.id == key));
+    if let Some(at) = at.and_then(|i| i32::try_from(i).ok()) {
+        ui.set_open(true);
+        ui.invoke_open_group(at);
+    }
 }
 
 pub(super) fn wire(app: &App) {

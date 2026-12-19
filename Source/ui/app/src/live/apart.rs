@@ -136,7 +136,48 @@ pub(super) fn cover(hidden: bool) {
 }
 
 /// Opens the conversation with the contact at `index` in a window of its own.
+pub(super) fn reading(key: &str) -> bool {
+    OPEN.with_borrow(|list| list.iter().any(|entry| entry.key == key && !entry.window.get_private_screen()
+        && crate::mobile_visibility::reading_window(entry.window.window())))
+}
+
+pub(super) fn mirror_notices(app: &App) {
+    let feed = app.global::<crate::ui::NoticeFeed>();
+    let windows: Vec<_> = OPEN.with_borrow(|list| list.iter().map(|e| e.window.clone_strong()).collect());
+    for window in windows {
+        window.set_alerts_paused(feed.get_paused());
+        window.global::<crate::ui::NoticeFeed>().set_floating(feed.get_floating());
+    }
+}
+
+fn connect_notices(app: &App, window: &ChatWindow) {
+    let feed = window.global::<crate::ui::NoticeFeed>();
+    let weak = app.as_weak();
+    feed.on_navigate(move |token| {
+        if let Some(app) = weak.upgrade() { app.global::<crate::ui::NoticeFeed>().invoke_navigate(token); }
+    });
+    let weak = app.as_weak();
+    feed.on_history(move |token| {
+        if let Some(app) = weak.upgrade() { app.global::<crate::ui::NoticeFeed>().invoke_history(token); }
+    });
+    let weak = app.as_weak();
+    feed.on_dismiss(move |token, read| {
+        if let Some(app) = weak.upgrade() { app.global::<crate::ui::NoticeFeed>().invoke_dismiss(token, read); }
+    });
+    let source = app.global::<crate::ui::NoticeFeed>();
+    window.set_alerts_paused(source.get_paused());
+    feed.set_floating(source.get_floating());
+}
+
+pub(super) fn welcome(app: &App, index: i32) -> bool {
+    matches!(open_with(app, index, true), Opened::Already | Opened::New)
+}
+
 pub(crate) fn open(app: &App, index: i32) -> Opened {
+    open_with(app, index, false)
+}
+
+fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
     if app.get_private_screen() { return Opened::No; }
     let Some(c) = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).cloned())) else { return Opened::No };
     match room(&keys(), &c.key) {
@@ -144,6 +185,7 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
             let existing = OPEN.with(|o| o.borrow().iter().find(|w| w.key == c.key)
                 .map(|w| w.window.clone_strong()));
             if let Some(window) = existing {
+                if welcome { window.set_welcome(true); return Opened::Already; }
                 if window.show().is_ok() {
                     hand_off(app, &c.key, &window);
                 }
@@ -155,6 +197,8 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     }
     let Ok(window) = ChatWindow::new() else { return Opened::No };
     sync_theme(app, &window);
+    connect_notices(app, &window);
+    window.set_welcome(welcome);
     show_contact(app, &window, &c);
     window.set_people(model(people()));
     let id = Arc::new(());
@@ -264,7 +308,18 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     if window.show().is_err() {
         return Opened::No;
     }
-    hand_off(app, &c.key, &window);
+    if welcome {
+        let size = app.window().size();
+        let pos = app.window().position();
+        let child = window.window().size();
+        let dx = i32::try_from(size.width.saturating_sub(child.width).saturating_sub(12)).unwrap_or(0);
+        let dy = i32::try_from(size.height.saturating_sub(child.height).saturating_sub(12)).unwrap_or(0);
+        window.window().set_position(slint::PhysicalPosition::new(
+            pos.x.saturating_add(dx), pos.y.saturating_add(dy),
+        ));
+    } else {
+        hand_off(app, &c.key, &window);
+    }
     OPEN.with(|o| o.borrow_mut().push(Open { id, key: c.key, window, issued_read: 0, applied_read: 0 }));
     read(app);
     Opened::New
@@ -301,6 +356,7 @@ fn choose(app: &App, id: &Arc<()>, key: &str) {
         true
     });
     if !changed { return; }
+    window.set_welcome(false);
     window.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
     window.set_lines(model(Vec::new()));
     window.set_error(SharedString::new());

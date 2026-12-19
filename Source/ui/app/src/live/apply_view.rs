@@ -105,6 +105,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     if let Some(seen) = fresh_unread {
         notices::contacts(app, &seen);
     }
+    notices::grouped::refresh(app, &view);
     apart::read(app);
     if view.contacts_known {
         contact_phrase::compare_when_free(app);
