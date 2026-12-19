@@ -10387,3 +10387,126 @@ msgstr "Impossible de vérifier cette carte. Vérifiez le lien complet et le ré
 #. runtime
 msgid "Saving was not confirmed. Check the address book before retrying."
 msgstr "Enregistrement non confirmé. Vérifiez le carnet avant de réessayer."
+
+#. runtime
+msgid "Cannot read signed requests."
+msgstr "Lecture des demandes signées impossible."
+
+#. runtime
+msgid "Review reply"
+msgstr "Vérifier la réponse"
+
+#. runtime
+msgid "Review request"
+msgstr "Vérifier la demande"
+
+#. runtime
+msgid "No signed requests to review."
+msgstr "Aucune demande signée à vérifier."
+
+#. runtime
+msgid "Check the 32-character invitation code."
+msgstr "Vérifiez les 32 caractères du code d’invitation."
+
+#. runtime
+msgid "Action not confirmed. Check your requests before retrying."
+msgstr "Action non confirmée. Vérifiez vos demandes avant de réessayer."
+
+#. runtime
+msgid "Request declined."
+msgstr "Demande refusée."
+
+#. runtime
+msgid "Request queued. The contact has not been added yet."
+msgstr "Demande en attente. Contact pas encore ajouté."
+
+#. runtime
+msgid "Contact saved. Compare the six words separately."
+msgstr "Contact enregistré. Comparez les six mots séparément."
+
+msgid "Please wait…"
+msgstr "Veuillez patienter…"
+
+msgid "Decline request"
+msgstr "Refuser la demande"
+
+msgid "Accept contact"
+msgstr "Accepter le contact"
+
+msgid "Send request via Nostr"
+msgstr "Envoyer via Nostr"
+
+msgid "Hide details"
+msgstr "Masquer les détails"
+
+msgid "Show signed details"
+msgstr "Afficher les données signées"
+
+msgid "Mutual QR"
+msgstr "Échange de QR"
+
+msgid "Paste my signed v2 card"
+msgstr "Coller ma carte v2 signée"
+
+msgid "Invitation code (if required)"
+msgstr "Code d’invitation (si nécessaire)"
+
+msgid "Discard this request without adding a contact"
+msgstr "Rejeter sans ajouter de contact"
+
+msgid "Save this reply as a contact"
+msgstr "Ajouter la personne qui a répondu"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "Envoyer la carte affichée à cette personne via Nostr"
+
+msgid "Existing contacts"
+msgstr "Contacts existants"
+
+msgid "Link these contacts and compare six words again"
+msgstr "Associer ces contacts et revérifier les six mots"
+
+msgid "Signed requests via Nostr"
+msgstr "Demandes signées via Nostr"
+
+#. runtime
+msgid "Choose a shorter name without control characters."
+msgstr "Choisissez un nom plus court sans caractères de contrôle."
+
+#. runtime
+msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "Création impossible. Vérifiez le mot de passe, l’heure validée et les canaux. Raccourcissez le nom ou utilisez moins de relais."
+
+#. runtime
+msgid "Code unavailable. Check the invitation settings."
+msgstr "Code indisponible. Vérifiez les paramètres d’invitation."
+
+msgid "My signed v2 card"
+msgstr "Ma carte v2 signée"
+
+msgid "Create my signed v2 card"
+msgstr "Créer ma carte v2 signée"
+
+msgid "Sign my contact card"
+msgstr "Signer ma carte"
+
+msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
+msgstr "Pour une personne. Contient votre identifiant, vos clés Nostr et GlauxMail et les relais choisis. Rien ne sera publié."
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "Choisissez d’abord les relais Nostr dans les paramètres de connexion."
+
+msgid "Include my I2P address"
+msgstr "Inclure mon adresse I2P"
+
+msgid "Include my GRIN address"
+msgstr "Inclure mon adresse GRIN"
+
+msgid "Copy signed card"
+msgstr "Copier la carte signée"
+
+msgid "Create one-use invitation code"
+msgstr "Créer un code d’invitation à usage unique"
+
+msgid "Send this code separately"
+msgstr "Envoyez ce code séparément"

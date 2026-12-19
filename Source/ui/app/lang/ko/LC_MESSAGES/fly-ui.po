@@ -10387,3 +10387,126 @@ msgstr "카드를 확인할 수 없습니다. 전체 링크와 지갑 네트워�
 #. runtime
 msgid "Saving was not confirmed. Check the address book before retrying."
 msgstr "저장을 확인하지 못했습니다. 재시도하기 전에 주소록을 확인하세요."
+
+#. runtime
+msgid "Cannot read signed requests."
+msgstr "서명된 요청을 읽을 수 없습니다."
+
+#. runtime
+msgid "Review reply"
+msgstr "답변 확인"
+
+#. runtime
+msgid "Review request"
+msgstr "요청 확인"
+
+#. runtime
+msgid "No signed requests to review."
+msgstr "확인할 서명된 요청이 없습니다."
+
+#. runtime
+msgid "Check the 32-character invitation code."
+msgstr "32자리 초대 코드를 확인하세요."
+
+#. runtime
+msgid "Action not confirmed. Check your requests before retrying."
+msgstr "작업이 확인되지 않았습니다. 다시 시도하기 전에 요청을 확인하세요."
+
+#. runtime
+msgid "Request declined."
+msgstr "요청을 거절했습니다."
+
+#. runtime
+msgid "Request queued. The contact has not been added yet."
+msgstr "요청이 대기 중입니다. 연락처가 아직 추가되지 않았습니다."
+
+#. runtime
+msgid "Contact saved. Compare the six words separately."
+msgstr "연락처를 저장했습니다. 여섯 단어를 별도로 대조하세요."
+
+msgid "Please wait…"
+msgstr "잠시 기다려 주세요…"
+
+msgid "Decline request"
+msgstr "요청 거절"
+
+msgid "Accept contact"
+msgstr "연락처 수락"
+
+msgid "Send request via Nostr"
+msgstr "Nostr로 요청 보내기"
+
+msgid "Hide details"
+msgstr "세부 정보 숨기기"
+
+msgid "Show signed details"
+msgstr "서명된 정보 보기"
+
+msgid "Mutual QR"
+msgstr "서로 QR 스캔"
+
+msgid "Paste my signed v2 card"
+msgstr "내 서명된 v2 명함 붙여넣기"
+
+msgid "Invitation code (if required)"
+msgstr "초대 코드(필요한 경우)"
+
+msgid "Discard this request without adding a contact"
+msgstr "연락처를 추가하지 않고 요청 거절"
+
+msgid "Save this reply as a contact"
+msgstr "답변한 사람을 연락처에 저장"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "표시된 내 명함을 Nostr로 상대방에게 보내기"
+
+msgid "Existing contacts"
+msgstr "기존 연락처"
+
+msgid "Link these contacts and compare six words again"
+msgstr "연락처를 연결하고 여섯 단어 다시 대조"
+
+msgid "Signed requests via Nostr"
+msgstr "서명된 Nostr 요청"
+
+#. runtime
+msgid "Choose a shorter name without control characters."
+msgstr "제어 문자가 없는 더 짧은 이름을 선택하세요."
+
+#. runtime
+msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "명함을 만들 수 없습니다. 비밀번호, 검증된 시각 및 선택한 채널을 확인하세요. 이름을 줄이거나 릴레이 수를 줄여 보세요."
+
+#. runtime
+msgid "Code unavailable. Check the invitation settings."
+msgstr "코드를 사용할 수 없습니다. 초대 설정을 확인하세요."
+
+msgid "My signed v2 card"
+msgstr "서명된 내 v2 명함"
+
+msgid "Create my signed v2 card"
+msgstr "서명된 내 v2 명함 만들기"
+
+msgid "Sign my contact card"
+msgstr "내 명함 서명"
+
+msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
+msgstr "한 사람을 위한 명함입니다. 내 식별자와 Nostr 및 GlauxMail 키, 선택한 릴레이가 포함됩니다. 공개되지 않습니다."
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "먼저 연결 설정에서 Nostr 릴레이를 선택하세요."
+
+msgid "Include my I2P address"
+msgstr "내 I2P 주소 포함"
+
+msgid "Include my GRIN address"
+msgstr "내 GRIN 주소 포함"
+
+msgid "Copy signed card"
+msgstr "서명된 명함 복사"
+
+msgid "Create one-use invitation code"
+msgstr "일회용 초대 코드 만들기"
+
+msgid "Send this code separately"
+msgstr "이 코드는 별도로 보내세요"

@@ -10387,3 +10387,126 @@ msgstr "カードを検証できません。リンク全体とウォレットの
 #. runtime
 msgid "Saving was not confirmed. Check the address book before retrying."
 msgstr "保存を確認できませんでした。再試行の前にアドレス帳を確認してください。"
+
+#. runtime
+msgid "Cannot read signed requests."
+msgstr "署名済みリクエストを読み取れません。"
+
+#. runtime
+msgid "Review reply"
+msgstr "返信を確認"
+
+#. runtime
+msgid "Review request"
+msgstr "リクエストを確認"
+
+#. runtime
+msgid "No signed requests to review."
+msgstr "確認する署名済みリクエストはありません。"
+
+#. runtime
+msgid "Check the 32-character invitation code."
+msgstr "32文字の招待コードを確認してください。"
+
+#. runtime
+msgid "Action not confirmed. Check your requests before retrying."
+msgstr "操作を確認できません。再試行の前にリクエストを確認してください。"
+
+#. runtime
+msgid "Request declined."
+msgstr "リクエストを拒否しました。"
+
+#. runtime
+msgid "Request queued. The contact has not been added yet."
+msgstr "リクエストは送信待ちです。連絡先はまだ追加されていません。"
+
+#. runtime
+msgid "Contact saved. Compare the six words separately."
+msgstr "連絡先を保存しました。6つの単語を別途照合してください。"
+
+msgid "Please wait…"
+msgstr "お待ちください…"
+
+msgid "Decline request"
+msgstr "リクエストを拒否"
+
+msgid "Accept contact"
+msgstr "連絡先を承認"
+
+msgid "Send request via Nostr"
+msgstr "Nostr で送信"
+
+msgid "Hide details"
+msgstr "詳細を隠す"
+
+msgid "Show signed details"
+msgstr "署名済みの情報を表示"
+
+msgid "Mutual QR"
+msgstr "相互QRスキャン"
+
+msgid "Paste my signed v2 card"
+msgstr "自分の署名済み v2 名刺を貼り付け"
+
+msgid "Invitation code (if required)"
+msgstr "招待コード（必要な場合）"
+
+msgid "Discard this request without adding a contact"
+msgstr "連絡先を追加せずに拒否"
+
+msgid "Save this reply as a contact"
+msgstr "返信した人を連絡先に保存"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "表示中の自分の名刺を Nostr でこの人に送信"
+
+msgid "Existing contacts"
+msgstr "既存の連絡先"
+
+msgid "Link these contacts and compare six words again"
+msgstr "連絡先を関連付けて6つの単語を再照合"
+
+msgid "Signed requests via Nostr"
+msgstr "Nostr の署名済みリクエスト"
+
+#. runtime
+msgid "Choose a shorter name without control characters."
+msgstr "制御文字を含まない短い名前を選んでください。"
+
+#. runtime
+msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "名刺を作成できません。パスワード、検証済みの時刻、選択した経路を確認し、名前を短くするかリレーを減らしてください。"
+
+#. runtime
+msgid "Code unavailable. Check the invitation settings."
+msgstr "コードが利用できません。招待設定を確認してください。"
+
+msgid "My signed v2 card"
+msgstr "自分の署名済み v2 名刺"
+
+msgid "Create my signed v2 card"
+msgstr "自分の署名済み v2 名刺を作成"
+
+msgid "Sign my contact card"
+msgstr "名刺に署名"
+
+msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
+msgstr "1人用です。識別子、Nostr と GlauxMail の鍵、選択したリレーが含まれます。公開されません。"
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "先に接続設定で Nostr リレーを選択してください。"
+
+msgid "Include my I2P address"
+msgstr "自分の I2P アドレスを含める"
+
+msgid "Include my GRIN address"
+msgstr "自分の GRIN アドレスを含める"
+
+msgid "Copy signed card"
+msgstr "署名済み名刺をコピー"
+
+msgid "Create one-use invitation code"
+msgstr "使い捨て招待コードを作成"
+
+msgid "Send this code separately"
+msgstr "コードは別に送ってください"

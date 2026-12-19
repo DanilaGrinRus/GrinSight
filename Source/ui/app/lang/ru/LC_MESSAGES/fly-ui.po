@@ -5623,3 +5623,78 @@ msgstr "Сохранение визитки необратимо обновит 
 
 msgid "I agree to upgrade this profile"
 msgstr "Я согласен обновить профиль"
+
+msgid "Please wait…"
+msgstr "Подождите…"
+
+msgid "Decline request"
+msgstr "Отклонить запрос"
+
+msgid "Accept contact"
+msgstr "Принять контакт"
+
+msgid "Send request via Nostr"
+msgstr "Отправить запрос по Nostr"
+
+msgid "Hide details"
+msgstr "Скрыть подробности"
+
+msgid "Show signed details"
+msgstr "Показать реквизиты подписи"
+
+msgid "Mutual QR"
+msgstr "Обмен QR"
+
+msgid "Paste my signed v2 card"
+msgstr "Вставить мою визитку v2"
+
+msgid "Invitation code (if required)"
+msgstr "Код приглашения, если нужен"
+
+msgid "Discard this request without adding a contact"
+msgstr "Отклонить запрос без добавления контакта"
+
+msgid "Save this reply as a contact"
+msgstr "Сохранить ответившего в контакты"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "Отправить этому человеку мою визитку выше по Nostr"
+
+msgid "Existing contacts"
+msgstr "Уже в контактах"
+
+msgid "Link these contacts and compare six words again"
+msgstr "Связать эти записи и заново сверить шесть слов"
+
+msgid "Signed requests via Nostr"
+msgstr "Подписанные запросы Nostr"
+
+msgid "My signed v2 card"
+msgstr "Моя подписанная визитка v2"
+
+msgid "Create my signed v2 card"
+msgstr "Создать свою визитку v2"
+
+msgid "Sign my contact card"
+msgstr "Подписать визитку"
+
+msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
+msgstr "Для одного человека. Включает ваш идентификатор, ключи Nostr и GlauxMail и выбранные реле. Визитка не публикуется."
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "Сначала выберите реле Nostr в настройках связи."
+
+msgid "Include my I2P address"
+msgstr "Добавить адрес I2P"
+
+msgid "Include my GRIN address"
+msgstr "Добавить адрес GRIN"
+
+msgid "Copy signed card"
+msgstr "Скопировать визитку"
+
+msgid "Create one-use invitation code"
+msgstr "Создать одноразовый код приглашения"
+
+msgid "Send this code separately"
+msgstr "Передайте код отдельно"

@@ -10387,3 +10387,126 @@ msgstr "无法验证名片。请检查完整链接和钱包网络。"
 #. runtime
 msgid "Saving was not confirmed. Check the address book before retrying."
 msgstr "尚未确认保存成功。重试前请先检查通讯录。"
+
+#. runtime
+msgid "Cannot read signed requests."
+msgstr "无法读取已签名的请求。"
+
+#. runtime
+msgid "Review reply"
+msgstr "核对回复"
+
+#. runtime
+msgid "Review request"
+msgstr "核对请求"
+
+#. runtime
+msgid "No signed requests to review."
+msgstr "没有待核对的签名请求。"
+
+#. runtime
+msgid "Check the 32-character invitation code."
+msgstr "请检查 32 位邀请码。"
+
+#. runtime
+msgid "Action not confirmed. Check your requests before retrying."
+msgstr "操作尚未确认。请先查看请求，再重试。"
+
+#. runtime
+msgid "Request declined."
+msgstr "已拒绝请求。"
+
+#. runtime
+msgid "Request queued. The contact has not been added yet."
+msgstr "请求已排队，尚未添加联系人。"
+
+#. runtime
+msgid "Contact saved. Compare the six words separately."
+msgstr "联系人已保存。请另行核对六个词。"
+
+msgid "Please wait…"
+msgstr "请稍候…"
+
+msgid "Decline request"
+msgstr "拒绝请求"
+
+msgid "Accept contact"
+msgstr "接受联系人"
+
+msgid "Send request via Nostr"
+msgstr "通过 Nostr 发送请求"
+
+msgid "Hide details"
+msgstr "隐藏详情"
+
+msgid "Show signed details"
+msgstr "显示签名信息"
+
+msgid "Mutual QR"
+msgstr "互扫二维码"
+
+msgid "Paste my signed v2 card"
+msgstr "粘贴我的 v2 签名名片"
+
+msgid "Invitation code (if required)"
+msgstr "邀请码（如需要）"
+
+msgid "Discard this request without adding a contact"
+msgstr "拒绝此请求且不添加联系人"
+
+msgid "Save this reply as a contact"
+msgstr "将回复者保存为联系人"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "通过 Nostr 向此人发送上方显示的名片"
+
+msgid "Existing contacts"
+msgstr "已有联系人"
+
+msgid "Link these contacts and compare six words again"
+msgstr "关联这些联系人并重新核对六个词"
+
+msgid "Signed requests via Nostr"
+msgstr "通过 Nostr 收到的签名请求"
+
+#. runtime
+msgid "Choose a shorter name without control characters."
+msgstr "请使用不含控制字符的较短名称。"
+
+#. runtime
+msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "无法创建名片。请检查密码、已验证的时间和所选渠道。请缩短名称或减少中继数量。"
+
+#. runtime
+msgid "Code unavailable. Check the invitation settings."
+msgstr "无法获取邀请码。请检查邀请设置。"
+
+msgid "My signed v2 card"
+msgstr "我的 v2 签名名片"
+
+msgid "Create my signed v2 card"
+msgstr "创建我的 v2 签名名片"
+
+msgid "Sign my contact card"
+msgstr "签署我的名片"
+
+msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
+msgstr "仅供一人使用。包含您的身份标识、Nostr 和 GlauxMail 密钥及所选中继。不会公开发布。"
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "请先在连接设置中选择 Nostr 中继。"
+
+msgid "Include my I2P address"
+msgstr "包含我的 I2P 地址"
+
+msgid "Include my GRIN address"
+msgstr "包含我的 GRIN 地址"
+
+msgid "Copy signed card"
+msgstr "复制签名名片"
+
+msgid "Create one-use invitation code"
+msgstr "生成一次性邀请码"
+
+msgid "Send this code separately"
+msgstr "请单独发送此码"
