@@ -2693,7 +2693,12 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     assert!(market.get_modules_open());
     assert_eq!(market.get_modules_shown(), 2);
     element(&app, "Dashboard::deck-conversation")?;
-    button(&app, "Enable exchange via OrkoSwap")?;
+    let service = std::rc::Rc::new(std::cell::Cell::new(0));
+    let target = service.clone();
+    market.on_network_center(move |id| target.set(id));
+    element(&app, "ExchangePanel::exchange-center")?.invoke_accessible_default_action();
+    assert_eq!(service.get(), 2);
+    assert!(!market.get_exchange_enabled());
     // 0.5.1: before signing in there is no Trade; Sign in opens the small
     // window, closed to screenshots, which goes away once signed in
     market.set_exchange_available(true);
@@ -2997,9 +3002,12 @@ fn instrument_payments_do_not_stretch_details_and_contacts() -> Result<(), Box<d
                 assert!(pending.absolute_position().y + pending.size().height <= chat.absolute_position().y);
             }
         }
+        let service = std::rc::Rc::new(std::cell::Cell::new(0));
+        let target = service.clone();
+        market.on_network_center(move |id| target.set(id));
         button.invoke_accessible_default_action();
-        assert!(market.get_modules_open() && market.get_people());
-        assert_eq!(market.get_modules_view(), 1);
+        assert_eq!(service.get(), 5);
+        assert!(!market.get_modules_open() && market.get_people());
         assert!(!market.get_direct_allowed() && market.get_own_contact() != "checking");
         app.hide()?;
     }

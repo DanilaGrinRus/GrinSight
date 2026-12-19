@@ -1354,7 +1354,7 @@ export component ExchangePanel inherits Card {
                 }
             }
         }
-        if !Marketplace.exchange-enabled: Btn {
+        if !Marketplace.exchange-enabled: exchange-center := Btn {
             wrap-label: true;
             text: @tr("Network center");
             kind: BtnKind.primary;
