@@ -212,6 +212,12 @@ mod tests {
         fs::write(root.join(PENDING), b"GRINRPT1")?;
         assert!(pending(root).is_err());
         fs::write(root.join(PENDING), super::super::SAMPLE)?;
+        // The synthetic proof is well formed but outside the release pin.
+        assert!(pending(root).is_err());
+        fs::write(
+            root.join(PENDING),
+            include_bytes!("../GrinSight-Mainnet-4149868.gsrpoint"),
+        )?;
         let first = pending(root)?.ok_or_else(invalid)?;
         install(root, &first, None)?;
         fs::write(root.join(CONTEXT), format!("testnet 9 {}", "66".repeat(32)))?;
