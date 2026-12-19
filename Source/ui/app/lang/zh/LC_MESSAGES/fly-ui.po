@@ -6628,9 +6628,6 @@ msgstr "查找币"
 msgid "Make an OrkoSwap account"
 msgstr "创建 OrkoSwap 账户"
 
-msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
-msgstr "普通浏览器打不开 .onion 地址。之后回到这里登录。"
-
 msgid "A deposit or withdrawal is already in progress."
 msgstr "已有充值或提现在进行中。"
 
@@ -9927,95 +9924,17 @@ msgstr "请输入大于零的价格，最多保留九位小数。"
 msgid "Photos"
 msgstr "照片"
 
-msgid "Add photo"
-msgstr "添加照片"
-
 msgid "Camera"
 msgstr "相机"
 
-msgid "Remove photo"
-msgstr "移除照片"
-
 msgid "Cover"
 msgstr "封面"
-
-msgid "Make cover"
-msgstr "设为封面"
-
-msgid "Photos are resized and location metadata is removed."
-msgstr "系统会调整照片大小并移除拍摄位置数据。"
-
-msgid "Choose a JPEG, PNG or WebP picture."
-msgstr "请选择 JPEG、PNG 或 WebP 图片。"
-
-msgid "Could not open the picture. Choose another file."
-msgstr "无法打开图片。请选择其他文件。"
-
-msgid "This photo is already in the listing."
-msgstr "这张照片已添加到公告中。"
-
-msgid "Photo settings"
-msgstr "照片设置"
-
-msgid "Blossom server"
-msgstr "Blossom 服务器"
-
-msgid "Enter the server domain only, without a path or port."
-msgstr "只需输入服务器域名，不含路径和端口。"
-
-msgid "Use a server you trust. Changing it only affects future uploads."
-msgstr "请选择可信的服务器。更改仅影响今后的上传。"
-
-msgid "Load covers via Tor"
-msgstr "通过 Tor 加载封面"
-
-msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
-msgstr "仅自动加载第一张照片。直连时，每张照片都需要手动点开。"
-
-msgid "Publish photos on"
-msgstr "照片发布至"
-
-msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
-msgstr "照片上传后即公开。即使公告发布失败或已删除，照片副本仍可能保留。"
-
-msgid "The photo server will see your IP address."
-msgstr "照片服务器将看到你的 IP 地址。"
-
-msgid "Uploading photo {} of {}"
-msgstr "正在上传照片（{} / {}）"
-
-msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
-msgstr "照片上传失败，公告未发送。请检查连接或更换服务器。"
-
-msgid "The connection changed. Review the listing again."
-msgstr "连接已更改。请重新检查公告。"
-
-msgid "Open photo"
-msgstr "打开照片"
 
 msgid "Previous"
 msgstr "上一张"
 
 msgid "Loading…"
 msgstr "加载中…"
-
-msgid "Load via Tor"
-msgstr "通过 Tor 加载"
-
-msgid "Load directly"
-msgstr "直接加载"
-
-msgid "Loading this photo directly reveals your IP to the server."
-msgstr "直接加载这张照片会向服务器透露你的 IP 地址。"
-
-msgid "This photo is on a server you have not selected."
-msgstr "这张照片位于你未选择的服务器上。"
-
-msgid "Photo unavailable. You can still read the listing."
-msgstr "照片不可用。你仍可阅读公告内容。"
-
-msgid "Please try again."
-msgstr "请重试。"
 
 #. runtime
 msgid "photos"
@@ -10123,20 +10042,8 @@ msgstr "没有符合筛选条件的公告。"
 msgid "Remove a bookmark to save another listing."
 msgstr "请先移除一条收藏再添加。"
 
-msgid "Remove extra hashtags to keep every photo."
-msgstr "请移除多余的话题标签以保留所有照片。"
-
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "尚未使用真实交易所账户验证地址获取功能。请在 OrkoSwap 核对地址和网络。"
-
-msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
-msgstr "最大 16 MiB 和 16,777,216 像素。将缩小照片并删除位置信息。"
-
-msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
-msgstr "照片过大。最大 16 MiB 和 16,777,216 像素，每边最多 8192 像素。"
-
-msgid "Photo picker is busy. Try again shortly."
-msgstr "照片选择器正忙，请稍后重试。"
 
 msgid "Retry missing copies only"
 msgstr "仅重发缺失的副本"
@@ -10347,3 +10254,135 @@ msgstr "聊天渠道"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "保存两个联系人，然后编辑 Nostr 联系人并关联 GlauxMail 联系人。"
+
+msgid "Phone"
+msgstr "手机"
+
+msgid "Laptop"
+msgstr "笔记本电脑"
+
+msgid "Computer"
+msgstr "电脑"
+
+msgid "Computer parts"
+msgstr "电脑配件"
+
+msgid "Audio"
+msgstr "音响"
+
+msgid "Games"
+msgstr "游戏"
+
+msgid "Television"
+msgstr "电视"
+
+msgid "Clothing"
+msgstr "服装"
+
+msgid "Shoes"
+msgstr "鞋"
+
+msgid "Jewelry"
+msgstr "珠宝"
+
+msgid "Watch"
+msgstr "手表"
+
+msgid "Glasses"
+msgstr "眼镜"
+
+msgid "Bags"
+msgstr "箱包"
+
+msgid "Furniture"
+msgstr "家具"
+
+msgid "Household goods"
+msgstr "家居用品"
+
+msgid "Tools"
+msgstr "工具"
+
+msgid "Plants"
+msgstr "植物"
+
+msgid "Pets"
+msgstr "宠物"
+
+msgid "Children’s goods"
+msgstr "儿童用品"
+
+msgid "Toys"
+msgstr "玩具"
+
+msgid "Books"
+msgstr "图书"
+
+msgid "Art"
+msgstr "艺术"
+
+msgid "Music"
+msgstr "音乐"
+
+msgid "Sport"
+msgstr "运动"
+
+msgid "Bicycle"
+msgstr "自行车"
+
+msgid "Car"
+msgstr "汽车"
+
+msgid "Motorcycle"
+msgstr "摩托车"
+
+msgid "Vehicle parts"
+msgstr "车辆配件"
+
+msgid "Housing"
+msgstr "住房"
+
+msgid "Food"
+msgstr "食品"
+
+msgid "Gifts"
+msgstr "礼物"
+
+msgid "Repair"
+msgstr "维修"
+
+msgid "Beauty"
+msgstr "美容"
+
+msgid "Delivery"
+msgstr "配送"
+
+msgid "Code and websites"
+msgstr "编程和网站"
+
+msgid "Lessons"
+msgstr "课程"
+
+msgid "Translation"
+msgstr "翻译"
+
+msgid "Other"
+msgstr "其他"
+
+msgid "Listing icon"
+msgstr "广告图标"
+
+msgid "Remove extra hashtags."
+msgstr "请移除多余的标签。"
+
+msgid "Publish without photos?"
+msgstr "不带照片发布？"
+
+msgid "Photos will be removed from this listing. Files already uploaded remain on the server under its retention policy."
+msgstr "此广告中的照片将被移除。已上传的文件将按服务器的保留政策继续保存。"
+
+msgid "I already have an account"
+msgstr "已有账户"
+
+msgid "If the browser didn’t open, copy this address and open it in your browser."
+msgstr "如果浏览器未打开，请复制此地址并在浏览器中打开。"

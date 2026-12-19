@@ -6628,9 +6628,6 @@ msgstr "코인 찾기"
 msgid "Make an OrkoSwap account"
 msgstr "OrkoSwap 계정 만들기"
 
-msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
-msgstr "일반 브라우저는 .onion 주소를 열지 못합니다. 그다음 여기로 돌아와 로그인하세요."
-
 msgid "A deposit or withdrawal is already in progress."
 msgstr "입금 또는 출금이 이미 진행 중입니다."
 
@@ -9927,95 +9924,17 @@ msgstr "0보다 큰 가격을 소수점 이하 9자리까지 입력하세요."
 msgid "Photos"
 msgstr "사진"
 
-msgid "Add photo"
-msgstr "사진 추가"
-
 msgid "Camera"
 msgstr "카메라"
 
-msgid "Remove photo"
-msgstr "사진 빼기"
-
 msgid "Cover"
 msgstr "대표 사진"
-
-msgid "Make cover"
-msgstr "대표로 지정"
-
-msgid "Photos are resized and location metadata is removed."
-msgstr "사진 크기를 조정하고 촬영 위치 정보를 삭제합니다."
-
-msgid "Choose a JPEG, PNG or WebP picture."
-msgstr "JPEG, PNG 또는 WebP 형식의 이미지를 선택하세요."
-
-msgid "Could not open the picture. Choose another file."
-msgstr "이미지를 열 수 없습니다. 다른 파일을 선택하세요."
-
-msgid "This photo is already in the listing."
-msgstr "게시글에 이미 추가된 사진입니다."
-
-msgid "Photo settings"
-msgstr "사진 설정"
-
-msgid "Blossom server"
-msgstr "Blossom 서버"
-
-msgid "Enter the server domain only, without a path or port."
-msgstr "경로나 포트 없이 서버 도메인만 입력하세요."
-
-msgid "Use a server you trust. Changing it only affects future uploads."
-msgstr "신뢰하는 서버를 선택하세요. 변경 사항은 이후 업로드에만 적용됩니다."
-
-msgid "Load covers via Tor"
-msgstr "Tor로 대표 사진 불러오기"
-
-msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
-msgstr "첫 사진만 자동으로 불러옵니다. 직접 연결할 때는 사진마다 눌러야 합니다."
-
-msgid "Publish photos on"
-msgstr "사진 게시 서버"
-
-msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
-msgstr "사진은 업로드 즉시 공개됩니다. 게시에 실패하거나 게시글을 삭제해도 사본이 남을 수 있습니다."
-
-msgid "The photo server will see your IP address."
-msgstr "사진 서버에 내 IP 주소가 노출됩니다."
-
-msgid "Uploading photo {} of {}"
-msgstr "사진 업로드 중 ({} / {})"
-
-msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
-msgstr "사진 업로드에 실패해 게시글을 보내지 않았습니다. 연결을 확인하거나 서버를 변경하세요."
-
-msgid "The connection changed. Review the listing again."
-msgstr "연결이 변경되었습니다. 게시글을 다시 확인하세요."
-
-msgid "Open photo"
-msgstr "사진 열기"
 
 msgid "Previous"
 msgstr "이전"
 
 msgid "Loading…"
 msgstr "불러오는 중…"
-
-msgid "Load via Tor"
-msgstr "Tor로 불러오기"
-
-msgid "Load directly"
-msgstr "직접 불러오기"
-
-msgid "Loading this photo directly reveals your IP to the server."
-msgstr "이 사진을 직접 불러오면 서버에 내 IP 주소가 노출됩니다."
-
-msgid "This photo is on a server you have not selected."
-msgstr "선택하지 않은 서버에 있는 사진입니다."
-
-msgid "Photo unavailable. You can still read the listing."
-msgstr "사진을 볼 수 없습니다. 게시글은 계속 읽을 수 있습니다."
-
-msgid "Please try again."
-msgstr "다시 시도하세요."
 
 #. runtime
 msgid "photos"
@@ -10123,20 +10042,8 @@ msgstr "조건에 맞는 게시물이 없습니다."
 msgid "Remove a bookmark to save another listing."
 msgstr "새 게시물을 저장하려면 즐겨찾기 하나를 삭제하세요."
 
-msgid "Remove extra hashtags to keep every photo."
-msgstr "모든 사진을 유지하려면 초과한 해시태그를 지우세요."
-
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "실제 거래소 계정에서 주소 조회를 검증하지 않았습니다. OrkoSwap에서 주소와 네트워크를 확인하세요."
-
-msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
-msgstr "최대 16 MiB, 16,777,216픽셀입니다. 사진 크기를 줄이고 위치 정보를 삭제합니다."
-
-msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
-msgstr "사진이 너무 큽니다. 최대 16 MiB, 16,777,216픽셀, 한 변 8192픽셀입니다."
-
-msgid "Photo picker is busy. Try again shortly."
-msgstr "사진 선택기가 사용 중입니다. 잠시 후 다시 시도하세요."
 
 msgid "Retry missing copies only"
 msgstr "빠진 사본만 다시 보내기"
@@ -10347,3 +10254,135 @@ msgstr "채널"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "두 연락처를 저장한 후 Nostr 연락처를 편집하여 GlauxMail 연락처를 연결하세요."
+
+msgid "Phone"
+msgstr "휴대전화"
+
+msgid "Laptop"
+msgstr "노트북"
+
+msgid "Computer"
+msgstr "컴퓨터"
+
+msgid "Computer parts"
+msgstr "컴퓨터 부품"
+
+msgid "Audio"
+msgstr "오디오"
+
+msgid "Games"
+msgstr "게임"
+
+msgid "Television"
+msgstr "TV"
+
+msgid "Clothing"
+msgstr "의류"
+
+msgid "Shoes"
+msgstr "신발"
+
+msgid "Jewelry"
+msgstr "보석"
+
+msgid "Watch"
+msgstr "시계"
+
+msgid "Glasses"
+msgstr "안경"
+
+msgid "Bags"
+msgstr "가방"
+
+msgid "Furniture"
+msgstr "가구"
+
+msgid "Household goods"
+msgstr "생활용품"
+
+msgid "Tools"
+msgstr "공구"
+
+msgid "Plants"
+msgstr "식물"
+
+msgid "Pets"
+msgstr "반려동물"
+
+msgid "Children’s goods"
+msgstr "아동용품"
+
+msgid "Toys"
+msgstr "장난감"
+
+msgid "Books"
+msgstr "도서"
+
+msgid "Art"
+msgstr "미술"
+
+msgid "Music"
+msgstr "음악"
+
+msgid "Sport"
+msgstr "스포츠"
+
+msgid "Bicycle"
+msgstr "자전거"
+
+msgid "Car"
+msgstr "자동차"
+
+msgid "Motorcycle"
+msgstr "오토바이"
+
+msgid "Vehicle parts"
+msgstr "차량 부품"
+
+msgid "Housing"
+msgstr "주거"
+
+msgid "Food"
+msgstr "음식"
+
+msgid "Gifts"
+msgstr "선물"
+
+msgid "Repair"
+msgstr "수리"
+
+msgid "Beauty"
+msgstr "미용"
+
+msgid "Delivery"
+msgstr "배달"
+
+msgid "Code and websites"
+msgstr "개발 및 웹사이트"
+
+msgid "Lessons"
+msgstr "수업"
+
+msgid "Translation"
+msgstr "번역"
+
+msgid "Other"
+msgstr "기타"
+
+msgid "Listing icon"
+msgstr "게시물 아이콘"
+
+msgid "Remove extra hashtags."
+msgstr "초과한 해시태그를 삭제하세요."
+
+msgid "Publish without photos?"
+msgstr "사진 없이 게시할까요?"
+
+msgid "Photos will be removed from this listing. Files already uploaded remain on the server under its retention policy."
+msgstr "게시물에서 사진이 삭제됩니다. 이미 업로드한 파일은 서버의 보존 정책에 따라 남아 있습니다."
+
+msgid "I already have an account"
+msgstr "이미 계정이 있습니다"
+
+msgid "If the browser didn’t open, copy this address and open it in your browser."
+msgstr "브라우저가 열리지 않으면 이 주소를 복사하여 브라우저에서 여세요."

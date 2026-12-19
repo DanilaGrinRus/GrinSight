@@ -3243,9 +3243,6 @@ msgstr "Найти монеты"
 msgid "Make an OrkoSwap account"
 msgstr "Создать аккаунт OrkoSwap"
 
-msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
-msgstr "Обычный браузер не открывает адреса .onion. Потом вернитесь и войдите здесь."
-
 msgid "A deposit or withdrawal is already in progress."
 msgstr "Уже идёт пополнение или вывод."
 
@@ -5317,95 +5314,17 @@ msgstr "Укажите цену больше нуля, до девяти зна�
 msgid "Photos"
 msgstr "Фотографии"
 
-msgid "Add photo"
-msgstr "Добавить фото"
-
 msgid "Camera"
 msgstr "Камера"
 
-msgid "Remove photo"
-msgstr "Убрать фото"
-
 msgid "Cover"
 msgstr "Обложка"
-
-msgid "Make cover"
-msgstr "На обложку"
-
-msgid "Photos are resized and location metadata is removed."
-msgstr "Размер фото будет изменён, а данные о месте съёмки удалены."
-
-msgid "Choose a JPEG, PNG or WebP picture."
-msgstr "Выберите изображение JPEG, PNG или WebP."
-
-msgid "Could not open the picture. Choose another file."
-msgstr "Не удалось открыть изображение. Выберите другой файл."
-
-msgid "This photo is already in the listing."
-msgstr "Это фото уже есть в объявлении."
-
-msgid "Photo settings"
-msgstr "Настройки фото"
-
-msgid "Blossom server"
-msgstr "Сервер Blossom"
-
-msgid "Enter the server domain only, without a path or port."
-msgstr "Укажите только домен сервера, без пути и порта."
-
-msgid "Use a server you trust. Changing it only affects future uploads."
-msgstr "Выберите сервер, которому доверяете. На него попадут только новые фото."
-
-msgid "Load covers via Tor"
-msgstr "Загружать обложки через Tor"
-
-msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
-msgstr "Автоматически загружается только первое фото. При прямом подключении каждое фото нужно открыть вручную."
-
-msgid "Publish photos on"
-msgstr "Сервер для фото"
-
-msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
-msgstr "После загрузки фото видны всем. Копии могут сохраниться, даже если объявление не удалось опубликовать или вы его удалили."
-
-msgid "The photo server will see your IP address."
-msgstr "Сервер фотографий увидит ваш IP-адрес."
-
-msgid "Uploading photo {} of {}"
-msgstr "Загружаем фото {} из {}"
-
-msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
-msgstr "Не удалось загрузить фото. Объявление не отправлено. Проверьте связь или смените сервер."
-
-msgid "The connection changed. Review the listing again."
-msgstr "Подключение изменилось. Проверьте объявление ещё раз."
-
-msgid "Open photo"
-msgstr "Открыть фото"
 
 msgid "Previous"
 msgstr "Назад"
 
 msgid "Loading…"
 msgstr "Загружаем…"
-
-msgid "Load via Tor"
-msgstr "Загрузить через Tor"
-
-msgid "Load directly"
-msgstr "Загрузить напрямую"
-
-msgid "Loading this photo directly reveals your IP to the server."
-msgstr "Если загрузить фото напрямую, сервер увидит ваш IP-адрес."
-
-msgid "This photo is on a server you have not selected."
-msgstr "Фото находится на сервере, который вы не выбирали."
-
-msgid "Photo unavailable. You can still read the listing."
-msgstr "Фото недоступно. Текст объявления можно прочитать."
-
-msgid "Please try again."
-msgstr "Попробуйте ещё раз."
 
 #. runtime
 msgid "photos"
@@ -5513,20 +5432,8 @@ msgstr "По этим фильтрам ничего не найдено."
 msgid "Remove a bookmark to save another listing."
 msgstr "В избранном уже 100 объявлений. Уберите одно, чтобы добавить новое."
 
-msgid "Remove extra hashtags to keep every photo."
-msgstr "Уберите лишние метки, чтобы сохранить все фотографии."
-
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "Получение адреса на реальном аккаунте ещё не проверяли. Сверьте адрес и сеть в OrkoSwap."
-
-msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
-msgstr "До 16 МиБ и 16 777 216 пикселей. Уменьшим фото и удалим данные о местоположении."
-
-msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
-msgstr "Слишком большое фото. Пределы — 16 МиБ, 16 777 216 пикселей и 8192 пикселя по каждой стороне."
-
-msgid "Photo picker is busy. Try again shortly."
-msgstr "Выбор фото уже открыт. Повторите через несколько секунд."
 
 msgid "Retry missing copies only"
 msgstr "Повторить только для пропущенных"
@@ -5599,3 +5506,135 @@ msgstr "Канал"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "Сохраните оба контакта. В карточке Nostr нажмите «Привязать контакт GlauxMail»."
+
+msgid "Phone"
+msgstr "Телефон"
+
+msgid "Laptop"
+msgstr "Ноутбук"
+
+msgid "Computer"
+msgstr "Компьютер"
+
+msgid "Computer parts"
+msgstr "Комплектующие"
+
+msgid "Audio"
+msgstr "Звук"
+
+msgid "Games"
+msgstr "Игры"
+
+msgid "Television"
+msgstr "Телевизор"
+
+msgid "Clothing"
+msgstr "Одежда"
+
+msgid "Shoes"
+msgstr "Обувь"
+
+msgid "Jewelry"
+msgstr "Украшения"
+
+msgid "Watch"
+msgstr "Часы"
+
+msgid "Glasses"
+msgstr "Очки"
+
+msgid "Bags"
+msgstr "Сумки"
+
+msgid "Furniture"
+msgstr "Мебель"
+
+msgid "Household goods"
+msgstr "Для дома"
+
+msgid "Tools"
+msgstr "Инструмент"
+
+msgid "Plants"
+msgstr "Растения"
+
+msgid "Pets"
+msgstr "Животные"
+
+msgid "Children’s goods"
+msgstr "Детское"
+
+msgid "Toys"
+msgstr "Игрушки"
+
+msgid "Books"
+msgstr "Книги"
+
+msgid "Art"
+msgstr "Искусство"
+
+msgid "Music"
+msgstr "Музыка"
+
+msgid "Sport"
+msgstr "Спорт"
+
+msgid "Bicycle"
+msgstr "Велосипед"
+
+msgid "Car"
+msgstr "Авто"
+
+msgid "Motorcycle"
+msgstr "Мото"
+
+msgid "Vehicle parts"
+msgstr "Запчасти"
+
+msgid "Housing"
+msgstr "Жильё"
+
+msgid "Food"
+msgstr "Еда"
+
+msgid "Gifts"
+msgstr "Подарки"
+
+msgid "Repair"
+msgstr "Ремонт"
+
+msgid "Beauty"
+msgstr "Красота"
+
+msgid "Delivery"
+msgstr "Доставка"
+
+msgid "Code and websites"
+msgstr "Код и сайты"
+
+msgid "Lessons"
+msgstr "Обучение"
+
+msgid "Translation"
+msgstr "Переводы"
+
+msgid "Other"
+msgstr "Другое"
+
+msgid "Listing icon"
+msgstr "Значок объявления"
+
+msgid "Remove extra hashtags."
+msgstr "Уберите лишние метки."
+
+msgid "Publish without photos?"
+msgstr "Опубликовать без фотографий?"
+
+msgid "Photos will be removed from this listing. Files already uploaded remain on the server under its retention policy."
+msgstr "Фотографии будут убраны из объявления. Загруженные файлы остаются на сервере по его правилам хранения."
+
+msgid "I already have an account"
+msgstr "У меня уже есть аккаунт"
+
+msgid "If the browser didn’t open, copy this address and open it in your browser."
+msgstr "Если браузер не открылся, скопируйте адрес и откройте его в браузере."

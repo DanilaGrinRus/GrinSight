@@ -6628,9 +6628,6 @@ msgstr "Münzen finden"
 msgid "Make an OrkoSwap account"
 msgstr "OrkoSwap-Konto anlegen"
 
-msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
-msgstr "Ein gewöhnlicher Browser öffnet keine .onion-Adressen. Kommen Sie danach zurück und melden Sie sich hier an."
-
 msgid "A deposit or withdrawal is already in progress."
 msgstr "Eine Einzahlung oder Auszahlung läuft bereits."
 
@@ -9927,95 +9924,17 @@ msgstr "Geben Sie einen Preis über null mit höchstens neun Nachkommastellen ei
 msgid "Photos"
 msgstr "Fotos"
 
-msgid "Add photo"
-msgstr "Foto hinzufügen"
-
 msgid "Camera"
 msgstr "Kamera"
 
-msgid "Remove photo"
-msgstr "Foto entfernen"
-
 msgid "Cover"
 msgstr "Titelbild"
-
-msgid "Make cover"
-msgstr "Als Titelbild"
-
-msgid "Photos are resized and location metadata is removed."
-msgstr "Fotos werden skaliert und Standortdaten entfernt."
-
-msgid "Choose a JPEG, PNG or WebP picture."
-msgstr "Wählen Sie ein Bild im Format JPEG, PNG oder WebP."
-
-msgid "Could not open the picture. Choose another file."
-msgstr "Das Bild konnte nicht geöffnet werden. Wählen Sie eine andere Datei."
-
-msgid "This photo is already in the listing."
-msgstr "Dieses Foto ist bereits in der Anzeige."
-
-msgid "Photo settings"
-msgstr "Fotoeinstellungen"
-
-msgid "Blossom server"
-msgstr "Blossom-Server"
-
-msgid "Enter the server domain only, without a path or port."
-msgstr "Geben Sie nur die Serverdomain ein, ohne Pfad oder Port."
-
-msgid "Use a server you trust. Changing it only affects future uploads."
-msgstr "Wählen Sie einen vertrauenswürdigen Server. Die Änderung gilt nur für künftige Uploads."
-
-msgid "Load covers via Tor"
-msgstr "Titelbilder über Tor laden"
-
-msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
-msgstr "Nur das erste Foto wird automatisch geladen. Bei direkter Verbindung müssen Sie jedes Foto antippen."
-
-msgid "Publish photos on"
-msgstr "Fotos veröffentlichen auf"
-
-msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
-msgstr "Hochgeladene Fotos sind öffentlich. Kopien können erhalten bleiben, auch wenn die Anzeige nicht veröffentlicht oder später entfernt wird."
-
-msgid "The photo server will see your IP address."
-msgstr "Der Fotoserver sieht Ihre IP-Adresse."
-
-msgid "Uploading photo {} of {}"
-msgstr "Foto {} von {} wird hochgeladen"
-
-msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
-msgstr "Foto-Upload fehlgeschlagen. Die Anzeige wurde nicht gesendet. Prüfen Sie die Verbindung oder wechseln Sie den Server."
-
-msgid "The connection changed. Review the listing again."
-msgstr "Die Verbindung hat sich geändert. Prüfen Sie die Anzeige erneut."
-
-msgid "Open photo"
-msgstr "Foto öffnen"
 
 msgid "Previous"
 msgstr "Zurück"
 
 msgid "Loading…"
 msgstr "Wird geladen…"
-
-msgid "Load via Tor"
-msgstr "Über Tor laden"
-
-msgid "Load directly"
-msgstr "Direkt laden"
-
-msgid "Loading this photo directly reveals your IP to the server."
-msgstr "Wenn Sie dieses Foto direkt laden, sieht der Server Ihre IP-Adresse."
-
-msgid "This photo is on a server you have not selected."
-msgstr "Dieses Foto liegt auf einem Server, den Sie nicht ausgewählt haben."
-
-msgid "Photo unavailable. You can still read the listing."
-msgstr "Das Foto ist nicht verfügbar. Sie können die Anzeige weiterhin lesen."
-
-msgid "Please try again."
-msgstr "Bitte versuchen Sie es erneut."
 
 #. runtime
 msgid "photos"
@@ -10123,20 +10042,8 @@ msgstr "Keine passenden Anzeigen."
 msgid "Remove a bookmark to save another listing."
 msgstr "Entferne einen Eintrag aus der Merkliste, um einen neuen zu speichern."
 
-msgid "Remove extra hashtags to keep every photo."
-msgstr "Entferne überzählige Hashtags, um alle Fotos zu behalten."
-
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "Der Adressabruf wurde noch nicht mit einem echten Börsenkonto getestet. Prüfe Adresse und Netzwerk in OrkoSwap."
-
-msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
-msgstr "Bis 16 MiB und 16.777.216 Pixel. Fotos werden verkleinert und Standortdaten entfernt."
-
-msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
-msgstr "Foto zu groß. Bis 16 MiB, 16.777.216 Pixel und 8192 Pixel pro Seite."
-
-msgid "Photo picker is busy. Try again shortly."
-msgstr "Die Fotoauswahl ist beschäftigt. Versuche es gleich noch einmal."
 
 msgid "Retry missing copies only"
 msgstr "Nur fehlende Kopien erneut senden"
@@ -10347,3 +10254,135 @@ msgstr "Kanal"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "Beide Kontakte speichern. Im Nostr-Kontakt den GlauxMail-Kontakt verknüpfen."
+
+msgid "Phone"
+msgstr "Telefon"
+
+msgid "Laptop"
+msgstr "Laptop"
+
+msgid "Computer"
+msgstr "Computer"
+
+msgid "Computer parts"
+msgstr "Computerteile"
+
+msgid "Audio"
+msgstr "Audio"
+
+msgid "Games"
+msgstr "Spiele"
+
+msgid "Television"
+msgstr "Fernseher"
+
+msgid "Clothing"
+msgstr "Kleidung"
+
+msgid "Shoes"
+msgstr "Schuhe"
+
+msgid "Jewelry"
+msgstr "Schmuck"
+
+msgid "Watch"
+msgstr "Uhr"
+
+msgid "Glasses"
+msgstr "Brillen"
+
+msgid "Bags"
+msgstr "Taschen"
+
+msgid "Furniture"
+msgstr "Möbel"
+
+msgid "Household goods"
+msgstr "Haushalt"
+
+msgid "Tools"
+msgstr "Werkzeug"
+
+msgid "Plants"
+msgstr "Pflanzen"
+
+msgid "Pets"
+msgstr "Haustiere"
+
+msgid "Children’s goods"
+msgstr "Kinderbedarf"
+
+msgid "Toys"
+msgstr "Spielzeug"
+
+msgid "Books"
+msgstr "Bücher"
+
+msgid "Art"
+msgstr "Kunst"
+
+msgid "Music"
+msgstr "Musik"
+
+msgid "Sport"
+msgstr "Sport"
+
+msgid "Bicycle"
+msgstr "Fahrrad"
+
+msgid "Car"
+msgstr "Auto"
+
+msgid "Motorcycle"
+msgstr "Motorrad"
+
+msgid "Vehicle parts"
+msgstr "Ersatzteile"
+
+msgid "Housing"
+msgstr "Wohnen"
+
+msgid "Food"
+msgstr "Lebensmittel"
+
+msgid "Gifts"
+msgstr "Geschenke"
+
+msgid "Repair"
+msgstr "Reparatur"
+
+msgid "Beauty"
+msgstr "Schönheit"
+
+msgid "Delivery"
+msgstr "Lieferung"
+
+msgid "Code and websites"
+msgstr "Code und Websites"
+
+msgid "Lessons"
+msgstr "Unterricht"
+
+msgid "Translation"
+msgstr "Übersetzung"
+
+msgid "Other"
+msgstr "Sonstiges"
+
+msgid "Listing icon"
+msgstr "Anzeigensymbol"
+
+msgid "Remove extra hashtags."
+msgstr "Entfernen Sie überzählige Hashtags."
+
+msgid "Publish without photos?"
+msgstr "Ohne Fotos veröffentlichen?"
+
+msgid "Photos will be removed from this listing. Files already uploaded remain on the server under its retention policy."
+msgstr "Die Fotos werden aus der Anzeige entfernt. Bereits hochgeladene Dateien verbleiben gemäß den Speicherregeln auf dem Server."
+
+msgid "I already have an account"
+msgstr "Ich habe bereits ein Konto"
+
+msgid "If the browser didn’t open, copy this address and open it in your browser."
+msgstr "Falls sich der Browser nicht öffnet, kopieren Sie die Adresse und öffnen Sie sie im Browser."

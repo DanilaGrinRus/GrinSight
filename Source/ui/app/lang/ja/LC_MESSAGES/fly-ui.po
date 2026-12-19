@@ -6628,9 +6628,6 @@ msgstr "コインを探す"
 msgid "Make an OrkoSwap account"
 msgstr "OrkoSwap アカウントを作成"
 
-msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
-msgstr "通常のブラウザでは .onion アドレスは開けません。その後ここに戻ってサインインしてください。"
-
 msgid "A deposit or withdrawal is already in progress."
 msgstr "入金または出金がすでに進行中です。"
 
@@ -9927,95 +9924,17 @@ msgstr "価格は 0 より大きい値で、小数点以下 9 桁まで入力し
 msgid "Photos"
 msgstr "写真"
 
-msgid "Add photo"
-msgstr "写真を追加"
-
 msgid "Camera"
 msgstr "カメラ"
 
-msgid "Remove photo"
-msgstr "写真を外す"
-
 msgid "Cover"
 msgstr "表紙"
-
-msgid "Make cover"
-msgstr "表紙にする"
-
-msgid "Photos are resized and location metadata is removed."
-msgstr "写真のサイズを調整し、撮影場所の情報を削除します。"
-
-msgid "Choose a JPEG, PNG or WebP picture."
-msgstr "JPEG、PNG、WebP のいずれかの画像を選んでください。"
-
-msgid "Could not open the picture. Choose another file."
-msgstr "画像を開けませんでした。別のファイルを選んでください。"
-
-msgid "This photo is already in the listing."
-msgstr "この写真はすでに追加されています。"
-
-msgid "Photo settings"
-msgstr "写真の設定"
-
-msgid "Blossom server"
-msgstr "Blossom サーバー"
-
-msgid "Enter the server domain only, without a path or port."
-msgstr "サーバーのドメインのみ入力してください。パスとポートは不要です。"
-
-msgid "Use a server you trust. Changing it only affects future uploads."
-msgstr "信頼できるサーバーを選んでください。変更は今後のアップロードにのみ適用されます。"
-
-msgid "Load covers via Tor"
-msgstr "Tor 経由で表紙を読み込む"
-
-msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
-msgstr "自動で読み込むのは最初の写真だけです。直接接続では写真ごとにタップが必要です。"
-
-msgid "Publish photos on"
-msgstr "写真の公開先"
-
-msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
-msgstr "写真はアップロードした時点で公開されます。掲載に失敗した場合や掲載を取り下げた場合も、コピーが残ることがあります。"
-
-msgid "The photo server will see your IP address."
-msgstr "写真サーバーに IP アドレスが伝わります。"
-
-msgid "Uploading photo {} of {}"
-msgstr "写真をアップロード中（{} / {}）"
-
-msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
-msgstr "写真をアップロードできず、掲載内容は送信されませんでした。接続を確認するか、サーバーを変更してください。"
-
-msgid "The connection changed. Review the listing again."
-msgstr "接続が変わりました。掲載内容をもう一度確認してください。"
-
-msgid "Open photo"
-msgstr "写真を開く"
 
 msgid "Previous"
 msgstr "前へ"
 
 msgid "Loading…"
 msgstr "読み込み中…"
-
-msgid "Load via Tor"
-msgstr "Tor 経由で読み込む"
-
-msgid "Load directly"
-msgstr "直接読み込む"
-
-msgid "Loading this photo directly reveals your IP to the server."
-msgstr "この写真を直接読み込むと、サーバーに IP アドレスが伝わります。"
-
-msgid "This photo is on a server you have not selected."
-msgstr "この写真は、選択していないサーバーにあります。"
-
-msgid "Photo unavailable. You can still read the listing."
-msgstr "写真を表示できません。掲載内容は引き続き読めます。"
-
-msgid "Please try again."
-msgstr "もう一度お試しください。"
 
 #. runtime
 msgid "photos"
@@ -10123,20 +10042,8 @@ msgstr "条件に合う投稿はありません。"
 msgid "Remove a bookmark to save another listing."
 msgstr "新しく追加するには、先にお気に入りを1件削除してください。"
 
-msgid "Remove extra hashtags to keep every photo."
-msgstr "すべての写真を残すには余分なハッシュタグを削除してください。"
-
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "実際の取引所口座でのアドレス取得は未検証です。OrkoSwap でアドレスとネットワークを確認してください。"
-
-msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
-msgstr "上限は 16 MiB、16,777,216 画素です。写真を縮小し、位置情報を削除します。"
-
-msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
-msgstr "写真が大きすぎます。16 MiB、16,777,216 画素、各辺 8192 ピクセル以内にしてください。"
-
-msgid "Photo picker is busy. Try again shortly."
-msgstr "写真の選択中です。少し待ってから再試行してください。"
 
 msgid "Retry missing copies only"
 msgstr "届いていない分だけ再送する"
@@ -10347,3 +10254,135 @@ msgstr "通信方法"
 
 msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
 msgstr "両方の連絡先を保存し、Nostr の連絡先を編集して GlauxMail の連絡先を関連付けてください。"
+
+msgid "Phone"
+msgstr "電話"
+
+msgid "Laptop"
+msgstr "ノートPC"
+
+msgid "Computer"
+msgstr "パソコン"
+
+msgid "Computer parts"
+msgstr "PCパーツ"
+
+msgid "Audio"
+msgstr "オーディオ"
+
+msgid "Games"
+msgstr "ゲーム"
+
+msgid "Television"
+msgstr "テレビ"
+
+msgid "Clothing"
+msgstr "衣類"
+
+msgid "Shoes"
+msgstr "靴"
+
+msgid "Jewelry"
+msgstr "宝飾品"
+
+msgid "Watch"
+msgstr "腕時計"
+
+msgid "Glasses"
+msgstr "眼鏡"
+
+msgid "Bags"
+msgstr "バッグ"
+
+msgid "Furniture"
+msgstr "家具"
+
+msgid "Household goods"
+msgstr "生活用品"
+
+msgid "Tools"
+msgstr "工具"
+
+msgid "Plants"
+msgstr "植物"
+
+msgid "Pets"
+msgstr "ペット"
+
+msgid "Children’s goods"
+msgstr "子供用品"
+
+msgid "Toys"
+msgstr "おもちゃ"
+
+msgid "Books"
+msgstr "本"
+
+msgid "Art"
+msgstr "アート"
+
+msgid "Music"
+msgstr "音楽"
+
+msgid "Sport"
+msgstr "スポーツ"
+
+msgid "Bicycle"
+msgstr "自転車"
+
+msgid "Car"
+msgstr "車"
+
+msgid "Motorcycle"
+msgstr "バイク"
+
+msgid "Vehicle parts"
+msgstr "車両部品"
+
+msgid "Housing"
+msgstr "住まい"
+
+msgid "Food"
+msgstr "食品"
+
+msgid "Gifts"
+msgstr "ギフト"
+
+msgid "Repair"
+msgstr "修理"
+
+msgid "Beauty"
+msgstr "美容"
+
+msgid "Delivery"
+msgstr "配送"
+
+msgid "Code and websites"
+msgstr "開発・サイト制作"
+
+msgid "Lessons"
+msgstr "レッスン"
+
+msgid "Translation"
+msgstr "翻訳"
+
+msgid "Other"
+msgstr "その他"
+
+msgid "Listing icon"
+msgstr "掲載アイコン"
+
+msgid "Remove extra hashtags."
+msgstr "余分なハッシュタグを削除してください。"
+
+msgid "Publish without photos?"
+msgstr "写真なしで掲載しますか？"
+
+msgid "Photos will be removed from this listing. Files already uploaded remain on the server under its retention policy."
+msgstr "この掲載から写真を削除します。アップロード済みのファイルはサーバーの保存方針に従って残ります。"
+
+msgid "I already have an account"
+msgstr "アカウントをお持ちの方"
+
+msgid "If the browser didn’t open, copy this address and open it in your browser."
+msgstr "ブラウザが開かない場合は、このアドレスをコピーしてブラウザで開いてください。"
