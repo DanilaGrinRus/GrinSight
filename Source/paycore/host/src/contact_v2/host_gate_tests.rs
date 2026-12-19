@@ -154,6 +154,71 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
 }
 
 #[test]
+fn prior_nostr_record_needs_current_merge_approval_without_modifying_the_old_entry() -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "isolated merge password";
+    launch(
+        root,
+        "host.profile.create",
+        json!({"password":password,"network":"test"}),
+    )?;
+    let call = |method: &str, params: Value| rpc(root, Some(password), method, params);
+    let c = card(7)?;
+    let key = hex::encode(c.channels().nostr);
+    let save = |name: &str| call("paycore.contacts.set", json!({"key":key,"name":name}));
+    save("Earlier")?;
+    let preview = || call("host.contact_v2.preview", json!({"link":c.link()}));
+    let older = preview()?;
+    let approve = |token: &str| {
+        call(
+            "host.contact_v2.accept_qr",
+            json!({"link":c.link(),"confirm_mutual":true,"confirm_upgrade":true,"password":password,"merge_token":token}),
+        )
+    };
+    assert!(approve("").is_err());
+    save("Updated")?;
+    assert!(approve(
+        older
+            .get("merge_token")
+            .and_then(Value::as_str)
+            .ok_or("token")?
+    )
+    .is_err());
+    let current = preview()?;
+    assert_eq!(
+        current.pointer("/legacy/0/name").and_then(Value::as_str),
+        Some("Updated")
+    );
+    let accepted = approve(
+        current
+            .get("merge_token")
+            .and_then(Value::as_str)
+            .ok_or("token")?,
+    )?;
+    assert_eq!(accepted.get("checked"), Some(&Value::Bool(false)));
+    let list = call("paycore.contacts.list", json!({}))?;
+    assert_eq!(
+        list.pointer("/contacts/0/name").and_then(Value::as_str),
+        Some("Updated")
+    );
+    let dir = root.join("profile");
+    let opened = profile::open_profile(&dir, password.as_bytes(), 10).map_err(|_| "reopen")?;
+    let lease = profile::Lease::acquire(&dir).map_err(|_| "lease")?;
+    let book = super::super::super::vault::read_active(
+        &lease,
+        &opened.secrets,
+        opened.contact_generation().ok_or("generation")?,
+    )?;
+    assert_eq!(
+        book.lookup(c.id())?.ok_or("missing")?.references,
+        &[c.channels().nostr]
+    );
+    Ok(())
+}
+
+#[test]
 fn host_restarts_require_the_authenticated_active_generation_before_reset() -> Result<()> {
     let tmp = tempfile::tempdir().map_err(|_| "temp")?;
     let root = tmp.path();
