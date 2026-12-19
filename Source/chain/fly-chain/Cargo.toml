@@ -48,9 +48,11 @@ lab-no-grin-api = []
 default = []
 # Lets the program run on the network of automated tests, with a starting
 # point read from a file in its data directory. Never part of a product build.
-test-net = []
+test-net = ["qa-tools"]
+# Explicitly enable standalone trials without serving the automated network.
+qa-tools = []
 # Builds the standalone research probe for the node's optional header proofs.
-header-proofs-probe = []
+header-proofs-probe = ["qa-tools"]
 # The proof of the history before the starting point is compiled in, checked
 # when the chain is opened, and what came of it is said in the program's
 # words about itself. A build without it (no default features) is as 0.4.5.
