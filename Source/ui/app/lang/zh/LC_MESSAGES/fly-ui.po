@@ -10178,11 +10178,11 @@ msgstr "要恢复第 {} 区块，请使用与内置 .gsz 和 .gsk51 文件完全
 msgid "Profile transfer file"
 msgstr "个人资料迁移文件"
 
-msgid "Save an encrypted copy for GrinSight 0.5.5A"
-msgstr "为 GrinSight 0.5.5A 保存加密副本"
+msgid "Save an encrypted copy"
+msgstr "保存加密副本"
 
-msgid "For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
-msgstr "供 GrinSight 0.5.5A 使用。包含联系人、消息、付款记录、设置、通信密钥和已保存的交易所令牌。不含助记词。请妥善保密。"
+msgid "Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
+msgstr "包含联系人、消息、付款记录、设置、通信密钥和已保存的交易所令牌。不含助记词。请妥善保密。"
 
 msgid "Keep your recovery words. You still need them to recover your coins."
 msgstr "请妥善保管助记词。恢复资金时仍然需要这些词。"

@@ -10178,11 +10178,11 @@ msgstr "Verwenden Sie zur Wiederherstellung von Block {} exakte Kopien der integ
 msgid "Profile transfer file"
 msgstr "Profildatei für den Umzug"
 
-msgid "Save an encrypted copy for GrinSight 0.5.5A"
-msgstr "Verschlüsselte Kopie für GrinSight 0.5.5A speichern"
+msgid "Save an encrypted copy"
+msgstr "Verschlüsselte Kopie speichern"
 
-msgid "For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
-msgstr "Für GrinSight 0.5.5A. Enthält Kontakte, Nachrichten, Zahlungen, Einstellungen, Kommunikationsschlüssel und das gespeicherte Börsen-Token. Keine Wiederherstellungswörter. Halten Sie die Datei geheim."
+msgid "Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
+msgstr "Enthält Kontakte, Nachrichten, Zahlungen, Einstellungen, Kommunikationsschlüssel und das gespeicherte Börsen-Token. Keine Wiederherstellungswörter. Halten Sie die Datei geheim."
 
 msgid "Keep your recovery words. You still need them to recover your coins."
 msgstr "Bewahren Sie die Wiederherstellungswörter auf. Sie benötigen sie weiterhin, um Ihre Münzen wiederherzustellen."
