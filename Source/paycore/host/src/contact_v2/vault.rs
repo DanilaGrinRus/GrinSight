@@ -161,7 +161,7 @@ pub fn transaction<T>(
         minimum,
         expected,
         allow_activation,
-        operation,
+        |identity, draft, _| operation(identity, draft),
     )
 }
 
@@ -171,7 +171,7 @@ pub(super) fn with_lease<T>(
     minimum: u8,
     expected: (Network, [u8; 16]),
     allow_activation: bool,
-    operation: impl FnOnce(&Identity, &mut Draft) -> Result<T>,
+    operation: impl FnOnce(&Identity, &mut Draft, &Secrets) -> Result<T>,
 ) -> Result<T> {
     let dir = lease.contact_directory();
     let opened =
@@ -189,7 +189,7 @@ pub(super) fn with_lease<T>(
         STAGING
     });
     let mut draft = vault.load(&path, &owner, generation.is_some())?;
-    let output = operation(&owner, &mut draft)?;
+    let output = operation(&owner, &mut draft, s)?;
     if draft.book.owner != owner.id()
         || draft.book.network != s.network
         || (generation.is_some() && draft.book.rows.is_empty())

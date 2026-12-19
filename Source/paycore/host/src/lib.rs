@@ -1651,6 +1651,10 @@ impl Host {
     }
 
     fn host_call(&mut self, method: &str, id: &Value, line: &str) -> Zeroizing<String> {
+        #[cfg(any(test, feature = "contact-v2-preview"))]
+        if let Some(op) = method.strip_prefix("host.contact_v2.") {
+            return answer(id, contact_v2::rpc::call(self, op, line));
+        }
         if method == "host.profile.export_transfer" {
             return answer(id, transfer::export(self, line));
         }
