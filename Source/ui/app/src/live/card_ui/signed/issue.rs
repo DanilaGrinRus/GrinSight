@@ -105,7 +105,7 @@ pub(super) fn wire(app: &App) {
     app.on_contact_v2_show_tool(move |tool| {
         let Some(app) = weak.upgrade() else { return };
         if !active(&app) || app.get_contact_v2_open() || app.get_contact_v2_tool() != 0
-            || app.get_sheet_busy() || !app.get_contact_v2_available() || tool != 1 { return; }
+            || app.get_sheet_busy() || !app.get_contact_v2_available() || !matches!(tool, 1..=3) { return; }
         with(|f| f.card_v2_tool = Some(Arc::new(())));
         app.set_sheet_error(SharedString::new());
         app.set_contact_v2_tool(tool);

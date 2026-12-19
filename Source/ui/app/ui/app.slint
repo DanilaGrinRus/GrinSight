@@ -11,7 +11,7 @@ export { Gszkr } from "gszkr.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, BearMark, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentDiagnostics, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
-import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, ContactPreviewV2, ContactIssueV2, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
+import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, ContactPreviewV2, ContactIssueV2, ContactCheckV2, ContactMoveV2, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
@@ -272,6 +272,14 @@ export component App inherits Window {
     in property <string> contact-v2-issued;
     in property <string> contact-v2-invite;
     callback contact-v2-show-tool(int);
+    in property <[string]> contact-v2-words;
+    in property <int> contact-v2-match;
+    in property <string> contact-v2-from;
+    in property <string> contact-v2-to;
+    in property <string> contact-v2-note;
+    in property <string> contact-v2-output;
+    callback contact-v2-compare(string, string, int);
+    callback contact-v2-relocate(int, string, string, string, bool);
     callback contact-v2-issue(string, string, int, bool, bool);
     callback contact-v2-make-code();
     in property <[string]> contact-v2-inbox;
@@ -1876,6 +1884,20 @@ export component App inherits Window {
             legacy: root.contact-v2-legacy;
             mail(pw, code, send, upgrade, decline, merge) => { root.contact-v2-mail(pw, code, send, upgrade, decline, merge); }
             save-card(password, mutual, upgrade, merge) => { root.contact-v2-accept(password, mutual, upgrade, merge); }
+            close => { root.sheet-closed(root.sheet); root.sheet = 0; }
+        }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-tool == 2: ContactCheckV2 {
+            busy: root.sheet-busy; error: root.sheet-error;
+            words: root.contact-v2-words; verdict: root.contact-v2-match;
+            check(id, pw, choice) => { root.contact-v2-compare(id, pw, choice); }
+            close => { root.sheet-closed(root.sheet); root.sheet = 0; }
+        }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-tool == 3: ContactMoveV2 {
+            busy: root.sheet-busy; error: root.sheet-error;
+            source: root.contact-v2-from; target: root.contact-v2-to;
+            note: root.contact-v2-note; signed-data: root.contact-v2-output;
+            finished: root.contact-v2-match == 1;
+            relocate(k, link, r, pw, confirmed) => { root.contact-v2-relocate(k, link, r, pw, confirmed); }
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-tool == 1: ContactIssueV2 {

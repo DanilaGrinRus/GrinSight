@@ -2824,6 +2824,12 @@ export component ContactPreviewV2 inherits Sheet {
         Muted { text: @tr("Identity not verified"); color: Theme.warn; wrap: word-wrap; }
     }
     Muted { text: "ID · " + root.identity; wrap: char-wrap; }
+    if root.saved || root.expanded: Btn {
+        size: S; text: @tr("Copy ID for verification"); clicked => {
+            identity-copy.text = root.identity; identity-copy.select-all(); identity-copy.copy(); identity-copy.text = "";
+        }
+        identity-copy := TextInput { visible: false; width: 0px; height: 0px; }
+    }
     if root.saved: Muted {
         text: root.result != "" ? root.result : @tr("Saved in the v2 address book. No message was sent. Compare the six words separately.");
         wrap: word-wrap;
@@ -2877,6 +2883,10 @@ export component ContactPreviewV2 inherits Sheet {
             enabled: !root.busy && (!root.shares || root.own != "");
         }
         if root.merging: Muted { text: @tr("Existing contacts") + "\n" + root.legacy; wrap: char-wrap; }
+        if root.merging: Muted {
+            text: @tr("Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit.");
+            wrap: word-wrap; color: Theme.warn;
+        }
         if root.merging: WalletCheckBox {
             text: @tr("Link these contacts and compare six words again");
             checked <=> root.merge;
@@ -2900,6 +2910,124 @@ export component ContactPreviewV2 inherits Sheet {
         }
         if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
     }
+}
+
+export component ContactCheckV2 inherits Sheet {
+    in property <bool> busy;
+    in property <string> error;
+    in property <[string]> words;
+    in property <int> verdict;
+    private property <string> identity;
+    private property <string> password;
+    callback check(string, string, int);
+    can-close: !root.busy;
+    title: @tr("Compare six words");
+    card-width: 490px;
+    row-spacing: 8px;
+    if root.verdict == 0 && root.words.length == 0: Field {
+        label: @tr("Contact ID from the signed card"); text <=> root.identity; enabled: !root.busy;
+    }
+    if root.words.length > 0 || root.verdict != 0: Muted { text: "ID · " + root.identity; wrap: char-wrap; }
+    if root.words.length == 6: VerticalLayout {
+        spacing: 8px;
+        Muted { text: @tr("Compare in person or by a trusted call. Do not send the words in this chat."); color: Theme.warn; wrap: word-wrap; }
+        for row in 3: HorizontalLayout {
+            spacing: 8px;
+            for col in 2: Heading { text: "" + (row * 2 + col + 1) + " · " + root.words[row * 2 + col]; horizontal-stretch: 1; }
+        }
+    }
+    if root.verdict == 0: Field { label: @tr("Wallet password"); password-field: true; text <=> root.password; enabled: !root.busy; }
+    if root.words.length == 6: HorizontalLayout {
+        spacing: 8px;
+        Btn { text: @tr("Different"); enabled: !root.busy && root.password != ""; clicked => { root.check(root.identity, root.password, -1); root.password = ""; } }
+        Btn { text: @tr("All match"); kind: primary; enabled: !root.busy && root.password != ""; clicked => { root.check(root.identity, root.password, 1); root.password = ""; } }
+    }
+    if root.verdict != 0: Muted {
+        text: root.verdict == 1 ? @tr("Verified by six words") : @tr("Possible address substitution. Do not pay. Ask for a fresh card another way.");
+        color: root.verdict == 1 ? Theme.state-ok : Theme.warn;
+        wrap: word-wrap;
+    }
+    if root.verdict != 0: Btn { text: @tr("Done"); clicked => { root.close(); } }
+    if root.verdict == 0 && root.words.length == 0: Btn {
+        text: @tr("Show six words"); enabled: !root.busy && root.password != "" && root.identity != "";
+        clicked => { root.check(root.identity, root.password, 0); root.password = ""; }
+    }
+    if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
+}
+
+export component ContactMoveV2 inherits Sheet {
+    in property <bool> busy;
+    in property <string> error;
+    in property <string> source;
+    in property <string> target;
+    in property <string> note;
+    in property <string> signed-data;
+    in property <bool> finished;
+    private property <int> mode;
+    private property <string> link;
+    private property <string> record;
+    private property <string> password;
+    private property <bool> agreed;
+    private property <bool> reviewed: root.target != "";
+    callback relocate(int, string, string, string, bool);
+    can-close: !root.busy;
+    title: @tr("Move identity");
+    card-width: 530px;
+    row-spacing: 7px;
+    if !root.reviewed: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 6px;
+            Segment { selected: root.mode == 0; text: @tr("My ID"); enabled: !root.busy; clicked => { root.mode = 0; root.password = ""; } }
+            Segment { selected: root.mode == 1; text: @tr("Old wallet"); enabled: !root.busy; clicked => { root.mode = 1; root.password = ""; root.link = ""; } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Segment { selected: root.mode == 2; text: @tr("New wallet"); enabled: !root.busy; clicked => { root.mode = 2; root.password = ""; root.record = ""; } }
+            Segment { selected: root.mode == 3; text: @tr("Contact"); enabled: !root.busy; clicked => { root.mode = 3; root.password = ""; root.link = ""; root.record = ""; } }
+        }
+        if root.mode == 0: Muted { text: @tr("Start in the new wallet. Take its ID to the old wallet."); wrap: word-wrap; }
+        if root.mode == 1 || root.mode == 3: Field { label: root.mode == 1 ? @tr("New wallet ID") : @tr("New signed card"); text <=> root.link; enabled: !root.busy; }
+        if root.mode >= 2: Field { label: root.mode == 2 ? @tr("Signed offer") : @tr("Both signatures"); text <=> root.record; enabled: !root.busy; }
+    }
+    if root.source != "": Muted { text: @tr("Old ID") + "\n" + root.source; wrap: char-wrap; }
+    if root.reviewed: Muted { text: @tr("New wallet ID") + "\n" + root.target; wrap: char-wrap; }
+    if root.note != "": Muted { text: root.note; wrap: char-wrap; }
+    if root.reviewed && root.mode != 0 && !root.finished: VerticalLayout {
+        spacing: 8px;
+        Muted {
+            text: root.mode == 3 ? @tr("Anyone with the old recovery words can claim a move. Check independently. Verification will be reset.")
+                : @tr("Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here.");
+            color: Theme.warn; wrap: word-wrap;
+        }
+        WalletCheckBox { text: @tr("I checked both IDs and agree to the move"); checked <=> root.agreed; enabled: !root.busy; }
+    }
+    if !root.finished && !(root.mode == 0 && root.reviewed): VerticalLayout {
+        spacing: 6px;
+        if root.mode != 3 || root.reviewed: Field { label: @tr("Wallet password"); text <=> root.password; password-field: true; enabled: !root.busy; }
+        Btn {
+            text: !root.reviewed ? @tr("Review") : root.mode == 3 ? @tr("Apply move") : @tr("Sign move");
+            enabled: !root.busy && (root.password != "" || (root.mode == 3 && !root.reviewed)) && (!root.reviewed || root.agreed);
+            clicked => {
+                root.relocate(root.mode, root.link, root.record, root.password, root.agreed);
+                root.password = "";
+            }
+        }
+    }
+    if root.finished: Muted {
+        text: root.mode == 1 ? @tr("Take the signed offer to the new wallet.") : root.mode == 2 ?
+            @tr("Share both signatures and your new signed card with your contacts.") : @tr("Identity moved. Compare six words again before paying.");
+        wrap: word-wrap;
+    }
+    if (root.mode == 0 && root.reviewed) || root.signed-data != "": Btn {
+        text: root.mode == 0 ? @tr("Copy ID") : root.mode == 1 ? @tr("Copy offer") : @tr("Copy both signatures");
+        clicked => {
+            data-copy.text = root.mode == 0 ? root.target : root.signed-data;
+            data-copy.select-all(); data-copy.copy(); data-copy.text = "";
+        }
+        data-copy := TextInput { visible: false; width: 0px; height: 0px; }
+    }
+    if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
 }
 
 export component ContactIssueV2 inherits Sheet {
@@ -3041,6 +3169,11 @@ export component ContactSheet inherits Sheet {
         spacing: 6px;
         Btn { size: S; enabled: !root.busy; text: @tr("Signed requests via Nostr"); clicked => { root.review-request(-1); } }
         Btn { size: S; enabled: !root.busy; text: @tr("Create my signed v2 card"); clicked => { root.show-tool(1); } }
+        HorizontalLayout {
+            spacing: 6px;
+            Btn { size: S; enabled: !root.busy; text: @tr("Six words"); clicked => { root.show-tool(2); } }
+            Btn { size: S; enabled: !root.busy; text: @tr("Move identity"); clicked => { root.show-tool(3); } }
+        }
         for item[i] in root.inbox: Btn {
             size: S; enabled: !root.busy; text: item; clicked => { root.review-request(i); }
         }
