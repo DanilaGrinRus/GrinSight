@@ -198,8 +198,7 @@ async fn silent_and_refusing_relays_keep_a_bounded_retry() -> Result<(), Box<dyn
             if !refuse { tokio::time::sleep(Duration::from_secs(2)).await; }
             Ok::<_, Box<dyn std::error::Error + Send + Sync>>(attempts)
         });
-        board.interact.connect().await;
-        board.interact.wait_for_connection(LOOK_BUDGET).await;
+        board.interact.connect().and_wait(LOOK_BUDGET).await;
         let event = read_listing(&Keys::generate(), "retry", Timestamp::now().as_secs(), false)?;
         let budget = if refuse { Duration::from_secs(11) } else { Duration::from_millis(500) };
         let result = tokio::time::timeout(budget + Duration::from_secs(1),
@@ -379,8 +378,7 @@ async fn open() -> Result<(tokio::net::TcpListener, SocketAddr, Client), std::io
 async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_write() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let (listener,_,reader) = open().await?;
     let reading = tokio::spawn(handshake(listener,None));
-    reader.connect().await;
-    reader.wait_for_connection(LOOK_BUDGET).await;
+    reader.connect().and_wait(LOOK_BUDGET).await;
     // Exercise the actual SDK on a relay that challenges for authentication.
     let mut notices = reader.raw_notifications();
     let query = feed_filter(&Route::Direct,BOARD,false,NOW);
@@ -398,8 +396,7 @@ async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_writ
     let (listener,_,writer) = open().await?;
     let event = read_listing(&Keys::generate(),"write",Timestamp::now().as_secs(),false)?;
     let writes = tokio::spawn(handshake(listener,Some(event.id.to_hex())));
-    writer.connect().await;
-    writer.wait_for_connection(LOOK_BUDGET).await;
+    writer.connect().and_wait(LOOK_BUDGET).await;
     assert!(send(&writer,&event).await == Delivery::Accepted);
     let sent = writes.await??;
     assert_eq!(sent.get(0).and_then(serde_json::Value::as_str),Some("EVENT"));
@@ -436,12 +433,10 @@ async fn lost_relay_ack_and_retry_store_one_listing_and_one_sealed_reply() -> Re
     let new_writer = || async {
         let writer = client(None);
         writer.add_relay(format!("ws://{address}")).await?;
-        writer.connect().await;
-        writer.wait_for_connection(LOOK_BUDGET).await;
+        writer.connect().and_wait(LOOK_BUDGET).await;
         Ok::<_, Box<dyn std::error::Error + Send + Sync>>(writer)
     };
-    first_writer.connect().await;
-    first_writer.wait_for_connection(LOOK_BUDGET).await;
+    first_writer.connect().and_wait(LOOK_BUDGET).await;
     let author = Keys::generate();
     let at = Timestamp::now().as_secs();
     let publication = || listing::build(listing::Publication {

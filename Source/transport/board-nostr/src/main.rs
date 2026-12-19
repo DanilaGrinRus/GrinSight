@@ -367,8 +367,7 @@ impl Board {
         let budget = remaining(first).saturating_sub(WRITE_BUDGET).min(wait);
         if !budget.is_zero() {
             let _ = tokio::time::timeout(budget, async {
-                self.interact.connect().await;
-                self.interact.wait_for_connection(budget).await;
+                self.interact.connect().and_wait(budget).await;
             }).await;
         }
         let deletion = match deletion {
@@ -392,9 +391,14 @@ impl Board {
                     let pause = Duration::from_secs(1 << attempt);
                     if remaining(deadline) < pause.saturating_add(WRITE_BUDGET) { break; }
                     tokio::time::sleep(pause).await;
-                    self.interact.connect().await;
                     let wait = remaining(deadline).saturating_sub(WRITE_BUDGET).min(LOOK_BUDGET);
-                    if !wait.is_zero() { self.interact.wait_for_connection(wait).await; }
+                    if wait.is_zero() {
+                        self.interact.connect().await;
+                    } else {
+                        let _ = tokio::time::timeout(wait, async {
+                            self.interact.connect().and_wait(wait).await;
+                        }).await;
+                    }
                 }
                 if remaining(deadline).is_zero() { break; }
                 taken = send_output(&self.interact, &event).await;
@@ -463,8 +467,7 @@ impl Board {
             || event.tags.as_slice() != [Tag::public_key(recipient)] || event.verify().is_err() {
             return error(ErrorCode::BadRequest);
         }
-        client.connect().await;
-        client.wait_for_connection(LOOK_BUDGET).await;
+        client.connect().and_wait(LOOK_BUDGET).await;
         Response::Sent { status: send(client, &event).await, id: event.id.to_hex() }
     }
 
@@ -542,7 +545,6 @@ impl Board {
         for relay in &self.relays {
             let _ = made.add_relay(relay.as_str()).await;
         }
-        made.connect().await;
         self.backup = Some(made.clone());
         made
     }
@@ -551,7 +553,7 @@ impl Board {
         let Some(keys) = keys(key) else { return error(ErrorCode::BadRequest) };
         if !backup_d(d) { return error(ErrorCode::BadRequest); }
         let client = self.backup_client().await;
-        client.wait_for_connection(LOOK_BUDGET).await;
+        client.connect().and_wait(LOOK_BUDGET).await;
         let author = keys.public_key();
         let filter = Filter::new().kind(RECORD_KIND).author(author).identifier(d.to_owned()).limit(10);
         // As the feed: no copy is an answer only when a relay finished its
@@ -582,7 +584,7 @@ impl Board {
             return error(ErrorCode::BadRequest);
         };
         let client = self.backup_client().await;
-        client.wait_for_connection(LOOK_BUDGET).await;
+        client.connect().and_wait(LOOK_BUDGET).await;
         let status = send(&client, &event).await;
         if forget && status == Delivery::Accepted {
             let coordinate = format!("30078:{}:{d}", keys.public_key().to_hex());
@@ -743,8 +745,8 @@ fn feed_filter(route: &Route, coordinate: &str, others: bool, now: u64) -> Filte
     let filter = Filter::new().kind(listing::KIND).limit(MAX_FEED);
     match route {
         Route::Direct => filter.since(Timestamp::from_secs(now.saturating_sub(WIDE_SECS))),
-        Route::Tor { .. } if others => filter.custom_tag(SingleLetterTag::lowercase(Alphabet::T), "grin"),
-        Route::Tor { .. } => filter.custom_tag(SingleLetterTag::lowercase(Alphabet::A), coordinate),
+        Route::Tor { .. } if others => filter.custom_tag(SingleLetterTag::LOWERCASE_T, "grin"),
+        Route::Tor { .. } => filter.custom_tag(SingleLetterTag::LOWERCASE_A, coordinate),
     }
 }
 

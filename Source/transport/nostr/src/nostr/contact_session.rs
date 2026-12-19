@@ -534,7 +534,11 @@ impl ContactSession {
         self.seen_order.push_back(id);
     }
 
-    pub async fn close(self) { self.client.unsubscribe(&self.subscription).await; self.client.disconnect().await; }
+    pub async fn close(self) {
+        // A failed CLOSE must not prevent disconnecting the underlying socket.
+        let _ = self.client.unsubscribe(&self.subscription).await;
+        self.client.disconnect().await;
+    }
 }
 
 // ---- GrinSight v0.2: envelopes kept by the payment core ---------------
