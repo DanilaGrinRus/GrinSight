@@ -1,5 +1,7 @@
 //! Opt-in host boundary. Card previews never accept, publish or start network
 //! operations. Channel evidence comes exclusively from the unlocked host.
+#[path = "rpc_actions.rs"]
+mod actions;
 #[path = "rpc_legacy.rs"]
 mod legacy;
 #[path = "rpc_mail.rs"]
@@ -330,6 +332,9 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
         .filter(|_| !host.window_suspended)
         .ok_or_else(|| fail(-32040, "locked", ""))?;
     match op {
+        "apply_move" => actions::apply_move(host, wallet, line).map_err(bad_params),
+        "words" => actions::words(host, wallet, line).map_err(bad_params),
+        "compare" => actions::compare(host, wallet, line).map_err(bad_params),
         "request" => mail::send(host, wallet, line).map_err(bad_params),
         "inbox" => mail::inbox(wallet).map_err(bad_params),
         "decide" => mail::decide(host, wallet, line).map_err(bad_params),

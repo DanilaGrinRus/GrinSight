@@ -111,6 +111,45 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
         Some(&Value::Bool(false))
     );
     assert_eq!(accept(true, false, password)?, result);
+    let call = |op: &str, params: Value| {
+        rpc(
+            root,
+            Some(password),
+            &format!("host.contact_v2.{op}"),
+            params,
+        )
+    };
+    let words = |id: Key| {
+        call(
+            "words",
+            serde_json::json!({"password":password,"id":hex::encode(id)}),
+        )
+    };
+    let old = identity(7)?;
+    let new = identity(8)?;
+    let before = fs::read(dir.join(ACTIVE)).map_err(|_| "read")?;
+    let phrase = words(old.id())?;
+    assert_eq!(fs::read(dir.join(ACTIVE)).map_err(|_| "read")?, before);
+    let compare = |id: Key| {
+        call(
+            "compare",
+            serde_json::json!({"password":password,"id":hex::encode(id),"words":phrase.get("words"),"confirmed":true}),
+        )
+    };
+    assert_eq!(compare(old.id())?.get("checked"), Some(&Value::Bool(true)));
+    let record = new.countersign(&old.propose(new.id(), 17)?)?;
+    let relocate = |confirm| {
+        call(
+            "apply_move",
+            serde_json::json!({"password":password,"link":card(8)?.link(),"record":URL_SAFE_NO_PAD.encode(record.bytes()),"confirm_move":confirm}),
+        )
+    };
+    assert!(relocate(false).is_err());
+    assert_eq!(words(old.id())?.get("checked"), Some(&Value::Bool(true)));
+    assert_eq!(relocate(true)?.get("checked"), Some(&Value::Bool(false)));
+    assert!(words(old.id()).is_err());
+    assert!(compare(new.id()).is_err());
+    assert_eq!(words(new.id())?.get("moved"), Some(&Value::Bool(true)));
     Ok(())
 }
 

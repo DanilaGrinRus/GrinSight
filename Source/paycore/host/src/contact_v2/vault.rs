@@ -24,12 +24,15 @@ pub(crate) fn check_active(lease: &Lease, profile: &profile::OpenProfile) -> Res
     let Some(generation) = profile.contact_generation() else {
         return Ok(());
     };
-    let owner = Identity::from_profile(&profile.secrets)?;
-    let vault = Vault::new(&profile.secrets, owner.id(), Some(generation))?;
-    vault
+    read_active(lease, &profile.secrets, generation)?.validate()
+}
+
+pub(super) fn read_active(lease: &Lease, secrets: &Secrets, generation: Key) -> Result<Book> {
+    let owner = Identity::from_profile(secrets)?;
+    let vault = Vault::new(secrets, owner.id(), Some(generation))?;
+    Ok(vault
         .load(&lease.contact_directory().join(ACTIVE), &owner, true)?
-        .book
-        .validate()
+        .book)
 }
 
 #[derive(Serialize, Deserialize)]
