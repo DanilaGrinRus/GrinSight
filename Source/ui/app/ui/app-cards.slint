@@ -798,15 +798,6 @@ export component ConversationCard inherits Card {
         if root.apart-note != "": Text {
             text: root.apart-note; color: Theme.warn; font-size: 14px; wrap: word-wrap;
         }
-        if root.quiet: HorizontalLayout {
-            padding-left: 8px;
-            padding-top: 8px;
-            Muted {
-                text: @tr("Choose a contact to open the conversation.");
-                font-size: 13px;
-                wrap: word-wrap;
-            }
-        }
         if !root.selected && !root.quiet: VerticalLayout {
             vertical-stretch: 1;
             alignment: center;
