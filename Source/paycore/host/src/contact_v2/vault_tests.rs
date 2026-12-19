@@ -182,6 +182,10 @@ fn move_commit_and_failure_preserve_a_single_generation() -> Result<()> {
     })?;
     apply(dir, false, |_, d| {
         assert!(!d.book().lookup(new.id())?.ok_or("reopened")?.checked);
+        d.book().validate()?;
+        let mut damaged = d.book().clone();
+        damaged.rows.first_mut().ok_or("missing")?.card = card(9)?.link();
+        assert!(damaged.validate().is_err());
         assert!(d
             .book()
             .incoming(old.id(), old.channels().nostr, false)

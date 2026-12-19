@@ -88,6 +88,40 @@ impl Row {
 }
 
 impl Book {
+    /// Recheck every signed row and chain once at the session boundary.
+    pub(super) fn validate(&self) -> Result<()> {
+        use std::collections::BTreeSet;
+        let mut ids = BTreeSet::from([self.owner]);
+        let mut channels = BTreeSet::new();
+        let mut references = BTreeSet::new();
+        for row in &self.rows {
+            let card = Card::parse(&row.card, self.network)?;
+            let c = card.channels();
+            if !ids.insert(card.id())
+                || !channels.insert((0, c.nostr))
+                || !channels.insert((1, c.signing))
+                || !channels.insert((2, c.encryption))
+                || c.grin.is_some_and(|k| !channels.insert((3, k)))
+                || row
+                    .private_address
+                    .is_some_and(|k| !channels.insert((4, k)))
+                || (c.i2p.is_some() && c.i2p != row.private_address)
+                || row.links.iter().any(|key| !references.insert(*key))
+            {
+                return Err("invalid saved contact");
+            }
+            let mut expected = card.id();
+            for encoded in row.moves.iter().rev() {
+                let (source, target, _) = row.movement(encoded, self.network)?.details();
+                if target != expected || !ids.insert(source) {
+                    return Err("invalid saved move");
+                }
+                expected = source;
+            }
+        }
+        Ok(())
+    }
+
     /// Initialize in memory. The first accepted card must be durably published under the profile lease.
     pub fn new(owner: &Identity) -> Self {
         Self {

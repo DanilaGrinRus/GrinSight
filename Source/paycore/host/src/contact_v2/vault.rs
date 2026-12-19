@@ -26,8 +26,10 @@ pub(crate) fn check_active(lease: &Lease, profile: &profile::OpenProfile) -> Res
     };
     let owner = Identity::from_profile(&profile.secrets)?;
     let vault = Vault::new(&profile.secrets, owner.id(), Some(generation))?;
-    vault.load(&lease.contact_directory().join(ACTIVE), &owner, true)?;
-    Ok(())
+    vault
+        .load(&lease.contact_directory().join(ACTIVE), &owner, true)?
+        .book
+        .validate()
 }
 
 #[derive(Serialize, Deserialize)]
@@ -217,7 +219,7 @@ pub(super) fn with_lease<T>(
         let next = Vault::new(s, owner.id(), Some(id))?;
         let active = dir.join(ACTIVE);
         next.publish(dir, &active, draft)?;
-        next.load(&active, &owner, true)?;
+        next.load(&active, &owner, true)?.book.validate()?;
         lease
             .activate_contact_v2(password, minimum, s.network, s.instance, id)
             .map_err(|_| "contact activation")?;
