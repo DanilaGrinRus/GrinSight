@@ -2,6 +2,26 @@ use super::*;
 use crate::checked::{Checked, TestResult};
 
 #[test]
+fn paired_chat_blocks_survive_reopen_and_do_not_migrate_declined_invitations() -> TestResult {
+    let mut old = Saved::default();
+    old.blocked.insert([1; 32]);
+    let mut saved: Saved = serde_json::from_value(serde_json::to_value(old).checked()?).checked()?;
+    assert!(saved.blocked_chat.is_empty());
+    saved.set_chat_block([2; 32], Some([3; 32]), true).ok().checked()?;
+    let mut reopened: Saved = serde_json::from_value(serde_json::to_value(saved).checked()?).checked()?;
+    assert_eq!(reopened.blocked_chat, BTreeSet::from([[2; 32], [3; 32]]));
+    reopened.set_chat_block([3; 32], Some([2; 32]), false).ok().checked()?;
+    assert!(reopened.blocked_chat.is_empty());
+    assert!(reopened.blocked.contains(&[1; 32]));
+    reopened.blocked_chat.extend((0..255).map(|i| [i; 32]));
+    let mut peer = [0xff; 32];
+    peer[0] = 0;
+    assert!(reopened.set_chat_block([0xff; 32], Some(peer), true).is_err());
+    assert_eq!(reopened.blocked_chat.len(), 255);
+    Ok(())
+}
+
+#[test]
 fn changing_mode_never_discards_unseen_requests() -> TestResult {
     let (a, b) = ([1; 32], [2; 32]);
     let mut s = Saved { owner: b, epoch: random_id().ok().checked()?, ..Saved::default() };

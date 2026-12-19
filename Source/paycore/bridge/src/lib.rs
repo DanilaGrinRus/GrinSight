@@ -463,6 +463,8 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     /// The owner approved automatic finalization of these specific sends.
     /// It lives as long as the signing contexts, in this unlocked session.
     auto_finalize: BTreeMap<[u8; 16], Instant>,
+    // Local policy for authenticated incoming text only. Not part of the ledger.
+    blocked_chat: BTreeSet<[u8; 32]>,
     /// Pasted or claimed replies wait for the owner for this signing session.
     manual_finalize: BTreeSet<[u8; 16]>,
     /// The mailbox authenticates the envelope ID and sender. Bind each

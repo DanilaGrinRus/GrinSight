@@ -19,6 +19,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             mailboxes,
             auto_sign: false,
             auto_finalize: BTreeMap::new(),
+            blocked_chat: BTreeSet::new(),
             manual_finalize: BTreeSet::new(),
             approvals: VecDeque::new(),
             min_auto_amount: 0,
@@ -362,6 +363,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     /// The core, for reads by the host.
+    /// The host owns this list in encrypted profile storage. The receiver
+    /// checks it only after classifying a plain chat envelope.
+    pub fn set_blocked_chat(&mut self, keys: &BTreeSet<[u8; 32]>) {
+        if self.blocked_chat != *keys {
+            self.blocked_chat.clone_from(keys);
+        }
+    }
+
     pub fn core(&self) -> &Core<D, G, K> {
         &self.core
     }

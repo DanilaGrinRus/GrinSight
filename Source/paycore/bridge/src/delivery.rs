@@ -542,6 +542,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     None => dropped("contact comparison message did not apply"),
                 };
             }
+            if self.blocked_chat.contains(&msg.from) {
+                return dropped("blocked chat");
+            }
             return match self.core.message_received(msg.from, msg.id, body, unix_now()) {
                 Ok(_) => Ok(("message", true, vec![])),
                 Err(CoreError::Refused("not a contact")) => dropped("not a contact"),

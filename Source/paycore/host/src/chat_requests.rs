@@ -164,6 +164,10 @@ struct Saved {
     #[serde(default)]
     separate: Vec<SeparateCard>,
     blocked: BTreeSet<Key>,
+    // A previously rejected introduction must not silently suppress ordinary
+    // messages after the owner later adds that person.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    blocked_chat: BTreeSet<Key>,
     items: Vec<Item>,
     since: u64,
     // When a waiting request last gave its place to a new one. Never written.
@@ -176,6 +180,20 @@ fn npub(key: &Key) -> Result<String, HostFail> {
 }
 
 impl Saved {
+    fn set_chat_block(&mut self, key: Key, peer: Option<Key>, blocked: bool) -> Result<(), HostFail> {
+        let keys = std::iter::once(key).chain(peer);
+        if blocked {
+            let extra = keys.clone().filter(|k| !self.blocked_chat.contains(k)).count();
+            if self.blocked_chat.len().saturating_add(extra) > 256 {
+                return Err(bad_params("blocked"));
+            }
+            self.blocked_chat.extend(keys);
+        } else {
+            for k in keys { self.blocked_chat.remove(&k); }
+        }
+        Ok(())
+    }
+
     fn upgrade_cards(&mut self) -> Result<(), HostFail> {
         if self.mode != Mode::Card || !self.epoch.is_empty() {
             return Ok(());
@@ -264,7 +282,8 @@ impl Saved {
             "mode":self.mode, "epoch":self.epoch, "cards":cards,
             "cards_full":self.separate.len() >= MAX_SEPARATE && self.separate.iter().all(|c| c.limit.remaining(c.used) != Some(0)),
             "incoming":incoming, "outgoing":outgoing,
-            "blocked":blocked, "ready":true
+            "blocked":blocked, "ready":true,
+            "blocked_contacts": self.blocked_chat.iter().map(|k| crate::profile::hex(k)).collect::<Vec<_>>()
         }))
     }
 
@@ -557,6 +576,7 @@ impl Service {
                 owner: id.public,
                 mode: s.mode,
                 blocked: s.blocked.clone(),
+                blocked_chat: s.blocked_chat.clone(),
                 ..Saved::default()
             };
             fresh.presentation.managed = s.presentation.managed;
@@ -659,6 +679,7 @@ impl Service {
             }
             return Err(bad_params("identity"));
         }
+        bridge.set_blocked_chat(&self.state()?.blocked_chat);
         if action == "status" {
             return self.state()?.status();
         }
@@ -675,6 +696,19 @@ impl Service {
             }
             "rotate" if d.mode == Mode::Card => d.change_mode(Mode::Card, now)?,
             "revoke" if d.mode == Mode::Card => d.revoke(field(&args,"id"))?,
+            "block-contact" | "unblock-contact" => {
+                let key: Key = hex::decode(field(&args, "key"))
+                    .ok().and_then(|v| v.try_into().ok()).ok_or_else(|| bad_params("key"))?;
+                let block = action == "block-contact";
+                if block && !bridge.core().contacts().iter().any(|c| c.key == key) {
+                    return Err(bad_params("contact"));
+                }
+                // An unlinked or deleted key can still be unblocked by itself.
+                let peer = bridge.core().contact_linked_key(&key);
+                let expected = peer.map(|p| crate::profile::hex(&p)).unwrap_or_default();
+                if field(&args, "peer") != expected { return Err(bad_params("peer")); }
+                d.set_chat_block(key, peer, block)?;
+            }
             "unblock" => {
                 d.blocked.remove(&peer_key(field(&args, "npub"))?);
             }
@@ -682,6 +716,7 @@ impl Service {
             _ => return Err(bad_params("action")),
         }
         self.save(d)?;
+        bridge.set_blocked_chat(&self.state()?.blocked_chat);
         self.last = None;
         let added = if action == "accept" {
             self.finish(bridge, Some(field(&args, "id")))?
@@ -716,6 +751,7 @@ impl Service {
         if !self.refresh(bridge, now)? {
             return Ok(());
         }
+        bridge.set_blocked_chat(&self.state()?.blocked_chat);
         let _ = self.finish(bridge, None);
         let s = self.state()?;
         let listen = s.mode != Mode::Off
