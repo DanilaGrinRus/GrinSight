@@ -1,10 +1,14 @@
 use super::*;
 
+mod routes;
+pub(crate) use routes::{Person, Routes};
+
 fn key(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
 pub(super) fn clear(app: &App) {
+    routes::clear(app);
     with(|f| {
         f.card_v2_words = None;
         f.card_v2_move = None;
@@ -35,7 +39,7 @@ fn invalid(app: &App) {
 
 fn compare(app: &App, id: &str, password: &str, choice: i32) {
     let Some(ticket) = issue::ticket(app, 2) else { return };
-    if !key(id) || !(1..=1024).contains(&password.len()) { return invalid(app); }
+    if !key(id) || !routes::matches_review(app, id) || !(1..=1024).contains(&password.len()) { return invalid(app); }
     let Some(client) = client() else { return };
     let data = with(|f| f.card_v2_words.clone());
     let password = Zeroizing::new(password.to_owned());
@@ -67,6 +71,7 @@ fn compare(app: &App, id: &str, password: &str, choice: i32) {
             if !ok { return invalid(app); }
             with(|f| f.card_v2_words = None);
             app.set_contact_v2_words(model(Vec::new()));
+            routes::compared(app, yes);
             app.set_contact_v2_match(choice);
         });
 }
@@ -171,6 +176,7 @@ fn relocate(app: &App, kind: i32, link: &str, record: &str, password: &str, cons
 }
 
 pub(super) fn wire(app: &App) {
+    routes::wire(app);
     let weak = app.as_weak();
     app.on_contact_v2_compare(move |id, pw, choice| {
         if let Some(app) = weak.upgrade() { compare(&app, id.trim(), &pw, choice); }

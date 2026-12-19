@@ -4,7 +4,7 @@ use super::*;
 mod mail;
 mod issue;
 mod actions;
-pub(crate) use actions::Pending;
+pub(crate) use actions::{Pending, Person, Routes};
 pub(crate) use mail::check_v2;
 
 const PREFIX: &str = "grinsight:contact?v=2&d=";
@@ -14,19 +14,16 @@ fn active(app: &App) -> bool {
         && app.get_sheet() == 6 && !app.get_contact_editing()
 }
 
-pub(crate) fn clear_v2(app: &App) {
-    issue::clear(app);
-    actions::clear(app);
+fn reset_review(app: &App) {
+    // An update can have the very same identity but different signed channels.
+    app.set_contact_v2_revision(app.get_contact_v2_revision().checked_add(1).unwrap_or(0));
     with(|f| {
         f.card_v2 = None;
         f.card_v2_review = None;
         f.card_v2_selected = None;
-        f.card_v2_mail.clear();
         f.card_v2_own = None;
         f.card_v2_merge = None;
     });
-    app.set_contact_v2_available(false);
-    app.set_contact_v2_inbox(model(Vec::new()));
     app.set_contact_v2_incoming(0);
     app.set_contact_v2_own(SharedString::new());
     app.set_contact_v2_result(SharedString::new());
@@ -37,6 +34,15 @@ pub(crate) fn clear_v2(app: &App) {
     app.set_contact_v2_id(SharedString::new());
     app.set_contact_v2_name(SharedString::new());
     app.set_contact_v2_details(SharedString::new());
+}
+
+pub(crate) fn clear_v2(app: &App) {
+    reset_review(app);
+    issue::clear(app);
+    actions::clear(app);
+    with(|f| f.card_v2_mail.clear());
+    app.set_contact_v2_available(false);
+    app.set_contact_v2_inbox(model(Vec::new()));
 }
 
 fn current(app: &App, link: &Arc<Zeroizing<String>>) -> bool {
@@ -127,6 +133,7 @@ pub(super) fn preview(app: &App, text: &str, testnet: bool) -> bool {
 }
 
 fn begin(app: &App, text: &str, testnet: bool, source: Option<(String, bool)>) {
+    reset_review(app);
     if !active(app) || !text.starts_with(PREFIX) || text.len() > contact_card::LINK_MAX
         || !text.bytes().all(|b| b.is_ascii_graphic())
     {
@@ -227,6 +234,33 @@ pub(super) fn wire(app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_review_even_for_the_same_id_discards_the_previous_acceptance() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        let id = "ab".repeat(32);
+        for serial in ["1", "2"] {
+            app.set_contact_v2_id(id.as_str().into());
+            app.set_contact_v2_open(true);
+            app.set_contact_v2_saved(true);
+            app.set_contact_v2_own("previous".into());
+            with(|f| {
+                f.card_v2_review = Some((id.clone(),true));
+                f.card_v2_own = Some(Zeroizing::new(serial.to_owned()));
+                f.card_v2_merge = Some(Zeroizing::new("previous".into()));
+            });
+            let revision = app.get_contact_v2_revision();
+            begin(&app, PREFIX, false, None);
+            assert_ne!(app.get_contact_v2_revision(), revision);
+            assert!(!app.get_contact_v2_open() && !app.get_contact_v2_saved());
+            assert!(app.get_contact_v2_own().is_empty() && app.get_contact_v2_id().is_empty());
+            assert!(with(|f| f.card_v2_review.is_none() && f.card_v2_own.is_none() && f.card_v2_merge.is_none()));
+        }
+        Ok(())
+    }
 
     #[test]
     fn preview_is_bound_to_network_signature_and_compatibility_state() {

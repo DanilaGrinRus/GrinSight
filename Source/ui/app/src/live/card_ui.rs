@@ -24,7 +24,7 @@ pub(super) fn wire_owner(app: &App) {
 }
 
 mod signed;
-pub(super) use signed::{check_v2, clear_v2, Pending};
+pub(super) use signed::{check_v2, clear_v2, Pending, Person, Routes};
 
 pub(super) fn wire_import(app: &App) {
     signed::wire(app);

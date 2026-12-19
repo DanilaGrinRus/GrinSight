@@ -2778,7 +2778,7 @@ export component ContactPreviewV2 inherits Sheet {
     private property <bool> nostr: root.incoming != 0 || root.via-nostr;
     private property <bool> shares: root.nostr && !root.decline && root.incoming != 2;
     private property <bool> upgrades: root.upgrade && !root.decline && (!root.nostr || root.incoming != 0);
-    private property <bool> ready: (root.nostr ? (root.send && (!root.shares || root.own != "")) : root.mutual)
+    private property <bool> ready: root.displayed-revision == root.revision && (root.nostr ? (root.send && (!root.shares || root.own != "")) : root.mutual)
         && (!root.upgrades || root.consent) && (!root.merging || root.merge);
     function reset-choice() {
         root.password = "";
@@ -2787,6 +2787,16 @@ export component ContactPreviewV2 inherits Sheet {
         root.merge = false;
         root.consent = false;
         root.send = false;
+    }
+    in property <int> revision;
+    private property <int> displayed-revision: -1;
+    init => { root.displayed-revision = root.revision; }
+    changed revision => {
+        root.expanded = false;
+        root.via-nostr = false;
+        root.decline = false;
+        root.reset-choice();
+        root.displayed-revision = root.revision;
     }
     changed identity => { root.expanded = false; root.reset-choice(); }
     changed incoming => { root.reset-choice(); }
@@ -2917,17 +2927,67 @@ export component ContactCheckV2 inherits Sheet {
     in property <string> error;
     in property <[string]> words;
     in property <int> verdict;
-    private property <string> identity;
+    in property <[string]> directory;
+    in property <string> directory-note;
+    in property <string> identity;
+    in property <string> display-name;
+    in property <string> details;
+    in property <bool> verified;
+    in property <bool> blocked;
+    in property <bool> connected;
+    private property <string> manual;
     private property <string> password;
+    private property <int> selection: -1;
+    private property <int> offset;
+    private property <bool> consent;
+    private property <bool> reviewed: root.identity != "";
+    private property <bool> can-add: root.reviewed && root.words.length == 0 && root.verified && !root.blocked && !root.connected;
+    changed identity => { root.consent = false; root.password = ""; }
+    changed verdict => { root.consent = false; root.password = ""; }
+    callback list-cards(string);
+    callback review(int, string, string);
+    callback add-nostr(string, bool);
     callback check(string, string, int);
     can-close: !root.busy;
-    title: @tr("Compare six words");
+    title: root.reviewed ? @tr("Compare six words") : @tr("Saved v2 contacts");
     card-width: 490px;
     row-spacing: 8px;
-    if root.verdict == 0 && root.words.length == 0: Field {
-        label: @tr("Contact ID from the signed card"); text <=> root.identity; enabled: !root.busy;
+    if !root.reviewed: VerticalLayout {
+        spacing: 6px;
+        if root.directory-note != "": Muted { text: root.directory-note; wrap: word-wrap; }
+        if root.directory.length > 0: Muted { text: @tr("Choose a contact or enter an ID below."); wrap: word-wrap; }
+        for i in min(6, max(0, root.directory.length - root.offset)): Segment {
+            text: root.directory[root.offset + i]; selected: root.selection == root.offset + i; enabled: !root.busy;
+            clicked => { root.password = ""; root.manual = ""; root.selection = root.selection == root.offset + i ? -1 : root.offset + i; }
+        }
+        if root.directory.length > 6: HorizontalLayout {
+            spacing: 6px;
+            Btn {
+                size: S; text: @tr("Back"); enabled: !root.busy && root.offset > 0;
+                clicked => { root.selection = -1; root.password = ""; root.offset -= 6; }
+            }
+            Muted { text: "" + (root.offset + 1) + "–" + min(root.directory.length, root.offset + 6) + " / " + root.directory.length; }
+            Btn {
+                size: S; text: @tr("Next"); enabled: !root.busy && root.offset + 6 < root.directory.length;
+                clicked => { root.selection = -1; root.password = ""; root.offset += 6; }
+            }
+        }
+        if root.selection == -1: Field {
+            label: @tr("Contact ID from the signed card"); text <=> root.manual; enabled: !root.busy;
+        }
     }
-    if root.words.length > 0 || root.verdict != 0: Muted { text: "ID · " + root.identity; wrap: char-wrap; }
+    if root.reviewed: VerticalLayout {
+        spacing: 5px;
+        Heading { text: root.display-name; wrap: char-wrap; }
+        Muted { text: "ID · " + root.identity; wrap: char-wrap; }
+        if root.words.length == 0 && root.details != "": Muted { text: root.details; wrap: char-wrap; }
+        if root.words.length == 0 && root.verdict == 0: Muted {
+            text: root.verified ? @tr("Verified by six words") : @tr("Identity not verified");
+            color: root.verified ? Theme.state-ok : Theme.warn; wrap: word-wrap;
+        }
+        if root.blocked: Muted { text: @tr("An existing contact conflicts with this card. Nothing will be overwritten."); wrap: word-wrap; color: Theme.warn; }
+        if root.connected && root.details == "": Muted { text: @tr("Nostr contact added."); color: Theme.state-ok; wrap: word-wrap; }
+    }
     if root.words.length == 6: VerticalLayout {
         spacing: 8px;
         Muted { text: @tr("Compare in person or by a trusted call. Do not send the words in this chat."); color: Theme.warn; wrap: word-wrap; }
@@ -2936,7 +2996,7 @@ export component ContactCheckV2 inherits Sheet {
             for col in 2: Heading { text: "" + (row * 2 + col + 1) + " · " + root.words[row * 2 + col]; horizontal-stretch: 1; }
         }
     }
-    if root.verdict == 0: Field { label: @tr("Wallet password"); password-field: true; text <=> root.password; enabled: !root.busy; }
+    if (root.verdict == 0 && (!root.reviewed || root.details != "")) || root.can-add: Field { label: @tr("Wallet password"); password-field: true; text <=> root.password; enabled: !root.busy; }
     if root.words.length == 6: HorizontalLayout {
         spacing: 8px;
         Btn { text: @tr("Different"); enabled: !root.busy && root.password != ""; clicked => { root.check(root.identity, root.password, -1); root.password = ""; } }
@@ -2947,8 +3007,26 @@ export component ContactCheckV2 inherits Sheet {
         color: root.verdict == 1 ? Theme.state-ok : Theme.warn;
         wrap: word-wrap;
     }
-    if root.verdict != 0: Btn { text: @tr("Done"); clicked => { root.close(); } }
-    if root.verdict == 0 && root.words.length == 0: Btn {
+    if !root.reviewed && root.manual == "" && root.selection == -1: Btn {
+        text: @tr("Load saved contacts"); enabled: !root.busy && root.password != "";
+        clicked => { root.offset = 0; root.list-cards(root.password); root.password = ""; }
+    }
+    if !root.reviewed && (root.manual != "" || root.selection >= 0): Btn {
+        text: @tr("Review contact and channels"); enabled: !root.busy && root.password != "";
+        clicked => { root.review(root.selection, root.manual, root.password); root.password = ""; }
+    }
+    if root.can-add: VerticalLayout {
+        spacing: 6px;
+        WalletCheckBox {
+            text: @tr("I checked the name and Nostr key above"); checked <=> root.consent; enabled: !root.busy;
+        }
+        Btn {
+            text: @tr("Add Nostr to active contacts"); enabled: root.consent && !root.busy && root.password != "";
+            clicked => { root.add-nostr(root.password, root.consent); root.password = ""; root.consent = false; }
+        }
+    }
+    if root.verdict != 0 || (root.connected && root.details == ""): Btn { text: @tr("Done"); enabled: !root.busy; clicked => { root.close(); } }
+    if root.reviewed && root.verdict == 0 && root.words.length == 0 && root.details != "": Btn {
         text: @tr("Show six words"); enabled: !root.busy && root.password != "" && root.identity != "";
         clicked => { root.check(root.identity, root.password, 0); root.password = ""; }
     }
@@ -3171,7 +3249,7 @@ export component ContactSheet inherits Sheet {
         Btn { size: S; enabled: !root.busy; text: @tr("Create my signed v2 card"); clicked => { root.show-tool(1); } }
         HorizontalLayout {
             spacing: 6px;
-            Btn { size: S; enabled: !root.busy; text: @tr("Six words"); clicked => { root.show-tool(2); } }
+            Btn { size: S; enabled: !root.busy; text: @tr("Saved cards"); clicked => { root.show-tool(2); } }
             Btn { size: S; enabled: !root.busy; text: @tr("Move identity"); clicked => { root.show-tool(3); } }
         }
         for item[i] in root.inbox: Btn {

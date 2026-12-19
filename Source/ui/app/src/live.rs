@@ -847,6 +847,8 @@ struct Flow {
     card_v2_tool: Option<Arc<()>>,
     card_v2_words: Option<(String, Zeroizing<Vec<String>>)>,
     card_v2_move: Option<card_ui::Pending>,
+    card_v2_directory: Vec<card_ui::Person>,
+    card_v2_route: Option<card_ui::Routes>,
     contact_mismatches: std::collections::BTreeMap<String, String>,
     phrase_checks: contact_phrase::Session,
     collect_preview: Option<CollectPreview>,
