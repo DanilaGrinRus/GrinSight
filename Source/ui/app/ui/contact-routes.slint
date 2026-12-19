@@ -85,7 +85,7 @@ export component ChatChannels inherits VerticalLayout {
     changed current => { root.expanded = false; }
     padding-left: 8px; padding-right: 8px; spacing: 4px;
     Btn {
-        size: S; kind: tonal; elide-label: true;
+        size: S; kind: outline; elide-label: true;
         text: @tr("Chat via") + " · " + (root.glaux ? "GlauxMail" : "Nostr")
             + (root.other >= 0 && root.mode == 0 ? " · " + @tr("Auto") : "") + (root.always-open ? "" : "  ⌄");
         enabled: !root.busy && !root.always-open;
@@ -108,7 +108,9 @@ export component ChatChannels inherits VerticalLayout {
                 clicked => { root.select(parent.g ? 1 : 2); }
             }
             if self.valid: Muted {
-                text: (!ContactRoutes.rows[i].available ? @tr("Unavailable")
+                private property <bool> direct-risk: ContactRoutes.rows[i].available && !ContactRoutes.rows[i].i2p && (parent.route == "direct" || parent.route == "auto");
+                color: self.direct-risk ? Theme.warn : Theme.muted;
+                text: (self.direct-risk ? Theme.caution : "") + (!ContactRoutes.rows[i].available ? @tr("Unavailable")
                     : parent.g ? @tr("Ready") : ContactRoutes.rows[i].reason)
                     + (!ContactRoutes.rows[i].available ? " · " + ContactRoutes.rows[i].reason
                     : ContactRoutes.rows[i].i2p ? " · I2P"
@@ -160,7 +162,7 @@ export component LinkChannels inherits VerticalLayout {
                 Muted { text: other.key; wrap: char-wrap; }
                 if other.address != "": Muted { text: other.address; wrap: char-wrap; }
                 if root.stored != "" && other.address != "" && root.stored != other.address: Muted {
-                    color: Theme.warn; text: @tr("The Grin addresses differ."); wrap: word-wrap;
+                    color: Theme.warn; text: Theme.caution + @tr("The Grin addresses differ."); wrap: word-wrap;
                 }
                 Btn {
                     text: ContactRoutes.linked ? @tr("Separate contacts") : @tr("Link contacts");

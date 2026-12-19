@@ -28,29 +28,31 @@ component PersonRow inherits Rectangle {
     in property <string> initial;
     in property <string> sign;
     in property <bool> chosen;
+    in property <bool> warning;
+    in property <bool> destructive;
     in property <bool> show: true;
     callback pick();
     visible: root.show;
     height: !root.show ? 0px : root.detail == "" ? 44px : 62px;
-    background: root.chosen ? Theme.card : hit.has-hover ? Theme.soft : transparent;
+    background: root.chosen ? Theme.card : hit.has-hover ? Theme.text.with-alpha(0.06) : transparent;
     border-width: root.chosen ? 1px : 0px;
-    border-radius: 12px; border-color: Theme.accent;
+    border-radius: 12px; border-color: Theme.muted;
     accessible-role: button; accessible-label: root.label + (root.detail == "" ? "" : " · " + root.detail);
     accessible-action-default => { if root.show { root.pick(); } }
     HorizontalLayout {
         padding-left: 10px; padding-right: 10px; spacing: 10px;
         VerticalLayout {
             alignment: center;
-            if root.sign != "": Icon { sign: root.sign; tint: Theme.accent; size: 19px; }
+            if root.sign != "": Icon { sign: root.sign; tint: root.destructive ? Theme.failure : root.initial == "" ? Theme.accent : Theme.muted; size: 19px; }
             if root.initial != "": Rectangle {
-                width: 36px; height: 36px; border-radius: 18px; background: Theme.soft;
+                width: 36px; height: 36px; border-radius: 18px; background: Theme.text.with-alpha(0.09);
                 Text { text: root.initial; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
             }
         }
         VerticalLayout {
             alignment: center; spacing: 4px; horizontal-stretch: 1; min-width: 0px;
-            Text { text: root.label; color: Theme.text; overflow: elide; font-size: 15px; font-weight: 600; }
-            if root.detail != "": Text { text: root.detail; color: Theme.muted; overflow: elide; font-size: 12px; }
+            Text { text: root.label; color: root.destructive ? Theme.failure : Theme.text; overflow: elide; font-size: 15px; font-weight: root.unread > 0 ? 700 : 500; }
+            if root.detail != "": Text { text: (root.warning ? Theme.caution : "") + root.detail; color: root.warning ? Theme.warn : Theme.muted; overflow: elide; font-size: 12px; }
         }
         if root.suffix != "" || root.unread > 0: VerticalLayout {
             alignment: center; spacing: 4px;
@@ -134,6 +136,7 @@ component BookRow inherits PersonRow {
 
 component MailEntry inherits PersonRow {
     label: "GlauxMail"; sign: "M 3 5 H 21 V 19 H 3 Z M 3 5 L 12 13 L 21 5"; suffix: "›";
+    warning: Glaux.enabled && (Glaux.problem != "" || (Glaux.route != "direct" && Glaux.i2p-failed));
     detail: !Glaux.enabled ? @tr("Off") : Glaux.problem != "" ? Glaux.problem
         : Glaux.route == "i2p" ? "I2P · " + Glaux.i2p-status : Glaux.route-label;
     pick => { Glaux.open(); }
@@ -184,6 +187,12 @@ export component PeoplePage inherits Rectangle {
     private property <bool> payment-ready: root.valid && (ContactRoutes.rows[root.selected].pay-ready
         || (ContactRoutes.address(root.selected) != "" && ContactRoutes.rows[root.selected].tor-ready)
         || (ContactRoutes.peer(root.selected) >= 0 && ContactRoutes.rows[ContactRoutes.peer(root.selected)].pay-ready));
+    pure function route-warning(i: int) -> bool {
+        if !ContactRoutes.chat(i) { return false; }
+        let r = ContactRoutes.rows[i];
+        if r.glaux { return Glaux.enabled && (Glaux.problem != "" || (r.available && !r.i2p) || (r.i2p && Glaux.i2p-failed)); }
+        return Lamps.nostr-tone == 2 || (r.available && r.route == "direct");
+    }
     pure function route-info(i: int) -> string {
         if !ContactRoutes.chat(i) { return @tr("Details missing"); }
         let r = ContactRoutes.rows[i];
@@ -306,6 +315,7 @@ export component PeoplePage inherits Rectangle {
                                 && (root.query == "" || Find.matches(c.name, root.query) || Find.matches(ContactRoutes.address(i), root.query)
                                     || (i < ContactRoutes.rows.length && (Find.matches(ContactRoutes.rows[i].key, root.query) || Find.matches(ContactRoutes.rows[i].npub, root.query))));
                             label: c.name + (c.checked ? " ✓" : ""); initial: c.initial;
+                            warning: c.attention;
                             detail: c.attention ? c.last : root.tab == 0 && i < ContactRoutes.rows.length && ContactRoutes.rows[i].preview != ""
                                 ? Money.display(ContactRoutes.rows[i].preview) : ContactRoutes.channels(i);
                             suffix: root.tab == 0 ? c.time : ""; unread: c.unread;
@@ -351,7 +361,7 @@ export component PeoplePage inherits Rectangle {
                 HorizontalLayout {
                     spacing: 6px;
                     Text { text: root.chat-name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
-                    Btn { text: @tr("Send GRIN"); kind: tonal; size: S; clicked => { root.pay(root.current); } }
+                    Btn { text: @tr("Send GRIN"); kind: outline; size: S; clicked => { root.pay(root.current); } }
                     if !root.compact: Btn { size: S; text: "↗"; clicked => { root.apart(root.current); } }
                     Btn { size: S; text: "…"; clicked => { root.menu(root.current); } }
                 }
@@ -391,7 +401,7 @@ export component PeoplePage inherits Rectangle {
                             text: p.name; checked: p.picked; enabled: !Groups.busy; toggled => { Groups.pick(i); }
                         }
                         Field { label: @tr("First message"); enabled: !Groups.busy; text <=> root.first; }
-                        if Groups.error != "": Text { text: Groups.error; wrap: word-wrap; color: Theme.warn; }
+                        if Groups.error != "": Text { text: Groups.error; wrap: word-wrap; color: Theme.failure; }
                         HorizontalLayout {
                             spacing: 6px;
                             Btn { text: @tr("Cancel"); enabled: !Groups.busy; clicked => { root.back(); } }
@@ -427,7 +437,7 @@ export component PeoplePage inherits Rectangle {
                             BookRow { sign: Icons.eye-off; label: @tr("Hidden"); detail: @tr("This session"); pick => { root.back(); root.query = ""; root.filter = 3; } }
                             BookRow { sign: Icons.eye-off; label: @tr("Hidden authors"); detail: @tr("Classifieds"); pick => { Marketplace.board-action("hidden","",false); } }
                             BookRow { sign: Icons.lock; label: @tr("Blocked"); detail: @tr("Requests"); pick => { ChatRequests.show(false); } }
-                            BookRow { sign: Icons.trash; label: @tr("Delete all contacts"); detail: @tr("Confirmation required"); pick => { root.book(4); } }
+                            BookRow { sign: Icons.trash; destructive: true; label: @tr("Delete all contacts"); detail: @tr("Confirmation required"); pick => { root.book(4); } }
                         }
                     }
                     if !root.creating && root.tab == 1 && root.valid: VerticalLayout {
@@ -440,13 +450,13 @@ export component PeoplePage inherits Rectangle {
                                 horizontal-stretch: 1; min-width: 0px;
                                 alignment: root.compact ? center : start; spacing: 10px;
                                 Rectangle {
-                                    height: 60px; width: 60px; background: Theme.soft; border-radius: 30px;
+                                    height: 60px; width: 60px; background: Theme.text.with-alpha(0.09); border-radius: 30px;
                                     Text { text: root.contacts[root.selected].initial; color: Theme.text; font-size: 24px; horizontal-alignment: center; vertical-alignment: center; }
                                 }
                                 if !root.compact: VerticalLayout {
                                     alignment: center; spacing: 4px;
                                     Heading { text: root.contacts[root.selected].name; wrap: char-wrap; }
-                                    Text { text: root.verification; color: root.verified ? Theme.state-ok : Theme.warn; font-size: 13px; }
+                                    Text { text: root.verification; color: root.verified ? Theme.state-ok : Theme.muted; font-size: 13px; }
                                 }
                             }
                             contact-more := IconBtn { sign: Icons.more; says: @tr("More"); clicked => { root.menu-open = true; } }
@@ -454,7 +464,7 @@ export component PeoplePage inherits Rectangle {
                         if root.compact: VerticalLayout {
                             spacing: 4px;
                             Heading { text: root.contacts[root.selected].name; horizontal-alignment: center; wrap: char-wrap; }
-                            Text { text: root.verification; color: root.verified ? Theme.state-ok : Theme.warn; horizontal-alignment: center; font-size: 13px; }
+                            Text { text: root.verification; color: root.verified ? Theme.state-ok : Theme.muted; horizontal-alignment: center; font-size: 13px; }
                         }
                         HorizontalLayout {
                             spacing: 6px;
@@ -485,6 +495,7 @@ export component PeoplePage inherits Rectangle {
                         }
                         BookGroup {
                             channel-choice := PersonRow {
+                                warning: root.route-warning(root.target);
                                 sign: Icons.bridge; suffix: "›";
                                 label: @tr("Chat via") + " · " + (root.mode == 1 ? @tr("GlauxMail only") : root.mode == 2 ? @tr("Nostr only") : @tr("Auto"));
                                 detail: root.route-info(root.target);
@@ -569,7 +580,7 @@ export component PeoplePage inherits Rectangle {
                                 }
                             }
                         }
-                        PersonRow { sign: Icons.trash; label: @tr("Delete"); pick => { root.close-popover(); root.remove(root.selected); } }
+                        PersonRow { sign: Icons.trash; destructive: true; label: @tr("Delete"); pick => { root.close-popover(); root.remove(root.selected); } }
                     }
                     if root.picking && root.valid: VerticalLayout {
                         spacing: 6px;
@@ -577,7 +588,7 @@ export component PeoplePage inherits Rectangle {
                             private property <int> i: m == 0 ? root.target : ContactRoutes.endpoint(root.selected, m == 1);
                             label: title; chosen: root.mode == m;
                             sign: m == 0 ? Icons.retry : m == 1 ? Icons.send : Icons.relay;
-                            detail: root.route-info(self.i); suffix: self.chosen ? "✓" : "";
+                            warning: root.route-warning(self.i); detail: root.route-info(self.i); suffix: self.chosen ? "✓" : "";
                             opacity: self.i < 0 ? 0.5 : 1;
                             pick => {
                                 if self.i >= 0 && !root.busy {

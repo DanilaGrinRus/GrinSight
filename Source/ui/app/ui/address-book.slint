@@ -100,7 +100,7 @@ export component AddressBookWindow inherits Window {
             spacing: 12px;
             book-header := HorizontalLayout {
                 spacing: 10px;
-                if !root.narrow: VerticalLayout { alignment: center; Icon { sign: FlowSigns.people; size: 22px; tint: Theme.accent; } }
+                if !root.narrow: VerticalLayout { alignment: center; Icon { sign: FlowSigns.people; size: 22px; tint: Theme.muted; } }
                 Text {
                     text: @tr("Address book"); color: Theme.text; font-size: root.narrow ? 17px : 20px;
                     font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; min-width: 0px; overflow: elide;
@@ -149,7 +149,7 @@ export component AddressBookWindow inherits Window {
                             height: self.matches ? 60px : 0px;
                             // 0.5.3 (D2): as in Лента's list of people
                             border-radius: Theme.corner(12px);
-                            background: row-touch.has-hover ? Theme.soft : Theme.card;
+                            background: row-touch.has-hover ? Theme.text.with-alpha(0.08) : Theme.card;
                             accessible-role: button;
                             accessible-label: c.name;
                             accessible-action-default => { root.chat(i); }
@@ -163,8 +163,8 @@ export component AddressBookWindow inherits Window {
                                     alignment: center;
                                     horizontal-stretch: 1;
                                     min-width: 0px;
-                                    Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-                                    if c.last != "": Text { text: c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
+                                    Text { text: c.name; color: Theme.text; font-size: 14px; font-weight: c.unread > 0 ? 700 : 500; overflow: elide; }
+                                    if c.last != "": Text { text: (c.attention ? Theme.caution : "") + c.last; color: c.attention ? Theme.warn : Theme.muted; font-size: 12px; overflow: elide; }
                                     if c.last == "": ContactState { c: c; show-tick: true; font-size: 12px; min-width: 0px; }
                                 }
                                 if c.unread > 0: VerticalLayout { alignment: center; CountBadge { count: c.unread; } }
@@ -215,12 +215,12 @@ export component AddressBookWindow inherits Window {
                             visible: self.matches;
                             height: self.matches ? 62px : 0px;
                             border-radius: Theme.corner(12px);
-                            background: person-touch.has-hover ? Theme.soft : Theme.card;
+                            background: person-touch.has-hover ? Theme.text.with-alpha(0.08) : Theme.card;
                             person-touch := TouchArea { mouse-cursor: pointer; }
                             if self.matches: HorizontalLayout {
                                 padding: 8px;
                                 spacing: 12px;
-                                VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.soft; Icon { x: 8px; y: 8px; sign: Icons.person; size: 20px; tint: Theme.accent; } } }
+                                VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.text.with-alpha(0.08); Icon { x: 8px; y: 8px; sign: Icons.person; size: 20px; tint: Theme.muted; } } }
                                 VerticalLayout {
                                     alignment: center;
                                     horizontal-stretch: 1;
@@ -262,19 +262,19 @@ export component AddressBookWindow inherits Window {
                     VerticalLayout { alignment: center; Btn { kind: BtnKind.primary; busy: root.goblin-busy; busy-text: @tr("Asking…"); leading-icon: "M 16 16 L 20 20 M 18 11 C 18 14.9 14.9 18 11 18 C 7.1 18 4 14.9 4 11 C 4 7.1 7.1 4 11 4 C 14.9 4 18 7.1 18 11 Z"; text: @tr("Find"); enabled: root.goblin-query != ""; clicked => { root.goblin-find(root.goblin-query); } } }
                 }
                 if root.goblin-busy: Muted { text: @tr("Through a Tor of its own: the first search can take up to a minute."); font-size: 12px; wrap: word-wrap; }
-                if root.goblin-note != "": Text { text: root.goblin-note; color: root.goblin-note-warn ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; }
+                if root.goblin-note != "": Text { text: (root.goblin-note-warn ? Theme.caution : "") + root.goblin-note; color: root.goblin-note-warn ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; }
                 // what was found
                 if root.found-key != "": Rectangle {
                     border-radius: Theme.corner(14px);
                     background: Theme.card;
                     border-width: 1px;
-                    border-color: Theme.accent.with-alpha(0.5);
+                    border-color: Theme.line;
                     VerticalLayout {
                         padding: 12px;
                         spacing: 8px;
                         HorizontalLayout {
                             spacing: 12px;
-                            Rectangle { width: 40px; height: 40px; border-radius: 20px; background: Theme.soft; Text { text: "G"; color: Theme.accent; font-size: 17px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } }
+                            Rectangle { width: 40px; height: 40px; border-radius: 20px; background: Theme.text.with-alpha(0.08); Text { text: "G"; color: Theme.text; font-size: 17px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } }
                             VerticalLayout {
                                 alignment: center;
                                 horizontal-stretch: 1;
@@ -284,11 +284,11 @@ export component AddressBookWindow inherits Window {
                             }
                         }
                         Text { text: root.found-relays > 0 ? @tr("The name service also names the relays this key reads: {}.", root.found-relays) : @tr("The name service names no relays for this key."); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-                        Text { text: @tr("Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+                        Text { text: Theme.caution + @tr("Whoever holds the domain decides whom the name points to. The wallet keeps the key; compare the six check words before you pay."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
                         HorizontalLayout {
                             alignment: start;
                             if !root.found-known: Btn { kind: BtnKind.primary; size: BtnSize.S; leading-icon: Icons.plus; text: @tr("Add to contacts"); enabled: !root.goblin-busy; clicked => { root.goblin-add(); } }
-                            if root.found-known: Text { text: @tr("Already in your contacts."); color: Theme.state-ok; font-size: 12px; vertical-alignment: center; }
+                            if root.found-known: Text { text: @tr("Already in your contacts."); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
                         }
                     }
                 }
@@ -313,14 +313,14 @@ export component AddressBookWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 spacing: 12px;
-                                VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.soft; Text { text: "G"; color: Theme.accent; font-size: 15px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } } }
+                                VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.text.with-alpha(0.08); Text { text: "G"; color: Theme.text; font-size: 15px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } } }
                                 VerticalLayout {
                                     alignment: center;
                                     horizontal-stretch: 1;
                                     min-width: 0px;
                                     Text { text: g.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
                                     Text {
-                                        text: g.state == "changed" ? @tr("The name now points to another key: do not pay before you compare") : g.ident + (g.when != "" ? " · " + g.when : "");
+                                        text: g.state == "changed" ? Theme.caution + @tr("The name now points to another key: do not pay before you compare") : g.ident + (g.when != "" ? " · " + g.when : "");
                                         color: g.state == "changed" ? Theme.warn : Theme.muted;
                                         font-size: 12px;
                                         overflow: elide;
