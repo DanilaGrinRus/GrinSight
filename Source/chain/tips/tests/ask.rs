@@ -289,31 +289,6 @@ fn release_lookup_authenticates_github_even_on_a_loopback_tor_bridge() -> TestRe
 }
 
 #[test]
-fn release_asset_authenticates_the_fixed_github_name_before_sending_any_request() -> TestResult {
-    use fly_chain_tips::ask::release::{assets::{AssetError, AssetRequest}, HOST};
-
-    let server = serve("localhost", Then::Write(ok("")))?;
-    let request = AssetRequest {
-        version: "0.4.8",
-        filename: "SHA256SUMS.txt",
-        limit: 4096,
-        offset: 0,
-    };
-    let result = asker()?.release_asset(
-        &request,
-        &|host, deadline| {
-            assert_eq!(host, HOST);
-            fly_chain_tips::ask::reach(&[server.at], deadline).map_err(|_| AssetError::Network)
-        },
-        &|| false,
-        |_, _, _| Err(AssetError::Storage),
-    );
-    assert_eq!(result, Err(AssetError::Network));
-    assert!(server.asked.recv().checked()?.is_none());
-    Ok(())
-}
-
-#[test]
 fn a_listed_api_only_accepts_public_direct_results() -> TestResult {
     let local = std::net::SocketAddr::from(([127, 0, 0, 1], 443));
     let listed = fly_chain_tips::Source::listed("listed", None, "listed.example");
