@@ -36,10 +36,12 @@ function Sha($path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.T
 Say "started $(Get-Date -Format s)"
 Say "pack: $src"
 
-$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe") |
+$iscc = @($env:GRINSIGHT_ISCC, "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe") |
     Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
 if (-not $iscc) { Say "Inno Setup 7.1.1 is required (ISCC.exe not found)."; exit 3 }
 Say "iscc: $iscc"
+$compilerVersion = & $iscc --version
+if ($LASTEXITCODE -ne 0 -or "$compilerVersion" -ne '7.1.1') { Say "Expected Inno Setup 7.1.1, got $compilerVersion"; exit 3 }
 
 # the pack must be whole: its own sums
 $programs = @('GrinSight.exe', 'bin\grinsight-host.exe', 'bin\grinsight-chain.exe', 'bin\grinsight-mailbox.exe', 'bin\grinsight-onion.exe', 'bin\lyrebird.exe', 'LICENSE-GPL-3.0.txt', 'LICENSE-lyrebird.txt')
