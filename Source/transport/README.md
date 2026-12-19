@@ -28,9 +28,9 @@
 | Путь | Что это | Откуда |
 |---|---|---|
 | `nostr/` | крейт `fly-nostr-research`: сессии с контактом, проверенное вскрытие, очередь, формат Goblin | `repo/nostr` |
-| `tor/` | крейт `fly-tor`: клиент Tor (arti 0.48) | `repo/tor` |
+| `tor/` | крейт `fly-tor`: клиент Tor (arti 0.49) | `repo/tor` |
 | `mailbox-nostr/` | крейт `fly-mailbox-nostr`: порт `Mailbox` платёжного ядра поверх этого транспорта | новый, написан для v0.2 |
-| `vendor/nostr-sdk-0.44.1-privacy`, `vendor/nostr-relay-pool-0.44.3-privacy` | исправленные копии SDK без журналирования содержимого | `repo/vendor` |
+| `vendor/nostr-sdk-0.45.7-privacy` | локальная копия SDK без журналирования содержимого | `repo/vendor` |
 | `vendor/goblin-bc62dd68/` | неизменённые кодеки и тесты Goblin для проверки совместимости | upstream и SHA-256 в `nostr/NOTICE` |
 
 Для пяти модулей транспорта Cargo читает зависимости из общего каталога `transport/vendor-sets/nostr-tor`. Путь задан в `transport/.cargo/config.toml`. Запускайте Cargo из каталога соответствующего модуля с `--locked --offline` и общим `CARGO_TARGET_DIR`. Так Cargo повторно использует совместимые артефакты. У каждого модуля остаются свои Cargo.lock и набор функций.
