@@ -559,6 +559,8 @@ impl Service {
             };
             fresh.presentation.managed = s.presentation.managed;
             fresh.change_mode(fresh.mode, if s.owner == [0; 32] { 0 } else { now })?;
+            // Initializing a new Nostr owner is not a user-requested mass revocation.
+            fresh.presentation.clear(false);
             self.save(fresh)?;
         } else if s.mode == Mode::Card && s.epoch.is_empty() {
             let mut migrated = s.clone();

@@ -15,7 +15,7 @@ pub(super) struct Binding {
     operation: String,
     pub(super) handle: String,
     hold: bool,
-    managed: bool,
+    pub(super) managed: bool,
 }
 impl Binding {
     pub(super) fn clear(&mut self, hold: bool) {
