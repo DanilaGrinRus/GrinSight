@@ -11,7 +11,7 @@ import sys
 
 
 SOURCE = Path(__file__).resolve().parents[1]
-VENDOR_SETS = ("vendor-crates", "ui/vendor-crates", "transport/vendor-sets/nostr-tor")
+VENDOR_SETS = ("vendor-crates",)
 
 
 def git(*args):

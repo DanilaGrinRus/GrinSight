@@ -89,30 +89,3 @@ getrandom = "0.2"
 grin_core = { path = "../../vendor/grin/core" }
 grin_keychain = { path = "../../vendor/grin/keychain" }
 fly-paycore-keys = { path = "../keys" }
-
-[patch.crates-io]
-scrypt = { path = "../../vendor/scrypt-0.9-research" }
-
-[profile.release]
-overflow-checks = true
-
-# The password key derivation is the one hot loop of this program: without
-# this a debug build takes many seconds to open a profile.
-[profile.dev.package.scrypt]
-opt-level = 3
-[profile.dev.package.salsa20]
-opt-level = 3
-# Trying the wallet's keys on range proofs is the other one: a restored
-# wallet does it for every unspent output of the network.
-[profile.dev.package.grin_secp256k1zkp]
-opt-level = 3
-
-[workspace]
-
-# Keep real tunnel handshakes within their timeouts in development builds.
-[profile.dev.package.emissary-core]
-opt-level = 2
-[profile.dev.package."curve25519-dalek:5.1.0"]
-opt-level = 3
-[profile.dev.package."num-bigint:0.4.8"]
-opt-level = 3

@@ -80,8 +80,8 @@ if (!$NoBuild -and !$CoreOnly) {
     if ([string]::IsNullOrWhiteSpace($SkiaCacheDirectory)) {
         $SkiaCacheDirectory = 'C:\DHW\.toolchain\android-skia'
     }
-    if (!(Test-Path -LiteralPath "$core\ui\vendor-crates" -PathType Container)) {
-        throw 'The Android UI build requires ui\vendor-crates for offline dependency resolution.'
+    if (!(Test-Path -LiteralPath "$core\vendor-crates" -PathType Container)) {
+        throw 'The Android UI build requires vendor-crates for offline dependency resolution.'
     }
     # Remove-Item, not SetEnvironmentVariable(name, $null): PowerShell 7.5+ leaves an empty variable behind that way,
     # and an empty DOCS_RS makes skia-bindings take its docs.rs bindings, whose symbols the Skia library does not have.

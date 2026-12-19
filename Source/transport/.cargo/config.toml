@@ -1,4 +1,1 @@
-# Keep a single dependency path across the five transport workspaces.
-# A path containing <crate>/../ creates a distinct Cargo fingerprint.
-[source.nostr-vendored-sources]
-directory = "vendor-sets/nostr-tor"
+# Registry source is inherited from Source/.cargo/config.toml.

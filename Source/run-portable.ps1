@@ -43,8 +43,8 @@ if ((Build 'chain' "$core\chain\fly-chain" 'C:\DHW\dist\target-chain' '' $false)
 if ((Build 'mailbox' "$core\transport\mailbox-nostr" 'C:\DHW\dist\target-mailbox' '--bin fly-mailbox' $false) -ne 0) { $failed++ }
 # Tor for payments to and from the wallet's address; it shares the chain's build folder (the same Tor crates)
 if ((Build 'onion' "$core\onion" 'C:\DHW\dist\target-chain' '--bin fly-onion' $false) -ne 0) { $failed++ }
-# the interface offline from ui\vendor-crates when that set is there
-$uiFromRoot = -not (Test-Path "$core\ui\vendor-crates")
+# the interface offline from vendor-crates when that set is there
+$uiFromRoot = -not (Test-Path "$core\vendor-crates")
 if ((Build 'ui' "$core\ui\app" 'C:\DHW\dist\target-ui' '' $uiFromRoot) -ne 0) { $failed++ }
 if ($failed -ne 0) { Say "builds failed: $failed"; exit 1 }
 

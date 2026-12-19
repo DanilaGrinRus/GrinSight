@@ -5,12 +5,6 @@ edition = "2021"
 publish = false
 description = "OrkoSwap transport for GrinSight: through Tor, or directly when the owner allows it"
 
-[patch.crates-io]
-tor-chanmgr = { path = "../vendor/tor-chanmgr-0.49.0-snowflake" }
-tor-dirmgr = { path = "../vendor/tor-dirmgr-0.49.0-sqlite" }
-
-[workspace]
-
 [features]
 default = ["native-tor"]
 native-tor = ["dep:fly-tor", "dep:tokio-util", "dep:tokio-rustls", "dep:webpki-roots", "dep:rustls", "tokio/net"]
@@ -20,14 +14,14 @@ loopback-fixture = ["tokio/net"]
 fly-paycore-exchange-pipe = { path = "../../paycore/exchange-pipe" }
 fly-tor = { path = "../tor", optional = true }
 httparse = "=1.10.1"
-httpdate = "=1.0.3"
+httpdate = "=1.0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["io-util", "rt-multi-thread", "time"] }
 tokio-util = { version = "=0.7.20", features = ["compat"], optional = true }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"], optional = true }
 webpki-roots = { version = "=1.0.12", optional = true }
-rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"], optional = true }
 zeroize = "1"
 
 [dev-dependencies]
@@ -42,6 +36,3 @@ required-features = ["native-tor"]
 name = "fly-exchange-fixture"
 path = "src/bin/fly-exchange-fixture.rs"
 required-features = ["loopback-fixture"]
-
-[profile.release]
-overflow-checks = true

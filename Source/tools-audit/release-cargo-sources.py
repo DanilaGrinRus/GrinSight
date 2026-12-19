@@ -12,14 +12,7 @@ import tomllib
 
 
 SOURCE = Path(__file__).resolve().parents[1]
-GROUPS = {
-    "vendor-crates": ("paycore/host", "chain/fly-chain", "onion"),
-    "ui/vendor-crates": ("ui/app",),
-    "transport/vendor-sets/nostr-tor": (
-        "transport/mailbox-nostr", "transport/board-nostr",
-        "transport/exchange-orkoswap", "tools-board/board-key",
-    ),
-}
+GROUPS = {"vendor-crates": (".", "tools-board/board-key", "transport/nostr")}
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 
 

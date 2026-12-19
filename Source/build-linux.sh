@@ -117,7 +117,7 @@ mkdir -p "$SRC"
 rsync -a --exclude '/target*' --exclude '/vendor-crates' --exclude '/ui/vendor-crates' \
   --exclude '/transport/vendor-sets' --exclude '/*.log' --exclude '/logs/' --exclude '/points-out/' "$SOURCE/" "$SRC/"
 # Use only this checkout's prepared registries, without duplicating them inside the chroot.
-for dir in vendor-crates ui/vendor-crates transport/vendor-sets; do
+for dir in vendor-crates; do
   [[ -d "$SOURCE/$dir" ]] || { say "Missing $dir; run tools-audit/release-cargo-sources.py prepare first"; exit 1; }
   dest="$SRC/$dir"
   mkdir -p "$dest"

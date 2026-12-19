@@ -50,7 +50,7 @@ jobs:
           set -euo pipefail
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           cargo --version
-          for dir in Source/vendor-crates Source/ui/vendor-crates Source/transport/vendor-sets/nostr-tor; do
+          for dir in Source/vendor-crates; do
             test ! -e "$dir" && test ! -L "$dir" || exit 1
           done
           export CARGO_HOME="$(mktemp -d "$RUNNER_TEMP/cargo.XXXXXXXX")"

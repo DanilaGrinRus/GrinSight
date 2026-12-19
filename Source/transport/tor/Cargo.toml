@@ -14,7 +14,7 @@ tor-dirmgr = { path = "../vendor/tor-dirmgr-0.49.0-sqlite" }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 arti-client = { version = "=0.49.0", default-features = false, features = ["onion-service-client", "rustls", "static-sqlite", "tokio"] }
 tor-rtcompat = { version = "=0.49.0", default-features = false, features = ["rustls", "tokio"] }
-rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std"] }
 tokio = { version = "1", features = ["time", "rt-multi-thread"] }
 url = "2"
 fly-tor-bridges = { path = "../../tor-bridges" }

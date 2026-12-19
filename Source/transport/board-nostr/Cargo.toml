@@ -4,8 +4,6 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
-[workspace]
-
 [features]
 # Offline end-to-end tests only. This build must never dial a remote relay.
 loopback-test = []
@@ -35,11 +33,3 @@ tokio-tungstenite = { version = "=0.26.2", default-features = false, features = 
 [[bin]]
 name = "fly-board"
 path = "src/main.rs"
-
-[patch.crates-io]
-tor-chanmgr = { path = "../vendor/tor-chanmgr-0.49.0-snowflake" }
-tor-dirmgr = { path = "../vendor/tor-dirmgr-0.49.0-sqlite" }
-nostr-sdk = { path = "../vendor/nostr-sdk-0.45.7-privacy" }
-
-[profile.release]
-overflow-checks = true
