@@ -5602,3 +5602,9 @@ msgstr "Пароль файла"
 
 msgid "Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8."
 msgstr "Пароль файла должен отличаться от пароля кошелька. Минимум 12 символов, максимум 512 байт в UTF-8."
+
+msgid "Chat via"
+msgstr "Канал"
+
+msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
+msgstr "Сохраните оба контакта. В карточке Nostr нажмите «Привязать контакт GlauxMail»."

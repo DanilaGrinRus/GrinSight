@@ -9652,8 +9652,8 @@ msgid "Range proof failed verification."
 msgstr "Échec de la vérification de la preuve de plage."
 
 #. runtime
-msgid "The range proof predates the archive. Try a newer checkpoint."
-msgstr "La preuve de plage est antérieure à l’archive. Essayez un point de contrôle plus récent."
+msgid "The range proof predates the archive. Later changes require local verification."
+msgstr "La preuve de plage est antérieure à l’archive. Les changements ultérieurs nécessitent une vérification locale."
 
 #. runtime
 msgid "Range proof request timed out."
@@ -10352,3 +10352,13 @@ msgstr "Terminez l’opération en attente avant d’enregistrer le profil."
 #. runtime
 msgid "Transfer file saved. Keep its password separate."
 msgstr "Fichier de transfert enregistré. Conservez son mot de passe séparément."
+
+#. runtime
+msgid "Checkpoint proofs verified."
+msgstr "Preuves du point de contrôle vérifiées."
+
+msgid "Chat via"
+msgstr "Canal"
+
+msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
+msgstr "Enregistrez les deux contacts. Modifiez le contact Nostr pour y associer le contact GlauxMail."

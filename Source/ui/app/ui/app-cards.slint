@@ -967,7 +967,8 @@ export component ConversationCard inherits Card {
                 clicked => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.open(4); }
             }
         }
-        if root.selected && ContactRoutes.peer(root.picked) >= 0: ChatChannels {
+        if root.selected && ContactRoutes.chat(root.picked): ChatChannels {
+            edit => { root.edit(root.picked); }
             current: root.picked;
             busy: root.chat-busy;
             choose(i) => { root.select-contact(i); }

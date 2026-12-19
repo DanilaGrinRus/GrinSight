@@ -455,6 +455,7 @@ mod tests {
         assert!(view.coverage.as_ref().unwrap().range_export());
         assert!(!view.kernels_cover(Some(4149904)));
         let rows = view.rows();
+        assert!(rows.iter().any(|row| row.label == "GSZKR 0.4.6–0.4.8"));
         for code in ["M3 · ", "M5 · ", "M5.1 · ", "M6 · "] {
             assert!(rows.iter().any(|row| row.label.starts_with(code)));
         }

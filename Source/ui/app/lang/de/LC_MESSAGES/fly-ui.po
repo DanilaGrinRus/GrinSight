@@ -9652,8 +9652,8 @@ msgid "Range proof failed verification."
 msgstr "Bereichsnachweis-Prüfung fehlgeschlagen."
 
 #. runtime
-msgid "The range proof predates the archive. Try a newer checkpoint."
-msgstr "Bereichsnachweis ist älter als das Archiv. Neueren Checkpoint versuchen."
+msgid "The range proof predates the archive. Later changes require local verification."
+msgstr "Der Bereichsnachweis ist älter als das Archiv. Spätere Änderungen müssen lokal geprüft werden."
 
 #. runtime
 msgid "Range proof request timed out."
@@ -10352,3 +10352,13 @@ msgstr "Schließen Sie vor dem Speichern des Profils den ausstehenden Vorgang ab
 #. runtime
 msgid "Transfer file saved. Keep its password separate."
 msgstr "Die Datei wurde gespeichert. Bewahren Sie das Passwort getrennt auf."
+
+#. runtime
+msgid "Checkpoint proofs verified."
+msgstr "Nachweise des Prüfpunkts bestätigt."
+
+msgid "Chat via"
+msgstr "Kanal"
+
+msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
+msgstr "Beide Kontakte speichern. Im Nostr-Kontakt den GlauxMail-Kontakt verknüpfen."

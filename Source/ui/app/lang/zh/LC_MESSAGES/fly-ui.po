@@ -9652,8 +9652,8 @@ msgid "Range proof failed verification."
 msgstr "范围证明验证失败。"
 
 #. runtime
-msgid "The range proof predates the archive. Try a newer checkpoint."
-msgstr "范围证明早于存档。请尝试较新的检查点。"
+msgid "The range proof predates the archive. Later changes require local verification."
+msgstr "范围证明早于归档，需要在本地验证之后的变更。"
 
 #. runtime
 msgid "Range proof request timed out."
@@ -10352,3 +10352,13 @@ msgstr "保存个人资料前，请先处理待完成的操作。"
 #. runtime
 msgid "Transfer file saved. Keep its password separate."
 msgstr "迁移文件已保存。请单独保管密码。"
+
+#. runtime
+msgid "Checkpoint proofs verified."
+msgstr "检查点证明已验证。"
+
+msgid "Chat via"
+msgstr "聊天渠道"
+
+msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
+msgstr "保存两个联系人，然后编辑 Nostr 联系人并关联 GlauxMail 联系人。"

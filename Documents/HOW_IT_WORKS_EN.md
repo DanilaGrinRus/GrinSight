@@ -36,6 +36,12 @@ Use **Settings → Connection** to control Tor, Nostr for chats and contact paym
 
 The wallet remembers your first acknowledgement that direct connections expose your IP. Choose **Settings → Connection → Ask again before connecting directly** to restore the question. This leaves current connections unchanged. Other wallets and networks ask separately.
 
+### Choosing a chat channel
+
+Save the Nostr contact and accept a GlauxMail invitation from the same person. Verify their keys. In the Nostr chat, select **Link contacts → Change the contact's details → Link a GlauxMail contact**. Choose the matching entry and confirm. If the Grin addresses differ, check them with your contact first.
+
+Choose **Nostr** or **GlauxMail** in the **Chat via** row above the messages. Each channel has a separate history. Choose the payment route when sending GRIN.
+
 <a id="recovery"></a>
 ## I restored my wallet and see zero
 

@@ -699,7 +699,8 @@ export component ChatPage inherits Rectangle {
                 }
             }
         }
-        if ContactRoutes.peer(root.channel-index) >= 0: ChatChannels {
+        if ContactRoutes.chat(root.channel-index): ChatChannels {
+            edit => { root.edit(); }
             current: root.channel-index;
             busy: root.busy;
             choose(i) => { root.channel(i); }
@@ -777,6 +778,7 @@ export component ChatPage inherits Rectangle {
 // computer. The same page as in the main window, without the way back;
 // the wallet opens at most three of them and closes them when it locks.
 export component ChatWindow inherits Window {
+    in property <int> channel-index: -1;
     in property <bool> private-screen;
     out property <bool> has-draft: page.has-draft;
     public function take-draft(words: string) { page.take-draft(words); }
@@ -816,6 +818,12 @@ export component ChatWindow inherits Window {
         focus-on-tab-navigation: false;
         page := ChatPage {
             apart: true;
+            channel-index: root.channel-index;
+            channel(i) => {
+                if i >= 0 && i < ContactRoutes.rows.length && ContactRoutes.peer(root.channel-index) == i {
+                    root.choose(ContactRoutes.rows[i].key);
+                }
+            }
             checked: root.checked;
             mismatch: root.mismatch;
             phrase: root.phrase;

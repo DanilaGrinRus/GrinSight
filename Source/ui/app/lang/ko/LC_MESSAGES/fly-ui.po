@@ -9652,8 +9652,8 @@ msgid "Range proof failed verification."
 msgstr "범위 증명 검증에 실패했습니다."
 
 #. runtime
-msgid "The range proof predates the archive. Try a newer checkpoint."
-msgstr "범위 증명이 아카이브보다 오래되었습니다. 더 최근의 체크포인트를 사용하세요."
+msgid "The range proof predates the archive. Later changes require local verification."
+msgstr "범위 증명이 아카이브보다 오래되었습니다. 이후 변경 사항은 로컬 검증이 필요합니다."
 
 #. runtime
 msgid "Range proof request timed out."
@@ -10352,3 +10352,13 @@ msgstr "프로필을 저장하기 전에 대기 중인 작업을 완료하세요
 #. runtime
 msgid "Transfer file saved. Keep its password separate."
 msgstr "이전 파일을 저장했습니다. 비밀번호를 별도로 보관하세요."
+
+#. runtime
+msgid "Checkpoint proofs verified."
+msgstr "체크포인트 증명을 검증했습니다."
+
+msgid "Chat via"
+msgstr "채널"
+
+msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
+msgstr "두 연락처를 저장한 후 Nostr 연락처를 편집하여 GlauxMail 연락처를 연결하세요."

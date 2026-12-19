@@ -2,7 +2,7 @@ import { Btn, Segmented, Segment, Muted, Heading } from "parts.slint";
 import { Theme } from "theme.slint";
 
 export struct ContactEndpoint {
-    key: string, glaux: bool, peer: int, address: string, unread: int,
+    key: string, glaux: bool, nostr: bool, peer: int, address: string, unread: int,
 }
 
 export struct LinkChoice {
@@ -16,6 +16,9 @@ export global ContactRoutes {
     in property <int> count: -1;
     public pure function size(total: int) -> int {
         return self.count < 0 ? total : min(self.count, total);
+    }
+    public pure function chat(i: int) -> bool {
+        return i >= 0 && i < self.rows.length && (self.rows[i].glaux || self.rows[i].nostr);
     }
     public pure function peer(i: int) -> int {
         return i >= 0 && i < self.rows.length ? self.rows[i].peer : -1;
@@ -32,26 +35,56 @@ export global ContactRoutes {
     callback change(LinkChoice, bool);
 }
 
-export component ChatChannels inherits HorizontalLayout {
+export component ChatChannels inherits VerticalLayout {
     in property <int> current;
     in property <bool> busy;
     callback choose(int);
+    callback edit();
+    private property <bool> instructions;
+    changed current => { root.instructions = false; }
     private property <int> other: ContactRoutes.peer(root.current);
-    private property <bool> glaux: root.other >= 0 && ContactRoutes.rows[root.current].glaux;
+    private property <bool> glaux: ContactRoutes.chat(root.current) && ContactRoutes.rows[root.current].glaux;
     private property <int> nostr-index: root.glaux ? root.other : root.current;
     private property <int> glaux-index: root.glaux ? root.current : root.other;
     padding-left: 10px;
     padding-right: 10px;
-    Segmented {
-        Segment {
-            row: 0; col: 0; text: "Nostr" + ContactRoutes.badge(root.nostr-index);
-            selected: !root.glaux; enabled: !root.busy;
-            clicked => { if root.glaux { root.choose(root.nostr-index); } }
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 6px;
+        Muted { text: @tr("Chat via"); vertical-alignment: center; }
+        if root.other < 0: Heading {
+            text: root.glaux ? "GlauxMail" : "Nostr";
+            vertical-alignment: center;
+            font-size: 14px;
         }
-        Segment {
-            row: 0; col: 1; text: "GlauxMail" + ContactRoutes.badge(root.glaux-index);
-            selected: root.glaux; enabled: !root.busy;
-            clicked => { if !root.glaux { root.choose(root.glaux-index); } }
+        if root.other < 0: Btn {
+            size: S; kind: tonal; text: @tr("Link contacts"); elide-label: true;
+            enabled: !root.busy;
+            clicked => { root.instructions = !root.instructions; }
+        }
+        if root.other >= 0: Segmented {
+            Segment {
+                row: 0; col: 0; text: "Nostr" + ContactRoutes.badge(root.nostr-index);
+                selected: !root.glaux; enabled: !root.busy;
+                clicked => { if root.glaux { root.choose(root.nostr-index); } }
+            }
+            Segment {
+                row: 0; col: 1; text: "GlauxMail" + ContactRoutes.badge(root.glaux-index);
+                selected: root.glaux; enabled: !root.busy;
+                clicked => { if !root.glaux { root.choose(root.glaux-index); } }
+            }
+        }
+    }
+    if root.other < 0 && root.instructions: VerticalLayout {
+        spacing: 4px;
+        Muted {
+            text: @tr("Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”.");
+            wrap: word-wrap;
+        }
+        if !root.glaux: Btn {
+            size: S; text: @tr("Change the contact's details");
+            enabled: !root.busy;
+            clicked => { root.edit(); }
         }
     }
 }

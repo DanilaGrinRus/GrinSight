@@ -278,7 +278,7 @@ impl Coverage {
         let number = |n: Option<u64>| n.map(spaced).unwrap_or_else(|| "—".to_owned());
         if let Some(bundle) = &self.bundle {
             let (message, tone) = bundle.message();
-            push("GSZKR 0.4.6", message, tone);
+            push("GSZKR 0.4.6–0.4.8", message, tone);
         }
         push(
             &format!(

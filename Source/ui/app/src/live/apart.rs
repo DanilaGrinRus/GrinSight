@@ -89,6 +89,14 @@ fn people() -> Vec<ChatPeer> {
 
 fn show_contact(app: &App, window: &ChatWindow, c: &super::ContactRec) {
     let ready = super::glaux::can_chat(app, c);
+    // Each detached window owns its globals. Resolve the current row by key
+    // on every refresh, including when linking changes the visible order.
+    use slint::Model;
+    let rows = app.global::<crate::ui::ContactRoutes>().get_rows();
+    let index = rows.iter().position(|row| row.key.as_str() == c.key)
+        .and_then(|i| i32::try_from(i).ok()).unwrap_or(-1);
+    window.global::<crate::ui::ContactRoutes>().set_rows(rows);
+    window.set_channel_index(index);
     window.set_peer_key(c.key.clone().into());
     let linked = with(|f| f.links.contains_key(&c.key));
     window.set_name(if linked {
@@ -581,6 +589,33 @@ mod tests {
             glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
             phrase: contact_phrase::Phrase::Unavailable,
         }).collect()
+    }
+
+    #[test]
+    fn detached_channel_follows_endpoint_after_reorder_and_removal() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::ui::{ContactEndpoint, ContactRoutes};
+        use slint::Model;
+        let app = test_app()?;
+        let chat = ChatWindow::new()?;
+        let contact = contacts().remove(0);
+        let routes = app.global::<ContactRoutes>();
+        for i in [1, 0] {
+            let mut rows = vec![ContactEndpoint::default(); 2];
+            rows[i].key = contact.key.clone().into();
+            rows[i].nostr = true;
+            rows[i].peer = (1 - i) as i32;
+            rows[1 - i].glaux = true;
+            rows[1 - i].key = "mail".into();
+            routes.set_rows(model(rows));
+            show_contact(&app, &chat, &contact);
+            assert_eq!(chat.get_channel_index(), i as i32);
+            let view = chat.global::<ContactRoutes>().get_rows();
+            assert_eq!(view.row_data(1 - i).unwrap().key.as_str(), "mail");
+        }
+        routes.set_rows(Default::default());
+        show_contact(&app, &chat, &contact);
+        assert_eq!(chat.get_channel_index(), -1);
+        Ok(())
     }
 
     #[test]

@@ -348,8 +348,8 @@ fn range_issue(reason: &str, detail: &str) -> Option<&'static str> {
                 "Доказательство диапазонов не соответствует выбранной цепи.",
             ),
             "m6_before_archive" => tr(
-                "The range proof predates the archive. Try a newer checkpoint.",
-                "Доказательство диапазонов старше архива. Запросите более свежую точку.",
+                "The range proof predates the archive. Later changes require local verification.",
+                "Доказательство диапазонов старше архива. Последующие изменения требуют локальной проверки.",
             ),
             "m6_bitmap_unavailable" => tr(
                 "The output bitmap at the range proof height is unavailable.",
@@ -427,6 +427,8 @@ impl Bundle {
         let (stage, tone) = match self.stage {
             Stage::Received => (tr("Files received. Checking four proofs.", "Файлы получены. Проверяем четыре доказательства."), 0),
             Stage::Verified => (tr("Proofs verified. Checking the selected chain…", "Доказательства проверены. Сверяем с выбранной цепью…"), 0),
+            Stage::Waiting if self.reason == "m6_before_archive" =>
+                (tr("Checkpoint proofs verified.", "Доказательства точки проверены."), 0),
             Stage::Waiting => (tr("Proofs verified. Waiting for local state.", "Доказательства проверены. Ждём локальные данные."), 0),
             Stage::Applied => (tr("Checkpoint applied", "Точка применена"), 1),
             Stage::Rejected => (tr("Checkpoint rejected", "Точка отклонена"), 2),

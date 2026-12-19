@@ -85,6 +85,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
         endpoints.push(ContactEndpoint {
             key: c.key.clone().into(),
             glaux: c.glaux,
+            nostr: !c.glaux && !c.npub.is_empty(),
             peer: other.and_then(|j| i32::try_from(j).ok()).unwrap_or(-1),
             address: addr.unwrap_or_default().into(),
             unread,
