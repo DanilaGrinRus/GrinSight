@@ -57,7 +57,7 @@ component SessionEvent inherits VerticalLayout {
     private property <bool> small: self.width < 540px;
     // count is a bit mask for network events. A route can also be a problem.
     private property <bool> problem: entry.count >= 4;
-    private property <color> tone: root.problem ? Theme.warn : Theme.state-busy;
+    private property <color> tone: root.problem ? Theme.warn : Theme.muted;
     Rectangle { height: 1px; background: Theme.line; }
     HorizontalLayout {
         padding-top: 10px;
@@ -73,7 +73,7 @@ component SessionEvent inherits VerticalLayout {
                 width: 32px; height: 32px; border-radius: 16px; background: root.tone.with-alpha(0.10);
                 Icon {
                     size: 17px; tint: root.tone;
-                    sign: root.problem ? "M 12 3 L 22 20 H 2 Z M 12 9 V 13 M 12 16 L 12 16.3"
+                    sign: root.problem ? Icons.caution
                         : mod(root.entry.count, 2) == 1 ? Icons.retry
                         : root.entry.source == "Tor" ? Icons.shield
                         : root.entry.source == "GlauxMail" ? Icons.lock : Icons.relay;
@@ -264,7 +264,7 @@ export component BearMap inherits Rectangle {
         : Glaux.reach == "none" ? @tr("No connection") : @tr("Configured");
     private property <string> chat-route: ConnectionCheck.pending ? "" : Lamps.nostr-configured;
     private property <bool> address-ready: !ConnectionCheck.pending && root.addr-tone == 1 && ConnectionCheck.uses-tor;
-    private property <string> address-status: !ConnectionCheck.uses-tor || ConnectionCheck.pending ? @tr("Off")
+    private property <string> address-status: !ConnectionCheck.uses-tor || root.addr-tone == 0 ? @tr("Off") : ConnectionCheck.pending ? @tr("Not checked")
         : address-ready ? (root.masked || root.address == "" ? @tr("Listening") : root.address)
         : root.addr-tone == 3 ? @tr("Connecting…") : @tr("No connection");
     private property <bool> sync-ready: !ConnectionCheck.chain-pending && root.ready && Lamps.chain-verified;
@@ -298,12 +298,12 @@ export component BearMap inherits Rectangle {
         Text { text: root.network; color: Theme.muted; font-size: 12px; horizontal-alignment: center; }
     }
     for item[i] in [
-        { title: @tr("Address payments"), route: ConnectionCheck.uses-tor ? "tor" : "", sign: "M 4 8 V 6 Q 4 4 6 4 H 17 V 8 M 4 8 H 20 V 20 H 4 Z M 20 12 H 14 V 16 H 20", status: root.address-status, good: root.address-ready, trouble: root.addr-tone == 2 && ConnectionCheck.uses-tor, busy: root.addr-tone == 3 },
-        { title: "Nostr · " + @tr("Groups"), route: root.chat-route, sign: "M 4 14 V 5 H 16 V 14 H 9 L 5 18 V 14 Z M 16 9 H 21 V 21 L 17 18 H 11 V 14", status: ConnectionCheck.pending ? @tr("Not checked") : Lamps.nostr-tone == 1 ? @tr("Service ready") : Lamps.nostr, good: !ConnectionCheck.pending && Lamps.nostr-route != "" && Lamps.nostr-tone == 1, trouble: Lamps.nostr-tone == 2, busy: Lamps.nostr-tone == 3 },
-        { title: "OrkoSwap", route: Marketplace.exchange-enabled ? Marketplace.exchange-route : "", sign: "M 4 8 H 20 L 16 4 M 20 16 H 4 L 8 20", status: ModuleHealth.exchange, good: ModuleHealth.exchange-read, trouble: Marketplace.exchange-enabled && ModuleHealth.exchange-trouble, busy: Marketplace.exchange-phase == "starting" },
+        { title: @tr("Address payments"), route: ConnectionCheck.uses-tor ? "tor" : "", sign: "M 4 8 V 6 Q 4 4 6 4 H 17 V 8 M 4 8 H 20 V 20 H 4 Z M 20 12 H 14 V 16 H 20", status: root.address-status, good: root.address-ready, trouble: !ConnectionCheck.pending && root.addr-tone == 2 && ConnectionCheck.uses-tor, busy: !ConnectionCheck.pending && ConnectionCheck.uses-tor && root.addr-tone == 3 },
+        { title: "Nostr · " + @tr("Groups"), route: root.chat-route, sign: "M 4 14 V 5 H 16 V 14 H 9 L 5 18 V 14 Z M 16 9 H 21 V 21 L 17 18 H 11 V 14", status: ConnectionCheck.pending ? @tr("Not checked") : Lamps.nostr-tone == 1 ? @tr("Service ready") : Lamps.nostr, good: !ConnectionCheck.pending && Lamps.nostr-route != "" && Lamps.nostr-tone == 1, trouble: !ConnectionCheck.pending && Lamps.nostr-tone == 2, busy: !ConnectionCheck.pending && Lamps.nostr-tone == 3 },
+        { title: "OrkoSwap", route: Marketplace.exchange-enabled ? Marketplace.exchange-route : "", sign: "M 4 8 H 20 L 16 4 M 20 16 H 4 L 8 20", status: ModuleHealth.exchange, good: ModuleHealth.exchange-read, trouble: Marketplace.exchange-available && Marketplace.exchange-enabled && ModuleHealth.exchange-trouble, busy: Marketplace.exchange-enabled && Marketplace.exchange-phase == "starting" },
         { title: @tr("Sync"), route: root.sync-route, sign: "M 12 2 L 21 7 V 17 L 12 22 L 3 17 V 7 Z M 3 7 L 12 12 L 21 7 M 12 12 V 22 M 8 4 L 17 9", status: root.sync-status, good: root.sync-ready, trouble: !ConnectionCheck.chain-pending && !Lamps.chain-running, busy: !ConnectionCheck.chain-pending && Lamps.chain-running && !root.sync-ready },
-        { title: "GlauxMail", route: !root.mail-on ? "" : Glaux.route == "i2p" ? "i2p" : Glaux.route == "auto" ? "mixed" : Glaux.reach == "local" && Glaux.punch != "ready" ? "lan" : "direct", sign: Icons.send, status: root.mail-status, good: root.mail-ready, trouble: root.mail-on && !root.mail-ready && (Glaux.problem != "" || Glaux.reach == "none" || Glaux.i2p-failed), busy: root.mail-on && !root.mail-ready && (Glaux.reach == "searching" || Glaux.i2p-state == "starting") },
-        { title: @tr("Board"), route: Marketplace.board-enabled ? Marketplace.board-route : "", sign: Icons.file-text, status: ModuleHealth.board, good: ModuleHealth.board-read, trouble: Marketplace.board-enabled && ModuleHealth.board-trouble, busy: Marketplace.board-phase == "starting" }
+        { title: "GlauxMail", route: !root.mail-on ? "" : Glaux.route == "i2p" ? "i2p" : Glaux.route == "auto" ? "mixed" : Glaux.reach == "local" && Glaux.punch != "ready" ? "lan" : "direct", sign: Icons.send, status: root.mail-status, good: root.mail-ready, trouble: root.mail-on && Glaux.known && !root.mail-ready && (Glaux.problem != "" || Glaux.reach == "none" || Glaux.i2p-failed), busy: root.mail-on && !root.mail-ready && (Glaux.reach == "searching" || Glaux.i2p-state == "starting") },
+        { title: @tr("Board"), route: Marketplace.board-enabled ? Marketplace.board-route : "", sign: Icons.file-text, status: ModuleHealth.board, good: ModuleHealth.board-read, trouble: Marketplace.board-available && Marketplace.board-enabled && ModuleHealth.board-trouble, busy: Marketplace.board-enabled && Marketplace.board-phase == "starting" }
     ]: Rectangle {
         x: 0px; y: 0px; width: root.width;
         property <bool> tor: item.route == "tor";
@@ -353,9 +353,14 @@ export component BearMap inherits Rectangle {
                     HorizontalLayout {
                         spacing: 7px;
                         VerticalLayout { alignment: center;
-                            Rectangle { width: 7px; height: 7px; border-radius: 4px; background: item.good ? Theme.state-ok : item.trouble ? Theme.warn : item.busy ? Theme.state-busy : Theme.muted; }
+                            Icon {
+                                size: 14px;
+                                sign: item.trouble ? Icons.caution : item.good ? "M 4 12 L 10 18 L 20 6"
+                                    : item.busy ? "M 6 3 H 18 L 6 21 H 18 Z" : "M 5 12 H 19";
+                                tint: item.trouble ? Theme.warn : item.good ? Theme.state-ok : Theme.muted;
+                            }
                         }
-                        Text { text: item.status == "" ? "—" : item.status; color: item.good ? Theme.text : Theme.muted; font-size: root.small ? 12px : 13px;
+                        Text { text: item.status == "" ? "—" : item.status; color: item.trouble ? Theme.warn : item.good ? Theme.text : Theme.muted; font-size: root.small ? 12px : 13px;
                             overflow: elide; horizontal-stretch: 1; min-width: 0px; }
                     }
                 }

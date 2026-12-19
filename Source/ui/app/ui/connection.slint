@@ -1,4 +1,4 @@
-import { Theme, Device } from "theme.slint";
+import { Theme, Device, Lamps } from "theme.slint";
 import { Btn, BtnKind, Card, Heading, Muted } from "parts.slint";
 import { Sheet, WalletCheckBox } from "flows.slint";
 import { CopyLink } from "wallet-header.slint";
@@ -43,7 +43,7 @@ export component WaysToCheck inherits VerticalLayout {
         text: @tr("Allow direct WebTunnel download if Tor is unavailable (reveals IP)");
         checked <=> ConnectionCheck.allow-bridge-download;
     }
-    if !ConnectionCheck.try-any: Muted { text: @tr("Tick at least one way."); color: Theme.warn; font-size: 12px; }
+    if !ConnectionCheck.try-any: Muted { text: Theme.caution + @tr("Tick at least one way."); color: Theme.warn; font-size: 12px; }
 }
 
 export component LoginConnectionQuestion inherits VerticalLayout {
@@ -74,13 +74,13 @@ export component LoginConnectionQuestion inherits VerticalLayout {
         enabled: !ConnectionCheck.busy;
     }
     Muted {
-        text: root.first ? @tr("If you choose No, Grin nodes and Nostr relays will see your device's IP address.")
+        text: Theme.caution + (root.first ? @tr("If you choose No, Grin nodes and Nostr relays will see your device's IP address.")
             : !ConnectionCheck.setup-chain-tor ? @tr("Grin nodes see your IP during direct sync, even after the Tor check.")
-            : @tr("Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes.");
+            : @tr("Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."));
         color: Theme.warn; wrap: word-wrap;
     }
     if root.first && !ConnectionCheck.ip-acknowledged: Muted { text: ConnectionCheck.ip-notice; wrap: word-wrap; }
-    if ConnectionCheck.failed(""): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
+    if ConnectionCheck.failed(""): Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
     if root.first: WaysToCheck {}
     if root.first: HorizontalLayout {
         spacing: 8px;
@@ -124,13 +124,13 @@ export component ConnectionSetupCard inherits Card {
         // 0.4.9A: Tor found only through Snowflake: slower, and Nostr takes minutes
         if ConnectionCheck.setup-stage == SetupStage.success && ConnectionCheck.setup-way == "Snowflake": Text {
             text: @tr("Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.");
-            color: Theme.warn;
+            color: Theme.muted;
             font-size: 13px;
             wrap: word-wrap;
         }
         if ConnectionCheck.setup-stage == SetupStage.success && ConnectionCheck.relay-total > 0 && ConnectionCheck.relay-answered == 0: VerticalLayout {
             spacing: 6px;
-            Muted { text: @tr("Grin can sync. Nostr delivery is unverified. Check your Nostr relays or try a fresh bridge."); wrap: word-wrap; }
+            if Lamps.nostr-tone != 0: Muted { color: Theme.warn; text: Theme.caution + @tr("Grin can sync. Nostr delivery is unverified. Check your Nostr relays or try a fresh bridge."); wrap: word-wrap; }
             Btn { text: @tr("Check again"); clicked => { ConnectionCheck.begin(); } }
             FreshBridge {}
             Btn { text: @tr("Done"); clicked => { ConnectionCheck.dismiss-notice(); } }
@@ -139,11 +139,11 @@ export component ConnectionSetupCard inherits Card {
             text: @tr("Check interrupted"); wrap: word-wrap;
         }
         if ConnectionCheck.setup-stage == SetupStage.failed && !ConnectionCheck.setup-interrupted: Heading {
-            text: ConnectionCheck.result != "" ? ConnectionCheck.result : @tr("The Tor connection check failed."); wrap: word-wrap;
+            color: Theme.failure; text: Theme.caution + (ConnectionCheck.result != "" ? ConnectionCheck.result : @tr("The Tor connection check failed.")); wrap: word-wrap;
         }
         if ConnectionCheck.can-resume-direct-sync: VerticalLayout {
             spacing: 6px;
-            Muted { text: @tr("Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."); wrap: word-wrap; }
+            Muted { color: Theme.warn; text: Theme.caution + @tr("Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."); wrap: word-wrap; }
             Btn {
                 kind: primary;
                 enabled: !ConnectionCheck.busy && ConnectionCheck.try-any;
@@ -158,7 +158,7 @@ export component ConnectionSetupCard inherits Card {
         }
         if ConnectionCheck.setup-stage == SetupStage.failed: FreshBridge {}
         if ConnectionCheck.setup-stage == SetupStage.failed && !ConnectionCheck.ip-acknowledged: Muted {
-            text: ConnectionCheck.ip-notice; wrap: word-wrap;
+            color: Theme.warn; text: Theme.caution + ConnectionCheck.ip-notice; wrap: word-wrap;
         }
         if ConnectionCheck.setup-stage == SetupStage.failed: Btn {
             text: @tr("Work without Tor"); clicked => { ConnectionCheck.automatic(false); }
@@ -167,7 +167,7 @@ export component ConnectionSetupCard inherits Card {
             text: @tr("Don't connect"); clicked => { ConnectionCheck.work-offline(); }
         }
         if ConnectionCheck.setup-stage == SetupStage.direct-notice: Muted {
-            text: @tr("Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."); wrap: word-wrap;
+            text: Theme.caution + @tr("Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."); wrap: word-wrap;
         }
         if ConnectionCheck.setup-stage == SetupStage.direct-notice: Btn {
             size: S; text: @tr("Got it"); clicked => { ConnectionCheck.dismiss-notice(); }
@@ -180,7 +180,7 @@ export component ConnectionSetupCard inherits Card {
             text: ConnectionCheck.can-resume-direct-sync ? @tr("Check Tor first") : @tr("Try again");
             clicked => { ConnectionCheck.begin(); }
         }
-        if ConnectionCheck.failed(""): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
+        if ConnectionCheck.failed(""): Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
     }
 }
 
@@ -214,8 +214,8 @@ export component ConnectionCheckSheet inherits Sheet {
     }
 
     if ConnectionCheck.failed(""): Text {
-        text: ConnectionCheck.error;
-        color: Theme.warn;
+        text: Theme.caution + ConnectionCheck.error;
+        color: Theme.failure;
         wrap: word-wrap;
     }
     if ConnectionCheck.stage == ConnectionStage.question: VerticalLayout {
@@ -238,7 +238,7 @@ export component ConnectionCheckSheet inherits Sheet {
             clicked => { ConnectionCheck.ask-direct(); }
         }
         Muted {
-            text: @tr("Where Tor is blocked, trying it directly does not help and your provider can see it.");
+            color: Theme.warn; text: Theme.caution + @tr("Where Tor is blocked, trying it directly does not help and your provider can see it.");
             wrap: word-wrap;
         }
     }
@@ -255,7 +255,7 @@ export component ConnectionCheckSheet inherits Sheet {
                 width: parent.width * ConnectionCheck.progress;
                 height: parent.height;
                 border-radius: Theme.corner(3px);
-                background: Theme.accent;
+                background: Theme.muted;
             }
         }
         Muted { text: ConnectionCheck.elapsed; }
@@ -271,7 +271,7 @@ export component ConnectionCheckSheet inherits Sheet {
         Muted { text: ConnectionCheck.result; wrap: word-wrap; }
         if ConnectionCheck.stage == ConnectionStage.partial: VerticalLayout {
             spacing: 6px;
-            Muted { text: @tr("Grin can sync. Nostr delivery is unverified. Check your Nostr relays or try a fresh bridge."); wrap: word-wrap; }
+            if Lamps.nostr-tone != 0: Muted { color: Theme.warn; text: Theme.caution + @tr("Grin can sync. Nostr delivery is unverified. Check your Nostr relays or try a fresh bridge."); wrap: word-wrap; }
             Btn { text: @tr("Check again"); clicked => { ConnectionCheck.begin(); } }
             FreshBridge {}
         }
@@ -283,7 +283,7 @@ export component ConnectionCheckSheet inherits Sheet {
     }
     if ConnectionCheck.stage == ConnectionStage.failed: VerticalLayout {
         spacing: 8px;
-        Muted { text: ConnectionCheck.result; wrap: word-wrap; }
+        Muted { color: Theme.failure; text: Theme.caution + ConnectionCheck.result; wrap: word-wrap; }
         FreshBridge {}
         if !ConnectionCheck.direct-active: Btn {
             text: @tr("Work directly…");
@@ -298,7 +298,7 @@ export component ConnectionCheckSheet inherits Sheet {
     if ConnectionCheck.stage == ConnectionStage.confirm-direct: VerticalLayout {
         spacing: 8px;
         if !ConnectionCheck.ip-acknowledged: Text {
-            text: @tr("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available.");
+            text: Theme.caution + @tr("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available.");
             color: Theme.warn;
             wrap: word-wrap;
         }

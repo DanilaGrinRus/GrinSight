@@ -165,7 +165,7 @@ export component BearPeers inherits VerticalLayout {
             Btn { text: @tr("Clear"); size: S; enabled: !root.busy;
                 clicked => { root.targets = ""; PeerTools.apply(""); } }
         }
-        if PeerTools.error != "": Muted { color: Theme.warn; text: PeerTools.error; }
+        if PeerTools.error != "": Muted { color: Theme.failure; text: Theme.caution + PeerTools.error; }
     }
     if root.configuring: VerticalLayout {
         spacing: 6px;
@@ -210,7 +210,7 @@ export component BearPeers inherits VerticalLayout {
                     private property <string> state: item.state == "sampling" ? @tr("Observing") :
                         item.state == "rate" ? @tr("Low download speed") : item.state == "delay" ? @tr("Slow response") :
                         item.state == "active" ? @tr("Downloading") : @tr("Standing by");
-                    private property <color> tone: item.state == "delay" || item.state == "rate" ? Theme.warn : item.state == "sampling" ? Theme.muted : Theme.state-ok;
+                    private property <bool> slow: item.state == "delay" || item.state == "rate";
                     private property <string> rates: "↓ " + item.down + "    ↑ " + item.up + " " + @tr("KiB/s") + "   ·   " + item.delay;
                     label: self.name + "  " + self.rates + "  " + self.state;
                     tapped => { root.selected = line.expanded ? "" : item.address; }
@@ -232,7 +232,7 @@ export component BearPeers inherits VerticalLayout {
                             if root.wide: PeerValue { width: root.rate-width; text: item.down + " " + @tr("KiB/s"); }
                             if root.wide: PeerValue { width: root.rate-width; text: item.up + " " + @tr("KiB/s"); }
                             if root.wide: PeerValue { width: root.delay-width; text: item.delay; }
-                            Muted { width: root.wide ? root.state-width : root.width * 0.36; text: "●  " + line.state; vertical-alignment: center; color: line.tone; }
+                            Muted { width: root.wide ? root.state-width : root.width * 0.36; text: (line.slow ? Theme.caution : "●  ") + line.state; vertical-alignment: center; color: line.slow ? Theme.warn : Theme.muted; }
                             VerticalLayout { alignment: center;
                                 Icon { size: 16px; tint: Theme.muted; sign: line.expanded ? "M 6 9 L 12 15 L 18 9" : Icons.chevron; }
                             }

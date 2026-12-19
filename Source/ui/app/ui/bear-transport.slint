@@ -110,15 +110,15 @@ export component TorMenu inherits Sheet {
             clicked => { root.expanded = !root.expanded; }
         }
         if root.expanded: Methods { choose(m) => { root.manual(m); } }
-        if root.on: Btn { size: S; text: @tr("Switch off") + " Tor"; kind: danger; enabled: !ConnectionCheck.busy;
+        if root.on: Btn { size: S; text: @tr("Switch off") + " Tor"; kind: outline; enabled: !ConnectionCheck.busy;
             clicked => { if ConnectionCheck.managed { root.disable(); } else { root.confirm = true; } }
         }
         if !root.on && !ConnectionCheck.available: Btn { kind: primary; text: @tr("Switch on"); clicked => { root.automatic(); } }
     }
     if root.confirm: VerticalLayout {
         spacing: 10px;
-        Muted { text: @tr("Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."); color: Theme.warn; wrap: word-wrap; }
-        Btn { text: @tr("Switch off"); kind: danger; clicked => { root.disable(); } }
+        Muted { text: Theme.caution + @tr("Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."); color: Theme.warn; wrap: word-wrap; }
+        Btn { text: @tr("Switch off"); kind: outline; clicked => { root.disable(); } }
     }
 }
 
@@ -320,8 +320,8 @@ export component BearBridges inherits VerticalLayout {
             if BearTransport.priority >= 0: Muted { text: @tr("Check this bridge first, then verify the full list.") + "  ·  " + (BearTransport.priority + 1); wrap: word-wrap; }
         }
     }
-    if root.mode != 0 && !BearTransport.helper: Muted { color: Theme.warn; text: @tr("The Tor bridge helper (lyrebird) is missing from this build."); }
-    if BearTransport.notice != "": Muted { color: Theme.warn; text: BearTransport.notice; wrap: word-wrap; }
+    if root.on && root.mode != 0 && !BearTransport.helper: Muted { color: Theme.warn; text: Theme.caution + @tr("The Tor bridge helper (lyrebird) is missing from this build."); }
+    if BearTransport.notice != "": Muted { color: Theme.warn; text: Theme.caution + BearTransport.notice; wrap: word-wrap; }
     Rectangle { height: 1px; background: Theme.line; }
     HorizontalLayout {
         alignment: start;
@@ -402,7 +402,8 @@ export component BearRelays inherits VerticalLayout {
             says: @tr("Show addresses"); sign: "M 2 12 Q 12 -3 22 12 Q 12 27 2 12 Z M 9 12 A 3 3 0 1 1 15 12 A 3 3 0 1 1 9 12";
             clicked => { root.reveal(); }
         }
-        if root.wide && root.on: Muted { text: Lamps.nostr-tone == 1 ? @tr("Service ready") : Lamps.nostr; vertical-alignment: center; color: Lamps.nostr-tone == 1 ? Theme.state-ok : Theme.muted; }
+        if root.wide && root.on: Muted { text: Lamps.nostr-tone == 1 ? @tr("Service ready") : (Lamps.nostr-tone == 2 ? Theme.caution : "") + Lamps.nostr;
+            vertical-alignment: center; color: Lamps.nostr-tone == 1 ? Theme.state-ok : Lamps.nostr-tone == 2 ? Theme.warn : Theme.muted; }
         Rectangle { horizontal-stretch: 1; }
         ServiceToggle { name: "Nostr"; on: root.on; enabled: !root.busy && !root.dirty;
             toggle => { root.confirm = !root.confirm; } }
@@ -450,7 +451,7 @@ export component BearRelays inherits VerticalLayout {
         }
     }
     if ConnectionCheck.failed("nostr"): Muted {
-        text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap;
+        text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap;
         accessible-role: text; accessible-label: self.text;
     }
     if root.adding && !root.masked: HorizontalLayout {
@@ -467,7 +468,7 @@ export component BearRelays inherits VerticalLayout {
             Segment { row: 0; col: 2; text: "SOCKS5"; selected: root.channel == 2; clicked => { root.change-channel(2); } }
         }
         if !ConnectionCheck.managed && root.channel == 2 && !root.masked: Field { label: @tr("SOCKS5 proxy (IP:port)"); text <=> root.proxy; changed text => { if root.proxy != Settings.draft-chat-proxy { root.dirty = true; } } }
-        if !ConnectionCheck.managed && root.channel != 0: Muted { text: root.channel == 2 ? @tr("The proxy resolves relay names and sees your IP.") : @tr("Direct connections show your IP to the relay."); color: Theme.warn; }
+        if root.on && !ConnectionCheck.managed && root.channel != 0: Muted { text: Theme.caution + (root.channel == 2 ? @tr("The proxy resolves relay names and sees your IP.") : @tr("Direct connections show your IP to the relay.")); color: Theme.warn; }
         if !ConnectionCheck.managed && root.channel != 0: WalletCheckBox {
             text: @tr("Send and receive contact payments over Nostr without Tor");
             detail: @tr("This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network.");
@@ -499,7 +500,7 @@ export component BearRelays inherits VerticalLayout {
                     Text { horizontal-stretch: 0; min-width: root.wide ? 146px : 0px; row: root.wide ? 0 : 1; col: root.wide ? 2 : 0; colspan: root.wide ? 1 : 3;
                         vertical-alignment: center; font-size: 13px; wrap: word-wrap;
                         text: !relay.enabled ? @tr("Off") : root.dirty || !root.on || relay.state == 0 ? @tr("Not checked")
-                            : relay.state == 2 ? @tr("Answered earlier") : relay.state < 0 ? @tr("No reply")
+                            : relay.state == 2 ? @tr("Answered earlier") : relay.state < 0 ? Theme.caution + @tr("No reply")
                             : "✓ " + (relay.ms > 0 ? relay.ms + " " + @tr("ms") : @tr("Answered"));
                         color: !relay.enabled || root.dirty || !root.on || relay.state == 0 || relay.state == 2 ? Theme.muted : relay.state < 0 ? Theme.warn : Theme.state-ok; }
                     HorizontalLayout {
@@ -525,7 +526,7 @@ export component BearRelays inherits VerticalLayout {
         Muted { text: @tr("Up to five relays per role. Number 1 has priority."); wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
         Btn { size: S; text: @tr("Defaults"); leading-icon: Icons.retry; enabled: !root.busy; clicked => { BearTransport.load-relays("", ""); root.dirty = true; } }
     }
-    if Settings.relay-error != "": Muted { text: Settings.relay-error; color: Theme.warn; wrap: word-wrap; }
+    if Settings.relay-error != "": Muted { text: Theme.caution + Settings.relay-error; color: Theme.failure; wrap: word-wrap; }
     if !root.on: Muted {
         text: @tr("Switch Nostr on to check relays."); wrap: word-wrap;
         accessible-role: text; accessible-label: self.text;
@@ -534,7 +535,7 @@ export component BearRelays inherits VerticalLayout {
     Rectangle { height: 1px; background: Theme.line; }
     GridLayout {
         spacing: 8px;
-        if ConnectionCheck.managed && root.direct: Muted { row: 0; col: 0; colspan: root.wide ? 1 : 2; text: @tr("Direct connections show your IP to the relay."); wrap: word-wrap; vertical-alignment: center; }
+        if root.on && ConnectionCheck.managed && root.direct: Muted { row: 0; col: 0; colspan: root.wide ? 1 : 2; color: Theme.warn; text: Theme.caution + @tr("Direct connections show your IP to the relay."); wrap: word-wrap; vertical-alignment: center; }
         if root.wide: Rectangle { row: 0; col: 1; horizontal-stretch: 1; }
         Btn { row: root.wide ? 0 : 1; col: root.wide ? 2 : 0; kind: text; size: S; text: @tr("Map"); clicked => { root.route(); } }
         Btn { row: root.wide ? 0 : 1; col: root.wide ? 3 : 1; text: @tr("Check relays"); leading-icon: Icons.retry; kind: root.dirty ? outline : primary;
