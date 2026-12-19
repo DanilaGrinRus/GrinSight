@@ -8,13 +8,14 @@ pub(super) mod imports;
 pub(super) mod receipts;
 mod summary;
 pub(crate) use summary::{show_status, Summary};
+#[cfg(any(windows, test))]
 use summary::Kind;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Action { Import = 1, Export = 2 }
 
 #[cfg(windows)]
-fn pick_json(action: Action, suggested_name: &str) -> Result<Vec<u8>, ()> {
+fn pick_json(action: Action, suggested_name: &str, bundle: bool) -> Result<Vec<u8>, ()> {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
     let system = std::env::var_os("SystemRoot").ok_or(())?;
@@ -24,10 +25,15 @@ fn pick_json(action: Action, suggested_name: &str) -> Result<Vec<u8>, ()> {
     let output = Command::new(shell)
         .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-STA", "-Command",
             include_str!("pick-checkpoint.ps1")])
-        .env("GRINSIGHT_CHECKPOINT_ACTION", match action { Action::Export => "save", Action::Import => "pair" })
+        .env("GRINSIGHT_CHECKPOINT_ACTION", match action {
+            Action::Export => "save",
+            Action::Import if bundle => "bundle",
+            Action::Import => "pair",
+        })
         .env("GRINSIGHT_POINT_FILENAME", suggested_name)
         .env("GRINSIGHT_POINT_TITLE", match action {
             Action::Export => tr("Save checkpoint to a new .gshp file", "Сохранить точку в новый файл .gshp"),
+            Action::Import if bundle => tr("Select one file from the complete set", "Выберите один файл из полного комплекта"),
             Action::Import => tr("Select one .gsz and one .gsk51 file", "Выберите один файл .gsz и один .gsk51"),
         })
         .creation_flags(0x08000000)
@@ -51,9 +57,12 @@ fn suggested_name(testnet: Option<bool>, height: Option<u64>) -> String {
 
 #[derive(Debug, PartialEq, Eq)]
 enum ExportOutcome {
+    #[cfg(any(windows, test))]
     Saved(u64, Kind),
     Cancelled,
+    #[cfg(any(windows, test))]
     DialogFailed,
+    #[cfg(any(windows, test))]
     ExistingFile,
     FolderUnavailable,
     HostUnavailable,
@@ -66,9 +75,12 @@ enum ExportOutcome {
 impl ExportOutcome {
     fn words(&self) -> String {
         match self {
+            #[cfg(any(windows, test))]
             Self::Saved(height,kind) => fill(tr("{} saved at block {}.", "«{}». Файл сохранён для блока {}."), &[kind.words(), &height.to_string()]),
             Self::Cancelled => tr("Save cancelled.", "Сохранение отменено.").into(),
+            #[cfg(any(windows, test))]
             Self::DialogFailed => dialog_error().into(),
+            #[cfg(any(windows, test))]
             Self::ExistingFile => tr("The file already exists. Choose a new name.", "Файл уже существует. Выберите новое имя.").into(),
             Self::FolderUnavailable => tr("Could not check the destination. Choose a writable folder.", "Не удалось проверить путь. Выберите папку, доступную для записи.").into(),
             Self::HostUnavailable => tr("Wallet service is unavailable.", "Служба кошелька недоступна.").into(),
@@ -82,6 +94,7 @@ impl ExportOutcome {
     }
 }
 
+#[cfg(any(windows, test))]
 fn dialog_error() -> &'static str {
     tr("The Windows file dialog could not open. Try again.",
         "Не удалось открыть окно выбора файла Windows. Попробуйте ещё раз.")
@@ -118,7 +131,10 @@ pub(super) fn clear_export_result(app: &App) {
 
 fn finish_export(app: &App, result: ExportOutcome) {
     app.set_checkpoint_file_action(0);
+    #[cfg(any(windows, test))]
     app.set_checkpoint_export_success(matches!(result, ExportOutcome::Saved(_, _)));
+    #[cfg(not(any(windows, test)))]
+    app.set_checkpoint_export_success(false);
     app.set_checkpoint_export_result(result.words().into());
 }
 
@@ -286,7 +302,7 @@ pub(super) fn wire(app: &App) {
             app.set_checkpoint_file_action(Action::Export as i32);
             clear_export_result(&app);
             let name = with(|f| suggested_name(f.testnet, None));
-            spawn(&app, move || export_target(pick_json(Action::Export, &name)
+            spawn(&app, move || export_target(pick_json(Action::Export, &name, false)
                 .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|_| ()))),
                 |app, path| export_picked(app, path, "host.export_preserved_checkpoint"));
         });

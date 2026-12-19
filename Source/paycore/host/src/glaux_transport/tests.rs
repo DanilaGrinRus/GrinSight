@@ -22,6 +22,28 @@ fn listening(m: &GlauxMailbox, state: &Arc<Mutex<sam_fixture::Router>>) -> TestR
 }
 
 #[test]
+fn queued_i2p_envelopes_do_not_count_bootstrap_as_a_failed_dial() -> TestResult {
+    let stalled = TcpListener::bind("127.0.0.1:0").checked()?;
+    let home = tempdir().checked()?;
+    let (a, b) = (identity(109)?, identity(110)?);
+    let mut remote = peer(&b, reserve()?);
+    remote.endpoint = None;
+    remote.i2p = Some(sam_fixture::NAMES[1].into());
+    let mut m = GlauxMailbox::start_routed(
+        a.clone(), &[], vec![remote], home.path(), None, None,
+        Some(stalled.local_addr().checked()?.port()),
+    ).checked()?;
+    let peers = m.peers().checked()?;
+    let queued = a.data(peers.get(&b.key()).checked()?, "GSTEXT1\nrestored").checked()?;
+    for _ in 0..3 {
+        assert_eq!(m.publish_chat(&queued), Published::Busy);
+        assert_eq!(m.publish(&queued), Published::Busy);
+        assert!(m.sending.is_empty() && m.dialing.is_empty());
+    }
+    Ok(())
+}
+
+#[test]
 fn i2p_reconnects_with_the_same_destination_after_listener_loss() -> TestResult {
     let (port, state) = sam_fixture::router()?;
     let home = tempdir().checked()?;

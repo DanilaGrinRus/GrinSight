@@ -340,7 +340,7 @@ impl NetAdapter for Served {
     fn find_peer_addrs(&self, cap: Capabilities) -> Vec<PeerAddr> {
         if let Ok(mut reads) = self.bulk_reads.lock() { reads.push(Instant::now()); }
         self.discovery_requests.fetch_add(1, Ordering::Relaxed);
-        if cap == Capabilities::PIBD_HIST {
+        if cap == Capabilities::PIBD_HIST_1 {
             self.referrals.lock().map(|addrs| addrs.clone()).unwrap_or_default()
         } else {
             vec![]
@@ -520,16 +520,27 @@ impl Node {
         });
         Ok((address, traffic))
     }
+    pub fn with_services(source: &Arc<RwLock<Source>>, caps: Capabilities) -> TestResult<Node> {
+        let headers = source.read().checked()?.headers();
+        Node::listen(&headers, Net::Automated.genesis_hash(), None, Some(source.clone()), caps)
+    }
+
     fn start_with(headers: &[BlockHeader], genesis: [u8; 32], boast: Option<u64>, source: Option<Arc<RwLock<Source>>>) -> TestResult<Node> {
+        let capabilities = if source.is_some() {
+            Capabilities::TXHASHSET_HIST | Capabilities::PIBD_HIST | Capabilities::PIBD_HIST_1
+                | Capabilities::BLOCK_HIST | Capabilities::HEADER_PROOF_HIST | Capabilities::TX_KERNEL_HASH
+        } else {
+            Capabilities::TXHASHSET_HIST
+        };
+        Node::listen(headers, genesis, boast, source, capabilities)
+    }
+
+    fn listen(headers: &[BlockHeader], genesis: [u8; 32], boast: Option<u64>,
+              source: Option<Arc<RwLock<Source>>>, capabilities: Capabilities) -> TestResult<Node> {
         global::init_global_chain_type(ChainTypes::AutomatedTesting);
         // The node reads blocks again on its connection threads when it
         // rewinds to the PIBD archive or serves a body.
         global::init_global_nrd_enabled(true);
-        let capabilities = if source.is_some() {
-            Capabilities::TXHASHSET_HIST | Capabilities::PIBD_HIST | Capabilities::HEADER_PROOF_HIST | Capabilities::TX_KERNEL_HASH
-        } else {
-            Capabilities::TXHASHSET_HIST
-        };
         let served = Arc::new(Served {
             replay: std::sync::OnceLock::new(),
             referrals: Mutex::new(Vec::new()),

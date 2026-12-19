@@ -11,6 +11,8 @@
 # Local peer prototype: -LocalXT -PackageOnly [-WithX86_64]. Both APKs share
 # a one-use test certificate. A later XT build requires a fresh test install.
 # Add -M51Acceptance only to that local prototype to start with the M5.1 pair.
+# The default (also -StagedLayout for old callers) builds four UI stages
+# using one Cargo job. -MonolithicLayout is only for local comparisons.
 # -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
 # probe-debug.keystore, the Android targets and out; C:\DHW\ui-probe by default.
 param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX86_64, [switch]$UnsignedCandidate,
@@ -18,7 +20,13 @@ param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX8
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
       [string]$OutputDirectory,
       [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { 'C:\DHW\ui-probe' }),
-      [switch]$LocalXT, [switch]$M51Acceptance)
+      [switch]$LocalXT, [switch]$M51Acceptance, [switch]$StagedLayout, [switch]$MonolithicLayout)
+if (($StagedLayout -or $MonolithicLayout) -and ($NoBuild -or $CoreOnly)) {
+    throw 'Selecting a layout requires a UI build. Omit -NoBuild and -CoreOnly.'
+}
+if ($MonolithicLayout -and ($StagedLayout -or $UnsignedCandidate -or $env:GRINSIGHT_RELEASE_SOURCE_TREE)) {
+    throw 'MonolithicLayout is only for local comparison builds. Omit -StagedLayout.'
+}
 if ($M51Acceptance -and !$LocalXT) {
     throw 'M5.1 acceptance is limited to a separate -LocalXT -PackageOnly build.'
 }
@@ -79,7 +87,8 @@ if (!$NoBuild -and !$CoreOnly) {
     # and an empty DOCS_RS makes skia-bindings take its docs.rs bindings, whose symbols the Skia library does not have.
     foreach ($name in $skiaVariables) { Remove-Item -LiteralPath "env:$name" -ErrorAction SilentlyContinue }
     if (cmd /c 'set DOCS_RS 2>nul') { throw 'DOCS_RS is still set for child processes.' }
-    $cacheArgs = @{ CacheDirectory = $SkiaCacheDirectory; StageDirectory = (Join-Path $out ('skia-' + [guid]::NewGuid().ToString('N'))) }
+    # skia-bindings watches SKIA_BINARIES_URL. Keep it stable across builds of the same pins.
+    $cacheArgs = @{ CacheDirectory = $SkiaCacheDirectory; StageDirectory = (Join-Path $root 'android-skia') }
     try { $env:SKIA_BINARIES_URL = & "$core\stage-android-skia.ps1" @cacheArgs }
     catch { throw "Android Skia preparation failed: $($_.Exception.Message)" }
 }
@@ -115,13 +124,19 @@ Say "NDK $ndk"
 
 $coreTarget = Join-Path $root 'target-android-core'
 $uiTarget = Join-Path $root 'target-android-ui'
-# Both variants reuse the large Cargo cache, but the UI binds a different
-# service socket. Mark it before building XT, even if compilation stops.
+# XT, comparison builds and direct Cargo runs can all replace the same .so.
+# Invalidate before building. Only allow reuse of the verified default UI.
 foreach ($t in $targets) {
+    if ($CoreOnly) { continue }
     $marker = Join-Path $root ('android-ui-variant-' + $t.abi + '.txt')
-    if ($LocalXT) { [IO.File]::WriteAllText($marker, 'XT') }
-    if ($NoBuild -and !$CoreOnly -and (Test-Path -LiteralPath $marker) -and [IO.File]::ReadAllText($marker) -cne 'standard') {
-        throw "Rebuild the standard Android UI after XT for $($t.abi). Omit -NoBuild."
+    if (!$NoBuild) {
+        [IO.File]::WriteAllText($marker, 'pending')
+        continue
+    }
+    $library = Join-Path $uiTarget "$($t.triple)\release\libfly_ui.so"
+    if (!(Test-Path -LiteralPath $marker -PathType Leaf) -or !(Test-Path -LiteralPath $library -PathType Leaf) -or
+        [IO.File]::ReadAllText($marker) -cne ('staged:' + (Get-FileHash -LiteralPath $library -Algorithm SHA256 -ErrorAction Stop).Hash)) {
+        throw "Rebuild the standard Android UI for $($t.abi). Omit -NoBuild."
     }
 }
 $withExchange = $env:GRINSIGHT_WITH_EXCHANGE -eq '1'
@@ -167,13 +182,24 @@ if (-not $NoBuild) {
         $started = Get-Date
         $part = Join-Path $out "build-ui-$triple.log"
         Push-Location "$core\ui\app"
-        cmd /c "cargo build --release --locked --offline --lib --target $triple 2>&1" | Out-File -FilePath $part -Encoding utf8
+        $uiFlags = if ($MonolithicLayout) { '--no-default-features' } else { '' }
+        cmd /c "cargo build --release --locked --offline --jobs 1 --lib --target $triple $uiFlags 2>&1" | Out-File -FilePath $part -Encoding utf8
         $code = $LASTEXITCODE
         Pop-Location
         Say "ui $triple build exit=$code seconds=$([int]((Get-Date) - $started).TotalSeconds)"
         if ($code -ne 0) { Select-String -Path $part -Pattern 'error' | Select-Object -First 15 | ForEach-Object { Say ("   " + $_.Line) }; exit 1 }
-        $marker = Join-Path $root ('android-ui-variant-' + $t.abi + '.txt')
-        if (!$LocalXT -and (Test-Path -LiteralPath $marker)) { [IO.File]::WriteAllText($marker, 'standard') }
+        if (!$MonolithicLayout) {
+            & py -3 "$core\ui\app\layout\stages\check.py" --dep-info "$uiTarget\$triple\release\libfly_ui.d"
+            if ($LASTEXITCODE -ne 0) { throw "Slint layout check failed for $triple." }
+        }
+    }
+    if (!$CoreOnly -and !$LocalXT -and !$MonolithicLayout) {
+        foreach ($t in $targets) {
+            $marker = Join-Path $root ('android-ui-variant-' + $t.abi + '.txt')
+            $library = Join-Path $uiTarget "$($t.triple)\release\libfly_ui.so"
+            $hash = (Get-FileHash -LiteralPath $library -Algorithm SHA256 -ErrorAction Stop).Hash
+            [IO.File]::WriteAllText($marker, "staged:$hash")
+        }
     }
 }
 

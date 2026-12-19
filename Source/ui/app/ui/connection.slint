@@ -79,6 +79,7 @@ export component LoginConnectionQuestion inherits VerticalLayout {
             : @tr("Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes.");
         color: Theme.warn; wrap: word-wrap;
     }
+    if root.first && !ConnectionCheck.ip-acknowledged: Muted { text: ConnectionCheck.ip-notice; wrap: word-wrap; }
     if ConnectionCheck.failed(""): Muted { text: ConnectionCheck.error; color: Theme.warn; wrap: word-wrap; }
     if root.first: WaysToCheck {}
     if root.first: HorizontalLayout {
@@ -156,8 +157,8 @@ export component ConnectionSetupCard inherits Card {
             clicked => { ConnectionCheck.begin(); }
         }
         if ConnectionCheck.setup-stage == SetupStage.failed: FreshBridge {}
-        if ConnectionCheck.setup-stage == SetupStage.failed: Muted {
-            text: @tr("Without Tor, Grin nodes and Nostr relays see your device's address. You can turn Tor on in Settings, under Connection."); wrap: word-wrap;
+        if ConnectionCheck.setup-stage == SetupStage.failed && !ConnectionCheck.ip-acknowledged: Muted {
+            text: ConnectionCheck.ip-notice; wrap: word-wrap;
         }
         if ConnectionCheck.setup-stage == SetupStage.failed: Btn {
             text: @tr("Work without Tor"); clicked => { ConnectionCheck.automatic(false); }
@@ -296,10 +297,14 @@ export component ConnectionCheckSheet inherits Sheet {
     }
     if ConnectionCheck.stage == ConnectionStage.confirm-direct: VerticalLayout {
         spacing: 8px;
-        Text {
+        if !ConnectionCheck.ip-acknowledged: Text {
             text: @tr("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available.");
             color: Theme.warn;
             wrap: word-wrap;
+        }
+        if !ConnectionCheck.ip-acknowledged: Muted { text: ConnectionCheck.ip-notice; wrap: word-wrap; }
+        if ConnectionCheck.ip-acknowledged: Muted {
+            text: @tr("Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor."); wrap: word-wrap;
         }
         Btn { kind: primary; text: @tr("Work directly"); clicked => { ConnectionCheck.confirm-direct(); } }
         Btn { text: @tr("Cancel"); clicked => { ConnectionCheck.stop(); } }

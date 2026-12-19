@@ -46,6 +46,11 @@ impl Audit {
 }
 
 impl Blocks {
+    /// Scheduler hint only. A cursor is never evidence that the tip is ready.
+    pub fn sum_replay_height(&self) -> Option<u64> {
+        Some(self.audit.as_ref()?.cursor.as_ref()?.at().1.height)
+    }
+
     /// Check an archive and replay a bounded number of previously accepted
     /// bodies. No wallet call is involved. A cursor never outlives its Blocks.
     /// Returns true only if a complete global check has reached the live tip.
@@ -139,9 +144,7 @@ mod tests {
             Basis::new(&b.header, k, &b.header, k).map_err(|e| format!("{e:?}"))
         };
         let basis = basis_at(24)?;
-        let position = |blocks: &Blocks| {
-            Some(blocks.audit.as_ref()?.cursor.as_ref()?.at().1.height)
-        };
+        let position = Blocks::sum_replay_height;
         let start = std::time::Instant::now();
         while position(&blocks).is_none() {
             assert_eq!(blocks.check_sums(&basis, 1), Ok(false));

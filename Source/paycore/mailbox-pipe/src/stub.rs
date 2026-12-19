@@ -225,14 +225,20 @@ pub fn run() {
         let marker = dir.join(format!("{}.alive", std::process::id()));
         std::fs::write(&marker, b"").map_err(|e| e.to_string())?;
         alive = Some(marker);
-        Ok(Stub {
+        let mut stub = Stub {
             me: config.identity_public,
             dir,
             sealed: 0,
             done: BTreeSet::new(),
             round: BTreeSet::new(),
             read_invitations: BTreeSet::new(),
-        })
+        };
+        // A restarted sender must not overwrite an older chat or payment reply.
+        stub.sealed = stub.messages().into_iter()
+            .filter(|(_, from, _, _)| *from == stub.me)
+            .filter_map(|(id, _, _, _)| id.get(..8)?.try_into().ok().map(u64::from_le_bytes))
+            .max().unwrap_or(0);
+        Ok(stub)
     });
     // a clean end (the wallet closed the pipe) removes the marker
     if result.is_ok() {

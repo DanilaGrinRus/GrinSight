@@ -83,6 +83,7 @@ path = "../../tools-audit/migration_chain_fixture.rs"
 required-features = ["test-chain"]
 
 [dev-dependencies]
+fly-paycore-store = { path = "../store", features = ["sim"] }
 serde_json = "1"
 getrandom = "0.2"
 grin_core = { path = "../../vendor/grin/core" }

@@ -88,6 +88,10 @@ impl OwnPoint {
     /// Re-read the receipt at every chain worker launch. The worker accepts
     /// the saved record only while its exact digest still matches.
     pub(crate) fn approved_digest(&self) -> io::Result<Option<[u8; 32]>> {
+        Ok(self.authenticated_record()?.map(|(digest, _)| digest))
+    }
+
+    pub(crate) fn authenticated_record(&self) -> io::Result<Option<([u8; 32], String)>> {
         self.checked_directory()?;
         if !self.check_path()? {
             return Ok(None);
@@ -102,7 +106,7 @@ impl OwnPoint {
         let digest = digest(&saved.record)?;
         let tag = crate::profile::unhex::<32>(&saved.mac).ok_or_else(invalid)?;
         self.authenticate(&digest)?.verify_slice(&tag).map_err(|_| invalid())?;
-        Ok(Some(digest))
+        Ok(Some((digest, saved.record)))
     }
 
     /// Publish a single durable envelope whose inner record is unchanged.

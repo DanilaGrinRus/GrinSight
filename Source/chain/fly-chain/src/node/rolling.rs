@@ -61,6 +61,12 @@ pub(super) struct Rolling {
 }
 
 impl Rolling {
+    pub(super) fn needs_segments(&self) -> bool {
+        #[cfg(feature = "gs11")]
+        if self.local.is_some() { return false; }
+        !self.fetch.complete() && !self.fetch.fault() && !self.fetch.file_trouble()
+    }
+
     fn new(fetch: Fetch, base: u64, tip: u64) -> Self {
         Self {
             transfer: transfer::Transfer::new(base, fetch.header().height, tip),
@@ -325,7 +331,7 @@ impl Node {
         for addr in rolling.fetch.expire(now) {
             self.leave(addr, false, "no answer to requests for the state");
         }
-        let mut able: Vec<SocketAddr> = self.links.iter().filter(|link| link.pibd).map(|link| link.addr).collect();
+        let mut able = self.able(now);
         able.retain(|addr| self.bulk_available(*addr, now));
         if able.is_empty() {
             return;

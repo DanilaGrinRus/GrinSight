@@ -250,6 +250,24 @@ pub(crate) fn summary(slate: &[u8]) -> Result<crate::SlateSummary, CoreError> {
     })
 }
 
+/// Extract only the signed acknowledgement from a retained receive reply.
+/// The S2 wire amount is cleared, so use the journal amount and excess.
+pub(crate) fn transfer_receipt(draft: &crate::state::DraftRec) -> Result<Option<PaymentProof>, CoreError> {
+    let reply = from_json(&draft.s2)?;
+    if *reply.id.as_bytes() != draft.slate_id || !matches!(reply.state, SlateState::Standard2) {
+        return Err(CoreError::Corrupt);
+    }
+    let Some(proof) = reply.payment_proof else { return Ok(None) };
+    let signature = proof.receiver_signature.ok_or(CoreError::Corrupt)?;
+    Ok(Some(PaymentProof {
+        amount: draft.value,
+        excess: draft.excess.clone(),
+        sender_address: proof.sender_address.to_bytes().to_vec(),
+        receiver_address: proof.receiver_address.to_bytes().to_vec(),
+        signature: signature.to_bytes().to_vec(),
+    }))
+}
+
 /// Slate id of any slate, after the same checks every parse goes through.
 pub(crate) fn slate_id_of(slate: &[u8]) -> Result<SlateId, CoreError> {
     Ok(*from_json(slate)?.id.as_bytes())

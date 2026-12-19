@@ -1,0 +1,322 @@
+//! The address book groups endpoints. Transport, trust and messages stay keyed by endpoint.
+use super::*;
+use crate::ui::{ContactEndpoint, ContactRoutes, LinkChoice};
+
+pub(super) type Links = HashMap<String, String>;
+
+/// Only collapse reciprocal, compatible pairs. Keep every underlying index usable
+/// for notifications, delivery retries and the second conversation.
+pub(super) fn arrange(view: &mut View) {
+    if view.links.is_empty() {
+        return;
+    }
+    let by_key: HashMap<_, _> = view.contacts.iter().map(|c| (&c.key, c)).collect();
+    let pairs = &view.links;
+    view.links = pairs
+        .iter()
+        .filter(|(key, other)| {
+            let (Some(a), Some(b)) = (by_key.get(key), by_key.get(other)) else {
+                return false;
+            };
+            a.glaux != b.glaux
+                && pairs.get(*other) == Some(*key)
+                && (a.address.is_none() || b.address.is_none() || a.address == b.address)
+        })
+        .map(|(a, b)| (a.clone(), b.clone()))
+        .collect();
+    view.contacts
+        .sort_by_key(|c| c.glaux && view.links.contains_key(&c.key));
+}
+
+pub(super) fn peer<'a>(
+    contacts: &'a [ContactRec],
+    links: &Links,
+    c: &ContactRec,
+) -> Option<&'a ContactRec> {
+    let key = links.get(&c.key)?;
+    contacts.iter().find(|p| p.key == *key)
+}
+
+pub(super) fn address_for<'a>(f: &'a Flow, c: &'a ContactRec) -> Option<&'a str> {
+    c.address
+        .as_deref()
+        .or_else(|| peer(&f.contacts, &f.links, c)?.address.as_deref())
+}
+
+pub(super) fn clear(app: &App) {
+    let routes = app.global::<ContactRoutes>();
+    routes.set_rows(Default::default());
+    routes.set_choices(Default::default());
+    routes.set_editing_name(Default::default());
+    routes.set_count(-1);
+    routes.set_linked(false);
+}
+
+pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
+    let index: HashMap<_, _> = f
+        .contacts
+        .iter()
+        .enumerate()
+        .map(|(i, c)| (&c.key, i))
+        .collect();
+    let routes = app.global::<ContactRoutes>();
+    let mut endpoints = Vec::with_capacity(rows.len());
+    let count = rows.len() - f.links.len() / 2;
+    for (i, c) in f.contacts.iter().enumerate() {
+        // The channel switch shows its own unread count. The book shows both.
+        let unread = rows[i].unread;
+        let other = f.links.get(&c.key).and_then(|key| index.get(key)).copied();
+        let mut addr = c.address.as_deref();
+        if let Some(j) = other {
+            addr = addr.or(f.contacts[j].address.as_deref());
+            if !c.glaux {
+                rows[i].unread = rows[i].unread.saturating_add(rows[j].unread);
+                rows[i].traded |= rows[j].traded;
+                if !rows[i].attention {
+                    rows[i].last = if addr.is_some() {
+                        "Nostr · GlauxMail · Tor"
+                    } else {
+                        "Nostr · GlauxMail"
+                    }
+                    .into();
+                }
+            }
+        }
+        endpoints.push(ContactEndpoint {
+            key: c.key.clone().into(),
+            glaux: c.glaux,
+            peer: other.and_then(|j| i32::try_from(j).ok()).unwrap_or(-1),
+            address: addr.unwrap_or_default().into(),
+            unread,
+        });
+    }
+    routes.set_rows(model(endpoints));
+    routes.set_count(if f.links.is_empty() { -1 } else { count as i32 });
+}
+
+/// Freeze both addresses when the editor opens. Never resolve a confirmation
+/// by position in the contact list, which can change on a background refresh.
+pub(super) fn editor(app: &App, f: &Flow, c: &ContactRec) {
+    let routes = app.global::<ContactRoutes>();
+    let linked = f.links.get(&c.key);
+    routes.set_editing_name(c.shown.clone().into());
+    routes.set_linked(linked.is_some());
+    routes.set_choices(model(
+        f.contacts
+            .iter()
+            .filter(|g| {
+                g.glaux
+                    && match linked {
+                        Some(key) => key == &g.key,
+                        None => !f.links.contains_key(&g.key) && !g.needs_signed_invite,
+                    }
+            })
+            .map(|g| LinkChoice {
+                key: g.key.clone().into(),
+                short_key: g.key.chars().take(8).collect::<String>().into(),
+                name: g.shown.clone().into(),
+                address: g.address.clone().unwrap_or_default().into(),
+            })
+            .collect(),
+    ));
+}
+
+fn request(f: &Flow, npub: &str, stored: &str, choice: &LinkChoice, link: bool) -> Option<Value> {
+    let network = f.testnet?;
+    let key = f.edit_key.as_ref()?;
+    let n = f
+        .contacts
+        .iter()
+        .find(|c| !c.glaux && &c.key == key && c.npub == npub)?;
+    let g = f
+        .contacts
+        .iter()
+        .find(|c| c.glaux && c.key == choice.key.as_str())?;
+    if n.address.as_deref().unwrap_or_default() != stored
+        || g.address.as_deref().unwrap_or_default() != choice.address.as_str()
+        || g.shown != choice.name.as_str()
+        || (link
+            && (g.needs_signed_invite || f.links.contains_key(key) || f.links.contains_key(&g.key)))
+        || (!link && f.links.get(key) != Some(&g.key))
+    {
+        return None;
+    }
+    let encode = |c: &ContactRec| {
+        payment_address_key(c.address.as_deref(), network)
+            .ok()
+            .map(|a| a.map(|k| hex(&k)))
+    };
+    let a = encode(n)?;
+    let b = encode(g)?;
+    if a.is_some() && b.is_some() && a != b {
+        return None;
+    }
+    Some(json!({"nostr":n.key, "glaux":g.key, "linked":link, "nostr_address":a, "glaux_address":b}))
+}
+
+pub(super) fn wire(app: &App) {
+    let weak = app.as_weak();
+    app.global::<ContactRoutes>()
+        .on_change(move |choice, link| {
+            let Some(app) = weak.upgrade() else { return };
+            if app.get_sheet() != 6 || !app.get_contact_editing() || app.get_sheet_busy() {
+                return;
+            }
+            let stored = app.get_contact_stored_address();
+            if app.get_contact_edit_address() != stored
+                || app.get_contact_edit_name() != app.global::<ContactRoutes>().get_editing_name()
+            {
+                return;
+            }
+            let params =
+                with(|f| request(f, &app.get_contact_stored_key(), &stored, &choice, link));
+            let Some(params) = params else {
+                return sheet_error(
+                    &app,
+                    tr(
+                        "Reopen the contact and check both addresses.",
+                        "Откройте контакт заново и сверьте оба адреса.",
+                    ),
+                );
+            };
+            let Some(client) = client() else { return };
+            app.set_sheet_busy(true);
+            app.set_sheet_error(SharedString::new());
+            spawn(
+                &app,
+                move || client.call("paycore.contacts.link", params, QUICK),
+                move |app, out| {
+                    app.set_sheet_busy(false);
+                    match out {
+                        Ok(_) => close_sheet(app),
+                        Err(e) => sheet_error(app, say(&e)),
+                    }
+                    refresh(app);
+                },
+            );
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pair() -> View {
+        let n = ContactRec {
+            key: "11".repeat(32),
+            npub: "npub1test".into(),
+            raw_name: "Ada".into(),
+            shown: "Ada".into(),
+            address: Some(crate::SAMPLE_ADDRESS.into()),
+            glaux: false,
+            glaux_route: Default::default(),
+            needs_signed_invite: false,
+            checked: true,
+            phrase: contact_phrase::Phrase::Idle,
+        };
+        let g = ContactRec {
+            key: "22".repeat(32),
+            npub: String::new(),
+            address: None,
+            glaux: true,
+            checked: false,
+            ..n.clone()
+        };
+        let links = Links::from([
+            (n.key.clone(), g.key.clone()),
+            (g.key.clone(), n.key.clone()),
+        ]);
+        View {
+            contacts: vec![g, n],
+            links,
+            contacts_known: true,
+            ..View::default()
+        }
+    }
+
+    #[test]
+    fn editor_checks_the_exact_pair_even_when_names_match() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut view = pair();
+        let tor = address_of_key(&[7; 32], true);
+        view.contacts[1].address = Some(tor.clone());
+        let nostr = view.contacts[1].clone();
+        let mut f = Flow {
+            contacts: view.contacts.clone(),
+            testnet: Some(true),
+            edit_key: Some(nostr.key.clone()),
+            ..Flow::default()
+        };
+        let choice = LinkChoice {
+            key: view.contacts[0].key.clone().into(),
+            name: "Ada".into(),
+            ..Default::default()
+        };
+        let params =
+            request(&f, &nostr.npub, &tor, &choice, true).ok_or("valid pair")?;
+        assert!(params["glaux_address"].is_null());
+        assert_eq!(params["nostr_address"], "07".repeat(32));
+        f.contacts[0].address = nostr.address.clone();
+        assert!(request(&f, &nostr.npub, &tor, &choice, true).is_none());
+        view.links.remove(&nostr.key);
+        arrange(&mut view);
+        assert!(view.links.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn one_row_two_inboxes_and_a_changed_link_clears_the_payment(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        app.set_page(1);
+        let mut view = pair();
+        arrange(&mut view);
+        assert!(!view.contacts[0].glaux && view.contacts[1].glaux);
+        let f = Flow {
+            contacts: view.contacts.clone(),
+            links: view.links.clone(),
+            ..Flow::default()
+        };
+        let mut rows = vec![
+            Contact {
+                unread: 2,
+                checked: true,
+                ..Default::default()
+            },
+            Contact {
+                unread: 3,
+                ..Default::default()
+            },
+        ];
+        show(&app, &f, &mut rows);
+        let routes = app.global::<ContactRoutes>();
+        assert_eq!(routes.get_count(), 1);
+        assert_eq!(rows[0].unread, 5);
+        assert!(!rows[1].checked);
+        let endpoints = routes.get_rows();
+        assert_eq!(endpoints.row_data(0).ok_or("Nostr")?.unread, 2);
+        let g = endpoints.row_data(1).ok_or("GlauxMail")?;
+        assert_eq!((g.peer, g.unread), (0, 3));
+        assert_eq!(g.address, crate::SAMPLE_ADDRESS);
+        app.set_sheet(1);
+        app.set_send_to(0);
+        app.set_send_amount("1".into());
+        view.links.clear();
+        with(|flow| *flow = f);
+        let invoice = app.global::<crate::ui::InvoiceFor>();
+        assert!(payment_request::for_contact(&app, &g.key));
+        assert_eq!(invoice.get_name(), "Ada · GlauxMail");
+        assert_eq!(invoice.get_contact_key(), g.key);
+        assert_eq!(invoice.get_address(), crate::SAMPLE_ADDRESS);
+        assert!(payment_request::for_contact(&app, &view.contacts[0].key));
+        assert_eq!(invoice.get_name(), "Ada · Nostr");
+        assert_ne!(invoice.get_contact_key(), g.key);
+        apply(&app, view);
+        assert_eq!(app.get_send_to(), -1);
+        assert!(app.get_send_amount().is_empty());
+        Ok(())
+    }
+}

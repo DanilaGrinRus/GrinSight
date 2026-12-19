@@ -34,7 +34,7 @@ mod contact_card;
 mod contact_card_android;
 mod event_log;
 mod export;
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 mod export_android;
 mod files;
 mod mobile_visibility;
@@ -71,6 +71,7 @@ mod release_news;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
 mod sync;
+#[cfg(not(target_os = "android"))]
 #[path = "../../../paycore/host/src/app_layout.rs"]
 mod app_layout;
 mod tor;
@@ -397,7 +398,7 @@ fn save_settings(path: &Path, text: &str) -> std::io::Result<()> {
 type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 
 const UI_FIELDS: &[&str] = &[
-    "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden",
+    "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden", "ip-notice",
     "gather", "requisites", "problems", "tor_blocked", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
@@ -620,6 +621,9 @@ fn ui_preferences(app: &App) -> UiPreferences {
     ]);
     if confirmations() != 0 { values.insert("received", confirmations().to_string()); }
     if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
+    if app.global::<ui::ConnectionCheck>().get_ip_acknowledged() {
+        values.insert("ip-notice", "accepted-v1".into());
+    }
     values.insert("gather", if gather() { "on" } else { "off" }.into());
     values.insert("problems", if settings.get_problems_collapsed() { "collapsed" } else { "expanded" }.into());
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
@@ -1011,6 +1015,12 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     set_language(app, language.unwrap_or("en"));
     app.global::<Settings>().set_choose_language(language.is_none());
     profile_settings::clear(Some(app));
+    let weak = app.as_weak();
+    app.global::<ui::ConnectionCheck>().on_remember_ip(move |remember| {
+        if let Some(app) = weak.upgrade() {
+            profile_settings::remember_ip(&app, remember);
+        }
+    });
     let mut initial = profile_settings::shared(ui_preferences(app));
     if language.is_none() { initial.remove("lang"); }
     let saved = std::cell::RefCell::new(initial);
@@ -1067,7 +1077,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.4A";
+pub const APP_VERSION: &str = "0.5.5";
 
 /// 0.5.3: a number like "4 143 734" is not broken at the end of a line:
 /// the spaces between its groups of digits do not break.
@@ -1395,6 +1405,7 @@ pub struct Args {
     host_args: Vec<String>,
     installed_layout: bool,
     saved_wallet: bool,
+    #[cfg(not(target_os = "android"))]
     layout_notice: Option<app_layout::Notice>,
     layout_error: bool,
     profile_choice_error: bool,
@@ -1446,6 +1457,7 @@ const DEFAULT_RELAY: &str = "wss://relay.floonet.dev";
 
 /// The file the Windows installer puts next to the program. With it the
 /// wallet's data are not kept in the program's folder.
+#[cfg(not(target_os = "android"))]
 const INSTALLED_MARK: &str = "installed.txt";
 
 #[cfg(windows)]
@@ -1467,6 +1479,7 @@ fn stop_previous_helpers(base: &Path) {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn guard_args(args: &mut Args, roots: app_layout::GuardRoots) {
     args.host_args.push("--guard-dir".into());
     args.host_args.push(roots.primary.to_string_lossy().into_owned());
@@ -1478,6 +1491,7 @@ fn guard_args(args: &mut Args, roots: app_layout::GuardRoots) {
 
 /// Find the bundled programs and decide where the profile and guard live
 /// before reading any preferences or starting the wallet process.
+#[cfg(not(target_os = "android"))]
 fn portable(args: &mut Args) {
     if args.snapshot.is_some() || args.scenario.is_some() {
         return;
@@ -1643,6 +1657,7 @@ pub fn desktop_main() {
         std::process::exit(1);
     }
     let saved_wallet = args.saved_wallet || !args.host_args.iter().any(|arg| arg == "--profile");
+    #[cfg(not(target_os = "android"))]
     portable(&mut args);
     if let Some(path) = settings_path(&args) {
         let _ = FAILURE_FILE.set(path.with_file_name("grinsight-last-failure.txt"));
@@ -1733,6 +1748,7 @@ fn run_window(args: &Args) {
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
     // 0.5.2A: on the desktop too, so the keys of the line always reach it
     let _back_focus = Some(keep_back_focus(&app));
+    #[cfg(not(target_os = "android"))]
     crate::sync::set_layout_notice(args.layout_notice);
     let network_settings = wire_settings(&app, settings_path(args));
     // 0.5.2B-ref: the first window is armed by the creation or the restoring of

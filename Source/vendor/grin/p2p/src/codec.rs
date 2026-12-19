@@ -253,7 +253,13 @@ fn decode_message(
 		Type::Transaction => Message::Transaction(msg.body()?),
 		Type::StemTransaction => Message::StemTransaction(msg.body()?),
 		Type::GetBlock => Message::GetBlock(msg.body()?),
-		Type::Block => Message::Block(msg.body()?),
+		Type::Block => {
+			let block = msg.body()?;
+			if body.has_remaining() {
+				return Err(Error::UnexpectedMessage);
+			}
+			Message::Block(block)
+		}
 		Type::GetCompactBlock => Message::GetCompactBlock(msg.body()?),
 		Type::CompactBlock => Message::CompactBlock(msg.body()?),
 		Type::GetHeaders => Message::GetHeaders(msg.body()?),

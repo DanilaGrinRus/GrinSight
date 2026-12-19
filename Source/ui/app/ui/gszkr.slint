@@ -21,6 +21,8 @@ export global Gszkr {
     in-out property <string> candidate;
     in-out property <string> source;
     in-out property <string> proof;
+    in-out property <string> history;
+    in-out property <string> range-proof;
     in-out property <string> archive;
     in-out property <string> tip;
     in-out property <string> hash;
@@ -195,7 +197,12 @@ export component GszkrPanel inherits VerticalLayout {
         if Gszkr.candidate != "": Muted { text: Gszkr.candidate; }
         HorizontalLayout {
             spacing: 6px;
-            Height { label: @tr("Proof"); value: Gszkr.proof; }
+            Height { label: "M3 + M5"; value: Gszkr.proof; }
+            Height { label: "M5.1"; value: Gszkr.history; }
+            Height { label: "M6"; value: Gszkr.range-proof; }
+        }
+        HorizontalLayout {
+            spacing: 6px;
             Height { label: @tr("Archive"); value: Gszkr.archive; }
             Height { label: @tr("Tip"); value: Gszkr.tip; }
         }

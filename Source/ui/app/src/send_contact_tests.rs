@@ -11,6 +11,43 @@ use std::rc::Rc;
 const CONTACT_OPTION: &str = "SendSheet::send-contact-option";
 const PICKER: &str = "SendContactPicker::picker-card";
 
+#[test]
+fn linked_contact_selects_one_explicit_payment_channel_even_with_a_neighbour_off() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{ContactEndpoint, ContactRoutes};
+    let screen = Screen::new()?;
+    let app = screen.show(true, 360, 810)?;
+    app.set_tor_address(true);
+    app.set_contact_names(crate::model(vec!["Ada".into(), "Ada".into()]));
+    app.global::<ContactRoutes>().set_count(1);
+    app.global::<ContactRoutes>().set_rows(crate::model(vec![
+        ContactEndpoint { peer: 1, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+        ContactEndpoint { peer: 0, glaux: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+    ]));
+    app.set_send_quote_ready(true);
+    app.set_send_to(0);
+    let calls = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let log = calls.clone();
+    app.on_send_prepare(move |_, to, address, auto| log.borrow_mut().push((to,address.to_string(),auto)));
+    screen.draw(360,810);
+    let pay = "SendSheet::prepare-payment";
+    assert_eq!(element(&app, pay)?.accessible_enabled(), Some(false));
+    for (channel, target) in [("channel-glaux", 1), ("channel-tor", -2), ("channel-nostr", 0)] {
+        if target == 0 {
+            app.set_nostr_on(true);
+            app.global::<Glaux>().set_enabled(false);
+        }
+        let choice = element(&app, &format!("SendSheet::{channel}"))?;
+        assert!(choice.absolute_position().x >= 0. && choice.absolute_position().x + choice.size().width <= 361.);
+        choice.invoke_accessible_default_action();
+        screen.draw(360,810);
+        element(&app, pay)?.invoke_accessible_default_action();
+        let expected = if target == -2 { crate::SAMPLE_ADDRESS } else { "" };
+        assert_eq!(calls.borrow().last(), Some(&(target,expected.to_string(),target != -2)));
+    }
+    assert_eq!(calls.borrow().len(), 3);
+    Ok(())
+}
+
 fn element(app: &App, id: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_element_id(app, id)
         .next()

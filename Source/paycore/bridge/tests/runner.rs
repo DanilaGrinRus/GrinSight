@@ -31,6 +31,8 @@ type Stored = ([u8; 32], [u8; 32], [u8; 32], String);
 #[derive(Default)]
 struct Relay {
     down: AtomicBool,
+    publishing: AtomicBool,
+    saw_waiter: AtomicBool,
     stored: Mutex<Vec<Stored>>,
     publishes: AtomicU32,
     next_id: AtomicU32,
@@ -50,7 +52,15 @@ impl Drop for Post {
     }
 }
 impl Mailbox for Post {
+    fn publication_busy(&mut self) -> bool {
+        if !self.relay.publishing.load(Ordering::SeqCst) { return false; }
+        self.relay.saw_waiter.store(true, Ordering::SeqCst);
+        true
+    }
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
+        if self.relay.publishing.load(Ordering::SeqCst) {
+            return Err("the previous publish still owns the link".into());
+        }
         let previous = self.relay.next_id.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |value| {
             value.checked_add(1)
         }).checked()?;
@@ -467,6 +477,52 @@ fn pieces_that_trickle_in_are_read_without_the_pause() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn a_busy_publication_defers_only_the_new_seal_and_never_replays_it() -> TestResult {
+    let t = Temp::new("publication")?;
+    let relay = Arc::new(Relay::default());
+    let a = Arc::new(start(&t.0, 1, &relay).checked()?);
+    let key = hex(&contact(2)?);
+    for (method, params) in [
+        ("paycore.messages.send", json!({"key":key,"text":"after restart"})),
+        ("paycore.send.prepare", json!({"deliver_to":key,"amount":GRIN.to_string()})),
+    ] {
+        let before = relay.next_id.load(Ordering::SeqCst);
+        relay.saw_waiter.store(false, Ordering::SeqCst);
+        relay.publishing.store(true, Ordering::SeqCst);
+        let caller = a.clone();
+        let pending = std::thread::spawn(move || rpc(&caller.runner, method, params));
+        wait_for("a queued seal", || Ok(relay.saw_waiter.load(Ordering::SeqCst)))?;
+        rpc(&a.runner, "paycore.contacts.list", json!({}))?.checked()?;
+        assert_eq!(relay.next_id.load(Ordering::SeqCst), before);
+        relay.publishing.store(false, Ordering::SeqCst);
+        pending.join().ok().checked()??.checked()?;
+        assert_eq!(relay.next_id.load(Ordering::SeqCst), before + 1);
+    }
+    relay.publishing.store(true, Ordering::SeqCst);
+    let before = relay.next_id.load(Ordering::SeqCst);
+    let expired = a.runner.call(&json!({
+        "jsonrpc":"2.0", "id":4, "method":"paycore.messages.send",
+        "params":{"key":key,"text":"must not leave after timeout"}
+    }).to_string());
+    assert_eq!(expired, Err(RunnerError::Busy));
+    relay.publishing.store(false, Ordering::SeqCst);
+    rpc(&a.runner, "paycore.contacts.list", json!({}))?.checked()?;
+    assert_eq!(relay.next_id.load(Ordering::SeqCst), before);
+    relay.saw_waiter.store(false, Ordering::SeqCst);
+    relay.publishing.store(true, Ordering::SeqCst);
+    let caller = a.clone();
+    let pending = std::thread::spawn(move || caller.runner.call(&json!({
+        "jsonrpc":"2.0", "id":5, "method":"paycore.messages.send",
+        "params":{"key":key,"text":"must not leave after lock"}
+    }).to_string()));
+    wait_for("waiting before lock", || Ok(relay.saw_waiter.load(Ordering::SeqCst)))?;
+    a.runner.lock_now();
+    assert_eq!(pending.join().ok().checked()?, Err(RunnerError::Stopped));
+    assert_eq!(relay.next_id.load(Ordering::SeqCst), before);
+    Ok(())
+}
+
 /// Nobody asks for delivery: the worker publishes, receives and reports by
 /// itself, and the interface only prepares and confirms.
 #[test]
@@ -851,7 +907,8 @@ impl ProfileServices<B> for Coarse {
     }
 }
 
-const ALL_KEPT: Kept = Kept { chain: true, glaux: true, nostr: true, onion: true, board: true, exchange: true };
+const ALL_KEPT: Kept = Kept { chain: true, glaux: true, glaux_if_permitted: false, direct_modules: false,
+    nostr: true, onion: true, board: true, exchange: true };
 
 /// The worker tells the profile services which helpers a change touches:
 /// the same setting again stops none, a board route stops the board alone,

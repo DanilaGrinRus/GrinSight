@@ -37,14 +37,16 @@ impl Node {
                 match peer {
                     Ok(peer) => {
                         let (work, height) = (peer.info.total_difficulty().to_num(), peer.info.height());
-                        let pibd = peer.info.capabilities.contains(Capabilities::PIBD_HIST);
+                        let caps = peer.info.capabilities;
+                        let pibd = donors::Request::Segments.supported(caps);
                         let Some((bulk_only, named_unix)) = self.candidate(addr).map(|c| (c.bulk_only, c.named_unix)) else {
                             peer.stop("no longer a candidate");
                             return;
                         };
                         // A slow original handshake can finish after its replacement.
+                        let request = self.bulk_request(now);
                         let replacement = self.replacement_dial(addr);
-                        let replace = self.checked_swap(addr, work, pibd, bulk_only, now)
+                        let replace = self.checked_swap(addr, work, caps, bulk_only, now)
                             .filter(|_| peer.is_connected());
                         #[cfg(target_os = "android")]
                         let replace = replace.or_else(|| {
@@ -54,7 +56,9 @@ impl Node {
                             {
                                 return None;
                             }
-                            self.control_links().min_by_key(|l| l.heard.load(Ordering::Relaxed)).map(|l| l.addr)
+                            self.control_links()
+                                .filter(|l| request.preserves(l.peer.info.capabilities, caps))
+                                .min_by_key(|l| l.heard.load(Ordering::Relaxed)).map(|l| l.addr)
                         });
                         if replacement && replace.is_none() {
                             peer.stop("no suitable exchange");
@@ -72,9 +76,12 @@ impl Node {
                             }
                             return;
                         }
-                        if bulk_only && !pibd {
-                            peer.stop("bulk peer does not serve PIBD");
-                            self.leave(addr, true, "bulk peer does not serve PIBD");
+                        if !request.admit(caps, bulk_only) {
+                            // A referral is a hint. A version mismatch is not
+                            // misconduct and the address may serve blocks later.
+                            let why = format!("bulk peer lacks {:?}", request.required());
+                            peer.stop(&why);
+                            self.leave(addr, false, &why);
                             return;
                         }
                         let ours = self.our_work();
@@ -90,6 +97,7 @@ impl Node {
                         }
                         self.links.push(Link {
                             survey_lane: Default::default(),
+                            header_batch: None,
                             bulk_only, discovery_ticket: ticket, addresses_after: None, last_bulk: None,
                             addr,
                             peer,
@@ -103,7 +111,6 @@ impl Node {
                             rest_until: now,
                             fruitless: 0,
                             side_height: 0,
-                            pibd,
                         });
                         if let Some(old) = replace {
                             self.leave(old, false, "replaced after a successful handshake");
@@ -171,6 +178,7 @@ impl Node {
             Event::Block { from, block, ticket } => {
                 crate::adapter::count_down(&self.waiting_segments);
                 if self.maturity_failure.is_none() && self.current_link(from, ticket) {
+                    if self.ranges.local.gap_arrived(from, &block) { return; }
                     let arrival = if let Some(follow) = self.follow.as_mut() {
                         let at = follow.header().height;
                         follow.queue.receive(from, *block, &self.chain, at)
@@ -346,6 +354,18 @@ impl Node {
                     return;
                 }
                 // what was asked for the state that is collected anew goes there
+                if let Arrived::Rangeproof(segment) = &piece {
+                    if self.ranges.local.arrived(from,block,segment,&mut self.old) {
+                        return;
+                    }
+                    if self.follow.is_some() && self.rolling.is_none() {
+                        self.ranges.local.traffic.received(block,"wallet",segment.id(),from,piece.payload_bytes());
+                    } else {
+                        self.ranges.local.traffic.piece(block,piece.key(),from,Some(piece.payload_bytes()));
+                    }
+                } else {
+                    self.ranges.local.traffic.piece(block,piece.key(),from,Some(piece.payload_bytes()));
+                }
                 if let Some(rolling) = self.rolling.as_mut().filter(|rolling| rolling.awaits(from, block, &piece)) {
                     let outcome = rolling.arrived(from, block, piece);
                     if let Some(reason) = rolling.take_recovery() {

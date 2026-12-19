@@ -721,3 +721,6 @@ fn check_file_mail_encryption(t: &Temp, key_a: &Value, key_b: &Value, a: &mut Pr
 
 #[path = "support/live_nostr_payment.rs"]
 mod live_nostr_payment;
+
+#[path = "support/live_tor_glaux.rs"]
+mod live_tor_glaux;

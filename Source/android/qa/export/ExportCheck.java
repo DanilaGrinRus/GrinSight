@@ -88,6 +88,19 @@ public final class ExportCheck extends Instrumentation {
                 stage = "cancel";
                 runOnMainSync(() -> restored.onActivityResult(current, Activity.RESULT_CANCELED, null));
                 expect("cancelled");
+                stage = "only the designated transfer name and type reach the picker";
+                submit("another.gst", "fixture", "application/octet-stream");
+                expect("failed");
+                submit("grinsight-profile.gst", "fixture", "text/plain");
+                expect("failed");
+                submit("grinsight-profile.gst", "short", "application/octet-stream");
+                expect("failed");
+                int beforeTransfer = restored.request;
+                submit("grinsight-profile.gst", new String(new char[79]), "application/octet-stream");
+                waitFor(() -> restored.request != beforeTransfer);
+                int transfer = restored.request;
+                runOnMainSync(() -> restored.onActivityResult(transfer, Activity.RESULT_CANCELED, null));
+                expect("cancelled");
                 stage = "repeat log exports";
                 for (int i = 0; i < 2; i++) log("diagnostic-" + i);
                 checkPair(restored);
@@ -95,10 +108,16 @@ public final class ExportCheck extends Instrumentation {
             } finally {
                 require(DocumentsContract.deleteDocument(resolver, target));
             }
-            report.putString("export_check", "PASS saved recreate stale cancel logs=2 M51 two_saves second_cancel pick_pair duplicate wrong_count cancel");
+            report.putString("export_check", "PASS saved recreate stale cancel logs=2 M51 two_saves second_cancel pick_pair duplicate wrong_count cancel GS046 four_grants");
             finish(Activity.RESULT_OK, report);
         } catch (Throwable failure) {
-            report.putString("export_check", "FAIL " + stage + " " + failure.getClass().getSimpleName());
+            StringBuilder trace = new StringBuilder();
+            for (StackTraceElement frame : failure.getStackTrace()) {
+                if (ExportCheck.class.getName().equals(frame.getClassName())) {
+                    trace.append(" ").append(frame.getMethodName()).append("@").append(frame.getLineNumber());
+                }
+            }
+            report.putString("export_check", "FAIL " + stage + " " + failure.getClass().getSimpleName() + trace);
             finish(Activity.RESULT_CANCELED, report);
         }
     }
@@ -193,12 +212,16 @@ public final class ExportCheck extends Instrumentation {
     }
 
     private void select(ExportActivity activity, String expected, Uri... documents) throws Exception {
+        selectFiles(activity, false, expected, documents);
+    }
+
+    private void selectFiles(ExportActivity activity, boolean bundle, String expected, Uri... documents) throws Exception {
         // Reuse the actual grants from DocumentsUI. Intercept only the choice
         // so that order, duplicates and cancellation are deterministic.
         activity.hold = true;
         int previous = activity.request;
         Path folder = Files.createTempDirectory(files, "qa-");
-        String request = "m51-" + UUID.randomUUID().toString().substring(0, 8) + "pick";
+        String request = (bundle ? "gs46-" : "m51-") + UUID.randomUUID().toString().substring(0, 8) + "pick";
         Path staging = Files.move(folder, files.resolve(request));
         try {
             submit(request, "pick", "application/x-grinsight-m51");
@@ -216,10 +239,16 @@ public final class ExportCheck extends Instrumentation {
             if ("selected".equals(expected)) {
                 require(read(request + "/point.gsz").equals("headers"));
                 require(read(request + "/point.gsk51").equals("history"));
+                if (bundle) {
+                    require(read(request + "/point.gskpoint").equals("kernels"));
+                    require(read(request + "/point.gsrpoint").equals("ranges"));
+                }
             }
         } finally {
             Files.deleteIfExists(staging.resolve("point.gsz"));
             Files.deleteIfExists(staging.resolve("point.gsk51"));
+            Files.deleteIfExists(staging.resolve("point.gskpoint"));
+            Files.deleteIfExists(staging.resolve("point.gsrpoint"));
             Files.deleteIfExists(staging);
         }
     }
@@ -244,6 +273,21 @@ public final class ExportCheck extends Instrumentation {
                 select(activity, "failed", m3, m3);
                 stage = "M51 reverse selection";
                 select(activity, "selected", m51, m3);
+                stage = "GSZKR full set requires four explicit grants";
+                selectFiles(activity, true, "failed", m51, m3);
+                Uri m5 = saveReceipt(activity, stem + ".gskpoint", "kernels", false);
+                try {
+                    Uri m6 = saveReceipt(activity, stem + ".gsrpoint", "ranges", false);
+                    try {
+                        selectFiles(activity, true, "failed", m3, m51, m5, m5);
+                        selectFiles(activity, false, "failed", m3, m5, m51, m6);
+                        selectFiles(activity, true, "selected", m6, m51, m3, m5);
+                    } finally {
+                        require(DocumentsContract.deleteDocument(resolver, m6));
+                    }
+                } finally {
+                    require(DocumentsContract.deleteDocument(resolver, m5));
+                }
             } finally {
                 require(DocumentsContract.deleteDocument(resolver, m51));
             }

@@ -20,6 +20,14 @@ py -3.15 Source/tools-audit/release-cargo-sources.py verify --trusted-fingerprin
 
 Android uses the Skia 0.157.0 archives pinned in `Source/stage-android-skia.ps1`. Use NDK 30.0.16248370 to reproduce the audit build. The x86_64 archive needs the libc++ symbol `__hash_memory`, which NDK 28.2.13676358 lacks. Android UI builds check native symbol resolution when linking the library loaded by NativeActivity.
 
+Keep the same Android work directory between builds. Cargo watches the path in `SKIA_BINARIES_URL`. The staging script reuses a directory under `<WorkRoot>/android-skia` identified by the Skia version and both pinned digests. It checks the full SHA-256 of each input and staged archive on every build. A missing or damaged input still stops the build even if a previous copy exists. A damaged staged copy also stops the build. Use a fresh work directory to isolate a failed cache.
+
+## UI compilation
+
+The default `fly-ui` features build the Slint layout in four ordered crates. The Android, Windows, Linux and macOS build scripts use one Cargo job for the UI. Before packaging, `Source/ui/app/layout/stages/check.py` reads the final binary's Cargo dependency file to select the generated sources. Missing or mixed stages, changed components, window implementations or exports stop the build. Keep the generated sources and the matching `.d` file together.
+
+Local Android `-NoBuild` requires a previous successful standard UI build with a matching library digest for every requested ABI. Omit it after switching modes or upgrading from the previous build script. Use `-MonolithicLayout` only for local comparisons. Release builds always compile and verify the staged layout.
+
 ## Reviewing a dependency change
 
 Run `python3 Source/tools-audit/check-dependency-inputs.py` from the checkout root. It verifies all tracked Cargo lockfiles, including those used by tests, and both checked-in vendor trees. It checks the Git index and refuses unstaged edits to those inputs. Release CI also reconstructs the offline directories and runs the wallet, checkpoint and chain regression tests.

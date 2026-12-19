@@ -7,17 +7,22 @@
 //! a number the wallet did not give is shown as a dash, not as zero.
 
 use crate::{fill, tr};
+#[cfg(not(target_os = "android"))]
 use crate::app_layout::Notice;
+#[cfg(not(target_os = "android"))]
 use std::cell::Cell;
 
+#[cfg(not(target_os = "android"))]
 thread_local! {
     static LAYOUT_NOTICE: Cell<Option<Notice>> = const { Cell::new(None) };
 }
 
+#[cfg(not(target_os = "android"))]
 pub(crate) fn set_layout_notice(notice: Option<Notice>) {
     LAYOUT_NOTICE.set(notice);
 }
 
+#[cfg(not(target_os = "android"))]
 fn layout_notice_row(notice: Notice) -> Row {
     let text = match notice {
         Notice::Occupied => tr(
@@ -681,6 +686,7 @@ pub(crate) fn rows(f: &Facts) -> Vec<Row> {
     out.extend(f.genesis.space_row());
     out.extend(f.genesis.progress_row());
     out.extend(f.maturity.rows());
+    #[cfg(not(target_os = "android"))]
     out.extend(LAYOUT_NOTICE.get().map(layout_notice_row));
     out.extend(history_row(f));
     out.extend(f.checkpoint.rows());

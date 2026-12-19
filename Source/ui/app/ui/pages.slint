@@ -1,6 +1,7 @@
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
 import { PrivacyNotice } from "privacy.slint";
+import { ContactRoutes, ChatChannels } from "contact-routes.slint";
 import { Theme, Device, Settings, Words, Glaux, Find } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, Segmented, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
@@ -585,6 +586,8 @@ export component ContactCheckAction inherits Rectangle {
 }
 
 export component ChatPage inherits Rectangle {
+    in property <int> channel-index: -1;
+    callback channel(int);
     out property <bool> has-draft: conversation.has-draft;
     public function take-draft(words: string) { conversation.take-draft(words); }
     in property <string> name;
@@ -666,7 +669,7 @@ export component ChatPage inherits Rectangle {
                 }
                 if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
                 if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: "GlauxMail"; clicked => { Glaux.channel-open(); } } }
-                if !root.compact: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
+                if !root.compact && root.phrase >= 0: VerticalLayout { alignment: center; ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } } }
                 if !root.apart: VerticalLayout { alignment: center; IconBtn { sign: Icons.more; says: @tr("More"); clicked => { menu.show(); } } }
                 if !root.apart: VerticalLayout {
                     alignment: center;
@@ -687,7 +690,7 @@ export component ChatPage inherits Rectangle {
                         spacing: 4px;
                         MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { menu.close(); root.pay(); } }
                         MenuItem { sign: Icons.ask; text: @tr("Ask for GRIN"); clicked => { menu.close(); root.ask(); } }
-                        if root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(); menu.close(); } }
+                        if root.phrase >= 0 && root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { menu.close(); root.edit(); } }
                         if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
                         Rectangle { height: 1px; background: Theme.line; }
@@ -695,6 +698,11 @@ export component ChatPage inherits Rectangle {
                     }
                 }
             }
+        }
+        if ContactRoutes.peer(root.channel-index) >= 0: ChatChannels {
+            current: root.channel-index;
+            busy: root.busy;
+            choose(i) => { root.channel(i); }
         }
         if !root.apart && root.compact: WalletReleaseLine { version: root.app-version; padding-right: 8px; }
         if root.compact: HorizontalLayout {
@@ -704,7 +712,7 @@ export component ChatPage inherits Rectangle {
             spacing: 6px;
             Rectangle { horizontal-stretch: 1; }
             Btn { size: S; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
-            ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } }
+            if root.phrase >= 0: ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } }
             if root.apart && !root.side-contacts: Btn {
                 size: S;
                 text: @tr("Contact list");
@@ -720,7 +728,7 @@ export component ChatPage inherits Rectangle {
             padding-right: root.small ? 10px : 16px;
             confirm => { root.compare(); }
         }
-        if root.phrase != 0 && !(root.phrase == 2 && root.checked) && !offer.shown: VerticalLayout {
+        if root.phrase > 0 && !(root.phrase == 2 && root.checked) && !offer.shown: VerticalLayout {
             padding-left: root.small ? 10px : 16px;
             padding-right: root.small ? 10px : 16px;
             padding-bottom: 7px;
@@ -1210,6 +1218,59 @@ export component WalletPaths inherits VerticalLayout {
     if root.show-heading: Explained { title: @tr("Where the wallet's files are"); words: @tr("Everything this wallet keeps on this computer is in the first folder. The 24 words are not there as text: without the password the files are of no use. The second folder holds a small file that guards against a wallet rolled back to an old copy."); }
     if root.files-path != "": PathLine { path: root.files-path; }
     if root.guard-path != "": PathLine { path: root.guard-path; }
+}
+
+// Passwords live only in this sheet. Closing it destroys the fields.
+export component ProfileTransferSheet inherits Sheet {
+    in property <bool> busy;
+    in property <bool> system-picker;
+    in property <string> error;
+    in property <string> done-note;
+    in-out property <string> path;
+    callback choose();
+    callback save(string, string, string, string);
+    title: @tr("Profile transfer file");
+    title-icon: Icons.file-text;
+    can-close: !root.busy;
+    row-spacing: 8px;
+    Muted {
+        text: @tr("For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret.");
+        wrap: word-wrap;
+    }
+    Muted {
+        text: @tr("Keep your recovery words. You still need them to recover your coins.");
+        color: Theme.warn; wrap: word-wrap;
+    }
+    if !root.system-picker: HorizontalLayout {
+        spacing: 8px;
+        Field { hint: @tr("New local file (.gst)"); text <=> root.path; enabled: !root.busy; input-height: 42px; horizontal-stretch: 1; }
+        Btn { text: @tr("Choose"); enabled: !root.busy; clicked => { root.choose(); } }
+    }
+    wallet := Field {
+        label: @tr("Wallet password"); password-field: true; enabled: !root.busy; input-height: 42px;
+        accepted => { first.focus-it(); }
+    }
+    first := Field {
+        label: @tr("File password"); password-field: true; enabled: !root.busy; input-height: 42px;
+        accepted => { second.focus-it(); }
+    }
+    second := Field { label: @tr("Once more"); password-field: true; enabled: !root.busy; input-height: 42px; }
+    Muted {
+        text: @tr("Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8.");
+        wrap: word-wrap;
+    }
+    if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: char-wrap; }
+    if root.done-note != "": Muted { text: root.done-note; color: Theme.state-ok; wrap: word-wrap; }
+    Btn {
+        kind: primary; busy: root.busy; busy-text: @tr("Saving…"); text: @tr("Save to a file");
+        enabled: !root.busy && (root.system-picker || root.path != "") && wallet.text != "" && first.text != "" && second.text != "";
+        clicked => {
+            root.save(wallet.text, first.text, second.text, root.path);
+            wallet.clear();
+            first.clear();
+            second.clear();
+        }
+    }
 }
 
 enum SecurityPanel { closed, password, name, words, files, remove }

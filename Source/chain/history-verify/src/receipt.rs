@@ -11,8 +11,29 @@ const ENDPOINT_OFFSET: usize = GENESIS_OFFSET + ENDPOINT_LEN;
 pub(super) const JOURNAL_LEN: usize = ENDPOINT_OFFSET + ENDPOINT_LEN;
 pub(super) const MAX_RECEIPT_BYTES: usize = 2 * 1024 * 1024;
 
-// From the HF1 launch kit. These values are pinned in the CPU verifier and
-// never supplied by the file, the endpoint server or a local configuration.
+/// Unique Mainnet base case of the recursive cut_header program.
+pub const CUT_HEIGHT: u64 = 4_149_868;
+pub const CUT_WORK: u64 = 2_380_867_795_415_769;
+pub const CUT_HASH: [u8; 32] = [
+    0x00, 0x02, 0xff, 0xdf, 0xda, 0xa5, 0x79, 0x83, 0x97, 0x11, 0x7e, 0xfe, 0x94, 0x4e, 0xc9, 0x03,
+    0x25, 0xcb, 0xe3, 0x8b, 0x6e, 0xf6, 0x28, 0x06, 0x86, 0x8c, 0xcf, 0x02, 0xbe, 0xa6, 0xec, 0x1f,
+];
+pub(super) const CUT_HEADER: [u8; 32] = [
+    0x1c, 0x99, 0xe2, 0xd2, 0x95, 0x77, 0xe1, 0x1b, 0x24, 0xd5, 0xb9, 0x53, 0x79, 0x06, 0x8a, 0x39,
+    0xbb, 0xbe, 0xed, 0x7d, 0x6b, 0x5c, 0x0c, 0x9f, 0xb9, 0x01, 0x3e, 0x3d, 0x54, 0xcd, 0x1d, 0xa7,
+];
+
+/// Select exactly one outer image. The assertion of height is untrusted
+/// until the entire journal has been verified against this image.
+pub const fn image_for_height(height: u64) -> [u8; 32] {
+    if height >= CUT_HEIGHT {
+        CUT_HEADER
+    } else {
+        RECURSIVE_IMAGE
+    }
+}
+
+// Original HF1 image, valid only for endpoints before the cutover.
 pub(super) const RECURSIVE_IMAGE: [u8; 32] = [
     0x8a, 0x6b, 0x79, 0x79, 0xc2, 0xd2, 0x6e, 0x89, 0x1a, 0x41, 0xc7, 0xfe, 0xd2, 0x54, 0xe5, 0x78,
     0x5f, 0x64, 0x21, 0xe2, 0x1c, 0x40, 0x64, 0x96, 0x26, 0x6e, 0x7b, 0x4e, 0x7c, 0x27, 0x7c, 0xf7,
@@ -41,11 +62,40 @@ pub(super) fn verify(journal: &[u8], proof: &[u8]) -> Result<VerifiedEndpoint, V
     if proof.len() > MAX_RECEIPT_BYTES {
         return Err(VerifyError::Size);
     }
-    let endpoint = check_journal(journal)?;
+    let image = check_journal(journal)?;
+    let receipt =
+        std::panic::catch_unwind(|| decode(proof)).map_err(|_| VerifyError::Encoding)??;
+    if receipt.journal.bytes != journal {
+        return Err(VerifyError::ReceiptJournal);
+    }
+    // cut_header enforces ancestry from the unique base case even after
+    // that block has left the context window. Work alone cannot prove it.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| receipt.verify(image)))
+        .map_err(|_| VerifyError::Proof)?
+        .map_err(|_| VerifyError::Proof)?;
+    Ok(VerifiedEndpoint {
+        authenticated: journal[ENDPOINT_OFFSET..]
+            .try_into()
+            .map_err(|_| VerifyError::Journal)?,
+    })
+}
+
+fn decode(proof: &[u8]) -> Result<Receipt, VerifyError> {
+    // Check the RISC Zero 3.1 variant and seal word count before allowing
+    // bincode to allocate or enter a recursive receipt variant.
+    let prefix = proof.get(..12).ok_or(VerifyError::Encoding)?;
+    if prefix[..4] != 1u32.to_le_bytes() {
+        return Err(VerifyError::ReceiptKind);
+    }
+    let words = u64::from_le_bytes(prefix[4..].try_into().expect("seal length"));
+    if words == 0 || words > ((proof.len() - 12) / 4) as u64 {
+        return Err(VerifyError::Encoding);
+    }
+    // The bincode 1.3 slice decoder disables its byte limit.
     let mut reader = Cursor::new(proof);
     let receipt: Receipt = bincode::DefaultOptions::new()
         .with_fixint_encoding()
-        .with_limit(MAX_RECEIPT_BYTES as u64)
+        .with_limit(proof.len() as u64)
         .deserialize_from(&mut reader)
         .map_err(|_| VerifyError::Encoding)?;
     if reader.position() != proof.len() as u64 {
@@ -54,36 +104,31 @@ pub(super) fn verify(journal: &[u8], proof: &[u8]) -> Result<VerifiedEndpoint, V
     if !matches!(receipt.inner, InnerReceipt::Succinct(_)) {
         return Err(VerifyError::ReceiptKind);
     }
-    if receipt.journal.bytes != journal {
-        return Err(VerifyError::ReceiptJournal);
-    }
-    // The proof system stops on some malformed receipts instead of returning
-    // an error: a receipt it cannot read is refused like one it rejects.
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| receipt.verify(RECURSIVE_IMAGE)))
-        .map_err(|_| VerifyError::Proof)?
-        .map_err(|_| VerifyError::Proof)?;
-    Ok(endpoint)
+    Ok(receipt)
 }
 
-fn check_journal(journal: &[u8]) -> Result<VerifiedEndpoint, VerifyError> {
+fn check_journal(journal: &[u8]) -> Result<[u8; 32], VerifyError> {
     if journal.len() != JOURNAL_LEN || !journal.starts_with(JOURNAL_MAGIC) {
         return Err(VerifyError::Journal);
     }
-    if journal[JOURNAL_MAGIC.len()..GENESIS_OFFSET] != RECURSIVE_IMAGE {
+    let end = &journal[ENDPOINT_OFFSET..];
+    let height = u64::from_be_bytes(end[..8].try_into().expect("height"));
+    let image = image_for_height(height);
+    if journal[JOURNAL_MAGIC.len()..GENESIS_OFFSET] != image {
         return Err(VerifyError::Image);
     }
     if journal[GENESIS_OFFSET..ENDPOINT_OFFSET] != MAINNET_GENESIS {
         return Err(VerifyError::Genesis);
     }
-    let endpoint = VerifiedEndpoint {
-        authenticated: journal[ENDPOINT_OFFSET..]
-            .try_into()
-            .map_err(|_| VerifyError::Journal)?,
-    };
-    if endpoint.height() == 0 || endpoint.total_work() == 0 {
+    let work = u64::from_be_bytes(end[40..48].try_into().expect("work"));
+    if height == 0
+        || work == 0
+        || (height == CUT_HEIGHT && (end[8..40] != CUT_HASH || work != CUT_WORK))
+        || (height > CUT_HEIGHT && work <= CUT_WORK)
+    {
         return Err(VerifyError::Endpoint);
     }
-    Ok(endpoint)
+    Ok(image)
 }
 
 #[cfg(test)]

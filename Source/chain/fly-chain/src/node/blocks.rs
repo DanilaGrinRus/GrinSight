@@ -3,6 +3,25 @@
 
 use super::*;
 
+// Only a missing donor warrants an extra connection. A busy but suitable
+// source can serve the next sequential request on its existing link.
+fn standby_target(needs_archive: bool, mut archives: impl Iterator<Item = SocketAddr>) -> usize {
+    if needs_archive && archives.next().is_none() {
+        TARGET_PEERS.saturating_add(1).min(BULK_PEERS)
+    } else {
+        TARGET_PEERS
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn restart_boundary_only_reserves_one_slot_when_no_archive_peer_can_serve() {
+    let peer = SocketAddr::from(([127, 0, 0, 1], 1));
+    assert_eq!(standby_target(false, std::iter::empty()), TARGET_PEERS);
+    assert_eq!(standby_target(true, std::iter::empty()), TARGET_PEERS.saturating_add(1));
+    assert_eq!(standby_target(true, std::iter::once(peer)), TARGET_PEERS);
+}
+
 impl Node {
     /// The blocks applied reach the tip of the verified header chain, and
     /// no connected node claims more work than that chain has.
@@ -153,11 +172,11 @@ impl Node {
         for addr in expired {
             self.leave(addr, false, "no answer to requests for blocks");
         }
-        let capacity = crate::follow::window(self.links.iter().filter(|l| l.pibd).count());
-        let peers: Vec<_> = self
-            .links
-            .iter()
-            .filter(|l| l.pibd && self.bulk_available(l.addr, now))
+        let request = self.block_request();
+        let capable = self.links.iter().filter(|l| request.eligible(l));
+        let capacity = crate::follow::window(capable.clone().count());
+        let peers: Vec<_> = capable
+            .filter(|l| self.bulk_available(l.addr, now))
             .map(|l| l.addr)
             .collect();
         let plan = if let Some(follow) = self.follow.as_mut() {
@@ -208,16 +227,18 @@ impl Node {
         self.leave(source, true, "an invalid block");
     }
 
-    /// Only increase the Android target for a long catch-up.
+    /// Long catch-up and segment transfers have their own connection budgets.
     pub(super) fn target_peers(&self, now: Instant) -> usize {
-        let collecting = self.fetch.as_ref().is_some_and(|fetch| !fetch.complete());
         let lag = self.follow.as_ref().map_or(0, |f| self.chain.tip().height.saturating_sub(f.header().height));
         if lag > crate::follow::WINDOW {
             if cfg!(target_os = "android") && lag <= 256 { BULK_PEERS } else { BLOCK_PEERS }
-        } else if collecting || self.old.wanted(now) || self.history_kernels.active(now) || self.transfer_run.is_some() {
+        } else if self.segment_work(now) || self.transfer_run.is_some() {
             BULK_PEERS
         } else {
-            TARGET_PEERS
+            let archives = self.links.iter()
+                .filter(|l| self.usable_donor(donors::Request::HistoricalBlock, l))
+                .map(|l| l.addr);
+            standby_target(self.ranges.local.needs_archive_blocks(), archives)
         }
     }
 
@@ -225,16 +246,19 @@ impl Node {
     /// and every place is taken, after a while one node makes room for
     /// another.
     pub(super) fn able(&mut self, now: Instant) -> Vec<SocketAddr> {
-        let able: Vec<SocketAddr> = self.links.iter().filter(|l| l.pibd).map(|l| l.addr).collect();
+        let able: Vec<SocketAddr> = self.links.iter()
+            .filter(|l| donors::Request::Segments.eligible(l))
+            .map(|l| l.addr).collect();
         if !able.is_empty() {
             self.no_state_node_since = None;
             return able;
         }
         let since = *self.no_state_node_since.get_or_insert(now);
         let full = self.links.len() >= self.target_peers(now);
-        if let (true, true, Some(addr)) = (full, now.saturating_duration_since(since) >= NO_STATE_NODE_FOR, self.links.first().map(|l| l.addr)) {
+        if full && now.saturating_duration_since(since) >= NO_STATE_NODE_FOR {
+            let Some(addr) = self.idle_for_donor(donors::Request::Segments) else { return able };
             self.no_state_node_since = None;
-            self.leave(addr, false, "it does not give its state out");
+            self.leave(addr, false, "looking for a PIBD_HIST_1 segment donor");
         }
         able
     }

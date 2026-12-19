@@ -27,7 +27,7 @@ use keychain::{BlindingFactor, Identifier, IDENTIFIER_SIZE};
 use std::convert::TryInto;
 use std::fmt::{self, Debug};
 use std::io::{self, Read, Write};
-use std::{cmp, error, marker, string};
+use std::{error, marker, string};
 use util::secp::constants::{
 	AGG_SIGNATURE_SIZE, COMPRESSED_PUBLIC_KEY_SIZE, MAX_PROOF_SIZE, PEDERSEN_COMMITMENT_SIZE,
 	SECRET_KEY_SIZE,
@@ -782,12 +782,16 @@ impl Writeable for RangeProof {
 impl Readable for RangeProof {
 	fn read<R: Reader>(reader: &mut R) -> Result<RangeProof, Error> {
 		let len = reader.read_u64()?;
-		let max_len = cmp::min(len as usize, MAX_PROOF_SIZE);
-		let p = reader.read_fixed_bytes(max_len)?;
+		// Do not silently truncate a wire proof or turn a short proof into
+		// a full one by counting the zero padding as authenticated bytes.
+		if len > MAX_PROOF_SIZE as u64 {
+			return Err(Error::CorruptedData);
+		}
+		let p = reader.read_fixed_bytes(len as usize)?;
 		let mut proof = [0; MAX_PROOF_SIZE];
 		proof[..p.len()].clone_from_slice(&p[..]);
 		Ok(RangeProof {
-			plen: proof.len(),
+			plen: p.len(),
 			proof,
 		})
 	}

@@ -48,6 +48,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.identity.import" => self.rpc_identity_import(p),
             "paycore.identity.export" => self.rpc_identity_export(),
             "paycore.contacts.list" => self.rpc_contacts_list(),
+            "paycore.contacts.link" => self.rpc_contacts_link(p),
             "paycore.contacts.code" => self.rpc_contacts_code(p),
             "paycore.contacts.compare" => self.rpc_contacts_compare(p),
             "paycore.contacts.check" => self.rpc_contacts_check(p),

@@ -27,7 +27,7 @@
 //! and the piece is given at once, empty, without asking anybody. What is
 //! asked for is only where something can be found; which stretches those
 //! are follows from the public state, not from the wallet.
-mod cache;
+pub(crate) mod cache;
 #[cfg(test)]
 #[path = "../../../paycore/wallet/tests/support/v1_archive.rs"]
 mod v1_archive;
@@ -253,6 +253,18 @@ impl Old {
     /// Nothing held, nothing asked.
     pub fn new() -> Old {
         Old::default()
+    }
+
+    pub(crate) fn cached_proof(&self, block: Hash, id: SegmentIdentifier) -> Option<Segment<RangeProof>> {
+        self.cache.as_ref()?.load(block, id)
+    }
+
+    pub(crate) fn offer_proof(&mut self, block: Hash, id: SegmentIdentifier, bytes: &[u8]) {
+        if !self.completed && self.at.as_ref().is_some_and(|at| at.hash == block) {
+            if let Some(cache) = &mut self.cache {
+                let _ = cache.save(block, id, bytes);
+            }
+        }
     }
 
     /// Persistent search in the profile's chain directory.

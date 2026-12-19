@@ -1,7 +1,7 @@
 //! Real local TCP, separate stores, independent ordinary header/PIBD replay.
 //! No clock quorum or spend permission is manufactured by this fixture.
 use super::*;
-use crate::node::zerorisk::{OLD_M3, OLD_M5, RELEASE_KERNELS, RELEASE_RECEIPT};
+use crate::node::zerorisk::{OLD_M3, OLD_M5, RELEASE_HISTORY, RELEASE_KERNELS, RELEASE_RECEIPT};
 use fly_chain_headers::chain::HeaderChain;
 use sha2::{Digest, Sha256};
 use std::{
@@ -22,135 +22,64 @@ fn receive_range(
     let sent = wire::Traffic::default();
     let traffic = wire::Traffic::default();
     thread::scope(|scope| {
-        let server =
-            scope.spawn(|| wire::serve_with_range(listener, pair, Some(raw), &stop, &sent));
+        let server = scope.spawn(|| wire::serve_scoped(listener, pair, raw, &stop, &sent, None));
         let job = client::Job::start(client::Source::Remote {
             route: crate::net::Route::Native,
             sources: vec![addr.to_string()],
             minimum: boundary(pair),
             range_base: Some(Box::new(pair.clone())),
-            have_range: false,
+            have_complete: false,
             traffic: traffic.clone(),
         });
         let result = job.map(|job| job.finish());
         stop.store(true, Ordering::Release);
         server.join().unwrap()?;
-        let (_, range, reason) = result?.unwrap().map_err(io::Error::other)?;
+        let (received, range, reason) = result?.unwrap().map_err(io::Error::other)?;
         assert_eq!(sent.sent(), traffic.received());
-        assert!(traffic.received() < raw.len() as u64 + 1024);
+        assert_eq!(traffic.sent(), 7 + 4 * 39);
+        assert_eq!(received.export_history(), pair.export_history());
         range.ok_or_else(|| io::Error::other(reason.unwrap_or("missing M6")))
     })
 }
 
 #[test]
-fn range_only_and_forged_payload() -> io::Result<()> {
-    let pair = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
-    receive_range(&pair, RAW)?;
-    let mut bad = RAW.to_vec();
-    bad[0] ^= 1;
-    assert_eq!(
-        receive_range(&pair, &bad).err().unwrap().to_string(),
-        "m6_rejected"
-    );
-    Ok(())
-}
-
-#[test]
-fn optional_range_on_new_pair_and_legacy_peer() -> io::Result<()> {
-    let pair = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
-    let prior = VerifiedPair::verify_candidate(OLD_M3, OLD_M5, NOW)?;
-    for (range, expected) in [
-        (None, Some("m6_missing")),
-        (Some(&RAW[..32]), Some("m6_rejected")),
-        (Some(RAW), None),
-    ] {
-        let listener = TcpListener::bind("127.0.0.1:0")?;
-        let addr = listener.local_addr()?;
-        let stop = AtomicBool::new(false);
-        let sent = wire::Traffic::default();
-        thread::scope(|scope| -> io::Result<()> {
-            let server =
-                scope.spawn(|| wire::serve_with_range(listener, &pair, range, &stop, &sent));
+fn same_pair_id_does_not_suppress_missing_history_or_range() -> io::Result<()> {
+    let pair = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, NOW)?;
+    let old_cache = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
+    assert!(old_cache.export_history().is_none());
+    assert_eq!(wire::Offer::new(&pair)?, wire::Offer::new(&old_cache)?);
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let addr = listener.local_addr()?;
+    let stop = AtomicBool::new(false);
+    let sent = wire::Traffic::default();
+    let traffic = wire::Traffic::default();
+    thread::scope(|scope| -> io::Result<()> {
+        let server = scope.spawn(|| wire::serve_scoped(listener, &pair, RAW, &stop, &sent, None));
+        let mut results = Vec::new();
+        for (base, complete) in [(&old_cache, true), (&pair, false), (&pair, true)] {
             let job = client::Job::start(client::Source::Remote {
                 route: crate::net::Route::Native,
                 sources: vec![addr.to_string()],
-                minimum: boundary(&prior),
-                range_base: Some(Box::new(prior.clone())),
-                have_range: false,
-                traffic: wire::Traffic::default(),
+                minimum: boundary(base),
+                range_base: Some(Box::new(base.clone())),
+                have_complete: complete,
+                traffic: traffic.clone(),
             });
-            let result = job.map(|job| job.finish());
-            stop.store(true, Ordering::Release);
-            server.join().unwrap()?;
-            let (got, received, reason) = result?.unwrap().map_err(io::Error::other)?;
-            assert_eq!(got.export_bytes(), pair.export_bytes());
-            assert_eq!(received.is_some(), expected.is_none());
-            assert_eq!(reason, expected);
-            Ok(())
-        })?;
-    }
-    Ok(())
-}
-
-#[test]
-fn range_failure_priority_across_sources() -> io::Result<()> {
-    use wire::RangeFailure::{Missing, Network, Rejected, Timeout};
-    let pair = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
-    let stop = AtomicBool::new(false);
-    let traffic = wire::Traffic::default();
-    let request = |sources: &[&str]| {
-        let sources: Vec<_> = sources.iter().map(|s| s.to_string()).collect();
-        wire::range(
-            &sources,
-            &pair,
-            |name, _| match name {
-                "timeout" => Err(io::ErrorKind::TimedOut.into()),
-                "offline" => Err(io::ErrorKind::ConnectionRefused.into()),
-                _ => TcpStream::connect(name),
-            },
-            &stop,
-            &traffic,
-            Instant::now() + wire::ROUND,
-        )
-    };
-    let bad = TcpListener::bind("127.0.0.1:0")?;
-    let old = TcpListener::bind("127.0.0.1:0")?;
-    let good = TcpListener::bind("127.0.0.1:0")?;
-    let a = bad.local_addr()?.to_string();
-    let b = old.local_addr()?.to_string();
-    let c = good.local_addr()?.to_string();
-    thread::scope(|scope| {
-        let workers =
-            [(bad, Some(&RAW[..32])), (old, None), (good, Some(RAW))].map(|(listener, range)| {
-                let pair = &pair;
-                let stop = &stop;
-                scope.spawn(move || {
-                    wire::serve_with_range(listener, pair, range, stop, &wire::Traffic::default())
-                })
-            });
-        let observed = [
-            request(&[&a, &b, "timeout"]).err(),
-            request(&["timeout", &b, &a]).err(),
-            request(&["timeout", &b]).err(),
-            request(&["offline", &b]).err(),
-            request(&[&b]).err(),
-            request(&[&a, &b, &c]).err(),
-        ];
-        stop.store(true, Ordering::Release);
-        for worker in workers {
-            worker.join().unwrap()?;
+            results.push(job.map(|job| job.finish()));
         }
-        assert_eq!(
-            observed,
-            [
-                Some(Rejected),
-                Some(Rejected),
-                Some(Timeout),
-                Some(Network),
-                Some(Missing),
-                None
-            ]
-        );
+        stop.store(true, Ordering::Release);
+        server.join().unwrap()?;
+        for (i, result) in results.into_iter().enumerate() {
+            let result = result?.ok_or_else(|| io::Error::other("cancelled"))?;
+            if i == 2 {
+                assert_eq!(result.err(), Some("old"));
+            } else {
+                let (received, range, _) = result.map_err(io::Error::other)?;
+                assert_eq!(received.export_history(), pair.export_history());
+                assert_eq!(range.unwrap().raw(), RAW);
+            }
+        }
+        assert_eq!(traffic.sent(), 2 * (7 + 4 * 39) + 7);
         Ok(())
     })
 }
@@ -160,7 +89,7 @@ pub(in crate::node) fn check_range(
     follow: &crate::follow::Follow,
 ) -> io::Result<()> {
     use crate::node::range_history::Ranges;
-    let pair = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
+    let pair = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, NOW)?;
     let root = tempfile::tempdir()?;
     std::fs::write(root.path().join("range-policy-v1.txt"), "required")?;
     let mut receiver = Ranges::open(root.path());
@@ -198,6 +127,17 @@ pub(in crate::node) fn check_range(
 const NOW: u64 = 2_000_000_000;
 
 pub(in crate::node) fn transfer(a: &VerifiedPair) -> io::Result<VerifiedPair> {
+    // This fixture is exclusively the public H set. The historical two-file
+    // fixture has no right to publish before the full release is verified.
+    assert_eq!(a.export_bytes(), (RELEASE_RECEIPT, RELEASE_KERNELS));
+    let (complete, range) =
+        verify_bundle(RELEASE_RECEIPT, RELEASE_KERNELS, RELEASE_HISTORY, RAW, NOW)
+            .map_err(io::Error::other)?;
+    let a = if a.export_history().is_some() {
+        a
+    } else {
+        &complete
+    };
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let addr = listener.local_addr()?;
     let stop = AtomicBool::new(false);
@@ -205,7 +145,8 @@ pub(in crate::node) fn transfer(a: &VerifiedPair) -> io::Result<VerifiedPair> {
     let serving = wire::Traffic::default();
     let started = Instant::now();
     let candidate = thread::scope(|scope| {
-        let worker = scope.spawn(|| wire::serve(listener, a, &stop, &serving));
+        let worker =
+            scope.spawn(|| wire::serve_scoped(listener, a, range.raw(), &stop, &serving, None));
         let result = wire::fetch(
             &["source".to_owned()],
             |_, limit| TcpStream::connect_timeout(&addr, limit),
@@ -224,7 +165,9 @@ pub(in crate::node) fn transfer(a: &VerifiedPair) -> io::Result<VerifiedPair> {
     assert_eq!(traffic.received(), serving.sent());
     assert_eq!(traffic.sent(), serving.received());
     let proof = Instant::now();
-    let pair = client::authenticate(candidate, NOW).map_err(io::Error::other)?;
+    let (pair, incoming_range) = client::authenticate(candidate, NOW).map_err(io::Error::other)?;
+    assert_eq!(pair.export_history(), a.export_history());
+    assert_eq!(incoming_range.raw(), range.raw());
     let (m3, m5) = pair.export_bytes();
     println!(
         "GSZKR H={} receive_ms={} proof_ms={} rx={} tx={} M3={:x} M5={:x}",
@@ -263,6 +206,10 @@ pub(in crate::node) fn linked_chain(
     }
     let mut session = Session::default();
     session.pending = Some((received.clone(), false));
+    session.range = Some(
+        crate::node::range_history::Candidate::remote(received.header(), RAW)
+            .map_err(io::Error::other)?,
+    );
     session.phase = Some("linked");
     let until = Instant::now() + Duration::from_secs(30);
     while session.pending.is_some() || session.mirroring.is_some() {
@@ -279,7 +226,9 @@ pub(in crate::node) fn linked_chain(
         received.export_bytes()
     );
     drop(session);
-    let linked = vault::restore(root, NOW)?;
+    let (linked, range) = vault::restore(root, NOW)?;
+    assert_eq!(linked.export_history(), received.export_history());
+    assert_eq!(range.unwrap().raw(), RAW);
     assert_eq!(linked.export_bytes(), received.export_bytes());
     Ok(linked)
 }
@@ -311,18 +260,19 @@ fn receiver_can_cancel_without_opening_a_listener() -> io::Result<()> {
     let mut session = Session::new(root.path(), Net::Main);
     assert!(session.mode.is_none() && session.listen.is_none() && session.job.is_none());
     let old = VerifiedPair::verify_candidate(OLD_M3, OLD_M5, NOW)?;
-    let current = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
+    let current = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, NOW)?;
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let addr = listener.local_addr()?;
     let traffic = wire::Traffic::default();
     let stop = AtomicBool::new(false);
     thread::scope(|scope| -> io::Result<()> {
-        let server = scope.spawn(|| wire::serve(listener, &current, &stop, &traffic));
+        let server =
+            scope.spawn(|| wire::serve_scoped(listener, &current, RAW, &stop, &traffic, None));
         let job = client::Job::start(client::Source::Remote {
             route: crate::net::Route::Native,
             sources: vec![addr.to_string()],
             range_base: None,
-            have_range: false,
+            have_complete: false,
             minimum: boundary(&old),
             traffic: session.traffic.clone(),
         });
@@ -342,10 +292,13 @@ fn receiver_can_cancel_without_opening_a_listener() -> io::Result<()> {
 #[test]
 fn received_range_survives_pair_change_and_history_miss_releases_slot() -> io::Result<()> {
     let root = tempfile::tempdir()?;
-    let pair = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, NOW)?;
+    let pair = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, NOW)?;
     let mut s = Session::default();
     s.pending = Some((pair.clone(), true));
-    s.range = Some(receive_range(&pair, RAW)?);
+    s.range = Some(
+        crate::node::range_history::Candidate::remote(pair.header(), RAW)
+            .map_err(io::Error::other)?,
+    );
     let mut bound = false;
     s.progress(Decision::Linked, root.path(), false, |_, target| {
         assert_eq!(target.header(), pair.header());
@@ -361,8 +314,16 @@ fn received_range_survives_pair_change_and_history_miss_releases_slot() -> io::R
     assert!(!outside_history(1000, 1000, 8200));
     assert!(outside_history(1000, 1000, 8201));
     s.pending = Some((pair.clone(), false));
-    s.range = Some(receive_range(&pair, RAW)?);
-    s.progress(Decision::Unavailable, root.path(), true, |_, _| unreachable!());
+    s.range = Some(
+        crate::node::range_history::Candidate::remote(pair.header(), RAW)
+            .map_err(io::Error::other)?,
+    );
+    s.progress(
+        Decision::Unavailable,
+        root.path(),
+        true,
+        |_, _| unreachable!(),
+    );
     assert_eq!(s.phase, Some("history_unavailable"));
     assert!(s.pending.is_none() && s.range.is_none());
     s.pending = Some((pair, false));
@@ -370,5 +331,27 @@ fn received_range_survives_pair_change_and_history_miss_releases_slot() -> io::R
     s.progress(Decision::Linked, root.path(), false, |_, _| unreachable!());
     assert_eq!(s.phase, Some("m6_rejected"));
     assert!(s.pending.is_none());
+    Ok(())
+}
+
+#[test]
+fn local_bitmap_gap_retries_but_a_mismatch_never_commits() -> io::Result<()> {
+    let root = tempfile::tempdir()?;
+    let (pair, range) = verify_bundle(RELEASE_RECEIPT, RELEASE_KERNELS, RELEASE_HISTORY, RAW, NOW)
+        .map_err(io::Error::other)?;
+    let mut session = Session::default();
+    session.pending = Some((pair.clone(), false));
+    session.range = Some(range);
+    session.progress(Decision::Linked, root.path(), true, |_, _| {
+        Err("m6_bitmap_unavailable")
+    });
+    assert_eq!(session.phase, Some("m6_waiting"));
+    assert!(session.pending.is_some() && session.active.is_none());
+    session.retry_remote = None;
+    session.progress(Decision::Linked, root.path(), true, |_, _| Err("m6_bitmap"));
+    assert_eq!(session.phase, Some("m6_rejected"));
+    assert!(session.pending.is_none() && session.writing.is_none());
+    assert!(session.active.is_none() && session.range.is_none());
+    assert!(!root.path().join("gszkr-v1").exists());
     Ok(())
 }

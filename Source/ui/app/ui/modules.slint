@@ -6,7 +6,7 @@ import { ConnectionCheck } from "connection-state.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { Btn, Card, Segment, Muted } from "parts.slint";
-import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, BoardPhotos } from "marketplace.slint";
+import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, BoardPhotos, HiddenAuthors } from "marketplace.slint";
 import { ExchangePanel } from "exchange.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -162,7 +162,7 @@ export component ModulesApart inherits Window {
     background: Theme.bg;
     // a thread counts as read here only when nothing covers it
     out property <bool> board-thread-visible: !root.private-screen && !ConnectionCheck.reviewing && !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.thread-listing != ""
-        && !Marketplace.glaux-confirm && Marketplace.pending-action == "";
+        && !Marketplace.hidden-open && !Marketplace.glaux-confirm && Marketplace.pending-action == "";
     FocusScope {
         visible: !root.private-screen;
         enabled: !root.private-screen;
@@ -185,6 +185,7 @@ export component ModulesApart inherits Window {
         if !Marketplace.apart-exchange && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
         if !Marketplace.apart-exchange && Marketplace.pending-action != "": BoardActionConfirmation {}
         if !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.photo-panel != "": BoardPhotos {}
+        if !Marketplace.apart-exchange && Marketplace.hidden-open: HiddenAuthors {}
         if ConnectionCheck.reviewing: RouteConfirmation {}
     }
     if root.private-screen: PrivacyNotice {}

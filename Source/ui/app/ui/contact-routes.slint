@@ -1,0 +1,107 @@
+import { Btn, Segmented, Segment, Muted, Heading } from "parts.slint";
+import { Theme } from "theme.slint";
+
+export struct ContactEndpoint {
+    key: string, glaux: bool, peer: int, address: string, unread: int,
+}
+
+export struct LinkChoice {
+    key: string, name: string, short-key: string, address: string,
+}
+
+export global ContactRoutes {
+    in property <[ContactEndpoint]> rows;
+    // The visible prefix contains one row per person. A hidden endpoint still
+    // has its own stable key, conversation, check mark and payment history.
+    in property <int> count: -1;
+    public pure function size(total: int) -> int {
+        return self.count < 0 ? total : min(self.count, total);
+    }
+    public pure function peer(i: int) -> int {
+        return i >= 0 && i < self.rows.length ? self.rows[i].peer : -1;
+    }
+    public pure function address(i: int) -> string {
+        return i >= 0 && i < self.rows.length ? self.rows[i].address : "";
+    }
+    public pure function badge(i: int) -> string {
+        return i >= 0 && i < self.rows.length && self.rows[i].unread > 0 ? " · " + self.rows[i].unread : "";
+    }
+    in property <[LinkChoice]> choices;
+    in property <string> editing-name;
+    in property <bool> linked;
+    callback change(LinkChoice, bool);
+}
+
+export component ChatChannels inherits HorizontalLayout {
+    in property <int> current;
+    in property <bool> busy;
+    callback choose(int);
+    private property <int> other: ContactRoutes.peer(root.current);
+    private property <bool> glaux: root.other >= 0 && ContactRoutes.rows[root.current].glaux;
+    private property <int> nostr-index: root.glaux ? root.other : root.current;
+    private property <int> glaux-index: root.glaux ? root.current : root.other;
+    padding-left: 10px;
+    padding-right: 10px;
+    Segmented {
+        Segment {
+            row: 0; col: 0; text: "Nostr" + ContactRoutes.badge(root.nostr-index);
+            selected: !root.glaux; enabled: !root.busy;
+            clicked => { if root.glaux { root.choose(root.nostr-index); } }
+        }
+        Segment {
+            row: 0; col: 1; text: "GlauxMail" + ContactRoutes.badge(root.glaux-index);
+            selected: root.glaux; enabled: !root.busy;
+            clicked => { if !root.glaux { root.choose(root.glaux-index); } }
+        }
+    }
+}
+
+export component LinkChannels inherits VerticalLayout {
+    in property <string> stored;
+    in property <bool> busy;
+    in property <bool> unchanged;
+    private property <bool> expanded: false;
+    private property <int> selected: -1;
+    spacing: 6px;
+    Btn {
+        kind: tonal;
+        text: ContactRoutes.linked ? @tr("Linked GlauxMail contact") : @tr("Link a GlauxMail contact");
+        enabled: !root.busy;
+        clicked => { root.expanded = !root.expanded; root.selected = -1; }
+    }
+    if !root.unchanged && (root.expanded || ContactRoutes.linked): Muted {
+        text: @tr("Save changes first. Changing the address separates the contacts.");
+        wrap: word-wrap;
+    }
+    if root.expanded && root.unchanged: VerticalLayout {
+        spacing: 6px;
+        if !ContactRoutes.linked: Muted {
+            text: @tr("Choose the same person. Verify their GlauxMail key separately. Older versions may not open this wallet after linking.");
+            wrap: word-wrap;
+        }
+        for other[i] in ContactRoutes.choices: VerticalLayout {
+            spacing: 6px;
+            if !ContactRoutes.linked: Btn {
+                size: S;
+                text: other.name + " · " + other.short-key + "…";
+                elide-label: true;
+                enabled: !root.busy;
+                clicked => { root.selected = root.selected == i ? -1 : i; }
+            }
+            if root.selected == i || ContactRoutes.linked: VerticalLayout {
+                spacing: 6px;
+                Heading { text: other.name + " · GlauxMail"; font-size: 14px; wrap: char-wrap; }
+                Muted { text: other.key; wrap: char-wrap; }
+                if other.address != "": Muted { text: other.address; wrap: char-wrap; }
+                if root.stored != "" && other.address != "" && root.stored != other.address: Muted {
+                    color: Theme.warn; text: @tr("The Grin addresses differ."); wrap: word-wrap;
+                }
+                Btn {
+                    text: ContactRoutes.linked ? @tr("Separate contacts") : @tr("Link contacts");
+                    enabled: !root.busy && (root.stored == "" || other.address == "" || root.stored == other.address);
+                    clicked => { ContactRoutes.change(other, !ContactRoutes.linked); }
+                }
+            }
+        }
+    }
+}

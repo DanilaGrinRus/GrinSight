@@ -208,6 +208,21 @@ impl Store {
         Ok(first.ok_or_else(missing_point)?.point)
     }
 
+    /// Bounded input for recognizing a superseded profile *before* applying
+    /// the current receipt filter. These bytes confer no verification status.
+    pub fn receipt_banks(&self) -> io::Result<Vec<Vec<u8>>> {
+        let mut banks = Vec::new();
+        for name in SLOTS {
+            match read_slot(&self.root.join(name)) {
+                Ok(bytes) if !banks.contains(&bytes) => banks.push(bytes),
+                Ok(_) => {}
+                Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::InvalidData) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(banks)
+    }
+
     /// Identify old cache origins without opening, creating or repairing
     /// their journals. The caller checks the selected file against the new tip.
     pub fn verified_bases(&self) -> io::Result<Vec<VerifiedPoint>> {
@@ -441,6 +456,63 @@ impl Store {
         }
         sync_directory(&self.root)?;
         Ok(next)
+    }
+
+    /// Reissue the same boundary under a different verifier. The caller
+    /// identifies the retired artifact. Only the NEW receipt can create a
+    /// VerifiedPoint. Replay private copies so even a failed replay (which
+    /// normally trims an incomplete tail) never modifies the previous store.
+    pub fn stage_reissue(
+        &mut self,
+        previous: &Store,
+        bytes: &[u8],
+        now: u64,
+        mut progress: impl FnMut(u64) -> bool,
+    ) -> io::Result<BlockHeader> {
+        let base = self.stage_pair(bytes, None, now, |_| true)?.base_point().clone();
+        let mut best: Option<(usize, BlockHeader)> = None;
+        for (index, name) in ANCHORS.iter().enumerate() {
+            let path = previous.journal_path(index, &base, false)?;
+            if anchor::journal_matches(&path, &base)? != Some(true) {
+                continue;
+            }
+            let mut source = File::open(&path)?;
+            let length = source.metadata()?.len();
+            let mut copy = tempfile::NamedTempFile::new_in(&self.root)?;
+            if io::copy(&mut source, &mut copy)? != length {
+                return Err(bad("GPU migration source changed during replay"));
+            }
+            copy.as_file().sync_all()?;
+            let saved = self.root.join(name);
+            copy.persist(&saved).map_err(|e| e.error)?;
+            let replayed = Anchor::open_replaying(
+                saved.clone(), base.clone(), self.lock.clone(), now, |point| {
+                    if !progress(point.tip().height) {
+                        return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "GPU migration stopped"));
+                    }
+                    Ok(())
+                },
+            )?;
+            if fs::metadata(saved)?.len() != length {
+                return Err(bad("GPU migration cannot authenticate the complete saved suffix"));
+            }
+            let tip = replayed.point().tip();
+            if best.as_ref().is_some_and(|(_, other)| {
+                tip.total_difficulty() == other.total_difficulty() && tip != other
+            }) {
+                return Err(bad("GPU migration found conflicting tips"));
+            }
+            if best.as_ref().is_none_or(|(_, other)| tip.total_difficulty() > other.total_difficulty()) {
+                best = Some((index, tip.clone()));
+            }
+        }
+        let (index, tip) = best.ok_or_else(|| bad("GPU migration requires a matching saved journal"))?;
+        let mut mirror = tempfile::NamedTempFile::new_in(&self.root)?;
+        io::copy(&mut File::open(self.root.join(ANCHORS[index]))?, &mut mirror)?;
+        mirror.as_file().sync_all()?;
+        mirror.persist(self.root.join(ANCHORS[1 - index])).map_err(|e| e.error)?;
+        sync_directory(&self.root)?;
+        Ok(tip)
     }
 
     fn unpaired_journals(

@@ -1,6 +1,12 @@
 use std::error::Error;
 
 fn main() -> Result<(), Box<dyn Error>> {
+    if cfg!(feature = "staged-layout") {
+        let dir = std::env::var("DEP_FLY_UI_SHEETS_DIRECTORY")?;
+        println!("cargo:rustc-env=SLINT_INCLUDE_GENERATED={dir}/windows.rs");
+        println!("cargo:rerun-if-changed=build.rs");
+        return Ok(());
+    }
     // Slint 1.19 reads the gettext domain from this variable. Set it only in
     // this single-threaded build script, before starting Slint. Watching the
     // original catalogues keeps generated files out of Cargo's input list.

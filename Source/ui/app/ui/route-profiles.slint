@@ -30,7 +30,7 @@ export component RouteProfiles inherits VerticalLayout {
             VerticalLayout { alignment: center; Icon { sign: Icons.shield; size: 20px; tint: #aa89ed; } }
             Text { text: @tr("Tor profile"); color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center; }
         }
-        for label[i] in [@tr("Custom"), @tr("Everything through Tor"), @tr("Address payments only")]: Preset {
+        for label[i] in [@tr("Custom"), @tr("Tor except GlauxMail"), @tr("Address payments only")]: Preset {
             row: !root.wide && root.width < 650px && i == 2 ? 1 : 0;
             col: root.wide ? i + 1 : root.width < 650px && i == 2 ? 0 : i;
             colspan: !root.wide && root.width < 650px && i == 2 ? 2 : 1;
@@ -70,7 +70,7 @@ export component RouteProfiles inherits VerticalLayout {
         color: Theme.muted; font-size: 13px; wrap: word-wrap;
     }
     if root.active && root.profile == 1: Text {
-        text: @tr("If Tor stops, services wait for it. GlauxMail is paused."); font-size: 13px; color: Theme.muted; wrap: word-wrap;
+        text: @tr("Services using Tor wait for it to reconnect. GlauxMail has its own settings."); font-size: 13px; color: Theme.muted; wrap: word-wrap;
     }
     if !root.active: Text { text: @tr("Turn on Tor to select a routing profile."); font-size: 13px; color: Theme.muted; wrap: word-wrap; }
 }

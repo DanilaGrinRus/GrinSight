@@ -35,6 +35,7 @@ pub(super) fn wire(app: &App) {
         }
         card_ui::reset(&app);
         with(|f| {
+            contact_routes::editor(&app, f, &c);
             f.edit_key = Some(c.key.clone());
             contact_phrase::show_editor(&app, Some(&c), &f.phrase_checks);
         });

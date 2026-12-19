@@ -332,7 +332,7 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
         assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions after sync").next().is_none());
 
         // The first-run default used direct sync, but this wallet now has
-        // Everything through Tor. A second setup must start from that choice.
+        // Tor except GlauxMail. A second setup must start from that choice.
         app.set_has_profile(true);
         onboarding.set_pending(false);
         onboarding.set_mode(3);
@@ -624,7 +624,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     assert_eq!(chosen.borrow().as_str(), "i2p");
     app.global::<crate::ui::ConnectionCheck>().set_glaux_paused(true);
     paint();
-    assert_eq!(button(&app, "Enable listener")?.accessible_enabled(), Some(false));
+    assert!(!exists("Enable listener"));
     app.global::<crate::ui::ConnectionCheck>().set_glaux_paused(false);
     paint();
     ElementHandle::find_by_accessible_label(&app, "I2P, then direct").next().checked()?.invoke_accessible_default_action();
@@ -633,6 +633,8 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     assert!(exists(built_in));
     assert!(g.get_auto_warning().contains("IP"));
     g.set_tor_route(false);
+    paint();
+    assert!(exists("Keep direct GlauxMail enabled when Tor is on"));
     button(&app, "Enable listener")?.invoke_accessible_default_action();
     assert_eq!(chosen.borrow().as_str(), "auto");
     ElementHandle::find_by_accessible_label(&app, "Direct only").next().checked()?.invoke_accessible_default_action();
@@ -661,38 +663,41 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     stopped.set(false);
     paint();
     assert!(exists("Reception is enabled but inactive."));
-    assert!(!exists("Allow GlauxMail outside Tor"));
+    assert!(exists("Allow GlauxMail outside Tor") && !exists("Enable listener"));
     button(&app, "Stop listener")?.invoke_accessible_default_action();
     assert!(stopped.get());
     let warning = "If enabled, GlauxMail may resume outside Tor. Your IP is visible to contacts you connect to directly or to the I2P routers you use.";
     for profile in [2, 0] {
         check.invoke_choose_profile(profile);
         paint();
-        assert!(check.get_reviewing() && exists(warning));
+        assert!(check.get_reviewing() && !exists(warning));
         button(&app, "Cancel")?.invoke_accessible_default_action();
         assert!(!check.get_reviewing() && check.get_glaux_paused());
         assert_eq!(check.get_route_profile(), 1);
     }
     g.set_configured_enabled(false);
-    check.set_route_profile(0);
     let resumed = std::rc::Rc::new(std::cell::Cell::new(None));
     let requested = resumed.clone();
     check.on_resume_glaux(move |confirmed| requested.set(Some(confirmed)));
-    paint();
-    assert!(!exists("Stop listener"));
-    button(&app, "Allow GlauxMail outside Tor")?.invoke_accessible_default_action();
-    paint();
-    assert!(check.get_reviewing() && exists(warning));
-    assert_eq!(resumed.get(), None);
-    button(&app, "Cancel")?.invoke_accessible_default_action();
-    assert!(!check.get_reviewing() && check.get_glaux_paused());
-    assert_eq!(resumed.get(), None);
-    paint();
-    button(&app, "Allow GlauxMail outside Tor")?.invoke_accessible_default_action();
-    paint();
-    button(&app, "Apply")?.invoke_accessible_default_action();
-    assert_eq!(resumed.get(), Some(true));
-    assert!(!check.get_reviewing() && !g.get_enabled());
+    for profile in [1, 0, 2] {
+        resumed.set(None);
+        check.set_route_profile(profile);
+        paint();
+        assert!(!exists("Stop listener") && !exists("Enable listener"));
+        button(&app, "Allow GlauxMail outside Tor")?.invoke_accessible_default_action();
+        paint();
+        assert!(check.get_reviewing() && exists(warning));
+        assert_eq!(resumed.get(), None);
+        button(&app, "Cancel")?.invoke_accessible_default_action();
+        assert!(!check.get_reviewing() && check.get_glaux_paused());
+        assert_eq!(resumed.get(), None);
+        paint();
+        button(&app, "Allow GlauxMail outside Tor")?.invoke_accessible_default_action();
+        paint();
+        button(&app, "Apply")?.invoke_accessible_default_action();
+        assert_eq!(resumed.get(), Some(true));
+        assert!(!check.get_reviewing() && !g.get_enabled());
+    }
     check.set_glaux_paused(false);
     check.set_uses_tor(false);
     g.set_configured_enabled(true);

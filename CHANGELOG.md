@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.5.5 · Перенос профиля и платежи / Profile export and payments
+
+[Заметки к выпуску](Documents/RELEASE-0.5.5.md#ru) · [Release notes](Documents/RELEASE-0.5.5.md#en) · [v0.5.4A → v0.5.5](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4A...v0.5.5) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.5)
+
+Добавлен экспорт зашифрованного файла профиля. Обновлены проверка сохранённых блоков, поиск пиров и выбор канала платежа. Импорт .gst пока недоступен.
+
+Encrypted profile export, parallel block checks on restart, earlier peer discovery and per-payment channel selection. Importing .gst files is not yet supported.
+
 ## 0.5.4A · Синхронизация, фото и обменник / Sync, photos and exchange
 
 [Заметки к выпуску](Documents/RELEASE-0.5.4A.md#ru) · [Release notes](Documents/RELEASE-0.5.4A.md#en) · [v0.5.4 → v0.5.4A](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4...v0.5.4A) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A)

@@ -26,6 +26,7 @@ impl State {
             v_deltas: Vec::new(),
             identity: None,
             contacts: BTreeMap::new(),
+            contact_links: BTreeSet::new(),
             old: None,
             conversations: Conversations::default(),
             group_choices: BTreeMap::new(),
@@ -47,7 +48,24 @@ impl State {
     }
 
     pub(crate) fn decode(b: &[u8]) -> Result<State, CoreError> {
-        serde_json::from_slice(b).map_err(|_| CoreError::Corrupt)
+        let mut state: State = serde_json::from_slice(b).map_err(|_| CoreError::Corrupt)?;
+        // Use the same one-to-one and transport checks on a checkpoint as on replay.
+        for pair in std::mem::take(&mut state.contact_links) {
+            state.apply(&Event::ContactLink { pair, linked: true }).map_err(|_| CoreError::Corrupt)?;
+        }
+        Ok(state)
+    }
+
+    pub(crate) fn contact_pair(&self, pair: ContactPair) -> Result<(&ContactRec, &ContactRec), CoreError> {
+        let nostr = self.contacts.get(&hex(&pair.nostr)).ok_or(CoreError::NotFound)?;
+        let glaux = self.contacts.get(&hex(&pair.glaux)).ok_or(CoreError::NotFound)?;
+        if nostr.key != pair.nostr || glaux.key != pair.glaux || nostr.glaux_invite.is_some() || glaux.glaux_invite.is_none() {
+            return Err(CoreError::Refused("contact uses another transport"));
+        }
+        if nostr.address.is_some() && glaux.address.is_some() && nostr.address != glaux.address {
+            return Err(CoreError::Refused("contact addresses do not match"));
+        }
+        Ok((nostr, glaux))
     }
 
     /// Glaux seals through its own identity. Only Nostr uses the wallet's transport identity.

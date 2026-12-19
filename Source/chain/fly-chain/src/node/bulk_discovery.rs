@@ -1,11 +1,10 @@
 //! Background data source discovery and bounded header recovery without DNS.
-use super::{Candidate, Node, Try, BLOCK_PEERS, BULK_PEERS};
+use super::{donors::Request, Candidate, Node, Try, BLOCK_PEERS, TARGET_PEERS};
 
 /// Addresses nodes advertised that are remembered for bulk data. 0.5.2: on
 /// a computer there is room for the twelve peers of the blocks and for
 /// those that do not answer.
 const REMEMBERED: usize = if cfg!(target_os = "android") { crate::bulk_peers::LIMIT } else { 48 };
-use grin_p2p::Capabilities;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -147,19 +146,19 @@ impl Node {
         }
         // more peers, if there are too few
         let bulk_wanted =
-            self.target_peers(now) >= BULK_PEERS && self.control_links().next().is_some();
+            self.target_peers(now) > TARGET_PEERS && self.control_links().next().is_some();
         if bulk_wanted {
             self.discover_bulk(now);
             if self.links.iter().filter(|l| self.onion(l.addr).is_none()).count() >= self.target_peers(now)
-                && self.control_links().count() > 1
                 && self
                     .candidates
                     .iter()
                     .any(|c| c.onion.is_none() && c.bulk_only && c.state == Try::Idle && !c.dropped && c.next_try <= now)
             {
-                let replace = self.control_links().find(|l| !l.pibd).map(|l| l.addr);
+                let request = self.bulk_request(now);
+                let replace = self.idle_for_donor(request);
                 if let Some(addr) = replace {
-                    self.leave(addr, false, "making room for a PIBD source");
+                    self.leave(addr, false, "making room for an eligible data source");
                 }
             }
         } else if !self.bulk_still_in_use(now) {
@@ -250,11 +249,28 @@ impl Node {
                 .as_ref()
                 .is_some_and(|f| f.header().height < self.chain.tip().height)
             || self.old.wanted(now)
+            || self.ranges.local.needs_archive_blocks()
             || self.transfer_run.is_some()
     }
 
+    /// A change of task can leave data-only connections with the wrong
+    /// capabilities. Rotate those first. Never take the last control link
+    /// or interrupt a request, fork investigation or payment to do so.
+    pub(super) fn idle_for_donor(&self, request: Request) -> Option<SocketAddr> {
+        if self.fork_probe.is_some() || self.outbox.waiting() {
+            return None;
+        }
+        let spare_control = self.control_links().filter(|l| l.peer.is_connected()).count() > 1;
+        self.links.iter()
+            .filter(|l| (l.bulk_only || spare_control) && self.onion(l.addr).is_none()
+                && !self.usable_donor(request, l) && self.bulk_outstanding(l) == 0)
+            .min_by_key(|l| !l.bulk_only)
+            .map(|l| l.addr)
+    }
+
     fn discover_bulk(&mut self, now: Instant) {
-        let usable = self.links.iter().filter(|l| l.pibd).count();
+        let request = self.bulk_request(now);
+        let usable = self.links.iter().filter(|l| self.usable_donor(request, l)).count();
         if usable >= self.target_peers(now)
             || (!room(&self.candidates) && !self.candidates.iter().any(replaceable))
             || !discovery_due(&mut self.bulk_discovery_at, now, usable)
@@ -280,12 +296,13 @@ impl Node {
             if !idle {
                 self.bulk_discovery_at = Some(super::later(now, DISCOVERY_INTERVAL));
             }
+            let required = if idle { Request::Segments } else { self.bulk_request(now) }.required();
             if let Some(link) = self.links.iter_mut().find(|l| l.addr == addr) {
                 link.discovery_ticket.store(true, Ordering::Release);
                 link.addresses_after = Some(super::later(now, super::REQUEST_TIMEOUT));
                 if link
                     .peer
-                    .send_peer_request(Capabilities::PIBD_HIST)
+                    .send_peer_request(required)
                     .is_err()
                 {
                     link.discovery_ticket.store(false, Ordering::Release);
@@ -301,7 +318,7 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::node::Names;
+    use crate::node::{Names, BULK_PEERS};
 
     #[test]
     fn referrals_keep_a_slot_for_other_sources_and_never_revive_a_rejected_ip() {
@@ -322,7 +339,7 @@ mod tests {
 
     #[test]
     fn shrinking_target_keeps_a_slot_for_the_last_named_peer() {
-        for target in [crate::node::TARGET_PEERS, BULK_PEERS] {
+        for target in [TARGET_PEERS, TARGET_PEERS.saturating_add(1), BULK_PEERS] {
             for data_links in BULK_PEERS..BLOCK_PEERS {
                 assert_eq!(connection_slots(target, data_links, true), 1);
                 // A pending or connected named peer already covers this need.

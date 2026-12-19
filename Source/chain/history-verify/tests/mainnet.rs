@@ -1,4 +1,5 @@
 //! The real Mainnet point at height 4 134 220, and every way of damaging it.
+#![cfg(feature = "context")]
 
 use grin_history_verify::{context::{PointError, VerifiedPoint}, verify, VerifyError};
 
@@ -53,7 +54,9 @@ fn each_journal_field_is_bound() {
     assert_eq!(proof_error(&flipped(JOURNAL)), Some(VerifyError::Journal));
     assert_eq!(proof_error(&flipped(IMAGE + 5)), Some(VerifyError::Image));
     assert_eq!(proof_error(&flipped(GENESIS + 40)), Some(VerifyError::Genesis));
-    for field in [0, 8, 40, 48, 80, 111] {
+    // A high-byte flip crosses the cutover and changes the required image.
+    assert_eq!(proof_error(&flipped(ENDPOINT)), Some(VerifyError::Image));
+    for field in [7, 8, 40, 48, 80, 111] {
         assert_eq!(
             proof_error(&flipped(ENDPOINT + field)),
             Some(VerifyError::ReceiptJournal),

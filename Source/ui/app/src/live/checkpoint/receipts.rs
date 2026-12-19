@@ -52,6 +52,10 @@ struct Selection {
 }
 
 impl Selection {
+    fn separate_m5(self) -> bool {
+        self.format == Format::History && self.files & KERNELS != 0
+    }
+
     fn parts(self) -> impl Iterator<Item = (&'static str, bool)> {
         // Always obtain a single verified snapshot. Only hand the selected
         // public files out of staging, even for a kernel-only or range-only save.
@@ -60,6 +64,7 @@ impl Selection {
             self.format
                 .companion()
                 .map(|ext| (ext, self.files & KERNELS != 0)),
+            self.separate_m5().then_some(("gskpoint", true)),
             (self.files & RANGES != 0).then_some(("gsrpoint", true)),
         ]
         .into_iter()
@@ -81,6 +86,9 @@ impl Selection {
         if let Some(extension) = self.format.companion() {
             request["kernel_path"] = json!(dir.join(format!("{stem}.{extension}")));
         }
+        if self.separate_m5() {
+            request["m5_path"] = json!(dir.join(format!("{stem}.gskpoint")));
+        }
         if self.files & RANGES != 0 {
             request["range_path"] = json!(dir.join(format!("{stem}.gsrpoint")));
         }
@@ -90,6 +98,7 @@ impl Selection {
     fn confirmed(self, reply: &Value) -> bool {
         reply.get("exported").and_then(Value::as_bool) == Some(true)
             && reply.get("kind").and_then(Value::as_str) == Some(self.format.kind())
+            && (!self.separate_m5() || reply["m5_exported"].as_bool() == Some(true))
             && (self.files & RANGES == 0 || reply["range_exported"].as_bool() == Some(true))
             && reply.get("height").and_then(Value::as_u64) == Some(self.height)
     }
@@ -101,6 +110,9 @@ impl Selection {
         }
         if self.files & KERNELS != 0 {
             names.push(tr("Transaction kernels", "Ядра транзакций"));
+            if self.separate_m5() {
+                names.push(tr("Kernel history", "История ядер"));
+            }
         }
         if self.files & RANGES != 0 {
             names.push(tr("Range proofs", "Доказательства диапазонов"));
@@ -156,10 +168,11 @@ fn publish(
     {
         for (ext, selected) in selection.parts() {
             let file = dir.path().join(format!("{}.{ext}", selection.stem()));
-            if !file
-                .symlink_metadata()
-                .is_ok_and(|m| m.is_file() && m.len() != 0)
-            {
+            if !file.symlink_metadata().is_ok_and(|m| {
+                m.is_file()
+                    && super::imports::max_bytes(ext)
+                        .is_some_and(|max| (1..=max).contains(&m.len()))
+            }) {
                 return Err(ExportOutcome::Refused);
             }
             if !selected {
@@ -394,8 +407,12 @@ mod tests {
             request["kernel_path"],
             json!(dir.join("GrinSight-Mainnet-4149868.gsk51"))
         );
+        assert_eq!(
+            request["m5_path"],
+            json!(dir.join("GrinSight-Mainnet-4149868.gskpoint"))
+        );
         for kind in ["gspoint", "gspair", "gspair51"] {
-            let reply = json!({"exported":true,"height":4149868,"kind":kind});
+            let reply = json!({"exported":true,"height":4149868,"kind":kind,"m5_exported":true});
             assert_eq!(pair.confirmed(&reply), kind == "gspair51");
         }
         assert!(!pair.confirmed(&json!({"exported":true,"height":4149869,"kind":"gspair51"})));
@@ -403,12 +420,16 @@ mod tests {
         for files in 1..=7 {
             let chosen = Selection { files, ..pair };
             let request = chosen.request(dir);
+            assert_eq!(request.get("m5_path").is_some(), files & KERNELS != 0);
             assert_eq!(request.get("range_path").is_some(), files & RANGES != 0);
             let saved: Vec<_> = chosen.parts().filter(|x| x.1).map(|x| x.0).collect();
             assert_eq!(saved.contains(&"gsz"), files & HEADERS != 0);
             assert_eq!(saved.contains(&"gsk51"), files & KERNELS != 0);
+            assert_eq!(saved.contains(&"gskpoint"), files & KERNELS != 0);
             assert_eq!(saved.contains(&"gsrpoint"), files & RANGES != 0);
             let mut reply = json!({"exported":true,"height":4149868,"kind":"gspair51"});
+            assert_eq!(chosen.confirmed(&reply), files & (RANGES | KERNELS) == 0);
+            reply["m5_exported"] = json!(true);
             assert_eq!(chosen.confirmed(&reply), files & RANGES == 0);
             reply["range_exported"] = json!(true);
             assert!(chosen.confirmed(&reply));

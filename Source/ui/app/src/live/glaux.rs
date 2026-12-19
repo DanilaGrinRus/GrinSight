@@ -286,7 +286,7 @@ pub(super) fn can_chat(app: &App, c: &ContactRec) -> bool {
         !c.needs_signed_invite && g.get_enabled() && !paused(app)
             && Route::parse(&g.get_route()).is_some_and(|local| local.supports(c.glaux_route, g.get_i2p_ready()))
     } else {
-        app.get_identity_made()
+        app.get_nostr_on() && app.get_identity_made()
     }
 }
 
@@ -527,7 +527,12 @@ pub(super) fn wire(app: &App) {
     g.on_configure(move |enabled, listen, advertised, route| {
         let Some(app) = weak.upgrade() else { return };
         let g = app.global::<Glaux>();
-        if !g.get_available() || g.get_busy() || !matches!(app.get_page(), 1 | 4) || app.get_sheet() != 18 {
+        // Network settings may only stop the current listener. Starting or
+        // changing its route still belongs to the full GlauxMail dialog.
+        let stopping = app.get_sheet() == 16 && !enabled && g.get_known() && route == g.get_route()
+            && (g.get_configured_enabled() || g.get_enabled());
+        if !g.get_available() || g.get_busy() || !matches!(app.get_page(), 1 | 4)
+            || (app.get_sheet() != 18 && !stopping) {
             return;
         }
         if enabled && (!g.get_known() || paused(&app)) {
@@ -543,8 +548,8 @@ pub(super) fn wire(app: &App) {
             );
             return;
         };
-        // 0.5.2: through Tor the listener runs only on the owner's word
-        if enabled && route != "i2p" && g.get_tor_route() && !g.get_beside_tor() {
+        // Allow opting in before Tor is turned on. Direct alone never grants this.
+        if enabled && route != "i2p" && !g.get_beside_tor() && (g.get_tor_route() || g.get_allow_beside_tor()) {
             if !g.get_allow_beside_tor() {
                 return;
             }
@@ -1161,10 +1166,14 @@ mod tests {
         assert!(!can_deliver(&app, &peer));
         app.global::<ConnectionCheck>().set_glaux_paused(false);
         mailbox.set_route("direct".into());
+        app.set_identity_made(true);
         app.set_nostr_on(false);
+        assert!(!can_chat(&app, &nostr));
+        assert!(can_chat(&app, &glaux));
         assert!(!can_deliver(&app, &nostr));
         assert!(can_deliver(&app, &glaux));
         app.set_nostr_on(true);
+        assert!(can_chat(&app, &nostr));
         preferences.set_by_hand(true);
         assert!(!can_deliver(&app, &nostr));
         assert!(!can_deliver(&app, &glaux));

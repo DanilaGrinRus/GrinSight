@@ -2,6 +2,36 @@ use super::*;
 use crate::checked::{Checked, TestResult};
 
 #[test]
+fn hidden_authors_use_full_keys_and_invalidate_both_views() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let m = app.global::<Marketplace>();
+    let key = "a".repeat(64);
+    let other = format!("{}b", "a".repeat(63));
+    let ad = listing(&json!({"id":"1".repeat(64),"author":key,"title":"Shop"})).checked()?;
+    let card = listing(&json!({"id":"2".repeat(64),"author":key,"title":"Alice","category":"people"})).checked()?;
+    let keep = listing(&json!({"id":"3".repeat(64),"author":other,"title":"Alice","category":"people"})).checked()?;
+    m.set_feed(model(vec![ad.clone(), card, keep.clone()]));
+    m.set_bookmarks(model(vec![ad]));
+    STATE.with_borrow_mut(|state| { state.feed_pending = true; state.people_pending = true; });
+    visibility_changed(&app, &key);
+    assert_eq!(m.get_feed().row_count(), 1);
+    assert_eq!(m.get_feed().row_data(0).checked()?.id, keep.id);
+    assert_eq!(m.get_bookmarks().row_count(), 0);
+    assert!(STATE.with_borrow(|s| s.feed_invalidated && s.people_invalidated));
+    m.set_hidden_open(true);
+    show_hidden(&m, &json!({"hidden":[{"id":key,"title":"Alice"},{"id":other,"title":other}],"total":2}));
+    assert_eq!(m.get_hidden_authors().row_data(0).checked()?.id, key);
+    assert_eq!(m.get_hidden_authors().row_data(1).checked()?.id, other);
+    clear(&app);
+    assert!(!m.get_hidden_open());
+    assert_eq!(m.get_hidden_authors().row_count(), 0);
+    Ok(())
+}
+
+#[test]
 fn opening_an_offline_exchange_respects_the_background_poll_without_blocking_address_reads() {
     use std::time::{Duration, Instant};
     let mut state = State::default();

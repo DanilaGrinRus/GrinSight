@@ -1571,6 +1571,11 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
             }
             return;
         }
+        // A first-run choice is applied only after the host has accepted it
+        // for this unlocked wallet. A temporary sync or retry is not consent.
+        if matches!(decision, Decision::Direct { .. }) || (onboarding && confirmed) {
+            global.invoke_remember_ip(true);
+        }
         if onboarding {
             let wizard = app.global::<crate::ui::Onboarding>();
             wizard.set_pending(false);
@@ -1961,6 +1966,16 @@ fn activate(app: &App, proof: Success) {
 }
 
 pub(super) fn request_direct(app: &App) {
+    select_direct(app, true);
+}
+
+// A button labelled for one payment is not a request to change every route.
+// Keep the wallet-wide choice visible even after the IP notice was read.
+pub(super) fn review_wallet_route_from_payment(app: &App) {
+    select_direct(app, false);
+}
+
+fn select_direct(app: &App, wallet_choice: bool) {
     let check = app.global::<ConnectionCheck>();
     if !available() || check.get_busy() { return; }
     if STATE.with(|state| {
@@ -1970,11 +1985,16 @@ pub(super) fn request_direct(app: &App) {
     stop(app);
     check.set_open(true);
     STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::ConfirmDirect));
+    if wallet_choice && check.get_known_direct() {
+        confirm_direct(app);
+        return;
+    }
     show(app);
 }
 
 fn confirm_direct(app: &App) {
     if let Some(params) = STATE.with(|state| direct_params(&state.borrow())) {
+        app.global::<ConnectionCheck>().invoke_remember_ip(true);
         set_route(app, Route::Direct, params, None);
     }
 }
@@ -2009,18 +2029,22 @@ fn resume_glaux(app: &App, confirmed: bool) {
     let check = app.global::<ConnectionCheck>();
     let mail = app.global::<crate::ui::Glaux>();
     if !matches!(app.get_page(), 1 | 4) || app.get_sheet() != 18 || !mail.get_known() || mail.get_busy()
-        || !check.get_uses_tor() || check.get_pending() || check.get_busy()
-        || check.get_route_profile() != 0 || !check.get_glaux_paused() {
+        || check.get_busy() || !check.get_can_resume_glaux() {
         return;
     }
-    let Some(revision) = STATE.with(|s| s.borrow().status.as_ref().and_then(|status| status.revision)) else { return };
+    let Some((revision, route, profile)) = STATE.with(|state| {
+        let state = state.borrow();
+        let status = state.status.as_ref()?;
+        (status.glaux_paused && status.route != Route::Pending)
+            .then_some((status.revision?, status.route, status.route_profile))
+    }) else { return };
     let Some(host) = client() else { return };
     begin_route_change(app);
     let params = json!({"action":"glaux_resume", "confirmed":confirmed, "expected_revision":revision});
-    spawn(app, move || host.call("host.connection", params, super::SLOW), |app, result| {
+    spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
         app.global::<ConnectionCheck>().set_busy(false);
         match result.ok().as_ref().and_then(HostStatus::read)
-            .filter(|s| matches!(s.route, Route::Tor(_)) && s.route_profile == 0 && !s.glaux_paused) {
+            .filter(|s| s.route == route && s.route_profile == profile && s.revision == revision.checked_add(1) && !s.glaux_paused) {
             Some(status) => update(app, status),
             None => route_error(app, "glaux"),
         }

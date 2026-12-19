@@ -1,4 +1,7 @@
 import { PrivacyView } from "privacy.slint";
+import { ProfileTransferSheet } from "pages.slint";
+import { ContactRoutes, ContactEndpoint, LinkChoice } from "contact-routes.slint";
+export { ContactRoutes, ContactEndpoint, LinkChoice }
 import { BearJournal, ModuleHealth } from "bear-center.slint";
 export { BearJournal, ModuleHealth, BearMark }
 import { ScrollView } from "std-widgets.slint";
@@ -26,7 +29,7 @@ import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer, BoardPhotos, PostFields } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer, BoardPhotos, HiddenAuthors, PostFields } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeRegisterSheet, ExchangeExplanationSheet, FundingSheet, DepositAddressSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
@@ -298,7 +301,7 @@ export component App inherits Window {
     callback delete-previous-chain();
     callback export-previous-chain-checkpoint();
     callback export-zerorisk(int);
-    callback import-zerorisk(bool);
+    callback import-zerorisk(bool, bool);
 
     // the conversation (page 4), all payments (page 5), password and words (sheets 7, 8)
     in property <bool> identity-made;
@@ -371,6 +374,10 @@ export component App inherits Window {
     in property <bool> history-stale;
     callback show-history();
     in-out property <string> security-note;
+    in-out property <string> transfer-path;
+    in property <bool> transfer-system-picker;
+    callback choose-transfer-path();
+    callback save-transfer-file(string, string, string, string);
     in-out property <int> send-to: -1;
     in property <bool> send-contact-retry;
     in property <bool> contact-tor-wait;
@@ -392,6 +399,11 @@ export component App inherits Window {
     private property <int> sheet-was;
     private property <int> sheet-back;
     changed sheet => {
+        if root.sheet-was == 28 {
+            root.transfer-path = "";
+            root.security-note = "";
+            root.sheet-error = "";
+        }
         if root.sheet-was == 23 || root.sheet-was == 27 { ChatRequests.close-card(); }
         if root.sheet != 0 && root.sheet-was != 0 && root.sheet != root.sheet-was {
             // 0.5.3B: the text of a payment (2), its signing (3) and an incoming
@@ -433,9 +445,9 @@ export component App inherits Window {
     out property <bool> chat-inline: root.width >= 760px;
     // 0.5.1G: with the modules in a window of their own the thread is read there
     out property <bool> board-thread-visible: !root.private-screen && !ConnectionCheck.reviewing && !ConnectionCheck.center-open && root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
-        && Marketplace.thread-listing != "" && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
+        && Marketplace.thread-listing != "" && !Marketplace.hidden-open && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
         && !WalletGuideData.open && !Help.open && !root.secret-covered;
-    out property <bool> chat-pane-visible: !root.private-screen && !ConnectionCheck.reviewing && root.sheet == 0 && !root.secret-covered && !Wallets.renaming
+    out property <bool> chat-pane-visible: !root.private-screen && !ConnectionCheck.reviewing && (!Marketplace.hidden-open || Marketplace.apart-open) && root.sheet == 0 && !root.secret-covered && !Wallets.renaming
         && !Help.open && !ReleaseNews.menu-open && !ConnectionCheck.open && !Settings.choose-language
         && !root.storage-check-open && root.menu-for < 0 && root.remove-asking < 0 && root.clear-asking < 0
         && (root.page == 4 || (root.page == 1 && root.chat-inline
@@ -619,6 +631,7 @@ export component App inherits Window {
     in property <string> zerorisk-history;
     in property <bool> zerorisk-import;
     in property <bool> zerorisk-selected;
+    in property <bool> zerorisk-bundle;
     callback rescan-outputs();
     in property <bool> search-active;
     in property <float> search-progress: -1;
@@ -677,7 +690,7 @@ export component App inherits Window {
     // of another coin, and the form that takes the exchange's password.
     out property <bool> secret-on-screen: root.page == 0 || root.page == 2 || root.page == 3
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
-        || ((root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 14)
+        || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 14 || root.sheet == 28))
         || (root.page == 1 && (NewWallet.open || (root.sheet == 0 && Commands.switch-ask > 0)))
         || OtherCoins.key-network != "" || OtherCoins.private-key != ""
         || (root.page == 1 && Marketplace.exchange-open && Marketplace.exchange-code-form)
@@ -728,6 +741,7 @@ export component App inherits Window {
     function back-pressed() -> bool {
         if root.private-screen { return true; }
         if ConnectionCheck.reviewing { ConnectionCheck.cancel-review(); return true; }
+        if Marketplace.hidden-open && !Marketplace.apart-open { Marketplace.hidden-open = false; return true; }
         if root.page == 0 && Onboarding.setup-only { Onboarding.cancel-setup(); return true; }
         if Help.open { Help.open = false; return true; }
         if root.incoming-open { root.incoming-open = false; return true; }
@@ -1064,6 +1078,8 @@ export component App inherits Window {
             all-ops => { root.sheet = 21; }
         }
         if root.page == 4: ChatPage {
+            channel-index: root.chat-index;
+            channel(i) => { root.open-chat(i); }
             app-version: root.app-version;
             settings => { root.sheet-error = ""; root.security-note = ""; root.sheet = 16; }
             lock => { root.leave(); }
@@ -1521,6 +1537,7 @@ export component App inherits Window {
             book-note: root.contact-book-note;
             book-good: root.contact-book-good;
             export-book(m, s, p, k, w) => { root.contacts-save-book(m, s, p, k, w); }
+            open-transfer-file => { root.sheet-error = ""; root.security-note = ""; root.sheet = 28; }
             import-book(t, p, w, s) => { root.contacts-add-book(t, p, w, s); }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 13: OutputsSheet {
@@ -1641,6 +1658,16 @@ export component App inherits Window {
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
             release => { root.release-payment(); }
         }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 28: ProfileTransferSheet {
+            path <=> root.transfer-path;
+            system-picker: root.transfer-system-picker;
+            busy: root.sheet-busy;
+            error: root.sheet-error;
+            done-note: root.security-note;
+            choose => { root.choose-transfer-path(); }
+            save(a, b, c, p) => { root.save-transfer-file(a, b, c, p); }
+            close => { if !root.sheet-busy { root.sheet-closed(28); root.sheet = 0; } }
+        }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 7: SecuritySheet {
             busy: root.sheet-busy;
             error: root.sheet-error;
@@ -1728,15 +1755,21 @@ export component App inherits Window {
             zerorisk-history: root.live && !root.testnet && root.zerorisk-history != "";
             zerorisk-import: root.live && !root.testnet && root.page == 1 && root.zerorisk-import;
             zerorisk-selected: root.zerorisk-selected;
+            zerorisk-bundle: root.zerorisk-bundle;
             zerorisk-reading: root.checkpoint-file-action == 1;
             export-zerorisk(choice) => { root.export-zerorisk(choice); }
-            import-zerorisk(accept) => { root.import-zerorisk(accept); }
+            import-zerorisk(accept, bundle) => { root.import-zerorisk(accept, bundle); }
             // 0.5.3B: opened from the network center, it leads back there
             back-label: ConnectionCheck.back-to-center ? @tr("Network center") : "";
             go-back => { ConnectionCheck.back-to-center = false; root.sheet = 0; ConnectionCheck.center-open = true; }
             close => { ConnectionCheck.back-to-center = false; root.sheet = 0; }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 16: SettingsSheet {
+            wallet-page: root.page == 1 || root.page == 4;
+            tor-on: root.tor-on;
+            nostr-on: root.nostr-on;
+            switch-tor(v) => { root.switch-tor(v); }
+            switch-nostr(v) => { root.switch-nostr(v); }
             version: root.app-version;
             live: root.live;
             show-payments: root.settings-show-payments;
@@ -1882,7 +1915,7 @@ export component App inherits Window {
                     Text { text: root.contacts[root.menu-for].name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
                     Rectangle { height: 8px; }
                     MenuItem { sign: Icons.send; text: @tr("Send GRIN to the contact"); clicked => { root.contact-pay(root.menu-for); root.menu-for = -1; } }
-                    if root.contacts[root.menu-for].phrase != 1: MenuItem {
+                    if root.contacts[root.menu-for].phrase >= 0 && root.contacts[root.menu-for].phrase != 1: MenuItem {
                         sign: Icons.shield;
                         text: @tr("Compare the check code");
                         clicked => {
@@ -2095,7 +2128,7 @@ export component App inherits Window {
             height: parent.height;
             address: root.address-full;
             has-key: root.identity-made;
-            contacts: root.contacts.length;
+            contacts: ContactRoutes.size(root.contacts.length);
             tor-ready: root.tor-on && root.tor-address;
             open(n) => { root.quick-sheet(n); }
             make-key => { root.make-identity(); }
@@ -2129,6 +2162,7 @@ export component App inherits Window {
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
         if root.page == 1 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.photo-panel != "": BoardPhotos {}
+        if root.page == 1 && !Marketplace.apart-open && Marketplace.hidden-open: HiddenAuthors {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;
             // 0.5.1: a topic of Help takes the owner to its place

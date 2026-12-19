@@ -1,0 +1,18 @@
+[package]
+name = "fly-ui-panels"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+links = "fly_ui_panels"
+build = "../next.rs"
+
+[lib]
+path = "../lib.rs"
+
+[features]
+layout-audit = ["fly-ui-base/layout-audit"]
+
+[dependencies]
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2"] }
+fly-ui-base = { path = "../base" }

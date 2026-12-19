@@ -81,20 +81,25 @@ fn contact_index(id: &Arc<()>) -> Option<i32> {
 fn people() -> Vec<ChatPeer> {
     with(|f| f.contacts.iter().map(|c| ChatPeer {
         key: c.key.clone().into(),
-        name: c.shown.clone().into(),
+        name: if f.links.contains_key(&c.key) {
+            format!("{} · {}", c.shown, if c.glaux { "GlauxMail" } else { "Nostr" }).into()
+        } else { c.shown.clone().into() },
     }).collect())
 }
 
 fn show_contact(app: &App, window: &ChatWindow, c: &super::ContactRec) {
     let ready = super::glaux::can_chat(app, c);
     window.set_peer_key(c.key.clone().into());
-    window.set_name(c.shown.clone().into());
+    let linked = with(|f| f.links.contains_key(&c.key));
+    window.set_name(if linked {
+        format!("{} · {}", c.shown, if c.glaux { "GlauxMail" } else { "Nostr" }).into()
+    } else { c.shown.clone().into() });
     window.set_checked(c.checked);
     let (phase, hint) = with(|f| (super::contact_phrase::shown(app, c, &f.phrase_checks), f.phrase_checks.hint(c)));
     window.set_phrase(phase);
     window.set_peer_check_hint(hint);
     window.set_mismatch(with(|f| super::contact_phrase_mismatch(&f.contact_mismatches, c)));
-    window.set_note(name_note(c, ready).into());
+    window.set_note(name_note(c, ready, app.get_nostr_on()).into());
     window.set_can_write(ready);
 }
 

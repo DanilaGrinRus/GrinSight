@@ -888,6 +888,42 @@ msgstr "新密码"
 msgid "New wallet"
 msgstr "新建钱包"
 
+msgid "Ask again before connecting directly"
+msgstr "直接连接前再次询问"
+
+msgid "Hide this author's listings and contact cards"
+msgstr "隐藏此作者的广告和名片"
+
+msgid "GlauxMail reception"
+msgstr "通过 GlauxMail 接收"
+
+msgid "No hidden authors"
+msgstr "没有已隐藏的作者"
+
+msgid "Hidden authors"
+msgstr "已隐藏的作者"
+
+msgid "Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor."
+msgstr "关闭 Tor 后钱包将直接连接。通过地址收款需要 Tor。"
+
+msgid "This wallet will remember your choice for direct connections. Nodes, relays and services can see your IP. Reset in Settings."
+msgstr "此钱包会记住您对直接连接的同意。节点、中继和服务可以看到您的 IP。可在设置中重置。"
+
+msgid "Reset the IP warning for this wallet. Current routes stay unchanged."
+msgstr "恢复此钱包的 IP 提醒。当前路由不变。"
+
+msgid "Hiding an author hides their listings and public contact cards. Your saved contacts are unchanged."
+msgstr "隐藏作者会隐藏其所有广告和公开名片。已保存的联系人不受影响。"
+
+msgid "Unhide"
+msgstr "恢复显示"
+
+msgid "Stop suggesting a return to Tor"
+msgstr "不再建议切回 Tor"
+
+msgid "The hidden list is full. Unhide an author to make room."
+msgstr "隐藏列表已满。请恢复显示一位作者以腾出空间。"
+
 msgid "Next"
 msgstr "下一步"
 
@@ -1610,6 +1646,7 @@ msgstr "当前检查点比已验证的链尖早 {} 个区块。创建新检查�
 msgid "The recipient gets"
 msgstr "收款人收到："
 
+#. runtime
 msgid "The recipient's reply"
 msgstr "收款人的回复"
 
@@ -3223,6 +3260,7 @@ msgstr "发送给联系人：{} · {}"
 msgid "Choose a payment contact"
 msgstr "选择收款联系人"
 
+#. runtime
 msgid "Nostr is turned off."
 msgstr "Nostr 已关闭。"
 
@@ -4353,8 +4391,8 @@ msgid "sending · {}"
 msgstr "发送 · {}"
 
 #. runtime
-msgid "{} is replying"
-msgstr "{} 正在回复"
+msgid "Waiting for a reply from {}"
+msgstr "正在等待 {} 回复"
 
 #. runtime
 msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
@@ -7537,8 +7575,8 @@ msgstr "手动"
 msgid "How should the wallet go online?"
 msgstr "钱包应如何联网？"
 
-msgid "Everything through Tor"
-msgstr "全部通过 Tor"
+msgid "Tor except GlauxMail"
+msgstr "除 GlauxMail 外均使用 Tor"
 
 msgid "Choose by service"
 msgstr "按服务选择"
@@ -8620,6 +8658,7 @@ msgstr "通知记录"
 msgid "Synced in {}"
 msgstr "同步用时 {}"
 
+#. runtime
 msgid "Accepted by relay"
 msgstr "中继已接收"
 
@@ -8768,8 +8807,8 @@ msgstr "恢复默认设置"
 msgid "Turn on Tor to select a routing profile."
 msgstr "请启用 Tor 以选择路由配置。"
 
-msgid "If Tor stops, services wait for it. GlauxMail is paused."
-msgstr "Tor 中断时，各服务会等待 Tor 恢复。GlauxMail 已暂停。"
+msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
+msgstr "使用 Tor 的服务将等待 Tor 重新连接。GlauxMail 可单独设置。"
 
 msgid "Apply"
 msgstr "应用"
@@ -9344,8 +9383,8 @@ msgstr "直接连接可能暴露你的 IP。即使 I2P 可用，邀请中也可�
 msgid "Direct only"
 msgstr "仅直接连接"
 
-msgid "GlauxMail is paused while Everything through Tor is selected."
-msgstr "在「全部通过 Tor」模式下，GlauxMail 已暂停。"
+msgid "Keep direct GlauxMail enabled when Tor is on"
+msgstr "开启 Tor 时保留 GlauxMail 直连"
 
 msgid "GlauxMail: exchange invitations to connect over I2P or directly."
 msgstr "交换 GlauxMail 邀请即可通过 I2P 或直接连接。"
@@ -9398,8 +9437,8 @@ msgstr "允许 GlauxMail 在 Tor 之外连接"
 msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
 msgstr "无法读取或保存本地 I2P 密钥。请检查文件访问权限，然后关闭并重新开启接收。请勿删除密钥。"
 
-msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
-msgstr "在自定义模式下，GlauxMail 已暂停。恢复后允许在 Tor 之外连接。"
+msgid "GlauxMail is paused. Resuming allows connections outside Tor."
+msgstr "GlauxMail 已暂停。恢复后允许在 Tor 之外连接。"
 
 msgid "I2P outside Tor"
 msgstr "I2P 不经过 Tor"
@@ -10298,3 +10337,127 @@ msgstr "{} 次确认"
 #. runtime
 msgid "In block"
 msgstr "所在区块"
+
+msgid "Linked GlauxMail contact"
+msgstr "已关联的 GlauxMail 联系人"
+
+msgid "Link a GlauxMail contact"
+msgstr "关联 GlauxMail 联系人"
+
+msgid "Save changes first. Changing the address separates the contacts."
+msgstr "请先保存更改。更改地址会取消联系人关联。"
+
+msgid "Choose the same person. Verify their GlauxMail key separately. Older versions may not open this wallet after linking."
+msgstr "请选择同一个人，单独核对其 GlauxMail 密钥。关联后旧版本可能无法打开此钱包。"
+
+msgid "The Grin addresses differ."
+msgstr "Grin 地址不一致。"
+
+msgid "Separate contacts"
+msgstr "取消关联"
+
+msgid "Link contacts"
+msgstr "关联联系人"
+
+#. runtime
+msgid "Reopen the contact and check both addresses."
+msgstr "请重新打开联系人并核对两个地址。"
+
+msgid "Select one file on desktop or all four on Android."
+msgstr "在电脑上选择一个文件，在 Android 上需选择全部四个文件。"
+
+msgid "Choose a complete checkpoint"
+msgstr "选择完整检查点"
+
+msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
+msgstr "已选择四个文件。导入后，此钱包将要求提供内核历史。范围证明只会在核对本地状态后应用。"
+
+#. runtime
+msgid "Select one file from the complete set"
+msgstr "从完整文件集中选择一个文件"
+
+#. runtime
+msgid "Use four readable files with the same name and different extensions. To import only two, choose headers and kernel history."
+msgstr "请选择四个名称相同、扩展名不同且可读取的文件。如只导入两个文件，请选区块头和内核历史。"
+
+#. runtime
+msgid "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain."
+msgstr "检查点已被拒绝。请选择与所选链匹配的同一组 GSZKR 0.4.6 文件。"
+
+#. runtime
+msgid "Four proofs verified at block {}. Check local state and sync progress separately."
+msgstr "已验证区块 {} 的四项证明。请另行检查本地状态和同步进度。"
+
+#. runtime
+msgid "Import matching .gsz and .gsk51 files from GSZKR 0.4.6."
+msgstr "请导入 GSZKR 0.4.6 中匹配的 .gsz 和 .gsk51 文件。"
+
+#. runtime
+msgid "Files received. Checking four proofs."
+msgstr "已收到文件。正在验证四项证明。"
+
+#. runtime
+msgid "Proofs verified. Waiting for local state."
+msgstr "证明已验证。正在等待本地状态。"
+
+#. runtime
+msgid "Checkpoint applied"
+msgstr "已应用检查点"
+
+#. runtime
+msgid "Checkpoint rejected"
+msgstr "检查点已被拒绝"
+
+#. runtime
+msgid "Active set"
+msgstr "当前文件集"
+
+#. runtime
+msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
+msgstr "请使用 GSZKR 0.4.6 中匹配的 .gsz 和 .gsk51 文件恢复区块 {}。"
+
+msgid "Profile transfer file"
+msgstr "个人资料迁移文件"
+
+msgid "Save an encrypted copy for GrinSight 0.5.5A"
+msgstr "为 GrinSight 0.5.5A 保存加密副本"
+
+msgid "For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
+msgstr "供 GrinSight 0.5.5A 使用。包含联系人、消息、付款记录、设置、通信密钥和已保存的交易所令牌。不含助记词。请妥善保密。"
+
+msgid "Keep your recovery words. You still need them to recover your coins."
+msgstr "请妥善保管助记词。恢复资金时仍然需要这些词。"
+
+msgid "New local file (.gst)"
+msgstr "新建本地文件 (.gst)"
+
+msgid "File password"
+msgstr "文件密码"
+
+#. runtime
+msgid "Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8."
+msgstr "文件密码必须与钱包密码不同。至少 12 个字符，UTF-8 编码不得超过 512 字节。"
+
+#. runtime
+msgid "Choose a new local .gst file outside the wallet folders. Existing files are not replaced."
+msgstr "请在钱包目录外选择新的本地 .gst 文件。不会覆盖现有文件。"
+
+#. runtime
+msgid "Could not confirm the transfer file was saved. Check the destination before trying again."
+msgstr "无法确认迁移文件是否已保存。重试前请检查目标位置。"
+
+#. runtime
+msgid "The wallet could not verify all profile data. No file was saved."
+msgstr "钱包无法验证所有个人资料数据。未保存文件。"
+
+#. runtime
+msgid "The profile exceeds the 64 MiB limit. No file was saved."
+msgstr "个人资料超过 64 MiB 的限制。未保存文件。"
+
+#. runtime
+msgid "Resolve the pending operation before saving the profile."
+msgstr "保存个人资料前，请先处理待完成的操作。"
+
+#. runtime
+msgid "Transfer file saved. Keep its password separate."
+msgstr "迁移文件已保存。请单独保管密码。"

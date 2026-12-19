@@ -352,7 +352,7 @@ pub(crate) fn signal_factory(profile: &Path, instance: &[u8; 16], launcher: &Lau
     Some(Box::new(move |spec| Ok(Box::new(HostMailbox::start(&launcher, spec, report.clone())))))
 }
 
-fn glaux_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
+pub(crate) fn glaux_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("glaux-{}", hex(instance)))
 }
 
@@ -632,7 +632,6 @@ pub(crate) fn open(
     if let Some(link) = link {
         bridge.set_chain_feed(Box::new(link));
     }
-    // The mailbox checks whether the address is starting Tor before it launches.
     if let Some(given) = &places.onion {
         let data = onion_dir(&places.profile, &secrets.instance);
         make_private_dir(&data).map_err(|_| other("the Tor directory could not be made"))?;

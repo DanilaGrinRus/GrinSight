@@ -1949,6 +1949,7 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
         "key": hex(&bob),
         "npub": npub_encode(&bob).checked()?,
         "transport": "nostr",
+        "linked_key": null,
         "needs_signed_invite": false,
         "name": "Robert",
         "glaux_route": null,
@@ -2013,6 +2014,47 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
     assert_eq!((*rpc(&mut b, "paycore.transport.restart", json!({}))?.checked()?.get("running").checked()?), true);
     drop(b);
     assert_eq!(seen.borrow().alive, 0, "the transport outlived the bridge");
+    Ok(())
+}
+
+#[test]
+fn contact_link_rpc_requires_reviewed_addresses_and_reports_both_keys() -> TestResult {
+    let mut w = Wallet::new(1, &Relay::new())?;
+    let n = contact(2)?;
+    let g = ed25519_dalek::SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes();
+    let addr = w.b()?.core().receive_address().checked()?;
+    w.b()?.core_mut().contact_set(n, "Bob", Some(addr)).checked()?;
+    w.b()?.core_mut().contact_set_glaux(g, "Bob", "glaux2:test", None).checked()?;
+    let link = "paycore.contacts.link";
+    let mut request = json!({
+        "nostr":hex(&n), "glaux":hex(&g), "linked":true,
+        "nostr_address":hex(&addr), "glaux_address":null
+    });
+    for field in ["nostr", "glaux", "nostr_address", "glaux_address", "linked"] {
+        let mut incomplete = request.clone();
+        incomplete.as_object_mut().checked()?.remove(field);
+        let error = w.rpc(link, incomplete)?.checked_error()?;
+        assert_eq!(error.pointer("/data/kind").checked()?, "invalid_params");
+    }
+    let mut stale = request.clone();
+    *stale.get_mut("nostr_address").checked()? = Value::Null;
+    assert!(w.rpc(link, stale)?.is_err());
+    assert_eq!(w.rpc(link, request.clone())?.checked()?, json!({"linked":true}));
+    w.restart()?;
+    let list = w.rpc("paycore.contacts.list", json!({}))?.checked()?;
+    let rows = list.get("contacts").and_then(Value::as_array).checked()?;
+    assert_eq!(rows.len(), 2);
+    for (key, other, kind) in [(n, g, "nostr"), (g, n, "glaux")] {
+        let key = hex(&key);
+        let row = rows.iter().find(|r| r.get("key").and_then(Value::as_str) == Some(key.as_str())).checked()?;
+        assert_eq!(row.get("linked_key").and_then(Value::as_str).checked()?, hex(&other));
+        assert_eq!(row.get("transport").checked()?, kind);
+    }
+    *request.get_mut("linked").checked()? = Value::Bool(false);
+    assert_eq!(w.rpc(link, request)?.checked()?, json!({"linked":false}));
+    let list = w.rpc("paycore.contacts.list", json!({}))?.checked()?;
+    assert!(list.get("contacts").and_then(Value::as_array).checked()?.iter()
+        .all(|row| row.get("linked_key") == Some(&Value::Null)));
     Ok(())
 }
 

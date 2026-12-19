@@ -347,6 +347,8 @@ enum Why {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Witness {
     Legacy,
+    /// Local replay or proof verification has not produced a survey target.
+    Preparing,
     Waiting,
     Matched(Said),
     Insufficient,
@@ -654,8 +656,8 @@ impl Accept {
             self.selected = Some(tip.said);
         }
 
-        // Reserve Grin queries for a completed failed clock round, an
-        // insufficient witness set or an outstanding safety check.
+        // Give the peer survey the full deadline. Lack of independent time
+        // alone is never permission to contact Grin APIs.
         if self.witness != Witness::Legacy {
             let stalled = if facts.caught_up && self.witness == Witness::Waiting {
                 let since = *self.waiting_since.get_or_insert(facts.now);
@@ -664,9 +666,9 @@ impl Accept {
                 self.waiting_since = None;
                 false
             };
-            let fallback = (bounds.is_none() && self.tried_clock)
-                || (bounds.is_some() && (stalled || blocked || self.witness == Witness::Insufficient
-                    || (matched && fired)));
+            let need_reserve = stalled || blocked || self.witness == Witness::Insufficient
+                || (bounds.is_some() && matched && fired);
+            let fallback = need_reserve && (bounds.is_some() || self.tried_clock);
             if veto || !fallback || self.setup.sources.is_empty() || self.setup.asker.is_none() {
                 return None;
             }

@@ -42,6 +42,7 @@ mod other_coins;
 mod card_ui;
 mod book;
 mod contact_phrase;
+mod contact_routes;
 #[cfg(target_os = "android")]
 mod payment_notice;
 pub(crate) mod checkpoint;
@@ -66,6 +67,7 @@ mod chat;
 mod sheets;
 mod more;
 mod password_change;
+mod transfer_file;
 mod network;
 mod wallet_open;
 mod host;
@@ -789,6 +791,8 @@ struct Flow {
     // The system picker owns a single export slot. A lock drops its UI owner.
     #[cfg(target_os = "android")]
     android_export: Option<i32>,
+    #[cfg(target_os = "android")]
+    android_transfer: bool,
     observation_pending: bool,
     gszkr: gszkr::Session,
     client: Option<Arc<Client>>,
@@ -809,6 +813,7 @@ struct Flow {
     backup_password: Zeroizing<String>,
     ask: [usize; 3],
     contacts: Vec<ContactRec>,
+    links: contact_routes::Links,
     // Saved by stable key, resolved against the latest list only after other dialogs close.
     pending_comparisons: VecDeque<String>,
     waits: Vec<Wait>,
@@ -1109,6 +1114,7 @@ fn end_session(app: Option<&App>) {
     });
     if let Some(app) = app {
         marketplace::clear(app);
+        app.set_transfer_path(SharedString::new());
         crate::event_log::clear_session(app);
         app.global::<crate::ui::Files>().invoke_clear_export();
         let connection = app.global::<crate::ui::ConnectionCheck>();
@@ -1137,6 +1143,7 @@ fn end_session(app: Option<&App>) {
         app.set_clear_asking(-1);
         app.set_clear_notify(false);
         app.set_contact_names(model(Vec::new()));
+        contact_routes::clear(app);
         app.set_chat_name(SharedString::new());
         app.set_chat_index(-1);
         app.set_chat_key(SharedString::new());
@@ -2539,7 +2546,7 @@ pub(crate) fn add_test_contact_for_card(npub: &str, address: &str) -> Option<()>
 
 /// What the window says next to a contact's name over a conversation:
 /// that the name was changed for display, or that there is no key to write with.
-fn name_note(c: &ContactRec, made: bool) -> &'static str {
+fn name_note(c: &ContactRec, ready: bool, nostr_on: bool) -> &'static str {
     let shown = foreign_line(&c.raw_name, NAME_CHARS);
     if c.needs_signed_invite {
         glaux::renew_note()
@@ -2548,8 +2555,10 @@ fn name_note(c: &ContactRec, made: bool) -> &'static str {
     } else if shown.mixed_scripts {
         tr("look-alike letters in the name", "похожие буквы в имени")
     } else if c.glaux {
-        if made { "GlauxMail" } else { tr("GlauxMail is unavailable", "GlauxMail недоступен") }
-    } else if !made {
+        if ready { "GlauxMail" } else { tr("GlauxMail is unavailable", "GlauxMail недоступен") }
+    } else if !nostr_on {
+        tr("Nostr is turned off.", "Nostr выключен.")
+    } else if !ready {
         tr("create a message key first (My details)", "сначала создайте ключ для сообщений («Мои реквизиты»)")
     } else {
         ""
@@ -2625,6 +2634,7 @@ impl Live {
         card_ui::wire_import(app);
         storage_access::wire(app);
         wire_more(app);
+        contact_routes::wire(app);
         glaux::wire(app);
         marketplace::wire(app);
         modules_apart::wire(app);
@@ -2764,6 +2774,7 @@ impl Live {
                     if crate::board_photo::android::picked(&word) { return; }
                     if checkpoint::imports::android::picked(&word) { return; }
                     if checkpoint::receipts::picked(&app, &word) { return; }
+                    if transfer_file::picked(&app, &word) { return; }
                     let Some(request) = with(|flow| flow.android_export.take()) else { return };
                     if word.starts_with("grinsight-network-") {
                         finish_export(&app, request, format!("{} · Download/{}", tr("Saved", "Сохранено"), word));

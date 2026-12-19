@@ -3,7 +3,7 @@ use super::*;
 use std::cell::RefCell;
 use std::io::{self, ErrorKind};
 
-const PERSONAL: &[&str] = &["card-name", "card-name-ask", "history-hidden"];
+const PERSONAL: &[&str] = &["card-name", "card-name-ask", "history-hidden", "ip-notice"];
 struct Active {
     path: PathBuf,
     previous: UiPreferences,
@@ -25,6 +25,7 @@ pub(super) fn clear(app: Option<&App>) {
     UNAVAILABLE.set(false);
     set_history_hidden(0);
     if let Some(app) = app {
+        app.global::<ui::ConnectionCheck>().set_ip_acknowledged(false);
         let settings = app.global::<Settings>();
         settings.set_card_name(SharedString::new());
         settings.set_card_name_no_ask(false);
@@ -82,6 +83,8 @@ pub(super) fn open(app: &App, profile: Option<&Path>, receipt: &serde_json::Valu
         settings.set_card_name(name.into());
     }
     settings.set_card_name_no_ask(previous.get("card-name-ask").is_some_and(|v| v == "off"));
+    app.global::<ui::ConnectionCheck>().set_ip_acknowledged(
+        previous.get("ip-notice").is_some_and(|v| v == "accepted-v1"));
     set_history_hidden(previous.get("history-hidden").and_then(|v| v.parse().ok()).unwrap_or(0));
     UNAVAILABLE.set(false);
     ACTIVE.with_borrow_mut(|active| *active = Some(Active { path: file, previous }));
@@ -118,6 +121,19 @@ pub(super) fn save(values: &UiPreferences) -> io::Result<()> {
 
 pub(super) fn bound() -> bool {
     ACTIVE.with_borrow(Option::is_some)
+}
+
+// This acknowledges the IP disclosure only. No network settings are changed.
+// Never save to the shared file, or include this in a portable settings backup.
+pub(super) fn remember_ip(app: &App, remember: bool) {
+    if !bound() { return; }
+    let check = app.global::<ui::ConnectionCheck>();
+    if check.get_ip_acknowledged() == remember { return; }
+    check.set_ip_acknowledged(remember);
+    if save(&ui_preferences(app)).is_err() {
+        check.set_ip_acknowledged(false);
+        app.global::<Settings>().set_save_failed(true);
+    }
 }
 
 pub(super) fn adopt(app: &App, shared_path: &Path) -> io::Result<()> {
@@ -168,7 +184,7 @@ fn alias_history_and_backup_are_bound_to_the_open_wallet() -> Result<(), Box<dyn
     let second = dir.path().join("profile-2");
     std::fs::create_dir(&first)?;
     std::fs::create_dir(&second)?;
-    std::fs::write(&ui, "card-name=Earlier\ncard-name-ask=off\nhistory-hidden=550\n")?;
+    std::fs::write(&ui, "card-name=Earlier\ncard-name-ask=off\nhistory-hidden=550\nip-notice=accepted-v1\n")?;
     let app = App::new()?;
     wire_settings(&app, Some(ui.clone()));
     let settings = app.global::<Settings>();
@@ -180,6 +196,23 @@ fn alias_history_and_backup_are_bound_to_the_open_wallet() -> Result<(), Box<dyn
     assert!(path(&first, &receipt("test", "/")).is_none());
     assert!(path(&second, &receipt("unknown", "b")).is_none());
     open(&app, Some(&first), &a);
+    let check = app.global::<ui::ConnectionCheck>();
+    assert!(!check.get_ip_acknowledged(), "a shared setting must not grant consent");
+    check.invoke_remember_ip(true);
+    assert!(check.get_ip_acknowledged());
+    assert!(!shared(ui_preferences(&app)).contains_key("ip-notice"));
+    assert!(!BACKUP_SETTINGS.contains(&"ip-notice"));
+    clear(Some(&app));
+    assert!(!check.get_ip_acknowledged());
+    open(&app, Some(&second), &b);
+    assert!(!check.get_ip_acknowledged());
+    open(&app, Some(&first), &receipt("main", "a"));
+    assert!(!check.get_ip_acknowledged());
+    open(&app, Some(&first), &a);
+    assert!(check.get_ip_acknowledged());
+    check.invoke_remember_ip(false);
+    open(&app, Some(&first), &a);
+    assert!(!check.get_ip_acknowledged());
     assert_eq!(history_hidden(), 0);
     assert_ne!(settings.get_card_name(), "Earlier");
     assert!(!settings.get_card_name_no_ask());

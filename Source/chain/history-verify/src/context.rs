@@ -64,7 +64,10 @@ fn read_context(
     let counts = take(&mut raw, 2)?;
     let peak_count = usize::from(counts[0]);
     let header_count = usize::from(counts[1]);
-    let size = endpoint.height().saturating_add(1);
+    let size = endpoint
+        .height()
+        .checked_add(1)
+        .ok_or(PointError::Context)?;
     if peak_count > MAX_PEAKS || header_count as u64 != size.min(CONTEXT_HEADERS as u64) {
         return Err(PointError::Context);
     }
@@ -89,6 +92,17 @@ fn read_context(
     }
     if !raw.is_empty() || headers.first().is_none_or(|header| header.height != first) {
         return Err(PointError::Context);
+    }
+    // If the cutover is still visible, require the exact block and work in
+    // this window as well as the authenticated cut_header ancestry.
+    if first <= crate::CUT_HEIGHT && crate::CUT_HEIGHT <= endpoint.height() {
+        let base = &headers[(crate::CUT_HEIGHT - first) as usize];
+        if base.height != crate::CUT_HEIGHT
+            || hash_bytes(base) != crate::CUT_HASH
+            || base.total_difficulty().to_num() != crate::CUT_WORK
+        {
+            return Err(PointError::Context);
+        }
     }
     // A Grin header hash covers only the proof of work; the other fields are
     // bound to it by the PoW itself. Checking the PoW of every context header

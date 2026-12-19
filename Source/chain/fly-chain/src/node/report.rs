@@ -164,15 +164,18 @@ impl Node {
         if self.fetch.is_some() && !self.gpu_archive_bound() {
             return Some("waiting for a checked archive and its coinbase maturity window on the ZeroRisk chain".into());
         }
+        let missing_segments = self.segment_work(Instant::now())
+            && !self.links.iter().any(|link| donors::Request::Segments.eligible(link));
+        let donor_note = if missing_segments { "; waiting for a PIBD_HIST_1 segment donor" } else { "" };
         if self.chain.net() == Net::Main {
             let history = self.native_status();
             if !history.ready {
-                return Some(format!("ZeroRisk: historical kernel check pending ({})", history.reason));
+                return Some(format!("ZeroRisk: historical kernel check pending ({}){donor_note}", history.reason));
             }
         }
         if !self.ranges.ready(&self.chain, self.follow.as_ref()) {
             let progress = self.ranges.status(&self.chain, self.follow.as_ref());
-            return Some(format!("ZeroRisk: waiting for range proofs ({})", progress.reason));
+            return Some(format!("ZeroRisk: waiting for range proofs ({}){donor_note}", progress.reason));
         }
         if self.gpu_point.pair_required() {
             let m5 = self.kernel_status();
@@ -181,7 +184,7 @@ impl Node {
             }
             if m5.phase == "blocked" {
                 let label = |h: Option<u64>| h.map_or_else(|| "-".into(), |n| n.to_string());
-                return Some(format!("ZeroRisk M5: {} (proof {}, archive {}, kernels through {}, network tip {})",
+                return Some(format!("ZeroRisk M5: {} (proof {}, archive {}, kernels through {}, network tip {}){donor_note}",
                     m5.reason, label(m5.height), label(m5.archive_height),
                     label(m5.verified_height), self.chain.tip().height));
             }
@@ -248,10 +251,13 @@ impl Node {
         if self.held {
             return Some("the newest headers are ahead of this computer's clock; check the clock".to_string());
         }
-        if let Some(fetch) = &self.fetch {
-            if !fetch.complete() && !self.links.iter().any(|l| l.pibd) {
-                return Some("no connected node gives its state out in segments".to_string());
-            }
+        if missing_segments {
+            return Some(format!("no connected node gives its state out in segments{donor_note}"));
+        }
+        if self.block_request() == donors::Request::HistoricalBlock
+            && !self.links.iter().any(|l| donors::Request::HistoricalBlock.eligible(l))
+        {
+            return Some("waiting for a BLOCK_HIST peer for blocks older than the pruning horizon".into());
         }
         if self.own_refused > 0 {
             return Some(format!(

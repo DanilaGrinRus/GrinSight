@@ -1,4 +1,5 @@
 //! Bind the two independently authenticated Mainnet boundaries before use.
+#[cfg(test)]
 use super::{RELEASE_KERNELS, RELEASE_RECEIPT};
 use fly_chain_headers::{hash_bytes, rules::ahead_of, Net};
 use fly_chain_state::mmr::Builder;
@@ -23,8 +24,8 @@ const M3_4144219: [u8; 32] = [
     0xc1, 0xd1, 0xa7, 0x0e, 0x09, 0xb3, 0xc0, 0x95, 0xe1, 0x3d, 0xc7, 0x4c, 0x03, 0x1c, 0xe2, 0xeb,
 ];
 const M3_4149868: [u8; 32] = [
-    0x84, 0x1b, 0x26, 0x9e, 0xc7, 0x32, 0x19, 0xe3, 0x6d, 0x2b, 0x1e, 0x15, 0x5a, 0x48, 0xd5, 0x16,
-    0x5f, 0xec, 0xc9, 0x4a, 0xfa, 0x5e, 0x76, 0xa3, 0x06, 0x7c, 0xf7, 0xe0, 0xb8, 0x7e, 0x56, 0x2d,
+    0x4d, 0x6e, 0x74, 0x93, 0xc7, 0x5f, 0x96, 0x65, 0x0c, 0xbb, 0x52, 0x7b, 0xa0, 0x44, 0xcb, 0x18,
+    0xcc, 0x07, 0x99, 0xdf, 0x4a, 0x36, 0x7f, 0x59, 0x3c, 0x5a, 0x60, 0x2c, 0x74, 0x2e, 0x2d, 0xcd,
 ];
 
 pub(in crate::node) const RELEASE_HASH: [u8; 32] = [
@@ -56,6 +57,7 @@ fn mmr_size(count: u64) -> io::Result<u64> {
 /// companion merely because its height or header hash matches a release.
 #[derive(Clone)]
 enum Files {
+    #[cfg(test)]
     Embedded(&'static [u8], &'static [u8]),
     Received(Arc<[u8]>, Arc<[u8]>),
 }
@@ -64,8 +66,8 @@ enum Files {
 pub(crate) struct VerifiedPair {
     boundary: Boundary,
     files: Files,
-    // Present only after verification of the *outer* receipt. GSZKR keeps
-    // sending the original M5 slice, never the local M5.1 container.
+    // Present only after verification of the outer receipt. The M5 response
+    // is the exact inner slice. Command 0x51 returns the enclosing history.
     inner: Option<std::ops::Range<usize>>,
 }
 
@@ -140,6 +142,7 @@ impl VerifiedPair {
 
     /// Only for the release and its migration tests. The store supplies the
     /// immutable verified base, never the tip of an advanced local journal.
+    #[cfg(test)]
     pub(super) fn bind(base: &VerifiedPoint, m5: &[u8], now: u64) -> io::Result<Self> {
         let boundary = Boundary::verify(base, m5, now)?;
         let release_pair = release(base)
@@ -261,6 +264,7 @@ impl VerifiedPair {
 
     fn files(&self) -> (&[u8], &[u8]) {
         match &self.files {
+            #[cfg(test)]
             Files::Embedded(m3, m5) => (m3, m5),
             Files::Received(m3, m5) => (m3, m5),
         }
@@ -296,7 +300,7 @@ mod tests {
         assert_eq!(RELEASE_KERNELS.len(), 224_349);
         assert_eq!(
             hex(&gpu_point::IMAGE_ID),
-            "8a6b7979c2d26e891a41c7fed254e5785f6421e21c406496266e7b4e7c277cf7"
+            "1c99e2d29577e11b24d5b95379068a39bbbeed7d6b5c0c9fb9013e3d54cd1da7"
         );
         assert_eq!(
             hex(&grin_kernel_verify::JOIN_IMAGE),

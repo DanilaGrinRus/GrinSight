@@ -133,13 +133,50 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 return Err(CoreError::Refused("contact is not usable"));
             }
         }
-        self.commit_plain(Event::ContactSet {
+        let address = address.map(|a| a.to_vec());
+        let breaks_link = self.contact_linked_key(&key).is_some()
+            && self.st.contacts.get(&state::hex(&key)).is_some_and(|c| c.address != address);
+        let change = Event::ContactSet {
             key: key.to_vec(),
             name: name.to_string(),
-            address: address.map(|a| a.to_vec()),
+            address,
             glaux_invite,
             chat_only,
-        })
+        };
+        if breaks_link {
+            self.commit_sealed(change).map(|_| ())
+        } else {
+            self.commit_plain(change)
+        }
+    }
+
+    /// The other transport explicitly grouped with this key, for the contact picker only.
+    pub fn contact_linked_key(&self, key: &[u8; 32]) -> Option<[u8; 32]> {
+        self.st.contact_links.iter().find_map(|pair| pair.other(key))
+    }
+
+    /// Group two independently authenticated routes without changing either one.
+    /// Both optional addresses are the exact values the owner reviewed, including absence.
+    pub fn contact_link(
+        &mut self,
+        nostr: [u8; 32],
+        glaux: [u8; 32],
+        nostr_address: Option<[u8; 32]>,
+        glaux_address: Option<[u8; 32]>,
+        linked: bool,
+    ) -> Result<(), CoreError> {
+        let pair = state::ContactPair { nostr, glaux };
+        let (n, g) = self.st.contact_pair(pair)?;
+        if n.address.as_deref() != nostr_address.as_ref().map(|a| a.as_slice())
+            || g.address.as_deref() != glaux_address.as_ref().map(|a| a.as_slice())
+        {
+            return Err(CoreError::Refused("the contact details changed"));
+        }
+        if linked && self.st.contact_links.contains(&pair) {
+            return Ok(());
+        }
+        // A rollback must not silently restore a link the owner removed.
+        self.commit_sealed(Event::ContactLink { pair, linked }).map(|_| ())
     }
 
     /// Full digest of the two Nostr public keys and their Grin receive
@@ -200,7 +237,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Remove a contact. Refused while a payment delivered to it waits for
     /// its reply.
     pub fn contact_remove(&mut self, key: &[u8; 32]) -> Result<(), CoreError> {
-        self.commit_plain(Event::ContactRemoved { key: key.to_vec() })?;
+        let change = Event::ContactRemoved { key: key.to_vec() };
+        if self.contact_linked_key(key).is_some() {
+            self.commit_sealed(change)?;
+        } else {
+            self.commit_plain(change)?;
+        }
         self.received_in_session.remove(key);
         Ok(())
     }

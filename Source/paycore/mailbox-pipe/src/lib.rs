@@ -30,6 +30,7 @@
 #[cfg(feature = "stub")]
 pub mod stub;
 mod wire;
+mod publishing;
 
 pub use wire::{Config, MAX_FRAME, VERSION};
 
@@ -78,6 +79,7 @@ pub struct PipeMailbox {
     link: Link,
     timeout: Duration,
     reply_expiry_time: Option<u64>,
+    publishing: Option<Box<publishing::Split>>,
 }
 
 /// A transport that has been told its configuration and has not answered
@@ -111,7 +113,7 @@ impl Starting {
 
 fn named(r: Result<Link, String>, timeout: Duration) -> Result<PipeMailbox, String> {
     match r {
-        Ok(link) => Ok(PipeMailbox { link, timeout, reply_expiry_time: None }),
+        Ok(link) => Ok(PipeMailbox { link, timeout, reply_expiry_time: None, publishing: None }),
         Err(why) => Err(why.replacen("it did not start", "the transport did not start", 1)),
     }
 }
@@ -121,6 +123,9 @@ impl PipeMailbox {
         let mut payload = envelope.event_id.to_vec();
         payload.extend_from_slice(&envelope.expires_at.to_le_bytes());
         payload.extend_from_slice(&envelope.bytes);
+        if self.publishing.is_some() {
+            return self.offer(tag, envelope.event_id, &payload).unwrap_or(Published::Unknown);
+        }
         match self.ask(tag, &payload) {
             Some((wire::PUBLISHED, body)) => match body.as_slice() {
                 [one] => published(*one).unwrap_or_else(|| self.confused(Published::Unknown)),
@@ -290,11 +295,19 @@ impl Mailbox for PipeMailbox {
     fn publish(&mut self, envelope: &Envelope) -> Published {
         self.publish_envelope(envelope, wire::PUBLISH)
     }
+    fn publishing_payment(&self) -> Option<[u8; 32]> {
+        self.publishing.as_ref()?.payment()
+    }
+    fn stop_payment(&mut self, event: &[u8; 32]) -> Option<Published> {
+        self.stop_offer(event)
+    }
     fn publish_chat(&mut self, envelope: &Envelope) -> Published {
         self.publish_envelope(envelope, wire::PUBLISH_CHAT)
     }
 
     fn next_incoming(&mut self) -> Option<Incoming> {
+        // Settle S1 before an S2 can remove it from the outbox.
+        if self.publishing_payment().is_some() { return None; }
         match self.ask(wire::NEXT, &[]) {
             Some((wire::INCOMING, body)) => {
                 let mut c = Cut(&body);
@@ -344,6 +357,9 @@ impl Mailbox for PipeMailbox {
     }
 
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published> {
+        if self.publishing.is_some() {
+            return self.offer(wire::RESEND, *incoming, incoming);
+        }
         // "no stored reply" must come from the transport itself; silence or
         // nonsense is "not sent", so that no second reply is ever built
         match self.ask(wire::RESEND, incoming) {
@@ -360,14 +376,21 @@ impl Mailbox for PipeMailbox {
     fn reply(&mut self, incoming: &[u8; 32], text: &str) -> Published {
         let mut payload = incoming.to_vec();
         payload.extend_from_slice(text.as_bytes());
-        match self.ask(wire::REPLY, &payload) {
+        let outcome = match self.ask(wire::REPLY, &payload) {
             Some((wire::PUBLISHED, body)) => match body.as_slice() {
                 [one] => published(*one).unwrap_or_else(|| self.confused(Published::Unknown)),
                 _ => self.confused(Published::Unknown),
             },
             Some(_) => self.confused(Published::Unknown),
             None => Published::Unknown,
+        };
+        wipe(&mut payload);
+        if outcome == Published::Busy && self.publishing.is_some() {
+            if let Ok((true, deadline)) = self.incoming_info(incoming) {
+                return self.send_stored(incoming, deadline);
+            }
         }
+        outcome
     }
 
     fn done(&mut self, incoming: &[u8; 32]) {

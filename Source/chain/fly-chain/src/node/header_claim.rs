@@ -4,6 +4,7 @@ use super::{later, Duration, Instant, RETRY_MAX};
 
 // Enough for two full request deadlines, the first rest and scheduling slack.
 const WINDOW: Duration = Duration::from_secs(120);
+const PRIORITY: Duration = Duration::from_secs(WINDOW.as_secs() / 2);
 
 #[derive(Default)]
 pub(super) enum Claim {
@@ -35,7 +36,7 @@ impl Claim {
     // source has consistently won on throughput during a long download.
     pub(super) fn priority(&self, now: Instant) -> Option<Instant> {
         match *self {
-            Self::Waiting { until, .. } if until.saturating_duration_since(now) <= WINDOW / 2 => Some(until),
+            Self::Waiting { until, .. } if until.saturating_duration_since(now) <= PRIORITY => Some(until),
             _ => None,
         }
     }

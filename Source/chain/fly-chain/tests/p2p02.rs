@@ -7,7 +7,7 @@ mod checked;
 
 use checked::{Checked, TestResult};
 use fly_chain::follow::{Follow, Got};
-use fly_chain::schedule::Piece;
+use fly_chain::schedule::{Piece, MAX_SILENT, SEGMENT_TIMEOUT};
 use fly_chain::state::{Arrived, Fetch, Took};
 use fly_chain_headers::{chain::HeaderChain, hash_bytes, testkit::TestChain, Net};
 use fly_chain_state::testkit::Source;
@@ -104,6 +104,7 @@ fn replay(source: &Source, pair: u64, warm: bool, silent: bool) -> TestResult<Ro
     }
     assert_eq!(chain.tip().height, 39);
     let mut rescued = false;
+    let mut stalled = None;
     while !fetch.complete() {
         assert!(row.ms < 60_000, "PIBD did not recover");
         assert!(fetch.expire(at(row.ms)).is_empty());
@@ -120,15 +121,25 @@ fn replay(source: &Source, pair: u64, warm: bool, silent: bool) -> TestResult<Ro
         if silent && matches!(part, Piece::RangeproofTail(_)) {
             assert_eq!(fetch.progress().1, 2, "the two earlier segments must survive");
             if *from == a {
+                stalled = Some(*part);
                 row.missing += 1;
                 row.ms += 50;
                 continue;
             }
             assert_eq!(*from, b);
+            assert_eq!(stalled, Some(*part));
             rescued = true;
         }
         let (answer, n) = reply(source, *part)?;
         assert_eq!(fetch.arrived(*from, archive.hash(), answer), Took::Taken);
+        if stalled == Some(*part) {
+            let kept = fetch.progress();
+            assert_eq!(fetch.arrived(a, archive.hash(), reply(source, *part)?.0), Took::Unasked);
+            assert_eq!(fetch.progress(), kept);
+            assert_eq!(fetch.header().hash(), archive.hash());
+            println!("PIBD archive={:?} part={part:?} first={a} next={b} reason=stalled kept=2 reset=false duplicate=ignored", archive.hash());
+            stalled = None;
+        }
         row.progress(if *from == a { 300 } else { 410 } + 10 * pair, n);
     }
     assert_eq!(row.missing, usize::from(silent));
@@ -153,6 +164,71 @@ fn replay(source: &Source, pair: u64, warm: bool, silent: bool) -> TestResult<Ro
     }
     assert_eq!(follow.unspent(), source.unspent_at(40).len());
     Ok(row)
+}
+
+/// Deterministic expiry of one outstanding segment. The earlier bitmap and
+/// outputs must survive both a lost connection and repeated silent deadlines.
+#[test]
+fn segment_reassigned_without_restarting_the_archive() -> TestResult {
+    let source = Source::thin(40);
+    source.compact();
+    let archive = source.archive();
+    let other_hash = source.blocks.last().checked()?.header.hash();
+    assert_ne!(archive.hash(), other_hash);
+    let a = SocketAddr::from(([127, 0, 0, 1], 3414));
+    let b = SocketAddr::from(([127, 0, 0, 1], 3415));
+    for reason in ["disconnected", "timeout", "repeated-timeout"] {
+        let dir = tempfile::tempdir().checked()?;
+        let mut fetch = Fetch::open(dir.path(), archive.clone(), false).checked()?;
+        let mut now = Instant::now() + Duration::from_secs(10);
+        assert!(fetch.plan(now, &[]).is_empty());
+        assert!(!fetch.complete());
+        for _ in 0..2 {
+            let plan = fetch.plan(now, &[a]);
+            let [(from, part)] = plan.as_slice() else { return Err("missing prefix".into()) };
+            assert_eq!(fetch.arrived(*from, archive.hash(), reply(&source, *part)?.0), Took::Taken);
+            now += Duration::from_secs(1);
+        }
+        let prefix = fetch.progress();
+        assert_eq!(prefix.1, 2);
+        let plan = fetch.plan(now, &[a]);
+        let [(_, part @ Piece::RangeproofTail(_))] = plan.as_slice() else {
+            return Err("missing rangeproof tail".into());
+        };
+        if reason == "disconnected" {
+            fetch.forget(a);
+        } else {
+            let count = if reason == "timeout" { 1 } else { MAX_SILENT };
+            for attempt in 1..=count {
+                now += SEGMENT_TIMEOUT + Duration::from_millis(1);
+                let retired = fetch.expire(now);
+                if attempt == MAX_SILENT {
+                    assert_eq!(retired, [a]);
+                    fetch.forget(a);
+                } else {
+                    assert!(retired.is_empty());
+                }
+                if attempt < count {
+                    assert_eq!(fetch.plan(now, &[a]), [(a, *part)]);
+                }
+            }
+        }
+        assert_eq!(fetch.progress(), prefix);
+        assert!(fetch.plan(now, &[]).is_empty());
+        let alternatives = if reason == "timeout" { vec![a, b] } else { vec![b] };
+        assert_eq!(fetch.plan(now, &alternatives), [(b, *part)]);
+        // An old archive reply from B must not consume B's valid request.
+        assert_eq!(fetch.arrived(b, other_hash, reply(&source, *part)?.0), Took::Unasked);
+        assert_eq!(fetch.progress(), prefix);
+        assert_eq!(fetch.arrived(b, archive.hash(), reply(&source, *part)?.0), Took::Taken);
+        let kept = fetch.progress();
+        assert_eq!(kept.1, 3);
+        assert_eq!(fetch.arrived(a, archive.hash(), reply(&source, *part)?.0), Took::Unasked);
+        assert_eq!(fetch.progress(), kept);
+        assert_eq!(fetch.header().hash(), archive.hash());
+        println!("PIBD archive={:?} part={part:?} first={a} next={b} reason={reason} kept=2 reset=false duplicate=ignored", archive.hash());
+    }
+    Ok(())
 }
 
 #[test]

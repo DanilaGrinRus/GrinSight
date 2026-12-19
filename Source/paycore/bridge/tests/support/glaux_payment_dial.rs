@@ -262,6 +262,77 @@ fn pump(a: &mut Wallet, at: Instant, now: bool) -> TestResult<Option<String>> {
 }
 
 #[test]
+fn a_slow_relay_does_not_stop_glaux_and_cancellation_or_expiry_stops_its_own_offer() -> TestResult {
+    struct SlowRelay(Post, Rc<Cell<Option<[u8; 32]>>>);
+    impl Mailbox for SlowRelay {
+        fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
+            self.0.seal(to, text)
+        }
+        fn publish(&mut self, envelope: &Envelope) -> Published {
+            self.1.set(Some(envelope.event_id));
+            Published::Busy
+        }
+        fn publishing_payment(&self) -> Option<[u8; 32]> { self.1.get() }
+        fn stop_payment(&mut self, id: &[u8; 32]) -> Option<Published> {
+            assert_eq!(self.1.take(), Some(*id));
+            None
+        }
+        fn next_incoming(&mut self) -> Option<Incoming> { None }
+        fn resend_reply(&mut self, _: &[u8; 32]) -> Option<Published> { Some(Published::Busy) }
+        fn reply(&mut self, _: &[u8; 32], _: &str) -> Published { Published::Busy }
+        fn done(&mut self, _: &[u8; 32]) {}
+    }
+    for expired in [false, true] {
+        let (mut a, worker) = queued(false)?;
+        let pending = Rc::new(Cell::new(None));
+        let post = a.post.clone();
+        let seen = pending.clone();
+        a.b()?.set_mailbox_factory(Box::new(move |_| Ok(Box::new(SlowRelay(post.clone(), seen.clone())))));
+        let send = prepare(&mut a, 2, GRIN + 1)?;
+        let op = json!({"op":send.get("op").checked()?});
+        worker.borrow_mut().publishing = Some(Published::Accepted);
+        a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+        assert!(pending.get().is_some());
+        assert_eq!(worker.borrow().publishes, 1);
+        if expired {
+            a.clock.set(Some(WINDOW_END));
+            a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+            assert_eq!(a.rpc("paycore.send.status", op)?.checked()?.get("delivery"), Some(&json!("expired")));
+        } else {
+            a.rpc("paycore.send.cancel", op)?.checked()?;
+        }
+        assert!(pending.get().is_none());
+        a.rpc("paycore.delivery.pump", json!({"now":true}))?.checked()?;
+        assert!(pending.get().is_none());
+        assert_eq!(worker.borrow().publishes, 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn switching_nostr_leaves_glaux_retries_alone_for_both_payment_and_chat() -> TestResult {
+    for chat in [false, true] {
+        let (mut a, worker) = queued(chat)?;
+        let now = Instant::now();
+        worker.borrow_mut().publishing = Some(Published::Unknown);
+        assert!(pump(&mut a, now, false)?.is_some());
+        a.b()?.replace_nostr(None, None, || true);
+        let later = now + Duration::from_secs(1);
+        assert!(pump(&mut a, later, false)?.is_none());
+        assert_eq!(worker.borrow().publishes, 1);
+        // Restarting GlauxMail itself should wake its pending traffic.
+        let kept = fly_paycore_bridge::ports::Kept {
+            nostr: true, onion: true, chain: true, ..Default::default()
+        };
+        a.b()?.reconfigure_network(kept, || Ok(())).checked()?;
+        worker.borrow_mut().publishing = Some(Published::Accepted);
+        assert_eq!(pump(&mut a, later, false)?.as_deref(), Some("relay_accepted"));
+        assert_eq!(worker.borrow().publishes, 2);
+    }
+    Ok(())
+}
+
+#[test]
 fn glaux_busy_polls_preserve_refusal_backoff_for_payments_and_chat() -> TestResult {
     for chat in [false, true] {
         let (mut a, worker) = queued(chat)?;
@@ -318,6 +389,7 @@ fn glaux_expiry_bounds_the_final_poll_even_if_confirmed_time_disappears() -> Tes
             a.clock.set(Some(WINDOW_END));
             let waiting = if chat { "waiting" } else { "queue_busy" };
             assert_eq!(pump(&mut a, now, true)?.as_deref(), Some(waiting));
+            a.b()?.reconfigure_network(Default::default(), || Ok(())).checked()?;
             a.clock.set(None);
             assert_eq!(pump(&mut a, now + Duration::from_secs(44), true)?.as_deref(), Some(waiting));
             if finished {

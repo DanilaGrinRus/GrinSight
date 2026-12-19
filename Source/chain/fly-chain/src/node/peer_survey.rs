@@ -29,6 +29,8 @@ const HISTORY: u64 = 4;
 // Leave room for newly mined headers in the first 32-header reply.
 const FALLBACK_HISTORY: u64 = 24;
 const RETRY: Duration = Duration::from_secs(30);
+const NO_ATTEMPT_RETRY: Duration = Duration::from_millis(250);
+const FIRST_LINK_GRACE: Duration = Duration::from_millis(1500);
 const MIN_GAP: Duration = Duration::from_secs(10);
 const FRESH: Duration = Duration::from_secs(90);
 // Leave enough time for a complete 40-second Tor round before expiry.
@@ -267,8 +269,23 @@ impl Round {
         }
     }
 
+    // Existing links each cover one distinct network until their answers
+    // arrive. They reserve capacity, but cannot supply missing networks.
+    fn job_limit(&self) -> usize {
+        let free = PARALLEL.saturating_sub(self.result.waiting);
+        if self.result.reused == 0 {
+            free
+        } else {
+            PEER_GROUPS_MIN
+                .saturating_sub(self.result.groups)
+                .saturating_sub(self.result.waiting)
+                .min(free)
+        }
+    }
+
     fn launch(&mut self, now: Instant, route: &crate::net::Route, eligible: &[SocketAddr]) {
-        if self.result.waiting > 0 || now >= self.until {
+        let limit = self.job_limit();
+        if self.jobs.len() >= limit || now >= self.until {
             return;
         }
         // A pending address may have become busy or been excluded while
@@ -279,13 +296,6 @@ impl Round {
             .checked_add(budget)
             .unwrap_or(self.until)
             .min(self.until);
-        let limit = if self.result.reused == 0 {
-            PARALLEL
-        } else {
-            PEER_GROUPS_MIN
-                .saturating_sub(self.result.groups)
-                .min(PARALLEL)
-        };
         while self.jobs.len() < limit {
             let Some(addr) = self.pending.pop() else {
                 break;
@@ -342,11 +352,19 @@ pub(super) struct Survey {
     counted: bool,
     round: Option<Round>,
     previous_until: Option<Instant>,
+    first_target: Option<Instant>,
     offset: usize,
     next: Option<Instant>,
 }
 
 impl Survey {
+    // Start with connections that sync is already opening. Never hold a
+    // request on a usable link or renew this allowance on a tip change.
+    fn prefer_existing_links(&mut self, now: Instant, attempted: usize) -> bool {
+        let first = *self.first_target.get_or_insert(now);
+        attempted == 0 && now.saturating_duration_since(first) < FIRST_LINK_GRACE
+    }
+
     fn matched_until(&self, now: Instant) -> Option<Instant> {
         let round = self.round.as_ref()?;
         if round.result.ahead > 0 || round.result.conflicts > 0 {
@@ -360,6 +378,11 @@ impl Survey {
     }
 
     fn replace(&mut self, round: Round, now: Instant) {
+        // Only a started round consumes the network budget. Keep this
+        // deadline even if a different verified tip cancels the round.
+        if round.attempted > 0 {
+            self.next = round.started.checked_add(MIN_GAP);
+        }
         // An unanswered renewal can neither erase nor extend an unexpired
         // decision about this exact header. Never combine votes across rounds.
         self.previous_until = self.matched_until(now).filter(|_| {
@@ -427,7 +450,9 @@ impl Survey {
         if self.next.is_some_and(|t| now < t) {
             return false;
         }
-        self.next = now.checked_add(MIN_GAP);
+        // During startup the local target is often ready before the first
+        // eligible link. Rate-limit preparation without delaying that link.
+        self.next = now.checked_add(NO_ATTEMPT_RETRY);
         true
     }
 
@@ -504,7 +529,7 @@ impl Node {
 
     pub(super) fn witness(&self, now: Instant) -> crate::accept::Witness {
         use crate::accept::Witness;
-        let Some(target) = self.survey_target() else {return Witness::Waiting};
+        let Some(target) = self.survey_target() else {return Witness::Preparing};
         let Some(round) = self.peer_survey.round.as_ref() else {return Witness::Waiting};
         if round.request.target != target {return Witness::Waiting;}
         if round.phase(now) != "expired" && (round.result.ahead != 0 || round.result.conflicts != 0) {
@@ -526,7 +551,7 @@ impl Node {
         let selected = !self.accept.peer_selected && self.survey_selection(target.as_ref(), now).is_some();
         if !self.peer_survey.due(target.as_ref(), now, selected) {
             if self.peer_survey.round.as_ref().is_some_and(|r| {
-                r.result.waiting == 0 && r.jobs.len() < PARALLEL && !r.pending.is_empty()
+                !r.pending.is_empty() && r.jobs.len() < r.job_limit()
             }) {
                 let eligible = self.survey_candidates(now, POOL);
                 if let Some(round) = &mut self.peer_survey.round {
@@ -560,6 +585,9 @@ impl Node {
             result: Observations::default(),
         };
         self.reuse(&mut round, now);
+        if self.peer_survey.prefer_existing_links(now, round.attempted) {
+            return;
+        }
         round.launch(now, &self.route, &pool);
         if round.attempted == 0 {
             return;

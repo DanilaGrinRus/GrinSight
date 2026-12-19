@@ -55,6 +55,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .map(|c| {
                 let mut record = json!({
                     "key": hex(&c.key),
+                    "linked_key": self.core.contact_linked_key(&c.key).map(|k| hex(&k)),
                     "npub": if c.glaux_invite.is_none() { Some(fly_paycore_wallet::npub_encode(&c.key)?) } else { None },
                     "transport": if c.glaux_invite.is_some() { "glaux" } else { "nostr" },
                     "glaux_route": c.glaux_invite.as_deref().map(|wire| {
@@ -79,6 +80,24 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             })
             .collect::<Result<Vec<Value>, Fail>>()?;
         Ok(json!({ "contacts": list }))
+    }
+
+    pub(super) fn rpc_contacts_link(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
+        let linked = p.0.get("linked").and_then(Value::as_bool).ok_or_else(|| bad_params("linked"))?;
+        // Missing is not the same as an explicit review of an empty address.
+        for field in ["nostr_address", "glaux_address"] {
+            if !p.0.contains_key(field) {
+                return Err(bad_params(field));
+            }
+        }
+        self.core.contact_link(
+            p.bytes("nostr")?,
+            p.bytes("glaux")?,
+            p.bytes_opt("nostr_address")?,
+            p.bytes_opt("glaux_address")?,
+            linked,
+        )?;
+        Ok(json!({ "linked": linked }))
     }
 
     // K199: the six words both wallets show when each has the

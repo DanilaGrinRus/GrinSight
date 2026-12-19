@@ -321,6 +321,150 @@ fn one_piece(items: Vec<Item>) -> OldPiece {
     }
 }
 
+/// A wallet-side replay only. The proof files and bulletproofs are real,
+/// while the archive position and headers are synthetic wallet events.
+/// Arrange for the conservative archive coinbase lock to expire at H+1.
+#[test]
+fn gszkr_046_rescan_preserves_pre_hf1_history_reserve_and_reward_across_restart() {
+    main_rules();
+    const H: u64 = 4_149_868;
+    const ARCHIVE: u64 = H + 1 - WAIT;
+    let old = original(include_bytes!("v1/legacy.bin"), 0, 317, 7 * G, 1, false);
+    let foreign = modern(2, 317, 7 * G, 3);
+    let reward = original(include_bytes!("v1/reward.bin"), 0, 1001, 60 * G, 8, true);
+    let regular = modern(1, 456, 2 * G, 4900);
+    let rows = [old, foreign, reward, regular];
+    let hash = |h: u64| {
+        let mut bytes = [0x46; 32];
+        bytes[..8].copy_from_slice(&h.to_be_bytes());
+        bytes
+    };
+    let advance = |height| Advance {
+        height,
+        hash: hash(height),
+        ..Advance::default()
+    };
+    let sim = Sim::new();
+    let mut w = wallet(&sim, false, 1);
+    let address = w.receive_addresses().unwrap();
+    w.chain_reanchor(ARCHIVE, hash(ARCHIVE)).unwrap();
+    w.old_search_start().unwrap();
+    let complete = OldPiece {
+        before: ARCHIVE,
+        at: (ARCHIVE, hash(ARCHIVE)),
+        ..one_piece(rows.to_vec())
+    };
+    assert_eq!(w.old_apply(&complete).unwrap(), 3);
+    assert!(w.standard_keys_settle().unwrap());
+    assert_eq!(w.balance().spendable, 9 * G);
+    assert_eq!(w.balance().immature, 60 * G);
+    assert_eq!(w.unspent().len(), 3);
+    for (item, value) in [(old, 7 * G), (regular, 2 * G), (reward, 60 * G)] {
+        assert!(w.unspent().contains(&(item.0 .0, value)));
+        assert!(!w.archive_position_changed(&item.0 .0, item.2));
+    }
+    assert!(!w
+        .unspent()
+        .iter()
+        .any(|(commit, _)| *commit == foreign.0 .0));
+    let receipts = w.unrecorded_outputs();
+    assert_eq!(receipts.len(), 3);
+    assert_eq!(receipts.iter().filter(|o| o.coinbase).count(), 1);
+
+    // Keep a real, locally finalized transaction in flight. No broadcast.
+    let (prepared, amount, fee, count) =
+        w.collect_prepare(Some(vec![old.0 .0]), false, 100).unwrap();
+    assert_eq!((count, amount + fee), (1, 7 * G));
+    let response = w.receive_draft(&prepared.s1, None).unwrap();
+    let finalized = w
+        .send_finalize_if_current(&prepared.op, &response, w.tip(), || true)
+        .unwrap();
+    for h in ARCHIVE + 1..=H {
+        w.chain_advance(&advance(h)).unwrap();
+    }
+    let balance = w.balance();
+    assert_eq!(
+        (balance.reserved, balance.spendable, balance.immature),
+        (7 * G, 2 * G, 60 * G)
+    );
+    let outputs = w.outputs();
+    let history = w.sends();
+    assert_eq!(
+        history,
+        vec![(prepared.op, SendStatus::Finalized, amount, fee)]
+    );
+    assert!(w
+        .collect_prepare(Some(vec![reward.0 .0]), false, 100)
+        .is_err());
+
+    // Compare the complete scan with two pieces at H, interrupted between
+    // pieces. Re-reading a known reward must not change its maturity height.
+    let part = |index, items| OldPiece {
+        before: H,
+        ..piece((H, hash(H)), index, items)
+    };
+    w.old_search_start().unwrap();
+    assert_eq!(w.old_apply(&part(0, rows[..2].to_vec())).unwrap(), 1);
+    w.checkpoint(None).unwrap();
+    drop(w);
+    let mut w = wallet(&sim, true, 1);
+    assert_eq!(w.old_search().unwrap().next, Some(1));
+    assert_eq!(w.balance().reserved, 7 * G);
+    assert!(w
+        .collect_prepare(Some(vec![regular.0 .0]), false, 100)
+        .is_err());
+    assert_eq!(w.old_apply(&part(1, rows[2..].to_vec())).unwrap(), 2);
+    assert!(!w.old_search_running());
+    assert_eq!(w.old_search().unwrap().gone, 0);
+    let check = |w: &Wallet| {
+        assert_eq!(w.receive_addresses().unwrap(), address);
+        assert_eq!(w.outputs(), outputs);
+        assert_eq!(w.balance(), balance);
+        assert_eq!(w.sends(), history);
+        assert_eq!(w.unrecorded_outputs(), receipts);
+        assert_eq!(w.send_result(&prepared.op).unwrap().tx, finalized.tx);
+        assert!(w.spent_elsewhere().is_empty());
+        for item in [old, regular, reward] {
+            assert!(!w.archive_position_changed(&item.0 .0, item.2));
+        }
+    };
+    check(&w);
+    drop(w);
+    let mut w = wallet(&sim, true, 1);
+    check(&w);
+    assert!(w.collect_prepare(Some(vec![old.0 .0]), false, 100).is_err());
+    assert!(w
+        .collect_prepare(Some(vec![reward.0 .0]), false, 100)
+        .is_err());
+    w.chain_advance(&advance(H + 1)).unwrap();
+    assert_eq!(
+        (
+            w.balance().spendable,
+            w.balance().reserved,
+            w.balance().immature
+        ),
+        (62 * G, 7 * G, 0)
+    );
+    w.chain_rollback(H).unwrap();
+    check(&w);
+    w.chain_advance(&advance(H + 1)).unwrap();
+    drop(w);
+    let mut w = wallet(&sim, true, 1);
+    assert_eq!(w.receive_addresses().unwrap(), address);
+    assert_eq!(w.sends(), history);
+    assert_eq!(w.unrecorded_outputs(), receipts);
+    assert_eq!(w.balance().spendable, 62 * G);
+    assert_eq!(w.unspent().len(), 3);
+    let (_, value, charge, count) = w
+        .collect_prepare(Some(vec![reward.0 .0]), false, 100)
+        .unwrap();
+    assert_eq!((count, value + charge), (1, 60 * G));
+    assert_eq!(
+        (w.balance().reserved, w.balance().spendable),
+        (67 * G, 2 * G)
+    );
+}
+
 #[test]
 fn legacy_reward_with_fees_matures_once_even_after_a_repeat_scan() {
     main_rules();

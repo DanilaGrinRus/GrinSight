@@ -638,6 +638,54 @@ fn hidden_zero_keeps_current_search_progress_without_previous_totals() -> Result
 }
 
 #[test]
+fn glaux_inserted_before_an_open_nostr_chat_does_not_redirect_payment() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::Model;
+    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
+        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+    );
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    more::wire_more(&app);
+    app.set_page(1);
+    let nostr = ContactRec {
+        key: "nostr-key".into(), npub: "npub1contact".into(), shown: "DB".into(), raw_name: "DB".into(),
+        glaux: false, needs_signed_invite: false, glaux_route: Default::default(),
+        address: Some(crate::SAMPLE_ADDRESS.into()), checked: true, phrase: contact_phrase::Phrase::Idle,
+    };
+    let mail = ContactRec {
+        key: "glaux-key".into(), npub: String::new(), glaux: true,
+        glaux_route: glaux::Route::I2p, checked: false, ..nostr.clone()
+    };
+    let show = |contacts| apply(&app, View {
+        contacts_known: true, contacts, npub: Some("npub1owner".into()), ..View::default()
+    });
+    show(vec![nostr.clone()]);
+    app.invoke_open_chat(0);
+    show(vec![mail.clone(), nostr.clone()]);
+    assert_eq!(app.get_chat_key(), "nostr-key");
+    assert_eq!(app.get_chat_index(), 1);
+    assert!(app.get_chat_can_write());
+    let row = app.get_contacts().row_data(1).ok_or("missing Nostr row")?;
+    assert!(row.checked && row.last.starts_with("Nostr"));
+    let row = app.get_contacts().row_data(0).ok_or("missing GlauxMail row")?;
+    assert!(!row.checked && row.last.starts_with("GlauxMail"));
+    assert_eq!(row.phrase, contact_phrase::Phrase::NotApplicable as i32);
+    app.invoke_chat_pay();
+    assert_eq!(app.get_send_to(), 1);
+    assert_eq!(app.get_glaux_contacts().row_data(1), Some(false));
+    app.set_sheet(0);
+    app.invoke_open_chat(0);
+    show(vec![nostr, mail]);
+    assert_eq!(app.get_chat_key(), "glaux-key");
+    assert_eq!(app.get_chat_index(), 1);
+    assert!(!app.get_chat_can_write(), "a stopped GlauxMail listener cannot use Nostr as a fallback");
+    app.invoke_open_chat(0);
+    assert!(app.get_chat_can_write());
+    assert_eq!(app.get_chat_key(), "nostr-key");
+    Ok(())
+}
+
+#[test]
 fn a_changed_proof_address_invalidates_the_contact_payment() -> Result<(), Box<dyn std::error::Error>> {
     let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
         slint::platform::software_renderer::RepaintBufferType::NewBuffer,

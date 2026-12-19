@@ -147,12 +147,37 @@ fn verify_for(container: &[u8], program: Program) -> Result<VerifiedKernels, Ver
     if journal[40..40 + STATE] != empty_state() {
         return Err(VerifyError::NotFromTheFirstKernel);
     }
+    verify_succinct(receipt, journal, image)?;
+    Ok(VerifiedKernels(
+        journal[40 + STATE..].try_into().expect("a state"),
+    ))
+}
+
+// Both M5 and M5.1 supply their locally pinned program here.
+fn verify_succinct(raw: &[u8], journal: &[u8], image: [u8; 32]) -> Result<(), VerifyError> {
+    if raw.len() < 12 || raw.len() > MAX_RECEIPT {
+        return Err(VerifyError::Format);
+    }
+    // RISC Zero 3.1, fixed-width bincode. Refuse recursive variants before
+    // decoding and bound the seal allocation by the actual remaining bytes.
+    if raw[..4] != 1u32.to_le_bytes() {
+        return Err(VerifyError::Proof("not a succinct receipt".into()));
+    }
+    let words = u64::from_le_bytes(raw[4..12].try_into().expect("seal length"));
+    if words == 0 || words > ((raw.len() - 12) / 4) as u64 {
+        return Err(VerifyError::Format);
+    }
+    std::panic::catch_unwind(|| decode_and_verify(raw, journal, image))
+        .map_err(|_| VerifyError::Proof("invalid receipt encoding".into()))?
+}
+
+fn decode_and_verify(raw: &[u8], journal: &[u8], image: [u8; 32]) -> Result<(), VerifyError> {
     // bincode 1.3 disables its limit when decoding a slice. As in the M3
     // verifier, enforce the byte budget through a cursor and require EOF.
-    let mut input = std::io::Cursor::new(receipt);
+    let mut input = std::io::Cursor::new(raw);
     let receipt: Receipt = bincode::DefaultOptions::new()
         .with_fixint_encoding()
-        .with_limit(MAX_RECEIPT as u64)
+        .with_limit(raw.len() as u64)
         .deserialize_from(&mut input)
         .map_err(|error| VerifyError::Proof(error.to_string()))?;
     if input.position() != input.get_ref().len() as u64 {
@@ -166,14 +191,9 @@ fn verify_for(container: &[u8], program: Program) -> Result<VerifiedKernels, Ver
             "the receipt carries another journal".into(),
         ));
     }
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        receipt.verify(image_words(image))
-    }))
-    .map_err(|_| VerifyError::Proof("invalid receipt encoding".into()))?
-    .map_err(|error| VerifyError::Proof(error.to_string()))?;
-    Ok(VerifiedKernels(
-        journal[40 + STATE..].try_into().expect("a state"),
-    ))
+    receipt
+        .verify(image_words(image))
+        .map_err(|error| VerifyError::Proof(error.to_string()))
 }
 
 /// A verified receipt with the peaks of the kernel MMR it ends at.
@@ -275,6 +295,28 @@ mod tests {
             verify(&prefix),
             Err(VerifyError::NotFromTheFirstKernel)
         ));
+    }
+
+    #[test]
+    fn both_receipts_reject_recursive_variants_and_impossible_seals() {
+        let mut proof = [0u8; 16];
+        for image in [JOIN_IMAGE, history::IMAGE] {
+            for kind in [0u32, 2, 3, u32::MAX] {
+                proof[..4].copy_from_slice(&kind.to_le_bytes());
+                assert!(matches!(
+                    verify_succinct(&proof, &[], image),
+                    Err(VerifyError::Proof(message)) if message.contains("not a succinct")
+                ));
+            }
+            proof[..4].copy_from_slice(&1u32.to_le_bytes());
+            for words in [0u64, 2, u64::MAX] {
+                proof[4..12].copy_from_slice(&words.to_le_bytes());
+                assert!(matches!(
+                    verify_succinct(&proof, &[], image),
+                    Err(VerifyError::Format)
+                ));
+            }
+        }
     }
 
     #[test]

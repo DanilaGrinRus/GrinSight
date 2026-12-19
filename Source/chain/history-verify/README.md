@@ -4,7 +4,16 @@ Standalone verifier of the ZK history proof of the Grin header chain, as specifi
 
 The crate sits at `Source/chain/history-verify`. For the context check it uses two neighbours, included in this folder: `Source/chain/headers` (GrinSight's header rules) and `Source/vendor/grin` (Grin 5.5.2).
 
-A receipt proves that the pinned header verification program checked every Grin Mainnet header from genesis to an endpoint. This crate checks that receipt on a CPU. It has no wallet state, no network access and no configuration: the image ID and the genesis endpoint are compiled in.
+A receipt proves that the pinned header verification program checked every Grin Mainnet header from genesis to an endpoint. This crate checks that receipt on a CPU. It has no wallet state, no network access and no configuration. It pins the genesis state and selects a single outer image from the endpoint height in the 264-byte journal.
+
+| Endpoint height | Required RISC Zero Image ID |
+|---|---|
+| Below 4 149 868 | `8a6b7979c2d26e891a41c7fed254e5785f6421e21c406496266e7b4e7c277cf7` |
+| 4 149 868 or higher | `1c99e2d29577e11b24d5b95379068a39bbbeed7d6b5c0c9fb9013e3d54cd1da7` |
+
+At the GSZKR 0.4.6 boundary the block hash must be `0002ffdfdaa5798397117efe944ec90325cbe38b6ef62806868ccf02bea6ec1f` and cumulative work must equal 2 380 867 795 415 769. Above it, work must increase strictly. The cut_header receipt proves descent from the fixed base. If the boundary is within the context window, the verifier also checks that block directly. The wallet still has to establish membership in the selected chain.
+
+The embedded ID and the full receipt journal must agree with the local selection. The CLI and `VerifiedEndpoint::image_id()` report the verified program. `IMAGE_ID` is the active catalog ID.
 
 ## Use
 
@@ -65,6 +74,8 @@ The tests use the real Mainnet point at height 4 134 220 (`tests/data`):
 - trailing and missing bytes are refused;
 - damage to the context is refused;
 - 300 random single-byte flips over the whole file are all refused.
+
+Agreement tests compare the wallet and standalone verifiers at 4 134 220, 4 144 219 and 4 149 868. The release test binds all 112 endpoint bytes and the full header to the M5.1 journal and checks the embedded M5. To include the four extension and base vectors and both pre-cutover rejection cases, set `GSZKR_046_KIT` to the directory containing `points` and `negative`, then run `cargo test --locked gszkr_046 -- --ignored`.
 
 A `cargo-fuzz` target is in `fuzz/`.
 

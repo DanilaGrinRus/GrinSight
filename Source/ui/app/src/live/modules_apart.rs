@@ -68,6 +68,10 @@ struct Last {
     feed: ModelRc<Listing>,
     personal: ModelRc<Listing>,
     bookmarks: ModelRc<Listing>,
+    hidden_open: bool,
+    hidden_authors: ModelRc<Listing>,
+    hidden_offset: i32,
+    hidden_total: i32,
     dialogs: ModelRc<Listing>,
     detail_id: SharedString,
     compose: bool,
@@ -252,6 +256,10 @@ fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
     meet!(m, a, last, feed, get_feed, set_feed);
     meet!(m, a, last, personal, get_personal, set_personal);
     meet!(m, a, last, bookmarks, get_bookmarks, set_bookmarks);
+    meet!(m, a, last, hidden_open, get_hidden_open, set_hidden_open);
+    meet!(m, a, last, hidden_authors, get_hidden_authors, set_hidden_authors);
+    meet!(m, a, last, hidden_offset, get_hidden_offset, set_hidden_offset);
+    meet!(m, a, last, hidden_total, get_hidden_total, set_hidden_total);
     meet!(m, a, last, dialogs, get_dialogs, set_dialogs);
     meet!(m, a, last, detail_id, get_detail_id, set_detail_id);
     meet!(m, a, last, compose, get_compose, set_compose);
@@ -383,6 +391,7 @@ fn sync() {
             target.set_route_revision(source.get_route_revision());
         }
         target.set_busy(source.get_busy());
+        target.set_ip_acknowledged(source.get_ip_acknowledged());
         target.set_pending(source.get_pending());
         target.set_uses_tor(source.get_uses_tor());
         target.set_error_target(source.get_error_target());
@@ -429,6 +438,7 @@ pub(crate) fn close_all() {
     if let Some(app) = open.main.upgrade() {
         let m = app.global::<Marketplace>();
         m.set_apart_open(false);
+        m.set_hidden_open(false);
         m.set_modules_open(false);
         if !m.get_photo_panel().is_empty() {
             m.invoke_photo_action("close".into(), 0);
@@ -505,12 +515,25 @@ fn forward(window: &ModulesApart) {
     let current_main = {
         let weak = window.as_weak();
         move || {
-            let revision = weak.upgrade()?.global::<ConnectionCheck>().get_route_revision();
+            let window = weak.upgrade()?;
+            let check = window.global::<ConnectionCheck>();
+            let revision = check.get_route_revision();
+            let remembered = check.get_ip_acknowledged();
             sync();
-            main_app().filter(|app| app.global::<ConnectionCheck>().get_route_revision() == revision)
+            main_app().filter(|app| {
+                let main = app.global::<ConnectionCheck>();
+                main.get_route_revision() == revision && main.get_ip_acknowledged() == remembered
+            })
         }
     };
     let route_main = current_main.clone();
+    let notice_main = current_main.clone();
+    window.global::<ConnectionCheck>().on_remember_ip(move |remember| {
+        if let Some(app) = notice_main() {
+            app.global::<ConnectionCheck>().invoke_remember_ip(remember);
+        }
+        sync();
+    });
     window.global::<ConnectionCheck>().on_set_module_route(move |module, direct, accepted| {
         if let Some(app) = route_main() {
             app.global::<ConnectionCheck>().invoke_set_module_route(module, direct, accepted);
@@ -1433,6 +1456,20 @@ mod tests {
         frames(3);
         press(&window, "Применить")?;
         assert_eq!(calls.borrow().as_slice(), &[("exchange-enable-direct".to_owned(), true)]);
+        calls.borrow_mut().clear();
+        let check = app.global::<ConnectionCheck>();
+        check.set_ip_acknowledged(true);
+        sync();
+        a.invoke_set_exchange(true);
+        assert_eq!(calls.borrow().as_slice(), &[("exchange-enable-direct".to_owned(), true)]);
+        calls.borrow_mut().clear();
+        check.set_ip_acknowledged(false);
+        // Reset in the main window before the next detached-window refresh.
+        a.invoke_set_exchange(true);
+        assert!(calls.borrow().is_empty());
+        a.invoke_set_exchange(true);
+        assert!(window.global::<ConnectionCheck>().get_reviewing());
+        window.global::<ConnectionCheck>().invoke_cancel_review();
         app.global::<ConnectionCheck>().set_pending(true);
         sync();
         assert!(!a.get_exchange_enable_direct());

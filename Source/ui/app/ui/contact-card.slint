@@ -305,11 +305,10 @@ export component ContactCardFace inherits Rectangle {
                     leading-icon: Marketplace.own-contact == "yes" ? Icons.find : Icons.relay;
                     text: Marketplace.own-contact == "checking" ? @tr("Checking the board…")
                         : Marketplace.own-contact == "yes" ? @tr("Show my contact")
-                        : Marketplace.board-enabled && Marketplace.board-wait != "" ? @tr("Publish my contact") + " · " + Marketplace.board-wait
                         : @tr("Publish my contact");
+                    wrap-label: true;
                     accessible-label: @tr("Publish my contact");
-                    enabled: root.link != "" && Marketplace.own-contact != "checking"
-                        && (!Marketplace.board-enabled || Marketplace.board-wait == "" || Marketplace.own-contact == "yes");
+                    enabled: root.link != "" && Marketplace.can-open-publication;
                     clicked => { Marketplace.publish-contact(); }
                 }
                 if Marketplace.own-contact == "yes" || Marketplace.own-contact == "error": Text {
@@ -321,6 +320,7 @@ export component ContactCardFace inherits Rectangle {
                     horizontal-stretch: 1;
                 }
             }
+            if Marketplace.show-publish-wait: Muted { text: Marketplace.board-wait; font-size: 12px; wrap: word-wrap; }
             if root.file-note != "": Muted { text: root.file-note; font-size: 12px; wrap: word-wrap; }
             if Files.export-kind == "qr" && Files.export-note != "": Muted { text: Files.export-note; font-size: 12px; wrap: word-wrap; }
             Muted { text: @tr("The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."); font-size: 12px; }

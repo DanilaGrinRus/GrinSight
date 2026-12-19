@@ -1321,11 +1321,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-base"
+version = "0.1.0"
+dependencies = [
+ "i-slint-compiler",
+ "proc-macro2",
+ "quote",
+ "slint",
+ "slint-build",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "fly-ui-layout"
 version = "0.1.0"
 dependencies = [
+ "fly-ui-sheets",
  "slint",
  "slint-build",
+]
+
+[[package]]
+name = "fly-ui-panels"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-sheets"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-panels",
+ "slint",
 ]
 
 [[package]]

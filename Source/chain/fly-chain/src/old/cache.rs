@@ -11,7 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-pub(super) struct Cache {
+pub(crate) struct Cache {
     directory: PathBuf,
     available: std::collections::HashSet<(u8, u64)>,
 }

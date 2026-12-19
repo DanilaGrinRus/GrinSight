@@ -52,6 +52,7 @@ pub struct Follow {
     generation: u64,
     pub(crate) sum_error: Option<Failure>,
     sum_retry_at: Option<Instant>,
+    continue_sums: bool,
     // Failure at L+1 is independent of the replay result at L.
     failed_extension: Option<(Box<BlockHeader>, Option<Basis>)>,
     pub(crate) sum_settled: bool,
@@ -146,6 +147,7 @@ impl Follow {
             sum_retry_at: None,
             failed_extension: None,
             sum_settled: false,
+            continue_sums: false,
             blocks,
             queue: BodyQueue::new(dir, net),
             reopened,
@@ -176,12 +178,24 @@ impl Follow {
         self.failed_extension.as_ref().map(|(header, _)| header.as_ref())
     }
 
+    pub(crate) fn take_sum_continuation(&mut self) -> bool {
+        std::mem::take(&mut self.continue_sums)
+    }
+
     pub(crate) fn check_sums(&mut self, basis: &Basis) -> bool {
+        self.check_sum_batch(basis, 128)
+    }
+
+    fn check_sum_batch(&mut self, basis: &Basis, budget: usize) -> bool {
+        self.continue_sums = false;
         let now = Instant::now();
         if self.sum_retry_at.is_some_and(|retry| now < retry) {
             return false;
         }
-        let result = self.blocks.check_sums(basis, 128);
+        let before = self.blocks.sum_replay_height();
+        let result = self.blocks.check_sums(basis, budget);
+        // Do not poll a pending archive job or bypass a storage backoff.
+        self.continue_sums = result == Ok(false) && self.blocks.sum_replay_height() > before;
         self.sum_error = result.as_ref().err().copied();
         self.sum_retry_at = match self.sum_error {
             Some(Failure::Storage) => now.checked_add(crate::state::STORAGE_RETRY),
@@ -518,6 +532,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_a_progressing_sum_batch_requests_one_immediate_turn() -> Result<(), String> {
+        use fly_chain_headers::{testkit::TestChain, Net};
+        use fly_chain_state::advance::Maturity;
+        use fly_chain_state::testkit::{Source, Temp};
+
+        let source = Source::thin(40);
+        let dir = Temp::new("sum-next-turn");
+        let headers = source.headers();
+        let record = TestChain::from_headers(headers.clone()).record(14);
+        let (mut chain, _) = HeaderChain::open(&dir.0, Net::Automated, &record).map_err(|e| format!("{e:?}"))?;
+        chain.offer(headers.get(15..).ok_or("headers")?, 2_000_000_000).map_err(|e| format!("{e:?}"))?;
+        let mut follow = Follow::open(&dir.0, source.collect(), &chain).map_err(|e| format!("{e:?}"))?;
+        let journal = Temp::new("sum-next-turn-journal");
+        follow.blocks = Blocks::open_checking(
+            &journal.0, || Ok(source.collect()), false, |h| chain.header_at(h), Some(1),
+        ).map_err(|e| format!("{e:?}"))?.0;
+        for h in 21..=24 {
+            let b = source.blocks.get(h).ok_or("block")?;
+            let maturity = Maturity::at(b.header.height, |h| verified(&chain, h));
+            follow.blocks.add(b, &b.header, maturity).map_err(|e| format!("{e:?}"))?;
+        }
+        let b = source.blocks.get(24).ok_or("basis")?;
+        let k = b.kernels().first().ok_or("kernel")?.excess;
+        let basis = Basis::new(&b.header, k, &b.header, k).map_err(|e| format!("{e:?}"))?;
+        let start = Instant::now();
+        while follow.blocks.sum_replay_height().is_none() {
+            assert!(!follow.check_sum_batch(&basis, 1));
+            assert!(start.elapsed().as_secs() < 30);
+            if follow.blocks.sum_replay_height().is_none() {
+                assert!(!follow.take_sum_continuation());
+                std::thread::yield_now();
+            }
+        }
+        assert_eq!(follow.blocks.sum_replay_height(), Some(21));
+        assert!(follow.take_sum_continuation());
+        assert!(!follow.take_sum_continuation());
+        assert!(!follow.check_sum_batch(&basis, 0));
+        assert!(!follow.take_sum_continuation());
+        assert!(!follow.check_sum_batch(&basis, 2));
+        assert!(follow.take_sum_continuation());
+        // This synthetic basis deliberately fails at its anchor.
+        assert!(!follow.check_sum_batch(&basis, 1));
+        assert!(follow.sum_failure().is_some());
+        assert!(!follow.take_sum_continuation());
+        Ok(())
+    }
+
+    #[test]
     fn sum_fault_on_next_body_survives_prefix_checks_and_releases_on_new_basis() -> Result<(), String> {
         use fly_chain_headers::{testkit::TestChain, Net};
         use fly_chain_state::testkit::{Source, Temp};
@@ -555,6 +617,7 @@ mod tests {
         for _ in 0..3 {
             assert!(!follow.check_sums(&basis));
             assert_eq!(follow.sum_failure(), Some(Failure::Mismatch));
+            assert!(!follow.take_sum_continuation());
             assert_eq!(follow.failed_sum_header(), Some(&body.header));
             assert!(follow.extension_blocked(&chain));
             assert!(!follow.body_read_pending());

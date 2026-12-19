@@ -888,6 +888,42 @@ msgstr "Nouveau mot de passe"
 msgid "New wallet"
 msgstr "Nouveau portefeuille"
 
+msgid "Ask again before connecting directly"
+msgstr "Redemander avant une connexion directe"
+
+msgid "Hide this author's listings and contact cards"
+msgstr "Masquer les annonces et les cartes de cet auteur"
+
+msgid "GlauxMail reception"
+msgstr "Réception via GlauxMail"
+
+msgid "No hidden authors"
+msgstr "Aucun auteur masqué"
+
+msgid "Hidden authors"
+msgstr "Auteurs masqués"
+
+msgid "Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor."
+msgstr "Si vous désactivez Tor, le portefeuille se connectera directement. La réception par adresse nécessite Tor."
+
+msgid "This wallet will remember your choice for direct connections. Nodes, relays and services can see your IP. Reset in Settings."
+msgstr "Ce portefeuille gardera votre accord pour les connexions directes. Les nœuds, relais et services verront votre IP. Vous pouvez rétablir la question dans les réglages."
+
+msgid "Reset the IP warning for this wallet. Current routes stay unchanged."
+msgstr "Rétablir l’avertissement sur l’IP pour ce portefeuille. Les routes actuelles ne changent pas."
+
+msgid "Hiding an author hides their listings and public contact cards. Your saved contacts are unchanged."
+msgstr "Toutes les annonces et cartes publiques de l’auteur sont masquées. Vos contacts enregistrés restent inchangés."
+
+msgid "Unhide"
+msgstr "Réafficher"
+
+msgid "Stop suggesting a return to Tor"
+msgstr "Ne plus proposer de revenir à Tor"
+
+msgid "The hidden list is full. Unhide an author to make room."
+msgstr "La liste est pleine. Réaffichez un auteur pour libérer une place."
+
 msgid "Next"
 msgstr "Suivant"
 
@@ -1610,6 +1646,7 @@ msgstr "Le point de contrôle actuel est à {} blocs du sommet vérifié. En cr�
 msgid "The recipient gets"
 msgstr "Le destinataire reçoit"
 
+#. runtime
 msgid "The recipient's reply"
 msgstr "La réponse du destinataire"
 
@@ -3223,6 +3260,7 @@ msgstr "Au contact : {} · {}"
 msgid "Choose a payment contact"
 msgstr "Choisir un contact pour le paiement"
 
+#. runtime
 msgid "Nostr is turned off."
 msgstr "Nostr est désactivé."
 
@@ -4353,8 +4391,8 @@ msgid "sending · {}"
 msgstr "envoi · {}"
 
 #. runtime
-msgid "{} is replying"
-msgstr "{} répond"
+msgid "Waiting for a reply from {}"
+msgstr "En attente de la réponse de {}"
 
 #. runtime
 msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
@@ -7537,8 +7575,8 @@ msgstr "à la main"
 msgid "How should the wallet go online?"
 msgstr "Comment le portefeuille doit-il se connecter ?"
 
-msgid "Everything through Tor"
-msgstr "Tout via Tor"
+msgid "Tor except GlauxMail"
+msgstr "Tor sauf GlauxMail"
 
 msgid "Choose by service"
 msgstr "Choisir par service"
@@ -8620,6 +8658,7 @@ msgstr "Historique des notifications"
 msgid "Synced in {}"
 msgstr "Synchronisé en {}"
 
+#. runtime
 msgid "Accepted by relay"
 msgstr "Acceptée par le relais"
 
@@ -8768,8 +8807,8 @@ msgstr "Rétablir le profil par défaut"
 msgid "Turn on Tor to select a routing profile."
 msgstr "Activez Tor pour choisir un profil de routage."
 
-msgid "If Tor stops, services wait for it. GlauxMail is paused."
-msgstr "Les services attendent le rétablissement de Tor en cas de panne. GlauxMail est suspendu."
+msgid "Services using Tor wait for it to reconnect. GlauxMail has its own settings."
+msgstr "Les services utilisant Tor attendent son rétablissement. GlauxMail a ses propres réglages."
 
 msgid "Apply"
 msgstr "Appliquer"
@@ -9344,8 +9383,8 @@ msgstr "Une connexion directe peut révéler votre IP. L’invitation peut la co
 msgid "Direct only"
 msgstr "En direct uniquement"
 
-msgid "GlauxMail is paused while Everything through Tor is selected."
-msgstr "Le mode « Tout via Tor » met GlauxMail en pause."
+msgid "Keep direct GlauxMail enabled when Tor is on"
+msgstr "Garder la connexion directe de GlauxMail quand Tor est activé"
 
 msgid "GlauxMail: exchange invitations to connect over I2P or directly."
 msgstr "Échangez des invitations GlauxMail pour vous connecter via I2P ou en direct."
@@ -9398,8 +9437,8 @@ msgstr "Autoriser GlauxMail hors de Tor"
 msgid "Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."
 msgstr "Impossible de lire ou d’enregistrer la clé I2P locale. Vérifiez l’accès au fichier, puis désactivez et réactivez la réception. Ne supprimez pas la clé."
 
-msgid "GlauxMail is paused in Custom. Resuming allows connections outside Tor."
-msgstr "GlauxMail est en pause dans le profil personnalisé. La reprise autorise les connexions hors de Tor."
+msgid "GlauxMail is paused. Resuming allows connections outside Tor."
+msgstr "GlauxMail est en pause. La reprise autorise les connexions hors de Tor."
 
 msgid "I2P outside Tor"
 msgstr "I2P hors de Tor"
@@ -10298,3 +10337,127 @@ msgstr "{} confirmations"
 #. runtime
 msgid "In block"
 msgstr "Dans le bloc"
+
+msgid "Linked GlauxMail contact"
+msgstr "Contact GlauxMail associé"
+
+msgid "Link a GlauxMail contact"
+msgstr "Associer un contact GlauxMail"
+
+msgid "Save changes first. Changing the address separates the contacts."
+msgstr "Enregistrez les modifications. Un changement d’adresse sépare les contacts."
+
+msgid "Choose the same person. Verify their GlauxMail key separately. Older versions may not open this wallet after linking."
+msgstr "Choisissez la même personne et vérifiez séparément sa clé GlauxMail. Après association, les anciennes versions risquent de ne plus ouvrir ce portefeuille."
+
+msgid "The Grin addresses differ."
+msgstr "Les adresses Grin diffèrent."
+
+msgid "Separate contacts"
+msgstr "Séparer les contacts"
+
+msgid "Link contacts"
+msgstr "Associer les contacts"
+
+#. runtime
+msgid "Reopen the contact and check both addresses."
+msgstr "Rouvrez le contact et vérifiez les deux adresses."
+
+msgid "Select one file on desktop or all four on Android."
+msgstr "Sur ordinateur, choisissez un seul fichier. Sur Android, sélectionnez les quatre."
+
+msgid "Choose a complete checkpoint"
+msgstr "Choisir un point de contrôle complet"
+
+msgid "Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check."
+msgstr "Quatre fichiers sélectionnés. Après l’importation, ce portefeuille exigera l’historique des noyaux. Les preuves de plage seront appliquées après vérification de l’état local."
+
+#. runtime
+msgid "Select one file from the complete set"
+msgstr "Choisissez un fichier de l’ensemble complet"
+
+#. runtime
+msgid "Use four readable files with the same name and different extensions. To import only two, choose headers and kernel history."
+msgstr "Choisissez quatre fichiers lisibles de même nom avec des extensions différentes. Pour en importer deux, choisissez les en-têtes et l’historique des noyaux."
+
+#. runtime
+msgid "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain."
+msgstr "Point de contrôle refusé. Choisissez des fichiers GSZKR 0.4.6 compatibles avec la chaîne sélectionnée."
+
+#. runtime
+msgid "Four proofs verified at block {}. Check local state and sync progress separately."
+msgstr "Quatre preuves vérifiées au bloc {}. Vérifiez séparément l’état local et la progression de la synchronisation."
+
+#. runtime
+msgid "Import matching .gsz and .gsk51 files from GSZKR 0.4.6."
+msgstr "Importez les fichiers .gsz et .gsk51 correspondants de GSZKR 0.4.6."
+
+#. runtime
+msgid "Files received. Checking four proofs."
+msgstr "Fichiers reçus. Vérification des quatre preuves."
+
+#. runtime
+msgid "Proofs verified. Waiting for local state."
+msgstr "Preuves vérifiées. En attente des données locales."
+
+#. runtime
+msgid "Checkpoint applied"
+msgstr "Point de contrôle appliqué"
+
+#. runtime
+msgid "Checkpoint rejected"
+msgstr "Point de contrôle refusé"
+
+#. runtime
+msgid "Active set"
+msgstr "Ensemble actif"
+
+#. runtime
+msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
+msgstr "Restaurez le bloc {} avec les fichiers .gsz et .gsk51 correspondants de GSZKR 0.4.6."
+
+msgid "Profile transfer file"
+msgstr "Fichier de transfert du profil"
+
+msgid "Save an encrypted copy for GrinSight 0.5.5A"
+msgstr "Enregistrer une copie chiffrée pour GrinSight 0.5.5A"
+
+msgid "For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
+msgstr "Pour GrinSight 0.5.5A. Contient les contacts, messages, paiements, réglages, clés de communication et le jeton de la plateforme d’échange si enregistré. Aucun mot de récupération. Gardez ce fichier secret."
+
+msgid "Keep your recovery words. You still need them to recover your coins."
+msgstr "Conservez vos mots de récupération. Ils restent indispensables pour récupérer vos fonds."
+
+msgid "New local file (.gst)"
+msgstr "Nouveau fichier local (.gst)"
+
+msgid "File password"
+msgstr "Mot de passe du fichier"
+
+#. runtime
+msgid "Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8."
+msgstr "Choisissez un mot de passe distinct pour le fichier. Au moins 12 caractères, au maximum 512 octets en UTF-8."
+
+#. runtime
+msgid "Choose a new local .gst file outside the wallet folders. Existing files are not replaced."
+msgstr "Choisissez un nouveau fichier .gst local hors des dossiers du portefeuille. Les fichiers existants ne sont pas remplacés."
+
+#. runtime
+msgid "Could not confirm the transfer file was saved. Check the destination before trying again."
+msgstr "Impossible de confirmer l’enregistrement du fichier. Vérifiez le dossier de destination avant de réessayer."
+
+#. runtime
+msgid "The wallet could not verify all profile data. No file was saved."
+msgstr "Le portefeuille n’a pas pu vérifier toutes les données du profil. Aucun fichier n’a été enregistré."
+
+#. runtime
+msgid "The profile exceeds the 64 MiB limit. No file was saved."
+msgstr "Le profil dépasse la limite de 64 Mio. Aucun fichier n’a été enregistré."
+
+#. runtime
+msgid "Resolve the pending operation before saving the profile."
+msgstr "Terminez l’opération en attente avant d’enregistrer le profil."
+
+#. runtime
+msgid "Transfer file saved. Keep its password separate."
+msgstr "Fichier de transfert enregistré. Conservez son mot de passe séparément."

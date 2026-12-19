@@ -151,12 +151,12 @@ export component WelcomeSheet inherits Rectangle {
     callback make-key();
     private property <int> last: 4;
     private property <bool> through-tor: ConnectionCheck.uses-tor && !ConnectionCheck.pending;
-    private property <bool> mail-active: Glaux.enabled && !ConnectionCheck.glaux-paused && !ConnectionCheck.pending && ConnectionCheck.route-profile != 1;
+    private property <bool> mail-active: Glaux.enabled && !ConnectionCheck.glaux-paused && !ConnectionCheck.pending;
     private property <bool> mail-i2p: root.mail-active && Glaux.route != "direct";
-    private property <bool> mixed: root.through-tor && ConnectionCheck.route-profile != 1 && (!ConnectionCheck.sync-over-tor
+    private property <bool> mixed: root.through-tor && (root.mail-active || (ConnectionCheck.route-profile != 1 && (!ConnectionCheck.sync-over-tor
         || (root.nostr-on && ConnectionCheck.nostr-direct)
         || (Marketplace.board-enabled && Marketplace.board-direct-selected)
-        || (Marketplace.exchange-enabled && Marketplace.exchange-direct-selected) || root.mail-active);
+        || (Marketplace.exchange-enabled && Marketplace.exchange-direct-selected))));
     // the steps go on the left where there is room; otherwise the step is said above
     private property <bool> side: card.width >= 640px;
     // 0.5.3B: the connection with all its switches, then how payments are taken,
@@ -279,7 +279,7 @@ export component WelcomeSheet inherits Rectangle {
                                 detail: ConnectionCheck.pending ? @tr("Offline") : root.through-tor ? @tr("Transaction broadcast and address payments use Tor.")
                                     : @tr("Tor is off: payments go to nodes directly, and they see the address of your device.");
                                 on: root.tor-on;
-                                toggled(v) => { if v { root.switch-tor(true); } else { root.ask-off = 1; } }
+                                toggled(v) => { if v || ConnectionCheck.managed { root.switch-tor(v); } else { root.ask-off = 1; } }
                             }
                             WelcomeSwitch {
                                 title: "Nostr";
