@@ -39,22 +39,32 @@ def exercise(args, root):
 
     password = secrets.token_urlsafe()
 
-    def save_or_verify():
+    def save_or_verify(*, decline=False):
+        fixture = dict(env, GS_TEST_PROFILE_V2=str(profile), GS_TEST_PASSWORD_V2=password)
+        fixture.pop("GS_TEST_DECLINE_UPGRADE", None)
+        if decline:
+            fixture["GS_TEST_DECLINE_UPGRADE"] = "1"
         result = subprocess.run(
             [args.tests, ACTIVATE, "--ignored", "--exact", "--test-threads=1"],
             cwd=wallet, timeout=90, capture_output=True,
-            env=dict(env, GS_TEST_PROFILE_V2=str(profile), GS_TEST_PASSWORD_V2=password),
+            env=fixture,
         )
         require(result.returncode == 0 and b"1 passed" in result.stdout,
-                "the contact fixture must run and verify exactly one saved contact")
-        require(json.loads((profile / "profile.json").read_bytes())["version"] == 2,
-                "profile did not switch to v2")
+                "the contact fixture must run exactly once and pass")
+        require(json.loads((profile / "profile.json").read_bytes())["version"] == (1 if decline else 2),
+                "unexpected profile version after the contact decision")
 
     with old() as host:
         host.call("host.profile.create", {"network": "test", "password": password})
     with old() as host:
         host.call("host.unlock", {"password": password})
     print("PASS 0.5.5 opens its own profile", flush=True)
+    before = inventory(wallet)
+    save_or_verify(decline=True)
+    require(inventory(wallet) == before, "declining the upgrade modified the profile")
+    with old() as host:
+        host.call("host.unlock", {"password": password})
+    print("PASS no consent leaves all files unchanged and 0.5.5 still opens the profile", flush=True)
     save_or_verify()
     baseline = inventory(wallet)
     for reset in (False, True):

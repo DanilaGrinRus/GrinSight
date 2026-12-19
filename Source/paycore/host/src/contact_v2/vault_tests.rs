@@ -28,6 +28,15 @@ fn persist_contact_on_legacy_testnet_copy() -> Result<()> {
     }
     let peer = card(7)?;
     let expected = (Network::Test, before.secrets.instance);
+    if std::env::var_os("GS_TEST_DECLINE_UPGRADE").is_some() {
+        assert!(before.contact_generation().is_none());
+        let result = transaction(&dir, pass.as_bytes(), 10, expected, false, |_, draft| {
+            draft.book().accept(&peer, Evidence::MutualQr, &[], false)
+        });
+        assert_eq!(result.err(), Some("profile upgrade consent required"));
+        assert!(open()?.contact_generation().is_none());
+        return Ok(());
+    }
     if before.contact_generation().is_none() {
         transaction(&dir, pass.as_bytes(), 10, expected, true, |_, draft| {
             draft.book().accept(&peer, Evidence::MutualQr, &[], false)
