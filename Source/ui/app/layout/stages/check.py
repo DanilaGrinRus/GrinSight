@@ -13,7 +13,7 @@ def from_deps(path):
     """
     deps = path.read_text(encoding="utf-8").replace("\\", "/")
     files = re.findall(
-        r"/build/(fly-ui-base-[0-9a-f]+)/out/(base|panels|sheets|windows)\.rs(?=\s|$)", deps)
+        r"/build/(fly-ui-base[-/][0-9a-f]+)/out/(base|panels|sheets|windows)\.rs(?=\s|$)", deps)
     if len({folder for folder, _ in files}) != 1 or {
         name for _, name in files
     } != {"base", "panels", "sheets", "windows"}:

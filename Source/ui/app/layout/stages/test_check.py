@@ -51,6 +51,16 @@ class LayoutCheck(unittest.TestCase):
                     check.check(self.out)
                 path.write_bytes(data)
 
+    def test_nested_cargo_fingerprints(self):
+        paths = [f"/tmp/build/fly-ui-base/591bfcdc7a9386bb/out/{part}.rs" for part in self.parts]
+        text = "lib: " + " ".join(paths)
+        self.dep.write_text(text, encoding="utf-8")
+        self.assertEqual(check.from_deps(self.dep),
+                         self.dep.parent / "build/fly-ui-base/591bfcdc7a9386bb/out")
+        self.dep.write_text(text.replace("base/591b", "base-591b", 1), encoding="utf-8")
+        with self.assertRaises(ValueError):
+            check.from_deps(self.dep)
+
     def test_resolve_exact_cargo_output(self):
         for prefix in ("/chroot/with\\ spaces", "C:\\build\\with\\ spaces"):
             with self.subTest(prefix=prefix):
