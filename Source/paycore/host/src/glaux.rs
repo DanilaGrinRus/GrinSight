@@ -936,6 +936,9 @@ impl GlauxControl for Glaux {
         let contacts: Vec<_> = invitations
             .iter()
             .filter_map(|(key, invite)| {
+                if invite == fly_paycore_bridge::PERSON_I2P {
+                    return self.identity.person_i2p(key);
+                }
                 self.parse_invite(invite, None)
                     .ok()
                     .map(|(_, peer)| peer)

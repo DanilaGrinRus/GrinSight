@@ -71,7 +71,7 @@ fn contact_v2_encrypted_data_requires_both_layers_and_an_accepted_sender() -> Te
         let mut routes = fly_paycore_bridge::PersonRoutes::default();
         assert!(routes.bind(card.channels().signing, fly_paycore_bridge::ContactChannel {
             owner, id: card.id(), glaux: true, active: true, moved: false, checked: false,
-            network: 1, encryption: card.channels().encryption, destination: None,
+            network: 1, encryption: card.channels().encryption, destination: None, i2p_only: false,
         }));
         routes
     };
@@ -93,6 +93,28 @@ fn contact_v2_encrypted_data_requires_both_layers_and_an_accepted_sender() -> Te
     }
     b.set_person_routes(&bind([22; 32], &alice));
     assert!(reader.open_at(&peers, &wire, false, 900).is_err());
+    let bind_i2p = |owner, card: &crate::contact_v2::Card| -> TestResult<_> {
+        let mut routes = bind(owner, card);
+        let key = card.channels().signing;
+        let mut channel = routes.get(&key).checked()?.clone();
+        channel.i2p_only = true;
+        channel.destination = Some([9; 32]);
+        assert!(routes.bind(key, channel));
+        Ok(routes)
+    };
+    a.set_person_routes(&bind_i2p(from.id(), &bob)?);
+    b.set_person_routes(&bind_i2p(to.id(), &alice)?);
+    assert!(a.data(&recipient, "cannot downgrade").is_err());
+    let to_b = a.person_i2p(&b.key()).checked()?;
+    assert!(to_b.endpoint.is_none() && to_b.signal.is_none() && to_b.also.is_empty());
+    let outgoing = checked_contact(&a, &to_b).checked()?;
+    let incoming = contacts(&b, vec![b.person_i2p(&a.key()).checked()?]).checked()?;
+    let sealed = a.data(&outgoing, "via I2P").checked()?;
+    let (_, cipher) = destination(&sealed).checked()?;
+    assert_eq!(b.open(&incoming, cipher, false).checked()?.body.as_slice(), b"via I2P");
+    b.set_person_routes(&Default::default());
+    assert!(b.person_i2p(&a.key()).is_none());
+    assert!(b.open(&incoming, cipher, false).is_err());
     Ok(())
 }
 

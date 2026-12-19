@@ -43,7 +43,7 @@ pub mod runner;
 // 0.5.3: the methods of `Bridge`, by what they do; each file holds one `impl Bridge`.
 mod setup;
 mod person;
-pub use person::{ContactChannel,PersonRoutes};
+pub use person::{ContactChannel, PersonRoutes, PERSON_I2P};
 mod call;
 mod dispatch;
 mod tx_observation;

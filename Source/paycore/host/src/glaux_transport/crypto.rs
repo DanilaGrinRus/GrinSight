@@ -89,11 +89,36 @@ impl GlauxIdentity {
 
     pub(crate) fn accepts_peer(&self, peer: &GlauxPeer) -> bool {
         self.route(&peer.key).is_ok_and(|route| {
-            route.is_none_or(|c| Self::matches(&c, &peer.recipient, peer.i2p.as_deref()))
+            route.is_none_or(|c| {
+                !c.i2p_only && Self::matches(&c, &peer.recipient, peer.i2p.as_deref())
+            })
         })
     }
 
+    pub(crate) fn person_i2p(&self, key: &[u8; 32]) -> Option<GlauxPeer> {
+        let route = self.route(key).ok()??;
+        if !route.i2p_only {
+            return None;
+        }
+        let label = data_encoding::BASE32_NOPAD
+            .encode(&route.destination?)
+            .to_ascii_lowercase();
+        let peer = GlauxPeer {
+            key: *key,
+            recipient: bech32::encode("age", route.encryption.to_base32(), Variant::Bech32).ok()?,
+            endpoint: None,
+            also: Vec::new(),
+            signal: None,
+            i2p: Some(format!("{label}.b32.i2p")),
+        };
+        super::checked_contact(self, &peer).ok()?;
+        Some(peer)
+    }
+
     fn matches(route: &ContactChannel, recipient: &str, i2p: Option<&str>) -> bool {
+        if route.i2p_only && i2p.is_none() {
+            return false;
+        }
         bech32::encode("age", route.encryption.to_base32(), Variant::Bech32)
             .is_ok_and(|expected| expected == recipient)
             && i2p.is_none_or(|actual| {

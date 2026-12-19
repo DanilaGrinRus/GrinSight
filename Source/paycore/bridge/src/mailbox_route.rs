@@ -99,7 +99,7 @@ mod tests {
         assert!(routes.permits_incoming(&id, &key));
         assert!(routes.people.bind(key, crate::ContactChannel {
             id: [5; 32], owner: [6; 32], network: 1, encryption: [7; 32],
-            destination: None, glaux: true, active: true, checked: true, moved: false,
+            destination: None, i2p_only: false, glaux: true, active: true, checked: true, moved: false,
         }));
         routes.glaux_keys.insert(key);
         assert!(!routes.permits_incoming(&id, &key));

@@ -63,10 +63,16 @@ pub(super) fn routes(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
         if reference != key && reference != signing {
             continue;
         }
-        if contact.get("person_id").and_then(Value::as_str) != Some(p.id.as_str())
-            || contact.get("channel_active").and_then(Value::as_bool) != Some(true)
-        {
+        if contact.get("person_id").and_then(Value::as_str) != Some(p.id.as_str()) {
             conflict = true;
+            continue;
+        }
+        if contact.get("channel_active").and_then(Value::as_bool) != Some(true) {
+            if reference != signing
+                || contact.get("person_i2p").and_then(Value::as_bool) != Some(true)
+            {
+                conflict = true;
+            }
             continue;
         }
         match contact.get("transport").and_then(Value::as_str) {
@@ -75,10 +81,69 @@ pub(super) fn routes(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
             _ => conflict = true,
         }
     }
+    let can_enable_glaux = !conflict && !glaux && book.can_enable_glaux(id)?;
     Ok(
         json!({"id":p.id,"name":c.name,"serial":person.card.serial().to_string(),"moved":person.moved,
+        "can_enable_glaux":can_enable_glaux,
         "checked":person.checked,"nostr":key,"glaux":signing,"active_nostr":nostr,"active_glaux":glaux,"conflict":conflict}),
     )
+}
+
+pub(super) fn enable_glaux(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
+    let p: Enable = request(line)?;
+    if !p.confirm_enable {
+        return Err("confirm contact activation");
+    }
+    let id = actions::key_id(&p.id)?;
+    let serial = p.serial.parse::<u64>().map_err(|_| "invalid issue")?;
+    let (card, renewed) = super::super::slot::change(
+        host,
+        wallet,
+        &p.password,
+        false,
+        move |_, draft, secrets, bridge| {
+            let prior = draft.book().lookup(id)?.ok_or("unknown identity")?;
+            let key = prior.card.channels().signing;
+            let linked = prior.references.contains(&key);
+            let already_enabled = draft
+                .book()
+                .routes()?
+                .get(&key)
+                .is_some_and(|route| route.i2p_only);
+            let existing = bridge
+                .core()
+                .contacts()
+                .into_iter()
+                .find(|row| row.key == key);
+            let renewed = existing.as_ref().is_some_and(|row| {
+                row.glaux_invite.as_deref() == Some(fly_paycore_bridge::PERSON_I2P)
+                    && linked
+                    && !already_enabled
+            });
+            let card = draft.book().reserve_glaux(id, serial)?;
+            let c = card.channels();
+            if existing.is_some() && !renewed || c.name.trim() != c.name {
+                return Err("contact already exists or invalid name");
+            }
+            let identity = GlauxIdentity::from_profile_root(&secrets.root)
+                .map_err(|_| "GlauxMail unavailable")?;
+            identity.set_person_routes(&draft.book().routes()?);
+            identity
+                .person_i2p(&c.signing)
+                .ok_or("invalid private route")?;
+            Ok((card, renewed))
+        },
+    )?;
+    if renewed {
+        return Ok(json!({"enabled":true}));
+    }
+    Slot::execute(wallet, move |bridge| {
+        let c = card.channels();
+        if !bridge.enable_person_i2p(c.signing, &c.name, c.grin) {
+            return Err("contact not added");
+        }
+        Ok(json!({"enabled":true}))
+    })
 }
 
 pub(super) fn enable(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {

@@ -59,6 +59,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "npub": if c.glaux_invite.is_none() { Some(fly_paycore_wallet::npub_encode(&c.key)?) } else { None },
                     "transport": if c.glaux_invite.is_some() { "glaux" } else { "nostr" },
                     "glaux_route": c.glaux_invite.as_deref().map(|wire| {
+                        if wire == crate::PERSON_I2P { return "i2p"; }
                         let Some(body) = wire.strip_prefix("glaux5:") else { return "direct" };
                         if serde_json::from_str::<Value>(body).ok()
                             .is_some_and(|v| v.pointer("/invite/contact/endpoint").is_some_and(Value::is_string))
@@ -75,8 +76,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     if let Some(fields) = record.as_object_mut() {
                         fields.insert("person_id".into(), hex(&person.id).into());
                         fields.insert("person_moved".into(), person.moved.into());
-                        fields.insert("channel_active".into(), self.mailboxes.people.permits(&c.key,c.glaux_invite.is_some()).into());
-                        fields.insert("checked".into(), (person.checked && person.active).into());
+                        let local_route = c.glaux_invite.as_deref() == Some(crate::PERSON_I2P);
+                        let active = person.i2p_only == local_route
+                            && self.mailboxes.people.permits(&c.key, c.glaux_invite.is_some());
+                        fields.insert("channel_active".into(), active.into());
+                        fields.insert("person_i2p".into(), local_route.into());
+                        fields.insert("checked".into(), (person.checked && active).into());
                     }
                 }
                 if self.core.contact_from_request(&c.key) {

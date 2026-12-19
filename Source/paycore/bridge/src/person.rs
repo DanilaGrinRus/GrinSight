@@ -2,6 +2,10 @@
 //! never add a recipient, sign, broadcast or override an existing wallet refusal.
 use super::*;
 
+/// A local reference, never a wire invitation. It contains no card data
+/// and is inert without the authenticated person book for this session.
+pub const PERSON_I2P: &str = "gsc2:i2p";
+
 /// A local channel binding. Historical keys are retained for history only.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ContactChannel {
@@ -13,6 +17,8 @@ pub struct ContactChannel {
     pub encryption: [u8; 32],
     /// Accepted private endpoint, if present.
     pub destination: Option<[u8; 32]>,
+    /// Connect only through an explicitly approved personal I2P destination.
+    pub i2p_only: bool,
     /// Current person identifier.
     pub id: [u8; 32],
     /// Transport kind, independent of the key's encoding.
@@ -68,6 +74,34 @@ impl PersonRoutes {
 }
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
+    /// Materialize a newly approved route without overwriting a wallet record.
+    /// The address book must already have committed its authenticated reference.
+    pub fn enable_person_i2p(
+        &mut self,
+        key: [u8; 32],
+        name: &str,
+        address: Option<[u8; 32]>,
+    ) -> bool {
+        if !self
+            .mailboxes
+            .people
+            .get(&key)
+            .is_some_and(|c| c.glaux && c.active && c.i2p_only && c.destination.is_some())
+            || self.core.has_contact(&key)
+        {
+            return false;
+        }
+        if self
+            .core
+            .contact_set_glaux(key, name, PERSON_I2P, address)
+            .is_err()
+        {
+            return false;
+        }
+        self.update_glaux_contacts();
+        true
+    }
+
     /// Update both live contact filters without restarting the chain or
     /// initiating any message, payment, or approval.
     pub fn set_person_routes(&mut self, routes: PersonRoutes) {
@@ -118,6 +152,7 @@ fn contact_v2_filters_allow_only_the_reviewed_transport_and_never_restore_retire
         network: 1,
         encryption: [4; 32],
         destination: None,
+        i2p_only: false,
         id: [1; 32],
         active: true,
         glaux: false,

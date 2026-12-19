@@ -386,6 +386,7 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
         "list" => routes::list(host, wallet, line).map_err(bad_params),
         "routes" => routes::routes(host, wallet, line).map_err(bad_params),
         "enable_nostr" => routes::enable(host, wallet, line).map_err(bad_params),
+        "enable_glaux" => routes::enable_glaux(host, wallet, line).map_err(bad_params),
         "apply_move" => actions::apply_move(host, wallet, line).map_err(bad_params),
         "words" => actions::words(host, wallet, line).map_err(bad_params),
         "compare" => actions::compare(host, wallet, line).map_err(bad_params),

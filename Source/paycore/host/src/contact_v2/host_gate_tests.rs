@@ -177,6 +177,49 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
 }
 
 #[test]
+fn mutual_qr_creates_only_explicit_local_i2p_route_and_survives_restart() -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "test route password";
+    launch(
+        root,
+        "host.profile.create",
+        json!({"password":password,"network":"test"}),
+    )?;
+    let call = |op: &str, p: Value| rpc(root, Some(password), &format!("host.contact_v2.{op}"), p);
+    let c = card(7)?;
+    let id = hex::encode(c.id());
+    let auth = json!({"password":password,"id":id});
+    let enable = |confirmed, serial: &str| {
+        call(
+            "enable_glaux",
+            json!({"password":password,"id":id,"serial":serial,"confirm_enable":confirmed}),
+        )
+    };
+    call(
+        "accept_qr",
+        json!({"link":c.link(),"password":password,"confirm_upgrade":true,"confirm_mutual":true}),
+    )?;
+    let before = call("routes", auth.clone())?;
+    assert_eq!(before.get("can_enable_glaux"), Some(&json!(true)));
+    assert_eq!(before.get("active_glaux"), Some(&json!(false)));
+    assert!(enable(false, "1").is_err());
+    assert!(enable(true, "2").is_err());
+    assert_eq!(enable(true, "1")?.get("enabled"), Some(&json!(true)));
+    assert!(enable(true, "1").is_err());
+    let after = call("routes", auth)?;
+    assert_eq!(after.get("active_glaux"), Some(&json!(true)));
+    assert_eq!(after.get("active_nostr"), Some(&json!(false)));
+    assert_eq!(after.get("checked"), Some(&json!(false)));
+    let list = rpc(root, Some(password), "paycore.contacts.list", json!({}))?;
+    assert_eq!(list.pointer("/contacts/0/glaux_route"), Some(&json!("i2p")));
+    assert_eq!(list.pointer("/contacts/0/person_id"), Some(&json!(id)));
+    assert_eq!(list.pointer("/contacts/0/checked"), Some(&json!(false)));
+    Ok(())
+}
+
+#[test]
 fn explicit_enablement_is_chat_only_survives_restart_and_never_replaces_existing_records(
 ) -> Result<()> {
     use serde_json::json;

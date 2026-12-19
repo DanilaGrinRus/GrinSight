@@ -13,6 +13,8 @@ pub(super) struct Row {
     compared: bool,
     nostr_proven: bool,
     glaux_proven: bool,
+    #[serde(default)]
+    i2p_enabled: bool,
 }
 
 /// Authenticated contact state. The financial ledger and old conversations
@@ -104,7 +106,7 @@ impl Book {
             for key in &row.links {
                 let glaux = *key == c.signing;
                 let active = if glaux {
-                    row.glaux_proven
+                    row.glaux_proven || row.i2p_enabled
                 } else {
                     *key == c.nostr && row.nostr_proven
                 };
@@ -115,6 +117,7 @@ impl Book {
                         network: net(self.network)?,
                         encryption: c.encryption,
                         destination: row.private_address,
+                        i2p_only: glaux && row.i2p_enabled,
                         id: card.id(),
                         glaux,
                         active,
@@ -147,6 +150,30 @@ impl Book {
         Ok(card)
     }
 
+    pub(super) fn can_enable_glaux(&self, id: Key) -> Result<bool> {
+        let row = self.active(id)?.ok_or("unknown identity")?;
+        Ok(row.private_address.is_some() && (row.glaux_proven || row.nostr_proven && row.compared))
+    }
+
+    pub(super) fn reserve_glaux(&mut self, id: Key, serial: u64) -> Result<Card> {
+        let row = self.active(id)?.ok_or("unknown identity")?;
+        let card = Card::parse(&row.card, self.network)?;
+        if !self.can_enable_glaux(id)? || card.serial() != serial {
+            return Err("review private GlauxMail channel first");
+        }
+        let key = card.channels().signing;
+        let mut next = row.clone();
+        if !next.links.contains(&key) {
+            if self.rows.iter().any(|r| r.links.contains(&key)) {
+                return Err("channel belongs to another history");
+            }
+            next.links.push(key);
+        }
+        next.i2p_enabled = true;
+        self.save_row(id, next)?;
+        Ok(card)
+    }
+
     /// Recheck every signed row and chain once at the session boundary.
     pub(super) fn validate(&self) -> Result<()> {
         use std::collections::BTreeSet;
@@ -157,6 +184,9 @@ impl Book {
             let card = Card::parse(&row.card, self.network)?;
             let c = card.channels();
             if !ids.insert(card.id())
+                || row.card != card.link()
+                || (row.i2p_enabled
+                    && (row.private_address.is_none() || !row.links.contains(&c.signing)))
                 || !channels.insert((0, c.nostr))
                 || !channels.insert((1, c.signing))
                 || !channels.insert((2, c.encryption))
@@ -327,9 +357,11 @@ impl Book {
             copy.nostr_proven &= c.nostr == old.channels.nostr;
             if (c.signing, c.encryption) != (old.channels.signing, old.channels.encryption) {
                 copy.private_address = None;
+                copy.i2p_enabled = false;
                 copy.glaux_proven = false;
             }
             if c.i2p.is_some() && c.i2p != copy.private_address {
+                copy.i2p_enabled = false;
                 copy.glaux_proven = false;
             }
             copy
@@ -342,6 +374,7 @@ impl Book {
                 compared: false,
                 nostr_proven: false,
                 glaux_proven: false,
+                i2p_enabled: false,
             }
         };
         next.nostr_proven |= nostr;
@@ -436,6 +469,7 @@ impl Book {
         next.moves.push(wire);
         next.nostr_proven = false;
         next.glaux_proven = false;
+        next.i2p_enabled = false;
         next.compared = false;
         next.private_address = card.channels.i2p;
         next.card = card.link();

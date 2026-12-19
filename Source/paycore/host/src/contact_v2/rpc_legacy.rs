@@ -73,6 +73,11 @@ pub(super) fn approved(
     for row in rows {
         let reference = key_hex(row, "key")?;
         if let Some(invite) = row.get("invite").and_then(Value::as_str) {
+            if invite == fly_paycore_bridge::PERSON_I2P {
+                // Local marker only, never a second source of identity or
+                // endpoint evidence. Ownership is checked by Book::validate.
+                continue;
+            }
             if invite.starts_with("glaux1:") && reference != card.channels().signing {
                 continue;
             }
