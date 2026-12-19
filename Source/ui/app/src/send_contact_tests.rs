@@ -82,6 +82,12 @@ fn explicit_tor_from_a_contact_is_consumed_once_and_never_follows_a_new_recipien
     app.set_send_to(0);
     app.set_sheet(1);
     screen.draw(360, 810);
+    // Closing a payment invalidates its fee quote. A new form must wait for a fresh one.
+    assert!(!app.get_send_quote_ready());
+    element(&app, pay)?.invoke_accessible_default_action();
+    assert_eq!(*calls.borrow(), [-2, 1]);
+    app.set_send_quote_ready(true);
+    screen.draw(360, 810);
     element(&app, pay)?.invoke_accessible_default_action();
     assert_eq!(*calls.borrow(), [-2, 1, 0]);
     Ok(())

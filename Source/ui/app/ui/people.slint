@@ -164,6 +164,7 @@ export component PeoplePage inherits Rectangle {
             width: root.compact ? root.width : min(430px, root.width * 0.4);
             padding: 12px; spacing: 8px;
             HorizontalLayout {
+                spacing: 8px;
                 Heading { text: @tr("People"); vertical-alignment: center; horizontal-stretch: 1; }
                 if Glaux.available: Btn { size: S; text: "GlauxMail"; kind: tonal; clicked => { Glaux.open(); } }
                 Btn { size: S; text: @tr("Back"); enabled: !Groups.busy; clicked => { root.back(); People.open = false; } }
@@ -198,6 +199,7 @@ export component PeoplePage inherits Rectangle {
                 horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
                 content-height: max(self.visible-height, list.preferred-height);
                 list := VerticalLayout {
+                    y: 0px;
                     width: parent.visible-width; height: self.preferred-height; alignment: start; vertical-stretch: 0;
                     if root.tab != 2: VerticalLayout {
                         alignment: start;
@@ -283,6 +285,7 @@ export component PeoplePage inherits Rectangle {
                 horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
                 content-height: max(self.visible-height, panel.preferred-height);
                 panel := VerticalLayout {
+                    y: 0px;
                     width: parent.visible-width; height: self.preferred-height; alignment: start; vertical-stretch: 0;
                     if root.creating: VerticalLayout {
                         spacing: 10px;
