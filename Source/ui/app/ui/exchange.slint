@@ -122,24 +122,6 @@ component ExchangeStages inherits HorizontalLayout {
     }
 }
 
-export component ExchangeProgressCard inherits Card {
-    min-width: 0px;
-    VerticalLayout {
-        spacing: 6px;
-        padding: 12px;
-        MarketHeading { text: @tr("Exchange in progress"); }
-        if Marketplace.exchange-amount != "": MarketHeading {
-            text: Marketplace.exchange-amount + " GRIN · " + (Marketplace.exchange-direction == "withdrawal"
-                ? @tr("OrkoSwap → wallet") : @tr("Wallet → OrkoSwap"));
-        }
-        ExchangeStages {}
-        MarketText { text: Marketplace.exchange-operation; color: Theme.muted; }
-        if Marketplace.exchange-funds-held: MarketText { text: @tr("The exchange is holding the funds now."); color: Theme.warn; }
-        if !Marketplace.exchange-funds-held: MarketText { text: @tr("Funds credited to OrkoSwap stay there until withdrawn."); color: Theme.muted; }
-        Btn { text: @tr("Details"); clicked => { Marketplace.exchange-at(3); } }
-    }
-}
-
 component FundsRow inherits HorizontalLayout {
     in property <string> label;
     in property <string> value;

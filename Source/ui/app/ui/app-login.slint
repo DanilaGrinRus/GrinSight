@@ -19,7 +19,7 @@ import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint"
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
-import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
+import { WalletStatusChip, SyncSheet, ReleaseOption, LanguageButton, SettingsSection, AppearanceOption, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
 
 // The title and arrow are one keyboard target and both can be clicked (O85).
 export component FoldHeading inherits Rectangle {
@@ -274,25 +274,6 @@ export component RelayOptions inherits VerticalLayout {
     }
 }
 
-export enum StartPanel { network, updates }
-
-export component StartTabs inherits Segmented {
-    in-out property <StartPanel> selected: network;
-    in property <bool> enabled: true;
-    for tab[i] in [
-        { label: @tr("Network"), panel: StartPanel.network },
-        { label: @tr("Updates"), panel: StartPanel.updates },
-    ]: Segment {
-        enabled: root.enabled;
-        row: 0;
-        col: i;
-        text: tab.label;
-        selected: root.selected == tab.panel;
-        horizontal-stretch: 1;
-        clicked => { root.selected = tab.panel; }
-    }
-}
-
 export component OptionRow inherits Rectangle {
     in property <string> title;
     in property <string> note;
@@ -398,20 +379,6 @@ export component StorageAccessSheet inherits Sheet {
         alignment: start;
         check-again := Btn { text: @tr("Check access"); clicked => { root.check(); } }
     }
-}
-
-export component LoginNetworkMode inherits Segmented {
-    in-out property <bool> testnet;
-    in property <bool> enabled: true;
-    Segment { row: 0; col: 0; enabled: root.enabled; text: "Mainnet"; selected: !root.testnet; horizontal-stretch: 1; clicked => { root.testnet = false; } }
-    Segment { row: 0; col: 1; enabled: root.enabled; text: "Testnet"; selected: root.testnet; horizontal-stretch: 1; clicked => { root.testnet = true; } }
-}
-
-export component LoginNetworkDescription inherits OptionRow {
-    in property <bool> fixed-network;
-    title: @tr("Network");
-    why: @tr("Mainnet is real GRIN. Testnet is practice coins that are worth nothing.");
-    note: root.fixed-network ? @tr("The network was chosen when the wallet was made") : @tr("For a new wallet");
 }
 
 // 0.5.2B-ref: one row of the chooser: the number in a square (filled for the

@@ -20,8 +20,8 @@ import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLe
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
-import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
-import { FoldHeading, ProblemsCard, Toggle, RelayRoute, RelayOptions, StartPanel, StartTabs, OptionRow, StorageWarning, StorageAccessSheet, LoginNetworkMode, LoginNetworkDescription, WalletRow, WalletChooser, WalletSwitchSheet, Login, OutputScanSheet } from "app-login.slint";
+import { WalletStatusChip, SyncSheet, ReleaseOption, LanguageButton, SettingsSection, AppearanceOption, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
+import { FoldHeading, ProblemsCard, Toggle, RelayRoute, RelayOptions, OptionRow, StorageWarning, StorageAccessSheet, WalletRow, WalletChooser, WalletSwitchSheet, Login, OutputScanSheet } from "app-login.slint";
 
 // 0.4.9A: how far the wallet has checked the chain, as a ruler: the marked
 // part is checked, the mark is where the wallet stands, the right end is the tip.
@@ -114,35 +114,6 @@ export component StatusCell inherits Rectangle {
             }
         }
         Text { text: root.label; overflow: elide; min-width: 0px; color: root.tone == 2 ? Theme.warn : root.tone < 0 ? Theme.accent : Theme.muted; font-size: 12px; vertical-alignment: center; }
-    }
-}
-
-// 0.4.9A: a lamp in the connection window: its mark, its state and the hint
-export component LampRow inherits HorizontalLayout {
-    in property <string> name;
-    in property <string> state;
-    in property <string> hint;
-    in property <int> tone;
-    spacing: 10px;
-    accessible-role: text;
-    accessible-label: root.name + " · " + root.state + ". " + root.hint;
-    VerticalLayout {
-        alignment: start;
-        padding-top: 5px;
-        Rectangle {
-            width: 9px;
-            height: 9px;
-            border-radius: Theme.corner(4.5px);
-            border-width: 1.5px;
-            border-color: root.tone == 2 ? Theme.state-alert : root.tone == 0 ? Theme.state-off : root.tone == 3 ? Theme.state-busy : Theme.state-ok;
-            background: root.tone == 1 ? Theme.state-ok : root.tone == 2 ? Theme.state-alert : transparent;
-        }
-    }
-    VerticalLayout {
-        horizontal-stretch: 1;
-        spacing: 1px;
-        Text { text: root.name + " · " + root.state; color: root.tone == 2 ? Theme.warn : Theme.text; font-size: 14px; font-weight: 600; wrap: word-wrap; }
-        Text { text: root.hint; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
     }
 }
 
