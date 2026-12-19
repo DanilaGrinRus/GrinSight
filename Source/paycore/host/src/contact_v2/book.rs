@@ -88,7 +88,6 @@ impl Row {
 }
 
 impl Book {
-    #[cfg(any(test, feature = "contact-v2-preview"))]
     pub(super) fn summaries(&self, limit: usize) -> Result<Vec<serde_json::Value>> {
         self.rows.iter().take(limit).map(|row|{
             let card=Card::parse(&row.card,self.network)?;
@@ -130,7 +129,6 @@ impl Book {
         Ok(routes)
     }
 
-    #[cfg(any(test, feature = "contact-v2-preview"))]
     pub(super) fn reserve_nostr(&mut self, id: Key, serial: u64) -> Result<Card> {
         let row = self.active(id)?.ok_or("unknown identity")?;
         let card = Card::parse(&row.card, self.network)?;

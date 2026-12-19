@@ -2,7 +2,6 @@
 #[cfg(test)]
 mod tests;
 mod wire;
-#[cfg(any(test,feature="contact-v2-preview"))]
 mod v2;
 
 use crate::{
@@ -280,7 +279,6 @@ impl Saved {
             return None;
         }
         let p = Packet::read(&text, net, now)?;
-        #[cfg(any(test,feature="contact-v2-preview"))]
         if p.v2() { p.intro(net, from)?; }
         if p.accept {
             let item = self.items.iter_mut().find(|i| {
@@ -290,7 +288,6 @@ impl Saved {
                     && i.packet.at == p.at
                     && matches!(i.phase, Phase::Sent | Phase::Queued)
             })?;
-            #[cfg(any(test,feature="contact-v2-preview"))]
             if p.v2() {
                 let a = item.packet.intro(net,self.owner)?;
                 let b = p.intro(net,from)?;
@@ -482,7 +479,6 @@ fn field<'a>(args: &'a Value, key: &str) -> &'a str {
 }
 
 pub(super) struct Service {
-    #[cfg(any(test,feature="contact-v2-preview"))]
     identity:Option<Key>,
     file: Option<ModuleFile>,
     net: Network,
@@ -504,7 +500,6 @@ impl Service {
         .ok();
         Self {
             file,
-            #[cfg(any(test,feature="contact-v2-preview"))]
             identity:crate::contact_v2::Identity::from_profile(secrets).ok().map(|id|id.id()),
             net: secrets.network,
             saved: None,
@@ -759,7 +754,6 @@ impl Service {
             changed = true;
         }
         for packet in incoming {
-            #[cfg(any(test,feature="contact-v2-preview"))]
             if !self.valid_recipient(&packet,now){continue;}
             changed |= d.receive(self.net, packet, now).is_some()
         }

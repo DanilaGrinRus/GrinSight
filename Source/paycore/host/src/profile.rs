@@ -368,7 +368,6 @@ pub fn network(dir: &Path) -> Result<Network, ProfileError> {
 
 // Presentation hint only. The actual upgrade is guarded by the authenticated
 // generation in the leased transaction, never by this cleartext field.
-#[cfg(any(test, feature = "contact-v2-preview"))]
 pub(crate) fn contact_upgrade_required(dir: &Path) -> Result<bool, ProfileError> {
     Ok(read(dir)?.version == VERSION)
 }

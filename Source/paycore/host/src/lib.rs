@@ -744,7 +744,6 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
 
 struct OpenWallet {
     witnesses: module_file::RouteWitnesses,
-    #[cfg(any(test,feature="contact-v2-preview"))]
     contact_slot: contact_v2::Slot,
     runner: Runner,
     transfer: transfer::Slot,
@@ -1652,15 +1651,13 @@ impl Host {
         let told = slot.clone();
         let transfer = transfer::Slot::default();
         let worker_slot = transfer.clone();
-        #[cfg(any(test,feature="contact-v2-preview"))]
         let contact_slot = contact_v2::Slot::default();
-        #[cfg(any(test,feature="contact-v2-preview"))]
         let contact_worker = contact_slot.clone();
         let started = Runner::start_with_services(
             move || {
                 let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report, routes) {
                     Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
-                        #[cfg(any(test,feature="contact-v2-preview"))] contact_worker))), Ok(opened)),
+                        contact_worker))), Ok(opened)),
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1680,7 +1677,6 @@ impl Host {
                     }
                 }
                 self.runner = Some(OpenWallet {
-                    #[cfg(any(test,feature="contact-v2-preview"))]
                     contact_slot,
                     transfer,
                     runner, lease, network, instance, short_password: short_password(&p.password),
@@ -1748,7 +1744,6 @@ impl Host {
     }
 
     fn host_call(&mut self, method: &str, id: &Value, line: &str) -> Zeroizing<String> {
-        #[cfg(any(test, feature = "contact-v2-preview"))]
         if let Some(op) = method.strip_prefix("host.contact_v2.") {
             return answer(id, contact_v2::rpc::call(self, op, line));
         }

@@ -48,7 +48,7 @@ scrypt = { path = "../../vendor/scrypt-0.9-research", default-features = false }
 rustix = { version = "1.1.6", features = ["fs"] }
 
 [features]
-# Local trial only. No activation of a contact generation from RPC.
+# Retained for existing CI invocations. The contact RPC is now always available.
 contact-v2-preview = []
 exchange-orkoswap = ["dep:fly-paycore-exchange-pipe"]
 release-package = []

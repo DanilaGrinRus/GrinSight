@@ -12,11 +12,8 @@ mod card;
 mod exchange;
 mod movement;
 mod queue;
-#[cfg(any(test, feature = "contact-v2-preview"))]
 mod slot;
-#[cfg(any(test, feature = "contact-v2-preview"))]
 pub(super) use slot::Slot;
-#[cfg(any(test, feature = "contact-v2-preview"))]
 pub(super) mod rpc;
 #[cfg(test)]
 pub(crate) mod tests;

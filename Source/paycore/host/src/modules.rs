@@ -9,7 +9,6 @@ use serde::Deserialize;
 use serde_json::{value::RawValue, Value};
 
 pub(super) struct Modules {
-    #[cfg(any(test,feature="contact-v2-preview"))]
     contact_slot: crate::contact_v2::Slot,
     transfer: crate::transfer::Slot,
     requests: crate::chat_requests::Service,
@@ -32,10 +31,9 @@ struct Request<'a> {
 impl Modules {
     pub(super) fn new(
         places: &Places, secrets: &Secrets, transfer: crate::transfer::Slot, witnesses: crate::module_file::RouteWitnesses,
-        #[cfg(any(test, feature = "contact-v2-preview"))] contact_slot: crate::contact_v2::Slot,
+        contact_slot: crate::contact_v2::Slot,
     ) -> Self {
         Self {
-            #[cfg(any(test,feature="contact-v2-preview"))]
             contact_slot,
             transfer,
             requests: crate::chat_requests::Service::new(places, secrets),
@@ -69,30 +67,17 @@ impl ProfileServices<HostBridge> for Modules {
                     })
                 })
             } else if request.method == "host.contact_commit" {
-                #[cfg(any(test,feature="contact-v2-preview"))]
-                {self.contact_slot.run(bridge).map_err(crate::bad_params).map(|_|Value::Null)}
-                #[cfg(not(any(test,feature="contact-v2-preview")))]
-                {return None;}
+                self.contact_slot.run(bridge).map_err(crate::bad_params).map(|_| Value::Null)
             } else if request.method == "host.contact_legacy" {
-                #[cfg(any(test,feature="contact-v2-preview"))]
-                {
-                    let records:Vec<_> = bridge.core().contacts().into_iter().map(|c|
-                        serde_json::json!({"key":hex::encode(c.key),"name":c.name,"invite":c.glaux_invite})
-                    ).collect();
-                    Ok(Value::Array(records))
-                }
-                #[cfg(not(any(test,feature="contact-v2-preview")))]
-                {return None;}
+                let records: Vec<_> = bridge.core().contacts().into_iter().map(|c|
+                    serde_json::json!({"key":hex::encode(c.key),"name":c.name,"invite":c.glaux_invite})
+                ).collect();
+                Ok(Value::Array(records))
             } else if request.method == "host.contact_mail" {
                 // Not a public host method. Only the authenticated contact
                 // workflow in the outer host can submit this worker command.
-                #[cfg(any(test,feature="contact-v2-preview"))]
-                {
-                    serde_json::from_str(params).map_err(|_|crate::bad_params("params"))
-                        .and_then(|params|self.requests.contact_mail(bridge, params, now()))
-                }
-                #[cfg(not(any(test,feature="contact-v2-preview")))]
-                {return None;}
+                serde_json::from_str(params).map_err(|_| crate::bad_params("params"))
+                    .and_then(|params| self.requests.contact_mail(bridge, params, now()))
             } else if request.method == "host.chat_requests" {
                 serde_json::from_str(params)
                     .map_err(|_| crate::bad_params("params"))

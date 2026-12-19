@@ -113,7 +113,6 @@ impl Packet {
     }
 
     fn content_ok(&self, net: Network) -> bool {
-        #[cfg(any(test,feature="contact-v2-preview"))]
         if self.v2() {
             return self.name == "GrinSight" && self.address.is_empty();
         }
@@ -162,7 +161,6 @@ impl Packet {
         {
             return None;
         }
-        #[cfg(any(test,feature="contact-v2-preview"))]
         if p.accept && p.v2() && p.work == 0 && p.name.is_empty() && p.address.is_empty() && p.tag.is_empty() {
             return Some(p);
         }

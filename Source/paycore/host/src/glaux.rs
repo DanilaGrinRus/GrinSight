@@ -471,7 +471,6 @@ impl Glaux {
         Self::parse_for(&self.identity, self.network, wire, now)
     }
 
-    #[cfg(any(test, feature = "contact-v2-preview"))]
     pub(crate) fn historical_channel(identity: &GlauxIdentity, network: u8, wire: &str) -> Result<GlauxPeer, String> {
         // Validate a previously accepted reference. No new network contact or
         // address is authorised from this historical (possibly expired) invite.

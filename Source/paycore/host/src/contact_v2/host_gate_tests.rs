@@ -74,7 +74,7 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
         "host.profile.create",
         serde_json::json!({"password":password,"network":"test"}),
     )?;
-    let link = card(7)?.link();
+    let (link, _) = card(7)?.present(Some([9; 16]))?;
     let preview = || {
         rpc(
             root,
@@ -94,7 +94,30 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
         )
     };
     let before = fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?;
-    assert_eq!(preview()?.get("upgrade_required"), Some(&Value::Bool(true)));
+    let previewed = preview()?;
+    assert_eq!(previewed.get("upgrade_required"), Some(&Value::Bool(true)));
+    assert_eq!(previewed.get("has_invitation"), Some(&Value::Bool(true)));
+    assert!(previewed.get("code").is_none());
+    for internal in [
+        "host.contact_commit",
+        "host.contact_legacy",
+        "host.contact_mail",
+    ] {
+        assert!(rpc(
+            root,
+            Some(password),
+            internal,
+            serde_json::json!({"action":"inbox"})
+        )
+        .is_err());
+    }
+    assert!(rpc(
+        root,
+        Some(password),
+        "host.contact_v2.invitation",
+        serde_json::json!({"password":password,"link":link,"confirm_issue":true})
+    )
+    .is_err());
     assert!(accept(false, true, password).is_err());
     assert!(accept(true, false, password).is_err());
     assert!(accept(true, true, "wrong").is_err());
