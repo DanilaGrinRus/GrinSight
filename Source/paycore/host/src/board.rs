@@ -308,6 +308,7 @@ pub(super) struct Service {
     direct_grant: ModuleDirectGrant,
     direct_address: ModuleDirectGrant,
     direct_only: ModuleDirectGrant,
+    witness: Option<[u8; 16]>,
     saved: Saved,
     damaged: bool,
     process: Process,
@@ -372,12 +373,12 @@ pub(super) fn settings(places: &Places, secrets: &Secrets) -> std::io::Result<Mo
     ModuleFile::new(directory(&places.profile, &secrets.instance), &secrets.root, DOMAIN, MAX_STORE)
 }
 
-/// Only a newly committed profile gets this opt-in. Never overwrite an
-/// existing directory. Missing or damaged state on unlock stays off.
+/// A new profile waits for an explicit service choice. Never overwrite
+/// an existing directory or change the saved choice of an older profile.
 /// Direct grants, the publishing key and contact backups remain separate.
 pub(super) fn initialize_new(file: ModuleFile) -> std::io::Result<()> {
     crate::session::create_directory(file.directory(), false)?;
-    file.save(&Saved { enabled: true, ..Saved::default() })
+    file.save(&Saved::default())
 }
 
 fn now() -> u64 {
@@ -520,7 +521,12 @@ fn own_reference(bridge: &mut HostBridge, fields: &[&str]) -> Result<bool, HostF
 }
 
 impl Service {
+    #[cfg(test)]
     pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
+        Self::with_witness(places, secrets, crate::module_file::RouteWitnesses::load(places, secrets).board)
+    }
+
+    pub(super) fn with_witness(places: &Places, secrets: &Secrets, witness: Option<[u8; 16]>) -> Self {
         let file = settings(places, secrets).ok();
         let loaded = file.as_ref().and_then(|file| file.load::<Saved>().ok());
         // Older board readers reject unknown fields. Keep optional labels
@@ -529,18 +535,22 @@ impl Service {
             file.directory().join("hidden-names"), &secrets.root,
             b"GrinSight hidden board authors v1", 1024 * 1024,
         ).ok());
+        let legacy = places.tor.route().filter(|r| {
+            r.board_choice.is_none() && loaded.as_ref().is_some_and(|s| s.enabled)
+                && r.way != Way::Pending && !r.board_forced_tor()
+        });
         let direct_grant = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
             "board-direct", &secrets.root, b"GrinSight board direct grant v1",
-        );
+        ).retain_if(legacy.as_ref().is_some_and(|r| r.way == Way::Direct));
         let direct_address = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
             "board-direct-address", &secrets.root, b"GrinSight board direct address grant v1",
-        );
+        ).retain_if(legacy.as_ref().is_some_and(|r| r.way.uses_tor() && r.board_direct()));
         let direct_only = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
             "board-direct-only", &secrets.root, b"GrinSight board independent route v1",
-        );
+        ).retain_if(legacy.is_some());
         let damaged = loaded.is_none();
         let time = Instant::now();
         let relays: BTreeSet<String> = match &places.nostr {
@@ -550,6 +560,7 @@ impl Service {
         };
         Self {
             tor: places.tor.clone(), network: secrets.network, program: helper(), profile: places.profile.clone(),
+            witness,
             relays: relays.into_iter().collect(), file, hidden_titles, direct_grant, direct_address, direct_only,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
             in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
@@ -571,8 +582,17 @@ impl Service {
 
     // The existing grant for Tor-off never authorizes the mixed Address
     // profile, including an individual route derived from that profile.
+    fn enabled(&self) -> bool {
+        use crate::connection::ServiceRoute;
+        self.tor.service_choice(|r| r.board_choice)
+            .map_or(self.saved.enabled, |m| m.effective(self.witness) != ServiceRoute::Off)
+    }
+
     fn direct_allowed(&self, route: &crate::connection::Route) -> bool {
         if route.way == Way::Pending || route.board_forced_tor() { return false; }
+        if let Some(choice) = route.board_choice {
+            return !self.damaged && choice.effective(self.witness) == crate::connection::ServiceRoute::Direct;
+        }
         self.direct_only.allowed() || (route.board_direct() && if route.way == Way::Direct {
             self.direct_grant.allowed()
         } else {
@@ -581,12 +601,13 @@ impl Service {
     }
 
     fn config(&self) -> Option<Config> {
-        if self.damaged || !(self.saved.enabled || self.backup_wanted()) || self.program.is_none() { return None; }
+        let enabled = self.enabled();
+        if self.damaged || !(enabled || self.backup_wanted()) || self.program.is_none() { return None; }
         let route = self.tor.route()?;
         let route = match route.way {
             Way::Pending => return None,
-            _ if self.saved.enabled && self.direct_allowed(&route) => Route::Direct,
-            _ if self.saved.enabled && route.board_direct() => return None,
+            _ if enabled && self.direct_allowed(&route) => Route::Direct,
+            _ if enabled && route.board_direct() => return None,
             way if way.uses_tor() => Route::Tor { bridges: route.bridges },
             _ => return None,
         };
@@ -600,14 +621,14 @@ impl Service {
         let data_dir = self.file.as_ref()?.directory().join("network");
         let data_dir = std::path::absolute(data_dir).ok()?.to_str()?.to_owned();
         Some(Config {
-            backup_only: !self.saved.enabled, route, identity: board_identity::identity()?, tor_relays: DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
+            backup_only: !enabled, route, identity: board_identity::identity()?, tor_relays: DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
             chat_relays: chat.into_iter().collect(), direct_relays, data_dir,
         })
     }
 
     pub(super) fn running_direct(&self) -> bool {
         // A disabled board can still have a Tor-only contact backup helper.
-        self.saved.enabled && self.active_config.as_ref().is_some_and(|c| matches!(c.route, Route::Direct))
+        self.enabled() && self.active_config.as_ref().is_some_and(|c| matches!(c.route, Route::Direct))
             && self.tor.route().is_some_and(|route| self.direct_allowed(&route))
     }
 
@@ -702,9 +723,14 @@ impl Service {
         self.advance_connection();
         let (effective_way, allowed) = self.tor.route().map_or((Way::Pending, false), |route| {
             let allowed = self.direct_allowed(&route);
-            (if route.board_direct() || allowed { Way::Direct } else { route.way }, allowed)
+            let effective = if route.board_direct() || allowed {
+                Way::Direct
+            } else if route.way == Way::Direct {
+                Way::Pending
+            } else { route.way };
+            (effective, allowed)
         });
-        let (phase, reason) = match (&self.process, self.saved.enabled) {
+        let (phase, reason) = match (&self.process, self.enabled()) {
             (_, false) if self.damaged => ("unavailable", "board_storage"),
             (_, false) => ("off", ""),
             (Process::Ready(_), _) => ("ready", ""),
@@ -717,8 +743,8 @@ impl Service {
         };
         json!({
             "available":self.program.is_some() && board_identity::identity().is_some() && !self.damaged,
-            "enabled": self.saved.enabled, "direct_allowed":allowed,
-            "direct_only": self.direct_only.allowed(),
+            "enabled": self.enabled(), "direct_allowed":allowed,
+            "direct_only":self.tor.service_choice(|r| r.board_choice).is_none() && self.direct_only.allowed(),
             "route": if effective_way == Way::Direct { "direct" } else { route_name(&self.active_config) },
             "phase":phase, "reason":reason, "activity":self.activity,
             "feed_read":self.feed_read.get(usize::from(self.selected_scope)).copied().flatten(), "feed_others":self.selected_scope,
@@ -734,18 +760,20 @@ impl Service {
         })
     }
 
-    fn ready_for_action(&mut self, params: &Value) -> Result<bool, HostFail> {
-        if !self.saved.enabled { return Err(module_error("board_offline")); }
+    fn ready_for_action(&mut self, _params: &Value) -> Result<bool, HostFail> {
+        if !self.enabled() { return Err(module_error("board_offline")); }
         self.advance_connection();
         if !matches!(self.process, Process::Ready(_)) { return Err(module_error("board_offline")); }
         if self.queued.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working") {
             return Err(module_error("board_busy"));
         }
-        let confirmed = flag(params, "direct_confirmed");
-        if matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Direct)) && !confirmed {
+        // A request cannot grant network access. Forward the running,
+        // independently authorised route to the helper, even on retries.
+        let direct = self.running_direct();
+        if !direct && self.active_config.as_ref().is_some_and(|c| c.route == Route::Direct) {
             return Err(module_error("board_direct_consent"));
         }
-        Ok(confirmed)
+        Ok(direct)
     }
 
     fn queue(&mut self, id: String, action: &'static str, job: Job, request: Request) -> Value {
@@ -757,6 +785,11 @@ impl Service {
     }
 
     fn configure(&mut self, params: &Value) -> Result<Value, HostFail> {
+        if self.tor.route().is_some_and(|r| r.board_choice.is_some())
+            && ["enabled", "direct_allowed", "direct_only"].iter().any(|key| params.get(*key).is_some())
+        {
+            return Err(bad_params("use the connection form to change the board route"));
+        }
         let mut saved = self.saved.clone();
         if let Some(enabled) = field(params, "enabled") {
             if enabled && !flag(params, "confirmed") {
@@ -1395,11 +1428,11 @@ impl Service {
         match method {
             "status" => Ok(self.status()),
             "configure" => self.configure(&params),
-            "feed" if self.saved.enabled => self.feed(&params),
-            "bookmark" if self.saved.enabled => self.bookmark(&params),
-            "thread" if self.saved.enabled => self.thread(&params),
-            "admit_thread" if self.saved.enabled => self.admit_thread(&params),
-            "seen" if self.saved.enabled => self.seen(&params),
+            "feed" if self.enabled() => self.feed(&params),
+            "bookmark" if self.enabled() => self.bookmark(&params),
+            "thread" if self.enabled() => self.thread(&params),
+            "admit_thread" if self.enabled() => self.admit_thread(&params),
+            "seen" if self.enabled() => self.seen(&params),
             "check_listing" => self.prepare_listing(bridge, &params, true),
             "publish" => self.prepare_listing(bridge, &params, false),
             "cancel" => {
@@ -1411,15 +1444,15 @@ impl Service {
             }
             "extend" | "withdraw" | "retry" => self.edit(method, &params),
             "reply" | "contact_card" | "glaux_offer" => self.reply(bridge, method, &params),
-            "accept_card" | "accept_glaux" | "done" if self.saved.enabled => self.review(bridge, method, &params),
-            "hide" if self.saved.enabled => self.hide(&params),
+            "accept_card" | "accept_glaux" | "done" if self.enabled() => self.review(bridge, method, &params),
+            "hide" if self.enabled() => self.hide(&params),
             "hidden" => Ok(self.hidden_page(page_offset(&params))),
             "unhide" => self.unhide(&params),
-            "forget" if self.saved.enabled => self.forget(&params),
-            "contact_updates" if self.saved.enabled => self.contact_updates(bridge),
+            "forget" if self.enabled() => self.forget(&params),
+            "contact_updates" if self.enabled() => self.contact_updates(bridge),
             "backup" => self.backup_call(bridge, &params),
-            "contact_update" if self.saved.enabled => self.contact_update(bridge, &params),
-            "notifications" if self.saved.enabled => {
+            "contact_update" if self.enabled() => self.contact_update(bridge, &params),
+            "notifications" if self.enabled() => {
                 let mut saved = self.saved.clone();
                 let own = saved.own.get_mut(text(&params, "id")?).ok_or_else(|| bad_params("listing"))?;
                 own.notifications = field(&params, "enabled").ok_or_else(|| bad_params("enabled"))?;
@@ -1431,7 +1464,7 @@ impl Service {
     }
 
     fn next_job(&mut self) -> Option<(Job, Request)> {
-        if self.saved.enabled {
+        if self.enabled() {
             if let Some(user) = self.queued.take() { return Some(user); }
         }
         if self.backup_queued.as_ref().is_some_and(|(job, _)| !self.saved.backup.wants_job(job)) {
@@ -1442,7 +1475,7 @@ impl Service {
             self.backup.queued_at = None;
             return self.backup_queued.take();
         }
-        if !self.saved.enabled { return None; }
+        if !self.enabled() { return None; }
         if let Some(id) = self.pending_done.pop_front() { return Some((Job::Done, Request::Done { id })); }
         let time = Instant::now();
         // A slow or multi-page feed and an overdue inbox each get a turn.
@@ -1700,7 +1733,7 @@ impl Service {
         // In public previews only an explicit owner action can publish it.
         if cfg!(feature = "preview-public-board") { return; }
         let time = Instant::now();
-        if !self.saved.enabled || time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
+        if !self.enabled() || time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
             || self.in_flight.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working")
             || !matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Tor { .. })) {
             return;

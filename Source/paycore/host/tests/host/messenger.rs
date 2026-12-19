@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn new_board_default_is_written_once_and_disabling_survives_restart() -> TestResult {
+fn unselected_board_is_off_at_creation_and_after_restart() -> TestResult {
     let tmp = Temp::new("board-default")?;
     let open = || Proc::start(HOST_TEST, &tmp.0, "owner", None);
     let password = "local board default test";
@@ -9,10 +9,9 @@ fn new_board_default_is_written_once_and_disabling_survives_restart() -> TestRes
     create(&mut host, password, &[])?;
     host.ok("host.unlock", json!({"password":password}))?;
     let board = host.ok("host.board.status", json!({}))?;
-    assert_eq!(board.get_or_null("enabled"), true);
+    assert_eq!(board.get_or_null("enabled"), false);
     assert_eq!(board.get_or_null("direct_allowed"), false);
     assert_eq!(board.get_or_null("direct_only"), false);
-    host.ok("host.board.configure", json!({"enabled":false}))?;
     assert_eq!(host.end()?.0, 0);
     let mut host = open()?;
     host.ok("host.unlock", json!({"password":password}))?;

@@ -292,6 +292,7 @@ pub(super) struct Service {
     // 0.5.2: the owner chose to reach the exchange only directly, without Tor,
     // whatever way the wallet itself goes; the wallet's own traffic is not touched
     direct_only: ModuleDirectGrant,
+    witness: Option<[u8; 16]>,
     saved: Saved,
     damaged: bool,
     process: Process,
@@ -362,7 +363,12 @@ fn now() -> u64 {
 }
 
 impl Service {
+    #[cfg(test)]
     pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
+        Self::with_witness(places, secrets, crate::module_file::RouteWitnesses::load(places, secrets).exchange)
+    }
+
+    pub(super) fn with_witness(places: &Places, secrets: &Secrets, witness: Option<[u8; 16]>) -> Self {
         let file = ModuleFile::new(
             crate::session::exchange_dir(&places.profile, &secrets.instance),
             &secrets.root,
@@ -386,18 +392,22 @@ impl Service {
                 saved
             });
         let damaged = saved.is_none();
+        let legacy = places.tor.route().filter(|r| {
+            r.exchange_choice.is_none() && saved.as_ref().is_some_and(|s| s.enabled)
+                && r.way != Way::Pending && !r.exchange_forced_tor()
+        });
         let direct_grant = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
             "exchange-direct", &secrets.root, b"GrinSight exchange direct grant v1",
-        );
+        ).retain_if(legacy.as_ref().is_some_and(|r| r.way == Way::Direct));
         let direct_address = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
             "exchange-direct-address", &secrets.root, b"GrinSight exchange direct address grant v1",
-        );
+        ).retain_if(legacy.as_ref().is_some_and(|r| r.way.uses_tor() && r.exchange_direct()));
         let direct_only = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
             "exchange-direct-only", &secrets.root, b"GrinSight exchange direct only v1",
-        );
+        ).retain_if(legacy.is_some());
         Self {
             tor: places.tor.clone(),
             network: secrets.network,
@@ -406,6 +416,7 @@ impl Service {
             direct_grant,
             direct_address,
             direct_only,
+            witness,
             saved: saved.unwrap_or_default(),
             damaged,
             process: Process::Off,
@@ -514,8 +525,17 @@ impl Service {
         self.process = Process::Failed(Instant::now());
     }
 
+    fn enabled(&self) -> bool {
+        use crate::connection::ServiceRoute;
+        self.tor.service_choice(|r| r.exchange_choice)
+            .map_or(self.saved.enabled, |m| m.effective(self.witness) != ServiceRoute::Off)
+    }
+
     fn direct_allowed(&self, route: &crate::connection::Route) -> bool {
         if route.way == Way::Pending || route.exchange_forced_tor() { return false; }
+        if let Some(choice) = route.exchange_choice {
+            return !self.damaged && choice.effective(self.witness) == crate::connection::ServiceRoute::Direct;
+        }
         self.direct_only.allowed() || (route.exchange_direct() && if route.way == Way::Direct {
             self.direct_grant.allowed()
         } else {
@@ -526,7 +546,7 @@ impl Service {
     // A per-exchange override may change an online route, never go online
     // while offline or while only temporary chain sync is authorised.
     fn route(&self) -> Option<Path> {
-        if self.damaged || !self.saved.enabled || self.program.is_none() {
+        if self.damaged || !self.enabled() || self.program.is_none() {
             return None;
         }
         let route = self.tor.route()?;
@@ -546,6 +566,9 @@ impl Service {
     }
 
     fn configure(&mut self, params: &Value) -> Result<(), HostFail> {
+        if self.tor.route().is_some_and(|r| r.exchange_choice.is_some()) {
+            return Err(bad_params("use the connection form to change the exchange route"));
+        }
         let enabled = params.get("enabled").and_then(Value::as_bool)
             .ok_or_else(|| bad_params("enabled"))?;
         if enabled && !yes(params, "confirmed") {
@@ -650,7 +673,7 @@ impl Service {
     fn status(&self) -> Value {
         let retry = self.retry_seconds();
         let ready = matches!(self.process, Process::Ready(_)) && retry.is_none();
-        let (phase, reason) = match (&self.process, self.saved.enabled) {
+        let (phase, reason) = match (&self.process, self.enabled()) {
             (_, _) if self.damaged => ("unavailable", "exchange_storage"),
             (_, false) => ("off", ""),
             (Process::Ready(_), _) => ("ready", ""),
@@ -702,9 +725,9 @@ impl Service {
                 .is_none_or(|owner| self.active_owner.as_ref() == Some(owner))).map(funding::Movement::public)
         };
         json!({
-            "available":self.program.is_some() && !self.damaged,"enabled":self.saved.enabled,"phase":phase,
+            "available":self.program.is_some() && !self.damaged,"enabled":self.enabled(),"phase":phase,
             "reason":reason,"route":path,"direct_allowed":self.tor.route().is_some_and(|r| self.direct_allowed(&r)),
-            "direct_only":self.direct_only.allowed(),
+            "direct_only":self.tor.service_choice(|r| r.exchange_choice).is_none() && self.direct_only.allowed(),
             "signed_in":self.signed_in,"busy":self.work.is_some(),"snapshot":self.snapshot,
             "remembered":self.saved.token.is_some(),"logout":self.logout.map(LogoutStatus::name),
             // the funds no order holds have a key of their own: the first key says whether
@@ -1941,6 +1964,36 @@ mod status_tests {
         service.connection_lost();
         assert!(matches!(service.logout, Some(LogoutStatus::Unconfirmed)));
         assert!(!service.signed_in && service.work.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn explicit_exchange_route_survives_restart_without_borrowing_board_access() -> TestResult {
+        use crate::connection::{Route, ServiceChoice};
+        let mut tor = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
+        let (_home, places, secrets) = crate::module_file::fixture(tor.clone())?;
+        let ids = crate::module_file::RouteWitnesses::load(&places, &secrets);
+        let open = || {
+            let mut service = Service::new(&places, &secrets);
+            service.program = Some(PathBuf::from("fixture"));
+            service
+        };
+        tor.exchange_choice = Some(ServiceChoice::Direct(ids.board.checked()?));
+        places.tor.replace_route(tor.clone());
+        assert!(open().route().is_none());
+        tor.exchange_choice = Some(ServiceChoice::Direct(ids.exchange.checked()?));
+        places.tor.replace_route(tor.clone());
+        assert!(open().route() == Some(Path::Direct));
+        tor.exchange_choice = Some(ServiceChoice::Tor);
+        places.tor.replace_route(tor.clone());
+        assert!(matches!(open().route(), Some(Path::Tor(_))));
+        let mut direct = Route::direct(3, 1, false).checked()?;
+        direct.inherit_profile(&tor);
+        places.tor.replace_route(direct);
+        assert!(open().route().is_none());
+        tor.exchange_choice = Some(ServiceChoice::Off);
+        places.tor.replace_route(tor);
+        assert!(open().route().is_none());
         Ok(())
     }
 

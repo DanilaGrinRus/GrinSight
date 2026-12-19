@@ -172,6 +172,7 @@ pub(crate) enum Fail {
 
 /// What opening found out.
 pub(crate) struct Opened {
+    pub(super) witnesses: crate::module_file::RouteWitnesses,
     pub guard: GuardCheck,
     pub nostr_settings_changed: bool,
     pub recovered: bool,
@@ -654,6 +655,7 @@ pub(crate) fn open(
     Ok((
         bridge,
         Opened {
+            witnesses: crate::module_file::RouteWitnesses::load(places, secrets),
             nostr_settings_changed,
             guard: found.guard,
             recovered: found.recovered,

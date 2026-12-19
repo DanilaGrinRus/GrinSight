@@ -247,6 +247,8 @@ struct HostParams {
     setup_pending: Option<bool>,
     sync_over_tor: Option<bool>,
     nostr_direct: Option<bool>,
+    board_route: Option<connection::ServiceRoute>,
+    exchange_route: Option<connection::ServiceRoute>,
     route_profile: Option<u8>,
     verified_relays: Option<Vec<String>>,
     #[serde(default)]
@@ -740,6 +742,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
 }
 
 struct OpenWallet {
+    witnesses: module_file::RouteWitnesses,
     runner: Runner,
     transfer: transfer::Slot,
     lease: Arc<profile::Lease>,
@@ -1046,6 +1049,9 @@ impl Host {
         let nostr = self.places.nostr.as_ref();
         let mut view = route.view();
         if let Some(fields) = view.as_object_mut() {
+            let witnesses = self.runner.as_ref().map(|w| w.witnesses).unwrap_or_default();
+            fields.insert("board_route".into(), json!(route.board_choice.map(|m| m.effective(witnesses.board))));
+            fields.insert("exchange_route".into(), json!(route.exchange_choice.map(|m| m.effective(witnesses.exchange))));
             let checked = route.checked.as_ref().filter(|check| {
                 network.is_none_or(|name| check.network == name)
                     && check.endpoints == self.connection_endpoints(&check.network)
@@ -1123,6 +1129,11 @@ impl Host {
         self.reload_locked_connection(None);
         let current = self.places.tor.route().ok_or_else(|| bad_params("unified connection is not available"))?;
         let action = p.action.as_deref().unwrap_or("status");
+        if (p.board_route.is_some() || p.exchange_route.is_some())
+            && !matches!(action, "services" | "direct" | "tor" | "checking" | "route_profile")
+        {
+            return Err(bad_params("unexpected service route"));
+        }
         if action == "status" {
             return Ok(self.connection_status());
         }
@@ -1143,7 +1154,7 @@ impl Host {
         if temporary_sync && p.sync_over_tor.unwrap_or(current.sync_over_tor) && p.temporary_only != Some(true) {
             return Err(bad_params("direct startup is not allowed with Tor-only sync"));
         }
-        if p.nostr_direct.is_some() && !matches!(action, "checking" | "nostr_route") {
+        if p.nostr_direct.is_some() && !matches!(action, "checking" | "tor" | "nostr_route" | "services") {
             return Err(bad_params("unexpected Nostr route"));
         }
         let profile = Self::requested_route_profile(p, action)?;
@@ -1151,6 +1162,10 @@ impl Host {
             return self.select_route_profile(p, &current, profile, revision);
         }
         let nostr_direct_at = Self::requested_nostr_direct(p, &current)?;
+        if action == "services" {
+            let next = Self::service_routes(current, p, revision, nostr_direct_at)?;
+            return self.install_choices(p, next, revision, false);
+        }
         let explicit = current.way.uses_tor() && p.expected_revision.is_some() && p.confirmed == Some(true);
         if matches!(action, "checking" | "tor") && current.sync_over_tor && p.sync_over_tor == Some(false)
             && (p.expected_revision.is_none() || p.confirmed != Some(true))
@@ -1185,7 +1200,67 @@ impl Host {
             }
         }
         let next = Self::settle_route_profile(next, profile, revision)?;
+        self.install_choices(p, next, revision, temporary_sync)
+    }
+
+    fn service_routes(
+        current: connection::Route, p: &HostParams, revision: u64, nostr_direct_at: Option<u64>,
+    ) -> Result<connection::Route, HostFail> {
+        if current.way == connection::Way::Pending || p.expected_revision.is_none() || p.confirmed != Some(true) {
+            return Err(bad_params("service choices require confirmation of a current route"));
+        }
+        let mut next = current;
+        if p.sync_over_tor.is_some() || p.nostr_direct.is_some() {
+            if !next.way.uses_tor() {
+                return Err(bad_params("choose a Tor connection before editing sync and Nostr"));
+            }
+            next.sync_over_tor = p.sync_over_tor.unwrap_or(next.sync_over_tor);
+            next.nostr_direct_at = nostr_direct_at;
+        }
+        let modes = [p.board_route, p.exchange_route];
+        let breaks_preset = match next.route_profile {
+            connection::RouteProfile::AllTor => modes.contains(&Some(connection::ServiceRoute::Direct)),
+            connection::RouteProfile::Address => modes.contains(&Some(connection::ServiceRoute::Tor)),
+            connection::RouteProfile::Custom => false,
+        };
+        if !next.profile_matches() || breaks_preset {
+            next = next.individual(revision);
+        }
+        next.revision = revision;
+        Ok(next)
+    }
+
+    /// Persist the entire form in the same atomic write and generation change as the route.
+    fn install_choices(
+        &mut self, p: &HostParams, mut next: connection::Route, revision: u64, temporary_sync: bool,
+    ) -> Result<Value, HostFail> {
+        let witnesses = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?.witnesses;
+        Self::apply_choices(&mut next, p, witnesses)?;
         self.install_connection(next, revision, temporary_sync)
+    }
+
+    fn apply_choices(
+        next: &mut connection::Route, p: &HostParams, witnesses: module_file::RouteWitnesses,
+    ) -> Result<(), HostFail> {
+        use connection::{RouteProfile, ServiceChoice, ServiceRoute, Way};
+        for (selected, witness, slot) in [
+            (p.board_route, witnesses.board, &mut next.board_choice),
+            (p.exchange_route, witnesses.exchange, &mut next.exchange_choice),
+        ] {
+            let Some(mode) = selected else { continue };
+            if p.expected_revision.is_none() || p.confirmed != Some(true) {
+                return Err(bad_params("confirm the service routes and their current revision"));
+            }
+            *slot = Some(match mode {
+                ServiceRoute::Off => ServiceChoice::Off,
+                ServiceRoute::Tor if next.way != Way::Direct => ServiceChoice::Tor,
+                ServiceRoute::Direct if next.route_profile != RouteProfile::AllTor => ServiceChoice::Direct(
+                    witness.ok_or_else(|| fail(-32049, "connection_io", "service consent cannot be saved on this device"))?,
+                ),
+                _ => return Err(bad_params("service route conflicts with the selected profile")),
+            });
+        }
+        Ok(())
     }
 
     /// The clock a connection change is stamped with.
@@ -1248,7 +1323,7 @@ impl Host {
             .ok_or_else(|| bad_params("route profile needs confirmation"))?;
         let next = current.select_profile(selected, revision, Self::connection_clock()?)
             .ok_or_else(|| bad_params("choose a Tor route before setting a profile"))?;
-        self.install_connection(next, revision, false)
+        self.install_choices(p, next, revision, false)
     }
 
     /// When the direct Nostr exception was granted: now, never, or as saved.
@@ -1273,6 +1348,11 @@ impl Host {
     fn set_module_route(
         &mut self, p: &HostParams, action: &str, current: connection::Route, explicit: bool, revision: u64,
     ) -> Result<Value, HostFail> {
+        if (action == "board_route" && current.board_choice.is_some())
+            || (action == "exchange_route" && current.exchange_choice.is_some())
+        {
+            return Err(bad_params("use the connection form to change the route"));
+        }
         let direct = p.enabled.filter(|_| explicit).ok_or_else(|| bad_params("choose a current module route"))?;
         let next = current.with_module_route(revision, action == "board_route", direct);
         self.install_connection(next, revision, false)
@@ -1565,7 +1645,7 @@ impl Host {
         let started = Runner::start_with_services(
             move || {
                 let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report) {
-                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot))), Ok(opened)),
+                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses))), Ok(opened)),
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1587,6 +1667,7 @@ impl Host {
                 self.runner = Some(OpenWallet {
                     transfer,
                     runner, lease, network, instance, short_password: short_password(&p.password),
+                    witnesses: opened.witnesses,
                     own_point: opened.own_point,
                     other_addresses,
                 });
@@ -2162,8 +2243,8 @@ fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
 /// - the GlauxMail listener: [`same_glaux_policy`], as before.
 fn kept_helpers(old: &connection::Route, new: &connection::Route, chain: bool) -> Kept {
     let tor = old.way == new.way && old.bridges == new.bridges;
-    let same_board = old.board_direct() == new.board_direct() && old.board_forced_tor() == new.board_forced_tor();
-    let same_exchange = old.exchange_direct() == new.exchange_direct()
+    let same_board = old.board_choice == new.board_choice && old.board_direct() == new.board_direct() && old.board_forced_tor() == new.board_forced_tor();
+    let same_exchange = old.exchange_choice == new.exchange_choice && old.exchange_direct() == new.exchange_direct()
         && old.exchange_forced_tor() == new.exchange_forced_tor();
     Kept {
         chain,
@@ -2189,6 +2270,45 @@ mod kept_helpers_tests {
 
     fn some<T>(value: Option<T>) -> std::io::Result<T> {
         value.ok_or_else(|| std::io::Error::other("test route"))
+    }
+
+    #[test]
+    fn service_form_requires_current_consent_and_keeps_independent_routes() -> std::io::Result<()> {
+        use super::{Host, HostParams, module_file::RouteWitnesses};
+        use connection::{ServiceChoice, ServiceRoute};
+        let tor = some(Route::tor(Way::Tor, String::new(), 1, None))?;
+        let mut p = HostParams {
+            board_route: Some(ServiceRoute::Direct),
+            exchange_route: Some(ServiceRoute::Off),
+            ..HostParams::default()
+        };
+        let witnesses = RouteWitnesses { board: Some([1; 16]), exchange: Some([2; 16]) };
+        assert!(Host::apply_choices(&mut tor.clone(), &p, witnesses).is_err());
+        p.confirmed = Some(true);
+        assert!(Host::apply_choices(&mut tor.clone(), &p, witnesses).is_err());
+        p.expected_revision = Some(1);
+        assert!(Host::apply_choices(&mut tor.clone(), &p, RouteWitnesses::default()).is_err());
+        let mut next = some(Host::service_routes(tor.clone(), &p, 2, None).ok())?;
+        some(Host::apply_choices(&mut next, &p, witnesses).ok())?;
+        assert_eq!(next.revision, 2);
+        assert!(next.board_direct() && !next.exchange_direct());
+        assert_eq!(next.exchange_choice, Some(ServiceChoice::Off));
+        assert_eq!(some(next.board_choice)?.effective(witnesses.exchange), ServiceRoute::Off);
+        assert_eq!(some(next.board_choice)?.effective(None), ServiceRoute::Off);
+        assert_eq!(some(next.board_choice)?.effective(witnesses.board), ServiceRoute::Direct);
+        assert!(!kept(&tor, &next).board && !kept(&tor, &next).exchange);
+        let private = some(next.select_profile(RouteProfile::AllTor, 3, 10))?;
+        assert_eq!(private.board_choice, Some(ServiceChoice::Tor));
+        assert_eq!(private.exchange_choice, Some(ServiceChoice::Off));
+        assert!(Host::apply_choices(&mut private.clone(), &p, witnesses).is_err());
+        assert!(Host::service_routes(Route::pending(4), &p, 5, None).is_err());
+        let mut offline = Route::pending_answered(5);
+        offline.inherit_profile(&private);
+        let mut direct = some(Route::direct(6, 11, false))?;
+        direct.inherit_profile(&offline);
+        assert!(!direct.board_direct() && !direct.exchange_direct());
+        assert!(serde_json::from_str::<HostParams>(r#"{"board_route":"automatic"}"#).is_err());
+        Ok(())
     }
 
     fn edited(route: &Route, edit: impl FnOnce(&mut Route)) -> Route {

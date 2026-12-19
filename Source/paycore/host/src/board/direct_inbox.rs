@@ -20,8 +20,8 @@ impl Service {
         matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Direct))
     }
 
-    /// The owner confirmed a direct publication, change or reply for this
-    /// listing, and it is about to leave over a direct connection. A failed
+    /// A publication, change or reply for this listing is about to leave
+    /// over the owner's authorised direct board route. A failed
     /// write leaves the listing unconfirmed: its replies wait for Tor.
     pub(super) fn confirm_direct_inbox(&mut self, id: &str, confirmed: bool) {
         if !confirmed || !self.direct_now() { return; }

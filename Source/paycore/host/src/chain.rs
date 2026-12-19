@@ -84,6 +84,13 @@ impl TorSet {
         self.route.lock().unwrap_or_else(|error| error.into_inner()).clone()
     }
 
+    // Service polling is frequent. Do not clone bridge lines or relay lists just to read one flag.
+    pub(crate) fn service_choice(
+        &self, select: fn(&Route) -> Option<crate::connection::ServiceChoice>,
+    ) -> Option<crate::connection::ServiceChoice> {
+        self.route.lock().unwrap_or_else(|error| error.into_inner()).as_ref().and_then(select)
+    }
+
     pub(crate) fn way(&self) -> Option<Way> {
         self.route.lock().unwrap_or_else(|error| error.into_inner()).as_ref().map(|route| route.way)
     }

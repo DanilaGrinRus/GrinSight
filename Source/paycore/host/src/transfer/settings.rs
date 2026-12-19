@@ -127,7 +127,7 @@ impl Settings {
                     || node.len() <= 8
                     || node.chars().any(|c| c.is_whitespace() || c.is_control())
             })
-            || self.route.as_ref().is_some_and(|r| !r.valid())
+            || self.route.as_ref().is_some_and(|r| !r.valid() || r.board_choice.is_some() || r.exchange_choice.is_some())
             || self.own_point.as_ref().is_some_and(|p| {
                 p.is_empty() || p.len() > fly_paycore_bridge::chain_port::MAX_POINT_LEN
             })
@@ -168,9 +168,15 @@ pub(super) fn read(profile: &Path, point: Option<&OwnPoint>) -> Result<Settings,
     let path = connection::path(profile).ok_or_else(super::invalid)?;
     let dir = path.parent().ok_or_else(super::invalid)?;
     let route = read_text(&path, 360_512)?
-        .map(|text| serde_json::from_str(&text))
+        .map(|text| serde_json::from_str::<connection::Route>(&text))
         .transpose()
         .map_err(|_| super::invalid())?;
+    // Preserve the 0.5.5 transfer schema. Device witnesses are never portable.
+    let route = route.map(|mut r| {
+        r.board_choice = None;
+        r.exchange_choice = None;
+        r
+    });
     let relays = read_text(&dir.join(relay_preferences::FILE_NAME), 8192)?
         .map(|text| -> Result<Relays, HostFail> {
             let value = serde_json::from_str(&text).map_err(|_| super::invalid())?;
@@ -233,7 +239,12 @@ fn transfer_route_keeps_bridge_and_network_evidence_as_hex(
         Some(connection::RelaySelection::new(vec![url.into()], url, url).ok_or("selection")?);
     std::fs::write(
         dir.path().join("connection-route.json"),
-        serde_json::to_vec(&route)?,
+        serde_json::to_vec(&{
+            let mut local = route.clone();
+            local.board_choice = Some(connection::ServiceChoice::Direct([3; 16]));
+            local.exchange_choice = Some(connection::ServiceChoice::Off);
+            local
+        })?,
     )?;
     let settings = read(&profile, None).map_err(|_| "read")?;
     let text = serde_json::to_string(&settings)?;

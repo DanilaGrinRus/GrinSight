@@ -465,7 +465,7 @@ fn incoming(id: &str, sender: &str, message_id: &str, outer_id: &str) -> Respons
 }
 
 #[test]
-fn fresh_board_waits_for_its_route_and_cannot_override_an_existing_choice() -> TestResult {
+fn fresh_board_waits_for_explicit_choice_and_cannot_override_existing_settings() -> TestResult {
     let (home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     std::fs::create_dir(&places.profile).checked()?;
     // Absent settings on an upgraded profile never activate a service.
@@ -473,22 +473,69 @@ fn fresh_board_waits_for_its_route_and_cannot_override_an_existing_choice() -> T
     initialize_new(settings(&places, &secrets).checked()?).checked()?;
     let mut board = Service::new(&places, &secrets);
     board.program = Some(home.path().join("would-start-board"));
-    assert!(board.saved.enabled && !board.damaged);
+    assert!(!board.saved.enabled && !board.damaged);
     assert!(board.saved.own.is_empty() && !board.saved.backup.enabled);
     assert!(!board.direct_grant.allowed() && !board.direct_only.allowed());
     assert!(board.config().is_none());
     let tor = crate::connection::Route::tor(Way::Tor, String::new(), 2, None).checked()?;
     places.tor.replace_route(tor.select_profile(crate::connection::RouteProfile::Address, 3, 10).checked()?);
     assert!(board.config().is_none());
-    assert_eq!(board.status().get("phase").and_then(Value::as_str), Some("consent"));
+    assert_eq!(board.status().get("phase").and_then(Value::as_str), Some("off"));
     places.tor.replace_route(crate::connection::Route::direct(4, 1, false).checked()?);
     assert!(board.config().is_none());
     places.tor.replace_route(tor.select_profile(crate::connection::RouteProfile::AllTor, 5, 10).checked()?);
+    assert!(board.config().is_none());
+    board.program = None;
+    // Simulate a pre-existing, enabled 0.5.5 board. Reopening keeps the user's choice.
+    success(board.configure(&json!({"enabled":true,"confirmed":true})))?;
+    let mut board = Service::new(&places, &secrets);
+    board.program = Some(home.path().join("would-start-board"));
     assert!(matches!(board.config().map(|c| c.route), Some(Route::Tor { .. })));
     board.program = None;
     success(board.configure(&json!({"enabled":false})))?;
     assert!(initialize_new(settings(&places, &secrets).checked()?).is_err());
     assert!(!Service::new(&places, &secrets).saved.enabled);
+    Ok(())
+}
+
+#[test]
+fn damaged_route_witness_disables_only_its_service() -> TestResult {
+    use crate::connection::{Route as Connection, ServiceChoice};
+    use crate::module_file::RouteWitnesses;
+    let mut direct = Connection::direct(1, 1, false).checked()?;
+    let (_home, places, secrets) = fixture(direct.clone())?;
+    let ids = RouteWitnesses::load(&places, &secrets);
+    direct.board_choice = Some(ServiceChoice::Direct(ids.board.checked()?));
+    places.tor.replace_route(direct);
+    let guard = crate::session::guard_path(&places, &secrets.instance).checked()?;
+    std::fs::write(guard.join("board-route").join("state.bin"), b"invalid").checked()?;
+    let reopened = RouteWitnesses::load(&places, &secrets);
+    assert!(reopened.board.is_none());
+    assert_eq!(reopened.exchange.checked()?, ids.exchange.checked()?);
+    assert!(!Service::new(&places, &secrets).enabled());
+    Ok(())
+}
+
+#[test]
+fn explicit_board_choice_supersedes_stale_grants_but_cannot_travel() -> TestResult {
+    use crate::connection::{Route as Connection, ServiceChoice};
+    let mut direct = Connection::direct(1, 1, false).checked()?;
+    let (_home, places, secrets) = fixture(direct.clone())?;
+    let mut board = Service::new(&places, &secrets);
+    board.program = None;
+    success(board.configure(&json!({"enabled":true,"confirmed":true,"direct_only":true})))?;
+    direct.board_choice = Some(ServiceChoice::Off);
+    places.tor.replace_route(direct.clone());
+    let mut disabled = Service::new(&places, &secrets);
+    assert!(!disabled.enabled() && !disabled.direct_allowed(&direct));
+    assert!(disabled.configure(&json!({"enabled":true,"confirmed":true})).is_err());
+    direct.board_choice = Some(ServiceChoice::Direct(board.witness.checked()?));
+    places.tor.replace_route(direct.clone());
+    let restored = Service::new(&places, &secrets);
+    assert!(restored.enabled() && restored.direct_allowed(&direct));
+    let (_other, foreign, keys) = fixture(direct.clone())?;
+    let copied = Service::new(&foreign, &keys);
+    assert!(!copied.enabled() && !copied.direct_allowed(&direct));
     Ok(())
 }
 

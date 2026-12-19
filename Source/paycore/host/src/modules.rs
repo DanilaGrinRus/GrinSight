@@ -28,15 +28,17 @@ struct Request<'a> {
 }
 
 impl Modules {
-    pub(super) fn new(places: &Places, secrets: &Secrets, transfer: crate::transfer::Slot) -> Self {
+    pub(super) fn new(
+        places: &Places, secrets: &Secrets, transfer: crate::transfer::Slot, witnesses: crate::module_file::RouteWitnesses,
+    ) -> Self {
         Self {
             transfer,
             requests: crate::chat_requests::Service::new(places, secrets),
-            board: crate::board::Service::new(places, secrets),
+            board: crate::board::Service::with_witness(places, secrets, witnesses.board),
             senders: crate::senders::Service::new(places, secrets),
             history: history::Snapshots::default(),
             #[cfg(feature = "exchange-orkoswap")]
-            exchange: crate::exchange::Service::new(places, secrets),
+            exchange: crate::exchange::Service::with_witness(places, secrets, witnesses.exchange),
         }
     }
 }
