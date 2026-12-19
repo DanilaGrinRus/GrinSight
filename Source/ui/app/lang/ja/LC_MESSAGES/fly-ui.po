@@ -4649,12 +4649,6 @@ msgstr "GRIN の価格"
 msgid "Publish"
 msgstr "公開"
 
-msgid "Publish this listing directly"
-msgstr "この掲載を直接接続で公開"
-
-msgid "Publish through a direct connection?"
-msgstr "直接接続で公開しますか？"
-
 msgid "Quantity"
 msgstr "数量"
 

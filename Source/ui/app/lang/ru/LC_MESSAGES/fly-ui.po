@@ -1947,12 +1947,6 @@ msgstr "Цена в GRIN"
 msgid "Publish"
 msgstr "Опубликовать"
 
-msgid "Publish this listing directly"
-msgstr "Опубликовать это объявление напрямую"
-
-msgid "Publish through a direct connection?"
-msgstr "Опубликовать через прямое соединение?"
-
 msgid "Quantity"
 msgstr "Количество"
 

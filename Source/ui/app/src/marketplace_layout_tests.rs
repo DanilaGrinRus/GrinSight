@@ -261,10 +261,10 @@ fn activity_retries_only_a_publication() -> Result<(), Box<dyn std::error::Error
 }
 
 #[test]
-fn consent_is_separate_and_direct_confirmation_is_per_action(
+fn only_a_board_grant_allows_direct_actions_without_repeat_prompts(
 ) -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::consent_is_separate_and_direct_confirmation_is_per_action",
+        "marketplace_layout_tests::only_a_board_grant_allows_direct_actions_without_repeat_prompts",
     )? {
         return Ok(());
     }
@@ -343,27 +343,18 @@ fn consent_is_separate_and_direct_confirmation_is_per_action(
     m.set_modules_open(false);
     paint();
     m.invoke_confirm_board("extend".into(), "listing".into());
-    paint();
-    assert!(sent.borrow().is_empty());
-    button(&app, "Close")?.invoke_accessible_default_action();
-    assert!(sent.borrow().is_empty());
     m.invoke_confirm_board("withdraw".into(), "listing".into());
-    paint();
-    let confirm = button(&app, "Confirm")?;
-    let position = confirm.absolute_position();
-    let width = confirm.size().width;
-    assert!(position.x >= 0. && position.x + width <= 360.);
-    confirm.invoke_accessible_default_action();
-    assert_eq!(
-        sent.borrow().as_slice(),
-        &[("withdraw".into(), "listing".into(), true)]
-    );
+    assert_eq!(sent.borrow().as_slice(), &[
+        ("extend".into(), "listing".into(), true),
+        ("withdraw".into(), "listing".into(), true),
+    ]);
+    assert!(m.get_pending_action().is_empty());
+    m.set_direct_allowed(false);
     m.invoke_confirm_board("extend".into(), "listing".into());
-    assert_eq!(
-        sent.borrow().len(),
-        1,
-        "the previous approval cannot authorize another publication"
-    );
+    assert_eq!(sent.borrow().len(), 2, "revocation blocks direct actions");
+    m.set_board_route("tor".into());
+    m.invoke_confirm_board("extend".into(), "listing".into());
+    assert_eq!(sent.borrow().last(), Some(&("extend".into(), "listing".into(), false)));
 
     app.hide()?;
     Ok(())

@@ -260,8 +260,6 @@ export global Marketplace {
     in-out property <string> thread-listing;
     in-out property <string> thread-id;
     in-out property <string> thread-draft;
-    private property <string> confirm-listing;
-    private property <string> confirm-thread;
     in-out property <int> waiting-count;
     in-out property <bool> waiting-full;
     in-out property <string> next-request;
@@ -575,31 +573,17 @@ export global Marketplace {
         }
     }
 
+    // An action uses the route already granted to the board. Opening a
+    // listing or a chat cannot grant direct access to this or any other service.
     public function confirm-board(action: string, id: string) {
-        if root.board-route == "direct" && !ConnectionCheck.known-direct {
-            root.pending-action = action;
-            root.pending-id = id;
-        } else {
-            root.board-action(action, id, root.board-route == "direct" && ConnectionCheck.known-direct);
-        }
-    }
-
-    public function confirm-private() {
-        if root.confirm-listing == root.thread-listing && root.confirm-thread == root.thread-id {
-            root.thread-action(root.pending-action, root.pending-id, true);
-        }
+        if root.board-route == "direct" && !root.direct-allowed { return; }
+        root.board-action(action, id, root.board-route == "direct");
     }
 
     public function send-private(action: string, value: string) {
-        if root.board-route == "direct" && !ConnectionCheck.known-direct {
-            root.confirm-listing = root.thread-listing;
-            root.confirm-thread = root.thread-id;
-            root.pending-action = action;
-            root.pending-id = value;
-        } else {
-            root.thread-action(action, value, root.board-route == "direct" && ConnectionCheck.known-direct);
-            root.glaux-confirm = false;
-        }
+        if root.board-route == "direct" && !root.direct-allowed { return; }
+        root.thread-action(action, value, root.board-route == "direct");
+        root.glaux-confirm = false;
     }
 
     public pure function error-text(code: string) -> string {
@@ -1610,14 +1594,12 @@ export component BoardCompose inherits Sheet {
     private property <int> description-count: Marketplace.char-count(root.description);
     private property <int> description-limit: Marketplace.body-limit(Settings.language);
     property <bool> direct: Marketplace.board-route == "direct";
-    private property <bool> confirmed;
     function save-tag() {
         if root.tag-can-add {
             root.tags = Marketplace.add-tag(root.tags, root.tag-entry);
             root.tag-entry = "";
         }
     }
-    changed direct => { root.confirmed = false; }
     // 0.5.3B: once it is sent, the form goes: the publication goes on in the
     // background and is told in the block under the conversations
     private property <bool> sent: Marketplace.publish-state == "working";
@@ -1629,25 +1611,22 @@ export component BoardCompose inherits Sheet {
     footer-cancel: root.review ? @tr("Edit") : @tr("Cancel");
     footer-cancel-danger: false;
     footer-cancelled => {
-        if root.review { root.review = false; root.confirmed = false; }
+        if root.review { root.review = false; }
         else { root.dismiss(); }
     }
     footer-enabled: (((!root.review && !root.person) || root.ready) && root.listing-title != ""
         && Marketplace.char-count(root.listing-title) <= 120
         && root.description-count > 0 && root.description-count <= root.description-limit
         && (root.person || root.negotiable || Marketplace.valid-price(root.price)) && (root.place == "" || root.place-tag != "")
-        && root.tag-items.length <= root.tag-limit && root.tag-entry == "" && (!(root.review || root.person) || !root.direct || root.confirmed || ConnectionCheck.known-direct));
+        && root.tag-items.length <= root.tag-limit && root.tag-entry == "" && (!(root.review || root.person) || !root.direct || Marketplace.direct-allowed));
     footer-action => {
         if !root.person && !root.review {
             root.review = true;
-            root.confirmed = false;
             Marketplace.board-error = "";
             return;
         }
         Marketplace.publish(root.listing-title, root.description, root.category,
-            root.negotiable || root.person ? "" : root.price, root.place, root.tags, root.symbol, root.notifications, root.direct && (root.confirmed || ConnectionCheck.known-direct));
-        if root.direct && root.confirmed { ConnectionCheck.remember-ip(true); }
-        root.confirmed = false;
+            root.negotiable || root.person ? "" : root.price, root.place, root.tags, root.symbol, root.notifications, root.direct && Marketplace.direct-allowed);
     }
     // 0.5.3B: the form opens before the board is connected; Publish waits, and says why
     if Marketplace.board-phase != "ready" && Marketplace.publish-state != "working": MarketText {
@@ -1814,12 +1793,7 @@ export component BoardCompose inherits Sheet {
                     + (Marketplace.board-route == "tor" ? "\n\n" + @tr("Publishing via Tor hides your device address from the relay.") : "");
             }
         }
-        if root.direct && !ConnectionCheck.known-direct: VerticalLayout {
-            spacing: 6px;
-            MarketText { text: @tr("Without Tor, the relay will see your device's address next to the listing and its replies."); color: Theme.warn; }
-            Choice { text: @tr("Publish this listing directly"); chosen: root.confirmed; clicked => { root.confirmed = !root.confirmed; } }
-            MarketText { text: ConnectionCheck.ip-notice; color: Theme.muted; font-size: 12px; }
-        }
+
     }
 }
 
@@ -1908,19 +1882,17 @@ export component RouteConfirmation inherits Sheet {
 export component BoardActionConfirmation inherits Sheet {
     private property <bool> forgetting: Marketplace.pending-action == "forget";
     private property <bool> legacy: Marketplace.pending-action == "legacy-retry" || Marketplace.pending-action == "legacy-extend";
-    if !root.forgetting && !root.legacy: MarketText { text: ConnectionCheck.ip-notice; color: Theme.muted; font-size: 13px; }
-    title: root.legacy ? @tr("Publish without photos?") : root.forgetting ? @tr("Delete saved listing?") : @tr("Publish through a direct connection?");
+    title: root.legacy ? @tr("Publish without photos?") : @tr("Delete saved listing?");
     close => { Marketplace.pending-action = ""; Marketplace.pending-id = ""; Marketplace.glaux-confirm = false; }
     MarketText {
         text: root.legacy ? @tr("Photos will be removed from this listing. Files already uploaded remain on the server under its retention policy.")
-            : root.forgetting ? @tr("This removes the local reply key and conversation for this listing.")
-            : @tr("Without Tor, the relay will see your device's address next to the listing and its replies.");
+            : @tr("This removes the local reply key and conversation for this listing.");
         color: Theme.warn;
     }
     Btn {
         text: @tr("Confirm");
         kind: BtnKind.primary;
-        enabled: (root.legacy || root.forgetting || (Marketplace.board-route == "direct" && Marketplace.direct-allowed)) && !Marketplace.board-busy;
+        enabled: (root.legacy || root.forgetting) && !Marketplace.board-busy;
         clicked => {
             if root.legacy {
                 let action = Marketplace.pending-action == "legacy-retry" ? "retry" : "extend";
@@ -1930,12 +1902,7 @@ export component BoardActionConfirmation inherits Sheet {
                 Marketplace.confirm-board(action, id);
                 return;
             }
-            if !root.forgetting { ConnectionCheck.remember-ip(true); }
-            if Marketplace.pending-action == "reply" || Marketplace.pending-action == "contact_card" || Marketplace.pending-action == "glaux_offer" {
-                Marketplace.confirm-private();
-            } else {
-                Marketplace.board-action(Marketplace.pending-action, Marketplace.pending-id, true);
-            }
+            if root.forgetting { Marketplace.board-action("forget", Marketplace.pending-id, false); }
             Marketplace.pending-action = "";
             Marketplace.pending-id = "";
             Marketplace.glaux-confirm = false;

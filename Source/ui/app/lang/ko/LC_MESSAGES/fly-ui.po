@@ -4649,12 +4649,6 @@ msgstr "GRIN 가격"
 msgid "Publish"
 msgstr "게시"
 
-msgid "Publish this listing directly"
-msgstr "이 게시글을 직접 연결로 게시"
-
-msgid "Publish through a direct connection?"
-msgstr "직접 연결로 게시할까요?"
-
 msgid "Quantity"
 msgstr "수량"
 

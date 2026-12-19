@@ -4649,12 +4649,6 @@ msgstr "GRIN 价格"
 msgid "Publish"
 msgstr "发布"
 
-msgid "Publish this listing directly"
-msgstr "直接发布此公告"
-
-msgid "Publish through a direct connection?"
-msgstr "通过直连发布？"
-
 msgid "Quantity"
 msgstr "数量"
 

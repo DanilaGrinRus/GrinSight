@@ -4649,12 +4649,6 @@ msgstr "Prix en GRIN"
 msgid "Publish"
 msgstr "Publier"
 
-msgid "Publish this listing directly"
-msgstr "Publier cette annonce en connexion directe"
-
-msgid "Publish through a direct connection?"
-msgstr "Publier via une connexion directe ?"
-
 msgid "Quantity"
 msgstr "Quantité"
 
