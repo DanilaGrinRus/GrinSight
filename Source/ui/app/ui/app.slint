@@ -29,7 +29,7 @@ import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer, BoardPhotos, HiddenAuthors, PostFields } from "marketplace.slint";
+import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer, HiddenAuthors } from "marketplace.slint";
 import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeRegisterSheet, ExchangeExplanationSheet, FundingSheet, DepositAddressSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { WalletStatusChip, SyncSheet, ReleaseOption, LanguageButton, SettingsSection, AppearanceOption, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
@@ -59,7 +59,7 @@ export { Activity, NoticeRow } from "activity.slint";
 export { StandardKeys }
 export { Commands, CommandHit, Welcome, Onboarding }
 export { OtherCoins, OtherCoinsError }
-export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, PostFields }
+export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft }
 export { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow }
 
 export component App inherits Window {
@@ -2151,7 +2151,6 @@ export component App inherits Window {
             leave => { Onboarding.open = false; Onboarding.tour = false; }
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation {}
-        if root.page == 1 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.photo-panel != "": BoardPhotos {}
         if root.page == 1 && !Marketplace.apart-open && Marketplace.hidden-open: HiddenAuthors {}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             nostr-available: root.nostr-on;

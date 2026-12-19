@@ -967,19 +967,6 @@ thread_local! {
     static SUSPENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-// A document picker pauses Android. Never restore a selected photo into
-// another profile, even when its directory name was reused.
-#[cfg(target_os = "android")]
-pub(crate) fn photo_profile() -> Option<(std::path::PathBuf, bool, SharedString)> {
-    let app = ANDROID_WINDOW.with_borrow(|slot| slot.as_ref()?.upgrade())?;
-    if app.get_page() != 1 || app.get_busy() || !crate::mobile_visibility::reading_window(app.window()) {
-        return None;
-    }
-    let address = app.get_address_full();
-    if address.is_empty() { return None; }
-    with(|flow| Some((flow.profile.clone()?, flow.testnet?, address)))
-}
-
 /// Called on the Slint thread by the Activity lifecycle. Reuse the entire
 /// session cleanup, including invalidating pending callbacks. Only the
 /// worker's existing authorisations survive the loss of the foreground.
@@ -2750,10 +2737,7 @@ impl Live {
                 #[cfg(target_os = "android")]
                 checkpoint::imports::android::resume(&app);
                 #[cfg(target_os = "android")]
-                crate::board_photo::android::resume();
-                #[cfg(target_os = "android")]
                 if let Some(word) = crate::export_android::take() {
-                    if crate::board_photo::android::picked(&word) { return; }
                     if checkpoint::imports::android::picked(&word) { return; }
                     if checkpoint::receipts::picked(&app, &word) { return; }
                     if transfer_file::picked(&app, &word) { return; }

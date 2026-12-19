@@ -387,16 +387,19 @@ fn drafts_are_bounded_and_use_the_canonical_category_and_amount() -> TestResult 
         price: "12345.67",
         place: "Town",
         tags: "camera, optics",
+        icon: "camera",
         notifications: false,
     };
     let params = draft_params(&draft, "en", true).checked()?;
     assert_eq!(field(&params, "title"), "Test listing");
     assert_eq!(field(&params, "category"), "swap");
+    assert_eq!(field(&params, "icon"), "camera");
+    assert!(params.get("photos").is_none());
     assert_eq!(field(&params, "price"), "12345.67");
     assert!(flag(&params, "direct_confirmed"));
     assert_eq!(params.get("notifications").and_then(Value::as_bool), Some(false));
     let draft = Draft {
-        tags: "1,2,3,4,5,6",
+        tags: "1,2,3,4,5",
         ..draft
     };
     assert!(draft_params(&draft, "en", true).is_none());
@@ -412,11 +415,28 @@ fn a_contact_for_the_address_book_is_a_listing_without_a_price() -> TestResult {
         price: "",
         place: "",
         tags: "",
+        icon: "other",
         notifications: true,
     };
     let params = draft_params(&draft, "en", false).checked()?;
     assert_eq!(field(&params, "category"), "people");
+    assert!(params.get("icon").is_none());
     assert!(params.get("price").is_some_and(Value::is_null));
+    Ok(())
+}
+
+#[test]
+fn old_listing_keeps_only_a_warning_flag_and_a_builtin_icon() -> TestResult {
+    let mut row = json!({"id":"ab".repeat(32),"title":"Camera","category":"sell",
+        "icon":"https://invalid.example/image","photos":[{"url":"https://invalid.example/old"}]});
+    let old = listing(&row).checked()?;
+    assert!(old.legacy_photos);
+    assert_eq!(old.icon, "other");
+    row["photos"] = json!([]);
+    row["icon"] = json!("camera");
+    let new = listing(&row).checked()?;
+    assert!(!new.legacy_photos);
+    assert_eq!(new.icon, "camera");
     Ok(())
 }
 

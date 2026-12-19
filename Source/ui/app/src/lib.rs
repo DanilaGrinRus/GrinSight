@@ -29,7 +29,6 @@ use fly_ui_layout as ui;
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]
 mod checked;
-mod board_photo;
 mod contact_card;
 #[cfg(target_os = "android")]
 mod contact_card_android;

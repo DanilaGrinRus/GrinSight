@@ -17,22 +17,6 @@ use std::time::Duration;
 /// What both copies held at their last meeting.
 #[derive(Default)]
 struct Last {
-    post_photos: ModelRc<slint::Image>,
-    photo_version: i32,
-    camera_available: bool,
-    photo_picking: bool,
-    photo_progress: i32,
-    photo_error: SharedString,
-    photo_panel: SharedString,
-    photo_host: SharedString,
-    photo_servers: ModelRc<SharedString>,
-    auto_photos: bool,
-    photo_saving: bool,
-    gallery_image: slint::Image,
-    gallery_index: i32,
-    gallery_count: i32,
-    gallery_host: SharedString,
-    gallery_loading: bool,
     board_available: bool,
     board_enabled: bool,
     unseen: i32,
@@ -205,22 +189,6 @@ macro_rules! meet {
 }
 
 fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
-    meet!(m, a, last, post_photos, get_post_photos, set_post_photos);
-    meet!(m, a, last, photo_version, get_photo_version, set_photo_version);
-    meet!(m, a, last, camera_available, get_camera_available, set_camera_available);
-    meet!(m, a, last, photo_picking, get_photo_picking, set_photo_picking);
-    meet!(m, a, last, photo_progress, get_photo_progress, set_photo_progress);
-    meet!(m, a, last, photo_error, get_photo_error, set_photo_error);
-    meet!(m, a, last, photo_panel, get_photo_panel, set_photo_panel);
-    meet!(m, a, last, photo_host, get_photo_host, set_photo_host);
-    meet!(m, a, last, photo_servers, get_photo_servers, set_photo_servers);
-    meet!(m, a, last, auto_photos, get_auto_photos, set_auto_photos);
-    meet!(m, a, last, photo_saving, get_photo_saving, set_photo_saving);
-    meet!(m, a, last, gallery_image, get_gallery_image, set_gallery_image);
-    meet!(m, a, last, gallery_index, get_gallery_index, set_gallery_index);
-    meet!(m, a, last, gallery_count, get_gallery_count, set_gallery_count);
-    meet!(m, a, last, gallery_host, get_gallery_host, set_gallery_host);
-    meet!(m, a, last, gallery_loading, get_gallery_loading, set_gallery_loading);
     meet!(m, a, last, board_available, get_board_available, set_board_available);
     meet!(m, a, last, board_enabled, get_board_enabled, set_board_enabled);
     meet!(m, a, last, unseen, get_unseen, set_unseen);
@@ -440,11 +408,7 @@ pub(crate) fn close_all() {
         m.set_apart_open(false);
         m.set_hidden_open(false);
         m.set_modules_open(false);
-        if !m.get_photo_panel().is_empty() {
-            m.invoke_photo_action("close".into(), 0);
-        }
         if m.get_compose() {
-            m.invoke_photo_action("discard".into(), 0);
             m.set_compose(false);
         }
         if m.get_tab() != 0 { m.set_tab(0); }
@@ -556,32 +520,11 @@ fn forward(window: &ModulesApart) {
         if let Some(app) = main_app() { app.global::<Marketplace>().invoke_ask_relays(); }
         sync();
     });
-    a.on_cover(super::marketplace::cover);
     super::marketplace::wire_board_rows(&a);
     a.on_valid_price(|value| fly_safe_display::parse_amount(value.trim()).is_ok_and(|v| v > 0));
-    a.on_photo_action(move |what, index| {
+    a.on_publish(move |p0, p1, p2, p3, p4, p5, p6, p7, p8| {
         sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_photo_action(what, index); }
-        sync();
-    });
-    a.on_pick_photo(move |camera, form| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_pick_photo(camera, form); }
-        sync();
-    });
-    a.on_open_photos(move |row| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_open_photos(row); }
-        sync();
-    });
-    a.on_save_photos(move |server, auto| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_save_photos(server, auto); }
-        sync();
-    });
-    a.on_publish(move |p0, p1, p2, p3, p4, p5, p6, p7| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_publish(p0, p1, p2, p3, p4, p5, p6, p7); }
+        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_publish(p0, p1, p2, p3, p4, p5, p6, p7, p8); }
         sync();
     });
     a.on_canonical_location(move |p0| {

@@ -396,10 +396,10 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     let sent = Rc::new(RefCell::new(Vec::new()));
     let events = sent.clone();
     m.on_publish(
-        move |title, _, _, price, place, tags, notifications, confirmed| {
+        move |title, _, _, price, place, tags, icon, notifications, confirmed| {
             events
                 .borrow_mut()
-                .push((title, price, place, tags, notifications, confirmed));
+                .push((title, price, place, tags, icon, notifications, confirmed));
         },
     );
     app.show()?;
@@ -420,31 +420,15 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     input(&app, "Listing title")?.set_accessible_value("Used camera");
     input(&app, "Description")?.set_accessible_value("Still works.");
     input(&app, "Price in GRIN")?.set_accessible_value("120");
-    // Simulate the local chooser. Selecting a cover and going back from
-    // preview must not invoke the public listing callback.
-    let weak = app.as_weak();
-    m.on_pick_photo(move |camera, fields| {
-        assert!(!camera);
-        assert_eq!(fields.title, "Used camera");
-        assert_eq!(fields.price, "120");
-        let image = slint::Image::from_rgb8(slint::SharedPixelBuffer::new(24, 12));
-        if let Some(app) = weak.upgrade() {
-            app.global::<Marketplace>().set_post_photos(crate::model(vec![image; 5]));
-        }
-    });
-    let cover = Rc::new(std::cell::Cell::new(0));
-    let chosen = cover.clone();
-    m.on_photo_action(move |what, index| {
-        if what == "cover" { chosen.set(index); }
-    });
-    in_scroll(&app, "Add photo", button, &paint)?.invoke_accessible_default_action();
+    // Selecting an icon and editing the preview never publish a listing.
     paint();
-    let last = in_scroll(&app, "Photos 5", button, &paint)?;
-    assert!(last.absolute_position().x + last.size().width <= 440.);
-    last.invoke_accessible_default_action();
+    assert_eq!(m.invoke_board_icons().row_count(), 40);
+    in_scroll(&app, "Listing icon · Other", button, &paint)?.invoke_accessible_default_action();
     paint();
-    in_scroll(&app, "Make cover", button, &paint)?.invoke_accessible_default_action();
-    assert_eq!(cover.get(), 4);
+    let camera = in_scroll(&app, "Camera", button, &paint)?;
+    assert!(camera.absolute_position().x + camera.size().width <= 440.);
+    camera.invoke_accessible_default_action();
+    paint();
     assert!(sent.borrow().is_empty());
     in_scroll(&app, "Place (optional)", input, &paint)?.set_accessible_value("Bang");
     paint();
@@ -452,31 +436,15 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     assert!(place.absolute_position().x + place.size().width <= 440.);
     place.invoke_accessible_default_action();
     assert_eq!(m.invoke_canonical_location("Bangkok".into()), "bangkok");
-    // The fixed price, Bangkok and five pictures fill all 16 Nostr tags.
-    assert_eq!(m.invoke_hashtag_limit(true, true, false, 5), 0);
-    assert_eq!(in_scroll(&app, "Add", button, &paint)?.accessible_enabled(), Some(false));
-    assert_eq!(m.get_post_photos().row_count(), 5);
-    assert!(sent.borrow().is_empty());
-    // Simulate the user removing one photo. One hashtag now fits.
-    let five = m.get_post_photos();
-    m.set_post_photos(crate::model(five.iter().take(4).collect()));
-    paint();
-    assert_eq!(m.invoke_hashtag_limit(true, true, false, 4), 1);
+    // Price, place, icon and four hashtags use all sixteen tags, nonce included.
+    assert_eq!(m.invoke_hashtag_limit(true, true, false), 4);
+    assert_eq!(m.invoke_hashtag_limit(false, false, true), 5);
     in_scroll(&app, "Add a hashtag", input, &paint)?.set_accessible_value("#Optics");
     paint();
     in_scroll(&app, "Add", button, &paint)?.invoke_accessible_default_action();
     paint();
     let tag = in_scroll(&app, "Remove #optics", button, &paint)?;
     assert!(tag.absolute_position().x + tag.size().width <= 440.);
-    // Adding the fifth picture back must retain the hashtag and prevent
-    // publishing until the owner chooses what to remove.
-    let four = m.get_post_photos();
-    m.set_post_photos(five);
-    paint();
-    assert_eq!(button(&app, "Preview")?.accessible_enabled(), Some(false));
-    in_scroll(&app, "Remove #optics", button, &paint)?;
-    m.set_post_photos(four);
-    paint();
     in_scroll(&app, "Reply notifications", button, &paint)?.invoke_accessible_default_action();
     button(&app, "Preview")?.invoke_accessible_default_action();
     paint();
@@ -493,6 +461,7 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
             "120".into(),
             "Bangkok".into(),
             "optics".into(),
+            "camera".into(),
             false,
             false
         )],
@@ -501,6 +470,26 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     paint();
     button(&app, "Cancel")?.invoke_accessible_default_action();
     assert!(!m.get_compose());
+    let action = Rc::new(RefCell::new(String::new()));
+    let last_action = action.clone();
+    m.on_board_action(move |name, _, confirmed| {
+        assert!(!confirmed, "a photo warning must not grant direct access");
+        *last_action.borrow_mut() = name.to_string();
+    });
+    let mut listing = crate::ui::Listing {
+        id: "ab".repeat(32).into(), legacy_photos: true, ..Default::default()
+    };
+    m.invoke_republish(listing.clone());
+    paint();
+    assert!(action.borrow().is_empty());
+    assert_eq!(m.get_pending_action(), "legacy-extend");
+    button(&app, "Confirm")?.invoke_accessible_default_action();
+    assert_eq!(action.borrow().as_str(), "extend");
+    listing.legacy_photos = false;
+    listing.retryable_publication = true;
+    m.invoke_republish(listing);
+    assert_eq!(action.borrow().as_str(), "retry");
+    assert!(m.get_pending_action().is_empty());
     app.hide()?;
     Ok(())
 }

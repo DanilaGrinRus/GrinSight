@@ -15,8 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
 mod exchange_view;
-mod photos;
-pub(super) use photos::cover;
+mod icons;
 mod view;
 
 use exchange_view::{listing_quote, market_name, safe_asset, safe_decimal, show_exchange, show_market, utc_time};
@@ -154,14 +153,12 @@ fn listing(value: &Value) -> Option<Listing> {
     let price = parse_amount(field(value, "price"))
         .ok()
         .map_or_else(String::new, amount);
-    let photos = value.get("photos").and_then(|v| serde_json::from_value::<Vec<fly_paycore_board_pipe::Photo>>(v.clone()).ok())
-        .filter(|v| fly_paycore_board_pipe::valid_photos(v)).unwrap_or_default();
     Some(Listing {
         id: id.into(),
         author: field(value, "author").into(),
         title: title.into(),
-        photos: photos.iter().map(fly_paycore_board_pipe::Photo::url).collect::<Vec<_>>().join(" ").into(),
-        photo_count: i32::try_from(photos.len()).unwrap_or_default(),
+        icon: fly_paycore_board_pipe::board_icon(field(value, "icon")).into(),
+        legacy_photos: value.get("photos").and_then(Value::as_array).is_some_and(|old| !old.is_empty()),
         description: description.into(),
         category: category(field(value, "category")).unwrap_or("").into(),
         price: price.into(),
@@ -272,7 +269,6 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         m.set_pending_action("".into());
         m.set_pending_id("".into());
     }
-    photos::status(&m, &reply, route);
     m.set_board_route(route.into());
     m.set_direct_allowed(flag(&reply, "direct_allowed"));
     m.set_board_direct_only(flag(&reply, "direct_only"));
@@ -317,7 +313,6 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     super::notices::publication(app);
     if !enabled {
         m.set_reply_notice("".into());
-        photos::clear(&m);
         m.set_external_count(-1);
         m.set_feed_people(0);
         m.set_feed(model(Vec::new()));
@@ -343,7 +338,6 @@ fn board_diag(diag: &Value) -> String {
             "feed" => tr("the feed", "ленту"),
             "inbox" => tr("replies", "отклики"),
             "edit" => tr("a publication", "публикацию"),
-            "photo" => tr("photos", "фотографии"),
             "reply" => tr("a reply", "ответ"),
             _ => tr("a request", "запрос"),
         };
@@ -985,7 +979,6 @@ pub(super) fn tick(app: &App) {
             if thread_read_on_screen(app) {
                 load_thread(app, None);
             }
-            photos::auto_cover(app);
             let last = STATE.with_borrow(|state| state.exchange_loaded_at);
             let foreground = m.get_exchange_open();
             // 0.5.1: the price tile of the main page wants the snapshot too, once a minute
@@ -1004,7 +997,6 @@ pub(super) fn clear(app: &App) {
     STATE.with_borrow_mut(|state| *state = State::default());
     reset_backup(app, false);
     let m = app.global::<Marketplace>();
-    photos::clear(&m);
     m.set_board_available(false);
     m.set_hidden_open(false);
     m.set_hidden_authors(model(Vec::new()));
@@ -1368,6 +1360,7 @@ struct Draft<'a> {
     price: &'a str,
     place: &'a str,
     tags: &'a str,
+    icon: &'a str,
     notifications: bool,
 }
 
@@ -1383,8 +1376,10 @@ fn tag_values(tags: &str) -> impl Iterator<Item = &str> {
 
 // The counter and every display column consume this same ordered model.
 pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
-    m.on_hashtag_limit(|price, place, people, photos| {
-        fly_paycore_board_pipe::hashtag_limit(price, place, people, photos.max(0) as usize) as i32
+    m.on_board_icon(icons::render);
+    m.on_board_icons(icons::names);
+    m.on_hashtag_limit(|price, place, people| {
+        fly_paycore_board_pipe::hashtag_limit(price, place, people, usize::from(!people)) as i32
     });
     m.on_board_rows(|rows, search, place, category, people, others, saved, sort| {
         let search = search.trim().to_lowercase();
@@ -1468,16 +1463,24 @@ fn draft_params(draft: &Draft<'_>, locale: &str, confirmed: bool) -> Option<Valu
         }
         Some(amount(number).replace('\u{202f}', ""))
     };
+    let people = draft.category == "people";
+    if tags.len() > fly_paycore_board_pipe::hashtag_limit(price.is_some(), !place.is_empty(), people, usize::from(!people)) {
+        return None;
+    }
     let wire_category = match category(draft.category)? {
         "trade" => "swap",
         "jobs" => "work",
         kind => kind,
     };
-    Some(json!({
+    let mut params = json!({
         "title": title, "text": text, "category": wire_category,
         "price": price, "location": (!place.is_empty()).then_some(place), "tags": tags,
         "locale": locale, "direct_confirmed": confirmed, "notifications": draft.notifications,
-    }))
+    });
+    if !people {
+        params["icon"] = json!(fly_paycore_board_pipe::board_icon(draft.icon));
+    }
+    Some(params)
 }
 
 fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
@@ -2058,7 +2061,6 @@ pub(super) fn wire(app: &App) {
     let m = app.global::<Marketplace>();
     clear(app);
     wire_composer_helpers(app);
-    photos::wire(app);
     let weak = app.as_weak();
     m.on_configure(move |name, on, accepted| {
         if let Some(app) = weak.upgrade() {
@@ -2122,7 +2124,7 @@ pub(super) fn wire(app: &App) {
         );
     });
     let weak = app.as_weak();
-    m.on_publish(move |title, text, kind, price, place, tags, notifications, confirmed| {
+    m.on_publish(move |title, text, kind, price, place, tags, icon, notifications, confirmed| {
         let Some(app) = weak.upgrade() else { return };
         let m = app.global::<Marketplace>();
         if !m.get_board_enabled()
@@ -2143,6 +2145,7 @@ pub(super) fn wire(app: &App) {
             price: &price,
             place: &place,
             tags: &tags,
+            icon: &icon,
             notifications,
         };
         let locale = app.global::<Settings>().get_language();
@@ -2156,7 +2159,7 @@ pub(super) fn wire(app: &App) {
             }
             let Some(object) = params.as_object_mut() else { return m.set_board_error("invalid_listing".into()) };
             object.insert("publication_token".into(), Value::String(m.get_publication_token().to_string()));
-            photos::publish(&app, params);
+            board_call(&app, "host.board.publish", params, true);
         } else {
             m.set_board_error("invalid_listing".into());
         }

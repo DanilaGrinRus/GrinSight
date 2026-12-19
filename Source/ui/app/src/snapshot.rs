@@ -427,7 +427,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 place: tr("Moscow", "Москва").into(),
                 place_tag: "moscow".into(),
                 search: "office lamp".into(),
-                photos: Default::default(), photo_count: 0,
+                icon: "other".into(), legacy_photos: false,
                 bookmarked: false, created: Default::default(),
                 own: false,
                 archived: false,

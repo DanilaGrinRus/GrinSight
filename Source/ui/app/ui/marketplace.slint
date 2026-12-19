@@ -6,8 +6,8 @@ import { Field, Sheet, TextBox } from "flows.slint";
 
 export struct Listing {
     author: string,
-    photos: string,
-    photo-count: int,
+    icon: string,
+    legacy-photos: bool,
     id: string,
     title: string,
     description: string,
@@ -125,52 +125,10 @@ export struct OrderDraft {
     needs: string,
 }
 
-export struct PostFields {
-    title: string, description: string, category: string, price: string,
-    negotiable: bool, place: string, tags: string, entry: string, notifications: bool,
-}
-
 export global Marketplace {
-    in-out property <[image]> post-photos;
-    in-out property <int> photo-version;
-    pure callback cover(string, int) -> image;
-    in-out property <PostFields> resume-post;
-    in-out property <bool> camera-available;
-    in-out property <bool> photo-picking;
-    in-out property <int> photo-progress;
-    in-out property <string> photo-error;
-    in-out property <string> photo-panel;
-    in-out property <string> photo-host;
-    in-out property <[string]> photo-servers;
-    in-out property <bool> auto-photos;
-    in-out property <bool> photo-saving;
-    in-out property <image> gallery-image;
-    in-out property <int> gallery-index;
-    in-out property <int> gallery-count;
-    in-out property <string> gallery-host;
-    in-out property <bool> gallery-loading;
-    callback pick-photo(bool, PostFields);
-    callback photo-action(string, int);
-    callback open-photos(Listing);
-    callback save-photos(string, bool);
+    pure callback board-icons() -> [string];
+    pure callback board-icon(string, color) -> image;
     pure callback valid-price(string) -> bool;
-    public function photo-settings() {
-        root.photo-error = "";
-        root.photo-panel = "settings";
-    }
-    pure public function photo-message() -> string {
-        return root.photo-error == "limit" ? @tr("Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side.")
-            : root.photo-error == "format" ? @tr("Choose a JPEG, PNG or WebP picture.")
-            : root.photo-error == "duplicate" ? @tr("This photo is already in the listing.")
-            : root.photo-error == "host" ? @tr("Enter the server domain only, without a path or port.")
-            : root.photo-error == "blocked" ? @tr("This photo is on a server you have not selected.")
-            : root.photo-error == "upload" ? @tr("Photo upload failed. The listing was not sent. Check your connection or change the server.")
-            : root.photo-error == "load" ? @tr("Photo unavailable. You can still read the listing.")
-            : root.photo-error == "busy" ? @tr("Photo picker is busy. Try again shortly.")
-            : root.photo-error == "read" ? @tr("Could not open the picture. Choose another file.")
-            : root.photo-error == "changed" ? @tr("The connection changed. Review the listing again.")
-            : root.photo-error == "" ? "" : @tr("Please try again.");
-    }
     // 0.5.3B: what the last publication was ("people" my contact, else a listing), and sending it again
     in-out property <string> publish-kind;
     in-out property <string> retry-text;
@@ -207,7 +165,7 @@ export global Marketplace {
     in-out property <bool> board-direct-only;
     in-out property <bool> board-requesting;
     in-out property <bool> board-worker-busy;
-    out property <bool> board-busy: board-requesting || board-worker-busy || photo-progress > 0;
+    out property <bool> board-busy: board-requesting || board-worker-busy;
     in-out property <string> board-error;
     in-out property <string> publish-state;
     in-out property <string> publication-token;
@@ -499,7 +457,7 @@ export global Marketplace {
     callback refresh-names();
     in-out property <bool> names-busy;
     in-out property <bool> names-asked;
-    callback publish(string, string, string, string, string, string, bool, bool);
+    callback publish(string, string, string, string, string, string, string, bool, bool);
     pure callback canonical-location(string) -> string;
     // 0.5.2: listed places for what is typed, named in the window's language
     pure callback place-suggestions(string, string) -> [string];
@@ -511,7 +469,7 @@ export global Marketplace {
     pure callback reply-fits(string) -> bool;
     pure callback reply-size(string) -> string;
     pure callback body-limit(string) -> int;
-    pure callback hashtag-limit(bool, bool, bool, int) -> int;
+    pure callback hashtag-limit(bool, bool, bool) -> int;
     callback board-action(string, string, bool);
     // 0.5.2B: new names of linked people, and the answer to one
     in-out property <[ContactUpdate]> contact-updates;
@@ -606,6 +564,15 @@ export global Marketplace {
         root.glaux-confirm = false;
         root.pending-action = "";
         root.pending-id = "";
+    }
+
+    public function republish(listing: Listing) {
+        if listing.legacy-photos {
+            root.pending-id = listing.id;
+            root.pending-action = listing.retryable-publication ? "legacy-retry" : "legacy-extend";
+        } else {
+            root.confirm-board(listing.retryable-publication ? "retry" : "extend", listing.id);
+        }
     }
 
     public function confirm-board(action: string, id: string) {
@@ -836,6 +803,49 @@ component CategoryButtons inherits FilterChips {
 
 // 0.5.2: the name of a category, for the line under a listing's title
 global BoardWords {
+    pure public function icon-label(name: string) -> string {
+        if name == "phone" { return @tr("Phone"); }
+        if name == "laptop" { return @tr("Laptop"); }
+        if name == "computer" { return @tr("Computer"); }
+        if name == "parts-pc" { return @tr("Computer parts"); }
+        if name == "camera" { return @tr("Camera"); }
+        if name == "audio" { return @tr("Audio"); }
+        if name == "games" { return @tr("Games"); }
+        if name == "tv" { return @tr("Television"); }
+        if name == "clothes" { return @tr("Clothing"); }
+        if name == "shoes" { return @tr("Shoes"); }
+        if name == "jewelry" { return @tr("Jewelry"); }
+        if name == "watch" { return @tr("Watch"); }
+        if name == "glasses" { return @tr("Glasses"); }
+        if name == "bag" { return @tr("Bags"); }
+        if name == "furniture" { return @tr("Furniture"); }
+        if name == "lamp" { return @tr("Household goods"); }
+        if name == "tools" { return @tr("Tools"); }
+        if name == "plants" { return @tr("Plants"); }
+        if name == "pets" { return @tr("Pets"); }
+        if name == "kids" { return @tr("Children’s goods"); }
+        if name == "toys" { return @tr("Toys"); }
+        if name == "books" { return @tr("Books"); }
+        if name == "art" { return @tr("Art"); }
+        if name == "music" { return @tr("Music"); }
+        if name == "sport" { return @tr("Sport"); }
+        if name == "bike" { return @tr("Bicycle"); }
+        if name == "car" { return @tr("Car"); }
+        if name == "moto" { return @tr("Motorcycle"); }
+        if name == "parts-auto" { return @tr("Vehicle parts"); }
+        if name == "home" { return @tr("Housing"); }
+        if name == "food" { return @tr("Food"); }
+        if name == "gift" { return @tr("Gifts"); }
+        if name == "repair" { return @tr("Repair"); }
+        if name == "beauty" { return @tr("Beauty"); }
+        if name == "delivery" { return @tr("Delivery"); }
+        if name == "code" { return @tr("Code and websites"); }
+        if name == "lessons" { return @tr("Lessons"); }
+        if name == "translate" { return @tr("Translation"); }
+        if name == "job" { return @tr("Jobs"); }
+        if name == "other" { return @tr("Other"); }
+        return @tr("Other");
+    }
     pure public function category(value: string) -> string {
         return value == "sell" ? @tr("Selling") : value == "buy" ? @tr("Buying") : value == "trade" ? @tr("Trading")
             : value == "services" ? @tr("Services") : value == "jobs" ? @tr("Jobs") : value == "people" ? @tr("Address book") : "";
@@ -912,7 +922,7 @@ component MyListingRow inherits Rectangle {
             if Marketplace.tab != 4 && root.listing.own && !root.listing.archived: Btn {
                 text: root.listing.retryable-publication ? @tr("Send again") : @tr("Extend");
                 size: S; enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
-                clicked => { Marketplace.confirm-board(root.listing.retryable-publication ? "retry" : "extend", root.listing.id); }
+                clicked => { Marketplace.republish(root.listing); }
             }
             if Marketplace.tab != 4 && root.listing.own && !root.listing.archived: Btn {
                 text: @tr("Withdraw"); size: S; kind: BtnKind.danger; danger-quiet: true;                enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
@@ -930,7 +940,6 @@ component MyListingRow inherits Rectangle {
 // (long texts folded), and the reply. Hiding is a small sign at the side.
 component ListingCard inherits Rectangle {
     in property <Listing> listing;
-    private property <image> cover: Marketplace.cover(root.listing.photos, Marketplace.photo-version);
     in property <bool> personal;
     // 0.5.2: one line in the narrow block beside the chat, so that more fit;
     // a press on the line unfolds the card, the icon opens it in full
@@ -961,7 +970,7 @@ component ListingCard inherits Rectangle {
         padding-top: 4px;
         padding-bottom: 4px;
         spacing: 8px;
-        if root.cover.width > 0: Image { source: root.cover; width: 40px; height: 40px; image-fit: ImageFit.cover; }
+        if root.listing.category != "people": BoardIcon { symbol: root.listing.icon; width: 20px; height: 20px; }
         MarketHeading { text: root.listing.title; wrap: no-wrap; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
         if root.listing.category != "people": MarketText {
             text: root.listing.price != "" ? root.listing.price + " GRIN" : @tr("Negotiable");
@@ -974,6 +983,7 @@ component ListingCard inherits Rectangle {
         padding: 12px;
         HorizontalLayout {
             spacing: 8px;
+            if root.listing.category != "people": BoardIcon { symbol: root.listing.icon; }
             MarketHeading { text: root.listing.title; horizontal-stretch: 1; }
             if root.listing.category != "people": MarketText {
                 text: root.listing.price != "" ? root.listing.price + " GRIN" : @tr("Negotiable");
@@ -1011,26 +1021,6 @@ component ListingCard inherits Rectangle {
                     color: Theme.muted;
                     font-size: 13px;
                 }
-            }
-        }
-        if root.listing.photo-count > 0: VerticalLayout {
-            spacing: 4px;
-            if root.cover.width > 0: Rectangle {
-                height: 158px;
-                background: Theme.bg;
-                border-radius: Theme.corner(10px);
-                clip: true;
-                Image { width: parent.width; height: parent.height; source: root.cover; image-fit: contain; }
-                TouchArea {
-                    accessible-role: button; accessible-label: @tr("Open photo");
-                    clicked => { Marketplace.open-photos(root.listing); }
-                    accessible-action-default => { Marketplace.open-photos(root.listing); }
-                }
-            }
-            Btn {
-                text: @tr("Photos") + " · " + root.listing.photo-count;
-                leading-icon: Icons.expand; size: S;
-                clicked => { Marketplace.open-photos(root.listing); }
             }
         }
         if root.listing.description != "": Rectangle {
@@ -1097,7 +1087,7 @@ component ListingCard inherits Rectangle {
                 Btn {
                     text: root.listing.retryable-publication ? @tr("Send again") : @tr("Extend for 30 days");
                     enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
-                    clicked => { Marketplace.confirm-board(root.listing.retryable-publication ? "retry" : "extend", root.listing.id); }
+                    clicked => { Marketplace.republish(root.listing); }
                 }
                 Btn {
                     text: @tr("Withdraw");
@@ -1383,10 +1373,6 @@ export component BoardPanel inherits Card {
         if Marketplace.board-enabled && Marketplace.board-wait != "": MarketText {
             text: Marketplace.board-wait; color: Theme.muted; font-size: 12px;
         }
-        if Marketplace.board-enabled && root.personal: HorizontalLayout {
-            alignment: end;
-            Btn { leading-icon: Icons.settings; size: S; text: @tr("Photo settings"); clicked => { Marketplace.photo-settings(); } }
-        }
         // 0.5.3: the board switched off: one card in the middle, the button
         // at its own size, nothing stretched behind it
         if !Marketplace.board-enabled: VerticalLayout {
@@ -1538,117 +1524,48 @@ export component HiddenAuthors inherits Sheet {
     }
 }
 
-export component BoardPhotos inherits Sheet {
-    private property <bool> setup: Marketplace.photo-panel == "settings";
-    private property <string> domain;
-    private property <bool> automatic;
-    private property <bool> direct: Marketplace.board-route == "direct";
-    init => { root.domain = Marketplace.photo-host; root.automatic = Marketplace.auto-photos; }
-    title: root.setup ? @tr("Photo settings") : @tr("Photos") + " · " + (Marketplace.gallery-index + 1) + " / " + Marketplace.gallery-count;
-    full-page: !root.setup;
-    card-width: root.setup ? 520px : root.width;
-    can-close: !Marketplace.photo-saving;
-    close => { Marketplace.photo-action("close", 0); }
-    footer-label: root.setup ? @tr("Save") : "";
-    footer-enabled: root.domain != "" && !Marketplace.photo-saving;
-    footer-action => { Marketplace.save-photos(root.domain, root.automatic); }
-    if root.setup: VerticalLayout {
-        spacing: 12px;
-        MarketHeading { text: @tr("Publish photos on"); }
-        for server in Marketplace.photo-servers: Choice {
-            text: server; chosen: root.domain == server;
-            clicked => { root.domain = server; }
-        }
-        Field { label: @tr("Blossom server"); hint: "photos.example.org"; text <=> root.domain; }
-        MarketText { text: @tr("Use a server you trust. Changing it only affects future uploads."); font-size: 13px; color: Theme.muted; }
-        Rectangle { height: 1px; background: Theme.line; }
-        ModuleSwitch {
-            title: @tr("Load covers via Tor");
-            help: @tr("Only the first photo is loaded automatically. Direct connections always require a tap.");
-            enabled: true; on: root.automatic;
-            switch => { root.automatic = !root.automatic; }
-        }
-    }
-    if !root.setup: VerticalLayout {
-        spacing: 10px;
-        Rectangle {
-            height: max(160px, root.height - (Marketplace.gallery-image.width > 0 ? 184px : 310px));
-            background: Theme.bg;
-            border-radius: Theme.corner(14px);
-            clip: true;
-            if Marketplace.gallery-image.width > 0: Image {
-                width: parent.width; height: parent.height; source: Marketplace.gallery-image; image-fit: contain;
-            }
-            if Marketplace.gallery-image.width == 0: MarketText {
-                width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center;
-                text: Marketplace.gallery-loading ? @tr("Loading…") : Marketplace.gallery-host;
-                color: Theme.muted;
-            }
-            TouchArea {
-                private property <length> origin;
-                pointer-event(e) => {
-                    if e.kind == PointerEventKind.down { self.origin = self.mouse-x; }
-                    if e.kind == PointerEventKind.up && abs(self.mouse-x - self.origin) > 50px {
-                        Marketplace.photo-action("step", self.mouse-x < self.origin ? 1 : -1);
-                    }
-                }
-            }
-        }
-        if Marketplace.gallery-image.width == 0 && root.direct && !ConnectionCheck.known-direct: MarketText {
-            text: @tr("Loading this photo directly reveals your IP to the server."); color: Theme.warn; font-size: 13px;
-        }
-        if Marketplace.gallery-image.width == 0 && !Marketplace.gallery-loading && Marketplace.photo-error != "blocked": Btn {
-            text: root.direct ? @tr("Load directly") : @tr("Load via Tor");
-            kind: BtnKind.primary;
-            enabled: Marketplace.board-phase == "ready";
-            clicked => { Marketplace.photo-action(root.direct ? "direct" : "load", 0); }
-        }
-        if Marketplace.gallery-count > 1: HorizontalLayout {
-            spacing: 8px;
-            Btn { text: @tr("Previous"); enabled: Marketplace.gallery-index > 0; clicked => { Marketplace.photo-action("step", -1); } }
-            Btn { text: @tr("Next"); enabled: Marketplace.gallery-index + 1 < Marketplace.gallery-count; clicked => { Marketplace.photo-action("step", 1); } }
-        }
-    }
-    if Marketplace.photo-error != "": MarketText { color: Theme.warn; text: Marketplace.photo-message(); }
+component BoardIcon inherits Image {
+    in property <string> symbol;
+    width: 40px;
+    height: 40px;
+    source: Marketplace.board-icon(root.symbol, Theme.accent);
+    image-rendering: pixelated;
+    accessible-role: text;
+    accessible-label: BoardWords.icon-label(root.symbol);
 }
 
-component PhotoStrip inherits VerticalLayout {
-    in property <bool> editable;
-    in-out property <int> chosen;
-    spacing: 7px;
-    if Marketplace.post-photos.length > 0: Rectangle {
-        height: root.editable ? 138px : 200px;
-        border-radius: Theme.corner(12px);
-        background: Theme.bg; clip: true;
-        Image { width: parent.width; height: parent.height; source: Marketplace.post-photos[root.chosen]; image-fit: contain; }
-    }
-    if Marketplace.post-photos.length > 1: HorizontalLayout {
-        spacing: 5px;
-        alignment: center;
-        for picture[i] in Marketplace.post-photos: Rectangle {
-            width: min(68px, (root.width - 20px) / 5);
-            height: 48px;
-            border-radius: Theme.corner(9px);
-            clip: true; border-width: 2px;
-            border-color: i == root.chosen ? Theme.accent : Theme.line;
-            Image { x: 3px; y: 3px; width: parent.width - 6px; height: parent.height - 6px; source: picture; image-fit: cover; }
-            TouchArea {
-                accessible-role: button; accessible-label: @tr("Photos") + " " + (i + 1);
-                clicked => { root.chosen = i; }
-                accessible-action-default => { root.chosen = i; }
-            }
-        }
-    }
-    if root.editable && Marketplace.post-photos.length > 0: HorizontalLayout {
-        spacing: 6px;
+component BoardIconPicker inherits VerticalLayout {
+    in-out property <string> symbol;
+    private property <bool> expanded;
+    spacing: 6px;
+    HorizontalLayout {
+        spacing: 8px;
+        BoardIcon { symbol: root.symbol; }
         Btn {
-            text: root.chosen == 0 ? @tr("Cover") : @tr("Make cover"); size: S;
-            enabled: root.chosen != 0; horizontal-stretch: 1;
-            clicked => { Marketplace.photo-action("cover", root.chosen); root.chosen = 0; }
+            text: @tr("Listing icon") + " · " + BoardWords.icon-label(root.symbol);
+            wrap-label: true;
+            horizontal-stretch: 1;
+            clicked => { root.expanded = !root.expanded; }
         }
-        IconBtn {
-            sign: Icons.trash; says: @tr("Remove photo");
-            clicked => { Marketplace.photo-action("remove", root.chosen); root.chosen = 0; }
+    }
+    if root.expanded: palette := Rectangle {
+        private property <[string]> names: Marketplace.board-icons();
+        private property <int> columns: max(1, min(10, floor(self.width / 48px)));
+        height: ceil(self.names.length / self.columns) * 48px;
+        for item[i] in palette.names: IconBtn {
+            x: mod(i, parent.columns) * 48px;
+            y: floor(i / parent.columns) * 48px;
+            width: 44px;
+            height: 44px;
+            says: BoardWords.icon-label(item);
+            border-color: item == root.symbol || self.highlighted ? Theme.accent : Theme.line;
+            background: item == root.symbol ? Theme.soft : Theme.card;
+            clicked => { root.symbol = item; root.expanded = false; }
+            Image {
+                x: 2px; y: 2px; width: 40px; height: 40px;
+                image-rendering: pixelated;
+                source: Marketplace.board-icon(item, Theme.accent);
+            }
         }
     }
 }
@@ -1662,33 +1579,15 @@ export component BoardCompose inherits Sheet {
     // 0.5.3B: my contact goes by the name of my contact card
     init => {
         if Marketplace.compose-kind == "people" { root.listing-title = Settings.card-name; }
-        else if Marketplace.resume-post.category != "" {
-            root.listing-title = Marketplace.resume-post.title;
-            root.description = Marketplace.resume-post.description;
-            root.category = Marketplace.resume-post.category;
-            root.price = Marketplace.resume-post.price;
-            root.negotiable = Marketplace.resume-post.negotiable;
-            root.place = Marketplace.resume-post.place;
-            root.tags = Marketplace.resume-post.tags;
-            root.tag-entry = Marketplace.resume-post.entry;
-            root.notifications = Marketplace.resume-post.notifications;
-            Marketplace.photo-action("resumed", 0);
-        }
     }
     private property <bool> review;
     changed review => { root.rewind-body(); }
-    private property <string> issue: Marketplace.photo-panel == "" ? Marketplace.photo-error + Marketplace.board-error : "";
+    private property <string> issue: Marketplace.board-error;
     changed issue => { if root.issue != "" { root.rewind-body(); } }
-    private property <int> chosen;
-    private property <bool> uploading: Marketplace.photo-progress > 0;
-    private property <bool> ready: !Marketplace.board-busy && !Marketplace.photo-picking && !Marketplace.photo-saving && Marketplace.board-phase == "ready";
-    function pick(camera: bool) {
-        Marketplace.pick-photo(camera, { title: root.listing-title, description: root.description,
-            category: root.category, price: root.price, negotiable: root.negotiable,
-            place: root.place, tags: root.tags, entry: root.tag-entry, notifications: root.notifications });
-    }
+    private property <string> symbol: "other";
+    changed symbol => { Marketplace.publication-token = ""; }
+    private property <bool> ready: !Marketplace.board-busy && Marketplace.board-phase == "ready";
     function dismiss() {
-        Marketplace.photo-action("discard", 0);
         Marketplace.compose = false;
     }
     private property <bool> person: root.category == "people";
@@ -1700,7 +1599,7 @@ export component BoardCompose inherits Sheet {
     private property <[string]> tag-items: Marketplace.tag-chips(root.tags);
     private property <string> place-tag: Marketplace.canonical-location(root.place);
     private property <int> tag-limit: Marketplace.hashtag-limit(!root.person && !root.negotiable,
-        root.place-tag != "", root.person, root.person ? 0 : Marketplace.post-photos.length);
+        root.place-tag != "", root.person);
     private property <bool> tag-can-add: root.tag-items.length < root.tag-limit && Marketplace.canonical-tag(root.tag-entry) != "";
     private property <bool> notifications: true;
     private property <bool> editing: Marketplace.publish-state != "accepted" && Marketplace.publish-state != "working";
@@ -1719,33 +1618,30 @@ export component BoardCompose inherits Sheet {
     // background and is told in the block under the conversations
     private property <bool> sent: Marketplace.publish-state == "working";
     changed sent => { if self.sent { root.dismiss(); } }
-    can-close: !Marketplace.board-requesting && !Marketplace.photo-picking;
+    can-close: !Marketplace.board-requesting;
     close => { root.dismiss(); }
-    footer-label: root.uploading ? @tr("Stop") : !root.editing ? "" : (root.person || root.review) ? @tr("Publish") : @tr("Preview");
-    footer-hint: root.uploading ? @tr("Uploading photo {} of {}", Marketplace.photo-progress, Marketplace.post-photos.length)
-        : root.editing ? @tr("Listings stay active for 30 days.") : "";
-    footer-cancel: root.uploading ? "" : root.review ? @tr("Edit") : @tr("Cancel");
+    footer-label: !root.editing ? "" : (root.person || root.review) ? @tr("Publish") : @tr("Preview");
+    footer-hint: root.editing ? @tr("Listings stay active for 30 days.") : "";
+    footer-cancel: root.review ? @tr("Edit") : @tr("Cancel");
     footer-cancel-danger: false;
     footer-cancelled => {
         if root.review { root.review = false; root.confirmed = false; }
         else { root.dismiss(); }
     }
-    footer-enabled: root.uploading || ((!root.review && !root.person ? !Marketplace.photo-picking : root.ready) && root.listing-title != ""
+    footer-enabled: (((!root.review && !root.person) || root.ready) && root.listing-title != ""
         && Marketplace.char-count(root.listing-title) <= 120
         && root.description-count > 0 && root.description-count <= root.description-limit
         && (root.person || root.negotiable || Marketplace.valid-price(root.price)) && (root.place == "" || root.place-tag != "")
         && root.tag-items.length <= root.tag-limit && root.tag-entry == "" && (!(root.review || root.person) || !root.direct || root.confirmed || ConnectionCheck.known-direct));
     footer-action => {
-        if root.uploading { Marketplace.photo-action("stop", 0); return; }
         if !root.person && !root.review {
             root.review = true;
-            root.chosen = 0;
             root.confirmed = false;
             Marketplace.board-error = "";
             return;
         }
         Marketplace.publish(root.listing-title, root.description, root.category,
-            root.negotiable || root.person ? "" : root.price, root.place, root.tags, root.notifications, root.direct && (root.confirmed || ConnectionCheck.known-direct));
+            root.negotiable || root.person ? "" : root.price, root.place, root.tags, root.symbol, root.notifications, root.direct && (root.confirmed || ConnectionCheck.known-direct));
         if root.direct && root.confirmed { ConnectionCheck.remember-ip(true); }
         root.confirmed = false;
     }
@@ -1771,9 +1667,6 @@ export component BoardCompose inherits Sheet {
     }
     if Marketplace.publish-state == "refused": MarketText { text: @tr("The listing was not accepted."); color: Theme.warn; }
     if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
-    if Marketplace.photo-error != "" && Marketplace.photo-panel == "": MarketText {
-        text: Marketplace.photo-message(); color: Theme.warn;
-    }
     if root.editing && !root.person: HorizontalLayout {
         spacing: 8px;
         for step[i] in [@tr("Listing"), @tr("Preview")]: VerticalLayout {
@@ -1840,24 +1733,7 @@ export component BoardCompose inherits Sheet {
         if !root.person && !root.negotiable && root.price != "" && !Marketplace.valid-price(root.price): MarketText {
             text: @tr("Enter a positive price with up to nine decimal places."); color: Theme.warn; font-size: 13px;
         }
-        if !root.person: Card {
-            background: Theme.bg;
-            VerticalLayout {
-                spacing: 8px; padding: 10px;
-                HorizontalLayout {
-                    spacing: 6px;
-                    MarketHeading { text: @tr("Photos") + " · " + Marketplace.post-photos.length + "/5"; vertical-alignment: center; horizontal-stretch: 1; }
-                    IconBtn { sign: Icons.settings; says: @tr("Photo settings"); clicked => { Marketplace.photo-settings(); } }
-                }
-                if Marketplace.post-photos.length > 0: PhotoStrip { editable: true; chosen <=> root.chosen; }
-                if Marketplace.post-photos.length < 5: HorizontalLayout {
-                    spacing: 8px;
-                    Btn { leading-icon: Icons.plus; text: @tr("Add photo"); enabled: !Marketplace.photo-picking; clicked => { root.pick(false); } }
-                    if Marketplace.camera-available: Btn { text: @tr("Camera"); enabled: !Marketplace.photo-picking; clicked => { root.pick(true); } }
-                }
-                MarketText { text: Marketplace.photo-picking ? @tr("Loading…") : @tr("Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."); font-size: 12px; color: Theme.muted; }
-            }
-        }
+        if !root.person: BoardIconPicker { symbol <=> root.symbol; }
         PlacePicker { place <=> root.place; }
         if root.place-tag == "" && root.place != "": MarketText { text: @tr("Use a listed place or one short tag without spaces."); color: Theme.warn; font-size: 13px; }
         // 0.5.2B: a person gets #grinsight by itself and up to five of their own
@@ -1869,7 +1745,7 @@ export component BoardCompose inherits Sheet {
                 MarketText { text: root.tag-items.length + " / " + root.tag-limit; color: Theme.muted; font-size: 12px; horizontal-stretch: 0; }
             }
             if root.tag-items.length > root.tag-limit: MarketText {
-                text: @tr("Remove extra hashtags to keep every photo."); color: Theme.warn;
+                text: @tr("Remove extra hashtags."); color: Theme.warn;
             }
             if root.tag-items.length > 0: FilterChips {
                 for tag in root.tag-items: FilterChip {
@@ -1903,7 +1779,7 @@ export component BoardCompose inherits Sheet {
             background: Theme.bg;
             VerticalLayout {
                 spacing: 10px; padding: 14px;
-                if Marketplace.post-photos.length > 0: PhotoStrip { chosen <=> root.chosen; }
+                BoardIcon { symbol: root.symbol; }
                 MarketText { text: BoardWords.category(root.category) + (root.place != "" ? " · " + root.place : ""); color: Theme.muted; font-size: 13px; }
                 MarketHeading { text: root.listing-title; font-size: 20px; wrap: char-wrap; }
                 MarketHeading { text: root.negotiable ? @tr("Negotiable") : root.price + " GRIN"; color: Theme.accent; font-size: 18px; }
@@ -1913,14 +1789,8 @@ export component BoardCompose inherits Sheet {
                 }
             }
         }
-        if Marketplace.post-photos.length > 0: VerticalLayout {
-            spacing: 6px;
-            MarketText { text: @tr("Publish photos on") + " · " + Marketplace.photo-host; wrap: char-wrap; }
-            MarketText { text: @tr("Photos become public when uploaded. Copies can remain even if the listing fails or is removed."); color: Theme.warn; font-size: 13px; }
-            if root.direct && !ConnectionCheck.known-direct: MarketText { text: @tr("The photo server will see your IP address."); color: Theme.warn; font-size: 13px; }
-        }
     }
-    if root.editing && (root.person || root.review) && !root.uploading: VerticalLayout {
+    if root.editing && (root.person || root.review): VerticalLayout {
         spacing: 8px;
         HorizontalLayout {
             spacing: 6px;
@@ -2033,19 +1903,29 @@ export component RouteConfirmation inherits Sheet {
 
 export component BoardActionConfirmation inherits Sheet {
     private property <bool> forgetting: Marketplace.pending-action == "forget";
-    if !root.forgetting: MarketText { text: ConnectionCheck.ip-notice; color: Theme.muted; font-size: 13px; }
-    title: root.forgetting ? @tr("Delete saved listing?") : @tr("Publish through a direct connection?");
+    private property <bool> legacy: Marketplace.pending-action == "legacy-retry" || Marketplace.pending-action == "legacy-extend";
+    if !root.forgetting && !root.legacy: MarketText { text: ConnectionCheck.ip-notice; color: Theme.muted; font-size: 13px; }
+    title: root.legacy ? @tr("Publish without photos?") : root.forgetting ? @tr("Delete saved listing?") : @tr("Publish through a direct connection?");
     close => { Marketplace.pending-action = ""; Marketplace.pending-id = ""; Marketplace.glaux-confirm = false; }
     MarketText {
-        text: root.forgetting ? @tr("This removes the local reply key and conversation for this listing.")
+        text: root.legacy ? @tr("Photos will be removed from this listing. Files already uploaded remain on the server under its retention policy.")
+            : root.forgetting ? @tr("This removes the local reply key and conversation for this listing.")
             : @tr("Without Tor, the relay will see your device's address next to the listing and its replies.");
         color: Theme.warn;
     }
     Btn {
         text: @tr("Confirm");
         kind: BtnKind.primary;
-        enabled: (root.forgetting || (Marketplace.board-route == "direct" && Marketplace.direct-allowed)) && !Marketplace.board-busy;
+        enabled: (root.legacy || root.forgetting || (Marketplace.board-route == "direct" && Marketplace.direct-allowed)) && !Marketplace.board-busy;
         clicked => {
+            if root.legacy {
+                let action = Marketplace.pending-action == "legacy-retry" ? "retry" : "extend";
+                let id = Marketplace.pending-id;
+                Marketplace.pending-action = "";
+                Marketplace.pending-id = "";
+                Marketplace.confirm-board(action, id);
+                return;
+            }
             if !root.forgetting { ConnectionCheck.remember-ip(true); }
             if Marketplace.pending-action == "reply" || Marketplace.pending-action == "contact_card" || Marketplace.pending-action == "glaux_offer" {
                 Marketplace.confirm-private();
