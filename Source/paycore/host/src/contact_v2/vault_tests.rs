@@ -89,6 +89,11 @@ fn two_wallet_introduction_and_reply_survive_independent_restarts() -> Result<()
         Ok((id, own))
     })?;
     let sent = apply(a, false, |_, d| d.outgoing()?.pop().ok_or("no request"))?;
+    assert!(apply(a, false, |me, d| {
+        let public = d.issue(me, channels()?, Audience::Public, 16)?;
+        d.request(public, &card(8)?)
+    })
+    .is_err());
     assert_eq!(sent.id, request);
     assert_eq!(
         fs::read(a.join(profile::FILE)).map_err(|_| "profile")?,
@@ -122,6 +127,11 @@ fn two_wallet_introduction_and_reply_survive_independent_restarts() -> Result<()
         vault_b
     );
     apply(b, true, answer)?;
+    assert!(apply(b, false, |me, d| {
+        let public = d.issue(me, channels()?, Audience::Public, 19)?;
+        d.decide(me, alice.id(), request, Some(public), &[], false)
+    })
+    .is_err());
     let reply = apply(b, false, |me, d| {
         assert!(d.pending(me)?.is_empty());
         assert!(d.book().lookup(alice.id())?.is_some());

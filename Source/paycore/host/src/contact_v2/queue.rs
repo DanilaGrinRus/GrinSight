@@ -46,7 +46,10 @@ impl Draft {
 
     /// Queue an owner-approved introduction. Retry an unanswered request by its existing ID.
     pub fn request(&mut self, own: Card, peer: &Card) -> Result<[u8; 16]> {
-        if own.id() != self.book.owner || own.network != self.book.network {
+        if own.id() != self.book.owner
+            || own.network != self.book.network
+            || peer.network != self.book.network
+        {
             return Err("wrong sender");
         }
         if let Some(q) = self
@@ -57,6 +60,7 @@ impl Draft {
             if q.relay_key != peer.channels.nostr {
                 return Err("request destination changed");
             }
+            q.check_disclosure(&own)?;
             q.delivered = false;
             return Ok(q.id);
         }
@@ -74,8 +78,8 @@ impl Draft {
         Ok(request.request_id())
     }
 
-    /// Authenticate before evaluating idempotency. Returns true only for a newly
-    /// pending introduction; a reply is committed without a second prompt.
+    /// Called after owner approval for replies. Authentication precedes the
+    /// replay check. Only a newly pending request returns true.
     pub fn receive(
         &mut self,
         owner: &Identity,
@@ -178,6 +182,9 @@ impl Draft {
             .find(|q| !q.initiated && q.peer == peer && q.id == id)
             .ok_or("unknown request")?;
         if q.rejected || q.outbound.is_some() {
+            if let Some(approved) = &reply {
+                q.check_disclosure(approved)?;
+            }
             return if q.rejected == reply.is_none() {
                 Ok(())
             } else {
@@ -253,6 +260,24 @@ pub struct Outbound {
 }
 
 impl Exchange {
+    // Retry the exact signed bytes only when they disclose the same fields
+    // approved now. A fresh serial alone does not change the disclosure.
+    fn check_disclosure(&self, approved: &Card) -> Result<()> {
+        let raw = URL_SAFE_NO_PAD
+            .decode(self.outbound.as_deref().ok_or("missing outgoing record")?)
+            .map_err(|_| "outgoing record encoding")?;
+        let record = Introduction::envelope(&raw, approved.network, approved.channels.nostr)?;
+        if record.sender().id() != approved.id()
+            || record.sender().channels() != approved.channels()
+            || record.request_id() != self.id
+            || record.recipient() != self.peer
+            || record.is_reply() == self.initiated
+        {
+            return Err("pending introduction has different channels");
+        }
+        Ok(())
+    }
+
     fn request(&self, owner: &Identity) -> Result<Introduction> {
         let raw = URL_SAFE_NO_PAD
             .decode(self.inbound.as_deref().ok_or("missing request")?)
