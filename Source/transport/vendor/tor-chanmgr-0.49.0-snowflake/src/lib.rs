@@ -46,7 +46,6 @@
 #![allow(clippy::collapsible_if)] // See arti#2342
 #![deny(clippy::unused_async)]
 #![deny(clippy::string_slice)] // See arti#2571
-#![allow(recursion_depth_exceeding_limit)] // arti#2715, rust/issues/159228
 //! <!-- @@ end lint list maintained by maint/add_warning @@ -->
 
 pub mod builder;
@@ -246,6 +245,7 @@ impl<R: Runtime> ChanMgr<R> {
                 let builder = if let Some(auth_material) = &config.auth_material {
                     builder::ChanBuilder::new_relay(runtime.clone(), transport, auth_material.clone(), config.my_addrs, None)?
                         .with_bandwidth_pools(config.bw_pools)
+                        .allow_any_addrs(config.allow_any_addrs)
                 } else {
                     // Yes, clients can have the "relay" feature enabled (unit tests).
                     builder::ChanBuilder::new_client(runtime.clone(), transport)

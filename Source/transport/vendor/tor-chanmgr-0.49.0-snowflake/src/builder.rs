@@ -69,6 +69,10 @@ where
     /// Bandwidth pools shared by all channels for global rate limiting.
     #[cfg(feature = "relay")]
     bw_pools: Option<ChannelBandwidthPools>,
+    /// Allow outgoing relay channels to all addresses, including local and private
+    /// addresses.
+    #[cfg(feature = "relay")]
+    allow_any_addrs: bool,
 }
 
 impl<R: Runtime, H: TransportImplHelper> ChanBuilder<R, H>
@@ -92,6 +96,8 @@ where
             create_request_handler: None,
             #[cfg(feature = "relay")]
             bw_pools: None,
+            #[cfg(feature = "relay")]
+            allow_any_addrs: false,
         }
     }
 
@@ -130,6 +136,14 @@ where
         self
     }
 
+    /// Set whether outgoing relay channels may connect to all addresses, including local
+    /// and private addresses.
+    #[cfg(feature = "relay")]
+    pub(crate) fn allow_any_addrs(mut self, allow_any_addrs: bool) -> Self {
+        self.allow_any_addrs = allow_any_addrs;
+        self
+    }
+
     /// Build a new `ChanBuilder` with the given `auth_material`,
     /// cloning everything else.
     ///
@@ -149,7 +163,10 @@ where
             self.my_addrs.clone(),
             self.create_request_handler.as_ref().map(Arc::clone),
         )
-        .map(|b| b.with_bandwidth_pools(self.bw_pools.as_ref().map(ChannelBandwidthPools::share)))
+        .map(|b| {
+            b.with_bandwidth_pools(self.bw_pools.as_ref().map(ChannelBandwidthPools::share))
+                .allow_any_addrs(self.allow_any_addrs)
+        })
     }
 
     /// Build a new `ChanBuilder` with the given CREATE* request `handler`,
@@ -176,7 +193,10 @@ where
             self.my_addrs.clone(),
             Some(handler),
         )
-        .map(|b| b.with_bandwidth_pools(self.bw_pools.as_ref().map(ChannelBandwidthPools::share)))
+        .map(|b| {
+            b.with_bandwidth_pools(self.bw_pools.as_ref().map(ChannelBandwidthPools::share))
+                .allow_any_addrs(self.allow_any_addrs)
+        })
     }
 
     /// Return `stream` rate limited by our bandwidth pools, or unlimited if we have none.
@@ -232,14 +252,14 @@ where
 
 /// Snowflake needs broker rendezvous, ICE and a data channel before link TLS.
 /// The caller's bootstrap deadline continues to bound the overall attempt.
-fn outbound_channel_timeout(method: &tor_linkspec::ChannelMethod) -> Duration {
+fn outbound_channel_timeout(method: &tor_linkspec::ChannelMethod) -> std::time::Duration {
     #[cfg(feature = "pt-client")]
     if let tor_linkspec::ChannelMethod::Pluggable(target) = method {
         if target.transport().as_ref() == "snowflake" {
-            return Duration::from_secs(90);
+            return std::time::Duration::from_secs(90);
         }
     }
-    Duration::from_secs(if method.is_direct() { 5 } else { 10 })
+    std::time::Duration::from_secs(if method.is_direct() { 5 } else { 10 })
 }
 
 #[async_trait]
@@ -494,7 +514,7 @@ where
         // scanning by measuring latency between successful connect() and failures.
         //
         // If no addresses, it returns true and thus no error.
-        if !target.all_addrs_allowed_for_outgoing_channels() {
+        if !self.allow_any_addrs && !target.all_addrs_allowed_for_outgoing_channels() {
             return Err(Error::Proto {
                 source: tor_proto::Error::ChanProto(
                     "Target address is not allowed for outgoing channels".into(),
@@ -721,6 +741,12 @@ impl crate::mgr::AbstractChannel for tor_proto::channel::Channel {
     }
     fn is_canonical_to_peer(&self) -> bool {
         self.is_canonical_to_peer()
+    }
+    fn peer_matches_chan_method(&self, method: &tor_linkspec::ChannelMethod) -> bool {
+        self.peer_matches_chan_method(method)
+    }
+    fn age(&self) -> Duration {
+        self.age()
     }
     fn is_usable(&self) -> bool {
         !self.is_closing()

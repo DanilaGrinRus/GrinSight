@@ -7,11 +7,11 @@ license = "GPL-3.0-only"
 description = "Tor bridges for the three Tor clients of GrinSight: the lines the user chose, checked and bounded, and their place in an Arti configuration with the pluggable transport program that stands next to the process"
 
 [dependencies]
-arti-client = { version = "=0.48.0", default-features = false, features = ["pt-client", "static-sqlite"] }
-tor-config = { version = "=0.48.0", default-features = false }
+arti-client = { version = "=0.49.0", default-features = false, features = ["pt-client", "static-sqlite"] }
+tor-config = { version = "=0.49.0", default-features = false }
 
 [patch.crates-io]
-tor-chanmgr = { path = "../transport/vendor/tor-chanmgr-0.48.0-snowflake" }
-tor-dirmgr = { path = "../transport/vendor/tor-dirmgr-0.48.0-sqlite" }
+tor-chanmgr = { path = "../transport/vendor/tor-chanmgr-0.49.0-snowflake" }
+tor-dirmgr = { path = "../transport/vendor/tor-dirmgr-0.49.0-sqlite" }
 
 [workspace]

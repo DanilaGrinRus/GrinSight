@@ -11,7 +11,7 @@ use std::result::Result as StdResult;
 use std::sync::Arc;
 use std::time::Duration;
 use tor_error::{error_report, internal};
-use tor_linkspec::{HasChanMethod, HasRelayIds};
+use tor_linkspec::{ChannelMethod, HasChanMethod, HasRelayIds};
 use tor_netdir::params::NetParameters;
 use tor_proto::channel::kist::KistParams;
 use tor_proto::channel::params::ChannelPaddingInstructionsUpdates;
@@ -36,6 +36,10 @@ pub(crate) trait AbstractChannel: HasRelayIds {
     fn is_canonical(&self) -> bool;
     /// Return true if we think the peer considers this channel as canonical.
     fn is_canonical_to_peer(&self) -> bool;
+    /// Return true iff the IP address of this channel's peer matches the given method.
+    fn peer_matches_chan_method(&self, method: &ChannelMethod) -> bool;
+    /// Return the amount of time that has passed since this channel became open.
+    fn age(&self) -> Duration;
     /// Return true if this channel is usable.
     ///
     /// A channel might be unusable because it is closed, because it has
@@ -121,6 +125,10 @@ pub struct ChanMgrConfig {
     /// Bandwidth pools shared by all channels for global rate limiting.
     #[cfg(feature = "relay")]
     pub(crate) bw_pools: Option<ChannelBandwidthPools>,
+    /// Allow outgoing relay channels to all addresses, including local and private
+    /// addresses.
+    #[cfg(feature = "relay")]
+    pub(crate) allow_any_addrs: bool,
     // TODO: Would be good to add more things such as NetParameters and Dormancy maybe?
 }
 
@@ -135,7 +143,19 @@ impl ChanMgrConfig {
             my_addrs: Vec::new(),
             #[cfg(feature = "relay")]
             bw_pools: None,
+            #[cfg(feature = "relay")]
+            allow_any_addrs: false,
         }
+    }
+
+    /// Set whether outgoing relay channels may connect to all addresses, including local
+    /// and private addresses.
+    ///
+    /// This is should only be used in a testing network.
+    #[cfg(feature = "relay")]
+    pub fn allow_any_addrs(mut self, allow_any_addrs: bool) -> Self {
+        self.allow_any_addrs = allow_any_addrs;
+        self
     }
 
     /// Set the relay channel authentication key material and return itself.
@@ -864,9 +884,15 @@ mod test {
 
     impl AbstractChannel for FakeChannel {
         fn is_canonical(&self) -> bool {
-            unimplemented!()
+            true
         }
         fn is_canonical_to_peer(&self) -> bool {
+            unimplemented!()
+        }
+        fn peer_matches_chan_method(&self, _method: &ChannelMethod) -> bool {
+            unimplemented!()
+        }
+        fn age(&self) -> Duration {
             unimplemented!()
         }
         fn is_usable(&self) -> bool {
@@ -1108,7 +1134,7 @@ mod test {
 
             assert_eq!(ch3a, ch3b);
             assert_eq!(ch44a, ch44b);
-            assert_eq!(ch50a, ch50b);
+            assert_ne!(ch50a, ch50b);
             assert_ne!(ch44a, ch3a);
 
             assert!(matches!(err_a, Error::UnusableTarget(_)));
