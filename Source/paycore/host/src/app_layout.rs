@@ -5,8 +5,8 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 #[path = "profile_collection.rs"]
-mod profile_collection;
-pub(crate) use profile_collection::{ProfileSearch, ProfileStatus};
+pub(crate) mod profile_collection;
+pub(crate) use profile_collection::ProfileSearch;
 
 const MARKER: &str = "grinsight-data.marker";
 const MARK: &[u8] = b"GRINSIGHT-LAYOUT-1\n";
