@@ -938,6 +938,16 @@ component MyListingRow inherits Rectangle {
 
 // 0.5.2: a listing in the feed: title and price, what and where, the text
 // (long texts folded), and the reply. Hiding is a small sign at the side.
+component BoardIcon inherits Image {
+    in property <string> symbol;
+    width: 40px;
+    height: 40px;
+    source: Marketplace.board-icon(root.symbol, Theme.accent);
+    image-rendering: pixelated;
+    accessible-role: text;
+    accessible-label: BoardWords.icon-label(root.symbol);
+}
+
 component ListingCard inherits Rectangle {
     in property <Listing> listing;
     in property <bool> personal;
@@ -1522,16 +1532,6 @@ export component HiddenAuthors inherits Sheet {
             clicked => { Marketplace.board-action("unhide", author.id, false); }
         }
     }
-}
-
-component BoardIcon inherits Image {
-    in property <string> symbol;
-    width: 40px;
-    height: 40px;
-    source: Marketplace.board-icon(root.symbol, Theme.accent);
-    image-rendering: pixelated;
-    accessible-role: text;
-    accessible-label: BoardWords.icon-label(root.symbol);
 }
 
 component BoardIconPicker inherits VerticalLayout {
