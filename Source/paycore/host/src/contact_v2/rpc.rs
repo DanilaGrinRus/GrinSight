@@ -29,6 +29,64 @@ struct Preview {
 struct Authorize {
     password: Secret,
 }
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Proposal {
+    password: Secret,
+    from: String,
+    to: String,
+    confirm_identity_only: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Inspect {
+    offer: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Countersign {
+    password: Secret,
+    offer: String,
+    from: String,
+    to: String,
+    confirm_identity_only: bool,
+}
+
+fn offer(encoded: &str, network: Network) -> Result<MoveOffer> {
+    if encoded.len() != 188 {
+        return Err("offer length");
+    }
+    let bytes = URL_SAFE_NO_PAD
+        .decode(encoded)
+        .map_err(|_| "offer encoding")?;
+    MoveOffer::decode(&bytes, network)
+}
+
+fn propose(p: Proposal, identity: &Identity, time: u64) -> Result<Value> {
+    if !p.confirm_identity_only || p.from != hex::encode(identity.id()) {
+        return Err("confirm move source");
+    }
+    let mut to = [0; 32];
+    hex::decode_to_slice(&p.to, &mut to).map_err(|_| "move target format")?;
+    if hex::encode(to) != p.to {
+        return Err("move target format");
+    }
+    let signed = identity.propose(to, time)?;
+    Ok(json!({"offer":URL_SAFE_NO_PAD.encode(signed.bytes())}))
+}
+
+fn countersign(p: Countersign, identity: &Identity) -> Result<Value> {
+    let proposal = offer(&p.offer, identity.network)?;
+    let (from, to, _) = proposal.details();
+    if !p.confirm_identity_only || p.from != hex::encode(from) || p.to != hex::encode(to) {
+        return Err("confirm move endpoints");
+    }
+    let record = identity.countersign(&proposal)?;
+    Ok(json!({"record":URL_SAFE_NO_PAD.encode(record.bytes())}))
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Visibility {
@@ -235,6 +293,28 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
             Ok(json!({"network":s.network.name(),"id":hex::encode(identity.id())}))
         }
         "issue" => issue(host, wallet, request(line).map_err(bad_params)?).map_err(bad_params),
+        "propose_move" => {
+            let p: Proposal = request(line).map_err(bad_params)?;
+            let s = host.profile_for_session(p.password.0.as_bytes())?;
+            let identity = Identity::from_profile(&s).map_err(bad_params)?;
+            let time = query(wallet, "paycore.wallet.chain_status")
+                .and_then(|v| seconds(&v))
+                .map_err(bad_params)?;
+            propose(p, &identity, time).map_err(bad_params)
+        }
+        "inspect_move" => {
+            let p: Inspect = request(line).map_err(bad_params)?;
+            let (from, to, time) = offer(&p.offer, wallet.network)
+                .map_err(bad_params)?
+                .details();
+            Ok(json!({"from":hex::encode(from),"to":hex::encode(to),"time":time}))
+        }
+        "countersign_move" => {
+            let p: Countersign = request(line).map_err(bad_params)?;
+            let s = host.profile_for_session(p.password.0.as_bytes())?;
+            let identity = Identity::from_profile(&s).map_err(bad_params)?;
+            countersign(p, &identity).map_err(bad_params)
+        }
         _ => Err(fail(-32601, "method_not_found", "")),
     }
 }
@@ -242,6 +322,53 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn move_signing_requires_explicit_consent_matching_both_wallets() -> Result<()> {
+        let identity = |n| Identity {
+            signer: SigningKey::from_bytes(&[n; 32]),
+            network: Network::Test,
+        };
+        let (old, new) = (identity(7), identity(8));
+        let proposal = |ok| Proposal {
+            password: Secret(Zeroizing::new("fixture".into())),
+            from: hex::encode(old.id()),
+            to: hex::encode(new.id()),
+            confirm_identity_only: ok,
+        };
+        assert!(propose(proposal(false), &old, 10).is_err());
+        assert!(propose(proposal(true), &new, 10).is_err());
+        let response = propose(proposal(true), &old, 10)?;
+        let encoded = response
+            .get("offer")
+            .and_then(Value::as_str)
+            .ok_or("offer")?;
+        assert_eq!(
+            offer(encoded, Network::Test)?.details(),
+            (old.id(), new.id(), 10)
+        );
+        let accept = |from, ok| Countersign {
+            password: Secret(Zeroizing::new("fixture".into())),
+            offer: encoded.into(),
+            from: hex::encode(from),
+            to: hex::encode(new.id()),
+            confirm_identity_only: ok,
+        };
+        assert!(countersign(accept(old.id(), false), &new).is_err());
+        assert!(countersign(accept(new.id(), true), &new).is_err());
+        assert!(countersign(accept(old.id(), true), &old).is_err());
+        let response = countersign(accept(old.id(), true), &new)?;
+        let record = response
+            .get("record")
+            .and_then(Value::as_str)
+            .ok_or("record")?;
+        assert_eq!(record.len(), 274);
+        let raw = URL_SAFE_NO_PAD.decode(record).map_err(|_| "decode")?;
+        assert_eq!(
+            Move::decode(&raw, Network::Test)?.details(),
+            (old.id(), new.id(), 10)
+        );
+        Ok(())
+    }
     #[test]
     fn clock_is_required_and_ui_cannot_supply_channel_keys() {
         assert_eq!(instant_ms(&json!({"confirmed_time":123})), Ok(123000));
