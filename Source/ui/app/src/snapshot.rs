@@ -1282,3 +1282,73 @@ mod tests {
         Ok(())
     }
 }
+
+/// Opt-in review of the actual wallet layout with synthetic data and no host.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let market = app.global::<ui::Marketplace>();
+    let people = app.global::<ui::People>();
+    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_flow(true);
+        app.set_page(1);
+        app.set_sheet(0);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        app.set_verified_good(true);
+        app.set_verified_chip(tr("Synced", "Синхронизирован").into());
+        app.set_waiting(model(vec![Waiting {
+            who: tr("Anna", "Аня").into(), what: "5 GRIN".into(),
+            action: tr("Review", "Проверить").into(), second: "".into(),
+        }]));
+        market.set_board_available(true);
+        market.set_exchange_available(true);
+        market.set_board_enabled(true);
+        market.set_exchange_enabled(true);
+        market.set_board_phase("ready".into());
+        market.set_exchange_phase("ready".into());
+        market.set_board_route("tor".into());
+        market.set_exchange_route("tor".into());
+        app.set_all_ops(model([("Boris", "Борис", "+12.00"), ("Anna", "Аня", "−1.50"), ("Vera", "Вера", "+0.75")].into_iter().map(|(en,ru,amount)| ui::OpLine {
+            who: tr(en,ru).into(), sub: tr("In a block","В блоке").into(),
+            amount: amount.into(), incoming: amount.starts_with('+'), day: tr("Today","Сегодня").into(),
+            ..Default::default()
+        }).collect()));
+        for (scheme,tint) in [("aurora",ui::Tint::Aurora), ("honey",ui::Tint::Honey), ("ice",ui::Tint::Emerald)] {
+            theme.set_tint(tint);
+            for (width,height) in [(360,800),(600,850),(760,850),(1000,850),(1440,900)] {
+                app.global::<Device>().set_phone(width == 360);
+                window.set_size(PhysicalSize::new(width,height));
+                let shot = |page: &str| {
+                    for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                    draw(&window,&dir.join(format!("{lang}-{scheme}-{width}-{page}.bmp")))
+                };
+                shot("wallet")?;
+                if lang == "ru" && scheme == "aurora" {
+                    people.set_tab(1);
+                    people.set_open(true);
+                    shot("people")?;
+                    people.set_open(false);
+                    app.set_contact_v2_available(true);
+                    app.set_sheet(23);
+                    shot("card")?;
+                    app.set_sheet(0);
+                }
+            }
+        }
+    }
+    Ok(())
+}

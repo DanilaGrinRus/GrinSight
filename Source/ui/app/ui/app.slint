@@ -1,3 +1,5 @@
+import { People } from "people.slint";
+export { People } from "people.slint";
 import { PrivacyView } from "privacy.slint";
 import { ProfileTransferSheet } from "pages.slint";
 import { ContactRoutes, ContactEndpoint, LinkChoice } from "contact-routes.slint";
@@ -272,7 +274,10 @@ export component App inherits Window {
     in property <int> contact-v2-tool;
     in property <[string]> contact-v2-relays;
     in property <string> contact-v2-issued;
-    in property <string> contact-v2-invite;
+    in property <bool> contact-v2-invite;
+    in property <int> contact-v2-count;
+    in property <bool> contact-v2-i2p;
+    in property <string> contact-v2-grin;
     callback contact-v2-show-tool(int);
     in property <[string]> contact-v2-directory;
     in property <string> contact-v2-directory-note;
@@ -282,6 +287,8 @@ export component App inherits Window {
     in property <bool> contact-v2-route-checked;
     in property <bool> contact-v2-route-blocked;
     in property <bool> contact-v2-route-enabled;
+    in property <bool> contact-v2-route-glaux;
+    callback contact-v2-enable-glaux(string, bool);
     callback contact-v2-list(string);
     callback contact-v2-routes(int, string, string);
     callback contact-v2-enable-nostr(string, bool);
@@ -293,8 +300,8 @@ export component App inherits Window {
     in property <string> contact-v2-output;
     callback contact-v2-compare(string, string, int);
     callback contact-v2-relocate(int, string, string, string, bool);
-    callback contact-v2-issue(string, string, int, bool, bool);
-    callback contact-v2-make-code();
+    callback contact-v2-issue(string, string, int, bool, bool, bool);
+    callback contact-v2-make-code(string);
     in property <[string]> contact-v2-inbox;
     in property <int> contact-v2-incoming;
     in property <string> contact-v2-own;
@@ -476,6 +483,7 @@ export component App inherits Window {
         if root.sheet != 20 { root.relay-draft-for-payment = false; }
         root.send-quote();
         root.sheet-changed();
+        if root.sheet == 23 && root.page == 1 && root.live { root.contact-v2-show-tool(1); }
     }
     private property <bool> send-contact-picker: false;
     in-out property <string> send-contact-query;
@@ -486,12 +494,12 @@ export component App inherits Window {
     callback op-tor-retry(int);
     callback open-chat(int);
     // O63: on a wide window a chosen contact's conversation stays on the main screen
-    out property <bool> chat-inline: root.width >= 760px;
+    out property <bool> chat-inline: root.width >= 760px || (People.open && !Device.phone);
     // 0.5.1G: with the modules in a window of their own the thread is read there
     out property <bool> board-thread-visible: !root.private-screen && !ConnectionCheck.reviewing && !ConnectionCheck.center-open && root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
         && Marketplace.thread-listing != "" && !Marketplace.hidden-open && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
         && !WalletGuideData.open && !Help.open && !root.secret-covered;
-    out property <bool> chat-pane-visible: !root.private-screen && !ConnectionCheck.reviewing && (!Marketplace.hidden-open || Marketplace.apart-open) && root.sheet == 0 && !root.secret-covered && !Wallets.renaming
+    out property <bool> chat-pane-visible: (!People.open || People.reading) && !root.private-screen && !ConnectionCheck.reviewing && (!Marketplace.hidden-open || Marketplace.apart-open) && root.sheet == 0 && !root.secret-covered && !Wallets.renaming
         && !Help.open && !ReleaseNews.menu-open && !ConnectionCheck.open && !Settings.choose-language
         && !root.storage-check-open && root.menu-for < 0 && root.remove-asking < 0 && root.clear-asking < 0
         && (root.page == 4 || (root.page == 1 && root.chat-inline
@@ -834,7 +842,8 @@ export component App inherits Window {
             return;
         }
         // from another part of the wallet page, Back first returns to the wallet itself
-        if root.page == 1 && Device.phone && root.phone-tab != 0 {
+        if root.page == 1 && People.open { People.open = false; return; }
+        if root.page == 1 && root.phone-tab != 0 {
             root.phone-tab = 0;
             return;
         }
@@ -1080,7 +1089,9 @@ export component App inherits Window {
             open(n) => {
                 // 0.5.3: on a computer the contacts open as the address book in a window of its own
                 // (0.5.3B: also with no contact yet: «Add» is there)
-                if n == 14 && !Device.phone { root.address-book(); }
+                if n == 14 && (Theme.flow || Device.phone) { People.tab = 1; People.open = true; }
+                else if n == 114 { root.sheet-error = ""; root.sheet = 14; }
+                else if n == 14 && !Device.phone { root.address-book(); }
                 else { root.sheet-error = ""; root.security-note = ""; root.send-to = (n == 1 && root.tor-on && root.tor-address && !Settings.by-hand) ? -2 : -1; root.sheet = n; if n == 15 { root.load-previous-chain(); } }
             }
             identity-made: root.identity-made;
@@ -1901,6 +1912,11 @@ export component App inherits Window {
             name: root.contact-v2-name;
             identity: root.contact-v2-id;
             details: root.contact-v2-details;
+            relay-count: root.contact-v2-count;
+            invited: root.contact-v2-invite;
+            has-i2p: root.contact-v2-i2p;
+            grin: root.contact-v2-grin;
+            nostr-enabled: root.nostr-on && !Settings.by-hand;
             upgrade: root.contact-v2-upgrade;
             saved: root.contact-v2-saved;
             incoming: root.contact-v2-incoming;
@@ -1922,6 +1938,8 @@ export component App inherits Window {
             list-cards(pw) => { root.contact-v2-list(pw); }
             review(i, id, pw) => { root.contact-v2-routes(i, id, pw); }
             add-nostr(pw, ok) => { root.contact-v2-enable-nostr(pw, ok); }
+            glaux-allowed: root.contact-v2-route-glaux;
+            add-glaux(pw, ok) => { root.contact-v2-enable-glaux(pw, ok); }
             words: root.contact-v2-words; verdict: root.contact-v2-match;
             check(id, pw, choice) => { root.contact-v2-compare(id, pw, choice); }
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
@@ -1934,14 +1952,16 @@ export component App inherits Window {
             relocate(k, link, r, pw, confirmed) => { root.contact-v2-relocate(k, link, r, pw, confirmed); }
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-tool == 1: ContactIssueV2 {
+        if (((root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6) || (root.sheet == 23 && root.page == 1)) && root.contact-v2-tool == 1: ContactIssueV2 {
             busy: root.sheet-busy;
             error: root.sheet-error;
             relays: root.contact-v2-relays;
             link: root.contact-v2-issued;
             invite: root.contact-v2-invite;
-            issue(n, pw, selected, i2p, grin) => { root.contact-v2-issue(n, pw, selected, i2p, grin); }
-            make-code => { root.contact-v2-make-code(); }
+            allow-legacy: root.sheet == 23;
+            legacy => { root.contact-v2-show-tool(0); }
+            issue(n, pw, selected, i2p, grin, publishable) => { root.contact-v2-issue(n, pw, selected, i2p, grin, publishable); }
+            make-code(pw) => { root.contact-v2-make-code(pw); }
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && !root.contact-v2-open && root.contact-v2-tool == 0: ContactSheet {
@@ -1975,7 +1995,8 @@ export component App inherits Window {
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
             add(n, k, a) => { root.contact-add(n, k, a); }
         }
-        if root.page == 1 && root.sheet == 23: MyContactCard {
+        if root.page == 1 && root.sheet == 23 && root.contact-v2-tool == 0: MyContactCard {
+            signed-card => { root.contact-v2-show-tool(1); }
             wallet-name: root.wallet-name;
             key: root.identity-made ? root.phrase : "";
             address: root.address-full;
@@ -1987,7 +2008,7 @@ export component App inherits Window {
         // 0.5.3 (D4): a new wallet over the open one
         if root.page == 1 && NewWallet.open: NewWalletSheet {}
         // 0.5.3 (N3): group conversations
-        if (root.page == 1 || root.page == 4 || root.page == 5) && Groups.open && !NewWallet.open && (root.sheet == 0 || root.sheet == 14): GroupsSheet {
+        if (root.page == 1 || root.page == 4 || root.page == 5) && Groups.open && !(People.open && People.creating && Groups.view == 1) && !NewWallet.open && (root.sheet == 0 || root.sheet == 14): GroupsSheet {
             can-share: root.page == 1 && root.identity-made && !root.sheet-busy;
             show-card => {
                 if root.page == 1 && root.identity-made && !root.sheet-busy {

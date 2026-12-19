@@ -141,9 +141,6 @@ msgstr "Изумруд"
 msgid "Name"
 msgstr "Имя"
 
-msgid "The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."
-msgstr "Ключ для сообщений (npub1…) контакт найдёт у себя в «Моих реквизитах». Адрес нужен, чтобы окно подписи могло назвать его по имени."
-
 msgid "Message key"
 msgstr "Ключ для сообщений"
 
@@ -5595,12 +5592,6 @@ msgstr "Показать события"
 msgid "Compare six words"
 msgstr "Сверить шесть слов"
 
-msgid "Signed contact card"
-msgstr "Подписанная визитка"
-
-msgid "Save to the v2 address book"
-msgstr "Сохранить в книгу v2"
-
 msgid "Signature valid"
 msgstr "Подпись верна"
 
@@ -5667,17 +5658,11 @@ msgstr "Связать эти записи и заново сверить шес
 msgid "Signed requests via Nostr"
 msgstr "Подписанные запросы Nostr"
 
-msgid "My signed v2 card"
-msgstr "Моя подписанная визитка v2"
-
 msgid "Create my signed v2 card"
 msgstr "Создать свою визитку v2"
 
 msgid "Sign my contact card"
 msgstr "Подписать визитку"
-
-msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
-msgstr "Для одного человека. Включает ваш идентификатор, ключи Nostr и GlauxMail и выбранные реле. Визитка не публикуется."
 
 msgid "Choose Nostr relays in the connection settings first."
 msgstr "Сначала выберите реле Nostr в настройках связи."
@@ -5690,12 +5675,6 @@ msgstr "Добавить адрес GRIN"
 
 msgid "Copy signed card"
 msgstr "Скопировать визитку"
-
-msgid "Create one-use invitation code"
-msgstr "Создать одноразовый код приглашения"
-
-msgid "Send this code separately"
-msgstr "Передайте код отдельно"
 
 msgid "Copy ID for verification"
 msgstr "Скопировать ID для сверки"
@@ -5796,9 +5775,6 @@ msgstr "Выберите контакт или введите ID ниже."
 msgid "An existing contact conflicts with this card. Nothing will be overwritten."
 msgstr "Визитка конфликтует с существующим контактом. Его данные не изменятся."
 
-msgid "Nostr contact added."
-msgstr "Контакт Nostr добавлен."
-
 msgid "Load saved contacts"
 msgstr "Загрузить контакты"
 
@@ -5813,3 +5789,139 @@ msgstr "Добавить Nostr в контакты"
 
 msgid "Saved cards"
 msgstr "Визитки"
+
+msgid "Home tiles"
+msgstr "Плитки на главной"
+
+msgid "Move up"
+msgstr "Выше"
+
+msgid "Move down"
+msgstr "Ниже"
+
+msgid "Markets"
+msgstr "Биржа"
+
+msgid "Add GlauxMail to active contacts"
+msgstr "Добавить GlauxMail в контакты"
+
+msgid "Add only"
+msgstr "Только добавить"
+
+msgid "For older versions"
+msgstr "Для старых версий"
+
+msgid "For one person. An invitation is included if you require one."
+msgstr "Для одного человека. Если вы принимаете запросы по приглашению, код добавится автоматически."
+
+msgid "For publication"
+msgstr "Для публикации"
+
+msgid "I checked the name and GlauxMail key above"
+msgstr "Я сверил имя и ключ GlauxMail выше"
+
+msgid "Included"
+msgstr "Включён"
+
+msgid "Included in the link"
+msgstr "В ссылке"
+
+msgid "Invitation"
+msgstr "Приглашение"
+
+msgid "Invitation included in the link."
+msgstr "Приглашение уже в ссылке."
+
+msgid "Key and relays"
+msgstr "Ключ и реле"
+
+msgid "New invitation code"
+msgstr "Новый код приглашения"
+
+msgid "No I2P address or invitation code. Nothing is posted automatically."
+msgstr "Без адреса I2P и кода приглашения. Автоматической публикации нет."
+
+#. runtime
+msgid "Nostr is off. Exchange QR codes in person."
+msgstr "Nostr выключен. Обменяйтесь QR-кодами лично."
+
+msgid "Not included"
+msgstr "Не включён"
+
+msgid "Public keys"
+msgstr "Открытые ключи"
+
+msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
+msgstr "Наведите камеру телефона на QR-код и откройте ссылку в GrinSight или вставьте визитку сюда."
+
+msgid "Show in person"
+msgstr "Показать лично"
+
+msgid "The card stays the same. Previously issued codes are not revoked."
+msgstr "Визитка останется прежней. Выданные коды не отзываются."
+
+msgid "This address can reveal when you are online."
+msgstr "По этому адресу можно узнать, когда вы в сети."
+
+msgid "Via I2P"
+msgstr "Через I2P"
+
+msgid "Without a code, the request only reaches people who accept requests from everyone."
+msgstr "Без кода запрос дойдёт, только если человек принимает запросы от всех."
+
+msgid "You received a card"
+msgstr "Вам передали визитку"
+
+msgid "Add contact"
+msgstr "Добавить контакт"
+
+msgid "Ask relays again"
+msgstr "Запросить у реле снова"
+
+msgid "Blocked"
+msgstr "Заблокированные"
+
+msgid "By name"
+msgstr "По имени"
+
+msgid "Conversations"
+msgstr "Беседы"
+
+msgid "Export book"
+msgstr "Сохранить книгу"
+
+msgid "From board"
+msgstr "С доски"
+
+msgid "GlauxMail only"
+msgstr "Только GlauxMail"
+
+msgid "Hidden"
+msgstr "Скрытые"
+
+msgid "IP may be visible"
+msgstr "IP может быть виден"
+
+msgid "Import book"
+msgstr "Загрузить книгу"
+
+msgid "My card and keys"
+msgstr "Моя визитка и ключи"
+
+msgid "Nostr only"
+msgstr "Только Nostr"
+
+msgid "Paused"
+msgstr "Приостановлено"
+
+msgid "Requests"
+msgstr "Запросы"
+
+msgid "Save and restore"
+msgstr "Сохранение и восстановление"
+
+msgid "Transfer file"
+msgstr "Файл переноса"
+
+msgid "Who can contact me first"
+msgstr "Кто может писать первым"

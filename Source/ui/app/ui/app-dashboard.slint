@@ -1,9 +1,10 @@
+import { People, PeoplePage } from "people.slint";
 import { PrivacyButton, BalanceEye } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
 import { BalanceSync } from "balance-sync.slint";
 import { CenterFrame } from "center-frame.slint";
 import { RouteProfiles } from "route-profiles.slint";
-import { BearMap, BearLog } from "bear-center.slint";
+import { BearMap, BearLog, ModuleHealth } from "bear-center.slint";
 import { TorMenu, BearBridges, BearRelays } from "bear-transport.slint";
 // The main window of the desktop layout (Dashboard). Moved out of app.slint unchanged (0.5.3).
 
@@ -34,7 +35,7 @@ import { BalanceCard, WaitCard, RequisitesCard, Avatar, ContactsCard, ContactSta
 import { WalletNameButton } from "wallet-name.slint";
 import { GuideButtons, GuideSigns } from "guide-buttons.slint";
 import { NoticeBell } from "notice-popups.slint";
-import { ActivityBlock } from "activity.slint";
+import { ActivityBlock, ModuleTile } from "activity.slint";
 
 // One presentation for both notices. The layouts only choose the anchor.
 component PaymentNotices inherits VerticalLayout {
@@ -53,6 +54,81 @@ component PaymentNotices inherits VerticalLayout {
         color: Theme.muted;
         font-size: 13px;
         wrap: word-wrap;
+    }
+}
+
+component HomeTiles inherits VerticalLayout {
+    in property <[Waiting]> waiting;
+    in property <[Contact]> contacts;
+    in property <string> status;
+    in property <string> address;
+    in property <bool> compact;
+    callback review();
+    callback network();
+    callback card();
+    spacing: 0px;
+    vertical-stretch: 0;
+    for tile in Settings.home-tiles: VerticalLayout {
+        spacing: 0px;
+        if (tile == 1 || tile == -1) && root.waiting.length > 0: Rectangle {
+            background: Theme.card;
+            border-width: 1px; border-color: Theme.accent; border-radius: 14px;
+            height: review-box.preferred-height;
+            review-box := VerticalLayout {
+                padding: 12px; spacing: 6px;
+                HorizontalLayout {
+                    Text { text: @tr("Waiting for you") + " · " + root.waiting.length; font-size: 13px; color: Theme.accent; horizontal-stretch: 1; overflow: elide; }
+                    Text { text: root.waiting[0].who; color: Theme.text; font-weight: 600; overflow: elide; }
+                }
+                Text { text: root.waiting[0].what; color: Theme.text; wrap: word-wrap; }
+                Btn { size: S; kind: primary; text: @tr("Review"); clicked => { root.review(); } }
+            }
+        }
+        if !root.compact && (tile == 3 || tile == 4): VerticalLayout {
+            padding-top: 10px;
+            if tile == 3 && Marketplace.board-enabled: ModuleTile {
+                sign: FlowSigns.board;
+                label: @tr("Board");
+                available: Marketplace.board-available;
+                active: Marketplace.board-enabled;
+                ready: Marketplace.board-phase == "ready";
+                starting: Marketplace.board-phase == "starting";
+                permission: Marketplace.board-phase == "consent";
+                trouble: ModuleHealth.board-trouble;
+                loaded: ModuleHealth.board-read;
+                detail: ModuleHealth.board;
+                route: Marketplace.board-route;
+                clicked => { Marketplace.open-service(1); }
+            }
+            if tile == 4 && Marketplace.exchange-enabled: ModuleTile {
+                sign: FlowSigns.exchange;
+                label: @tr("Exchange service");
+                available: Marketplace.exchange-available;
+                active: Marketplace.exchange-enabled;
+                ready: Marketplace.exchange-ready;
+                starting: Marketplace.exchange-phase == "starting";
+                permission: Marketplace.exchange-reason == "exchange_direct_consent";
+                trouble: ModuleHealth.exchange-trouble;
+                loaded: ModuleHealth.exchange-read;
+                detail: ModuleHealth.exchange;
+                route: Marketplace.exchange-route;
+                clicked => { Marketplace.open-service(2); }
+            }
+        }
+        if (tile == 2 && !root.compact) || tile >= 5: VerticalLayout {
+            padding-top: 10px;
+            Btn {
+                kind: outline; size: S; min-height: 46px;
+                text: Settings.tile-name(tile) + (tile == 2 ? " · " + ContactRoutes.size(root.contacts.length)
+                    : tile == 5 ? " · " + root.status : tile == 6 ? " · " + root.address : "");
+                leading-icon: tile == 2 ? FlowSigns.people : tile == 5 ? GuideSigns.network : Icons.contact-card;
+                clicked => {
+                    if tile == 2 { People.tab = 0; People.open = true; }
+                    else if tile == 5 { root.network(); }
+                    else { root.card(); }
+                }
+            }
+        }
     }
 }
 
@@ -197,12 +273,13 @@ export component Dashboard inherits Rectangle {
     private property <bool> choosing-chat;
     changed chat-key => { root.choosing-chat = false; }
     property <bool> narrow: root.width < 760px;
+    private property <bool> compact-nav: root.narrow && (Theme.flow || Device.phone);
     // The phone shows one of four parts at a time; the bar at the bottom picks it.
     in-out property <int> phone-tab: 0;
     in-out property <bool> phone-status;
-    private property <bool> in-main: !Device.phone || root.phone-tab == 0;
-    private property <bool> in-contacts: !Device.phone || root.phone-tab == 2;
-    private property <bool> in-more: !Device.phone || root.phone-tab == 3;
+    private property <bool> in-main: !root.compact-nav || root.phone-tab == 0;
+    private property <bool> in-contacts: !root.compact-nav || root.phone-tab == 2;
+    private property <bool> in-more: !root.compact-nav || root.phone-tab == 3;
     // 0.5.1: «My details» opened on the phone's wallet tab
     in-out property <bool> phone-details;
     private property <[ContactPayment]> no-payments;
@@ -217,7 +294,7 @@ export component Dashboard inherits Rectangle {
     private property <length> network-width: max(314px, (root.deck-width - root.deck-gap) * (Theme.instrument ? 0.44 : 0.40));
     private property <length> balance-width: root.deck-width - root.deck-gap - root.network-width;
     // 0.5.2A «Лента»: the stream instead of the cards, on a computer
-    private property <bool> flow: Theme.flow && !Device.phone && !root.narrow;
+    private property <bool> flow: Theme.flow && !root.narrow;
     private property <length> people-width: root.width < 1100px ? 300px : max(420px, min(600px, root.width * 0.34));
     private property <length> gutter: root.width < 940px ? 14px : 40px;
     // 0 means no filter. Never keep a filter that has lost its button.
@@ -231,7 +308,7 @@ export component Dashboard inherits Rectangle {
         width: parent.width;
         height: parent.height;
         private property <length> feed-space: root.width - flow-rail.width - root.people-width - 2 * root.gutter - 1px;
-        private property <length> action-width: min(176px, max(0px, (self.feed-space - 76px) / 2));
+        private property <length> action-width: max(0px, (self.feed-space - 76px) / 2);
         if Theme.instrument: Rectangle {
             x: flow-rail.width;
             y: 0px;
@@ -245,8 +322,11 @@ export component Dashboard inherits Rectangle {
         height: parent.height;
         flow-rail := FlowRail {
             board-news: Marketplace.unseen > 0;
-            wallet => { root.flow-kind = 0; }
-            people => { root.open(14); }
+            has-board: Marketplace.board-enabled;
+            has-exchange: Marketplace.exchange-enabled;
+            people-shown: People.open;
+            wallet => { People.open = false; root.flow-kind = 0; }
+            people => { People.tab = 0; People.open = true; }
             board => { Marketplace.open-service(1); }
             exchange => { Marketplace.open-service(2); }
             settings => { root.open(16); }
@@ -292,23 +372,17 @@ export component Dashboard inherits Rectangle {
                         HorizontalLayout {
                             padding: 5px;
                             spacing: root.width < 980px ? 4px : 8px;
-                            if root.width >= 1080px: flow-network := Btn {
+                            flow-network := Btn {
+                                inset: root.width < 980px ? 4px : 10px;
                                 size: S;
                                 kind: tonal;
-                                leading-icon: GuideSigns.network;
+                                leading-icon: root.width < 980px ? "" : GuideSigns.network;
                                 text: @tr("Network center");
                                 clicked => { root.link-open = true; }
                             }
-                            if root.width < 1080px: IconBtn {
-                                width: 38px;
-                                sign: GuideSigns.network;
-                                ink: Theme.accent;
-                                says: @tr("Network center");
-                                clicked => { root.link-open = true; }
-                            }
                             flow-status := Rectangle {
-                                min-width: 118px;
-                                preferred-width: root.width < 980px ? 168px : 226px;
+                                min-width: 72px;
+                                preferred-width: root.width < 980px ? 94px : 185px;
                                 border-radius: Theme.corner(9px);
                                 border-width: status-focus.has-focus ? 1px : 0px;
                                 border-color: Theme.accent;
@@ -468,28 +542,6 @@ export component Dashboard inherits Rectangle {
                     // what waits for the owner, and payments of contacts on their way
                     // 0.5.2B-ref: two blocks instead of one: what waits for the owner's
                     // move, and payments on their way, where the move is somebody else's
-                    if root.waiting.length > 0: VerticalLayout {
-                        spacing: 10px;
-                        HorizontalLayout {
-                            Text { text: @tr("Waiting for you") + " · " + root.waiting.length; color: Theme.muted; font-size: 13px; font-weight: 600; horizontal-stretch: 1; vertical-alignment: center; }
-                            if root.waiting.length > 2: Btn { size: S; kind: text; text: @tr("All ({})", root.waiting.length); clicked => { root.incoming-all(); } }
-                        }
-                        HorizontalLayout {
-                            spacing: 12px;
-                            for w[i] in root.waiting: WaitTile {
-                                visible: i < 2;
-                                horizontal-stretch: i < 2 ? 1 : 0;
-                                max-width: i < 2 ? 100000px : 0px;
-                                who: w.who;
-                                what: w.what;
-                                action: w.action;
-                                second: w.second;
-                                at: WaitSteps.list[i];
-                                act(yes) => { root.act(i, yes); }
-                            }
-                            if root.waiting.length == 1: Rectangle { horizontal-stretch: 1; }
-                        }
-                    }
                     if root.contact-payments.length > 0: VerticalLayout {
                         spacing: 10px;
                         HorizontalLayout {
@@ -590,6 +642,15 @@ export component Dashboard inherits Rectangle {
                         height: people-scroll.content-height;
                         padding: root.width < 1100px ? 12px : 16px;
                         spacing: 10px;
+                        HomeTiles {
+                            waiting: root.waiting; contacts: root.contacts;
+                            compact: false;
+                            status: root.verified-chip;
+                            address: root.address-groups.length > 0 ? root.address-groups[0] + "…" : "";
+                            review => { root.incoming-all(); }
+                            network => { root.link-open = true; }
+                            card => { root.open(23); }
+                        }
                         HorizontalLayout {
                             spacing: 5px;
                             Text {
@@ -721,7 +782,8 @@ export component Dashboard inherits Rectangle {
                         // 0.5.3B: what goes on around the conversations: the board, notices,
                         // what waits for you, and three switches
                         flow-activity := ActivityBlock {
-                            waiting: root.waiting.length;
+                            show-services: false;
+                            waiting: 0;
                             first-who: root.waiting.length > 0 ? root.waiting[0].who : "";
                             first-what: root.waiting.length > 0 ? root.waiting[0].what : "";
                             first-action: root.waiting.length > 0 ? root.waiting[0].action : "";
@@ -758,15 +820,15 @@ export component Dashboard inherits Rectangle {
     VerticalLayout {
         visible: !root.flow;
         width: min(parent.width, 1440px);
-        height: parent.height - (Device.phone ? 86px : 0px);
+        height: parent.height - (root.compact-nav ? 86px : 0px);
         x: (parent.width - self.width) / 2;
         // a size without a place is centred: on the phone that left a gap above the header
         y: 0px;
         padding: root.narrow ? 12px : 16px;
         spacing: root.narrow ? 10px : 12px;
 
-        if Device.phone: PhoneTop {
-            wallet-name: Wallets.names[Wallets.current] != "" || Wallets.list.length > 1 || Wallets.current > 1 ? root.shown-name : "GrinSight";
+        if root.compact-nav: PhoneTop {
+            wallet-name: root.shown-name == "" ? "GrinSight" : root.shown-name;
             network: root.network;
             verified-chip: root.verified-chip;
             verified-good: root.verified-good;
@@ -775,7 +837,18 @@ export component Dashboard inherits Rectangle {
             problems => { root.open(19); }
             lock => { root.leave(); }
         }
-        if !Device.phone: HorizontalLayout {
+        if root.compact-nav: HorizontalLayout {
+            spacing: 8px;
+            Btn { kind: tonal; size: S; leading-icon: GuideSigns.network; text: @tr("Network center"); clicked => { root.link-open = true; } }
+            PhoneStatus {
+                limit: max(90px, root.width - 222px);
+                text: root.verified-chip;
+                good: root.verified-good;
+                clicked => { root.phone-status = true; }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if !root.compact-nav: HorizontalLayout {
             height: 46px;
             spacing: root.narrow ? 6px : 10px;
             VerticalLayout { alignment: center; FlipLogo { width: 30px; height: 38px; } }
@@ -810,7 +883,7 @@ export component Dashboard inherits Rectangle {
                 }
             }
         }
-        if root.narrow && !Device.phone: WalletReleaseLine { version: root.app-version; }
+        if root.narrow && !root.compact-nav: WalletReleaseLine { version: root.app-version; }
 
         if root.retired-point-path != "": Card {
             VerticalLayout {
@@ -826,7 +899,7 @@ export component Dashboard inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     alignment: start;
-                    if !Device.phone: Btn {
+                    if !root.compact-nav: Btn {
                         text: @tr("Open folder");
                         clicked => { if !root.retired-point-busy { root.open-retired-point(); } }
                     }
@@ -1101,7 +1174,7 @@ export component Dashboard inherits Rectangle {
         }
 
         // 0.4.9A: the strip ends where the cards above it end, not under the scrollbar
-        if Theme.instrument && !root.narrow && !Device.phone: HorizontalLayout {
+        if Theme.instrument && !root.narrow && !root.compact-nav: HorizontalLayout {
             padding-right: 14px;
             StatusStrip {
                 tor-tone: root.tor-tone;
@@ -1133,7 +1206,7 @@ export component Dashboard inherits Rectangle {
                 if ConnectionCheck.has-card && root.in-main: ConnectionSetupCard {}
                 spacing: 10px;
                 alignment: start;
-                if Device.phone && root.phone-tab == 0: BalanceSurface {
+                if root.compact-nav && root.phone-tab == 0: BalanceSurface {
                     VerticalLayout {
                         padding: 12px;
                         spacing: 8px;
@@ -1155,20 +1228,7 @@ export component Dashboard inherits Rectangle {
                             make-identity => { root.make-identity(); }
                             show-contact-card => { root.open(23); }
                         }
-                        HorizontalLayout {
-                            spacing: 4px;
-                            Btn {
-                                kind: text; size: S; inset: 4px; wrap-label: true;
-                                text: root.width < 400px ? @tr("Details") : @tr("Sync details");
-                                accessible-label: @tr("Sync details");
-                                horizontal-stretch: 1; clicked => { root.open(15); }
-                            }
-                            Btn {
-                                kind: text; size: S; inset: 4px; wrap-label: true;
-                                text: @tr("Find coins");
-                                horizontal-stretch: 1; clicked => { root.open(22); }
-                            }
-                        }
+                        if root.phone-details: Btn { kind: text; size: S; text: @tr("Find coins"); clicked => { root.open(22); } }
                         HorizontalLayout {
                             spacing: 8px;
                             Btn { kind: primary; size: L; text: @tr("Send"); leading-icon: Icons.outgoing-payment; inset: 6px; horizontal-stretch: 1; clicked => { root.open(1); } }
@@ -1177,11 +1237,11 @@ export component Dashboard inherits Rectangle {
                         }
                     }
                 }
-                if Device.phone && root.phone-tab == 0 && Theme.instrument: PaymentDelivery {
+                if root.compact-nav && root.phone-tab == 0 && !Theme.flow && Theme.instrument: PaymentDelivery {
                     compact: true; tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good;
                 }
-                if !Device.phone: BalanceCard { balance: root.balance; balance-note: root.balance-note; incoming: root.incoming; verified: root.verified; verified-chip: root.verified-chip; verified-good: root.verified-good; narrow: true; tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good; open(n) => { root.open(n); } connection => { root.link-open = true; } }
-                if Theme.instrument && !Device.phone: StatusStrip {
+                if !root.compact-nav: BalanceCard { balance: root.balance; balance-note: root.balance-note; incoming: root.incoming; verified: root.verified; verified-chip: root.verified-chip; verified-good: root.verified-good; narrow: true; tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good; open(n) => { root.open(n); } connection => { root.link-open = true; } }
+                if Theme.instrument && !root.compact-nav: StatusStrip {
                     compact: true;
                     tor-tone: root.tor-tone;
                     tor-line: root.tor-line;
@@ -1206,7 +1266,7 @@ export component Dashboard inherits Rectangle {
                     payment: payment;
                     action(op, which) => { root.contact-payment-action(op, which); }
                 }
-                if root.waiting.length > 0 && root.in-main: WaitCard { waiting: root.waiting; narrow: true; act(i, yes) => { root.act(i, yes); } }
+                if !root.compact-nav && root.waiting.length > 0 && root.in-main: WaitCard { waiting: root.waiting; narrow: true; act(i, yes) => { root.act(i, yes); } }
                 // a phone keeps the three latest: a list scrolled inside the scrolled page would catch the finger
                 if root.in-main && Settings.first-steps-due && !Settings.first-steps-hidden && !(root.identity-made && root.contacts.length > 0 && root.ops.length > 0): FirstSteps {
                     key-made: root.identity-made;
@@ -1216,13 +1276,35 @@ export component Dashboard inherits Rectangle {
                     add-contact => { root.open(6); }
                     receive => { InvoiceFor.name = ""; root.open(4); }
                 }
-                if root.in-main: OpsCard { ops: root.ops; carded: root.op-carded; all => { root.all-ops(); } show(i) => { root.op-show(i); } receive => { InvoiceFor.name = ""; root.open(4); } }
-                if Device.phone && root.phone-tab == 0: PhoneWays {
-                    open(n) => { root.open(n); }
-                    connection => { root.link-open = true; }
-                    board => { root.phone-tab = 2; Marketplace.pick(1); }
+                if root.compact-nav && root.in-main: VerticalLayout {
+                    spacing: 6px;
+                    HomeTiles {
+                            waiting: root.waiting; contacts: root.contacts;
+                            compact: true;
+                            status: root.verified-chip;
+                            address: root.address-groups.length > 0 ? root.address-groups[0] + "…" : "";
+                            review => { root.incoming-all(); }
+                            network => { root.link-open = true; }
+                            card => { root.open(23); }
+                        }
+                    CommandLine { horizontal-stretch: 1; }
+                    if Commands.open: CommandPanel {}
+                    HorizontalLayout {
+                        Text { text: @tr("Feed"); color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                        Btn { size: S; kind: text; text: @tr("Payments"); clicked => { root.all-ops(); } }
+                    }
+                    for line[i] in root.all-lines: VerticalLayout {
+                        if i < 8: FeedRow {
+                            line: line;
+                            open => { root.detail(i); }
+                            retry => { root.op-tor-retry(i); }
+                            show-text => { root.op-show(i); }
+                        }
+                    }
+                    if root.all-lines.length == 0: Muted { text: @tr("No operations yet"); }
                 }
-                if Device.phone && root.phone-tab == 3: PhoneMore {
+                if !root.compact-nav && root.in-main: OpsCard { ops: root.ops; carded: root.op-carded; all => { root.all-ops(); } show(i) => { root.op-show(i); } receive => { InvoiceFor.name = ""; root.open(4); } }
+                if root.compact-nav && root.phone-tab == 3: PhoneMore {
                     version: root.app-version;
                     active-problems: root.active-problems;
                     connection-line: root.tor-line;
@@ -1280,17 +1362,46 @@ export component Dashboard inherits Rectangle {
             }
         }
     }
-    if Device.phone: phone-nav := PhoneNav {
+        if People.open: PeoplePage {
+            x: root.flow ? 100px : 0px;
+            width: root.width - self.x;
+            y: 0px;
+            height: root.height - (root.compact-nav ? 86px : 0px);
+            contacts: root.contacts;
+            current: root.picked-at-start;
+            chat-key: root.chat-key;
+            chat-name: root.chat-name;
+            chat-note: root.chat-note;
+            lines: root.chat-lines;
+            busy: root.chat-busy;
+            sent: root.chat-sent;
+            error: root.chat-error;
+            can-write: root.chat-can-write;
+            payments: root.contact-payments;
+            payment-action(key, action) => { root.contact-payment-action(key, action); }
+            open(n) => { root.open(n); }
+            chat(i) => { root.chat(i); }
+            chat-send(text) => { root.chat-send(text); }
+            pay(i) => { root.contact-pay(i); }
+            menu(i) => { root.contact-menu(i); }
+            apart(i) => { root.contact-apart(i); }
+            edit(i) => { root.contact-edit(i); }
+            compare(i) => { root.contact-compare(i); }
+            remove(i) => { root.ask-remove(i); }
+        }
+    if root.compact-nav: phone-nav := PhoneNav {
         width: root.width;
         y: root.height - self.height;
-        tab: root.phone-tab;
+        tab: People.open ? 2 : root.phone-tab;
         unread-contacts: root.unread-contacts;
         pick(part) => {
-            if part == 1 { root.all-ops(); } else { root.phone-tab = part; }
+            if part == 2 { People.tab = 0; People.open = true; }
+            else if part == 4 || part == 5 { Marketplace.open-service(part - 3); }
+            else { People.open = false; root.phone-tab = part; }
         }
     }
     // the mark of the header, opened: where the wallet stands and what it is connected through
-    if Device.phone && root.phone-status: Sheet {
+    if root.compact-nav && root.phone-status: Sheet {
         title: root.verified-chip;
         close => { root.phone-status = false; }
         Text { text: root.verified; color: Theme.text; font-size: 14px; wrap: word-wrap; }

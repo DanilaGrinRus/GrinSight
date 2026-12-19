@@ -1467,9 +1467,6 @@ msgstr "Les sorties choisies ne couvrent pas le montant et les frais. Choisissez
 msgid "The connection to the wallet at this address was lost"
 msgstr "La connexion au portefeuille à cette adresse a été perdue"
 
-msgid "The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."
-msgstr "Le contact trouve sa clé de message (npub1…) dans « Mes coordonnées ». Son adresse permet d’afficher son nom dans la fenêtre de signature."
-
 msgid "The conversation will be here"
 msgstr "La conversation apparaîtra ici"
 
@@ -10379,12 +10376,6 @@ msgstr "Afficher les événements"
 msgid "Compare six words"
 msgstr "Comparer six mots"
 
-msgid "Signed contact card"
-msgstr "Carte de contact signée"
-
-msgid "Save to the v2 address book"
-msgstr "Enregistrer dans le carnet v2"
-
 msgid "Signature valid"
 msgstr "Signature valide"
 
@@ -10515,17 +10506,11 @@ msgstr "Création impossible. Vérifiez le mot de passe, l’heure validée et l
 msgid "Code unavailable. Check the invitation settings."
 msgstr "Code indisponible. Vérifiez les paramètres d’invitation."
 
-msgid "My signed v2 card"
-msgstr "Ma carte v2 signée"
-
 msgid "Create my signed v2 card"
 msgstr "Créer ma carte v2 signée"
 
 msgid "Sign my contact card"
 msgstr "Signer ma carte"
-
-msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
-msgstr "Pour une personne. Contient votre identifiant, vos clés Nostr et GlauxMail et les relais choisis. Rien ne sera publié."
 
 msgid "Choose Nostr relays in the connection settings first."
 msgstr "Choisissez d’abord les relais Nostr dans les paramètres de connexion."
@@ -10538,12 +10523,6 @@ msgstr "Inclure mon adresse GRIN"
 
 msgid "Copy signed card"
 msgstr "Copier la carte signée"
-
-msgid "Create one-use invitation code"
-msgstr "Créer un code d’invitation à usage unique"
-
-msgid "Send this code separately"
-msgstr "Envoyez ce code séparément"
 
 #. runtime
 msgid "Check the password, identity and signed data."
@@ -10651,10 +10630,6 @@ msgstr "Aucun contact v2 enregistré."
 msgid "Showing 512 contacts. Enter another ID manually."
 msgstr "512 contacts affichés. Saisissez un autre identifiant manuellement."
 
-#. runtime
-msgid "Could not add Nostr. Check the password and review the latest card first."
-msgstr "Ajout de Nostr impossible. Vérifiez le mot de passe et consultez la dernière carte."
-
 msgid "Saved v2 contacts"
 msgstr "Contacts v2 enregistrés"
 
@@ -10663,9 +10638,6 @@ msgstr "Choisissez un contact ou saisissez son identifiant."
 
 msgid "An existing contact conflicts with this card. Nothing will be overwritten."
 msgstr "Conflit avec un contact existant. Rien ne sera écrasé."
-
-msgid "Nostr contact added."
-msgstr "Contact Nostr ajouté."
 
 msgid "Load saved contacts"
 msgstr "Charger les contacts"
@@ -10685,3 +10657,147 @@ msgstr "Cartes enregistrées"
 #. runtime
 msgid "Identity moved. Verify again."
 msgstr "Identité transférée. Vérifiez à nouveau."
+
+msgid "Home tiles"
+msgstr "Tuiles de l’accueil"
+
+msgid "Move up"
+msgstr "Monter"
+
+msgid "Move down"
+msgstr "Descendre"
+
+msgid "Markets"
+msgstr "Marchés"
+
+msgid "Add GlauxMail to active contacts"
+msgstr "Ajouter GlauxMail aux contacts"
+
+msgid "Add only"
+msgstr "Ajouter seulement"
+
+#. runtime
+msgid "Changes saved. Reopen the latest card to see its channels."
+msgstr "Modifications enregistrées. Rouvrez la dernière carte pour voir ses canaux."
+
+#. runtime
+msgid "Could not add this channel. Check the password and review the latest card."
+msgstr "Impossible d’ajouter ce canal. Vérifiez le mot de passe et la dernière carte."
+
+msgid "For older versions"
+msgstr "Pour les anciennes versions"
+
+msgid "For one person. An invitation is included if you require one."
+msgstr "Pour une personne. Une invitation est incluse si vous l’exigez."
+
+msgid "For publication"
+msgstr "Pour publication"
+
+msgid "I checked the name and GlauxMail key above"
+msgstr "J’ai vérifié le nom et la clé GlauxMail ci-dessus"
+
+msgid "Included"
+msgstr "Inclus"
+
+msgid "Included in the link"
+msgstr "Inclus dans le lien"
+
+msgid "Invitation"
+msgstr "Invitation"
+
+msgid "Invitation included in the link."
+msgstr "L’invitation est incluse dans le lien."
+
+msgid "Key and relays"
+msgstr "Clé et relais"
+
+msgid "New invitation code"
+msgstr "Nouveau code d’invitation"
+
+msgid "No I2P address or invitation code. Nothing is posted automatically."
+msgstr "Sans adresse I2P ni code d’invitation. Rien n’est publié automatiquement."
+
+#. runtime
+msgid "Nostr is off. Exchange QR codes in person."
+msgstr "Nostr est désactivé. Échangez vos codes QR en personne."
+
+msgid "Not included"
+msgstr "Non inclus"
+
+msgid "Public keys"
+msgstr "Clés publiques"
+
+msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
+msgstr "Scannez le code QR avec votre téléphone et ouvrez le lien dans GrinSight, ou collez la carte ici."
+
+msgid "Show in person"
+msgstr "En personne"
+
+msgid "The card stays the same. Previously issued codes are not revoked."
+msgstr "La carte reste inchangée. Les codes précédents ne sont pas révoqués."
+
+msgid "This address can reveal when you are online."
+msgstr "Cette adresse peut révéler quand vous êtes en ligne."
+
+msgid "Via I2P"
+msgstr "Via I2P"
+
+msgid "Without a code, the request only reaches people who accept requests from everyone."
+msgstr "Sans code, la demande n’aboutit que si la personne accepte les demandes de tout le monde."
+
+msgid "You received a card"
+msgstr "Carte reçue"
+
+msgid "Add contact"
+msgstr "Ajouter un contact"
+
+msgid "Ask relays again"
+msgstr "Interroger à nouveau les relais"
+
+msgid "Blocked"
+msgstr "Bloqués"
+
+msgid "By name"
+msgstr "Par nom"
+
+msgid "Conversations"
+msgstr "Discussions"
+
+msgid "Export book"
+msgstr "Exporter le carnet"
+
+msgid "From board"
+msgstr "Du tableau"
+
+msgid "GlauxMail only"
+msgstr "GlauxMail uniquement"
+
+msgid "Hidden"
+msgstr "Masqués"
+
+msgid "IP may be visible"
+msgstr "IP potentiellement visible"
+
+msgid "Import book"
+msgstr "Importer le carnet"
+
+msgid "My card and keys"
+msgstr "Ma carte et mes clés"
+
+msgid "Nostr only"
+msgstr "Nostr uniquement"
+
+msgid "Paused"
+msgstr "En pause"
+
+msgid "Requests"
+msgstr "Demandes"
+
+msgid "Save and restore"
+msgstr "Sauvegarde et restauration"
+
+msgid "Transfer file"
+msgstr "Fichier de transfert"
+
+msgid "Who can contact me first"
+msgstr "Qui peut me contacter en premier"

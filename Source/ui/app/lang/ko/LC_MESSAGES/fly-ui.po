@@ -1467,9 +1467,6 @@ msgstr "선택한 출력으로 금액과 수수료를 충당할 수 없습니다
 msgid "The connection to the wallet at this address was lost"
 msgstr "이 주소의 지갑과 연결이 끊겼습니다"
 
-msgid "The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."
-msgstr "상대는 ‘내 정보’에서 자신의 메시지 키(npub1…)를 찾을 수 있습니다. 주소가 있으면 서명 창에 상대 이름이 표시됩니다."
-
 msgid "The conversation will be here"
 msgstr "여기에 대화가 표시됩니다"
 
@@ -10379,12 +10376,6 @@ msgstr "이벤트 보기"
 msgid "Compare six words"
 msgstr "단어 6개 비교"
 
-msgid "Signed contact card"
-msgstr "서명된 연락처 카드"
-
-msgid "Save to the v2 address book"
-msgstr "주소록 v2에 저장"
-
 msgid "Signature valid"
 msgstr "유효한 서명"
 
@@ -10515,17 +10506,11 @@ msgstr "명함을 만들 수 없습니다. 비밀번호, 검증된 시각 및 �
 msgid "Code unavailable. Check the invitation settings."
 msgstr "코드를 사용할 수 없습니다. 초대 설정을 확인하세요."
 
-msgid "My signed v2 card"
-msgstr "서명된 내 v2 명함"
-
 msgid "Create my signed v2 card"
 msgstr "서명된 내 v2 명함 만들기"
 
 msgid "Sign my contact card"
 msgstr "내 명함 서명"
-
-msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
-msgstr "한 사람을 위한 명함입니다. 내 식별자와 Nostr 및 GlauxMail 키, 선택한 릴레이가 포함됩니다. 공개되지 않습니다."
 
 msgid "Choose Nostr relays in the connection settings first."
 msgstr "먼저 연결 설정에서 Nostr 릴레이를 선택하세요."
@@ -10538,12 +10523,6 @@ msgstr "내 GRIN 주소 포함"
 
 msgid "Copy signed card"
 msgstr "서명된 명함 복사"
-
-msgid "Create one-use invitation code"
-msgstr "일회용 초대 코드 만들기"
-
-msgid "Send this code separately"
-msgstr "이 코드는 별도로 보내세요"
 
 #. runtime
 msgid "Check the password, identity and signed data."
@@ -10651,10 +10630,6 @@ msgstr "저장된 v2 연락처가 없습니다."
 msgid "Showing 512 contacts. Enter another ID manually."
 msgstr "연락처 512개가 표시됩니다. 다른 ID는 직접 입력하세요."
 
-#. runtime
-msgid "Could not add Nostr. Check the password and review the latest card first."
-msgstr "Nostr를 추가할 수 없습니다. 비밀번호를 확인하고 최신 명함을 검토하세요."
-
 msgid "Saved v2 contacts"
 msgstr "저장된 v2 연락처"
 
@@ -10663,9 +10638,6 @@ msgstr "연락처를 선택하거나 아래에 ID를 입력하세요."
 
 msgid "An existing contact conflicts with this card. Nothing will be overwritten."
 msgstr "기존 연락처와 충돌합니다. 덮어쓰지 않습니다."
-
-msgid "Nostr contact added."
-msgstr "Nostr 연락처가 추가되었습니다."
 
 msgid "Load saved contacts"
 msgstr "저장된 연락처 불러오기"
@@ -10685,3 +10657,147 @@ msgstr "저장된 명함"
 #. runtime
 msgid "Identity moved. Verify again."
 msgstr "신원이 이전되었습니다. 다시 확인하세요."
+
+msgid "Home tiles"
+msgstr "홈 타일"
+
+msgid "Move up"
+msgstr "위로"
+
+msgid "Move down"
+msgstr "아래로"
+
+msgid "Markets"
+msgstr "거래소"
+
+msgid "Add GlauxMail to active contacts"
+msgstr "GlauxMail을 연락처에 추가"
+
+msgid "Add only"
+msgstr "추가만 하기"
+
+#. runtime
+msgid "Changes saved. Reopen the latest card to see its channels."
+msgstr "변경 사항을 저장했습니다. 최신 명함을 다시 열어 채널을 확인하세요."
+
+#. runtime
+msgid "Could not add this channel. Check the password and review the latest card."
+msgstr "채널을 추가할 수 없습니다. 비밀번호와 최신 명함을 확인하세요."
+
+msgid "For older versions"
+msgstr "이전 버전용"
+
+msgid "For one person. An invitation is included if you require one."
+msgstr "한 사람용입니다. 초대가 필요한 경우 초대 코드가 포함됩니다."
+
+msgid "For publication"
+msgstr "공개용"
+
+msgid "I checked the name and GlauxMail key above"
+msgstr "위의 이름과 GlauxMail 키를 확인했습니다"
+
+msgid "Included"
+msgstr "포함됨"
+
+msgid "Included in the link"
+msgstr "링크에 포함됨"
+
+msgid "Invitation"
+msgstr "초대"
+
+msgid "Invitation included in the link."
+msgstr "링크에 초대가 포함되어 있습니다."
+
+msgid "Key and relays"
+msgstr "키 및 릴레이"
+
+msgid "New invitation code"
+msgstr "새 초대 코드"
+
+msgid "No I2P address or invitation code. Nothing is posted automatically."
+msgstr "I2P 주소와 초대 코드가 제외됩니다. 자동으로 게시되지 않습니다."
+
+#. runtime
+msgid "Nostr is off. Exchange QR codes in person."
+msgstr "Nostr가 꺼져 있습니다. 직접 만나 QR 코드를 교환하세요."
+
+msgid "Not included"
+msgstr "포함되지 않음"
+
+msgid "Public keys"
+msgstr "공개 키"
+
+msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
+msgstr "휴대폰 카메라로 QR 코드를 스캔하고 GrinSight에서 링크를 열거나 여기에 명함을 붙여넣으세요."
+
+msgid "Show in person"
+msgstr "직접 보여주기"
+
+msgid "The card stays the same. Previously issued codes are not revoked."
+msgstr "명함은 그대로입니다. 기존 코드는 취소되지 않습니다."
+
+msgid "This address can reveal when you are online."
+msgstr "이 주소를 통해 온라인 상태가 노출될 수 있습니다."
+
+msgid "Via I2P"
+msgstr "I2P 경유"
+
+msgid "Without a code, the request only reaches people who accept requests from everyone."
+msgstr "코드가 없으면 모든 사람의 요청을 허용하는 상대에게만 전달됩니다."
+
+msgid "You received a card"
+msgstr "받은 명함"
+
+msgid "Add contact"
+msgstr "연락처 추가"
+
+msgid "Ask relays again"
+msgstr "릴레이에 다시 요청"
+
+msgid "Blocked"
+msgstr "차단 목록"
+
+msgid "By name"
+msgstr "이름으로"
+
+msgid "Conversations"
+msgstr "대화"
+
+msgid "Export book"
+msgstr "주소록 내보내기"
+
+msgid "From board"
+msgstr "게시판에서"
+
+msgid "GlauxMail only"
+msgstr "GlauxMail만"
+
+msgid "Hidden"
+msgstr "숨김"
+
+msgid "IP may be visible"
+msgstr "IP가 노출될 수 있음"
+
+msgid "Import book"
+msgstr "주소록 가져오기"
+
+msgid "My card and keys"
+msgstr "내 명함과 키"
+
+msgid "Nostr only"
+msgstr "Nostr만"
+
+msgid "Paused"
+msgstr "일시 중지"
+
+msgid "Requests"
+msgstr "요청"
+
+msgid "Save and restore"
+msgstr "저장 및 복원"
+
+msgid "Transfer file"
+msgstr "이전 파일"
+
+msgid "Who can contact me first"
+msgstr "먼저 연락할 수 있는 사람"

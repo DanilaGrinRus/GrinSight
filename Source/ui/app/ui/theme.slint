@@ -354,6 +354,14 @@ export global Help {
 }
 
 export global Settings {
+    in-out property <[int]> home-tiles: [1,2,3,4,-5,-6];
+    callback adjust-tile(int,int);
+    pure public function tile-name(id:int) -> string {
+        return Math.abs(id) == 1 ? @tr("Waiting for you") : Math.abs(id) == 2 ? @tr("People")
+            : Math.abs(id) == 3 ? @tr("Board") : Math.abs(id) == 4 ? @tr("Exchange service")
+            : Math.abs(id) == 5 ? @tr("Network center") : @tr("My details");
+    }
+
     in-out property <string> language: "en";
     in-out property <string> font-license;
     out property <string> primary-font: "Onest GrinSight";

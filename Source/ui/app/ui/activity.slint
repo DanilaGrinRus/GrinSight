@@ -46,7 +46,7 @@ component Round inherits Rectangle {
 
 // The module status is independent of its activity journal. Opening it
 // never grants consent, acknowledges a notice or submits a request.
-component ModuleTile inherits Rectangle {
+export component ModuleTile inherits Rectangle {
     in property <string> sign;
     in property <string> label;
     in property <bool> available;
@@ -202,6 +202,7 @@ component SwitchCell inherits Rectangle {
 }
 
 export component ActivityBlock inherits Rectangle {
+    in property <bool> show-services: true;
     // what waits for the owner: its count, the first one and its action
     in property <int> waiting;
     in property <string> first-who;
@@ -313,7 +314,7 @@ export component ActivityBlock inherits Rectangle {
                 if root.first-action != "": VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; text: root.first-action; clicked => { root.act-first(); } } }
             }
         }
-        HorizontalLayout {
+        if root.show-services: HorizontalLayout {
             spacing: 8px;
             activity-board := ModuleTile {
                 sign: RowSigns.board;

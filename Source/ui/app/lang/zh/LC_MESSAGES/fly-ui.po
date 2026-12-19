@@ -1467,9 +1467,6 @@ msgstr "所选输出不足以支付金额和手续费。请选择更多输出，
 msgid "The connection to the wallet at this address was lost"
 msgstr "与该地址钱包的连接已断开"
 
-msgid "The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."
-msgstr "对方可以在“我的收款信息”中找到自己的消息密钥（npub1…）。有了地址，签名窗口就能显示对方的名字。"
-
 msgid "The conversation will be here"
 msgstr "对话将显示在这里"
 
@@ -10379,12 +10376,6 @@ msgstr "查看事件"
 msgid "Compare six words"
 msgstr "核对六个词"
 
-msgid "Signed contact card"
-msgstr "已签名的名片"
-
-msgid "Save to the v2 address book"
-msgstr "保存到新版通讯录"
-
 msgid "Signature valid"
 msgstr "签名有效"
 
@@ -10515,17 +10506,11 @@ msgstr "无法创建名片。请检查密码、已验证的时间和所选渠道
 msgid "Code unavailable. Check the invitation settings."
 msgstr "无法获取邀请码。请检查邀请设置。"
 
-msgid "My signed v2 card"
-msgstr "我的 v2 签名名片"
-
 msgid "Create my signed v2 card"
 msgstr "创建我的 v2 签名名片"
 
 msgid "Sign my contact card"
 msgstr "签署我的名片"
-
-msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
-msgstr "仅供一人使用。包含您的身份标识、Nostr 和 GlauxMail 密钥及所选中继。不会公开发布。"
 
 msgid "Choose Nostr relays in the connection settings first."
 msgstr "请先在连接设置中选择 Nostr 中继。"
@@ -10538,12 +10523,6 @@ msgstr "包含我的 GRIN 地址"
 
 msgid "Copy signed card"
 msgstr "复制签名名片"
-
-msgid "Create one-use invitation code"
-msgstr "生成一次性邀请码"
-
-msgid "Send this code separately"
-msgstr "请单独发送此码"
 
 #. runtime
 msgid "Check the password, identity and signed data."
@@ -10651,10 +10630,6 @@ msgstr "没有保存的 v2 联系人。"
 msgid "Showing 512 contacts. Enter another ID manually."
 msgstr "已显示 512 位联系人。可手动输入其他 ID。"
 
-#. runtime
-msgid "Could not add Nostr. Check the password and review the latest card first."
-msgstr "无法添加 Nostr。请先检查密码并查看最新名片。"
-
 msgid "Saved v2 contacts"
 msgstr "已保存的 v2 联系人"
 
@@ -10663,9 +10638,6 @@ msgstr "选择联系人或在下方输入 ID。"
 
 msgid "An existing contact conflicts with this card. Nothing will be overwritten."
 msgstr "此名片与已有联系人冲突。不会覆盖任何数据。"
-
-msgid "Nostr contact added."
-msgstr "已添加 Nostr 联系人。"
 
 msgid "Load saved contacts"
 msgstr "加载已保存的联系人"
@@ -10685,3 +10657,147 @@ msgstr "已保存的名片"
 #. runtime
 msgid "Identity moved. Verify again."
 msgstr "身份已迁移。请重新核对。"
+
+msgid "Home tiles"
+msgstr "首页卡片"
+
+msgid "Move up"
+msgstr "上移"
+
+msgid "Move down"
+msgstr "下移"
+
+msgid "Markets"
+msgstr "交易所"
+
+msgid "Add GlauxMail to active contacts"
+msgstr "将 GlauxMail 添加到联系人"
+
+msgid "Add only"
+msgstr "仅添加"
+
+#. runtime
+msgid "Changes saved. Reopen the latest card to see its channels."
+msgstr "更改已保存。重新打开最新名片即可查看联系渠道。"
+
+#. runtime
+msgid "Could not add this channel. Check the password and review the latest card."
+msgstr "无法添加此渠道。请检查密码和最新名片。"
+
+msgid "For older versions"
+msgstr "适用于旧版本"
+
+msgid "For one person. An invitation is included if you require one."
+msgstr "仅供一人使用。如果您要求提供邀请码，系统会自动添加。"
+
+msgid "For publication"
+msgstr "公开使用"
+
+msgid "I checked the name and GlauxMail key above"
+msgstr "我已核对以上姓名和 GlauxMail 密钥"
+
+msgid "Included"
+msgstr "已包含"
+
+msgid "Included in the link"
+msgstr "链接中已包含"
+
+msgid "Invitation"
+msgstr "邀请"
+
+msgid "Invitation included in the link."
+msgstr "链接中已包含邀请。"
+
+msgid "Key and relays"
+msgstr "密钥和中继"
+
+msgid "New invitation code"
+msgstr "新邀请码"
+
+msgid "No I2P address or invitation code. Nothing is posted automatically."
+msgstr "不含 I2P 地址或邀请码。不会自动发布。"
+
+#. runtime
+msgid "Nostr is off. Exchange QR codes in person."
+msgstr "Nostr 已关闭。请当面互扫二维码。"
+
+msgid "Not included"
+msgstr "未包含"
+
+msgid "Public keys"
+msgstr "公钥"
+
+msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
+msgstr "用手机相机扫描二维码并在 GrinSight 中打开链接，或在此粘贴名片。"
+
+msgid "Show in person"
+msgstr "当面出示"
+
+msgid "The card stays the same. Previously issued codes are not revoked."
+msgstr "名片保持不变。之前发放的邀请码不会被撤销。"
+
+msgid "This address can reveal when you are online."
+msgstr "此地址可能会透露您何时在线。"
+
+msgid "Via I2P"
+msgstr "通过 I2P"
+
+msgid "Without a code, the request only reaches people who accept requests from everyone."
+msgstr "没有邀请码时，只有允许所有人发送请求的用户才能收到。"
+
+msgid "You received a card"
+msgstr "收到名片"
+
+msgid "Add contact"
+msgstr "添加联系人"
+
+msgid "Ask relays again"
+msgstr "重新查询中继"
+
+msgid "Blocked"
+msgstr "已屏蔽"
+
+msgid "By name"
+msgstr "按名称"
+
+msgid "Conversations"
+msgstr "会话"
+
+msgid "Export book"
+msgstr "导出通讯录"
+
+msgid "From board"
+msgstr "来自公告板"
+
+msgid "GlauxMail only"
+msgstr "仅 GlauxMail"
+
+msgid "Hidden"
+msgstr "已隐藏"
+
+msgid "IP may be visible"
+msgstr "IP 可能可见"
+
+msgid "Import book"
+msgstr "导入通讯录"
+
+msgid "My card and keys"
+msgstr "我的名片和密钥"
+
+msgid "Nostr only"
+msgstr "仅 Nostr"
+
+msgid "Paused"
+msgstr "已暂停"
+
+msgid "Requests"
+msgstr "请求"
+
+msgid "Save and restore"
+msgstr "保存与恢复"
+
+msgid "Transfer file"
+msgstr "迁移文件"
+
+msgid "Who can contact me first"
+msgstr "谁可以主动联系我"

@@ -122,6 +122,8 @@ component WalletSquare inherits Rectangle {
 export component FlowRail inherits Rectangle {
     in property <bool> board-news;
     in property <bool> people-shown;
+    in property <bool> has-board;
+    in property <bool> has-exchange;
     callback wallet();
     callback people();
     callback board();
@@ -142,11 +144,9 @@ export component FlowRail inherits Rectangle {
             spacing: 5px;
         HorizontalLayout { alignment: center; FlipLogo { width: 36px; height: 36px; } }
         HorizontalLayout { alignment: center; RailButton { sign: FlowSigns.wallet; says: @tr("Wallet"); current: !root.people-shown; clicked => { root.wallet(); } } }
-        HorizontalLayout { alignment: center; rail-people := RailButton { sign: FlowSigns.people; says: @tr("People"); clicked => { root.people(); } } }
-        // 0.5.3B: the group conversations, beside the address book
-        HorizontalLayout { alignment: center; rail-groups := RailButton { sign: FlowSigns.groups; says: @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } } }
-        HorizontalLayout { alignment: center; rail-board := RailButton { sign: FlowSigns.board; says: @tr("Board"); news: root.board-news; clicked => { root.board(); } } }
-        HorizontalLayout { alignment: center; rail-exchange := RailButton { sign: FlowSigns.exchange; says: @tr("Exchange service"); clicked => { root.exchange(); } } }
+        HorizontalLayout { alignment: center; rail-people := RailButton { sign: FlowSigns.people; says: @tr("People"); current: root.people-shown; clicked => { root.people(); } } }
+        if root.has-board: HorizontalLayout { alignment: center; rail-board := RailButton { sign: FlowSigns.board; says: @tr("Board"); news: root.board-news; clicked => { root.board(); } } }
+        if root.has-exchange: HorizontalLayout { alignment: center; rail-exchange := RailButton { sign: FlowSigns.exchange; says: @tr("Markets"); clicked => { root.exchange(); } } }
         HorizontalLayout { alignment: center; rail-settings := RailButton { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } } }
         Rectangle { min-height: 8px; vertical-stretch: 1; }
         HorizontalLayout { alignment: center; NoticeBell {} }

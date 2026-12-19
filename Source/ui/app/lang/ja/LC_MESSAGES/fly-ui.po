@@ -1467,9 +1467,6 @@ msgstr "選択した出力では金額と手数料をまかなえません。出
 msgid "The connection to the wallet at this address was lost"
 msgstr "このアドレスのウォレットとの接続が切断されました"
 
-msgid "The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."
-msgstr "相手は「自分の情報」でメッセージキー（npub1…）を確認できます。アドレスがあると、署名画面に相手の名前が表示されます。"
-
 msgid "The conversation will be here"
 msgstr "ここに会話が表示されます"
 
@@ -10379,12 +10376,6 @@ msgstr "イベントを表示"
 msgid "Compare six words"
 msgstr "6 単語を照合"
 
-msgid "Signed contact card"
-msgstr "署名付き連絡先カード"
-
-msgid "Save to the v2 address book"
-msgstr "アドレス帳 v2 に保存"
-
 msgid "Signature valid"
 msgstr "署名は有効です"
 
@@ -10515,17 +10506,11 @@ msgstr "名刺を作成できません。パスワード、検証済みの時刻
 msgid "Code unavailable. Check the invitation settings."
 msgstr "コードが利用できません。招待設定を確認してください。"
 
-msgid "My signed v2 card"
-msgstr "自分の署名済み v2 名刺"
-
 msgid "Create my signed v2 card"
 msgstr "自分の署名済み v2 名刺を作成"
 
 msgid "Sign my contact card"
 msgstr "名刺に署名"
-
-msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
-msgstr "1人用です。識別子、Nostr と GlauxMail の鍵、選択したリレーが含まれます。公開されません。"
 
 msgid "Choose Nostr relays in the connection settings first."
 msgstr "先に接続設定で Nostr リレーを選択してください。"
@@ -10538,12 +10523,6 @@ msgstr "自分の GRIN アドレスを含める"
 
 msgid "Copy signed card"
 msgstr "署名済み名刺をコピー"
-
-msgid "Create one-use invitation code"
-msgstr "使い捨て招待コードを作成"
-
-msgid "Send this code separately"
-msgstr "コードは別に送ってください"
 
 #. runtime
 msgid "Check the password, identity and signed data."
@@ -10651,10 +10630,6 @@ msgstr "保存済みの v2 連絡先はありません。"
 msgid "Showing 512 contacts. Enter another ID manually."
 msgstr "512件表示中。他のIDは手入力してください。"
 
-#. runtime
-msgid "Could not add Nostr. Check the password and review the latest card first."
-msgstr "Nostr を追加できません。パスワードと最新の名刺を確認してください。"
-
 msgid "Saved v2 contacts"
 msgstr "保存済み v2 連絡先"
 
@@ -10663,9 +10638,6 @@ msgstr "連絡先を選ぶか下にIDを入力してください。"
 
 msgid "An existing contact conflicts with this card. Nothing will be overwritten."
 msgstr "既存の連絡先と競合しています。データは上書きされません。"
-
-msgid "Nostr contact added."
-msgstr "Nostr の連絡先を追加しました。"
 
 msgid "Load saved contacts"
 msgstr "保存済み連絡先を読み込む"
@@ -10685,3 +10657,147 @@ msgstr "保存済み名刺"
 #. runtime
 msgid "Identity moved. Verify again."
 msgstr "本人情報が移行されました。再確認してください。"
+
+msgid "Home tiles"
+msgstr "ホームのタイル"
+
+msgid "Move up"
+msgstr "上へ"
+
+msgid "Move down"
+msgstr "下へ"
+
+msgid "Markets"
+msgstr "取引所"
+
+msgid "Add GlauxMail to active contacts"
+msgstr "GlauxMailを連絡先に追加"
+
+msgid "Add only"
+msgstr "追加のみ"
+
+#. runtime
+msgid "Changes saved. Reopen the latest card to see its channels."
+msgstr "変更を保存しました。最新の名刺を開き直すと通信手段を確認できます。"
+
+#. runtime
+msgid "Could not add this channel. Check the password and review the latest card."
+msgstr "通信手段を追加できませんでした。パスワードと最新の名刺を確認してください。"
+
+msgid "For older versions"
+msgstr "旧バージョン用"
+
+msgid "For one person. An invitation is included if you require one."
+msgstr "個人用です。招待が必要な設定の場合は招待コードが付きます。"
+
+msgid "For publication"
+msgstr "公開用"
+
+msgid "I checked the name and GlauxMail key above"
+msgstr "上の名前とGlauxMail鍵を確認しました"
+
+msgid "Included"
+msgstr "含まれています"
+
+msgid "Included in the link"
+msgstr "リンクに含まれています"
+
+msgid "Invitation"
+msgstr "招待"
+
+msgid "Invitation included in the link."
+msgstr "リンクに招待が含まれています。"
+
+msgid "Key and relays"
+msgstr "鍵とリレー"
+
+msgid "New invitation code"
+msgstr "新しい招待コード"
+
+msgid "No I2P address or invitation code. Nothing is posted automatically."
+msgstr "I2Pアドレスと招待コードは含みません。自動で公開されることはありません。"
+
+#. runtime
+msgid "Nostr is off. Exchange QR codes in person."
+msgstr "Nostrはオフです。対面でQRコードを交換してください。"
+
+msgid "Not included"
+msgstr "含まれません"
+
+msgid "Public keys"
+msgstr "公開鍵"
+
+msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
+msgstr "スマホのカメラでQRコードを読み取り、GrinSightでリンクを開くか、ここに名刺を貼り付けてください。"
+
+msgid "Show in person"
+msgstr "直接見せる"
+
+msgid "The card stays the same. Previously issued codes are not revoked."
+msgstr "名刺は変わりません。以前のコードは取り消されません。"
+
+msgid "This address can reveal when you are online."
+msgstr "このアドレスからオンラインの時間帯が分かる場合があります。"
+
+msgid "Via I2P"
+msgstr "I2P経由"
+
+msgid "Without a code, the request only reaches people who accept requests from everyone."
+msgstr "コードがないと、全員からのリクエストを許可している相手にしか届きません。"
+
+msgid "You received a card"
+msgstr "名刺が届きました"
+
+msgid "Add contact"
+msgstr "連絡先を追加"
+
+msgid "Ask relays again"
+msgstr "リレーに再照会"
+
+msgid "Blocked"
+msgstr "ブロック中"
+
+msgid "By name"
+msgstr "名前で"
+
+msgid "Conversations"
+msgstr "チャット"
+
+msgid "Export book"
+msgstr "アドレス帳を保存"
+
+msgid "From board"
+msgstr "掲示板から"
+
+msgid "GlauxMail only"
+msgstr "GlauxMail のみ"
+
+msgid "Hidden"
+msgstr "非表示"
+
+msgid "IP may be visible"
+msgstr "IP が見える場合があります"
+
+msgid "Import book"
+msgstr "アドレス帳を読み込む"
+
+msgid "My card and keys"
+msgstr "自分の名刺と鍵"
+
+msgid "Nostr only"
+msgstr "Nostr のみ"
+
+msgid "Paused"
+msgstr "一時停止中"
+
+msgid "Requests"
+msgstr "リクエスト"
+
+msgid "Save and restore"
+msgstr "保存と復元"
+
+msgid "Transfer file"
+msgstr "移行ファイル"
+
+msgid "Who can contact me first"
+msgstr "最初に連絡できる人"

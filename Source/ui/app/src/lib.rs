@@ -94,7 +94,7 @@ pub(crate) const APP_SLINT: &str = concat!(
 use fly_safe_display::{foreign_line, NAME_CHARS};
 #[cfg(any(test, feature = "qa-tools"))]
 use fly_safe_display::{address, amount, NANO};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use ui::{App, Device, Problem, Settings, SyncRow, Theme, ThemeName};
@@ -412,12 +412,36 @@ fn save_settings(path: &Path, text: &str) -> std::io::Result<()> {
 
 type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 
+const DEFAULT_TILES: [i32; 6] = [1, 2, 3, 4, -5, -6];
+
+fn tile_order(s: &str) -> Option<[i32; 6]> {
+    let mut values = [0; 6];
+    let mut keys = s.split(',');
+    for i in 0..values.len() {
+        let value = keys.next()?.parse::<i32>().ok()?;
+        let id = value.checked_abs()?;
+        if !(1..=6).contains(&id) || values[..i].iter().any(|v: &i32| v.abs() == id) {
+            return None;
+        }
+        values[i] = value;
+    }
+    keys.next().is_none().then_some(values)
+}
+
+#[test]
+fn tile_order_rejects_missing_duplicate_or_unrecognized_ids() {
+    assert_eq!(tile_order("-6,3,2,-1,4,5"), Some([-6,3,2,-1,4,5]));
+    for invalid in ["1,2", "1,2,3,4,5,6,7", "1,2,3,-2,5,6", "-2147483648,2,3,4,5,6", "0,2,3,4,5,6"] {
+        assert!(tile_order(invalid).is_none());
+    }
+}
+
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden", "ip-notice",
     "gather", "requisites", "problems", "tor_blocked", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
-    "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
+    "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
 ];
 
 /// 0.5.3: the answers of the first-start window that still wait for the new
@@ -576,7 +600,6 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
             ("tint", word) => saved_tint(word)
                 .map(|tint| app.global::<Theme>().set_tint(tint))
                 .is_some(),
-            ("interface", "flow") if cfg!(target_os = "android") => false,
             ("interface", word) => {
                 app.global::<Theme>().set_flow(word == "flow");
                 true
@@ -622,6 +645,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
         // versions is left as it was and no longer read, so that everyone
         // starts once on Прибор and may pick an old theme again
         ("look", theme_word(app.global::<Theme>().get_name()).into()),
+        ("home-tiles", settings.get_home_tiles().iter().map(|n| n.to_string()).collect::<Vec<_>>().join(",")),
         ("tint", tint_word(app.global::<Theme>().get_tint()).into()),
         // The two wallet layouts: Прибор and Лента.
         ("interface", if app.global::<Theme>().get_flow() { "flow" } else { "instrument" }.into()),
@@ -723,7 +747,7 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     let path = dir.path().join("ui.txt");
     let app = App::new()?;
     wire_settings(&app, Some(path.clone()));
-    assert_eq!(app.global::<Theme>().get_flow(), cfg!(any(target_os = "windows", target_os = "linux")));
+    assert_eq!(app.global::<Theme>().get_flow(), cfg!(any(target_os = "windows", target_os = "linux", target_os = "android")));
     app.global::<Theme>().set_flow(false);
     let onboarding = app.global::<ui::Onboarding>();
     onboarding.set_mode(2);
@@ -946,11 +970,12 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let network = NetworkSettings { path: path.clone(), relay_directory: None };
     let mut language = None;
     // 0.4.9A: Прибор is the only theme; an older theme comes back as its colour
+    let mut tiles = DEFAULT_TILES;
     let mut look_tint: Option<ui::Tint> = None;
     let mut tint: Option<ui::Tint> = None;
     let mut network_policy = NetworkPolicy::default();
     let mut screenshots: Option<&'static str> = None;
-    let mut flow = cfg!(any(target_os = "windows", target_os = "linux"));
+    let mut flow = cfg!(any(target_os = "windows", target_os = "linux", target_os = "android"));
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
         for line in text.lines().take(UI_FIELDS.len()) {
@@ -969,6 +994,9 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
                 "welcome=done" => app.global::<Settings>().set_welcome_done(true),
+                word if word.starts_with("home-tiles=") => {
+                    tiles = tile_order(&word["home-tiles=".len()..]).unwrap_or(DEFAULT_TILES);
+                }
                 "interface=flow" => flow = true,
                 "interface=instrument" => flow = false,
                 word if word.starts_with("first-start=") => {
@@ -986,14 +1014,33 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         }
     }
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    // An explicit choice overrides the desktop default. Android keeps its own layout.
-    app.global::<Theme>().set_flow(flow && !cfg!(target_os = "android"));
+    // Older Android profiles recorded instrument unconditionally. Select by width.
+    app.global::<Theme>().set_flow(flow || cfg!(target_os = "android"));
     // The initial palette is independent of the selected layout and platform.
     app.global::<Theme>().set_tint(tint.or(look_tint).unwrap_or(ui::Tint::Aurora));
     // 0.4.9C: screenshots are allowed on a phone unless the owner switched
     // them off; a mark left by an earlier run does not decide it. The pages
     // of the password and of the words stay closed either way.
     let settings = app.global::<Settings>();
+    settings.set_home_tiles(model(tiles.to_vec()));
+    let weak = app.as_weak();
+    settings.on_adjust_tile(move |index, delta| {
+        let Some(app) = weak.upgrade() else { return };
+        let prefs = app.global::<Settings>();
+        let mut list: Vec<_> = prefs.get_home_tiles().iter().collect();
+        let Ok(from) = usize::try_from(index) else { return };
+        if from >= list.len() { return; }
+        if delta == 0 {
+            list[from] = -list[from];
+        } else {
+            let Some(to) = index.checked_add(delta).and_then(|x| usize::try_from(x).ok()) else { return };
+            if to >= list.len() { return; }
+            let entry = list.remove(from);
+            list.insert(to, entry);
+        }
+        prefs.set_home_tiles(model(list));
+        prefs.invoke_save();
+    });
     settings.set_screenshots_allowed(screenshots_choice(screenshots, cfg!(target_os = "android")));
     settings.set_screenshots_switch(cfg!(target_os = "android"));
     words::wire(app);
