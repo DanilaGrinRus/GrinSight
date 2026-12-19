@@ -1,5 +1,7 @@
-//! Opt-in host boundary. No accepting contacts, posting to relays or signing
-//! payments through this RPC. All channel keys come from the unlocked host.
+//! Opt-in host boundary. Card previews never accept, publish or start network
+//! operations. Channel evidence comes exclusively from the unlocked host.
+#[path = "rpc_mail.rs"]
+mod mail;
 use super::*;
 use crate::{bad_params, fail, glaux_transport::GlauxIdentity, Host, HostFail, OpenWallet, Secret};
 use bech32::{FromBase32, ToBase32, Variant};
@@ -172,7 +174,10 @@ fn request<T: serde::de::DeserializeOwned>(line: &str) -> Result<T> {
 }
 
 fn query(wallet: &OpenWallet, method: &str) -> Result<Value> {
-    let command = json!({"jsonrpc":"2.0","id":1,"method":method,"params":{}});
+    invoke(wallet, method, json!({}))
+}
+fn invoke(wallet: &OpenWallet, method: &str, params: Value) -> Result<Value> {
+    let command = json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
     let response = wallet
         .runner
         .call(&command.to_string())
@@ -264,6 +269,18 @@ fn preview(data: Preview, network: Network) -> Result<Value> {
     Ok(result)
 }
 
+fn relays(host: &Host) -> Result<Vec<&str>> {
+    let nostr = host
+        .places
+        .nostr
+        .as_ref()
+        .filter(|n| !n.launcher.invalid_preferences)
+        .ok_or("relay settings unavailable")?;
+    Ok(crate::connection::RelaySelection::candidates(
+        &nostr.launcher.relay,
+        &nostr.launcher.chat_relay,
+    ))
+}
 fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
     let audience = match p.audience {
         Visibility::Public => Audience::Public,
@@ -272,16 +289,7 @@ fn issue(host: &Host, wallet: &OpenWallet, p: Issue) -> Result<Value> {
     if p.include_i2p && audience == Audience::Public {
         return Err("public cards cannot include I2P");
     }
-    let nostr = host
-        .places
-        .nostr
-        .as_ref()
-        .filter(|n| !n.launcher.invalid_preferences)
-        .ok_or("relay settings unavailable")?;
-    let allowed = crate::connection::RelaySelection::candidates(
-        &nostr.launcher.relay,
-        &nostr.launcher.chat_relay,
-    );
+    let allowed = relays(host)?;
     if p.relays.iter().any(|r| !allowed.contains(&r.as_str())) {
         return Err("select a configured relay");
     }
@@ -344,6 +352,10 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
         .filter(|_| !host.window_suspended)
         .ok_or_else(|| fail(-32040, "locked", ""))?;
     match op {
+        "request" => mail::send(host, wallet, line).map_err(bad_params),
+        "inbox" => mail::inbox(wallet).map_err(bad_params),
+        "decide" => mail::decide(host, wallet, line).map_err(bad_params),
+        "relays" => Ok(json!({"relays":relays(host).map_err(bad_params)?})),
         "preview" => {
             let mut response = request(line)
                 .and_then(|p| preview(p, wallet.network))

@@ -78,6 +78,9 @@ pub(super) fn peer_key(npub: &str) -> Result<Key, HostFail> {
 }
 
 impl Packet {
+    pub(super) fn v2(&self) -> bool {
+        self.text.starts_with("GSQ2.") && self.text.chars().count() > 200
+    }
     fn tag(&self, code: &str, from: Key, to: Key) -> String {
         if code.is_empty() {
             return String::new();
@@ -110,6 +113,10 @@ impl Packet {
     }
 
     fn content_ok(&self, net: Network) -> bool {
+        #[cfg(any(test,feature="contact-v2-preview"))]
+        if self.v2() {
+            return self.name == "GrinSight" && self.address.is_empty();
+        }
         valid_name(&self.name)
             && self.text.chars().count() <= 200
             && clean(&self.text)
@@ -154,6 +161,10 @@ impl Packet {
             || p.at.saturating_add(TTL) <= now
         {
             return None;
+        }
+        #[cfg(any(test,feature="contact-v2-preview"))]
+        if p.accept && p.v2() && p.work == 0 && p.name.is_empty() && p.address.is_empty() && p.tag.is_empty() {
+            return Some(p);
         }
         if p.accept
             && !(p.work == 0

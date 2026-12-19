@@ -61,6 +61,16 @@ impl ProfileServices<HostBridge> for Modules {
                         glaux: crate::glaux::transfer_snapshot(root, dir)?,
                     })
                 })
+            } else if request.method == "host.contact_mail" {
+                // Not a public host method. Only the authenticated contact
+                // workflow in the outer host can submit this worker command.
+                #[cfg(any(test,feature="contact-v2-preview"))]
+                {
+                    serde_json::from_str(params).map_err(|_|crate::bad_params("params"))
+                        .and_then(|params|self.requests.contact_mail(bridge, params, now()))
+                }
+                #[cfg(not(any(test,feature="contact-v2-preview")))]
+                {return None;}
             } else if request.method == "host.chat_requests" {
                 serde_json::from_str(params)
                     .map_err(|_| crate::bad_params("params"))

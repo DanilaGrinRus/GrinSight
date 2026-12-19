@@ -2,6 +2,8 @@
 #[cfg(test)]
 mod tests;
 mod wire;
+#[cfg(any(test,feature="contact-v2-preview"))]
+mod v2;
 
 use crate::{
     bad_params,
@@ -233,6 +235,7 @@ impl Saved {
         let mut incoming = Vec::new();
         let mut outgoing = Vec::new();
         for item in &self.items {
+            if item.packet.v2() { continue; }
             if item.phase == Phase::Incoming {
                 incoming.push(json!({"id":item.handle,"npub":npub(&item.peer)?,"name":item.name,"address":item.address,"text":item.packet.text}));
             } else if item.outbound() {
@@ -277,13 +280,25 @@ impl Saved {
             return None;
         }
         let p = Packet::read(&text, net, now)?;
+        #[cfg(any(test,feature="contact-v2-preview"))]
+        if p.v2() { p.intro(net, from)?; }
         if p.accept {
             let item = self.items.iter_mut().find(|i| {
                 i.peer == from
                     && i.packet.id == p.id
+                    && i.packet.v2() == p.v2()
                     && i.packet.at == p.at
                     && matches!(i.phase, Phase::Sent | Phase::Queued)
             })?;
+            #[cfg(any(test,feature="contact-v2-preview"))]
+            if p.v2() {
+                let a = item.packet.intro(net,self.owner)?;
+                let b = p.intro(net,from)?;
+                if a.sender().id()!=b.recipient() || a.recipient()!=b.sender().id() {return None;}
+                item.packet=p;
+                item.phase=Phase::Incoming;
+                return Some(());
+            }
             item.phase = Phase::Completing;
             return Some(());
         }
@@ -387,6 +402,7 @@ impl Saved {
             tag: String::new(),
             work: 0,
         };
+        if p.v2(){return Err(bad_params("reserved request"));}
         p.prepare(net, field(args, "code"), self.owner, to)?;
         self.items.push(Item {
             peer: to,
@@ -406,6 +422,7 @@ impl Saved {
             .find(|i| i.handle == id && i.phase == Phase::Incoming)
             .ok_or_else(|| bad_params("id"))?;
         match action {
+            "accept" if item.packet.v2() => return Err(bad_params("contact approval required")),
             "accept" => item.phase = Phase::Approving,
             "block" => {
                 let peer = item.peer;
@@ -465,6 +482,8 @@ fn field<'a>(args: &'a Value, key: &str) -> &'a str {
 }
 
 pub(super) struct Service {
+    #[cfg(any(test,feature="contact-v2-preview"))]
+    identity:Option<Key>,
     file: Option<ModuleFile>,
     net: Network,
     saved: Option<Saved>,
@@ -485,6 +504,8 @@ impl Service {
         .ok();
         Self {
             file,
+            #[cfg(any(test,feature="contact-v2-preview"))]
+            identity:crate::contact_v2::Identity::from_profile(secrets).ok().map(|id|id.id()),
             net: secrets.network,
             saved: None,
             last: None,
@@ -738,6 +759,8 @@ impl Service {
             changed = true;
         }
         for packet in incoming {
+            #[cfg(any(test,feature="contact-v2-preview"))]
+            if !self.valid_recipient(&packet,now){continue;}
             changed |= d.receive(self.net, packet, now).is_some()
         }
         if changed {
