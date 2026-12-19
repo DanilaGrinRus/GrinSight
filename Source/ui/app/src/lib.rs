@@ -34,7 +34,7 @@ mod contact_card;
 mod contact_card_android;
 mod event_log;
 mod export;
-#[cfg(target_os = "android")]
+#[cfg(any(target_os = "android", test))]
 mod export_android;
 mod files;
 mod mobile_visibility;

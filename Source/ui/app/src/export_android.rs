@@ -25,8 +25,8 @@ pub(crate) fn private_files() -> Option<PathBuf> {
     PRIVATE_FILES.with(|dir| dir.get().cloned())
 }
 
-/// The host has already sealed the file in a private subdirectory on the
-/// same filesystem. Publish a link, not another in-memory copy of up to 64 MiB.
+/// Move the sealed file from its disposable staging directory on the same
+/// filesystem. Android can deny hard links even within an app's private files.
 pub(crate) fn request_transfer(file: &std::path::Path) -> bool {
     let Some(dir) = private_files() else { return false };
     let content = dir.join("export-content");
@@ -36,10 +36,11 @@ pub(crate) fn request_transfer(file: &std::path::Path) -> bool {
         return false;
     }
     let Ok(mut request) = tempfile::NamedTempFile::new_in(&dir) else { return false };
-    if request.write_all(b"grinsight-profile.gst\napplication/octet-stream\n").is_err()
-        || fs::hard_link(file, &content).is_err() {
+    if request.write_all(b"grinsight-profile.gst\napplication/octet-stream\n").is_err() {
         return false;
     }
+    let Ok(staged) = tempfile::TempPath::try_from_path(file) else { return false };
+    if staged.persist_noclobber(&content).is_err() { return false; }
     if request.persist_noclobber(ask).is_err() {
         let _ = fs::remove_file(content);
         return false;
@@ -68,6 +69,47 @@ pub(crate) fn request_bytes(name: &str, mime: &str, bytes: &[u8]) -> bool {
         }
         true
     })
+}
+
+#[cfg(test)]
+#[test]
+fn transfer_moves_sealed_file_and_respects_pending_exports() -> std::io::Result<()> {
+    let root = tempfile::tempdir()?;
+    init(root.path().to_owned());
+    let slot = tempfile::Builder::new().prefix("transfer-").tempdir_in(root.path())?;
+    let file = slot.path().join("grinsight-profile.gst");
+    let content = root.path().join("export-content");
+    let ask = root.path().join("export-request");
+    let result = root.path().join("export-result");
+    fs::write(&file, b"sealed fixture")?;
+    for busy in [&content, &ask, &result] {
+        fs::write(busy, b"pending")?;
+        assert!(!request_transfer(&file));
+        assert_eq!(fs::read(busy)?, b"pending");
+        assert_eq!(fs::read(&file)?, b"sealed fixture");
+        fs::remove_file(busy)?;
+    }
+    assert!(request_transfer(&file));
+    assert!(!file.try_exists()?);
+    drop(slot);
+    assert_eq!(fs::read(&content)?, b"sealed fixture");
+    assert_eq!(fs::read(&ask)?, b"grinsight-profile.gst\napplication/octet-stream\n");
+    let other = crate::export::Export {
+        bytes: Vec::new(),
+        name: "card.txt",
+        mime: "text/plain",
+        #[cfg(not(target_os = "android"))]
+        ending: "txt",
+        #[cfg(windows)]
+        kind_words: "Card",
+    };
+    assert!(!request(&other));
+    fs::remove_file(ask)?;
+    fs::remove_file(content)?;
+    fs::write(result, b"saved")?;
+    assert_eq!(take().as_deref(), Some("saved"));
+    assert_eq!(take(), None);
+    Ok(())
 }
 
 /// The activity's word, once: "saved", "cancelled" or "failed".

@@ -114,6 +114,48 @@ fn transfer_errors_never_echo_arbitrary_data() {
 }
 
 #[test]
+fn android_transfer_allows_only_a_new_file_in_a_private_slot() -> Test {
+    let root = tempfile::tempdir()?;
+    let h = host(root.path())?;
+    fs::create_dir_all(&h.places.profile)?;
+    fs::create_dir_all(&h.places.guard_root)?;
+    let slot = tempfile::Builder::new().prefix("transfer-").tempdir_in(root.path())?;
+    let name = "grinsight-profile.gst";
+    let file = slot.path().join(name);
+    let allowed = |p: &Path| file::android_destination(p, &h.places).is_ok();
+    assert!(allowed(&file));
+    let mut with_old_guard = h.places.clone();
+    with_old_guard.previous_guard_root = Some(slot.path().to_owned());
+    assert!(file::android_destination(&file, &with_old_guard).is_err());
+    for bad in [
+        root.path().join(name),
+        h.places.profile.join(name),
+        h.places.guard_root.join(name),
+        slot.path().join("other.gst"),
+        slot.path().join("..").join(name),
+        slot.path().join("transfer-ABC123").join(name),
+        root.path().join("transfer-ABC123").join(name),
+    ] {
+        assert!(!allowed(&bad));
+    }
+    let foreign = tempfile::Builder::new().prefix("transfer-").tempdir()?;
+    assert!(!allowed(&foreign.path().join(name)));
+    let wrong = root.path().join("transfer-ABC.12");
+    fs::create_dir(&wrong)?;
+    assert!(!allowed(&wrong.join(name)));
+    #[cfg(unix)]
+    {
+        let link = root.path().join("transfer-YYyy44");
+        std::os::unix::fs::symlink(slot.path(), &link)?;
+        assert!(!allowed(&link.join(name)));
+    }
+    fs::write(&file, b"existing")?;
+    assert!(!allowed(&file));
+    assert_eq!(fs::read(&file)?, b"existing");
+    Ok(())
+}
+
+#[test]
 fn transfer_locked_wrong_owner_repeated_or_short_password_and_private_path() -> Test {
     let tmp = tempfile::tempdir()?;
     let mut h = host(tmp.path())?;

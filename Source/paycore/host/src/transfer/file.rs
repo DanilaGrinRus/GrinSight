@@ -16,6 +16,46 @@ fn path_error() -> HostFail {
     fail(-32056, "transfer_path", "")
 }
 
+// Android's service sets both roots from Context.getFilesDir(). Only an
+// app-private staging slot may be used. The system picker owns the final URI.
+#[cfg(any(test, target_os = "android"))]
+pub(super) fn android_destination(path: &Path, places: &crate::Places) -> Result<PathBuf, HostFail> {
+    let root = places.profile.parent().ok_or_else(path_error)?;
+    let slot = path.parent().ok_or_else(path_error)?;
+    let suffix = slot
+        .file_name()
+        .and_then(|s| s.to_str())
+        .and_then(|s| s.strip_prefix("transfer-"))
+        .ok_or_else(path_error)?;
+    if !crate::checkpoints::local_import_path(path)
+        || slot.parent() != Some(root)
+        || suffix.len() != 6
+        || !suffix.bytes().all(|b| b.is_ascii_alphanumeric())
+        || path != slot.join("grinsight-profile.gst")
+        || places.guard_root != root.join("guard")
+        || places.previous_guard_root.is_some()
+        || slot == places.profile
+    {
+        return Err(path_error());
+    }
+    for dir in [root, &places.profile, &places.guard_root, slot] {
+        let meta = dir.symlink_metadata().map_err(|_| path_error())?;
+        if !meta.is_dir() || meta.is_symlink() {
+            return Err(path_error());
+        }
+    }
+    let resolved = slot.canonicalize().map_err(|_| path_error())?;
+    let base = root.canonicalize().map_err(|_| path_error())?;
+    if resolved.parent() != Some(base.as_path()) {
+        return Err(path_error());
+    }
+    new_file(path.to_owned())
+}
+
+#[cfg(target_os = "android")]
+pub(super) use android_destination as destination;
+
+#[cfg(not(target_os = "android"))]
 pub(super) fn destination(path: &Path, places: &crate::Places) -> Result<PathBuf, HostFail> {
     if !crate::checkpoints::local_import_path(path)
         || !path
@@ -56,7 +96,10 @@ pub(super) fn destination(path: &Path, places: &crate::Places) -> Result<PathBuf
             _ => {}
         }
     }
-    let file = dir.join(path.file_name().ok_or_else(path_error)?);
+    new_file(dir.join(path.file_name().ok_or_else(path_error)?))
+}
+
+fn new_file(file: PathBuf) -> Result<PathBuf, HostFail> {
     if !file
         .symlink_metadata()
         .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
