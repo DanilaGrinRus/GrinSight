@@ -1172,7 +1172,11 @@ mod tests {
         let activity = app.global::<Activity>();
         let seen = Rc::new(std::cell::Cell::new(-1));
         let tracked = seen.clone();
-        activity.on_seen(move |kind| tracked.set(kind));
+        let feed = app.global::<crate::ui::NoticeFeed>();
+        feed.on_navigate(move |token| tracked.set(token));
+        feed.set_groups(crate::model(vec![crate::ui::NoticeGroup {
+            token: 42, label: "Алиса".into(), text: "Новое сообщение".into(), ..Default::default()
+        }]));
         let capture = |name: &str| -> Result<(), String> {
             if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
                 crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(name))?;
@@ -1199,8 +1203,9 @@ mod tests {
         press(&app, "Журнал уведомлений")?;
         frames(2);
         assert_eq!(seen.get(), -1);
-        press(&app, "Журнал: контакты")?;
-        assert_eq!(seen.get(), 1);
+        assert_eq!(activity.get_open(), 4);
+        press(&app, "Алиса\nНовое сообщение")?;
+        assert_eq!(seen.get(), 42);
         activity.set_open(-1);
         app.global::<Settings>().set_notices_muted(true);
         frames(2);

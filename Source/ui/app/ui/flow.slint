@@ -2,6 +2,7 @@
 // with the wallets of this computer, a line that takes plain commands, the
 // money with Send and Receive, what waits for the owner, one feed of
 // everything that happened, and the people with the conversation.
+import { NoticeBell } from "notice-popups.slint";
 import { Theme, Settings, Wallets, WalletSlot, WaitStep } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Icon, Icons, IconBtn, FlipLogo, Muted, StepBar } from "parts.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
@@ -148,6 +149,7 @@ export component FlowRail inherits Rectangle {
         HorizontalLayout { alignment: center; rail-exchange := RailButton { sign: FlowSigns.exchange; says: @tr("Exchange service"); clicked => { root.exchange(); } } }
         HorizontalLayout { alignment: center; rail-settings := RailButton { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } } }
         Rectangle { min-height: 8px; vertical-stretch: 1; }
+        HorizontalLayout { alignment: center; NoticeBell {} }
         // the wallets of this computer: the open one light; another locks this one
         if Wallets.available: VerticalLayout {
             spacing: 6px;

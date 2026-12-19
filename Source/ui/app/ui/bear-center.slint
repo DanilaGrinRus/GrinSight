@@ -237,7 +237,7 @@ export component BearMap inherits Rectangle {
         if !ConnectionCheck.pending && !ConnectionCheck.busy {
             if i == 1 { ConnectionCheck.choose-nostr(direct); }
             else if i == 3 { ConnectionCheck.choose-sync(!direct); }
-            else if i == 2 || i == 5 { ConnectionCheck.set-module-route(i, direct, true); }
+            else if i == 2 || i == 5 { ConnectionCheck.set-module-route(i, direct, direct); }
         }
     }
     in property <length> room;
