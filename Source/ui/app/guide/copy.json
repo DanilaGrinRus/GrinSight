@@ -51,8 +51,8 @@
       "Filter the latest payments: outgoing, incoming, with contacts. Press a payment for its details. Payments waiting for you appear below."
     ],
     [
-      "Communication tabs",
-      "Chat, board, exchange and swaps share this block. The tabs on its frame switch what it shows."
+      "Board and exchange",
+      "Open the board or exchange from the main screen."
     ],
     [
       "Conversation",
@@ -119,8 +119,8 @@
       "Фильтры последних операций: исходящие, входящие, с контактами. Нажмите на операцию, чтобы увидеть подробности. Ниже появляются платежи, которые ждут вас."
     ],
     [
-      "Вкладки связи",
-      "Переписка, доска, биржа и свопы делят этот блок. Вкладки на его рамке переключают, что он показывает."
+      "Доска и биржа",
+      "Откройте доску объявлений или биржу с главного экрана."
     ],
     [
       "Переписка",
@@ -187,8 +187,8 @@
       "Filter für die letzten Zahlungen: ausgehend, eingehend, mit Kontakten. Eine Zahlung antippen für Details. Wartende Zahlungen erscheinen darunter."
     ],
     [
-      "Kommunikations-Tabs",
-      "Chat, Kleinanzeigen, Börse und Swaps teilen sich diesen Block. Die Tabs auf seinem Rahmen wechseln die Ansicht."
+      "Anzeigen und Börse",
+      "Öffnen Sie die Kleinanzeigen oder die Börse auf dem Startbildschirm."
     ],
     [
       "Gespräch",
@@ -255,8 +255,8 @@
       "Filtres des derniers paiements : sortants, entrants, avec des contacts. Appuyez sur un paiement pour ses détails. Les paiements en attente s’affichent dessous."
     ],
     [
-      "Onglets de communication",
-      "Discussion, annonces, plateforme et swaps partagent ce bloc. Les onglets sur son cadre changent ce qu’il montre."
+      "Annonces et plateforme",
+      "Ouvrez les annonces ou la plateforme depuis l’écran principal."
     ],
     [
       "Conversation",
@@ -323,8 +323,8 @@
       "最近の支払いを絞り込みます：送金、受取、連絡先との支払い。支払いを押すと詳細が出ます。あなたを待つ支払いはその下に出ます。"
     ],
     [
-      "通信タブ",
-      "チャット、掲示板、取引所、スワップがこのブロックを共有します。枠の上のタブで表示を切り替えます。"
+      "掲示板と取引所",
+      "ホーム画面から掲示板または取引所を開けます。"
     ],
     [
       "会話",
@@ -391,8 +391,8 @@
       "최근 결제 필터: 보낸 결제, 받은 결제, 연락처와의 결제. 결제를 누르면 자세히 나옵니다. 기다리는 결제는 아래에 나옵니다."
     ],
     [
-      "통신 탭",
-      "대화, 게시판, 거래소, 스왑이 이 블록을 함께 씁니다. 테두리 위의 탭으로 보이는 것을 바꿉니다."
+      "게시판과 거래소",
+      "홈 화면에서 게시판이나 거래소를 열 수 있습니다."
     ],
     [
       "대화",
@@ -459,8 +459,8 @@
       "筛选最近的付款：发出、收到、与联系人。点击付款查看详情。等待你处理的付款显示在下方。"
     ],
     [
-      "通信标签",
-      "聊天、公告板、交易所和兑换共用这个区块。边框上的标签切换显示内容。"
+      "公告板和交易所",
+      "在主屏幕上打开公告板或交易所。"
     ],
     [
       "对话",

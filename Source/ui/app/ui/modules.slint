@@ -1,4 +1,4 @@
-// 0.5.1: the modules over the page: the board, the exchange and swaps, chosen
+// 0.5.1: the modules over the page: the board and the exchange, chosen
 // by tabs, where the wallet cannot make a window of its own. 0.5.2: a window
 // of its own on a computer is the board alone; it opens from the board's tab
 // beside the chat and from anything that opens the board (a listing, a reply).
@@ -6,7 +6,7 @@ import { ConnectionCheck } from "connection-state.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { Btn, Card, Segment, Muted } from "parts.slint";
-import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, HiddenAuthors } from "marketplace.slint";
+import { Marketplace, BoardPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, HiddenAuthors } from "marketplace.slint";
 import { ExchangePanel } from "exchange.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -117,11 +117,6 @@ export component ModulesWindow inherits Rectangle {
                     selected: Marketplace.modules-shown == 2;
                     clicked => { root.choose(2); }
                 }
-                if Marketplace.exchange-available: modules-swaps := Segment {
-                    text: @tr("Swaps");
-                    selected: Marketplace.modules-shown == 3;
-                    clicked => { root.choose(3); }
-                }
                 Rectangle { horizontal-stretch: 1; }
                 modules-close := Btn {
                     text: @tr("Close");
@@ -142,7 +137,6 @@ export component ModulesWindow inherits Rectangle {
                 personal: Marketplace.tab == 2;
             }
             if Marketplace.modules-shown == 2: ExchangeOverview { wallet: Marketplace.wallet-balance; }
-            if Marketplace.modules-shown == 3: SwapsPanel { vertical-stretch: 1; }
         }
     }
 }

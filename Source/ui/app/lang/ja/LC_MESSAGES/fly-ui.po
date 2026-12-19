@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ja\n"
 
-msgid "Swaps"
-msgstr "スワップ"
-
 msgid "No such payments"
 msgstr "該当する支払いはありません"
 
@@ -4419,9 +4416,6 @@ msgstr "連絡相手に新しい署名済み GlauxMail 招待（glaux3）を依�
 msgid "Asset"
 msgstr "資産"
 
-msgid "Atomic swap GRIN ↔ BTC"
-msgstr "GRIN ↔ BTC アトミックスワップ"
-
 #. runtime
 msgid "Board"
 msgstr "掲示板"
@@ -4450,9 +4444,6 @@ msgstr "掲示板はオフラインです。"
 
 msgid "Classifieds need separate permission to connect directly."
 msgstr "掲示板の直接接続には別の許可が必要です。"
-
-msgid "Coming soon"
-msgstr "近日対応"
 
 msgid "Communication"
 msgstr "通信"
@@ -4943,15 +4934,9 @@ msgstr "ハッシュタグを追加"
 msgid "Any place"
 msgstr "すべての場所"
 
-msgid "Atomic swap"
-msgstr "アトミックスワップ"
-
 #. runtime
 msgid "Bangkok"
 msgstr "バンコク"
-
-msgid "Both transfers go through or funds can return at the refund deadline."
-msgstr "両方の送金が成立します。成立しなければ返金期限に資金を取り戻せます。"
 
 msgid "Can I cancel?"
 msgstr "取り消せますか？"
@@ -4973,9 +4958,6 @@ msgstr "入金にはチェーン上の確認が必要です。注文の成立は
 
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "約定。部分約定を確認できます。残りは期限に取り消されます。"
-
-msgid "Funds locked on-chain until swap or refund"
-msgstr "交換または返金までチェーン上でロック"
 
 msgid "How long does it take?"
 msgstr "どのくらい待ちますか？"
@@ -6130,11 +6112,8 @@ msgstr "このセッションではエラーはありません。"
 msgid "Connection and sync"
 msgstr "接続と同期"
 
-msgid "Board, exchange and swaps"
-msgstr "掲示板・取引所・スワップ"
-
-msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
-msgstr "「掲示板と取引所」ボタンで、掲示板・取引所・アトミックスワップがメイン画面とは別に動かせる専用ウィンドウで開きます。掲載は専用の鍵を使い、連絡先を共有するタイミングはあなたが決めます。モジュールは設定でオン・オフできます。"
+msgid "Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."
+msgstr "ホーム画面から掲示板または取引所を開けます。各投稿には専用の鍵があります。連絡先をいつ共有するかは自分で決められます。"
 
 #. runtime
 msgid "Wallet ready in {}"

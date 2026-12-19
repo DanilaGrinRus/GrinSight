@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: zh\n"
 
-msgid "Swaps"
-msgstr "兑换"
-
 msgid "No such payments"
 msgstr "没有此类付款"
 
@@ -4419,9 +4416,6 @@ msgstr "请向联系人索取新的已签名 GlauxMail 邀请（glaux3）。"
 msgid "Asset"
 msgstr "资产"
 
-msgid "Atomic swap GRIN ↔ BTC"
-msgstr "GRIN ↔ BTC 原子交换"
-
 #. runtime
 msgid "Board"
 msgstr "公告板"
@@ -4450,9 +4444,6 @@ msgstr "分类公告板已离线。"
 
 msgid "Classifieds need separate permission to connect directly."
 msgstr "公告板直连需要单独授权。"
-
-msgid "Coming soon"
-msgstr "即将推出"
 
 msgid "Communication"
 msgstr "通信"
@@ -4943,15 +4934,9 @@ msgstr "添加话题标签"
 msgid "Any place"
 msgstr "任意地点"
 
-msgid "Atomic swap"
-msgstr "原子交换"
-
 #. runtime
 msgid "Bangkok"
 msgstr "曼谷"
-
-msgid "Both transfers go through or funds can return at the refund deadline."
-msgstr "两笔转账同时完成，否则可在退款期限取回资金。"
 
 msgid "Can I cancel?"
 msgstr "可以取消吗？"
@@ -4973,9 +4958,6 @@ msgstr "充值需要链上确认。成交时间取决于是否有匹配的订单
 
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "成交。可查看部分成交情况，未成交部分到期取消。"
-
-msgid "Funds locked on-chain until swap or refund"
-msgstr "资金在链上锁定，直至交换或退款"
 
 msgid "How long does it take?"
 msgstr "需要等多久？"
@@ -6130,11 +6112,8 @@ msgstr "本次会话没有错误。"
 msgid "Connection and sync"
 msgstr "连接与同步"
 
-msgid "Board, exchange and swaps"
-msgstr "公告板、交易所和兑换"
-
-msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
-msgstr "“公告板和交易所”按钮会在一个可独立于主窗口移动的单独窗口中打开公告板、交易所和原子兑换。帖子使用自己的密钥，何时分享联系方式由你决定。模块可在设置中开关。"
+msgid "Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."
+msgstr "在主屏幕上打开公告板或交易所。每条公告都有独立的密钥。您可以自行决定何时分享联系方式。"
 
 #. runtime
 msgid "Wallet ready in {}"

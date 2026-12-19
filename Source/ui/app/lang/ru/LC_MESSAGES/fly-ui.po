@@ -1773,9 +1773,6 @@ msgstr "В архиве"
 msgid "Asset"
 msgstr "Монета"
 
-msgid "Atomic swap GRIN ↔ BTC"
-msgstr "Атомарный обмен GRIN ↔ BTC"
-
 msgid "Board"
 msgstr "Доска"
 
@@ -1802,9 +1799,6 @@ msgstr "Доска вне сети."
 
 msgid "Classifieds need separate permission to connect directly."
 msgstr "Доске нужно отдельное разрешение на прямое подключение."
-
-msgid "Coming soon"
-msgstr "Скоро"
 
 msgid "Communication"
 msgstr "Связь"
@@ -2154,14 +2148,8 @@ msgstr "Добавить хештег"
 msgid "Any place"
 msgstr "Любое место"
 
-msgid "Atomic swap"
-msgstr "Атомарный обмен"
-
 msgid "Bangkok"
 msgstr "Бангкок"
-
-msgid "Both transfers go through or funds can return at the refund deadline."
-msgstr "Оба перевода проходят, иначе средства можно вернуть по истечении срока."
 
 msgid "Can I cancel?"
 msgstr "Можно ли отменить?"
@@ -2183,9 +2171,6 @@ msgstr "Ввод ждёт подтверждения в цепи. Скорост
 
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "Исполнение. Частичное видно, остаток отменяется в срок."
-
-msgid "Funds locked on-chain until swap or refund"
-msgstr "Деньги заперты в цепи до обмена или возврата"
 
 msgid "How long does it take?"
 msgstr "Сколько ждать?"
@@ -2420,9 +2405,6 @@ msgstr "Синхронизировать цепочку Grin тоже через
 
 msgid "more private, but much slower; may not sync through bridges"
 msgstr "скрытнее, но намного медленнее; через мосты может не синхронизироваться"
-
-msgid "Swaps"
-msgstr "Свопы"
 
 msgid "No such payments"
 msgstr "Таких операций нет"
@@ -2979,11 +2961,8 @@ msgstr "Каждая ошибка этого сеанса — одной стр�
 msgid "No errors in this session."
 msgstr "В этом сеансе ошибок нет."
 
-msgid "Board, exchange and swaps"
-msgstr "Доска, биржа и свопы"
-
-msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
-msgstr "Кнопка «Доска и биржа» открывает доску объявлений, биржу и атомарные свопы в отдельном окне, которое перемещается независимо от главного. Объявление использует собственные ключи, а когда делиться своим контактом, решаете вы. Модули включаются и выключаются в настройках."
+msgid "Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."
+msgstr "Откройте доску объявлений или биржу с главного экрана. У каждого объявления свои ключи. Вы сами решаете, когда делиться своими контактами."
 
 msgid "identity confirmed"
 msgstr "личность подтверждена"

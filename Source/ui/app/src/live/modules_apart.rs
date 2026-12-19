@@ -1,4 +1,4 @@
-//! 0.5.1: the modules (the board and swaps) in a window of the system, on a
+//! 0.5.1: the modules (the board and exchange) in a window of the system, on a
 //! computer, like a conversation in a window of its own: it moves and sizes
 //! freely, apart from the main window.
 //!
@@ -1452,8 +1452,8 @@ mod tests {
         let window = apart().ok_or("no window of its own")?;
         let a = window.global::<Marketplace>();
         assert!(a.get_modules_open() && m.get_apart_open());
-        // the tabs: the exchange, swaps, the board, the exchange again
-        for view in [2, 3, 1, 2] {
+        // the tabs: the exchange, the board, the exchange again
+        for view in [2, 1, 2] {
             a.set_modules_view(view);
             frames(8);
             assert_eq!(m.get_modules_view(), view);

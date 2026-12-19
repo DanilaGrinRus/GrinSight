@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: fr\n"
 
-msgid "Swaps"
-msgstr "Swaps"
-
 msgid "No such payments"
 msgstr "Aucun paiement de ce type"
 
@@ -4419,9 +4416,6 @@ msgstr "Demandez au contact une nouvelle invitation GlauxMail signée (glaux3)."
 msgid "Asset"
 msgstr "Actif"
 
-msgid "Atomic swap GRIN ↔ BTC"
-msgstr "Échange atomique GRIN ↔ BTC"
-
 #. runtime
 msgid "Board"
 msgstr "Annonces"
@@ -4450,9 +4444,6 @@ msgstr "Les annonces sont hors ligne."
 
 msgid "Classifieds need separate permission to connect directly."
 msgstr "La connexion directe aux annonces nécessite une autorisation distincte."
-
-msgid "Coming soon"
-msgstr "Bientôt disponible"
 
 msgid "Communication"
 msgstr "Communication"
@@ -4943,15 +4934,9 @@ msgstr "Ajouter un hashtag"
 msgid "Any place"
 msgstr "Tout lieu"
 
-msgid "Atomic swap"
-msgstr "Échange atomique"
-
 #. runtime
 msgid "Bangkok"
 msgstr "Bangkok"
-
-msgid "Both transfers go through or funds can return at the refund deadline."
-msgstr "Les deux transferts aboutissent, sinon les fonds peuvent revenir à l’échéance de remboursement."
 
 msgid "Can I cancel?"
 msgstr "Puis-je annuler ?"
@@ -4973,9 +4958,6 @@ msgstr "Un dépôt attend la confirmation sur la chaîne. L’exécution dépend
 
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "Exécution. Suivez les exécutions partielles. Le solde de l’ordre est annulé à l’échéance."
-
-msgid "Funds locked on-chain until swap or refund"
-msgstr "Fonds verrouillés sur la chaîne jusqu’à l’échange ou au remboursement"
 
 msgid "How long does it take?"
 msgstr "Combien de temps faut-il ?"
@@ -6130,11 +6112,8 @@ msgstr "Aucune erreur dans cette session."
 msgid "Connection and sync"
 msgstr "Connexion et synchronisation"
 
-msgid "Board, exchange and swaps"
-msgstr "Tableau, plateforme d’échange et swaps"
-
-msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
-msgstr "Le bouton « Tableau et échange » ouvre le tableau d’annonces, la plateforme d’échange et les swaps atomiques dans une fenêtre à part, déplaçable indépendamment de la fenêtre principale. Une annonce utilise ses propres clés, et vous décidez quand partager votre contact. Les modules s’activent et se désactivent dans les Réglages."
+msgid "Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."
+msgstr "Ouvrez les annonces ou la plateforme depuis l’écran principal. Chaque annonce possède ses propres clés. Vous choisissez quand partager vos coordonnées."
 
 #. runtime
 msgid "Wallet ready in {}"

@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ko\n"
 
-msgid "Swaps"
-msgstr "스왑"
-
 msgid "No such payments"
 msgstr "해당 결제가 없습니다"
 
@@ -4419,9 +4416,6 @@ msgstr "연락처에 새로 서명한 GlauxMail 초대(glaux3)를 요청하세�
 msgid "Asset"
 msgstr "자산"
 
-msgid "Atomic swap GRIN ↔ BTC"
-msgstr "GRIN ↔ BTC 아토믹 스왑"
-
 #. runtime
 msgid "Board"
 msgstr "게시판"
@@ -4450,9 +4444,6 @@ msgstr "게시판이 오프라인입니다."
 
 msgid "Classifieds need separate permission to connect directly."
 msgstr "게시판 직접 연결에는 별도 허용이 필요합니다."
-
-msgid "Coming soon"
-msgstr "추후 지원"
 
 msgid "Communication"
 msgstr "소통"
@@ -4943,15 +4934,9 @@ msgstr "해시태그 추가"
 msgid "Any place"
 msgstr "모든 장소"
 
-msgid "Atomic swap"
-msgstr "아토믹 스왑"
-
 #. runtime
 msgid "Bangkok"
 msgstr "방콕"
-
-msgid "Both transfers go through or funds can return at the refund deadline."
-msgstr "두 이체가 모두 완료되거나 환불 기한에 자금을 돌려받을 수 있습니다."
 
 msgid "Can I cancel?"
 msgstr "취소할 수 있나요?"
@@ -4973,9 +4958,6 @@ msgstr "입금은 체인 확인이 필요합니다. 주문 체결은 매칭되�
 
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "체결. 일부 체결을 확인할 수 있습니다. 남은 주문은 기한에 취소됩니다."
-
-msgid "Funds locked on-chain until swap or refund"
-msgstr "교환 또는 환불까지 체인에 잠김"
 
 msgid "How long does it take?"
 msgstr "얼마나 걸리나요?"
@@ -6130,11 +6112,8 @@ msgstr "이번 세션에는 오류가 없습니다."
 msgid "Connection and sync"
 msgstr "연결 및 동기화"
 
-msgid "Board, exchange and swaps"
-msgstr "게시판, 거래소, 스왑"
-
-msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
-msgstr "‘게시판과 거래소’ 버튼은 게시판, 거래소, 아토믹 스왑을 메인 창과 따로 움직이는 별도 창에서 엽니다. 게시물은 자체 키를 사용하며, 연락처를 언제 공유할지는 사용자가 정합니다. 모듈은 설정에서 켜고 끌 수 있습니다."
+msgid "Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."
+msgstr "홈 화면에서 게시판이나 거래소를 열 수 있습니다. 각 게시물에는 고유한 키가 있습니다. 연락처를 언제 공유할지는 직접 결정합니다."
 
 #. runtime
 msgid "Wallet ready in {}"

@@ -609,8 +609,6 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             shot("modules-thread")?;
             market.invoke_close_thread();
             market.set_tab(1);
-            market.set_modules_view(3);
-            shot("modules-swaps")?;
             market.set_modules_open(false);
             shot("price-tile")?;
             // 0.5.1G: before signing in: Sign in, Have a look and Make an
