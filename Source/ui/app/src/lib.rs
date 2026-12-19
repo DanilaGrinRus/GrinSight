@@ -338,6 +338,7 @@ fn set_language(app: &App, code: &str) {
         "\nWallet CJK\n", include_str!("../fonts/LICENSE-WalletCJK.txt"),
         "\nInter\n", include_str!("../fonts/LICENSE-Inter.txt"),
         "\nDejaVu Sans Mono\n", include_str!("../fonts/LICENSE-DejaVu.txt"),
+        "\nTabler Icons · https://github.com/tabler/tabler-icons\n", include_str!("../LICENSE-Tabler.txt"),
     ).into());
     let _ = slint::select_bundled_translation(if code == "en" { "" } else { code });
 }
