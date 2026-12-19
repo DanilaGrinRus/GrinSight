@@ -4442,9 +4442,6 @@ msgstr "分类公告"
 msgid "Classifieds are offline."
 msgstr "分类公告板已离线。"
 
-msgid "Classifieds need separate permission to connect directly."
-msgstr "公告板直连需要单独授权。"
-
 msgid "Communication"
 msgstr "通信"
 
@@ -4741,9 +4738,6 @@ msgstr "此构建版本不支持该操作。"
 msgid "Trading"
 msgstr "交换"
 
-msgid "Turn off direct classifieds"
-msgstr "关闭公告板直连"
-
 msgid "Turning notifications off keeps replies in this listing’s conversation."
 msgstr "关闭通知后，回复仍会保留在此公告的对话中。"
 
@@ -4784,9 +4778,6 @@ msgstr "提现已开放"
 
 msgid "Without Tor, the relay sees your device's address."
 msgstr "不使用 Tor 时，中继可看到设备地址。"
-
-msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
-msgstr "不使用 Tor 时，中继可将设备地址与公告及其回复关联。"
 
 #. runtime
 msgid "You get"
@@ -5375,9 +5366,6 @@ msgstr "/ 1 GRIN"
 msgid "not connected"
 msgstr "未连接"
 
-msgid "via Tor, connected"
-msgstr "通过 Tor 已连接"
-
 #. runtime
 msgid "{} d ago"
 msgstr "{} 天前"
@@ -5396,9 +5384,6 @@ msgstr "充值"
 
 msgid "Withdraw funds"
 msgstr "提现"
-
-msgid "Allow without Tor"
-msgstr "允许不经 Tor"
 
 msgid "Cancel the order"
 msgstr "撤销委托"
@@ -5445,9 +5430,6 @@ msgstr "登录后才能下委托。"
 msgid "Sign in to see your orders."
 msgstr "登录后才能查看您的委托。"
 
-msgid "Stop reaching the exchange without Tor"
-msgstr "停止不经 Tor 访问交易所"
-
 msgid "Taken from the free funds"
 msgstr "将占用可用资金"
 
@@ -5489,9 +5471,6 @@ msgstr "等待未签名的报价到期"
 
 msgid "The order was not sent."
 msgstr "委托未发送。"
-
-msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
-msgstr "钱包不经 Tor 工作。交易所以同样方式连接需要单独许可。"
 
 msgid "Traded at once: {} GRIN."
 msgstr "立即成交：{} GRIN。"
@@ -6647,12 +6626,6 @@ msgstr "取消请求"
 
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "等待期间 2FA 验证码已过期，请输入新的验证码。"
-
-msgid "Reach the exchange via Tor again"
-msgstr "重新通过 Tor 连接交易所"
-
-msgid "Reach only the exchange directly, without Tor"
-msgstr "仅交易所不经 Tor 直接连接"
 
 msgid "Number of words"
 msgstr "单词数量"
@@ -8035,8 +8008,8 @@ msgstr "等待 Tor"
 msgid "the board is off"
 msgstr "公告板已关闭"
 
-msgid "needs permission to connect directly"
-msgstr "需要允许直接连接"
+msgid "Tor unavailable"
+msgstr "Tor 不可用"
 
 msgid "connecting to Nostr…"
 msgstr "正在连接 Nostr…"
@@ -8192,9 +8165,6 @@ msgstr "如何接收付款"
 
 msgid "Payments arrive by themselves while the wallet is open."
 msgstr "钱包打开期间，付款会自动到账。"
-
-msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
-msgstr "用 Grin 买卖的分类信息。我们不审核信息或用户；公告板不持有资金，也不参与交易。"
 
 msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
 msgstr "发到您地址或来自联系人的付款，可以在钱包打开时由钱包自动接收；也可以每笔都等您亲自接受。"
@@ -8636,9 +8606,6 @@ msgstr "Nostr · 聊天和联系人付款"
 
 msgid "Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."
 msgstr "关闭 Tor 将停用地址付款。节点和 Nostr 中继会看到您的 IP。"
-
-msgid "The board connects directly. Nostr contact backups wait for Tor."
-msgstr "公告板直连。Nostr 联系人备份将等待切回 Tor。"
 
 msgid "By service"
 msgstr "按服务"
@@ -9188,9 +9155,6 @@ msgstr "已过期"
 
 msgid "Reply is too long. Shorten the text."
 msgstr "回复过长，请缩短文字。"
-
-msgid "The relay will see your device's address."
-msgstr "中继将看到你的设备地址。"
 
 msgid "Send again via Direct"
 msgstr "通过直连重新发送"

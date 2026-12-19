@@ -4442,9 +4442,6 @@ msgstr "掲載一覧"
 msgid "Classifieds are offline."
 msgstr "掲示板はオフラインです。"
 
-msgid "Classifieds need separate permission to connect directly."
-msgstr "掲示板の直接接続には別の許可が必要です。"
-
 msgid "Communication"
 msgstr "通信"
 
@@ -4741,9 +4738,6 @@ msgstr "このビルドではこの操作を利用できません。"
 msgid "Trading"
 msgstr "交換します"
 
-msgid "Turn off direct classifieds"
-msgstr "掲示板の直接接続を無効にする"
-
 msgid "Turning notifications off keeps replies in this listing’s conversation."
 msgstr "通知を無効にしても、返信は掲載のやり取りに残ります。"
 
@@ -4784,9 +4778,6 @@ msgstr "出金可能"
 
 msgid "Without Tor, the relay sees your device's address."
 msgstr "Tor を使わない場合、リレーに端末のアドレスが見えます。"
-
-msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
-msgstr "Tor を使わない場合、リレーが端末のアドレスを掲載と返信に関連付けられます。"
 
 #. runtime
 msgid "You get"
@@ -5375,9 +5366,6 @@ msgstr "/ 1 GRIN"
 msgid "not connected"
 msgstr "未接続"
 
-msgid "via Tor, connected"
-msgstr "Tor 経由で接続済み"
-
 #. runtime
 msgid "{} d ago"
 msgstr "{} 日前"
@@ -5396,9 +5384,6 @@ msgstr "入金"
 
 msgid "Withdraw funds"
 msgstr "出金"
-
-msgid "Allow without Tor"
-msgstr "Tor なしを許可"
 
 msgid "Cancel the order"
 msgstr "注文を取り消す"
@@ -5445,9 +5430,6 @@ msgstr "注文するにはログインしてください。"
 msgid "Sign in to see your orders."
 msgstr "注文を見るにはログインしてください。"
 
-msgid "Stop reaching the exchange without Tor"
-msgstr "Tor なしでの取引所接続をやめる"
-
 msgid "Taken from the free funds"
 msgstr "利用可能残高から拘束"
 
@@ -5489,9 +5471,6 @@ msgstr "未署名の提案の期限切れを待っています"
 
 msgid "The order was not sent."
 msgstr "注文は送信されませんでした。"
-
-msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
-msgstr "ウォレットは Tor なしで動作しています。取引所も同様に接続するには別途許可が必要です。"
 
 msgid "Traded at once: {} GRIN."
 msgstr "即時約定: {} GRIN。"
@@ -6647,12 +6626,6 @@ msgstr "リクエストを取り消す"
 
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "待機中に 2FA コードの有効期限が切れました。新しいコードを入力してください。"
-
-msgid "Reach the exchange via Tor again"
-msgstr "再び Tor 経由で取引所に接続する"
-
-msgid "Reach only the exchange directly, without Tor"
-msgstr "取引所だけに Tor なしで直接接続する"
 
 msgid "Number of words"
 msgstr "単語の数"
@@ -8035,8 +8008,8 @@ msgstr "Tor を待っています"
 msgid "the board is off"
 msgstr "掲示板はオフ"
 
-msgid "needs permission to connect directly"
-msgstr "直接接続の許可が必要"
+msgid "Tor unavailable"
+msgstr "Tor は利用できません"
 
 msgid "connecting to Nostr…"
 msgstr "Nostr に接続中…"
@@ -8192,9 +8165,6 @@ msgstr "支払いの受け取り方"
 
 msgid "Payments arrive by themselves while the wallet is open."
 msgstr "ウォレットを開いている間、支払いは自動で届きます。"
-
-msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
-msgstr "Grin で売り買いする掲示です。掲示や人物は確認しません。掲示板はお金を預からず、取引にも関わりません。"
 
 msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
 msgstr "アドレス宛てや連絡先からの支払いは、ウォレットを開いている間ウォレットが自分で受け取れます。または、1件ずつ待ってあなたが受け取ります。"
@@ -8636,9 +8606,6 @@ msgstr "Nostr · チャットと連絡先への支払い"
 
 msgid "Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."
 msgstr "Tor を切るとアドレス宛の支払いが停止し、ノードと Nostr リレーに IP が伝わります。"
-
-msgid "The board connects directly. Nostr contact backups wait for Tor."
-msgstr "掲示板は直接接続します。Nostr の連絡先バックアップは Tor に戻るまで待機します。"
 
 msgid "By service"
 msgstr "サービス別"
@@ -9188,9 +9155,6 @@ msgstr "期限切れ"
 
 msgid "Reply is too long. Shorten the text."
 msgstr "返信が長すぎます。短くしてください。"
-
-msgid "The relay will see your device's address."
-msgstr "リレーに端末のアドレスが伝わります。"
 
 msgid "Send again via Direct"
 msgstr "直接接続で再送"

@@ -1797,9 +1797,6 @@ msgstr "Доска объявлений"
 msgid "Classifieds are offline."
 msgstr "Доска вне сети."
 
-msgid "Classifieds need separate permission to connect directly."
-msgstr "Доске нужно отдельное разрешение на прямое подключение."
-
 msgid "Communication"
 msgstr "Связь"
 
@@ -2022,9 +2019,6 @@ msgstr "Это действие недоступно в этой сборке."
 msgid "Trading"
 msgstr "Меняю"
 
-msgid "Turn off direct classifieds"
-msgstr "Выключить прямую работу доски"
-
 msgid "Turning notifications off keeps replies in this listing’s conversation."
 msgstr "При выключенных уведомлениях отклики остаются в переписке объявления."
 
@@ -2045,9 +2039,6 @@ msgstr "Комиссия за вывод"
 
 msgid "Without Tor, the relay sees your device's address."
 msgstr "Без Tor релей видит адрес устройства."
-
-msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
-msgstr "Без Tor релей увидит адрес вашего устройства рядом с объявлением и откликами на него."
 
 msgid "You get"
 msgstr "Получаете"
@@ -2496,9 +2487,6 @@ msgstr "за 1 GRIN"
 msgid "not connected"
 msgstr "нет соединения"
 
-msgid "via Tor, connected"
-msgstr "через Tor, подключено"
-
 msgid "Buy {}"
 msgstr "Купить {}"
 
@@ -2513,9 +2501,6 @@ msgstr "Пополнить"
 
 msgid "Withdraw funds"
 msgstr "Вывести"
-
-msgid "Allow without Tor"
-msgstr "Разрешить без Tor"
 
 msgid "Cancel the order"
 msgstr "Отменить заявку"
@@ -2562,9 +2547,6 @@ msgstr "Войдите на биржу, чтобы ставить заявки."
 msgid "Sign in to see your orders."
 msgstr "Войдите на биржу, чтобы увидеть свои заявки."
 
-msgid "Stop reaching the exchange without Tor"
-msgstr "Не ходить на биржу без Tor"
-
 msgid "Taken from the free funds"
 msgstr "Спишется из свободных средств"
 
@@ -2606,9 +2588,6 @@ msgstr "Ждём истечения предложения без подписи
 
 msgid "The order was not sent."
 msgstr "Заявка не отправлена."
-
-msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
-msgstr "Кошелёк работает без Tor. Чтобы и биржа работала так же, нужно отдельное разрешение."
 
 msgid "Traded at once: {} GRIN."
 msgstr "Исполнено сразу: {} GRIN."
@@ -3260,12 +3239,6 @@ msgstr "Отменить запрос"
 
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "Пока запрос ждал, код 2FA устарел. Введите новый."
-
-msgid "Reach the exchange via Tor again"
-msgstr "Снова подключаться к бирже через Tor"
-
-msgid "Reach only the exchange directly, without Tor"
-msgstr "Подключаться только к бирже напрямую, без Tor"
 
 msgid "Number of words"
 msgstr "Количество слов"
@@ -4185,8 +4158,8 @@ msgstr "ждём Tor"
 msgid "the board is off"
 msgstr "доска выключена"
 
-msgid "needs permission to connect directly"
-msgstr "нужно разрешение на прямое подключение"
+msgid "Tor unavailable"
+msgstr "Tor недоступен"
 
 msgid "connecting to Nostr…"
 msgstr "подключаемся к Nostr…"
@@ -4331,9 +4304,6 @@ msgstr "Как принимаются платежи"
 
 msgid "Payments arrive by themselves while the wallet is open."
 msgstr "Платежи приходят сами, пока кошелёк открыт."
-
-msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
-msgstr "Объявления, чтобы купить и продать за Grin. Мы не проверяем объявления и людей; доска не держит денег и не участвует в сделке."
 
 msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
 msgstr "Платёж на ваш адрес или от контакта кошелёк может принять сам, пока он открыт. Или каждый платёж ждёт вас, и вы принимаете его сами."
@@ -4601,9 +4571,6 @@ msgstr "Nostr · переписка и платежи контактам"
 
 msgid "Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."
 msgstr "При отключении Tor платежи по адресу остановятся. Узлы и релеи Nostr увидят ваш IP."
-
-msgid "The board connects directly. Nostr contact backups wait for Tor."
-msgstr "Доска подключается напрямую. Копирование контактов в Nostr ждёт возврата доски на Tor."
 
 msgid "By service"
 msgstr "По службам"
@@ -5010,9 +4977,6 @@ msgstr "Срок истёк"
 
 msgid "Reply is too long. Shorten the text."
 msgstr "Слишком длинный отклик. Сократите текст."
-
-msgid "The relay will see your device's address."
-msgstr "Релей увидит адрес вашего устройства."
 
 msgid "Send again via Direct"
 msgstr "Повторить напрямую"

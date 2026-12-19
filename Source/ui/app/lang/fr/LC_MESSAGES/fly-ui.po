@@ -4442,9 +4442,6 @@ msgstr "Petites annonces"
 msgid "Classifieds are offline."
 msgstr "Les annonces sont hors ligne."
 
-msgid "Classifieds need separate permission to connect directly."
-msgstr "La connexion directe aux annonces nécessite une autorisation distincte."
-
 msgid "Communication"
 msgstr "Communication"
 
@@ -4741,9 +4738,6 @@ msgstr "Cette action est indisponible dans cette version."
 msgid "Trading"
 msgstr "Échanges"
 
-msgid "Turn off direct classifieds"
-msgstr "Désactiver la connexion directe aux annonces"
-
 msgid "Turning notifications off keeps replies in this listing’s conversation."
 msgstr "Les réponses restent dans la conversation de l’annonce quand les alertes sont désactivées."
 
@@ -4784,9 +4778,6 @@ msgstr "Retraits ouverts"
 
 msgid "Without Tor, the relay sees your device's address."
 msgstr "Sans Tor, le relais voit l’adresse de votre appareil."
-
-msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
-msgstr "Sans Tor, le relais verra l’adresse de votre appareil à côté de l’annonce et de ses réponses."
 
 #. runtime
 msgid "You get"
@@ -5375,9 +5366,6 @@ msgstr "pour 1 GRIN"
 msgid "not connected"
 msgstr "non connecté"
 
-msgid "via Tor, connected"
-msgstr "via Tor, connecté"
-
 #. runtime
 msgid "{} d ago"
 msgstr "il y a {} j"
@@ -5396,9 +5384,6 @@ msgstr "Déposer"
 
 msgid "Withdraw funds"
 msgstr "Retirer"
-
-msgid "Allow without Tor"
-msgstr "Autoriser sans Tor"
 
 msgid "Cancel the order"
 msgstr "Annuler l’ordre"
@@ -5445,9 +5430,6 @@ msgstr "Connectez-vous pour passer des ordres."
 msgid "Sign in to see your orders."
 msgstr "Connectez-vous pour voir vos ordres."
 
-msgid "Stop reaching the exchange without Tor"
-msgstr "Ne plus accéder à la plateforme sans Tor"
-
 msgid "Taken from the free funds"
 msgstr "Prélevé sur les fonds libres"
 
@@ -5489,9 +5471,6 @@ msgstr "En attente de l’expiration de l’offre non signée"
 
 msgid "The order was not sent."
 msgstr "L’ordre n’a pas été envoyé."
-
-msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
-msgstr "Le portefeuille fonctionne sans Tor. Il faut une autorisation distincte pour la plateforme."
 
 msgid "Traded at once: {} GRIN."
 msgstr "Exécuté aussitôt : {} GRIN."
@@ -6647,12 +6626,6 @@ msgstr "Annuler la demande"
 
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "Le code 2FA a expiré pendant l’attente. Saisissez-en un nouveau."
-
-msgid "Reach the exchange via Tor again"
-msgstr "Rejoindre de nouveau la plateforme via Tor"
-
-msgid "Reach only the exchange directly, without Tor"
-msgstr "Joindre uniquement la plateforme directement, sans Tor"
 
 msgid "Number of words"
 msgstr "Nombre de mots"
@@ -8035,8 +8008,8 @@ msgstr "en attente de Tor"
 msgid "the board is off"
 msgstr "le tableau est désactivé"
 
-msgid "needs permission to connect directly"
-msgstr "il faut autoriser la connexion directe"
+msgid "Tor unavailable"
+msgstr "Tor indisponible"
 
 msgid "connecting to Nostr…"
 msgstr "connexion à Nostr…"
@@ -8192,9 +8165,6 @@ msgstr "Comment les paiements sont reçus"
 
 msgid "Payments arrive by themselves while the wallet is open."
 msgstr "Les paiements arrivent d’eux-mêmes tant que le portefeuille est ouvert."
-
-msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
-msgstr "Des annonces pour acheter et vendre contre des Grin. Nous ne vérifions ni les annonces ni les personnes ; le tableau ne détient pas d’argent et ne participe pas à l’affaire."
 
 msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
 msgstr "Un paiement à votre adresse ou d’un contact peut être accepté par le portefeuille lui-même tant qu’il est ouvert. Ou chacun vous attend et vous l’acceptez vous-même."
@@ -8636,9 +8606,6 @@ msgstr "Nostr · messages et paiements aux contacts"
 
 msgid "Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."
 msgstr "Sans Tor, les paiements par adresse cessent. Les nœuds et relais Nostr verront votre IP."
-
-msgid "The board connects directly. Nostr contact backups wait for Tor."
-msgstr "Connexion directe aux annonces. Les sauvegardes Nostr des contacts attendent le retour à Tor."
 
 msgid "By service"
 msgstr "Par service"
@@ -9188,9 +9155,6 @@ msgstr "Expiré"
 
 msgid "Reply is too long. Shorten the text."
 msgstr "Réponse trop longue. Raccourcissez le texte."
-
-msgid "The relay will see your device's address."
-msgstr "Le relais verra l’adresse de votre appareil."
 
 msgid "Send again via Direct"
 msgstr "Renvoyer en direct"

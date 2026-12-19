@@ -4442,9 +4442,6 @@ msgstr "거래 게시판"
 msgid "Classifieds are offline."
 msgstr "게시판이 오프라인입니다."
 
-msgid "Classifieds need separate permission to connect directly."
-msgstr "게시판 직접 연결에는 별도 허용이 필요합니다."
-
 msgid "Communication"
 msgstr "소통"
 
@@ -4741,9 +4738,6 @@ msgstr "이 빌드에서는 해당 작업을 사용할 수 없습니다."
 msgid "Trading"
 msgstr "교환"
 
-msgid "Turn off direct classifieds"
-msgstr "게시판 직접 연결 끄기"
-
 msgid "Turning notifications off keeps replies in this listing’s conversation."
 msgstr "알림을 꺼도 답글은 게시글 대화에 남습니다."
 
@@ -4784,9 +4778,6 @@ msgstr "출금 가능"
 
 msgid "Without Tor, the relay sees your device's address."
 msgstr "Tor 없이 연결하면 릴레이가 기기 주소를 볼 수 있습니다."
-
-msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
-msgstr "Tor 없이 연결하면 릴레이가 기기 주소를 게시글과 답글에 연결할 수 있습니다."
 
 #. runtime
 msgid "You get"
@@ -5375,9 +5366,6 @@ msgstr "/ 1 GRIN"
 msgid "not connected"
 msgstr "연결 안 됨"
 
-msgid "via Tor, connected"
-msgstr "Tor로 연결됨"
-
 #. runtime
 msgid "{} d ago"
 msgstr "{}일 전"
@@ -5396,9 +5384,6 @@ msgstr "입금"
 
 msgid "Withdraw funds"
 msgstr "출금"
-
-msgid "Allow without Tor"
-msgstr "Tor 없이 허용"
 
 msgid "Cancel the order"
 msgstr "주문 취소"
@@ -5445,9 +5430,6 @@ msgstr "주문하려면 로그인하세요."
 msgid "Sign in to see your orders."
 msgstr "주문을 보려면 로그인하세요."
 
-msgid "Stop reaching the exchange without Tor"
-msgstr "Tor 없이 거래소 접속 중지"
-
 msgid "Taken from the free funds"
 msgstr "가용 자금에서 차감"
 
@@ -5489,9 +5471,6 @@ msgstr "서명하지 않은 제안의 만료 대기 중"
 
 msgid "The order was not sent."
 msgstr "주문이 전송되지 않았습니다."
-
-msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
-msgstr "지갑이 Tor 없이 작동합니다. 거래소도 그렇게 접속하려면 별도 허용이 필요합니다."
 
 msgid "Traded at once: {} GRIN."
 msgstr "즉시 체결: {} GRIN."
@@ -6647,12 +6626,6 @@ msgstr "요청 취소"
 
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "기다리는 동안 2FA 코드가 만료되었습니다. 새 코드를 입력하세요."
-
-msgid "Reach the exchange via Tor again"
-msgstr "다시 Tor를 통해 거래소에 연결"
-
-msgid "Reach only the exchange directly, without Tor"
-msgstr "거래소에만 Tor 없이 직접 연결"
 
 msgid "Number of words"
 msgstr "단어 수"
@@ -8035,8 +8008,8 @@ msgstr "Tor 대기 중"
 msgid "the board is off"
 msgstr "게시판이 꺼져 있음"
 
-msgid "needs permission to connect directly"
-msgstr "직접 연결 허용이 필요함"
+msgid "Tor unavailable"
+msgstr "Tor 사용 불가"
 
 msgid "connecting to Nostr…"
 msgstr "Nostr에 연결 중…"
@@ -8192,9 +8165,6 @@ msgstr "결제를 받는 방법"
 
 msgid "Payments arrive by themselves while the wallet is open."
 msgstr "지갑이 열려 있는 동안 결제가 자동으로 들어옵니다."
-
-msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
-msgstr "Grin으로 사고파는 게시물입니다. 게시물과 사람을 확인하지 않으며, 게시판은 돈을 보관하지 않고 거래에 관여하지 않습니다."
 
 msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
 msgstr "주소로 온 결제나 연락처의 결제를 지갑이 열려 있는 동안 지갑이 직접 받을 수 있습니다. 또는 결제마다 기다렸다가 직접 받을 수 있습니다."
@@ -8636,9 +8606,6 @@ msgstr "Nostr · 채팅 및 연락처 결제"
 
 msgid "Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."
 msgstr "Tor를 끄면 주소 결제가 중지됩니다. 노드와 Nostr 릴레이에 IP가 표시됩니다."
-
-msgid "The board connects directly. Nostr contact backups wait for Tor."
-msgstr "게시판은 직접 연결합니다. Nostr 연락처 백업은 Tor로 돌아갈 때까지 대기합니다."
 
 msgid "By service"
 msgstr "서비스별"
@@ -9188,9 +9155,6 @@ msgstr "만료됨"
 
 msgid "Reply is too long. Shorten the text."
 msgstr "답장이 너무 깁니다. 내용을 줄이세요."
-
-msgid "The relay will see your device's address."
-msgstr "릴레이에 기기 주소가 표시됩니다."
 
 msgid "Send again via Direct"
 msgstr "직접 연결로 다시 보내기"
