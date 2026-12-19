@@ -11,7 +11,7 @@ export { Gszkr } from "gszkr.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, BearMark, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentDiagnostics, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
-import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
+import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, ContactPreviewV2, ContactIssueV2, ContactCheckV2, ContactMoveV2, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
@@ -259,6 +259,49 @@ export component App inherits Window {
     callback incoming-decline();
     callback contact-add(string, string, string);
     callback contact-paste-card(string);
+    in property <bool> contact-v2-open;
+    in property <int> contact-v2-revision;
+    in property <string> contact-v2-name;
+    in property <string> contact-v2-id;
+    in property <string> contact-v2-details;
+    in property <bool> contact-v2-upgrade;
+    in property <bool> contact-v2-saved;
+    in property <string> contact-v2-legacy;
+    callback contact-v2-accept(string, bool, bool, bool);
+    in property <bool> contact-v2-available;
+    in property <int> contact-v2-tool;
+    in property <[string]> contact-v2-relays;
+    in property <string> contact-v2-issued;
+    in property <string> contact-v2-invite;
+    callback contact-v2-show-tool(int);
+    in property <[string]> contact-v2-directory;
+    in property <string> contact-v2-directory-note;
+    in property <string> contact-v2-route-id;
+    in property <string> contact-v2-route-name;
+    in property <string> contact-v2-route-info;
+    in property <bool> contact-v2-route-checked;
+    in property <bool> contact-v2-route-blocked;
+    in property <bool> contact-v2-route-enabled;
+    callback contact-v2-list(string);
+    callback contact-v2-routes(int, string, string);
+    callback contact-v2-enable-nostr(string, bool);
+    in property <[string]> contact-v2-words;
+    in property <int> contact-v2-match;
+    in property <string> contact-v2-from;
+    in property <string> contact-v2-to;
+    in property <string> contact-v2-note;
+    in property <string> contact-v2-output;
+    callback contact-v2-compare(string, string, int);
+    callback contact-v2-relocate(int, string, string, string, bool);
+    callback contact-v2-issue(string, string, int, bool, bool);
+    callback contact-v2-make-code();
+    in property <[string]> contact-v2-inbox;
+    in property <int> contact-v2-incoming;
+    in property <string> contact-v2-own;
+    in property <string> contact-v2-result;
+    callback contact-v2-read(int);
+    callback contact-v2-prepare(string);
+    callback contact-v2-mail(string, string, bool, bool, bool, bool);
     pure callback contact-card-link(string, string, string) -> string;
     // the journal under a filter: whether this line is the first seen one of its day
     pure callback op-heads-day(int, int, string, string) -> bool;
@@ -691,7 +734,7 @@ export component App inherits Window {
     // What is never captured, whatever the owner allowed: the page of the
     // password, making or restoring a wallet, the 24 words, the private key
     // of another coin, and the form that takes the exchange's password.
-    out property <bool> secret-on-screen: root.page == 0 || root.page == 2 || root.page == 3
+    out property <bool> secret-on-screen: root.contact-v2-open || root.contact-v2-tool != 0 || root.page == 0 || root.page == 2 || root.page == 3
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 14 || root.sheet == 28))
         || (root.page == 1 && (NewWallet.open || (root.sheet == 0 && Commands.switch-ask > 0)))
@@ -1852,7 +1895,56 @@ export component App inherits Window {
                 dismissed => { root.sheet = 0; }
             }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6: ContactSheet {
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-open: ContactPreviewV2 {
+            busy: root.sheet-busy;
+            error: root.sheet-error;
+            name: root.contact-v2-name;
+            identity: root.contact-v2-id;
+            details: root.contact-v2-details;
+            upgrade: root.contact-v2-upgrade;
+            saved: root.contact-v2-saved;
+            incoming: root.contact-v2-incoming;
+            revision: root.contact-v2-revision;
+            own: root.contact-v2-own;
+            result: root.contact-v2-result;
+            prepare(link) => { root.contact-v2-prepare(link); }
+            legacy: root.contact-v2-legacy;
+            mail(pw, code, send, upgrade, decline, merge) => { root.contact-v2-mail(pw, code, send, upgrade, decline, merge); }
+            save-card(password, mutual, upgrade, merge) => { root.contact-v2-accept(password, mutual, upgrade, merge); }
+            close => { root.sheet-closed(root.sheet); root.sheet = 0; }
+        }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-tool == 2: ContactCheckV2 {
+            busy: root.sheet-busy; error: root.sheet-error;
+            directory: root.contact-v2-directory; directory-note: root.contact-v2-directory-note;
+            identity: root.contact-v2-route-id; display-name: root.contact-v2-route-name;
+            details: root.contact-v2-route-info; verified: root.contact-v2-route-checked;
+            blocked: root.contact-v2-route-blocked; connected: root.contact-v2-route-enabled;
+            list-cards(pw) => { root.contact-v2-list(pw); }
+            review(i, id, pw) => { root.contact-v2-routes(i, id, pw); }
+            add-nostr(pw, ok) => { root.contact-v2-enable-nostr(pw, ok); }
+            words: root.contact-v2-words; verdict: root.contact-v2-match;
+            check(id, pw, choice) => { root.contact-v2-compare(id, pw, choice); }
+            close => { root.sheet-closed(root.sheet); root.sheet = 0; }
+        }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-tool == 3: ContactMoveV2 {
+            busy: root.sheet-busy; error: root.sheet-error;
+            source: root.contact-v2-from; target: root.contact-v2-to;
+            note: root.contact-v2-note; signed-data: root.contact-v2-output;
+            finished: root.contact-v2-match == 1;
+            relocate(k, link, r, pw, confirmed) => { root.contact-v2-relocate(k, link, r, pw, confirmed); }
+            close => { root.sheet-closed(root.sheet); root.sheet = 0; }
+        }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-tool == 1: ContactIssueV2 {
+            busy: root.sheet-busy;
+            error: root.sheet-error;
+            relays: root.contact-v2-relays;
+            link: root.contact-v2-issued;
+            invite: root.contact-v2-invite;
+            issue(n, pw, selected, i2p, grin) => { root.contact-v2-issue(n, pw, selected, i2p, grin); }
+            make-code => { root.contact-v2-make-code(); }
+            close => { root.sheet-closed(root.sheet); root.sheet = 0; }
+        }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && !root.contact-v2-open && root.contact-v2-tool == 0: ContactSheet {
             busy: root.sheet-busy;
             error: root.sheet-error;
             editing: root.contact-editing;
@@ -1876,6 +1968,10 @@ export component App inherits Window {
             previous-address: root.contact-card-previous-address;
             can-update-address: root.contact-card-can-update;
             paste-card(t) => { root.contact-paste-card(t); }
+            signed-ready: root.contact-v2-available;
+            inbox: root.contact-v2-inbox;
+            review-request(i) => { root.contact-v2-read(i); }
+            show-tool(i) => { root.contact-v2-show-tool(i); }
             close => { root.sheet-closed(root.sheet); root.sheet = 0; }
             add(n, k, a) => { root.contact-add(n, k, a); }
         }

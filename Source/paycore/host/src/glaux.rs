@@ -214,11 +214,22 @@ impl GlauxPeer {
 }
 
 impl Glaux {
+    #[cfg(test)]
     pub(crate) fn new(
         root: &[u8; 32],
         network: u8,
         address: Option<[u8; 32]>,
         dir: PathBuf,
+    ) -> std::io::Result<Self> {
+        Self::new_with_routes(root, network, address, dir, &Default::default())
+    }
+
+    pub(crate) fn new_with_routes(
+        root: &[u8; 32],
+        network: u8,
+        address: Option<[u8; 32]>,
+        dir: PathBuf,
+        routes: &fly_paycore_bridge::PersonRoutes,
     ) -> std::io::Result<Self> {
         let mut this = Self {
             identity: GlauxIdentity::from_profile_root(root)?,
@@ -243,6 +254,7 @@ impl Glaux {
             Ok(settings) => this.settings = settings,
             Err(e) => this.problem = Some(e),
         }
+        this.identity.set_person_routes(routes);
         this.refresh_offline_inbox();
         Ok(this)
     }
@@ -456,6 +468,17 @@ impl Glaux {
     }
 
     fn parse_invite(&self, wire: &str, now: Option<u64>) -> Result<(Invite, GlauxPeer), String> {
+        Self::parse_for(&self.identity, self.network, wire, now)
+    }
+
+    #[cfg(any(test, feature = "contact-v2-preview"))]
+    pub(crate) fn historical_channel(identity: &GlauxIdentity, network: u8, wire: &str) -> Result<GlauxPeer, String> {
+        // Validate a previously accepted reference. No new network contact or
+        // address is authorised from this historical (possibly expired) invite.
+        Self::parse_for(identity, network, wire, None).map(|(_, peer)| peer)
+    }
+
+    fn parse_for(identity: &GlauxIdentity, network: u8, wire: &str, now: Option<u64>) -> Result<(Invite, GlauxPeer), String> {
         let invalid = || "Invalid GlauxMail invitation".to_string();
         if wire.len() > MAX_INVITE {
             return Err(invalid());
@@ -486,13 +509,13 @@ impl Glaux {
             (invite, Vec::new(), None, None, bytes, signature)
         };
         if wire.starts_with(PREFIX_V5) != invite.i2p.is_some() { return Err(invalid()); }
-        if invite.network != self.network {
+        if invite.network != network {
             return Err("The GlauxMail contact uses another Grin network".into());
         }
         let who = decode_hex::<32>(&invite.key)
             .filter(|k| hex(k) == invite.key)
             .ok_or_else(invalid)?;
-        if invite.key == self.identity.public() {
+        if invite.key == identity.public() {
             return Err("This is your own GlauxMail invitation".into());
         }
         if invite.grin.as_ref().is_some_and(|a| {
@@ -509,7 +532,7 @@ impl Glaux {
             also,
             signal,
         };
-        validate_peer(&self.identity, &peer)?;
+        validate_peer(identity, &peer)?;
         let verify = ed25519_dalek::VerifyingKey::from_bytes(&who).map_err(|_| invalid())?;
         let signature = ed25519_dalek::Signature::from_bytes(
             &decode_hex::<64>(&signature).ok_or_else(invalid)?,
@@ -656,6 +679,9 @@ impl Glaux {
 }
 
 impl GlauxControl for Glaux {
+    fn set_person_routes(&mut self, routes: &fly_paycore_bridge::PersonRoutes) {
+        self.identity.set_person_routes(routes);
+    }
     fn allowed_beside_tor(&self) -> bool {
         self.settings.allowed_beside_tor()
     }
@@ -914,7 +940,7 @@ impl GlauxControl for Glaux {
                 self.parse_invite(invite, None)
                     .ok()
                     .map(|(_, peer)| peer)
-                    .filter(|peer| peer.key == *key)
+                    .filter(|peer| peer.key == *key && self.identity.accepts_peer(peer))
             })
             .collect();
         // A sealed Nostr offer and queued UDP answers belong to the old

@@ -1,7 +1,9 @@
 use super::*;
+use crate::contact_v2::GlauxData;
 use age::x25519;
 use bech32::{ToBase32, Variant};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use fly_paycore_bridge::{ContactChannel, PersonRoutes};
 use hkdf::Hkdf;
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -16,6 +18,7 @@ pub(super) const LIFETIME: u64 = 900;
 
 #[derive(Clone)]
 pub(crate) struct GlauxIdentity {
+    people: Arc<RwLock<PersonRoutes>>,
     signing: SigningKey,
     decryption: x25519::Identity,
     pub(super) storage_key: Zeroizing<[u8; 32]>,
@@ -50,11 +53,16 @@ impl GlauxIdentity {
         let keys = DerivedKeys::derive(root)?;
         let signing = SigningKey::from_bytes(&keys.signing);
         let encoded = Zeroizing::new(
-            bech32::encode("age-secret-key-", keys.encryption.to_base32(), Variant::Bech32)
-                .map_err(|_| derivation_failed())?,
+            bech32::encode(
+                "age-secret-key-",
+                keys.encryption.to_base32(),
+                Variant::Bech32,
+            )
+            .map_err(|_| derivation_failed())?,
         );
         let decryption = encoded.parse().map_err(|_| derivation_failed())?;
         Ok(Self {
+            people: Arc::default(),
             signing,
             decryption,
             storage_key: keys.storage,
@@ -63,6 +71,39 @@ impl GlauxIdentity {
 
     pub(crate) fn public(&self) -> String {
         hex(&self.key())
+    }
+
+    pub(crate) fn set_person_routes(&self, routes: &PersonRoutes) {
+        if let Ok(mut current) = self.people.write() {
+            current.clone_from(routes);
+        }
+    }
+
+    fn route(&self, key: &[u8; 32]) -> io::Result<Option<ContactChannel>> {
+        let routes = self.people.read().map_err(|_| bad())?;
+        match routes.get(key) {
+            Some(c) if !c.active || !c.glaux => Err(bad()),
+            c => Ok(c.cloned()),
+        }
+    }
+
+    pub(crate) fn accepts_peer(&self, peer: &GlauxPeer) -> bool {
+        self.route(&peer.key).is_ok_and(|route| {
+            route.is_none_or(|c| Self::matches(&c, &peer.recipient, peer.i2p.as_deref()))
+        })
+    }
+
+    fn matches(route: &ContactChannel, recipient: &str, i2p: Option<&str>) -> bool {
+        bech32::encode("age", route.encryption.to_base32(), Variant::Bech32)
+            .is_ok_and(|expected| expected == recipient)
+            && i2p.is_none_or(|actual| {
+                route.destination.is_some_and(|hash| {
+                    let label = data_encoding::BASE32_NOPAD
+                        .encode(&hash)
+                        .to_ascii_lowercase();
+                    actual.strip_suffix(".b32.i2p") == Some(label.as_str())
+                })
+            })
     }
 
     pub(crate) fn sign_invite(&self, message: &[u8]) -> [u8; 64] {
@@ -104,7 +145,27 @@ impl GlauxIdentity {
             return Err(bad());
         }
         let expires_at = now().saturating_add(LIFETIME);
-        let cipher = self.wrap(peer, DATA, expires_at, text.as_bytes())?;
+        let cipher = if let Some(route) = self.route(&peer.verify.to_bytes())? {
+            if !Self::matches(&route, &peer.encrypt.to_string(), peer.i2p.as_deref()) {
+                return Err(bad());
+            }
+            let mut id = [0; 16];
+            getrandom::getrandom(&mut id).map_err(|_| bad())?;
+            let body = Zeroizing::new(
+                GlauxData::seal(
+                    self,
+                    route.network,
+                    route.owner,
+                    route.id,
+                    id,
+                    text.as_bytes(),
+                )
+                .map_err(|_| bad())?,
+            );
+            self.wrap(peer, DATA, expires_at, &body)?
+        } else {
+            self.wrap(peer, DATA, expires_at, text.as_bytes())?
+        };
         let event_id = hash(&cipher);
         let capacity = cipher
             .len()
@@ -234,6 +295,19 @@ impl GlauxIdentity {
         signer
             .verify_strict(signed, &Signature::from_slice(sig).map_err(|_| bad())?)
             .map_err(|_| bad())?;
+        // A receipt is bound to the hash of the encrypted envelope. Retain
+        // previously admitted v1 inbox entries; enforce v2 on every new frame.
+        let body = if receipt || (allowed.is_none() && !body.starts_with(b"GSE\x02")) {
+            body
+        } else if let Some(route) = self.route(sender)? {
+            GlauxData::authenticate(body, route.network, route.id, route.owner, *sender)
+                .map_err(|_| bad())?
+                .1
+        } else if body.starts_with(b"GSE\x02") {
+            return Err(bad());
+        } else {
+            body
+        };
         Ok(Opened {
             from: *sender,
             deadline,

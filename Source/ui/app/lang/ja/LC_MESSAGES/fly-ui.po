@@ -5031,6 +5031,7 @@ msgstr "{} / {} 文字"
 msgid "Exchange service"
 msgstr "取引所"
 
+#. runtime
 msgid "Active"
 msgstr "公開中"
 
@@ -10377,3 +10378,310 @@ msgstr "イベントを表示"
 
 msgid "Compare six words"
 msgstr "6 単語を照合"
+
+msgid "Signed contact card"
+msgstr "署名付き連絡先カード"
+
+msgid "Save to the v2 address book"
+msgstr "アドレス帳 v2 に保存"
+
+msgid "Signature valid"
+msgstr "署名は有効です"
+
+msgid "Identity not verified"
+msgstr "本人確認は未完了です"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "アドレス帳 v2 に保存しました。メッセージは送信していません。別途6単語を照合してください。"
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "対面で互いのQRコードを読み取った場合のみ保存してください。リンクだけでは不十分です。"
+
+msgid "We scanned each other’s QR codes"
+msgstr "互いのQRコードを読み取りました"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "保存するとプロファイルが更新され、元に戻せません。GrinSight 0.5.5 では開けなくなります。キャンセルすると変更されません。"
+
+msgid "I agree to upgrade this profile"
+msgstr "このプロファイルの更新に同意します"
+
+#. runtime
+msgid "The name mixes alphabets. Check the identity carefully."
+msgstr "名前に複数の文字体系が混在しています。本人確認を慎重に行ってください。"
+
+#. runtime
+msgid "This build cannot open signed v2 cards."
+msgstr "このバージョンでは署名付き v2 カードを開けません。"
+
+#. runtime
+msgid "Could not verify this card. Check the full link and the wallet network."
+msgstr "カードを検証できません。リンク全体とウォレットのネットワークを確認してください。"
+
+#. runtime
+msgid "Saving was not confirmed. Check the address book before retrying."
+msgstr "保存を確認できませんでした。再試行の前にアドレス帳を確認してください。"
+
+#. runtime
+msgid "Cannot read signed requests."
+msgstr "署名済みリクエストを読み取れません。"
+
+#. runtime
+msgid "Review reply"
+msgstr "返信を確認"
+
+#. runtime
+msgid "Review request"
+msgstr "リクエストを確認"
+
+#. runtime
+msgid "No signed requests to review."
+msgstr "確認する署名済みリクエストはありません。"
+
+#. runtime
+msgid "Check the 32-character invitation code."
+msgstr "32文字の招待コードを確認してください。"
+
+#. runtime
+msgid "Action not confirmed. Check your requests before retrying."
+msgstr "操作を確認できません。再試行の前にリクエストを確認してください。"
+
+#. runtime
+msgid "Request declined."
+msgstr "リクエストを拒否しました。"
+
+#. runtime
+msgid "Request queued. The contact has not been added yet."
+msgstr "リクエストは送信待ちです。連絡先はまだ追加されていません。"
+
+#. runtime
+msgid "Contact saved. Compare the six words separately."
+msgstr "連絡先を保存しました。6つの単語を別途照合してください。"
+
+msgid "Please wait…"
+msgstr "お待ちください…"
+
+msgid "Decline request"
+msgstr "リクエストを拒否"
+
+msgid "Accept contact"
+msgstr "連絡先を承認"
+
+msgid "Send request via Nostr"
+msgstr "Nostr で送信"
+
+msgid "Hide details"
+msgstr "詳細を隠す"
+
+msgid "Show signed details"
+msgstr "署名済みの情報を表示"
+
+msgid "Mutual QR"
+msgstr "相互QRスキャン"
+
+msgid "Paste my signed v2 card"
+msgstr "自分の署名済み v2 名刺を貼り付け"
+
+msgid "Invitation code (if required)"
+msgstr "招待コード（必要な場合）"
+
+msgid "Discard this request without adding a contact"
+msgstr "連絡先を追加せずに拒否"
+
+msgid "Save this reply as a contact"
+msgstr "返信した人を連絡先に保存"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "表示中の自分の名刺を Nostr でこの人に送信"
+
+msgid "Existing contacts"
+msgstr "既存の連絡先"
+
+msgid "Link these contacts and compare six words again"
+msgstr "連絡先を関連付けて6つの単語を再照合"
+
+msgid "Signed requests via Nostr"
+msgstr "Nostr の署名済みリクエスト"
+
+#. runtime
+msgid "Choose a shorter name without control characters."
+msgstr "制御文字を含まない短い名前を選んでください。"
+
+#. runtime
+msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "名刺を作成できません。パスワード、検証済みの時刻、選択した経路を確認し、名前を短くするかリレーを減らしてください。"
+
+#. runtime
+msgid "Code unavailable. Check the invitation settings."
+msgstr "コードが利用できません。招待設定を確認してください。"
+
+msgid "My signed v2 card"
+msgstr "自分の署名済み v2 名刺"
+
+msgid "Create my signed v2 card"
+msgstr "自分の署名済み v2 名刺を作成"
+
+msgid "Sign my contact card"
+msgstr "名刺に署名"
+
+msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
+msgstr "1人用です。識別子、Nostr と GlauxMail の鍵、選択したリレーが含まれます。公開されません。"
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "先に接続設定で Nostr リレーを選択してください。"
+
+msgid "Include my I2P address"
+msgstr "自分の I2P アドレスを含める"
+
+msgid "Include my GRIN address"
+msgstr "自分の GRIN アドレスを含める"
+
+msgid "Copy signed card"
+msgstr "署名済み名刺をコピー"
+
+msgid "Create one-use invitation code"
+msgstr "使い捨て招待コードを作成"
+
+msgid "Send this code separately"
+msgstr "コードは別に送ってください"
+
+#. runtime
+msgid "Check the password, identity and signed data."
+msgstr "パスワード、本人情報、署名済みデータを確認してください。"
+
+msgid "Copy ID for verification"
+msgstr "照合用IDをコピー"
+
+msgid "Move identity"
+msgstr "本人情報の移行"
+
+msgid "Contact ID from the signed card"
+msgstr "署名済み名刺の連絡先ID"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "対面または信頼できる通話で照合してください。このチャットには単語を送らないでください。"
+
+msgid "Different"
+msgstr "異なる"
+
+msgid "All match"
+msgstr "すべて一致"
+
+msgid "Verified by six words"
+msgstr "6つの単語で確認済み"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "アドレスが置き換えられた可能性があります。支払わず、別の経路で新しい名刺を求めてください。"
+
+msgid "Show six words"
+msgstr "6つの単語を表示"
+
+msgid "My ID"
+msgstr "自分のID"
+
+msgid "Old wallet"
+msgstr "旧ウォレット"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "新ウォレットから始めます。そのIDを旧ウォレットに渡してください。"
+
+msgid "New wallet ID"
+msgstr "新ウォレットのID"
+
+msgid "New signed card"
+msgstr "新しい署名済み名刺"
+
+msgid "Signed offer"
+msgstr "署名済み提案"
+
+msgid "Both signatures"
+msgstr "両方の署名"
+
+msgid "Old ID"
+msgstr "旧ID"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "旧復元フレーズを持つ人は誰でも移行を申請できます。別途確認してください。確認済み状態は解除されます。"
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "移行するのは本人情報のみです。資金、連絡先、履歴は元に残ります。ここに旧復元フレーズを入力しないでください。"
+
+msgid "I checked both IDs and agree to the move"
+msgstr "両方のIDを確認し移行に同意します"
+
+msgid "Review"
+msgstr "確認"
+
+msgid "Apply move"
+msgstr "移行を適用"
+
+msgid "Sign move"
+msgstr "移行に署名"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "署名済み提案を新ウォレットに渡してください。"
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "両方の署名と新しい署名済み名刺を連絡先に共有してください。"
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "移行しました。支払い前にもう一度6つの単語を照合してください。"
+
+msgid "Copy ID"
+msgstr "IDをコピー"
+
+msgid "Copy offer"
+msgstr "提案をコピー"
+
+msgid "Copy both signatures"
+msgstr "両方の署名をコピー"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "進行中のやり取りを先に完了してください。旧版では送信中のメッセージの配信を保証できません。"
+
+#. runtime
+msgid "Inactive"
+msgstr "無効"
+
+#. runtime
+msgid "No saved v2 contacts."
+msgstr "保存済みの v2 連絡先はありません。"
+
+#. runtime
+msgid "Showing 512 contacts. Enter another ID manually."
+msgstr "512件表示中。他のIDは手入力してください。"
+
+#. runtime
+msgid "Could not add Nostr. Check the password and review the latest card first."
+msgstr "Nostr を追加できません。パスワードと最新の名刺を確認してください。"
+
+msgid "Saved v2 contacts"
+msgstr "保存済み v2 連絡先"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "連絡先を選ぶか下にIDを入力してください。"
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "既存の連絡先と競合しています。データは上書きされません。"
+
+msgid "Nostr contact added."
+msgstr "Nostr の連絡先を追加しました。"
+
+msgid "Load saved contacts"
+msgstr "保存済み連絡先を読み込む"
+
+msgid "Review contact and channels"
+msgstr "連絡先と経路を確認"
+
+msgid "I checked the name and Nostr key above"
+msgstr "上の名前と Nostr の鍵を確認しました"
+
+msgid "Add Nostr to active contacts"
+msgstr "有効な連絡先に Nostr を追加"
+
+msgid "Saved cards"
+msgstr "保存済み名刺"
+
+#. runtime
+msgid "Identity moved. Verify again."
+msgstr "本人情報が移行されました。再確認してください。"

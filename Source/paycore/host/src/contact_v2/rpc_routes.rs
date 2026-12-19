@@ -1,0 +1,136 @@
+use super::*;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Inspect {
+    password: Secret,
+    id: String,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Enable {
+    password: Secret,
+    id: String,
+    serial: String,
+    confirm_enable: bool,
+}
+
+fn book(host: &Host, wallet: &OpenWallet, password: &Secret) -> Result<Option<Book>> {
+    let opened = host
+        .opened_for_session(password.0.as_bytes())
+        .map_err(|_| "profile authentication")?;
+    opened
+        .contact_generation()
+        .map(|generation| {
+            super::super::vault::read_active(&wallet.lease, &opened.secrets, generation)
+        })
+        .transpose()
+}
+
+pub(super) fn list(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
+    let p: Authorize = request(line)?;
+    let Some(book) = book(host, wallet, &p.password)? else {
+        return Ok(json!({"contacts":[],"truncated":false}));
+    };
+    let rows = book.summaries(512)?;
+    Ok(json!({"contacts":rows,"truncated":book.rows.len()>512}))
+}
+
+pub(super) fn routes(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
+    let p: Inspect = request(line)?;
+    let id = actions::key_id(&p.id)?;
+    let book = book(host, wallet, &p.password)?.ok_or("no contacts")?;
+    let person = book.lookup(id)?.ok_or("unknown person")?;
+    if person.card.id() != id {
+        return Err("retired person");
+    }
+    let c = person.card.channels();
+    let key = hex::encode(c.nostr);
+    let signing = hex::encode(c.signing);
+    let mut conflict = false;
+    let mut nostr = false;
+    let mut glaux = false;
+    let current = query(wallet, "paycore.contacts.list")?;
+    for contact in current
+        .get("contacts")
+        .and_then(Value::as_array)
+        .ok_or("contacts unavailable")?
+    {
+        let reference = contact
+            .get("key")
+            .and_then(Value::as_str)
+            .ok_or("contact key")?;
+        if reference != key && reference != signing {
+            continue;
+        }
+        if contact.get("person_id").and_then(Value::as_str) != Some(p.id.as_str())
+            || contact.get("channel_active").and_then(Value::as_bool) != Some(true)
+        {
+            conflict = true;
+            continue;
+        }
+        match contact.get("transport").and_then(Value::as_str) {
+            Some("nostr") if reference == key => nostr = true,
+            Some("glaux") if reference == signing => glaux = true,
+            _ => conflict = true,
+        }
+    }
+    Ok(
+        json!({"id":p.id,"name":c.name,"serial":person.card.serial().to_string(),"moved":person.moved,
+        "checked":person.checked,"nostr":key,"glaux":signing,"active_nostr":nostr,"active_glaux":glaux,"conflict":conflict}),
+    )
+}
+
+pub(super) fn enable(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
+    let p: Enable = request(line)?;
+    if !p.confirm_enable {
+        return Err("confirm contact activation");
+    }
+    let id = actions::key_id(&p.id)?;
+    let serial = p.serial.parse::<u64>().map_err(|_| "invalid issue")?;
+    let card = super::super::slot::change(
+        host,
+        wallet,
+        &p.password,
+        false,
+        move |_, draft, _, bridge| {
+            let card = draft.book().reserve_nostr(id, serial)?;
+            let c = card.channels();
+            if bridge.core().has_contact(&c.nostr)
+                || bridge
+                    .core()
+                    .identity()
+                    .is_some_and(|v| v.public == c.nostr)
+            {
+                return Err("contact already exists");
+            }
+            if c.name.trim() != c.name {
+                return Err("invalid display name");
+            }
+            Ok(card)
+        },
+    )?;
+    // The durable reference comes first. If adding to the working address
+    // book fails, no channel is active; the owner can explicitly retry.
+    Slot::execute(wallet, move |bridge| {
+        let c = card.channels();
+        if bridge.core().has_contact(&c.nostr) {
+            return Err("contact already exists");
+        }
+        let mut params = json!({"key":hex::encode(c.nostr),"name":c.name,"chat_only":true});
+        if let Some(address) = c.grin {
+            params
+                .as_object_mut()
+                .ok_or("contact fields")?
+                .insert("address".into(), json!(hex::encode(address)));
+        }
+        let command =
+            json!({"jsonrpc":"2.0","id":1,"method":"paycore.contacts.add","params":params});
+        let raw = bridge.call(&command.to_string());
+        let value: Value = serde_json::from_str(&raw).map_err(|_| "contact save")?;
+        if value.pointer("/result/added").and_then(Value::as_bool) != Some(true) {
+            return Err("contact not added");
+        }
+        Ok(json!({"enabled":true}))
+    })
+}

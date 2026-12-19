@@ -1,0 +1,93 @@
+//! Commit a reviewed snapshot on the same worker that owns the live transport.
+//! The RPC line carries neither credentials nor a caller-defined routing table.
+use super::*;
+use crate::{session::HostBridge, Host, OpenWallet, Secret};
+use std::sync::{Arc, Mutex};
+
+type Task = Box<dyn FnOnce(&mut HostBridge) + Send>;
+
+#[derive(Default, Clone)]
+pub(crate) struct Slot(Arc<Mutex<Option<Task>>>);
+impl Slot {
+    pub(crate) fn run(&self, bridge: &mut HostBridge) -> Result<()> {
+        let task = self
+            .0
+            .lock()
+            .map_err(|_| "contact worker")?
+            .take()
+            .ok_or("no pending contact operation")?;
+        task(bridge);
+        Ok(())
+    }
+    pub(super) fn execute<T: Send + 'static>(
+        wallet: &OpenWallet,
+        operation: impl FnOnce(&mut HostBridge) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let outcome = Arc::new(Mutex::new(None));
+        let saved = Arc::clone(&outcome);
+        let slot = &wallet.contact_slot.0;
+        {
+            let mut pending = slot.lock().map_err(|_| "contact worker")?;
+            if pending.is_some() {
+                return Err("contact operation in progress");
+            }
+            *pending = Some(Box::new(move |bridge| {
+                let result = operation(bridge);
+                if let Ok(mut out) = saved.lock() {
+                    *out = Some(result);
+                }
+            }));
+        }
+        let sent = wallet
+            .runner
+            .call(r#"{"jsonrpc":"2.0","id":1,"method":"host.contact_commit","params":{}}"#);
+        slot.lock().map_err(|_| "contact worker")?.take();
+        sent.map_err(|_| "contact worker")?;
+        let result = outcome
+            .lock()
+            .map_err(|_| "contact result")?
+            .take()
+            .ok_or("contact operation unavailable")?;
+        result
+    }
+}
+
+pub(super) fn change<T: Send + 'static>(
+    host: &Host,
+    wallet: &OpenWallet,
+    password: &Secret,
+    activate: bool,
+    operation: impl FnOnce(&Identity, &mut Draft, &Secrets, &HostBridge) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let lease = Arc::clone(&wallet.lease);
+    let expected = (wallet.network, wallet.instance);
+    let minimum = host.setup.kdf_min_log_n;
+    let pass = Zeroizing::new(password.0.as_bytes().to_vec());
+    Slot::execute(wallet, move |bridge| {
+        let mut proposed = None;
+        let result = vault::with_lease(
+            &lease,
+            &pass,
+            minimum,
+            expected,
+            activate,
+            |identity, draft, secrets| {
+                let result = operation(identity, draft, secrets, bridge)?;
+                let routes = draft.book().routes()?;
+                if !bridge.person_transition_ready(&routes) {
+                    return Err("finish pending mail or payments before switching contacts");
+                }
+                proposed = Some(routes);
+                Ok(result)
+            },
+        );
+        if let Some(routes) = proposed {
+            if result.is_ok() {
+                bridge.set_person_routes(routes);
+            } else if matches!(&result, Err(e) if *e == vault::MAY_HAVE_COMMITTED) {
+                bridge.suspend_person_changes(&routes);
+            }
+        }
+        result
+    })
+}

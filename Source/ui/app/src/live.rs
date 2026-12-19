@@ -837,6 +837,18 @@ struct Flow {
     /// O64: the contact being changed in the contact window.
     edit_key: Option<String>,
     card_invite: Option<Zeroizing<String>>,
+    card_v2: Option<Arc<Zeroizing<String>>>,
+    card_v2_review: Option<(String, bool)>,
+    card_v2_mail: Vec<(String, Zeroizing<String>, bool)>,
+    card_v2_selected: Option<(String, bool)>,
+    card_v2_own: Option<Zeroizing<String>>,
+    card_v2_merge: Option<Zeroizing<String>>,
+    card_v2_relays: Vec<String>,
+    card_v2_tool: Option<Arc<()>>,
+    card_v2_words: Option<(String, Zeroizing<Vec<String>>)>,
+    card_v2_move: Option<card_ui::Pending>,
+    card_v2_directory: Vec<card_ui::Person>,
+    card_v2_route: Option<card_ui::Routes>,
     contact_mismatches: std::collections::BTreeMap<String, String>,
     phrase_checks: contact_phrase::Session,
     collect_preview: Option<CollectPreview>,
@@ -1092,6 +1104,7 @@ fn end_session(app: Option<&App>) {
         }
     });
     if let Some(app) = app {
+        card_ui::clear_v2(app);
         marketplace::clear(app);
         app.set_transfer_path(SharedString::new());
         crate::event_log::clear_session(app);
@@ -2080,7 +2093,14 @@ fn install_rest(app: &App) {
     let weak = app.as_weak();
     app.on_sheet_changed(move || {
         drop_deferred();
-        if let Some(app) = weak.upgrade() { address_book::sheet_changed(&app); }
+        if let Some(app) = weak.upgrade() {
+            if app.get_sheet() == 6 {
+                card_ui::check_v2(&app);
+            } else if app.get_contact_v2_open() || app.get_contact_v2_available() {
+                card_ui::clear_v2(&app);
+            }
+            address_book::sheet_changed(&app);
+        }
     });
 }
 

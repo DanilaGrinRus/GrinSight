@@ -8,6 +8,94 @@ use tempfile::tempdir;
 #[path = "../../tests/host/sam_fixture.rs"]
 mod sam_fixture;
 
+#[test]
+fn contact_v2_encrypted_data_requires_both_layers_and_an_accepted_sender() -> TestResult {
+    use crate::contact_v2::{
+        tests::{channels, profile},
+        Audience, Book, Evidence, GlauxData, Identity, Introduction,
+    };
+    use bech32::FromBase32;
+    let (a, b) = (identity(33)?, identity(34)?);
+    let mut sender = profile(7);
+    sender.root = zeroize::Zeroizing::new([33; 32]);
+    let mut receiver = profile(8);
+    receiver.root = zeroize::Zeroizing::new([34; 32]);
+    let from = Identity::from_profile(&sender).checked()?;
+    let to = Identity::from_profile(&receiver).checked()?;
+    let card = |id: &Identity, channel: &GlauxIdentity| -> TestResult<crate::contact_v2::Card> {
+        let mut c = channels().checked()?;
+        c.signing = channel.key();
+        let (_, words, _) = bech32::decode(&channel.recipient()).checked()?;
+        c.encryption = Vec::<u8>::from_base32(&words)
+            .checked()?
+            .try_into()
+            .ok()
+            .checked()?;
+        c.i2p = None;
+        Ok(id
+            .issue(c, Audience::Personal, 10, 0, |_| Ok(()))
+            .checked()?)
+    };
+    let (alice, bob) = (card(&from, &a)?, card(&to, &b)?);
+    let mut book = Book::new(&to);
+    let addr = "127.0.0.1:12345".parse().checked()?;
+    let recipient = checked_contact(&a, &peer(&b, addr)).checked()?;
+    let peers = Contacts::from([(a.key(), checked_contact(&b, &peer(&a, addr)).checked()?)]);
+    let body = GlauxData::encode(&sender, &bob, [2; 16], b"hello").checked()?;
+    let wire = a.data_at(&recipient, 1000, &body).checked()?;
+    assert!(b.open_at(&Contacts::new(), &wire, false, 900).is_err());
+    assert!(b.open_at(&peers, &wire, false, 1000).is_err());
+    assert!(b.open_at(&peers, &wire, false, 900).is_err());
+    assert!(book.open_glaux(&to, a.key(), &body).is_err());
+    let request = Introduction::request(alice.clone(), &bob)
+        .checked()?
+        .encode()
+        .checked()?;
+    let checked = Introduction::received(&request, &to, alice.channels().nostr, None).checked()?;
+    book.accept(&alice, Evidence::Nostr(&checked), &[], false)
+        .checked()?;
+    assert!(book.incoming(alice.id(), a.key(), true).is_err());
+    let mut damaged = body.clone();
+    *damaged.last_mut().checked()? ^= 1;
+    let outer = a.data_at(&recipient, 1000, &damaged).checked()?;
+    assert!(book.open_glaux(&to, a.key(), &damaged).is_err());
+    assert!(book.incoming(alice.id(), a.key(), true).is_err());
+    assert_eq!(
+        book.open_glaux(&to, a.key(), &body)
+            .checked()?,
+        ([2; 16], b"hello".as_slice())
+    );
+    assert!(book.incoming(alice.id(), a.key(), true).is_ok());
+    assert!(!book.lookup(alice.id()).checked()?.checked()?.auto_glaux);
+    let bind = |owner, card: &crate::contact_v2::Card| {
+        let mut routes = fly_paycore_bridge::PersonRoutes::default();
+        assert!(routes.bind(card.channels().signing, fly_paycore_bridge::ContactChannel {
+            owner, id: card.id(), glaux: true, active: true, moved: false, checked: false,
+            network: 1, encryption: card.channels().encryption, destination: None,
+        }));
+        routes
+    };
+    let legacy = a.data_at(&recipient, 1000, b"prior").checked()?;
+    let reader = b.clone();
+    b.set_person_routes(&bind(to.id(), &alice));
+    assert!(reader.open_at(&peers, &legacy, false, 900).is_err());
+    assert_eq!(reader.authenticate(&legacy, false).checked()?.body.as_slice(), b"prior");
+    assert!(reader.open_at(&peers, &outer, false, 900).is_err());
+    assert_eq!(reader.open_at(&peers, &wire, false, 900).checked()?.body.as_slice(), b"hello");
+    a.set_person_routes(&bind(from.id(), &bob));
+    let for_a = contacts(&a, vec![peer(&b, addr)]).checked()?;
+    for (sender, receiver, incoming, outgoing) in [(&a, &b, &peers, &for_a), (&b, &a, &for_a, &peers)] {
+        let envelope = sender.data(outgoing.get(&receiver.key()).checked()?, "hello").checked()?;
+        let (_, cipher) = destination(&envelope).checked()?;
+        let opened = receiver.open(incoming, cipher, false).checked()?;
+        assert_eq!(opened.body.as_slice(), b"hello");
+        assert_eq!(receiver.authenticate(cipher, false).checked()?.body.as_slice(), b"hello");
+    }
+    b.set_person_routes(&bind([22; 32], &alice));
+    assert!(reader.open_at(&peers, &wire, false, 900).is_err());
+    Ok(())
+}
+
 fn listening(m: &GlauxMailbox, state: &Arc<Mutex<sam_fixture::Router>>) -> TestResult<String> {
     let start = Instant::now();
     loop {

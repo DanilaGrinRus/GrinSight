@@ -160,9 +160,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(crate) fn update_glaux_contacts(&mut self) {
-        let contacts: Vec<_> = self.core.contacts().into_iter().filter_map(|c| c.glaux_invite.map(|invite| (c.key, invite))).collect();
+        let mut contacts: Vec<_> = self.core.contacts().into_iter()
+            .filter_map(|c| c.glaux_invite.map(|invite| (c.key, invite))).collect();
         self.mailboxes.glaux_keys = contacts.iter().map(|(key, _)| *key).collect();
+        contacts.retain(|(key, _)| self.mailboxes.people.permits(key, true));
         if let Some(mailbox) = self.mailboxes.glaux.as_mut() {
+            mailbox.set_person_routes(&self.mailboxes.people);
             mailbox.update_contacts(&contacts);
         }
     }
@@ -289,7 +292,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     pub(crate) fn contact_keys(&self) -> Vec<[u8; 32]> {
         let mut keys: Vec<_> = self.core.contacts().into_iter()
-            .filter(|c| c.glaux_invite.is_none()).map(|c| c.key).collect();
+            .filter(|c| c.glaux_invite.is_none() && self.mailboxes.people.permits(&c.key,false)).map(|c| c.key).collect();
         keys.sort_unstable();
         keys
     }

@@ -5031,6 +5031,7 @@ msgstr "{} / {} caractères"
 msgid "Exchange service"
 msgstr "Plateforme"
 
+#. runtime
 msgid "Active"
 msgstr "Active"
 
@@ -10377,3 +10378,310 @@ msgstr "Afficher les événements"
 
 msgid "Compare six words"
 msgstr "Comparer six mots"
+
+msgid "Signed contact card"
+msgstr "Carte de contact signée"
+
+msgid "Save to the v2 address book"
+msgstr "Enregistrer dans le carnet v2"
+
+msgid "Signature valid"
+msgstr "Signature valide"
+
+msgid "Identity not verified"
+msgstr "Identité non vérifiée"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "Carte enregistrée dans le carnet v2. Aucun message envoyé. Comparez les six mots séparément."
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "Enregistrez ici uniquement après avoir échangé vos codes QR en personne. Un lien seul ne suffit pas."
+
+msgid "We scanned each other’s QR codes"
+msgstr "Nous avons scanné nos codes QR respectifs"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "L’enregistrement mettra définitivement ce profil à jour. GrinSight 0.5.5 ne pourra plus l’ouvrir. Annulez pour le laisser intact."
+
+msgid "I agree to upgrade this profile"
+msgstr "J’accepte la mise à jour de ce profil"
+
+#. runtime
+msgid "The name mixes alphabets. Check the identity carefully."
+msgstr "Ce nom mélange plusieurs alphabets. Vérifiez bien l’identité."
+
+#. runtime
+msgid "This build cannot open signed v2 cards."
+msgstr "Cette version ne peut pas ouvrir les cartes v2 signées."
+
+#. runtime
+msgid "Could not verify this card. Check the full link and the wallet network."
+msgstr "Impossible de vérifier cette carte. Vérifiez le lien complet et le réseau du portefeuille."
+
+#. runtime
+msgid "Saving was not confirmed. Check the address book before retrying."
+msgstr "Enregistrement non confirmé. Vérifiez le carnet avant de réessayer."
+
+#. runtime
+msgid "Cannot read signed requests."
+msgstr "Lecture des demandes signées impossible."
+
+#. runtime
+msgid "Review reply"
+msgstr "Vérifier la réponse"
+
+#. runtime
+msgid "Review request"
+msgstr "Vérifier la demande"
+
+#. runtime
+msgid "No signed requests to review."
+msgstr "Aucune demande signée à vérifier."
+
+#. runtime
+msgid "Check the 32-character invitation code."
+msgstr "Vérifiez les 32 caractères du code d’invitation."
+
+#. runtime
+msgid "Action not confirmed. Check your requests before retrying."
+msgstr "Action non confirmée. Vérifiez vos demandes avant de réessayer."
+
+#. runtime
+msgid "Request declined."
+msgstr "Demande refusée."
+
+#. runtime
+msgid "Request queued. The contact has not been added yet."
+msgstr "Demande en attente. Contact pas encore ajouté."
+
+#. runtime
+msgid "Contact saved. Compare the six words separately."
+msgstr "Contact enregistré. Comparez les six mots séparément."
+
+msgid "Please wait…"
+msgstr "Veuillez patienter…"
+
+msgid "Decline request"
+msgstr "Refuser la demande"
+
+msgid "Accept contact"
+msgstr "Accepter le contact"
+
+msgid "Send request via Nostr"
+msgstr "Envoyer via Nostr"
+
+msgid "Hide details"
+msgstr "Masquer les détails"
+
+msgid "Show signed details"
+msgstr "Afficher les données signées"
+
+msgid "Mutual QR"
+msgstr "Échange de QR"
+
+msgid "Paste my signed v2 card"
+msgstr "Coller ma carte v2 signée"
+
+msgid "Invitation code (if required)"
+msgstr "Code d’invitation (si nécessaire)"
+
+msgid "Discard this request without adding a contact"
+msgstr "Rejeter sans ajouter de contact"
+
+msgid "Save this reply as a contact"
+msgstr "Ajouter la personne qui a répondu"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "Envoyer la carte affichée à cette personne via Nostr"
+
+msgid "Existing contacts"
+msgstr "Contacts existants"
+
+msgid "Link these contacts and compare six words again"
+msgstr "Associer ces contacts et revérifier les six mots"
+
+msgid "Signed requests via Nostr"
+msgstr "Demandes signées via Nostr"
+
+#. runtime
+msgid "Choose a shorter name without control characters."
+msgstr "Choisissez un nom plus court sans caractères de contrôle."
+
+#. runtime
+msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "Création impossible. Vérifiez le mot de passe, l’heure validée et les canaux. Raccourcissez le nom ou utilisez moins de relais."
+
+#. runtime
+msgid "Code unavailable. Check the invitation settings."
+msgstr "Code indisponible. Vérifiez les paramètres d’invitation."
+
+msgid "My signed v2 card"
+msgstr "Ma carte v2 signée"
+
+msgid "Create my signed v2 card"
+msgstr "Créer ma carte v2 signée"
+
+msgid "Sign my contact card"
+msgstr "Signer ma carte"
+
+msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
+msgstr "Pour une personne. Contient votre identifiant, vos clés Nostr et GlauxMail et les relais choisis. Rien ne sera publié."
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "Choisissez d’abord les relais Nostr dans les paramètres de connexion."
+
+msgid "Include my I2P address"
+msgstr "Inclure mon adresse I2P"
+
+msgid "Include my GRIN address"
+msgstr "Inclure mon adresse GRIN"
+
+msgid "Copy signed card"
+msgstr "Copier la carte signée"
+
+msgid "Create one-use invitation code"
+msgstr "Créer un code d’invitation à usage unique"
+
+msgid "Send this code separately"
+msgstr "Envoyez ce code séparément"
+
+#. runtime
+msgid "Check the password, identity and signed data."
+msgstr "Vérifiez le mot de passe, l’identité et les données signées."
+
+msgid "Copy ID for verification"
+msgstr "Copier l’identifiant pour vérification"
+
+msgid "Move identity"
+msgstr "Transférer l’identité"
+
+msgid "Contact ID from the signed card"
+msgstr "Identifiant de la carte signée"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "Comparez en personne ou lors d’un appel de confiance. N’envoyez pas les mots dans ce chat."
+
+msgid "Different"
+msgstr "Différents"
+
+msgid "All match"
+msgstr "Tous identiques"
+
+msgid "Verified by six words"
+msgstr "Vérifié par six mots"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "Substitution d’adresse possible. Ne payez pas. Demandez une nouvelle carte par un autre canal."
+
+msgid "Show six words"
+msgstr "Afficher les six mots"
+
+msgid "My ID"
+msgstr "Mon identifiant"
+
+msgid "Old wallet"
+msgstr "Ancien portefeuille"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "Commencez dans le nouveau portefeuille. Reportez son identifiant dans l’ancien."
+
+msgid "New wallet ID"
+msgstr "Identifiant du nouveau portefeuille"
+
+msgid "New signed card"
+msgstr "Nouvelle carte signée"
+
+msgid "Signed offer"
+msgstr "Proposition signée"
+
+msgid "Both signatures"
+msgstr "Deux signatures"
+
+msgid "Old ID"
+msgstr "Ancien identifiant"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "Toute personne ayant les anciens mots de récupération peut demander ce transfert. Vérifiez séparément. La vérification sera annulée."
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "Seule l’identité est transférée. Les fonds, les contacts et l’historique restent sur place. Ne saisissez jamais les anciens mots ici."
+
+msgid "I checked both IDs and agree to the move"
+msgstr "J’ai vérifié les deux identifiants et j’accepte le transfert"
+
+msgid "Review"
+msgstr "Examiner"
+
+msgid "Apply move"
+msgstr "Appliquer le transfert"
+
+msgid "Sign move"
+msgstr "Signer le transfert"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "Apportez la proposition signée au nouveau portefeuille."
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "Partagez les deux signatures et votre nouvelle carte signée avec vos contacts."
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "Identité transférée. Comparez à nouveau les six mots avant tout paiement."
+
+msgid "Copy ID"
+msgstr "Copier l’identifiant"
+
+msgid "Copy offer"
+msgstr "Copier la proposition"
+
+msgid "Copy both signatures"
+msgstr "Copier les deux signatures"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "Terminez les échanges en cours. Les anciennes versions ne garantissent pas la livraison des messages en transit."
+
+#. runtime
+msgid "Inactive"
+msgstr "Inactif"
+
+#. runtime
+msgid "No saved v2 contacts."
+msgstr "Aucun contact v2 enregistré."
+
+#. runtime
+msgid "Showing 512 contacts. Enter another ID manually."
+msgstr "512 contacts affichés. Saisissez un autre identifiant manuellement."
+
+#. runtime
+msgid "Could not add Nostr. Check the password and review the latest card first."
+msgstr "Ajout de Nostr impossible. Vérifiez le mot de passe et consultez la dernière carte."
+
+msgid "Saved v2 contacts"
+msgstr "Contacts v2 enregistrés"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "Choisissez un contact ou saisissez son identifiant."
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "Conflit avec un contact existant. Rien ne sera écrasé."
+
+msgid "Nostr contact added."
+msgstr "Contact Nostr ajouté."
+
+msgid "Load saved contacts"
+msgstr "Charger les contacts"
+
+msgid "Review contact and channels"
+msgstr "Vérifier le contact et les canaux"
+
+msgid "I checked the name and Nostr key above"
+msgstr "J’ai vérifié le nom et la clé Nostr ci-dessus"
+
+msgid "Add Nostr to active contacts"
+msgstr "Ajouter Nostr aux contacts actifs"
+
+msgid "Saved cards"
+msgstr "Cartes enregistrées"
+
+#. runtime
+msgid "Identity moved. Verify again."
+msgstr "Identité transférée. Vérifiez à nouveau."

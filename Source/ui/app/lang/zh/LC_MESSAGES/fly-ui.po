@@ -5031,6 +5031,7 @@ msgstr "{} / {} 字符"
 msgid "Exchange service"
 msgstr "交易所"
 
+#. runtime
 msgid "Active"
 msgstr "有效"
 
@@ -10377,3 +10378,310 @@ msgstr "查看事件"
 
 msgid "Compare six words"
 msgstr "核对六个词"
+
+msgid "Signed contact card"
+msgstr "已签名的名片"
+
+msgid "Save to the v2 address book"
+msgstr "保存到新版通讯录"
+
+msgid "Signature valid"
+msgstr "签名有效"
+
+msgid "Identity not verified"
+msgstr "身份未核实"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "已保存到新版通讯录。没有发送消息。请另行核对六个词。"
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "仅在当面互扫二维码后保存。只有链接还不够。"
+
+msgid "We scanned each other’s QR codes"
+msgstr "我们已互扫二维码"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "保存名片会永久升级此配置。GrinSight 0.5.5 将无法再打开它。取消即可保持原样。"
+
+msgid "I agree to upgrade this profile"
+msgstr "我同意升级此配置"
+
+#. runtime
+msgid "The name mixes alphabets. Check the identity carefully."
+msgstr "名称混用了不同文字。请仔细核实身份。"
+
+#. runtime
+msgid "This build cannot open signed v2 cards."
+msgstr "此版本无法打开已签名的 v2 名片。"
+
+#. runtime
+msgid "Could not verify this card. Check the full link and the wallet network."
+msgstr "无法验证名片。请检查完整链接和钱包网络。"
+
+#. runtime
+msgid "Saving was not confirmed. Check the address book before retrying."
+msgstr "尚未确认保存成功。重试前请先检查通讯录。"
+
+#. runtime
+msgid "Cannot read signed requests."
+msgstr "无法读取已签名的请求。"
+
+#. runtime
+msgid "Review reply"
+msgstr "核对回复"
+
+#. runtime
+msgid "Review request"
+msgstr "核对请求"
+
+#. runtime
+msgid "No signed requests to review."
+msgstr "没有待核对的签名请求。"
+
+#. runtime
+msgid "Check the 32-character invitation code."
+msgstr "请检查 32 位邀请码。"
+
+#. runtime
+msgid "Action not confirmed. Check your requests before retrying."
+msgstr "操作尚未确认。请先查看请求，再重试。"
+
+#. runtime
+msgid "Request declined."
+msgstr "已拒绝请求。"
+
+#. runtime
+msgid "Request queued. The contact has not been added yet."
+msgstr "请求已排队，尚未添加联系人。"
+
+#. runtime
+msgid "Contact saved. Compare the six words separately."
+msgstr "联系人已保存。请另行核对六个词。"
+
+msgid "Please wait…"
+msgstr "请稍候…"
+
+msgid "Decline request"
+msgstr "拒绝请求"
+
+msgid "Accept contact"
+msgstr "接受联系人"
+
+msgid "Send request via Nostr"
+msgstr "通过 Nostr 发送请求"
+
+msgid "Hide details"
+msgstr "隐藏详情"
+
+msgid "Show signed details"
+msgstr "显示签名信息"
+
+msgid "Mutual QR"
+msgstr "互扫二维码"
+
+msgid "Paste my signed v2 card"
+msgstr "粘贴我的 v2 签名名片"
+
+msgid "Invitation code (if required)"
+msgstr "邀请码（如需要）"
+
+msgid "Discard this request without adding a contact"
+msgstr "拒绝此请求且不添加联系人"
+
+msgid "Save this reply as a contact"
+msgstr "将回复者保存为联系人"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "通过 Nostr 向此人发送上方显示的名片"
+
+msgid "Existing contacts"
+msgstr "已有联系人"
+
+msgid "Link these contacts and compare six words again"
+msgstr "关联这些联系人并重新核对六个词"
+
+msgid "Signed requests via Nostr"
+msgstr "通过 Nostr 收到的签名请求"
+
+#. runtime
+msgid "Choose a shorter name without control characters."
+msgstr "请使用不含控制字符的较短名称。"
+
+#. runtime
+msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "无法创建名片。请检查密码、已验证的时间和所选渠道。请缩短名称或减少中继数量。"
+
+#. runtime
+msgid "Code unavailable. Check the invitation settings."
+msgstr "无法获取邀请码。请检查邀请设置。"
+
+msgid "My signed v2 card"
+msgstr "我的 v2 签名名片"
+
+msgid "Create my signed v2 card"
+msgstr "创建我的 v2 签名名片"
+
+msgid "Sign my contact card"
+msgstr "签署我的名片"
+
+msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
+msgstr "仅供一人使用。包含您的身份标识、Nostr 和 GlauxMail 密钥及所选中继。不会公开发布。"
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "请先在连接设置中选择 Nostr 中继。"
+
+msgid "Include my I2P address"
+msgstr "包含我的 I2P 地址"
+
+msgid "Include my GRIN address"
+msgstr "包含我的 GRIN 地址"
+
+msgid "Copy signed card"
+msgstr "复制签名名片"
+
+msgid "Create one-use invitation code"
+msgstr "生成一次性邀请码"
+
+msgid "Send this code separately"
+msgstr "请单独发送此码"
+
+#. runtime
+msgid "Check the password, identity and signed data."
+msgstr "请检查密码、身份和签名数据。"
+
+msgid "Copy ID for verification"
+msgstr "复制 ID 以核对"
+
+msgid "Move identity"
+msgstr "迁移身份"
+
+msgid "Contact ID from the signed card"
+msgstr "签名名片中的联系人 ID"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "请当面或通过可信通话核对。不要在本聊天中发送这些词。"
+
+msgid "Different"
+msgstr "不同"
+
+msgid "All match"
+msgstr "全部一致"
+
+msgid "Verified by six words"
+msgstr "已核对六个词"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "地址可能被替换。请勿付款。请通过其他渠道索取新名片。"
+
+msgid "Show six words"
+msgstr "显示六个词"
+
+msgid "My ID"
+msgstr "我的 ID"
+
+msgid "Old wallet"
+msgstr "旧钱包"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "从新钱包开始。将其 ID 带到旧钱包。"
+
+msgid "New wallet ID"
+msgstr "新钱包 ID"
+
+msgid "New signed card"
+msgstr "新签名名片"
+
+msgid "Signed offer"
+msgstr "已签名的提议"
+
+msgid "Both signatures"
+msgstr "双方签名"
+
+msgid "Old ID"
+msgstr "旧 ID"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "持有旧助记词的任何人都能发起迁移。请独立核实。验证状态将被重置。"
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "仅迁移身份。资金、联系人和历史记录保留在原处。切勿在此输入旧助记词。"
+
+msgid "I checked both IDs and agree to the move"
+msgstr "已核对两个 ID 并同意迁移"
+
+msgid "Review"
+msgstr "核对"
+
+msgid "Apply move"
+msgstr "应用迁移"
+
+msgid "Sign move"
+msgstr "签署迁移"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "将已签名的提议带到新钱包。"
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "将双方签名和新签名名片分享给联系人。"
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "身份已迁移。付款前请重新核对六个词。"
+
+msgid "Copy ID"
+msgstr "复制 ID"
+
+msgid "Copy offer"
+msgstr "复制提议"
+
+msgid "Copy both signatures"
+msgstr "复制双方签名"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "请先完成未结束的交换。旧版本无法保证正在传输的消息送达。"
+
+#. runtime
+msgid "Inactive"
+msgstr "未启用"
+
+#. runtime
+msgid "No saved v2 contacts."
+msgstr "没有保存的 v2 联系人。"
+
+#. runtime
+msgid "Showing 512 contacts. Enter another ID manually."
+msgstr "已显示 512 位联系人。可手动输入其他 ID。"
+
+#. runtime
+msgid "Could not add Nostr. Check the password and review the latest card first."
+msgstr "无法添加 Nostr。请先检查密码并查看最新名片。"
+
+msgid "Saved v2 contacts"
+msgstr "已保存的 v2 联系人"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "选择联系人或在下方输入 ID。"
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "此名片与已有联系人冲突。不会覆盖任何数据。"
+
+msgid "Nostr contact added."
+msgstr "已添加 Nostr 联系人。"
+
+msgid "Load saved contacts"
+msgstr "加载已保存的联系人"
+
+msgid "Review contact and channels"
+msgstr "查看联系人和渠道"
+
+msgid "I checked the name and Nostr key above"
+msgstr "已核对上方的名称和 Nostr 密钥"
+
+msgid "Add Nostr to active contacts"
+msgstr "将 Nostr 添加到活跃联系人"
+
+msgid "Saved cards"
+msgstr "已保存的名片"
+
+#. runtime
+msgid "Identity moved. Verify again."
+msgstr "身份已迁移。请重新核对。"

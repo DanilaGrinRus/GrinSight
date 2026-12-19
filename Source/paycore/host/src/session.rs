@@ -549,6 +549,7 @@ pub(crate) fn open(
     reset_guard: bool,
     report: &SharedReport,
     chain_report: &crate::chain::SharedChainReport,
+    routes: fly_paycore_bridge::PersonRoutes,
 ) -> Result<(HostBridge, Opened), Fail> {
     let (identity, maturity) = chain(secrets);
     let keychain = keychain(secrets)?;
@@ -606,7 +607,7 @@ pub(crate) fn open(
     };
     let glaux_dir = glaux_dir(&places.profile, &secrets.instance);
     let glaux = if make_private_dir(&glaux_dir).is_ok() {
-        let glaux = crate::glaux::Glaux::new(&secrets.root, secrets.network.tag(), core.receive_address().ok(), glaux_dir)
+        let glaux = crate::glaux::Glaux::new_with_routes(&secrets.root, secrets.network.tag(), core.receive_address().ok(), glaux_dir, &routes)
             .map_err(|_| other("GlauxMail keys could not be derived"))?
             .with_connection(places.tor.clone());
         #[cfg(feature = "test-chain")]
@@ -625,6 +626,7 @@ pub(crate) fn open(
             mailbox: None,
         },
     );
+    bridge.set_person_routes(routes);
     bridge.set_slatepack(true);
     bridge.set_auto_receive_default(true);
     if let Some(glaux) = glaux {

@@ -1,0 +1,333 @@
+use super::*;
+use serde_json::Value;
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Default)]
+struct Replies(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Replies {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .map_err(|_| std::io::Error::other("reply"))?
+            .extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn launch(root: &Path, method: &str, params: Value) -> Result<()> {
+    rpc(root, None, method, params).map(drop)
+}
+
+fn rpc(root: &Path, pass: Option<&str>, method: &str, params: Value) -> Result<Value> {
+    let mut setup = crate::Setup::product();
+    setup.kdf_min_log_n = 10;
+    setup.kdf_log_n = 10;
+    let args = [
+        "--profile".to_owned(),
+        root.join("profile").display().to_string(),
+        "--guard-dir".to_owned(),
+        root.join("guard").display().to_string(),
+    ];
+    let replies = Replies::default();
+    let input = serde_json::json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
+    let mut request = String::new();
+    if let Some(pass) = pass {
+        let unlock = serde_json::json!({"jsonrpc":"2.0","id":2,"method":"host.unlock","params":{"password":pass}});
+        request.push_str(&format!("{unlock}\n"));
+    }
+    request.push_str(&format!("{input}\n"));
+    if crate::run(setup, &args, request.as_bytes(), replies.clone()) != 0 {
+        return Err("host start");
+    }
+    let raw = replies.0.lock().map_err(|_| "host output")?;
+    for line in raw.split(|b| *b == b'\n').filter(|s| !s.is_empty()) {
+        let v: Value = serde_json::from_slice(line).map_err(|_| "host result")?;
+        if v.get("id") == Some(&Value::from(1)) {
+            return match v.pointer("/error/message").and_then(Value::as_str) {
+                Some("profile_damaged") => Err("profile_damaged"),
+                Some(kind) => {
+                    eprintln!("unexpected host error category {kind}");
+                    Err("host error")
+                }
+                None if v.get("result").is_some() => {
+                    v.get("result").cloned().ok_or("missing result")
+                }
+                _ => Err("unexpected reply"),
+            };
+        }
+    }
+    Err("no reply")
+}
+
+#[test]
+fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let dir = root.join("profile");
+    let password = "isolated test password";
+    launch(
+        root,
+        "host.profile.create",
+        serde_json::json!({"password":password,"network":"test"}),
+    )?;
+    let link = card(7)?.link();
+    let preview = || {
+        rpc(
+            root,
+            Some(password),
+            "host.contact_v2.preview",
+            serde_json::json!({"link":link}),
+        )
+    };
+    let accept = |mutual, upgrade, pass: &str| {
+        rpc(
+            root,
+            Some(password),
+            "host.contact_v2.accept_qr",
+            serde_json::json!({
+                "link":link,"password":pass,"confirm_mutual":mutual,"confirm_upgrade":upgrade,
+            }),
+        )
+    };
+    let before = fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?;
+    assert_eq!(preview()?.get("upgrade_required"), Some(&Value::Bool(true)));
+    assert!(accept(false, true, password).is_err());
+    assert!(accept(true, false, password).is_err());
+    assert!(accept(true, true, "wrong").is_err());
+    assert!(!dir.join(ACTIVE).exists());
+    assert_eq!(
+        fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?,
+        before
+    );
+    let result = accept(true, true, password)?;
+    assert_eq!(result.get("accepted"), Some(&Value::Bool(true)));
+    assert_eq!(result.get("checked"), Some(&Value::Bool(false)));
+    assert_eq!(
+        preview()?.get("upgrade_required"),
+        Some(&Value::Bool(false))
+    );
+    assert_eq!(accept(true, false, password)?, result);
+    let call = |op: &str, params: Value| {
+        rpc(
+            root,
+            Some(password),
+            &format!("host.contact_v2.{op}"),
+            params,
+        )
+    };
+    let words = |id: Key| {
+        call(
+            "words",
+            serde_json::json!({"password":password,"id":hex::encode(id)}),
+        )
+    };
+    let old = identity(7)?;
+    let new = identity(8)?;
+    let before = fs::read(dir.join(ACTIVE)).map_err(|_| "read")?;
+    let phrase = words(old.id())?;
+    assert_eq!(fs::read(dir.join(ACTIVE)).map_err(|_| "read")?, before);
+    let compare = |id: Key| {
+        call(
+            "compare",
+            serde_json::json!({"password":password,"id":hex::encode(id),"words":phrase.get("words"),"confirmed":true}),
+        )
+    };
+    assert_eq!(compare(old.id())?.get("checked"), Some(&Value::Bool(true)));
+    let record = new.countersign(&old.propose(new.id(), 17)?)?;
+    let relocate = |confirm| {
+        call(
+            "apply_move",
+            serde_json::json!({"password":password,"link":card(8)?.link(),"record":URL_SAFE_NO_PAD.encode(record.bytes()),"confirm_move":confirm}),
+        )
+    };
+    assert!(relocate(false).is_err());
+    assert_eq!(words(old.id())?.get("checked"), Some(&Value::Bool(true)));
+    assert_eq!(relocate(true)?.get("checked"), Some(&Value::Bool(false)));
+    assert!(words(old.id()).is_err());
+    assert!(compare(new.id()).is_err());
+    assert_eq!(words(new.id())?.get("moved"), Some(&Value::Bool(true)));
+    Ok(())
+}
+
+#[test]
+fn explicit_enablement_is_chat_only_survives_restart_and_never_replaces_existing_records(
+) -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "test route password";
+    launch(
+        root,
+        "host.profile.create",
+        json!({"password":password,"network":"test"}),
+    )?;
+    let call = |op: &str, p: Value| rpc(root, Some(password), &format!("host.contact_v2.{op}"), p);
+    let c = card(7)?;
+    let id = hex::encode(c.id());
+    let auth = json!({"password":password,"id":id});
+    let enable = |confirmed, serial: &str| {
+        call(
+            "enable_nostr",
+            json!({"password":password,"id":id,"serial":serial,"confirm_enable":confirmed}),
+        )
+    };
+    call(
+        "accept_qr",
+        json!({"link":c.link(),"password":password,"confirm_upgrade":true,"confirm_mutual":true}),
+    )?;
+    assert_eq!(
+        call("list", json!({"password":password}))?.pointer("/contacts/0/id"),
+        Some(&json!(id))
+    );
+    assert!(enable(true, "1").is_err());
+    let phrase = call("words", auth.clone())?;
+    call(
+        "compare",
+        json!({"password":password,"id":id,"words":phrase.get("words"),"confirmed":true}),
+    )?;
+    assert!(enable(false, "1").is_err());
+    assert!(enable(true, "2").is_err());
+    assert_eq!(
+        call("routes", auth.clone())?.get("active_nostr"),
+        Some(&json!(false))
+    );
+    assert_eq!(enable(true, "1")?.get("enabled"), Some(&json!(true)));
+    assert_eq!(
+        call("routes", auth)?.get("active_nostr"),
+        Some(&json!(true))
+    );
+    assert!(enable(true, "1").is_err());
+    let records = rpc(root, Some(password), "paycore.contacts.list", json!({}))?;
+    assert_eq!(records.pointer("/contacts/0/person_id"), Some(&json!(id)));
+    assert_eq!(records.pointer("/contacts/0/chat_only"), Some(&json!(true)));
+    assert_eq!(
+        records
+            .get("contacts")
+            .and_then(Value::as_array)
+            .map(Vec::len),
+        Some(1)
+    );
+    Ok(())
+}
+
+#[test]
+fn prior_nostr_record_needs_current_merge_approval_without_modifying_the_old_entry() -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "isolated merge password";
+    launch(
+        root,
+        "host.profile.create",
+        json!({"password":password,"network":"test"}),
+    )?;
+    let call = |method: &str, params: Value| rpc(root, Some(password), method, params);
+    let c = card(7)?;
+    let key = hex::encode(c.channels().nostr);
+    let save = |name: &str| call("paycore.contacts.set", json!({"key":key,"name":name}));
+    save("Earlier")?;
+    let preview = || call("host.contact_v2.preview", json!({"link":c.link()}));
+    let older = preview()?;
+    let approve = |token: &str| {
+        call(
+            "host.contact_v2.accept_qr",
+            json!({"link":c.link(),"confirm_mutual":true,"confirm_upgrade":true,"password":password,"merge_token":token}),
+        )
+    };
+    assert!(approve("").is_err());
+    save("Updated")?;
+    assert!(approve(
+        older
+            .get("merge_token")
+            .and_then(Value::as_str)
+            .ok_or("token")?
+    )
+    .is_err());
+    let current = preview()?;
+    assert_eq!(
+        current.pointer("/legacy/0/name").and_then(Value::as_str),
+        Some("Updated")
+    );
+    let accepted = approve(
+        current
+            .get("merge_token")
+            .and_then(Value::as_str)
+            .ok_or("token")?,
+    )?;
+    assert_eq!(accepted.get("checked"), Some(&Value::Bool(false)));
+    let list = call("paycore.contacts.list", json!({}))?;
+    assert_eq!(
+        list.pointer("/contacts/0/name").and_then(Value::as_str),
+        Some("Updated")
+    );
+    let dir = root.join("profile");
+    let opened = profile::open_profile(&dir, password.as_bytes(), 10).map_err(|_| "reopen")?;
+    let lease = profile::Lease::acquire(&dir).map_err(|_| "lease")?;
+    let book = super::super::super::vault::read_active(
+        &lease,
+        &opened.secrets,
+        opened.contact_generation().ok_or("generation")?,
+    )?;
+    assert_eq!(
+        book.lookup(c.id())?.ok_or("missing")?.references,
+        &[c.channels().nostr]
+    );
+    Ok(())
+}
+
+#[test]
+fn host_restarts_require_the_authenticated_active_generation_before_reset() -> Result<()> {
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let dir = root.join("profile");
+    let pass = "test fixture password only";
+    launch(
+        root,
+        "host.profile.create",
+        serde_json::json!({"password":pass,"network":"test"}),
+    )?;
+    let s = profile::open(&dir, pass.as_bytes(), 10).map_err(|_| "test profile")?;
+    transaction(
+        &dir,
+        pass.as_bytes(),
+        10,
+        (Network::Test, s.instance),
+        true,
+        |_, d| {
+            d.book().accept(&card(7)?, Evidence::MutualQr, &[], false)?;
+            Ok(())
+        },
+    )?;
+    let unlock = |reset: bool| {
+        launch(
+            root,
+            "host.unlock",
+            serde_json::json!({"password":pass,"reset_guard":reset}),
+        )
+    };
+    unlock(false)?;
+    unlock(false)?;
+    let active = dir.join(ACTIVE);
+    let staged = dir.join(STAGING);
+    let profile_bytes = fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?;
+    fs::rename(&active, &staged).map_err(|_| "staged")?;
+    for reset in [false, true] {
+        assert_eq!(unlock(reset), Err("profile_damaged"));
+    }
+    assert!(!active.exists());
+    fs::write(&active, b"damaged").map_err(|_| "fixture")?;
+    for reset in [false, true] {
+        assert_eq!(unlock(reset), Err("profile_damaged"));
+    }
+    assert_eq!(fs::read(&active).map_err(|_| "read")?, b"damaged");
+    assert_eq!(
+        fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?,
+        profile_bytes
+    );
+    fs::copy(&staged, &active).map_err(|_| "fixture")?;
+    unlock(false)
+}

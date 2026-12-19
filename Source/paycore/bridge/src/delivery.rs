@@ -506,6 +506,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         per_sender: &mut BTreeMap<[u8; 32], u32>,
     ) -> Result<Handled, Fail> {
         let dropped = |why: &'static str| Ok(("dropped", true, vec![("reason", why.into())]));
+        if !self.mailboxes.permits_incoming(&msg.id, &msg.from) {
+            return Ok(("deferred", false, vec![("reason", "contact_channel_changed".into())]));
+        }
         let known = self.strikes.get(&msg.from).copied();
         if known.is_some_and(|n| n >= MAX_STRIKES) {
             return dropped("sender is muted");
@@ -635,7 +638,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 let stored = if accepted { Some(Published::Accepted) } else { self.mailboxes.resend_reply(&msg.id) };
                 let outcome = match stored {
                     Some(o) => o,
-                    None if manual || !auto_receive || !self.core.contact_allows_auto_receive(&msg.from) => {
+                    None if manual || !auto_receive || !self.core.contact_allows_auto_receive(&msg.from)
+                        || !self.mailboxes.people.allows_automatic(&msg.from) => {
                         // No durable association between a draft and a contact:
                         // let the owner choose even if auto receive is now on.
                         self.approvals.retain(|item| item.id != msg.id);

@@ -35,6 +35,7 @@ mod checked;
 pub mod chain;
 pub mod onion;
 pub mod profile;
+pub mod contact_v2;
 mod session;
 mod checkpoints;
 mod own_point;
@@ -743,6 +744,8 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
 
 struct OpenWallet {
     witnesses: module_file::RouteWitnesses,
+    #[cfg(any(test,feature="contact-v2-preview"))]
+    contact_slot: contact_v2::Slot,
     runner: Runner,
     transfer: transfer::Slot,
     lease: Arc<profile::Lease>,
@@ -913,7 +916,8 @@ pub(crate) fn words_match(seed: &[u8], said: &str, count: usize) -> Result<bool,
 
 fn complete_backup(places: &Places, setup: &Setup, lease: &profile::Lease, p: &HostParams) -> Result<(), HostFail> {
     let pass = password(&p.password, "password")?;
-    let mut secrets = profile::open(&places.profile, &pass, setup.kdf_min_log_n)?;
+    let mut opened = profile::open_profile(&places.profile, &pass, setup.kdf_min_log_n)?;
+    let secrets = &mut opened.secrets;
     if !secrets.backup_pending {
         // Retrying after a lost reply is harmless and requires the same password.
         return Ok(());
@@ -925,8 +929,7 @@ fn complete_backup(places: &Places, setup: &Setup, lease: &profile::Lease, p: &H
         return Err(fail(-32051, "wrong_words", ""));
     }
     secrets.backup_pending = false;
-    let text = Zeroizing::new(profile::seal(&secrets, &pass, setup.kdf_log_n)?);
-    lease.replace(&text)?;
+    lease.reseal(&opened, &pass, setup.kdf_log_n)?;
     Ok(())
 }
 
@@ -1594,10 +1597,17 @@ impl Host {
         Ok(())
     }
 
+    fn unlock_secrets(&self, lease: &profile::Lease, pass: &[u8]) -> Result<(Secrets, fly_paycore_bridge::PersonRoutes), HostFail> {
+        let opened = self.opened_for_session(pass)?;
+        let routes = contact_v2::check_active(lease, &opened).map_err(ProfileError::Damaged)?;
+        Ok((opened.secrets, routes))
+    }
+
     fn unlock(&mut self, p: &HostParams) -> Result<Value, HostFail> {
         if self.window_suspended && self.runner.is_some() {
             let pass = password(&p.password, "password")?;
-            let secrets = self.profile_for_session(&pass)?;
+            let lease = self.lease()?;
+            let (secrets, _) = self.unlock_secrets(&lease, &pass)?;
             if p.setup_pending == Some(true) || p.reset_guard == Some(true) {
                 // A setup or guard reset needs an ordinary, fully closed session.
                 return Err(fail(-32045, "already_unlocked", ""));
@@ -1610,8 +1620,8 @@ impl Host {
         }
         let pass = password(&p.password, "password")?;
         let lease = self.lease()?;
+        let (secrets, routes) = self.unlock_secrets(&lease, &pass)?;
         self.reload_locked_connection(Some(&lease));
-        let secrets = profile::open(&self.places.profile, &pass, self.setup.kdf_min_log_n)?;
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());
         }
@@ -1642,10 +1652,15 @@ impl Host {
         let told = slot.clone();
         let transfer = transfer::Slot::default();
         let worker_slot = transfer.clone();
+        #[cfg(any(test,feature="contact-v2-preview"))]
+        let contact_slot = contact_v2::Slot::default();
+        #[cfg(any(test,feature="contact-v2-preview"))]
+        let contact_worker = contact_slot.clone();
         let started = Runner::start_with_services(
             move || {
-                let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report) {
-                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses))), Ok(opened)),
+                let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report, routes) {
+                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
+                        #[cfg(any(test,feature="contact-v2-preview"))] contact_worker))), Ok(opened)),
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1665,6 +1680,8 @@ impl Host {
                     }
                 }
                 self.runner = Some(OpenWallet {
+                    #[cfg(any(test,feature="contact-v2-preview"))]
+                    contact_slot,
                     transfer,
                     runner, lease, network, instance, short_password: short_password(&p.password),
                     witnesses: opened.witnesses,
@@ -1731,6 +1748,10 @@ impl Host {
     }
 
     fn host_call(&mut self, method: &str, id: &Value, line: &str) -> Zeroizing<String> {
+        #[cfg(any(test, feature = "contact-v2-preview"))]
+        if let Some(op) = method.strip_prefix("host.contact_v2.") {
+            return answer(id, contact_v2::rpc::call(self, op, line));
+        }
         if method == "host.profile.export_transfer" {
             return answer(id, transfer::export(self, line));
         }
@@ -1861,27 +1882,32 @@ impl Host {
     }
 
     fn profile_for_session(&self, pass: &[u8]) -> Result<Secrets, HostFail> {
-        let secrets = profile::open(&self.places.profile, pass, self.setup.kdf_min_log_n)?;
+        Ok(self.opened_for_session(pass)?.secrets)
+    }
+
+    fn opened_for_session(&self, pass: &[u8]) -> Result<profile::OpenProfile, HostFail> {
+        let opened = profile::open_profile(&self.places.profile, pass, self.setup.kdf_min_log_n)?;
+        let secrets = &opened.secrets;
         if self.runner.as_ref().is_some_and(|wallet|
             wallet.instance != secrets.instance || wallet.network != secrets.network
         ) {
             return Err(fail(-32049, "profile_io", "the open wallet and the profile file differ"));
         }
-        Ok(secrets)
+        Ok(opened)
     }
 
     fn change_password(&mut self, p: &HostParams) -> Result<(), HostFail> {
         let lease = self.lease()?;
         let old = password(&p.password, "password")?;
-        let secrets = self.profile_for_session(&old)?;
+        let opened = self.opened_for_session(&old)?;
+        let secrets = &opened.secrets;
         let _journal_lock = if self.runner.is_none() {
             Some(session::lock_existing_journal(&self.places, &secrets.instance)?)
         } else {
             None
         };
         let new = new_password(&p.new_password, "new_password", &self.setup)?;
-        let text = Zeroizing::new(profile::seal(&secrets, &new, self.setup.kdf_log_n)?);
-        lease.replace(&text)?;
+        lease.reseal(&opened, &new, self.setup.kdf_log_n)?;
         if let Some(wallet) = &mut self.runner {
             wallet.short_password = short_password(&p.new_password);
         }

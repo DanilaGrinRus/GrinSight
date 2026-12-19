@@ -42,6 +42,8 @@ pub use onion::{OnionFactory, ONION_HOLD, ONION_MAX_ASKS, ONION_MIN_AMOUNT, ONIO
 pub mod runner;
 // 0.5.3: the methods of `Bridge`, by what they do; each file holds one `impl Bridge`.
 mod setup;
+mod person;
+pub use person::{ContactChannel,PersonRoutes};
 mod call;
 mod dispatch;
 mod tx_observation;

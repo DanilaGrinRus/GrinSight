@@ -5594,3 +5594,222 @@ msgstr "Показать события"
 
 msgid "Compare six words"
 msgstr "Сверить шесть слов"
+
+msgid "Signed contact card"
+msgstr "Подписанная визитка"
+
+msgid "Save to the v2 address book"
+msgstr "Сохранить в книгу v2"
+
+msgid "Signature valid"
+msgstr "Подпись верна"
+
+msgid "Identity not verified"
+msgstr "Личность не сверена"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "Визитка сохранена в книге v2. Сообщения не отправлялись. Сверьте шесть слов отдельно."
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "Сохраняйте здесь только после личного обмена QR-кодами. Одной ссылки недостаточно."
+
+msgid "We scanned each other’s QR codes"
+msgstr "Мы отсканировали QR-коды друг друга"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "Сохранение визитки необратимо обновит профиль. GrinSight 0.5.5 больше не сможет его открыть. Отмените действие, чтобы оставить всё как есть."
+
+msgid "I agree to upgrade this profile"
+msgstr "Я согласен обновить профиль"
+
+msgid "Please wait…"
+msgstr "Подождите…"
+
+msgid "Decline request"
+msgstr "Отклонить запрос"
+
+msgid "Accept contact"
+msgstr "Принять контакт"
+
+msgid "Send request via Nostr"
+msgstr "Отправить запрос по Nostr"
+
+msgid "Hide details"
+msgstr "Скрыть подробности"
+
+msgid "Show signed details"
+msgstr "Показать реквизиты подписи"
+
+msgid "Mutual QR"
+msgstr "Обмен QR"
+
+msgid "Paste my signed v2 card"
+msgstr "Вставить мою визитку v2"
+
+msgid "Invitation code (if required)"
+msgstr "Код приглашения, если нужен"
+
+msgid "Discard this request without adding a contact"
+msgstr "Отклонить запрос без добавления контакта"
+
+msgid "Save this reply as a contact"
+msgstr "Сохранить ответившего в контакты"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "Отправить этому человеку мою визитку выше по Nostr"
+
+msgid "Existing contacts"
+msgstr "Уже в контактах"
+
+msgid "Link these contacts and compare six words again"
+msgstr "Связать эти записи и заново сверить шесть слов"
+
+msgid "Signed requests via Nostr"
+msgstr "Подписанные запросы Nostr"
+
+msgid "My signed v2 card"
+msgstr "Моя подписанная визитка v2"
+
+msgid "Create my signed v2 card"
+msgstr "Создать свою визитку v2"
+
+msgid "Sign my contact card"
+msgstr "Подписать визитку"
+
+msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
+msgstr "Для одного человека. Включает ваш идентификатор, ключи Nostr и GlauxMail и выбранные реле. Визитка не публикуется."
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "Сначала выберите реле Nostr в настройках связи."
+
+msgid "Include my I2P address"
+msgstr "Добавить адрес I2P"
+
+msgid "Include my GRIN address"
+msgstr "Добавить адрес GRIN"
+
+msgid "Copy signed card"
+msgstr "Скопировать визитку"
+
+msgid "Create one-use invitation code"
+msgstr "Создать одноразовый код приглашения"
+
+msgid "Send this code separately"
+msgstr "Передайте код отдельно"
+
+msgid "Copy ID for verification"
+msgstr "Скопировать ID для сверки"
+
+msgid "Move identity"
+msgstr "Переезд"
+
+msgid "Contact ID from the signed card"
+msgstr "ID контакта из подписанной визитки"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "Сверьте слова лично или по доверенному звонку. Не отправляйте их в этом чате."
+
+msgid "Different"
+msgstr "Не совпали"
+
+msgid "All match"
+msgstr "Совпали"
+
+msgid "Verified by six words"
+msgstr "Личность сверена по шести словам"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "Возможна подмена адреса. Не платите. Попросите новую визитку другим путём."
+
+msgid "Show six words"
+msgstr "Показать шесть слов"
+
+msgid "My ID"
+msgstr "Мой ID"
+
+msgid "Old wallet"
+msgstr "Старый кошелёк"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "Начните с нового кошелька. Перенесите его ID в старый кошелёк."
+
+msgid "New wallet ID"
+msgstr "ID нового кошелька"
+
+msgid "New signed card"
+msgstr "Новая подписанная визитка"
+
+msgid "Signed offer"
+msgstr "Подписанное предложение"
+
+msgid "Both signatures"
+msgstr "Обе подписи"
+
+msgid "Old ID"
+msgstr "Прежний ID"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "Любой, кто знает прежние слова восстановления, может объявить о переезде. Проверьте его другим способом. Сверка сбросится."
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "Переезжает только личность. Монеты, контакты и история останутся в старом кошельке. Не вводите здесь прежние слова восстановления."
+
+msgid "I checked both IDs and agree to the move"
+msgstr "Я сверил оба ID и подтверждаю переезд"
+
+msgid "Review"
+msgstr "Проверить"
+
+msgid "Apply move"
+msgstr "Принять переезд"
+
+msgid "Sign move"
+msgstr "Подписать переезд"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "Передайте подписанное предложение в новый кошелёк."
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "Передайте контактам обе подписи и новую подписанную визитку."
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "Переезд принят. Перед оплатой заново сверьте шесть слов."
+
+msgid "Copy ID"
+msgstr "Скопировать ID"
+
+msgid "Copy offer"
+msgstr "Скопировать предложение"
+
+msgid "Copy both signatures"
+msgstr "Скопировать обе подписи"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "Сначала завершите текущие обмены. Старые версии могут не доставить сообщения в пути."
+
+msgid "Saved v2 contacts"
+msgstr "Сохранённые контакты v2"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "Выберите контакт или введите ID ниже."
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "Визитка конфликтует с существующим контактом. Его данные не изменятся."
+
+msgid "Nostr contact added."
+msgstr "Контакт Nostr добавлен."
+
+msgid "Load saved contacts"
+msgstr "Загрузить контакты"
+
+msgid "Review contact and channels"
+msgstr "Посмотреть контакт и каналы"
+
+msgid "I checked the name and Nostr key above"
+msgstr "Я сверил имя и ключ Nostr выше"
+
+msgid "Add Nostr to active contacts"
+msgstr "Добавить Nostr в контакты"
+
+msgid "Saved cards"
+msgstr "Визитки"

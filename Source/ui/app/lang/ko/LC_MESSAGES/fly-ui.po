@@ -5031,6 +5031,7 @@ msgstr "{} / {}자"
 msgid "Exchange service"
 msgstr "거래소"
 
+#. runtime
 msgid "Active"
 msgstr "게시 중"
 
@@ -10377,3 +10378,310 @@ msgstr "이벤트 보기"
 
 msgid "Compare six words"
 msgstr "단어 6개 비교"
+
+msgid "Signed contact card"
+msgstr "서명된 연락처 카드"
+
+msgid "Save to the v2 address book"
+msgstr "주소록 v2에 저장"
+
+msgid "Signature valid"
+msgstr "유효한 서명"
+
+msgid "Identity not verified"
+msgstr "신원 미확인"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "주소록 v2에 저장했습니다. 메시지를 보내지 않았습니다. 단어 6개를 따로 비교하세요."
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "직접 만나 서로의 QR 코드를 스캔한 경우에만 저장하세요. 링크만으로는 충분하지 않습니다."
+
+msgid "We scanned each other’s QR codes"
+msgstr "서로의 QR 코드를 스캔했습니다"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "저장하면 이 프로필이 영구적으로 업데이트되어 GrinSight 0.5.5에서 더 이상 열 수 없습니다. 변경하지 않으려면 취소하세요."
+
+msgid "I agree to upgrade this profile"
+msgstr "이 프로필 업데이트에 동의합니다"
+
+#. runtime
+msgid "The name mixes alphabets. Check the identity carefully."
+msgstr "이름에 여러 문자 체계가 섞여 있습니다. 신원을 주의 깊게 확인하세요."
+
+#. runtime
+msgid "This build cannot open signed v2 cards."
+msgstr "이 버전은 서명된 v2 카드를 열 수 없습니다."
+
+#. runtime
+msgid "Could not verify this card. Check the full link and the wallet network."
+msgstr "카드를 확인할 수 없습니다. 전체 링크와 지갑 네트워크를 확인하세요."
+
+#. runtime
+msgid "Saving was not confirmed. Check the address book before retrying."
+msgstr "저장을 확인하지 못했습니다. 재시도하기 전에 주소록을 확인하세요."
+
+#. runtime
+msgid "Cannot read signed requests."
+msgstr "서명된 요청을 읽을 수 없습니다."
+
+#. runtime
+msgid "Review reply"
+msgstr "답변 확인"
+
+#. runtime
+msgid "Review request"
+msgstr "요청 확인"
+
+#. runtime
+msgid "No signed requests to review."
+msgstr "확인할 서명된 요청이 없습니다."
+
+#. runtime
+msgid "Check the 32-character invitation code."
+msgstr "32자리 초대 코드를 확인하세요."
+
+#. runtime
+msgid "Action not confirmed. Check your requests before retrying."
+msgstr "작업이 확인되지 않았습니다. 다시 시도하기 전에 요청을 확인하세요."
+
+#. runtime
+msgid "Request declined."
+msgstr "요청을 거절했습니다."
+
+#. runtime
+msgid "Request queued. The contact has not been added yet."
+msgstr "요청이 대기 중입니다. 연락처가 아직 추가되지 않았습니다."
+
+#. runtime
+msgid "Contact saved. Compare the six words separately."
+msgstr "연락처를 저장했습니다. 여섯 단어를 별도로 대조하세요."
+
+msgid "Please wait…"
+msgstr "잠시 기다려 주세요…"
+
+msgid "Decline request"
+msgstr "요청 거절"
+
+msgid "Accept contact"
+msgstr "연락처 수락"
+
+msgid "Send request via Nostr"
+msgstr "Nostr로 요청 보내기"
+
+msgid "Hide details"
+msgstr "세부 정보 숨기기"
+
+msgid "Show signed details"
+msgstr "서명된 정보 보기"
+
+msgid "Mutual QR"
+msgstr "서로 QR 스캔"
+
+msgid "Paste my signed v2 card"
+msgstr "내 서명된 v2 명함 붙여넣기"
+
+msgid "Invitation code (if required)"
+msgstr "초대 코드(필요한 경우)"
+
+msgid "Discard this request without adding a contact"
+msgstr "연락처를 추가하지 않고 요청 거절"
+
+msgid "Save this reply as a contact"
+msgstr "답변한 사람을 연락처에 저장"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "표시된 내 명함을 Nostr로 상대방에게 보내기"
+
+msgid "Existing contacts"
+msgstr "기존 연락처"
+
+msgid "Link these contacts and compare six words again"
+msgstr "연락처를 연결하고 여섯 단어 다시 대조"
+
+msgid "Signed requests via Nostr"
+msgstr "서명된 Nostr 요청"
+
+#. runtime
+msgid "Choose a shorter name without control characters."
+msgstr "제어 문자가 없는 더 짧은 이름을 선택하세요."
+
+#. runtime
+msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "명함을 만들 수 없습니다. 비밀번호, 검증된 시각 및 선택한 채널을 확인하세요. 이름을 줄이거나 릴레이 수를 줄여 보세요."
+
+#. runtime
+msgid "Code unavailable. Check the invitation settings."
+msgstr "코드를 사용할 수 없습니다. 초대 설정을 확인하세요."
+
+msgid "My signed v2 card"
+msgstr "서명된 내 v2 명함"
+
+msgid "Create my signed v2 card"
+msgstr "서명된 내 v2 명함 만들기"
+
+msgid "Sign my contact card"
+msgstr "내 명함 서명"
+
+msgid "For one person. Includes your identity, Nostr and GlauxMail keys and selected relays. Nothing is published."
+msgstr "한 사람을 위한 명함입니다. 내 식별자와 Nostr 및 GlauxMail 키, 선택한 릴레이가 포함됩니다. 공개되지 않습니다."
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "먼저 연결 설정에서 Nostr 릴레이를 선택하세요."
+
+msgid "Include my I2P address"
+msgstr "내 I2P 주소 포함"
+
+msgid "Include my GRIN address"
+msgstr "내 GRIN 주소 포함"
+
+msgid "Copy signed card"
+msgstr "서명된 명함 복사"
+
+msgid "Create one-use invitation code"
+msgstr "일회용 초대 코드 만들기"
+
+msgid "Send this code separately"
+msgstr "이 코드는 별도로 보내세요"
+
+#. runtime
+msgid "Check the password, identity and signed data."
+msgstr "비밀번호, 신원 및 서명된 데이터를 확인하세요."
+
+msgid "Copy ID for verification"
+msgstr "확인용 ID 복사"
+
+msgid "Move identity"
+msgstr "신원 이전"
+
+msgid "Contact ID from the signed card"
+msgstr "서명된 명함의 연락처 ID"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "직접 만나거나 신뢰할 수 있는 통화로 대조하세요. 이 채팅에 단어를 보내지 마세요."
+
+msgid "Different"
+msgstr "다름"
+
+msgid "All match"
+msgstr "모두 일치"
+
+msgid "Verified by six words"
+msgstr "여섯 단어 확인됨"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "주소가 바뀌었을 수 있습니다. 결제하지 마세요. 다른 경로로 새 명함을 요청하세요."
+
+msgid "Show six words"
+msgstr "여섯 단어 표시"
+
+msgid "My ID"
+msgstr "내 ID"
+
+msgid "Old wallet"
+msgstr "이전 지갑"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "새 지갑에서 시작하세요. 해당 ID를 이전 지갑에 전달하세요."
+
+msgid "New wallet ID"
+msgstr "새 지갑 ID"
+
+msgid "New signed card"
+msgstr "새 서명 명함"
+
+msgid "Signed offer"
+msgstr "서명된 제안"
+
+msgid "Both signatures"
+msgstr "두 서명"
+
+msgid "Old ID"
+msgstr "이전 ID"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "이전 복구 단어를 가진 누구나 이전을 요청할 수 있습니다. 별도로 확인하세요. 확인 상태가 초기화됩니다."
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "신원만 이전합니다. 자금, 연락처 및 기록은 그대로 남습니다. 여기에 이전 복구 단어를 입력하지 마세요."
+
+msgid "I checked both IDs and agree to the move"
+msgstr "두 ID를 확인했으며 이전에 동의합니다"
+
+msgid "Review"
+msgstr "검토"
+
+msgid "Apply move"
+msgstr "이전 적용"
+
+msgid "Sign move"
+msgstr "이전 서명"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "서명된 제안을 새 지갑에 전달하세요."
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "두 서명과 새 명함을 연락처에 공유하세요."
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "신원이 이전되었습니다. 결제하기 전에 여섯 단어를 다시 대조하세요."
+
+msgid "Copy ID"
+msgstr "ID 복사"
+
+msgid "Copy offer"
+msgstr "제안 복사"
+
+msgid "Copy both signatures"
+msgstr "두 서명 복사"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "진행 중인 교환을 먼저 완료하세요. 이전 버전에서는 전송 중인 메시지의 전달이 보장되지 않습니다."
+
+#. runtime
+msgid "Inactive"
+msgstr "비활성"
+
+#. runtime
+msgid "No saved v2 contacts."
+msgstr "저장된 v2 연락처가 없습니다."
+
+#. runtime
+msgid "Showing 512 contacts. Enter another ID manually."
+msgstr "연락처 512개가 표시됩니다. 다른 ID는 직접 입력하세요."
+
+#. runtime
+msgid "Could not add Nostr. Check the password and review the latest card first."
+msgstr "Nostr를 추가할 수 없습니다. 비밀번호를 확인하고 최신 명함을 검토하세요."
+
+msgid "Saved v2 contacts"
+msgstr "저장된 v2 연락처"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "연락처를 선택하거나 아래에 ID를 입력하세요."
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "기존 연락처와 충돌합니다. 덮어쓰지 않습니다."
+
+msgid "Nostr contact added."
+msgstr "Nostr 연락처가 추가되었습니다."
+
+msgid "Load saved contacts"
+msgstr "저장된 연락처 불러오기"
+
+msgid "Review contact and channels"
+msgstr "연락처 및 채널 확인"
+
+msgid "I checked the name and Nostr key above"
+msgstr "위 이름과 Nostr 키를 확인했습니다"
+
+msgid "Add Nostr to active contacts"
+msgstr "활성 연락처에 Nostr 추가"
+
+msgid "Saved cards"
+msgstr "저장된 명함"
+
+#. runtime
+msgid "Identity moved. Verify again."
+msgstr "신원이 이전되었습니다. 다시 확인하세요."

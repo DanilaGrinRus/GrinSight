@@ -18,6 +18,7 @@ impl Route {
 }
 
 pub(super) struct Mailboxes {
+    pub people: super::PersonRoutes,
     pub nostr: Option<Box<dyn Mailbox>>,
     pub glaux: Option<Box<dyn GlauxControl>>,
     pub glaux_keys: BTreeSet<[u8; 32]>,
@@ -92,6 +93,26 @@ mod tests {
         fn update_contacts(&mut self, _: &[([u8; 32], String)]) {}
     }
     #[test]
+    fn contact_v2_receipt_must_come_from_the_bound_transport() {
+        let (key, id) = ([1; 32], [2; 32]);
+        let mut routes = Mailboxes::new(None);
+        assert!(routes.permits_incoming(&id, &key));
+        assert!(routes.people.bind(key, crate::ContactChannel {
+            id: [5; 32], owner: [6; 32], network: 1, encryption: [7; 32],
+            destination: None, glaux: true, active: true, checked: true, moved: false,
+        }));
+        routes.glaux_keys.insert(key);
+        assert!(!routes.permits_incoming(&id, &key));
+        routes.current = Some((id, false));
+        assert!(!routes.permits_incoming(&id, &key));
+        routes.current = Some((id, true));
+        assert!(!routes.permits_incoming(&[8; 32], &key));
+        assert!(routes.permits_incoming(&id, &key));
+        routes.glaux_keys.remove(&key);
+        assert!(!routes.permits_incoming(&id, &key));
+    }
+
+    #[test]
     fn damaged_glaux_inbox_cannot_block_a_known_relay_reply_or_authorize_an_unknown_one() {
         let id = [1; 32];
         let mut routes = Mailboxes::new(Some(Box::new(Local::new(&[id]))));
@@ -125,6 +146,7 @@ mod tests {
 impl Mailboxes {
     pub fn new(nostr: Option<Box<dyn Mailbox>>) -> Self {
         Self {
+            people: super::PersonRoutes::default(),
             nostr,
             glaux: None,
             glaux_keys: BTreeSet::new(),
@@ -135,6 +157,13 @@ impl Mailboxes {
 
     pub fn running(&self) -> bool {
         self.nostr.is_some() || self.glaux.as_ref().is_some_and(|m| m.active())
+    }
+
+    pub(super) fn permits_incoming(&self, id: &[u8; 32], from: &[u8; 32]) -> bool {
+        self.people.get(from).is_none_or(|channel| {
+            channel.active && channel.glaux == self.glaux_keys.contains(from)
+                && self.current == Some((*id, channel.glaux))
+        })
     }
 
     pub(super) fn nostr_waiting(&mut self, to: &[u8; 32]) -> bool {
@@ -221,6 +250,9 @@ impl Mailboxes {
 
 impl Mailbox for Mailboxes {
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
+        if !self.people.permits(to, self.glaux_keys.contains(to)) {
+            return Err("contact channel needs a new approval".into());
+        }
         let route: Option<&mut dyn Mailbox> = if self.glaux_keys.contains(to) {
             self.glaux.as_deref_mut().map(|m| m as &mut dyn Mailbox)
         } else {
