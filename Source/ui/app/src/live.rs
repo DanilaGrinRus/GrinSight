@@ -837,6 +837,8 @@ struct Flow {
     /// O64: the contact being changed in the contact window.
     edit_key: Option<String>,
     card_invite: Option<Zeroizing<String>>,
+    card_v2: Option<Arc<Zeroizing<String>>>,
+    card_v2_review: Option<(String, bool)>,
     contact_mismatches: std::collections::BTreeMap<String, String>,
     phrase_checks: contact_phrase::Session,
     collect_preview: Option<CollectPreview>,
@@ -1105,6 +1107,7 @@ fn end_session(app: Option<&App>) {
         }
     });
     if let Some(app) = app {
+        card_ui::clear_v2(app);
         marketplace::clear(app);
         app.set_transfer_path(SharedString::new());
         crate::event_log::clear_session(app);
@@ -2093,7 +2096,10 @@ fn install_rest(app: &App) {
     let weak = app.as_weak();
     app.on_sheet_changed(move || {
         drop_deferred();
-        if let Some(app) = weak.upgrade() { address_book::sheet_changed(&app); }
+        if let Some(app) = weak.upgrade() {
+            if app.get_sheet() != 6 && app.get_contact_v2_open() { card_ui::clear_v2(&app); }
+            address_book::sheet_changed(&app);
+        }
     });
 }
 

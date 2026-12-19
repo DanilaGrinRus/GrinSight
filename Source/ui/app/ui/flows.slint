@@ -2748,6 +2748,75 @@ export component ReleaseSheet inherits Sheet {
 }
 
 // A new contact: a name and the contact's key for messages.
+// A signed v2 link is never copied into the editable v1 fields.
+export component ContactPreviewV2 inherits Sheet {
+    in property <bool> busy;
+    in property <bool> upgrade;
+    in property <bool> saved;
+    in property <string> error;
+    in property <string> name;
+    in property <string> identity;
+    in property <string> details;
+    private property <string> password;
+    private property <bool> mutual;
+    private property <bool> consent;
+    callback save-card(string, bool, bool);
+    can-close: !root.busy;
+    title: @tr("Signed contact card") + " · v2";
+    card-width: 510px;
+    footer-label: root.saved ? @tr("Done") : root.busy ? @tr("Saving…") : @tr("Save to the v2 address book");
+    footer-cancel: root.saved || root.busy ? "" : @tr("Cancel");
+    footer-cancel-danger: false;
+    footer-enabled: root.saved || (!root.busy && root.identity != "" && root.mutual
+        && (!root.upgrade || root.consent) && root.password != "");
+    footer-cancelled => { if !root.busy { root.close(); } }
+    footer-action => {
+        if root.saved { root.close(); }
+        else if root.footer-enabled {
+            root.save-card(root.password, root.mutual, root.consent);
+            root.password = "";
+        }
+    }
+    Heading { text: root.name; wrap: char-wrap; }
+    Muted { text: @tr("Signature valid"); color: Theme.state-ok; wrap: word-wrap; }
+    Muted { text: @tr("Identity not verified"); color: Theme.warn; wrap: word-wrap; }
+    Muted { text: "ID · " + root.identity; wrap: char-wrap; }
+    if root.saved: Muted {
+        text: @tr("Saved in the v2 address book. No message was sent. Compare the six words separately.");
+        wrap: word-wrap;
+    }
+    if !root.saved: VerticalLayout {
+        spacing: 10px;
+        Muted { text: root.details; wrap: char-wrap; }
+        Muted {
+            text: @tr("Only save here after exchanging QR codes in person. A link alone is not enough.");
+            wrap: word-wrap;
+        }
+        mutual-check := WalletCheckBox {
+            text: @tr("We scanned each other’s QR codes");
+            checked <=> root.mutual;
+            enabled: !root.busy;
+        }
+        if root.upgrade: Muted {
+            text: @tr("Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged.");
+            wrap: word-wrap;
+            color: Theme.warn;
+        }
+        if root.upgrade: upgrade-check := WalletCheckBox {
+            text: @tr("I agree to upgrade this profile");
+            checked <=> root.consent;
+            enabled: !root.busy;
+        }
+        Field {
+            label: @tr("Wallet password");
+            password-field: true;
+            text <=> root.password;
+            enabled: !root.busy && root.mutual && (!root.upgrade || root.consent);
+        }
+        if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
+    }
+}
+
 export component ContactSheet inherits Sheet {
     in property <bool> busy;
     in property <string> error;

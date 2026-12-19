@@ -11,7 +11,7 @@ export { Gszkr } from "gszkr.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, Logo, BearMark, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
 import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentDiagnostics, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
-import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
+import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, ContactPreviewV2, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ReleaseNews, ReleaseFlag, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
@@ -258,6 +258,13 @@ export component App inherits Window {
     callback incoming-decline();
     callback contact-add(string, string, string);
     callback contact-paste-card(string);
+    in property <bool> contact-v2-open;
+    in property <string> contact-v2-name;
+    in property <string> contact-v2-id;
+    in property <string> contact-v2-details;
+    in property <bool> contact-v2-upgrade;
+    in property <bool> contact-v2-saved;
+    callback contact-v2-accept(string, bool, bool);
     pure callback contact-card-link(string, string, string) -> string;
     // the journal under a filter: whether this line is the first seen one of its day
     pure callback op-heads-day(int, int, string, string) -> bool;
@@ -684,7 +691,7 @@ export component App inherits Window {
     // What is never captured, whatever the owner allowed: the page of the
     // password, making or restoring a wallet, the 24 words, the private key
     // of another coin, and the form that takes the exchange's password.
-    out property <bool> secret-on-screen: root.page == 0 || root.page == 2 || root.page == 3
+    out property <bool> secret-on-screen: root.contact-v2-open || root.page == 0 || root.page == 2 || root.page == 3
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 7 || root.sheet == 8 || root.sheet == 25 || root.sheet == 26 || root.sheet == 27))
         || ((root.page == 1 || root.page == 4 || root.page == 5) && (root.sheet == 14 || root.sheet == 28))
         || (root.page == 1 && (NewWallet.open || (root.sheet == 0 && Commands.switch-ask > 0)))
@@ -1838,7 +1845,18 @@ export component App inherits Window {
                 dismissed => { root.sheet = 0; }
             }
         }
-        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6: ContactSheet {
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && root.contact-v2-open: ContactPreviewV2 {
+            busy: root.sheet-busy;
+            error: root.sheet-error;
+            name: root.contact-v2-name;
+            identity: root.contact-v2-id;
+            details: root.contact-v2-details;
+            upgrade: root.contact-v2-upgrade;
+            saved: root.contact-v2-saved;
+            save-card(password, mutual, upgrade) => { root.contact-v2-accept(password, mutual, upgrade); }
+            close => { root.sheet-closed(root.sheet); root.sheet = 0; }
+        }
+        if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 6 && !root.contact-v2-open: ContactSheet {
             busy: root.sheet-busy;
             error: root.sheet-error;
             editing: root.contact-editing;

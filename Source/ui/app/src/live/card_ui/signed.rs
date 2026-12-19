@@ -1,0 +1,207 @@
+//! A v2 link must never be reinterpreted as editable v1 contact data.
+use super::*;
+
+const PREFIX: &str = "grinsight:contact?v=2&d=";
+
+fn active(app: &App) -> bool {
+    app.get_live() && matches!(app.get_page(), 1 | 4 | 5)
+        && app.get_sheet() == 6 && !app.get_contact_editing()
+}
+
+pub(crate) fn clear_v2(app: &App) {
+    with(|f| {
+        f.card_v2 = None;
+        f.card_v2_review = None;
+    });
+    app.set_contact_v2_open(false);
+    app.set_contact_v2_saved(false);
+    app.set_contact_v2_upgrade(false);
+    app.set_contact_v2_id(SharedString::new());
+    app.set_contact_v2_name(SharedString::new());
+    app.set_contact_v2_details(SharedString::new());
+}
+
+fn current(app: &App, link: &Arc<Zeroizing<String>>) -> bool {
+    active(app) && with(|f| f.card_v2.as_ref().is_some_and(|stored| Arc::ptr_eq(stored, link)))
+}
+
+struct Preview {
+    id: String,
+    name: String,
+    details: String,
+    upgrade: bool,
+}
+
+fn read(value: &Value, testnet: bool) -> Option<Preview> {
+    let network = if testnet { "test" } else { "main" };
+    if value.get("version")?.as_u64()? != 2 || value.get("network")?.as_str()? != network
+        || !value.get("signature_valid")?.as_bool()? || value.get("verified")?.as_bool()?
+        || value.get("move").is_some()
+    {
+        return None;
+    }
+    let key = |k| value.get(k)?.as_str().filter(|s| {
+        s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    });
+    let id = key("id")?.to_owned();
+    let glaux = key("glaux")?;
+    let label = foreign_line(value.get("name")?.as_str()?, 64);
+    if label.changed || label.cut || label.text.is_empty() { return None; }
+    let serial = value.get("serial")?.as_str()?.parse::<u64>().ok()?;
+    let npub = value.get("npub")?.as_str()?;
+    contact_card::nostr_public_key(npub)?;
+    let relays = value.get("relays")?.as_array()?;
+    if !(1..=3).contains(&relays.len()) { return None; }
+    let i2p = if value.get("i2p")?.as_bool()? { " · I2P" } else { "" };
+    let mut details = format!("{network} · #{serial}\nNostr · {npub}\nGlauxMail{i2p} · {glaux}");
+    for relay in relays {
+        let url = relay.as_str()?;
+        if !url.starts_with("wss://") || !url.bytes().all(|b| b.is_ascii_graphic()) { return None; }
+        details.push('\n');
+        details.push_str(url);
+    }
+    if let Some(grin) = value.get("address")?.as_str() {
+        if address(grin).ok()?.testnet != testnet { return None; }
+        details.push_str("\nGRIN · ");
+        details.push_str(grin);
+    } else if !value.get("address")?.is_null() { return None; }
+    if label.mixed_scripts {
+        details.push('\n');
+        details.push_str(tr("The name mixes alphabets. Check the identity carefully.", "В имени смешаны алфавиты. Внимательно сверьте личность."));
+    }
+    Some(Preview { id, name: label.text, details, upgrade: value.get("upgrade_required")?.as_bool()? })
+}
+
+/// True means consumed, including malformed or unsupported v2 links.
+pub(super) fn preview(app: &App, text: &str, testnet: bool) -> bool {
+    if !text.contains("grinsight:contact?v=2") { return false; }
+    if !active(app) || !text.starts_with(PREFIX) || text.len() > contact_card::LINK_MAX
+        || !text.bytes().all(|b| b.is_ascii_graphic())
+    {
+        invalid(app);
+        return true;
+    }
+    let Some(client) = client() else {
+        invalid(app);
+        return true;
+    };
+    let link = Arc::new(Zeroizing::new(text.to_owned()));
+    with(|f| {
+        f.card_v2 = Some(link.clone());
+        f.card_v2_review = None;
+    });
+    app.set_sheet_busy(true);
+    app.set_sheet_error(SharedString::new());
+    let request = link.clone();
+    spawn(app, move || client.call_secret("host.contact_v2.preview", json!({}), "link", request.as_str(), QUICK),
+        move |app, response| {
+            if !current(app, &link) { return; }
+            app.set_sheet_busy(false);
+            let Some(card) = response.as_ref().ok().and_then(|v| read(v, testnet)) else {
+                clear_v2(app);
+                let msg = match response {
+                    Err(CallError::Rpc { code: -32601, .. }) => tr("This build cannot open signed v2 cards.", "Эта сборка не поддерживает подписанные визитки v2."),
+                    _ => tr("Could not verify this card. Check the full link and the wallet network.", "Не удалось проверить визитку. Проверьте ссылку целиком и сеть кошелька."),
+                };
+                return sheet_error(app, msg);
+            };
+            chat_requests::forget_card(app);
+            with(|f| f.card_v2_review = Some((card.id.clone(), card.upgrade)));
+            app.set_contact_v2_name(card.name.into());
+            app.set_contact_v2_id(card.id.into());
+            app.set_contact_v2_details(card.details.into());
+            app.set_contact_v2_upgrade(card.upgrade);
+            app.set_contact_v2_open(true);
+        },
+    );
+    true
+}
+
+fn approved(upgrade: bool, mutual: bool, consent: bool, password: &str) -> bool {
+    mutual && (!upgrade || consent) && (1..=1024).contains(&password.len())
+}
+
+fn accepted(response: &Value, id: &str) -> bool {
+    response.get("accepted").and_then(Value::as_bool) == Some(true)
+        && response.get("checked").and_then(Value::as_bool) == Some(false)
+        && response.get("id").and_then(Value::as_str) == Some(id)
+}
+
+pub(super) fn wire(app: &App) {
+    let weak = app.as_weak();
+    app.on_contact_v2_accept(move |password, mutual, consent| {
+        let Some(app) = weak.upgrade() else { return };
+        if !active(&app) || app.get_sheet_busy() || !app.get_contact_v2_open()
+            || app.get_contact_v2_saved() || app.get_secret_covered() { return; }
+        let Some((link, (id, upgrade))) = with(|f| f.card_v2.clone().zip(f.card_v2_review.clone())) else { return };
+        if app.get_contact_v2_id().as_str() != id || app.get_contact_v2_upgrade() != upgrade
+            || !approved(upgrade, mutual, consent, &password) { return; }
+        let Some(client) = client() else { return };
+        let password = Zeroizing::new(password.to_string());
+        let request = link.clone();
+        app.set_sheet_error(SharedString::new());
+        app.set_sheet_busy(true);
+        spawn(&app, move || client.call_secrets(
+            "host.contact_v2.accept_qr", json!({"confirm_mutual":mutual,"confirm_upgrade":upgrade && consent}),
+            &[("link", request.as_str()), ("password", password.as_str())], SLOW,
+        ), move |app, result| {
+            if !current(app, &link) { return; }
+            app.set_sheet_busy(false);
+            if result.as_ref().is_ok_and(|v| accepted(v, &id)) {
+                with(|f| { f.card_v2 = None; f.card_v2_review = None; });
+                app.set_contact_v2_saved(true);
+                return;
+            }
+            let reason = match result {
+                Err(CallError::Rpc { name, .. }) if name == "wrong_password" => tr("Wrong password", "Неверный пароль"),
+                _ => tr("Saving was not confirmed. Check the address book before retrying.", "Сохранение не подтверждено. Перед повтором проверьте адресную книгу."),
+            };
+            sheet_error(app, reason);
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_is_bound_to_network_signature_and_compatibility_state() {
+        let valid = json!({
+            "version":2, "network":"main", "id":"12".repeat(32), "name":"Ana",
+            "serial":"18446744073709551615", "glaux":"ab".repeat(32), "i2p":false,
+            "npub":"npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d",
+            "relays":["wss://relay.test"], "address":null, "signature_valid":true,
+            "verified":false, "upgrade_required":true,
+        });
+        assert!(read(&valid, false).is_some_and(|p| p.upgrade && p.name == "Ana"));
+        assert!(read(&valid, true).is_none());
+        for (key, item) in [
+            ("version", json!(1)), ("signature_valid", json!(false)), ("verified", json!(true)),
+            ("upgrade_required", Value::Null), ("move", json!({})), ("id", json!("wrong")),
+            ("relays", json!(["https://relay.test"])),
+        ] {
+            let mut changed = valid.clone();
+            changed[key] = item;
+            assert!(read(&changed, false).is_none(), "{key}");
+        }
+    }
+
+    #[test]
+    fn mutual_qr_and_irreversible_transition_have_distinct_consent() {
+        assert!(!approved(true, true, false, "test"));
+        assert!(!approved(true, false, true, "test"));
+        assert!(!approved(true, true, true, ""));
+        assert!(approved(true, true, true, "test"));
+        assert!(approved(false, true, false, "test"));
+    }
+
+    #[test]
+    fn only_an_unverified_receipt_for_the_reviewed_identity_counts() {
+        let mut result = json!({"id":"a","accepted":true,"checked":false});
+        assert!(accepted(&result, "a"));
+        assert!(!accepted(&result, "b"));
+        result["checked"] = json!(true);
+        assert!(!accepted(&result, "a"));
+    }
+}
