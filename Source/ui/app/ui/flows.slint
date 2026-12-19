@@ -3181,6 +3181,18 @@ export component ContactMoveV2 inherits Sheet {
     if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
 }
 
+component CardRelayChoices inherits VerticalLayout {
+    in property <[string]> relays;
+    in property <bool> busy;
+    in-out property <bool> first;
+    in-out property <bool> second;
+    in-out property <bool> third;
+    spacing: 5px;
+    if root.relays.length > 0: WalletCheckBox { text: root.relays[0]; checked <=> root.first; enabled: !root.busy; }
+    if root.relays.length > 1: WalletCheckBox { text: root.relays[1]; checked <=> root.second; enabled: !root.busy; }
+    if root.relays.length > 2: WalletCheckBox { text: root.relays[2]; checked <=> root.third; enabled: !root.busy; }
+}
+
 export component ContactIssueV2 inherits Sheet {
     in property <bool> busy;
     in property <string> error;
@@ -3189,21 +3201,36 @@ export component ContactIssueV2 inherits Sheet {
     in property <bool> invite;
     in property <bool> allow-legacy;
     private property <string> password;
-    private property <string> name: Settings.card-name;
+    in property <bool> grin-ready;
+    // Personal and public audiences have independent drafts. Changing tabs
+    // must not export a private name, relay selection, or payment address.
+    private property <string> personal-name: Settings.card-name;
+    private property <string> public-name;
+    private property <string> name: root.publishable ? root.public-name : root.personal-name;
     private property <bool> first: true;
-    private property <bool> second;
-    private property <bool> third;
-    private property <bool> grin;
-    private property <bool> i2p;
+    private property <bool> second: true;
+    private property <bool> third: true;
+    private property <bool> public-first;
+    private property <bool> public-second;
+    private property <bool> public-third;
+    private property <bool> grin: true;
+    private property <bool> public-grin;
+    private property <bool> i2p: true;
+    private property <bool> i2p-ready: Glaux.known && Glaux.enabled && Glaux.i2p-ready;
+    private property <bool> signed-i2p;
+    private property <bool> signed-grin;
     private property <bool> publishable;
     private property <bool> copied;
     private property <bool> reissue;
-    private property <int> selected: (root.first ? 1 : 0) + (root.second ? 2 : 0) + (root.third ? 4 : 0);
+    private property <bool> use-first: root.relays.length > 0 && (root.publishable ? root.public-first : root.first);
+    private property <bool> use-second: root.relays.length > 1 && (root.publishable ? root.public-second : root.second);
+    private property <bool> use-third: root.relays.length > 2 && (root.publishable ? root.public-third : root.third);
+    private property <int> selected: (root.use-first ? 1 : 0) + (root.use-second ? 2 : 0) + (root.use-third ? 4 : 0);
     callback issue(string, string, int, bool, bool, bool);
     callback make-code(string);
     callback legacy();
     changed link => { root.copied = false; root.reissue = false; root.password = ""; }
-    changed publishable => { root.i2p = false; root.password = ""; }
+    changed publishable => { root.password = ""; }
     can-close: !root.busy;
     title: @tr("My contact card") + " · v2";
     card-width: 560px;
@@ -3215,7 +3242,9 @@ export component ContactIssueV2 inherits Sheet {
             copy.text = root.link; copy.select-all(); copy.copy(); copy.text = "";
             root.copied = true;
         } else if root.footer-enabled {
-            root.issue(root.name, root.password, root.selected, root.i2p && !root.publishable, root.grin, root.publishable);
+            root.signed-i2p = !root.publishable && root.i2p-ready && root.i2p;
+            root.signed-grin = root.grin-ready && (root.publishable ? root.public-grin : root.grin);
+            root.issue(root.name, root.password, root.selected, root.signed-i2p, root.signed-grin, root.publishable);
             root.password = "";
         }
     }
@@ -3232,22 +3261,29 @@ export component ContactIssueV2 inherits Sheet {
                 : @tr("For one person. An invitation is included if you require one.");
             wrap: word-wrap;
         }
-        Field { label: @tr("Name"); text <=> root.name; enabled: !root.busy; }
+        if root.publishable: Field { label: @tr("Name"); text <=> root.public-name; enabled: !root.busy; }
+        if !root.publishable: Field { label: @tr("Name"); text <=> root.personal-name; enabled: !root.busy; }
         Rectangle {
             border-radius: Theme.corner(12px); border-width: 1px; border-color: Theme.line; background: Theme.soft;
             VerticalLayout {
                 padding: 10px; spacing: 5px;
                 ContactChannelV2 { title: "Nostr"; sign: Icons.send; note: @tr("Key and relays"); present: root.selected != 0 && root.relays.length > 0; }
                 if root.relays.length == 0: Muted { text: @tr("Choose Nostr relays in the connection settings first."); color: Theme.warn; wrap: word-wrap; }
-                if root.relays.length > 0: WalletCheckBox { text: root.relays[0]; checked <=> root.first; enabled: !root.busy; }
-                if root.relays.length > 1: WalletCheckBox { text: root.relays[1]; checked <=> root.second; enabled: !root.busy; }
-                if root.relays.length > 2: WalletCheckBox { text: root.relays[2]; checked <=> root.third; enabled: !root.busy; }
+                if !root.publishable: CardRelayChoices {
+                    relays: root.relays; busy: root.busy;
+                    first <=> root.first; second <=> root.second; third <=> root.third;
+                }
+                if root.publishable: CardRelayChoices {
+                    relays: root.relays; busy: root.busy;
+                    first <=> root.public-first; second <=> root.public-second; third <=> root.public-third;
+                }
                 Rectangle { height: 1px; background: Theme.line; }
                 ContactChannelV2 { title: "GlauxMail"; sign: Icons.key; note: @tr("Public keys"); }
-                if !root.publishable: WalletCheckBox { text: @tr("Include my I2P address"); checked <=> root.i2p; enabled: !root.busy; }
-                if root.i2p: Muted { text: @tr("This address can reveal when you are online."); color: Theme.warn; wrap: word-wrap; }
+                if !root.publishable && root.i2p-ready: WalletCheckBox { text: @tr("Include my I2P address"); checked <=> root.i2p; enabled: !root.busy; }
+                if !root.publishable && root.i2p-ready && root.i2p: Muted { text: @tr("This address can reveal when you are online."); color: Theme.warn; wrap: word-wrap; }
                 Rectangle { height: 1px; background: Theme.line; }
-                WalletCheckBox { text: @tr("Include my GRIN address"); checked <=> root.grin; enabled: !root.busy; }
+                if root.grin-ready && !root.publishable: WalletCheckBox { text: @tr("Include my GRIN address"); checked <=> root.grin; enabled: !root.busy; }
+                if root.grin-ready && root.publishable: WalletCheckBox { text: @tr("Include my GRIN address"); checked <=> root.public-grin; enabled: !root.busy; }
             }
         }
         Field { label: @tr("Wallet password"); password-field: true; text <=> root.password; enabled: !root.busy; }
@@ -3258,8 +3294,8 @@ export component ContactIssueV2 inherits Sheet {
         Heading { text: root.name; wrap: char-wrap; horizontal-alignment: center; }
         Muted { text: root.publishable ? @tr("For publication") : @tr("Show in person"); horizontal-alignment: center; }
         ContactChannelsV2 {
-            relay-count: (root.first ? 1 : 0) + (root.second ? 1 : 0) + (root.third ? 1 : 0);
-            has-i2p: root.i2p; grin: root.grin ? @tr("Included") : ""; invited: root.invite;
+            relay-count: (root.use-first ? 1 : 0) + (root.use-second ? 1 : 0) + (root.use-third ? 1 : 0);
+            has-i2p: root.signed-i2p; grin: root.signed-grin ? @tr("Included") : ""; invited: root.invite;
         }
         if root.invite: Btn {
             size: S; text: root.reissue ? @tr("Cancel") : @tr("New invitation code"); enabled: !root.busy;

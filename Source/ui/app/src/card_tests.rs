@@ -381,6 +381,65 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
 }
 
 #[test]
+fn personal_v2_defaults_do_not_follow_the_owner_into_publication() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::personal_v2_defaults_do_not_follow_the_owner_into_publication")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    let mailbox = app.global::<Glaux>();
+    mailbox.set_known(true);
+    mailbox.set_enabled(true);
+    mailbox.set_route("i2p".into());
+    mailbox.set_i2p_state("starting".into());
+    app.set_sheet(6);
+    app.set_contact_v2_tool(1);
+    let relays = ["wss://one.test", "wss://two.test", "wss://three.test"];
+    app.set_contact_v2_relays(crate::model(relays.iter().map(|url| (*url).into()).collect()));
+    let checkbox = |name: &str| {
+        ElementHandle::find_by_accessible_label(&app, name)
+            .find(|item| item.accessible_role() == Some(AccessibleRole::Checkbox))
+    };
+    let checked = |name: &str| checkbox(name).and_then(|item| item.accessible_checked());
+    let grin = "Include my GRIN address";
+    let i2p = "Include my I2P address";
+    screen.paint(360);
+    assert_eq!(checked(i2p), None);
+    assert_eq!(checked(grin), Some(true));
+    for relay in relays { assert_eq!(checked(relay), Some(true)); }
+    mailbox.set_i2p("example.b32.i2p".into());
+    mailbox.set_i2p_state("ready".into());
+    screen.paint(360);
+    assert_eq!(checked(i2p), Some(true));
+    button(&app, "For publication")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(checked(i2p), None);
+    assert_eq!(checked(grin), Some(false));
+    for relay in relays { assert_eq!(checked(relay), Some(false)); }
+    checkbox(relays[1]).checked()?.invoke_accessible_default_action();
+    button(&app, "Show in person")?.invoke_accessible_default_action();
+    screen.paint(360);
+    for name in [i2p, grin, relays[1]] {
+        assert_eq!(checked(name), Some(true));
+        checkbox(name).checked()?.invoke_accessible_default_action();
+    }
+    button(&app, "For publication")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(checked(relays[1]), Some(true));
+    assert_eq!(checked(i2p), None);
+    button(&app, "Show in person")?.invoke_accessible_default_action();
+    mailbox.set_i2p_state("starting".into());
+    screen.paint(360);
+    mailbox.set_i2p_state("ready".into());
+    screen.paint(360);
+    for name in [i2p, grin, relays[1]] { assert_eq!(checked(name), Some(false)); }
+    assert_eq!(checked(relays[2]), Some(true));
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn signed_card_ui_keeps_the_legacy_card_and_never_auto_sends() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::signed_card_ui_keeps_the_legacy_card_and_never_auto_sends")? {
         return Ok(());
