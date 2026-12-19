@@ -1333,10 +1333,10 @@ mod tests {
             app.global::<crate::ui::Activity>().set_contacts(if width < 1100 { 3 } else { 0 });
             main.set_size(slint::PhysicalSize::new(width, 960));
             frames(3);
-            let board = ElementHandle::find_by_element_id(&app, "ActivityBlock::activity-board").next().ok_or("board tile")?;
-            let exchange = ElementHandle::find_by_element_id(&app, "ActivityBlock::activity-exchange").next().ok_or("exchange tile")?;
+            let board = ElementHandle::find_by_accessible_label(&app, "Доска · через Tor").next().ok_or("board tile")?;
+            let exchange = ElementHandle::find_by_accessible_label(&app, "Биржа · через Tor").next().ok_or("exchange tile")?;
             assert!(board.size().width >= 100. && board.size().height >= 44.);
-            assert!(board.absolute_position().x + board.size().width <= exchange.absolute_position().x);
+            assert!(board.absolute_position().y + board.size().height <= exchange.absolute_position().y);
             assert!(exchange.absolute_position().x + exchange.size().width <= width as f32);
             if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
                 crate::snapshot::draw(&main, &std::path::Path::new(&dir).join(format!("activity-{width}.bmp")))?;
@@ -1350,7 +1350,7 @@ mod tests {
         press(&app, "Настройки активности")?;
         frames(3);
         assert!((block.size().height - folded).abs() < 1.);
-        press(&app, "Доска объявлений · через Tor")?;
+        press(&app, "Доска · через Tor")?;
         frames(6);
         assert!(apart().ok_or("board window")?.global::<Marketplace>().get_board_shown());
         m.set_thread_listing("thread".into());
@@ -1362,7 +1362,7 @@ mod tests {
         assert!(a.get_apart_exchange() && !a.get_board_shown() && !window.get_board_thread_visible());
         assert_eq!(m.get_tab(), 0);
         assert_eq!(app.global::<crate::ui::Activity>().get_open(), -1);
-        press(&app, "Доска объявлений · через Tor")?;
+        press(&app, "Доска · через Tor")?;
         frames(6);
         assert!(a.get_board_shown() && window.get_board_thread_visible());
         app.invoke_cover(true);

@@ -435,35 +435,6 @@ export component SettingsSheet inherits Sheet {
                         }
                     }
                 }
-                if Theme.flow: RowGroup {
-                    caption: @tr("Home tiles");
-                    for id[i] in Settings.home-tiles: HorizontalLayout {
-                        height: 48px;
-                        spacing: 5px;
-                        Rectangle {
-                            width: 32px;
-                            Text { text: "☰"; horizontal-alignment: center; vertical-alignment: center; color: Theme.muted; }
-                            handle := TouchArea {
-                                mouse-cursor: grab;
-                                pointer-event(e) => {
-                                    if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
-                                        if Math.abs(self.mouse-y - self.pressed-y) > 24px {
-                                            Settings.adjust-tile(i, clamp(round((self.mouse-y - self.pressed-y) / 48px), -i, 5-i));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        Btn { size: S; kind: id > 0 ? tonal : text; text: Settings.tile-name(id); horizontal-stretch: 1;
-                            accessible-checkable: true; accessible-checked: id > 0;
-                            clicked => { Settings.adjust-tile(i,0); }
-                        }
-                        IconBtn { sign: "M 5 14 L 12 7 L 19 14"; says: @tr("Move up") + " · " + Settings.tile-name(id);
-                            enabled: i > 0; clicked => { Settings.adjust-tile(i,-1); } }
-                        IconBtn { sign: "M 5 9 L 12 16 L 19 9"; says: @tr("Move down") + " · " + Settings.tile-name(id);
-                            enabled: i < 5; clicked => { Settings.adjust-tile(i,1); } }
-                    }
-                }
                 // 0.5.2A «Лента»: the colours as tiles
                 if Theme.flow: RowGroup {
                     caption: @tr("Colour");
@@ -504,6 +475,35 @@ export component SettingsSheet inherits Sheet {
                             }
                             TouchArea { mouse-cursor: pointer; clicked => { Theme.tint = t; Settings.save(); } }
                         }
+                    }
+                }
+                if Theme.flow: RowGroup {
+                    caption: @tr("Home tiles");
+                    for id[i] in Settings.home-tiles: HorizontalLayout {
+                        height: 48px;
+                        spacing: 5px;
+                        Rectangle {
+                            width: 32px;
+                            Text { text: "☰"; horizontal-alignment: center; vertical-alignment: center; color: Theme.muted; }
+                            handle := TouchArea {
+                                mouse-cursor: grab;
+                                pointer-event(e) => {
+                                    if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                                        if Math.abs(self.mouse-y - self.pressed-y) > 24px {
+                                            Settings.adjust-tile(i, clamp(round((self.mouse-y - self.pressed-y) / 48px), -i, 5-i));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Btn { size: S; kind: id > 0 ? tonal : text; text: Settings.tile-name(id); horizontal-stretch: 1;
+                            accessible-checkable: true; accessible-checked: id > 0;
+                            clicked => { Settings.adjust-tile(i,0); }
+                        }
+                        IconBtn { sign: "M 5 14 L 12 7 L 19 14"; says: @tr("Move up") + " · " + Settings.tile-name(id);
+                            enabled: i > 0; clicked => { Settings.adjust-tile(i,-1); } }
+                        IconBtn { sign: "M 5 9 L 12 16 L 19 9"; says: @tr("Move down") + " · " + Settings.tile-name(id);
+                            enabled: i < 5; clicked => { Settings.adjust-tile(i,1); } }
                     }
                 }
                 // the Classic interface: its colour and the language as two buttons in a row

@@ -119,12 +119,17 @@ fn replies_waiting_on_the_board_are_counted_where_the_board_is_reached() -> Resu
     button(&app, "Board")?;
     market.set_unseen(3);
     screen.paint(360);
-    // the tile on the wallet's page and «Contacts» below
-    assert_eq!(badges(&app), 2);
-    button(&app, "Board")?;
-    app.set_phone_tab(2);
+    // Only the Board destination owns this count, including on the People page.
+    assert_eq!(badges(&app), 1);
+    button(&app, "People")?.invoke_accessible_default_action();
     screen.paint(360);
-    button(&app, "Board · 3")?;
+    assert!(app.global::<crate::ui::People>().get_open());
+    assert_eq!(badges(&app), 1);
+    button(&app, "Board")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(market.get_modules_open());
+    assert_eq!(market.get_modules_shown(), 1);
+    market.set_modules_open(false);
     market.set_unseen(0);
     screen.paint(360);
     assert_eq!(badges(&app), 0);
@@ -3358,7 +3363,13 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
         lamps.set_nostr_tone(1);
         screen.paint(width);
         if width == 360 {
-            for label in ["Детали синхронизации", "Найти монеты", "Скрыть личные данные"] {
+            button(&app, "ПРОВЕРЕНО")?.invoke_accessible_default_action();
+            assert!(app.get_phone_status());
+            app.set_phone_status(false);
+            screen.paint(width);
+            button(&app, "Мои реквизиты")?.invoke_accessible_default_action();
+            screen.paint(width);
+            for label in ["Найти монеты", "Скрыть личные данные"] {
                 let action = button(&app, label)?;
                 assert!(action.size().width >= 44. && action.absolute_position().x + action.size().width <= 360.);
             }

@@ -176,6 +176,7 @@ export component FlowRail inherits Rectangle {
 
 // The line of commands at the top: it says what it understood before anything opens
 export component CommandLine inherits HorizontalLayout {
+    in property <bool> compact;
     private property <int> ask: Commands.focus-ask;
     changed ask => { field.focus(); field.set-selection-offsets(1000000, 1000000); Commands.open = true; }
     spacing: 14px;
@@ -198,7 +199,7 @@ export component CommandLine inherits HorizontalLayout {
             Rectangle {
                 horizontal-stretch: 1;
                 if Commands.text == "": Text {
-                    text: @tr("Find or do: pay Anna 1.5, Tor, relays, theme…");
+                    text: root.compact ? @tr("Find or do") : @tr("Find or do: pay Anna 1.5, Tor, relays, theme…");
                     color: Theme.muted;
                     font-size: 15px;
                     vertical-alignment: center;
@@ -246,7 +247,7 @@ export component CommandLine inherits HorizontalLayout {
                     }
                 }
             }
-            VerticalLayout {
+            if !root.compact: VerticalLayout {
                 alignment: center;
                 Rectangle {
                     border-radius: 6px;

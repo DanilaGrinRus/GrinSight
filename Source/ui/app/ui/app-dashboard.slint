@@ -404,12 +404,12 @@ export component Dashboard inherits Rectangle {
                                         background: root.verified-good ? Theme.state-ok : Theme.warn;
                                     } }
                                     Text {
-                                        text: flow-status.status;
+                                        text: root.width < 980px && root.verified-good && !Gauge.timing ? @tr("Ready") : flow-status.status;
                                         color: root.verified-good ? Theme.text : Theme.warn;
                                         font-size: root.width < 980px ? 12px : 13px;
                                         vertical-alignment: center;
                                         min-width: 0px;
-                                        wrap: word-wrap;
+                                        wrap: no-wrap;
                                         overflow: elide;
                                     }
                                 }
@@ -562,7 +562,7 @@ export component Dashboard inherits Rectangle {
                     }
                     // 0.5.3B: the line of commands in the middle of the screen, above
                     // the feed, with the window that teaches it beside it
-                    flow-command := CommandLine { horizontal-stretch: 1; }
+                    flow-command := CommandLine { compact: root.width < 980px; horizontal-stretch: 1; }
                     // 0.5.2B-ref: the filters right after the word they belong to
                     HorizontalLayout {
                         spacing: 8px;
@@ -1287,7 +1287,7 @@ export component Dashboard inherits Rectangle {
                             network => { root.link-open = true; }
                             card => { root.open(23); }
                         }
-                    CommandLine { horizontal-stretch: 1; }
+                    CommandLine { compact: root.width < 980px; horizontal-stretch: 1; }
                     if Commands.open: CommandPanel {}
                     HorizontalLayout {
                         Text { text: @tr("Feed"); color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }

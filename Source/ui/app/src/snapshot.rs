@@ -1344,7 +1344,10 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                     people.set_open(false);
                     app.set_contact_v2_available(true);
                     app.set_sheet(23);
+                    app.set_contact_v2_tool(1);
+                    app.set_contact_v2_relays(model(vec!["wss://relay.test".into()]));
                     shot("card")?;
+                    app.set_contact_v2_tool(0);
                     app.set_sheet(0);
                 }
             }
