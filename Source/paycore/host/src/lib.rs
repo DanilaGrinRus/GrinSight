@@ -1515,10 +1515,17 @@ impl Host {
         Ok(())
     }
 
+    fn unlock_secrets(&self, lease: &profile::Lease, pass: &[u8]) -> Result<Secrets, HostFail> {
+        let opened = self.opened_for_session(pass)?;
+        contact_v2::check_active(lease, &opened).map_err(ProfileError::Damaged)?;
+        Ok(opened.secrets)
+    }
+
     fn unlock(&mut self, p: &HostParams) -> Result<Value, HostFail> {
         if self.window_suspended && self.runner.is_some() {
             let pass = password(&p.password, "password")?;
-            let secrets = self.profile_for_session(&pass)?;
+            let lease = self.lease()?;
+            let secrets = self.unlock_secrets(&lease, &pass)?;
             if p.setup_pending == Some(true) || p.reset_guard == Some(true) {
                 // A setup or guard reset needs an ordinary, fully closed session.
                 return Err(fail(-32045, "already_unlocked", ""));
@@ -1531,8 +1538,8 @@ impl Host {
         }
         let pass = password(&p.password, "password")?;
         let lease = self.lease()?;
+        let secrets = self.unlock_secrets(&lease, &pass)?;
         self.reload_locked_connection(Some(&lease));
-        let secrets = profile::open(&self.places.profile, &pass, self.setup.kdf_min_log_n)?;
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());
         }

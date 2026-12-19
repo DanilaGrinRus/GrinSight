@@ -18,6 +18,18 @@ pub(crate) const STAGING: &str = "contact-v2-pending.box";
 pub(crate) const ACTIVE: &str = "contact-v2.box";
 const LIMIT: usize = 8 * 1024 * 1024;
 
+// Gate session creation and Android resume. A v1 profile must never open
+// an orphaned book left between staging and profile publication.
+pub(crate) fn check_active(lease: &Lease, profile: &profile::OpenProfile) -> Result<()> {
+    let Some(generation) = profile.contact_generation() else {
+        return Ok(());
+    };
+    let owner = Identity::from_profile(&profile.secrets)?;
+    let vault = Vault::new(&profile.secrets, owner.id(), Some(generation))?;
+    vault.load(&lease.contact_directory().join(ACTIVE), &owner, true)?;
+    Ok(())
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Persisted {

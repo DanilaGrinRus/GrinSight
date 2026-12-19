@@ -2,6 +2,9 @@ use super::*;
 use crate::profile;
 use std::{fs, path::Path};
 
+#[path = "host_gate_tests.rs"]
+mod host_gate_tests;
+
 #[test]
 #[ignore = "isolated portable Testnet copy only; repeat on the same copy to verify persistence"]
 fn persist_contact_on_legacy_testnet_copy() -> Result<()> {

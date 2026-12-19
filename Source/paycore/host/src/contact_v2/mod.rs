@@ -23,7 +23,7 @@ pub use exchange::{GlauxData, Introduction};
 pub use movement::{Move, MoveOffer};
 pub use queue::{Draft, Outbound};
 pub use vault::transaction;
-pub(crate) use vault::{ACTIVE, STAGING};
+pub(crate) use vault::{check_active, ACTIVE, STAGING};
 
 /// Public identity, channel key or address.
 pub type Key = [u8; 32];

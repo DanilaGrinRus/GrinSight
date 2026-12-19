@@ -1,0 +1,106 @@
+use super::*;
+use serde_json::Value;
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Default)]
+struct Replies(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Replies {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .map_err(|_| std::io::Error::other("reply"))?
+            .extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn launch(root: &Path, method: &str, params: Value) -> Result<()> {
+    let mut setup = crate::Setup::product();
+    setup.kdf_min_log_n = 10;
+    setup.kdf_log_n = 10;
+    let args = [
+        "--profile".to_owned(),
+        root.join("profile").display().to_string(),
+        "--guard-dir".to_owned(),
+        root.join("guard").display().to_string(),
+    ];
+    let replies = Replies::default();
+    let input = serde_json::json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
+    let request = format!("{input}\n");
+    if crate::run(setup, &args, request.as_bytes(), replies.clone()) != 0 {
+        return Err("host start");
+    }
+    let raw = replies.0.lock().map_err(|_| "host output")?;
+    for line in raw.split(|b| *b == b'\n').filter(|s| !s.is_empty()) {
+        let v: Value = serde_json::from_slice(line).map_err(|_| "host result")?;
+        if v.get("id") == Some(&Value::from(1)) {
+            return match v.pointer("/error/message").and_then(Value::as_str) {
+                Some("profile_damaged") => Err("profile_damaged"),
+                Some(kind) => {
+                    eprintln!("unexpected host error category {kind}");
+                    Err("host error")
+                }
+                None if v.get("result").is_some() => Ok(()),
+                _ => Err("unexpected reply"),
+            };
+        }
+    }
+    Err("no reply")
+}
+
+#[test]
+fn host_restarts_require_the_authenticated_active_generation_before_reset() -> Result<()> {
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let dir = root.join("profile");
+    let pass = "test fixture password only";
+    launch(
+        root,
+        "host.profile.create",
+        serde_json::json!({"password":pass,"network":"test"}),
+    )?;
+    let s = profile::open(&dir, pass.as_bytes(), 10).map_err(|_| "test profile")?;
+    transaction(
+        &dir,
+        pass.as_bytes(),
+        10,
+        (Network::Test, s.instance),
+        true,
+        |_, d| {
+            d.book().accept(&card(7)?, Evidence::MutualQr, &[], false)?;
+            Ok(())
+        },
+    )?;
+    let unlock = |reset: bool| {
+        launch(
+            root,
+            "host.unlock",
+            serde_json::json!({"password":pass,"reset_guard":reset}),
+        )
+    };
+    unlock(false)?;
+    unlock(false)?;
+    let active = dir.join(ACTIVE);
+    let staged = dir.join(STAGING);
+    let profile_bytes = fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?;
+    fs::rename(&active, &staged).map_err(|_| "staged")?;
+    for reset in [false, true] {
+        assert_eq!(unlock(reset), Err("profile_damaged"));
+    }
+    assert!(!active.exists());
+    fs::write(&active, b"damaged").map_err(|_| "fixture")?;
+    for reset in [false, true] {
+        assert_eq!(unlock(reset), Err("profile_damaged"));
+    }
+    assert_eq!(fs::read(&active).map_err(|_| "read")?, b"damaged");
+    assert_eq!(
+        fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?,
+        profile_bytes
+    );
+    fs::copy(&staged, &active).map_err(|_| "fixture")?;
+    unlock(false)
+}
