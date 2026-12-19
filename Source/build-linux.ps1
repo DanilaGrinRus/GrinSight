@@ -9,7 +9,8 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $runId = [Guid]::NewGuid().ToString('N')
 New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
 $log = Join-Path $LogDirectory "build-linux-$stamp-$runId.log"
-$path = (& wsl.exe -d GrinSightBuild -- wslpath -a (Join-Path $PSScriptRoot 'build-linux.sh')).Trim()
+$scriptPath = (Join-Path $PSScriptRoot 'build-linux.sh').Replace('\', '/')
+$path = ([string](& wsl.exe -d GrinSightBuild --exec wslpath -a $scriptPath)).Trim()
 if ($LASTEXITCODE -ne 0 -or !$path) { throw 'Cannot locate the selected checkout in WSL.' }
 & wsl.exe -d GrinSightBuild -u root -- bash $path $Phase 2>&1 | ForEach-Object { $l = "$_"; if ($l -ne 'System.Management.Automation.RemoteException') { Write-Host $l; Add-Content -Path $log -Value $l -Encoding utf8 } }
 $code = $LASTEXITCODE
