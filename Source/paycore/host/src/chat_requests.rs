@@ -230,7 +230,7 @@ impl Saved {
             .find(|c| c.code == code)
             .ok_or_else(|| bad_params("code"))?;
         if self.presentation.handle == card.handle {
-            return Err(bad_params("one-use personal invitation"));
+            return Err(bad_params("permanent personal invitation"));
         }
         card.limit = CardLimit::read(&args["limit"])?;
         Ok(())
@@ -341,7 +341,9 @@ impl Saved {
             Admission::Open => (),
             Admission::Separate(index) => {
                 let card = self.separate.get_mut(index)?;
-                card.used = card.used.saturating_add(1);
+                if card.handle != self.presentation.handle || !matches!(card.limit, CardLimit::Unlimited) {
+                    card.used = card.used.saturating_add(1);
+                }
             }
         }
         self.items.push(Item {
