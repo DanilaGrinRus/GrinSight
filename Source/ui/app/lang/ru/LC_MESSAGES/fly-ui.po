@@ -111,9 +111,6 @@ msgstr "Список скрытых авторов заполнен. Верни�
 msgid "Next"
 msgstr "Дальше"
 
-msgid "For a new wallet"
-msgstr "Для нового кошелька"
-
 msgid "Add a contact"
 msgstr "Добавить контакт"
 
@@ -302,9 +299,6 @@ msgstr "Сеть Mainnet. "
 
 msgid "Testnet. "
 msgstr "Сеть Testnet. "
-
-msgid "The network was chosen when the wallet was made"
-msgstr "Сеть кошелька выбрана при его создании"
 
 msgid "Network"
 msgstr "Сеть"
@@ -596,9 +590,6 @@ msgstr "Подробнее"
 
 msgid "Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."
 msgstr "Подойдут любые символы: буквы любого языка, цифры, знаки и пробелы. Заглавные и строчные буквы различаются."
-
-msgid "Mainnet is real GRIN. Testnet is practice coins that are worth nothing."
-msgstr "Mainnet — настоящие GRIN. Testnet — учебные монеты, они ничего не стоят."
 
 msgid "Delete the wallet"
 msgstr "Удалить кошелёк"
@@ -1923,9 +1914,6 @@ msgstr "Включить обмен через OrkoSwap"
 msgid "Exchange"
 msgstr "Обменять"
 
-msgid "Exchange in progress"
-msgstr "Обмен идёт"
-
 msgid "Exchange password"
 msgstr "Пароль на бирже"
 
@@ -2265,9 +2253,6 @@ msgstr "Ввод ждёт подтверждения в цепи. Скорост
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "Исполнение. Частичное видно, остаток отменяется в срок."
 
-msgid "Funds credited to OrkoSwap stay there until withdrawn."
-msgstr "Зачисленные в OrkoSwap деньги остаются там до вывода."
-
 msgid "Funds locked on-chain until swap or refund"
 msgstr "Деньги заперты в цепи до обмена или возврата"
 
@@ -2288,9 +2273,6 @@ msgstr "Заявка"
 
 msgid "Order: choose your limit. There are no market orders."
 msgstr "Заявка. Вы задаёте лимит. Рыночных заявок нет."
-
-msgid "OrkoSwap → wallet"
-msgstr "OrkoSwap → кошелёк"
 
 msgid "Place (optional)"
 msgstr "Место, по желанию"
@@ -2316,9 +2298,6 @@ msgstr "Убрать #{}"
 msgid "Russia"
 msgstr "Россия"
 
-msgid "The exchange is holding the funds now."
-msgstr "Деньги сейчас у биржи."
-
 msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
 msgstr "Биржа видит ваш счёт, почту, суммы, выход в цепи и адрес вывода."
 
@@ -2333,9 +2312,6 @@ msgstr "Неисполненную часть заявки можно отмен
 
 msgid "Use a listed place or one short tag without spaces."
 msgstr "Выберите место из списка или введите короткую метку без пробелов."
-
-msgid "Wallet → OrkoSwap"
-msgstr "Кошелёк → OrkoSwap"
 
 msgid "What are you looking for?"
 msgstr "Что ищете?"

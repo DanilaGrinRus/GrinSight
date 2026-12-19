@@ -586,9 +586,6 @@ msgstr "Rechercher par nom"
 msgid "Font license"
 msgstr "Licence de la police"
 
-msgid "For a new wallet"
-msgstr "Pour un nouveau portefeuille"
-
 msgid "From"
 msgstr "De"
 
@@ -762,9 +759,6 @@ msgstr "Apparence"
 #. runtime
 msgid "Look-alike letters"
 msgstr "Caractères qui se ressemblent"
-
-msgid "Mainnet is real GRIN. Testnet is practice coins that are worth nothing."
-msgstr "Mainnet utilise de vrais GRIN. Testnet utilise des jetons d’essai sans valeur."
 
 msgid "Mainnet. "
 msgstr "Mainnet. "
@@ -1567,9 +1561,6 @@ msgstr "Le réseau l'a refusé. Regardez l'état du paiement dans les paiements.
 msgid "The network took it. It will show as in a block once it is."
 msgstr "Le réseau a accepté le paiement. Son inclusion sera affichée dès qu’il sera dans un bloc."
 
-msgid "The network was chosen when the wallet was made"
-msgstr "Le réseau a été choisi lors de la création du portefeuille"
-
 #. runtime
 msgid "The password is changed."
 msgstr "Le mot de passe est modifié."
@@ -1630,18 +1621,6 @@ msgstr "Le paiement n'aura pas de preuve de paiement."
 #. runtime
 msgid "The point could not be made. Nothing was changed."
 msgstr "Impossible de créer le point de contrôle. Rien n’a été modifié."
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one will make the next opening noticeably faster."
-msgstr "Le point de contrôle actuel est à {} blocs du sommet vérifié. En créer un nouveau accélérera sensiblement la prochaine ouverture."
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one would save almost nothing now. It pays off past 20 000 blocks."
-msgstr "Le point actuel se trouve à {} blocs du sommet vérifié. Un nouveau point n’apporterait presque aucun gain pour le moment. Il devient utile au-delà de 20 000 blocs."
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one would save some time at the next opening."
-msgstr "Le point de contrôle actuel est à {} blocs du sommet vérifié. En créer un nouveau fera gagner un peu de temps à la prochaine ouverture."
 
 msgid "The recipient gets"
 msgstr "Le destinataire reçoit"
@@ -2328,10 +2307,6 @@ msgstr "Vos fonds sont conservés dans des sorties : une par paiement reçu et u
 
 msgid "Your own public nodes: one https:// address a line, up to 4. They are asked like the listed ones and get your transactions first, but they never count as an independent voice."
 msgstr "Vos propres nœuds publics : une adresse https:// par ligne, quatre au maximum. Ils sont interrogés comme les nœuds de la liste et reçoivent vos transactions en premier, mais ne comptent jamais comme voix indépendante."
-
-#. runtime
-msgid "Your own starting point is made: block {}. The wallet starts from it at the next unlock."
-msgstr "Votre point de départ a été créé au bloc {}. Le portefeuille l’utilisera au prochain déverrouillage."
 
 #. runtime
 msgid "a block reward"
@@ -4608,9 +4583,6 @@ msgstr "Activez d’abord l’écouteur et renseignez une adresse d’invitation
 msgid "Exchange"
 msgstr "Échanger"
 
-msgid "Exchange in progress"
-msgstr "Échange en cours"
-
 msgid "Exchange password"
 msgstr "Mot de passe de la plateforme"
 
@@ -5071,9 +5043,6 @@ msgstr "Un dépôt attend la confirmation sur la chaîne. L’exécution dépend
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "Exécution. Suivez les exécutions partielles. Le solde de l’ordre est annulé à l’échéance."
 
-msgid "Funds credited to OrkoSwap stay there until withdrawn."
-msgstr "Les fonds crédités sur OrkoSwap y restent jusqu’au retrait."
-
 msgid "Funds locked on-chain until swap or refund"
 msgstr "Fonds verrouillés sur la chaîne jusqu’à l’échange ou au remboursement"
 
@@ -5091,9 +5060,6 @@ msgstr "Ordre"
 
 msgid "Order: choose your limit. There are no market orders."
 msgstr "Ordre. Fixez votre limite. Aucun ordre au marché."
-
-msgid "OrkoSwap → wallet"
-msgstr "OrkoSwap → portefeuille"
 
 msgid "Place (optional)"
 msgstr "Lieu (facultatif)"
@@ -5119,9 +5085,6 @@ msgstr "Retirer #{}"
 msgid "Russia"
 msgstr "Russie"
 
-msgid "The exchange is holding the funds now."
-msgstr "Les fonds sont actuellement détenus par la plateforme."
-
 msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
 msgstr "La plateforme voit votre compte, votre adresse e-mail, les montants, la sortie sur la chaîne et l’adresse de retrait."
 
@@ -5136,9 +5099,6 @@ msgstr "La partie non exécutée d’un ordre peut être annulée. Pour récupé
 
 msgid "Use a listed place or one short tag without spaces."
 msgstr "Choisissez un lieu proposé ou saisissez un tag court sans espaces."
-
-msgid "Wallet → OrkoSwap"
-msgstr "Portefeuille → OrkoSwap"
 
 msgid "What are you looking for?"
 msgstr "Que recherchez-vous ?"

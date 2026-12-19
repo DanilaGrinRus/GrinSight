@@ -586,9 +586,6 @@ msgstr "按名称查找"
 msgid "Font license"
 msgstr "字体许可证"
 
-msgid "For a new wallet"
-msgstr "用于新钱包"
-
 msgid "From"
 msgstr "来自"
 
@@ -762,9 +759,6 @@ msgstr "外观"
 #. runtime
 msgid "Look-alike letters"
 msgstr "形似字符"
-
-msgid "Mainnet is real GRIN. Testnet is practice coins that are worth nothing."
-msgstr "Mainnet 使用真实的 GRIN。Testnet 的代币仅用于练习，没有价值。"
 
 msgid "Mainnet. "
 msgstr "Mainnet。"
@@ -1567,9 +1561,6 @@ msgstr "网络拒绝了付款。请在付款列表中查看状态。"
 msgid "The network took it. It will show as in a block once it is."
 msgstr "网络已接收。付款纳入区块后会显示相应状态。"
 
-msgid "The network was chosen when the wallet was made"
-msgstr "网络在创建钱包时已选定"
-
 #. runtime
 msgid "The password is changed."
 msgstr "密码已更改。"
@@ -1630,18 +1621,6 @@ msgstr "这笔付款将没有付款证明。"
 #. runtime
 msgid "The point could not be made. Nothing was changed."
 msgstr "无法创建检查点。没有任何更改。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one will make the next opening noticeably faster."
-msgstr "当前检查点比已验证的链尖早 {} 个区块。创建新检查点会明显加快下次打开的速度。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one would save almost nothing now. It pays off past 20 000 blocks."
-msgstr "当前检查点比已验证的链尖早 {} 个区块。现在创建新的几乎无法节省时间，差距超过 20,000 个区块时才有明显收益。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one would save some time at the next opening."
-msgstr "当前检查点比已验证的链尖早 {} 个区块。创建新检查点可略微加快下次打开的速度。"
 
 msgid "The recipient gets"
 msgstr "收款人收到："
@@ -2328,10 +2307,6 @@ msgstr "资金保存在输出中，每笔收款和每笔付款的找零各形成
 
 msgid "Your own public nodes: one https:// address a line, up to 4. They are asked like the listed ones and get your transactions first, but they never count as an independent voice."
 msgstr "您自行添加的公共节点，每行一个 https:// 地址，最多四个。钱包会像其他列表节点一样向其查询，并优先向它们发送交易，但绝不会将它们计为独立意见。"
-
-#. runtime
-msgid "Your own starting point is made: block {}. The wallet starts from it at the next unlock."
-msgstr "已在区块 {} 创建您的起点。下次解锁时，钱包将从此处开始。"
 
 #. runtime
 msgid "a block reward"
@@ -4608,9 +4583,6 @@ msgstr "请先启用监听并输入邀请地址。"
 msgid "Exchange"
 msgstr "兑换"
 
-msgid "Exchange in progress"
-msgstr "正在兑换"
-
 msgid "Exchange password"
 msgstr "交易所密码"
 
@@ -5071,9 +5043,6 @@ msgstr "充值需要链上确认。成交时间取决于是否有匹配的订单
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "成交。可查看部分成交情况，未成交部分到期取消。"
 
-msgid "Funds credited to OrkoSwap stay there until withdrawn."
-msgstr "存入 OrkoSwap 的资金会留在交易所，直至提现。"
-
 msgid "Funds locked on-chain until swap or refund"
 msgstr "资金在链上锁定，直至交换或退款"
 
@@ -5091,9 +5060,6 @@ msgstr "订单"
 
 msgid "Order: choose your limit. There are no market orders."
 msgstr "订单。设置限价。不支持市价单。"
-
-msgid "OrkoSwap → wallet"
-msgstr "OrkoSwap → 钱包"
 
 msgid "Place (optional)"
 msgstr "地点（可选）"
@@ -5119,9 +5085,6 @@ msgstr "删除 #{}"
 msgid "Russia"
 msgstr "俄罗斯"
 
-msgid "The exchange is holding the funds now."
-msgstr "资金目前由交易所保管。"
-
 msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
 msgstr "交易所可看到您的账户、电子邮箱、金额、链上输出和提现地址。"
 
@@ -5136,9 +5099,6 @@ msgstr "未成交的订单可以取消。已充值的资金需通过提现取回
 
 msgid "Use a listed place or one short tag without spaces."
 msgstr "请从列表中选择地点，或输入不带空格的简短标签。"
-
-msgid "Wallet → OrkoSwap"
-msgstr "钱包 → OrkoSwap"
 
 msgid "What are you looking for?"
 msgstr "您在找什么？"

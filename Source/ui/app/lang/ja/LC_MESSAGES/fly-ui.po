@@ -586,9 +586,6 @@ msgstr "名前で検索"
 msgid "Font license"
 msgstr "フォントライセンス"
 
-msgid "For a new wallet"
-msgstr "新しいウォレット用"
-
 msgid "From"
 msgstr "送信元"
 
@@ -762,9 +759,6 @@ msgstr "外観"
 #. runtime
 msgid "Look-alike letters"
 msgstr "見分けにくい文字"
-
-msgid "Mainnet is real GRIN. Testnet is practice coins that are worth nothing."
-msgstr "Mainnet の GRIN には実際の価値があります。Testnet は価値のない練習用のコインです。"
 
 msgid "Mainnet. "
 msgstr "Mainnet。"
@@ -1567,9 +1561,6 @@ msgstr "ネットワークに拒否されました。支払い一覧で状態を
 msgid "The network took it. It will show as in a block once it is."
 msgstr "ネットワークが受け付けました。ブロックに入ると表示が変わります。"
 
-msgid "The network was chosen when the wallet was made"
-msgstr "ネットワークはウォレット作成時に選ばれています"
-
 #. runtime
 msgid "The password is changed."
 msgstr "パスワードが変更されました。"
@@ -1630,18 +1621,6 @@ msgstr "この支払いには支払い証明が付きません。"
 #. runtime
 msgid "The point could not be made. Nothing was changed."
 msgstr "チェックポイントを作成できませんでした。変更はありません。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one will make the next opening noticeably faster."
-msgstr "現在のチェックポイントは検証済みの先端より {} ブロック前です。新しく作ると次回の起動が大幅に速くなります。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one would save almost nothing now. It pays off past 20 000 blocks."
-msgstr "現在のチェックポイントは検証済みの先端より {} ブロック前です。今は新しく作ってもほとんど速くなりません。差が 20,000 ブロックを超えると効果があります。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one would save some time at the next opening."
-msgstr "現在のチェックポイントは検証済みの先端より {} ブロック前です。新しく作ると次回の起動が少し速くなります。"
 
 msgid "The recipient gets"
 msgstr "受取人の受取額："
@@ -2328,10 +2307,6 @@ msgstr "資金は出力として保管されます。受け取った支払いご
 
 msgid "Your own public nodes: one https:// address a line, up to 4. They are asked like the listed ones and get your transactions first, but they never count as an independent voice."
 msgstr "独自の公開ノードは、https:// アドレスを 1 行に 1 件、最大 4 件まで入力できます。既定のノードと同様に照会され、取引は先に送られますが、独立した判断として数えることはありません。"
-
-#. runtime
-msgid "Your own starting point is made: block {}. The wallet starts from it at the next unlock."
-msgstr "独自の開始点をブロック {} に作成しました。次のロック解除時から使用します。"
 
 #. runtime
 msgid "a block reward"
@@ -4608,9 +4583,6 @@ msgstr "先に受信を有効にして、招待用のアドレスを入力して
 msgid "Exchange"
 msgstr "交換"
 
-msgid "Exchange in progress"
-msgstr "交換中"
-
 msgid "Exchange password"
 msgstr "取引所のパスワード"
 
@@ -5071,9 +5043,6 @@ msgstr "入金にはチェーン上の確認が必要です。注文の成立は
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "約定。部分約定を確認できます。残りは期限に取り消されます。"
 
-msgid "Funds credited to OrkoSwap stay there until withdrawn."
-msgstr "OrkoSwap に入金された資金は出金まで取引所にあります。"
-
 msgid "Funds locked on-chain until swap or refund"
 msgstr "交換または返金までチェーン上でロック"
 
@@ -5091,9 +5060,6 @@ msgstr "注文"
 
 msgid "Order: choose your limit. There are no market orders."
 msgstr "注文。指値を決めます。成行注文はありません。"
-
-msgid "OrkoSwap → wallet"
-msgstr "OrkoSwap → ウォレット"
 
 msgid "Place (optional)"
 msgstr "場所（任意）"
@@ -5119,9 +5085,6 @@ msgstr "#{} を削除"
 msgid "Russia"
 msgstr "ロシア"
 
-msgid "The exchange is holding the funds now."
-msgstr "現在、取引所が資金を保管しています。"
-
 msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
 msgstr "取引所にはアカウント、メール、金額、オンチェーン出力、出金先アドレスが見えます。"
 
@@ -5136,9 +5099,6 @@ msgstr "未約定分は取り消せます。入金した資金を戻すには出
 
 msgid "Use a listed place or one short tag without spaces."
 msgstr "一覧の場所か、空白を含まない短いタグを使ってください。"
-
-msgid "Wallet → OrkoSwap"
-msgstr "ウォレット → OrkoSwap"
 
 msgid "What are you looking for?"
 msgstr "何をお探しですか？"
