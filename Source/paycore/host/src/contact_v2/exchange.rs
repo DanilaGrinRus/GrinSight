@@ -17,6 +17,31 @@ pub struct Introduction {
 }
 
 impl Introduction {
+    pub(super) fn stored_request(encoded: &str, owner: &Identity) -> Result<Self> {
+        let raw = URL_SAFE_NO_PAD
+            .decode(encoded)
+            .map_err(|_| "damaged request")?;
+        let mut reader = Reader(&raw);
+        reader.header(b"GSQ\x02", owner.network)?;
+        if reader.byte()? != REQUEST {
+            return Err("not a request");
+        }
+        let id = reader.fixed()?;
+        let source = reader.fixed()?;
+        let recipient = reader.fixed()?;
+        let length = usize::from(u16::from_be_bytes(reader.fixed()?));
+        let sender = Card::decode(reader.take(length)?, owner.network)?;
+        reader.finish()?;
+        if source != owner.id() || sender.id() != source || recipient == source {
+            return Err("wrong request owner");
+        }
+        Ok(Self {
+            kind: REQUEST,
+            id,
+            recipient,
+            sender,
+        })
+    }
     /// Prepare an outgoing request for an explicitly selected card.
     pub fn request(sender: Card, recipient: &Card) -> Result<Self> {
         if recipient.id() == sender.id() || sender.network != recipient.network {

@@ -1,0 +1,216 @@
+//! Protect the book, issue counter and private introduction queue together.
+//! A new generation is staged first. Only the profile replacement activates it.
+use super::*;
+use super::{book::Row, queue::Exchange};
+use crate::profile::{self, Lease};
+use chacha20poly1305::{
+    aead::{Aead, Payload},
+    KeyInit, XChaCha20Poly1305,
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::File,
+    io::{Read, Write},
+    path::Path,
+};
+
+pub(crate) const STAGING: &str = "contact-v2-pending.box";
+pub(crate) const ACTIVE: &str = "contact-v2.box";
+const LIMIT: usize = 8 * 1024 * 1024;
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Persisted {
+    version: u8,
+    last_issue: u64,
+    rows: Vec<Row>,
+    queue: Vec<Exchange>,
+}
+
+struct Vault {
+    cipher: XChaCha20Poly1305,
+    aad: Vec<u8>,
+}
+
+impl Vault {
+    fn new(s: &Secrets, owner: Key, generation: Option<Key>) -> Result<Self> {
+        let mut binding = b"GrinSight/contact-store/v2\0".to_vec();
+        binding.push(net(s.network)?);
+        binding.extend_from_slice(&s.instance);
+        binding.extend_from_slice(&owner);
+        if let Some(g) = generation {
+            binding.extend_from_slice(&g);
+        }
+        let mut key = Zeroizing::new([0u8; 32]);
+        Hkdf::<Sha256>::new(Some(b"GrinSight/contact-store/v2"), s.root.as_ref())
+            .expand(&binding, key.as_mut())
+            .map_err(|_| "contact store key")?;
+        Ok(Self {
+            cipher: XChaCha20Poly1305::new((&*key).into()),
+            aad: binding,
+        })
+    }
+
+    fn load(&self, path: &Path, owner: &Identity, required: bool) -> Result<Draft> {
+        let exists = match profile::file_kind(path) {
+            Ok(true) => true,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && !required => false,
+            _ => return Err("missing or invalid contact store"),
+        };
+        let mut book = Book::new(owner);
+        if !exists {
+            return Ok(Draft {
+                book,
+                queue: vec![],
+                last_issue: 0,
+            });
+        }
+        let mut raw = Vec::new();
+        File::open(path)
+            .map_err(|_| "open contacts")?
+            .take(8_388_609)
+            .read_to_end(&mut raw)
+            .map_err(|_| "read contacts")?;
+        if raw.len() > LIMIT {
+            return Err("contact store too large");
+        }
+        let (nonce, body) = raw.split_first_chunk::<24>().ok_or("short contact store")?;
+        let plaintext = Zeroizing::new(
+            self.cipher
+                .decrypt(
+                    nonce.into(),
+                    Payload {
+                        msg: body,
+                        aad: &self.aad,
+                    },
+                )
+                .map_err(|_| "damaged contact store")?,
+        );
+        let data: Persisted =
+            serde_json::from_slice(&plaintext).map_err(|_| "contact store format")?;
+        if data.version != 2 || required == data.rows.is_empty() {
+            return Err("wrong contact store generation");
+        }
+        book.rows = data.rows;
+        Ok(Draft {
+            book,
+            queue: data.queue,
+            last_issue: data.last_issue,
+        })
+    }
+
+    fn publish(&self, dir: &Path, path: &Path, draft: Draft) -> Result<()> {
+        let persisted = Persisted {
+            version: 2,
+            rows: draft.book.rows,
+            last_issue: draft.last_issue,
+            queue: draft.queue,
+        };
+        let plaintext =
+            Zeroizing::new(serde_json::to_vec(&persisted).map_err(|_| "contact encoding")?);
+        if plaintext.len() > LIMIT.saturating_sub(40) {
+            return Err("contact store full");
+        }
+        let mut nonce = [0; 24];
+        getrandom::getrandom(&mut nonce).map_err(|_| "contact encryption nonce")?;
+        let sealed = self
+            .cipher
+            .encrypt(
+                (&nonce).into(),
+                Payload {
+                    msg: &plaintext,
+                    aad: &self.aad,
+                },
+            )
+            .map_err(|_| "contact encryption")?;
+        let mut file = tempfile::Builder::new()
+            .prefix(".contacts-")
+            .tempfile_in(dir)
+            .map_err(|_| "stage contacts")?;
+        file.write_all(&nonce)
+            .and_then(|_| file.write_all(&sealed))
+            .and_then(|_| file.as_file().sync_all())
+            .map_err(|_| "sync contacts")?;
+        let persisted = file.persist(path).map_err(|_| "publish contacts")?;
+        persisted
+            .sync_all()
+            .map_err(|_| "sync published contacts")?;
+        #[cfg(unix)]
+        File::open(dir)
+            .and_then(|f| f.sync_all())
+            .map_err(|_| "sync contact directory")?;
+        Ok(())
+    }
+}
+
+/// Run a local operation with the profile closed. A caller must explicitly
+/// consent to the v2 barrier when committing the first contact. The running
+/// host uses the same logic with its existing exclusive lease.
+pub fn transaction<T>(
+    dir: &Path,
+    password: &[u8],
+    minimum: u8,
+    expected: (Network, [u8; 16]),
+    allow_activation: bool,
+    operation: impl FnOnce(&Identity, &mut Draft) -> Result<T>,
+) -> Result<T> {
+    let lease = Lease::acquire(dir).map_err(|_| "profile is busy")?;
+    with_lease(
+        &lease,
+        password,
+        minimum,
+        expected,
+        allow_activation,
+        operation,
+    )
+}
+
+pub(super) fn with_lease<T>(
+    lease: &Lease,
+    password: &[u8],
+    minimum: u8,
+    expected: (Network, [u8; 16]),
+    allow_activation: bool,
+    operation: impl FnOnce(&Identity, &mut Draft) -> Result<T>,
+) -> Result<T> {
+    let dir = lease.contact_directory();
+    let opened =
+        profile::open_profile(dir, password, minimum).map_err(|_| "profile authentication")?;
+    let s = &opened.secrets;
+    if (s.network, s.instance) != expected {
+        return Err("wrong session");
+    }
+    let owner = Identity::from_profile(s)?;
+    let generation = opened.contact_generation();
+    let vault = Vault::new(s, owner.id(), generation)?;
+    let path = dir.join(if generation.is_some() {
+        ACTIVE
+    } else {
+        STAGING
+    });
+    let mut draft = vault.load(&path, &owner, generation.is_some())?;
+    let output = operation(&owner, &mut draft)?;
+    if draft.book.owner != owner.id()
+        || draft.book.network != s.network
+        || (generation.is_some() && draft.book.rows.is_empty())
+    {
+        return Err("wrong contact book");
+    }
+    if generation.is_none() && !draft.book.rows.is_empty() {
+        if !allow_activation {
+            return Err("profile upgrade consent required");
+        }
+        let mut id = [0; 32];
+        getrandom::getrandom(&mut id).map_err(|_| "generation entropy")?;
+        let next = Vault::new(s, owner.id(), Some(id))?;
+        let active = dir.join(ACTIVE);
+        next.publish(dir, &active, draft)?;
+        next.load(&active, &owner, true)?;
+        lease
+            .activate_contact_v2(password, minimum, s.network, s.instance, id)
+            .map_err(|_| "contact activation")?;
+    } else {
+        vault.publish(dir, &path, draft)?;
+    }
+    Ok(output)
+}

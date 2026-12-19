@@ -4,6 +4,8 @@ use sha2::Digest;
 mod book_tests;
 #[path = "exchange_tests.rs"]
 mod exchange_tests;
+#[path = "vault_tests.rs"]
+mod vault_tests;
 
 fn profile(n: u8) -> Secrets {
     Secrets {

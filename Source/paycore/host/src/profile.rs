@@ -379,6 +379,12 @@ pub(crate) struct OpenProfile {
     log_n: u8,
 }
 
+impl OpenProfile {
+    pub(crate) fn contact_generation(&self) -> Option<[u8; 32]> {
+        self.generation
+    }
+}
+
 pub(crate) fn open_profile(dir: &Path, password: &[u8], min_log_n: u8) -> Result<OpenProfile, ProfileError> {
     let disk = read(dir)?;
     let network = Network::from_name(&disk.network).ok_or(ProfileError::Damaged("network"))?;
@@ -423,6 +429,9 @@ pub(crate) struct Lease {
 
 
 impl Lease {
+    pub(crate) fn contact_directory(&self) -> &Path {
+        &self.dir
+    }
     pub(crate) fn acquire(dir: &Path) -> Result<Self, ProfileError> {
         let path = dir.join(LOCK);
         match check_file(&path) {
@@ -483,7 +492,6 @@ impl Lease {
 
     /// Called only after user confirmation and durable staging of a verified v2 contact.
     /// No RPC entry point until the contact store can validate the generation at unlock.
-    #[cfg_attr(not(test), expect(dead_code, reason = "pending contact-store integration and 0.5.5 qualification"))]
     pub(crate) fn activate_contact_v2(
         &self,
         password: &[u8],
@@ -551,7 +559,7 @@ impl Lease {
     /// Finish a removal after the owning worker has stopped and its files
     /// have been removed. The old temporary name may remain after upgrade.
     pub(crate) fn remove(&self) -> Result<(), ProfileError> {
-        for name in ["last-ui-failure", "password-change-pending", TMP, FILE] {
+        for name in ["last-ui-failure", "password-change-pending", crate::contact_v2::STAGING, crate::contact_v2::ACTIVE, TMP, FILE] {
             match fs::remove_file(self.dir.join(name)) {
                 Ok(()) => {}
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {}

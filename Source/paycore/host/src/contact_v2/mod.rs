@@ -11,12 +11,17 @@ mod book;
 mod card;
 mod exchange;
 mod movement;
+mod queue;
 #[cfg(test)]
 mod tests;
+mod vault;
 pub use book::{Book, Evidence, Legacy, Person};
 pub use card::{Audience, Card, Channels};
 pub use exchange::{GlauxData, Introduction};
 pub use movement::{Move, MoveOffer};
+pub use queue::{Draft, Outbound};
+pub use vault::transaction;
+pub(crate) use vault::{ACTIVE, STAGING};
 
 /// Public identity, channel key or address.
 pub type Key = [u8; 32];
