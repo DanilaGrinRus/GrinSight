@@ -1221,6 +1221,7 @@ mod tests {
                 label: (*label).into(), value: "".into(), tone: [1, 1, 3, 0, 0][i],
             }).collect()));
         let gauge = app.global::<crate::ui::Gauge>();
+        gauge.set_timing(true);
         gauge.set_shown(true);
         gauge.set_good(true);
         gauge.set_at(0.62);
@@ -1246,9 +1247,19 @@ mod tests {
         app.set_sheet(0);
         app.set_verified_good(true);
         app.set_verified_chip("ПРОВЕРЕНО".into());
+        gauge.set_timing(false);
         gauge.set_at(1.);
         frames(3);
         assert!(sync.size().height < full);
+        let compact = sync.size().height;
+        app.set_verified_good(false);
+        gauge.set_at(0.99);
+        frames(3);
+        assert_eq!(sync.size().height, compact, "new block must not expand the startup stages");
+        app.set_verified_good(true);
+        gauge.set_at(1.);
+        frames(3);
+        assert_eq!(sync.size().height, compact);
         capture("dashboard-ready.bmp")?;
         if std::env::var_os("GRINSIGHT_ACTIVITY_SHOT").is_some() {
             for (tint, name, _) in crate::card_tests::PALETTES {
