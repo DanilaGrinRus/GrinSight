@@ -64,10 +64,8 @@ pub(super) fn change<T: Send + 'static>(
     let minimum = host.setup.kdf_min_log_n;
     let pass = Zeroizing::new(password.0.as_bytes().to_vec());
     Slot::execute(wallet, move |bridge| {
-        if !bridge.person_transition_ready() {
-            return Err("finish pending mail or payments before switching contacts");
-        }
-        let (output, routes) = vault::with_lease(
+        let mut proposed = None;
+        let result = vault::with_lease(
             &lease,
             &pass,
             minimum,
@@ -76,10 +74,20 @@ pub(super) fn change<T: Send + 'static>(
             |identity, draft, secrets| {
                 let result = operation(identity, draft, secrets, bridge)?;
                 let routes = draft.book().routes()?;
-                Ok((result, routes))
+                if !bridge.person_transition_ready(&routes) {
+                    return Err("finish pending mail or payments before switching contacts");
+                }
+                proposed = Some(routes);
+                Ok(result)
             },
-        )?;
-        bridge.set_person_routes(routes);
-        Ok(output)
+        );
+        if let Some(routes) = proposed {
+            if result.is_ok() {
+                bridge.set_person_routes(routes);
+            } else if matches!(&result, Err(e) if *e == vault::MAY_HAVE_COMMITTED) {
+                bridge.suspend_person_changes(&routes);
+            }
+        }
+        result
     })
 }

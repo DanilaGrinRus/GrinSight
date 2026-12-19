@@ -154,16 +154,16 @@ impl Vault {
             .and_then(|_| file.as_file().sync_all())
             .map_err(|_| "sync contacts")?;
         let persisted = file.persist(path).map_err(|_| "publish contacts")?;
-        persisted
-            .sync_all()
-            .map_err(|_| "sync published contacts")?;
+        persisted.sync_all().map_err(|_| MAY_HAVE_COMMITTED)?;
         #[cfg(unix)]
         File::open(dir)
             .and_then(|f| f.sync_all())
-            .map_err(|_| "sync contact directory")?;
+            .map_err(|_| MAY_HAVE_COMMITTED)?;
         Ok(())
     }
 }
+
+pub(super) const MAY_HAVE_COMMITTED: &str = "uncertain contact commit";
 
 /// Run a local operation with the profile closed. A caller must explicitly
 /// consent to the v2 barrier when committing the first contact. The running
@@ -230,7 +230,7 @@ pub(super) fn with_lease<T>(
         next.load(&active, &owner, true)?.book.validate()?;
         lease
             .activate_contact_v2(password, minimum, s.network, s.instance, id)
-            .map_err(|_| "contact activation")?;
+            .map_err(|_| MAY_HAVE_COMMITTED)?;
     } else {
         vault.publish(dir, &path, draft)?;
     }

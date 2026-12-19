@@ -48,6 +48,23 @@ impl PersonRoutes {
     pub(super) fn allows_automatic(&self, key: &[u8; 32]) -> bool {
         self.get(key).is_none_or(|c| c.active && c.checked)
     }
+
+    fn block_changes(&mut self, proposed: &Self) {
+        for (key, channel) in &proposed.0 {
+            if self.get(key) != Some(channel) {
+                let mut disabled = channel.clone();
+                disabled.active = false;
+                disabled.checked = false;
+                self.0.insert(*key, disabled);
+            }
+        }
+        for (key, channel) in &mut self.0 {
+            if proposed.get(key).is_none() {
+                channel.active = false;
+                channel.checked = false;
+            }
+        }
+    }
 }
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
@@ -63,12 +80,31 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.update_nostr_contacts(before);
     }
 
-    /// Keep the current transport until pending deliveries are resolved.
-    pub fn person_transition_ready(&self) -> bool {
-        self.approvals.is_empty()
-            && self.core.message_pending().is_empty()
-            && self.core.delivery_contacts().is_empty()
-            && self.core.held_ops().is_empty()
+    /// No pending operation may switch its recipient or transport. A change
+    /// limited to revoking an identity comparison must always be possible.
+    pub fn person_transition_ready(&self, proposed: &PersonRoutes) -> bool {
+        let current = &self.mailboxes.people;
+        let revocations_only = current.0.len() == proposed.0.len()
+            && proposed.0.iter().all(|(key, next)| {
+                current.get(key).is_some_and(|old| {
+                    let mut expected = old.clone();
+                    expected.checked &= next.checked;
+                    &expected == next
+                })
+            });
+        revocations_only
+            || (self.approvals.is_empty()
+                && self.core.message_pending().is_empty()
+                && self.core.delivery_contacts().is_empty()
+                && self.core.held_ops().is_empty())
+    }
+
+    /// Publication can fail after the rename. Keep either possibly affected
+    /// channel inactive until the authenticated book has been read again.
+    pub fn suspend_person_changes(&mut self, proposed: &PersonRoutes) {
+        let mut routes = self.mailboxes.people.clone();
+        routes.block_changes(proposed);
+        self.set_person_routes(routes);
     }
 }
 
@@ -92,6 +128,20 @@ fn contact_v2_filters_allow_only_the_reviewed_transport_and_never_restore_retire
     assert!(!routes.allows_automatic(&key));
     assert!(routes.permits(&key, false) && !routes.permits(&key, true));
     channel.checked = true;
+    let mut next = routes.clone();
+    assert!(next.bind(key, channel.clone()));
+    let mut uncertain = routes.clone();
+    uncertain.block_changes(&next);
+    assert!(!uncertain.permits(&key, false));
+    assert!(!uncertain.allows_automatic(&key));
+    let mut fresh = PersonRoutes::default();
+    fresh.block_changes(&next);
+    assert!(!fresh.permits(&key, false));
+    let mut disappeared = next.clone();
+    disappeared.block_changes(&PersonRoutes::default());
+    assert!(!disappeared.permits(&key, false));
+    next.block_changes(&next.clone());
+    assert!(next.permits(&key, false));
     channel.moved = true;
     channel.active = false;
     assert!(routes.bind(key, channel.clone()));
