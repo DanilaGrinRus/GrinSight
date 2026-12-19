@@ -7,11 +7,13 @@ use hkdf::Hkdf;
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
+mod book;
 mod card;
 mod exchange;
 mod movement;
 #[cfg(test)]
 mod tests;
+pub use book::{Book, Evidence, Legacy, Person};
 pub use card::{Audience, Card, Channels};
 pub use exchange::{GlauxData, Introduction};
 pub use movement::{Move, MoveOffer};

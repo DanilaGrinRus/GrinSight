@@ -1,5 +1,7 @@
 use super::*;
 use sha2::Digest;
+#[path = "book_tests.rs"]
+mod book_tests;
 #[path = "exchange_tests.rs"]
 mod exchange_tests;
 
