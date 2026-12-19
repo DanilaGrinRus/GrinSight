@@ -27,7 +27,6 @@ ring = "=0.17.14"
 
 [dependencies]
 base64 = "=0.23.1"
-image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 # 0.5.2: the local time of a message (already in the build, through Slint)
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 fly-safe-display = { path = "../safe-display" }
