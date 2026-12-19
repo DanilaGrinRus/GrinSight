@@ -31,6 +31,7 @@ const LOCK: &str = "profile.publish.lock";
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 const FORMAT: &str = "grinsight-fly-profile";
 const VERSION: u32 = 1;
+const CONTACT_VERSION: u32 = 2;
 /// Nothing we write comes near this; anything larger is not ours.
 const MAX_FILE_LEN: u64 = 8 * 1024;
 const PLAIN_VERSION: u8 = 1;
@@ -177,11 +178,11 @@ fn unhex_vec(text: &str, max: usize) -> Option<Vec<u8>> {
 }
 
 /// What is in the clear and bound to the blob.
-fn bound(network: Network, log_n: u8, salt: &[u8; 32]) -> Vec<u8> {
+fn bound(version: u32, network: Network, log_n: u8, salt: &[u8; 32]) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend_from_slice(FORMAT.as_bytes());
     out.push(0);
-    out.extend_from_slice(&VERSION.to_le_bytes());
+    out.extend_from_slice(&version.to_le_bytes());
     out.push(network.tag());
     out.push(log_n);
     out.extend_from_slice(&SCRYPT_R.to_le_bytes());
@@ -256,13 +257,31 @@ fn decode(plain: &[u8], network: Network) -> Option<Secrets> {
 
 /// Seal `secrets` under `password` and return the text of the profile file.
 pub fn seal(secrets: &Secrets, password: &[u8], log_n: u8) -> Result<String, ProfileError> {
+    seal_profile(secrets, password, log_n, None)
+}
+
+fn seal_profile(
+    secrets: &Secrets,
+    password: &[u8],
+    log_n: u8,
+    generation: Option<[u8; 32]>,
+) -> Result<String, ProfileError> {
     let mut salt = [0u8; 32];
     let mut nonce = [0u8; 24];
     getrandom::getrandom(&mut salt).map_err(|_| ProfileError::Rng)?;
     getrandom::getrandom(&mut nonce).map_err(|_| ProfileError::Rng)?;
     let key = derive(password, &salt, log_n)?;
-    let plain = encode(secrets)?;
-    let aad = bound(secrets.network, log_n, &salt);
+    let legacy = encode(secrets)?;
+    let (version, plain) = match generation {
+        None => (VERSION, legacy),
+        Some(id) => {
+            let mut bytes = Zeroizing::new(Vec::with_capacity(192));
+            bytes.extend_from_slice(&id);
+            bytes.extend_from_slice(&legacy);
+            (CONTACT_VERSION, bytes)
+        }
+    };
+    let aad = bound(version, secrets.network, log_n, &salt);
     let sealed = XChaCha20Poly1305::new((&*key).into())
         .encrypt(
             (&nonce).into(),
@@ -274,7 +293,7 @@ pub fn seal(secrets: &Secrets, password: &[u8], log_n: u8) -> Result<String, Pro
         .map_err(|_| ProfileError::Damaged("sealing"))?;
     let disk = OnDisk {
         format: FORMAT.to_string(),
-        version: VERSION,
+        version,
         network: secrets.network.name().to_string(),
         kdf: "scrypt".to_string(),
         log_n,
@@ -327,7 +346,7 @@ fn read(dir: &Path) -> Result<OnDisk, ProfileError> {
         return Err(ProfileError::Damaged("too large"));
     }
     let disk: OnDisk = serde_json::from_str(&text).map_err(|_| ProfileError::Damaged("not a profile"))?;
-    if disk.format != FORMAT || disk.version != VERSION || disk.kdf != "scrypt" {
+    if disk.format != FORMAT || !matches!(disk.version, VERSION | CONTACT_VERSION) || disk.kdf != "scrypt" {
         return Err(ProfileError::Damaged("unknown format"));
     }
     Ok(disk)
@@ -350,6 +369,17 @@ pub fn network(dir: &Path) -> Result<Network, ProfileError> {
 /// Open the profile with `password`. A file that asks for less work than
 /// `min_log_n` or for more than [`MAX_LOG_N`] is refused before any work.
 pub fn open(dir: &Path, password: &[u8], min_log_n: u8) -> Result<Secrets, ProfileError> {
+    Ok(open_profile(dir, password, min_log_n)?.secrets)
+}
+
+/// Carry authenticated format information through every password/backup rewrite.
+pub(crate) struct OpenProfile {
+    pub(crate) secrets: Secrets,
+    generation: Option<[u8; 32]>,
+    log_n: u8,
+}
+
+pub(crate) fn open_profile(dir: &Path, password: &[u8], min_log_n: u8) -> Result<OpenProfile, ProfileError> {
     let disk = read(dir)?;
     let network = Network::from_name(&disk.network).ok_or(ProfileError::Damaged("network"))?;
     if disk.log_n < min_log_n || disk.log_n > MAX_LOG_N || disk.r != SCRYPT_R || disk.p != SCRYPT_P {
@@ -359,7 +389,7 @@ pub fn open(dir: &Path, password: &[u8], min_log_n: u8) -> Result<Secrets, Profi
     let nonce = unhex::<24>(&disk.nonce).ok_or(ProfileError::Damaged("nonce"))?;
     let sealed = unhex_vec(&disk.sealed, 512).ok_or(ProfileError::Damaged("blob"))?;
     let key = derive(password, &salt, disk.log_n)?;
-    let aad = bound(network, disk.log_n, &salt);
+    let aad = bound(disk.version, network, disk.log_n, &salt);
     let plain = Zeroizing::new(
         XChaCha20Poly1305::new((&*key).into())
             .decrypt(
@@ -371,7 +401,16 @@ pub fn open(dir: &Path, password: &[u8], min_log_n: u8) -> Result<Secrets, Profi
             )
             .map_err(|_| ProfileError::WrongPassword)?,
     );
-    decode(&plain, network).ok_or(ProfileError::Damaged("content"))
+    let (generation, bytes) = match disk.version {
+        CONTACT_VERSION => {
+            let (id, bytes) = plain.split_first_chunk::<32>().ok_or(ProfileError::Damaged("contact generation"))?;
+            (Some(*id), bytes)
+        }
+        VERSION => (None, plain.as_slice()),
+        _ => return Err(ProfileError::Damaged("unknown format")),
+    };
+    let secrets = decode(bytes, network).ok_or(ProfileError::Damaged("content"))?;
+    Ok(OpenProfile { secrets, generation, log_n: disk.log_n })
 }
 
 /// Exclusive use of the profile path, including its guard and journal.
@@ -415,9 +454,73 @@ impl Lease {
         self.write(text, false)
     }
 
-    pub(crate) fn replace(&self, text: &str) -> Result<(), ProfileError> {
-        check_file(&self.dir.join(FILE))?;
+    fn replace(&self, text: &str) -> Result<(), ProfileError> {
+        // The legacy raw replacement API has no authenticated generation.
+        if read(&self.dir)?.version != VERSION {
+            return Err(ProfileError::BadInput("contact profile requires reseal"));
+        }
         self.write(text, true)
+    }
+
+    pub(crate) fn reseal(
+        &self,
+        profile: &OpenProfile,
+        password: &[u8],
+        log_n: u8,
+    ) -> Result<(), ProfileError> {
+        let text = Zeroizing::new(seal_profile(
+            &profile.secrets, password, log_n.max(profile.log_n), profile.generation,
+        )?);
+        if profile.generation.is_some() {
+            check_file(&self.dir.join(FILE))?;
+            self.write(&text, true)?;
+            self.sync_publication()?;
+        } else {
+            self.replace(&text)?;
+        }
+        Ok(())
+    }
+
+    /// Called only after user confirmation and durable staging of a verified v2 contact.
+    /// No RPC entry point until the contact store can validate the generation at unlock.
+    #[cfg_attr(not(test), expect(dead_code, reason = "pending contact-store integration and 0.5.5 qualification"))]
+    pub(crate) fn activate_contact_v2(
+        &self,
+        password: &[u8],
+        min_log_n: u8,
+        network: Network,
+        instance: [u8; 16],
+        generation: [u8; 32],
+    ) -> Result<(), ProfileError> {
+        let mut current = open_profile(&self.dir, password, min_log_n)?;
+        if current.secrets.network != network || current.secrets.instance != instance {
+            return Err(ProfileError::Damaged("open profile differs"));
+        }
+        if current.secrets.backup_pending {
+            return Err(ProfileError::BadInput("backup confirmation pending"));
+        }
+        if let Some(active) = current.generation {
+            return if active == generation {
+                self.sync_publication()
+            } else {
+                Err(ProfileError::BadInput("contact generation already active"))
+            };
+        }
+        current.generation = Some(generation);
+        self.reseal(&current, password, current.log_n)?;
+        let published = open_profile(&self.dir, password, current.log_n)?;
+        if published.generation != current.generation || encode(&published.secrets)? != encode(&current.secrets)? {
+            return Err(ProfileError::Damaged("contact upgrade verification"));
+        }
+        Ok(())
+    }
+
+    fn sync_publication(&self) -> Result<(), ProfileError> {
+        #[cfg(unix)]
+        File::open(&self.dir)?.sync_all()?;
+        #[cfg(windows)]
+        OpenOptions::new().write(true).open(self.dir.join(FILE))?.sync_all()?;
+        Ok(())
     }
 
     fn write(&self, text: &str, replace: bool) -> Result<(), ProfileError> {
@@ -464,7 +567,7 @@ pub fn write_new(dir: &Path, text: &str) -> Result<(), ProfileError> {
     Lease::acquire(dir)?.write_new(text)
 }
 
-/// Replace an existing encrypted profile file under the profile lock.
+/// Replace a legacy encrypted profile file under the profile lock.
 pub fn replace(dir: &Path, text: &str) -> Result<(), ProfileError> {
     Lease::acquire(dir)?.replace(text)
 }
@@ -484,9 +587,12 @@ mod tests {
         let root = tempfile::tempdir()?;
         let dir = root.path().join("a".repeat(130)).join("b".repeat(130));
         fs::create_dir_all(&dir)?;
-        write_new(&dir, "synthetic vault").map_err(|_| io::Error::other("publish"))?;
-        replace(&dir, "replacement").map_err(|_| io::Error::other("replace"))?;
-        assert_eq!(fs::read_to_string(dir.join(FILE))?, "replacement");
+        let s = secrets(Network::Test, 16);
+        let old = seal(&s, b"old", 10).map_err(|_| io::Error::other("seal"))?;
+        let new = seal(&s, b"new", 10).map_err(|_| io::Error::other("seal"))?;
+        write_new(&dir, &old).map_err(|_| io::Error::other("publish"))?;
+        replace(&dir, &new).map_err(|_| io::Error::other("replace"))?;
+        assert_eq!(fs::read_to_string(dir.join(FILE))?, new);
         Ok(())
     }
 
@@ -515,6 +621,79 @@ mod tests {
             && a.guard_wrap == b.guard_wrap
             && a.instance == b.instance
             && a.account == b.account
+    }
+
+    // Frozen acceptance gate in 34df7682, profile.rs::read. This models the
+    // pre-KDF decision only. It is not a substitute for running the old host.
+    fn legacy_header_accepted(text: &str) -> TestResult<bool> {
+        let disk: OnDisk = serde_json::from_str(text).checked()?;
+        Ok(disk.format == "grinsight-fly-profile" && disk.version == 1 && disk.kdf == "scrypt")
+    }
+
+    #[test]
+    fn contact_upgrade_requires_password_and_matching_session() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let lease = Lease::acquire(dir.path()).checked()?;
+        let mut s = secrets(Network::Test, 32);
+        let legacy = seal(&s, b"pw", 10).checked()?;
+        lease.write_new(&legacy).checked()?;
+        assert!(legacy_header_accepted(&legacy)?);
+        let upgrade = |password: &[u8], network, instance| {
+            lease.activate_contact_v2(password, 10, network, instance, [9; 32])
+        };
+        assert_eq!(upgrade(b"wrong", s.network, s.instance), Err(ProfileError::WrongPassword));
+        assert!(upgrade(b"pw", Network::Main, s.instance).is_err());
+        assert!(upgrade(b"pw", s.network, [0; 16]).is_err());
+        let file = dir.path().join(FILE);
+        assert_eq!(fs::read_to_string(&file).checked()?, legacy);
+        s.backup_pending = true;
+        let pending = seal(&s, b"pw", 10).checked()?;
+        lease.replace(&pending).checked()?;
+        assert!(upgrade(b"pw", s.network, s.instance).is_err());
+        assert_eq!(fs::read_to_string(file).checked()?, pending);
+        Ok(())
+    }
+
+    #[test]
+    fn contact_upgrade_survives_reopen_password_change_and_retry() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let s = secrets(Network::Test, 16);
+        let file = dir.path().join(FILE);
+        let lease = Lease::acquire(dir.path()).checked()?;
+        lease.write_new(&seal(&s, b"pw", 11).checked()?).checked()?;
+        let id = [7; 32];
+        lease.activate_contact_v2(b"pw", 10, s.network, s.instance, id).checked()?;
+        drop(lease);
+
+        let lease = Lease::acquire(dir.path()).checked()?;
+        let published = fs::read_to_string(&file).checked()?;
+        assert!(!legacy_header_accepted(&published)?);
+        assert_eq!(read(dir.path()).checked()?.version, 2);
+        assert!(lease.replace(&seal(&s, b"pw", 11).checked()?).is_err());
+        lease.activate_contact_v2(b"pw", 10, s.network, s.instance, id).checked()?;
+        assert!(lease.activate_contact_v2(b"pw", 10, s.network, s.instance, [8; 32]).is_err());
+        assert!(lease.activate_contact_v2(b"wrong", 10, s.network, s.instance, id).is_err());
+        assert_eq!(fs::read_to_string(&file).checked()?, published);
+        let opened = open_profile(dir.path(), b"pw", 11).checked()?;
+        assert!(same(&s, &opened.secrets));
+        assert_eq!(opened.generation, Some(id));
+        lease.reseal(&opened, b"changed", 10).checked()?;
+        drop(lease);
+
+        assert_eq!(open(dir.path(), b"pw", 10).err(), Some(ProfileError::WrongPassword));
+        let reopened = open_profile(dir.path(), b"changed", 11).checked()?;
+        assert!(same(&s, &reopened.secrets));
+        assert_eq!(reopened.generation, Some(id));
+        let mut disk = read(dir.path()).checked()?;
+        assert_eq!(disk.version, 2);
+        assert!(!legacy_header_accepted(&fs::read_to_string(&file).checked()?)?);
+        disk.version = 1;
+        fs::write(&file, serde_json::to_vec(&disk).checked()?).checked()?;
+        assert_eq!(open(dir.path(), b"changed", 10).err(), Some(ProfileError::WrongPassword));
+        disk.version = 3;
+        fs::write(&file, serde_json::to_vec(&disk).checked()?).checked()?;
+        assert_eq!(open(dir.path(), b"changed", 10).err(), Some(ProfileError::Damaged("unknown format")));
+        Ok(())
     }
 
     #[test]

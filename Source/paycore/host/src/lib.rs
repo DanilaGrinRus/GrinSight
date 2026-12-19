@@ -910,7 +910,8 @@ pub(crate) fn words_match(seed: &[u8], said: &str, count: usize) -> Result<bool,
 
 fn complete_backup(places: &Places, setup: &Setup, lease: &profile::Lease, p: &HostParams) -> Result<(), HostFail> {
     let pass = password(&p.password, "password")?;
-    let mut secrets = profile::open(&places.profile, &pass, setup.kdf_min_log_n)?;
+    let mut opened = profile::open_profile(&places.profile, &pass, setup.kdf_min_log_n)?;
+    let secrets = &mut opened.secrets;
     if !secrets.backup_pending {
         // Retrying after a lost reply is harmless and requires the same password.
         return Ok(());
@@ -922,8 +923,7 @@ fn complete_backup(places: &Places, setup: &Setup, lease: &profile::Lease, p: &H
         return Err(fail(-32051, "wrong_words", ""));
     }
     secrets.backup_pending = false;
-    let text = Zeroizing::new(profile::seal(&secrets, &pass, setup.kdf_log_n)?);
-    lease.replace(&text)?;
+    lease.reseal(&opened, &pass, setup.kdf_log_n)?;
     Ok(())
 }
 
@@ -1780,27 +1780,32 @@ impl Host {
     }
 
     fn profile_for_session(&self, pass: &[u8]) -> Result<Secrets, HostFail> {
-        let secrets = profile::open(&self.places.profile, pass, self.setup.kdf_min_log_n)?;
+        Ok(self.opened_for_session(pass)?.secrets)
+    }
+
+    fn opened_for_session(&self, pass: &[u8]) -> Result<profile::OpenProfile, HostFail> {
+        let opened = profile::open_profile(&self.places.profile, pass, self.setup.kdf_min_log_n)?;
+        let secrets = &opened.secrets;
         if self.runner.as_ref().is_some_and(|wallet|
             wallet.instance != secrets.instance || wallet.network != secrets.network
         ) {
             return Err(fail(-32049, "profile_io", "the open wallet and the profile file differ"));
         }
-        Ok(secrets)
+        Ok(opened)
     }
 
     fn change_password(&mut self, p: &HostParams) -> Result<(), HostFail> {
         let lease = self.lease()?;
         let old = password(&p.password, "password")?;
-        let secrets = self.profile_for_session(&old)?;
+        let opened = self.opened_for_session(&old)?;
+        let secrets = &opened.secrets;
         let _journal_lock = if self.runner.is_none() {
             Some(session::lock_existing_journal(&self.places, &secrets.instance)?)
         } else {
             None
         };
         let new = new_password(&p.new_password, "new_password", &self.setup)?;
-        let text = Zeroizing::new(profile::seal(&secrets, &new, self.setup.kdf_log_n)?);
-        lease.replace(&text)?;
+        lease.reseal(&opened, &new, self.setup.kdf_log_n)?;
         if let Some(wallet) = &mut self.runner {
             wallet.short_password = short_password(&p.new_password);
         }
