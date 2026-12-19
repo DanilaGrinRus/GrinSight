@@ -361,13 +361,21 @@ fn theme_word(name: ThemeName) -> &'static str {
     }
 }
 
+// Keep old preference and backup spellings readable. Save the three
+// canonical values, all of which are understood by earlier clients.
+fn saved_tint(word: &str) -> Option<ui::Tint> {
+    match word {
+        "cyan" | "ice" | "emerald" => Some(ui::Tint::Emerald),
+        "honey" | "vivid" | "mono" => Some(ui::Tint::Honey),
+        "aurora" => Some(ui::Tint::Aurora),
+        _ => None,
+    }
+}
+
 fn tint_word(tint: ui::Tint) -> &'static str {
     match tint {
-        ui::Tint::Cyan => "cyan",
-        // 0.5.3B: «Яркая» is now called «Мёд», and the old «Мёд» is gone
-        ui::Tint::Honey | ui::Tint::Vivid => "honey",
-        ui::Tint::Mono => "mono",
-        ui::Tint::Emerald => "emerald",
+        ui::Tint::Cyan | ui::Tint::Emerald => "emerald",
+        ui::Tint::Honey | ui::Tint::Vivid | ui::Tint::Mono => "honey",
         ui::Tint::Aurora => "aurora",
     }
 }
@@ -565,14 +573,9 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
         let Some((name, value)) = line.split_once('=').filter(|_| backup_setting_ok(line)) else { continue };
         let done = match (name, value) {
             ("lang", code) => language::known(code).map(|code| set_language(app, code)).is_some(),
-            ("tint", word) => match word {
-                "cyan" | "ice" => Some(ui::Tint::Cyan),
-                "honey" | "vivid" => Some(ui::Tint::Honey),
-                "mono" => Some(ui::Tint::Mono),
-                "emerald" => Some(ui::Tint::Emerald),
-                "aurora" => Some(ui::Tint::Aurora),
-                _ => None,
-            }.map(|tint| app.global::<Theme>().set_tint(tint)).is_some(),
+            ("tint", word) => saved_tint(word)
+                .map(|tint| app.global::<Theme>().set_tint(tint))
+                .is_some(),
             ("interface", "flow") if cfg!(target_os = "android") => false,
             ("interface", word) => {
                 app.global::<Theme>().set_flow(word == "flow");
@@ -676,13 +679,7 @@ fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPrefere
     }
     // Convert legacy palettes without overriding a newer choice on disk.
     if desired.contains_key("look") {
-        let palette = match latest.get("look").map(String::as_str) {
-            Some("ice") => Some("cyan"),
-            Some("mono") => Some("mono"),
-            Some("emerald") => Some("emerald"),
-            Some("honey") => Some("honey"),
-            _ => None,
-        };
+        let palette = latest.get("look").and_then(|word| saved_tint(word)).map(tint_word);
         if let Some(palette) = palette {
             latest.entry("tint").or_insert_with(|| palette.into());
             latest.insert("look", "instrument".into());
@@ -982,16 +979,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
                 "requisites=expanded" => app.global::<Settings>().set_requisites_collapsed(false),
                 "problems=collapsed" => app.global::<Settings>().set_problems_collapsed(true),
-                "look=emerald" => look_tint = Some(ui::Tint::Emerald),
-                "look=ice" => look_tint = Some(ui::Tint::Cyan),
-                "look=honey" => look_tint = Some(ui::Tint::Honey),
-                "look=mono" => look_tint = Some(ui::Tint::Mono),
-                "look=instrument" => look_tint = None,
-                "tint=cyan" | "tint=ice" => tint = Some(ui::Tint::Cyan),
-                "tint=honey" | "tint=vivid" => tint = Some(ui::Tint::Honey),
-                "tint=mono" => tint = Some(ui::Tint::Mono),
-                "tint=emerald" => tint = Some(ui::Tint::Emerald),
-                "tint=aurora" => tint = Some(ui::Tint::Aurora),
+                word if word.starts_with("look=") => look_tint = saved_tint(&word["look=".len()..]),
+                word if word.starts_with("tint=") => tint = saved_tint(&word["tint=".len()..]),
                 _ => {}
             }
         }
@@ -1000,7 +989,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     // An explicit choice overrides the desktop default. Android keeps its own layout.
     app.global::<Theme>().set_flow(flow && !cfg!(target_os = "android"));
     // The initial palette is independent of the selected layout and platform.
-    app.global::<Theme>().set_tint(tint.or(look_tint).unwrap_or(ui::Tint::Honey));
+    app.global::<Theme>().set_tint(tint.or(look_tint).unwrap_or(ui::Tint::Aurora));
     // 0.4.9C: screenshots are allowed on a phone unless the owner switched
     // them off; a mark left by an earlier run does not decide it. The pages
     // of the password and of the words stay closed either way.

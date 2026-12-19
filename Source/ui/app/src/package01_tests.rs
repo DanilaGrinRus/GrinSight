@@ -699,7 +699,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
     let theme = app.global::<Theme>();
     // 0.4.9A: Прибор is the only theme; the choice is its colour
     theme.set_name(ThemeName::Instrument);
-    theme.set_tint(crate::ui::Tint::Cyan);
+    theme.set_tint(crate::ui::Tint::Aurora);
     let saves = Rc::new(Cell::new(0u32));
     let observed = saves.clone();
     let settings = app.global::<Settings>();
@@ -707,7 +707,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
         observed.set(observed.get().saturating_add(1));
         true
     });
-    button(&app, "Colour · Cyan")?.invoke_accessible_default_action();
+    button(&app, "Colour · Aurora")?.invoke_accessible_default_action();
     assert_eq!((theme.get_name(), theme.get_tint()), (ThemeName::Instrument, crate::ui::Tint::Honey));
     button(&app, "Language · EN")?.invoke_accessible_default_action();
     assert!(settings.get_choose_language());

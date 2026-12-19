@@ -5110,8 +5110,11 @@ msgstr "au total"
 msgid "The search for your money is still running: the amount can grow."
 msgstr "La recherche de votre argent continue : le montant peut augmenter."
 
-msgid "Cyan"
-msgstr "Turquoise"
+msgid "B/W and Honey"
+msgstr "N&B et miel"
+
+msgid "Emerald and Ice"
+msgstr "Émeraude et glace"
 
 msgid "Colour"
 msgstr "Couleur"

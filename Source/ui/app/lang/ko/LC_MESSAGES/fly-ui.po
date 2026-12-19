@@ -5110,8 +5110,11 @@ msgstr "합계"
 msgid "The search for your money is still running: the amount can grow."
 msgstr "자금 검색이 아직 진행 중입니다. 금액이 늘어날 수 있습니다."
 
-msgid "Cyan"
-msgstr "청록"
+msgid "B/W and Honey"
+msgstr "흑백과 꿀"
+
+msgid "Emerald and Ice"
+msgstr "에메랄드와 얼음"
 
 msgid "Colour"
 msgstr "색상"

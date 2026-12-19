@@ -1030,7 +1030,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
     }
     // Прибор in its other colours
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Mono, "mono"), (ui::Tint::Emerald, "emerald")] {
+    for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Aurora, "aurora"), (ui::Tint::Emerald, "emerald")] {
         app.global::<Theme>().set_tint(tint);
         for (page, sheet, what) in [(0, 0, "login"), (1, 0, "main"), (1, 1, "send"), (1, 16, "settings")] {
             app.set_page(page);
@@ -1041,7 +1041,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         }
     }
     app.set_sheet(0);
-    app.global::<Theme>().set_tint(ui::Tint::Cyan);
+    app.global::<Theme>().set_tint(ui::Tint::Emerald);
     // «Ask for GRIN» next to a contact, and «Send GRIN» with a contact chosen
     app.set_page(1);
     app.global::<ui::InvoiceFor>().set_name(tr("Anna", "Аня").into());

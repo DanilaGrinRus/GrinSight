@@ -5110,8 +5110,11 @@ msgstr "总计"
 msgid "The search for your money is still running: the amount can grow."
 msgstr "仍在查找您的资金：金额可能增加。"
 
-msgid "Cyan"
-msgstr "青色"
+msgid "B/W and Honey"
+msgstr "黑白与蜂蜜"
+
+msgid "Emerald and Ice"
+msgstr "翡翠与冰"
 
 msgid "Colour"
 msgstr "颜色"

@@ -2322,8 +2322,11 @@ msgstr "всего"
 msgid "The search for your money is still running: the amount can grow."
 msgstr "Поиск ваших денег ещё идёт: сумма может вырасти."
 
-msgid "Cyan"
-msgstr "Бирюза"
+msgid "B/W and Honey"
+msgstr "ЧБ и мёд"
+
+msgid "Emerald and Ice"
+msgstr "Изумруд и лёд"
 
 msgid "Colour"
 msgstr "Цвет"

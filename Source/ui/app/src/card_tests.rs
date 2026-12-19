@@ -3385,15 +3385,24 @@ fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error
             screen.paint(width);
             assert_eq!(theme.get_tint(), tint);
             assert_eq!(statuses(), common);
+            let luminance = |color: slint::Color| {
+                let linear = |byte: u8| {
+                    let x = f64::from(byte) / 255.0;
+                    if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+                };
+                0.2126 * linear(color.red()) + 0.7152 * linear(color.green()) + 0.0722 * linear(color.blue())
+            };
+            let contrast = (luminance(theme.get_accent()) + 0.05) / (luminance(theme.get_on_accent()) + 0.05);
+            assert!(contrast >= 4.5, "{name}: {contrast}");
             capture(name, "settings")?;
         }
-        button(&app, "Мёд")?.invoke_accessible_default_action();
+        button(&app, "ЧБ и мёд")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(theme.get_tint(), Tint::Honey);
         theme.set_flow(false);
         theme.set_tint(Tint::Emerald);
         screen.paint(width);
-        button(&app, "Цвет · Изумруд")?.invoke_accessible_default_action();
+        button(&app, "Цвет · Изумруд и лёд")?.invoke_accessible_default_action();
         assert_eq!(theme.get_tint(), Tint::Aurora);
         for (tint, name, _) in PALETTES {
             theme.set_tint(tint);

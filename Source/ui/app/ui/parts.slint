@@ -48,8 +48,6 @@ global ButtonColors {
         : Theme.name == ThemeName.ice ? #203B59 : Theme.name == ThemeName.honey ? #4A3D14 : #494949;
     out property <color> tonal-text: Theme.instrument ? Theme.accent : Theme.name == ThemeName.emerald ? #8FF2C4
         : Theme.name == ThemeName.ice ? #81C6FF : Theme.name == ThemeName.honey ? #FFD758 : Theme.text;
-    out property <color> neutral-selection: Theme.instrument ? Theme.card.mix(Theme.accent, 0.12) : Theme.name == ThemeName.emerald ? #24323F
-        : Theme.name == ThemeName.ice ? #2A3343 : Theme.name == ThemeName.honey ? #312F2D : #343434;
     out property <color> danger: #FF9A9E;
     out property <color> danger-border: #7A2E33;
 }
@@ -90,7 +88,7 @@ export component Btn inherits Rectangle {
     in property <bool> danger-quiet;
     in property <color> ink: Theme.text;
     in property <color> foreground: !root.enabled && !root.busy ? Theme.disabled-fg : root.hot ? Theme.hot-fg
-        : root.kind == BtnKind.primary ? (Theme.name == ThemeName.emerald ? #06291B : Theme.on-accent)
+        : root.kind == BtnKind.primary ? Theme.on-accent
         : root.kind == BtnKind.tonal ? ButtonColors.tonal-text
         : root.kind == BtnKind.text ? (Theme.name == ThemeName.emerald ? #7FE0B5 : Theme.accent)
         : root.kind == BtnKind.danger ? (root.danger-filled ? white : ButtonColors.danger) : root.ink;
@@ -288,10 +286,9 @@ export component FilterChip inherits Segment {
     min-height: Device.phone ? 44px : Theme.flow ? 34px : 40px;
     border-radius: Theme.flow ? 17px : Theme.corner(20px);
     border-color: root.focused ? Theme.accent : root.selected ? transparent : Theme.flow ? Theme.line-strong : Theme.line;
-    // 0.5.3B «Лента»: as in the mock-ups: the chosen one light, the others outlined
-    background: !root.enabled ? Theme.disabled-bg : root.selected ? (Theme.flow ? Theme.text : ButtonColors.neutral-selection)
+    background: !root.enabled ? Theme.disabled-bg : root.selected ? Theme.accent
         : root.hovered ? Theme.soft : transparent;
-    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (Theme.flow ? Theme.bg : Theme.instrument ? ButtonColors.tonal-text : Theme.text)
+    foreground: !root.enabled ? Theme.disabled-fg : root.selected ? Theme.on-accent
         : Theme.flow ? Theme.text : Theme.muted;
 }
 
@@ -364,8 +361,10 @@ export component Choice inherits Rectangle {
     accessible-label: text;
     accessible-action-default => { if root.enabled { root.clicked(); } }
     property <bool> hot: Theme.dots && (touch.has-hover || focus.has-focus);
+    private property <color> caption-ink: !root.enabled ? Theme.muted
+        : root.chosen ? Theme.on-accent : root.hot ? Theme.hot-fg : Theme.text;
     background: !root.enabled ? Theme.bg
-        : hot ? Theme.hot-bg : root.chosen ? ButtonColors.neutral-selection : (touch.has-hover ? Theme.soft : transparent);
+        : root.chosen ? Theme.accent : hot ? Theme.hot-bg : touch.has-hover ? Theme.soft : transparent;
     border-color: hot ? Theme.hot-fg : focus.has-focus ? Theme.accent : Theme.line;
     HorizontalLayout {
         padding-left: 14px;
@@ -380,11 +379,11 @@ export component Choice inherits Rectangle {
                 height: 18px;
                 border-radius: 9px;
                 border-width: 2px;
-                border-color: root.chosen ? Theme.text : Theme.muted;
-                Rectangle { x: 5px; y: 5px; width: 8px; height: 8px; border-radius: Theme.corner(4px); background: root.chosen ? Theme.text : transparent; }
+                border-color: root.chosen ? root.caption-ink : Theme.muted;
+                Rectangle { x: 5px; y: 5px; width: 8px; height: 8px; border-radius: Theme.corner(4px); background: root.chosen ? root.caption-ink : transparent; }
             }
         }
-        caption := Text { text: root.text; color: !root.enabled ? Theme.muted : root.hot ? Theme.hot-fg : Theme.text; font-size: 14px; font-weight: root.chosen ? 600 : 500; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+        caption := Text { text: root.text; color: root.caption-ink; font-size: 14px; font-weight: root.chosen ? 600 : 500; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
     }
     focus := FocusScope {
         enabled: root.enabled;
