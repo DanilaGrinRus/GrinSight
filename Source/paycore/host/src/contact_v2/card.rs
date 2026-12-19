@@ -216,7 +216,33 @@ impl Card {
 
     /// Strict preview only. Does not contact any service or alter the address book.
     pub fn parse(link: &str, network: Network) -> Result<Self> {
-        let encoded = link.strip_prefix(PREFIX).ok_or("wrong contact link")?;
+        Self::parse_invitation(link, network).map(|(card, _)| card)
+    }
+
+    /// The optional invitation is deliberately external to the signed record.
+    /// Never retain the code in the address book or forward it inside GSQ.
+    pub(super) fn parse_invitation(
+        link: &str,
+        network: Network,
+    ) -> Result<(Self, Option<[u8; 16]>)> {
+        if link.len() > 604 {
+            return Err("contact link too large");
+        }
+        let (signed, code) = match link.split_once("&i=") {
+            Some((signed, encoded)) if encoded.len() == 22 => {
+                let raw = URL_SAFE_NO_PAD
+                    .decode(encoded)
+                    .map_err(|_| "invalid invitation")?;
+                if URL_SAFE_NO_PAD.encode(&raw) != encoded {
+                    return Err("noncanonical invitation");
+                }
+                let code = raw.try_into().map_err(|_| "invitation length")?;
+                (signed, Some(code))
+            }
+            Some(_) => return Err("invitation length"),
+            None => (link, None),
+        };
+        let encoded = signed.strip_prefix(PREFIX).ok_or("wrong contact link")?;
         if encoded.len() > 555 {
             return Err("card too large");
         }
@@ -226,7 +252,7 @@ impl Card {
         if URL_SAFE_NO_PAD.encode(&raw) != encoded {
             return Err("noncanonical base64url");
         }
-        Self::decode(&raw, network)
+        Ok((Self::decode(&raw, network)?, code))
     }
     /// The exact signed encoding for a private request or reply.
     pub fn bytes(&self) -> &[u8] {
@@ -257,11 +283,20 @@ impl Card {
     }
     /// Full URI in byte mode. The viewer must add four white modules on every edge.
     pub fn qr(&self) -> Result<QrCode> {
-        let code = QrCode::encode_binary(self.link().as_bytes(), QrCodeEcc::Medium)
-            .map_err(|_| "QR capacity")?;
+        Ok(self.present(None)?.1)
+    }
+
+    pub(super) fn present(&self, invitation: Option<[u8; 16]>) -> Result<(String, QrCode)> {
+        let mut link = self.link();
+        if let Some(code) = invitation {
+            link.push_str("&i=");
+            link.push_str(&URL_SAFE_NO_PAD.encode(code));
+        }
+        let code =
+            QrCode::encode_binary(link.as_bytes(), QrCodeEcc::Medium).map_err(|_| "QR capacity")?;
         if code.size() > 93 {
             return Err("QR too large");
         }
-        Ok(code)
+        Ok((link, code))
     }
 }

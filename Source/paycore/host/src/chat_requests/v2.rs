@@ -63,6 +63,39 @@ fn contact_v2_requests_stay_in_private_inbox_until_a_decision() -> crate::contac
     sender.submit(net, &args, 100).map_err(|_| "submit")?;
     let request = sender.items.first().ok_or("request")?.packet.clone();
     let wire = request.encode().map_err(|_| "wire")?;
+    let mut invited = Saved {
+        owner: bob,
+        mode: Mode::Card,
+        epoch: random_id().map_err(|_| "epoch")?,
+        ..Saved::default()
+    };
+    let issued = invited
+        .issue(&json!({"epoch":invited.epoch,"limit":1}))
+        .map_err(|_| "code")?;
+    let code = field(&issued, "code");
+    let mut packet = request.clone();
+    packet
+        .prepare(net, code, alice, bob)
+        .map_err(|_| "prepare")?;
+    let coded = packet.encode().map_err(|_| "coded request")?;
+    assert!(!coded.contains(code));
+    assert!(invited.receive(net, (alice, wire.clone()), 100).is_none());
+    let mut foreign = invited.clone();
+    foreign.separate.first_mut().ok_or("separate")?.code = random_id().map_err(|_| "foreign")?;
+    assert!(foreign.receive(net, (alice, coded.clone()), 100).is_none());
+    let mut revoked = invited.clone();
+    revoked.change_mode(Mode::Card, 100).map_err(|_| "rotate")?;
+    assert!(revoked.receive(net, (alice, coded.clone()), 100).is_none());
+    let mut off = invited.clone();
+    off.change_mode(Mode::Off, 100).map_err(|_| "off")?;
+    assert!(off.receive(net, (alice, coded.clone()), 100).is_none());
+    assert!(off.receive(net, (alice, wire.clone()), 100).is_none());
+    invited
+        .receive(net, (alice, coded.clone()), 100)
+        .ok_or("valid invitation")?;
+    assert_eq!(invited.separate.first().ok_or("used")?.used, 1);
+    invited.items.clear();
+    assert!(invited.receive(net, (alice, coded), 100).is_none());
     assert!(receiver
         .receive(net, ([5; 32], wire.clone()), 100)
         .is_none());

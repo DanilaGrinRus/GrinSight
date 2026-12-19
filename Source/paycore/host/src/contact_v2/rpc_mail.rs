@@ -59,7 +59,12 @@ pub(super) fn send(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value
         return Err("confirm introduction and code");
     }
     let own = Card::parse(&p.own_link, wallet.network)?;
-    let peer = Card::parse(&p.link, wallet.network)?;
+    let (peer, invitation) = Card::parse_invitation(&p.link, wallet.network)?;
+    let code = match invitation {
+        Some(_) if !p.code.is_empty() => return Err("duplicate invitation code"),
+        Some(raw) => hex::encode(raw),
+        None => p.code,
+    };
     if own.channels().nostr != key_hex(&query(wallet, "paycore.identity.get")?, "public")? {
         return Err("stale Nostr identity");
     }
@@ -78,7 +83,7 @@ pub(super) fn send(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value
                 .ok_or("outgoing request")
         },
     )?;
-    submit(wallet, item, &p.code, "")?;
+    submit(wallet, item, &code, "")?;
     Ok(json!({"queued":true}))
 }
 

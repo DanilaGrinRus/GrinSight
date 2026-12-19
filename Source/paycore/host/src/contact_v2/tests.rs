@@ -160,6 +160,24 @@ fn card_limits_reservations_and_privacy() -> Result<()> {
     let max = me.issue(full.clone(), Audience::Personal, 1, 0, |_| Ok(()))?;
     assert_eq!(max.bytes().len(), 416);
     assert!(max.qr()?.size() <= 93);
+    let (full_link, qr) = max.present(Some([255; 16]))?;
+    assert_eq!(full_link.len(), 604);
+    assert!(qr.size() <= 93);
+    let (parsed, code) = Card::parse_invitation(&full_link, Network::Test)?;
+    assert_eq!(code, Some([255; 16]));
+    assert_eq!(parsed.link(), max.link());
+    assert_eq!(parsed.serial(), max.serial());
+    assert_eq!(parsed.bytes(), max.bytes());
+    for invalid in [
+        "",
+        "A",
+        "AAAAAAAAAAAAAAAAAAAAAB",
+        "AAAAAAAAAAAAAAAAAAAAA=",
+        "AAAAAAAAAAAAAAAAAAAAAA&i=AAAAAAAAAAAAAAAAAAAAAA",
+        "AAAAAAAAAAAAAAAAAAAAAA&x=y",
+    ] {
+        assert!(Card::parse(&format!("{}&i={invalid}", card(8)?.link()), Network::Test).is_err());
+    }
     let mut reserved = false;
     let mut reject = |bad| {
         assert!(me
