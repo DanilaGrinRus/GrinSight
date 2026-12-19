@@ -96,6 +96,24 @@ diff -ruN a2/grin/core/src/libtx/reward.rs b2/grin/core/src/libtx/reward.rs
  	let proof = proof::create(keychain, builder, value, key_id, switch, commit, None)?;
  
  	let output = Output::new(OutputFeatures::Coinbase, commit, proof);
+diff -ruN a2/grin/core/src/ser.rs b2/grin/core/src/ser.rs
+--- a2/grin/core/src/ser.rs
++++ b2/grin/core/src/ser.rs
+@@ -30 +30 @@
+-use std::{cmp, error, marker, string};
++use std::{error, marker, string};
+@@ -785,2 +785,6 @@
+-		let max_len = cmp::min(len as usize, MAX_PROOF_SIZE);
+-		let p = reader.read_fixed_bytes(max_len)?;
++		// Do not silently truncate a wire proof or turn a short proof into
++		// a full one by counting the zero padding as authenticated bytes.
++		if len > MAX_PROOF_SIZE as u64 {
++			return Err(Error::CorruptedData);
++		}
++		let p = reader.read_fixed_bytes(len as usize)?;
+@@ -790 +794 @@
+-			plen: proof.len(),
++			plen: p.len(),
 diff -ruN a2/grin/keychain/src/keychain.rs b2/grin/keychain/src/keychain.rs
 --- a2/grin/keychain/src/keychain.rs	2026-11-20 23:09:31.000000000 +0700
 +++ b2/grin/keychain/src/keychain.rs	2026-12-08 09:39:44.000000000 +0700
@@ -308,17 +326,20 @@ diff -ruN a2/grin/p2p/src/build/build.rs b2/grin/p2p/src/build/build.rs
 +	println!("cargo:rerun-if-changed=src/build/build.rs");
  }
 diff -ruN a2/grin/p2p/src/codec.rs b2/grin/p2p/src/codec.rs
---- a2/grin/p2p/src/codec.rs	2026-11-20 23:09:31.000000000 +0700
-+++ b2/grin/p2p/src/codec.rs	2026-12-08 09:39:44.000000000 +0700
-@@ -272,6 +272,8 @@
- 		Type::KernelSegment => Message::KernelSegment(msg.body()?),
- 		Type::GetHeaderSegment => Message::GetHeaderSegment(msg.body()?),
- 		Type::HeaderSegment => Message::HeaderSegment(msg.body()?),
+--- a2/grin/p2p/src/codec.rs
++++ b2/grin/p2p/src/codec.rs
+@@ -256 +256,7 @@
+-		Type::Block => Message::Block(msg.body()?),
++		Type::Block => {
++			let block = msg.body()?;
++			if body.has_remaining() {
++				return Err(Error::UnexpectedMessage);
++			}
++			Message::Block(block)
++		}
+@@ -274,0 +281,2 @@
 +		Type::GetHeaderProofs => Message::GetHeaderProofs(msg.body()?),
 +		Type::HeaderProofs => Message::HeaderProofs(msg.body()?),
- 		Type::Error | Type::Hand | Type::Shake | Type::Headers => {
- 			return Err(Error::UnexpectedMessage)
- 		}
 diff -ruN a2/grin/p2p/src/handshake.rs b2/grin/p2p/src/handshake.rs
 --- a2/grin/p2p/src/handshake.rs	2026-11-20 23:09:31.000000000 +0700
 +++ b2/grin/p2p/src/handshake.rs	2026-12-08 09:39:44.000000000 +0700
@@ -2058,3 +2079,29 @@ diff -ruN a2/grin/store/src/lmdb.rs b2/grin/store/src/lmdb.rs
 +		assert_eq!(classified.to_string(), format!("LMDB error: {message}"));
 +	}
 +}
+diff -ruN a2/grin/util/src/secp_static.rs b2/grin/util/src/secp_static.rs
+--- a2/grin/util/src/secp_static.rs
++++ b2/grin/util/src/secp_static.rs
+@@ -29,2 +29,13 @@
+-/// Returns the static instance, but calls randomize on it as well
+-/// (Recommended to avoid side channel attacks
++thread_local! {
++	static VERIFIER: std::cell::OnceCell<Arc<Mutex<secp::Secp256k1>>> = const { std::cell::OnceCell::new() };
++}
++
++/// Give a dedicated GrinSight block verification thread its own context.
++/// It is released on thread exit. Other threads still use the shared one.
++pub fn init_verification_thread() {
++	VERIFIER.with(|slot| {
++		slot.get_or_init(|| Arc::new(Mutex::new(secp::Secp256k1::with_caps(secp::ContextFlag::Commit))));
++	});
++}
++
++/// Randomize the selected instance on every call.
+@@ -32,3 +43,3 @@
+-	let mut secp_inst = SECP256K1.lock();
+-	secp_inst.randomize(&mut thread_rng());
+-	SECP256K1.clone()
++	let instance = VERIFIER.with(|slot| slot.get().unwrap_or(&SECP256K1).clone());
++	instance.lock().randomize(&mut thread_rng());
++	instance
