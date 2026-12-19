@@ -63,7 +63,7 @@ fn seal(text: &str, index: u64, last: bool, password: &str) -> Result<String, Ho
     getrandom::getrandom(&mut salt).map_err(|_| refused("book_seal"))?;
     getrandom::getrandom(&mut nonce).map_err(|_| refused("book_seal"))?;
     let key = key(password, &salt, LOG_N)?;
-    let sealed = XChaCha20Poly1305::new(key.as_ref().into())
+    let sealed = XChaCha20Poly1305::new((&*key).into())
         .encrypt((&nonce).into(), Payload { msg: text.as_bytes(), aad: &bound(index, last) })
         .map_err(|_| refused("book_seal"))?;
     Ok(format!("{MARK}.{}.{}.{}", hex(&salt), hex(&nonce), hex(&sealed)))
@@ -88,7 +88,7 @@ fn open(piece: &str, index: u64, last: bool, password: &str) -> Result<Zeroizing
     }
     let key = key(password, &salt, log_n)?;
     // a wrong password and a changed piece look the same, and are said so
-    let plain = XChaCha20Poly1305::new(key.as_ref().into())
+    let plain = XChaCha20Poly1305::new((&*key).into())
         .decrypt(nonce.as_slice().try_into().map_err(|_| refused("book_file"))?, Payload { msg: sealed.as_slice(), aad: &bound(index, last) })
         .map_err(|_| refused("book_password"))?;
     String::from_utf8(plain).map(Zeroizing::new).map_err(|_| refused("book_file"))
@@ -126,7 +126,7 @@ mod tests {
         // a piece of an earlier version: three parts, the earlier work factor
         let (salt, nonce) = ([7u8; 16], [9u8; 24]);
         let old_key = key("1", &salt, OLD_LOG_N).map_err(|_| "key")?;
-        let sealed = XChaCha20Poly1305::new(old_key.as_ref().into())
+        let sealed = XChaCha20Poly1305::new((&*old_key).into())
             .encrypt((&nonce).into(), Payload { msg: "прежняя".as_bytes(), aad: &bound(0, true) })
             .map_err(|_| "old seal")?;
         let old = format!("{}.{}.{}", hex(&salt), hex(&nonce), hex(&sealed));

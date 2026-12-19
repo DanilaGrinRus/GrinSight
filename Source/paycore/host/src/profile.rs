@@ -263,7 +263,7 @@ pub fn seal(secrets: &Secrets, password: &[u8], log_n: u8) -> Result<String, Pro
     let key = derive(password, &salt, log_n)?;
     let plain = encode(secrets)?;
     let aad = bound(secrets.network, log_n, &salt);
-    let sealed = XChaCha20Poly1305::new(key.as_ref().into())
+    let sealed = XChaCha20Poly1305::new((&*key).into())
         .encrypt(
             (&nonce).into(),
             Payload {
@@ -361,7 +361,7 @@ pub fn open(dir: &Path, password: &[u8], min_log_n: u8) -> Result<Secrets, Profi
     let key = derive(password, &salt, disk.log_n)?;
     let aad = bound(network, disk.log_n, &salt);
     let plain = Zeroizing::new(
-        XChaCha20Poly1305::new(key.as_ref().into())
+        XChaCha20Poly1305::new((&*key).into())
             .decrypt(
                 (&nonce).into(),
                 Payload {
