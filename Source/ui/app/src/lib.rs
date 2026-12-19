@@ -1106,7 +1106,17 @@ fn numbers_stay_whole_and_words_still_break() {
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
     let rows: Vec<SyncRow> = sync::rows(facts).into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect();
-    app.set_sync_rows(model(rows));
+    use slint::Model;
+    let previous = app.get_sync_rows();
+    if previous.row_count() != rows.len() {
+        app.set_sync_rows(model(rows));
+    } else {
+        for (i, row) in rows.into_iter().enumerate() {
+            if previous.row_data(i).as_ref() != Some(&row) {
+                previous.set_row_data(i, row);
+            }
+        }
+    }
     app.set_search_active(facts.search.as_ref().is_some_and(|s| s.state == "reading"));
     app.set_search_progress(facts.search.as_ref().and_then(sync::Search::fraction).unwrap_or(-1.));
     // the stages of following the network, each as it stands, and what else the chain process says

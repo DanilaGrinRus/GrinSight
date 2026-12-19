@@ -537,6 +537,7 @@ export component Sheet inherits Rectangle {
     out property <length> scroll-height: body-scroll.visible-height;
     in property <string> title;
     in property <string> title-icon;
+    in property <bool> stable-height;
     in property <length> card-width: 560px;
     in property <bool> full-page;
     in property <length> row-spacing: 10px;
@@ -584,7 +585,7 @@ export component Sheet inherits Rectangle {
     TouchArea { }
     panel := Card {
         width: root.phone-sheet ? root.width : min(root.card-width, root.full-page ? root.width : root.width - 24px);
-        height: root.full-page ? root.height : min(body-scroll.y + inner.preferred-height + footer.height + root.bottom-gap, root.height - (root.phone-sheet ? 44px : 24px));
+        height: root.full-page ? root.height : min(root.stable-height ? root.height : body-scroll.y + inner.preferred-height + footer.height + root.bottom-gap, root.height - (root.phone-sheet ? 44px : 24px));
         x: (root.width - self.width) / 2;
         y: root.full-page ? 0px : root.phone-sheet ? root.height - self.height : (root.height - self.height) / 2;
         border-bottom-left-radius: root.phone-sheet ? 0px : self.border-radius;

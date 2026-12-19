@@ -31,6 +31,7 @@ export component WalletStatusChip inherits Chip {
 }
 
 export component SyncSheet inherits Sheet {
+    stable-height: true;
     in property <bool> coin-tools;
     callback manage();
     callback scan();

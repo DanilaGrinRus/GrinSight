@@ -9,7 +9,9 @@ export component BalanceSync inherits Rectangle {
     in property <string> status;
     callback details();
     private property <bool> done: verified && !Money.searching;
-    private property <bool> running: !done && Gauge.shown && Gauge.at < 1;
+    // After initial verification a new tip changes the status, not the layout.
+    private property <bool> expanded: !done && (Gauge.timing || Money.searching);
+    private property <bool> running: expanded && Gauge.shown && Gauge.at < 1;
     private property <int> columns: root.width < 530px ? 3 : root.width < 690px ? 5 : 6;
     private property <string> summary: done ? @tr("Ready") : status != "" && !verified ? status : @tr("Sync");
     height: info.preferred-height;
@@ -45,7 +47,7 @@ export component BalanceSync inherits Rectangle {
             height: 3px; border-radius: 2px; background: Theme.line;
             Rectangle { x: 0px; width: parent.width * clamp(Gauge.at, 0, 1); height: parent.height; border-radius: 2px; background: Gauge.good ? Theme.accent : Theme.warn; }
         }
-        if !root.done && root.stages.length > 0: GridLayout {
+        if root.expanded && root.stages.length > 0: GridLayout {
             spacing: 5px;
             for stage[i] in root.stages: HorizontalLayout {
                 row: floor(i / root.columns); col: mod(i, root.columns);
