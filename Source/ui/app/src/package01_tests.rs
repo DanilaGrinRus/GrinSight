@@ -374,7 +374,7 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
     let options = button(&app, "Hide options")?;
     let restore = button(&app, "Restore from words")?;
     assert_eq!(options.size().height, restore.size().height);
-    for label in ["Theme: Honey", "EN"] {
+    for label in ["Theme: Aurora", "EN"] {
         let control = button(&app, label)?;
         assert_eq!(control.size().height, 44.);
         assert!(control.absolute_position().y + control.size().height < restore.absolute_position().y);
