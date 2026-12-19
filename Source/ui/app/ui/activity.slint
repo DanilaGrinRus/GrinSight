@@ -10,6 +10,7 @@ import { FlowSigns } from "flow.slint";
 import { Marketplace } from "marketplace.slint";
 import { ModuleHealth } from "bear-center.slint";
 import { Sheet } from "flows.slint";
+import { NoticeFeed } from "notice-popups.slint";
 import { Waiting } from "app-types.slint";
 
 export struct NoticeRow {
@@ -230,7 +231,7 @@ export component ActivityBlock inherits Rectangle {
                 min-width: 0px;
                 link-arrow: false;
                 accessible-label: @tr("Notification history");
-                clicked => { Activity.open = 4; }
+                clicked => { Activity.open = 4; NoticeFeed.history(0); }
             }
             activity-options := IconBtn {
                 width: 34px;
@@ -377,9 +378,42 @@ export component ActivityJournal inherits Sheet {
     close => { Activity.open = -1; }
     if Activity.open == 4: VerticalLayout {
         spacing: 8px;
-        Btn { text: @tr("Journal: address book"); leading-icon: RowSigns.book; clicked => { Activity.open = 0; Activity.seen(0); } }
-        Btn { text: @tr("Journal: contacts"); leading-icon: RowSigns.chat; clicked => { Activity.open = 1; Activity.seen(1); } }
-        Btn { text: @tr("Journal: listings"); leading-icon: RowSigns.board; clicked => { Activity.open = 2; Activity.seen(2); } }
+        if root.waiting.length > 0: Btn {
+            text: @tr("Waiting for you") + " · " + root.waiting.length;
+            clicked => { Activity.open = 3; }
+        }
+        if NoticeFeed.groups.length == 0: Text {
+            text: @tr("Nothing yet in this session."); color: Theme.muted; font-size: 13px;
+        }
+        for group in NoticeFeed.groups: VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 6px;
+                Btn {
+                    horizontal-stretch: 1;
+                    wrap-label: true;
+                    text: group.label + "\n" + NoticeFeed.summary(group);
+                    clicked => { NoticeFeed.open(group); }
+                }
+                IconBtn {
+                    sign: Icons.chevron;
+                    says: @tr("Show events") + " · " + group.label;
+                    clicked => {
+                        NoticeFeed.expanded = NoticeFeed.expanded == group.token ? 0 : group.token;
+                    }
+                }
+            }
+            if NoticeFeed.expanded == group.token: VerticalLayout {
+                spacing: 4px;
+                padding-left: 12px;
+                for item in group.items: Btn {
+                    kind: text;
+                    text: item.when + " · " + item.text;
+                    wrap-label: true;
+                    clicked => { NoticeFeed.navigate(item.token); }
+                }
+            }
+        }
     }
     // Rust puts here the notices of the kind opened, newest first
     if Activity.open < 3 && Activity.journal.length == 0: Text { text: @tr("Nothing yet in this session."); color: Theme.muted; font-size: 13px; }

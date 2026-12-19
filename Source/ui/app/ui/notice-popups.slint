@@ -1,0 +1,93 @@
+// Local session views. Only opaque session tokens ever leave the row.
+import { Theme, Device } from "theme.slint";
+import { IconBtn, Btn, CountBadge, Icons } from "parts.slint";
+
+export struct NoticeItem { token: int, text: string, when: string }
+export struct NoticeGroup {
+    token: int, revision: int, label: string, text: string, decisions: int,
+    sticky: bool, items: [NoticeItem],
+}
+
+export global NoticeFeed {
+    in-out property <[NoticeGroup]> groups;
+    in-out property <[NoticeGroup]> floating;
+    in-out property <int> count;
+    in-out property <int> expanded;
+    in-out property <string> new-contact;
+    callback navigate(int);
+    callback dismiss(int, bool);
+    callback history(int);
+    callback mute-changed();
+    in-out property <bool> paused;
+    callback pause(bool);
+    pure public function summary(row: NoticeGroup) -> string {
+        return row.decisions > 1 ? @tr("Payments to review: {}", row.decisions)
+            : row.text + (row.items.length > 1 ? @tr(" · {} more", row.items.length - 1) : "");
+    }
+    public function open(row: NoticeGroup) {
+        if row.decisions > 1 { root.history(row.token); }
+        else { root.navigate(row.token); }
+    }
+}
+
+export component NoticeBell inherits IconBtn {
+    sign: "M 6 9 A 6 6 0 0 1 18 9 V 13 L 20 17 H 4 L 6 13 Z M 10 20 Q 12 22 14 20";
+    says: @tr("Notification history") + " · " + NoticeFeed.count;
+    clicked => { NoticeFeed.history(0); }
+    CountBadge { count: NoticeFeed.count; x: parent.width - self.width; y: 0px; }
+}
+
+component NoticeToast inherits Rectangle {
+    in property <NoticeGroup> entry;
+    property <int> revision: root.entry.revision;
+    changed revision => { root.ticks = 0; }
+    property <int> ticks;
+    height: 66px;
+    background: Theme.card;
+    border-width: 1px;
+    border-radius: Theme.corner(12px);
+    border-color: root.entry.sticky ? Theme.warn : Theme.line;
+    hover := TouchArea { clicked => { NoticeFeed.open(root.entry); } }
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0px;
+            Text { text: root.entry.label; color: Theme.text; overflow: elide; font-size: 14px; font-weight: 600; }
+            Text { text: NoticeFeed.summary(root.entry); color: Theme.muted; overflow: elide; font-size: 13px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            action := Btn {
+                size: S;
+                kind: tonal;
+                text: @tr("Open");
+                accessible-label: root.entry.label + " · " + NoticeFeed.summary(root.entry);
+                clicked => { NoticeFeed.open(root.entry); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            close := IconBtn {
+                sign: Icons.close;
+                says: @tr("Dismiss notification");
+                clicked => { NoticeFeed.dismiss(root.entry.token, true); }
+            }
+        }
+    }
+    Timer {
+        interval: 500ms;
+        running: !root.entry.sticky && !hover.has-hover && !action.hovered && !action.focused && !close.highlighted;
+        triggered => {
+            root.ticks += 1;
+            if root.ticks >= 12 { NoticeFeed.dismiss(root.entry.token, false); }
+        }
+    }
+}
+
+export component NoticeStack inherits VerticalLayout {
+    spacing: 6px;
+    for row in NoticeFeed.floating: NoticeToast { entry: row; }
+}

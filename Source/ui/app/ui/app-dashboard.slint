@@ -33,7 +33,8 @@ import { ChainGauge, StatusCell, StatusStrip, PriceNote, PaymentDelivery, MoneyC
 import { BalanceCard, WaitCard, RequisitesCard, Avatar, ContactsCard, ContactState, RecentContacts, ConversationCard, GlauxSheet, ContactsSheet, SyncStage, LinkCard, OpsFilter, OpsLineRow, OpFact, FirstStepLine, FirstSteps, IncomingRow, IncomingBox, OpsCard } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { GuideButtons, GuideSigns } from "guide-buttons.slint";
-import { Activity, ActivityBlock, ActivityJournal } from "activity.slint";
+import { NoticeBell } from "notice-popups.slint";
+import { ActivityBlock } from "activity.slint";
 
 // One presentation for both notices. The layouts only choose the anchor.
 component PaymentNotices inherits VerticalLayout {
@@ -359,6 +360,7 @@ export component Dashboard inherits Rectangle {
                 HorizontalLayout {
                     spacing: 6px;
                     horizontal-stretch: 0;
+                    VerticalLayout { alignment: center; NoticeBell {} }
                     VerticalLayout { alignment: center; PrivacyButton { width: 44px; clicked => { root.privacy(); } } }
                     VerticalLayout {
                         alignment: center;
@@ -762,7 +764,12 @@ export component Dashboard inherits Rectangle {
         padding: root.narrow ? 12px : 16px;
         spacing: root.narrow ? 10px : 12px;
 
-        if Device.phone: PhoneTop {
+        if Device.phone: HorizontalLayout {
+            height: 48px;
+            spacing: 4px;
+            VerticalLayout { alignment: center; NoticeBell {} }
+            PhoneTop {
+            horizontal-stretch: 1;
             wallet-name: Wallets.names[Wallets.current] != "" || Wallets.list.length > 1 || Wallets.current > 1 ? root.shown-name : "GrinSight";
             network: root.network;
             verified-chip: root.verified-chip;
@@ -771,6 +778,7 @@ export component Dashboard inherits Rectangle {
             status => { root.phone-status = true; }
             problems => { root.open(19); }
             lock => { root.leave(); }
+            }
         }
         if !Device.phone: HorizontalLayout {
             height: 46px;
@@ -787,6 +795,7 @@ export component Dashboard inherits Rectangle {
             if !Theme.instrument || root.narrow: VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 24px; } }
             Rectangle { horizontal-stretch: 1; }
             // 0.5.3: the cards and the setup again, beside the updates
+            VerticalLayout { alignment: center; NoticeBell {} }
             PrivacyButton { clicked => { root.privacy(); } }
             if !root.narrow: GuideButtons { words: root.width >= 1000px; }
             VerticalLayout {
@@ -1314,10 +1323,6 @@ export component Dashboard inherits Rectangle {
             Btn { text: @tr("Connection"); horizontal-stretch: 1; clicked => { root.phone-status = false; root.link-open = true; } }
             Btn { kind: tonal; text: @tr("Details"); horizontal-stretch: 1; clicked => { root.phone-status = false; root.open(15); } }
         }
-    }
-    if Activity.open >= 0: ActivityJournal {
-        waiting: root.waiting;
-        act-waiting(i) => { root.act(i, true); }
     }
     // Use the same current host and wallet evidence for the map and its footer.
     private property <bool> center-ready: !ConnectionCheck.chain-pending && root.verified-good && Lamps.chain-verified;

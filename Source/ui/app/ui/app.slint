@@ -54,7 +54,9 @@ export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
 export { Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps }
 export { ContactPayment, GoblinRow }
-import { Activity } from "activity.slint";
+import { Activity, ActivityJournal } from "activity.slint";
+import { NoticeFeed, NoticeStack } from "notice-popups.slint";
+export { NoticeFeed, NoticeGroup, NoticeItem } from "notice-popups.slint";
 export { Activity, NoticeRow } from "activity.slint";
 export { StandardKeys }
 export { Commands, CommandHit, Welcome, Onboarding }
@@ -672,6 +674,12 @@ export component App inherits Window {
     in-out property <bool> incoming-open;
     callback leave();
     out property <bool> private-screen;
+    private property <bool> alerts-paused: root.private-screen || root.secret-on-screen || root.sheet-busy
+        || (root.page != 1 && root.page != 4 && root.page != 5)
+        || root.sheet == 3 || root.sheet == 5 || root.sheet == 10 || root.sheet == 11 || ConnectionCheck.reviewing;
+    private property <bool> mute-notices: Settings.notices-muted;
+    changed mute-notices => { NoticeFeed.mute-changed(); }
+    changed alerts-paused => { NoticeFeed.pause(root.alerts-paused); }
     callback cover-windows(bool);
     public function cover(hidden: bool) {
         root.private-screen = hidden;
@@ -1074,6 +1082,7 @@ export component App inherits Window {
             all-ops => { root.sheet = 21; }
         }
         if root.page == 4: ChatPage {
+            welcome: NoticeFeed.new-contact != "" && NoticeFeed.new-contact == root.chat-key;
             channel-index: root.chat-index;
             channel(i) => { root.open-chat(i); }
             app-version: root.app-version;
@@ -1087,7 +1096,7 @@ export component App inherits Window {
             peer-key: root.chat-key;
             error: root.chat-error;
             can-write: root.chat-can-write;
-            back => { root.chat-closed(); root.page = 1; }
+            back => { NoticeFeed.new-contact = ""; root.chat-closed(); root.page = 1; }
             send(t) => { root.chat-send(t); }
             pay => { root.chat-pay(); }
             ask => { InvoiceFor.name = root.chat-name; InvoiceFor.choose-current(); root.sheet-error = ""; root.sheet = 4; }
@@ -2213,6 +2222,16 @@ export component App inherits Window {
                     Btn { kind: primary; size: L; text: @tr("Got it"); clicked => { Help.open = false; } }
                 }
             }
+        }
+        if !root.alerts-paused && Activity.open >= 0: ActivityJournal {
+            waiting: root.waiting;
+            act-waiting(i) => { root.act(i, true); }
+        }
+        if !root.alerts-paused && Activity.open < 0 && NoticeFeed.floating.length > 0: NoticeStack {
+            width: min(400px, max(0px, parent.width - 16px));
+            x: parent.width - self.width - 8px;
+            y: 8px;
+            height: self.preferred-height;
         }
         if ConnectionCheck.reviewing: RouteConfirmation {}
         if root.secret-covered: Rectangle {

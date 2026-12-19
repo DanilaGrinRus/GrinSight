@@ -1,5 +1,6 @@
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
+import { NoticeStack, NoticeFeed, NoticeBell } from "notice-popups.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { ContactRoutes, ChatChannels } from "contact-routes.slint";
 import { Theme, Device, Settings, Words, Glaux, Find } from "theme.slint";
@@ -586,6 +587,9 @@ export component ContactCheckAction inherits Rectangle {
 }
 
 export component ChatPage inherits Rectangle {
+    in property <bool> welcome;
+    private property <bool> arrived;
+    init => { root.arrived = true; }
     in property <int> channel-index: -1;
     callback channel(int);
     out property <bool> has-draft: conversation.has-draft;
@@ -629,9 +633,32 @@ export component ChatPage inherits Rectangle {
         // placed by hand: the page takes its size from what holds it (the
         // main window or a window of its own), not from the messages
         x: 0px;
-        y: 0px;
+        y: Device.phone && root.welcome && !root.arrived ? root.height : 0px;
+        animate y { duration: 180ms; easing: ease-out; }
         width: root.width;
         height: root.height;
+        if Device.phone && !root.apart: Rectangle {
+            height: 20px;
+            Rectangle {
+                width: 42px; height: 4px; border-radius: 2px; background: Theme.muted;
+                x: (parent.width - self.width) / 2; y: 8px;
+            }
+            TouchArea {
+                private property <length> origin;
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down { self.origin = self.mouse-y; }
+                    if event.kind == PointerEventKind.up && self.mouse-y - self.origin > 52px { root.back(); }
+                }
+            }
+        }
+        if root.welcome: HorizontalLayout {
+            padding: 8px; spacing: 6px;
+            Text {
+                text: @tr("You are now contacts");
+                color: Theme.state-ok; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center;
+            }
+            Btn { size: S; kind: tonal; text: @tr("Compare six words"); wrap-label: true; clicked => { root.compare(); } }
+        }
         // O75: the head of the conversation on a ground of its own
         Rectangle {
             height: 64px;
@@ -640,6 +667,7 @@ export component ChatPage inherits Rectangle {
                 padding-left: root.small ? 6px : 14px;
                 padding-right: root.small ? 8px : 14px;
                 spacing: 8px;
+                if !root.apart: VerticalLayout { alignment: center; NoticeBell {} }
                 if !root.apart: VerticalLayout { alignment: center; Btn { text: "‹"; accessible-label: @tr("Back"); clicked => { root.back(); } } }
                 VerticalLayout {
                     alignment: center;
@@ -778,6 +806,8 @@ export component ChatPage inherits Rectangle {
 // computer. The same page as in the main window, without the way back;
 // the wallet opens at most three of them and closes them when it locks.
 export component ChatWindow inherits Window {
+    in property <bool> welcome;
+    in property <bool> alerts-paused;
     in property <int> channel-index: -1;
     in property <bool> private-screen;
     out property <bool> has-draft: page.has-draft;
@@ -818,6 +848,7 @@ export component ChatWindow inherits Window {
         focus-on-tab-navigation: false;
         page := ChatPage {
             apart: true;
+            welcome: root.welcome;
             channel-index: root.channel-index;
             channel(i) => {
                 if i >= 0 && i < ContactRoutes.rows.length && ContactRoutes.peer(root.channel-index) == i {
@@ -846,6 +877,12 @@ export component ChatWindow inherits Window {
             compare => { root.compare(); }
             choose(key) => { root.choose(key); }
         }
+    }
+    if !root.private-screen && !root.alerts-paused && NoticeFeed.floating.length > 0: NoticeStack {
+        width: min(400px, max(0px, parent.width - 16px));
+        x: parent.width - self.width - 8px;
+        y: 8px;
+        height: self.preferred-height;
     }
     if root.private-screen: PrivacyNotice {}
 }
