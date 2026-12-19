@@ -17,6 +17,7 @@ pub(crate) static RELEASE_KERNELS: &[u8] = include_bytes!("GrinSight-Mainnet-414
 pub(super) mod history;
 mod migration;
 mod pair;
+pub(super) mod pins;
 pub(super) use pair::RELEASE_HASH;
 pub(crate) use pair::VerifiedPair;
 #[cfg(test)]
@@ -29,7 +30,6 @@ const USER_M3: &str = "imported-m3";
 pub(super) const HEIGHT: u64 = 4_149_868;
 
 pub(super) enum Companion {
-    Standalone,
     Upgrading(std::path::PathBuf),
     Bound(Box<VerifiedPair>),
 }
@@ -79,6 +79,7 @@ fn install_release_store(
     now: u64,
     mut progress: impl FnMut(u64) -> bool,
 ) -> io::Result<()> {
+    pins::check(RELEASE_RECEIPT, pins::M3)?;
     fs::create_dir_all(dir)?;
     let stage = tempfile::Builder::new()
         .prefix(".zerorisk-install-")
@@ -182,9 +183,14 @@ pub(super) fn previous_bases(root: &Path) -> io::Result<Vec<gpu_point::resume::V
     {
         return Ok(Vec::new());
     }
-    let mut bases = Store::open(root)?.verified_bases()?;
-    bases.retain(pair::legacy);
-    Ok(bases)
+    let store = Store::open(root)?;
+    if !store.receipt_banks()?.iter().any(|b| b == pair::OLD_M3) {
+        return Ok(Vec::new());
+    }
+    pins::previous_profile()?;
+    let base = gpu_point::resume::VerifiedPoint::open(pair::OLD_M3)
+        .map_err(|_| io::Error::other("invalid legacy M3"))?;
+    Ok(vec![base])
 }
 
 fn error_kind(why: &io::Error) -> Option<&'static str> {
@@ -315,6 +321,10 @@ impl GpuPoint {
         let supplied = exists(&input)?;
         let required = dir.join(REQUIRED);
         let enrolled = exists(&required)?;
+        if supplied && !exists(&storage)? {
+            let bytes = history::read(&input, gpu_point::resume::MAX_POINT_BYTES)?;
+            pins::check(&bytes, pins::M3)?;
+        }
         if !supplied && !exists(&storage)? {
             if enrolled {
                 return Err(io::Error::new(
@@ -333,6 +343,7 @@ impl GpuPoint {
             return Err(io::Error::other("ZeroRisk points require Grin Mainnet"));
         }
         Net::Main.enter();
+        pins::check(RELEASE_RECEIPT, pins::M3)?;
         if enrolled {
             Store::check_directory(&required)?;
         }
@@ -354,10 +365,27 @@ impl GpuPoint {
         }
         let store = Store::open(if switched { &migrated } else { &storage })?;
         let source = supplied.then_some(input.as_path());
+        // Filter before choosing between banks. Do not let an unrecognized
+        // .gspoint install itself, even on a first start or a recovery.
         let mut anchor = if mandatory {
             store.resume_pair(source, RELEASE_RECEIPT, now, &mut progress)?
         } else {
-            store.resume_observed(source, now, &mut progress)?
+            let banks = store.receipt_banks()?;
+            if banks.iter().any(|b| b == RELEASE_RECEIPT) || banks.is_empty() {
+                store.resume_pair(source, RELEASE_RECEIPT, now, &mut progress)?
+            } else if banks.iter().any(|b| b == pair::OLD_M3) {
+                // Only a profile already containing this exact release may
+                // replay it. Never install the legacy file from outside.
+                let old = VerifiedPair::previous_profile(now)?;
+                store.resume_pair(None, old.export_bytes().0, now, &mut progress)?
+            } else {
+                // Recognize a superseded profile, never use its headers for
+                // consensus. Leave both banks and all old journals untouched.
+                if !banks.iter().any(|b| migration::superseded(b)) {
+                    return Err(io::Error::other("no recognized ZeroRisk generation"));
+                }
+                return migration::pinned(dir, now, progress);
+            }
         };
         if !enrolled {
             enroll(&required)?;
@@ -377,10 +405,8 @@ impl GpuPoint {
             return Err(io::Error::other(
                 "required ZeroRisk pair missing; restore the matching receipt",
             ));
-        } else if supplied || exists(&imported)? || !pair::legacy(anchor.base_point()) {
-            // Do not reinterpret a user's explicit .gspoint as a built-in
-            // installation after the one-shot import file goes away.
-            Companion::Standalone
+        } else if !pair::legacy(anchor.base_point()) {
+            return Err(io::Error::other("unexpected ZeroRisk receipt"));
         } else if reaches_release(&anchor)? {
             let (replacement, verified) = migrate(dir, &anchor, now, progress)?;
             anchor = replacement;
@@ -458,7 +484,6 @@ impl GpuPoint {
                 "proof_kind": match companion {
                     Companion::Bound(_) => "m3_m5",
                     Companion::Upgrading(_) => "awaiting_pair_overlap",
-                    Companion::Standalone => "m3_only",
                 },
                 "pair_required": self.pair_required(),
                 "pair_height": self.pair().map(|p| p.header().height),

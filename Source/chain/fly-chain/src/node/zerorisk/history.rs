@@ -174,12 +174,48 @@ fn kernel_state(raw: &[u8]) -> Option<&[u8]> {
     journal.get(4 + 264..4 + 488)
 }
 
-// Recognize both complete historical files. Never verify them as current
-// proofs. Upgrade only if the new proof authenticates exactly the same M5,
-// 224-byte kernel boundary, 112-byte header endpoint and resume context.
+fn preserve_selection(dir: &Path, selected: &[u8]) -> io::Result<()> {
+    // Preserve even the unselected bank before publishing into its slot.
+    // File names include the content hash, so a crash can safely be retried.
+    for name in [SELECTED, BANKS[0], BANKS[1]] {
+        let original = dir.join(name);
+        if !exists(&original)? {
+            continue;
+        }
+        let raw = read(&original, LIMIT)?;
+        let backup = dir.join(format!("{name}.before-pins-{:x}", Sha256::digest(&raw)));
+        if !exists(&backup)? {
+            let mut tmp = NamedTempFile::new_in(dir)?;
+            tmp.write_all(&raw)?;
+            tmp.as_file().sync_all()?;
+            tmp.persist_noclobber(&backup).map_err(|e| e.error)?;
+        }
+        if read(&backup, LIMIT)? != raw {
+            return Err(invalid());
+        }
+    }
+    sync_directory(dir)?;
+    if selected_bytes(dir)? != selected {
+        return Err(invalid());
+    }
+    Ok(())
+}
+
 fn restore_or_reissue(dir: &Path, now: u64) -> io::Result<VerifiedPair> {
     let bytes = selected_bytes(dir)?;
     let bank = Bank::decode(&bytes)?;
+    if migration::superseded(bank.headers) {
+        // The old receipt is never used to authenticate any header. Start
+        // again from the verified release and require normal continuation.
+        let range = bank.range.map(|_| {
+            include_bytes!("../GrinSight-Mainnet-4149868.gsrpoint").as_slice()
+        });
+        let replacement = Prepared::write(dir, embedded(now)?, true, range)?;
+        preserve_selection(dir, &bytes)?;
+        replacement.publish()?;
+        return restore(dir, now);
+    }
+    // The retired same-height release must retain its full boundary.
     if !bank.manual()
         && migration::previous_release(bank.headers)
         && format!("{:x}", Sha256::digest(bank.history)) == OLD_M51

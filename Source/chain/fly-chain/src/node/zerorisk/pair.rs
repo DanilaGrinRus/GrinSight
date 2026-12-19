@@ -8,17 +8,11 @@ use grin_core::core::{hash::Hash, BlockHeader};
 use grin_util::secp::{key::PublicKey, Secp256k1};
 use std::{io, sync::Arc};
 
-#[cfg(test)]
 pub(crate) const OLD_M3: &[u8] = include_bytes!("../GrinSight-Mainnet-4144219.gsz");
-#[cfg(test)]
 pub(crate) const OLD_M5: &[u8] = include_bytes!("../GrinSight-Mainnet-4144219.gskpoint");
 
 // BLAKE2b-256 of complete M3 artifacts. These select an embedded companion
 // only after the receipt itself passed the pinned verifier.
-const M3_4134220: [u8; 32] = [
-    0xab, 0xd4, 0x9a, 0x4a, 0xf2, 0x27, 0xed, 0xba, 0xe5, 0x37, 0xda, 0xc9, 0xe4, 0xb8, 0x93, 0x29,
-    0x4c, 0x22, 0xc7, 0x67, 0xc6, 0xeb, 0x13, 0xac, 0x49, 0x31, 0xc8, 0xcd, 0xdd, 0x84, 0x70, 0xdc,
-];
 const M3_4144219: [u8; 32] = [
     0x1e, 0x09, 0xcc, 0x4c, 0xc8, 0xf2, 0x84, 0x62, 0x03, 0xa5, 0x11, 0xb8, 0x45, 0xe2, 0xeb, 0xbd,
     0xc1, 0xd1, 0xa7, 0x0e, 0x09, 0xb3, 0xc0, 0x95, 0xe1, 0x3d, 0xc7, 0x4c, 0x03, 0x1c, 0xe2, 0xeb,
@@ -34,7 +28,7 @@ pub(in crate::node) const RELEASE_HASH: [u8; 32] = [
 ];
 
 pub(super) fn legacy(base: &VerifiedPoint) -> bool {
-    matches!(base.source_digest(), M3_4134220 | M3_4144219)
+    base.source_digest() == M3_4144219
 }
 
 pub(super) fn release(base: &VerifiedPoint) -> bool {
@@ -166,6 +160,18 @@ impl VerifiedPair {
     /// file names, bundled receipts and migration policy. The caller must
     /// still establish the selected branch and activate the generation.
     pub(crate) fn verify_candidate(m3: &[u8], m5: &[u8], now: u64) -> io::Result<Self> {
+        use super::pins;
+        pins::check(m3, pins::M3)?;
+        pins::check(m5, pins::M5)?;
+        Self::authenticate(m3, m5, now)
+    }
+
+    pub(super) fn previous_profile(now: u64) -> io::Result<Self> {
+        super::pins::previous_profile()?;
+        Self::authenticate(OLD_M3, OLD_M5, now)
+    }
+
+    fn authenticate(m3: &[u8], m5: &[u8], now: u64) -> io::Result<Self> {
         if m3.is_empty() || m3.len() > gpu_point::resume::MAX_POINT_BYTES {
             return Err(invalid("M3 invalid point size"));
         }
@@ -183,10 +189,13 @@ impl VerifiedPair {
     }
 
     pub(crate) fn verify_history(m3: &[u8], raw: &[u8], now: u64) -> io::Result<Self> {
+        use super::pins;
         use grin_kernel_verify::history::{self, Header};
         if m3.is_empty() || m3.len() > gpu_point::resume::MAX_POINT_BYTES || raw.len() > history::LIMIT {
             return Err(invalid("M5.1 invalid pair size"));
         }
+        pins::check(m3, pins::M3)?;
+        pins::check(raw, pins::M51)?;
         Net::Main.enter();
         let base = VerifiedPoint::open(m3).map_err(|_| invalid("M5.1 invalid M3"))?;
         let h = Boundary::check_header(&base, now)?;
@@ -202,9 +211,7 @@ impl VerifiedPair {
             size: h.kernel_mmr_size,
             kernels: h.kernel_root.as_bytes(),
         }).map_err(|e| invalid(format!("M5.1 {e}")))?;
-        if raw.get(inner.clone()).is_none_or(<[u8]>::is_empty) {
-            return Err(invalid("M5.1 embedded point"));
-        }
+        pins::check(raw.get(inner.clone()).ok_or_else(|| invalid("M5.1 embedded point"))?, pins::M5)?;
         let pair = Self {
             boundary: Boundary::from_point(h, point)?,
             files: Files::Received(m3.into(), raw.into()),

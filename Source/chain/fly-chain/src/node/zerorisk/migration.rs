@@ -14,6 +14,7 @@ use std::{
 };
 
 pub(super) const CURRENT: &str = "paired-4149868-046";
+const PINNED: &str = "paired-4149868-pinned";
 const PENDING: &str = "recover-m3-046";
 const OLD_M3: &str = "e64fd45c86da3bf25ab91ac3fc85d8ce04f5f67cced5c778cd6b29d703188430";
 const OLD_IMAGE: &str = "8a6b7979c2d26e891a41c7fed254e5785f6421e21c406496266e7b4e7c277cf7";
@@ -49,6 +50,12 @@ fn context(raw: &[u8]) -> Option<&[u8]> {
         .filter(|s| s.starts_with(b"GRINCTX1"))
 }
 
+// Recognize an existing profile without feeding unapproved bytes into the
+// verifier. This permits only a fresh start on the embedded, pinned pair.
+pub(super) fn superseded(raw: &[u8]) -> bool {
+    endpoint(raw).is_some_and(|end| height(end) != HEIGHT) && context(raw).is_some()
+}
+
 pub(super) fn previous_release(raw: &[u8]) -> bool {
     format!("{:x}", Sha256::digest(raw)) == OLD_M3
         && endpoint(raw).is_some_and(|e| Some(e) == endpoint(RELEASE_RECEIPT))
@@ -69,7 +76,7 @@ pub(super) fn public_generation(dir: &Path) -> io::Result<bool> {
 pub(super) fn pending(dir: &Path) -> io::Result<Option<[u8; 112]>> {
     let required = dir.join(REQUIRED);
     let path = required.join(PENDING);
-    if !exists(&path)? || exists(&required.join(CURRENT))? {
+    if !exists(&path)? || exists(&required.join(CURRENT))? || exists(&required.join(PINNED))? {
         return Ok(None);
     }
     Store::check_directory(&required)?;
@@ -120,6 +127,47 @@ fn open_generation(
     })
 }
 
+// The old reissue protocol could have restored a private boundary above
+// the release. A fresh generation must not copy its journals or relax its
+// privacy policy. Commit the marker only after reopening both proofs.
+pub(super) fn pinned(
+    dir: &Path,
+    now: u64,
+    mut progress: impl FnMut(u64) -> bool,
+) -> io::Result<GpuPoint> {
+    let root = dir.join(STORE);
+    let required = dir.join(REQUIRED);
+    let storage = root.join(PINNED);
+    let committed = required.join(PINNED);
+    if !exists(&required)? {
+        enroll(&required)?;
+    }
+    let private = required.join(USER_M3);
+    if !exists(&private)? {
+        enroll(&private)?;
+    }
+    Store::check_directory(&private)?;
+    if !exists(&storage)? {
+        if exists(&committed)? {
+            return Err(invalid());
+        }
+        super::install_release_store(&root, &storage, None, now, &mut progress)?;
+    }
+    Store::check_directory(&storage)?;
+    let anchor = Store::open(&storage)?.resume_pair(None, RELEASE_RECEIPT, now, progress)?;
+    let pair = history::release_pair(anchor.base_point(), now)?;
+    if !exists(&committed)? {
+        enroll(&committed)?;
+    }
+    Store::check_directory(&committed)?;
+    Ok(GpuPoint::Active {
+        anchor: Box::new(anchor),
+        companion: Companion::Bound(Box::new(pair)),
+        phase: "checking",
+        error: None,
+    })
+}
+
 pub(super) fn open(
     dir: &Path,
     now: u64,
@@ -129,6 +177,10 @@ pub(super) fn open(
     let required = dir.join(REQUIRED);
     let active = root.join(CURRENT);
     let switched = required.join(CURRENT);
+    if exists(&root.join(PINNED))? || exists(&required.join(PINNED))? {
+        Store::check_directory(&required.join(USER_M3))?;
+        return pinned(dir, now, progress).map(Some);
+    }
     if exists(&active)? {
         if !exists(&required)? {
             return Err(invalid());
@@ -137,6 +189,18 @@ pub(super) fn open(
         let source = exists(&input)?.then_some(input.as_path());
         if source.is_some() && !exists(&required.join(USER_M3))? {
             enroll(&required.join(USER_M3))?;
+        }
+        if !public_generation(dir)? {
+            let saved = history::read(&required.join(PENDING), 112)?;
+            let saved: [u8; 112] = saved.try_into().map_err(|_| invalid())?;
+            if height(&saved) != HEIGHT {
+                Store::check_directory(&required.join(USER_M3))?;
+                let banks = Store::open(&active)?.receipt_banks()?;
+                if !banks.iter().any(|b| superseded(b) && endpoint(b) == Some(&saved)) {
+                    return Err(invalid());
+                }
+                return pinned(dir, now, progress).map(Some);
+            }
         }
         let point = open_generation(&active, source, now, &mut progress)?;
         let pair = point.pair().ok_or_else(invalid)?;
@@ -188,6 +252,9 @@ pub(super) fn open(
         };
     };
     let end = endpoint(old).ok_or_else(invalid)?;
+    if superseded(old) {
+        return pinned(dir, now, progress).map(Some);
+    }
     let pair = if private {
         require_import(dir, end)?;
         match history::restored_import(dir, now)? {

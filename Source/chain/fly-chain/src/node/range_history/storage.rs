@@ -99,6 +99,8 @@ fn decode(bytes: Vec<u8>) -> io::Result<Candidate> {
         hash: hash.try_into().map_err(|_| invalid())?,
     };
     let started = std::time::Instant::now();
+    use crate::node::zerorisk::pins;
+    pins::check(point, pins::M6)?;
     let point = open_point(point).map_err(|_| invalid())?;
     Ok(Candidate {
         verify_ms: started.elapsed().as_millis(),

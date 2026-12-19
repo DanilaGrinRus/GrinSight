@@ -5,19 +5,21 @@ use std::{fs::File, io::Read};
 const NOW: u64 = 2_000_000_000;
 
 fn rejection(m3: &[u8], m5: &[u8], now: u64) -> io::Result<io::Error> {
-    VerifiedPair::verify_candidate(m3, m5, now)
+    VerifiedPair::authenticate(m3, m5, now)
         .err()
         .ok_or_else(|| io::Error::other("unexpectedly accepted GSZKR candidate"))
 }
 
 #[test]
 fn received_files_do_not_resolve_through_embedded_heights() -> io::Result<()> {
+    assert!(VerifiedPair::verify_candidate(OLD_M3, OLD_M5, NOW).is_err());
+    assert!(VerifiedPair::previous_profile(NOW).is_ok());
     for (m3, m5, height, count) in [
         (OLD_M3, OLD_M5, 4_144_219, 6_480_966),
         (RELEASE_RECEIPT, RELEASE_KERNELS, 4_149_868, 6_487_074),
     ] {
         let mut input = (m3.to_vec(), m5.to_vec());
-        let pair = VerifiedPair::verify_candidate(&input.0, &input.1, NOW)?;
+        let pair = VerifiedPair::authenticate(&input.0, &input.1, NOW)?;
         input.0.fill(0);
         input.1.fill(0);
         assert!(matches!(&pair.files, Files::Received(..)));

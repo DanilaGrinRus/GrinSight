@@ -365,8 +365,18 @@ mod tests {
     #[test]
     fn committed_or_previous_pair_survives_interrupt_and_corruption() -> io::Result<()> {
         let now = 2_000_000_000;
-        let old = VerifiedPair::verify_candidate(OLD_M3, OLD_M5, now)?;
-        let new = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, now)?;
+        let obsolete = VerifiedPair::open(OLD_M3, OLD_M5, now)?;
+        let rejected = tempfile::tempdir()?;
+        publish(rejected.path(), &obsolete, 0)?;
+        assert!(restore(rejected.path(), now).is_err());
+        let old = VerifiedPair::verify_candidate(RELEASE_RECEIPT, RELEASE_KERNELS, now)?;
+        let (new, range) = super::super::verify_bundle(
+            RELEASE_RECEIPT,
+            RELEASE_KERNELS,
+            crate::node::zerorisk::RELEASE_HISTORY,
+            include_bytes!("../GrinSight-Mainnet-4149868.gsrpoint"),
+            now,
+        ).map_err(io::Error::other)?;
         let tmp = tempfile::tempdir()?;
         let root = tmp.path();
         let dir = root.join(DIRECTORY);
@@ -384,14 +394,17 @@ mod tests {
         }
         fs::write(dir.join(BANKS[marker(&dir)?.bank]), b"torn")?;
         assert_eq!(restore(root, now)?.0.export_bytes(), old.export_bytes());
-        assert!(publish(root, &new, 1).is_err());
-        assert_eq!(restore(root, now)?.0.export_bytes(), old.export_bytes());
-        assert!(publish(root, &new, 2).is_err());
-        assert_eq!(restore(root, now)?.0.export_bytes(), new.export_bytes());
-        publish(root, &new, 0)?;
+        let stage = || prepare_bundle(root, new.clone(), &range);
+        drop(stage()?);
+        assert!(restore(root, now)?.0.export_history().is_none());
+        stage()?.commit()?;
+        assert_eq!(restore(root, now)?.0.export_history(), new.export_history());
+        let mirror = stage()?;
+        mirror.commit()?;
+        mirror.mirror()?;
         let bank = marker(&dir)?.bank;
         fs::write(dir.join(BANKS[bank]), b"corrupt")?;
-        assert_eq!(restore(root, now)?.0.export_bytes(), new.export_bytes());
+        assert_eq!(restore(root, now)?.0.export_history(), new.export_history());
         fs::write(dir.join(BANKS[1 - bank]), b"corrupt")?;
         assert!(restore(root, now).is_err());
         // No mandatory ZeroRisk data is created or repaired by this cache.
