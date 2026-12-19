@@ -11,7 +11,7 @@
 
 use fly_mailbox_nostr::{from_config, relays_of, Connecting, Connector, SharedNote, TOR_CONNECT, DIRECT_CONNECT};
 use fly_nostr::nostr::contact_session::{ContactSession, SessionError};
-use nostr_sdk::{Keys, PublicKey};
+use ::nostr::prelude::{Keys, PublicKey};
 use fly_paycore_mailbox_pipe::{serve, Config};
 use std::net::SocketAddr;
 use std::ffi::OsString;

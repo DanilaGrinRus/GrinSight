@@ -107,7 +107,7 @@ fn check_record(config: &Config, event: &Event) -> Option<Record> {
         || config.identity.revoked.contains(&config.identity.public_key)
         || serde_json::to_vec(event).ok()?.len() > MAX_EVENT
         || event.created_at.as_secs() > Timestamp::now().as_secs().saturating_add(3600)
-        || event.tags.identifier() != Some(config.identity.identifier.as_str())
+        || event.tags.identifier().as_deref() != Some(config.identity.identifier.as_str())
         || event.verify().is_err()
     {
         return None;
@@ -123,15 +123,13 @@ fn check_record(config: &Config, event: &Event) -> Option<Record> {
 }
 
 fn client(tor: Option<&fly_tor::SharedTor>) -> Client {
-    let mut limits = nostr_sdk::pool::RelayLimits::default();
+    let mut limits = nostr_sdk::relay::RelayLimits::default();
     limits.messages.max_size = Some(32_768);
     limits.events.max_size = Some(16_384);
     limits.events.max_size_per_kind.insert(listing::KIND, Some(8192));
     // The SDK filters before listing::read separates image tags from the other 16.
     limits.events.max_num_tags_per_kind.insert(listing::KIND, Some(listing_tag_limit()));
-    let builder = ClientBuilder::new().opts(
-        ClientOptions::new().automatic_authentication(false).relay_limits(limits),
-    );
+    let builder = ClientBuilder::new().relay_limits(limits);
     match tor {
         Some(tor) => builder.websocket_transport(tor_transport::TorWebSocketTransport::new(tor.clone())).build(),
         None => builder.build(),
@@ -270,7 +268,7 @@ impl Board {
         self.last_record_lookup = Instant::now();
         let filter = Filter::new().kind(RECORD_KIND).author(self.record.pubkey)
             .identifier(self.config.identity.identifier.clone()).limit(10);
-        let Ok(events) = self.read.fetch_events(filter, LOOK_BUDGET).await else { return };
+        let Ok(events) = self.read.fetch_events(filter).timeout(LOOK_BUDGET).await else { return };
         for event in events {
             if event.created_at < self.record.created_at
                 || (event.created_at == self.record.created_at && event.id >= self.record.id)
@@ -427,8 +425,8 @@ impl Board {
             let left = remaining(deadline);
             if item.next <= now && !left.is_zero() {
                 let missing: Vec<RelayUrl> = relays.difference(&item.taken).cloned().collect();
-                if let Ok(Ok(output)) = tokio::time::timeout(left, self.interact.send_event_to(missing, &item.event)).await {
-                    if output.val == item.event.id { item.taken.extend(output.success); }
+                if let Ok(Ok(output)) = tokio::time::timeout(left, self.interact.send_event(&item.event).to(missing)).await {
+                    if output.value == item.event.id { item.taken.extend(acknowledged(output)); }
                 }
                 item.tries = item.tries.saturating_add(1);
                 let later = RESEND_FIRST.checked_mul(u32::from(item.tries).saturating_add(1)).unwrap_or(RESEND_FIRST);
@@ -451,8 +449,8 @@ impl Board {
             return error(ErrorCode::BadRequest);
         };
         if body.len() > MAX_REPLY { return error(ErrorCode::BadRequest); }
-        let rumor = EventBuilder::private_msg_rumor(recipient, body).tag(Tag::identifier(ticket)).build(keys.public_key());
-        let Ok(event) = EventBuilder::gift_wrap(&keys, &recipient, rumor, []).await else {
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, body).tag(Tag::public_key(recipient)).tag(Tag::identifier(ticket)).finalize_unsigned(keys.public_key());
+        let Ok(event) = GiftWrapBuilder::new(recipient, rumor).finalize_async(&keys).await else {
             return error(ErrorCode::BadRequest);
         };
         Response::Prepared { id: event.id.to_hex(), envelope: event.as_json() }
@@ -580,7 +578,7 @@ impl Board {
         }
         let Ok(tag) = Tag::parse(["d", d]) else { return error(ErrorCode::BadRequest) };
         let Ok(event) = EventBuilder::new(RECORD_KIND, content).tags([tag])
-            .custom_created_at(Timestamp::from_secs(created_at)).sign_with_keys(&keys) else {
+            .custom_created_at(Timestamp::from_secs(created_at)).finalize(&keys) else {
             return error(ErrorCode::BadRequest);
         };
         let client = self.backup_client().await;
@@ -591,7 +589,7 @@ impl Board {
             let tags = [Tag::parse(["a", &coordinate]), Tag::parse(["k", "30078"])];
             if let [Ok(a), Ok(k)] = tags {
                 if let Ok(deletion) = EventBuilder::new(Kind::EventDeletion, "").tags([a, k])
-                    .custom_created_at(Timestamp::from_secs(created_at)).sign_with_keys(&keys) {
+                    .custom_created_at(Timestamp::from_secs(created_at)).finalize(&keys) {
                     let _ = send(&client, &deletion).await;
                 }
             }
@@ -684,42 +682,55 @@ fn listing_timestamp(edit: Edit, now: u64, previous: Option<u64>) -> Option<u64>
     }
 }
 
+// Event::Ord sorts newest first. Bound both each relay and the combined page.
+fn insert_recent(events: &mut BTreeSet<Event>, event: Event, filter: &Filter) {
+    events.insert(event);
+    if events.len() > filter.limit.unwrap_or(usize::MAX) {
+        events.pop_last();
+    }
+}
+
 /// Merge independently completed subscriptions. Only EOSE can establish
 /// an empty answer. A refusal or disconnection is not a successful read.
-async fn completed_page(client: &Client, filter: Filter, budget: Duration) -> Option<Events> {
+async fn completed_page(client: &Client, filter: Filter, budget: Duration) -> Option<BTreeSet<Event>> {
     let mut reads = tokio::task::JoinSet::new();
     for relay in client.relays().await.into_values() {
         reads.spawn(read_relay_feed(relay, filter.clone(), budget));
     }
-    let mut events = Events::new(&filter);
+    let mut events = BTreeSet::new();
     let mut completed = false;
     while let Some(result) = reads.join_next().await {
         if let Ok(Some(page)) = result {
             completed = true;
-            for event in page { events.insert(event); }
+            for event in page { insert_recent(&mut events, event, &filter); }
         }
     }
     completed.then_some(events)
 }
 
-async fn read_relay_feed(relay: Relay, filter: Filter, budget: Duration) -> Option<Events> {
-    use nostr_sdk::pool::RelayNotification;
+async fn read_relay_feed(relay: Relay, filter: Filter, budget: Duration) -> Option<BTreeSet<Event>> {
+    use nostr_sdk::relay::RelayNotification;
     let id = SubscriptionId::generate();
-    let mut notices = relay.notifications();
+    let mut notices = relay.raw_notifications();
     let result = tokio::time::timeout(budget, async {
         // a relay still connecting (a Tor circuit) is waited for within the budget
         relay.wait_for_connection(budget).await;
-        relay.subscribe_with_id(id.clone(), filter.clone(), SubscribeOptions::default()).await.ok()?;
-        let mut events = Events::new(&filter);
+        if !relay.status().is_connected() { return None; }
+        relay.subscribe(filter.clone()).with_id(id.clone()).await.ok()?;
+        let mut events = BTreeSet::new();
         loop {
-            match notices.recv().await.ok()? {
-                RelayNotification::Message { message: RelayMessage::EndOfStoredEvents(sub) }
+            let message = match notices.recv().await.ok()? {
+                RelayNotification::Message { message } => *message,
+                RelayNotification::RelayStatus { status: RelayStatus::Terminated | RelayStatus::Banned | RelayStatus::Shutdown } => return None,
+                _ => continue,
+            };
+            match message {
+                RelayMessage::EndOfStoredEvents(sub)
                     if sub.as_ref() == &id => return Some(events),
-                RelayNotification::Message { message: RelayMessage::Event { subscription_id, event } }
-                    if subscription_id.as_ref() == &id => { events.insert(event.into_owned()); }
-                RelayNotification::Message { message: RelayMessage::Closed { subscription_id, .. } }
+                RelayMessage::Event { subscription_id, event }
+                    if subscription_id.as_ref() == &id => insert_recent(&mut events, event.into_owned(), &filter),
+                RelayMessage::Closed { subscription_id, .. }
                     if subscription_id.as_ref() == &id => return None,
-                RelayNotification::Shutdown => return None,
                 _ => {}
             }
         }
@@ -762,12 +773,10 @@ fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, other
 
 /// 0.5.2B: the client of the copy of the contact book.
 fn backup_client(tor: Option<&fly_tor::SharedTor>) -> Client {
-    let mut limits = nostr_sdk::pool::RelayLimits::default();
+    let mut limits = nostr_sdk::relay::RelayLimits::default();
     limits.messages.max_size = Some(65_536);
     limits.events.max_size = Some(60_000);
-    let builder = ClientBuilder::new().opts(
-        ClientOptions::new().automatic_authentication(false).relay_limits(limits),
-    );
+    let builder = ClientBuilder::new().relay_limits(limits);
     match tor {
         Some(tor) => builder.websocket_transport(tor_transport::TorWebSocketTransport::new(tor.clone())).build(),
         None => builder.build(),
@@ -825,9 +834,14 @@ fn withdrawal_preserves_time_for_the_listing() {
 }
 
 /// 0.5.2B: the relays that took an event.
+fn acknowledged(output: SendEventOutput) -> BTreeSet<RelayUrl> {
+    output.success.into_iter()
+        .filter_map(|(url, status)| status.is_ack().then_some(url)).collect()
+}
+
 async fn send_output(client: &Client, event: &Event) -> BTreeSet<RelayUrl> {
     match tokio::time::timeout(WRITE_BUDGET, client.send_event(event)).await {
-        Ok(Ok(output)) if output.val == event.id => output.success.into_iter().collect(),
+        Ok(Ok(output)) if output.value == event.id => acknowledged(output),
         _ => BTreeSet::new(),
     }
 }
@@ -846,7 +860,7 @@ const MAX_RESEND: usize = 32;
 
 async fn send(client: &Client, event: &Event) -> Delivery {
     match tokio::time::timeout(WRITE_BUDGET, client.send_event(event)).await {
-        Ok(Ok(output)) if output.val == event.id && !output.success.is_empty() => Delivery::Accepted,
+        Ok(Ok(output)) if output.value == event.id && output.success.values().any(|status| status.is_ack()) => Delivery::Accepted,
         _ => Delivery::Unknown,
     }
 }

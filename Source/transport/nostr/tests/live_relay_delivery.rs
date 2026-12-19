@@ -7,7 +7,7 @@ use checked::{Checked, TestFailure, TestResult};
 use std::{path::PathBuf, time::Duration};
 use fly_nostr::nostr::contact_session::{ContactSession, Publication};
 use fly_tor::SharedTor;
-use nostr_sdk::Keys;
+use ::nostr::prelude::Keys;
 
 #[test]
 #[ignore = "publishes one encrypted synthetic event to a public relay over Tor"]

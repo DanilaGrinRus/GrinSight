@@ -5,10 +5,12 @@ mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
 use std::{fmt, pin::Pin, sync::{Arc, Mutex}, task::{Context, Poll}, time::Duration};
-use async_wsocket::{ConnectionMode, Message};
+use async_wsocket::Message;
 use futures_util::{Sink, StreamExt};
-use nostr_sdk::{ClientBuilder, ClientMessage, SubscriptionId, Url, nostr::util::BoxedFuture,
-    pool::transport::{error::TransportError, websocket::{WebSocketSink, WebSocketStream, WebSocketTransport}}};
+use nostr_sdk::client::ClientBuilder;
+use ::nostr::prelude::{ClientMessage, SubscriptionId, Url};
+use futures_util::future::BoxFuture as BoxedFuture;
+use nostr_sdk::{error::Error as TransportError, transport::websocket::{WebSocketSink, WebSocketStream, WebSocketTransport}};
 use tracing::{Event, Metadata, Subscriber, field::{Field, Visit}, span::{Attributes, Id, Record}};
 
 #[derive(Clone, Default)]
@@ -41,7 +43,7 @@ impl Sink<Message> for FakeSink {
     type Error = TransportError;
     fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> { Poll::Ready(Ok(())) }
     fn start_send(self: Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
-        if let Message::Text(text) = item { self.0.lock().map_err(|_| TransportError::backend(std::io::Error::other("test relay state poisoned")))?.push(text); }
+        if let Message::Text(text) = item { self.0.lock().map_err(|_| TransportError::transport(std::io::Error::other("test relay state poisoned")))?.push(text); }
         Ok(())
     }
     fn poll_flush(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> { Poll::Ready(Ok(())) }
@@ -49,10 +51,10 @@ impl Sink<Message> for FakeSink {
 }
 impl WebSocketTransport for FakeRelay {
     fn support_ping(&self) -> bool { false }
-    fn connect<'a>(&'a self, _: &'a Url, _: &'a ConnectionMode, _: Duration)
+    fn connect<'a>(&'a self, _: &'a Url, _: Option<std::net::SocketAddr>)
         -> BoxedFuture<'a, Result<(WebSocketSink, WebSocketStream), TransportError>> {
         Box::pin(async move {
-            let sink: WebSocketSink = Box::new(FakeSink(self.0.clone()));
+            let sink: WebSocketSink = Box::pin(FakeSink(self.0.clone()));
             let incoming = futures_util::stream::once(async {
                 Ok(Message::Text(r#"["NOTICE","FLY_INBOUND_SECRET_MARKER"]"#.to_owned()))
             }).chain(futures_util::stream::pending());
@@ -73,7 +75,7 @@ fn sdk_does_not_log_synthetic_incoming_or_outgoing_payload() -> TestResult {
     runtime.block_on(async {
         let client = ClientBuilder::new().websocket_transport(fake).build();
         let url = "wss://relay.example";
-        let mut notifications = client.notifications();
+        let mut notifications = client.raw_notifications();
         client.add_relay(url).await.checked()?;
         client.try_connect_relay(url, Duration::from_secs(3)).await.checked()?;
         let received = tokio::time::timeout(Duration::from_secs(3), async {
@@ -83,7 +85,7 @@ fn sdk_does_not_log_synthetic_incoming_or_outgoing_payload() -> TestResult {
             }
         }).await;
         received.checked().map_err(|error| TestFailure::new(format_args!("synthetic input must be received by the SDK: {error}")))??;
-        client.send_msg_to([url], ClientMessage::close(SubscriptionId::new("FLY_OUTBOUND_SECRET_MARKER"))).await.checked()?;
+        client.send_msg(ClientMessage::close(SubscriptionId::new("FLY_OUTBOUND_SECRET_MARKER"))).to([url]).await.checked()?;
         tokio::time::timeout(Duration::from_secs(3), async {
             while !sent.lock().checked()?.iter().any(|s| s.contains("FLY_OUTBOUND_SECRET_MARKER")) {
                 tokio::time::sleep(Duration::from_millis(10)).await;

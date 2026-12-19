@@ -6,7 +6,8 @@ use checked::{Checked, TestFailure, TestResult};
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use fly_nostr::nostr::wrapv3;
-use nostr_sdk::{Event, EventBuilder, JsonUtil, Keys, Kind, PublicKey, Tag};
+use ::nostr::prelude::{FinalizeEvent as _, FinalizeUnsignedEvent as _};
+use ::nostr::prelude::{Event, EventBuilder, Keys, Kind, PublicKey, Tag};
 
 fn conversation_key(sender: &Keys, receiver: &PublicKey) -> TestResult<[u8; 32]> {
     let secret = secp256k1::SecretKey::from_byte_array(sender.secret_key().to_secret_bytes())
@@ -19,13 +20,13 @@ fn conversation_key(sender: &Keys, receiver: &PublicKey) -> TestResult<[u8; 32]>
 fn make_seal(signer: &Keys, rumor_author: &Keys, recipient: &PublicKey) -> TestResult<Event> {
     let mut rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
         .tag(Tag::public_key(*recipient))
-        .build(rumor_author.public_key());
+        .finalize_unsigned(rumor_author.public_key());
     rumor.ensure_id();
     let key = conversation_key(signer, recipient)?;
     let ciphertext = nip44::encrypt_v3(&key, rumor.as_json().as_bytes(), 13, b"")
         .checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "encrypt synthetic rumor")))?;
     Ok(EventBuilder::new(Kind::Seal, ciphertext)
-        .sign_with_keys(signer)
+        .finalize(signer)
         .checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "sign synthetic seal")))?)
 }
 
@@ -36,7 +37,7 @@ fn make_wrap(seal: &Event, recipient: &PublicKey, wrap_kind: u32) -> TestResult<
         .checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "encrypt synthetic seal")))?;
     Ok(EventBuilder::new(Kind::GiftWrap, ciphertext)
         .tag(Tag::public_key(*recipient))
-        .sign_with_keys(&ephemeral)
+        .finalize(&ephemeral)
         .checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "sign synthetic wrap")))?)
 }
 
@@ -97,7 +98,7 @@ async fn altered_ciphertext_with_a_valid_outer_signature_is_rejected() -> TestRe
     *decoded.get_mut(index).checked()? ^= 1;
     let wrap = EventBuilder::new(Kind::GiftWrap, STANDARD.encode(decoded))
         .tag(Tag::public_key(bob.public_key()))
-        .sign_with_keys(&ephemeral)
+        .finalize(&ephemeral)
         .checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "sign altered wrap")))?;
     assert!(wrap.verify().is_ok());
     assert!(wrapv3::unwrap(&bob, &wrap).await.is_err());

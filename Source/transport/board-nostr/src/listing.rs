@@ -6,7 +6,8 @@ use fly_paycore_board_pipe::{
     valid_photos, Photo, MAX_EVENT, MAX_LISTING_TEXT, MAX_PHOTOS, PROOF_BITS,
 };
 pub(crate) use fly_paycore_board_pipe::has_wallet_reference;
-use nostr_sdk::{Event, EventBuilder, Keys, Kind, Tag, Timestamp};
+use ::nostr::prelude::FinalizeEvent as _;
+use ::nostr::prelude::{Event, EventBuilder, Keys, Kind, Tag, Timestamp};
 use sha2::{Digest, Sha256};
 use std::sync::atomic::AtomicBool;
 
@@ -132,7 +133,7 @@ pub(crate) fn build(input: Publication<'_>, cancelled: &AtomicBool) -> Option<Ev
     tags.push(nonce_tag(solution.nonce, PROOF_BITS));
     let tags = tags.into_iter().map(Tag::parse).collect::<Result<Vec<_>, _>>().ok()?;
     let event = EventBuilder::new(KIND, text).tags(tags)
-        .custom_created_at(Timestamp::from_secs(created_at)).sign_with_keys(key).ok()?;
+        .custom_created_at(Timestamp::from_secs(created_at)).finalize(key).ok()?;
     (event.id.to_bytes() == solution.id && serde_json::to_vec(&event).ok()?.len() <= MAX_EVENT)
         .then_some(event)
 }
@@ -220,5 +221,5 @@ pub(crate) fn read(event: &Event, coordinate: &str, now: u64) -> Option<Listing>
 pub(crate) fn deletion(key: &Keys, coordinate: String, at: u64) -> Option<Event> {
     let tag = Tag::parse(["a", &coordinate]).ok()?;
     EventBuilder::new(Kind::EventDeletion, "").tags([tag])
-        .custom_created_at(Timestamp::from_secs(at)).sign_with_keys(key).ok()
+        .custom_created_at(Timestamp::from_secs(at)).finalize(key).ok()
 }

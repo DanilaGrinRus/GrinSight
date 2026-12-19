@@ -137,7 +137,7 @@ impl<C: Connector> NostrMailbox<C> {
                         let item = (sender, text);
                         let id = fingerprint(&item);
                         if listen
-                            && deadline > nostr_sdk::Timestamp::now().as_secs()
+                            && deadline > ::nostr::prelude::Timestamp::now().as_secs()
                             && invitation_frame(&item.1)
                             && !state.seen.contains(&id)
                         {

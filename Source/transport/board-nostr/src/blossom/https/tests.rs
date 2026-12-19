@@ -1,6 +1,6 @@
 use super::*;
 use base64::Engine;
-use nostr_sdk::Event;
+use ::nostr::prelude::Event;
 use tokio::io::{duplex, AsyncReadExt};
 
 const IMAGE: &[u8] = &[0xff, 0xd8, 0xff, 1, 0xff, 0xd9];

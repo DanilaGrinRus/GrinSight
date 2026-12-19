@@ -1,7 +1,8 @@
 //! BUD-01 retrieval, BUD-02 upload and BUD-11 per-object authorization.
 use super::{Photo, SharedTor, MAX_PHOTO_BYTES};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
-use nostr_sdk::{EventBuilder, Keys, Kind, Tag, Timestamp};
+use ::nostr::prelude::FinalizeEvent as _;
+use ::nostr::prelude::{EventBuilder, Keys, Kind, Tag, Timestamp};
 use serde::Deserialize;
 use std::{net::IpAddr, sync::Arc, time::Duration};
 use tokio::{
@@ -60,7 +61,7 @@ fn authorization(photo: &Photo) -> Option<String> {
             Tag::parse(["server", &photo.host]).ok()?,
             Tag::parse(["expiration", &expiration]).ok()?,
         ])
-        .sign_with_keys(&Keys::generate())
+        .finalize(&Keys::generate())
         .ok()?;
     let mut wire = serde_json::to_vec(&event).ok()?;
     // Some Blossom servers still require whole base64 quanta. Outside the

@@ -24,7 +24,7 @@ use fly_nostr::nostr::contact_session::{
 };
 use fly_nostr::nostr::protocol;
 use fly_paycore_mailbox::{reserved_invitation, Envelope, Incoming, Mailbox, Published, MAX_MESSAGE_LEN, MESSAGE_PREFIX};
-use nostr_sdk::{Event, EventId, JsonUtil, Keys, PublicKey, Timestamp};
+use ::nostr::prelude::{Event, EventId, Keys, PublicKey, Timestamp};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
@@ -210,7 +210,7 @@ where
     C: Connector,
     F: FnOnce(&tokio::runtime::Runtime) -> Result<C, String>,
 {
-    let secret = nostr_sdk::SecretKey::from_slice(&config.identity_secret)
+    let secret = ::nostr::prelude::SecretKey::from_slice(&config.identity_secret)
         .map_err(|_| "the identity key is not usable".to_string())?;
     let keys = Keys::new(secret);
     if keys.public_key().to_bytes() != config.identity_public {

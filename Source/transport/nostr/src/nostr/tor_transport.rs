@@ -2,10 +2,13 @@
 //! The caller owns and shares one bootstrapped Fly Tor client. This module
 //! doesn't implement contact trust, retry queues, onion hosting or PWA.
 use std::{fmt, pin::Pin, task::{Context, Poll}, time::Duration};
-use async_wsocket::{ConnectionMode, Message};
+use async_wsocket::Message;
 use fly_tor::SharedTor;
 use futures_util::{Sink, StreamExt};
-use nostr_sdk::{nostr::util::BoxedFuture, pool::transport::{error::TransportError, websocket::{WebSocketSink, WebSocketStream, WebSocketTransport}}, Client, ClientBuilder, Keys, Url};
+use nostr_sdk::client::Client;
+use ::nostr::prelude::{Keys, Url};
+use futures_util::future::BoxFuture as BoxedFuture;
+use nostr_sdk::{error::Error as TransportError, transport::websocket::{WebSocketSink, WebSocketStream, WebSocketTransport}};
 use tokio_tungstenite::{client_async_tls_with_config, tungstenite::{protocol::{Message as WireMessage, WebSocketConfig}, Error as WireError}};
 use tokio_util::compat::FuturesAsyncReadCompatExt;
 
@@ -25,11 +28,11 @@ impl fmt::Debug for TorWebSocketTransport {
 }
 
 fn error() -> TransportError {
-    TransportError::backend(std::io::Error::new(std::io::ErrorKind::Other, "Tor WebSocket transport failed"))
+    TransportError::transport(std::io::Error::new(std::io::ErrorKind::Other, "Tor WebSocket transport failed"))
 }
 
 fn stage_error(stage: &'static str) -> TransportError {
-    TransportError::backend(std::io::Error::new(std::io::ErrorKind::Other, stage))
+    TransportError::transport(std::io::Error::new(std::io::ErrorKind::Other, stage))
 }
 
 fn handshake_error(err: WireError) -> &'static str {
@@ -63,17 +66,17 @@ pub fn destination(url: &Url, timeout: Duration) -> Result<(&str, u16), Transpor
 /// Build the client with the Tor-only transport installed before any relay
 /// is added. Keep SDK default builders away from network-capable app code.
 pub fn client(tor: SharedTor, keys: Keys) -> Client {
-    ClientBuilder::new().signer(keys).opts(super::contact_session::session_options())
+    super::contact_session::session_builder(Some(keys))
         .websocket_transport(TorWebSocketTransport { tor }).build()
 }
 
 impl WebSocketTransport for TorWebSocketTransport {
     fn support_ping(&self) -> bool { true }
-    fn connect<'a>(&'a self, url: &'a Url, _mode: &'a ConnectionMode, timeout: Duration)
+    fn connect<'a>(&'a self, url: &'a Url, _proxy: Option<std::net::SocketAddr>)
         -> BoxedFuture<'a, Result<(WebSocketSink, WebSocketStream), TransportError>> {
-        // ConnectionMode from the SDK is deliberately ignored. All relays
+        // Any proxy suggested by the SDK is ignored. All relays
         // pass through our owned Arti client.
-        Box::pin(async move { connect_relay(&self.tor, url, timeout).await.map_err(stage_error) })
+        Box::pin(async move { connect_relay(&self.tor, url, MAX_TIMEOUT).await.map_err(stage_error) })
     }
 }
 
@@ -101,7 +104,7 @@ async fn connect_relay(tor: &SharedTor, url: &Url, timeout: Duration)
         let (ws, _) = client_async_tls_with_config(url.as_str(), stream.compat(), Some(config), None)
             .await.map_err(handshake_error)?;
         let (sink, stream) = ws.split();
-        let sink: WebSocketSink = Box::new(TorSink(sink));
+        let sink: WebSocketSink = Box::pin(TorSink(sink));
         let stream: WebSocketStream = Box::pin(stream.map(|item| item.map_err(|_| error()).and_then(from_wire)));
         Ok((sink, stream))
     };
@@ -180,8 +183,8 @@ mod tests {
         runtime.block_on(async {
             let tor = SharedTor::bootstrap(&root, Duration::from_secs(120)).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "Tor bootstrap failed")))?;
             let transport = TorWebSocketTransport { tor };
-            let (_sink, _stream) = transport.connect(&url, &ConnectionMode::direct(), Duration::from_secs(90))
-                .await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "Tor WSS handshake failed")))?;
+            let (_sink, _stream) = tokio::time::timeout(Duration::from_secs(90), transport.connect(&url, None))
+                .await.checked()?.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "Tor WSS handshake failed")))?;
             Ok(())
         })
     }

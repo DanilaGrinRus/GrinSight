@@ -1,6 +1,5 @@
 use super::*;
 use fly_paycore_board_pipe::{BoardIdentity, Category, Draft, LISTING_SECS};
-use nostr_sdk::pool::RelayPoolNotification;
 use std::net::SocketAddr;
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::{accept_async, tungstenite::Message as Frame};
@@ -34,7 +33,8 @@ fn photo_overflow_preserves_signed_text() -> Result<(), Box<dyn std::error::Erro
         tags.push(Tag::parse(["image", &photo.url()])?);
     }
     let event = EventBuilder::new(listing::KIND, "Keep this text").tags(tags)
-        .custom_created_at(Timestamp::from_secs(NOW)).pow(u8::try_from(PROOF_BITS)?).sign_with_keys(&key)?;
+        .custom_created_at(Timestamp::from_secs(NOW)).finalize_unsigned(key.public_key())
+        .mine(&SingleThreadPow, std::num::NonZeroU8::try_from(u8::try_from(PROOF_BITS)?)?)?.finalize(&key)?;
     let item = listing::read(&event, BOARD, NOW).ok_or_else(err)?;
     assert_eq!(item.text, "Keep this text");
     assert_eq!(item.photos.len(), MAX_PHOTOS);
@@ -95,7 +95,7 @@ async fn local_board() -> Result<Board, std::io::Error> {
     drop(reserved);
     let key = Keys::generate();
     let record = EventBuilder::new(RECORD_KIND, r#"{"name":"Local","rules":"Synthetic","relays":[]}"#)
-        .tag(Tag::identifier("grinsight-board-test")).sign_with_keys(&key).map_err(|_| err())?;
+        .tag(Tag::identifier("grinsight-board-test")).finalize(&key).map_err(|_| err())?;
     let config = Config {
         backup_only: false, route: Route::Direct,
         data_dir: std::env::temp_dir().to_string_lossy().into_owned(),
@@ -231,6 +231,22 @@ fn read_listing(keys: &Keys, d: &str, created_at: u64, sold: bool) -> Result<Eve
 }
 
 #[test]
+fn merged_page_is_bounded_deduplicated_and_newest_first() -> Result<(), Box<dyn std::error::Error>> {
+    let keys = Keys::generate();
+    let event = |at| EventBuilder::new(Kind::TextNote, "page")
+        .custom_created_at(Timestamp::from_secs(at)).finalize(&keys);
+    let recent = event(NOW)?;
+    let middle = event(NOW - 1)?;
+    let mut page = BTreeSet::new();
+    let filter = Filter::new().limit(2);
+    for e in [middle.clone(), recent.clone(), event(NOW - 2)?, recent.clone()] {
+        insert_recent(&mut page, e, &filter);
+    }
+    assert_eq!(page.into_iter().collect::<Vec<_>>(), [recent, middle]);
+    Ok(())
+}
+
+#[test]
 fn photos_keep_cover_and_disappear_on_withdrawal() -> Result<(), Box<dyn std::error::Error>> {
     use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS};
     let key = Keys::generate();
@@ -303,7 +319,7 @@ fn proof_binds_content_and_wallet_requisites_are_refused() -> Result<(), Box<dyn
 fn expired_or_unbound_record_does_not_augment_fixed_relay_list() -> Result<(), Box<dyn std::error::Error>> {
     let keys = Keys::generate();
     let record = EventBuilder::new(RECORD_KIND,r#"{"name":"Example","rules":"Synthetic","relays":["wss://untrusted.invalid"]}"#)
-        .tag(Tag::identifier("grinsight-board-test")).sign_with_keys(&keys)?;
+        .tag(Tag::identifier("grinsight-board-test")).finalize(&keys)?;
     let mut config = Config {
         backup_only:false, route:Route::Direct, data_dir: String::new(),
         identity:BoardIdentity { public_key:keys.public_key().to_hex(), record:record.as_json(), revoked:vec![],
@@ -316,7 +332,7 @@ fn expired_or_unbound_record_does_not_augment_fixed_relay_list() -> Result<(), B
     config.identity.revoked.push(keys.public_key().to_hex());
     assert!(check_record(&config,&record).is_none());
     let wrong = EventBuilder::new(RECORD_KIND,record.content).tag(Tag::identifier("foreign"))
-        .sign_with_keys(&keys)?;
+        .finalize(&keys)?;
     config.identity.revoked.clear();
     assert!(check_record(&config,&wrong).is_none());
     Ok(())
@@ -366,7 +382,7 @@ async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_writ
     reader.connect().await;
     reader.wait_for_connection(LOOK_BUDGET).await;
     // Exercise the actual SDK on a relay that challenges for authentication.
-    let mut notices = reader.notifications();
+    let mut notices = reader.raw_notifications();
     let query = feed_filter(&Route::Direct,BOARD,false,NOW);
     let relay = reader.relays().await.into_values().next().ok_or_else(err)?;
     let page = read_relay_feed(relay, query, LOOK_BUDGET).await.ok_or_else(err)?;
@@ -377,7 +393,7 @@ async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_writ
     assert_eq!(filter.len(),3);
     assert!(filter.contains_key("kinds") && filter.contains_key("since") && filter.contains_key("limit"));
     while let Ok(notice) = notices.try_recv() {
-        assert!(!matches!(notice, RelayPoolNotification::Event { .. }));
+        assert!(!matches!(notice, ClientNotification::Event { .. }));
     }
     let (listener,_,writer) = open().await?;
     let event = read_listing(&Keys::generate(),"write",Timestamp::now().as_secs(),false)?;
@@ -475,8 +491,8 @@ async fn reply_wrap_exposes_only_recipient_and_binds_thread_and_sender() -> Resu
         version:1,listing:"a".repeat(64),
         message:Message { kind:MessageKind::Text,text:"synthetic reply".into() },
     })?;
-    let rumor = EventBuilder::private_msg_rumor(recipient.public_key(),body).build(sender.public_key());
-    let wrap = EventBuilder::gift_wrap(&sender,&recipient.public_key(),rumor,[]).await?;
+    let rumor = EventBuilder::new(Kind::PrivateDirectMessage, body).tag(Tag::public_key(recipient.public_key())).finalize_unsigned(sender.public_key());
+    let wrap = GiftWrapBuilder::new(recipient.public_key(), rumor).finalize_async(&sender).await?;
     assert_eq!(wrap.tags.len(),1);
     assert_ne!(wrap.pubkey,sender.public_key());
     let opened = unwrap_verified_sender(&recipient,&wrap).await?;
@@ -524,7 +540,7 @@ fn a_copy_of_the_book_is_ours_only_with_its_author_and_d() -> Result<(), Box<dyn
     let other = Keys::generate();
     let d = "0123456789abcdef0123456789abcdef";
     let event = |by: &Keys, tags: Vec<Tag>, at: u64| EventBuilder::new(RECORD_KIND, "AQ==").tags(tags)
-        .custom_created_at(Timestamp::from_secs(at)).sign_with_keys(by);
+        .custom_created_at(Timestamp::from_secs(at)).finalize(by);
     let good = event(&keys, vec![Tag::parse(["d", d])?], NOW)?;
     assert!(backup_event(&good, &keys.public_key(), d, NOW));
     assert!(!backup_event(&event(&other, vec![Tag::parse(["d", d])?], NOW)?, &keys.public_key(), d, NOW));

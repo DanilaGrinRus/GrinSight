@@ -6,8 +6,9 @@ mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
 use fly_nostr::nostr::verified_unwrap::unwrap_from_contact;
-use nostr_sdk::{
-    nips::nip44::{self as nip44v2, Version}, Event, EventBuilder, EventId, JsonUtil, Keys,
+use ::nostr::prelude::{FinalizeEvent as _, FinalizeUnsignedEvent as _};
+use ::nostr::prelude::{
+    nip44::{self as nip44v2, Version}, Event, EventBuilder, EventId, Keys,
     Kind, PublicKey, Tag, UnsignedEvent,
 };
 
@@ -36,7 +37,7 @@ fn encrypt(sender: &Keys, recipient: &PublicKey, plaintext: &str, context: u32, 
 fn rumor(sender: &Keys, recipient: &PublicKey) -> UnsignedEvent {
     let mut rumor = EventBuilder::new(Kind::PrivateDirectMessage, "synthetic")
         .tag(Tag::public_key(*recipient))
-        .build(sender.public_key());
+        .finalize_unsigned(sender.public_key());
     rumor.ensure_id();
     rumor
 }
@@ -51,7 +52,7 @@ fn gift_wrap(
 ) -> TestResult<Event> {
     let seal_ciphertext = encrypt(sender, recipient, &rumor.as_json(), 13, cipher)?;
     let seal = EventBuilder::new(seal_kind, seal_ciphertext)
-        .sign_with_keys(sender)
+        .finalize(sender)
         .checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "synthetic signed seal")))?;
     assert!(seal.verify().is_ok());
     let ephemeral = Keys::generate();
@@ -59,7 +60,7 @@ fn gift_wrap(
     let event = EventBuilder::new(Kind::GiftWrap, outer_ciphertext)
         .tag(Tag::public_key(*recipient))
         .tags(extra_tags)
-        .sign_with_keys(&ephemeral)
+        .finalize(&ephemeral)
         .checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "synthetic signed gift wrap")))?;
     assert!(event.verify().is_ok());
     Ok(event)

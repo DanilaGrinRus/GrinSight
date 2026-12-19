@@ -10,7 +10,8 @@ use fly_nostr::nostr::contact_session::{ContactSession, Note};
 use fly_paycore_mailbox::{Mailbox, Published};
 use fly_paycore_mailbox_pipe::{serve, Config, PipeMailbox};
 use futures_util::{SinkExt, StreamExt};
-use nostr_sdk::{ClientMessage, Event, JsonUtil, Keys, PublicKey};
+use ::nostr::prelude::{FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
+use ::nostr::prelude::{ClientMessage, Event, EventBuilder, Keys, Kind, PublicKey, Tag};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
@@ -94,7 +95,7 @@ impl Relay {
                             match ClientMessage::from_json(text.as_str()) {
                                 Ok(ClientMessage::Auth(event)) => {
                                     let good = event.verify().is_ok()
-                                        && event.kind == nostr_sdk::Kind::Authentication
+                                        && event.kind == Kind::Authentication
                                         && event.as_json().contains("a-challenge-for-this-connection");
                                     if good {
                                         proved = true;
@@ -206,7 +207,7 @@ fn real_hosts_exchange_chat_on_a_loopback_relay() -> TestResult {
     // Two ordinary messages, then six comparison words and the acknowledgement.
     let distinct: std::collections::HashSet<_> = stored.iter().map(|event| event.id).collect();
     assert_eq!(distinct.len(), 9);
-    assert!(stored.iter().all(|event| event.kind == nostr_sdk::Kind::GiftWrap && event.verify().is_ok()));
+    assert!(stored.iter().all(|event| event.kind == Kind::GiftWrap && event.verify().is_ok()));
     Ok(())
 }
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -240,7 +241,7 @@ async fn check_host_relays(scenario: &str, expected_events: usize) -> TestResult
         let events = relay.stored()?;
         let distinct: std::collections::HashSet<_> = events.iter().map(|event| event.id).collect();
         assert_eq!(distinct.len(), expected_events, "{scenario}");
-        assert!(events.iter().all(|event| event.kind == nostr_sdk::Kind::GiftWrap && event.verify().is_ok()));
+        assert!(events.iter().all(|event| event.kind == Kind::GiftWrap && event.verify().is_ok()));
         println!("SOCKS5={proxied}: {expected_events} signed envelopes, one posted transaction, confirmed by both synthetic wallets");
         proxy_task.abort();
     }
@@ -261,7 +262,7 @@ fn signed_signals_establish_the_udp_route_for_a_funded_contact_payment() -> Test
     let events = relay.stored()?;
     let distinct: std::collections::HashSet<_> = events.iter().map(|event| event.id).collect();
     assert!(distinct.len() >= 4, "missing offers or answers for one of the two UDP connections");
-    assert!(events.iter().all(|event| event.kind == nostr_sdk::Kind::GiftWrap && event.verify().is_ok()));
+    assert!(events.iter().all(|event| event.kind == Kind::GiftWrap && event.verify().is_ok()));
     println!("GlauxMail Nostr signalling: {} distinct signed encrypted events", distinct.len());
     Ok(())
 }
@@ -529,7 +530,7 @@ fn the_deadline_travels_inside_the_envelope() -> TestResult {
     assert_eq!(relay.state.refusals.load(Ordering::SeqCst), 0);
     let stored = relay.stored()?;
     assert_eq!((stored.len(), stored.first().checked()?.tags.len()), (1, 1));
-    assert_eq!(stored.first().checked()?.tags.public_keys().next(), Some(&kb.public_key()));
+    assert_eq!(stored.first().checked()?.tags.public_keys().next(), Some(kb.public_key()));
 
     // read in time: taken, and answered
     let mut b = mailbox(&kb, &[&ka], &relay.url, &db, brief)?;
@@ -687,10 +688,10 @@ fn strangers_and_chatter_are_not_handed_on() -> TestResult {
         let session = ContactSession::connect_loopback(bob.clone(), alice.public_key(), &relay.url, Duration::from_secs(5))
             .await
             .checked()?;
-        let rumor = nostr_sdk::EventBuilder::new(nostr_sdk::Kind::PrivateDirectMessage, "see you at eight")
-            .tag(nostr_sdk::Tag::public_key(alice.public_key()))
-            .build(bob.public_key());
-        let chat = nostr_sdk::EventBuilder::gift_wrap(&bob, &alice.public_key(), rumor, []).await.checked()?;
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "see you at eight")
+            .tag(Tag::public_key(alice.public_key()))
+            .finalize_unsigned(bob.public_key());
+        let chat = GiftWrapBuilder::new(alice.public_key(), rumor).finalize_async(&bob).await.checked()?;
         session.publish_envelope(&chat.as_json(), u64::MAX, Duration::from_secs(2)).await.checked()?;
         session.close().await;
         TestResult::Ok(())
@@ -1206,7 +1207,7 @@ async fn socks5_sends_the_domain_to_the_proxy_and_refusal_never_dials_directly()
 async fn loopback_socks5(relay: &Relay) -> TestResult<(std::net::SocketAddr, Arc<AtomicU32>, tokio::task::JoinHandle<()>)> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
-    use nostr_sdk::Url;
+    use ::nostr::prelude::Url;
     let url = Url::parse(&relay.url).checked()?;
     let target: std::net::SocketAddr = format!("127.0.0.1:{}", url.port().checked()?).parse().checked()?;
     let listener = TcpListener::bind("127.0.0.1:0").await.checked()?;
@@ -1356,7 +1357,7 @@ async fn direct_and_proxied_payments_preserve_the_envelopes_across_revocation_an
     let events = primary.stored()?;
     assert_eq!(events.len(), 2);
     assert_eq!(events.get(1).checked()?.as_json(), signed_reply);
-    assert!(events.iter().all(|e| e.kind == nostr_sdk::Kind::GiftWrap && e.verify().is_ok()));
+    assert!(events.iter().all(|e| e.kind == Kind::GiftWrap && e.verify().is_ok()));
     assert!(count.load(Ordering::SeqCst) >= 2);
     server.abort();
     Ok(())
@@ -1698,7 +1699,7 @@ fn invitation_retries_keep_the_same_encrypted_event_after_lost_ok() -> TestResul
 
 #[test]
 fn invitation_requires_an_inner_deadline_and_recipient_and_never_becomes_a_payment() -> TestResult {
-    use nostr_sdk::{EventBuilder, Kind, Tag, Timestamp};
+    use ::nostr::prelude::Timestamp;
     let relay = Relay::start()?;
     let (alice, bob) = (Keys::generate(), Keys::generate());
     let dir = Temp::new("invite-input")?;
@@ -1719,9 +1720,9 @@ fn invitation_requires_an_inner_deadline_and_recipient_and_never_becomes_a_payme
         ] {
             let mut rumor = EventBuilder::new(Kind::PrivateDirectMessage, content).tag(Tag::public_key(recipient));
             if let Some(at) = expiry {
-                rumor = rumor.tag(Tag::expiration(Timestamp::from(at)));
+                rumor = rumor.tag(Tag::expiration(Timestamp::from_secs(at)));
             }
-            let event = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor.build(alice.public_key()), []).await.checked()?;
+            let event = GiftWrapBuilder::new(bob.public_key(), rumor.finalize_unsigned(alice.public_key())).finalize_async(&alice).await.checked()?;
             relay.state.events.lock().checked()?.push(event);
         }
         TestResult::Ok(())

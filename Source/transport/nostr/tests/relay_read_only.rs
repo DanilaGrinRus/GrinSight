@@ -6,7 +6,7 @@ use checked::{Checked, TestFailure, TestResult};
 
 use fly_tor::SharedTor;
 use futures_util::{future::join_all, SinkExt, StreamExt};
-use nostr_sdk::{JsonUtil, Keys, RelayMessage};
+use ::nostr::prelude::{Keys, RelayMessage};
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
