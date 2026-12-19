@@ -612,6 +612,8 @@ export component Dashboard inherits Rectangle {
                                         retry => { root.op-tor-retry(i); }
                                         show-text => { root.op-show(i); }
                                     }
+                                    // Use the source index even when the feed has a direction filter.
+                                    if self.shown && line.cancel: OpCancelLine { index: i; }
                                 }
                             }
                             if (root.flow-kind == 1 || root.flow-kind == 2) && payments.preferred-height == 0px: Muted {
@@ -1300,6 +1302,7 @@ export component Dashboard inherits Rectangle {
                             retry => { root.op-tor-retry(i); }
                             show-text => { root.op-show(i); }
                         }
+                        if i < 8 && line.cancel && !root.op-carded[i]: OpCancelLine { index: i; }
                     }
                     if root.all-lines.length == 0: Muted { text: @tr("No operations yet"); }
                 }

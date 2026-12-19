@@ -34,14 +34,12 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     crate::live::wire_composer_helpers(&app);
     app.set_page(1);
     app.global::<Device>().set_phone(true);
-    app.set_phone_tab(2);
     let m = app.global::<Marketplace>();
     m.set_board_available(true);
     m.set_board_enabled(true);
     m.set_board_route("tor".into());
     m.set_board_phase("ready".into());
     m.set_feed_state("ready".into());
-    m.set_tab(1);
     let row = |title: &str, price: &str, created: &str, category: &str| crate::ui::Listing {
         title: title.into(), search: title.into(), id: title.into(), place: "Oslo".into(),
         price: price.into(), created: created.into(), category: category.into(),
@@ -70,6 +68,11 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
             renderer.render(&mut vec![PremultipliedRgbaColor::default(); width * 780], width);
         });
     };
+    // Open the real board overlay. The People tab no longer embeds a board.
+    paint(360);
+    button(&app, "Board")?.invoke_accessible_default_action();
+    paint(360);
+    assert!(m.get_board_shown() && m.get_tab() == 1);
     for width in [320, 360, 390] {
         paint(width);
         for name in ["Hidden authors", "Bookmarks", "Mine", "Replies", "Selling", "Buying", "Trading",
@@ -83,9 +86,9 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     button(&app, "Selling")?.invoke_accessible_default_action();
     paint(360);
     assert!(ElementHandle::find_by_accessible_label(&app, "Found: 2").next().is_some());
-    button(&app, "Newest first")?.invoke_accessible_default_action();
+    in_scroll(&app, "Newest first", button, &|| paint(360))?.invoke_accessible_default_action();
     paint(360);
-    button(&app, "Highest price")?.invoke_accessible_default_action();
+    in_scroll(&app, "Highest price", button, &|| paint(360))?.invoke_accessible_default_action();
     paint(360);
     assert_eq!(m.get_board_results().row_count(), 2);
     assert_eq!(m.get_board_results().row_data(0).ok_or("missing sorted row")?.title, "Lamp");
@@ -93,7 +96,7 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     paint(360);
     assert_eq!(m.get_board_results().row_count(), 1);
     assert_eq!(m.get_board_results().row_data(0).ok_or("missing searched row")?.title, "Chair");
-    button(&app, "Reset filters")?.invoke_accessible_default_action();
+    in_scroll(&app, "Reset filters", button, &|| paint(360))?.invoke_accessible_default_action();
     paint(360);
     assert!(m.get_category().is_empty());
     assert!(button(&app, "Newest first").is_ok());
@@ -329,7 +332,11 @@ fn only_a_board_grant_allows_direct_actions_without_repeat_prompts(
     paint();
     assert!(configured.borrow().is_empty());
     let requested = record_map_requests(&app);
-    button(&app, "Network center")?.invoke_accessible_default_action();
+    // The wallet header has its own identically labelled button underneath.
+    let board_center = ElementHandle::find_by_element_id(&app, "BoardPanel::board-center")
+        .next().ok_or("missing board network action")?;
+    assert_eq!(board_center.accessible_enabled(),Some(true));
+    board_center.invoke_accessible_default_action();
     assert_eq!(requested.get(), 5);
     assert!(configured.borrow().is_empty() && !m.get_board_enabled());
     let check = app.global::<crate::ui::ConnectionCheck>();
@@ -1393,8 +1400,8 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
         x >= 0. && x + item.size().width <= 390. && y >= 0. && y + item.size().height <= 844.
     };
     paint();
-    // the wallet part: the three things of the header, the actions, and nothing of the other parts
-    for name in ["VERIFIED", "Lock the wallet", "Send", "Receive", "Wallet", "Payments", "Contacts", "More"] {
+    // Payments is a feed action, People and More are in the bottom bar.
+    for name in ["VERIFIED", "Lock the wallet", "Send", "Receive", "Wallet", "Payments", "People", "More"] {
         let control = button(&app, name)?;
         assert!(inside(&control), "{name} leaves the screen");
         assert!(control.size().height >= 36., "{name} is too small to press");
@@ -1402,6 +1409,11 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     assert!(button(&app, "Settings").is_err());
     assert!(button(&app, "My contact card").is_err());
     assert!(ElementHandle::find_by_accessible_label(&app, "v0.4.9").next().is_none());
+    button(&app, "Payments")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 21);
+    assert_eq!(app.get_phone_tab(), 0);
+    app.set_sheet(0);
+    paint();
     // «More»: the list and the owner's details; the money is not repeated there
     button(&app, "More")?.invoke_accessible_default_action();
     paint();
@@ -1418,18 +1430,17 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     let close = button(&app, "Close")?;
     assert!(inside(&close));
     app.set_sheet(0);
-    // payments open as a window of their own; contacts are a part
-    button(&app, "Payments")?.invoke_accessible_default_action();
-    assert_eq!(app.get_sheet(), 21);
-    assert_eq!(app.get_phone_tab(), 3);
-    app.set_sheet(0);
     paint();
-    button(&app, "Contacts")?.invoke_accessible_default_action();
+    button(&app, "Wallet")?.invoke_accessible_default_action();
     paint();
-    assert_eq!(app.get_phone_tab(), 2);
+    button(&app, "People")?.invoke_accessible_default_action();
+    paint();
+    assert!(app.global::<crate::ui::People>().get_open());
+    assert_eq!(app.global::<crate::ui::People>().get_tab(), 0);
     assert!(button(&app, "Settings").is_err());
     button(&app, "Wallet")?.invoke_accessible_default_action();
     paint();
+    assert!(!app.global::<crate::ui::People>().get_open());
     // the mark of the header, opened
     button(&app, "VERIFIED")?.invoke_accessible_default_action();
     paint();
@@ -1793,10 +1804,12 @@ fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn st
     app.set_page(1);
     app.set_network("MAINNET".into());
     app.set_balance("24.137".into());
-    let op = |who: &str, cancel: bool| crate::ui::Op {
-        who: who.into(), sub: "waiting".into(), amount: "−1.00".into(), tone: 2, show: true, cancel, cancelled: false,
+    let op = |who: &str, cancel: bool| crate::ui::OpLine {
+        who: who.into(), sub: "waiting".into(), amount: "−1.00".into(), tone: 2, show: true, cancel,
+        ..Default::default()
     };
-    app.set_ops(Rc::new(VecModel::from(vec![op("Anna", true), op("Signed", false), op("Done", false)])).into());
+    app.set_all_ops(crate::model(vec![op("Signed", false), op("Anna", true), op("Done", false)]));
+    app.set_op_carded(crate::model(vec![false; 3]));
     let asked = Rc::new(RefCell::new(Vec::<i32>::new()));
     app.global::<crate::ui::OpCancel>().on_run({
         let asked = asked.clone();
@@ -1836,8 +1849,11 @@ fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn st
     paint();
     button(&app, "Yes")?.invoke_accessible_default_action();
     paint();
-    assert_eq!(*asked.borrow(), [0]);
+    assert_eq!(*asked.borrow(), [1]);
     assert_eq!(app.global::<crate::ui::OpCancel>().get_asked(), -1);
+    app.set_op_carded(crate::model(vec![false,true,false]));
+    paint();
+    assert!(all("Cancel the payment").is_empty(), "the contact payment card owns cancellation");
     assert!(all("Take this payment back").is_empty());
 
     // signing while a new block comes in: said calmly, and the owner may agree now
@@ -1988,10 +2004,8 @@ fn the_short_list_keeps_its_buttons_whole() -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
-/// Under the latest payments a phone has a row of ways to the windows asked
-/// for most: the exchange, the board, the outputs, the connection. Each is
-/// large enough for a finger, none leaves the screen, each opens its own
-/// window, and a module the build does not have takes no place in the row.
+/// The tab bar shows only enabled services. More keeps coins and network
+/// settings reachable and can open the exchange before it is enabled.
 #[test]
 fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process(
@@ -2019,30 +2033,40 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
         });
     };
     paint(390);
-    // without the modules: two ways, and the money actions keep the row to themselves
-    assert!(button(&app, "Exchange service").is_err());
+    assert!(button(&app, "Markets").is_err());
     assert!(button(&app, "Board").is_err());
     assert!(button(&app, "Exchange").is_err());
-    let alone = button(&app, "Manage coins")?.size().width;
+    let alone = button(&app, "Wallet")?.size().width;
     m.set_board_available(true);
-    m.set_board_enabled(true);
     m.set_exchange_available(true);
+    paint(390);
+    assert!(button(&app, "Markets").is_err() && button(&app, "Board").is_err());
+    m.set_board_enabled(true);
+    m.set_exchange_enabled(true);
     for width in [390u32, 320] {
         paint(width);
         let mut edge = 0.;
         let mut line = None;
-        for name in ["Exchange service", "Board", "Manage coins", "Connection"] {
+        for name in ["Wallet", "People", "Board", "Markets", "More"] {
             let tile = button(&app, name)?;
             let (x, y) = (tile.absolute_position().x, tile.absolute_position().y);
-            assert!(x >= edge && x + tile.size().width <= f32::from(u16::try_from(width).unwrap_or(390)), "{name} leaves its place at {width}");
+            assert!(x >= edge - 0.5 && x + tile.size().width <= width as f32 + 0.5, "{name} leaves its place at {width}");
             assert!(tile.size().width >= 44. && tile.size().height >= 44., "{name} is too small for a finger: {:?}", tile.size());
-            assert!(y + tile.size().height <= 844. - 86., "{name} goes under the bar at the bottom");
+            assert!(y >= 844. - 86. && y + tile.size().height <= 844., "{name} leaves the navigation bar");
             assert!((*line.get_or_insert(y) - y).abs() < 0.5, "{name} is not on the line of the others");
             edge = x + tile.size().width;
         }
     }
     paint(390);
-    assert!(button(&app, "Manage coins")?.size().width < alone, "four ways share the row two had");
+    assert!(button(&app, "Wallet")?.size().width < alone);
+    button(&app, "Markets")?.invoke_accessible_default_action();
+    paint(390);
+    assert!(m.get_modules_open() && m.get_modules_view() == 2);
+    m.set_modules_open(false);
+    m.set_exchange_enabled(false);
+    paint(390);
+    button(&app, "More")?.invoke_accessible_default_action();
+    paint(390);
     // the outputs and the connection: their windows
     button(&app, "Manage coins")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 13);
@@ -2053,7 +2077,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     paint(390);
     button(&app, "Close")?.invoke_accessible_default_action();
     paint(390);
-    // Navigation opens the network map, without enabling the exchange.
+    // Open the disabled exchange via More. Consent still belongs to the network center.
     let configured = Rc::new(RefCell::new(Vec::new()));
     let events = configured.clone();
     m.on_configure(move |module, enabled, accepted| {
@@ -2061,13 +2085,14 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
         events.borrow_mut().push((module.to_string(), enabled));
     });
     app.global::<crate::ui::ConnectionCheck>().set_exchange_wants_direct(true);
-    button(&app, "Exchange service")?.invoke_accessible_default_action();
+    button(&app, "Exchange")?.invoke_accessible_default_action();
     paint(390);
     assert!(m.get_modules_open() && !m.get_exchange_open());
     assert_eq!(m.get_modules_view(), 2);
     assert!(configured.borrow().is_empty());
     let requested = record_map_requests(&app);
-    button(&app, "Network center")?.invoke_accessible_default_action();
+    ElementHandle::find_by_element_id(&app, "ExchangePanel::exchange-center")
+        .next().ok_or("missing exchange network action")?.invoke_accessible_default_action();
     paint(390);
     assert_eq!(requested.get(), 2);
     assert!(configured.borrow().is_empty() && !m.get_exchange_enabled());
@@ -2075,16 +2100,19 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     m.set_modules_open(false);
     m.set_exchange_enabled(true);
     paint(390);
-    button(&app, "Exchange service")?.invoke_accessible_default_action();
+    button(&app, "Exchange")?.invoke_accessible_default_action();
     assert!(m.get_exchange_open());
     m.set_exchange_open(false);
     paint(390);
-    // the board: the part of the page where it lives, with the board picked
+    button(&app, "Wallet")?.invoke_accessible_default_action();
+    paint(390);
     button(&app, "Board")?.invoke_accessible_default_action();
     paint(390);
-    assert_eq!(app.get_phone_tab(), 2);
-    assert_ne!(m.get_tab(), 0);
-    assert!(button(&app, "Manage coins").is_err(), "the ways belong to the main part only");
+    assert!(m.get_modules_open() && m.get_board_shown());
+    assert_eq!(m.get_modules_view(), 1);
+    assert_eq!(m.get_tab(), 1);
+    assert_eq!(app.get_phone_tab(), 0);
+    assert!(button(&app, "Manage coins").is_err(), "coin management belongs to More");
     app.hide()?;
     Ok(())
 }
@@ -2106,10 +2134,12 @@ fn the_question_before_a_cancellation_fits_a_narrow_phone() -> Result<(), Box<dy
     app.set_page(1);
     app.set_network("MAINNET".into());
     app.set_balance("24.137".into());
-    let op = crate::ui::Op {
-        who: "Anna".into(), sub: "waiting".into(), amount: "−1.00".into(), tone: 2, show: true, cancel: true, cancelled: false,
+    let op = crate::ui::OpLine {
+        who: "Anna".into(), sub: "waiting".into(), amount: "−1.00".into(), tone: 2, show: true, cancel: true,
+        ..Default::default()
     };
-    app.set_ops(Rc::new(VecModel::from(vec![op])).into());
+    app.set_all_ops(crate::model(vec![op]));
+    app.set_op_carded(crate::model(vec![false]));
     app.show()?;
     let paint = |width: u32| {
         window.set_size(PhysicalSize::new(width, 844));
