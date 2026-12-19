@@ -165,6 +165,37 @@ impl Book {
         Ok(card)
     }
 
+    /// Verify GSE inside an already authenticated outer GlauxMail envelope.
+    /// Run in the same transaction as inbox admission, before any receipt.
+    /// The first valid message may prove an accepted Nostr contact's second
+    /// channel. A public listing or a retired identity cannot do this.
+    pub fn open_glaux<'a>(
+        &mut self,
+        owner: &Identity,
+        outer_signer: Key,
+        raw: &'a [u8],
+    ) -> Result<([u8; 16], &'a [u8])> {
+        if self.owner != owner.id() || self.network != owner.network {
+            return Err("wrong contact book");
+        }
+        let mut reader = Reader(raw);
+        reader.header(b"GSE\x02", self.network)?;
+        let source: Key = reader.fixed()?;
+        for row in &mut self.rows {
+            let card = Card::parse(&row.card, self.network)?;
+            if card.id() != source {
+                continue;
+            }
+            if !row.nostr_proven && !row.glaux_proven {
+                return Err("unconfirmed contact");
+            }
+            let message = GlauxData::open(raw, owner, &card, outer_signer)?;
+            row.glaux_proven = true;
+            return Ok(message);
+        }
+        Err("unknown contact")
+    }
+
     fn active(&self, id: Key) -> Result<Option<&Row>> {
         for row in &self.rows {
             if Card::parse(&row.card, self.network)?.id() == id {

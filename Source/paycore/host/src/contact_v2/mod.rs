@@ -15,7 +15,7 @@ mod queue;
 #[cfg(any(test, feature = "contact-v2-preview"))]
 pub(super) mod rpc;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 mod vault;
 pub use book::{Book, Evidence, Legacy, Person};
 pub use card::{Audience, Card, Channels};

@@ -7,7 +7,7 @@ mod exchange_tests;
 #[path = "vault_tests.rs"]
 mod vault_tests;
 
-fn profile(n: u8) -> Secrets {
+pub(crate) fn profile(n: u8) -> Secrets {
     Secrets {
         network: Network::Test,
         seed: Zeroizing::new(vec![n; 32]),
@@ -23,7 +23,7 @@ fn identity(n: u8) -> Result<Identity> {
     Identity::from_profile(&profile(n))
 }
 
-fn channels() -> Result<Channels> {
+pub(crate) fn channels() -> Result<Channels> {
     Ok(Channels {
         name: "Bob".into(),
         nostr: hex::decode("79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798")
