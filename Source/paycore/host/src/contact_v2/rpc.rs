@@ -26,6 +26,67 @@ struct Preview {
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct AcceptQr {
+    link: String,
+    password: Secret,
+    confirm_mutual: bool,
+    confirm_upgrade: bool,
+}
+
+fn legacy(wallet: &OpenWallet, card: &Card) -> Result<Vec<Legacy>> {
+    let contacts = query(wallet, "paycore.contacts.list")?;
+    let mut refs = Vec::new();
+    for row in contacts
+        .get("contacts")
+        .and_then(Value::as_array)
+        .ok_or("contacts unavailable")?
+    {
+        let reference = key_hex(row, "key")?;
+        match row.get("transport").and_then(Value::as_str) {
+            Some("nostr") if reference == card.channels().nostr => {
+                refs.push(Legacy {
+                    reference,
+                    nostr: Some(reference),
+                    glaux: None,
+                    destination: None,
+                });
+            }
+            Some("glaux") if reference == card.channels().signing => {
+                return Err("existing GlauxMail channel needs review");
+            }
+            Some("nostr" | "glaux") => {}
+            _ => return Err("unsupported legacy channel"),
+        }
+    }
+    Ok(refs)
+}
+
+fn accept_qr(host: &Host, wallet: &OpenWallet, p: AcceptQr) -> Result<Value> {
+    if !p.confirm_mutual {
+        return Err("mutual QR confirmation required");
+    }
+    let card = Card::parse(&p.link, wallet.network)?;
+    super::vault::with_lease(
+        &wallet.lease,
+        p.password.0.as_bytes(),
+        host.setup.kdf_min_log_n,
+        (wallet.network, wallet.instance),
+        p.confirm_upgrade,
+        |_, draft, _| {
+            let old = legacy(wallet, &card)?;
+            draft
+                .book()
+                .accept(&card, Evidence::MutualQr, &old, false)?;
+            let saved = draft
+                .book()
+                .lookup(card.id())?
+                .ok_or("contact unavailable")?;
+            Ok(json!({"id":hex::encode(card.id()), "checked":saved.checked,"accepted":true}))
+        },
+    )
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Authorize {
     password: Secret,
 }
@@ -283,9 +344,20 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
         .filter(|_| !host.window_suspended)
         .ok_or_else(|| fail(-32040, "locked", ""))?;
     match op {
-        "preview" => request(line)
-            .and_then(|p| preview(p, wallet.network))
-            .map_err(bad_params),
+        "preview" => {
+            let mut response = request(line)
+                .and_then(|p| preview(p, wallet.network))
+                .map_err(bad_params)?;
+            let upgrade = crate::profile::contact_upgrade_required(&host.places.profile)?;
+            response
+                .as_object_mut()
+                .ok_or_else(|| bad_params("preview"))?
+                .insert("upgrade_required".into(), json!(upgrade));
+            Ok(response)
+        }
+        "accept_qr" => {
+            accept_qr(host, wallet, request(line).map_err(bad_params)?).map_err(bad_params)
+        }
         "identity" => {
             let p: Authorize = request(line).map_err(bad_params)?;
             let s = host.profile_for_session(p.password.0.as_bytes())?;

@@ -19,6 +19,10 @@ impl std::io::Write for Replies {
 }
 
 fn launch(root: &Path, method: &str, params: Value) -> Result<()> {
+    rpc(root, None, method, params).map(drop)
+}
+
+fn rpc(root: &Path, pass: Option<&str>, method: &str, params: Value) -> Result<Value> {
     let mut setup = crate::Setup::product();
     setup.kdf_min_log_n = 10;
     setup.kdf_log_n = 10;
@@ -30,7 +34,12 @@ fn launch(root: &Path, method: &str, params: Value) -> Result<()> {
     ];
     let replies = Replies::default();
     let input = serde_json::json!({"jsonrpc":"2.0","id":1,"method":method,"params":params});
-    let request = format!("{input}\n");
+    let mut request = String::new();
+    if let Some(pass) = pass {
+        let unlock = serde_json::json!({"jsonrpc":"2.0","id":2,"method":"host.unlock","params":{"password":pass}});
+        request.push_str(&format!("{unlock}\n"));
+    }
+    request.push_str(&format!("{input}\n"));
     if crate::run(setup, &args, request.as_bytes(), replies.clone()) != 0 {
         return Err("host start");
     }
@@ -44,12 +53,65 @@ fn launch(root: &Path, method: &str, params: Value) -> Result<()> {
                     eprintln!("unexpected host error category {kind}");
                     Err("host error")
                 }
-                None if v.get("result").is_some() => Ok(()),
+                None if v.get("result").is_some() => {
+                    v.get("result").cloned().ok_or("missing result")
+                }
                 _ => Err("unexpected reply"),
             };
         }
     }
     Err("no reply")
+}
+
+#[test]
+fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let dir = root.join("profile");
+    let password = "isolated test password";
+    launch(
+        root,
+        "host.profile.create",
+        serde_json::json!({"password":password,"network":"test"}),
+    )?;
+    let link = card(7)?.link();
+    let preview = || {
+        rpc(
+            root,
+            Some(password),
+            "host.contact_v2.preview",
+            serde_json::json!({"link":link}),
+        )
+    };
+    let accept = |mutual, upgrade, pass: &str| {
+        rpc(
+            root,
+            Some(password),
+            "host.contact_v2.accept_qr",
+            serde_json::json!({
+                "link":link,"password":pass,"confirm_mutual":mutual,"confirm_upgrade":upgrade,
+            }),
+        )
+    };
+    let before = fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?;
+    assert_eq!(preview()?.get("upgrade_required"), Some(&Value::Bool(true)));
+    assert!(accept(false, true, password).is_err());
+    assert!(accept(true, false, password).is_err());
+    assert!(accept(true, true, "wrong").is_err());
+    assert!(!dir.join(ACTIVE).exists());
+    assert_eq!(
+        fs::read(dir.join(profile::FILE)).map_err(|_| "profile")?,
+        before
+    );
+    let result = accept(true, true, password)?;
+    assert_eq!(result.get("accepted"), Some(&Value::Bool(true)));
+    assert_eq!(result.get("checked"), Some(&Value::Bool(false)));
+    assert_eq!(
+        preview()?.get("upgrade_required"),
+        Some(&Value::Bool(false))
+    );
+    assert_eq!(accept(true, false, password)?, result);
+    Ok(())
 }
 
 #[test]

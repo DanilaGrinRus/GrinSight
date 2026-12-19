@@ -366,6 +366,13 @@ pub fn network(dir: &Path) -> Result<Network, ProfileError> {
     Network::from_name(&read(dir)?.network).ok_or(ProfileError::Damaged("network"))
 }
 
+// Presentation hint only. The actual upgrade is guarded by the authenticated
+// generation in the leased transaction, never by this cleartext field.
+#[cfg(any(test, feature = "contact-v2-preview"))]
+pub(crate) fn contact_upgrade_required(dir: &Path) -> Result<bool, ProfileError> {
+    Ok(read(dir)?.version == VERSION)
+}
+
 /// Open the profile with `password`. A file that asks for less work than
 /// `min_log_n` or for more than [`MAX_LOG_N`] is refused before any work.
 pub fn open(dir: &Path, password: &[u8], min_log_n: u8) -> Result<Secrets, ProfileError> {
