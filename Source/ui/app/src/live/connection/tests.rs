@@ -74,7 +74,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     app.set_nostr_on(true);
     route_error(&app, "nostr");
     paint();
-    assert!(ElementHandle::find_by_accessible_label(&app, check.get_error().as_str()).next().is_some());
+    assert!(ElementHandle::find_by_accessible_label(&app, &format!("!  {}", check.get_error())).next().is_some());
     begin_route_change(&app);
     assert!(check.get_error().is_empty() && check.get_error_target().is_empty());
     check.set_busy(false);

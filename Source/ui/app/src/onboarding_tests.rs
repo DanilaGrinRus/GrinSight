@@ -146,7 +146,7 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         check.set_try_webtunnel(false);
         paint();
         assert!(!check.get_try_any());
-        assert!(shown(&app, "Tick at least one way."));
+        assert!(shown(&app, "!  Tick at least one way."));
         check.set_try_obfs4(true);
         assert!(check.get_try_any());
         press(&app, "Tor except GlauxMail")?;

@@ -705,7 +705,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     g.set_i2p_state("key_error".into());
     stopped.set(false);
     paint();
-    assert!(exists("Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."));
+    assert!(exists("!  Cannot read or save the local I2P key. Check file access, then turn reception off and on. Do not delete the key."));
     button(&app, "Stop listener")?.invoke_accessible_default_action();
     assert!(stopped.get());
     g.set_configured_enabled(false);

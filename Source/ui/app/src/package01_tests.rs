@@ -1059,7 +1059,7 @@ fn payment_notices_are_painted_in_both_layouts() -> Result<(), Box<dyn std::erro
                 app.set_wait_note("Cannot cancel 111".into());
                 app.set_signed_notice("Payment signed 111".into());
                 let original = paint();
-                for (label, warning) in [("Cannot cancel 111", true), ("Payment signed 111", false)] {
+                for (label, warning) in [("!  Cannot cancel 111", true), ("Payment signed 111", false)] {
                     let line = element(&app, label, AccessibleRole::Text)?;
                     let (at, size) = (line.absolute_position(), line.size());
                     let fits = at.x >= 0. && at.y >= 0. && size.width > 0. && size.height > 0.

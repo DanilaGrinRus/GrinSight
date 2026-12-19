@@ -1160,6 +1160,11 @@ mod tests {
         let seen = Rc::new(std::cell::Cell::new(-1));
         let tracked = seen.clone();
         let feed = app.global::<crate::ui::NoticeFeed>();
+        let weak = app.as_weak();
+        feed.on_history(move |token| {
+            assert_eq!(token, 0);
+            if let Some(app) = weak.upgrade() { app.global::<Activity>().set_open(4); }
+        });
         feed.on_navigate(move |token| tracked.set(token));
         feed.set_groups(crate::model(vec![crate::ui::NoticeGroup {
             token: 42, label: "Алиса".into(), text: "Новое сообщение".into(), ..Default::default()
@@ -1187,7 +1192,7 @@ mod tests {
         assert!(book.absolute_position().x >= chat.absolute_position().x);
         assert!(book.absolute_position().x + book.size().width <= chat.absolute_position().x + chat.size().width);
         capture("notices.bmp")?;
-        press(&app, "Журнал уведомлений")?;
+        press(&app, "Журнал уведомлений · 0")?;
         frames(2);
         assert_eq!(seen.get(), -1);
         assert_eq!(activity.get_open(), 4);
@@ -1196,7 +1201,7 @@ mod tests {
         activity.set_open(-1);
         app.global::<Settings>().set_notices_muted(true);
         frames(2);
-        assert!(!has("Переписка · 3") && has("Журнал уведомлений"));
+        assert!(!has("Переписка · 3") && has("Журнал уведомлений · 0"));
         app.global::<Commands>().set_open(true);
         press(&app, "Что умеет строка")?;
         assert!(app.global::<Commands>().get_guide() && !app.global::<Commands>().get_open());
