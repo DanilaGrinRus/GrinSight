@@ -1,3 +1,4 @@
+import { NoticeBell } from "notice-popups.slint";
 // The chain gauge, the status strip, payment delivery and the phone blocks.
 // Moved out of app.slint unchanged (0.5.3).
 
@@ -311,7 +312,7 @@ export component PhoneTop inherits HorizontalLayout {
     callback problems();
     callback lock();
     height: 48px;
-    spacing: root.width < 390px ? 4px : 8px;
+    spacing: root.width < 438px ? 4px : 8px;
     VerticalLayout { alignment: center; FlipLogo { width: 30px; height: 38px; } }
     VerticalLayout {
         alignment: center;
@@ -319,7 +320,7 @@ export component PhoneTop inherits HorizontalLayout {
         horizontal-stretch: 1;
         min-width: 0px;
         // 0.5.3: the name opens the wallet's menu, as on a computer
-        if root.wallet-name != "": WalletNameButton { text: root.wallet-name; ink: Theme.text; font-size: root.width < 390px ? 15px : 16px; font-weight: 700; tall: 30px; }
+        if root.wallet-name != "": WalletNameButton { text: root.wallet-name; ink: Theme.text; font-size: root.width < 438px ? 15px : 16px; font-weight: 700; tall: 30px; }
         Text { text: root.network; color: Theme.muted; font-size: root.wallet-name != "" ? 12px : 14px; font-weight: 600; }
     }
     if root.active-problems > 0: VerticalLayout {
@@ -336,12 +337,13 @@ export component PhoneTop inherits HorizontalLayout {
     VerticalLayout {
         alignment: center;
         PhoneStatus {
-            limit: max(86px, root.width - (root.active-problems > 0 ? 238px : 180px));
+            limit: max(86px, root.width - (root.active-problems > 0 ? 286px : 228px));
             text: root.verified-chip;
             good: root.verified-good;
             clicked => { root.status(); }
         }
     }
+    VerticalLayout { alignment: center; NoticeBell {} }
     VerticalLayout { alignment: center; IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } } }
 }
 

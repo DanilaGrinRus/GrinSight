@@ -764,12 +764,7 @@ export component Dashboard inherits Rectangle {
         padding: root.narrow ? 12px : 16px;
         spacing: root.narrow ? 10px : 12px;
 
-        if Device.phone: HorizontalLayout {
-            height: 48px;
-            spacing: 4px;
-            VerticalLayout { alignment: center; NoticeBell {} }
-            PhoneTop {
-            horizontal-stretch: 1;
+        if Device.phone: PhoneTop {
             wallet-name: Wallets.names[Wallets.current] != "" || Wallets.list.length > 1 || Wallets.current > 1 ? root.shown-name : "GrinSight";
             network: root.network;
             verified-chip: root.verified-chip;
@@ -778,7 +773,6 @@ export component Dashboard inherits Rectangle {
             status => { root.phone-status = true; }
             problems => { root.open(19); }
             lock => { root.leave(); }
-            }
         }
         if !Device.phone: HorizontalLayout {
             height: 46px;
