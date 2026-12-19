@@ -615,6 +615,50 @@ fn verify_overlap(
 }
 
 #[test]
+#[ignore = "public GRINKD01 dump and complete headers through both pinned points"]
+fn native_public_full_kernels() -> Test {
+    Net::Main.enter();
+    let dir = path("GRINSIGHT_NATIVE_FULL")?;
+    let mut headers = BufReader::new(fs::File::open(dir.join("prefix.headers"))?);
+    let mut dump = BufReader::new(fs::File::open(dir.join("kernels.dump"))?);
+    let mut meta = [0; 88];
+    dump.read_exact(&mut meta)?;
+    assert_eq!(&meta[..8], b"GRINKD01");
+    let mut pass = Frontier::default();
+    let start = Instant::now();
+    let mut kernels = Vec::new();
+    for (m3, m5) in [(OLD_M3, OLD_M5), (RELEASE_RECEIPT, RELEASE_KERNELS)] {
+        let point = Boundary::from_pair(&VerifiedPair::open(m3, m5, NOW)?)?;
+        while pass.count < point.count {
+            let header = read_one(&mut headers)?;
+            kernels.clear();
+            for _ in 0..pass.needed(&header)? {
+                kernels.push(
+                    ser::deserialize(
+                        &mut dump,
+                        ProtocolVersion(1),
+                        DeserializationMode::default(),
+                    )
+                    .map_err(|_| "kernel")?,
+                );
+            }
+            pass.apply(header, &kernels, true)?;
+        }
+        pass.seal(&point)?;
+        println!("Mainnet from genesis: height={} roots, peaks, excess and {} individual signatures OK in {:?}",
+            point.header.height, pass.count, start.elapsed());
+    }
+    let tip = pass.tip.ok_or("missing tip")?;
+    assert_eq!(meta[8..16], tip.height.to_be_bytes());
+    assert_eq!(meta[16..48], hash_bytes(&tip));
+    assert_eq!(meta[48..56], tip.kernel_mmr_size.to_be_bytes());
+    assert_eq!(&meta[56..88], tip.kernel_root.as_bytes());
+    assert_eq!(dump.read(&mut [0])?, 0);
+    assert_eq!(headers.read(&mut [0])?, 0);
+    Ok(())
+}
+
+#[test]
 #[ignore = "public M35 archive segments and consecutive blocks"]
 fn native_public_tail() -> Test {
     let temp = tempfile::tempdir()?;
