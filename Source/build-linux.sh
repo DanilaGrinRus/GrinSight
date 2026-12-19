@@ -156,13 +156,13 @@ chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_D
   if [[ $4 == 1 ]]; then b transport/exchange-orkoswap --bin fly-exchange; fi
   b onion --bin fly-onion
   if [[ $1 == core ]]; then exit 0; fi
-  CARGO_TARGET_DIR="$7/target-ui" b ui/app --jobs "$6" --features qa-tools --bin fly-ui
-  cp "$7/target-ui/release/fly-ui" "$build_dir/qa-ui"
-  CARGO_TARGET_DIR="$7/target-ui" b ui/app --jobs "$6" --bin fly-ui' bash "$PHASE" "$CHROOT_WORK" "$host_features_csv" "$with_exchange" "$core_jobs" "$ui_jobs" "$CHROOT_CACHE"
+  b ui/app --jobs "$6" --features qa-tools --bin fly-ui
+  cp "$7/target/release/fly-ui" "$build_dir/qa-ui"
+  b ui/app --jobs "$6" --bin fly-ui' bash "$PHASE" "$CHROOT_WORK" "$host_features_csv" "$with_exchange" "$core_jobs" "$ui_jobs" "$CHROOT_CACHE"
 if [[ $PHASE == core ]]; then say "core phase complete"; exit 0; fi
 
 layout_check="$SRC/ui/app/layout/stages/check.py"
-layout_deps="$CACHE/target-ui/release/fly-ui.d"
+layout_deps="$CACHE/target/release/fly-ui.d"
 if command -v python3 >/dev/null; then
   python3 "$layout_check" --dep-info "$layout_deps"
 else
@@ -171,7 +171,7 @@ fi
 
 say "scenario on Debian 10 (the oldest system)"
 chroot "$OLD" bash -c 'set -euo pipefail; T=$(mktemp -d); trap '\''rm -rf "$T"'\'' EXIT
-  "$1/target-ui/release/fly-ui" --check-install
+  "$1/target/release/fly-ui" --check-install
   "$2/qa-ui" --scenario "$T/out" --host "$1/target/release/fly-paycore-host" --profile "$T/p" --guard-dir "$T/g" | tail -1' bash "$CHROOT_CACHE" "$CHROOT_WORK"
 
 # ---- one fresh tree for every package
@@ -181,7 +181,7 @@ mkdir "$TREE"
 # Keep the published Flutter package grinsight installable alongside this one.
 PACKAGE=grinsight-wallet
 LIB=/usr/lib/$PACKAGE
-install -D -m755 "$CACHE/target-ui/release/fly-ui" "$TREE$LIB/grinsight"
+install -D -m755 "$CACHE/target/release/fly-ui" "$TREE$LIB/grinsight"
 install -D -m755 "$CACHE/target/release/fly-paycore-host" "$TREE$LIB/bin/grinsight-host"
 helpers=(chain mailbox onion board)
 [[ "$with_exchange" == 0 ]] || helpers+=(exchange)
@@ -237,7 +237,7 @@ D="$PACK_WORK/debroot" && cp -a "$TREE" "$D" && mkdir -p "$D/DEBIAN"
 printf 'deb\n' > "$D$LIB/update-package-format"
 DEPS=$(chroot "$OLD" bash -c 'set -e; build_dir=$1; shift; w=$(mktemp -d); trap '\''rm -rf "$w"'\'' EXIT
   cd "$w"; mkdir debian; touch debian/control
-  elf=(-e "$build_dir/target-ui/release/fly-ui" -e "$build_dir/target/release/fly-paycore-host")
+  elf=(-e "$build_dir/target/release/fly-ui" -e "$build_dir/target/release/fly-paycore-host")
   for helper in "$@"; do elf+=(-e "$build_dir/target/release/fly-$helper"); done
   dpkg-shlibdeps -O "${elf[@]}" 2>/dev/null' \
   bash "$CHROOT_CACHE" "${helpers[@]}" | sed -n 's/^shlibs:Depends=//p')

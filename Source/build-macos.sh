@@ -41,33 +41,11 @@ rustup toolchain install "$TOOLCHAIN" --profile minimal >/dev/null
 for t in "${targets[@]}"; do rustup target add --toolchain "$TOOLCHAIN" "$t" >/dev/null; done
 export RUSTUP_TOOLCHAIN=$TOOLCHAIN
 
-# The offline sets are used where they are in the tree; a configuration whose
-# set is missing (a checkout without the vendored crates) is moved aside for
-# this build only, and the crates come from crates.io at the versions of the
-# lock files.
-disabled_cfgs=()
-restore_configs() {
-  ((${#disabled_cfgs[@]})) || return 0
-  for cfg in "${disabled_cfgs[@]}"; do mv "$cfg.offline-set-missing" "$cfg"; done
-}
-trap restore_configs EXIT
-for cfg in .cargo/config.toml ui/.cargo/config.toml transport/*/.cargo/config.toml transport/.cargo/config.toml; do
-  [ -f "$cfg" ] || continue
-  # Transport children enable offline mode but inherit their directory.
-  # Inspect all children before moving the shared file.
-  source_cfg=$cfg
-  if [[ "$cfg" == transport/*/.cargo/config.toml ]] && grep -q '^replace-with *= *"nostr-vendored-sources"' "$cfg"; then
-    source_cfg=transport/.cargo/config.toml
-  fi
-  dir=$(sed -n 's/^directory *= *"\(.*\)"/\1/p' "$source_cfg" | head -1)
-  base=$(dirname "$(dirname "$source_cfg")")
-  if [ -n "$dir" ] && [ ! -d "$base/$dir" ]; then
-    [ ! -e "$cfg.offline-set-missing" ] || { say "leftover backup at $cfg.offline-set-missing"; exit 1; }
-    say "no $base/$dir: $cfg set aside for this build"
-    mv "$cfg" "$cfg.offline-set-missing"
-    disabled_cfgs+=("$cfg")
-  fi
-done
+# Use the common registry in a prepared checkout. A clean macOS worker
+# obtains the locked packages once before any helper is built.
+if [[ ! -d vendor-crates ]]; then
+  python3 tools-audit/release-cargo-sources.py prepare
+fi
 
 export CARGO_TARGET_DIR="$ROOT/target-macos"
 path_check="$ROOT/tools-release/build-paths.py"
@@ -192,8 +170,6 @@ hdiutil detach "$mountpoint"
 rmdir "$mountpoint"
 (cd "$OUT" && shasum -a 256 "$(basename "$DMG")" > SHA256SUMS.txt && cat SHA256SUMS.txt)
 if [[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]]; then
-  restore_configs
-  disabled_cfgs=()
   python3 "$ROOT/tools-release/build-record.py" record "$VER" "$mac_target" "$DMG"
 fi
 say "done: $DMG"

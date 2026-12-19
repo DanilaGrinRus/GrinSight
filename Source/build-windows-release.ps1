@@ -29,7 +29,7 @@ $jobs = @(
     @{crate='transport\mailbox-nostr'; target='target-core'; bin='fly-mailbox'},
     @{crate='transport\board-nostr'; target='target-core'; bin='fly-board'})
 if ($WithExchange) { $jobs += @{crate='transport\exchange-orkoswap'; target='target-core'; bin='fly-exchange'} }
-if ($Phase -ne 'Core') { $jobs += @{crate='ui\app'; target='target-ui'; bin='fly-ui'} }
+if ($Phase -ne 'Core') { $jobs += @{crate='ui\app'; target='target-core'; bin='fly-ui'} }
 $previousTargetDir = $env:CARGO_TARGET_DIR
 $previousEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS
 $previousNativeFlags = $env:_CL_
@@ -90,7 +90,7 @@ try {
     if ($Phase -eq 'Core') { return }
     $argsForPack = @{
         OutputDir=$stage
-        WindowExe="$cargoRoot\target-ui\$windowsTarget\release\fly-ui.exe"
+        WindowExe="$cargoRoot\target-core\$windowsTarget\release\fly-ui.exe"
         HostExe="$cargoRoot\target-core\$windowsTarget\release\fly-paycore-host.exe"
         ChainExe="$cargoRoot\target-core\$windowsTarget\release\fly-chain.exe"
         MailboxExe="$cargoRoot\target-core\$windowsTarget\release\fly-mailbox.exe"

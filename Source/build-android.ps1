@@ -127,7 +127,7 @@ $env:ANDROID_NDK_HOME = $ndk; $env:ANDROID_NDK_ROOT = $ndk; $env:ANDROID_NDK = $
 Say "NDK $ndk"
 
 $coreTarget = Join-Path $root 'target-android-core'
-$uiTarget = Join-Path $root 'target-android-ui'
+$uiTarget = $coreTarget
 # XT, comparison builds and direct Cargo runs can all replace the same .so.
 # Invalidate before building. Only allow reuse of the verified default UI.
 foreach ($t in $targets) {

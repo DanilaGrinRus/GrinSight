@@ -38,21 +38,21 @@ function Build($what, $dir, $target, $extra, $fromRoot) {
 }
 
 $failed = 0
-if ((Build 'host' "$core\paycore\host" 'C:\DHW\dist\target-host' '--bin fly-paycore-host' $false) -ne 0) { $failed++ }
-if ((Build 'chain' "$core\chain\fly-chain" 'C:\DHW\dist\target-chain' '' $false) -ne 0) { $failed++ }
-if ((Build 'mailbox' "$core\transport\mailbox-nostr" 'C:\DHW\dist\target-mailbox' '--bin fly-mailbox' $false) -ne 0) { $failed++ }
+if ((Build 'host' "$core\paycore\host" 'C:\DHW\dist\target-core' '--bin fly-paycore-host' $false) -ne 0) { $failed++ }
+if ((Build 'chain' "$core\chain\fly-chain" 'C:\DHW\dist\target-core' '' $false) -ne 0) { $failed++ }
+if ((Build 'mailbox' "$core\transport\mailbox-nostr" 'C:\DHW\dist\target-core' '--bin fly-mailbox' $false) -ne 0) { $failed++ }
 # Tor for payments to and from the wallet's address; it shares the chain's build folder (the same Tor crates)
-if ((Build 'onion' "$core\onion" 'C:\DHW\dist\target-chain' '--bin fly-onion' $false) -ne 0) { $failed++ }
+if ((Build 'onion' "$core\onion" 'C:\DHW\dist\target-core' '--bin fly-onion' $false) -ne 0) { $failed++ }
 # the interface offline from vendor-crates when that set is there
 $uiFromRoot = -not (Test-Path "$core\vendor-crates")
-if ((Build 'ui' "$core\ui\app" 'C:\DHW\dist\target-ui' '' $uiFromRoot) -ne 0) { $failed++ }
+if ((Build 'ui' "$core\ui\app" 'C:\DHW\dist\target-core' '' $uiFromRoot) -ne 0) { $failed++ }
 if ($failed -ne 0) { Say "builds failed: $failed"; exit 1 }
 
-Copy-Item 'C:\DHW\dist\target-ui\release\fly-ui.exe' "$pack\GrinSight.exe"
-Copy-Item 'C:\DHW\dist\target-host\release\fly-paycore-host.exe' "$pack\bin\grinsight-host.exe"
-Copy-Item 'C:\DHW\dist\target-chain\release\fly-chain.exe' "$pack\bin\grinsight-chain.exe"
-Copy-Item 'C:\DHW\dist\target-mailbox\release\fly-mailbox.exe' "$pack\bin\grinsight-mailbox.exe"
-Copy-Item 'C:\DHW\dist\target-chain\release\fly-onion.exe' "$pack\bin\grinsight-onion.exe"
+Copy-Item 'C:\DHW\dist\target-core\release\fly-ui.exe' "$pack\GrinSight.exe"
+Copy-Item 'C:\DHW\dist\target-core\release\fly-paycore-host.exe' "$pack\bin\grinsight-host.exe"
+Copy-Item 'C:\DHW\dist\target-core\release\fly-chain.exe' "$pack\bin\grinsight-chain.exe"
+Copy-Item 'C:\DHW\dist\target-core\release\fly-mailbox.exe' "$pack\bin\grinsight-mailbox.exe"
+Copy-Item 'C:\DHW\dist\target-core\release\fly-onion.exe' "$pack\bin\grinsight-onion.exe"
 # The program for Tor bridges (obfs4, Snowflake) is not built here: it is the lyrebird of the
 # official Tor Expert Bundle, fetched and checked by get-tor-bridge-programs.ps1 (the archive's
 # SHA-256 is pinned there; the list of checksums is signed by the Tor Browser developers).
