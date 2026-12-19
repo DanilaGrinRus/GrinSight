@@ -1,5 +1,4 @@
 use crate::checked::{Checked, TestFailure, TestResult};
-use crate::live::FeedAmount;
 use crate::sync::{self, Journal, Kind, Trouble};
 use crate::ui::{App, Device, Files, Glaux, Help, Qr, Settings};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
@@ -440,6 +439,67 @@ fn personal_v2_defaults_do_not_follow_the_owner_into_publication() -> Result<(),
 }
 
 #[test]
+fn permanent_card_checks_copy_and_share_and_hides_revoked_qr() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::permanent_card_checks_copy_and_share_and_hides_revoked_qr")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let seen = calls.clone();
+    app.on_contact_v2_present(move |action| seen.borrow_mut().push(action.to_string()));
+    app.set_sheet(23);
+    app.set_contact_v2_tool(1);
+    app.set_contact_v2_card_state("ready".into());
+    app.set_contact_v2_card_mode("card".into());
+    app.set_contact_v2_invite(true);
+    app.set_contact_v2_name("Ana".into());
+    let link = format!("grinsight:contact?v=2&d=abc&i={}", "A".repeat(22));
+    app.set_contact_v2_issued(link.as_str().into());
+    screen.paint(360);
+    calls.borrow_mut().clear();
+    button(&app, "Copy the card")?.invoke_accessible_default_action();
+    button(&app, "Share")?.invoke_accessible_default_action();
+    assert_eq!(calls.borrow().as_slice(), ["copy", "share"]);
+    assert!(screen.clipboard.borrow().is_empty());
+    app.invoke_contact_v2_copy_fresh("old".into());
+    assert!(screen.clipboard.borrow().is_empty());
+    app.invoke_contact_v2_copy_fresh(link.as_str().into());
+    assert_eq!(screen.clipboard.borrow().as_str(), link);
+    element(&app, "ContactIssueV2::card-menu")?.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app, "Change code")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(calls.borrow().len(),2);
+    button(&app, "Confirm")?.invoke_accessible_default_action();
+    assert_eq!(calls.borrow().as_slice(), ["copy", "share", "new"]);
+    let changed = format!("grinsight:contact?v=2&d=abc&i={}", "B".repeat(22));
+    app.set_contact_v2_issued(changed.as_str().into());
+    app.set_contact_v2_previous_invalid(true);
+    screen.paint(360);
+    screen.clipboard.borrow_mut().clear();
+    app.invoke_contact_v2_copy_fresh(link.as_str().into());
+    assert!(screen.clipboard.borrow().is_empty());
+    element(&app, "ContactIssueV2::card-menu")?.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app, "Revoke all invitations")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(calls.borrow().len(),3);
+    button(&app, "Confirm")?.invoke_accessible_default_action();
+    assert_eq!(calls.borrow().as_slice(), ["copy", "share", "new", "rotate"]);
+    app.set_contact_v2_issued("".into());
+    app.set_contact_v2_invite(false);
+    app.set_contact_v2_card_state("revoked".into());
+    screen.paint(360);
+    assert!(button(&app,"Share").is_err());
+    assert!(button(&app,"Change code").is_err());
+    assert_eq!(calls.borrow().len(),4);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn signed_card_ui_keeps_the_legacy_card_and_never_auto_sends() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::signed_card_ui_keeps_the_legacy_card_and_never_auto_sends")? {
         return Ok(());
@@ -458,6 +518,9 @@ fn signed_card_ui_keeps_the_legacy_card_and_never_auto_sends() -> Result<(), Box
     app.set_contact_v2_relays(crate::model(vec!["wss://relay.test".into()]));
     screen.paint(360);
     button(&app,"For publication")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(button(&app,"For older versions").is_err());
+    element(&app, "ContactIssueV2::card-menu")?.invoke_accessible_default_action();
     screen.paint(360);
     button(&app,"For older versions")?.invoke_accessible_default_action();
     screen.paint(360);
@@ -3323,11 +3386,12 @@ fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<d
         if flow {
             app.set_all_ops(crate::model(["+0.01", "+12.23456789", "+0.000000001"].into_iter()
                 .map(|value| crate::ui::OpLine {
+                    amount: value.into(),
                     who: "Анна".into(),
                     sub: "Получено · в блоке".into(),
                     incoming: true,
                     ..Default::default()
-                }.with_feed_amount(value.into())).collect()));
+                }).collect()));
             screen.paint(width);
             let positions: Vec<_> = ElementHandle::find_by_element_id(&app, "FeedRow::feed-value")
                 .map(|row| row.absolute_position().x + row.size().width).collect();

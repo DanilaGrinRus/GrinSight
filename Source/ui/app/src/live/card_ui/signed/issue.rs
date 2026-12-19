@@ -1,4 +1,5 @@
 use super::*;
+mod presentation;
 
 pub(super) fn clear(app: &App) {
     with(|f| {
@@ -6,6 +7,13 @@ pub(super) fn clear(app: &App) {
         f.card_v2_tool = None;
     });
     app.set_contact_v2_tool(0);
+    app.set_contact_v2_public(false);
+    app.set_contact_v2_copied(false);
+    app.set_contact_v2_handle(SharedString::new());
+    app.set_contact_v2_previous_invalid(false);
+    app.set_contact_v2_card_mask(0);
+    app.set_contact_v2_card_mode(SharedString::new());
+    app.set_contact_v2_card_state("loading".into());
     app.set_contact_v2_relays(model(Vec::new()));
     app.set_contact_v2_issued(SharedString::new());
     app.set_contact_v2_invite(false);
@@ -51,7 +59,10 @@ fn issued(v: &Value) -> Option<&str> {
     Some(link)
 }
 
-fn issue(app: &App, name: SharedString, password: SharedString, mask: i32, i2p: bool, grin: bool, public: bool) {
+fn issue(app: &App, name: SharedString, password: SharedString, mask: i32, i2p: bool, grin: bool, consent: bool) {
+    let public = app.get_contact_v2_public();
+    if app.get_contact_v2_concealed() || consent != app.get_contact_v2_upgrade()
+        || !matches!(app.get_contact_v2_card_state().as_str(), "missing" | "changed" | "edit") { return; }
     let Some(ticket) = ticket(app, 1) else { return };
     if (public && i2p) || !app.get_contact_v2_issued().is_empty() || !(1..=1024).contains(&password.len()) { return; }
     let shown = foreign_line(&name, 64);
@@ -64,40 +75,16 @@ fn issue(app: &App, name: SharedString, password: SharedString, mask: i32, i2p: 
     app.set_sheet_busy(true);
     app.set_sheet_error(SharedString::new());
     spawn(app, move || client.call_secret("host.contact_v2.issue", json!({
-        "name":name.as_str(), "relays":relays, "include_i2p":i2p, "include_grin":grin, "audience":if public { "public" } else { "personal" }
+        "confirm_upgrade":consent, "name":name.as_str(), "relays":relays, "include_i2p":i2p, "include_grin":grin, "audience":if public { "public" } else { "personal" }
     }), "password", &password, SLOW), move |app, response| {
         if !current_tool(app, 1, &ticket) { return; }
         app.set_sheet_busy(false);
-        if let Some(link) = response.as_ref().ok().and_then(issued).filter(|v| !public || !v.contains("&i=")) {
-            app.set_contact_v2_invite(link.contains("&i="));
-            app.set_contact_v2_issued(link.into());
+        if app.get_contact_v2_concealed() || app.get_contact_v2_public() != public { return; }
+        if let Ok(value) = response {
+            presentation::render(app, &value, "issue");
         } else {
             sheet_error(app, tr("Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays.",
                 "Не удалось выпустить визитку. Проверьте пароль, время и выбранные каналы. Сократите имя или число реле."));
-        }
-    });
-}
-
-fn invite(app: &App, password: SharedString) {
-    let Some(ticket) = ticket(app, 1) else { return };
-    let link = Zeroizing::new(app.get_contact_v2_issued().to_string());
-    if link.is_empty() || !(1..=1024).contains(&password.len()) || !app.get_contact_v2_invite() { return; }
-    let Some(client) = client() else { return };
-    let password = Zeroizing::new(password.to_string());
-    app.set_sheet_busy(true);
-    app.set_sheet_error(SharedString::new());
-    spawn(app, move || {
-        let card = link.split_once("&i=")?.0;
-        let v = client.call_secrets("host.contact_v2.invitation", json!({"confirm_issue":true}),
-            &[("link",card),("password",password.as_str())], SLOW).ok()?;
-        let next = issued(&v)?;
-        (next.split_once("&i=")?.0 == card && next != link.as_str()).then(|| Zeroizing::new(next.to_owned()))
-    }, move |app, next| {
-        if !current_tool(app, 1, &ticket) { return; }
-        app.set_sheet_busy(false);
-        match next {
-            Some(next) => app.set_contact_v2_issued(next.as_str().into()),
-            None => sheet_error(app, tr("Code unavailable. Check the invitation settings.", "Код недоступен. Проверьте настройки приглашений.")),
         }
     });
 }
@@ -118,7 +105,7 @@ pub(super) fn wire(app: &App) {
                 with(|f| f.card_v2_tool = Some(Arc::new(())));
                 app.set_contact_v2_available(true);
                 app.set_contact_v2_tool(1);
-                mail::check_v2(&app);
+                presentation::request(&app, "open");
             }
             return;
         }
@@ -127,13 +114,16 @@ pub(super) fn wire(app: &App) {
         with(|f| f.card_v2_tool = Some(Arc::new(())));
         app.set_sheet_error(SharedString::new());
         app.set_contact_v2_tool(tool);
+        if tool == 1 { presentation::request(&app, "open"); }
     });
     let weak = app.as_weak();
-    app.on_contact_v2_issue(move |name, password, mask, i2p, grin, public| {
-        if let Some(app) = weak.upgrade() { issue(&app, name, password, mask, i2p, grin, public); }
+    app.on_contact_v2_issue(move |name, password, mask, i2p, grin, consent| {
+        if let Some(app) = weak.upgrade() { issue(&app, name, password, mask, i2p, grin, consent); }
     });
     let weak = app.as_weak();
-    app.on_contact_v2_make_code(move |password| { if let Some(app) = weak.upgrade() { invite(&app, password); } });
+    app.on_contact_v2_present(move |action| {
+        if let Some(app) = weak.upgrade() { presentation::request(&app, action.as_str()); }
+    });
 }
 
 #[cfg(test)]

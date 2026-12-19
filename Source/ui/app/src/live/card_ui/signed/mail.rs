@@ -2,18 +2,13 @@
 use super::*;
 
 pub(crate) fn check_v2(app: &App) {
-    let owner = issue::owner(app);
-    if (!active(app) && !owner) || app.get_contact_v2_open() { return; }
+    if !active(app) || app.get_contact_v2_open() || app.get_contact_v2_tool()!=0 { return; }
     let Some(client) = client() else { return };
     // This call reads local configuration only. Older hosts do not expose v2.
     spawn(app, move || client.call("host.contact_v2.relays", json!({}), QUICK), move |app, result| {
-        if (if owner { issue::owner(app) } else { active(app) }) && !app.get_contact_v2_open() {
+        if active(app) && !app.get_contact_v2_open() && app.get_contact_v2_tool()==0 {
             let available = matches!(&result, Err(CallError::Rpc { name, .. }) if name == "bad_params");
             let relays = result.as_ref().ok().and_then(|v| v.get("relays")?.as_array());
-            if owner && !available && relays.is_none() {
-                clear_v2(app);
-                return;
-            }
             app.set_contact_v2_available(available || relays.is_some());
             let selected: Vec<String> = relays.into_iter().flatten().filter_map(Value::as_str)
                 .filter(|s| s.starts_with("wss://") && s.bytes().all(|b| b.is_ascii_graphic()))

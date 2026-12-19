@@ -3230,48 +3230,118 @@ export component ContactIssueV2 inherits Sheet {
     private property <bool> public-grin;
     private property <bool> i2p: true;
     private property <bool> i2p-ready: Glaux.known && Glaux.enabled && Glaux.i2p-ready;
-    private property <bool> signed-i2p;
-    private property <bool> signed-grin;
-    private property <bool> publishable;
-    private property <bool> copied;
-    private property <bool> reissue;
+    in property <bool> signed-i2p;
+    in property <bool> signed-grin;
+    in property <string> card-name;
+    in property <int> relay-count;
+    in property <int> card-mask;
+    in property <bool> upgrade;
+    in property <string> status;
+    in property <string> mode;
+    in property <bool> concealed;
+    in property <bool> copied;
+    in-out property <bool> publishable;
+    private property <bool> confirmed;
+    private property <bool> menu-open;
+    in property <bool> previous-invalid;
+    private property <string> pending;
+    private property <bool> revoke: root.pending != "";
+    private property <bool> draft: root.status == "missing" || root.status == "changed" || root.status == "edit";
+    private property <bool> ready: !root.concealed && root.status == "ready" && root.link != "";
     private property <bool> use-first: root.relays.length > 0 && (root.publishable ? root.public-first : root.first);
     private property <bool> use-second: root.relays.length > 1 && (root.publishable ? root.public-second : root.second);
     private property <bool> use-third: root.relays.length > 2 && (root.publishable ? root.public-third : root.third);
     private property <int> selected: (root.use-first ? 1 : 0) + (root.use-second ? 2 : 0) + (root.use-third ? 4 : 0);
     callback issue(string, string, int, bool, bool, bool);
-    callback make-code(string);
+    callback present(string);
     callback legacy();
-    changed link => { root.copied = false; root.reissue = false; root.password = ""; }
-    changed publishable => { root.password = ""; }
-    can-close: !root.busy;
-    title: @tr("My contact card") + " · v2";
-    card-width: 560px;
-    row-spacing: 8px;
-    footer-label: root.link == "" ? @tr("Sign my contact card") : root.copied ? @tr("Copied") : @tr("Copy signed card");
-    footer-enabled: !root.busy && (root.link != "" || (root.relays.length > 0 && root.selected != 0 && root.password != "" && root.name != ""));
-    footer-action => {
-        if root.link != "" {
-            copy.text = root.link; copy.select-all(); copy.copy(); copy.text = "";
-            root.copied = true;
-        } else if root.footer-enabled {
-            root.signed-i2p = !root.publishable && root.i2p-ready && root.i2p;
-            root.signed-grin = root.grin-ready && (root.publishable ? root.public-grin : root.grin);
-            root.issue(root.name, root.password, root.selected, root.signed-i2p, root.signed-grin, root.publishable);
-            root.password = "";
+    function reset-form() {
+        root.password = ""; root.confirmed = false; root.menu-open = false; root.pending = "";
+    }
+    function choose(public-tab: bool) {
+        if root.publishable != public-tab {
+            root.reset-form();
+            root.publishable = public-tab;
+            root.present("switch");
         }
     }
-    copy := TextInput { visible: false; width: 0px; height: 0px; }
-    if root.link == "": VerticalLayout {
-        spacing: 7px;
+    function load-card() {
+        root.reset-form();
+        if root.publishable {
+            root.public-name = root.card-name;
+            root.public-grin = root.signed-grin;
+            root.public-first = mod(root.card-mask, 2) == 1;
+            root.public-second = mod(root.card-mask, 4) >= 2;
+            root.public-third = root.card-mask >= 4;
+        } else {
+            root.personal-name = root.card-name;
+            root.grin = root.signed-grin;
+            root.i2p = root.signed-i2p;
+            root.first = mod(root.card-mask, 2) == 1;
+            root.second = mod(root.card-mask, 4) >= 2;
+            root.third = root.card-mask >= 4;
+        }
+
+    }
+    changed concealed => { root.reset-form(); }
+    changed status => { root.reset-form(); if root.status == "changed" { root.load-card(); } }
+    can-close: !root.busy;
+    title: @tr("My contact card");
+    card-width: 560px;
+    row-spacing: 8px;
+    footer-label: root.revoke ? "" : root.draft ? @tr("Sign my contact card")
+        : root.ready ? (root.copied ? @tr("Copied") : @tr("Copy the card")) : "";
+    footer-enabled: !root.busy && !root.concealed && !root.revoke && (root.ready
+        || (root.draft && root.selected != 0 && root.password != "" && root.name != "" && (!root.upgrade || root.confirmed)));
+    footer-action => {
+        if root.footer-enabled {
+            if root.ready { root.present("copy"); }
+            else if root.draft {
+                root.issue(root.name, root.password, root.selected, !root.publishable && root.i2p-ready && root.i2p,
+                    root.grin-ready && (root.publishable ? root.public-grin : root.grin), root.upgrade && root.confirmed);
+                root.password = "";
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 5px;
+        Segment { text: @tr("Show in person"); selected: !root.publishable; enabled: !root.busy; clicked => { root.choose(false); } }
+        Segment { text: @tr("For publication"); selected: root.publishable; enabled: !root.busy; clicked => { root.choose(true); } }
+        card-menu := IconBtn { sign: Icons.more; says: @tr("More"); enabled: !root.busy; clicked => { root.pending = ""; root.menu-open = !root.menu-open; } }
+    }
+    if root.menu-open && !root.revoke: VerticalLayout {
+        spacing: 6px;
+        if root.ready && root.invite && !root.publishable: Btn {
+            size: S; text: @tr("Change code"); enabled: !root.busy;
+            clicked => { root.pending = "new"; }
+        }
+        if root.allow-legacy: Btn { size: S; text: @tr("For older versions"); enabled: !root.busy; clicked => { root.reset-form(); root.legacy(); } }
+        Btn { size: S; text: @tr("Revoke all invitations"); enabled: !root.busy; clicked => { root.password = ""; root.pending = "rotate"; } }
+    }
+    if root.revoke: VerticalLayout {
+        spacing: 6px;
+        Muted { text: root.pending == "new" ? @tr("The old QR code will stop working for new requests. Your other invitations will still work.") : @tr("All issued invitations will stop working. Pending requests will stay in your inbox."); wrap: word-wrap; }
         HorizontalLayout {
             spacing: 6px;
-            Segment { text: @tr("Show in person"); selected: !root.publishable; enabled: !root.busy; clicked => { root.publishable = false; } }
-            Segment { text: @tr("For publication"); selected: root.publishable; enabled: !root.busy; clicked => { root.publishable = true; } }
+            Btn { text: @tr("Cancel"); enabled: !root.busy; clicked => { root.reset-form(); } }
+            Btn { text: @tr("Confirm"); enabled: !root.busy; clicked => { root.present(root.pending); root.reset-form(); } }
         }
+    }
+    if root.mode == "off": VerticalLayout {
+        spacing: 4px;
+        Muted { text: @tr("Chat requests will not arrive."); color: Theme.warn; wrap: word-wrap; }
+        Btn { text: @tr("Change setting"); size: S; enabled: !root.busy; clicked => { root.reset-form(); ChatRequests.show(false); } }
+    }
+    if root.status == "loading": Muted { text: @tr("Please wait…"); }
+    if root.status == "changed": Muted { text: @tr("Details changed. Update your card."); color: Theme.warn; wrap: word-wrap; }
+    if root.status == "revoked": Muted { text: @tr("Invitations revoked. Reopen your card to get a new code."); wrap: word-wrap; }
+    if root.status == "full": Muted { text: @tr("All 128 codes are active. Wait for one to run out or revoke all invitations."); color: Theme.warn; wrap: word-wrap; }
+    if root.status == "unavailable" || root.status == "full": Btn { text: @tr("Try again"); enabled: !root.busy; clicked => { root.present("retry"); } }
+    if root.draft: VerticalLayout {
+        spacing: 7px;
         Muted {
             text: root.publishable ? @tr("No I2P address or invitation code. Nothing is posted automatically.")
-                : @tr("For one person. An invitation is included if you require one.");
+                : @tr("Your personal card includes a permanent code when you require an invitation.");
             wrap: word-wrap;
         }
         if root.publishable: Field { label: @tr("Name"); text <=> root.public-name; enabled: !root.busy; }
@@ -3299,30 +3369,35 @@ export component ContactIssueV2 inherits Sheet {
                 if root.grin-ready && root.publishable: WalletCheckBox { text: @tr("Include my GRIN address"); checked <=> root.public-grin; enabled: !root.busy; }
             }
         }
+        if root.upgrade: Muted {
+            text: @tr("Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged.");
+            color: Theme.warn; wrap: word-wrap;
+        }
+        if root.upgrade: WalletCheckBox { text: @tr("I agree to upgrade this profile"); checked <=> root.confirmed; enabled: !root.busy; }
         Field { label: @tr("Wallet password"); password-field: true; text <=> root.password; enabled: !root.busy; }
+        if root.status == "edit": Btn { text: @tr("Cancel"); enabled: !root.busy; clicked => { root.reset-form(); root.present("cancel"); } }
     }
-    if root.link != "": VerticalLayout {
+    if root.ready && !root.revoke: VerticalLayout {
         spacing: 8px;
+        if root.invite && !root.publishable: Heading { text: @tr("Permanent code"); horizontal-alignment: center; }
+        if root.previous-invalid && root.invite: Muted { text: @tr("The previous QR code no longer works for new requests."); color: Theme.warn; wrap: word-wrap; }
         QrView { text: root.link; max-side: min(root.width - 38px, 316px); allow-save: false; }
-        Heading { text: root.name; wrap: char-wrap; horizontal-alignment: center; }
-        Muted { text: root.publishable ? @tr("For publication") : @tr("Show in person"); horizontal-alignment: center; }
-        ContactChannelsV2 {
-            relay-count: (root.use-first ? 1 : 0) + (root.use-second ? 1 : 0) + (root.use-third ? 1 : 0);
-            has-i2p: root.signed-i2p; grin: root.signed-grin ? @tr("Included") : ""; invited: root.invite;
-        }
-        if root.invite: Btn {
-            size: S; text: root.reissue ? @tr("Cancel") : @tr("New invitation code"); enabled: !root.busy;
-            clicked => { root.password = ""; root.reissue = !root.reissue; }
-        }
-        if root.reissue: VerticalLayout {
+        Heading { text: root.card-name; wrap: char-wrap; horizontal-alignment: center; }
+        HorizontalLayout {
             spacing: 6px;
-            Muted { text: @tr("The card stays the same. Previously issued codes are not revoked."); wrap: word-wrap; }
-            Field { label: @tr("Wallet password"); password-field: true; text <=> root.password; enabled: !root.busy; }
-            Btn { text: @tr("Update invitation"); enabled: !root.busy && root.password != ""; clicked => { root.make-code(root.password); root.password = ""; } }
+            if Device.phone: Btn { text: @tr("Share"); enabled: !root.busy; clicked => { root.present("share"); } }
+            Btn { text: @tr("Edit"); leading-icon: Icons.edit; enabled: !root.busy; clicked => { root.load-card(); root.present("edit"); } }
+        }
+        if root.invite: Muted {
+            text: @tr("If your card is forwarded, a stranger can request a chat. The chat starts only if you agree.");
+            wrap: word-wrap;
+        }
+        ContactChannelsV2 {
+            relay-count: root.relay-count;
+            has-i2p: root.signed-i2p; grin: root.signed-grin ? @tr("Included") : ""; invited: root.invite;
         }
     }
     if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: word-wrap; }
-    if root.allow-legacy: Btn { size: S; text: @tr("For older versions"); enabled: !root.busy; clicked => { root.password = ""; root.legacy(); } }
 }
 
 export component ContactSheet inherits Sheet {
@@ -3411,12 +3486,8 @@ export component ContactSheet inherits Sheet {
     if !root.editing && root.signed-ready: VerticalLayout {
         spacing: 6px;
         Btn { size: S; enabled: !root.busy; text: @tr("Signed requests via Nostr"); clicked => { root.review-request(-1); } }
-        Btn { size: S; enabled: !root.busy; text: @tr("Create my signed v2 card"); clicked => { root.show-tool(1); } }
-        HorizontalLayout {
-            spacing: 6px;
-            Btn { size: S; enabled: !root.busy; text: @tr("Saved cards"); clicked => { root.show-tool(2); } }
-            Btn { size: S; enabled: !root.busy; text: @tr("Move identity"); clicked => { root.show-tool(3); } }
-        }
+        Btn { size: S; enabled: !root.busy; text: @tr("My contact card"); clicked => { root.show-tool(1); } }
+        Btn { size: S; enabled: !root.busy; text: @tr("Saved cards"); clicked => { root.show-tool(2); } }
         for item[i] in root.inbox: Btn {
             size: S; enabled: !root.busy; text: item; clicked => { root.review-request(i); }
         }
