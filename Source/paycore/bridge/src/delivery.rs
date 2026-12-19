@@ -506,7 +506,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         per_sender: &mut BTreeMap<[u8; 32], u32>,
     ) -> Result<Handled, Fail> {
         let dropped = |why: &'static str| Ok(("dropped", true, vec![("reason", why.into())]));
-        if !self.mailboxes.people.permits(&msg.from, self.mailboxes.glaux_keys.contains(&msg.from)) {
+        if !self.mailboxes.permits_incoming(&msg.id, &msg.from) {
             return Ok(("deferred", false, vec![("reason", "contact_channel_changed".into())]));
         }
         let known = self.strikes.get(&msg.from).copied();
