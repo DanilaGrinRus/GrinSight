@@ -10808,11 +10808,17 @@ msgstr "Teils direkt"
 msgid "All via Tor"
 msgstr "Alles über Tor"
 
-msgid "Details saved"
-msgstr "Daten gespeichert"
-
 msgid "Details missing"
 msgstr "Daten fehlen"
 
 msgid "Service"
 msgstr "Dienst"
+
+msgid "Recommended"
+msgstr "Empfohlen"
+
+msgid "How to send GRIN"
+msgstr "GRIN senden über"
+
+msgid "Service not confirmed"
+msgstr "Dienststatus unbestätigt"

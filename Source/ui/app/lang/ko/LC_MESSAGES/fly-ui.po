@@ -10808,11 +10808,17 @@ msgstr "일부 직접"
 msgid "All via Tor"
 msgstr "모두 Tor 경유"
 
-msgid "Details saved"
-msgstr "정보 저장됨"
-
 msgid "Details missing"
 msgstr "정보 없음"
 
 msgid "Service"
 msgstr "서비스"
+
+msgid "Recommended"
+msgstr "추천"
+
+msgid "How to send GRIN"
+msgstr "GRIN 전송 방법"
+
+msgid "Service not confirmed"
+msgstr "서비스 미확인"

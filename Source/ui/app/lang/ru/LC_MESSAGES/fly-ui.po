@@ -5932,11 +5932,17 @@ msgstr "Часть напрямую"
 msgid "All via Tor"
 msgstr "Всё через Tor"
 
-msgid "Details saved"
-msgstr "Реквизиты есть"
-
 msgid "Details missing"
 msgstr "Нет реквизитов"
 
 msgid "Service"
 msgstr "Служба"
+
+msgid "Recommended"
+msgstr "Рекомендуем"
+
+msgid "How to send GRIN"
+msgstr "Как отправить GRIN"
+
+msgid "Service not confirmed"
+msgstr "Готовность службы не подтверждена"

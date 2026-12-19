@@ -12,6 +12,51 @@ const CONTACT_OPTION: &str = "SendSheet::send-contact-option";
 const PICKER: &str = "SendContactPicker::picker-card";
 
 #[test]
+fn contact_entry_recommends_only_a_ready_verified_endpoint() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{ContactEndpoint, ContactRoutes, Lamps};
+    let screen = Screen::new()?;
+    let app = screen.show(true, 360, 800)?;
+    app.set_sheet(0);
+    app.set_page(1);
+    app.set_contacts(crate::model(vec![crate::ui::Contact { name: "Anna".into(), ..Default::default() }]));
+    let routes = app.global::<ContactRoutes>();
+    let row = ContactEndpoint { key: "a".into(), peer: -1, nostr: true, pay_ready: true,
+        tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() };
+    routes.set_rows(crate::model(vec![row.clone()]));
+    let lamps = app.global::<Lamps>();
+    lamps.set_nostr_tone(1);
+    lamps.set_nostr_route("tor".into());
+    lamps.set_tor_tone(1);
+    app.set_addr_good(true);
+    let result = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let log = result.clone();
+    routes.on_payment(move |key, tor| log.borrow_mut().push((key.to_string(), tor)));
+    app.invoke_choose_payment(0);
+    let button = |s: &str| ElementHandle::find_by_accessible_label(&app, s).next();
+    screen.draw(360,800);
+    assert_eq!(app.get_sheet(), 115);
+    assert!(button("Nostr · Recommended").is_none());
+    routes.set_rows(crate::model(vec![ContactEndpoint { verified: true, ..row.clone() }]));
+    screen.draw(360,800);
+    assert!(button("Nostr · Recommended").is_some());
+    lamps.set_nostr_tone(3);
+    screen.draw(360,800);
+    assert!(button("Nostr · Recommended").is_none());
+    assert!(button("Tor · Recommended").is_none());
+    routes.set_rows(crate::model(vec![ContactEndpoint { address_verified: true, ..row.clone() }]));
+    screen.draw(360,800);
+    assert!(result.borrow().is_empty());
+    button("Tor · Recommended").ok_or("missing Tor choice")?.invoke_accessible_default_action();
+    assert_eq!(*result.borrow(), [("a".to_string(), true)]);
+    app.invoke_choose_payment(0);
+    routes.set_rows(crate::model(vec![ContactEndpoint { key: "b".into(), ..row }]));
+    screen.draw(360,800);
+    assert!(button("Nostr").is_none());
+    assert_eq!(result.borrow().len(),1);
+    Ok(())
+}
+
+#[test]
 fn linked_contact_selects_one_explicit_payment_channel_even_with_a_neighbour_off() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::{ContactEndpoint, ContactRoutes};
     let screen = Screen::new()?;

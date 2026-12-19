@@ -2,6 +2,7 @@ import { Btn, Segmented, Segment, Muted, Heading } from "parts.slint";
 import { Theme } from "theme.slint";
 
 export struct ContactEndpoint {
+    verified: bool, address-verified: bool,
     pay-ready: bool, tor-ready: bool,
     mode: int, available: bool, i2p: bool, route: string, reason: string,
     key: string, glaux: bool, nostr: bool, peer: int, address: string, unread: int,

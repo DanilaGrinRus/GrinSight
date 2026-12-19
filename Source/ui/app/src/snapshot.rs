@@ -1321,9 +1321,16 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
         app.global::<ui::Lamps>().set_nostr(tr("Connected", "Подключено").into());
         app.global::<ui::Lamps>().set_tor(tr("Connected", "Подключено").into());
         let routes = app.global::<ui::ContactRoutes>();
+        let mut contacts: Vec<_> = app.get_contacts().iter().collect();
+        if let Some(first) = contacts.first_mut() { first.checked = true; }
+        app.set_contacts(model(contacts));
+        app.set_addr_good(true);
+        app.global::<ui::Lamps>().set_tor_tone(1);
+        app.global::<ui::Lamps>().set_nostr_tone(1);
+        app.global::<ui::Lamps>().set_nostr_route("tor".into());
         routes.set_count(3);
         routes.set_rows(model(vec![
-            ui::ContactEndpoint { key: "anna".into(), peer: 3, nostr: true, available: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+            ui::ContactEndpoint { key: "anna".into(), verified: true, address_verified: true, peer: 3, nostr: true, available: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
             ui::ContactEndpoint { key: "paul".into(), peer: -1, nostr: true, available: true, pay_ready: true, ..Default::default() },
             ui::ContactEndpoint { key: "coffee".into(), peer: -1, glaux: true, available: false, i2p: true, ..Default::default() },
             ui::ContactEndpoint { key: "anna-mail".into(), peer: 0, glaux: true, available: true, i2p: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
@@ -1364,6 +1371,11 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                     i_slint_backend_testing::ElementHandle::find_by_element_id(&app,"PeoplePage::contact-entry")
                         .next().ok_or("no visible contact")?.invoke_accessible_default_action();
                     shot("contact")?;
+                    i_slint_backend_testing::ElementHandle::find_by_element_id(&app,"PeoplePage::payment-methods")
+                        .next().ok_or("no payment chooser")?.invoke_accessible_default_action();
+                    assert_eq!(app.get_sheet(), 115);
+                    shot("methods")?;
+                    app.set_sheet(0);
                     people.set_open(false);
                     app.set_contact_v2_available(true);
                     app.set_sheet(23);

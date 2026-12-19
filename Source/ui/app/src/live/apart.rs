@@ -251,7 +251,10 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
     let main = app.as_weak();
     window.on_pay(move || {
         let (Some(app), Some(index)) = (main.upgrade(), contact_index(&payer)) else { return };
-        app.invoke_contact_pay(index);
+        if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() {
+            app.invoke_choose_payment(index);
+            if matches!(app.get_sheet(), 1 | 115) { let _ = app.show(); }
+        }
     });
     let main = app.as_weak();
     let asker = id.clone();

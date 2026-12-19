@@ -10808,11 +10808,17 @@ msgstr "一部直接"
 msgid "All via Tor"
 msgstr "すべて Tor 経由"
 
-msgid "Details saved"
-msgstr "登録済み"
-
 msgid "Details missing"
 msgstr "未登録"
 
 msgid "Service"
 msgstr "サービス"
+
+msgid "Recommended"
+msgstr "おすすめ"
+
+msgid "How to send GRIN"
+msgstr "GRIN の送信方法"
+
+msgid "Service not confirmed"
+msgstr "サービス未確認"

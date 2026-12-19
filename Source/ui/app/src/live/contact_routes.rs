@@ -103,6 +103,9 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             glaux: c.glaux,
             nostr: !c.glaux && !c.npub.is_empty(),
             available: glaux::can_chat(app, c),
+            verified: c.checked && !rows[i].mismatch,
+            // A linked transport does not inherit its neighbour's verification.
+            address_verified: c.checked && !rows[i].mismatch && c.address.is_some(),
             pay_ready: can_pay(app, c),
             tor_ready: tor_enabled(app),
             route: if c.glaux { app.global::<crate::ui::Glaux>().get_route() }
