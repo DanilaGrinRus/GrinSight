@@ -15,7 +15,12 @@ pub(crate) use self::host_notes::take_notes;
 // of a day is hidden by the incoming/outgoing filter.
 pub(super) fn mark_feed_days(lines: &mut [OpLine]) {
     let mut previous = [SharedString::new(), SharedString::new()];
+    let mut contact_day = SharedString::new();
     for line in lines {
+        line.continues_contact_day = !line.contact.is_empty() && !line.day.is_empty() && line.day == contact_day;
+        if !line.contact.is_empty() {
+            contact_day = line.day.clone();
+        }
         let last = &mut previous[usize::from(line.incoming)];
         line.continues_day = !line.day.is_empty() && *last == line.day;
         *last = line.day.clone();

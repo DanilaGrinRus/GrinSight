@@ -1,26 +1,5 @@
-// 0.5.3B: «Getting to know Grin» left the header (it is in Help); the setup stays.
-// 0.5.3: two buttons in the header of an open wallet. «Grin in short»
-// shows the three cards of the first start again and leads on to the setup
-// step by step; «Setup step by step» opens that window at once. In Прибор
-// they stand by the updates, in Лента by the name of the wallet.
-import { Btn, BtnSize, IconBtn } from "parts.slint";
-import { Onboarding } from "onboarding.slint";
-import { Welcome } from "welcome.slint";
-
 export global GuideSigns {
     out property <string> setup: "M 4 6 L 6 8 L 9 4 M 12 6 L 20 6 M 4 13 L 6 15 L 9 11 M 12 13 L 20 13 M 5 19 L 8 19 M 12 19 L 20 19";
     // 0.5.3B: the network: three points joined, as nodes of it
     out property <string> network: "M 12 5 A 2 2 0 1 1 12 9 A 2 2 0 1 1 12 5 M 5 15 A 2 2 0 1 1 5 19 A 2 2 0 1 1 5 15 M 19 15 A 2 2 0 1 1 19 19 A 2 2 0 1 1 19 15 M 11 8.8 L 6 15.3 M 13 8.8 L 18 15.3 M 7 17 L 17 17";
-}
-
-export component GuideButtons inherits HorizontalLayout {
-    // with the words, or the signs alone where the header is short of room;
-    // each as tall as itself, not as the header
-    in property <bool> words: true;
-    spacing: 6px;
-    alignment: center;
-    function tour() { Welcome.open = false; Onboarding.card = 0; Onboarding.step = 2; Onboarding.tour = true; Onboarding.open = true; }
-    function setup() { Welcome.step = 0; Welcome.open = true; }
-    if root.words: VerticalLayout { alignment: center; Btn { size: BtnSize.S; text: @tr("Setup step by step"); leading-icon: GuideSigns.setup; horizontal-stretch: 0; clicked => { root.setup(); } } }
-    if !root.words: VerticalLayout { alignment: center; IconBtn { sign: GuideSigns.setup; says: @tr("Setup step by step"); clicked => { root.setup(); } } }
 }

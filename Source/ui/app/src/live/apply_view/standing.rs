@@ -7,9 +7,13 @@ pub(super) fn show_balance(app: &App, view: &View) -> (bool, bool) {
     // Use the same evidence as the connection centre. An old wallet snapshot
     // can still say at_tip while the chain process is unavailable or restarting.
     let current_balance = view.sync.verified_sync();
+    // The search RPC is read after the balance. A rescan can start between
+    // these observations; neither one alone may end the search indicator.
+    let searching = matches!(view.balance, Some((_, _, _, true)))
+        || view.sync.search.as_ref().is_some_and(|search| search.state == "reading");
     // Only hide the amount. Keep the search indicator, holds and reservations.
-    let visible_balance = view.balance.filter(|&(n, _, _, partial)| visible_amount(n, current_balance, partial));
-    if let Some((spendable, reserved, immature, incomplete)) = visible_balance {
+    let visible_balance = view.balance.filter(|&(n, _, _, _)| visible_amount(n, current_balance, searching));
+    if let Some((spendable, reserved, immature, _)) = visible_balance {
         app.set_balance(amount(spendable).into());
         let mut note = fill(tr("spendable · reserved {} · maturing {}", "можно тратить · в резерве {} · созревает {}"), &[&amount(reserved), &amount(immature)]);
         if !current_balance {
@@ -18,7 +22,7 @@ pub(super) fn show_balance(app: &App, view: &View) -> (bool, bool) {
                            "По данным на блоке {} · в резерве {} · созревает {}"),
                         &[&height, &amount(reserved), &amount(immature)]);
         }
-        if incomplete {
+        if searching {
             note.push_str(tr(" · the search for your money is still running", " · поиск ваших денег ещё идёт"));
         }
         app.set_balance_note(note.into());
@@ -28,10 +32,9 @@ pub(super) fn show_balance(app: &App, view: &View) -> (bool, bool) {
         app.set_balance_note(tr("Balance unavailable", "Баланс недоступен").into());
         with(|f| f.spendable = 0);
     }
-    show_money(app, visible_balance.map(|(spendable, reserved, immature, incomplete)| (spendable, reserved, immature, view.kept, incomplete)));
+    show_money(app, visible_balance.map(|(spendable, reserved, immature, _)| (spendable, reserved, immature, view.kept, searching)));
     // A zero balance can be hidden while discovery runs. Its progress belongs
     // to the current snapshot, independently of the amount we can display.
-    let searching = matches!(view.balance, Some((_, _, _, true)));
     app.global::<crate::ui::Money>().set_searching(searching);
     // money that is the wallet's and cannot be spent now is said in a line of its own
     let held = view.balance.map(|(_, reserved, immature, _)| held_line(reserved, immature, view.kept)).unwrap_or_default();
@@ -69,23 +72,74 @@ pub(super) fn show_address(app: &App, view: &View) -> String {
     full
 }
 
+// Milestones only describe the first pass. They can all be set while a
+// subsequent block, a new search or a lost confirmation prevents readiness.
+fn balance_stage(facts: &crate::sync::Facts, searching: bool, coming: bool, chip: &'static str) -> &'static str {
+    // A restored profile requests a scan on opening, well before a single
+    // archive segment can be scanned. Keep the live chain step until then.
+    if searching && (facts.search.as_ref().is_some_and(|s| s.state == "reading" && s.pieces > 0)
+        || facts.state.as_deref() == Some("at_tip")) {
+        return tr("Search for old money", "Поиск старых монет");
+    }
+    if coming || !facts.answered || !facts.chain.configured {
+        return chip;
+    }
+    if facts.chain.phase != "ready" {
+        return tr("Network check", "Проверка сети");
+    }
+    if facts.peer_discovery.as_ref().is_some_and(|p| p.connected == 0) {
+        return tr("Nodes", "Поиск пиров");
+    }
+    match facts.sync_steps.as_ref().and_then(|steps| steps.marks.iter().position(Option::is_none)) {
+        Some(0) => tr("Nodes", "Поиск пиров"),
+        Some(1) => tr("Block headers", "Проверка заголовков"),
+        Some(2) => tr("Network state", "Сбор состояния сети"),
+        Some(3) => tr("Blocks", "Загрузка блоков"),
+        Some(4) => tr("checking the chain tip", "Сверка вершины"),
+        Some(5) => tr("Wallet", "Сверка кошелька"),
+        _ if facts.status_answered && (facts.selected_height.is_none() || facts.confirmed_time.is_none()) =>
+            tr("checking the chain tip", "Сверка вершины"),
+        _ => chip,
+    }
+}
+
+#[test]
+fn balance_sync_follows_the_chain_until_the_archive_is_available() {
+    use crate::sync::{Facts, Part, Search, Steps};
+    let mut facts = Facts {
+        answered: true,
+        chain: Part { configured: true, phase: "ready".into(), ..Part::default() },
+        sync_steps: Some(Steps { marks: [Some(500), Some(600), None, None, None, None], now_ms: Some(900) }),
+        search: Some(Search { state: "reading".into(), next: Some(0), ..Search::default() }),
+        ..Facts::default()
+    };
+    assert_eq!(balance_stage(&facts, true, false, "CHECKING"), "Network state");
+    facts.search = Some(Search { state: "reading".into(), next: Some(12), pieces: 400, ..Search::default() });
+    assert_eq!(balance_stage(&facts, true, false, "CHECKING"), "Search for old money");
+}
+
 pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searching: bool, coming: bool) {
     let chain = view.sync.state.as_deref().map(|state| (state, view.sync.wallet_height, view.sync.selected_height));
     let chain = chain.filter(|(state, _, _)| *state != "at_tip" || (view.balance.is_some() && current_balance));
     let (chip, calm, line) = chain_chip(chain, view.sync.chain.configured, searching, coming);
     // NEW BLOCK can keep the progress gauge calm. It cannot certify readiness.
     let good = calm && current_balance;
-    let (time, clock, timing) = with(|f| {
-        let opened = *f.opened_at.get_or_insert_with(Instant::now);
+    let (time, clock, timing, elapsed) = with(|f| {
+        // Include unlocking and the first snapshot in the displayed duration.
+        let opened = *f.opened_at.get_or_insert_with(|| f.opening_started.unwrap_or_else(Instant::now));
         let since = opened.elapsed().as_secs();
         let (time, took) = opening_time(good, since, f.synced_after);
         f.synced_after = took;
-        (time, span_words(took.unwrap_or(since)), took.is_none())
+        let clock = span_words(took.unwrap_or(since));
+        let elapsed = if good { String::new() } else if took.is_none() { clock.clone() } else { span_words(since) };
+        (time, clock, took.is_none(), elapsed)
     });
     let gauge_ui = app.global::<crate::ui::Gauge>();
     gauge_ui.set_clock(clock.into());
     gauge_ui.set_timing(timing);
     gauge_ui.set_at_tip(good);
+    gauge_ui.set_stage(if good { "" } else { balance_stage(&view.sync, searching, coming, chip) }.into());
+    gauge_ui.set_elapsed(elapsed.into());
     app.set_verified_chip(chip.into());
     let scale = chain.and_then(|(state, wallet, selected)| {
         let at = wallet?;

@@ -544,6 +544,10 @@ impl Prepared {
 
 pub(super) fn embedded(now: u64) -> io::Result<VerifiedPair> {
     let pair = VerifiedPair::verify_history(super::RELEASE_RECEIPT, super::RELEASE_HISTORY, now)?;
+    check_release(pair)
+}
+
+fn check_release(pair: VerifiedPair) -> io::Result<VerifiedPair> {
     if pair.export_bytes() != (super::RELEASE_RECEIPT, super::RELEASE_KERNELS)
         || pair.header().height != super::HEIGHT
         || fly_chain_headers::hash_bytes(pair.header()) != super::RELEASE_HASH
@@ -557,11 +561,11 @@ pub(super) fn release_pair(
     base: &gpu_point::resume::VerifiedPoint,
     now: u64,
 ) -> io::Result<VerifiedPair> {
-    let pair = embedded(now)?;
-    if !super::pair::release(base) || base.tip() != pair.header() {
+    let pair = VerifiedPair::from_release_base(base, now)?;
+    if base.tip() != pair.header() {
         return Err(invalid());
     }
-    Ok(pair)
+    check_release(pair)
 }
 
 pub(super) fn save_base(stage: &Path, pair: VerifiedPair) -> io::Result<()> {

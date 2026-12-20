@@ -225,7 +225,10 @@ pub(super) fn gather_from(
     if let Ok(sum) = call("paycore.messages.summary", json!({})) {
         view.summaries = sum.get("conversations").and_then(Value::as_array)
             .and_then(|rows| rows.iter().map(ConversationSummary::read).collect());
-        if let Some(summaries) = &mut view.summaries {
+        // Keep the contact order and unread counters on the first paint.
+        // Opening an uncached conversation list requires one RPC per chat.
+        // read_wallet starts a full refresh as soon as this snapshot is drawn.
+        if let Some(summaries) = view.summaries.as_mut().filter(|_| !opening) {
             view.groups = Some(super::groups::gather_from(summaries, &sum["group_choices"], &mut call));
         }
     }

@@ -7757,8 +7757,8 @@ msgstr "Portefeuilles repris : {}."
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "Portefeuilles repris : {}. Non repris : {} (pas de place libre ou dossier utilisé)."
 
-msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
-msgstr "sinon Tor simple est essayé d’abord, puis obfs4, Snowflake et WebTunnel"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
+msgstr "sinon Tor simple est essayé d’abord, puis WebTunnel, obfs4 et Snowflake"
 
 msgid "Groups"
 msgstr "Groupes"
@@ -8666,8 +8666,8 @@ msgstr "En-têtes"
 msgid "Height"
 msgstr "Hauteur"
 
-msgid "Keep connected until a replacement is ready."
-msgstr "La connexion reste active tant qu’aucun remplaçant n’est prêt."
+msgid "The wallet looks for replacements automatically and keeps each peer until a suitable one connects."
+msgstr "Le portefeuille cherche automatiquement un autre pair et conserve la connexion jusqu’à ce qu’un pair adapté soit connecté."
 
 msgid "Low download speed"
 msgstr "Réception lente"
@@ -8729,6 +8729,10 @@ msgstr "Aucun pair durablement lent."
 #. runtime
 msgid "Peer information is unavailable."
 msgstr "Informations sur les pairs indisponibles."
+
+#. runtime
+msgid "We only disconnect a slow peer once a suitable replacement is connected."
+msgstr "Un pair lent est déconnecté seulement après connexion à un autre pair adapté."
 
 #. runtime
 msgid "Peers replaced ·"

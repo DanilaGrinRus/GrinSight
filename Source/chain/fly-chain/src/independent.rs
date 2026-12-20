@@ -25,6 +25,8 @@ const WEB: [(usize, &str); 4] = [
 struct Batch {
     deadline: Instant,
     web: bool,
+    // Speculative until the first ordinary poll after local replay.
+    startup: bool,
     answers: mpsc::Receiver<Stamp>,
 }
 
@@ -57,6 +59,7 @@ impl Clock {
         self.batch = Some(Batch {
             deadline,
             web,
+            startup: false,
             answers,
         });
         let client = if web {
@@ -105,10 +108,27 @@ impl Clock {
                 });
         }
     }
+    /// Overlap only the first request with replay. Do not consume any
+    /// answers or start the fallback until the normal acceptance loop.
+    pub(crate) fn prefetch(&mut self, route: &Route, now: Instant) {
+        #[cfg(feature = "test-net")]
+        if matches!(route, Route::Loopback) {
+            return;
+        }
+        if self.batch.is_none() && self.next.is_none() && route.prepare_peers() {
+            self.start(route, now, route.is_tor());
+            if let Some(batch) = &mut self.batch {
+                batch.startup = true;
+            }
+        }
+    }
+
     pub(crate) fn interrupt(&mut self, now: Instant) {
-        if self.batch.take().is_some() {
+        if let Some(batch) = self.batch.take() {
             self.samples.clear();
-            self.retry(now);
+            if !batch.startup {
+                self.retry(now);
+            }
         }
     }
 
@@ -124,7 +144,21 @@ impl Clock {
         self.next = None;
         self.tried = false;
     }
+
+    fn resume_after_replay(&mut self, now: Instant) {
+        if let Some(batch) = self.batch.as_mut().filter(|b| b.startup) {
+            // Replay can outlast the entire request. Never use old replies
+            // or charge startup work against the ordinary retry budget.
+            if now >= batch.deadline {
+                self.batch = None;
+            } else {
+                batch.startup = false;
+            }
+        }
+    }
+
     pub(crate) fn poll(&mut self, route: &Route, now: Instant) -> Option<Vec<Stamp>> {
+        self.resume_after_replay(now);
         if self.batch.is_none() {
             if self.next.is_some_and(|next| now < next) {
                 return None;
@@ -159,5 +193,74 @@ impl Clock {
     pub(crate) fn confirmed(&mut self, now: Instant) {
         self.failures = 0;
         self.next = now.checked_add(Duration::from_secs(5 * 3600));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // An in-memory first batch. No OS lookups or network workers.
+    fn staged(now: Instant) -> (Clock, mpsc::SyncSender<Stamp>) {
+        let (send, answers) = mpsc::sync_channel(4);
+        let batch = Batch {
+            deadline: now + Duration::from_secs(6),
+            web: false,
+            startup: true,
+            answers,
+        };
+        (Clock { batch: Some(batch), ..Clock::default() }, send)
+    }
+
+    #[test]
+    fn startup_clock_keeps_all_answers_for_normal_poll() -> Result<(), Box<dyn std::error::Error>> {
+        let now = Instant::now();
+        let (mut clock, send) = staged(now);
+        let stamp = Stamp { source: 0, date: 100, sent: now, got: now };
+        send.try_send(stamp)?;
+        send.try_send(Stamp { source: 1, ..stamp })?;
+        clock.prefetch(&Route::Native, now);
+        assert!(clock.samples.is_empty() && !clock.tried);
+        // A possible late disagreement still matters.
+        let resumed = now + Duration::from_millis(5100);
+        assert!(clock.poll(&Route::Native, resumed).is_none());
+        send.try_send(Stamp { source: 2, date: 999, ..stamp })?;
+        drop(send);
+        let answers = clock.poll(&Route::Native, resumed).ok_or("missing samples")?;
+        assert_eq!(answers.len(), 3);
+        assert_eq!((clock.nts_count, clock.web_count), (3, 0));
+        assert_eq!(
+            fly_chain_tips::time::confirm_operators(&answers, resumed, 105_100, 0),
+            Err(fly_chain_tips::time::Unconfirmed::Disagree),
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn startup_clock_discards_expired_or_interrupted_prefetch_without_backoff() {
+        let now = Instant::now();
+        let (mut clock, send) = staged(now);
+        clock.resume_after_replay(now + Duration::from_secs(6));
+        assert!(clock.batch.is_none() && clock.next.is_none() && !clock.tried);
+        assert!(send.try_send(Stamp { source: 0, date: 100, sent: now, got: now }).is_err());
+        let (mut clock, _send) = staged(now);
+        clock.interrupt(now);
+        assert!(clock.batch.is_none() && clock.next.is_none() && !clock.tried);
+
+        // Once polling starts the regular interruption policy still applies.
+        let (mut clock, _send) = staged(now);
+        assert!(clock.poll(&Route::Native, now).is_none());
+        clock.interrupt(now);
+        clock.prefetch(&Route::Native, now);
+        assert!(clock.batch.is_none());
+        assert_eq!(clock.next, now.checked_add(Duration::from_secs(30)));
+    }
+
+    #[cfg(feature = "test-net")]
+    #[test]
+    fn startup_clock_skips_loopback() {
+        let mut clock = Clock::default();
+        clock.prefetch(&Route::Loopback, Instant::now());
+        assert!(clock.batch.is_none() && !clock.attempted);
     }
 }

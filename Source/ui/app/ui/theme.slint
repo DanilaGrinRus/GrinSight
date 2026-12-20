@@ -1,6 +1,4 @@
-// ThemeName predates the palette picker. The four legacy layouts remain
-// available for layout tests. A saved "vivid" tint is an alias for Honey.
-export enum ThemeName { emerald, ice, honey, mono, instrument }
+export enum ThemeName { instrument }
 export enum Tint { cyan, honey, mono, emerald, vivid, aurora }
 
 struct Palette {
@@ -11,10 +9,8 @@ struct Palette {
 
 export global Theme {
     in-out property <ThemeName> name: ThemeName.instrument;
-    out property <bool> instrument: name == ThemeName.instrument;
     in-out property <Tint> tint: Tint.aurora;
-    in-out property <bool> flow: false;
-    out property <bool> aurora: root.instrument && root.tint == Tint.aurora;
+    out property <bool> aurora: root.tint == Tint.aurora;
 
     // The picker uses the same colours as the actual surfaces.
     pure function colours(t: Tint) -> Palette {
@@ -46,46 +42,39 @@ export global Theme {
         return @linear-gradient(68deg, root.colours(t).low, root.colours(t).card 35%, root.colours(t).accent);
     }
     // Only the trim is translucent. Content remains opaque over the wallet.
-    out property <brush> backdrop: !root.instrument ? root.bg : root.aurora
+    out property <brush> backdrop: root.aurora
         ? @linear-gradient(61deg, root.palette.low, #11353a 18%, #101e2e 43%, #151a2c 61%, #2d2549 83%, root.palette.high)
         : root.tint == Tint.emerald || root.tint == Tint.cyan
             ? @linear-gradient(61deg, root.palette.low, root.bg 40%, #0b1822 65%, root.palette.high)
             : @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high);
-    out property <brush> glass: !root.instrument ? root.card : root.aurora
+    out property <brush> glass: root.aurora
         ? @linear-gradient(111deg, #c4ffef1e, #bbcfea0b 35%, #b9aeff12 75%, #eeeaff1a)
         : @linear-gradient(111deg, #ffffff10, #ffffff06 38%, #ffffff0b 76%, root.accent.with-alpha(0.075));
-    out property <brush> rail: !root.instrument ? root.bg : root.aurora
+    out property <brush> rail: root.aurora
         ? @linear-gradient(105deg, #e6fff923, #b8f5ff09 65%, #0c1a3033)
         : @linear-gradient(108deg, root.accent.with-alpha(0.085), #ffffff07 70%, #0000000e);
-    out property <brush> sheet: !root.instrument ? root.bg : root.aurora
+    out property <brush> sheet: root.aurora
         ? @linear-gradient(63deg, #123533, #111e2b 36%, #151c2d 68%, #362b52)
         : @linear-gradient(63deg, root.palette.low.mix(root.bg, 0.45), root.bg 48%, root.palette.high.mix(root.bg, 0.4));
-    out property <color> shade: root.instrument ? root.palette.shade : #00000088;
-    out property <color> bg: root.instrument ? root.palette.bg
-        : name == ThemeName.ice ? #0A0F1A : name == ThemeName.honey ? #0C0C0C : name == ThemeName.mono ? #0D0D0D : #0A0E14;
-    out property <color> card: root.instrument ? root.palette.card
-        : name == ThemeName.ice ? #101A2A : name == ThemeName.honey ? #171614 : name == ThemeName.mono ? #1A1A1AE0 : #111922;
-    out property <color> line: root.instrument ? root.palette.line
-        : name == ThemeName.ice ? #22344D : name == ThemeName.honey ? #302C22 : name == ThemeName.mono ? #363636 : #223041;
-    out property <color> text: root.instrument ? root.palette.text
-        : name == ThemeName.ice ? #E6EEF8 : name == ThemeName.honey ? #F2EFE6 : name == ThemeName.mono ? #F0F0F0 : #E8EDF2;
-    out property <color> muted: root.instrument ? root.palette.muted
-        : name == ThemeName.ice ? #93A6BE : name == ThemeName.honey ? #A8A397 : name == ThemeName.mono ? #A6A6A6 : #94A3B3;
-    out property <color> accent: root.instrument ? root.palette.accent
-        : name == ThemeName.ice ? #5AB0FF : name == ThemeName.honey ? #FFC814 : name == ThemeName.mono ? #F0F0F0 : #3DDC97;
-    out property <color> on-accent: root.instrument ? root.palette.ink
-        : name == ThemeName.ice ? #03111F : name == ThemeName.honey ? #151000 : name == ThemeName.mono ? #0D0D0D : #05140D;
+    out property <color> shade: root.palette.shade;
+    out property <color> bg: root.palette.bg;
+    out property <color> card: root.palette.card;
+    out property <color> line: root.palette.line;
+    out property <color> text: root.palette.text;
+    out property <color> muted: root.palette.muted;
+    out property <color> accent: root.palette.accent;
+    out property <color> on-accent: root.palette.ink;
     out property <color> soft: root.accent.with-alpha(0.12);
-    out property <color> line-strong: root.instrument ? root.palette.strong : root.line;
-    out property <color> disabled-bg: root.instrument ? root.card.mix(root.bg, 0.3) : #1A2430;
-    out property <color> disabled-fg: root.instrument ? root.muted.mix(root.card, 0.34) : #5B6B7B;
+    out property <color> line-strong: root.palette.strong;
+    out property <color> disabled-bg: root.card.mix(root.bg, 0.3);
+    out property <color> disabled-fg: root.muted.mix(root.card, 0.34);
     // A stronger tint only on the balance, with opaque stops behind the digits.
-    out property <brush> balance-panel: !root.instrument ? root.card : root.aurora
+    out property <brush> balance-panel: root.aurora
         ? @linear-gradient(113deg, #143d3e, root.card 52%, #352b53)
         : @linear-gradient(113deg, root.card.mix(root.palette.low, 0.46), root.card 51%, root.accent.mix(root.card, 0.085));
     // Give the smaller instrument controls a slightly tighter radius.
     public pure function corner(r: length) -> length {
-        return root.flow ? min(r, 14px) : root.instrument ? min(r, 12px) : r;
+        return min(r, 14px);
     }
     // the colours of a state: the same in every theme, so that a mark says
     // how things stand and not which theme is chosen (O44)
@@ -98,11 +87,6 @@ export global Theme {
     out property <color> failure: #FF9A9E;
     out property <color> warn: root.state-alert;
     out property <color> warn-soft: root.warn.with-alpha(0.13);
-    // Ч/Б: dotted ground; buttons turn black and yellow under the pointer or focus.
-    out property <bool> dots: name == ThemeName.mono;
-    out property <color> hot-bg: #0B0B0B;
-    out property <color> hot-fg: #FFC814;
-
     public pure function label-for(t: Tint) -> string {
         return t == Tint.aurora ? @tr("Aurora")
             : t == Tint.emerald || t == Tint.cyan ? @tr("Emerald and Ice") : @tr("B/W and Honey");
@@ -112,7 +96,6 @@ export global Theme {
         tint = tint == Tint.aurora ? Tint.honey
             : tint == Tint.emerald || tint == Tint.cyan ? Tint.aurora : Tint.emerald;
     }
-    out property <string> label: name == ThemeName.instrument ? @tr("Instrument") : name == ThemeName.ice ? @tr("Ice") : name == ThemeName.honey ? @tr("Honey") : name == ThemeName.mono ? @tr("B/W") : @tr("Emerald");
 
     // 0.4.9A: Прибор is the only theme; the choice is its colour
     public function next() {
@@ -195,6 +178,9 @@ export global Gauge {
     in-out property <string> clock;
     in-out property <bool> at-tip;
     in-out property <bool> timing;
+    // The dashboard still needs elapsed time if a scan starts after verification.
+    in-out property <string> stage;
+    in-out property <string> elapsed;
 }
 
 // 0.4.9A: the parts of the money under the large amount, as numbers in
@@ -452,7 +438,9 @@ export global Glaux {
     in-out property <[bool]> blocked;
     out property <bool> i2p-ready: root.route != "direct" && root.i2p-state == "ready" && root.i2p != "";
     out property <bool> can-invite: root.known && root.enabled && (root.i2p-ready || (root.route != "i2p" && root.advertise != ""));
-    out property <string> i2p-status: root.i2p-ready ? @tr("Ready")
+    // An open listener still accepts invitations after an outgoing delivery fails.
+    out property <string> i2p-status: root.problem != "" ? @tr("Check status")
+        : root.i2p-ready ? @tr("Listening")
         : root.i2p-state == "starting" ? @tr("Connecting…")
         : root.i2p-state == "error" || root.i2p-state == "key_error" ? @tr("Check status")
         : root.i2p-state == "off" ? @tr("Off") : @tr("Unavailable");
@@ -488,6 +476,10 @@ export global Glaux {
     in-out property <string> invite-expiry;
     in-out property <[string]> invitations;
     in-out property <string> problem;
+    out property <string> problem-note: root.problem == "GlauxMail: could not connect to the contact"
+        ? @tr("The connection is unavailable.")
+        : root.problem == "GlauxMail: no authenticated receipt from the contact"
+        ? @tr("Waiting for delivery confirmation. Check the connection.") : root.problem;
     in-out property <string> inbox-issue;
     in-out property <bool> damaged-inbox;
     in-out property <bool> reply-window-expired;

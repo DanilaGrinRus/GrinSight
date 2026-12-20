@@ -187,18 +187,14 @@ fn the_new_wallet_asks_the_interface_first_and_switches_it_at_once() -> Result<(
         window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
     };
     let onboarding = app.global::<Onboarding>();
-    let theme = app.global::<crate::ui::Theme>();
     onboarding.set_interface_due(true);
     onboarding.set_ways_due(true);
     app.set_page(1);
     app.set_sheet(0);
     paint();
-    assert!(shown(&app, "Which interface do you prefer?"));
+    assert!(shown(&app, "My contact card"));
     assert!(!shown(&app, "Three ways to pay"));
-    press(&app, "Adaptive")?;
-    assert!(theme.get_flow());
-    press(&app, "Classic")?;
-    assert!(!theme.get_flow());
+    assert!(!shown(&app, "Classic") && !shown(&app, "Adaptive"));
     press(&app, "Done")?;
     paint();
     assert!(!onboarding.get_interface_due());
@@ -387,23 +383,18 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
     let welcome = app.global::<crate::ui::Welcome>();
     app.set_page(1);
     app.set_sheet(0);
-    for flow in [false, true] {
-        app.global::<crate::ui::Theme>().set_flow(flow);
         paint();
         // the setup step by step, at once; in «Лента» it is in the network center
-        if flow {
             press(&app, "Network center")?;
             paint();
-        }
         press(&app, "Setup step by step")?;
-        assert!(welcome.get_open(), "flow {flow}");
+        assert!(welcome.get_open());
         welcome.set_open(false);
         paint();
         // 0.5.3B: «Getting to know Grin» left the header; the setup stays
         assert!(!shown(&app, "Getting to know Grin"));
         // the first start of a device is not opened on the page of the password by it
         assert_eq!(app.get_page(), 1);
-    }
     app.hide()?;
     Ok(())
 }
@@ -413,7 +404,8 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
 #[test]
 fn the_contacts_open_as_an_address_book_in_a_window_of_its_own() {
     // 0.5.3B: with no contact yet as well
-    assert!(crate::APP_SLINT.contains("if n == 14 && !Device.phone { root.address-book(); }"));
+    assert!(crate::APP_SLINT.contains("if n == 914 && !Device.phone { root.address-book(); }"));
+    assert!(include_str!("../ui/people.slint").contains("root.open(914)"));
     let book = include_str!("../ui/address-book.slint");
     assert!(book.contains("export component AddressBookWindow inherits Window"));
     assert!(book.contains("Find.matches(c.name, root.search)"), "searched as in the list");
@@ -441,7 +433,6 @@ fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Bo
         window.request_redraw();
         window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
     };
-    app.global::<crate::ui::Theme>().set_flow(true);
     app.set_page(1);
     app.set_sheet(0);
     for at in [1.0f32, 0.5] {

@@ -22,10 +22,10 @@ class LayoutCheck(unittest.TestCase):
         self.dep = root / "libfly_ui.d"
         self.out = root / "build/fly-ui-base-a31f/out"
         self.out.mkdir(parents=True)
-        self.parts = ("base", "panels", "sheets", "windows")
+        self.parts = ("base", "controls", "forms", "panels", "screens", "sheets", "windows")
         win = "     fn root() {}\n"
         export = "pub use slint_generatedApp :: { App };"
-        original = "".join(component(i) for i in range(3))
+        original = "".join(component(i) for i in range(len(self.parts) - 1))
         (self.out / "app.rs").write_bytes(
             (original + win + "     pub struct SharedGlobals {}\n" + export).encode())
         (self.out / "windows.rs").write_bytes((win + export).encode())
@@ -40,7 +40,7 @@ class LayoutCheck(unittest.TestCase):
     def test_detect_changes(self):
         for part, old, new in [
             ("windows", "root", "other"), ("windows", "App", "Other"),
-            ("base", "name", "changed"), ("sheets", "sc_2", "sc_0"),
+            ("base", "name", "changed"), ("sheets", "sc_5", "sc_0"),
             ("panels", "mod sc_", "mod gone_"),
             ("base", "pub fn", "pub \n (super) fn"),
         ]:

@@ -401,6 +401,9 @@ struct Names {
     origin: Arc<()>,
     // A DNS round may be superseded without invalidating live peer sessions.
     dns_origin: Arc<()>,
+    operator_answers: Vec<SocketAddr>,
+    early_list_sent: bool,
+    check_networks_at: Instant,
     refresh_due: bool,
     pending: usize,
     retry_at: Instant,
@@ -411,7 +414,8 @@ impl Names {
     fn new(names: Vec<String>, port: Option<u16>, now: Instant) -> Self {
         let origin = Arc::new(());
         Self {
-            names, port, dns_origin: origin.clone(), origin, refresh_due: true,
+            names, port, dns_origin: origin.clone(), origin, refresh_due: true, check_networks_at: now,
+            operator_answers: Vec::new(), early_list_sent: false,
             pending: 0, retry_at: now, delay: RETRY_FIRST,
         }
     }
@@ -432,6 +436,7 @@ impl Names {
             return;
         }
         self.dns_origin = Arc::new(());
+        self.operator_answers.clear();
         if start(self.names.clone(), self.port, self.dns_origin.clone()) {
             self.refresh_due = false;
             self.pending = self.names.len();
@@ -1299,13 +1304,17 @@ fn run_generation(
     node.gpu_point.advance(&node.chain, clock_ms() / 1000);
     node.refresh_waypoint();
     node.publish();
-    // Only resolve automatic seeds while checking the local archive.
-    // Handshakes wait for the event loop. Offline inspection never resolves.
-    let early_dns = automatic && matches!(net, Net::Main | Net::Test);
+    // Overlap seed resolution and the first independent time request with
+    // local replay. Handshakes and acceptance still wait for the event loop.
+    let online_start = matches!(net, Net::Main | Net::Test);
     #[cfg(test)]
-    let early_dns = early_dns && inspect.is_none();
+    let online_start = online_start && inspect.is_none();
+    let early_dns = automatic && online_start;
     if early_dns && !stop.load(Ordering::Relaxed) {
         node.discover(Instant::now());
+    }
+    if online_start && !stop.load(Ordering::Relaxed) {
+        node.independent.prefetch(&node.route, Instant::now());
     }
     let now = Instant::now();
     node.tend_state(now);
@@ -1320,12 +1329,13 @@ fn run_generation(
     if stop.load(Ordering::Relaxed) {
         return None;
     }
-    // Drain queued DNS answers before considering a retry, even when
-    // replay itself outlasted DNS_ROUND. Manual targets start here.
-    if !early_dns {
-        node.discover(Instant::now());
-    }
-    node.connect_available(Instant::now());
+    // No connections were being serviced during replay. Measure pauses
+    // from here, retaining the original Android network-change marker.
+    node.house_kept = crate::adapter::heard_clock();
+    // Run the normal bounded inbox drain before the very first choice of
+    // peers. DNS answers queued during replay compete with cached addresses.
+    // Do not wait for DNS on a cache hit or defer manual targets by a tick.
+    let mut first_pass = true;
     let mut last_round = now;
     let mut last_service = Instant::now();
     let mut rotation_retry: Option<(Instant, Duration)> = None;
@@ -1334,7 +1344,9 @@ fn run_generation(
     let release_seed = built_in && !mode.ordinary && node.point == crate::PointKind::ZeroRisk
         && node.chain.start().height() == zerorisk::HEIGHT && node.gpu_point.release_basis(&directory);
     while !stop.load(Ordering::Relaxed) {
-        let wait = if challenge_retry.is_some() {
+        let wait = if std::mem::take(&mut first_pass) {
+            Duration::ZERO
+        } else if challenge_retry.is_some() {
             TICK
         } else if node.follow.as_mut().is_some_and(|f| f.take_sum_continuation()) {
             // Still service inbound events and cancellation between sum batches.

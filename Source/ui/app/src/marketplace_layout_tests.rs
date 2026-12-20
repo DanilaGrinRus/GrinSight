@@ -262,7 +262,6 @@ fn activity_retries_only_a_publication() -> Result<(), Box<dyn std::error::Error
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
     let app = App::new()?;
     crate::set_language(&app, "en");
-    app.global::<crate::ui::Theme>().set_flow(true);
     app.set_page(1);
     app.set_sheet(0);
     app.show()?;
@@ -1981,7 +1980,7 @@ fn the_short_list_keeps_its_buttons_whole() -> Result<(), Box<dyn std::error::Er
         ElementHandle::find_by_accessible_label(&app, "Cancel the payment").filter(|item| item.accessible_role() == Some(AccessibleRole::Button)).collect()
     };
     paint();
-    let frame = ElementHandle::find_by_element_id(&app, "OpsCard::ops-scroll").next().ok_or_else(|| TestFailure::new("no short list"))?;
+    let frame = ElementHandle::find_by_element_id(&app, "Dashboard::flow-feed").next().ok_or_else(|| TestFailure::new("no short list"))?;
     let (top, bottom) = (frame.absolute_position().y, frame.absolute_position().y + frame.size().height);
     let right = frame.absolute_position().x + frame.size().width;
     let shown = cancels();

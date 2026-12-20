@@ -1,5 +1,5 @@
+import { Divider, Btn, Card, Heading, Muted } from "parts.slint";
 import { Theme } from "theme.slint";
-import { Btn, Card, Heading, Muted } from "parts.slint";
 
 export struct ContactPayment {
     peer-key: string,
@@ -49,7 +49,7 @@ export component ContactPaymentCard inherits Card {
                 horizontal-stretch: 1;
                 spacing: 3px;
                 Heading { text: root.payment.who; wrap: char-wrap; }
-                Muted { text: root.payment.status; wrap: word-wrap; }
+                Muted { text: root.payment.status; }
             }
             Text {
                 text: root.payment.amount;
@@ -61,7 +61,7 @@ export component ContactPaymentCard inherits Card {
         }
         if root.payment.step > 0: VerticalLayout {
             spacing: 5px;
-            Rectangle { height: 1px; background: Theme.line; }
+            Divider {}
             for line[i] in [root.payment.sent, root.payment.replying, root.payment.signing, root.payment.in-block]: HorizontalLayout {
                 spacing: 8px;
                 Text {

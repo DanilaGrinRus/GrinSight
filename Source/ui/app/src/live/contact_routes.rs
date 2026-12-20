@@ -70,20 +70,31 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
     // A choice lives only in this unlocked profile and only for the
     // reciprocal pair that the owner actually selected. Indices can change.
     let old = routes.get_rows();
-    let hidden: std::collections::HashSet<_> = old.iter().filter(|r| r.hidden).map(|r| r.key.to_string()).collect();
     let previews: HashMap<_, _> = f.summaries.iter().flatten()
         .filter_map(|s| s.preview.as_ref().map(|p| (s.key.as_str(), p))).collect();
     let now = unix_now();
     let blocked: std::collections::HashSet<_> = app.global::<crate::ui::ChatRequests>()
         .get_blocked_contacts().iter().map(|k| k.to_string()).collect();
     let mut choices = HashMap::new();
-    for row in old.iter().filter(|r| r.mode != 0 && r.peer >= 0) {
+    let mut hidden = std::collections::HashSet::new();
+    for row in old.iter() {
+        if row.hidden {
+            hidden.insert(row.key.to_string());
+        }
+        if row.mode == 0 || row.peer < 0 {
+            continue;
+        }
         if let Some(peer) = old.row_data(row.peer as usize) {
             choices.insert(row.key.to_string(), (peer.key, row.mode));
         }
     }
     let lamps = app.global::<crate::ui::Lamps>();
     let only_payments_down = lamps.get_nostr_fault() == "payments";
+    let tor_ready = tor_enabled(app);
+    let nostr_down = matches!(lamps.get_nostr_tone(), 0 | 2) && !only_payments_down;
+    let nostr_route = if only_payments_down { lamps.get_nostr_configured() } else { lamps.get_nostr_route() };
+    let glaux_ui = app.global::<crate::ui::Glaux>();
+    let glaux_route = glaux_ui.get_route();
     let mut endpoints = Vec::with_capacity(rows.len());
     let count = rows.len() - f.links.len() / 2;
     for (i, c) in f.contacts.iter().enumerate() {
@@ -112,6 +123,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
         if let Some((at, _)) = preview {
             rows[i].time = when(*at, now).into();
         }
+        let available = glaux::can_chat(app, c);
         endpoints.push(ContactEndpoint {
             hidden: hidden.contains(&c.key),
             blocked: blocked.contains(&c.key),
@@ -125,24 +137,23 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             key: c.key.clone().into(),
             glaux: c.glaux,
             nostr: !c.glaux && !c.npub.is_empty(),
-            nostr_down: !c.glaux && matches!(lamps.get_nostr_tone(), 0 | 2) && !only_payments_down,
-            available: glaux::can_chat(app, c),
+            nostr_down: !c.glaux && nostr_down,
+            available,
             verified: c.checked && !rows[i].mismatch,
             fully_verified: false, partial: false,
             // A linked transport does not inherit its neighbour's verification.
             address_verified: c.checked && !rows[i].mismatch && c.address.is_some(),
             pay_ready: can_pay(app, c),
-            tor_ready: tor_enabled(app),
-            route: if c.glaux { app.global::<crate::ui::Glaux>().get_route() }
-                else if only_payments_down { lamps.get_nostr_configured() } else { lamps.get_nostr_route() },
+            tor_ready,
+            route: if c.glaux { glaux_route.clone() } else { nostr_route.clone() },
             reason: if c.glaux {
                 if c.needs_signed_invite { glaux::renew_note().into() }
-                else if !app.global::<crate::ui::Glaux>().get_enabled() { tr("Off", "Выключено").into() }
-                else if !glaux::can_chat(app, c) { app.global::<crate::ui::Glaux>().get_i2p_status() }
+                else if !glaux_ui.get_enabled() { tr("Off", "Выключено").into() }
+                else if !available { glaux_ui.get_i2p_status() }
                 else { Default::default() }
-            } else { app.global::<crate::ui::Lamps>().get_nostr() },
+            } else { lamps.get_nostr() },
             i2p: c.glaux && (c.glaux_route == glaux::Route::I2p
-                || app.global::<crate::ui::Glaux>().get_route() == "i2p"),
+                || glaux_route == "i2p"),
             mode: choices.get(&c.key)
                 .filter(|(peer, _)| other.is_some_and(|j| peer.as_str() == f.contacts[j].key))
                 .map_or(0, |(_, mode)| *mode),

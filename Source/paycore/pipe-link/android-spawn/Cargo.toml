@@ -1,0 +1,11 @@
+[package]
+name = "fly-android-spawn"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Bounded Android helper launch before the GrinSight pipe handshake"
+
+[dependencies]
+libc = "0.2"
+
+[workspace]

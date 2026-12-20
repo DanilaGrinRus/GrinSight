@@ -1216,9 +1216,17 @@ fn an_opening_reads_the_balance_without_asking_the_chain_process() {
                     "balance":{"spendable":"7","reserved":"0","immature":"0","incomplete":false}})),
                 // the chain process does not answer
                 "paycore.chain.checkpoint_control" => Err(CallError::Gone),
+                "paycore.messages.summary" => Ok(json!({"conversations": [
+                    {"key":"a","count":3,"last_at":20,"received_in_session":1},
+                    {"key":"b","count":1,"last_at":10,"received_in_session":0}
+                ]})),
                 _ => Ok(Value::Null),
             }
         });
+        assert_eq!(view.summaries.as_ref().map(Vec::len), Some(2));
+        assert_eq!(view.groups.is_none(), opening);
+        assert_eq!(asked.iter().filter(|m| m.as_str() == "paycore.messages.list").count(),
+            if opening { 0 } else { 2 });
         (view.balance.map(|balance| balance.0), view.sync.state, asked)
     };
     let (balance, state, asked) = read(true);

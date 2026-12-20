@@ -3510,6 +3510,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "749cff877dc1af878a0b31a41dd221a753634401ea0ef2f87b62d3171522485a"
 
 [[package]]
+name = "fly-android-spawn"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "fly-board-nostr"
 version = "0.1.0"
 dependencies = [
@@ -3893,6 +3900,9 @@ dependencies = [
 [[package]]
 name = "fly-paycore-pipe-link"
 version = "0.1.0"
+dependencies = [
+ "fly-android-spawn",
+]
 
 [[package]]
 name = "fly-paycore-store"
@@ -3995,6 +4005,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-ui-controls"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-base",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-forms"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-controls",
+ "slint",
+]
+
+[[package]]
 name = "fly-ui-layout"
 version = "0.1.0"
 dependencies = [
@@ -4007,7 +4033,15 @@ dependencies = [
 name = "fly-ui-panels"
 version = "0.1.0"
 dependencies = [
- "fly-ui-base",
+ "fly-ui-forms",
+ "slint",
+]
+
+[[package]]
+name = "fly-ui-screens"
+version = "0.1.0"
+dependencies = [
+ "fly-ui-panels",
  "slint",
 ]
 
@@ -4015,7 +4049,7 @@ dependencies = [
 name = "fly-ui-sheets"
 version = "0.1.0"
 dependencies = [
- "fly-ui-panels",
+ "fly-ui-screens",
  "slint",
 ]
 
@@ -8588,8 +8622,6 @@ dependencies = [
 [[package]]
 name = "rdrand"
 version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "84448986e59427c795b929d8dbe12d176275c7d0887ee48098c35b7206f51bae"
 dependencies = [
  "libc",
  "rand_core 0.10.1",
@@ -11467,8 +11499,6 @@ dependencies = [
 [[package]]
 name = "tor-hsservice"
 version = "0.49.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0cfbd1aa7939e12a7dc56b6eefc1e44444de1f0bdf1a5fbd2eb897e4286733c9"
 dependencies = [
  "amplify",
  "async-trait",

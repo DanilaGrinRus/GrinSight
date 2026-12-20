@@ -1,13 +1,13 @@
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Glaux, Settings, Lamps, Money, InvoiceFor } from "theme.slint";
-import { Btn, IconBtn, Icon, Icons, Heading, Muted, Card, Segment, Segmented } from "parts.slint";
+import { Device, Theme, Glaux, Settings, Lamps, Money, InvoiceFor } from "theme.slint";
+import { Btn, IconBtn, Icon, Icons, Heading, Muted } from "parts.slint";
 import { Field, WalletCheckBox } from "flows.slint";
 import { Contact } from "app-types.slint";
 import { ChatBox, ChatLine } from "pages.slint";
 import { ContactRoutes, ContactEndpoint } from "contact-routes.slint";
 import { Groups, GroupRow } from "groups.slint";
 import { Marketplace } from "marketplace.slint";
-import { ChatRequests, ChatRequestRow } from "request-state.slint";
+import { ChatRequests } from "request-state.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
 export struct PeopleFilter { counts: [int], contacts: [bool], groups: [bool] }
@@ -37,7 +37,6 @@ component PersonRow inherits Rectangle {
     in property <bool> destructive;
     in property <bool> show: true;
     callback pick();
-    visible: root.show;
     height: !root.show ? 0px : root.detail == "" ? 44px : root.multiline ? max(62px, body.preferred-height + 12px) : 62px;
     background: root.chosen ? Theme.card : hit.has-hover ? Theme.text.with-alpha(0.06) : transparent;
     border-width: root.chosen ? 1px : 0px;
@@ -123,7 +122,10 @@ export component PaymentMethods inherits VerticalLayout {
             let why = ContactRoutes.rows[idx].reason;
             return channel == "Tor" || why == "" || channel == "Nostr" ? @tr("Unavailable") : why;
         }
-        return (root.ready(channel) ? @tr("Service ready") : @tr("Service not confirmed"))
+        let status = channel == "GlauxMail" && Glaux.problem != "" ? @tr("Check status")
+            : !root.ready(channel) ? @tr("Service not confirmed")
+            : channel == "GlauxMail" ? Glaux.i2p-status : @tr("Service ready");
+        return status
             + " · " + (root.checked(channel) ? @tr("Contact verified") : @tr("Contact not verified"));
     }
     pure function automatic-status(direct: bool) -> string {
@@ -139,7 +141,7 @@ export component PaymentMethods inherits VerticalLayout {
         label: name;
         private property <bool> direct: i != 4 && self.usable && (self.channel == "Nostr"
             ? Lamps.nostr-payment-route == "direct" : self.channel == "GlauxMail" && !ContactRoutes.rows[root.endpoint(self.channel)].i2p);
-        warning: self.direct;
+        warning: self.direct || (i == 3 && Glaux.enabled && Glaux.problem != "");
         sign: i == 0 ? Icons.retry : i == 1 ? Icons.relay : i == 2 ? Icons.shield : i == 3 ? Icons.send : Icons.edit;
         usable: i == 4 || (self.channel != "" && root.allowed(self.channel));
         multiline: true;
@@ -173,7 +175,7 @@ component BookRow inherits PersonRow {
 component MailEntry inherits PersonRow {
     label: "GlauxMail"; sign: "M 3 5 H 21 V 19 H 3 Z M 3 5 L 12 13 L 21 5"; suffix: "›";
     warning: Glaux.enabled && (Glaux.problem != "" || (Glaux.route != "direct" && Glaux.i2p-failed));
-    detail: !Glaux.enabled ? @tr("Off") : Glaux.problem != "" ? Glaux.problem
+    detail: !Glaux.enabled ? @tr("Off") : Glaux.problem != "" ? Glaux.problem-note
         : Glaux.route == "i2p" ? "I2P · " + Glaux.i2p-status : Glaux.route-label;
     pick => { Glaux.open(); }
 }
@@ -204,7 +206,7 @@ export component PeoplePage inherits Rectangle {
     private property <string> group-name;
     background: Theme.backdrop;
     clip: true;
-    private property <bool> compact: Device.phone || root.width < 760px;
+    private property <bool> compact: root.width < 760px;
     private property <int> tab: People.tab;
     private property <string> query;
     private property <int> filter;
@@ -342,6 +344,7 @@ export component PeoplePage inherits Rectangle {
                     if root.tab != 2: VerticalLayout {
                         alignment: start;
                         for g[i] in Groups.list: PersonRow {
+                            visible: self.show;
                             show: i < root.shown.groups.length && root.shown.groups[i];
                             label: g.name; detail: root.tab == 0 && i < Groups.previews.length ? Money.display(Groups.previews[i]) : g.members;
                             suffix: g.when; unread: g.unread;
@@ -349,6 +352,7 @@ export component PeoplePage inherits Rectangle {
                             pick => { if !root.creating { People.creating = false; Groups.open = true; Groups.open-group(i); } }
                         }
                         for c[i] in root.contacts: contact-entry := PersonRow {
+                            visible: self.show;
                             show: i < root.shown.contacts.length && root.shown.contacts[i];
                             label: c.name; badge: i < ContactRoutes.rows.length && ContactRoutes.rows[i].fully-verified; initial: c.initial;
                             detail: root.tab == 0 && i < ContactRoutes.rows.length && ContactRoutes.rows[i].preview != ""
@@ -431,7 +435,7 @@ export component PeoplePage inherits Rectangle {
                         spacing: 10px;
                         Heading { text: @tr("New group"); }
                         Field { label: @tr("Name of the group (optional)"); enabled: !Groups.busy; text <=> root.group-name; }
-                        Muted { text: @tr("Tick your recipients. Each contact decides separately who receives their messages."); wrap: word-wrap; }
+                        Muted { text: @tr("Tick your recipients. Each contact decides separately who receives their messages."); }
                         for p[i] in Groups.picks: WalletCheckBox {
                             text: p.name; checked: p.picked; enabled: !Groups.busy; toggled => { Groups.pick(i); }
                         }
@@ -479,8 +483,11 @@ export component PeoplePage inherits Rectangle {
                         spacing: 12px;
                         HorizontalLayout {
                             spacing: 10px;
-                            if !root.compact: IconBtn { sign: Icons.address-book; says: @tr("Address book"); clicked => { root.back(); } }
-                            if root.compact: IconBtn { sign: "M 20 12 H 4 L 11 5 M 4 12 L 11 19"; says: @tr("Back"); clicked => { root.back(); } }
+                            IconBtn {
+                                sign: root.compact ? "M 20 12 H 4 L 11 5 M 4 12 L 11 19" : Icons.address-book;
+                                says: root.compact ? @tr("Back") : @tr("Address book");
+                                clicked => { root.back(); }
+                            }
                             HorizontalLayout {
                                 horizontal-stretch: 1; min-width: 0px;
                                 alignment: root.compact ? center : start; spacing: 10px;
@@ -604,7 +611,8 @@ export component PeoplePage inherits Rectangle {
                     }
                     if root.adding: VerticalLayout {
                         PersonRow { sign: Icons.person; label: @tr("Add contact"); pick => { root.close-popover(); root.open(6); } }
-                        PersonRow { sign: Icons.plus; label: @tr("New group"); pick => { root.new-group(); } }
+                        if !Device.phone: PersonRow { sign: Icons.address-book; label: @tr("Address book"); detail: @tr("Open in a separate window"); pick => { root.close-popover(); root.open(914); } }
+                PersonRow { sign: Icons.plus; label: @tr("New group"); pick => { root.new-group(); } }
                         PersonRow { sign: Icons.address-book; label: @tr("Add a list"); pick => { root.close-popover(); root.book(3); } }
                     }
                     if root.menu-open && root.valid: VerticalLayout {
@@ -642,7 +650,7 @@ export component PeoplePage inherits Rectangle {
                                 }
                             }
                         }
-                        Muted { text: @tr("Choose Tor for a single payment when sending."); wrap: word-wrap; }
+                        Muted { text: @tr("Choose Tor for a single payment when sending."); }
                     }
                 }
             }

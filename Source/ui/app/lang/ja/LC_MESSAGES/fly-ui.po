@@ -7757,8 +7757,8 @@ msgstr "戻したウォレット：{}。"
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "戻したウォレット：{}。戻せなかったもの：{}（空きがないか、フォルダーが使用中）。"
 
-msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
-msgstr "そうでなければ、まず通常の Tor、次に obfs4、Snowflake、WebTunnel を試します"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
+msgstr "そうでなければ、まず通常の Tor、次に WebTunnel、obfs4、Snowflake を試します"
 
 msgid "Groups"
 msgstr "グループ"
@@ -8666,8 +8666,8 @@ msgstr "ヘッダー"
 msgid "Height"
 msgstr "高さ"
 
-msgid "Keep connected until a replacement is ready."
-msgstr "代わりのピアが見つかるまで接続を維持します。"
+msgid "The wallet looks for replacements automatically and keeps each peer until a suitable one connects."
+msgstr "ウォレットは代わりのピアを自動的に探し、適切なピアに接続するまで元の接続を維持します。"
 
 msgid "Low download speed"
 msgstr "受信速度が低下"
@@ -8729,6 +8729,10 @@ msgstr "常に遅いピアはありません。"
 #. runtime
 msgid "Peer information is unavailable."
 msgstr "ピア情報を取得できません。"
+
+#. runtime
+msgid "We only disconnect a slow peer once a suitable replacement is connected."
+msgstr "代わりとなる適切なピアに接続してから、遅いピアを切断します。"
 
 #. runtime
 msgid "Peers replaced ·"

@@ -529,6 +529,40 @@ fn only_confirmed_time_reclaims_done_and_persisted_floor_blocks_replay_after_res
 }
 
 #[test]
+fn missing_route_and_missing_receipt_have_distinct_status() -> TestResult {
+    let (a, b) = (identity(21)?, identity(22)?);
+    let dir = tempdir().checked()?;
+    let listener = TcpListener::bind("127.0.0.1:0").checked()?;
+    let addr = listener.local_addr().checked()?;
+    let mut mailbox =
+        GlauxMailbox::start(a.clone(), reserve()?, vec![peer(&b, addr)], dir.path()).checked()?;
+    let e = mailbox.seal(&b.key(), "message").checked()?;
+    mailbox.update_peers(Vec::new()).checked()?;
+    assert_eq!(receipt(|| Ok(mailbox.publish_chat(&e)))?, Published::Unknown);
+    assert_eq!(mailbox.current_problem(), Some("GlauxMail: could not connect to the contact"));
+
+    mailbox.update_peers(vec![peer(&b, addr)]).checked()?;
+    assert_eq!(mailbox.publish_chat(&e), Published::Busy);
+    listener.set_nonblocking(true).checked()?;
+    let started = Instant::now();
+    let mut socket = loop {
+        match listener.accept() {
+            Ok((socket, _)) => break socket,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock && started.elapsed() < IO_BUDGET =>
+                thread::sleep(Duration::from_millis(5)),
+            Err(error) => return Err(TestFailure::new(format_args!("accept: {error}"))),
+        }
+    };
+    socket.set_nonblocking(false).checked()?;
+    socket.set_read_timeout(Some(IO_BUDGET)).checked()?;
+    socket.read_exact(&mut [0; 1]).checked()?;
+    drop(socket);
+    assert_eq!(receipt(|| Ok(mailbox.publish_chat(&e)))?, Published::Unknown);
+    assert_eq!(mailbox.current_problem(), Some("GlauxMail: no authenticated receipt from the contact"));
+    Ok(())
+}
+
+#[test]
 fn an_outbound_chat_socket_wait_does_not_block_mailbox_calls_or_duplicate_the_attempt() -> TestResult {
     let (a, b) = (identity(21)?, identity(22)?);
     let dir = tempdir().checked()?;

@@ -11,8 +11,8 @@ build = "../next.rs"
 path = "../lib.rs"
 
 [features]
-layout-audit = ["fly-ui-base/layout-audit"]
+layout-audit = ["fly-ui-forms/layout-audit"]
 
 [dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
-fly-ui-base = { path = "../base" }
+fly-ui-forms = { path = "../forms" }

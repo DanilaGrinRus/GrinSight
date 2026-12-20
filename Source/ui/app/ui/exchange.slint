@@ -1,10 +1,10 @@
+import { Divider, Btn, BtnKind, Card, Choice, FilterChip, FilterChips, Segment, Segmented, IconBtn } from "parts.slint";
 // The exchange: a summary on the wallet page and a trading terminal that
 // opens over it. The layout follows what exchanges usually show (an order
 // book, a tape of trades, buy and sell forms, funds); the colours and parts
 // are the wallet's own.
 import { Theme, Device, Settings } from "theme.slint";
 import { ConnectionCheck } from "connection-state.slint";
-import { Btn, BtnKind, Card, Choice, FilterChip, FilterChips, Segment, Segmented, IconBtn } from "parts.slint";
 import { Field, Sheet } from "flows.slint";
 import { Marketplace, ModuleRoute, FundingRow, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, MarketText, MarketHeading } from "marketplace.slint";
 
@@ -388,7 +388,7 @@ component OrderForm inherits VerticalLayout {
             clicked => { root.quantity = Marketplace.order-part(root.funds, part, root.price, root.buy); }
         }
     }
-    Rectangle { height: 1px; background: Theme.line; }
+    Divider {}
     FundsRow {
         label: root.buy ? @tr("Cost") : @tr("Proceeds");
         quiet: true;
@@ -487,7 +487,7 @@ component ExchangeExplanation inherits Card {
             MarketText { text: "" + (index + 1); color: Theme.accent; min-width: 14px; }
             MarketText { text: step; horizontal-stretch: 1; }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         for answer[index] in [
             @tr("Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."),
             @tr("If OrkoSwap disappears, GrinSight cannot return funds held there."),
@@ -966,7 +966,7 @@ component FundsCard inherits Card {
         FundingSteps { form: root.form; }
         if root.details: VerticalLayout {
             spacing: 6px;
-            Rectangle { height: 1px; background: Theme.line; }
+            Divider {}
             if Marketplace.signed-in: VerticalLayout {
                 spacing: 4px;
                 MarketHeading { text: @tr("At the exchange"); }
@@ -1134,7 +1134,7 @@ component MarketPane inherits Card {
                 clicked => { Marketplace.tape-folded = !Marketplace.tape-folded; }
             }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         if root.trades: TapeView { shown: Marketplace.tape-folded ? 5 : 30; }
         if !root.trades: BookView {
             shown: Marketplace.book-folded ? 5 : 12;
@@ -1276,7 +1276,7 @@ component OrdersPane inherits Card {
             MarketTab { text: @tr("Transfers"); selected: root.shown == 2; clicked => { root.shown = 2; } }
             if !Device.phone: Rectangle { horizontal-stretch: 1; }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         if root.shown != 2 && !Marketplace.signed-in: MarketText { text: @tr("Sign in to see your orders."); color: Theme.muted; font-size: 13px; }
         if Marketplace.signed-in && root.shown == 0 && !Marketplace.orders-known: MarketText { text: @tr("Reading your orders…"); color: Theme.muted; font-size: 13px; }
         if Marketplace.signed-in && root.shown == 0 && Marketplace.orders-known && Marketplace.orders.length == 0: MarketText { text: @tr("No open orders."); color: Theme.muted; font-size: 13px; }

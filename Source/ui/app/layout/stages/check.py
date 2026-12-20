@@ -13,10 +13,10 @@ def from_deps(path):
     """
     deps = path.read_text(encoding="utf-8").replace("\\", "/")
     files = re.findall(
-        r"/build/(fly-ui-base[-/][0-9a-f]+)/out/(base|panels|sheets|windows)\.rs(?=\s|$)", deps)
+        r"/build/(fly-ui-base[-/][0-9a-f]+)/out/(base|controls|forms|panels|screens|sheets|windows)\.rs(?=\s|$)", deps)
     if len({folder for folder, _ in files}) != 1 or {
         name for _, name in files
-    } != {"base", "panels", "sheets", "windows"}:
+    } != {"base", "controls", "forms", "panels", "screens", "sheets", "windows"}:
         raise ValueError(f"Missing or mixed Slint stages in {path}")
     return path.parent / "build" / files[0][0] / "out"
 
@@ -44,7 +44,7 @@ def check(directory):
     full = (directory / "app.rs").read_bytes()
     original = iter(components(full))
     seen = set()
-    for part in ("base", "panels", "sheets"):
+    for part in ("base", "controls", "forms", "panels", "screens", "sheets"):
         before = len(seen)
         text = (directory / f"{part}.rs").read_bytes()
         for name, code in components(text):

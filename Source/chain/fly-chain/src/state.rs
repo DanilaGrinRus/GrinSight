@@ -487,6 +487,16 @@ impl Fetch {
             return Vec::new();
         }
         let wanted = self.wanted();
+        // Keep the original donor/recovery rules for failed assemblies,
+        // individual retries, the bitmap and both tails.
+        let pool = if matches!(wanted.first(), Some(Piece::Output(_)))
+            && self.store.as_ref().is_some_and(|s| s.assembly_failures().is_empty())
+            && !wanted.iter().any(|piece| self.schedule.retrying(*piece))
+        {
+            self.schedule.output_pool(now, peers)
+        } else {
+            None
+        };
         // Race only the missing head. Later pieces can be buffered and
         // must not multiply traffic. Keep both requests valid until one
         // passes the archive check. The normal quota includes the backup.
@@ -496,18 +506,22 @@ impl Fetch {
                 self.hedged_head = None;
             }
             if self.hedged_head.is_none() && self.schedule.pending(*head) {
-                // A bitmap, small output or tail can also block the entire
-                // archive. Keep the existing longer grace for large outputs.
+                // A bitmap, small output or tail can also block the archive.
                 let after = if large(*head) {
                     self.output_wait.limits().0
                 } else {
                     self.schedule.backup_after(*head)
                 };
+                // If verified pieces fill half the window behind a gap,
+                // give proven donors an earlier chance to unblock storage.
+                let early = pool.as_ref()
+                    .filter(|_| matches!(head, Piece::Output(id) if (self.ahead.len() as u64) >= window(id.height) / 2))
+                    .and_then(|p| self.schedule.hedge(now, *head, p.rescue.min(after), &p.primary));
                 let alternatives: Vec<_> = peers.iter().copied().filter(|addr| {
                     self.store.as_ref().is_some_and(|s| !s.assembly_failures().iter()
                         .any(|attempt| attempt.contains(addr)))
                 }).collect();
-                if let Some(addr) = self.schedule.hedge(now, *head, after, &alternatives) {
+                if let Some(addr) = early.or_else(|| self.schedule.hedge(now, *head, after, &alternatives)) {
                     self.hedged_head = Some(*head);
                     plan.push((addr, *head));
                 }
@@ -520,7 +534,11 @@ impl Fetch {
                 return plan;
             }
         }
-        plan.extend(self.plan_archive(now, &wanted, peers));
+        if let Some(pool) = pool {
+            plan.extend(pool.plan(&mut self.schedule, now, &wanted));
+        } else {
+            plan.extend(self.plan_archive(now, &wanted, peers));
+        }
         plan
     }
 

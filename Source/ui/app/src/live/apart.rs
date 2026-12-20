@@ -20,7 +20,6 @@ fn sync_theme(app: &App, window: &ChatWindow) {
     let dst = window.global::<Theme>();
     dst.set_name(src.get_name());
     dst.set_tint(src.get_tint());
-    dst.set_flow(src.get_flow());
 }
 
 /// How many conversations may be open in windows of their own.
@@ -608,7 +607,6 @@ mod tests {
         slint::platform::set_platform(Box::new(crate::keys_tests::Plain(surface.clone())))?;
         let chat = ChatWindow::new()?;
         chat.global::<Theme>().set_tint(crate::ui::Tint::Aurora);
-        chat.global::<Theme>().set_flow(true);
         chat.set_name("A long contact name that should not displace the payment button".into());
         let paid = std::rc::Rc::new(std::cell::Cell::new(false));
         let pressed = paid.clone();
@@ -690,12 +688,10 @@ mod tests {
         // Each window needs a separate adapter for a theme hand-off.
         let app = test_app()?;
         let chat = ChatWindow::new()?;
-        for (tint, flow) in [(crate::ui::Tint::Aurora, true), (crate::ui::Tint::Honey, false)] {
+        for tint in [crate::ui::Tint::Aurora, crate::ui::Tint::Honey] {
             app.global::<Theme>().set_tint(tint);
-            app.global::<Theme>().set_flow(flow);
             sync_theme(&app, &chat);
             assert_eq!(chat.global::<Theme>().get_tint(), tint);
-            assert_eq!(chat.global::<Theme>().get_flow(), flow);
         }
         Ok(())
     }

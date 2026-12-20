@@ -1,5 +1,5 @@
+import { Divider, Btn, BtnSize, BtnKind, Heading, Muted } from "parts.slint";
 import { Theme, Settings } from "theme.slint";
-import { Btn, BtnSize, BtnKind, Heading, Muted } from "parts.slint";
 import { Field, Sheet, WalletCheckBox } from "flows.slint";
 import { ChatRequests } from "request-state.slint";
 
@@ -16,7 +16,7 @@ component RequestLimit inherits VerticalLayout {
     property <bool> valid: root.unlimited || ChatRequests.valid-limit(root.count);
     property <bool> full: ChatRequests.card-id == "" && ChatRequests.cards-full;
     spacing: 10px;
-    Muted { text: @tr("Requests received · {}", ChatRequests.used); wrap: word-wrap; }
+    Muted { text: @tr("Requests received · {}", ChatRequests.used); }
     Field {
         label: @tr("Number of requests");
         text <=> root.count;
@@ -50,7 +50,7 @@ export component ChatRequestsSheet inherits Sheet {
     property <string> expanded;
     title: ChatRequests.editing-limit ? @tr("Request limit") : ChatRequests.composing ? @tr("Request a chat") : @tr("Chat requests");
     can-close: !ChatRequests.busy;
-    close-icon: Theme.flow;
+    close-icon: true;
     close => { ChatRequests.dismiss(); }
 
     if ChatRequests.failed: Muted {
@@ -58,7 +58,7 @@ export component ChatRequestsSheet inherits Sheet {
         color: Theme.warn;
         wrap: word-wrap;
     }
-    if !ChatRequests.ready: Muted { text: ChatRequests.mode == "" ? @tr("Checking…") : @tr("Create a message key first"); wrap: word-wrap; }
+    if !ChatRequests.ready: Muted { text: ChatRequests.mode == "" ? @tr("Checking…") : @tr("Create a message key first"); }
     if ChatRequests.composing: VerticalLayout {
         spacing: 8px;
         Heading { text: root.alias; font-size: 16px; wrap: word-wrap; }
@@ -82,7 +82,7 @@ export component ChatRequestsSheet inherits Sheet {
                 filter-edit(s) => { ChatRequests.shorten(s) }
                 enabled: !ChatRequests.busy;
             }
-            Muted { text: @tr("Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."); wrap: word-wrap; }
+            Muted { text: @tr("Both options send your name and Nostr key. Include your Grin address to compare the phrase after acceptance."); }
             Btn {
                 kind: BtnKind.primary;
                 text: @tr("Send with my Grin address");
@@ -125,7 +125,7 @@ export component ChatRequestsSheet inherits Sheet {
         }
         if root.pending != "": VerticalLayout {
             spacing: 6px;
-            if root.pending == "rotate": Muted { text: @tr("All issued invitations will stop working. Pending requests will stay in your inbox."); wrap: word-wrap; }
+            if root.pending == "rotate": Muted { text: @tr("All issued invitations will stop working. Pending requests will stay in your inbox."); }
             if root.pending != "rotate": Heading {
                 text: root.pending == "off" ? @tr("Off") : root.pending == "card" ? @tr("By invitation") : @tr("Anyone");
                 font-size: 14px;
@@ -146,7 +146,7 @@ export component ChatRequestsSheet inherits Sheet {
                 Btn { text: @tr("Cancel"); size: BtnSize.S; clicked => { root.pending = ""; } }
             }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         Heading { text: @tr("Incoming") + " · " + ChatRequests.incoming.length; font-size: 15px; }
         if ChatRequests.incoming.length == 0: Muted { text: @tr("No incoming requests"); }
         if ChatRequests.incoming.length > 0: Muted {
@@ -163,7 +163,7 @@ export component ChatRequestsSheet inherits Sheet {
                 clicked => { root.expanded = root.expanded == row.token ? "" : row.token; }
             }
             if root.expanded == row.token: Muted { text: row.npub; wrap: char-wrap; }
-            if row.address == "": Muted { text: @tr("Chat only, no address"); wrap: word-wrap; }
+            if row.address == "": Muted { text: @tr("Chat only, no address"); }
             if row.address != "": Muted { text: @tr("Grin address") + " · " + row.address; wrap: char-wrap; }
             if row.message != "": Text { text: row.message; color: Theme.text; font-size: 14px; wrap: word-wrap; }
             HorizontalLayout {
@@ -172,7 +172,7 @@ export component ChatRequestsSheet inherits Sheet {
                 Btn { size: BtnSize.S; text: @tr("Decline"); enabled: !ChatRequests.busy; clicked => { ChatRequests.act("decline", row.token); } }
             }
             Btn { kind: BtnKind.text; size: BtnSize.S; text: @tr("Block sender"); enabled: !ChatRequests.busy; clicked => { ChatRequests.act("block", row.token); } }
-            Rectangle { height: 1px; background: Theme.line; }
+            Divider {}
         }
         if ChatRequests.outgoing.length > 0: Heading { text: @tr("Outgoing"); font-size: 15px; }
         for row in ChatRequests.outgoing: VerticalLayout {

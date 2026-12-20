@@ -51,8 +51,10 @@ exclude = [
 ]
 
 [patch.crates-io]
+rdrand = { path = "transport/vendor/rdrand-0.9.0-android" }
 scrypt = { path = "vendor/scrypt-0.9-research" }
 tor-chanmgr = { path = "transport/vendor/tor-chanmgr-0.49.0-snowflake" }
+tor-hsservice = { path = "transport/vendor/tor-hsservice-0.49.0-publication" }
 tor-dirmgr = { path = "transport/vendor/tor-dirmgr-0.49.0-sqlite" }
 nostr-sdk = { path = "transport/vendor/nostr-sdk-0.45.7-privacy" }
 i-slint-renderer-software = { path = "ui/patched/i-slint-renderer-software" }
@@ -95,6 +97,21 @@ incremental = false
 debug = 0
 codegen-units = 256
 
+[profile.dev.package.fly-ui-controls]
+incremental = false
+debug = 0
+codegen-units = 256
+
+[profile.dev.package.fly-ui-forms]
+incremental = false
+debug = 0
+codegen-units = 256
+
+[profile.dev.package.fly-ui-screens]
+incremental = false
+debug = 0
+codegen-units = 256
+
 [profile.dev.package.fly-ui-panels]
 incremental = false
 debug = 0
@@ -111,16 +128,25 @@ overflow-checks = true
 # Restrict this trade-off to generated code. Renderer and wallet retain
 # their normal release optimization. No change to unwinding at FFI boundaries.
 [profile.release.package.fly-ui-base]
-opt-level = "s"
+opt-level = "z"
+
+[profile.release.package.fly-ui-controls]
+opt-level = "z"
+
+[profile.release.package.fly-ui-forms]
+opt-level = "z"
+
+[profile.release.package.fly-ui-screens]
+opt-level = "z"
 
 [profile.release.package.fly-ui-panels]
-opt-level = "s"
+opt-level = "z"
 
 [profile.release.package.fly-ui-sheets]
-opt-level = "s"
+opt-level = "z"
 
 [profile.release.package.fly-ui-layout]
-opt-level = "s"
+opt-level = "z"
 
 # Daily UI validation only. Use the development profile's split codegen.
 [profile.screen]

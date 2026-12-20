@@ -1,0 +1,369 @@
+--- a/tor-hsservice-0.49.0-publication/src/publish/reactor.rs
++++ b/tor-hsservice-0.49.0-publication/src/publish/reactor.rs
+@@ -89,6 +89,9 @@
+ };
+ use crate::status::{DescUploadRetryError, Problem};
+
++#[path = "progress.rs"]
++mod progress;
++
+ use super::*;
+ use derive_more::From;
+ use fs_mistrust::anon_home::PathExt;
+@@ -454,6 +457,10 @@
+     // store `Relay<'_>`s in the reactor, we'd need a way of atomically swapping out both the
+     // `NetDir` and the cached relays, and to convince Rust what we're doing is sound)
+     hs_dirs: Vec<(RelayIds, DescriptorStatus)>,
++    /// Identity of the upload in progress, invalidated by descriptor changes.
++    batch: progress::Batch,
++    /// An early report is for status only. The full upload still runs.
++    partial: bool,
+     /// The revision counter of the last successful upload, if any.
+     last_successful: Option<RevisionCounter>,
+     /// The outcome of the last upload, if any.
+@@ -486,6 +493,8 @@
+         Ok(Self {
+             params,
+             hs_dirs,
++            batch: progress::Batch::default(),
++            partial: false,
+             last_successful: None,
+             upload_results,
+         })
+@@ -496,9 +505,11 @@
+         period: TimePeriod,
+         blind_id: HsBlindId,
+         netdir: &Arc<NetDir>,
+-        mut old_hsdirs: impl Iterator<Item = &'r (RelayIds, DescriptorStatus)>,
++        old_hsdirs: impl Iterator<Item = &'r (RelayIds, DescriptorStatus)>,
+     ) -> Result<Vec<(RelayIds, DescriptorStatus)>, FatalError> {
+         let hs_dirs = netdir.hs_dirs_upload(blind_id, period)?;
++        // The new ring may have inserted or reordered directories.
++        let old_hsdirs = old_hsdirs.collect::<Vec<_>>();
+
+         Ok(hs_dirs
+             .map(|hs_dir| {
+@@ -515,7 +526,7 @@
+
+                 // Have we uploaded the descriptor to thiw relay before? If so, we don't need to
+                 // reupload it unless it was already dirty and due for a reupload.
+-                let status = match old_hsdirs.find(|(id, _)| *id == relay_id) {
++                let status = match old_hsdirs.iter().copied().find(|(id, _)| *id == relay_id) {
+                     Some((_, status)) => *status,
+                     None => DescriptorStatus::Dirty,
+                 };
+@@ -527,6 +538,9 @@
+
+     /// Mark the descriptor dirty for all HSDirs of this time period.
+     fn mark_all_dirty(&mut self) {
++        self.batch = progress::Batch::default();
++        self.upload_results.clear();
++        self.partial = false;
+         self.hs_dirs
+             .iter_mut()
+             .for_each(|(_relay_id, status)| *status = DescriptorStatus::Dirty);
+@@ -876,6 +890,29 @@
+             return;
+         };
+
++        if !period.batch.accepts(&results.batch) {
++            return;
++        }
++        // The upload contains dirty directories only. Keep confirmed directory
++        // entries from this period when only part of the ring has changed.
++        let mut upload_results = std::mem::take(&mut period.upload_results);
++        progress::retain_clean(
++            &mut upload_results,
++            &results.hsdir_result,
++            |r| &r.relay_ids,
++            |r| r.upload_res.is_ok() && period.hs_dirs.iter().any(|(id, status)| {
++                *status == DescriptorStatus::Clean && *id == r.relay_ids
++            }),
++        );
++        period.partial = results.partial;
++        if results.partial {
++            // Only current members count. No scheduling or marking clean yet.
++            upload_results.extend(results.hsdir_result.into_iter().filter(|res| {
++                period.hs_dirs.iter().any(|(id, _)| id == &res.relay_ids)
++            }));
++            period.set_upload_results(upload_results);
++            return;
++        }
+         // We will need to reupload this descriptor at some point, so we pick
+         // a random time between 60 minutes and 120 minutes in the future.
+         //
+@@ -898,7 +935,6 @@
+             when: reupload_when,
+         });
+
+-        let mut upload_results = vec![];
+         for upload_res in results.hsdir_result {
+             let relay = period
+                 .hs_dirs
+@@ -1020,7 +1056,12 @@
+                         netdir,
+                         ctx.hs_dirs.iter(),
+                         ctx.upload_results.clone(),
+-                    )
++                    ).map(|mut next| {
++                        next.batch = ctx.batch.clone();
++                        next.partial = ctx.partial;
++                        next.last_successful = ctx.last_successful;
++                        next
++                    })
+                 } else {
+                     // Passing an empty iterator here means all HsDirs in this TimePeriodContext
+                     // will be marked as dirty, meaning we will need to upload our descriptor to them.
+@@ -1198,7 +1239,20 @@
+             .as_ref()
+             .ok_or_else(|| internal!("handling upload results without netdir?!"))?;
+
+-        let (state, err) = upload_result_state(netdir, &inner.time_periods);
++        let (mut state, err) = upload_result_state(netdir, &inner.time_periods);
++        if inner.time_periods.iter().any(|ctx| ctx.partial)
++            && matches!(state, State::Running | State::DegradedReachable)
++        {
++            // The usual Arti checks above must pass as well. Count distinct
++            // current directories even when a directory update races a reply.
++            let enough = progress::reachable(inner.time_periods.iter().map(|ctx| {
++                let confirmed = ctx.hs_dirs.iter().filter(|(id, _)| {
++                    ctx.upload_results.iter().any(|r| r.upload_res.is_ok() && r.relay_ids == *id)
++                }).count();
++                (confirmed, ctx.hs_dirs.len())
++            }));
++            state = if enough { State::DegradedReachable } else { State::Bootstrapping };
++        }
+         self.imm.status_tx.send(state, err);
+
+         Ok(())
+@@ -1361,15 +1415,22 @@
+             }
+         };
+
+-        let last_uploaded = self.inner.lock().expect("poisoned lock").last_uploaded;
+         let now = self.imm.runtime.now();
+-        // Check if we should rate-limit this upload.
+-        if let Some(ts) = last_uploaded {
+-            let duration_since_upload = now.duration_since(ts);
+-
+-            if duration_since_upload < UPLOAD_RATE_LIM_THRESHOLD {
+-                return Ok(self.start_rate_limit(UPLOAD_RATE_LIM_THRESHOLD).await?);
+-            }
++        let delay = {
++            let inner = self.inner.lock().expect("poisoned lock");
++            let dirty = inner.time_periods.iter().any(|ctx| {
++                ctx.hs_dirs.iter().any(|(_, s)| *s == DescriptorStatus::Dirty)
++            });
++            progress::delay(
++                dirty,
++                UPLOAD_RATE_LIM_THRESHOLD,
++                inner.last_uploaded.map(|last| now.duration_since(last)),
++            )
++        };
++        match delay {
++            None => return self.upload_result_to_svc_status(),
++            Some(wait) if !wait.is_zero() => return Ok(self.start_rate_limit(wait).await?),
++            Some(_) => {}
+         }
+
+         let mut inner = self.inner.lock().expect("poisoned lock");
+@@ -1395,10 +1456,12 @@
+                 .collect::<Vec<_>>();
+
+             if hs_dirs.is_empty() {
+-                trace!("the descriptor is clean for all HSDirs. Nothing to do");
+-                return Ok(());
++                trace!("the descriptor is clean for this period");
++                continue;
+             }
+
++            period_ctx.batch = progress::Batch::default();
++            let batch = period_ctx.batch.clone();
+             let time_period = period_ctx.params.time_period();
+             // This scope exists because rng is not Send, so it needs to fall out of scope before we
+             // await anything.
+@@ -1430,6 +1493,7 @@
+                 .runtime
+                 .spawn(async move {
+                     if let Err(e) = Self::upload_for_time_period(
++                        batch,
+                         hs_dirs,
+                         &netdir,
+                         config,
+@@ -1462,6 +1526,7 @@
+     /// (see [`upload_descriptor_with_retries`](Reactor::upload_descriptor_with_retries)).
+     #[allow(clippy::too_many_arguments)] // TODO: refactor
+     async fn upload_for_time_period(
++        batch: progress::Batch,
+         hs_dirs: Vec<RelayIds>,
+         netdir: &Arc<NetDir>,
+         config: Arc<OnionServiceConfigPublisherView>,
+@@ -1510,7 +1575,7 @@
+             .try_into()
+             .expect("Unable to convert positive int32 to usize!?");
+
+-        let upload_results = futures::stream::iter(hs_dirs)
++        let mut pending = futures::stream::iter(hs_dirs)
+             .map(|relay_ids| {
+                 let netdir = netdir.clone();
+                 let config = Arc::clone(&config);
+@@ -1672,9 +1737,29 @@
+             })
+             // This fails to compile unless the stream is boxed. See https://github.com/rust-lang/rust/issues/104382
+             .boxed()
+-            .buffer_unordered(MAX_CONCURRENT_UPLOADS)
+-            .try_collect::<Vec<_>>()
+-            .await;
++            .buffer_unordered(MAX_CONCURRENT_UPLOADS);
++
++        let upload_results: Result<_, PublishError> = async {
++            let mut received = Vec::with_capacity(hsdir_count);
++            let mut confirmed = 0;
++            let mut reported = false;
++            while let Some(result) = pending.try_next().await? {
++                confirmed += usize::from(result.upload_res.is_ok());
++                received.push(result);
++                if !reported && received.len() < hsdir_count
++                    && progress::majority(confirmed, hsdir_count)
++                {
++                    upload_task_complete_tx.send(TimePeriodUploadResult {
++                        time_period,
++                        batch: batch.clone(),
++                        partial: true,
++                        hsdir_result: received.clone(),
++                    }).await.map_err(|_| PublishError::Shutdown)?;
++                    reported = true;
++                }
++            }
++            Ok(received)
++        }.await;
+
+         let upload_results = match upload_results {
+             Ok(v) => v,
+@@ -1710,6 +1795,8 @@
+         if upload_task_complete_tx
+             .send(TimePeriodUploadResult {
+                 time_period,
++                batch,
++                partial: false,
+                 hsdir_result: upload_results,
+             })
+             .await
+@@ -2251,6 +2338,10 @@
+ /// The outcome of uploading a descriptor to the HSDirs from a particular time period.
+ #[derive(Debug, Clone)]
+ struct TimePeriodUploadResult {
++    /// The batch that produced these acknowledgements.
++    batch: progress::Batch,
++    /// True only for the optional preliminary report.
++    partial: bool,
+     /// The time period.
+     time_period: TimePeriod,
+     /// The upload results.
+@@ -2315,6 +2406,8 @@
+         TimePeriodContext {
+             params: params.clone(),
+             hs_dirs: vec![],
++            batch: progress::Batch::default(),
++            partial: false,
+             last_successful: None,
+             upload_results,
+         }
+--- /dev/null
++++ b/tor-hsservice-0.49.0-publication/src/publish/progress.rs
+@@ -0,0 +1,95 @@
++//! Bound the wait for notification, never the work to publish a descriptor.
++use std::sync::Arc;
++use std::time::Duration;
++
++/// In-flight reports belong to one upload of one descriptor.
++#[derive(Clone, Debug, Default)]
++pub(super) struct Batch(Arc<()>);
++
++impl Batch {
++    /// A replaced batch can still finish its network work.
++    pub(super) fn accepts(&self, other: &Self) -> bool {
++        Arc::ptr_eq(&self.0, &other.0)
++    }
++}
++
++/// Report early only with independent acknowledgements from a strict majority.
++pub(super) fn majority(confirmed: usize, assigned: usize) -> bool {
++    assigned != 0 && confirmed > assigned / 2 && confirmed <= assigned
++}
++
++/// Until completion, require a majority for each relevant period.
++pub(super) fn reachable(periods: impl Iterator<Item = (usize, usize)>) -> bool {
++    let mut count = 0;
++    for (confirmed, assigned) in periods {
++        if !majority(confirmed, assigned) {
++            return false;
++        }
++        count += 1;
++    }
++    count >= 2
++}
++
++/// None is a no-op. A clean ring needs neither a timer nor a new upload.
++pub(super) fn delay(dirty: bool, limit: Duration, since: Option<Duration>) -> Option<Duration> {
++    dirty.then(|| limit.saturating_sub(since.unwrap_or(limit)))
++}
++
++/// Replacing a subset of the ring must not forget the rest or count a relay twice.
++pub(super) fn retain_clean<R, K: Eq>(
++    prior: &mut Vec<R>,
++    new: &[R],
++    key: impl Fn(&R) -> &K,
++    clean: impl Fn(&R) -> bool,
++) {
++    prior.retain(|r| clean(r) && !new.iter().any(|next| key(next) == key(r)));
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn late_reply_from_previous_descriptor_is_ignored() {
++        let old = Batch::default();
++        let outstanding = old.clone();
++        assert!(old.accepts(&outstanding));
++        assert!(!Batch::default().accepts(&outstanding));
++    }
++
++    #[test]
++    fn both_periods_need_confirmations() {
++        assert!(!reachable([(8, 8)].into_iter()));
++        assert!(!reachable([(8, 8), (0, 0)].into_iter()));
++        assert!(!reachable([(8, 8), (4, 8)].into_iter()));
++        assert!(!reachable([(5, 8), (5, 10)].into_iter()));
++        assert!(reachable([(5, 8), (5, 8)].into_iter()));
++        assert!(reachable([(2, 3), (3, 4)].into_iter()));
++    }
++
++    #[test]
++    fn changes_during_cooldown_do_not_add_another_minute() {
++        let limit = Duration::from_secs(60);
++        assert_eq!(delay(true, limit, None), Some(Duration::ZERO));
++        assert_eq!(delay(true, limit, Some(Duration::ZERO)), Some(limit));
++        assert_eq!(delay(true, limit, Some(Duration::from_secs(51))), Some(Duration::from_secs(9)));
++        assert_eq!(delay(true, limit, Some(Duration::from_secs(61))), Some(Duration::ZERO));
++    }
++
++    #[test]
++    fn a_clean_ring_never_starts_or_delays_an_upload() {
++        let limit = Duration::from_secs(60);
++        for elapsed in [1, 45, 61] {
++            assert_eq!(delay(false, limit, Some(Duration::from_secs(elapsed))), None);
++        }
++    }
++
++    #[test]
++    fn changing_one_directory_keeps_other_current_confirmations() {
++        let mut old = vec![(1, true), (2, true), (3, false), (4, true)];
++        let new = [(2, false), (5, true)];
++        retain_clean(&mut old, &new, |r| &r.0, |r| r.1 && r.0 != 4);
++        old.extend(new);
++        assert_eq!(old, [(1, true), (2, false), (5, true)]);
++    }
++}

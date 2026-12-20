@@ -52,26 +52,13 @@ fn plan(saved: Option<Mode>, blocked: bool, bridges_available: bool) -> VecDeque
     if saved == Some(Mode::Own) {
         return [attempt(Mode::Own)].into();
     }
-    if saved == Some(Mode::WebTunnel) {
-        return bridges_available.then(|| attempt(Mode::WebTunnel)).into_iter().collect();
-    }
-    let mut ways = VecDeque::new();
-    if let Some(mode) = saved.filter(|m| *m != Mode::Direct || !blocked) {
-        if mode == Mode::Direct || bridges_available {
-            ways.push_back(attempt(mode));
-        }
-    }
-    // 0.5.3: WebTunnel last: its bridges are asked of the Tor Project's
-    // service through a CDN when none are kept (`fetch_webtunnel`)
-    for way in [attempt(Mode::Direct), attempt(Mode::Obfs4), attempt(Mode::Snowflake), attempt(Mode::WebTunnel)] {
-        if ways.iter().any(|saved| saved.mode == way.mode) {
-            continue;
-        }
-        if (way.mode == Mode::Direct && !blocked) || (way.mode != Mode::Direct && bridges_available) {
-            ways.push_back(way);
-        }
-    }
-    ways
+    // A receipt supplies the exact bridge lines, not the priority. Manual
+    // checks and private bridge files are handled separately in run().
+    [Mode::Direct, Mode::WebTunnel, Mode::Obfs4, Mode::Snowflake]
+        .into_iter()
+        .filter(|mode| if *mode == Mode::Direct { !blocked } else { bridges_available })
+        .map(attempt)
+        .collect()
 }
 
 fn mode_name(mode: Mode) -> &'static str {
@@ -1696,8 +1683,18 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         });
         let keep_partial = saved.as_ref().filter(|_| status.using_builtin_fallback()
             && matches!(kind, CheckKind::Setup | CheckKind::Foreground)).map(|(mode, _)| *mode);
-        let remaining = if let Some((mode, _)) = choice {
-            [Attempt { mode, seconds: budget(mode) }].into()
+        // A private bridge file awaiting its first receipt, or a background
+        // health check of an existing bridge, must not trigger a bare Tor dial.
+        let pinned = choice.as_ref().or(bridge.as_ref()).map(|(mode, _)| *mode)
+            .filter(|mode| choice.is_some() || matches!(mode, Mode::WebTunnel | Mode::Own))
+            .or_else(|| saved.as_ref().map(|(mode, _)| *mode)
+                .filter(|mode| kind == CheckKind::Background && *mode != Mode::Direct));
+        let remaining = if let Some(mode) = pinned {
+            let mut single = VecDeque::new();
+            if choice.is_some() || (ticked(ways, mode) && (mode == Mode::Own || with(|f| f.tor_program))) {
+                single.push_back(Attempt { mode, seconds: budget(mode) });
+            }
+            single
         } else {
             let mut planned = plan(saved.as_ref().map(|(mode, _)| *mode).or_else(|| bridge.as_ref().map(|(mode, _)| *mode)),
                 blocked, with(|f| f.tor_program));

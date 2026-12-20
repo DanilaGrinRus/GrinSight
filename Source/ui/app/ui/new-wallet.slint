@@ -54,7 +54,7 @@ export component NewWalletSheet inherits Sheet {
     }
     if NewWallet.step == 0: VerticalLayout {
         spacing: 10px;
-        Muted { text: @tr("The wallet you have open stays open while the new one is made."); wrap: word-wrap; }
+        Muted { text: @tr("The wallet you have open stays open while the new one is made."); }
         Field { label: @tr("Name (optional)"); text <=> root.name; }
         Field { label: @tr("Password"); password-field: true; text <=> root.first; }
         Field { label: @tr("The password again"); password-field: true; text <=> root.second; accepted => { if !NewWallet.busy { NewWallet.make(root.name, root.first, root.second, root.count, root.short-ok); } } }
@@ -78,7 +78,7 @@ export component NewWalletSheet inherits Sheet {
     }
     if NewWallet.step == 1: VerticalLayout {
         spacing: 10px;
-        Muted { text: @tr("Write the words on paper in their order. They are the only way back to this wallet's money."); wrap: word-wrap; }
+        Muted { text: @tr("Write the words on paper in their order. They are the only way back to this wallet's money."); }
         GridLayout {
             spacing: 8px;
             for w[i] in NewWallet.words: HorizontalLayout {
@@ -101,7 +101,7 @@ export component NewWalletSheet inherits Sheet {
     }
     if NewWallet.step == 2: VerticalLayout {
         spacing: 10px;
-        Muted { text: @tr("Type three of the words from your copy."); wrap: word-wrap; }
+        Muted { text: @tr("Type three of the words from your copy."); }
         if NewWallet.ask.length == 3: Field { label: @tr("Word No. {}", NewWallet.ask[0]); text <=> root.a; }
         if NewWallet.ask.length == 3: Field { label: @tr("Word No. {}", NewWallet.ask[1]); text <=> root.b; }
         if NewWallet.ask.length == 3: Field { label: @tr("Word No. {}", NewWallet.ask[2]); text <=> root.c; accepted => { if !NewWallet.busy { NewWallet.check(root.a, root.b, root.c); } } }

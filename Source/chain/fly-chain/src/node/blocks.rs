@@ -26,7 +26,7 @@ impl Node {
     /// The blocks applied reach the tip of the verified header chain, and
     /// no connected node claims more work than that chain has.
     pub(super) fn at_tip(&self) -> bool {
-        self.gpu_basis_ready() && self.tip_state_current()
+        self.tip_state_current() && self.gpu_basis_ready()
     }
 
     pub(super) fn tip_state_current(&self) -> bool {

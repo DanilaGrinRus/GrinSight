@@ -73,7 +73,7 @@ export component ModulesWindow inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
             BoardPanel {
                 // The window width controls the toolbar. The theme only controls the card columns.
-                max-width: Theme.flow ? 1400px : 1000px;
+                max-width: 1400px;
                 horizontal-stretch: 1000;
                 vertical-stretch: 1;
                 scrolls: true;
@@ -92,7 +92,7 @@ export component ModulesWindow inherits Rectangle {
         height: root.height;
         padding: 24px;
         alignment: center;
-        Muted { text: @tr("The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."); wrap: word-wrap; horizontal-alignment: center; }
+        Muted { text: @tr("The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."); horizontal-alignment: center; }
     }
     if !root.apart: TouchArea { clicked => { Marketplace.modules-open = false; } }
     if !root.apart: modules-card := Card {
@@ -128,7 +128,7 @@ export component ModulesWindow inherits Rectangle {
             if Marketplace.modules-shown < 1: VerticalLayout {
                 vertical-stretch: 1;
                 alignment: center;
-                Muted { text: @tr("The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."); wrap: word-wrap; horizontal-alignment: center; }
+                Muted { text: @tr("The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."); horizontal-alignment: center; }
             }
             if Marketplace.modules-shown == 1: BoardPanel {
                 vertical-stretch: 1;
@@ -146,7 +146,7 @@ export component ModulesWindow inherits Rectangle {
 // window's: the wallet copies it both ways and passes every action on.
 export component ModulesApart inherits Window {
     in property <bool> private-screen;
-    title: (Theme.flow && Marketplace.modules-view == 2 ? @tr("Exchange service") : @tr("Board")) + " · GrinSight";
+    title: (Marketplace.modules-view == 2 ? @tr("Exchange service") : @tr("Board")) + " · GrinSight";
     icon: @image-url("../images/icon.png");
     preferred-width: 1100px;
     preferred-height: 780px;

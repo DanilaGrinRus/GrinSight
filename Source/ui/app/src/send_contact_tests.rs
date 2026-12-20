@@ -8,7 +8,7 @@ use slint::platform::{WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize, SharedString};
 use std::rc::Rc;
 
-const CONTACT_OPTION: &str = "SendSheet::send-contact-option";
+const CONTACT_OPTION: &str = "SendSheet::route-contact";
 const PICKER: &str = "SendContactPicker::picker-card";
 
 #[test]
@@ -77,6 +77,14 @@ fn contact_entry_recommends_only_a_ready_verified_endpoint() -> Result<(), Box<d
     lamps.set_tor_tone(3);
     screen.draw(360,800);
     assert!(button("Auto · GlauxMail").is_some());
+    assert!(button("GlauxMail · Listening").is_some());
+    g.set_problem("GlauxMail: no authenticated receipt from the contact".into());
+    screen.draw(360,800);
+    assert!(button("GlauxMail · Check status").is_some());
+    assert!(button("Auto · No verified channel ready").is_some());
+    g.set_problem("".into());
+    screen.draw(360,800);
+    assert!(button("Auto · GlauxMail").is_some());
     routes.set_rows(linked(false, 0));
     screen.draw(360,800);
     assert!(button("Auto · No verified channel ready").is_some());
@@ -125,8 +133,7 @@ fn linked_contact_selects_one_explicit_payment_channel_even_with_a_neighbour_off
     let log = calls.clone();
     app.on_send_prepare(move |_, to, address, auto| log.borrow_mut().push((to,address.to_string(),auto)));
     screen.draw(360,810);
-    let pay = "SendSheet::prepare-payment";
-    assert_eq!(element(&app, pay)?.accessible_enabled(), Some(false));
+    assert_eq!(element(&app, "SendSheet::send-next")?.accessible_enabled(), Some(false));
     for (channel, target) in [("channel-glaux", 1), ("channel-tor", -2), ("channel-nostr", 0)] {
         if target == 0 {
             app.set_nostr_on(true);
@@ -136,9 +143,11 @@ fn linked_contact_selects_one_explicit_payment_channel_even_with_a_neighbour_off
         assert!(choice.absolute_position().x >= 0. && choice.absolute_position().x + choice.size().width <= 361.);
         choice.invoke_accessible_default_action();
         screen.draw(360,810);
-        element(&app, pay)?.invoke_accessible_default_action();
+        screen.submit(&app)?;
         let expected = if target == -2 { crate::SAMPLE_ADDRESS } else { "" };
         assert_eq!(calls.borrow().last(), Some(&(target,expected.to_string(),target != -2)));
+        element(&app, "SendSheet::send-back")?.invoke_accessible_default_action();
+        screen.draw(360,810);
     }
     assert_eq!(calls.borrow().len(), 3);
     Ok(())
@@ -168,11 +177,10 @@ fn explicit_tor_from_a_contact_is_consumed_once_and_never_follows_a_new_recipien
     app.set_sheet(1);
     screen.draw(360, 810);
     assert!(routes.get_pending_tor().is_empty());
-    let pay = "SendSheet::prepare-payment";
-    element(&app, pay)?.invoke_accessible_default_action();
+    screen.submit(&app)?;
     app.set_send_to(1);
     screen.draw(360, 810);
-    element(&app, pay)?.invoke_accessible_default_action();
+    screen.submit(&app)?;
     app.set_sheet(0);
     screen.draw(360, 810);
     app.set_send_to(0);
@@ -180,11 +188,11 @@ fn explicit_tor_from_a_contact_is_consumed_once_and_never_follows_a_new_recipien
     screen.draw(360, 810);
     // Closing a payment invalidates its fee quote. A new form must wait for a fresh one.
     assert!(!app.get_send_quote_ready());
-    element(&app, pay)?.invoke_accessible_default_action();
+    screen.submit(&app)?;
     assert_eq!(*calls.borrow(), [-2, 1]);
     app.set_send_quote_ready(true);
     screen.draw(360, 810);
-    element(&app, pay)?.invoke_accessible_default_action();
+    screen.submit(&app)?;
     assert_eq!(*calls.borrow(), [-2, 1, 0]);
     Ok(())
 }
@@ -206,6 +214,31 @@ struct Screen {
 }
 
 impl Screen {
+
+    fn amount(&self, app: &App) -> TestResult<()> {
+        if let Ok(next) = element(app, "SendSheet::send-next") {
+            next.invoke_accessible_default_action();
+            slint::platform::update_timers_and_animations();
+        }
+        element(app, "SendSheet::send-check")?;
+        Ok(())
+    }
+
+    fn submit(&self, app: &App) -> TestResult<()> {
+        self.amount(app)?;
+        let check = element(app, "SendSheet::send-check")?;
+        let ready = check.accessible_enabled() == Some(true);
+        check.invoke_accessible_default_action();
+        slint::platform::update_timers_and_animations();
+        if !ready {
+            assert!(element(app, "SendSheet::prepare-payment").is_err());
+            return Ok(());
+        }
+        element(app, "SendSheet::prepare-payment")?.invoke_accessible_default_action();
+        element(app, "SendSheet::edit-amount")?.invoke_accessible_default_action();
+        slint::platform::update_timers_and_animations();
+        Ok(())
+    }
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
         slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
@@ -255,8 +288,6 @@ fn contact_picker_shows_routes_and_reasons_and_keeps_indices_when_filtered() -> 
     let screen = Screen::new()?;
     for (phone, width, height) in [(false, 1280, 960), (true, 360, 720)] {
         let app = screen.show(phone, width, height)?;
-        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         slint::select_bundled_translation("")?;
         let draw = || screen.draw(width, height);
         draw();
@@ -299,9 +330,9 @@ fn contact_picker_shows_routes_and_reasons_and_keeps_indices_when_filtered() -> 
         draw();
         assert_eq!(app.get_send_to(), 1);
         assert!(element(&app, PICKER).is_err());
-        assert_eq!(element(&app, CONTACT_OPTION)?.accessible_label().as_deref(), Some("To a contact: Mira · GlauxMail"));
+        assert_eq!(element(&app, "SendSheet::chosen-contact")?.accessible_label().as_deref(), Some("To a contact: Mira · GlauxMail"));
 
-        element(&app, CONTACT_OPTION)?.invoke_accessible_default_action();
+        labelled(&app, "Change")?.invoke_accessible_default_action();
         assert!(app.get_send_contact_query().is_empty());
         app.set_nostr_on(true);
         app.global::<Glaux>().set_enabled(false);
@@ -310,7 +341,7 @@ fn contact_picker_shows_routes_and_reasons_and_keeps_indices_when_filtered() -> 
         labelled(&app, "Alicia · Nostr · Tor")?.invoke_accessible_default_action();
         draw();
         assert_eq!(app.get_send_to(), 0);
-        assert_eq!(element(&app, CONTACT_OPTION)?.accessible_label().as_deref(), Some("To a contact: Alicia · Nostr · Tor"));
+        assert_eq!(element(&app, "SendSheet::chosen-contact")?.accessible_label().as_deref(), Some("To a contact: Alicia · Nostr · Tor"));
         app.hide()?;
     }
     Ok(())
@@ -321,8 +352,6 @@ fn by_hand_prevents_opening_the_contact_picker() -> Result<(), Box<dyn std::erro
     let screen = Screen::new()?;
     let (width, height) = (360, 720);
     let app = screen.show(true, width, height)?;
-    // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     app.set_nostr_on(true);
     screen.draw(width, height);
     element(&app, CONTACT_OPTION)?.invoke_accessible_default_action();
@@ -347,8 +376,6 @@ fn contact_search_accepts_text_from_the_picker_field() -> Result<(), Box<dyn std
     let screen = Screen::new()?;
     for (phone, width, height) in [(false, 1280, 960), (true, 360, 720)] {
         let app = screen.show(phone, width, height)?;
-        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         slint::select_bundled_translation("")?;
         screen.draw(width, height);
         element(&app, CONTACT_OPTION)?.invoke_accessible_default_action();
@@ -384,8 +411,6 @@ fn contact_picker_and_its_controls_fit_a_phone_in_seven_languages() -> Result<()
     let screen = Screen::new()?;
     let (width, height) = (360, 720);
     let app = screen.show(true, width, height)?;
-    // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     for language in ["", "ru", "de", "fr", "zh", "ja", "ko"] {
         slint::select_bundled_translation(language)?;
         app.global::<Settings>().set_language(if language.is_empty() { "en" } else { language }.into());
@@ -411,8 +436,6 @@ fn automatic_contact_signing_follows_settings_and_can_be_changed_per_payment() -
     use std::cell::Cell;
     let screen = Screen::new()?;
     let app = screen.show(true, 390, 930)?;
-    // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     app.set_nostr_on(true);
     app.set_send_to(0);
     app.set_contact_tor_wait(true);
@@ -425,34 +448,37 @@ fn automatic_contact_signing_follows_settings_and_can_be_changed_per_payment() -
     app.on_sign_try_bridges(move || opened.set(true));
     screen.draw(390, 930);
 
-    let sign = "SendSheet::sign-reply-automatically";
-    let pay = "SendSheet::prepare-payment";
-    assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
-    element(&app, pay)?.invoke_accessible_default_action();
-    assert_eq!(prepared.get(), Some((0, true)));
     element(&app, "SendSheet::tor-bridges-link")?.invoke_accessible_default_action();
     assert!(bridge_check.get());
+    element(&app, "SendSheet::send-next")?.invoke_accessible_default_action();
+    screen.draw(390, 930);
+    let sign = "SendSheet::flow-sign";
+    assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
+    screen.submit(&app)?;
+    assert_eq!(prepared.get(), Some((0, true)));
     element(&app, sign)?.invoke_accessible_default_action();
     assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
-    element(&app, pay)?.invoke_accessible_default_action();
+    screen.submit(&app)?;
     assert_eq!(prepared.get(), Some((0, false)));
     assert!(app.global::<Settings>().get_auto_finalize_contacts());
 
     app.set_send_to(1);
     screen.draw(390, 930);
+    screen.amount(&app)?;
     assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
     app.global::<Settings>().set_auto_finalize_contacts(false);
     app.set_send_to(0);
     screen.draw(390, 930);
+    screen.amount(&app)?;
     assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
     element(&app, sign)?.invoke_accessible_default_action();
-    element(&app, pay)?.invoke_accessible_default_action();
+    screen.submit(&app)?;
     assert_eq!(prepared.get(), Some((0, true)));
     assert!(!app.global::<Settings>().get_auto_finalize_contacts());
     app.set_send_to(-1);
     screen.draw(390, 930);
     assert!(element(&app, sign).is_err());
-    element(&app, pay)?.invoke_accessible_default_action();
+    screen.submit(&app)?;
     assert_eq!(prepared.get(), Some((-1, false)));
     Ok(())
 }
@@ -495,7 +521,7 @@ fn starting_nostr_keeps_a_contact_payment_waiting_for_readiness() -> Result<(), 
         app.set_send_to(to);
         screen.draw(390, 930);
         assert!(element(&app, hint).is_err());
-        element(&app, button)?.invoke_accessible_default_action();
+        screen.submit(&app)?;
         assert_eq!(submitted.get(), Some(to));
     }
     Ok(())
@@ -515,7 +541,8 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
     assert!(!app.get_send_includes_fee());
     app.set_send_includes_fee(true);
     app.set_send_auto_fee(false);
-    let button = "SendSheet::prepare-payment";
+    let button = "SendSheet::send-check";
+    screen.amount(&app)?;
     // Exercise a wide fee line while switching all static layout strings.
     app.set_send_quote_line("Netzwerkgebühr 0.023 GRIN · Empfänger erhält 999.977 · Abbuchung 1000.00".into());
     for language in ["", "ru", "de", "fr", "zh", "ja", "ko"] {
@@ -529,8 +556,8 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
             "SendSheet::send-share-twenty-five",
             "SendSheet::send-all-funds",
             "SendSheet::send-fee-summary",
-            "SendSheet::send-includes-fee-toggle",
-            "SendSheet::send-auto-fee-toggle",
+            "SendSheet::flow-includes-fee",
+            "SendSheet::flow-auto-fee",
         ] {
             let control = element(&app, id)?;
             let left = control.absolute_position().x;
@@ -538,8 +565,8 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
                 "{language}: {id} escapes the sheet at {left} with width {}", control.size().width);
         }
     }
-    let includes_fee = element(&app, "SendSheet::send-includes-fee-toggle")?;
-    let auto_fee = element(&app, "SendSheet::send-auto-fee-toggle")?;
+    let includes_fee = element(&app, "SendSheet::flow-includes-fee")?;
+    let auto_fee = element(&app, "SendSheet::flow-auto-fee")?;
     assert_eq!(includes_fee.accessible_checked(), Some(true));
     assert_eq!(auto_fee.accessible_checked(), Some(false));
     includes_fee.invoke_accessible_default_action();
@@ -553,7 +580,7 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
     assert_eq!(calls.get(), 0);
     app.set_send_quote_ready(true);
     screen.draw(width, height);
-    prepare.invoke_accessible_default_action();
+    screen.submit(&app)?;
     assert_eq!(calls.get(), 1);
     slint::select_bundled_translation("")?;
     app.set_sheet_busy(true);
@@ -562,7 +589,7 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
     assert_eq!(close.accessible_enabled(), Some(false));
     close.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 1);
-    assert_eq!(includes_fee.accessible_enabled(), Some(false));
+    assert_eq!(element(&app, "SendSheet::flow-includes-fee")?.accessible_enabled(), Some(false));
     app.set_sheet_busy(false);
     app.set_sheet(0);
     screen.draw(width, height);
@@ -601,7 +628,8 @@ fn hiding_gate_instructions_keeps_the_memo_and_fee_guard() -> Result<(), Box<dyn
     assert!(!app.get_send_auto_fee() && !app.get_send_includes_fee());
     toggle()?.invoke_accessible_default_action();
     screen.draw(1000, 1800);
-    let ready = || element(&app, "SendSheet::prepare-payment").map(|b| b.accessible_enabled());
+    screen.amount(&app)?;
+    let ready = || element(&app, "SendSheet::send-check").map(|b| b.accessible_enabled());
     app.set_send_quote_ready(true);
     assert_eq!(ready()?, Some(true));
     assert_eq!(element(&app, "SendSheet::send-share-ten")?.accessible_enabled(), Some(false));
@@ -633,6 +661,7 @@ fn typing_and_share_controls_fill_the_amount_without_submitting() -> Result<(), 
     let record = submitted.clone();
     app.on_send_prepare(move |_, _, _, _| record.set(true));
     screen.draw(390, 900);
+    screen.amount(&app)?;
 
     let input = ElementHandle::find_by_accessible_label(&app, "Amount, GRIN")
         .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))

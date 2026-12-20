@@ -39,6 +39,8 @@ pub const TOR_OFF: &str = "Tor is switched off";
 
 enum Stage {
     Starting(Starting),
+    /// No child is alive. Wait for a later pump tick, never sleep in a wallet call.
+    RetryLaunch(Instant),
     Ready(PipeOnion),
     Down(Instant, String),
 }
@@ -81,8 +83,8 @@ pub struct HostOnion {
     stage: Stage,
     /// Since when the process says its Tor has failed.
     failed_since: Option<Instant>,
-    /// The worker observes bootstrap even with no UI asking for status.
-    last_boot_check: Option<Instant>,
+    /// The worker monitors Tor even with no UI asking for status.
+    last_check: Option<Instant>,
     /// How many times a process was tried for this wallet session.
     tries: u32,
     /// The change of the bridges the process was started under (K201).
@@ -105,7 +107,7 @@ impl HostOnion {
             public: *public,
             stage: Stage::Down(Instant::now(), String::new()),
             failed_since: None,
-            last_boot_check: None,
+            last_check: None,
             tries: 0,
             turn: 0,
             requests: RequestIds::default(),
@@ -121,7 +123,7 @@ impl HostOnion {
 
     fn launch(&mut self) {
         self.requests.begin();
-        self.last_boot_check = None;
+        self.last_check = None;
         self.given.off.set_tor_up(false);
         let config = Config {
             secret: *self.secret,
@@ -136,14 +138,51 @@ impl HostOnion {
         self.turn = crate::chain::bridges_turn(&self.given.off);
         self.stage = match PipeOnion::spawn_begin(&self.given.program, &config, CALL_TIMEOUT) {
             Ok(starting) => Stage::Starting(starting),
-            Err(why) => Stage::Down(Instant::now(), why.chars().take(200).collect()),
+            Err(why) => self.launch_failure(cfg!(target_os = "android"), &why),
         };
     }
 
+    fn launch_failure(&self, android: bool, why: &str) -> Stage {
+        // On translated Android ABIs even an installed helper can miss the
+        // bounded exec handshake. Only the first spawn gets a short retry.
+        // Nothing has been posted and the failed child is already gone.
+        let now = Instant::now();
+        if android && self.tries == 1 && self.given.program.is_file() {
+            Stage::RetryLaunch(now)
+        } else {
+            Stage::Down(now, why.chars().take(200).collect())
+        }
+    }
+
     fn down(&mut self, why: &str) {
+        self.down_since(Instant::now(), why);
+    }
+
+    fn down_since(&mut self, since: Instant, why: &str) {
         // whatever was there is dropped here, and its process with it
-        self.stage = Stage::Down(Instant::now(), why.chars().take(200).collect());
+        self.stage = Stage::Down(since, why.chars().take(200).collect());
         self.given.off.set_tor_up(false);
+    }
+
+    fn check_due(&self, now: Instant) -> bool {
+        // A live pipe can outlast a failed address listener.
+        let interval = Duration::from_secs(if self.given.off.tor_up() { 5 } else { 1 });
+        self.last_check.is_none_or(|last| now.saturating_duration_since(last) >= interval)
+    }
+
+    fn observe(&mut self, state: &State, now: Instant) {
+        self.last_check = Some(now);
+        self.given.off.set_tor_up(matches!(state.phase, Phase::Up | Phase::Listening));
+        if state.phase == Phase::Failed {
+            let since = *self.failed_since.get_or_insert(now);
+            if now.saturating_duration_since(since) >= self.given.retry {
+                // The child already had the retry interval to recover. Keep
+                // that deadline so live() can restart it on the next poll.
+                self.down_since(since, &state.problem);
+            }
+        } else {
+            self.failed_since = None;
+        }
     }
 
     /// Move the state on and return the process if it can be asked.
@@ -174,6 +213,11 @@ impl HostOnion {
             Stage::Ready(onion) => {
                 if !onion.alive() {
                     self.down("the Tor process stopped");
+                }
+            }
+            Stage::RetryLaunch(since) => {
+                if since.elapsed() >= Duration::from_secs(1) {
+                    self.launch();
                 }
             }
             Stage::Down(since, _) => {
@@ -214,9 +258,7 @@ impl Onion for HostOnion {
         // profile_round calls next even while the window sleeps. Readiness
         // must reach the mailbox without a paycore.onion.status request.
         self.live()?;
-        if !self.given.off.tor_up()
-            && self.last_boot_check.is_none_or(|last| last.elapsed() >= Duration::from_secs(1))
-        {
+        if self.check_due(Instant::now()) {
             let _ = self.state();
         }
         match self.live()?.next()? {
@@ -238,19 +280,7 @@ impl Onion for HostOnion {
             };
         };
         let state = onion.state();
-        self.last_boot_check = Some(Instant::now());
-        // 0.5.3B: the messages wait for this: Tor is up on these bridges
-        self.given.off.set_tor_up(matches!(state.phase, Phase::Up | Phase::Listening));
-        // a process whose Tor gave up is replaced by a new one
-        if state.phase == Phase::Failed {
-            let since = *self.failed_since.get_or_insert_with(Instant::now);
-            if since.elapsed() >= self.given.retry {
-                let why = state.problem.clone();
-                self.down(&why);
-            }
-        } else {
-            self.failed_since = None;
-        }
+        self.observe(&state, Instant::now());
         state
     }
 }
@@ -258,6 +288,79 @@ impl Onion for HostOnion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn observer() -> HostOnion {
+        let given = OnionProgram {
+            program: PathBuf::new(),
+            data_dir: String::new(),
+            retry: Duration::from_secs(30),
+            off: crate::chain::tor_switch(true),
+        };
+        let onion = HostOnion::start(&given, &Zeroizing::new([1; 32]), &[2; 32]);
+        given.off.store(false, std::sync::atomic::Ordering::SeqCst);
+        onion
+    }
+
+    #[test]
+    fn only_first_failed_android_spawn_is_retried_early() -> TestResult {
+        let mut onion = observer();
+        onion.tries = 1;
+        assert!(matches!(onion.launch_failure(true, "missing"), Stage::Down(_, _)));
+        onion.given.program = std::env::current_exe().checked()?;
+        assert!(matches!(onion.launch_failure(false, "exec"), Stage::Down(_, _)));
+        onion.stage = onion.launch_failure(true, "exec");
+        assert!(matches!(onion.stage, Stage::RetryLaunch(_)));
+        // Use a missing program for all actual launch attempts.
+        onion.given.program = PathBuf::new();
+        onion.turn = crate::chain::bridges_turn(&onion.given.off);
+        assert_eq!(onion.state().phase, Phase::Starting);
+        assert_eq!(onion.tries, 1);
+        onion.stage = Stage::RetryLaunch(Instant::now().checked_sub(Duration::from_secs(2)).checked()?);
+        assert_eq!(onion.state().phase, Phase::Failed);
+        assert_eq!(onion.tries, 2);
+        onion.given.program = std::env::current_exe().checked()?;
+        assert!(matches!(onion.launch_failure(true, "exec"), Stage::Down(_, _)));
+        onion.stage = Stage::RetryLaunch(Instant::now().checked_sub(Duration::from_secs(2)).checked()?);
+        onion.given.off.store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(onion.live().is_none());
+        assert_eq!(onion.tries, 2);
+        Ok(())
+    }
+
+    #[test]
+    fn background_checks_slow_down_but_continue_after_tor_is_up() -> TestResult {
+        let mut onion = observer();
+        let start = Instant::now();
+        assert!(onion.check_due(start));
+        for phase in [Phase::Up, Phase::Listening] {
+            onion.observe(&State { phase, problem: String::new() }, start);
+            assert!(!onion.check_due(start.checked_add(Duration::from_secs(4)).checked()?));
+            assert!(onion.check_due(start.checked_add(Duration::from_secs(5)).checked()?));
+        }
+        let later = start.checked_add(Duration::from_secs(5)).checked()?;
+        onion.observe(&State { phase: Phase::Failed, problem: "listener stopped".into() }, later);
+        assert!(!onion.given.off.tor_up());
+        assert!(!onion.check_due(later));
+        assert!(onion.check_due(later.checked_add(Duration::from_secs(1)).checked()?));
+        Ok(())
+    }
+
+    #[test]
+    fn only_one_retry_interval_for_a_continuous_tor_failure() -> TestResult {
+        let mut onion = observer();
+        let failed = State { phase: Phase::Failed, problem: "listener stopped".into() };
+        let start = Instant::now();
+        onion.observe(&failed, start);
+        onion.observe(&State { phase: Phase::Up, problem: String::new() }, start);
+        assert!(onion.failed_since.is_none());
+        let again = start.checked_add(Duration::from_secs(1)).checked()?;
+        onion.observe(&failed, again);
+        onion.observe(&failed, start.checked_add(onion.given.retry).checked()?);
+        assert!(matches!(&onion.stage, Stage::Down(_, why) if why == TOR_OFF));
+        onion.observe(&failed, again.checked_add(onion.given.retry).checked()?);
+        assert!(matches!(&onion.stage, Stage::Down(since, why) if *since == again && why == &failed.problem));
+        Ok(())
+    }
 
     #[test]
     fn request_ids_resolve_only_against_the_child_that_issued_them() -> TestResult {

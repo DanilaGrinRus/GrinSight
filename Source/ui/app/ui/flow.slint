@@ -3,11 +3,10 @@
 // money with Send and Receive, what waits for the owner, one feed of
 // everything that happened, and the people with the conversation.
 import { NoticeBell } from "notice-popups.slint";
-import { Theme, Settings, Wallets, WalletSlot, WaitStep } from "theme.slint";
-import { Btn, BtnKind, BtnSize, Icon, Icons, IconBtn, FlipLogo, Muted, StepBar } from "parts.slint";
+import { Theme, Settings, Wallets, WaitStep } from "theme.slint";
+import { Btn, Icon, Icons, IconBtn, FlipLogo, StepBar } from "parts.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
-import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
 
 // The plain commands: Rust reads the words and says what it understood;
@@ -281,8 +280,6 @@ export component CommandPanel inherits Rectangle {
     border-radius: 14px;
     border-width: 1px;
     border-color: Theme.line-strong;
-    drop-shadow-blur: 28px;
-    drop-shadow-color: #00000099;
     height: column.preferred-height;
     // a press on the panel itself stays here
     TouchArea { }
@@ -482,18 +479,18 @@ export component FeedRow inherits Rectangle {
             horizontal-alignment: right;
             vertical-alignment: center;
         }
-        if root.line.tor-failed: Rectangle { width: 86px; }
+        if root.line.tor-failed || root.line.show: Rectangle { width: root.line.tor-failed ? 86px : 44px; }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
     // over the row's touch, so that a press on them is theirs
-    if root.line.tor-failed: HorizontalLayout {
-        x: parent.width - 88px;
+    if root.line.tor-failed || root.line.show: HorizontalLayout {
+        x: parent.width - self.width - 6px;
         y: 0px;
         height: parent.height;
-        width: 82px;
+        width: root.line.tor-failed ? 82px : 40px;
         spacing: 6px;
         alignment: end;
-        VerticalLayout { alignment: center; IconBtn { sign: Icons.retry; says: @tr("Send over Tor again"); enabled: !root.line.retry-pending; clicked => { root.retry(); } } }
+        if root.line.tor-failed: VerticalLayout { alignment: center; IconBtn { sign: Icons.retry; says: @tr("Send over Tor again"); enabled: !root.line.retry-pending; clicked => { root.retry(); } } }
         VerticalLayout { alignment: center; IconBtn { sign: Icons.file-text; says: @tr("Show the Slatepack text"); clicked => { root.show-text(); } } }
     }
 }

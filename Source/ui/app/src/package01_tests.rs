@@ -217,7 +217,6 @@ fn the_rail_never_prompts_for_an_unavailable_wallet() -> Result<(), Box<dyn std:
     app.set_live(true);
     app.set_has_profile(true);
     app.set_page(1);
-    app.global::<Theme>().set_flow(true);
     let wallets = app.global::<crate::ui::Wallets>();
     let commands = app.global::<crate::ui::Commands>();
     wallets.set_available(true);
@@ -433,18 +432,21 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
     let guide = app.global::<crate::ui::WalletGuideData>();
     for width in [360u16, 900, 1280] {
         window.set_size(PhysicalSize::new(u32::from(width), 640));
-        let control = button(&app, "Help")?;
-        let settings = button(&app, "Settings")?;
-        let x = control.absolute_position().x;
-        let next_x = settings.absolute_position().x;
-        let gap = next_x - x - control.size().width;
-        // 0.5.3B: a wide Прибор (760 px and more) has Help in its strip below; narrower, by Settings
+        app.global::<crate::ui::Device>().set_phone(width < 760);
+        app.set_phone_tab(if width < 760 { 3 } else { 0 });
+        slint::platform::update_timers_and_animations();
         if width < 760 {
-            assert!(x >= 0. && (0. ..=12.).contains(&gap));
-        } else {
-            assert!(x >= 0. && x + control.size().width <= f32::from(width) && control.absolute_position().y > settings.absolute_position().y);
+            app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+                position: slint::LogicalPosition::new(150., 350.), delta_x: 0., delta_y: -4000.,
+            });
         }
-        assert!(next_x + settings.size().width <= f32::from(width));
+        let control = if width < 760 { by_id(&app, "PhoneMore::help-row")? } else { by_id(&app, "WalletActions::wallet-guide-compact")? };
+        let x = control.absolute_position().x;
+        assert!(x >= 0. && x + control.size().width <= f32::from(width));
+        if width >= 760 {
+            let settings = ElementHandle::find_by_accessible_label(&app, "Settings").last().checked()?;
+            assert!(x + control.size().width <= settings.absolute_position().x);
+        }
         control.invoke_accessible_default_action();
         assert!(guide.get_open());
         // 0.5.1: questions, each with an answer; the shown ones have a title
@@ -477,9 +479,10 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
     app.show()?;
     for width in [360u16, 1280] {
         window.set_size(PhysicalSize::new(u32::from(width), 800));
+        if width == 360 { by_id(&app, "PhoneBalance::my-details")?.invoke_accessible_default_action(); }
         for language in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
             crate::set_language(&app, language);
-            let action = by_id(&app, "FindCoinsLink::find-outputs")?;
+            let action = by_id(&app, "BalanceTools::scan")?;
             let x = action.absolute_position().x;
             assert!(x >= 0. && x + action.size().width <= f32::from(width), "{language} at {width}px");
         }
@@ -498,7 +501,7 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
     button(&app, "Recovery")?.invoke_accessible_default_action();
     assert!(button(&app, "Rescan old wallet outputs").is_err());
     app.set_sheet(0);
-    by_id(&app, "FindCoinsLink::find-outputs")?.invoke_accessible_default_action();
+    by_id(&app, "BalanceTools::scan")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 22);
     assert_eq!(started.get(), 0);
     app.set_live(false);
@@ -611,7 +614,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                 let panel = by_id(&app, "Sheet::panel")?;
                 let scroll = by_id(&app, "Sheet::body-scroll")?;
                 let contents = by_id(&app, "Sheet::inner")?;
-                let dismiss = by_id(&app, "Sheet::dismiss")?;
+                let dismiss = by_id(&app, "SheetHeader::dismiss")?;
                 let left = panel.absolute_position().x;
                 let right = left + panel.size().width;
                 let mut close = dismiss.absolute_position();
@@ -625,17 +628,28 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                 assert!(close.y + dismiss.size().height <= scroll.absolute_position().y);
                 if sheet == 16 {
                     // 0.4.9A: the colour of Прибор and Language: one row of equal buttons
-                    let choices: Vec<_> = ElementHandle::find_by_element_id(&app, "AppearanceOption::value-button").collect();
-                    assert_eq!(choices.len(), 2, "Colour and Language");
+                    let choices: Vec<_> = ElementHandle::find_by_element_id(&app, "SettingsSheet::tile").collect();
+                    assert_eq!(choices.len(), 3);
                     for pair in choices.windows(2) {
                         let (a, b) = (pair.first().checked()?, pair.get(1).checked()?);
-                        assert!(a.absolute_position().x + a.size().width <= b.absolute_position().x);
-                        assert!((a.absolute_position().y - b.absolute_position().y).abs() < 1.);
-                        assert!((a.size().width - b.size().width).abs() < 1.);
+                        assert!(a.absolute_position().x + a.size().width <= b.absolute_position().x ||
+                                a.absolute_position().y + a.size().height <= b.absolute_position().y);
                     }
                     let theme_position = choices.first().checked()?.absolute_position();
-                    let language_button = choices.last().checked()?;
+                    if by_id(&app, "SettingsSheet::language-row").is_err() {
+                        let v = scroll.absolute_position();
+                        app.window().dispatch_event(WindowEvent::PointerScrolled {
+                            position: LogicalPosition::new(v.x + 24., v.y + 24.), delta_x: 0., delta_y: -8000.,
+                        });
+                        paint();
+                    }
+                    let language_button = by_id(&app, "SettingsSheet::language-row")?;
                     assert!(language_button.absolute_position().x + language_button.size().width <= right);
+                    let v = scroll.absolute_position();
+                    app.window().dispatch_event(WindowEvent::PointerScrolled {
+                        position: LogicalPosition::new(v.x + 24., v.y + 24.), delta_x: 0., delta_y: 8000.,
+                    });
+                    paint();
                     let categories: Vec<_> = ElementHandle::find_by_element_id(&app, "SettingsSheet::category-button").collect();
                     assert_eq!(categories.len(), 6);
                     for category in &categories {
@@ -652,7 +666,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                     recovery.invoke_accessible_default_action();
                     paint();
                     assert_eq!(recovery.accessible_checked(), Some(true));
-                    assert!(by_id(&app, "AppearanceOption::value-button").is_err());
+                    assert!(by_id(&app, "SettingsSheet::tile").is_err());
                     close = dismiss.absolute_position();
                 } else {
                     let first = by_id(&app, "SecuritySheet::new-password")?.absolute_position();
@@ -695,6 +709,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
         }
     }
     crate::set_language(&app, "en");
+    window.set_size(PhysicalSize::new(1280, 1100));
     app.set_sheet(16);
     let theme = app.global::<Theme>();
     // 0.4.9A: Прибор is the only theme; the choice is its colour
@@ -707,9 +722,10 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
         observed.set(observed.get().saturating_add(1));
         true
     });
-    button(&app, "Colour · Aurora")?.invoke_accessible_default_action();
+    by_id(&app, "SettingsSheet::tile")?;
+    ElementHandle::find_by_element_id(&app, "SettingsSheet::tile").nth(1).checked()?.invoke_accessible_default_action();
     assert_eq!((theme.get_name(), theme.get_tint()), (ThemeName::Instrument, crate::ui::Tint::Honey));
-    button(&app, "Language · EN")?.invoke_accessible_default_action();
+    by_id(&app, "SettingsSheet::language-row")?.invoke_accessible_default_action();
     assert!(settings.get_choose_language());
     button(&app, "Français")?.invoke_accessible_default_action();
     assert!(!settings.get_choose_language());
@@ -855,7 +871,7 @@ fn package01_header_fits_on_three_pages_in_each_language() -> Result<(), Box<dyn
                 let right = left + current.size().width;
                 assert!(left >= 0. && right <= f32::from(width), "{language}/{page}/{width}: {left}..{right}");
                 // 0.5.3B: a wide Прибор has the updates in its strip below
-                let below = page == 1 && width >= 760;
+                let below = page == 1;
                 assert!(below || current.absolute_position().y < 96.);
                 current.invoke_accessible_default_action();
                 assert!(news.get_menu_open());
@@ -1042,7 +1058,6 @@ fn payment_notices_are_painted_in_both_layouts() -> Result<(), Box<dyn std::erro
     let theme = app.global::<Theme>();
     theme.set_name(ThemeName::Instrument);
     for flow in [true, false] {
-        theme.set_flow(flow);
         for (width, height) in [(1280u16, 800u16), (360, 640)] {
             window.set_size(PhysicalSize::new(u32::from(width), u32::from(height)));
             let paint = || {

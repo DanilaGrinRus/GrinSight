@@ -91,7 +91,7 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     app.on_peer_refresh(move |replace, reveal| {
         if let Some(app) = weak.upgrade() {
-            refresh(&app, replace, reveal, None);
+            refresh(&app, Action::Report { replace, reveal });
         }
     });
     let weak = app.as_weak();
@@ -100,24 +100,93 @@ pub(super) fn wire(app: &App) {
             if !input.is_empty() && input.trim().is_empty() {
                 return;
             }
-            refresh(&app, false, true, Some(input));
+            refresh(&app, Action::Onions(input));
+        }
+    });
+    let weak = app.as_weak();
+    app.global::<PeerTools>().on_apply_limits(move || {
+        if let Some(app) = weak.upgrade() {
+            refresh(&app, Action::Limits);
         }
     });
 }
 
-fn refresh(app: &App, replace: bool, reveal: bool, onions: Option<SharedString>) {
-    if app.get_page() != 1 || app.get_peer_busy() || app.get_private_screen() {
+enum Action {
+    Report { replace: bool, reveal: bool },
+    Onions(SharedString),
+    Limits,
+}
+
+impl Action {
+    fn request(&self, rate: i32, delay: i32) -> Value {
+        let mut request = json!({"action":"peers","replace":false,"reveal":false,
+            "min_kib":rate,"max_ms":delay});
+        match self {
+            Self::Report { replace, reveal } => {
+                request["replace"] = json!(replace);
+                request["reveal"] = json!(reveal);
+            }
+            Self::Onions(input) => {
+                request["onions"] = json!(input.as_str());
+                request["reveal"] = json!(true);
+            }
+            Self::Limits => request["apply_limits"] = json!(true),
+        }
+        request
+    }
+}
+
+fn limits_failed(app: &App) {
+    let label = tr("Thresholds", "Пороги");
+    let reason = tr(
+        "The connection preference could not be saved.",
+        "Не удалось сохранить настройку подключения.",
+    );
+    app.global::<PeerTools>().set_error(format!("{label} · {reason}").into());
+    crate::event_log::note(app, label, reason);
+}
+
+fn finish_request(app: &App) -> bool {
+    let tools = app.global::<PeerTools>();
+    let queued = tools.get_limits_queued();
+    tools.set_limits_queued(false);
+    app.set_peer_busy(false);
+    // Read the latest pair once, even if the tab has been closed.
+    if queued && app.get_page() == 1 {
+        if app.get_private_screen() {
+            limits_failed(app);
+        } else {
+            refresh(app, Action::Limits);
+        }
+    }
+    queued
+}
+
+fn refresh(app: &App, action: Action) {
+    if app.get_page() != 1 || app.get_private_screen() {
         return;
     }
+    let tools = app.global::<PeerTools>();
+    let applying = matches!(action, Action::Limits);
+    if app.get_peer_busy() {
+        if applying {
+            tools.set_limits_queued(true);
+        }
+        return;
+    }
+    // A lock cancels pending callbacks. A new session starts with an empty slot.
+    tools.set_limits_queued(false);
     let Some(host) = client() else {
+        if applying {
+            limits_failed(app);
+        }
         return;
     };
-    let mut request = json!({"action":"peers","replace":replace,"reveal":reveal,
-            "min_kib":app.get_peer_min_rate(),"max_ms":app.get_peer_max_delay()});
-    let editing = onions.is_some();
-    if let Some(input) = onions {
-        request["onions"] = json!(input.as_str());
-        app.global::<PeerTools>().set_error("".into());
+    let request = action.request(app.get_peer_min_rate(), app.get_peer_max_delay());
+    let replace = matches!(action, Action::Report { replace: true, .. });
+    let editing = matches!(action, Action::Onions(_));
+    if editing || applying {
+        tools.set_error("".into());
     }
     app.set_peer_busy(true);
     spawn(
@@ -130,8 +199,14 @@ fn refresh(app: &App, replace: bool, reveal: bool, onions: Option<SharedString>)
             )
         },
         move |app, out| {
-            app.set_peer_busy(false);
+            let queued = finish_request(app);
             if app.get_page() != 1 {
+                return;
+            }
+            if applying {
+                if out.is_err() && !queued {
+                    limits_failed(app);
+                }
                 return;
             }
             let tools = app.global::<PeerTools>();
@@ -206,33 +281,87 @@ fn refresh(app: &App, replace: bool, reveal: bool, onions: Option<SharedString>)
             let requested = nano(&data["requested"]);
             let pending = nano(&data["pending"]);
             let done = nano(&data["done"]);
-            let status = if pending > 0 {
-                format!(
-                    "{} {pending}",
-                    tr("Looking for replacements ·", "Ищем замену ·")
-                )
-            } else if requested > 0 {
-                format!(
-                    "{} {done}/{requested}",
-                    tr("Peers replaced ·", "Заменено узлов ·")
-                )
-            } else if replace {
-                tr(
-                    "No persistently slow peers.",
-                    "Устойчиво медленных узлов нет.",
-                )
-                .to_owned()
-            } else {
-                String::new()
-            };
+            let status = replacement_status(requested, pending, done, replace);
             app.set_peer_status(status.into());
         },
     );
 }
 
+fn replacement_status(requested: u64, pending: u64, done: u64, replace: bool) -> String {
+    if pending > 0 {
+        return format!("{} {pending}", tr("Looking for replacements ·", "Ищем замену ·"));
+    }
+    if requested == 0 {
+        return if replace {
+            tr("No persistently slow peers.", "Устойчиво медленных узлов нет.").to_owned()
+        } else {
+            String::new()
+        };
+    }
+    let mut status = format!("{} {done}/{requested}", tr("Peers replaced ·", "Заменено узлов ·"));
+    if done < requested {
+        status.push_str(". ");
+        status.push_str(tr(
+            "We only disconnect a slow peer once a suitable replacement is connected.",
+            "Отключаем медленный узел только после подключения подходящей замены.",
+        ));
+    }
+    status
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn peer_limit_changes_are_explicit_and_never_reveal_addresses() {
+        assert_eq!(
+            Action::Limits.request(56, 450),
+            json!({"action":"peers","min_kib":56,"max_ms":450,"replace":false,
+                   "reveal":false,"apply_limits":true})
+        );
+        for action in [
+            Action::Report { replace: false, reveal: true },
+            Action::Report { replace: true, reveal: false },
+            Action::Onions(SharedString::new()),
+        ] {
+            assert!(action.request(56, 450).get("apply_limits").is_none());
+        }
+    }
+
+    #[test]
+    fn peer_limit_edits_coalesce_and_report_an_unavailable_host_after_close(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        app.set_page(1);
+        wire(&app);
+        let tools = app.global::<PeerTools>();
+        app.set_peer_busy(true);
+        app.invoke_peer_refresh(false, false);
+        assert!(!tools.get_limits_queued());
+        app.set_peer_min_rate(40);
+        tools.invoke_apply_limits();
+        app.set_peer_max_delay(400);
+        tools.invoke_apply_limits();
+        assert!(tools.get_limits_queued() && tools.get_error().is_empty());
+        assert!(finish_request(&app));
+        assert!(!tools.get_limits_queued() && !app.get_peer_busy());
+        assert!(!tools.get_error().is_empty());
+        assert!(!finish_request(&app));
+        Ok(())
+    }
+
+    #[test]
+    fn peer_replacement_distinguishes_search_and_partial_completion() {
+        assert!(replacement_status(0, 0, 0, false).is_empty());
+        assert!(!replacement_status(0, 0, 0, true).is_empty());
+        assert!(!replacement_status(7, 3, 2, false).contains("2/7"));
+        assert!(replacement_status(7, 0, 2, false).contains("2/7. "));
+        assert!(replacement_status(7, 0, 7, false).ends_with("7/7"));
+    }
 
     #[test]
     fn peer_order_respects_direction_masking_and_unmeasured_values() {

@@ -1,5 +1,5 @@
+import { Divider, Btn, Muted } from "parts.slint";
 import { Theme } from "theme.slint";
-import { Btn, Muted } from "parts.slint";
 import { Field } from "flows.slint";
 
 // The chain worker owns the session and the listener. Never display its raw
@@ -158,7 +158,7 @@ export component GszkrPanel inherits VerticalLayout {
                 }
             }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         Muted {
             text: Gszkr.phase;
             color: Gszkr.warning ? Theme.warn : Theme.text;

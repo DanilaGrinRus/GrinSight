@@ -1,6 +1,6 @@
+import { Divider, Btn, IconBtn, Icon, Icons, Logo } from "parts.slint";
 // Separate, read-only surface. Never pass names, identifiers or amounts here.
 import { Theme, Lamps, Money } from "theme.slint";
-import { Btn, IconBtn, Icon, Icons, Logo } from "parts.slint";
 
 // Keep the full-screen curtain distinct from hiding only the balance.
 export component BalanceEye inherits IconBtn {
@@ -76,14 +76,14 @@ export component PrivacyView inherits Rectangle {
                         Text { text: "GrinSight"; font-size: 18px; font-weight: 700; color: Theme.text; vertical-alignment: center; }
                         VerticalLayout { alignment: center; Icon { sign: Icons.eye-off; size: 22px; tint: Theme.accent; } }
                     }
-                    Rectangle { height: 1px; background: Theme.line; }
+                    Divider {}
                     Text { text: @tr("Personal data hidden"); font-size: 18px; font-weight: 600; color: Theme.text; wrap: word-wrap; }
                     if root.active: Text { text: @tr("The wallet stays unlocked. Other windows are covered too."); color: Theme.muted; font-size: 14px; wrap: word-wrap; }
                     if root.active: VerticalLayout {
                         HealthRow { label: @tr("Synchronisation"); state: root.verified ? @tr("Verified") : @tr("Not verified"); tone: root.verified ? 1 : 0; }
-                        Rectangle { height: 1px; background: Theme.line; }
+                        Divider {}
                         HealthRow { label: "Tor"; state: Lamps.tor; tone: Lamps.tor-tone; }
-                        Rectangle { height: 1px; background: Theme.line; }
+                        Divider {}
                         HealthRow { label: "Nostr"; state: Lamps.nostr; tone: Lamps.nostr-tone; }
                     }
                     if root.active: Btn { kind: outline; leading-icon: Icons.lock; text: @tr("Lock"); clicked => { root.lock(); } }

@@ -130,7 +130,7 @@ export component ChatChannels inherits VerticalLayout {
                 wrap: word-wrap;
             }
         }
-        if root.other < 0: Muted { text: @tr("Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."); wrap: word-wrap; }
+        if root.other < 0: Muted { text: @tr("Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."); }
         if root.other < 0 && !root.glaux: Btn { size: S; text: @tr("Link contacts"); enabled: !root.busy; clicked => { root.edit(); } }
     }
 }

@@ -322,7 +322,6 @@ mod sec_probe {
         let app = App::new()?;
         crate::set_language(&app, "en");
         app.global::<crate::ui::Device>().set_phone(true);
-        app.global::<crate::ui::Theme>().set_flow(false);
         wallet_open::wire_create(&app);
         app.show()?;
         let source = include_str!("../live.rs");

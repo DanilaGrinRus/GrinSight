@@ -1,8 +1,8 @@
+import { Divider, Btn, BtnKind, Icon, Icons, MenuItem, Muted } from "parts.slint";
 // 0.5.3: the name of the open wallet in the header is a button: a menu to
 // rename the wallet or to open another one, the same in Прибор and in Лента.
 
 import { Theme, Wallets, Device } from "theme.slint";
-import { Btn, BtnKind, Icon, Icons, MenuItem, Muted } from "parts.slint";
 import { Sheet, Field } from "flows.slint";
 import { Commands } from "flow.slint";
 
@@ -51,7 +51,7 @@ export component WalletNameButton inherits Rectangle {
                 padding: 6px;
                 spacing: 4px;
                 MenuItem { sign: Icons.edit; text: @tr("Rename the wallet"); clicked => { Wallets.renaming = true; menu.close(); } }
-                if Wallets.available && (Wallets.list.length > 1 || Wallets.can-add): Rectangle { height: 1px; background: Theme.line; }
+                if Wallets.available && (Wallets.list.length > 1 || Wallets.can-add): Divider {}
                 for slot in Wallets.available ? Wallets.list : []: VerticalLayout {
                     if !slot.current && !slot.unavailable: MenuItem {
                         sign: Icons.window;

@@ -277,12 +277,18 @@ pub(crate) fn observe_network(app: &App, facts: &crate::sync::Facts) {
     }
     let mail = app.global::<crate::ui::Glaux>();
     if mail.get_known() {
-        let state = if !mail.get_enabled() || app.global::<crate::ui::ConnectionCheck>().get_glaux_paused() { -1 }
-            else if mail.get_route() != "direct" && mail.get_i2p_ready() { 1 }
-            else if mail.get_route() == "i2p" && mail.get_i2p_state() == "starting" { 3 }
-            else if mail.get_route() == "i2p" || !mail.get_problem().is_empty() { 2 }
-            else if !mail.get_advertise().is_empty() || mail.get_punch() == "ready" { 1 } else { 3 };
-        batch.push("GlauxMail", state, 2, "");
+        let problem = !mail.get_problem().is_empty();
+        if !mail.get_enabled() || app.global::<crate::ui::ConnectionCheck>().get_glaux_paused() {
+            batch.push("GlauxMail", -1, 2, "");
+        } else if problem || mail.get_i2p_ready() {
+            // Only the fixed translated status belongs in the log, never the diagnostic.
+            batch.record("GlauxMail", &mail.get_i2p_status(), "", if problem { 6 } else { 2 });
+        } else {
+            let state = if mail.get_route() == "i2p" && mail.get_i2p_state() == "starting" { 3 }
+                else if mail.get_route() == "i2p" { 2 }
+                else if !mail.get_advertise().is_empty() || mail.get_punch() == "ready" { 1 } else { 3 };
+            batch.push("GlauxMail", state, 2, "");
+        }
     }
     let nodes = tr("Nodes", "Ноды");
     if let Some(peers) = &facts.peer_discovery {
@@ -360,6 +366,26 @@ mod tests {
         observe_network(&app, &facts);
         assert_eq!(latest("Nostr · NIP-99"), "Off");
         assert_eq!(latest("OrkoSwap"), "Off");
+
+        let mail = app.global::<crate::ui::Glaux>();
+        mail.set_known(true);
+        mail.set_enabled(true);
+        mail.set_i2p_state("ready".into());
+        mail.set_i2p("private.example".into());
+        mail.set_punch("ready".into());
+        for route in ["i2p", "auto", "direct"] {
+            mail.set_route(route.into());
+            observe_network(&app, &facts);
+            assert_eq!(latest("GlauxMail"), if route == "direct" { "Ready" } else { "Listening" });
+            mail.set_problem("private.example".into());
+            observe_network(&app, &facts);
+            assert_eq!(latest("GlauxMail"), "Check status");
+            assert_eq!(journal.get_history().iter().find(|row| row.source == "GlauxMail").map(|r| r.count), Some(6));
+            mail.set_problem("".into());
+        }
+        mail.set_enabled(false);
+        observe_network(&app, &facts);
+        assert_eq!(latest("GlauxMail"), "Off");
 
         wss(&app, 2, 2);
         assert_eq!(latest("Nostr · WSS"), "Ready · 2/2");

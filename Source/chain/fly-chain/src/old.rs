@@ -60,16 +60,28 @@ const SEGMENT_HEIGHT: u8 = 11;
 pub const HEDGE_AFTER: Duration = Duration::from_secs(if cfg!(feature = "test-net") { 1 } else { 10 });
 
 /// The requests to send now: the piece the wallet waits for, `first`, once
-/// more of a second peer when the first peer has kept it for
-/// [`HEDGE_AFTER`]; then the window `wanted`.
+/// more of a second peer. A responsive pair can rescue a blocked scan
+/// earlier. Keep [`HEDGE_AFTER`] as the fallback for any other source.
 fn asks<K: Copy + PartialEq>(schedule: &mut Schedule<K>, now: Instant, first: Option<K>, wanted: &[K], peers: &[SocketAddr]) -> Vec<(SocketAddr, K)> {
     let mut asks = Vec::new();
-    if let Some(first) = first {
-        if let Some(addr) = schedule.hedge(now, first, HEDGE_AFTER, peers) {
+    let pool = if wanted.is_empty() || wanted.iter().any(|id| schedule.retrying(*id)) {
+        None
+    } else {
+        schedule.output_pool(now, peers)
+    };
+    // When the original timed out, let the one surviving hedge finish
+    // or expire. Alternating copies must not defer fallback indefinitely.
+    if let Some(first) = first.filter(|id| !schedule.has_hedged(*id)) {
+        let early = pool.as_ref().and_then(|p| schedule.hedge(now, first, p.rescue.min(HEDGE_AFTER), &p.primary));
+        if let Some(addr) = early.or_else(|| schedule.hedge(now, first, HEDGE_AFTER, peers)) {
             asks.push((addr, first));
         }
     }
-    asks.extend(schedule.plan(now, wanted, peers));
+    if let Some(pool) = pool {
+        asks.extend(pool.plan(schedule, now, wanted));
+    } else {
+        asks.extend(schedule.plan(now, wanted, peers));
+    }
     asks
 }
 
@@ -427,7 +439,7 @@ impl Old {
 
     /// A peer is gone.
     pub fn forget(&mut self, addr: SocketAddr) {
-        if self.schedule.out_to(addr) > 0 && self.large {
+        if self.large && self.schedule.needed_from(addr, |id| id.height == 12) {
             self.large = false;
             self.schedule.withdraw(|id| id.height == 12);
         }
@@ -438,6 +450,11 @@ impl Old {
     /// A segment of the rangeproof MMR from `from`, for the header `block`.
     pub fn arrived(&mut self, from: SocketAddr, block: Hash, segment: Segment<RangeProof>, live: &Live) -> Came {
         if self.completed {
+            return Came::Unasked;
+        }
+        if self.at.as_ref().is_some_and(|at| at.hash == block)
+            && self.schedule.consume_duplicate(from, segment.id())
+        {
             return Came::Unasked;
         }
         match self.arrived_inner(from, block, segment, live) {
@@ -451,18 +468,24 @@ impl Old {
             return Came::Unasked;
         };
         let id = segment.id();
-        if !matches!(id.height, 11 | 12) || !self.schedule.answered(from, id) {
+        if !matches!(id.height, 11 | 12) {
             return Came::Unasked;
         }
+        let Some(sent) = self.schedule.take_reply(from, id) else { return Came::Unasked };
+        let received = Instant::now();
         let encoded = self.cache.as_ref().and_then(|_| ser_vec(&segment, ProtocolVersion::local()).ok());
+        let bytes = encoded.as_ref().map_or_else(|| crate::schedule::payload_bytes(&segment), Vec::len);
         let result = self.accept(segment, live);
         if result == Came::Taken {
+            self.schedule.verified(from, id, sent, bytes, received);
             if let (Some(cache), Some(bytes)) = (&mut self.cache, encoded) {
                 let _ = cache.save(block, id, &bytes);
             }
             if !self.answered.contains(&from) {
                 self.answered.push(from);
             }
+        } else if result == Came::Invalid {
+            self.schedule.invalid(from, id, received);
         }
         result
     }
@@ -719,6 +742,102 @@ mod tests {
         let id = SegmentIdentifier { height: SEGMENT_HEIGHT, idx: 0 };
         let segment = Segment::from_pmmr(id, &mmr.readonly_pmmr(), false).unwrap();
         (live, segment)
+    }
+
+    #[test]
+    fn old_scan_only_rewards_accepted_proofs_and_discards_late_copies() {
+        let (live, segment) = archive_sample();
+        let mut old = Old::new();
+        let (a, b) = (SocketAddr::from(([127,0,0,1], 1)), SocketAddr::from(([127,0,0,1], 2)));
+        let now = Instant::now();
+        old.serve_at(live.header(), &live);
+        let hash = live.header().hash();
+        let id = segment.id();
+        assert!(old.ask(0, None, now, &live).is_err());
+        assert_eq!(old.plan(now, &[a]), [(a, hash, id)]);
+        let due = now.checked_add(HEDGE_AFTER).unwrap();
+        assert_eq!(old.plan(due, &[b]), [(b, hash, id)]);
+        assert_eq!(old.arrived(b, hash, segment.clone(), &live), Came::Taken);
+        let held = old.held();
+        assert_eq!(old.arrived(a, hash, segment.clone(), &live), Came::Unasked);
+        assert_eq!(old.answered, [b]);
+        assert_eq!(old.held(), held);
+        assert_eq!(old.schedule.out(), 0);
+        assert_eq!(old.ask(0, None, due, &live).unwrap().outputs.len(), 3);
+        old.taken_back();
+        old.serve_at(live.header(), &live);
+        assert!(old.ask(0, None, now, &live).is_err());
+        assert_eq!(old.plan(now, &[a]), [(a, hash, id)]);
+        let mut all = live.unspent_between(0, u64::MAX);
+        all.get_mut(1).unwrap().0 = 2;
+        old.unspent = Some(Unspent { at: hash, all });
+        assert_eq!(old.arrived(a, hash, segment, &live), Came::Invalid);
+        assert!(old.answered.is_empty());
+        assert!(old.schedule.retrying(id));
+        assert_eq!(old.held(), 0);
+    }
+
+    #[test]
+    fn scan_retries_can_have_one_backup_even_after_an_earlier_timeout() {
+        use crate::schedule::SEGMENT_TIMEOUT;
+        let (a, b, c) = (SocketAddr::from(([127,0,0,1], 1)), SocketAddr::from(([127,0,0,1], 2)),
+            SocketAddr::from(([127,0,0,1], 3)));
+        let mut q = Schedule::new();
+        let start = Instant::now();
+        let retry = start + SEGMENT_TIMEOUT + Duration::from_millis(1);
+        assert_eq!(q.plan(start, &[1], &[a]), [(a, 1)]);
+        q.expire(retry);
+        assert!(q.retrying(1));
+        assert_eq!(asks(&mut q, retry, Some(1), &[1], &[b]), [(b, 1)]);
+        assert_eq!(asks(&mut q, retry + HEDGE_AFTER, Some(1), &[1], &[c]), [(c, 1)]);
+    }
+
+    #[test]
+    fn surviving_large_proof_has_time_to_finish_but_cannot_extend_forever() {
+        use crate::schedule::SEGMENT_TIMEOUT;
+        let mut old = Old::new();
+        let now = Instant::now();
+        let (a, b) = (SocketAddr::from(([127,0,0,1], 1)), SocketAddr::from(([127,0,0,1], 2)));
+        let id = SegmentIdentifier { height: 12, idx: 7 };
+        for disconnect in [true, false] {
+            old.large = true;
+            assert_eq!(old.schedule.plan(now, &[id], &[a]), [(a, id)]);
+            let backup = now + HEDGE_AFTER;
+            assert_eq!(old.schedule.hedge(backup, id, HEDGE_AFTER, &[b]), Some(b));
+            if disconnect {
+                old.forget(a);
+                // A lost original must not allow a third request to reset
+                // the deadline of the surviving copy.
+                let c = SocketAddr::from(([127,0,0,1], 3));
+                assert!(asks(&mut old.schedule, backup + HEDGE_AFTER, Some(id), &[id], &[b,c]).is_empty());
+            } else {
+                let late = now + SEGMENT_TIMEOUT + Duration::from_millis(1);
+                old.expire(late);
+                assert!(asks(&mut old.schedule, late, Some(id), &[id], &[a,b]).is_empty());
+            }
+            assert!(old.large && old.schedule.asked(b, id));
+            old.expire(backup + SEGMENT_TIMEOUT + Duration::from_millis(1));
+            assert!(!old.large);
+            old = Old::new();
+        }
+    }
+
+    #[test]
+    fn losing_a_redundant_request_does_not_shrink_the_whole_scan() {
+        let mut old = Old::new();
+        old.large = true;
+        let now = Instant::now();
+        let (a,b) = (SocketAddr::from(([127,0,0,1], 1)), SocketAddr::from(([127,0,0,1], 2)));
+        let id = SegmentIdentifier { height: 12, idx: 7 };
+        assert_eq!(old.schedule.plan(now, &[id], &[a]), [(a, id)]);
+        assert_eq!(old.schedule.hedge(now, id, Duration::ZERO, &[b]), Some(b));
+        let sent = old.schedule.take_reply(b, id).unwrap();
+        old.schedule.verified(b, id, sent, 1024, now);
+        old.forget(a);
+        assert!(old.large);
+        assert_eq!(old.schedule.plan(now, &[id], &[a]), [(a, id)]);
+        old.forget(a);
+        assert!(!old.large);
     }
 
     #[test]

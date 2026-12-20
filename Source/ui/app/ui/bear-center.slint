@@ -1,5 +1,5 @@
+import { Divider, Btn, Icon, Icons, Logo, Muted, MenuItem } from "parts.slint";
 import { Theme, Lamps, Files, Glaux } from "theme.slint";
-import { BtnKind, Btn, Icon, Icons, Logo, Muted, MenuItem } from "parts.slint";
 import { ConnectionCheck } from "connection.slint";
 import { Marketplace } from "marketplace.slint";
 import { LogRow } from "app-types.slint";
@@ -58,7 +58,7 @@ component SessionEvent inherits VerticalLayout {
     // count is a bit mask for network events. A route can also be a problem.
     private property <bool> problem: entry.count >= 4;
     private property <color> tone: root.problem ? Theme.warn : Theme.muted;
-    Rectangle { height: 1px; background: Theme.line; }
+    Divider {}
     HorizontalLayout {
         padding-top: 10px;
         padding-bottom: 10px;
@@ -123,13 +123,13 @@ export component BearLog inherits VerticalLayout {
         text: @tr("Include Grin peer addresses in the file");
         checked <=> BearJournal.include-peers;
     }
-    if Files.export-kind == "network" && Files.export-note != "": Muted { text: Files.export-note; wrap: word-wrap; }
+    if Files.export-kind == "network" && Files.export-note != "": Muted { text: Files.export-note; }
     if BearJournal.rows.length == 0: Muted { text: @tr("No events"); }
     VerticalLayout {
         for item[i] in BearJournal.rows: VerticalLayout {
             if i < root.limit: SessionEvent { entry: item; }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
     }
     if BearJournal.rows.length > root.limit: HorizontalLayout {
         alignment: start;
@@ -255,11 +255,13 @@ export component BearMap inherits Rectangle {
     private property <color> aqua: #48d6c6;
     private property <int> highlight: -1;
     private property <bool> mail-on: Glaux.available && Glaux.enabled && !ConnectionCheck.pending && !ConnectionCheck.glaux-paused;
-    private property <bool> mail-ready: mail-on && Glaux.known && (Glaux.i2p-ready || (Glaux.route != "i2p" && Glaux.problem == "" && Glaux.punch == "ready"));
+    private property <bool> mail-ready: mail-on && Glaux.known && Glaux.problem == ""
+        && (Glaux.i2p-ready || (Glaux.route != "i2p" && Glaux.punch == "ready"));
     private property <string> mail-status: ConnectionCheck.glaux-paused ? @tr("Paused by profile")
         : !Glaux.available || !Glaux.known ? @tr("Unavailable") : !mail-on ? (Glaux.configured-enabled ? @tr("Reception is enabled but inactive.") : @tr("Off"))
+        : Glaux.problem != "" ? @tr("Check status")
         : Glaux.route == "i2p" ? Glaux.i2p-status : Glaux.route == "auto" ? "I2P · " + Glaux.i2p-status + (Glaux.advertise != "" ? " + IP" : "")
-        : Glaux.problem != "" ? @tr("Check status") : mail-ready ? @tr("UDP ready")
+        : mail-ready ? @tr("UDP ready")
         : Glaux.reach == "searching" ? @tr("Connecting…") : Glaux.reach == "local" ? @tr("Only your local network")
         : Glaux.reach == "none" ? @tr("No connection") : @tr("Configured");
     private property <string> chat-route: ConnectionCheck.pending ? "" : Lamps.nostr-configured;

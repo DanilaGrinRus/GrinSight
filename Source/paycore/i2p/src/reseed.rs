@@ -16,7 +16,7 @@ use rand::seq::SliceRandom;
 use rsa::{BoxedUint, Pkcs1v15Sign, PublicKey as RsaPublicKey};
 use sha2::{Digest, Sha512};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     net::{SocketAddr, ToSocketAddrs},
     sync::Arc,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -54,22 +54,160 @@ const MAX_CLOCK_SKEW: u64 = 60 * 60;
 // Combine independent bootstrap samples when available. Once we have
 // one usable sample, a slow second server must not hold up the router.
 const TARGET: usize = 240;
+// SSU2-only and IPv6-only routers can help with transit, but our local
+// transport cannot start a session with them. Count usable first hops
+// separately without removing the rest from the router database.
+const FIRST_HOPS: usize = 64;
+
+use emissary_core::primitives::{RouterAddress, RouterInfo};
+
+// Only the original signed bytes are reusable. Never persist the router's
+// identity, live connections, peer rankings, or any tunnel information.
+pub const MAX_CATALOG: usize = 1024 * 1024;
+// A sample can span all requested servers. Keep the aggregate byte bound
+// independent of how the servers split the records into signed responses.
+pub const MAX_BUNDLES: usize = 8;
+
+fn first_hop(info: &RouterInfo) -> Option<[u8; 2]> {
+    let RouterAddress::Ntcp2 {
+        iv: Some(_),
+        socket_address: Some(SocketAddr::V4(peer)),
+        ..
+    } = info.ntcp2_ipv4()?
+    else {
+        return None;
+    };
+    if !info.is_usable()
+        || !info.is_reachable()
+        || peer.port() == 0
+        || !super::runtime::public_peer(*peer.ip())
+    {
+        return None;
+    }
+    let [a, b, _, _] = peer.ip().octets();
+    Some([a, b])
+}
+
+// Bootstrap archives are assembled periodically and can lag live NetDb.
+// Limit the age of their initial contact hints. This does not affect
+// NetDb's own rules for accepting or replacing a live RouterInfo.
+const MAX_HINT_AGE: u64 = 6 * 60 * 60;
+
+fn recent(published_ms: u64, now: u64) -> bool {
+    let issued = published_ms / 1000;
+    issued <= now.saturating_add(60) && now.saturating_sub(issued) <= MAX_HINT_AGE
+}
+
+#[derive(Default)]
+struct Sample {
+    entries: BTreeMap<[u8; 32], Candidate>,
+}
+
+struct Candidate {
+    raw: Vec<u8>,
+    published: u64,
+    subnet: Option<[u8; 2]>,
+    floodfill: bool,
+}
+
+impl Sample {
+    fn add(&mut self, entries: BTreeMap<String, Vec<u8>>, now: u64) {
+        for raw in entries.into_values() {
+            let Ok(info) = RouterInfo::parse::<super::runtime::Runtime>(&raw) else {
+                continue;
+            };
+            if info.net_id() != 2 {
+                continue;
+            }
+            let Ok(id) = <[u8; 32]>::try_from(info.identity.hash().as_ref()) else {
+                continue;
+            };
+            let published = *info.published.date();
+            if self
+                .entries
+                .get(&id)
+                .is_some_and(|old| old.published >= published)
+            {
+                continue;
+            }
+            let subnet = first_hop(&info).filter(|_| recent(published, now));
+            self.entries.insert(
+                id,
+                Candidate {
+                    raw,
+                    published,
+                    subnet,
+                    floodfill: info.is_floodfill(),
+                },
+            );
+            if self.entries.len() == MAX_ENTRIES {
+                break;
+            }
+        }
+    }
+
+    fn diverse(&self) -> bool {
+        let mut nets = BTreeSet::new();
+        let mut hops = 0;
+        let mut floodfills = 0;
+        for item in self.entries.values() {
+            if let Some(net) = item.subnet {
+                nets.insert(net);
+                hops += 1;
+                floodfills += usize::from(item.floodfill);
+            }
+        }
+        hops >= FIRST_HOPS && nets.len() >= 24 && floodfills >= 4
+    }
+
+    fn complete(&self) -> bool {
+        let total = self.entries.len();
+        total >= MAX_ENTRIES || (total >= TARGET && self.diverse())
+    }
+
+    fn into_routers(self) -> Vec<Vec<u8>> {
+        // With a small online sample retain transit-only entries as well.
+        let prefer_recent = self.diverse();
+        self.entries
+            .into_values()
+            .filter(|item| !prefer_recent || item.subnet.is_some())
+            .map(|item| item.raw)
+            .collect()
+    }
+}
+
+pub(super) fn restore(bundles: &[Vec<u8>], now: u64) -> Option<Vec<Vec<u8>>> {
+    if bundles.is_empty() || bundles.len() > MAX_BUNDLES {
+        return None;
+    }
+    let mut left = MAX_CATALOG;
+    let mut sample = Sample::default();
+    for body in bundles {
+        left = left.checked_sub(body.len())?;
+        let content = check_reseed(body, now).ok()?;
+        let entries = unzip(content)?;
+        if sample.entries.len() < MAX_ENTRIES {
+            sample.add(entries, now);
+        }
+    }
+    sample.diverse().then(|| sample.into_routers())
+}
 
 /// Return even a partial set on timeout. Dropping this future cancels outstanding
 /// downloads. The router validates each RouterInfo's own signature and network.
-pub(crate) async fn reseed() -> Vec<Vec<u8>> {
+pub(crate) async fn reseed() -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
     let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     let Ok(builder) = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
         .with_safe_default_protocol_versions()
     else {
-        return Vec::new();
+        return Default::default();
     };
     let config = builder.with_root_certificates(roots).with_no_client_auth();
     let connector = TlsConnector::from(Arc::new(config));
     let mut hosts = SERVERS.to_vec();
     hosts.shuffle(&mut rand::rng());
     let mut deadline = Instant::now() + Duration::from_secs(40);
-    let mut requests = stream::iter(hosts.into_iter().take(8))
+    let mut requests = stream::iter(hosts.into_iter().take(MAX_BUNDLES))
         .map(|host| {
             let connector = &connector;
             async move {
@@ -79,8 +217,10 @@ pub(crate) async fn reseed() -> Vec<Vec<u8>> {
                 )
             }
         })
-        .buffer_unordered(2);
-    let mut found = BTreeMap::new();
+        .buffer_unordered(3);
+    let mut found = Sample::default();
+    let mut bundles = Vec::new();
+    let mut space = MAX_CATALOG;
     while let Ok(Some((_host, result))) = timeout_at(deadline, requests.next()).await {
         let Ok(Some(body)) = result else { continue };
         let Ok(now) = SystemTime::now().duration_since(UNIX_EPOCH) else {
@@ -95,16 +235,42 @@ pub(crate) async fn reseed() -> Vec<Vec<u8>> {
             }
         };
         if let Some(entries) = unzip(content) {
-            found.extend(entries);
-            if found.len() >= 100 {
-                deadline = deadline.min(Instant::now() + Duration::from_secs(4));
+            found.add(entries, now.as_secs());
+            if body.len() <= space {
+                space -= body.len();
+                bundles.push(body);
+            } else {
+                // Incomplete copies cannot describe the sample used here.
+                space = 0;
+                bundles.clear();
             }
-            if found.len() >= TARGET {
+            let count = found.entries.len();
+            if count >= 100 {
+                // Give a thin sample a small extra window to reach the
+                // first-hop quota. Never extend an already chosen deadline.
+                let grace = if found.diverse() { 4 } else { 6 };
+                deadline = deadline.min(Instant::now() + Duration::from_secs(grace));
+            }
+            if found.complete() {
                 break;
             }
         }
     }
-    found.into_values().collect()
+    if !found.diverse() {
+        bundles.clear();
+    }
+    #[cfg(feature = "diagnostics")]
+    eprintln!(
+        "I2P sample entries={} fresh={} bundles={}",
+        found.entries.len(),
+        found
+            .entries
+            .values()
+            .filter(|r| r.subnet.is_some())
+            .count(),
+        bundles.len()
+    );
+    (found.into_routers(), bundles)
 }
 
 // Limit OS resolver calls across restarts. A queued job checks whether
@@ -113,7 +279,14 @@ pub(crate) async fn reseed() -> Vec<Vec<u8>> {
 static RESOLVERS: Semaphore = Semaphore::const_new(2);
 
 async fn bootstrap_addresses(host: &'static str) -> Option<Vec<SocketAddr>> {
-    let permit = RESOLVERS.try_acquire().ok()?;
+    // HTTPS transfers overlap. Queue the next lookup instead of throwing
+    // away a server just because both bounded DNS workers are still busy.
+    // A cancelled bootstrap may still have two libc calls blocked. Do not
+    // wait indefinitely for them, even outside the outer HTTPS timeout.
+    let permit = timeout(Duration::from_millis(500), RESOLVERS.acquire())
+        .await
+        .ok()?
+        .ok()?;
     let (tx, rx) = oneshot::channel();
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
@@ -460,7 +633,10 @@ mod tests {
     #[tokio::test]
     async fn blocked_resolvers_cannot_pile_up_on_restarts() {
         let _busy = RESOLVERS.try_acquire_many(2).unwrap();
-        assert!(bootstrap_addresses("localhost").await.is_none());
+        let blocked = timeout(Duration::from_secs(2), bootstrap_addresses("localhost"))
+            .await
+            .expect("blocked DNS must not stall a restart");
+        assert!(blocked.is_none());
     }
 
     #[tokio::test]
@@ -715,11 +891,70 @@ mod tests {
         assert!(unzip(&deflate).is_none());
     }
 
+    #[test]
+    fn first_hop_quota_cannot_be_filled_with_unusable_records() {
+        let mut sample = Sample::default();
+        sample.add(BTreeMap::from([(String::new(), vec![0; 400])]), 77);
+        assert!(sample.entries.is_empty());
+        for i in 0..TARGET {
+            let mut id = [0; 32];
+            id[..2].copy_from_slice(&(i as u16).to_be_bytes());
+            sample.entries.insert(
+                id,
+                Candidate {
+                    raw: vec![0],
+                    published: 0,
+                    subnet: (i < FIRST_HOPS).then_some([1, 1]),
+                    floodfill: i < 3,
+                },
+            );
+        }
+        assert!(!sample.complete(), "a single network is insufficient");
+        for (i, item) in sample.entries.values_mut().take(24).enumerate() {
+            item.subnet = Some([1, i as u8]);
+        }
+        assert!(!sample.complete(), "too few reachable floodfills");
+        sample.entries.values_mut().nth(3).unwrap().floodfill = true;
+        assert!(sample.complete());
+        assert_eq!(sample.into_routers().len(), FIRST_HOPS);
+    }
+
+    #[test]
+    fn bootstrap_cache_excludes_stale_future_and_unverified_routers() {
+        assert!(recent(1_000_000, 1000 + MAX_HINT_AGE));
+        assert!(!recent(1_000_000, 1001 + MAX_HINT_AGE));
+        assert!(recent(1_060_000, 1000));
+        assert!(!recent(1_061_000, 1000));
+        assert!(restore(&[], 1000).is_none());
+        assert!(restore(&[vec![0; 512]], 1000).is_none());
+        assert!(restore(&[vec![0; MAX_CATALOG + 1]], 1000).is_none());
+    }
+
     #[tokio::test]
     #[ignore = "contacts public I2P reseed servers via HTTPS"]
     async fn live_signed_reseed() {
-        let routers = reseed().await;
+        let (routers, bundles) = reseed().await;
         assert!(!routers.is_empty(), "no verified I2P reseed bundle");
+        let usable = routers
+            .iter()
+            .filter(|raw| {
+                RouterInfo::parse::<super::super::runtime::Runtime>(raw)
+                    .is_ok_and(|info| first_hop(&info).is_some())
+            })
+            .count();
+        assert!(usable > 0 && routers.len() <= MAX_ENTRIES);
+        if !bundles.is_empty() {
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            assert!(restore(&bundles, now).is_some());
+            let mut damaged = bundles;
+            damaged[0][45] ^= 1;
+            assert!(restore(&damaged, now).is_none());
+            eprintln!("Signed catalog accepted and altered copy refused");
+        }
+        eprintln!("Usable NTCP2 IPv4 endpoints: {usable}");
         eprintln!("RouterInfo records from verified SU3: {}", routers.len());
     }
 }

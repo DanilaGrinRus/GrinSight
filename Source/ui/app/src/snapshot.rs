@@ -296,7 +296,6 @@ fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Re
     live::wire_composer_helpers(app);
     live::wire_commands(app);
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    app.global::<Theme>().set_flow(true);
     app.global::<Theme>().set_tint(ui::Tint::Mono);
     app.global::<Device>().set_phone(false);
     let market = app.global::<ui::Marketplace>();
@@ -371,7 +370,6 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
     // 0.5.2: the wallet draws only Прибор now, in its tints
     app.global::<Theme>().set_name(ThemeName::Instrument);
     // 0.5.2A «Лента»: this build draws the stream, in black and white
-    app.global::<Theme>().set_flow(true);
     app.global::<Theme>().set_tint(ui::Tint::Mono);
     let market = app.global::<ui::Marketplace>();
     let id = SharedString::from("01".repeat(32));
@@ -852,7 +850,6 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
     window.set_size(PhysicalSize::new(WIDTH.saturating_mul(scale()), height().saturating_mul(scale())));
     app.show().map_err(|e| e.to_string())?;
     // 0.4.9A: Прибор is the only theme; its colours are drawn below
-    let themes = [(ThemeName::Instrument, "instrument")];
     let tag = if args.host.is_some() { "live-" } else { "" };
     if args.host.is_none() {
         fill_sample_sheets(&app);
@@ -948,15 +945,6 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("phone-login-options.bmp"))?;
         app.set_options_open(false);
-        for (theme, name) in themes.into_iter().filter(|(theme, _)| *theme != ThemeName::Instrument) {
-            app.global::<Theme>().set_name(theme);
-            app.set_page(1);
-            for (sheet, what) in [(0, "main"), (3, "sign")] {
-                app.set_sheet(sheet);
-                slint::platform::update_timers_and_animations();
-                draw(&window, &dir.join(format!("phone-{what}-{name}.bmp")))?;
-            }
-        }
         app.global::<Theme>().set_name(ThemeName::Instrument);
         let news = app.global::<ui::ReleaseNews>();
         let available = news.get_available();
@@ -1017,17 +1005,14 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         }
         show_sync(&app, &sample_facts(), &sample_journal());
     }
-    for (theme, name) in themes {
-        app.global::<Theme>().set_name(theme);
-        for (page, what) in [(0, "login"), (1, "main")] {
-            app.set_page(page);
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            slint::platform::update_timers_and_animations();
-            draw(&window, &dir.join(format!("{tag}{what}-{name}.bmp")))?;
-        }
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    for (page, what) in [(0, "login"), (1, "main")] {
+        app.set_page(page);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        slint::platform::update_timers_and_animations();
+        draw(&window, &dir.join(format!("{tag}{what}-instrument.bmp")))?;
     }
     // Прибор in its other colours
-    app.global::<Theme>().set_name(ThemeName::Instrument);
     for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Aurora, "aurora"), (ui::Tint::Emerald, "emerald")] {
         app.global::<Theme>().set_tint(tint);
         for (page, sheet, what) in [(0, 0, "login"), (1, 0, "main"), (1, 1, "send"), (1, 16, "settings")] {
@@ -1283,6 +1268,66 @@ mod tests {
     }
 }
 
+/// Review the recovery stages in the actual sheets with synthetic data only.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.show()?;
+    let mark = |ms: u64| serde_json::json!({"elapsed_ms":ms,"p2p_payload_bytes":0,"peers":8});
+    let phases = serde_json::json!({"peer":mark(600), "headers":mark(7400), "state":mark(44000),
+        "blocks":mark(159900), "quorum":mark(160800), "wallet":null, "now_ms":274000});
+    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        app.set_page(1);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.global::<Theme>().set_name(ThemeName::Instrument);
+        app.global::<Theme>().set_tint(ui::Tint::Aurora);
+        let mut facts = sample_facts();
+        facts.sync_steps = sync::phase_steps(&phases);
+        facts.sync_phases = sync::phase_summary(&phases);
+        facts.search = Some(sync::Search { state: "reading".into(), next: Some(2384), pieces: 4616, ..Default::default() });
+        crate::show_sync(&app, &facts, &sync::Journal::default());
+        app.global::<ui::Money>().set_searching(true);
+        app.global::<ui::Gauge>().set_timing(true);
+        app.global::<ui::Gauge>().set_clock(crate::live::span_words(274).into());
+        app.global::<ui::Gauge>().set_elapsed(crate::live::span_words(274).into());
+        app.global::<ui::Gauge>().set_stage(tr("Search for old money", "Поиск старых монет").into());
+        app.set_verified_good(false);
+        app.set_verified_chip(tr("SEARCHING", "ИДЁТ ПОИСК").into());
+        for (width, height) in [(360, 800), (1000, 760)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            for (name, sheet) in [("home", 0), ("details", 15)] {
+                app.set_sheet(sheet);
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-{width}-{name}.bmp")))?;
+            }
+            app.set_sheet(0);
+            app.set_verified_good(true);
+            app.set_verified_chip(tr("VERIFIED", "ПРОВЕРЕНО").into());
+            app.global::<ui::Money>().set_searching(false);
+            app.global::<ui::Gauge>().set_timing(false);
+            app.global::<ui::Gauge>().set_at_tip(true);
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            draw(&window, &dir.join(format!("{lang}-{width}-ready.bmp")))?;
+            app.set_verified_good(false);
+            app.set_verified_chip(tr("SEARCHING", "ИДЁТ ПОИСК").into());
+            app.global::<ui::Money>().set_searching(true);
+            app.global::<ui::Gauge>().set_timing(true);
+            app.global::<ui::Gauge>().set_at_tip(false);
+        }
+    }
+    Ok(())
+}
+
 /// Opt-in review of the actual wallet layout with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
@@ -1302,7 +1347,6 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
-        theme.set_flow(true);
         app.set_page(1);
         app.set_sheet(0);
         app.global::<ui::Welcome>().set_open(false);
@@ -1382,6 +1426,13 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 assert_eq!(app.get_sheet(), 0);
                 shot("wallet")?;
+                if width >= 760 {
+                    let lock = i_slint_backend_testing::ElementHandle::find_by_element_id(
+                        &app, "WalletActions::lock-action"
+                    ).next().ok_or("wallet lock missing")?;
+                    let right = lock.absolute_position().x + lock.size().width;
+                    assert!(right <= width as f32, "{lang}/{scheme}/{width}: lock ends at {right}");
+                }
                 {
                     let activate = |id: &str| -> Result<(), String> {
                         i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id)
@@ -1389,6 +1440,14 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
                             .invoke_accessible_default_action();
                         Ok(())
                     };
+                    let details = if width < 760 { "PhoneBalance::my-details" } else { "Dashboard::flow-details" };
+                    activate(details)?;
+                    shot("details")?;
+                    for id in ["BalanceTools::coins", "BalanceTools::scan"] {
+                        assert!(i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id).next().is_some(), "{lang} {width}: {id}");
+                    }
+                    activate(details)?;
+                    slint::platform::update_timers_and_animations();
                     people.set_tab(0);
                     people.set_open(true);
                     shot("chats")?;

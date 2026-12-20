@@ -12,10 +12,19 @@ impl Node {
 
     pub(super) fn handle(&mut self, event: Event) {
         match event {
-            Event::Resolved { origin, addrs } => {
+            Event::Resolved { origin, addrs, operator } => {
                 let addrs = self.book.filter_resolved(addrs, &self.route);
                 if Arc::ptr_eq(&self.discovery.dns_origin, &origin) {
                     for &addr in &addrs { self.book.named(addr); }
+                    if operator && self.book.automatic() && !self.discovery.early_list_sent
+                        && self.accept.api_enabled() && matches!(self.route, crate::net::Route::Native)
+                    {
+                        let hints = &mut self.discovery.operator_answers;
+                        for &addr in &addrs {
+                            if hints.len() >= MAX_CANDIDATES { break; }
+                            if !hints.contains(&addr) { hints.push(addr); }
+                        }
+                    }
                 }
                 self.discovery.answered(&origin, addrs, &mut self.candidates, Instant::now());
             }
@@ -61,6 +70,7 @@ impl Node {
                                 .min_by_key(|l| l.heard.load(Ordering::Relaxed)).map(|l| l.addr)
                         });
                         if replacement && replace.is_none() {
+                            self.peer_swap.retry(now);
                             peer.stop("no suitable exchange");
                             if let Some(c) = self.candidate(addr) {
                                 c.state = Try::Idle;
@@ -114,7 +124,7 @@ impl Node {
                         });
                         if let Some(old) = replace {
                             self.leave(old, false, "replaced after a successful handshake");
-                            if replacement { self.peer_swap.done = self.peer_swap.done.saturating_add(1); }
+                            if replacement { self.peer_swap.swapped(old, now); }
                         }
                     }
                     Err(why) => {
@@ -132,12 +142,13 @@ impl Node {
             }
             Event::Advertised { from, ticket, addrs } => self.advertised(from, &ticket, addrs),
             Event::HistoricalRun { locator, avoid, bytes, rows, reply } => self.request_history(locator, avoid, bytes, rows, reply),
-            Event::DataReply { from, .. } => {
+            Event::DataReply { from, ticket, received, .. } => {
+                if !self.current_link(from, ticket) { return; }
                 if let Some(link) = self.links.iter_mut().find(|l| l.addr == from && l.bulk_only) {
-                    link.meter.reply(Instant::now());
+                    link.meter.reply(received);
                 }
             }
-            Event::Seen { from, work, height, ticket, .. } => {
+            Event::Seen { from, work, height, ticket, received, .. } => {
                 if !self.current_link(from, ticket) { return; }
                 self.peer_survey.announcement(from, work, height);
                 let now = Instant::now();
@@ -147,7 +158,7 @@ impl Node {
                     _ => work,
                 };
                 if let Some(link) = self.links.iter_mut().find(|l| l.addr == from) {
-                    link.meter.reply(now);
+                    link.meter.reply(received);
                     link.work = work;
                     link.height = height;
                 }
@@ -197,9 +208,11 @@ impl Node {
             Event::Ask { at, reply } => {
                 // a wallet with no position yet begins at the archive header
                 self.wallet_at = Some(at.map_or(0, |tip| tip.height));
-                let at_tip = self.at_tip();
+                // Both decisions refer to the very same event-loop snapshot.
+                // Rechecking the proof basis reads the archive header again.
+                let allowed = !self.waypoint.conflict() && self.gpu_basis_ready();
+                let at_tip = allowed && self.tip_state_current();
                 let recovery = self.cursor_history.recovery(at, &self.chain);
-                let allowed = self.gpu_basis_ready() && !self.waypoint.conflict();
                 let answer = match self.follow.as_mut().filter(|_| allowed) {
                     Some(follow) => follow.step_with_recovery(at, &self.chain, at_tip, recovery),
                     None => Err(Unknown),
@@ -392,7 +405,8 @@ impl Node {
                         return;
                     };
                     match self.old.arrived(from, block, segment, follow.live()) {
-                        Came::Taken | Came::Unasked => {}
+                        Came::Taken => self.route.archive_progress(),
+                        Came::Unasked => {}
                         Came::Pushy => self.leave(from, false, "segments nobody asked for"),
                         Came::Invalid => {
                             self.remark = Some((
@@ -412,7 +426,8 @@ impl Node {
                     self.peer_swap.recovered("pibd", reason);
                 }
                 match outcome {
-                    Took::Taken | Took::Unasked | Took::Retry | Took::Fault | Took::Restarted | Took::Storage => {}
+                    Took::Taken => self.route.archive_progress(),
+                    Took::Unasked | Took::Retry | Took::Fault | Took::Restarted | Took::Storage => {}
                     Took::Pushy => self.leave(from, false, "segments nobody asked for"),
                     Took::Invalid => {
                         self.remark = Some((

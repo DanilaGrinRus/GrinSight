@@ -4,11 +4,25 @@ crates.io `emissary-core` 0.4.0, archive SHA-256
 `e692804ee14aabec450229057249c72e05c99c078fbaac36c611e583bad83312`.
 Upstream revision [eepnet/emissary](https://github.com/eepnet/emissary/tree/809e73faf894f5943ba760cd2ef9628b525ea459/emissary-core).
 
-The path dependency changes only the normalized manifest and the P-256
+The path dependency changes the normalized manifest and the P-256
 public key adapter. It uses p256 0.14.0 with alloc and ecdsa, no default
 features. Validate the length of each untagged point before conversion.
 I2P still uses 64-byte x || y keys and 64-byte r || s signatures.
+The manifest also selects the existing ml-kem 0.3.8 dependency.
 The public verification vector is in paycore/i2p/tests/emissary_p256.rs.
+
+After a restart, the same destination can have a new set of tunnels.
+The local destination now checks both the key and the exact signed LeaseSet2
+bytes when verifying publication. A stale reply leaves the retry timer active.
+See the regression in lease_set_published_and_storage_verified.
+
+An outbound stream that exhausts all SYN retries marks its remote route
+for a fresh lookup. The next attempt cannot reuse that cached path, and
+open streams keep their existing handles. See query_lease_set_found.
+
+A new verified lookup also refreshes the recipient key for the next
+unanswered session attempt. Established sessions and outstanding reply
+tags stay intact. See new_session_retried_after_destination_restart.
 
 Retain Cargo.toml.orig verbatim as upstream workspace metadata. Omit the
 upstream Cargo.lock because the consuming application owns dependency

@@ -398,6 +398,60 @@ fn a_wallet_that_is_behind_does_not_pause_between_rounds() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn opening_retries_only_the_chain_and_delivers_its_events() -> TestResult {
+    use fly_paycore_bridge::chain_port::{BlockFacts, ChainFeed, Posted, Status, Step, Tip, Unknown};
+
+    struct Starting(bool);
+    impl ChainFeed for Starting {
+        fn status(&mut self) -> Option<Status> { None }
+        fn next(&mut self, at: Option<Tip>) -> Result<Step, Unknown> {
+            if std::mem::take(&mut self.0) {
+                return Err(Unknown);
+            }
+            let tip = at.ok_or(Unknown)?;
+            if tip.height >= 3 {
+                return Ok(Step::Nothing);
+            }
+            Ok(Step::Block(Box::new(BlockFacts { height: 3, hash: [3; 32], ..BlockFacts::default() })))
+        }
+        fn post(&mut self, _: &[u8]) -> Posted { Posted::Unknown }
+    }
+    struct Services(Arc<AtomicU32>);
+    impl ProfileServices<B> for Services {
+        fn call(&mut self, _: &mut B, _: &str) -> Option<String> { None }
+        fn poll(&mut self, _: &mut B) -> Vec<String> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Vec::new()
+        }
+        fn pause_network(&mut self) {}
+    }
+
+    let t = Temp::new("opening-retry")?;
+    let base = t.0.clone();
+    let polls = Arc::new(AtomicU32::new(0));
+    let services = Services(polls.clone());
+    let (send, notes) = std::sync::mpsc::channel();
+    let runner = Runner::start_with_services(
+        move || {
+            let mut bridge = open(&base, 2, Arc::new(Relay::default()), Arc::new(AtomicBool::new(false)))?;
+            bridge.set_chain_feed(Box::new(Starting(true)));
+            Ok((bridge, services))
+        },
+        Duration::from_secs(60),
+        Box::new(move |note| { let _ = send.send(note.to_owned()); }),
+    )?;
+    let info = || rpc(&runner, "paycore.info", json!({}))?.checked();
+    wait_for("the first block", || Ok(info()?.get("tip_height") == Some(&json!(3))))?;
+    assert_eq!(polls.load(Ordering::SeqCst), 1, "a chain retry also polled the profile services");
+    let events: Vec<_> = notes.try_iter().filter_map(|line| serde_json::from_str::<Value>(&line).ok())
+        .filter(|event| event.pointer("/params/source") == Some(&json!("chain"))).collect();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events.first().and_then(|e| e.pointer("/params/event/applied")), Some(&json!(1)));
+    runner.stop();
+    Ok(())
+}
+
 /// A chain layer at block 100 whose pieces of old outputs come one after
 /// another, a little apart - as they do from nodes on a network.
 struct Trickle {
@@ -642,6 +696,61 @@ fn locking_the_profile_ends_everything() -> TestResult {
     let gone = again.gone.clone();
     drop(again);
     assert!(gone.load(Ordering::SeqCst));
+    Ok(())
+}
+
+/// A helper may hold the worker past the queue deadline. The call already
+/// handed to the dispatcher must finish, but the queued payment must not run.
+#[test]
+fn a_busy_payment_never_runs_after_the_worker_resumes() -> TestResult {
+    use std::sync::mpsc;
+
+    struct HoldFirst {
+        entered: mpsc::Sender<()>,
+        release: mpsc::Receiver<()>,
+        calls: Arc<AtomicU32>,
+    }
+    impl ProfileServices<B> for HoldFirst {
+        fn call(&mut self, _: &mut B, _: &str) -> Option<String> {
+            if self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+                let _ = self.entered.send(());
+                // Bound the failure path even on a worker without queue deadlines.
+                let _ = self.release.recv_timeout(Duration::from_secs(12));
+            }
+            None
+        }
+        fn poll(&mut self, _: &mut B) -> Vec<String> { Vec::new() }
+        fn pause_network(&mut self) {}
+    }
+
+    let t = Temp::new("queue-deadline")?;
+    let base = t.0.clone();
+    let (entered, first) = mpsc::channel();
+    let (resume, release) = mpsc::channel();
+    let calls = Arc::new(AtomicU32::new(0));
+    let services = HoldFirst { entered, release, calls: calls.clone() };
+    let runner = Runner::start_with_services(
+        move || open(&base, 1, Arc::new(Relay::default()), Arc::new(AtomicBool::new(false)))
+            .map(|bridge| (bridge, services)),
+        TICK,
+        Box::new(|_| {}),
+    )?;
+    std::thread::scope(|scope| -> TestResult {
+        let running = scope.spawn(|| rpc(&runner, "paycore.info", json!({})));
+        first.recv_timeout(Duration::from_secs(5)).checked()?;
+        let before = Instant::now();
+        let payment = runner.call(r#"{"jsonrpc":"2.0","id":2,"method":"paycore.send.prepare","params":{"amount":"1000"}}"#);
+        let elapsed = before.elapsed();
+        let _ = resume.send(());
+        let info = running.join().checked()??.checked()?;
+        assert_eq!(info.get("tip_height"), Some(&json!(2)));
+        assert_eq!(payment, Err(RunnerError::Busy));
+        assert!(elapsed < Duration::from_secs(10), "the UI would have timed out");
+        Ok(())
+    })?;
+    let balance = rpc(&runner, "paycore.balance", json!({}))?.checked()?;
+    assert_eq!(balance.get("reserved"), Some(&json!("0")));
+    assert_eq!(calls.load(Ordering::SeqCst), 2, "the cancelled call reached the dispatcher");
     Ok(())
 }
 

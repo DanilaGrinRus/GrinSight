@@ -1,7 +1,7 @@
+import { Divider, Ask, Btn, BtnKind, Card, FilterChip, FilterChips, Icons, IconBtn, Segment, Segmented, ToggleChip } from "parts.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { ConnectionCheck, RouteChange } from "connection-state.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Ask, Btn, BtnKind, Card, Icon, Choice, CountBadge, FilterChip, FilterChips, Icons, IconBtn, Segment, Segmented, ToggleChip } from "parts.slint";
 import { Field, Sheet, TextBox } from "flows.slint";
 
 export struct Listing {
@@ -218,7 +218,7 @@ export global Marketplace {
     in-out property <bool> apart-capable;
     in-out property <bool> apart-open;
     callback open-apart();
-    out property <bool> apart-exchange: Theme.flow && root.modules-view == 2 && root.exchange-available;
+    out property <bool> apart-exchange: root.modules-view == 2 && root.exchange-available;
     out property <bool> board-shown: (root.modules-open && !root.apart-capable && root.modules-shown == 1)
         || (root.apart-open && !root.apart-exchange) || root.right == 1;
 
@@ -660,7 +660,7 @@ export component ModuleSettings inherits VerticalLayout {
     in property <bool> heading: true;
     spacing: 6px;
     min-width: 0px;
-    if root.heading: Rectangle { height: 1px; background: Theme.line; }
+    if root.heading: Divider {}
     if root.heading: MarketHeading { text: @tr("Modules"); }
     if Marketplace.board-available: HorizontalLayout {
         spacing: 6px;
@@ -693,73 +693,6 @@ export component CommunicationTabs inherits VerticalLayout {
 // 0.4.9A Прибор: a communication block. The tabs sit on the top edge of
 // the panel's frame; one panel is shown at a time. 0.5.1: the chat and the
 // exchange; the board is in the modules window.
-export component CommDeck inherits Rectangle {
-    min-width: 0px;
-    // 0 chat, 1 board, 2 exchange
-    out property <int> view: Marketplace.right;
-    // 0.5.2: no tabs: the block holds the chat
-    out property <bool> tabbed: false;
-    // what a panel leaves free at its top so the tabs do not cover it
-    out property <length> room: root.tabbed ? legend.height / 2 + 6px : 0px;
-    private property <bool> shown: Marketplace.board-shown;
-    private property <int> tab: Marketplace.tab;
-    // the board feed follows Marketplace.tab: it runs while a block shows the board
-    changed shown => { root.sync(); }
-    init => { root.sync(); }
-    // a board opened from elsewhere (a listing, a reply) comes up in the modules window
-    changed tab => {
-        if root.tab != 0 && !Marketplace.board-shown && Marketplace.board-available {
-            Marketplace.modules-view = 1;
-            Marketplace.modules-open = true;
-        }
-    }
-    function sync() {
-        if Marketplace.board-shown && Marketplace.tab == 0 {
-            Marketplace.tab = 1;
-            if Marketplace.board-enabled { Marketplace.reload-board(); }
-        }
-        if !Marketplace.board-shown && Marketplace.tab != 0 { Marketplace.tab = 0; }
-    }
-    function choose(view: int) {
-        Marketplace.panel = view;
-        if view == 1 && Marketplace.board-enabled { Marketplace.reload-board(); }
-        if view == 2 && Marketplace.exchange-enabled { Marketplace.exchange-refresh(); }
-    }
-    VerticalLayout {
-        padding-top: root.tabbed ? legend.height / 2 : 0px;
-        @children
-    }
-    legend := Rectangle {
-        visible: root.tabbed;
-        x: 16px;
-        y: 0px;
-        width: min(row.preferred-width, root.width - 32px);
-        height: row.preferred-height;
-        background: Theme.card;
-        border-width: 1px;
-        border-color: Theme.line;
-        border-radius: Theme.corner(12px);
-        row := HorizontalLayout {
-            padding: 3px;
-            spacing: 2px;
-            Segment {
-                text: @tr("Chat");
-                selected: root.view == 0;
-                clicked => { root.choose(0); }
-            }
-            if Marketplace.exchange-available: Segment {
-                text: @tr("Exchange service");
-                selected: root.view == 2;
-                clicked => { root.choose(2); }
-            }
-            if Marketplace.board-available: Segment {
-                text: @tr("Board") + Marketplace.board-count;
-                selected: root.view == 1;
-                clicked => { root.choose(1); }
-            }
-        }
-    }
-}
 
 component CategoryButtons inherits FilterChips {
     in-out property <string> category;
@@ -940,8 +873,8 @@ component ListingCard inherits Rectangle {
     // 0.5.3B «Лента»: a card of its own colour, each category with its mark
     private property <color> mark: root.listing.category == "sell" ? Theme.state-ok : root.listing.category == "buy" ? Theme.state-busy
         : root.listing.category == "trade" ? Theme.accent : root.listing.category == "services" ? #B48CFF : root.listing.category == "jobs" ? #FF9A5A : Theme.muted;
-    background: Theme.flow ? Theme.card : Theme.bg;
-    border-radius: Theme.corner(Theme.flow ? 16px : 12px);
+    background: Theme.card;
+    border-radius: Theme.corner(16px);
     border-width: 1px;
     border-color: Theme.line;
     min-width: 0px;
@@ -980,15 +913,8 @@ component ListingCard inherits Rectangle {
             }
             if root.compact: IconBtn { sign: Icons.expand; says: @tr("Open the listing"); clicked => { Marketplace.detail-id = root.listing.id; } }
         }
-        if !Theme.flow: MarketText {
-            text: BoardWords.category(root.listing.category) + (root.listing.place == "" ? "" : (BoardWords.category(root.listing.category) == "" ? "" : " · ") + root.listing.place);
-            color: Theme.muted;
-            font-size: 13px;
-            visible: self.text != "";
-            height: self.text == "" ? 0px : self.preferred-height;
-        }
         // 0.5.3B «Лента»: the category as a coloured pill, the place beside it
-        if Theme.flow && (BoardWords.category(root.listing.category) != "" || root.listing.place != ""): HorizontalLayout {
+        if (BoardWords.category(root.listing.category) != "" || root.listing.place != ""): HorizontalLayout {
             spacing: 8px;
             alignment: start;
             if BoardWords.category(root.listing.category) != "": Rectangle {
@@ -1299,7 +1225,7 @@ export component BoardPanel inherits Card {
     private property <int> active-tab: Marketplace.tab;
     changed active-tab => { root.search = ""; root.place = ""; root.sort = 0; }
     in property <bool> wide;
-    private property <bool> stacked: Device.phone || !root.wide;
+    private property <bool> stacked: !root.wide;
     min-width: 0px;
     VerticalLayout {
         spacing: 10px;
@@ -1442,7 +1368,7 @@ export component BoardPanel inherits Card {
                         height: self.preferred-height;
                         rows: root.results; footnote: true;
                         // 0.5.2B «Лента»: a wide board shows two or three columns
-                        columns: Theme.flow && root.wide ? (feed-scroll.visible-width >= 1020px ? 3 : feed-scroll.visible-width >= 680px ? 2 : 1) : 1;
+                        columns: root.wide ? (feed-scroll.visible-width >= 1020px ? 3 : feed-scroll.visible-width >= 680px ? 2 : 1) : 1;
                     }
                 }
             if !root.scrolls: BoardFeed { rows: root.results; footnote: true; compact: root.detachable; }
@@ -1669,12 +1595,12 @@ export component BoardCompose inherits Sheet {
                 spacing: 8px;
                 Segmented {
                     row: 0; col: 0;
-                    horizontal-stretch: Device.phone ? 1 : 0;
+                    horizontal-stretch: root.width < 560px ? 1 : 0;
                     Segment { row: 0; col: 0; text: @tr("Amount in GRIN"); selected: !root.negotiable; clicked => { root.negotiable = false; } }
                     Segment { row: 0; col: 1; text: @tr("Negotiable"); selected: root.negotiable; clicked => { root.negotiable = true; } }
                 }
                 if !root.negotiable: Field {
-                    row: Device.phone ? 1 : 0; col: Device.phone ? 0 : 1;
+                    row: root.width < 560px ? 1 : 0; col: root.width < 560px ? 0 : 1;
                     hint: "0";
                     input-label: @tr("Price in GRIN");
                     suffix: "GRIN";
@@ -1719,7 +1645,7 @@ export component BoardCompose inherits Sheet {
                 Btn { text: @tr("Add"); enabled: root.tag-can-add; clicked => { root.save-tag(); } }
             }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         ModuleSwitch {
             title: @tr("Reply notifications");
             help: @tr("Turning notifications off keeps replies in this listing’s conversation.");

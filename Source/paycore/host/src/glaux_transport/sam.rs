@@ -32,6 +32,7 @@ const COMMAND: Duration = Duration::from_secs(5);
 // partially built pool alive while still checking for cancellation every POLL.
 const BUILD: Duration = Duration::from_secs(480);
 const CONNECT: Duration = Duration::from_secs(75);
+const PREPARE_AFTER: Duration = Duration::from_secs(15);
 const BASE32: &[u8] = b"abcdefghijklmnopqrstuvwxyz234567";
 const BASE64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-~";
 
@@ -203,9 +204,20 @@ fn line(
     limit: Option<Duration>,
     active: &dyn Fn() -> bool,
 ) -> io::Result<Zeroizing<String>> {
+    read_line(socket, limit, active, None)
+}
+
+fn read_line(
+    socket: &mut TcpStream,
+    limit: Option<Duration>,
+    active: &dyn Fn() -> bool,
+    initial: Option<&dyn Fn() -> (usize, usize)>,
+) -> io::Result<Zeroizing<String>> {
     let mut text = Zeroizing::new(String::with_capacity(MAX_LINE));
     let mut buf = Zeroizing::new([0u8; 1024]);
-    let mut deadline = limit.and_then(|d| Instant::now().checked_add(d));
+    let started = Instant::now();
+    let mut progress = InitialBuild::default();
+    let mut deadline = limit.and_then(|d| started.checked_add(d));
     loop {
         running(active())?;
         if deadline.is_some_and(|end| Instant::now() >= end) {
@@ -214,15 +226,17 @@ fn line(
         let n = match socket.peek(buf.as_mut()) {
             Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
             Ok(n) => n,
-            Err(e)
-                if matches!(
-                    e.kind(),
-                    io::ErrorKind::WouldBlock
-                        | io::ErrorKind::TimedOut
-                        | io::ErrorKind::Interrupted
-                ) =>
-            {
-                continue
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) if matches!(e.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => {
+                // Never discard a queued or partially received SESSION STATUS
+                // based on the router's coarser progress samples.
+                if let Some(counts) = initial.filter(|_| text.is_empty()) {
+                    let (built, failed) = counts();
+                    if progress.expired(started.elapsed(), built, failed) {
+                        return Err(io::ErrorKind::TimedOut.into());
+                    }
+                }
+                continue;
             }
             Err(e) => return Err(e),
         };
@@ -273,10 +287,11 @@ fn command(
     prefix: &str,
     timeout: Duration,
     active: &dyn Fn() -> bool,
+    initial: Option<&dyn Fn() -> (usize, usize)>,
 ) -> io::Result<Zeroizing<String>> {
     running(active())?;
     socket.write_all(request.as_bytes())?;
-    let reply = line(socket, Some(timeout), active)?;
+    let reply = read_line(socket, Some(timeout), active, initial)?;
     if !reply.starts_with(prefix) {
         return Err(invalid());
     }
@@ -309,6 +324,7 @@ fn hello(channel: &Channel, active: &dyn Fn() -> bool) -> io::Result<TcpStream> 
         "HELLO REPLY ",
         COMMAND,
         active,
+        None,
     )?;
     if field(&reply, "VERSION=")? != "3.1" {
         return Err(invalid());
@@ -324,6 +340,7 @@ fn generate(channel: &Channel, active: &dyn Fn() -> bool) -> io::Result<Zeroizin
         "DEST REPLY ",
         COMMAND,
         active,
+        None,
     )?;
     let private = field(&reply, "PRIV=")?;
     address_of(private, Some(field(&reply, "PUB=")?))?;
@@ -354,9 +371,61 @@ struct Outbound {
     control: TcpStream,
 }
 
+#[derive(Clone, Copy)]
+enum Pool {
+    Primary,
+    Initial,
+    Recovery,
+}
+
+impl Pool {
+    // SESSION STATUS needs one usable tunnel in each direction. Let the
+    // long-lived destination build more candidates concurrently. The
+    // temporary outbound pool retains its old size and owner isolation.
+    fn options(self) -> &'static str {
+        match self {
+            Self::Primary | Self::Initial => " inbound.quantity=3 outbound.quantity=3\n",
+            Self::Recovery => " inbound.quantity=2 outbound.quantity=2\n",
+        }
+    }
+
+    fn deadline(self) -> Duration {
+        // Bound the first attempt, including a cold start. The next engine fetches
+        // a new signed catalog and retains the full cold-start budget.
+        match self {
+            Self::Initial => Duration::from_secs(90),
+            Self::Primary | Self::Recovery => BUILD,
+        }
+    }
+}
+
+/// Only the first embedded CREATE may give up a poor sample early. A router
+/// needs at least one exploratory and one client tunnel in both directions.
+/// Four successes are necessary, never sufficient, for a usable session.
+#[derive(Default)]
+struct InitialBuild {
+    built: usize,
+    last_growth: Duration,
+}
+
+impl InitialBuild {
+    fn expired(&mut self, elapsed: Duration, built: usize, failed: usize) -> bool {
+        if built > self.built {
+            self.built = built;
+            self.last_growth = elapsed;
+        }
+        let stalled = elapsed.saturating_sub(self.last_growth) >= Duration::from_secs(25);
+        // Router counters include other pools. Progress can veto an early
+        // retry, but cannot extend the original session deadline.
+        elapsed >= Pool::Initial.deadline()
+            || (elapsed >= Duration::from_secs(50) && stalled && built < 4 && failed >= 40)
+    }
+}
+
 fn create_session(
     channel: &Channel,
     key: &str,
+    pool: Pool,
     active: &dyn Fn() -> bool,
     abandon: impl FnOnce(),
 ) -> io::Result<Outbound> {
@@ -370,8 +439,21 @@ fn create_session(
     create.push_str(&id);
     create.push_str(" DESTINATION=");
     create.push_str(key);
-    create.push_str(" i2cp.leaseSetEncType=4,0 inbound.quantity=2 outbound.quantity=2\n");
-    let reply = match command(&mut control, &create, "SESSION STATUS ", BUILD, active) {
+    create.push_str(" i2cp.leaseSetEncType=4,0");
+    create.push_str(pool.options());
+    let counts = match (pool, channel) {
+        (Pool::Initial, Channel::Embedded(ch)) => Some(move || ch.tunnel_counts()),
+        _ => None,
+    };
+    let timeout = pool.deadline();
+    let reply = match command(
+        &mut control,
+        &create,
+        "SESSION STATUS ",
+        timeout,
+        active,
+        counts.as_ref().map(|f| f as &dyn Fn() -> (usize, usize)),
+    ) {
         Ok(reply) => reply,
         Err(e) => {
             // An explicit refusal has no pending pool. After losing the
@@ -419,6 +501,7 @@ impl Session {
         dir: &Path,
         secret: &[u8; 32],
         stopped: &Arc<AtomicBool>,
+        first_attempt: bool,
     ) -> io::Result<Self> {
         let active = || !stopped.load(Ordering::Acquire);
         running(active())?;
@@ -428,7 +511,8 @@ impl Session {
             None => generate(&channel, &active)?,
         };
         let address = address_of(&key, None)?;
-        let Outbound { id, control } = create_session(&channel, &key, &active, || {})?;
+        let pool = if first_attempt { Pool::Initial } else { Pool::Primary };
+        let Outbound { id, control } = create_session(&channel, &key, pool, &active, || {})?;
         if new {
             save_new(dir, secret, &key, stopped).map_err(|_| io::ErrorKind::PermissionDenied)?;
         }
@@ -471,16 +555,53 @@ impl Session {
             }
             *slot = None;
         }
+        *slot = Some(self.begin_recovery(addr)?);
+        Ok(None)
+    }
+
+    fn begin_recovery(self: &Arc<Self>, addr: &str) -> io::Result<Recovery> {
         let session = self.clone();
         let worker = std::thread::Builder::new()
             .name("glaux-i2p-recovery".into())
             .spawn(move || {
                 let active = || session.alive();
                 let key = generate(&session.channel, &active)?;
-                create_session(&session.channel, &key, &active, || session.abort())
+                create_session(&session.channel, &key, Pool::Recovery, &active, || session.abort())
             })?;
-        *slot = Some(Recovery::Building(addr.to_owned(), worker));
-        Ok(None)
+        Ok(Recovery::Building(addr.to_owned(), worker))
+    }
+
+    // Use the time before a retry to build tunnels, never to send the
+    // message. A speculative attempt may not evict another contact's pool.
+    fn prepare_retry(self: &Arc<Self>, addr: &str, revoked: &AtomicBool) {
+        if revoked.load(Ordering::Acquire) || !self.alive() {
+            return;
+        }
+        self.retry_fresh.schedule(addr);
+        self.warm_spare(addr, revoked);
+    }
+
+    fn warm_spare(self: &Arc<Self>, addr: &str, revoked: &AtomicBool) {
+        let Ok(mut slot) = self.fresh.lock() else { return };
+        if revoked.load(Ordering::Acquire) || !self.alive() {
+            return;
+        }
+        if slot.is_none() {
+            *slot = self.begin_recovery(addr).ok();
+        }
+    }
+
+    // A healthy control socket does not mean that this pool still knows
+    // the remote's current tunnels. A concurrent dial may have installed
+    // a different session by the time the failure comes back.
+    fn retire_failed(&self, addr: &str, failed: &Arc<Outbound>) {
+        if let Ok(mut slot) = self.fresh.lock() {
+            if matches!(slot.as_ref(), Some(Recovery::Ready(owner, out))
+                if owner == addr && Arc::ptr_eq(out, failed))
+            {
+                *slot = None;
+            }
+        }
     }
 
     pub(crate) fn connect(self: &Arc<Self>, addr: &str, revoked: &AtomicBool) -> io::Result<TcpStream> {
@@ -495,10 +616,27 @@ impl Session {
         let temporary = if retry { self.recovery(addr)? } else { None };
         running(active())?;
         let id = temporary.as_ref().map_or(&self.id, |out| &out.id);
-        let result = self.dial(id, addr, &active);
+        // Use the existing cancellation poll. A slow CONNECT can overlap
+        // local pool creation, but only an actual failure schedules a retry.
+        let primary = temporary.is_none() && matches!(self.channel, Channel::Embedded(_));
+        let started = Instant::now();
+        let warmed = std::cell::Cell::new(false);
+        let result = self.dial(id, addr, &|| {
+            if !active() {
+                return false;
+            }
+            if primary && started.elapsed() >= PREPARE_AFTER && !warmed.replace(true) {
+                self.warm_spare(addr, revoked);
+            }
+            true
+        });
         fly_debug_log::dlog!(Host, Debug, "GlauxMail I2P dial: recovery={} connected={}", temporary.is_some(), result.is_ok());
-        if result.is_err() && temporary.is_none() && matches!(self.channel, Channel::Embedded(_)) && active() {
-            self.retry_fresh.schedule(addr);
+        if result.is_err() && active() {
+            if let Some(failed) = temporary.as_ref() {
+                self.retire_failed(addr, failed);
+            } else if primary {
+                self.prepare_retry(addr, revoked);
+            }
         }
         result
     }
@@ -506,7 +644,7 @@ impl Session {
     fn dial(&self, id: &str, addr: &str, active: &dyn Fn() -> bool) -> io::Result<TcpStream> {
         let mut stream = hello(&self.channel, active)?;
         let request = format!("STREAM CONNECT ID={id} DESTINATION={addr} SILENT=false\n");
-        command(&mut stream, &request, "STREAM STATUS ", CONNECT, active)?;
+        command(&mut stream, &request, "STREAM STATUS ", CONNECT, active, None)?;
         running(active())?;
         stream.set_read_timeout(None)?;
         stream.set_write_timeout(None)?;
@@ -518,7 +656,7 @@ impl Session {
         let active = || self.alive();
         let mut stream = hello(&self.channel, &active)?;
         let request = format!("STREAM ACCEPT ID={} SILENT=false\n", self.id);
-        command(&mut stream, &request, "STREAM STATUS ", COMMAND, &active)?;
+        command(&mut stream, &request, "STREAM STATUS ", COMMAND, &active, None)?;
         running(active())?;
         listening();
         let from = line(&mut stream, None, &active)?;
@@ -644,6 +782,7 @@ mod tests {
             "STREAM STATUS ",
             COMMAND,
             &|| true,
+            None,
         )?;
         let mut payload = [0; 4];
         input.read_exact(&mut payload)?;
@@ -680,7 +819,7 @@ mod tests {
                 Ok(())
             });
             let mut abandoned = false;
-            let result = create_session(&channel, &fixture(), &|| true, || abandoned = true);
+            let result = create_session(&channel, &fixture(), Pool::Primary, &|| true, || abandoned = true);
             worker.join().map_err(|_| invalid())??;
             assert!(result.is_err());
             assert_eq!(abandoned, !refused);
@@ -705,7 +844,13 @@ mod tests {
             retry_fresh: Retries::default(),
         });
         let remote = format!("{}a.b32.i2p", "a".repeat(51));
-        session.retry_fresh.schedule(&remote);
+        session.prepare_retry(&remote, &AtomicBool::new(true));
+        assert!(session.fresh.lock().map_err(|_| invalid())?.is_none());
+        session.warm_spare(&remote, &AtomicBool::new(false));
+        assert!(!session.retry_fresh.take(&remote)?);
+        session.prepare_retry(&remote, &AtomicBool::new(false));
+        assert!(matches!(session.fresh.lock().map_err(|_| invalid())?.as_ref(),
+            Some(Recovery::Building(owner, _)) if owner == &remote));
         let client = session.clone();
         let dial = thread::spawn(move || client.connect(&remote, &AtomicBool::new(false)));
         let start = Instant::now();
@@ -764,12 +909,157 @@ mod tests {
             retry_fresh: Retries::default(),
         });
         let first = session.recovery("alice")?.ok_or_else(invalid)?;
+        session.prepare_retry("bob", &AtomicBool::new(false));
         let second = session.recovery("alice")?.ok_or_else(invalid)?;
         assert!(Arc::ptr_eq(&first, &second));
         assert!(session.recovery("bob")?.is_none());
         session.close();
         assert!(session.recovery("alice").is_err());
         Ok(())
+    }
+
+    #[test]
+    fn failed_recovery_dial_retires_only_the_stale_session() -> io::Result<()> {
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        listener.set_nonblocking(true)?;
+        fn take(server: &TcpListener) -> io::Result<TcpStream> {
+            let start = Instant::now();
+            loop {
+                match server.accept() {
+                    Ok((stream, _)) => {
+                        stream.set_nonblocking(false)?;
+                        stream.set_read_timeout(Some(COMMAND))?;
+                        return Ok(stream);
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::WouldBlock && start.elapsed() < COMMAND =>
+                        thread::sleep(Duration::from_millis(5)),
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+        let (control, _peer) = pair()?;
+        let (backup, _backup_peer) = pair()?;
+        control.set_nonblocking(true)?;
+        backup.set_nonblocking(true)?;
+        let remote = format!("{}.b32.i2p", "a".repeat(52));
+        let stale = Arc::new(Outbound { id: "stale".into(), control: backup });
+        let session = Arc::new(Session {
+            channel: Channel::Fixture(listener.local_addr()?.port()),
+            id: "primary".into(),
+            address: String::new(),
+            control,
+            stopped: Arc::new(AtomicBool::new(false)),
+            closed: AtomicBool::new(false),
+            fresh: Mutex::new(Some(Recovery::Ready(remote.clone(), stale.clone()))),
+            retry_fresh: Retries::default(),
+        });
+        let revoked = AtomicBool::new(false);
+        // Both SAM control sockets still work, but both cached paths have gone.
+        for id in ["primary", "stale"] {
+            let server = listener.try_clone()?;
+            let worker = thread::spawn(move || -> io::Result<()> {
+                let mut stream = take(&server)?;
+                assert!(line(&mut stream, Some(COMMAND), &|| true)?.starts_with("HELLO VERSION"));
+                stream.write_all(b"HELLO REPLY RESULT=OK VERSION=3.1\n")?;
+                assert!(line(&mut stream, Some(COMMAND), &|| true)?
+                    .starts_with(&format!("STREAM CONNECT ID={id} ")));
+                stream.write_all(b"STREAM STATUS RESULT=CANT_REACH_PEER\n")
+            });
+            if id == "stale" { session.retry_fresh.schedule(&remote); }
+            assert!(session.connect(&remote, &revoked).is_err());
+            worker.join().map_err(|_| invalid())??;
+        }
+        assert!(session.fresh.lock().map_err(|_| invalid())?.is_none());
+        assert!(session.alive());
+
+        session.prepare_retry(&remote, &revoked);
+        let accept = || -> io::Result<TcpStream> {
+            let mut stream = take(&listener)?;
+            assert!(line(&mut stream, Some(COMMAND), &|| true)?.starts_with("HELLO VERSION"));
+            stream.write_all(b"HELLO REPLY RESULT=OK VERSION=3.1\n")?;
+            Ok(stream)
+        };
+        let mut generate = accept()?;
+        assert!(line(&mut generate, Some(COMMAND), &|| true)?.starts_with("DEST GENERATE "));
+        let public = format!("{}BQAEAAcAAA==", "A".repeat(512));
+        generate.write_all(format!("DEST REPLY PUB={public} PRIV={}\n", fixture()).as_bytes())?;
+        let mut fresh = accept()?;
+        let create = line(&mut fresh, Some(COMMAND), &|| true)?;
+        let id = field(&create, "ID=")?;
+        assert_ne!(id, "stale");
+        fresh.write_all(format!("SESSION STATUS RESULT=OK DESTINATION={}\n", fixture()).as_bytes())?;
+        let start = Instant::now();
+        while session.recovery(&remote)?.is_none() {
+            if start.elapsed() > COMMAND { return Err(invalid()); }
+            thread::sleep(Duration::from_millis(5));
+        }
+        session.retire_failed(&remote, &stale);
+        let replacement = session.recovery(&remote)?.ok_or_else(invalid)?;
+        session.retire_failed("another", &replacement);
+        assert!(Arc::ptr_eq(&replacement, &session.recovery(&remote)?.ok_or_else(invalid)?));
+        let caller = session.clone();
+        let dial = thread::spawn(move || caller.connect(&remote, &revoked));
+        let mut stream = accept()?;
+        assert!(line(&mut stream, Some(COMMAND), &|| true)?
+            .starts_with(&format!("STREAM CONNECT ID={id} ")));
+        stream.write_all(b"STREAM STATUS RESULT=OK\n")?;
+        let _connected = dial.join().map_err(|_| invalid())??;
+        session.close();
+        Ok(())
+    }
+
+    #[test]
+    fn initial_restart_requires_sustained_stall_and_insufficient_builds() {
+        let sec = Duration::from_secs;
+        let mut stalled = InitialBuild::default();
+        assert!(!stalled.expired(sec(25), 2, 40));
+        assert!(!stalled.expired(sec(49), 2, 101));
+        assert!(stalled.expired(sec(50), 2, 101));
+        let mut growing = InitialBuild::default();
+        assert!(!growing.expired(sec(20), 1, 50));
+        assert!(!growing.expired(sec(50), 2, 101));
+        assert!(!growing.expired(sec(74), 2, 101));
+        assert!(growing.expired(sec(75), 2, 101));
+        for (built, failed) in [(0, 0), (2, 39), (4, 40), (6, 76), (12, 26)] {
+            let mut stable = InitialBuild::default();
+            assert!(!stable.expired(sec(10), built, failed));
+            assert!(!stable.expired(sec(89), built, failed));
+            assert!(stable.expired(sec(90), built, failed));
+        }
+    }
+
+    #[test]
+    fn progress_from_another_pool_cannot_extend_the_initial_deadline() {
+        let sec = Duration::from_secs;
+        let mut pool = InitialBuild::default();
+        assert!(!pool.expired(sec(70), 5, 60));
+        assert!(!pool.expired(sec(89), 6, 73));
+        assert!(pool.expired(sec(90), 7, 85));
+    }
+
+    #[test]
+    fn queued_session_status_wins_without_consulting_progress() -> io::Result<()> {
+        let (mut input, mut bridge) = pair()?;
+        bridge.write_all(b"SESSION STATUS RESULT=OK\n")?;
+        let called = std::cell::Cell::new(false);
+        let counts = || {
+            called.set(true);
+            (2, 101)
+        };
+        let reply = read_line(&mut input, Some(Pool::Initial.deadline()), &|| true, Some(&counts))?;
+        assert!(!called.get());
+        assert_eq!(field(&reply, "RESULT=")?, "OK");
+        Ok(())
+    }
+
+    #[test]
+    fn primary_pool_builds_more_candidates_without_shortening_paths() {
+        assert_eq!(Pool::Primary.options(), " inbound.quantity=3 outbound.quantity=3\n");
+        assert_eq!(Pool::Initial.options(), Pool::Primary.options());
+        assert_eq!(Pool::Initial.deadline(), Duration::from_secs(90));
+        assert_eq!(Pool::Primary.deadline(), BUILD);
+        assert_eq!(Pool::Recovery.deadline(), BUILD);
+        assert_eq!(Pool::Recovery.options(), " inbound.quantity=2 outbound.quantity=2\n");
     }
 
     #[test]

@@ -167,6 +167,9 @@ pub enum LeaseSetStatus {
 
 /// Context associated with a remote destination.
 pub struct DestinationContext {
+    /// A failed outbound stream needs a new lookup even before lease expiry.
+    refresh_route: bool,
+
     /// Lease set.
     lease_set: LeaseSet2,
 
@@ -297,7 +300,7 @@ impl<R: Runtime> Destination<R> {
         }
 
         if let Some(context) = self.remote_destinations.get(destination_id) {
-            if !context.lease_set.is_expired::<R>() {
+            if !context.refresh_route && !context.lease_set.is_expired::<R>() {
                 return LeaseSetStatus::Found;
             }
 
@@ -348,6 +351,15 @@ impl<R: Runtime> Destination<R> {
         });
 
         LeaseSetStatus::NotFound
+    }
+
+    /// SYN retries exhausted. Preserve existing streams and queued traffic,
+    /// but do not give the failed tunnel set to another outbound stream.
+    pub(crate) fn reject_route(&mut self, destination_id: &DestinationId) {
+        if let Some(context) = self.remote_destinations.get_mut(destination_id) {
+            context.refresh_route = true;
+            self.routing_path_manager.forget_failed_leases(destination_id);
+        }
     }
 
     /// Get reference to a [`LeaseSet2`] of the destination identified by `destination_id`.
@@ -565,7 +577,10 @@ impl<R: Runtime> Destination<R> {
 
                 match payload {
                     DatabaseStorePayload::LeaseSet2 { .. } => {
-                        self.lease_set_manager.register_database_store(key.clone());
+                        self.lease_set_manager.register_database_store(
+                        key,
+                        DatabaseStore::<R>::extract_raw_lease_set(&message.payload),
+                    );
                         return Ok(Vec::new());
                     }
                     DatabaseStorePayload::RouterInfo { .. } => {
@@ -677,6 +692,7 @@ impl<R: Runtime> Destination<R> {
 
                             match self.remote_destinations.get_mut(&destination_id) {
                                 Some(context) => {
+                                    context.refresh_route = false;
                                     mem::replace(&mut context.lease_set, lease_set)
                                         .leases
                                         .into_iter()
@@ -690,6 +706,7 @@ impl<R: Runtime> Destination<R> {
                                         DestinationContext {
                                             lease_set,
                                             pending_messages: VecDeque::new(),
+                                            refresh_route: false,
                                             expiring_leases: HashMap::new(),
                                         },
                                     );
@@ -900,7 +917,10 @@ impl<R: Runtime> Stream for Destination<R> {
                         // the lease set caller
                         match self.remote_destinations.get_mut(&destination_id) {
                             Some(context) => {
-                                context.lease_set = lease_set;
+                                context.refresh_route = false;
+                                for lease in mem::replace(&mut context.lease_set, lease_set).leases {
+                                    context.expiring_leases.insert(lease.tunnel_id, lease);
+                                }
 
                                 mem::take(&mut context.pending_messages).into_iter().for_each(
                                     |message| {
@@ -927,6 +947,7 @@ impl<R: Runtime> Stream for Destination<R> {
                                     DestinationContext {
                                         lease_set,
                                         pending_messages: VecDeque::new(),
+                                        refresh_route: false,
                                         expiring_leases: HashMap::new(),
                                     },
                                 );
@@ -1032,12 +1053,19 @@ mod tests {
             DestinationContext {
                 lease_set,
                 pending_messages: VecDeque::new(),
+                refresh_route: false,
                 expiring_leases: HashMap::new(),
             },
         );
 
         // query lease set and verify it exists
         assert_eq!(destination.query_lease_set(&remote), LeaseSetStatus::Found);
+        // The first outbound stream exhausted its SYN retries. Unexpired
+        // leases may still point to the recipient's previous process.
+        destination.reject_route(&remote);
+        assert_eq!(destination.query_lease_set(&remote), LeaseSetStatus::NotFound);
+        assert_eq!(destination.query_lease_set(&remote), LeaseSetStatus::Pending);
+        assert!(destination.remote_destinations.contains_key(&remote));
     }
 
     #[tokio::test]
@@ -1068,6 +1096,7 @@ mod tests {
             DestinationContext {
                 lease_set,
                 pending_messages: VecDeque::new(),
+                refresh_route: false,
                 expiring_leases: HashMap::new(),
             },
         );
@@ -1307,6 +1336,7 @@ mod tests {
             DestinationContext {
                 lease_set: expired_lease_set,
                 pending_messages: VecDeque::new(),
+                refresh_route: false,
                 expiring_leases: HashMap::new(),
             },
         );

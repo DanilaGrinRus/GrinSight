@@ -636,16 +636,21 @@ fn fetched_webtunnel_lines_are_read_with_their_country() {
 fn saved_route_and_blocking_answer_define_a_bounded_attempt_order() {
     let sequence = |saved, blocked, available| plan(saved, blocked, available)
         .into_iter().map(|way| (way.mode, way.seconds)).collect::<Vec<_>>();
-    assert_eq!(sequence(None, false, true), [(Mode::Direct, 120), (Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::WebTunnel, 180)]);
-    assert_eq!(sequence(None, true, true), [(Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::WebTunnel, 180)]);
-    // a saved Snowflake keeps the time a cold Snowflake start needs
-    assert_eq!(sequence(Some(Mode::Snowflake), false, true), [(Mode::Snowflake, 300), (Mode::Direct, 120), (Mode::Obfs4, 150), (Mode::WebTunnel, 180)]);
-    assert_eq!(sequence(Some(Mode::Direct), true, true), [(Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::WebTunnel, 180)]);
-    assert_eq!(sequence(Some(Mode::Own), false, true), [(Mode::Own, 180)]);
-    for blocked in [false, true] {
-        assert_eq!(sequence(Some(Mode::WebTunnel), blocked, true), [(Mode::WebTunnel, 180)]);
-        assert!(sequence(Some(Mode::WebTunnel), blocked, false).is_empty());
+    assert_eq!(sequence(None, false, true), [(Mode::Direct, 120), (Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
+    assert_eq!(sequence(None, true, true), [(Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
+    // The last successful built-in recipe is not a manual override.
+    for mode in [Mode::Direct, Mode::Obfs4, Mode::Snowflake, Mode::WebTunnel] {
+        for blocked in [false, true] {
+            assert_eq!(sequence(Some(mode), blocked, true), sequence(None, blocked, true));
+        }
     }
+    let selected = plan(None, false, true).into_iter()
+        .filter(|a| ticked([false, true, false, true], a.mode))
+        .map(|a| a.mode).collect::<Vec<_>>();
+    assert_eq!(selected, [Mode::WebTunnel, Mode::Obfs4]);
+    assert_eq!(sequence(None, false, false), [(Mode::Direct, 120)]);
+    assert_eq!(sequence(Some(Mode::Direct), true, true), [(Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
+    assert_eq!(sequence(Some(Mode::Own), false, true), [(Mode::Own, 180)]);
     assert!(sequence(None, true, false).is_empty());
 }
 

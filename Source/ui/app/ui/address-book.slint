@@ -1,3 +1,4 @@
+import { Divider, Btn, BtnKind, BtnSize, CountBadge, Icon, Icons, IconBtn, Muted, Segmented, Segment } from "parts.slint";
 // 0.5.3: the address book in a small window of its own, on a computer: it
 // can be moved beside the main one. Search as in the list of contacts; a
 // press on a name opens the conversation in the main window; «Add» opens
@@ -6,7 +7,6 @@
 import { PrivacyNotice } from "privacy.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Settings, Find } from "theme.slint";
-import { Btn, BtnKind, BtnSize, CountBadge, Icon, Icons, IconBtn, Muted, Segmented, Segment } from "parts.slint";
 import { FlowSigns } from "flow.slint";
 import { Field } from "flows.slint";
 import { Contact } from "app-types.slint";
@@ -81,7 +81,7 @@ export component AddressBookWindow inherits Window {
     // Keep scrolling and text entry over a solid surface. Tint only the header.
     background: Theme.bg;
     private property <bool> narrow: root.width < 390px;
-    if Theme.instrument && !root.private-screen: Rectangle {
+    if !root.private-screen: Rectangle {
         y: 0px;
         height: book-header.height + (root.narrow ? 18px : 24px);
         background: Theme.glass;
@@ -142,7 +142,7 @@ export component AddressBookWindow inherits Window {
                             }
                             Btn { size: S; kind: BtnKind.text; text: @tr("All contacts"); clicked => { root.all(); } }
                         }
-                        if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); wrap: word-wrap; }
+                        if root.contacts.length == 0: Muted { text: @tr("No contacts yet"); }
                         for c[i] in root.contacts: Rectangle {
                             private property <bool> matches: root.search == "" || Find.matches(c.name, root.search);
                             visible: self.matches;
@@ -172,7 +172,7 @@ export component AddressBookWindow inherits Window {
                         }
 
                         Rectangle { height: 10px; }
-                        Rectangle { height: 1px; background: Theme.line; }
+                        Divider {}
                         HorizontalLayout {
                             spacing: 4px;
                             Text {
@@ -196,10 +196,10 @@ export component AddressBookWindow inherits Window {
                             clicked => { root.hidden-authors(); }
                         }
                         if root.board-issue != "": Muted { text: Marketplace.error-text(root.board-issue); color: Theme.warn; wrap: word-wrap; }
-                        if root.board-on && root.board-wait != "": Muted { text: root.board-wait; wrap: word-wrap; }
+                        if root.board-on && root.board-wait != "": Muted { text: root.board-wait; }
                         if !root.board-on: VerticalLayout {
                             spacing: 8px;
-                            Muted { text: @tr("People who want to be found publish their contact on the board. Turn the board on to see them."); wrap: word-wrap; }
+                            Muted { text: @tr("People who want to be found publish their contact on the board. Turn the board on to see them."); }
                             Btn { size: S; leading-icon: FlowSigns.board; text: @tr("Board"); clicked => { root.board(); } }
                         }
                         if root.board-on && !root.own-published: Btn {
@@ -240,7 +240,7 @@ export component AddressBookWindow inherits Window {
                 if root.board-on: HorizontalLayout {
                     spacing: 8px;
                     Icon { sign: Icons.shield; tint: Theme.muted; }
-                    Muted { text: @tr("No one checks who is behind a name: compare the check words before you pay."); font-size: 12px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
+                    Muted { text: @tr("No one checks who is behind a name: compare the check words before you pay."); font-size: 12px; min-width: 0px; horizontal-stretch: 1; }
                 }
             }
             if root.section == 1: VerticalLayout {
@@ -261,7 +261,7 @@ export component AddressBookWindow inherits Window {
                     }
                     VerticalLayout { alignment: center; Btn { kind: BtnKind.primary; busy: root.goblin-busy; busy-text: @tr("Asking…"); leading-icon: "M 16 16 L 20 20 M 18 11 C 18 14.9 14.9 18 11 18 C 7.1 18 4 14.9 4 11 C 4 7.1 7.1 4 11 4 C 14.9 4 18 7.1 18 11 Z"; text: @tr("Find"); enabled: root.goblin-query != ""; clicked => { root.goblin-find(root.goblin-query); } } }
                 }
-                if root.goblin-busy: Muted { text: @tr("Through a Tor of its own: the first search can take up to a minute."); font-size: 12px; wrap: word-wrap; }
+                if root.goblin-busy: Muted { text: @tr("Through a Tor of its own: the first search can take up to a minute."); font-size: 12px; }
                 if root.goblin-note != "": Text { text: (root.goblin-note-warn ? Theme.caution : "") + root.goblin-note; color: root.goblin-note-warn ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; }
                 // what was found
                 if root.found-key != "": Rectangle {

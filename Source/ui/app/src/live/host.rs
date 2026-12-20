@@ -2,6 +2,33 @@
 
 use super::*;
 
+fn chain_notice(note: &HostNote) -> bool {
+    note.data.get("method").and_then(Value::as_str) == Some("paycore.event")
+        && note.data.pointer("/params/source").and_then(Value::as_str) == Some("chain")
+}
+
+// Only the newest chain wakeup matters. Keep the bounded queue available
+// for approvals and messages even during a sustained catch-up.
+fn enqueue(notes: &Notes, value: Value) {
+    let Ok(mut q) = notes.lock() else { return };
+    let note = HostNote::from(value);
+    if chain_notice(&note) || q.len() >= MAX_NOTES {
+        if let Some(i) = q.iter().position(chain_notice) {
+            q.remove(i);
+        }
+    }
+    if q.len() < MAX_NOTES {
+        q.push_back(note);
+    }
+}
+
+pub(super) fn chain_settled(notes: &Notes, now: Instant) -> bool {
+    notes.try_lock().is_ok_and(|q| q.iter().rev().any(|note| {
+        note.in_opening && chain_notice(note)
+            && now.saturating_duration_since(note.received) >= Duration::from_millis(250)
+    }))
+}
+
 /// The name of the local socket the Android service listens on.
 #[cfg(target_os = "android")]
 pub const SERVICE_SOCKET: &str = match option_env!("GRINSIGHT_XT_SOCKET") {
@@ -19,13 +46,7 @@ pub(super) fn open_host(program: &Path, args: &[String], notes: Notes) -> Result
         let mut last = String::new();
         for _ in 0..75 {
             let queue = notes.clone();
-            let on_note: Box<dyn Fn(Value) + Send> = Box::new(move |note| {
-                if let Ok(mut q) = queue.lock() {
-                    if q.len() < MAX_NOTES {
-                        q.push_back(note.into());
-                    }
-                }
-            });
+            let on_note: Box<dyn Fn(Value) + Send> = Box::new(move |note| enqueue(&queue, note));
             match Host::connect_service(SERVICE_SOCKET, on_note) {
                 Ok(host) => return Ok(host),
                 Err(e) => last = e.to_string(),
@@ -170,13 +191,37 @@ pub(super) fn spawn_host(program: &Path, args: &[String], notes: Notes) -> Resul
     Host::spawn(
         program,
         args,
-        Box::new(move |note| {
-            if let Ok(mut q) = notes.lock() {
-                if q.len() < MAX_NOTES {
-                    q.push_back(note.into());
-                }
-            }
-        }),
+        Box::new(move |note| enqueue(&notes, note)),
     )
     .map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+#[test]
+fn catch_up_keeps_one_wakeup_and_never_displaces_payment_notes() -> Result<(), &'static str> {
+    let q = Notes::default();
+    let note = |source, n| json!({"method":"paycore.event","params":{"source":source,"event":{"n":n}}});
+    let start = Instant::now();
+    for i in 0..200 {
+        enqueue(&q, note("chain", i));
+    }
+    assert!(!chain_settled(&q, start));
+    let later = Instant::now() + Duration::from_secs(1);
+    assert!(chain_settled(&q, later));
+    {
+        let mut queue = q.lock().map_err(|_| "queue")?;
+        assert_eq!(queue.len(), 1);
+        let last = queue.back_mut().ok_or("missing chain notice")?;
+        assert_eq!(last.data.pointer("/params/event/n"), Some(&json!(199)));
+        last.in_opening = false;
+    }
+    assert!(!chain_settled(&q, later));
+    for i in 0..MAX_NOTES {
+        enqueue(&q, note("events", i));
+    }
+    enqueue(&q, note("chain", 0));
+    let queue = q.lock().map_err(|_| "queue")?;
+    assert_eq!(queue.len(), MAX_NOTES);
+    assert!(queue.iter().all(|n| !chain_notice(n)));
+    Ok(())
 }

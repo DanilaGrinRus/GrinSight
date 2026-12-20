@@ -1,4 +1,4 @@
-import { Theme, ThemeName, Device, Help, Settings, OpCancel } from "theme.slint";
+import { Theme, Device, Help, Settings, OpCancel } from "theme.slint";
 
 export component Card inherits Rectangle {
     in property <color> edge: Theme.line;
@@ -44,10 +44,8 @@ export enum BtnKind { primary, tonal, outline, text, danger }
 export enum BtnSize { L, M, S }
 
 global ButtonColors {
-    out property <color> tonal-bg: Theme.instrument ? Theme.accent.with-alpha(0.15) : Theme.name == ThemeName.emerald ? #153A2C
-        : Theme.name == ThemeName.ice ? #203B59 : Theme.name == ThemeName.honey ? #4A3D14 : #494949;
-    out property <color> tonal-text: Theme.instrument ? Theme.accent : Theme.name == ThemeName.emerald ? #8FF2C4
-        : Theme.name == ThemeName.ice ? #81C6FF : Theme.name == ThemeName.honey ? #FFD758 : Theme.text;
+    out property <color> tonal-bg: Theme.accent.with-alpha(0.15);
+    out property <color> tonal-text: Theme.accent;
     out property <color> danger: #FF9A9E;
     out property <color> danger-border: #7A2E33;
 }
@@ -69,95 +67,52 @@ component SoftDepth inherits Rectangle {
             : @linear-gradient(180deg, root.hovered ? #ffffff4c : #ffffff36 0%, root.hovered ? #ffffff20 : #ffffff16 5%, #ffffff08 87%, #00000042 100%);
 }
 
-export component Btn inherits Rectangle {
-    in property <int> font-weight: root.kind == BtnKind.primary || root.large ? 700 : 600;
-    in property <bool> raised: root.kind != BtnKind.text && !root.danger-quiet;
+// Slint expands an inherited component in each specialised control. Keep
+// the shared painting and label measurements in a child of Btn instead.
+component BtnFace inherits Rectangle {
     in property <string> text;
-    in property <string> font-family: Settings.font-family;
-    in property <BtnKind> kind: outline;
-    in property <BtnSize> size: M;
-    in property <bool> enabled: true;
-    in property <bool> busy;
-    in property <string> busy-text: "…";
-    in property <string> leading-icon;
+    in property <string> busy-text;
     in property <string> detail;
+    in property <string> leading-icon;
+    in property <bool> busy;
+    in property <bool> link-arrow;
     in property <bool> wrap-label;
     in property <bool> elide-label;
-    in property <bool> hold-to-activate;
-    in property <bool> link-arrow: root.kind == BtnKind.text;
-    in property <bool> danger-filled;
-    in property <bool> danger-quiet;
-    in property <color> ink: Theme.text;
-    in property <color> foreground: !root.enabled && !root.busy ? Theme.disabled-fg : root.hot ? Theme.hot-fg
-        : root.kind == BtnKind.primary ? Theme.on-accent
-        : root.kind == BtnKind.tonal ? ButtonColors.tonal-text
-        : root.kind == BtnKind.text ? (Theme.name == ThemeName.emerald ? #7FE0B5 : Theme.accent)
-        : root.kind == BtnKind.danger ? (root.danger-filled ? white : ButtonColors.danger) : root.ink;
-    out property <bool> focused: focus.has-focus;
-    out property <bool> hovered: touch.has-hover;
+    in property <string> font-family;
+    in property <int> font-weight;
+    in property <length> font-size;
+    in property <color> foreground;
+    in property <length> inset;
+    in property <length> rim;
+    in property <length> radius;
+    in property <bool> raised;
+    in property <bool> bright;
+    in property <bool> hovered;
+    in property <bool> depressed;
+    in property <bool> holding;
+    in property <float> progress;
     out property <length> caption-height: caption.preferred-height;
-    callback clicked;
-
-    private property <bool> compact: root.size == BtnSize.S && !Device.phone;
-    private property <bool> large: root.size == BtnSize.L;
-    private property <bool> interactive: root.enabled && !root.busy;
-    // The legacy dotted layout retains its original focus treatment.
-    private property <bool> hot: Theme.dots && root.interactive && (touch.has-hover || focus.has-focus);
-    in property <length> inset: root.compact ? 10px : 12px;
-    private property <length> icon-room: root.busy || root.leading-icon != "" ? 22px : 0px;
-    private property <length> arrow-room: root.link-arrow ? 18px : 0px;
-    private property <duration> held-since;
-    private property <bool> holding;
-    private property <float> progress: root.holding && root.interactive
-        ? min(1, (animation-tick() - root.held-since) / 1s) : 0;
-    changed interactive => { if !root.interactive { root.holding = false; } }
-    function activate() {
-        if root.interactive { root.clicked(); }
-    }
-
-    min-height: max(root.large ? 52px : root.compact ? 36px : 44px, caption.preferred-height + 8px);
-    min-width: Device.phone || root.elide-label ? 0px : root.preferred-width;
-    preferred-width: max(idle-label.preferred-width + (root.leading-icon != "" ? 22px : 0px),
+    out property <length> natural-width: max(idle-label.preferred-width + (root.leading-icon != "" ? 22px : 0px),
         root.busy-text == "…" ? 0px : working-label.preferred-width + 22px,
         detail-width.preferred-width) + root.inset * 2 + root.arrow-room;
-    private property <bool> depressed: root.raised && root.interactive && touch.pressed && !root.holding;
+    private property <length> icon-room: root.busy || root.leading-icon != "" ? 22px : 0px;
+    private property <length> arrow-room: root.link-arrow ? 18px : 0px;
     private property <length> travel: root.depressed ? 1px : 0px;
-    private property <bool> bright: root.kind == BtnKind.primary && !root.hot;
-    border-radius: Theme.corner(root.large ? 14px : root.compact ? 10px : 12px);
-    border-width: focus.has-focus && root.interactive ? 2px : 1px;
-    clip: true;
-    accessible-role: button;
-    accessible-label: root.busy ? root.busy-text : root.text;
-    accessible-enabled: root.interactive;
-    accessible-action-default => { root.activate(); }
-    background: !root.enabled && !root.busy ? Theme.disabled-bg : root.hot ? Theme.hot-bg
-        : root.kind == BtnKind.primary ? (touch.pressed && !root.hold-to-activate
-            ? (Theme.name == ThemeName.emerald ? #2FB97E : Theme.accent.darker(0.12))
-            : touch.has-hover && !root.holding ? (Theme.name == ThemeName.emerald ? #6AE8B2 : Theme.accent.brighter(0.08)) : Theme.accent)
-        : root.kind == BtnKind.tonal ? ButtonColors.tonal-bg
-        : root.kind == BtnKind.danger && root.danger-filled ? #D93A40
-        : root.interactive && touch.has-hover ? Theme.soft
-        : root.kind == BtnKind.outline && root.raised ? Theme.card : transparent;
-    border-color: root.hot ? Theme.hot-fg
-        : focus.has-focus && root.interactive ? Theme.accent
-        : !root.enabled && !root.busy ? transparent
-        : root.kind == BtnKind.danger && !root.danger-quiet && !root.danger-filled ? ButtonColors.danger-border
-        : root.kind == BtnKind.outline ? (Theme.name == ThemeName.emerald ? #2D3B49 : Theme.line-strong) : transparent;
 
-    if root.raised && root.interactive: SoftDepth {
-        x: root.border-width;
+    if root.raised: SoftDepth {
+        x: root.rim;
         y: self.x;
         width: max(0px, parent.width - 2 * self.x);
         height: max(0px, parent.height - 2 * self.y);
-        radius: max(0px, root.border-radius - self.x);
+        radius: max(0px, root.radius - self.x);
         bright: root.bright;
-        hovered: touch.has-hover;
+        hovered: root.hovered;
         down: root.depressed;
     }
     if root.holding: Rectangle {
         width: parent.width * root.progress;
         height: parent.height;
-        background: Theme.name == ThemeName.emerald ? #27A36E : Theme.accent.darker(0.18);
+        background: Theme.accent.darker(0.18);
     }
     idle-label := Text { visible: false; text: root.text; font-size: label.font-size; font-weight: label.font-weight; font-family: label.font-family; }
     working-label := Text { visible: false; text: root.busy-text; font-size: label.font-size; font-weight: label.font-weight; font-family: label.font-family; }
@@ -172,7 +127,7 @@ export component Btn inherits Rectangle {
             text: root.busy ? root.busy-text : root.text;
             font-family: root.font-family;
             color: root.foreground;
-            font-size: root.large ? 16px : root.compact ? 13px : 15px;
+            font-size: root.font-size;
             font-weight: root.font-weight;
             min-width: 0px;
             // Compact network controls may grow vertically in longer translations.
@@ -201,6 +156,102 @@ export component Btn inherits Rectangle {
         sign: Icons.chevron;
         tint: root.foreground;
         size: 14px;
+    }
+}
+
+export component Btn inherits Rectangle {
+    in property <int> font-weight: root.kind == BtnKind.primary || root.large ? 700 : 600;
+    in property <bool> raised: root.kind != BtnKind.text && !root.danger-quiet;
+    in property <string> text;
+    in property <string> font-family: Settings.font-family;
+    in property <BtnKind> kind: outline;
+    in property <BtnSize> size: M;
+    in property <bool> enabled: true;
+    in property <bool> busy;
+    in property <string> busy-text: "…";
+    in property <string> leading-icon;
+    in property <string> detail;
+    in property <bool> wrap-label;
+    in property <bool> elide-label;
+    in property <bool> hold-to-activate;
+    in property <bool> link-arrow: root.kind == BtnKind.text;
+    in property <bool> danger-filled;
+    in property <bool> danger-quiet;
+    in property <color> ink: Theme.text;
+    in property <color> foreground: !root.enabled && !root.busy ? Theme.disabled-fg : root.kind == BtnKind.primary ? Theme.on-accent
+        : root.kind == BtnKind.tonal ? ButtonColors.tonal-text
+        : root.kind == BtnKind.text ? (Theme.accent)
+        : root.kind == BtnKind.danger ? (root.danger-filled ? white : ButtonColors.danger) : root.ink;
+    out property <bool> focused: focus.has-focus;
+    out property <bool> hovered: touch.has-hover;
+    out property <length> caption-height: face.caption-height;
+    callback clicked;
+
+    private property <bool> compact: root.size == BtnSize.S && !Device.phone;
+    private property <bool> large: root.size == BtnSize.L;
+    private property <bool> interactive: root.enabled && !root.busy;
+    in property <length> inset: root.compact ? 10px : 12px;
+    private property <duration> held-since;
+    private property <bool> holding;
+    private property <float> progress: root.holding && root.interactive
+        ? min(1, (animation-tick() - root.held-since) / 1s) : 0;
+    changed interactive => { if !root.interactive { root.holding = false; } }
+    function activate() {
+        if root.interactive { root.clicked(); }
+    }
+
+    min-height: max(root.large ? 52px : root.compact ? 36px : 44px, root.caption-height + 8px);
+    // The text used to supply zero stretch implicitly. The separate face
+    // fills the button, but must not make the button fill its parent.
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    preferred-width: face.natural-width;
+    min-width: Device.phone || root.elide-label ? 0px : root.preferred-width;
+    border-radius: Theme.corner(root.large ? 14px : root.compact ? 10px : 12px);
+    border-width: focus.has-focus && root.interactive ? 2px : 1px;
+    clip: true;
+    accessible-role: button;
+    accessible-label: root.busy ? root.busy-text : root.text;
+    accessible-enabled: root.interactive;
+    accessible-action-default => { root.activate(); }
+    background: !root.enabled && !root.busy ? Theme.disabled-bg : root.kind == BtnKind.primary ? (touch.pressed && !root.hold-to-activate
+            ? (Theme.accent.darker(0.12))
+            : touch.has-hover && !root.holding ? (Theme.accent.brighter(0.08)) : Theme.accent)
+        : root.kind == BtnKind.tonal ? ButtonColors.tonal-bg
+        : root.kind == BtnKind.danger && root.danger-filled ? #D93A40
+        : root.interactive && touch.has-hover ? Theme.soft
+        : root.kind == BtnKind.outline && root.raised ? Theme.card : transparent;
+    border-color: focus.has-focus && root.interactive ? Theme.accent
+        : !root.enabled && !root.busy ? transparent
+        : root.kind == BtnKind.danger && !root.danger-quiet && !root.danger-filled ? ButtonColors.danger-border
+        : root.kind == BtnKind.outline ? (Theme.line-strong) : transparent;
+
+    face := BtnFace {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+        text: root.text;
+        busy-text: root.busy-text;
+        detail: root.detail;
+        leading-icon: root.leading-icon;
+        busy: root.busy;
+        link-arrow: root.link-arrow;
+        wrap-label: root.wrap-label;
+        elide-label: root.elide-label;
+        font-family: root.font-family;
+        font-weight: root.font-weight;
+        font-size: root.large ? 16px : root.compact ? 13px : 15px;
+        foreground: root.foreground;
+        inset: root.inset;
+        rim: root.border-width;
+        radius: root.border-radius;
+        raised: root.raised && root.interactive;
+        bright: root.kind == BtnKind.primary;
+        hovered: touch.has-hover;
+        depressed: self.raised && touch.pressed && !root.holding;
+        holding: root.holding;
+        progress: root.progress;
     }
     focus := FocusScope {
         enabled: root.interactive;
@@ -247,7 +298,6 @@ export component Segmented inherits Rectangle {
 // 0.5.0: how many new messages wait, as a small round mark. Nothing when none.
 export component CountBadge inherits Rectangle {
     in property <int> count;
-    visible: root.count > 0;
     height: 18px;
     width: max(18px, number.preferred-width + 10px);
     border-radius: 9px;
@@ -282,15 +332,15 @@ export component Segment inherits Btn {
 export component FilterChip inherits Segment {
     raised: true;
     min-width: root.preferred-width;
-    inset: Theme.flow ? 14px : 12px;
+    inset: 14px;
     horizontal-stretch: 0;
-    min-height: Device.phone ? 44px : Theme.flow ? 34px : 40px;
-    border-radius: Theme.flow ? 17px : Theme.corner(20px);
-    border-color: root.focused ? Theme.accent : root.selected ? transparent : Theme.flow ? Theme.line-strong : Theme.line;
+    min-height: Device.phone ? 44px : 34px;
+    border-radius: 17px;
+    border-color: root.focused ? Theme.accent : root.selected ? transparent : Theme.line-strong;
     background: !root.enabled ? Theme.disabled-bg : root.selected ? Theme.accent
         : root.hovered ? Theme.soft : transparent;
     foreground: !root.enabled ? Theme.disabled-fg : root.selected ? Theme.on-accent
-        : Theme.flow ? Theme.text : Theme.muted;
+        : Theme.text;
 }
 
 export component FilterChips inherits Flickable {
@@ -361,12 +411,11 @@ export component Choice inherits Rectangle {
     accessible-enabled: root.enabled;
     accessible-label: text;
     accessible-action-default => { if root.enabled { root.clicked(); } }
-    property <bool> hot: Theme.dots && (touch.has-hover || focus.has-focus);
     private property <color> caption-ink: !root.enabled ? Theme.muted
-        : root.chosen ? Theme.on-accent : root.hot ? Theme.hot-fg : Theme.text;
+        : root.chosen ? Theme.on-accent : Theme.text;
     background: !root.enabled ? Theme.bg
-        : root.chosen ? Theme.accent : hot ? Theme.hot-bg : touch.has-hover ? Theme.soft : transparent;
-    border-color: hot ? Theme.hot-fg : focus.has-focus ? Theme.accent : Theme.line;
+        : root.chosen ? Theme.accent : touch.has-hover ? Theme.soft : transparent;
+    border-color: focus.has-focus ? Theme.accent : Theme.line;
     HorizontalLayout {
         padding-left: 14px;
         padding-right: 14px;
@@ -513,6 +562,17 @@ export component Explained inherits VerticalLayout {
     }
 }
 
+export component Divider inherits Rectangle {
+    height: 1px;
+    background: Theme.line;
+}
+
+export component FormError inherits Text {
+    color: Theme.failure;
+    font-size: 14px;
+    wrap: word-wrap;
+}
+
 export component Muted inherits Text {
     color: Theme.muted;
     font-size: 13px;
@@ -615,16 +675,8 @@ export component FlipLogo inherits Rectangle {
     }
 }
 
-// The dotted ground of the Ч/Б theme.
 export component Ground inherits Rectangle {
     background: Theme.backdrop;
-    if Theme.dots: Image {
-        width: parent.width;
-        height: parent.height;
-        source: @image-url("../images/dot.png");
-        horizontal-tiling: repeat;
-        vertical-tiling: repeat;
-    }
 }
 
 // O75: the signs of the actions on a contact, drawn as lines (24-unit box).

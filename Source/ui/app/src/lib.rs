@@ -64,6 +64,8 @@ mod marketplace_layout_tests;
 mod language;
 #[cfg(windows)]
 mod alt_codes;
+#[cfg(windows)]
+mod window_bounds;
 mod last_ui_failure;
 mod live;
 mod people_filter;
@@ -354,10 +356,6 @@ fn settings_path(args: &Args) -> Option<PathBuf> {
 
 fn theme_word(name: ThemeName) -> &'static str {
     match name {
-        ThemeName::Emerald => "emerald",
-        ThemeName::Ice => "ice",
-        ThemeName::Honey => "honey",
-        ThemeName::Mono => "mono",
         ThemeName::Instrument => "instrument",
     }
 }
@@ -601,10 +599,7 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
             ("tint", word) => saved_tint(word)
                 .map(|tint| app.global::<Theme>().set_tint(tint))
                 .is_some(),
-            ("interface", word) => {
-                app.global::<Theme>().set_flow(word == "flow");
-                true
-            }
+            ("interface", "instrument" | "flow") => true,
             ("delivery", word) => { settings.set_by_hand(word == "hand"); true }
             ("auto-finalize-contacts", word) => { settings.set_auto_finalize_contacts(word != "off"); true }
             ("requisites", word) => { settings.set_requisites_collapsed(word == "collapsed"); true }
@@ -648,8 +643,8 @@ fn ui_preferences(app: &App) -> UiPreferences {
         ("look", theme_word(app.global::<Theme>().get_name()).into()),
         ("home-tiles", settings.get_home_tiles().iter().map(|n| n.to_string()).collect::<Vec<_>>().join(",")),
         ("tint", tint_word(app.global::<Theme>().get_tint()).into()),
-        // The two wallet layouts: Прибор and Лента.
-        ("interface", if app.global::<Theme>().get_flow() { "flow" } else { "instrument" }.into()),
+        // Retain the established preference value for older profiles.
+        ("interface", "flow".into()),
         ("delivery", if settings.get_by_hand() { "hand" } else { "tor" }.into()),
         ("auto-finalize-contacts", if settings.get_auto_finalize_contacts() { "on" } else { "off" }.into()),
         ("requisites", if settings.get_requisites_collapsed() { "collapsed" } else { "expanded" }.into()),
@@ -748,8 +743,6 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     let path = dir.path().join("ui.txt");
     let app = App::new()?;
     wire_settings(&app, Some(path.clone()));
-    assert_eq!(app.global::<Theme>().get_flow(), cfg!(any(target_os = "windows", target_os = "linux", target_os = "android")));
-    app.global::<Theme>().set_flow(false);
     let onboarding = app.global::<ui::Onboarding>();
     onboarding.set_mode(2);
     onboarding.set_for_wallet(2);
@@ -763,9 +756,12 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     onboarding.set_ways_due(true);
     assert!(app.global::<Settings>().invoke_save());
     assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110111000111:2"));
+    let saved = std::fs::read_to_string(&path)?;
+    std::fs::write(&path, format!("{saved}\ninterface=instrument\n"))?;
     let again = App::new()?;
     wire_settings(&again, Some(path.clone()));
-    assert!(!again.global::<Theme>().get_flow(), "keep the saved Classic interface");
+    assert!(again.global::<Settings>().invoke_save());
+    assert_eq!(ui_preferences(&again).get("interface").map(String::as_str), Some("flow"));
     let restored = again.global::<ui::Onboarding>();
     assert!(restored.get_pending() && restored.get_key_due() && restored.get_ways_due() && restored.get_answered());
     assert!(restored.get_chain() && !restored.get_direct() && restored.get_bridges() && !restored.get_sync_now());
@@ -976,7 +972,6 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut tint: Option<ui::Tint> = None;
     let mut network_policy = NetworkPolicy::default();
     let mut screenshots: Option<&'static str> = None;
-    let mut flow = cfg!(any(target_os = "windows", target_os = "linux", target_os = "android"));
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
         for line in text.lines().take(UI_FIELDS.len()) {
@@ -998,8 +993,6 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 word if word.starts_with("home-tiles=") => {
                     tiles = tile_order(&word["home-tiles=".len()..]).unwrap_or(DEFAULT_TILES);
                 }
-                "interface=flow" => flow = true,
-                "interface=instrument" => flow = false,
                 word if word.starts_with("first-start=") => {
                     read_first_start(app, &word["first-start=".len()..]);
                 }
@@ -1015,8 +1008,6 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         }
     }
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    // Older Android profiles recorded instrument unconditionally. Select by width.
-    app.global::<Theme>().set_flow(flow || cfg!(target_os = "android"));
     // The initial palette is independent of the selected layout and platform.
     app.global::<Theme>().set_tint(tint.or(look_tint).unwrap_or(ui::Tint::Aurora));
     // 0.4.9C: screenshots are allowed on a phone unless the owner switched
@@ -1142,7 +1133,9 @@ fn numbers_stay_whole_and_words_still_break() {
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
-    let rows: Vec<SyncRow> = sync::rows(facts).into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect();
+    let (rows, timeline) = sync::detail_rows(facts);
+    app.set_sync_timeline_length(i32::try_from(timeline).unwrap_or_default());
+    let rows: Vec<SyncRow> = rows.into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect();
     use slint::Model;
     let previous = app.get_sync_rows();
     if previous.row_count() != rows.len() {
@@ -1913,6 +1906,8 @@ fn run_window(args: &Args) {
     });
     let shown = app.show();
     let ran = shown.and_then(|()| {
+        #[cfg(windows)]
+        window_bounds::fit_on_open(app.window());
         // Backups belong to a previous release. Keep them until the new
         // window and host have started successfully.
         if _live.is_some() {

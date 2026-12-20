@@ -20,12 +20,17 @@ use zeroize::Zeroizing;
 
 /// Shortest pause between two rounds of delivery.
 pub const MIN_TICK: Duration = Duration::from_millis(200);
+// Only the chain may run between delivery rounds. Allow the just-launched
+// helper time to answer, then fall back to the ordinary idle cadence.
+const OPEN_CHAIN_WINDOW: Duration = Duration::from_secs(30);
+const OPEN_CHAIN_RETRY: Duration = Duration::from_millis(250);
+const CHAIN_CONTINUE: Duration = Duration::from_millis(20);
 // Only poll the two payment sockets while a connect is outstanding. Ordinary
 // UI requests and the full chain/relay pump keep their own schedule.
 const DIAL_POLL: Duration = Duration::from_millis(20);
-// A fresh chat or payment can coincide with the previous relay ACK. Never
-// let that occupy the profile worker, or keep user input beyond the UI timeout.
-const SEAL_WAIT: Duration = Duration::from_secs(4);
+// Queueing behind a slow helper and retrying a previous relay ACK share
+// one budget. Never time out a payment that has entered the dispatcher.
+const QUEUE_WAIT: Duration = Duration::from_secs(4);
 /// Requests waiting for the worker; more are refused instead of queued.
 pub const MAX_WAITING: usize = 64;
 
@@ -34,12 +39,12 @@ pub const MAX_WAITING: usize = 64;
 pub enum RunnerError {
     /// The worker is not running: the profile is locked.
     Stopped,
-    /// The queue is full or a previous relay publication still owns the link.
+    /// The queue is full or the request could not start in time.
     Busy,
 }
 
 enum Job {
-    Call(Zeroizing<String>, mpsc::Sender<CallReply>),
+    Call(QueuedCall),
     Nostr(Option<NostrFactory>, Option<NostrFactory>, Box<dyn FnOnce() -> bool + Send>, mpsc::Sender<bool>),
     Network(ports::Kept, Box<dyn FnOnce() -> std::io::Result<()> + Send>, mpsc::Sender<std::io::Result<()>>),
     Stop,
@@ -47,8 +52,31 @@ enum Job {
 
 enum CallReply {
     Complete(String),
+    Expired,
     /// The dispatcher has not been called. No operation or envelope exists.
     AwaitPublication(Zeroizing<String>),
+}
+
+// Taking the request is the single decision between cancellation and dispatch.
+// The lock protects only the move, never a helper call. Cancelling also wipes
+// the request even if the worker cannot drain its queue yet.
+struct QueuedCall {
+    request: Arc<Mutex<Option<Zeroizing<String>>>>,
+    started: Instant,
+    answer: mpsc::Sender<CallReply>,
+}
+
+impl QueuedCall {
+    fn run(self, dispatch: impl FnOnce(Zeroizing<String>) -> CallReply) {
+        let request = self.request.lock().unwrap_or_else(|e| e.into_inner()).take();
+        let Some(request) = request else { return };
+        let reply = if self.started.elapsed() >= QUEUE_WAIT {
+            CallReply::Expired
+        } else {
+            dispatch(request)
+        };
+        let _ = self.answer.send(reply);
+    }
 }
 
 fn handle_call<D: Dir, G: Guard, K: Keychain>(
@@ -121,12 +149,69 @@ impl<B> ProfileServices<B> for () {
 /// notifications worth showing, as JSON-RPC notification texts, and whether
 /// the embedding should promptly call again for chain or Glaux payment work.
 pub fn round<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) -> (Vec<String>, bool) {
-    let (events, more) = profile_round(bridge, &mut |_, _| true);
-    (events, more || bridge.awaiting_glaux_dial())
+    let (events, chain) = profile_round(bridge, &mut |_, _| true);
+    (events, chain.more || bridge.awaiting_glaux_dial())
 }
 
 fn event_notification(source: &str, item: &Value) -> String {
     json!({"jsonrpc": "2.0", "method": "paycore.event", "params": {"source": source, "event": item}}).to_string()
+}
+
+#[derive(Default)]
+struct ChainWork {
+    more: bool,
+    unknown: bool,
+    progressed: bool,
+}
+
+fn chain_step<D: Dir, G: Guard, K: Keychain>(bridge: &mut Bridge<D, G, K>) -> (Vec<String>, ChainWork) {
+    let request = r#"{"jsonrpc":"2.0","id":0,"method":"paycore.chain.sync"}"#;
+    let mut notes = Vec::new();
+    let mut work = ChainWork::default();
+    if let Ok(reply) = serde_json::from_str::<Value>(&bridge.call(request)) {
+        if let Some(result) = reply.get("result") {
+            work.more = result.get("more").and_then(Value::as_bool) == Some(true);
+            work.unknown = result.get("unknown").and_then(Value::as_bool) == Some(true);
+            for item in result.get("chain").and_then(Value::as_array).into_iter().flatten() {
+                // A pending pipe read, rollback or reanchor alone must not
+                // trigger fast retries. Search events require a read piece.
+                work.progressed |= item.get("applied").and_then(Value::as_u64).is_some_and(|n| n > 0)
+                    || item.get("search").is_some();
+                notes.push(event_notification("chain", item));
+            }
+        }
+    }
+    (notes, work)
+}
+
+struct ChainSchedule {
+    opening: Option<Instant>,
+    next: Instant,
+}
+
+impl ChainSchedule {
+    fn new(now: Instant) -> Self {
+        Self { opening: Some(now), next: now }
+    }
+
+    fn after_step(&mut self, now: Instant, full_round: Instant, work: &ChainWork) {
+        // Catching the local follower between two downloads can yield both
+        // applied > 0 and unknown. This is still startup, not an idle tip.
+        if (!work.unknown && !work.more)
+            || self.opening.is_some_and(|start| now.saturating_duration_since(start) >= OPEN_CHAIN_WINDOW)
+        {
+            self.opening = None;
+        }
+        let delay = if work.more && work.progressed && !work.unknown {
+            CHAIN_CONTINUE
+        } else if work.unknown && self.opening.is_some() {
+            OPEN_CHAIN_RETRY
+        } else {
+            self.next = full_round;
+            return;
+        };
+        self.next = now.checked_add(delay).unwrap_or(full_round).min(full_round);
+    }
 }
 
 /// `between` runs before each step after the first: the worker answers the
@@ -138,16 +223,14 @@ fn event_notification(source: &str, item: &Value) -> String {
 fn profile_round<D: Dir, G: Guard, K: Keychain>(
     bridge: &mut Bridge<D, G, K>,
     between: &mut dyn FnMut(&mut Bridge<D, G, K>, &mut Vec<String>) -> bool,
-) -> (Vec<String>, bool) {
+) -> (Vec<String>, ChainWork) {
     if let Some(mailbox) = &mut bridge.mailboxes.nostr {
         mailbox.poll_startup();
     }
-    let mut out = Vec::new();
-    let mut more = false;
+    // What is published and answered below is judged against the newest
+    // verified state. The same bounded step also runs between full rounds.
+    let (mut out, chain) = chain_step(bridge);
     for (method, list) in [
-        // the chain first: what is published and answered below is judged
-        // against the newest verified state
-        ("paycore.chain.sync", "chain"),
         // then the wallet's own transactions that are not in the chain yet
         ("paycore.send.pump", "broadcast"),
         ("paycore.delivery.receive", "events"),
@@ -159,8 +242,8 @@ fn profile_round<D: Dir, G: Guard, K: Keychain>(
         // Launch background dials after potentially slow receive/onion calls.
         ("paycore.delivery.pump", "published"),
     ] {
-        if list != "chain" && !between(bridge, &mut out) {
-            return (out, more);
+        if !between(bridge, &mut out) {
+            return (out, chain);
         }
         let request = json!({"jsonrpc": "2.0", "id": 0, "method": method}).to_string();
         let Ok(reply) = serde_json::from_str::<Value>(&bridge.call(&request)) else {
@@ -175,9 +258,6 @@ fn profile_round<D: Dir, G: Guard, K: Keychain>(
                     "reason": error.reason,
                 })));
             }
-        }
-        if list == "chain" {
-            more = reply.get("result").and_then(|r| r.get("more")).and_then(Value::as_bool) == Some(true);
         }
         let Some(items) = reply
             .get("result")
@@ -195,7 +275,7 @@ fn profile_round<D: Dir, G: Guard, K: Keychain>(
     for event in bridge.advance_glaux_dials() {
         out.push(event_notification("published", &event));
     }
-    (out, more)
+    (out, chain)
 }
 
 impl Runner {
@@ -252,13 +332,14 @@ impl Runner {
                     }
                 };
                 let mut next_round = Instant::now();
+                let mut chain = ChainSchedule::new(next_round);
                 // jobs other than requests that came in during a round
                 let mut deferred: VecDeque<Job> = VecDeque::new();
                 loop {
                     let job = match deferred.pop_front() {
                         Some(job) => Ok(job),
                         None => {
-                            let wait = next_round.saturating_duration_since(Instant::now());
+                            let wait = next_round.min(chain.next).saturating_duration_since(Instant::now());
                             let wait = if bridge.awaiting_glaux_dial() { wait.min(DIAL_POLL) } else { wait };
                             inbox.recv_timeout(wait)
                         }
@@ -269,9 +350,10 @@ impl Runner {
                     if stop_seen.load(Ordering::SeqCst) {
                         break;
                     }
+                    let idle = matches!(&job, Err(RecvTimeoutError::Timeout));
                     match job {
-                        Ok(Job::Call(request, answer)) => {
-                            let _ = answer.send(handle_call(&mut bridge, &mut services, request));
+                        Ok(Job::Call(call)) => {
+                            call.run(|request| handle_call(&mut bridge, &mut services, request));
                         }
                         Ok(Job::Nostr(factory, signal, still_allowed, answer)) => {
                             let factory = factory.map(|factory| -> ports::MailboxFactory { factory });
@@ -296,12 +378,16 @@ impl Runner {
                     for event in bridge.advance_glaux_dials() {
                         on_event(&event_notification("published", &event));
                     }
-                    if Instant::now() >= next_round {
+                    if stop_seen.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    let now = Instant::now();
+                    if now >= next_round {
                         for event in services.poll(&mut bridge) {
                             on_event(&event);
                         }
                         let mut stop_job = false;
-                        let (notes, more) = profile_round(&mut bridge, &mut |bridge, notes| {
+                        let (notes, work) = profile_round(&mut bridge, &mut |bridge, notes| {
                             for note in notes.drain(..) {
                                 services.observe(bridge, &note);
                                 on_event(&note);
@@ -311,8 +397,8 @@ impl Runner {
                             }
                             while let Ok(job) = inbox.try_recv() {
                                 match job {
-                                    Job::Call(request, answer) => {
-                                        let _ = answer.send(handle_call(bridge, &mut services, request));
+                                    Job::Call(call) => {
+                                        call.run(|request| handle_call(bridge, &mut services, request));
                                     }
                                     Job::Stop => {
                                         stop_job = true;
@@ -337,8 +423,19 @@ impl Runner {
                         // take does not sit out the pause between rounds;
                         // requests of the interface get their turn in
                         // between all the same.
-                        let pause = if more { MIN_TICK.min(tick) } else { tick };
-                        next_round = Instant::now().checked_add(pause).unwrap_or(next_round);
+                        let pause = if work.more { MIN_TICK } else { tick };
+                        let now = Instant::now();
+                        next_round = now.checked_add(pause).unwrap_or(next_round);
+                        chain.after_step(now, next_round, &work);
+                    } else if idle && now >= chain.next {
+                        // Only fill idle time. A queued call, route change or
+                        // stop wins. Never move the deadline for other services.
+                        let (notes, work) = chain_step(&mut bridge);
+                        for note in notes {
+                            services.observe(&mut bridge, &note);
+                            on_event(&note);
+                        }
+                        chain.after_step(Instant::now(), next_round, &work);
                     }
                 }
                 // the bridge, the core, its keys and the transport end here
@@ -370,13 +467,27 @@ impl Runner {
         let mut pending = Zeroizing::new(request.to_string());
         loop {
             let (answer, reply) = mpsc::channel();
-            self.submit(Job::Call(pending, answer))?;
-            match reply.recv().map_err(|_| RunnerError::Stopped)? {
+            let request = Arc::new(Mutex::new(Some(pending)));
+            self.submit(Job::Call(QueuedCall { request: request.clone(), started, answer }))?;
+            let response = match reply.recv_timeout(QUEUE_WAIT.saturating_sub(started.elapsed())) {
+                Ok(response) => response,
+                Err(RecvTimeoutError::Disconnected) => return Err(RunnerError::Stopped),
+                Err(RecvTimeoutError::Timeout) => {
+                    if request.lock().unwrap_or_else(|e| e.into_inner()).take().is_some() {
+                        return Err(if self.stopping.load(Ordering::SeqCst) { RunnerError::Stopped } else { RunnerError::Busy });
+                    }
+                    // The dispatcher won the race. Only its actual result
+                    // tells the caller whether it is safe to try again.
+                    reply.recv().map_err(|_| RunnerError::Stopped)?
+                }
+            };
+            match response {
                 CallReply::Complete(response) => return Ok(response),
+                CallReply::Expired => return Err(RunnerError::Busy),
                 CallReply::AwaitPublication(original) => pending = original,
             }
             thread::sleep(Duration::from_millis(40));
-            if started.elapsed() >= SEAL_WAIT { return Err(RunnerError::Busy); }
+            if started.elapsed() >= QUEUE_WAIT { return Err(RunnerError::Busy); }
         }
     }
 
@@ -480,5 +591,70 @@ impl Runner {
 impl Drop for Runner {
     fn drop(&mut self) {
         self.lock_now();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opening_retries_end_at_idle_or_the_deadline() -> Result<(), Box<dyn std::error::Error>> {
+        let now = Instant::now();
+        let deadline = now.checked_add(OPEN_CHAIN_WINDOW).ok_or("clock range")?;
+        let full = deadline.checked_add(Duration::from_secs(2)).ok_or("clock range")?;
+        let unknown = ChainWork { unknown: true, ..ChainWork::default() };
+        let mut schedule = ChainSchedule::new(now);
+        schedule.after_step(now, full, &unknown);
+        assert_eq!(schedule.next.saturating_duration_since(now), OPEN_CHAIN_RETRY);
+        let partial = ChainWork { progressed: true, unknown: true, ..ChainWork::default() };
+        schedule.after_step(now, full, &partial);
+        assert_eq!(schedule.next.saturating_duration_since(now), OPEN_CHAIN_RETRY);
+        schedule.after_step(deadline, full, &unknown);
+        assert_eq!(schedule.next, full);
+
+        let mut schedule = ChainSchedule::new(now);
+        schedule.after_step(now, full, &ChainWork::default());
+        schedule.after_step(now, full, &unknown);
+        assert_eq!(schedule.next, full, "late network loss must not restart opening retries");
+        Ok(())
+    }
+
+    #[test]
+    fn only_forward_progress_can_accelerate_pending_work() -> Result<(), Box<dyn std::error::Error>> {
+        let now = Instant::now();
+        let full = now.checked_add(MIN_TICK).ok_or("clock range")?;
+        let mut schedule = ChainSchedule::new(now);
+        let mut work = ChainWork { more: true, ..ChainWork::default() };
+        schedule.after_step(now, full, &work);
+        assert_eq!(schedule.next, full, "pending request without a result");
+        work.progressed = true;
+        schedule.after_step(now, full, &work);
+        assert!(schedule.next > now && schedule.next < full);
+        let sooner = now.checked_add(Duration::from_millis(1)).ok_or("clock range")?;
+        schedule.after_step(now, sooner, &work);
+        assert_eq!(schedule.next, sooner, "delivery takes precedence");
+        work.more = false;
+        schedule.after_step(now, full, &work);
+        assert_eq!(schedule.next, full, "no extra work at the tip");
+        Ok(())
+    }
+
+    #[test]
+    fn worker_rejects_expired_call_even_before_the_caller_wakes() -> Result<(), Box<dyn std::error::Error>> {
+        let (answer, reply) = mpsc::channel();
+        let call = QueuedCall {
+            request: Arc::new(Mutex::new(Some(Zeroizing::new(String::new())))),
+            started: Instant::now().checked_sub(QUEUE_WAIT).ok_or("clock range")?,
+            answer,
+        };
+        let mut ran = false;
+        call.run(|_| {
+            ran = true;
+            CallReply::Complete(String::new())
+        });
+        assert!(!ran);
+        assert!(matches!(reply.try_recv()?, CallReply::Expired));
+        Ok(())
     }
 }

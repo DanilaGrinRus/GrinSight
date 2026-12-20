@@ -10,6 +10,34 @@ const RETIRED_HISTORY: &[u8] =
     include_bytes!("../../../tests/fixtures/gszkr-legacy/GrinSight-Mainnet-4149868.gsk51");
 const NEXT: &[u8] = include_bytes!("../../../tests/fixtures/gszkr-legacy/header-4149869.bin");
 
+#[test]
+fn release_pair_matches_full_verification_and_rechecks_time() -> Result<(), Box<dyn std::error::Error>> {
+    Net::Main.enter();
+    let base = gpu_point::resume::VerifiedPoint::open(RELEASE_RECEIPT)?;
+    let expected = history::embedded(NOW)?;
+    let pair = history::release_pair(&base, NOW)?;
+    assert_eq!(pair.header(), expected.header());
+    assert_eq!(pair.kernels(), expected.kernels());
+    assert_eq!(pair.peaks(), expected.peaks());
+    assert_eq!(pair.raw_excess(), expected.raw_excess());
+    assert_eq!(pair.export_bytes(), expected.export_bytes());
+    assert_eq!(pair.export_history(), expected.export_history());
+    assert!(matches!(history::release_pair(&base, 0), Err(e) if e.kind() == io::ErrorKind::WouldBlock));
+    Ok(())
+}
+
+#[test]
+fn release_pair_refuses_legacy_and_advanced_bases() -> Result<(), Box<dyn std::error::Error>> {
+    Net::Main.enter();
+    let old = gpu_point::resume::VerifiedPoint::open(OLD_M3)?;
+    assert!(history::release_pair(&old, NOW).is_err());
+    let mut advanced = gpu_point::resume::VerifiedPoint::open(RELEASE_RECEIPT)?;
+    advanced.append(NEXT, NOW)?;
+    assert!(pair::release(&advanced));
+    assert!(history::release_pair(&advanced, NOW).is_err());
+    Ok(())
+}
+
 pub(super) fn retained_profile(
     root: &Path,
     nested: bool,

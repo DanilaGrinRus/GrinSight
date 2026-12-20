@@ -1,33 +1,41 @@
+import { Divider, Card, Btn, Chip, Heading, Muted, Ask, Icons, IconBtn, Segment, ToggleChip } from "parts.slint";
 // Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
 
-import { ScrollView } from "std-widgets.slint";
-import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, Logo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
-import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
-import { WalletCheckBox, NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView } from "flows.slint";
-import { ReleaseNews, ReleaseFlag, ReleaseOption, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
+import { Theme, Tint, Device, Settings, Glaux, Files, Help, Lamps, Back } from "theme.slint";
+import { WalletPaths } from "pages.slint";
+import { WalletCheckBox, Sheet, TextBox } from "flows.slint";
+import { ReleaseNews, ReleaseOption } from "wallet-header.slint";
 export { ReleaseOption }
-import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
-import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
-import { MyContactCard } from "contact-card.slint";
-import { ModulesWindow, ModulesApart } from "modules.slint";
-import { Welcome, WelcomeSheet } from "welcome.slint";
-import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
-import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
-import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, BackupStatus, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
-import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
-import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
-import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns, Switch } from "setting-rows.slint";
+import { ConnectionCheck } from "connection.slint";
+import { Commands } from "flow.slint";
+import { Marketplace, BackupStatus, ModuleSettings } from "marketplace.slint";
+import { Contact, SyncRow } from "app-types.slint";
+import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns } from "setting-rows.slint";
 
 // The whole path of following the chain, with the wallet's own numbers (О14).
 // O73: the numbers of synchronisation, in a window of their own; what the
 // chain process says of itself in its own words is behind one more press.
 export component WalletStatusChip inherits Chip {
     in property <bool> verified;
-    fg: verified ? Theme.state-ok : Theme.state-alert;
-    fill: verified ? #3DDC971A : #F2B53A1A;
+    fg: verified ? Theme.state-ok : Theme.text;
+    fill: verified ? #3DDC971A : Theme.line;
     height: 24px;
+}
+
+component SyncDetailLine inherits HorizontalLayout {
+    in property <SyncRow> entry;
+    in property <length> column-width;
+    spacing: 14px;
+    Text { text: root.entry.label; color: Theme.muted; font-size: 14px; width: root.column-width; vertical-alignment: top; wrap: word-wrap; }
+    Text {
+        horizontal-stretch: 1;
+        min-width: 80px;
+        preferred-width: 80px;
+        text: root.entry.value;
+        color: root.entry.tone == 2 ? Theme.warn : root.entry.tone == 1 ? Theme.text : Theme.muted;
+        font-size: 14px;
+        wrap: word-wrap;
+    }
 }
 
 export component SyncSheet inherits Sheet {
@@ -36,6 +44,9 @@ export component SyncSheet inherits Sheet {
     callback manage();
     callback scan();
     in property <[SyncRow]> rows;
+    in property <int> timeline-length;
+    private property <int> split: clamp(root.timeline-length, 0, root.rows.length);
+    private property <length> label-width: min(200px, root.width * 0.35);
     in property <string> wallet-status;
     in property <bool> verified;
     // what the chain process says about itself, a statement to a line
@@ -77,6 +88,11 @@ export component SyncSheet inherits Sheet {
         alignment: start;
         WalletStatusChip { text: root.wallet-status; verified: root.verified; }
     }
+    for i in root.split: SyncDetailLine {
+        entry: root.rows[i];
+        column-width: root.label-width;
+    }
+    if root.split > 0: Divider {}
     if root.coin-tools: GridLayout {
         spacing: 8px;
         Btn {
@@ -91,22 +107,13 @@ export component SyncSheet inherits Sheet {
             clicked => { root.scan(); }
         }
     }
-    for r in root.rows: HorizontalLayout {
-        spacing: 14px;
-        Text { text: r.label; color: Theme.muted; font-size: 14px; width: min(200px, root.width * 0.32); vertical-alignment: top; wrap: word-wrap; }
-        Text {
-            horizontal-stretch: 1;
-            min-width: 80px;
-            preferred-width: 80px;
-            text: r.value;
-            color: r.tone == 2 ? Theme.warn : r.tone == 1 ? Theme.text : Theme.muted;
-            font-size: 14px;
-            wrap: word-wrap;
-        }
+    for i in (root.rows.length - root.split): SyncDetailLine {
+        entry: root.rows[root.split + i];
+        column-width: root.label-width;
     }
     if root.can-save-proofs || root.zerorisk-import: VerticalLayout {
         spacing: 8px;
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         Text { text: @tr("Proof checkpoints"); color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
         Muted {
             text: root.can-save-proofs ? @tr("Only verified public files are included. Each proof is a separate file.")
@@ -190,7 +197,7 @@ export component SyncSheet inherits Sheet {
             }
         }
     }
-    if root.previous-chain != "": Rectangle { height: 1px; background: Theme.line; }
+    if root.previous-chain != "": Divider {}
     if root.previous-chain != "": Muted { text: root.previous-chain; }
     if root.previous-chain-result != "": Muted { text: root.previous-chain-result; }
     if root.checkpoint-export-result != "": Text {
@@ -225,7 +232,7 @@ export component SyncSheet inherits Sheet {
         Btn { kind: danger; danger-filled: true; text: @tr("Delete"); clicked => { root.confirm-delete = false; root.delete-previous-chain(); } }
         Btn { text: @tr("Cancel"); clicked => { root.confirm-delete = false; } }
     }
-    if root.words.length > 0: Rectangle { height: 1px; background: Theme.line; }
+    if root.words.length > 0: Divider {}
     if root.words.length > 0: HorizontalLayout {
         alignment: start;
         Btn { size: S; text: root.raw ? @tr("Hide what the program reports") : @tr("What the program reports"); clicked => { root.raw = !root.raw; } }
@@ -362,7 +369,7 @@ export component SettingsSheet inherits Sheet {
     // 0.5.3B: in the style of the setup step by step: the parts on a rail at
     // the left with how each stands, the choices as rows on cards, each switch
     // with what it means; the cross in the Лента
-    close-icon: Theme.flow;
+    close-icon: true;
 
     if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { }
     GridLayout {
@@ -409,34 +416,8 @@ export component SettingsSheet inherits Sheet {
             // ── Appearance
             if root.category == SettingsCategory.appearance: VerticalLayout {
                 spacing: 16px;
-                // Both layouts use the same wallet and settings.
-                if !Device.phone: RowGroup {
-                    caption: @tr("Interface");
-                    HorizontalLayout {
-                        padding: 8px;
-                        spacing: 8px;
-                        for f[i] in [false, true]: Rectangle {
-                            height: 44px;
-                            horizontal-stretch: 1;
-                            border-radius: Theme.corner(12px);
-                            background: Theme.flow == f ? Theme.soft : Theme.bg;
-                            border-width: 1px;
-                            border-color: Theme.flow == f ? Theme.accent.with-alpha(0.7) : Theme.line;
-                            accessible-role: button;
-                            accessible-label: i == 0 ? @tr("Classic") : @tr("Adaptive");
-                            accessible-checked: Theme.flow == f;
-                            accessible-action-default => { Theme.flow = f; Settings.save(); }
-                            VerticalLayout {
-                                alignment: center;
-                                spacing: 3px;
-                                Text { text: i == 0 ? @tr("Classic") : @tr("Adaptive"); color: Theme.text; font-size: 14px; font-weight: 700; horizontal-alignment: center; }
-                            }
-                            TouchArea { mouse-cursor: pointer; clicked => { Theme.flow = f; Settings.save(); } }
-                        }
-                    }
-                }
                 // 0.5.2A «Лента»: the colours as tiles
-                if Theme.flow: RowGroup {
+                RowGroup {
                     caption: @tr("Colour");
                     GridLayout {
                         padding: 8px;
@@ -477,7 +458,7 @@ export component SettingsSheet inherits Sheet {
                         }
                     }
                 }
-                if Theme.flow: RowGroup {
+                RowGroup {
                     caption: @tr("Home tiles");
                     for id[i] in Settings.home-tiles: HorizontalLayout {
                         height: 48px;
@@ -506,15 +487,9 @@ export component SettingsSheet inherits Sheet {
                             enabled: i < 5; clicked => { Settings.adjust-tile(i,1); } }
                     }
                 }
-                // the Classic interface: its colour and the language as two buttons in a row
-                if !Theme.flow: HorizontalLayout {
-                    spacing: 8px;
-                    AppearanceOption { label: @tr("Colour"); value: Theme.tint-label; choose => { Theme.next(); Settings.save(); } }
-                    AppearanceOption { label: @tr("Language"); value: Settings.language.to-uppercase(); choose => { Settings.choose-language = true; } }
-                }
                 RowGroup {
-                    if Theme.flow: LinkRow { sign: RowSigns.language; title: @tr("Language"); value: Settings.language.to-uppercase(); clicked => { Settings.choose-language = true; } }
-                    if Theme.flow: RowLine { }
+                    language-row := LinkRow { sign: RowSigns.language; title: @tr("Language"); value: Settings.language.to-uppercase(); clicked => { Settings.choose-language = true; } }
+                    RowLine { }
                     font-license := LinkRow {
                         sign: Icons.file-text;
                         title: @tr("Font license");

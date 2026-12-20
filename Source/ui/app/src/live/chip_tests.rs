@@ -108,7 +108,7 @@ fn the_sign_to_show_a_text_stands_only_where_there_is_one() {
 #[test]
 fn the_incoming_amount_uses_the_larger_chip_size() {
     let app = crate::APP_SLINT;
-    assert!(app.contains("Chip { fg: Theme.muted; fill: Theme.soft; text: Money.display(root.incoming); text-size: 15px; }"));
+    assert!(app.contains("text: Money.display(root.incoming); text-size: 15px;"));
     assert!(include_str!("../../ui/parts.slint").contains("in property <length> text-size: 13px;"));
 }
 

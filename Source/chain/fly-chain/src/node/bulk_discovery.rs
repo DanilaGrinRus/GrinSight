@@ -90,7 +90,37 @@ fn referrals(
     selected
 }
 
+fn prefetch_needed(automatic: bool, direct_main: bool, enabled: bool, sent: bool, donors: usize) -> bool {
+    automatic && direct_main && enabled && !sent && donors < TARGET_PEERS
+}
+
 impl Node {
+    /// At most one early GetPeerAddrs. Never take the first GetHeaders
+    /// slot, dial a special destination or wait for a list before sync.
+    fn prefetch_donors(&mut self, now: Instant) {
+        if self.discovery.operator_answers.is_empty() || self.follow.is_some() || self.fetch.is_some()
+            || !self.asked.iter().any(|r| !r.superseded) || self.outbox.waiting() || self.fork_probe.is_some()
+            || !prefetch_needed(self.book.automatic(),
+                self.chain.net() == super::Net::Main && matches!(self.route, crate::net::Route::Native),
+                self.accept.api_enabled(), self.discovery.early_list_sent,
+                self.links.iter().filter(|l| Request::Segments.eligible(l)).count())
+        {
+            return;
+        }
+        let candidate = self.control_links()
+            .find(|l| self.discovery.operator_answers.contains(&l.addr)
+                && l.addresses_after.is_none() && l.peer.is_connected()
+                && l.peer.info.capabilities.contains(super::Capabilities::PEER_LIST)
+                && !self.requested_headers(l.addr) && self.bulk_outstanding(l) == 0
+                && self.bulk_available(l.addr, now))
+            .map(|l| l.addr);
+        if let Some(addr) = candidate {
+            self.discovery.early_list_sent = true;
+            self.discovery.operator_answers.clear();
+            self.send_list_request(now, addr, Request::Segments);
+        }
+    }
+
     pub(super) fn advertised(
         &mut self,
         from: SocketAddr,
@@ -116,9 +146,17 @@ impl Node {
     }
     pub(super) fn connect_available(&mut self, now: Instant) {
         self.book.tick(&self.links, now);
-        self.dial_onions(now);
+        // Manual onion peers can be the only targets, with no DNS round.
+        // During a Tor restart keep serving links, but do not rotate a
+        // live source for a replacement we cannot dial yet.
+        let can_dial = self.route.prepare_peers();
+        if can_dial {
+            self.dial_onions(now);
+        } else if self.links.is_empty() {
+            return;
+        }
         let recovering = self.book.automatic() && self.control_links().next().is_none();
-        if recovering {
+        if recovering && can_dial {
             // Do not pin both fallback slots forever to responsive but
             // outdated sources. Never cancel a transfer to rotate them.
             let wall = super::unix_now();
@@ -134,6 +172,9 @@ impl Node {
             for addr in self.book.recovery_dials(&self.candidates, &self.route, now) {
                 self.connect(addr);
             }
+        }
+        if recovering {
+            let wall = super::unix_now();
             let next = self.links.iter()
                 .filter(|l| l.bulk_only && self.book.recovery_source(l.addr, wall)
                     && l.rest_until <= now && l.work > self.our_work()
@@ -147,9 +188,10 @@ impl Node {
         // more peers, if there are too few
         let bulk_wanted =
             self.target_peers(now) > TARGET_PEERS && self.control_links().next().is_some();
+        self.prefetch_donors(now);
         if bulk_wanted {
             self.discover_bulk(now);
-            if self.links.iter().filter(|l| self.onion(l.addr).is_none()).count() >= self.target_peers(now)
+            if can_dial && self.links.iter().filter(|l| self.onion(l.addr).is_none()).count() >= self.target_peers(now)
                 && self
                     .candidates
                     .iter()
@@ -201,6 +243,7 @@ impl Node {
                 }
             }
         }
+        if !can_dial { return; }
         let busy = self
             .candidates
             .iter()
@@ -296,22 +339,20 @@ impl Node {
             if !idle {
                 self.bulk_discovery_at = Some(super::later(now, DISCOVERY_INTERVAL));
             }
-            let required = if idle { Request::Segments } else { self.bulk_request(now) }.required();
-            if let Some(link) = self.links.iter_mut().find(|l| l.addr == addr) {
-                link.discovery_ticket.store(true, Ordering::Release);
-                link.addresses_after = Some(super::later(now, super::REQUEST_TIMEOUT));
-                if link
-                    .peer
-                    .send_peer_request(required)
-                    .is_err()
-                {
-                    link.discovery_ticket.store(false, Ordering::Release);
-                    link.addresses_after = Some(super::later(now, super::RETRY_FIRST));
-                    return;
-                }
-            }
-            self.note_bulk_request(addr);
+            self.send_list_request(now, addr, if idle { Request::Segments } else { self.bulk_request(now) });
         }
+    }
+
+    fn send_list_request(&mut self, now: Instant, addr: SocketAddr, request: Request) {
+        let Some(link) = self.links.iter_mut().find(|l| l.addr == addr) else { return; };
+        link.discovery_ticket.store(true, Ordering::Release);
+        link.addresses_after = Some(super::later(now, super::REQUEST_TIMEOUT));
+        if link.peer.send_peer_request(request.required()).is_err() {
+            link.discovery_ticket.store(false, Ordering::Release);
+            link.addresses_after = Some(super::later(now, super::RETRY_FIRST));
+            return;
+        }
+        self.note_bulk_request(addr);
     }
 }
 
@@ -376,6 +417,16 @@ mod tests {
         remember(&mut pool, addr(102), now);
         assert!(pool.iter().any(|p| p.addr == addr(1) && p.dropped));
         assert_eq!(pool.iter().filter(|p| !p.dropped).count(), REMEMBERED);
+    }
+
+    #[test]
+    fn prefetch_is_a_one_shot_hint_for_direct_cold_starts_only() {
+        assert!(prefetch_needed(true, true, true, false, 1));
+        assert!(!prefetch_needed(false, true, true, false, 0));
+        assert!(!prefetch_needed(true, false, true, false, 0));
+        assert!(!prefetch_needed(true, true, false, false, 0));
+        assert!(!prefetch_needed(true, true, true, true, 1));
+        assert!(!prefetch_needed(true, true, true, false, TARGET_PEERS));
     }
 
     #[test]

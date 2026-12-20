@@ -28,15 +28,15 @@ export component WaysToCheck inherits VerticalLayout {
         }
     }
     if !root.compact: WalletCheckBox { enabled: root.enabled; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
+    if !root.compact: WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
     if !root.compact: WalletCheckBox { enabled: root.enabled; text: @tr("obfs4 bridges"); checked <=> ConnectionCheck.try-obfs4; }
     if !root.compact: WalletCheckBox { enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
-    if !root.compact: WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
     if root.compact: HorizontalLayout {
         spacing: 6px;
         WalletCheckBox { enabled: root.enabled; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
+        WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
         WalletCheckBox { enabled: root.enabled; text: "obfs4"; checked <=> ConnectionCheck.try-obfs4; }
         WalletCheckBox { enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
-        WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
     }
     if ConnectionCheck.try-webtunnel: WalletCheckBox {
         enabled: root.enabled;
@@ -79,7 +79,7 @@ export component LoginConnectionQuestion inherits VerticalLayout {
             : @tr("Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."));
         color: Theme.warn; wrap: word-wrap;
     }
-    if root.first && !ConnectionCheck.ip-acknowledged: Muted { text: ConnectionCheck.ip-notice; wrap: word-wrap; }
+    if root.first && !ConnectionCheck.ip-acknowledged: Muted { text: ConnectionCheck.ip-notice; }
     if ConnectionCheck.failed(""): Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
     if root.first: WaysToCheck {}
     if root.first: HorizontalLayout {
@@ -111,7 +111,7 @@ export component ConnectionSetupCard inherits Card {
         if ConnectionCheck.setup-stage == SetupStage.running: Heading {
             text: @tr("Checking the connection…") + " " + ConnectionCheck.elapsed; wrap: word-wrap;
         }
-        if ConnectionCheck.setup-stage == SetupStage.running: Muted { text: ConnectionCheck.attempt; wrap: word-wrap; }
+        if ConnectionCheck.setup-stage == SetupStage.running: Muted { text: ConnectionCheck.attempt; }
         if ConnectionCheck.setup-stage == SetupStage.running: HorizontalLayout {
             spacing: 8px;
             Btn { size: S; text: @tr("Details"); clicked => { ConnectionCheck.details(); } }
@@ -186,7 +186,7 @@ export component ConnectionSetupCard inherits Card {
 
 export component ConnectionReturnOffer inherits VerticalLayout {
     spacing: 6px;
-    Muted { text: ConnectionCheck.offer; wrap: word-wrap; }
+    Muted { text: ConnectionCheck.offer; }
     HorizontalLayout {
         spacing: 6px;
         Btn { size: S; text: @tr("Back to Tor"); clicked => { ConnectionCheck.return-tor(); } }
@@ -244,7 +244,7 @@ export component ConnectionCheckSheet inherits Sheet {
     }
     if ConnectionCheck.stage == ConnectionStage.running: VerticalLayout {
         spacing: 8px;
-        Muted { text: ConnectionCheck.attempt; wrap: word-wrap; }
+        Muted { text: ConnectionCheck.attempt; }
         Rectangle {
             height: 6px;
             border-radius: Theme.corner(3px);
@@ -268,7 +268,7 @@ export component ConnectionCheckSheet inherits Sheet {
     }
     if ConnectionCheck.stage == ConnectionStage.result || ConnectionCheck.stage == ConnectionStage.partial: VerticalLayout {
         spacing: 8px;
-        Muted { text: ConnectionCheck.result; wrap: word-wrap; }
+        Muted { text: ConnectionCheck.result; }
         if ConnectionCheck.stage == ConnectionStage.partial: VerticalLayout {
             spacing: 6px;
             if Lamps.nostr-tone != 0: Muted { color: Theme.warn; text: Theme.caution + @tr("Grin can sync. Nostr delivery is unverified. Check your Nostr relays or try a fresh bridge."); wrap: word-wrap; }
@@ -302,7 +302,7 @@ export component ConnectionCheckSheet inherits Sheet {
             color: Theme.warn;
             wrap: word-wrap;
         }
-        if !ConnectionCheck.ip-acknowledged: Muted { text: ConnectionCheck.ip-notice; wrap: word-wrap; }
+        if !ConnectionCheck.ip-acknowledged: Muted { text: ConnectionCheck.ip-notice; }
         if ConnectionCheck.ip-acknowledged: Muted {
             text: @tr("Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor."); wrap: word-wrap;
         }

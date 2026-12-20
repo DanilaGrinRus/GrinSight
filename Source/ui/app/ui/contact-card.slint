@@ -1,6 +1,6 @@
+import { Divider, Btn, BtnKind, Muted, Icons, IconBtn } from "parts.slint";
 import { Device, Theme, Files, Settings } from "theme.slint";
 import { Marketplace } from "marketplace.slint";
-import { Btn, BtnKind, Muted, Icon, Icons, IconBtn } from "parts.slint";
 import { ChatRequests } from "request-state.slint";
 import { Field, QrView, Sheet, WalletCheckBox } from "flows.slint";
 
@@ -147,7 +147,7 @@ export component ContactCardFace inherits Rectangle {
                             text: Theme.caution + @tr("Enter a name of 1 to 40 characters without line breaks or control characters.");
                             color: Theme.warn;
                         }
-                        Rectangle { height: 1px; background: Theme.line; }
+                        Divider {}
                         // 0.5.3B: each of them copied by its own button
                         HorizontalLayout {
                             spacing: 8px;
@@ -318,9 +318,9 @@ export component ContactCardFace inherits Rectangle {
                     horizontal-stretch: 1;
                 }
             }
-            if Marketplace.show-publish-wait: Muted { text: Marketplace.board-wait; font-size: 12px; wrap: word-wrap; }
-            if root.file-note != "": Muted { text: root.file-note; font-size: 12px; wrap: word-wrap; }
-            if Files.export-kind == "qr" && Files.export-note != "": Muted { text: Files.export-note; font-size: 12px; wrap: word-wrap; }
+            if Marketplace.show-publish-wait: Muted { text: Marketplace.board-wait; font-size: 12px; }
+            if root.file-note != "": Muted { text: root.file-note; font-size: 12px; }
+            if Files.export-kind == "qr" && Files.export-note != "": Muted { text: Files.export-note; font-size: 12px; }
             Muted { text: @tr("The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."); font-size: 12px; }
             Muted { color: Theme.warn; text: Theme.caution + @tr("Anyone with the invitation can request a chat. Compare the six words in person or by phone."); font-size: 12px; }
         }

@@ -7757,8 +7757,8 @@ msgstr "Zurückgeholte Wallets: {}."
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "Zurückgeholte Wallets: {}. Nicht zurückgeholt: {} (kein freier Platz oder der Ordner ist in Gebrauch)."
 
-msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
-msgstr "sonst wird zuerst normales Tor versucht, dann obfs4, Snowflake und WebTunnel"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
+msgstr "sonst wird zuerst normales Tor versucht, dann WebTunnel, obfs4 und Snowflake"
 
 msgid "Groups"
 msgstr "Gruppen"
@@ -8666,8 +8666,8 @@ msgstr "Blockköpfe"
 msgid "Height"
 msgstr "Höhe"
 
-msgid "Keep connected until a replacement is ready."
-msgstr "Die Verbindung bleibt bis zum Ersatz bestehen."
+msgid "The wallet looks for replacements automatically and keeps each peer until a suitable one connects."
+msgstr "Die Wallet sucht automatisch Ersatz und trennt einen langsamen Peer erst, wenn ein geeigneter Ersatz verbunden ist."
 
 msgid "Low download speed"
 msgstr "Langsamer Empfang"
@@ -8729,6 +8729,10 @@ msgstr "Keine dauerhaft langsamen Knoten."
 #. runtime
 msgid "Peer information is unavailable."
 msgstr "Keine Knotendaten verfügbar."
+
+#. runtime
+msgid "We only disconnect a slow peer once a suitable replacement is connected."
+msgstr "Einen langsamen Knoten trennen wir erst, wenn ein passender Ersatz verbunden ist."
 
 #. runtime
 msgid "Peers replaced ·"

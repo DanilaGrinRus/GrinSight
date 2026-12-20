@@ -31,7 +31,7 @@ component ReleaseMenu inherits Btn {
 
 export component ReleaseFlag inherits ReleaseMenu {
     text: @tr("Update available");
-    ink: Theme.accent;
+    ink: Theme.state-ok;
     border-width: 0px;
 }
 
@@ -95,10 +95,10 @@ export component WalletActions inherits HorizontalLayout {
         ink: root.active-problems > 0 ? Theme.warn : Theme.text;
         border-color: root.active-problems > 0 ? Theme.warn : Theme.line;
         // Прибор: a small button like the others, with the warning sign when there is something
-        size: Theme.instrument ? BtnSize.S : BtnSize.M;
+        size: BtnSize.S;
         leading-icon: root.compact || root.active-problems > 0 ? Icons.caution : "";
         inset: root.compact ? 6px : 12px;
-        min-width: root.compact ? max(44px, self.preferred-width) : Theme.instrument ? self.preferred-width : 126px;
+        min-width: root.compact ? max(44px, self.preferred-width) : self.preferred-width;
         horizontal-stretch: 0;
         clicked => { root.problems(); }
     }
@@ -142,7 +142,7 @@ export component WalletActions inherits HorizontalLayout {
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Settings"); clicked => { root.settings(); } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Lock"); clicked => { root.lock(); } }
     if root.compact && !Device.phone: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
-    if root.compact && !Device.phone: CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
+    if root.compact && !Device.phone: lock-action := CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } }
 }
@@ -237,7 +237,7 @@ export component UpdateSheet inherits Sheet {
         color: Theme.text;
         wrap: word-wrap;
     }
-    Muted { text: @tr("Links open in the system browser and use its network settings."); wrap: word-wrap; }
+    Muted { text: @tr("Links open in the system browser and use its network settings."); }
     ReleaseLink { destination: 0; label: @tr("Telegram: GrinSight group"); url: ReleaseNews.telegram-url; }
     ReleaseLink {
         destination: 1;

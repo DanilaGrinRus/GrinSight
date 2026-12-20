@@ -7757,8 +7757,8 @@ msgstr "되돌린 지갑: {}."
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "되돌린 지갑: {}. 되돌리지 못함: {} (빈 자리가 없거나 폴더가 사용 중)."
 
-msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
-msgstr "그렇지 않으면 일반 Tor를 먼저 시도하고, 이어서 obfs4, Snowflake, WebTunnel을 시도합니다"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
+msgstr "그렇지 않으면 일반 Tor를 먼저 시도하고, 이어서 WebTunnel, obfs4, Snowflake을 시도합니다"
 
 msgid "Groups"
 msgstr "그룹"
@@ -8666,8 +8666,8 @@ msgstr "헤더"
 msgid "Height"
 msgstr "높이"
 
-msgid "Keep connected until a replacement is ready."
-msgstr "대체 피어가 준비될 때까지 연결을 유지합니다."
+msgid "The wallet looks for replacements automatically and keeps each peer until a suitable one connects."
+msgstr "지갑이 자동으로 대체 피어를 찾고 적합한 피어에 연결될 때까지 기존 연결을 유지합니다."
 
 msgid "Low download speed"
 msgstr "느린 수신"
@@ -8729,6 +8729,10 @@ msgstr "지속적으로 느린 피어가 없습니다."
 #. runtime
 msgid "Peer information is unavailable."
 msgstr "피어 정보가 없습니다."
+
+#. runtime
+msgid "We only disconnect a slow peer once a suitable replacement is connected."
+msgstr "적합한 대체 피어에 연결한 후에만 느린 피어의 연결을 끊습니다."
 
 #. runtime
 msgid "Peers replaced ·"

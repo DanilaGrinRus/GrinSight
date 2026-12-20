@@ -1,3 +1,4 @@
+import { Divider, Btn, BtnKind, BtnSize, Icon, Icons, IconBtn } from "parts.slint";
 // 0.5.2A «Лента»: the first window of a wallet. A short way through the
 // connection, the messages, the board, the exchange; each step says what it
 // means and changes nothing without a press.
@@ -6,8 +7,7 @@
 // a wallet has been created or restored, and from Help.
 import { Switch } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Settings, Device, Glaux } from "theme.slint";
-import { Btn, BtnKind, BtnSize, Icon, Icons, IconBtn, ToggleChip } from "parts.slint";
+import { Theme, Settings, Glaux } from "theme.slint";
 import { ConnectionCheck } from "connection.slint";
 import { Marketplace, MarketText, MarketHeading, ModuleSettings } from "marketplace.slint";
 
@@ -405,10 +405,9 @@ export component WelcomeSheet inherits Rectangle {
                                 if Marketplace.board-error != "": MarketText { text: Marketplace.error-text(Marketplace.board-error); color: Theme.warn; }
                                 if Marketplace.board-enabled: VerticalLayout {
                                     spacing: 10px;
-                                    Rectangle { height: 1px; background: Theme.line; }
+                                    Divider {}
                                     MarketHeading { text: @tr("My contact in the address book"); }
-                                    if root.has-key: MarketText { text: @tr("Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply."); }
-                                    if !root.has-key: MarketText { text: @tr("First the wallet needs a message key: with it, people can write to you."); }
+                                    MarketText { text: root.has-key ? @tr("Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply.") : @tr("First the wallet needs a message key: with it, people can write to you."); }
                                     HorizontalLayout {
                                         spacing: 8px;
                                         alignment: start;
@@ -483,7 +482,7 @@ export component WelcomeSheet inherits Rectangle {
                         }
                     }
                 }
-                Rectangle { height: 1px; background: Theme.line; }
+                Divider {}
                 // the footer stays in its place on every step
                 HorizontalLayout {
                     padding-left: 24px;

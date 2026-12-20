@@ -1,11 +1,11 @@
+import { Divider, Btn, BtnKind, Choice, Muted, Icons } from "parts.slint";
 // 0.5.3B «My»: what is this wallet's own, in one place. First the contact
 // card: the name, the message key and the payment address, copied or shown
 // as a QR code. Then «Backup…»: a window of its own with what to save. The
 // payment address is not saved: the 24 words bring it back. The file goes
 // where its owner chooses, sealed with the wallet's password or open; the
 // message key goes only into a sealed file.
-import { Theme, Files, Settings, Device } from "theme.slint";
-import { Btn, BtnKind, Choice, Heading, Muted, Icon, Icons } from "parts.slint";
+import { Theme, Files } from "theme.slint";
 import { Field, Sheet } from "flows.slint";
 import { ContactCardFace } from "contact-card.slint";
 
@@ -49,8 +49,8 @@ export component MySheet inherits Sheet {
         make-link(n, k, a) => { root.make-link(n, k, a); }
         share(link) => { root.share(link); }
     }
-    if !root.backing: Rectangle { height: 1px; background: Theme.line; }
-    if !root.backing: Muted { text: @tr("The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."); wrap: word-wrap; }
+    if !root.backing: Divider {}
+    if !root.backing: Muted { text: @tr("The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."); }
     if !root.backing: Btn {
         leading-icon: Icons.file-text;
         text: @tr("Backup…");
@@ -58,11 +58,11 @@ export component MySheet inherits Sheet {
     }
 
     // the window of the backup: what is saved, and how
-    if root.backing: Muted { text: @tr("Choose what goes into the file. The payment address is not saved: the 24 words bring it back."); wrap: word-wrap; }
+    if root.backing: Muted { text: @tr("Choose what goes into the file. The payment address is not saved: the 24 words bring it back."); }
     if root.backing: Choice { text: @tr("Address book"); chosen: root.with-contacts; clicked => { root.with-contacts = !root.with-contacts; } }
     if root.backing && root.identity-made: Choice { text: @tr("Message key"); chosen: root.with-key; clicked => { root.with-key = !root.with-key; if root.with-key { root.sealed = true; } } }
     if root.backing: Choice { text: @tr("Wallet settings"); chosen: root.with-settings; clicked => { root.with-settings = !root.with-settings; } }
-    if root.backing: Rectangle { height: 1px; background: Theme.line; }
+    if root.backing: Divider {}
     if root.backing: Choice { text: @tr("Encrypt the file with the wallet password"); chosen: root.sealed; clicked => { root.sealed = !root.sealed; } }
     if root.backing && !root.sealed && root.with-key: Text { text: @tr("The message key is saved only into an encrypted file."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.backing && !root.sealed: Text { text: @tr("Without encryption whoever gets the file reads everything in it."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
@@ -83,6 +83,6 @@ export component MySheet inherits Sheet {
         }
         Btn { text: @tr("Back"); clicked => { root.backing = false; root.wallet-password = ""; } }
     }
-    if root.note != "": Muted { text: root.note; wrap: word-wrap; }
-    if root.backing && Files.export-kind == "book" && Files.export-note != "": Muted { text: Files.export-note; wrap: word-wrap; }
+    if root.note != "": Muted { text: root.note; }
+    if root.backing && Files.export-kind == "book" && Files.export-note != "": Muted { text: Files.export-note; }
 }

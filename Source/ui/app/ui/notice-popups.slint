@@ -35,7 +35,7 @@ export component NoticeBell inherits IconBtn {
     sign: "M 6 9 A 6 6 0 0 1 18 9 V 13 L 20 17 H 4 L 6 13 Z M 10 20 Q 12 22 14 20";
     says: @tr("Notification history") + " · " + NoticeFeed.count;
     clicked => { NoticeFeed.history(0); }
-    CountBadge { count: NoticeFeed.count; x: parent.width - self.width; y: 0px; }
+    CountBadge { visible: self.count > 0; count: NoticeFeed.count; x: parent.width - self.width; y: 0px; }
 }
 
 component NoticeToast inherits Rectangle {

@@ -1,6 +1,6 @@
 //! Pointer regression tests. Accessibility actions alone cannot detect a covered target.
 use crate::checked::{TestFailure, TestResult};
-use crate::ui::{App, ConnectionCheck, Device, Theme};
+use crate::ui::{App, ConnectionCheck, Device};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{PointerEventButton, WindowEvent};
@@ -66,7 +66,7 @@ fn click(app: &App, name: &str) -> TestResult<()> {
 }
 
 fn dismiss(app: &App, parent: i32) -> TestResult<()> {
-    let close = ElementHandle::find_by_element_id(app, "Sheet::dismiss")
+    let close = ElementHandle::find_by_element_id(app, "SheetHeader::dismiss")
         .next()
         .ok_or_else(|| TestFailure::new("missing close button"))?;
     tap(app, close);
@@ -101,7 +101,7 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
         click(&app, name)?;
         assert_eq!(app.get_sheet(), sheet, "{name}");
         if sheet == 4 {
-            for method in ["Invoice", "Paste a text", "My address"] {
+            for method in ["Ask for GRIN", "Payment text", "My address"] {
                 click(&app, method)?;
                 assert_eq!(
                     control(&app, method)?.accessible_checked(),
@@ -175,7 +175,6 @@ fn network_submenus_by_pointer() -> UiResult {
         let app = App::new()?;
         crate::set_language(&app, "en");
         app.global::<Device>().set_phone(phone);
-        app.global::<Theme>().set_flow(!phone);
         app.set_page(1);
         app.set_testnet(true);
         app.set_live(true);
@@ -238,6 +237,8 @@ fn narrow_amount_shortcuts_only_fill_the_input() -> UiResult {
     crate::live::wire_test_send_amounts(&app);
     app.show()?;
     window.set_size(PhysicalSize::new(320, 640));
+    by_id(&app, "SendSheet::send-next")?.invoke_accessible_default_action();
+    slint::platform::update_timers_and_animations();
     for lang in ["ru", "en", "de", "fr", "ja", "ko", "zh"] {
         crate::set_language(&app, lang);
         let field = by_id(&app, "SendSheet::send-share-field")?;
@@ -277,7 +278,6 @@ fn wallet_and_chat_popups_hand_off_to_one_dialog() -> UiResult {
     app.set_live(true);
     app.set_page(1);
     app.set_wallet_name("Test wallet".into());
-    app.global::<Theme>().set_flow(true);
     app.show()?;
     window.set_size(PhysicalSize::new(1024, 720));
     let owner = control(&app, "Test wallet")?;
@@ -398,7 +398,6 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     app.set_page(1);
     app.set_live(true);
     app.set_testnet(true);
-    app.global::<Theme>().set_flow(true);
     let market = app.global::<crate::ui::Marketplace>();
     market.set_board_available(true);
     market.set_exchange_available(true);

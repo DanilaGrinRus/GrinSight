@@ -3951,8 +3951,8 @@ msgstr "Мосты obfs4"
 msgid "Tick at least one way."
 msgstr "Отметьте хотя бы один способ."
 
-msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
-msgstr "иначе сначала пробуется обычный Tor, затем obfs4, Snowflake и WebTunnel"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
+msgstr "иначе сначала пробуется обычный Tor, затем WebTunnel, obfs4 и Snowflake"
 
 msgid "Groups"
 msgstr "Группы"
@@ -4626,8 +4626,8 @@ msgstr "Заголовки"
 msgid "Height"
 msgstr "Высота"
 
-msgid "Keep connected until a replacement is ready."
-msgstr "Сохраним соединение, пока не найдём замену."
+msgid "The wallet looks for replacements automatically and keeps each peer until a suitable one connects."
+msgstr "Кошелёк сам ищет замену и отключает медленный узел только после подключения подходящего."
 
 msgid "Low download speed"
 msgstr "Медленный приём"
@@ -4648,7 +4648,7 @@ msgid "Peer"
 msgstr "Узел"
 
 msgid "Replace slow peers"
-msgstr "Сбросить медленных"
+msgstr "Искать замену медленным"
 
 msgid "Response"
 msgstr "Отклик"

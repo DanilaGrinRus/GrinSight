@@ -44,7 +44,7 @@ export component CommandsGuide inherits Sheet {
     title: @tr("What the line can do");
     card-width: 620px;
     row-spacing: 6px;
-    Muted { text: @tr("Type what you want in plain words, in English or Russian. The line says what it understood and opens the window that checks it: nothing is sent from the line itself. Press an example to try it."); wrap: word-wrap; }
+    Muted { text: @tr("Type what you want in plain words, in English or Russian. The line says what it understood and opens the window that checks it: nothing is sent from the line itself. Press an example to try it."); }
     Heading { text: @tr("Money"); font-size: 15px; }
     Example { words: @tr("pay Anna 1.5"); does: @tr("the Send window, to the contact, with the amount"); }
     Example { words: @tr("send 2"); does: @tr("the Send window with the amount; you choose whom"); }
@@ -61,5 +61,5 @@ export component CommandsGuide inherits Sheet {
     Example { words: @tr("exchange"); does: @tr("the exchange via OrkoSwap"); }
     Example { words: @tr("settings"); does: @tr("all settings"); }
     Heading { text: @tr("Keys"); font-size: 15px; }
-    Muted { text: @tr("Ctrl F (or any letter on the main screen) puts you in the line · ↑ ↓ choose in the list · Enter opens · Esc closes."); wrap: word-wrap; }
+    Muted { text: @tr("Ctrl F (or any letter on the main screen) puts you in the line · ↑ ↓ choose in the list · Enter opens · Esc closes."); }
 }

@@ -91,6 +91,8 @@ pub(super) fn retry(names: &mut Names, pool: &mut [Candidate], now: Instant) {
         names.dns_origin = Arc::new(());
         names.pending = 0;
     }
+    names.operator_answers.clear();
+    names.early_list_sent = false;
     names.refresh_due = true;
     names.delay = RETRY_FIRST;
     names.retry_at = now;

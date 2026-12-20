@@ -115,6 +115,17 @@ pub(crate) struct Search {
 }
 
 impl Search {
+    fn progress_text(&self) -> String {
+        // Recovery has a cursor before the archive size is known.
+        if self.pieces == 0 {
+            return tr("waiting for the chain", "ждёт цепь").into();
+        }
+        fill(
+            tr("part {} of {} · found {}", "часть {} из {} · найдено {}"),
+            &[&number(self.next.filter(|&n| n <= self.pieces)), &spaced(self.pieces), &spaced(self.found)],
+        )
+    }
+
     pub(crate) fn fraction(&self) -> Option<f32> {
         let next = self.next?;
         (self.state == "reading" && self.pieces > 0 && next <= self.pieces)
@@ -658,11 +669,27 @@ pub(crate) fn history_row(f: &Facts) -> Option<Row> {
     Some(row(tr("History before the starting point", "История до стартовой точки"), value.into(), tone))
 }
 
-pub(crate) fn rows(f: &Facts) -> Vec<Row> {
+#[cfg(test)]
+fn rows(f: &Facts) -> Vec<Row> {
+    detail_rows(f).0
+}
+
+/// Rows and the size of the leading timeline. Keep the tools beside
+/// the timeline without identifying any section by its translated title.
+pub(crate) fn detail_rows(f: &Facts) -> (Vec<Row>, usize) {
     if !f.answered && !f.status_answered {
-        return vec![row(tr("Wallet", "Кошелёк"), tr("does not answer", "не отвечает").into(), 2)];
+        return (vec![row(tr("Wallet", "Кошелёк"), tr("does not answer", "не отвечает").into(), 2)], 0);
     }
-    let mut out = Vec::with_capacity(8);
+    // Show the live elapsed time and steps first, then the one-line record
+    // once complete. Keep all technical details below the run.
+    let mut out = match f.sync_steps.as_ref().filter(|steps| steps.marks[5].is_none() && f.chain.phase == "ready") {
+        Some(steps) => step_rows(f, steps),
+        None => match &f.sync_phases {
+            Some(stamps) => vec![row(tr("First sync milestones", "Этапы этого запуска"), stamps.clone(), 0)],
+            None => Vec::new(),
+        },
+    };
+    let mut after_steps = out.len();
     let (value, tone) = phase_words(&f.chain);
     out.push(row(tr("Network check", "Проверка сети"), value, tone));
     if f.chain.phase == "down" {
@@ -690,14 +717,6 @@ pub(crate) fn rows(f: &Facts) -> Vec<Row> {
     out.extend(LAYOUT_NOTICE.get().map(layout_notice_row));
     out.extend(history_row(f));
     out.extend(f.checkpoint.rows());
-    // 0.5.3: the steps one by one until the wallet is at the tip; after
-    // that the run in one line
-    match f.sync_steps.as_ref().filter(|steps| steps.marks[5].is_none() && f.chain.phase == "ready") {
-        Some(steps) => out.extend(step_rows(f, steps)),
-        None => if let Some(stamps) = &f.sync_phases {
-            out.push(row(tr("First sync milestones", "Этапы этого запуска"), stamps.clone(), 0));
-        },
-    }
     if f.chain.phase == "ready" {
         let detail = &f.chain.problem;
         if detail.contains("built-in starting point after old file points were archived") {
@@ -755,18 +774,19 @@ pub(crate) fn rows(f: &Facts) -> Vec<Row> {
     let (value, tone) = match &f.search {
         None => ("—".into(), 0),
         Some(s) => match s.state.as_str() {
-            "reading" => (
-                fill(
-                    tr("part {} of {} · found {}", "часть {} из {} · найдено {}"),
-                    &[&s.next.map_or_else(|| spaced(s.pieces), spaced), &spaced(s.pieces), &spaced(s.found)],
-                ),
-                0,
-            ),
+            "reading" => (s.progress_text(), 0),
             "done" => (fill(tr("finished · found {} · spent {}", "закончен · найдено {} · потрачено {}"), &[&spaced(s.found), &spaced(s.gone)]), 1),
-            _ => (tr("not needed", "не нужен").into(), 1),
+            "none" => (tr("not needed", "не нужен").into(), 1),
+            _ => ("—".into(), 0),
         },
     };
-    out.push(row(tr("Search for old money", "Поиск давних денег"), value, tone));
+    let search = row(tr("Search for old money", "Поиск старых монет"), value, tone);
+    if after_steps > 0 && f.search.as_ref().is_some_and(|s| matches!(s.state.as_str(), "reading" | "done")) {
+        out.insert(after_steps, search);
+        after_steps = after_steps.saturating_add(1);
+    } else {
+        out.push(search);
+    }
 
     let (value, tone) = match (f.status_answered, f.confirmed_time) {
         (true, Some(at)) => (fill(tr("network time verified, {}", "сетевое время проверено, {}"), &[&clock(at)]), 1),
@@ -781,7 +801,7 @@ pub(crate) fn rows(f: &Facts) -> Vec<Row> {
 
     let (value, tone) = phase_words(&f.transport);
     out.push(row(tr("Message delivery", "Доставка сообщений"), value, if f.transport.configured { tone } else { 0 }));
-    out
+    (out, after_steps)
 }
 
 /// What the chain process said, taken apart: every statement it is known
@@ -945,7 +965,12 @@ pub(crate) fn stages(f: &Facts) -> Vec<Row> {
     // host.status was gathered before the chain snapshot. A fresh live peer
     // supersedes the earlier "no node" warning, but never confirms the tip.
     if let Some(nodes) = said.nodes.as_ref().filter(|_| !f.peer_discovery.as_ref().is_some_and(|p| p.connected > 0)) {
-        let words = if nodes.starts_with("no node address is known") {
+        let words = if nodes == "no node is connected yet (waiting for Tor)" {
+            format!("Tor · {}", tr("connecting", "подключается"))
+        } else if matches!(nodes.as_str(), "no node is connected (Tor route unavailable)"
+            | "no node is connected (invalid Tor bridge settings)") {
+            tr("Tor is not working on this device now", "Tor на этом устройстве сейчас не работает").to_string()
+        } else if nodes.starts_with("no node address is known") {
             tr("no node address is known: the names of the network's nodes did not resolve", "адреса нод неизвестны: имена нод сети не нашлись").to_string()
         } else if nodes.starts_with("no node is connected yet") {
             tr("no node is connected yet", "пока не подключена ни одна нода").to_string()
@@ -1008,8 +1033,7 @@ pub(crate) fn stages(f: &Facts) -> Vec<Row> {
     out.push(row(tr("Wallet", "Кошелёк"), value, tone));
     if let Some(search) = &f.search {
         if search.state == "reading" {
-            let at = search.next.map_or_else(|| spaced(search.pieces), spaced);
-            out.push(row(tr("Search for old money", "Поиск давних денег"), fill(tr("part {} of {} · found {}", "часть {} из {} · найдено {}"), &[&at, &spaced(search.pieces), &spaced(search.found)]), 3));
+            out.push(row(tr("Search for old money", "Поиск старых монет"), search.progress_text(), 3));
         }
     }
     out

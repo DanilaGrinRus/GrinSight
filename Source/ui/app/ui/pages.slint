@@ -1,11 +1,10 @@
+import { Divider, Card, Btn, Heading, Muted, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, Segmented, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
 import { NoticeStack, NoticeFeed, NoticeBell } from "notice-popups.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { ContactRoutes, ChatChannels } from "contact-routes.slint";
-import { Theme, Device, Settings, Words, Glaux, Find } from "theme.slint";
-import { WordPad, WordSlot } from "word-pad.slint";
-import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, Segmented, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
+import { Theme, Device, Settings, Glaux, Find } from "theme.slint";
 import { Field, Sheet, TextBox, PasswordAdvice, NetworkTabs, WalletCheckBox } from "flows.slint";
 import { ConnectionCheck } from "connection.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -71,12 +70,12 @@ export struct OpLine {
     day: string,
     // An earlier row of this day already heads the same direction.
     continues-day: bool,
+    continues-contact-day: bool,
     // 0.5.3B: sent over Tor and not taken there: «retry» and «show the text»
     tor-failed: bool,
     retry-pending: bool,
     retry-note: string,
 }
-
 
 export component PaymentDiagnostics inherits Rectangle {
     in property <PaymentPhase> phase;
@@ -404,21 +403,26 @@ export component ChatBox inherits VerticalLayout {
                             spacing: 4px;
                             if !l.mine: Text { text: root.name; color: Theme.accent; font-size: 12px; font-weight: 600; overflow: elide; }
                             Text { text: l.text; color: Theme.text; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                            if !Device.phone: HorizontalLayout {
-                                spacing: 8px;
-                                alignment: end;
-                                Text { text: l.when + (l.mine && ContactRoutes.chat(root.channel-index) ? ContactRoutes.rows[root.channel-index].glaux ? " · GlauxMail" : " · Nostr" : ""); color: Theme.muted; font-size: 12px; }
-                                if l.state != "": Text { text: l.state; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; }
-                            }
-                            if Device.phone: VerticalLayout {
-                                spacing: 2px;
-                                Text { text: l.when + (l.mine && ContactRoutes.chat(root.channel-index) ? ContactRoutes.rows[root.channel-index].glaux ? " · GlauxMail" : " · Nostr" : ""); color: Theme.muted; font-size: 12px; horizontal-alignment: l.mine ? right : left; }
+                            GridLayout {
+                                private property <bool> stacked: list.width < 520px;
+                                spacing: self.stacked ? 2px : 8px;
+                                Text {
+                                    row: 0; col: 0;
+                                    text: l.when + (l.mine && ContactRoutes.chat(root.channel-index)
+                                        ? ContactRoutes.rows[root.channel-index].glaux ? " · GlauxMail" : " · Nostr" : "");
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    horizontal-alignment: !parent.stacked || l.mine ? right : left;
+                                }
                                 if l.state != "": Text {
+                                    row: parent.stacked ? 1 : 0;
+                                    col: parent.stacked ? 0 : 1;
                                     text: l.state;
                                     color: l.warn ? Theme.warn : Theme.muted;
                                     font-size: 12px;
                                     wrap: word-wrap;
                                     min-width: 0px;
+                                    horizontal-stretch: 0;
                                     horizontal-alignment: l.mine ? right : left;
                                 }
                             }
@@ -731,7 +735,7 @@ export component ChatPage inherits Rectangle {
                         if root.phrase >= 0 && root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { menu.close(); root.edit(); } }
                         if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
-                        Rectangle { height: 1px; background: Theme.line; }
+                        Divider {}
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { menu.close(); root.remove(); } }
                     }
                 }
@@ -767,7 +771,7 @@ export component ChatPage inherits Rectangle {
             padding-bottom: 7px;
             ContactPhraseFeedback { phrase: root.phrase; }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         if root.apart && !root.side-contacts && root.picker-open: ChatPeople {
             height: min(174px, root.height * 0.35);
             people: root.people;
@@ -1141,7 +1145,7 @@ export component OpsPage inherits Rectangle {
                                 padding-bottom: 4px;
                                 Text { text: op.day; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; }
                             }
-                            if root.seen(op): Rectangle { height: 1px; background: Theme.line; }
+                            if root.seen(op): Divider {}
                             if root.seen(op) && root.wide: Rectangle {
                                 background: op.tor-failed ? Theme.warn.with-alpha(0.06) : transparent;
                                 border-radius: Theme.corner(10px);
@@ -1365,7 +1369,7 @@ export component SecuritySheet inherits Sheet {
         }
     }
     row-spacing: 6px;
-    close-icon: Theme.flow;
+    close-icon: true;
     HorizontalLayout {
         spacing: 6px;
         password-section := Btn {
@@ -1650,8 +1654,8 @@ export component TorSheet inherits Sheet {
     // 0.4.9A: with the wallet open, the Nostr relays are the second tab
     in property <bool> with-nostr;
     callback to-nostr();
-    title: Theme.instrument && root.with-nostr ? @tr("Network: Tor and Nostr") : @tr("How Tor is reached");
-    if Theme.instrument && root.with-nostr: NetworkTabs { tor: true; pick(tor) => { if !tor { root.to-nostr(); } } }
+    title: root.with-nostr ? @tr("Network: Tor and Nostr") : @tr("How Tor is reached");
+    if root.with-nostr: NetworkTabs { tor: true; pick(tor) => { if !tor { root.to-nostr(); } } }
     // Keep protocol names and the custom bridge button readable on phones.
     private property <bool> split-ways: root.width < 500px;
     help-title: @tr("How Tor is reached");

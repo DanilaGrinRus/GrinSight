@@ -370,6 +370,52 @@ fn a_doubt_about_tor_is_said_before_signing() {
 }
 
 #[test]
+fn details_lead_with_elapsed_time_steps_and_one_recovery_row() {
+    let mut f = at_tip();
+    f.sync_steps = Some(Steps {
+        marks: [Some(500), Some(800), Some(950), Some(1_200), Some(1_300), None],
+        now_ms: Some(84_000),
+    });
+    f.sync_phases = Some("The wallet is not ready yet".into());
+    let mut search = Search { state: "reading".into(), next: Some(0), ..Search::default() };
+    f.search = Some(search.clone());
+    let (pending, length) = detail_rows(&f);
+    assert_eq!(length, 8);
+    let labels = pending.iter().map(|r| r.label.as_str()).collect::<Vec<_>>();
+    assert!(labels.starts_with(&[
+        "Until verified", "Connected to a Grin node", "Headers verified",
+        "Network state collected", "Blocks up to the tip", "Chain tip verified",
+        "Wallet at the tip", "Search for old money", "Network check",
+    ]));
+    assert!(!labels.contains(&"First sync milestones"));
+    assert_eq!(value(&pending, "Until verified").value, "going on for 1 min 24 s");
+    assert_eq!(value(&pending, "Search for old money").value, "waiting for the chain");
+    assert_eq!(value(&stages(&f), "Search for old money").value, "waiting for the chain");
+
+    search.pieces = 310;
+    for (cursor, expected) in [(None, "part — of 310 · found 0"), (Some(120), "part 120 of 310 · found 0")] {
+        search.next = cursor;
+        f.search = Some(search.clone());
+        let shown = rows(&f);
+        assert_eq!(shown.iter().filter(|r| r.label == "Search for old money").count(), 1);
+        assert_eq!(value(&shown, "Search for old money").value, expected);
+        assert_eq!(value(&stages(&f), "Search for old money").value, expected);
+    }
+
+    let (done, length) = detail_rows(&Facts {
+        sync_steps: Some(Steps { marks: [Some(92_000); 6], now_ms: Some(99_000) }),
+        sync_phases: Some("Wallet ready in 92.0 s".into()),
+        ..at_tip()
+    });
+    assert_eq!(length, 2);
+    let labels = done.iter().map(|r| r.label.as_str()).collect::<Vec<_>>();
+    assert!(labels.starts_with(&["First sync milestones", "Search for old money", "Network check"]));
+    assert_eq!(labels.iter().filter(|&&name| name == "Search for old money").count(), 1);
+    assert!(!labels.contains(&"Until verified"));
+    assert_eq!(value(&done, "Search for old money").value, "finished · found 3 · spent 1");
+}
+
+#[test]
 fn the_path_is_shown_with_its_numbers() {
     let rows = rows(&at_tip());
     assert_eq!(value(&rows, "Network check").value, "working");
@@ -802,6 +848,10 @@ fn the_stages_of_following_the_network_are_each_shown_as_they_stand() {
     let f = chain_says("verifying the stored headers");
     assert_eq!(stage(&f, "Block headers"), ("checking the stored ones".into(), 3));
     assert_eq!(stage(&f, "Network state").1, 0);
+    let waiting = chain_says("no node is connected yet (waiting for Tor)");
+    assert_eq!(stage(&waiting, "Nodes"), ("Tor · connecting".into(), 3));
+    let unavailable = chain_says("no node is connected (Tor route unavailable)");
+    assert_eq!(stage(&unavailable, "Nodes").1, 2);
     // headers under way, no node yet
     let f = chain_says("headers verified to 4115520 from a release starting point: public nodes of two operators named it when it was made (4115520); no block has been applied yet; not at the tip yet; no node is connected yet (15 known)");
     assert_eq!(labels(&f), ["Nodes", "Block headers", "Network state", "Blocks", "Tip", "Wallet"]);

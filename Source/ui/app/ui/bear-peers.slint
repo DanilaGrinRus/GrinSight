@@ -1,6 +1,6 @@
+import { Divider, Btn, Muted, Icons, Icon } from "parts.slint";
 import { Theme, Lamps, Device } from "theme.slint";
 import { TextBox } from "flows.slint";
-import { Btn, Muted, Icons, Icon } from "parts.slint";
 
 export global PeerTools {
     in-out property <string> route;
@@ -11,6 +11,9 @@ export global PeerTools {
     in-out property <string> summary;
     in-out property <string> error;
     callback apply(string);
+    // This edit outlives the tab when a poll already occupies the request slot.
+    in-out property <bool> limits-queued;
+    callback apply-limits();
 }
 
 export struct PeerRow {
@@ -27,10 +30,10 @@ component PeerThreshold inherits HorizontalLayout {
     spacing: 6px;
     Muted { text: root.label; vertical-alignment: center; horizontal-stretch: 1; }
     Btn { min-width: Device.phone ? 44px : 36px; wrap-label: true; text: "−"; size: S; enabled: root.value > root.step;
-        clicked => { root.value = max(root.step,root.value - root.step); } }
+        clicked => { root.value = max(root.step,root.value - root.step); PeerTools.apply-limits(); } }
     Text { text: root.value; color: Theme.text; min-width: 46px; horizontal-alignment: center; vertical-alignment: center; }
     Btn { min-width: Device.phone ? 44px : 36px; wrap-label: true; text: "+"; size: S; enabled: root.value < root.ceiling;
-        clicked => { root.value = min(root.ceiling,root.value + root.step); } }
+        clicked => { root.value = min(root.ceiling,root.value + root.step); PeerTools.apply-limits(); } }
 }
 
 component PeerTap inherits Rectangle {
@@ -165,14 +168,14 @@ export component BearPeers inherits VerticalLayout {
             Btn { text: @tr("Clear"); size: S; enabled: !root.busy;
                 clicked => { root.targets = ""; PeerTools.apply(""); } }
         }
-        if PeerTools.error != "": Muted { color: Theme.failure; text: Theme.caution + PeerTools.error; }
     }
+    if PeerTools.error != "": Muted { color: Theme.failure; text: Theme.caution + PeerTools.error; wrap: word-wrap; }
     if root.configuring: VerticalLayout {
         spacing: 6px;
         PeerThreshold { label: @tr("Minimum KiB/s"); value <=> root.min-rate; step: 8; ceiling: 4096; }
         PeerThreshold { label: @tr("Maximum ms"); value <=> root.max-delay; step: 50; ceiling: 10000; }
         Muted { text: @tr("The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."); }
-        Muted { text: @tr("Keep connected until a replacement is ready."); }
+        Muted { text: @tr("The wallet looks for replacements automatically and keeps each peer until a suitable one connects."); }
     }
     if !root.wide || root.configuring || root.column >= 4: HorizontalLayout {
         spacing: 6px;
@@ -203,7 +206,7 @@ export component BearPeers inherits VerticalLayout {
                 }
             }
             for item[i] in root.rows: VerticalLayout {
-                if i > 0: Rectangle { height: 1px; background: Theme.line; }
+                if i > 0: Divider {}
                 line := PeerTap {
                     private property <bool> expanded: root.selected != "" && item.address == root.selected;
                     private property <string> name: root.hidden-addresses && !item.address.starts-with("#") ? "#" + (i + 1) : item.address;
@@ -256,7 +259,7 @@ export component BearPeers inherits VerticalLayout {
     }
     property <bool> other;
     callback open-service(int);
-    Rectangle { height: 1px; background: Theme.line; }
+    Divider {}
     HorizontalLayout {
         alignment: start;
         Btn { text: @tr("Other connections"); kind: text; size: S; leading-icon: Icons.relay;

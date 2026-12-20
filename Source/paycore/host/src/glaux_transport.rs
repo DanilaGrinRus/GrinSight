@@ -162,7 +162,11 @@ enum Via {
     I2p(String),
 }
 type PaymentDial = JoinHandle<io::Result<Dialed>>;
-type ReceiptWorker = (Instant, JoinHandle<io::Result<()>>);
+enum DeliveryFailure {
+    Connect,
+    Unconfirmed,
+}
+type ReceiptWorker = (Instant, JoinHandle<Result<(), DeliveryFailure>>);
 impl Connection {
     fn left(&self) -> io::Result<Duration> {
         self.deadline
@@ -833,13 +837,19 @@ impl GlauxMailbox {
             return Some(Published::Busy);
         }
         let (_, worker) = self.sending.remove(event)?;
-        Some(if matches!(worker.join(), Ok(Ok(()))) {
-            self.problem = None;
-            Published::Accepted
-        } else {
-            self.problem = Some("GlauxMail: no authenticated receipt from the contact".into());
-            Published::Unknown
-        })
+        match worker.join() {
+            Ok(Ok(())) => {
+                self.problem = None;
+                Some(Published::Accepted)
+            }
+            failed => {
+                self.problem = Some(match failed {
+                    Ok(Err(DeliveryFailure::Connect)) => "GlauxMail: could not connect to the contact",
+                    _ => "GlauxMail: no authenticated receipt from the contact",
+                }.into());
+                Some(Published::Unknown)
+            }
+        }
     }
     fn dispatch(&mut self, e: &Envelope, wallet_payment: bool) -> Published {
         if let Some(result) = self.poll_receipt(&e.event_id) {
@@ -949,16 +959,15 @@ impl GlauxMailbox {
                 let connection = match sent {
                     Some(connection) => connection,
                     None => {
-                        let plan = Self::peer_route(&shared, &envelope)?;
-                        Self::write_frame(
-                            &shared,
-                            &envelope,
-                            Self::connect(punch, plan)?,
-                            false,
-                        )?
+                        let dialed = Self::peer_route(&shared, &envelope)
+                            .and_then(|plan| Self::connect(punch, plan))
+                            .map_err(|_| DeliveryFailure::Connect)?;
+                        Self::write_frame(&shared, &envelope, dialed, false)
+                            .map_err(|_| DeliveryFailure::Unconfirmed)?
                     }
                 };
                 Self::read_receipt(&shared, &envelope, connection)
+                    .map_err(|_| DeliveryFailure::Unconfirmed)
             }) {
             Ok(worker) => {
                 self.sending.insert(e.event_id, (Instant::now(), worker));

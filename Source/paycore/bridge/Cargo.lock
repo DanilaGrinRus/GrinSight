@@ -934,6 +934,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "fly-android-spawn"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "fly-debug-log"
 version = "0.1.0"
 
@@ -1005,6 +1012,9 @@ dependencies = [
 [[package]]
 name = "fly-paycore-pipe-link"
 version = "0.1.0"
+dependencies = [
+ "fly-android-spawn",
+]
 
 [[package]]
 name = "fly-paycore-store"

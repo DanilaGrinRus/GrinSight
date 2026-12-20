@@ -861,6 +861,7 @@ struct Flow {
     /// stood at the tip with its money found (O47).
     opened_at: Option<Instant>,
     synced_after: Option<u64>,
+    last_chain_refresh: Option<Instant>,
     /// 0.4.9A: the block the wallet stood at when it was first seen in
     /// this opening: the left end of the scale of the chain check.
     gauge_start: Option<u64>,
@@ -2715,10 +2716,23 @@ impl Live {
         });
 
         let opening_weak = app.as_weak();
+        let opening_notes = notes.clone();
         let opening_timer = Timer::default();
         opening_timer.start(TimerMode::Repeated, Duration::from_millis(250), move || {
             if let Some(app) = opening_weak.upgrade() {
                 show_opening_elapsed(&app);
+                // A quiet gap after a burst is a hint to read a fresh snapshot,
+                // never evidence of readiness. Do not disturb an active read.
+                let now = Instant::now();
+                if app.get_page() == 1 && !app.get_busy()
+                    && with(|f| f.synced_after.is_none() && f.refresh == RefreshState::Idle
+                        && f.last_chain_refresh.is_none_or(|last| now.saturating_duration_since(last) >= REFRESH))
+                    && host::chain_settled(&opening_notes, now)
+                {
+                    with(|f| f.last_chain_refresh = Some(now));
+                    take_notes(&app, &opening_notes);
+                    read_wallet(&app, false);
+                }
                 if app.get_page() != 0 || !app.get_busy() {
                     connection::tick(&app);
                 }

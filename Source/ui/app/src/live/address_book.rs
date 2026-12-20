@@ -459,7 +459,6 @@ fn sync_look(app: &App, book: &AddressBookWindow) {
     let ours = book.global::<Theme>();
     ours.set_name(theme.get_name());
     ours.set_tint(theme.get_tint());
-    ours.set_flow(theme.get_flow());
     book.global::<Settings>().set_language(app.global::<Settings>().get_language());
 }
 
@@ -655,7 +654,6 @@ mod tests {
         app.on_sheet_changed(move || {
             if let Some(app) = weak.upgrade() { sheet_changed(&app); }
         });
-        app.global::<Theme>().set_flow(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         assert!(open(&app));
         let book = OPEN.with(|o| o.borrow().as_ref().map(|w| w.clone_strong())).ok_or("book")?;
@@ -832,7 +830,6 @@ mod tests {
         book.set_section(0);
         paint();
         // in the Лента, in Russian, narrow and wide
-        book.global::<Theme>().set_flow(true);
         book.global::<Settings>().set_language("ru".into());
         let _ = slint::select_bundled_translation("ru");
         for (w, h) in [(300u32, 360u32), (440, 640), (900, 900)] {

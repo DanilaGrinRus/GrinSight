@@ -1,14 +1,12 @@
+import { Divider, IconBtn, Btn, BtnKind, BtnSize, Icon, Icons, CountBadge } from "parts.slint";
 // 0.5.3B: what goes on around the conversations, in a block of its own under
 // them: the board and a publication, the notices of the address book, of the
 // contacts and of the listings, what waits for the owner, and three switches.
 // Each kind of notice has its journal; nothing here blocks the wallet.
 import { ChatRequests } from "request-state.slint";
 import { Theme, Settings } from "theme.slint";
-import { IconBtn, Btn, BtnKind, BtnSize, Icon, Icons, CountBadge } from "parts.slint";
 import { Switch, RowSigns } from "setting-rows.slint";
-import { FlowSigns } from "flow.slint";
 import { Marketplace, ModuleRoute } from "marketplace.slint";
-import { ModuleHealth } from "bear-center.slint";
 import { Sheet } from "flows.slint";
 import { NoticeFeed } from "notice-popups.slint";
 import { Waiting } from "app-types.slint";
@@ -153,6 +151,7 @@ component NoticeTile inherits Rectangle {
         }
     }
     CountBadge {
+        visible: self.count > 0;
         count: root.count;
         x: parent.width - self.width - 4px;
         y: -6px;
@@ -275,7 +274,7 @@ export component ActivityJournal inherits Sheet {
         }
         if root.expanded: VerticalLayout {
             spacing: 6px;
-            Rectangle { height: 1px; background: Theme.line; }
+            Divider {}
             SwitchCell { sign: RowSigns.receive; label: @tr("Auto-receive"); on: root.auto-on; enabled: root.auto-known; toggled(v) => { root.set-auto(v); } }
             SwitchCell { sign: RowSigns.compare; label: @tr("Compare new contacts"); on: Settings.compare-new; toggled(v) => { Settings.compare-new = v; Settings.save(); } }
             SwitchCell {

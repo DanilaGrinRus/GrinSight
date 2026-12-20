@@ -347,6 +347,12 @@ impl<R: Runtime> RoutingPathManager<R> {
         });
     }
 
+    /// Forget the cached choice for future paths only. Open streams have
+    /// their own handles and keep using their current paths.
+    pub(super) fn forget_failed_leases(&mut self, destination_id: &DestinationId) {
+        self.inbound_tunnels.remove(destination_id);
+    }
+
     /// Register that a local outbound tunnel has expired.
     pub fn register_outbound_tunnel_expired(&mut self, tunnel_id: TunnelId) {
         tracing::trace!(

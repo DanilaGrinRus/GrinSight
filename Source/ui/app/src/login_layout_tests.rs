@@ -164,6 +164,78 @@ fn the_russian_restore_title_wraps_at_320_pixels() -> Result<(), Box<dyn std::er
 }
 
 #[test]
+fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("login_layout_tests::restore_scroll_survives_desktop_resize")? {
+        return Ok(());
+    }
+    use slint::platform::PointerEventButton::Left;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let app = App::new()?;
+    crate::set_language(&app, "ru");
+    app.global::<crate::ui::Device>().set_phone(false);
+    app.set_page(3);
+    app.show()?;
+    let paint = |w: u32, h: u32| {
+        slint::platform::update_timers_and_animations();
+        let mut frame = vec![PremultipliedRgbaColor::default(); w.saturating_mul(h) as usize];
+        window.request_redraw();
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, w as usize); });
+    };
+    let inside = |e: &ElementHandle, h: u32| {
+        let y = e.absolute_position().y;
+        y >= 0. && y + e.size().height <= h as f32 + 1.
+    };
+    for (w, h) in [(1280, 1100), (1280, 720), (1000, 640), (560, 430), (360, 500), (1280, 1100)] {
+        window.set_size(PhysicalSize::new(w, h));
+        paint(w, h);
+        let back = || button(&app, "Назад");
+        let title = || ElementHandle::find_by_element_id(&app, "RestorePage::restore-title").next().checked();
+        let handle = || ElementHandle::find_by_element_id(&app, "RestorePage::restore-thumb").next();
+        // Only this empty, offline test form can be exported for review.
+        let capture = |edge: &str| -> Result<(), String> {
+            if w == 1000 || w == 560 {
+                if let Some(dir) = std::env::var_os("GRINSIGHT_REVIEW_DIR") {
+                    crate::snapshot::draw(&window, &std::path::PathBuf::from(dir)
+                        .join(format!("restore-{w}x{h}-{edge}.bmp")))?;
+                }
+            }
+            Ok(())
+        };
+        if h == 1100 {
+            assert!(inside(&title()?, h) && inside(&back()?, h));
+            assert!(handle().is_none());
+            continue;
+        }
+        let wheel = |delta_y| {
+            app.window().dispatch_event(WindowEvent::PointerScrolled {
+                position: LogicalPosition::new(if w == 1000 { 30. } else { w as f32 / 2. }, h as f32 * 0.7),
+                delta_x: 0., delta_y,
+            });
+            paint(w, h);
+        };
+        wheel(-2400.);
+        assert!(inside(&back()?, h) && inside(&button(&app, "Восстановить")?, h), "wheel down {w}x{h}");
+        wheel(2400.);
+        assert!(inside(&title()?, h), "wheel up {w}x{h}");
+        capture("top")?;
+        let bar = handle().ok_or_else(|| TestFailure::new("missing desktop restore thumb"))?;
+        let p = bar.absolute_position();
+        assert!(bar.size().width >= 6. && p.x + bar.size().width <= w as f32);
+        let start = LogicalPosition::new(p.x + bar.size().width / 2., p.y + 5.);
+        let end = LogicalPosition::new(start.x, h as f32 - 4.);
+        app.window().dispatch_event(WindowEvent::PointerPressed { position: start, button: Left });
+        app.window().dispatch_event(WindowEvent::PointerMoved { position: end });
+        app.window().dispatch_event(WindowEvent::PointerReleased { position: end, button: Left });
+        paint(w, h);
+        assert!(inside(&back()?, h), "drag down {w}x{h}");
+        capture("bottom")?;
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn restore_offers_a_per_form_short_password_choice_on_a_narrow_window() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("login_layout_tests::restore_offers_a_per_form_short_password_choice_on_a_narrow_window")? {
         return Ok(());
@@ -482,8 +554,7 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
     let app = App::new()?;
-    // the delivery choices of the older themes (Прибор: one row, card_tests)
-    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
     crate::set_language(&app, "en");
     // Open from the contact page, so only the active send sheet owns a relay settings button.
     app.set_page(4);
@@ -504,8 +575,8 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
             .filter(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
             .last()
     };
-    let manual = "By hand — I pass the Slatepack text on myself";
-    let onion = "To a grin1 address — the wallet sends it itself, over Tor";
+    let manual = "By hand";
+    let onion = "grin1 over Tor";
     let settings = app.global::<crate::ui::Settings>();
     let saved = Rc::new(Cell::new(0));
     let observed = saved.clone();
@@ -530,6 +601,7 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
     assert_eq!((saved.get(), prepared.get()), (0, 0));
 
     app.set_tor_on(true);
+    app.set_tor_tone(2);
     app.set_sign_bridges_offered(true);
     paint();
     assert!(last_button("Try through Tor bridges").is_some());
@@ -548,8 +620,6 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
     last_button("Mira · Nostr · Direct connection").checked()?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_send_to(), 0);
-    last_button("Other delivery methods").checked()?.invoke_accessible_default_action();
-    paint();
     last_button(manual).checked()?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_send_to(), -1);
@@ -575,8 +645,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
     let app = App::new()?;
-    // the delivery choices of the older themes (Прибор: one row, card_tests)
-    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
+    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
     crate::set_language(&app, "en");
     app.set_live(true);
     app.set_page(1);
@@ -595,6 +664,8 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
         window.draw_if_needed(|r| { r.render(&mut frame, 1000); });
     };
     let exists = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+    paint();
+    button(&app, "My details")?.invoke_accessible_default_action();
     paint();
     button(&app, "GlauxMail")?.invoke_accessible_default_action();
     paint();
@@ -758,12 +829,16 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     button(&app, "Ada · GlauxMail")?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_send_to(), 0);
-    assert!(exists("Sign the reply automatically"));
     assert!(exists("To a contact: Ada · GlauxMail"));
+    button(&app, "Next")?.invoke_accessible_default_action();
+    paint();
+    assert!(exists("Sign the reply automatically"));
+    button(&app, "Back")?.invoke_accessible_default_action();
+    ElementHandle::find_by_element_id(&app, "SendSheet::send-back").next().checked()?.invoke_accessible_default_action();
     g.set_enabled(false);
     paint();
     assert!(!exists("Sign the reply automatically"));
-    assert!(exists("By hand — I pass the Slatepack text on myself"));
+    assert!(exists("By hand"));
     Ok(())
 }
 

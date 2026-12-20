@@ -188,17 +188,39 @@ impl VerifiedPair {
         })
     }
 
-    pub(crate) fn verify_history(m3: &[u8], raw: &[u8], now: u64) -> io::Result<Self> {
+    fn check_history_files(m3: &[u8], raw: &[u8]) -> io::Result<()> {
         use super::pins;
-        use grin_kernel_verify::history::{self, Header};
-        if m3.is_empty() || m3.len() > gpu_point::resume::MAX_POINT_BYTES || raw.len() > history::LIMIT {
+        if m3.is_empty() || m3.len() > gpu_point::resume::MAX_POINT_BYTES || raw.len() > grin_kernel_verify::history::LIMIT {
             return Err(invalid("M5.1 invalid pair size"));
         }
         pins::check(m3, pins::M3)?;
         pins::check(raw, pins::M51)?;
+        Ok(())
+    }
+
+    pub(crate) fn verify_history(m3: &[u8], raw: &[u8], now: u64) -> io::Result<Self> {
+        Self::check_history_files(m3, raw)?;
         Net::Main.enter();
         let base = VerifiedPoint::open(m3).map_err(|_| invalid("M5.1 invalid M3"))?;
-        let h = Boundary::check_header(&base, now)?;
+        Self::bind_history(&base, m3, raw, now)
+    }
+
+    /// Only the unchanged base of the freshly verified release anchor can
+    /// supply M3 here. The digest covers the entire proof and its context.
+    /// Imported and network files always go through verify_history.
+    pub(super) fn from_release_base(base: &VerifiedPoint, now: u64) -> io::Result<Self> {
+        let (m3, raw) = (super::RELEASE_RECEIPT, super::RELEASE_HISTORY);
+        Self::check_history_files(m3, raw)?;
+        if !release(base) || base.tip().height != super::HEIGHT {
+            return Err(invalid("M5.1 requires the verified release boundary"));
+        }
+        Self::bind_history(base, m3, raw, now)
+    }
+
+    fn bind_history(base: &VerifiedPoint, m3: &[u8], raw: &[u8], now: u64) -> io::Result<Self> {
+        use super::pins;
+        use grin_kernel_verify::history::{self, Header};
+        let h = Boundary::check_header(base, now)?;
         let ep = base.endpoint();
         let wire = fly_chain_headers::write_header(h).ok_or_else(|| invalid("M5.1 header"))?;
         let (point, inner) = history::verify(raw, Header {

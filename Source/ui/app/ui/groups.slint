@@ -77,7 +77,7 @@ export component GroupsSheet inherits Sheet {
     callback show-card();
     title: Groups.view == 4 ? @tr("Exchange contacts") : Groups.view == 2 ? Groups.title : Groups.view == 1 ? @tr("New group") : Groups.view == 3 ? @tr("Members and name") : @tr("Groups");
     card-width: 560px;
-    close-icon: Theme.flow;
+    close-icon: true;
     back-label: Groups.view == 1 ? @tr("Groups") : Groups.view == 2 ? @tr("Groups") : Groups.view == 3 || Groups.view == 4 ? Groups.title : "";
     back-navigates: Groups.view == 4;
     go-back => {
@@ -90,7 +90,7 @@ export component GroupsSheet inherits Sheet {
         spacing: 8px;
         HorizontalLayout {
             spacing: 10px;
-            Muted { text: @tr("Conversations of several of your contacts at once. Only text: no payments in a group."); font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            Muted { text: @tr("Conversations of several of your contacts at once. Only text: no payments in a group."); font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; }
             VerticalLayout { alignment: center; Btn { kind: BtnKind.primary; size: BtnSize.S; leading-icon: Icons.plus; text: @tr("New group"); clicked => { root.name = ""; root.first = ""; Groups.start-new(); } } }
         }
         if Groups.list.length == 0: Muted { text: @tr("No groups yet"); }
@@ -124,8 +124,8 @@ export component GroupsSheet inherits Sheet {
     }
     if Groups.view == 1 || Groups.view == 3: VerticalLayout {
         spacing: 8px;
-        if Groups.view == 1: Muted { text: @tr("Tick the contacts of the group: at least two."); font-size: 12px; wrap: word-wrap; }
-        if Groups.view == 3 && Groups.review: Muted { text: Groups.note; font-size: 12px; wrap: word-wrap; }
+        if Groups.view == 1: Muted { text: @tr("Tick the contacts of the group: at least two."); font-size: 12px; }
+        if Groups.view == 3 && Groups.review: Muted { text: Groups.note; font-size: 12px; }
         for p[i] in Groups.picks: WalletCheckBox {
             text: p.name;
             enabled: !Groups.busy;
@@ -135,7 +135,7 @@ export component GroupsSheet inherits Sheet {
         if Groups.view == 1: Field { label: @tr("Name of the group (optional)"); enabled: !Groups.busy; text <=> root.name; }
         if Groups.view == 3: Field { label: @tr("Name of the group (optional)"); enabled: !Groups.busy; text <=> Groups.edit-name; }
         if Groups.view == 1: Field { label: @tr("First message"); enabled: !Groups.busy; text <=> root.first; }
-        if Groups.view == 3: Muted { text: @tr("Tick your recipients. Each contact decides separately who receives their messages."); font-size: 12px; wrap: word-wrap; }
+        if Groups.view == 3: Muted { text: @tr("Tick your recipients. Each contact decides separately who receives their messages."); font-size: 12px; }
         if Groups.error != "": Text { text: Groups.error; color: Theme.failure; font-size: 13px; wrap: word-wrap; }
         if Groups.view == 1: Btn {
             kind: BtnKind.primary;
@@ -154,9 +154,9 @@ export component GroupsSheet inherits Sheet {
     }
     if Groups.view == 4: VerticalLayout {
         spacing: 10px;
-        Muted { text: @tr("For two-way delivery, add each other. Check the public key with the person first. Your card is only shared when you choose to share it."); wrap: word-wrap; }
+        Muted { text: @tr("For two-way delivery, add each other. Check the public key with the person first. Your card is only shared when you choose to share it."); }
         if root.can-share: Btn { text: @tr("My contact card"); enabled: !Groups.busy; clicked => { root.show-card(); } }
-        if Groups.unknown.length == 0: Muted { text: @tr("No new members to add."); wrap: word-wrap; }
+        if Groups.unknown.length == 0: Muted { text: @tr("No new members to add."); }
         for key in Groups.unknown: Rectangle {
             border-radius: Theme.corner(12px);
             background: Theme.text.with-alpha(0.07);

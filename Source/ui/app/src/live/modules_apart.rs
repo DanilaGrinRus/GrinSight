@@ -374,7 +374,6 @@ fn sync() {
         let ours = open.window.global::<Theme>();
         if ours.get_name() != theme.get_name() { ours.set_name(theme.get_name()); }
         if ours.get_tint() != theme.get_tint() { ours.set_tint(theme.get_tint()); }
-        if ours.get_flow() != theme.get_flow() { ours.set_flow(theme.get_flow()); }
         let name = app.global::<Settings>().get_card_name();
         if open.window.global::<Settings>().get_card_name() != name {
             open.window.global::<Settings>().set_card_name(name);
@@ -750,7 +749,6 @@ mod tests {
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         crate::set_language(&app, "ru");
-        app.global::<Theme>().set_flow(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_page(1);
         app.set_live(true);
@@ -809,7 +807,6 @@ mod tests {
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         crate::set_language(&app, "ru");
-        app.global::<Theme>().set_flow(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_page(1);
         app.set_live(true);
@@ -883,7 +880,6 @@ mod tests {
         for (lang, phone) in [("ru", false), ("en", false), ("ru", true), ("en", true)] {
             let app = App::new()?;
             crate::set_language(&app, lang);
-            app.global::<Theme>().set_flow(true);
             app.global::<Device>().set_phone(phone);
             app.set_page(1);
             app.set_live(true);
@@ -973,7 +969,6 @@ mod tests {
         use std::cell::Cell;
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
-        app.global::<Theme>().set_flow(true);
         app.set_page(1);
         app.set_live(true);
         app.show()?;
@@ -1052,7 +1047,6 @@ mod tests {
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         crate::set_language(&app, "en");
-        app.global::<Theme>().set_flow(true);
         app.set_page(1);
         app.set_live(true);
         app.show()?;
@@ -1107,6 +1101,67 @@ mod tests {
     }
 
     #[test]
+    fn balance_sync_tracks_the_search_and_keeps_one_row_on_phone_and_desktop() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::balance_sync_tracks_the_search_and_keeps_one_row_on_phone_and_desktop")? {
+            return Ok(());
+        }
+        use crate::sync::{Facts, Part, Search, Steps};
+        use crate::ui::{Gauge, Money};
+        use i_slint_backend_testing::ElementHandle;
+        slint::platform::set_platform(Box::new(Drawn))?;
+        for (width, id) in [(360, "Dashboard::phone-sync-place"), (1280, "Dashboard::flow-sync-place")] {
+            let app = App::new()?;
+            crate::set_language(&app, "ru");
+            app.global::<Device>().set_phone(width == 360);
+            app.set_page(1);
+            app.set_live(true);
+            app.show()?;
+            app.window().set_size(slint::PhysicalSize::new(width, 850));
+            let gauge = app.global::<Gauge>();
+            let mut facts = Facts {
+                answered: true, status_answered: true,
+                chain: Part { configured: true, phase: "ready".into(), ..Default::default() },
+                sync_steps: Some(Steps { marks: [Some(1), Some(2), None, None, None, None], ..Default::default() }),
+                state: Some("behind".into()), wallet_height: Some(6), selected_height: Some(12),
+                confirmed_time: Some(1_800_000_000), ..Default::default()
+            };
+            let refresh = |sync: &Facts, incomplete| {
+                crate::live::apply_view::apply_with_history_cutoff(&app, crate::live::View {
+                    sync: sync.clone(), balance: Some((0, 0, 0, incomplete)), ..Default::default()
+                }, 0);
+                frames(2);
+            };
+            refresh(&facts, false);
+            let row = ElementHandle::find_by_element_id(&app, id).next().ok_or("balance status row")?;
+            let height = row.size().height;
+            assert!(height > 0. && !gauge.get_elapsed().is_empty());
+            assert_eq!(gauge.get_stage(), "Сбор состояния сети");
+            facts.state = Some("at_tip".into());
+            facts.wallet_height = facts.selected_height;
+            facts.sync_steps = Some(Steps { marks: [Some(3); 6], ..Default::default() });
+            facts.search = Some(Search { state: "reading".into(), pieces: 10, next: Some(4), ..Default::default() });
+            // The balance and the search are independent observations.
+            refresh(&facts, false);
+            assert!(!app.get_verified_good() && app.global::<Money>().get_searching());
+            assert_eq!(gauge.get_stage(), "Поиск старых монет");
+            assert_eq!(row.size().height, height);
+            facts.search = None;
+            refresh(&facts, true);
+            assert!(!app.get_verified_good());
+            refresh(&facts, false);
+            assert!(app.get_verified_good() && gauge.get_elapsed().is_empty());
+            assert_eq!(row.size().height, height);
+            facts.state = Some("behind".into());
+            facts.selected_height = Some(13);
+            refresh(&facts, false);
+            assert!(!app.get_verified_good() && !gauge.get_timing());
+            assert_eq!(row.size().height, height);
+            app.hide()?;
+        }
+        Ok(())
+    }
+
+    #[test]
     fn desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible() -> Result<(), Box<dyn std::error::Error>> {
         if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible")? {
             return Ok(());
@@ -1116,7 +1171,6 @@ mod tests {
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         crate::set_language(&app, "ru");
-        app.global::<Theme>().set_flow(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_page(1);
         app.set_live(true);
@@ -1227,6 +1281,8 @@ mod tests {
             }).collect()));
         let gauge = app.global::<crate::ui::Gauge>();
         gauge.set_timing(true);
+        gauge.set_stage("Загрузка блоков".into());
+        gauge.set_elapsed("1 мин 23 с".into());
         gauge.set_shown(true);
         gauge.set_good(true);
         gauge.set_at(0.62);
@@ -1255,7 +1311,7 @@ mod tests {
         gauge.set_timing(false);
         gauge.set_at(1.);
         frames(3);
-        assert!(sync.size().height < full);
+        assert_eq!(sync.size().height, full, "finishing sync must not move the payment buttons");
         let compact = sync.size().height;
         app.set_verified_good(false);
         gauge.set_at(0.99);
@@ -1315,7 +1371,6 @@ mod tests {
         app.set_page(1);
         app.set_live(true);
         crate::set_language(&app, "ru");
-        app.global::<Theme>().set_flow(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_wallet_name("Демо".into());
         app.set_network("TESTNET".into());
@@ -1455,7 +1510,6 @@ mod tests {
             frames(8);
             assert_eq!(m.get_modules_view(), view);
         }
-        app.global::<Theme>().set_flow(true);
         sync();
         assert!(a.get_apart_exchange());
         a.set_register_open(true);
@@ -1547,7 +1601,6 @@ mod tests {
             Ok(())
         };
         shoot("board-window-feed")?;
-        app.global::<Theme>().set_flow(true);
         frames(6);
         shoot("board-window-columns")?;
         assert_eq!(count(&["Reply", "Откликнуться"]), 3);

@@ -169,17 +169,18 @@ fn split(dir: &Path) -> Result<()> {
     }
 
     let mut seen = HashSet::new();
-    let mut previous = "";
+    let mut previous = String::new();
     let mut chunks = components;
-    for (i, name) in ["base", "panels", "sheets"].into_iter().enumerate() {
+    const PARTS: [&str; 6] = ["base", "controls", "forms", "panels", "screens", "sheets"];
+    for (i, name) in PARTS.iter().enumerate() {
         let mut out = Vec::from(header.as_bytes());
         out.extend_from_slice(previous.as_bytes());
         if i == 0 {
             out.extend_from_slice(common.as_bytes());
         }
         let before = chunks.len();
-        let target = before / (3 - i);
-        while !chunks.is_empty() && (i == 2 || before - chunks.len() < target) {
+        let target = before / (PARTS.len() - i);
+        while !chunks.is_empty() && (i + 1 == PARTS.len() || before - chunks.len() < target) {
             let (module, import) = cut(chunks, "\n     use sc_")?;
             let (import, next) = import.split_once(";\n").ok_or("missing use")?;
             if !module.starts_with("     mod sc_") || !import.ends_with(" :: * ") {
@@ -204,11 +205,7 @@ fn split(dir: &Path) -> Result<()> {
         }
         out.extend_from_slice(b"}\npub use self::slint_generatedApp::*;\n");
         fs::write(dir.join(format!("{name}.rs")), out)?;
-        previous = [
-            "pub use fly_ui_base::*;\n",
-            "pub use fly_ui_panels::*;\n",
-            "pub use fly_ui_sheets::*;\n",
-        ][i];
+        previous = format!("pub use fly_ui_{name}::*;\n");
     }
     fs::write(
         dir.join("windows.rs"),
