@@ -103,7 +103,9 @@ pub(super) fn gather(client: &Client, chat: Option<String>, known: Option<bool>,
     let mut view = gather_from(chat, known, opening, |method, params| client.call(method, params, QUICK));
     // Ask for the local invitation status even on the first unlocked view.
     // A card opened immediately must offer the same opt-in as one opened later.
-    view.chat_requests = client.call("host.chat_requests", json!({"action":"status"}), QUICK).ok();
+    if !opening || view.balance.is_some() {
+        view.chat_requests = client.call("host.chat_requests", json!({"action":"status"}), QUICK).ok();
+    }
     view
 }
 
@@ -344,6 +346,10 @@ pub(super) fn gather_from(
             || view.sync.wallet_height != view.sync.selected_height) {
             view.sync.state = Some("behind".into());
         }
+    }
+    // read_wallet discards an opening snapshot without a balance and retries it.
+    if opening && view.balance.is_none() {
+        return view;
     }
     // The chain process answers this one itself, and while it applies its
     // kept blocks at a start it answers nothing. The balance above is the

@@ -1,31 +1,73 @@
 //! The lines of the payments: made from one `View`, then put in order and shown.
 
 use super::*;
+use slint::{ModelNotify, ModelRc, ModelTracker};
+use std::collections::HashSet;
 
-/// The lines before they are put in order: the same index is the same payment in each list.
+// VecModel exposes rows only by cloning them. Compare the actual rows in
+// place, including edits made by sheets::set_tor_retry between snapshots.
+struct FeedModel<T> {
+    rows: RefCell<Vec<T>>,
+    notify: ModelNotify,
+}
+
+impl<T: Clone + 'static> Model for FeedModel<T> {
+    type Data = T;
+
+    fn row_count(&self) -> usize { self.rows.borrow().len() }
+    fn row_data(&self, index: usize) -> Option<T> { self.rows.borrow().get(index).cloned() }
+    fn as_any(&self) -> &dyn std::any::Any { self }
+    fn model_tracker(&self) -> &dyn ModelTracker { &self.notify }
+
+    fn set_row_data(&self, index: usize, value: T) {
+        let mut rows = self.rows.borrow_mut();
+        let Some(row) = rows.get_mut(index) else { return };
+        *row = value;
+        drop(rows);
+        self.notify.row_changed(index);
+    }
+}
+
+fn publish<T: Clone + PartialEq + 'static>(old: ModelRc<T>, rows: Vec<T>, set: impl FnOnce(ModelRc<T>)) {
+    if rows.is_empty() && old.row_count() == 0 { return; }
+    if old.as_any().downcast_ref::<FeedModel<T>>().is_some_and(|m| *m.rows.borrow() == rows) {
+        return;
+    }
+    set(ModelRc::new(FeedModel { rows: RefCell::new(rows), notify: ModelNotify::default() }));
+}
+
+// Sort only the small index. The action travels with the payment through
+// sorting and filtering, and the full line moves into the result once.
+struct Position {
+    time: u64,
+    index: usize,
+    action: OpRef,
+}
+
 struct Rows {
-    ops: Vec<Op>,
-    refs: Vec<OpRef>,
-    times: Vec<u64>,
+    order: Vec<Position>,
     details: Vec<OpLine>,
     waits: Vec<Wait>,
-    contact_cards: Vec<crate::ui::ContactPayment>,
 }
 
 fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: bool) -> Rows {
-    let mut ops = Vec::new();
-    let mut refs: Vec<OpRef> = Vec::new();
-    let mut times: Vec<u64> = Vec::new();
-    let mut details = Vec::new();
+    let count = view.sends.len().saturating_add(view.incoming.len())
+        .saturating_add(view.found.len()).saturating_add(view.spent_elsewhere.len());
+    let mut order = Vec::with_capacity(count);
+    let mut details = Vec::with_capacity(count);
+    let mut add = |time, action, line| {
+        order.push(Position { time, index: details.len(), action });
+        details.push(line);
+    };
     let mut waits = Vec::new();
     f.expired_contacts = view.sends.iter().filter(|row| row.state == "prepared" && row.session_expired)
         .filter_map(|row| Some((row.op.clone(), (row.to.clone()?, row.amount)))).collect();
     let contact_cards = contact_payment::cards(f, view, now);
     if f.contact_cards != contact_cards {
         f.contact_cards.clone_from(&contact_cards);
-        app.set_contact_payments(model(contact_cards.clone()));
+        app.set_contact_payments(model(contact_cards));
     }
-    let shown_as_card = |op: &str| contact_cards.iter().any(|card| card.op == op);
+    let shown_as_card = |op: &str| f.contact_cards.iter().any(|card| card.op == op);
     let unsent = !view.sync.tor_off && crate::sync::not_sent(&view.sync).is_some();
     let own = to_self(&view.sends, &view.incoming);
     let russian = app.global::<crate::ui::Settings>().get_language() == "ru";
@@ -45,7 +87,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         };
         let left = if own_one { row.fee } else { row.amount.saturating_add(row.fee) };
         let sub = if own_one {
-            sub.to_string()
+            sub
         } else {
             format!("{sub} · {}", recipient_and_fee(row.amount, row.fee))
         };
@@ -56,10 +98,11 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             && row.kernel_height.is_none()
             && view.onion_sends.iter().any(|(sent, failed, _)| sent == &row.op && *failed);
         let sub = if tor_failed { format!("{} · {sub}", tr("Did not get through Tor", "Не дошёл через Tor")) } else { sub };
-        ops.push(Op { who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
-            show: false, cancel: false, cancelled: row.state == "cancelled" });
-        times.push(op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested")));
-        details.push(OpLine {
+        let pending_post = matches!(action, OpRef::Signed { waiting: true, .. });
+        let time = op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested"));
+        add(time, action, OpLine {
+            who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
+            cancelled: row.state == "cancelled",
             block: row.exact_kernel_height().map_or_else(|| "—".to_string(), crate::sync::spaced).into(),
             block_progress: tx_observation::block_progress(row, view.history_tip, view.k_conf, history_catching_up, russian).into(),
             seen_by: row.kernel_height.filter(|_| row.kernel_height_bound).map(crate::sync::spaced).unwrap_or_default().into(),
@@ -76,18 +119,15 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             phase: payment_diagnostics::outgoing(row, tor_failed, history_catching_up, view.signing_wait),
             ..Default::default()
         });
-        // the text of a payment that still waits for its reply can be shown again
-        // O55: every payment that is not signed can be opened from its
-        // line and cancelled there - one sent to a contact too
-        refs.push(action);
-        if !shown_as_card(&row.op) {
+        let card = shown_as_card(&row.op);
+        if !card {
             waits.extend(wait_of(row));
         }
         if let Some(bytes) = row.kernel_history_bytes {
             waits.push(Wait::KernelHistory { op: row.op.clone(), bytes });
         }
         // signed, and the network check says it could not send: the owner is asked
-        if unsent && matches!(outgoing_action(row), OpRef::Signed { waiting: true, .. }) && !shown_as_card(&row.op) {
+        if unsent && pending_post && !card {
             waits.push(Wait::Unsent(row.op.clone()));
         }
     }
@@ -106,28 +146,27 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         // the reply made to it is kept by the wallet and can be shown again
         // 0.5.2B: not in a block yet: the wait can be given up (a payment
         // that still comes is found by the scan all the same)
-        refs.push(if !row.abandoned && row.kernel_height.is_none() && !row.slate_id.is_empty() {
+        let action = if !row.abandoned && row.kernel_height.is_none() && !row.slate_id.is_empty() {
             OpRef::Waiting { slate: row.slate_id.clone(), reply: row.reply_kept, invoice: row.invoice }
-        } else if !row.abandoned && row.reply_kept { OpRef::Reply(row.slate_id.clone()) } else { OpRef::None });
+        } else if !row.abandoned && row.reply_kept { OpRef::Reply(row.slate_id.clone()) } else { OpRef::None };
         let (label, tone) = incoming_words(row, view.history_tip, view.k_conf, history_catching_up);
         // 0.5.0: a payment a contact delivered carries the contact's name
-        let sender = row.from.as_deref().and_then(|key| contact_name(&f.contacts, key)).filter(|name| !name.is_empty());
-        ops.push(Op {
-            who: if row.orkoswap { "OrkoSwap".to_string() } else { sender.clone().unwrap_or_else(|| tr("Incoming", "Входящий").to_string()) }.into(),
-            sub: row.fee.map_or(label.clone(), |fee| format!("{label} · {}", fill(
+        let sender: SharedString = row.from.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default().into();
+        let sub = if let Some(fee) = row.fee {
+            format!("{label} · {}", fill(
                 tr("Network fee {} GRIN", "Комиссия сети {} GRIN"),
                 &[&amount(fee)],
-            ))).into(),
+            ))
+        } else { label };
+        add(op_time(row.kernel_height, row.made, !row.abandoned), action, OpLine {
+            who: if row.orkoswap { "OrkoSwap".into() } else if sender.is_empty() { tr("Incoming", "Входящий").into() } else { sender.clone() },
+            sub: sub.into(),
             amount: format!("+{}", amount(row.value)).into(),
             tone,
-            show: false,
-            cancel: false, cancelled: row.abandoned && row.kernel_height.is_none(),
-        });
-        times.push(op_time(row.kernel_height, row.made, !row.abandoned));
-        details.push(OpLine {
+            cancelled: row.abandoned && row.kernel_height.is_none(),
             block: row.kernel_height.map_or_else(|| "—".to_string(), crate::sync::spaced).into(),
             incoming: true,
-            contact: sender.unwrap_or_default().into(),
+            contact: sender,
             kernel_excess: row.kernel_excess.as_deref().unwrap_or_default().into(),
             slate_id: row.slate_id.as_str().into(),
             can_close_signing: row.can_close_signing && row.signature_unknown && row.kernel_height.is_none(),
@@ -138,11 +177,9 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
     }
     // money that came with no record of a payment has its line too (K194)
     for row in &view.found {
-        refs.push(OpRef::None);
         let (label, tone) = found_words(row, view.history_tip, view.k_conf, history_catching_up);
-        ops.push(Op { who: tr("Incoming", "Входящий").into(), sub: label.into(), amount: format!("+{}", amount(row.value)).into(), tone, show: false, cancel: false, cancelled: false });
-        times.push(op_time(Some(row.height), None, false));
-        details.push(OpLine {
+        add(op_time(Some(row.height), None, false), OpRef::None, OpLine {
+            who: tr("Incoming", "Входящий").into(), sub: label.into(), amount: format!("+{}", amount(row.value)).into(), tone,
             block: if row.by_search { "—".into() } else { crate::sync::spaced(row.height).into() },
             seen_by: if row.by_search { crate::sync::spaced(row.height).into() } else { SharedString::new() },
             incoming: true,
@@ -154,46 +191,33 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
     // 0.5.2B-ref: what the same words spent elsewhere (grin-wallet, another
     // copy): one line a block, so that money does not leave without a trace
     for &(height, value, outputs) in &view.spent_elsewhere {
-        refs.push(OpRef::None);
-        ops.push(Op {
+        add(op_time(Some(height), None, false), OpRef::None, OpLine {
             who: tr("Spent outside GrinSight", "Потрачено вне GrinSight").into(),
             sub: fill(tr("in block {} · outputs: {}", "в блоке {} · выходов: {}"), &[&crate::sync::spaced(height), &outputs.to_string()]).into(),
             amount: format!("−{}", amount(value)).into(),
             tone: 1,
-            show: false,
-            cancel: false,
-            cancelled: false,
-        });
-        times.push(op_time(Some(height), None, false));
-        // One aggregate per block, without a slate, kernel or payment ID.
-        // Include the raw totals so a revised aggregate closes stale details.
-        details.push(OpLine {
             block: crate::sync::spaced(height).into(),
+            // No payment ID. A revised aggregate must close stale details.
             external_spend_key: format!("{height}:{value}:{outputs}").into(),
             phase: payment_diagnostics::Phase::External,
             incoming: false,
             ..Default::default()
         });
     }
-    Rows { ops, refs, times, details, waits, contact_cards }
+    Rows { order, details, waits }
 }
 
 pub(super) fn show(
     app: &App, f: &mut Flow, view: &View, through: u64, now: u64, history_catching_up: bool,
 ) -> Vec<Wait> {
-    let Rows { ops, refs, times, details, waits, contact_cards } = rows(app, f, view, now, history_catching_up);
+    let Rows { mut order, mut details, waits } = rows(app, f, view, now, history_catching_up);
     f.history_tip = view.history_tip;
-    // Newest first, with a stable tie-breaker for payments in the same block.
-    let mut order: Vec<usize> = (0..ops.len()).collect();
-    order.sort_by(|a, b| times.get(*b).cmp(&times.get(*a)).then(b.cmp(a)));
-    // Filter once so visible rows and their actions stay aligned.
     let all = order.len();
-    order.retain(|at| times.get(*at).is_some_and(|time| !hidden(*time, through)));
+    order.retain(|row| !hidden(row.time, through));
     app.set_ops_hidden(i32::try_from(all.saturating_sub(order.len())).unwrap_or(i32::MAX));
-    let ops: Vec<Op> = order.iter().filter_map(|at| ops.get(*at).cloned()).collect();
-    let refs: Vec<OpRef> = order.iter().filter_map(|at| refs.get(*at).cloned()).collect();
+    // The original index breaks ties between payments in the same block.
+    order.sort_unstable_by_key(|row| std::cmp::Reverse((row.time, row.index)));
     // Estimate the day using one minute per block.
-    let now = unix_now();
     let day_of = |time: u64| -> SharedString {
         if time == u64::MAX { return tr("Under way", "В пути").into(); }
         match view.history_tip {
@@ -201,42 +225,40 @@ pub(super) fn show(
             _ => SharedString::new(),
         }
     };
-    let days: Vec<SharedString> = order.iter().map(|&at| times.get(at).map_or_else(SharedString::new, |t| day_of(*t))).collect();
-    let mut lines: Vec<_> = order.iter().filter_map(|&at| details.get(at).cloned()).zip(&ops).zip(&refs).zip(&days)
-        .map(|(((line, op), reference), day)| OpLine {
-            day: day.clone(),
-            amount: op.amount.clone(),
-            who: op.who.clone(),
-            sub: op.sub.clone(),
-            tone: op.tone,
-            cancelled: op.cancelled,
-            cancel: reference.cancels(),
-            show: reference.shows(),
-            ..line
-        })
-        .collect();
+    let mut lines = Vec::with_capacity(order.len());
+    let mut refs = Vec::with_capacity(order.len());
     // 0.5.3B: the journal's tiles: the last 30 days in and out, what is under way
     let (mut came, mut went, mut under_way) = (0u64, 0u64, 0i32);
-    for (line, &at) in lines.iter().zip(&order) {
-        if line.cancelled { continue; }
-        let time = times.get(at).copied().unwrap_or(0);
-        if time == u64::MAX { under_way = under_way.saturating_add(1); continue; }
-        let recent = view.history_tip.is_some_and(|tip| tip.saturating_sub(time) <= 30 * 1440);
-        let value = parse_amount(line.amount.trim_start_matches(['+', '−', '-'])).unwrap_or(0);
-        if recent && line.incoming { came = came.saturating_add(value); }
-        if recent && !line.incoming { went = went.saturating_add(value); }
+    for Position { time, index, action } in order {
+        let Some(line) = details.get_mut(index) else { continue };
+        line.day = day_of(time);
+        line.cancel = action.cancels();
+        line.show = action.shows();
+        if !line.cancelled {
+            if time == u64::MAX {
+                under_way = under_way.saturating_add(1);
+            } else if view.history_tip.is_some_and(|tip| tip.saturating_sub(time) <= 30 * 1440) {
+                let value = parse_amount(line.amount.trim_start_matches(['+', '−', '-'])).unwrap_or(0);
+                if line.incoming { came = came.saturating_add(value); }
+                else { went = went.saturating_add(value); }
+            }
+        }
+        refs.push(action);
+        lines.push(std::mem::take(line));
     }
+    drop(details);
     app.set_ops_came(format!("+{}", amount(came)).into());
     app.set_ops_went(format!("−{}", amount(went)).into());
     app.set_ops_under_way(under_way);
     app.set_ops_tor_failed(i32::try_from(lines.iter().filter(|l| l.tor_failed).count()).unwrap_or(i32::MAX));
-    let mut names: Vec<SharedString> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut names = Vec::new();
     for line in &lines {
-        if !line.contact.is_empty() && !names.contains(&line.contact) {
+        if !line.contact.is_empty() && seen.insert(line.contact.as_str()) {
             names.push(line.contact.clone());
         }
     }
-    app.set_op_contacts(model(names));
+    publish(app.get_op_contacts(), names, |rows| app.set_op_contacts(rows));
     // Preserve the open record across a refresh that inserts or removes rows.
     if let Ok(index) = usize::try_from(app.get_op_detail()) {
         let selected = app.get_all_ops().row_data(index);
@@ -253,9 +275,8 @@ pub(super) fn show(
         }
     }
     mark_feed_days(&mut lines);
-    app.set_all_ops(model(lines));
     // 0.5.2: the terminal's own list: only the payments to OrkoSwap and from it
-    let funding: Vec<crate::ui::FundingRow> = ops
+    let funding: Vec<crate::ui::FundingRow> = lines
         .iter()
         .filter(|op| op.who.as_str() == "OrkoSwap")
         .take(40)
@@ -266,20 +287,65 @@ pub(super) fn show(
             cancelled: op.cancelled,
         })
         .collect();
-    app.global::<crate::ui::Marketplace>().set_funding_ops(model(funding));
     // the latest few on the main screen, each with the same way back to its text
-    let latest: Vec<Op> = ops.iter().zip(refs.iter()).take(6).map(|(o, r)| Op { show: r.shows(), cancel: r.cancels(), ..o.clone() }).collect();
+    let latest = lines.iter().take(6).map(|line| Op {
+        who: line.who.clone(), sub: line.sub.clone(), amount: line.amount.clone(), tone: line.tone,
+        show: line.show, cancel: line.cancel, cancelled: line.cancelled,
+    }).collect();
+    publish(app.get_all_ops(), lines, |rows| app.set_all_ops(rows));
+    let market = app.global::<crate::ui::Marketplace>();
+    publish(market.get_funding_ops(), funding, |rows| market.set_funding_ops(rows));
     // Payments with a separate card have their cancel button on that card.
     let carded: Vec<bool> = refs.iter().map(|r| match r {
-        OpRef::Send(op) | OpRef::Signed { op, .. } => contact_cards.iter().any(|card| card.op.as_str() == op.as_str()),
+        OpRef::Send(op) | OpRef::Signed { op, .. } => f.contact_cards.iter().any(|card| card.op.as_str() == op.as_str()),
         _ => false,
     }).collect();
-    app.set_op_carded(model(carded));
+    publish(app.get_op_carded(), carded, |rows| app.set_op_carded(rows));
     // A pending cancellation belongs to the original row.
     if f.op_rows != refs {
         app.global::<crate::ui::OpCancel>().set_asked(-1);
+        f.op_rows = refs;
     }
-    f.op_rows = refs;
-    app.set_ops(model(latest));
+    publish(app.get_ops(), latest, |rows| app.set_ops(rows));
     waits
+}
+
+#[test]
+fn unchanged_feed_keeps_models_and_changed_rows_replace_only_affected_lists() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let mut flow = Flow::default();
+    let market = app.global::<crate::ui::Marketplace>();
+    let mut poll = |id: &str, value| {
+        let view = View {
+            incoming: vec![IncomingRow {
+                slate_id: id.into(), value, orkoswap: true, kernel_height: Some(10),
+                status: "confirmed".into(), ..IncomingRow::default()
+            }],
+            history_tip: Some(40), k_conf: 10, ..View::default()
+        };
+        show(&app, &mut flow, &view, 0, 1_700_000_000, false)
+    };
+    poll("a", 4);
+    let first = app.get_all_ops();
+    let latest = app.get_ops();
+    let funding = market.get_funding_ops();
+    let carded = app.get_op_carded();
+    assert_eq!((first.row_count(), latest.row_count(), funding.row_count(), carded.row_count()), (1, 1, 1, 1));
+    app.set_op_detail(0);
+    poll("a", 4);
+    assert!(first == app.get_all_ops() && latest == app.get_ops());
+    assert!(funding == market.get_funding_ops() && carded == app.get_op_carded());
+    assert_eq!(app.get_op_detail(), 0);
+
+    poll("b", 4);
+    assert!(first != app.get_all_ops() && latest == app.get_ops());
+    assert_eq!(app.get_op_detail(), -1);
+    assert!(funding == market.get_funding_ops());
+    poll("b", 8);
+    assert!(latest != app.get_ops() && funding != market.get_funding_ops());
+    assert!(carded == app.get_op_carded());
+    Ok(())
 }

@@ -1302,9 +1302,20 @@ impl Host {
     }
 
     fn requested_route_profile(p: &HostParams, action: &str) -> Result<Option<connection::RouteProfile>, HostFail> {
+        use connection::{RouteProfile, Way};
         match p.route_profile {
             Some(id) if matches!(action, "checking" | "route_profile") && p.expected_revision.is_some() =>
-                Ok(Some(connection::RouteProfile::from_id(id).ok_or_else(|| bad_params("unknown route profile"))?)),
+                Ok(Some(RouteProfile::from_id(id).ok_or_else(|| bad_params("unknown route profile"))?)),
+            // Start direct sync and plain Tor in one write, without claiming a successful
+            // probe or granting other services access. require_unchanged_connection has
+            // matched the pending way and revision. Route::tor checks the bridge text.
+            Some(id) if action == "tor" && id == RouteProfile::Address as u8
+                && p.expected_way == Some(Way::Pending) && p.expected_revision.is_some()
+                && p.way == Some(Way::Tor) && p.checked == Some(false)
+                && p.sync_over_tor == Some(false) && p.nostr_direct == Some(true)
+                && p.consent == Some(true) && p.confirmed == Some(true)
+                && p.temporary_only != Some(true) && p.board_route.is_none() && p.exchange_route.is_none() =>
+                Ok(Some(RouteProfile::Address)),
             Some(_) => Err(bad_params("unexpected route profile")),
             None => Ok(None),
         }

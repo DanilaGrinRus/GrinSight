@@ -154,16 +154,6 @@ export global Wallets {
     callback refresh();
 }
 
-// Indexed like the waiting list. Step 0 hides the bar for non-payment items.
-export struct WaitStep {
-    step: int,
-    broken: bool,
-}
-
-export global WaitSteps {
-    in-out property <[WaitStep]> list;
-}
-
 export global Gauge {
     in-out property <bool> shown: false;
     in-out property <string> from;
@@ -369,6 +359,11 @@ export global Settings {
     // 0.5.3B: the notices are kept in their journals, but no counters show
     in-out property <bool> notices-muted: false;
     in-out property <bool> other-coins-enabled: false;
+    // Desktop only. The choice applies to the next window, before the wallet opens.
+    in property <bool> renderer-available;
+    in property <bool> renderer-safe-mode;
+    in-out property <bool> renderer-software;
+    callback choose-renderer(bool) -> bool;
     // Android: the owner may let the screen be captured. Making or
     // restoring a wallet, the password page and the 24 words stay closed
     // to it; `guard-screen` asks the program to open or close the window,

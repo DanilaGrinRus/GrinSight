@@ -88,6 +88,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\GrinSight.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\msvcp140.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\vcruntime140.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\vcruntime140_1.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\bin\grinsight-host.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#SourceDir}\bin\grinsight-chain.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#SourceDir}\bin\grinsight-mailbox.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
@@ -98,6 +101,7 @@ Source: "{#SourceDir}\bin\lyrebird.exe"; DestDir: "{app}\bin"; Flags: ignorevers
 Source: "{#SourceDir}\LICENSE-lyrebird.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE-GPL-3.0.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\FONT-LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
+Source: "{#SourceDir}\SKIA-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ExtraDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ExtraDir}\SHA256SUMS.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ExtraDir}\installed.txt"; DestDir: "{app}"; Flags: ignoreversion

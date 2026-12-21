@@ -8857,6 +8857,18 @@ msgstr "Kio/s"
 msgid "Automatically"
 msgstr "Automatiquement"
 
+msgid "Rendering"
+msgstr "Affichage"
+
+msgid "Without GPU"
+msgstr "Sans carte graphique"
+
+msgid "Changes take effect when you restart GrinSight."
+msgstr "Le changement prendra effet au redémarrage de GrinSight."
+
+msgid "After two failed starts, this window is running without the GPU."
+msgstr "Après deux échecs de démarrage, cette fenêtre fonctionne sans carte graphique."
+
 msgid "Choose manually"
 msgstr "Choisir manuellement"
 

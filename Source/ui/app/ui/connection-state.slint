@@ -1,5 +1,3 @@
-import { Device } from "theme.slint";
-
 export enum ConnectionStage { idle, question, running, result, partial, failed, confirm-direct, applying }
 export enum SetupStage { hidden, automatic, sync, running, success, failed, direct-notice, offline }
 
@@ -66,7 +64,13 @@ export global ConnectionCheck {
     in-out property <bool> setup-help;
     // Pending profiles have no active route. Keep this selection separate
     // from sync-over-tor, which is refreshed from the running host.
-    in-out property <bool> setup-chain-tor: !Device.phone;
+    in-out property <bool> setup-chain-tor: false;
+    in property <bool> offer-address-start;
+    public pure function start-notice(action: string, fallback: string) -> string {
+        if !root.offer-address-start || root.setup-chain-tor { return fallback; }
+        return action + " · " + @tr("Direct sync and Nostr") + "\n"
+            + @tr("Tor") + " · " + @tr("Address payments only") + "\n" + root.ip-notice;
+    }
     in property <bool> setup-interrupted;
     in property <string> setup-way;
     in property <int> relay-answered;

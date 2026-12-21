@@ -93,13 +93,19 @@ fn accept(dir: &Path, reply: &str) -> bool {
 /// 0.5.4A: the check is on unless it was switched off. A saved choice other
 /// than «on» is off, and so is the switched-off mark of an older version.
 fn allowed(dir: &Path) -> bool {
+    allowed_by_default(dir, true)
+}
+
+// A payment-only Tor route must not silently poll GitHub, or fall back
+// to clearnet. An explicit choice in the release menu still wins.
+fn allowed_by_default(dir: &Path, default_on: bool) -> bool {
     match fs::File::open(dir.join("preference")) {
         Ok(file) => {
             let mut choice = String::new();
             file.take(5).read_to_string(&mut choice).is_ok() && choice == "on\n"
         }
         Err(error) => {
-            error.kind() == ErrorKind::NotFound
+            default_on && error.kind() == ErrorKind::NotFound
                 && matches!(dir.join("disabled").try_exists(), Ok(false))
         }
     }
@@ -368,6 +374,10 @@ impl Drop for Watch {
     }
 }
 
+fn default_on(app: &App) -> bool {
+    app.global::<crate::ui::ConnectionCheck>().get_route_profile() != 2
+}
+
 pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
     args.host.as_ref()?;
     let settings = crate::settings_path(args)?;
@@ -387,7 +397,8 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
     });
     let news = app.global::<ReleaseNews>();
     news.set_available(true);
-    news.set_enabled(allowed(&ctx.dir));
+    let mut default_enabled = default_on(app);
+    news.set_enabled(allowed_by_default(&ctx.dir, default_enabled));
     wire_links(app);
     show(app, &ctx.dir);
     let weak = app.as_weak();
@@ -398,7 +409,7 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
         c.generation.fetch_add(1, Ordering::SeqCst);
         let saved = save_choice(&c.dir, enabled);
         news.set_save_error(saved.is_err());
-        news.set_enabled(allowed(&c.dir));
+        news.set_enabled(allowed_by_default(&c.dir, default_on(&app)));
         show(&app, &c.dir);
         // a new choice is looked up on disk at once
         if let Ok(mut wait) = c.wait_until.lock() {
@@ -426,6 +437,12 @@ pub(crate) fn install(app: &App, args: &Args) -> Option<Watch> {
     let c = ctx.clone();
     timer.start(slint::TimerMode::Repeated, Duration::from_secs(3), move || {
         if let Some(app) = weak.upgrade() {
+            if default_enabled != default_on(&app) {
+                default_enabled = default_on(&app);
+                c.generation.fetch_add(1, Ordering::SeqCst);
+                app.global::<ReleaseNews>().set_enabled(allowed_by_default(&c.dir, default_enabled));
+                show(&app, &c.dir);
+            }
             if app.global::<ReleaseNews>().get_enabled() {
                 begin(&app, &c);
             }
@@ -801,6 +818,7 @@ mod tests {
         let result = (|| -> std::io::Result<()> {
             // 0.5.4A: with no saved choice the check is on
             assert!(allowed(&dir) && due(&dir, SystemTime::now()));
+            assert!(!allowed_by_default(&dir, false));
             save_choice(&dir, false)?;
             assert!(!allowed(&dir) && !claim_check(&dir)?);
             assert!(!dir.join("last-attempt").exists());
@@ -809,6 +827,7 @@ mod tests {
             assert!(!visible(&dir, "0.4.8", "0.4.7A"));
             assert!(visible(&dir, "0.4.9", "0.4.7A"));
             save_choice(&dir, true)?;
+            assert!(allowed_by_default(&dir, false));
             assert!(claim_check(&dir)?);
             assert!(!claim_check(&dir)?);
             let modified = fs::metadata(dir.join("last-attempt"))?.modified()?;
@@ -816,6 +835,7 @@ mod tests {
             assert!(due(&dir, modified + PERIOD));
             fs::remove_file(dir.join("preference"))?;
             assert!(allowed(&dir));
+            assert!(!allowed_by_default(&dir, false));
             // the switched-off mark of an older version keeps the check off
             fs::write(dir.join("disabled"), [])?;
             assert!(!allowed(&dir));

@@ -59,6 +59,7 @@ fn suggested_name(testnet: Option<bool>, height: Option<u64>) -> String {
 enum ExportOutcome {
     #[cfg(any(windows, test))]
     Saved(u64, Kind),
+    #[cfg(any(windows, target_os = "android", test))]
     Cancelled,
     #[cfg(any(windows, test))]
     DialogFailed,
@@ -77,6 +78,7 @@ impl ExportOutcome {
         match self {
             #[cfg(any(windows, test))]
             Self::Saved(height,kind) => fill(tr("{} saved at block {}.", "«{}». Файл сохранён для блока {}."), &[kind.words(), &height.to_string()]),
+            #[cfg(any(windows, target_os = "android", test))]
             Self::Cancelled => tr("Save cancelled.", "Сохранение отменено.").into(),
             #[cfg(any(windows, test))]
             Self::DialogFailed => dialog_error().into(),

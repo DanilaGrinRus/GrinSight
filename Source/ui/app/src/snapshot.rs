@@ -804,6 +804,10 @@ fn sample_market(market: &ui::Marketplace<'_>) {
 
 pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    if let Some(name) = &args.snapshot_renderer {
+        return desktop::capture(dir, name).map_err(|err| err.to_string());
+    }
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Headless(window.clone()))).map_err(|e| e.to_string())?;
     let app = App::new().map_err(|e| e.to_string())?;
@@ -1173,6 +1177,9 @@ pub fn draw(window: &Rc<MinimalSoftwareWindow>, path: &Path) -> Result<(), Strin
     });
     write_bmp(path, w, h, &pixels)
 }
+
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod desktop;
 
 /// 24-bit BMP, rows bottom up, each padded to four bytes.
 fn write_bmp(path: &Path, w: usize, h: usize, pixels: &[PremultipliedRgbaColor]) -> Result<(), String> {

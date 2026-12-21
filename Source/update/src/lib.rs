@@ -72,6 +72,9 @@ pub enum Asset {
     LinuxTarGz,
     LinuxDeb,
     LinuxRpm,
+    LinuxCompatTarGz,
+    LinuxCompatDeb,
+    LinuxCompatRpm,
     MacOsDmg,
 }
 
@@ -84,6 +87,9 @@ impl Asset {
             Self::LinuxTarGz => "linux-tar-gz",
             Self::LinuxDeb => "linux-deb",
             Self::LinuxRpm => "linux-rpm",
+            Self::LinuxCompatTarGz => "linux-compat-tar-gz",
+            Self::LinuxCompatDeb => "linux-compat-deb",
+            Self::LinuxCompatRpm => "linux-compat-rpm",
             Self::MacOsDmg => "macos-dmg",
         }
     }
@@ -96,6 +102,9 @@ impl Asset {
             Self::LinuxTarGz,
             Self::LinuxDeb,
             Self::LinuxRpm,
+            Self::LinuxCompatTarGz,
+            Self::LinuxCompatDeb,
+            Self::LinuxCompatRpm,
             Self::MacOsDmg,
         ]
         .into_iter()
@@ -111,6 +120,9 @@ impl Asset {
             Self::LinuxTarGz => "linux-x86_64.tar.gz",
             Self::LinuxDeb => "linux-amd64.deb",
             Self::LinuxRpm => "linux-x86_64.rpm",
+            Self::LinuxCompatTarGz => "linux-compat-x86_64.tar.gz",
+            Self::LinuxCompatDeb => "linux-compat-amd64.deb",
+            Self::LinuxCompatRpm => "linux-compat-x86_64.rpm",
             Self::MacOsDmg => "macos-universal.dmg",
         };
         Ok(format!("GrinSight-{release}-{suffix}"))
@@ -543,6 +555,28 @@ mod tests {
     /// falls back to the one built for both processors; a Mac with an Intel
     /// processor takes only the latter, and a release without it is said to
     /// be for another machine, not to lack the package.
+    #[test]
+    fn linux_editions_cannot_substitute_for_each_other() -> TestResult {
+        let key = public_key()?;
+        for (regular, compat, suffix) in [
+            (Asset::LinuxDeb, Asset::LinuxCompatDeb, "amd64.deb"),
+            (Asset::LinuxRpm, Asset::LinuxCompatRpm, "x86_64.rpm"),
+            (Asset::LinuxTarGz, Asset::LinuxCompatTarGz, "x86_64.tar.gz"),
+        ] {
+            assert_eq!(compat.filename("0.5.6")?, format!("GrinSight-0.5.6-linux-compat-{suffix}"));
+            for (wanted, other) in [(compat, regular), (regular, compat)] {
+                assert_eq!(Asset::parse_kind(wanted.kind()), Some(wanted));
+                let sums = manifest("0.5.6", wanted)?;
+                let bytes = sums.as_bytes();
+                let signature = sign(bytes)?;
+                let verify = |kind| verify_with_key("0.5.5", "0.5.6", kind, bytes, signature.as_ref(), &key);
+                assert_eq!(verify(wanted)?.filename(), wanted.filename("0.5.6")?);
+                assert!(matches!(verify(other), Err(Error::AssetMissing)));
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn the_mac_package_follows_the_processor() -> TestResult {
         let key = public_key()?;

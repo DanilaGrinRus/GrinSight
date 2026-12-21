@@ -1,7 +1,7 @@
-import { Divider, Card, Btn, Chip, Heading, Muted, Ask, Icons, IconBtn, Segment, ToggleChip } from "parts.slint";
+import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError } from "parts.slint";
 // Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
 
-import { Theme, Tint, Device, Settings, Glaux, Files, Help, Lamps, Back } from "theme.slint";
+import { Theme, Tint, Device, Settings, Glaux, Files, Help, Lamps } from "theme.slint";
 import { WalletPaths } from "pages.slint";
 import { WalletCheckBox, Sheet, TextBox } from "flows.slint";
 import { ReleaseNews, ReleaseOption } from "wallet-header.slint";
@@ -9,7 +9,7 @@ export { ReleaseOption }
 import { ConnectionCheck } from "connection.slint";
 import { Commands } from "flow.slint";
 import { Marketplace, BackupStatus, ModuleSettings } from "marketplace.slint";
-import { Contact, SyncRow } from "app-types.slint";
+import { SyncRow } from "app-types.slint";
 import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns } from "setting-rows.slint";
 
 // The whole path of following the chain, with the wallet's own numbers (О14).
@@ -269,22 +269,33 @@ export component SettingsSection inherits Card {
     }
 }
 
-export component AppearanceOption inherits VerticalLayout {
-    in property <string> label;
-    in property <string> value;
-    callback choose();
-    horizontal-stretch: 1;
-    min-width: 0px;
-    preferred-width: 0px;
-    spacing: 3px;
-    Muted { text: root.label; font-weight: 600; }
-    value-button := Btn {
-        // three choices in a row on a phone: a long word is shortened, never pushed out
-        elide-label: true;
-        text: root.value + "  ›";
-        accessible-label: root.label + " · " + root.value;
-        clicked => { root.choose(); }
+component RendererChoice inherits VerticalLayout {
+    private property <bool> failed;
+    spacing: 6px;
+    title := Heading { text: @tr("Rendering"); font-size: 14px; font-weight: 700; }
+    if Settings.renderer-safe-mode: Muted {
+        text: Theme.caution + @tr("After two failed starts, this window is running without the GPU.");
+        color: Theme.warn;
     }
+    Segmented {
+        for software[i] in [false, true]: option := Segment {
+            row: 0;
+            col: i;
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            wrap-label: true;
+            text: software ? @tr("Without GPU") : @tr("Automatically");
+            accessible-label: title.text + " · " + self.text;
+            selected: Settings.renderer-software == software;
+            clicked => {
+                root.failed = !Settings.choose-renderer(software);
+                if !root.failed { Settings.renderer-software = software; }
+            }
+        }
+    }
+    if root.failed: FormError { text: @tr("This choice could not be saved."); }
+    Muted { text: @tr("Changes take effect when you restart GrinSight."); }
 }
 
 export component SettingsSaveError inherits VerticalLayout {
@@ -370,6 +381,9 @@ export component SettingsSheet inherits Sheet {
 
     if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { }
     GridLayout {
+        // Cache the moving content, never the scroll viewport or an unbounded list.
+        cache-rendering-hint: !Device.phone && self.height > root.height
+            && self.width <= 1024phx && self.height <= 2048phx;
         spacing: root.narrow ? 12px : 18px;
         // The phone grid leaves room for translated category names.
         VerticalLayout {
@@ -454,6 +468,7 @@ export component SettingsSheet inherits Sheet {
                         }
                     }
                 }
+                if Settings.renderer-available: RendererChoice { }
                 RowGroup {
                     caption: @tr("Home tiles");
                     for id[i] in Settings.home-tiles: HorizontalLayout {

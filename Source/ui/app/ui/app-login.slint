@@ -4,7 +4,7 @@ import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon,
 
 import { Switch } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Settings, Find, Session, Wallets } from "theme.slint";
+import { Theme, Device, Settings, Session, Wallets } from "theme.slint";
 import { PathLine } from "pages.slint";
 import { Sheet, Field, WalletCheckBox } from "flows.slint";
 import { ReleaseNews, ReleaseFlag } from "wallet-header.slint";
@@ -570,11 +570,26 @@ export component Login inherits Rectangle {
     callback find-profiles();
     callback move-profile(int);
     callback select-profile(int);
-    // 0.4.9A: a light runs along the slogan, left to right and back, fading
-    // in and out at its ends; it rests while the wallet is being opened
-    property <float> sweep: -0.25;
-    animate sweep { duration: 2600ms; easing: ease-in-out; }
-    init => { sweep = 1.25; Wallets.refresh(); }
+    // The slogan is the only moving part of an idle login. Sample its glow at
+    // 25 Hz instead of redrawing the whole window at the display refresh rate.
+    private property <duration> sweep-time: 0ms;
+    private property <bool> reverse-sweep: false;
+    private property <float> progress: root.sweep-time / 2600ms;
+    private property <float> eased: root.progress * root.progress * (3 - 2 * root.progress);
+    private property <float> sweep: -0.25 + 1.5 * (root.reverse-sweep ? 1 - root.eased : root.eased);
+    Timer {
+        interval: root.sweep-time >= 2600ms ? 800ms : 40ms;
+        running: !root.busy && !root.short-options;
+        triggered => {
+            if root.sweep-time >= 2600ms {
+                root.reverse-sweep = !root.reverse-sweep;
+                root.sweep-time = 0ms;
+            } else {
+                root.sweep-time += 40ms;
+            }
+        }
+    }
+    init => { Wallets.refresh(); }
 
     private property <bool> bear-awake: false;
     Timer {
@@ -647,11 +662,6 @@ export component Login inherits Rectangle {
                 alignment: center;
                 Text { text: "Grin"; color: Theme.text; font-size: 34px; font-weight: 700; }
                 Text { text: "Sight"; color: #F5B800; font-size: 34px; font-weight: 700; }
-            }
-            shimmer-timer := Timer {
-                interval: 3400ms;
-                running: !root.busy;
-                triggered => { root.sweep = root.sweep > 0.5 ? -0.25 : 1.25; }
             }
             // Leave the first-run connection and node controls visible in short windows.
             if !root.short-options: HorizontalLayout {

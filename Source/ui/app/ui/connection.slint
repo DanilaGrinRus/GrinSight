@@ -1,4 +1,4 @@
-import { Theme, Device, Lamps } from "theme.slint";
+import { Theme, Lamps } from "theme.slint";
 import { Btn, BtnKind, Card, Heading, Muted } from "parts.slint";
 import { Sheet, WalletCheckBox } from "flows.slint";
 import { CopyLink } from "wallet-header.slint";
@@ -65,17 +65,19 @@ export component LoginConnectionQuestion inherits VerticalLayout {
         wrap: word-wrap;
     }
     if !root.first && ConnectionCheck.setup-help: Muted {
-        text: @tr("Nostr and outgoing payments wait until the check ends.");
+        text: ConnectionCheck.offer-address-start && !ConnectionCheck.setup-chain-tor
+            ? @tr("Transaction broadcast and address payments use Tor.")
+            : @tr("Nostr and outgoing payments wait until the check ends.");
         wrap: word-wrap;
     }
-    if !root.first && Device.phone: WalletCheckBox {
+    if !root.first: WalletCheckBox {
         text: @tr("Sync the Grin chain through Tor too");
         checked <=> ConnectionCheck.setup-chain-tor;
         enabled: !ConnectionCheck.busy;
     }
     Muted {
         text: Theme.caution + (root.first ? @tr("If you choose No, Grin nodes and Nostr relays will see your device's IP address.")
-            : !ConnectionCheck.setup-chain-tor ? @tr("Grin nodes see your IP during direct sync, even after the Tor check.")
+            : !ConnectionCheck.setup-chain-tor ? ConnectionCheck.start-notice(@tr("Start now"), @tr("Grin nodes see your IP during direct sync, even after the Tor check."))
             : @tr("Until the check ends, the wallet will contact Grin nodes directly, and they will see your device's IP address. If you wait, your data updates in 1–2 minutes."));
         color: Theme.warn; wrap: word-wrap;
     }
@@ -118,11 +120,12 @@ export component ConnectionSetupCard inherits Card {
             Btn { size: S; text: @tr("Cancel"); clicked => { ConnectionCheck.stop(); } }
         }
         if ConnectionCheck.setup-stage == SetupStage.success: Heading {
-            text: @tr("Connection set up: {} · relays: {} of {}", ConnectionCheck.setup-way, ConnectionCheck.relay-answered, ConnectionCheck.relay-total);
+            text: ConnectionCheck.relay-total == 0 ? ConnectionCheck.result
+                : @tr("Connection set up: {} · relays: {} of {}", ConnectionCheck.setup-way, ConnectionCheck.relay-answered, ConnectionCheck.relay-total);
             wrap: word-wrap;
         }
         // 0.4.9A: Tor found only through Snowflake: slower, and Nostr takes minutes
-        if ConnectionCheck.setup-stage == SetupStage.success && ConnectionCheck.setup-way == "Snowflake": Text {
+        if ConnectionCheck.setup-stage == SetupStage.success && ConnectionCheck.setup-way == "Snowflake" && ConnectionCheck.relay-total > 0: Text {
             text: @tr("Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.");
             color: Theme.muted;
             font-size: 13px;
@@ -143,7 +146,12 @@ export component ConnectionSetupCard inherits Card {
         }
         if ConnectionCheck.can-resume-direct-sync: VerticalLayout {
             spacing: 6px;
-            Muted { color: Theme.warn; text: Theme.caution + @tr("Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."); wrap: word-wrap; }
+            Muted {
+                color: Theme.warn;
+                text: Theme.caution + ConnectionCheck.start-notice(@tr("Sync directly and check Tor"),
+                    @tr("Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."));
+                wrap: word-wrap;
+            }
             Btn {
                 kind: primary;
                 enabled: !ConnectionCheck.busy && ConnectionCheck.try-any;
@@ -157,7 +165,8 @@ export component ConnectionSetupCard inherits Card {
             clicked => { ConnectionCheck.begin(); }
         }
         if ConnectionCheck.setup-stage == SetupStage.failed: FreshBridge {}
-        if ConnectionCheck.setup-stage == SetupStage.failed && !ConnectionCheck.ip-acknowledged: Muted {
+        if ConnectionCheck.setup-stage == SetupStage.failed && !ConnectionCheck.ip-acknowledged
+            && !(ConnectionCheck.can-resume-direct-sync && ConnectionCheck.offer-address-start && !ConnectionCheck.setup-chain-tor): Muted {
             color: Theme.warn; text: Theme.caution + ConnectionCheck.ip-notice; wrap: word-wrap;
         }
         if ConnectionCheck.setup-stage == SetupStage.failed: Btn {

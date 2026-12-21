@@ -8857,6 +8857,18 @@ msgstr "KiB/秒"
 msgid "Automatically"
 msgstr "自动"
 
+msgid "Rendering"
+msgstr "显示方式"
+
+msgid "Without GPU"
+msgstr "不使用 GPU"
+
+msgid "Changes take effect when you restart GrinSight."
+msgstr "重启 GrinSight 后生效。"
+
+msgid "After two failed starts, this window is running without the GPU."
+msgstr "连续两次启动失败，当前窗口未使用 GPU。"
+
 msgid "Choose manually"
 msgstr "手动选择"
 

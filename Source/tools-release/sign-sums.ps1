@@ -31,6 +31,13 @@ $required.Add("$prefix-linux-amd64.deb", 'linux-x86_64')
 $required.Add("$prefix-linux-x86_64.rpm", 'linux-x86_64')
 $required.Add("$prefix-android-arm64.apk", 'android-arm64')
 $numericVersion = [Version]($ReleaseVersion -creplace '[A-Z]$', '')
+if ($numericVersion -ge [Version]'0.5.6') {
+    foreach ($suffix in 'amd64.deb','x86_64.rpm','x86_64.tar.gz') {
+        $required.Add("$prefix-linux-compat-$suffix", 'linux-x86_64')
+    }
+    $required.Add('PKGBUILD.compat', 'linux-x86_64')
+    $required.Add('PKGBUILD', 'linux-x86_64')
+}
 $macTarget = if ($numericVersion -gt [Version]'0.5.0' -or
     ($numericVersion -eq [Version]'0.5.0' -and $ReleaseVersion -cne '0.5.0')) { 'macos-arm64' } else { 'macos-universal' }
 $required.Add("$prefix-$macTarget.dmg", $macTarget)

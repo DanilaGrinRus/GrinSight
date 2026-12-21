@@ -2,11 +2,10 @@
 # GrinSight for macOS: builds the wallet and its selected helpers for the
 # architectures supported by this release, makes GrinSight.app and a .dmg in
 # dist-macos/, and runs the interface scenario against the built programs.
-# Runs on any Mac with Rust (rustup) and Xcode's command line tools, and on
-# GitHub's macOS machines (.github/workflows/build-macos.yml). The bundle is
+# Requires pre-staged inputs, Rust and Xcode's command line tools. The bundle is
 # ad-hoc signed and verified locally. Developer ID and notarization are separate.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$(dirname "$0")" && pwd -P)
 cd "$ROOT"
 TOOLCHAIN=${TOOLCHAIN:-1.100.1}
 OUT="$ROOT/dist-macos"
@@ -34,27 +33,30 @@ if (("${#host_features[@]}")); then host_flags+=(--features "$(IFS=,; printf '%s
 [[ $(uname -s) == Darwin ]] || { echo "Requires macOS, Xcode command line tools, codesign and hdiutil."; exit 2; }
 say() { echo "$(date +%H:%M:%S) $*"; }
 if [[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]]; then
-  python3 "$ROOT/tools-release/build-record.py" begin --allow-registry
+  python3 "$ROOT/tools-release/build-record.py" begin
 fi
 
-rustup toolchain install "$TOOLCHAIN" --profile minimal >/dev/null
-for t in "${targets[@]}"; do rustup target add --toolchain "$TOOLCHAIN" "$t" >/dev/null; done
-export RUSTUP_TOOLCHAIN=$TOOLCHAIN
-
-# Use the common registry in a prepared checkout. A clean macOS worker
-# obtains the locked packages once before any helper is built.
-if [[ ! -d vendor-crates ]]; then
-  python3 tools-audit/release-cargo-sources.py prepare
-fi
-
+export RUSTUP_TOOLCHAIN=$TOOLCHAIN RUSTUP_AUTO_INSTALL=0 CARGO_NET_OFFLINE=true
+export MACOSX_DEPLOYMENT_TARGET=11.0
+[[ -d vendor-crates ]] || { say "Prepare the locked Cargo registry first"; exit 1; }
 export CARGO_TARGET_DIR="$ROOT/target-macos"
+unset FORCE_SKIA_BUILD FORCE_SKIA_BINARIES_DOWNLOAD DOCS_RS SKIA_DEBUG \
+  SKIA_USE_SYSTEM_LIBRARIES SKIA_BUILD_DEFINES SKIA_GN_ARGS \
+  SKIA_SOURCE_DIR SKIA_LIBRARY_SEARCH_PATH SKIA_BINARIES_URL
+stage_skia=(python3 "$ROOT/tools-release/stage-skia.py"
+  --cache "${GRINSIGHT_SKIA_CACHE:-$HOME/.cache/grinsight/skia}"
+  --stage "$CARGO_TARGET_DIR/skia" "${targets[@]}")
+SKIA_BINARIES_URL=$("${stage_skia[@]}")
+export SKIA_BINARIES_URL
+export GRINSIGHT_TOR_BUNDLE_DIR="${GRINSIGHT_TOR_BUNDLE_DIR:-$HOME/.cache/grinsight/tor}"
+[[ -d $GRINSIGHT_TOR_BUNDLE_DIR ]] || { say "Missing Tor Expert Bundle cache"; exit 1; }
 path_check="$ROOT/tools-release/build-paths.py"
 CARGO_ENCODED_RUSTFLAGS=$(python3 "$path_check" encoded "$CARGO_TARGET_DIR")
 export CARGO_ENCODED_RUSTFLAGS
 build() { local what=$1 dir=$2 t=$3; shift 3; local s=$SECONDS kind=core jobs
   if [[ $what == ui ]]; then kind=ui; fi
   jobs=$(python3 "$ROOT/tools-release/build-jobs.py" "$kind")
-  (cd "$dir" && cargo build --jobs "$jobs" --timings --release --locked -q --target "$t" "$@"); say "$what $t built in $((SECONDS - s)) s"; }
+  (cd "$dir" && cargo build --offline --jobs "$jobs" --timings --release --locked -q --target "$t" "$@"); say "$what $t built in $((SECONDS - s)) s"; }
 for t in "${targets[@]}"; do
   build host paycore/host "$t" --bin fly-paycore-host "${host_flags[@]}"
   build chain chain/fly-chain "$t"
@@ -69,6 +71,8 @@ for t in "${targets[@]}"; do
 done
 
 rm -rf "$OUT" && mkdir -p "$OUT"
+"${stage_skia[@]}" --receipt "$OUT/SKIA-INPUTS.txt" >/dev/null
+cat "$OUT/SKIA-INPUTS.txt"
 APP="$OUT/GrinSight.app"
 mkdir -p "$APP/Contents/MacOS/bin" "$APP/Contents/Resources"
 universal() { # name, destination
@@ -122,6 +126,7 @@ PLIST
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist") == "$bundle_version" ]]
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") == "$numeric_version" ]]
 cp "$ROOT/dist-files/LICENSE-GPL-3.0.txt" "$APP/Contents/Resources/"
+cp "$ROOT/dist-files/SKIA-LICENSE.txt" "$APP/Contents/Resources/"
 for font in Onest Inter DejaVu WalletCJK; do
   cp "$ROOT/ui/app/fonts/LICENSE-$font.txt" "$APP/Contents/Resources/"
 done

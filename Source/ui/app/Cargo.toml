@@ -17,6 +17,8 @@ path = "src/main.rs"
 [features]
 # Offline UI scenarios and screenshots, excluded from packaged builds.
 qa-tools = []
+# The Debian 10 package uses Slint software and must not link the newer Skia ABI.
+linux-skia = ["slint/renderer-skia", "dep:skia-bindings"]
 default = ["staged-layout"]
 layout-audit = ["fly-ui-layout/layout-audit"]
 staged-layout = ["fly-ui-layout/staged-layout"]
@@ -41,12 +43,26 @@ tempfile = "3"
 zeroize = "1"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-slint = { version = "=1.19.1", features = ["renderer-software", "software-renderer-systemfonts"] }
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std", "compat-1-2", "backend-winit", "accessibility", "system-tray",
+    "renderer-software", "software-renderer-systemfonts",
+] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["renderer-skia"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+skia-bindings = { version = "=0.157.0", optional = true, default-features = false, features = ["binary-cache", "no-compile"] }
+
+# If the pinned local binary is missing, stop before Skia's source download.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+skia-bindings = { version = "=0.157.0", default-features = false, features = ["binary-cache", "no-compile"] }
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "=5.5.0"
 raw-window-handle = "=0.6.2"
-slint = { version = "=1.19.1", features = ["raw-window-handle-06"] }
+# Prefer Skia GL on Windows. Skia still tries D3D and raster if GL cannot initialize.
+slint = { version = "=1.19.1", default-features = false, features = ["raw-window-handle-06", "renderer-skia-opengl"] }
 windows = { version = "=0.62.2", features = ["Foundation", "System", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 
 # 0.5.1: the system's "Save as" window
@@ -63,8 +79,6 @@ rustix = { version = "1.1.6", features = ["fs", "process"] }
 [target.'cfg(target_os = "android")'.dependencies]
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06", "renderer-software"] }
 webbrowser = "=1.2.7"
-# If the pinned local binary is missing, stop before Skia's source download.
-skia-bindings = { version = "=0.157.0", default-features = false, features = ["binary-cache", "no-compile"] }
 
 [build-dependencies]
 rspolib = "0.1.2"

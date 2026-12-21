@@ -2149,12 +2149,6 @@ fn finish_open_if_ready(app: &App) {
         finish_opening(app);
         app.set_busy(false);
         app.set_page(1);
-        let last_failure = with(|f| f.profile.as_deref().and_then(crate::last_ui_failure::time));
-        let journal = with(|f| {
-            f.journal.last_ui_failure = last_failure;
-            f.journal.clone()
-        });
-        crate::show_problems(app, &journal);
         marketplace::tick(app);
     }
 }
@@ -2203,6 +2197,12 @@ fn read_wallet(app: &App, after_action: bool) {
                 "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute.",
                 "Кошелёк не выдал баланс за две минуты: цепь ещё проверяется или публичные ноды и Tor медленные. Попробуйте войти ещё раз через минуту.").into());
             return;
+        }
+        if first {
+            // show_chain publishes the journal as part of this same snapshot.
+            with(|f| {
+                f.journal.last_ui_failure = f.profile.as_deref().and_then(crate::last_ui_failure::time);
+            });
         }
         apply(app, view);
         if opening {

@@ -37,6 +37,7 @@ jobs:
           python3 Source/ui/app/lang/check_catalogues.py
           python3 Source/ui/app/layout/stages/test_check.py
           python3 Source/tools-audit/test-release-inputs.py
+          python3 Source/tools-audit/test-unix-skia.py
           python3 Source/tools-audit/test-package-versions.py
           {
             echo "Commit \`$GITHUB_SHA\`"

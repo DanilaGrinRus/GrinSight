@@ -5,6 +5,7 @@ param([ValidatePattern('^\d+\.\d+\.\d+[A-Z]?$')][string]$Version, [ValidatePatte
       [ValidatePattern('^(-testboard)?$')][string]$Mark = '')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
+. (Join-Path $PSScriptRoot 'tools-release\windows-crt.ps1')
 $packageVersion = Get-GrinSightPackageVersion
 if (!$Version) { $Version = $packageVersion.display }
 if ($Version -cne $packageVersion.display) { throw 'Requested package version differs from the UI version' }
@@ -23,10 +24,13 @@ $out = Join-Path $dist ('onefile-' + [Guid]::NewGuid().ToString('N'))
 $catalog = Join-Path $out 'runtime.catalog'
 $lines = [Collections.Generic.List[string]]::new()
 $lines.Add($zipHash)
+$crtPins = Get-GrinSightCrtPins
+$skiaLicenseHash = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'dist-files\SKIA-LICENSE.txt') -Algorithm SHA256).Hash
 $required = @('GrinSight.exe','README.txt','LICENSE-GPL-3.0.txt','SHA256SUMS.txt',
-    'bin\grinsight-chain.exe','bin\grinsight-mailbox.exe','bin\grinsight-host.exe')
+    'FONT-LICENSES.txt','SKIA-LICENSE.txt',
+    'bin\grinsight-chain.exe','bin\grinsight-mailbox.exe','bin\grinsight-host.exe') + @($crtPins.Keys)
 $allowed = $required + @('bin\grinsight-onion.exe','bin\grinsight-board.exe','bin\grinsight-exchange.exe',
-    'bin\lyrebird.exe','LICENSE-lyrebird.txt','FONT-LICENSES.txt')
+    'bin\lyrebird.exe','LICENSE-lyrebird.txt')
 $seen = @{}
 $root = $null
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -38,14 +42,25 @@ try {
         $prefix = $Matches[1]
         $relative = $Matches[2]
         if (-not $root) { $root = $prefix }
-        if ($prefix -cne $root -or $relative -cnotin $allowed -or $seen.ContainsKey($relative)) {
+        if ($prefix -cne $root -or !$allowed.Contains($relative) -or $seen.ContainsKey($relative)) {
             throw 'Unexpected or duplicate file in portable ZIP.'
+        }
+        # Reject a Windows reparse point or Unix symlink before reading the entry.
+        if (($entry.ExternalAttributes -band 0x400) -or (($entry.ExternalAttributes -shr 16 -band 0xf000) -eq 0xa000)) {
+            throw "Link in portable ZIP: $relative"
         }
         $seen[$relative] = $true
         $stream = $entry.Open()
         $sha = [Security.Cryptography.SHA256]::Create()
         try { $hash = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','').ToLowerInvariant() }
         finally { $stream.Dispose(); $sha.Dispose() }
+        # A matching ZIP checksum alone does not establish the version of the bundled CRT.
+        if ($crtPins.Contains($relative) -and $hash -ne $crtPins[$relative]) {
+            throw "CRT checksum mismatch in portable ZIP: $relative"
+        }
+        if ($relative -ceq 'SKIA-LICENSE.txt' -and $hash -ne $skiaLicenseHash) {
+            throw 'Skia license mismatch in portable ZIP.'
+        }
         $lines.Add((@($relative,$hash,$entry.Length,$entry.FullName) -join [char]9))
     }
 } finally { $archive.Dispose() }

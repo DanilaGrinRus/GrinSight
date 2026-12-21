@@ -16,20 +16,17 @@ Both changes are in `fonts/vectorfont.rs` and are marked `GrinSight change`.
    pixel grid where the font carries hints.
 
 The software renderer draws the headless snapshots and software-rendered
-windows. The Android build explicitly selects it. The standard Windows
-window uses the FemtoVG OpenGL renderer. This patch only changes the
-software path.
+windows. The Windows build includes Skia and this software renderer.
+Only the software path uses these font adjustments.
 
 At 13–15 px, a semibold stem can straddle two pixel columns. Whole-pixel
 placement and hinting sharpen those stems. Glyph spacing can shift by up
 to half a pixel while line layout stays unchanged.
 
-## Windows baseline check
+## Windows rendering check
 
-Slint 1.19.1 includes pixel alignment in the FemtoVG renderer's
-`itemrenderer.rs`, in `draw_glyph_run`, for half-pixel glyph placement
-(femtovg/femtovg#426). Verify this on a running Windows window with the
-default renderer. The software-only `--snapshot` output cannot exercise it.
+Inspect a live Windows window with Skia and repeat with the software
+renderer. The software-only `--snapshot` output cannot exercise Skia.
 
 At each of 100%, 125%, 150% and 200% display scale, inspect the baseline
 in all three button sizes, including “Отправить”, “Получить” and

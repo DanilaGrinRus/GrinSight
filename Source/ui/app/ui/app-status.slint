@@ -3,14 +3,13 @@ import { NoticeBell } from "notice-popups.slint";
 // Moved out of app.slint unchanged (0.5.3).
 
 import { PrivacyButton, BalanceEye } from "privacy.slint";
-import { Theme, Settings, Glaux, Help, Find, Gauge, Money, Lamps } from "theme.slint";
+import { Theme, Settings, Glaux, Gauge, Money, Lamps } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, FlipLogo, Icons, Icon, IconBtn, GrinSign, BtnKind, CountBadge } from "parts.slint";
 import { ReleaseNews, WalletActions } from "wallet-header.slint";
 import { WalletGuideData } from "wallet-guide.slint";
 import { FlowSigns } from "flow.slint";
 import { Marketplace } from "marketplace.slint";
 import { WalletNameButton } from "wallet-name.slint";
-import { Contact } from "app-types.slint";
 
 // 0.4.9A: how far the wallet has checked the chain, as a ruler: the marked
 // part is checked, the mark is where the wallet stands, the right end is the tip.
@@ -244,18 +243,6 @@ export component PaymentDelivery inherits VerticalLayout {
       // GRIN's price apart from the button, under it at the right
       if root.with-modules && Marketplace.price-line != "": price-line := PriceNote { line: Marketplace.price-line; }
     }
-}
-
-// 0.4.9A: one part of the money: a small word over a number.
-export component MoneyCell inherits VerticalLayout {
-    in property <string> label;
-    in property <string> value;
-    in property <color> ink: Theme.text;
-    spacing: 1px;
-    horizontal-stretch: 1;
-    min-width: 0px;
-    Text { text: root.label; color: Theme.muted; font-size: 12px; overflow: elide; }
-    Text { text: root.value; color: root.ink; font-size: 14px; overflow: elide; }
 }
 
 // 0.4.9C: the phone. One page shows one of four parts, picked in the bar
@@ -501,78 +488,6 @@ export component PhoneRow inherits Rectangle {
     if !root.last: Rectangle { x: 12px; y: parent.height - 1px; width: parent.width - 24px; height: 1px; background: Theme.line; }
 }
 
-// One of the ways from the main screen of a phone: a sign and a word under it.
-export component PhoneTile inherits Rectangle {
-    in property <string> sign;
-    in property <string> label;
-    in property <string> compact-label: root.label;
-    // 0.5.0: new messages waiting behind the tile
-    in property <int> count;
-    // what the tile opened is on the screen
-    in property <bool> selected;
-    callback clicked();
-    // equal shares of the row, whatever the length of the word
-    horizontal-stretch: 1;
-    min-width: 0px;
-    preferred-width: 0px;
-    height: 82px;
-    border-radius: Theme.corner(14px);
-    border-width: 1px;
-    border-color: root.selected ? Theme.accent.with-alpha(0.6) : Theme.line;
-    background: tile-touch.pressed || root.selected ? Theme.soft : Theme.glass;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-checkable: true;
-    accessible-checked: root.selected;
-    accessible-action-default => { root.clicked(); }
-    tile-touch := TouchArea { clicked => { root.clicked(); } }
-    // A tile gets its share of the row before choosing a shorter caption.
-    VerticalLayout {
-        x: 0px; y: 0px;
-        width: parent.width; height: parent.height;
-        alignment: start;
-        spacing: 5px;
-        padding-top: 8px;
-        padding-left: 4px;
-        padding-right: 4px;
-        HorizontalLayout {
-            alignment: center;
-            Rectangle {
-                width: 32px; height: 32px;
-                border-radius: 11px;
-                background: Theme.soft;
-                Icon { sign: root.sign; size: 20px; tint: Theme.accent; }
-            }
-        }
-        Text { text: root.width < 100px ? root.compact-label : root.label; horizontal-alignment: center; font-size: 12px; color: Theme.text; wrap: word-wrap; overflow: elide; }
-    }
-    if root.count > 0: CountBadge { count: root.count; x: parent.width - self.width - 6px; y: 6px; }
-}
-
-// Under the latest payments of a phone: one press to the windows asked for
-// most, which otherwise wait behind «Contacts» and «More». A module this
-// build does not have leaves its place to the others.
-export component PhoneWays inherits HorizontalLayout {
-    callback open(int);
-    callback connection();
-    callback board();
-    spacing: 8px;
-    // not switched on yet: the press asks for the consent the module needs
-    if Marketplace.exchange-available || Marketplace.exchange-enabled: PhoneTile {
-        sign: Icons.swap;
-        label: @tr("Exchange service");
-        clicked => { if (Marketplace.exchange-enabled) { Marketplace.exchange(); } else { Marketplace.open-service(2); } }
-    }
-    if Marketplace.board-available: PhoneTile {
-        sign: Icons.announce;
-        label: @tr("Board");
-        count: Marketplace.unseen;
-        clicked => { root.board(); }
-    }
-    PhoneTile { sign: Icons.file-text; label: @tr("Manage coins"); compact-label: @tr("Outputs"); clicked => { root.open(13); } }
-    PhoneTile { sign: Icons.relay; label: @tr("Connection"); clicked => { root.connection(); } }
-}
-
 export component PhoneMore inherits VerticalLayout {
     in property <string> version;
     in property <int> active-problems;
@@ -615,20 +530,5 @@ export component PhoneMore inherits VerticalLayout {
             PhoneRow { sign: Icons.settings; title: @tr("Settings"); note: @tr("Appearance, security, payments, recovery, updates"); clicked => { root.settings(); } }
             help-row := PhoneRow { sign: "M 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 C 17 3 21 7 21 12 Z M 9 9 C 9 6 15 6 15 9 C 15 11 12 11 12 13 M 12 17 L 12 17.2"; title: @tr("Help"); last: true; clicked => { WalletGuideData.open = true; } }
         }
-    }
-}
-
-// 0.5.2: "Find coins", one link wherever the balance card puts it
-export component FindCoinsLink inherits VerticalLayout {
-    in property <bool> arrow: true;
-    callback clicked();
-    alignment: center;
-    find-outputs := Btn {
-        kind: text;
-        size: S;
-        text: @tr("Find coins");
-        link-arrow: root.arrow;
-        horizontal-stretch: 0;
-        clicked => { root.clicked(); }
     }
 }

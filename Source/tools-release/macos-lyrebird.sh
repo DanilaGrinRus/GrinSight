@@ -16,12 +16,7 @@ for arch in "$@"; do
     *) echo "Unsupported macOS architecture: $arch" >&2; exit 2 ;;
   esac
   archive="tor-expert-bundle-macos-$bundle_arch-$version.tar.gz"
-  if [[ -n "${GRINSIGHT_TOR_BUNDLE_DIR:-}" ]]; then
-    cp "$GRINSIGHT_TOR_BUNDLE_DIR/$archive" "$scratch/$archive"
-  else
-    curl --fail --location --retry 2 --output "$scratch/$archive" \
-      "https://archive.torproject.org/tor-package-archive/torbrowser/$version/$archive"
-  fi
+  cp "${GRINSIGHT_TOR_BUNDLE_DIR:?Missing offline Tor archive directory}/$archive" "$scratch/$archive"
   (cd "$scratch" && printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -)
   mkdir "$scratch/$arch"
   tar -xzf "$scratch/$archive" -C "$scratch/$arch" tor/pluggable_transports/lyrebird docs/lyrebird.txt

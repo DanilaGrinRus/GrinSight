@@ -2,7 +2,7 @@
 # distributions inside the GrinSightBuild WSL distribution: see build-linux.sh.
 # Run: powershell -ExecutionPolicy Bypass -File .\Source\build-linux.ps1
 # -LogDirectory (or GRINSIGHT_BUILD_LOGS) is where the log goes; C:\DHW\ui-probe\out by default.
-param([ValidateSet('core','all')][string]$Phase='all',
+param([ValidateSet('core','all','check-ui')][string]$Phase='all',
       [string]$LogDirectory = $(if ($env:GRINSIGHT_BUILD_LOGS) { $env:GRINSIGHT_BUILD_LOGS } else { 'C:\DHW\ui-probe\out' }))
 $ErrorActionPreference = 'Continue'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -12,8 +12,18 @@ $log = Join-Path $LogDirectory "build-linux-$stamp-$runId.log"
 $scriptPath = (Join-Path $PSScriptRoot 'build-linux.sh').Replace('\', '/')
 $path = ([string](& wsl.exe -d GrinSightBuild --exec wslpath -a $scriptPath)).Trim()
 if ($LASTEXITCODE -ne 0 -or !$path) { throw 'Cannot locate the selected checkout in WSL.' }
-& wsl.exe -d GrinSightBuild -u root -- bash $path $Phase 2>&1 | ForEach-Object { $l = "$_"; if ($l -ne 'System.Management.Automation.RemoteException') { Write-Host $l; Add-Content -Path $log -Value $l -Encoding utf8 } }
-$code = $LASTEXITCODE
+# Keep the release inputs when this wrapper is called outside the packaging runner.
+$previous = $env:WSLENV
+try {
+    $forward = foreach ($name in 'GRINSIGHT_RELEASE_SOURCE_TREE','GRINSIGHT_VENDOR_FINGERPRINT','GRINSIGHT_WITH_EXCHANGE','CARGO_BUILD_JOBS') {
+        if ([Environment]::GetEnvironmentVariable($name) -and $previous -notmatch "(^|:)$name(/|:|$)") { "$name/u" }
+    }
+    $env:WSLENV = (@($previous) + @($forward) | Where-Object { $_ }) -join ':'
+    & wsl.exe -d GrinSightBuild -u root --exec bash $path $Phase 2>&1 | ForEach-Object { $l = "$_"; if ($l -ne 'System.Management.Automation.RemoteException') { Write-Host $l; Add-Content -Path $log -Value $l -Encoding utf8 } }
+    $code = $LASTEXITCODE
+} finally {
+    $env:WSLENV = $previous
+}
 Write-Host "exit=$code"
 Add-Content -Path $log -Value "exit=$code" -Encoding utf8
 Write-Host "Log: $log"

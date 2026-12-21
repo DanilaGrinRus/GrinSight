@@ -31,7 +31,21 @@
 - Android — `build-android.ps1`;
 - macOS — `build-macos.sh`.
 
-Зависимости собираются офлайн из `vendor-crates` по `.cargo/config.toml`; что нужно положить заранее, описано в [OFFLINE-RELEASE-INPUTS](../Documents/OFFLINE-RELEASE-INPUTS.md). Сборка Android ищет архивы Skia для arm64 и x86_64 в `C:\DHW\.toolchain\android-skia\0.157.0`. Другой корень кэша задаётся через `-SkiaCacheDirectory` или `GRINSIGHT_ANDROID_SKIA_CACHE`. Имена и контрольные суммы архивов закреплены в [stage-android-skia.ps1](stage-android-skia.ps1).
+Зависимости собираются офлайн из `vendor-crates` по `.cargo/config.toml`. Список файлов и порядок подготовки приведены в [OFFLINE-RELEASE-INPUTS](../Documents/OFFLINE-RELEASE-INPUTS.md). Имена и контрольные суммы архивов Skia закреплены в [skia-pins.json](skia-pins.json).
+
+Для Windows x64 положите архив в `C:\DHW\.toolchain\skia\0.157.0`. Корень кэша можно поменять через `GRINSIGHT_SKIA_CACHE`. Установщик и portable содержат три библиотеки Visual C++ рядом с окном. Сборщик сверяет их с [закреплёнными версиями](tools-release/windows-crt.ps1). Для другого пути к каталогу `Microsoft.VC143.CRT` задайте `GRINSIGHT_VC_REDIST`.
+
+Для Linux и macOS [подготовьте инструменты и архивы](../Documents/OFFLINE-RELEASE-INPUTS.md#linux-and-macos) до сборки. На всех трёх настольных платформах скрипты сверяют файлы Skia, записывают их суммы в `SKIA-INPUTS.txt` и работают без скачиваний. Для проверки окна и изолированного сценария в Debian без упаковки есть `bash Source/build-linux.sh check-ui`.
+
+На Linux выберите один комплект. Основной со Skia собирается на Debian 13 и требует glibc 2.39 или новее. Версию можно узнать командой `getconf GNU_LIBC_VERSION`. Для прежних систем есть файлы с `linux-compat` в имени, собранные на Debian 10. В них окно всегда рисуется программно, выбор рендера скрыт. Кошелёк использует тот же профиль. Пакеты устанавливаются в одно место.
+
+### Если окно не открывается
+
+После двух аварийных запусков подряд GrinSight открывает окно без видеокарты. Чтобы снова попробовать Skia, откройте «Настройки» → «Внешний вид» → «Рисование», выберите «Автоматически» и перезапустите приложение. Там же можно выбрать «Без видеокарты» вручную. Эти настройки не меняют кошелёк и подключение к сети.
+
+Для диагностики одного запуска предусмотрена переменная `GRINSIGHT_RENDERER=software` или `GRINSIGHT_RENDERER=skia`. Рядом с `ui.txt` в файле `renderer.log` записывается только способ рисования и причина выбора. [Правила безопасного запуска](docs/adr/desktop-renderer.ru.md).
+
+Для Android нужны архивы arm64 и x86_64 в `C:\DHW\.toolchain\android-skia\0.157.0`. Другой корень кэша задаётся через `-SkiaCacheDirectory` или `GRINSIGHT_ANDROID_SKIA_CACHE`.
 
 ## Тесты
 

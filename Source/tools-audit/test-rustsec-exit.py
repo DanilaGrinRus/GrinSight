@@ -31,6 +31,10 @@ class Gate(unittest.TestCase):
 
             self.assertEqual(run(), 1)
             self.assertEqual(len(json.loads((root / "hits.json").read_text(encoding="utf-8"))), 1)
+            lock = "Source/Cargo.lock"
+            package["locks"] = [lock]
+            self.assertEqual(run(), 1)
+            self.assertEqual(json.loads((root / "hits.json").read_text(encoding="utf-8"))[0]["package"]["locks"], [lock])
             accepted = dict(id="RUSTSEC-2000-0001", package="demo", version="1.0.0",
                             source=package["source"], reason="Synthetic fixture")
             (root / "accepted.json").write_text(json.dumps([accepted]))

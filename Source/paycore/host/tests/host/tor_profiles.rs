@@ -1,4 +1,5 @@
-//! Exercise the real host and permission stores without network helpers.
+//! Exercise the real host and permission stores offline. Where needed the
+//! chain and transport stand-ins exchange data in the test directory.
 use super::*;
 
 fn open(tmp: &Temp, create: bool) -> TestResult<Proc> {
@@ -107,6 +108,122 @@ fn check_grants(host: &mut Proc, grants: u8) -> TestResult {
         let status = host.ok(&format!("host.{module}.status"), json!({}))?;
         assert_eq!(status["direct_allowed"], grants & (1 << index) != 0, "{module}");
     }
+    Ok(())
+}
+
+fn address_start(revision: &Value) -> Value {
+    json!({
+        "action":"tor", "way":"tor", "bridges":"", "checked":false,
+        "route_profile":2, "sync_over_tor":false, "nostr_direct":true,
+        "consent":true, "confirmed":true, "expected_way":"pending", "expected_revision":revision
+    })
+}
+
+#[test]
+fn address_start_saves_one_unchecked_route_without_module_grants() -> TestResult {
+    let tmp = Temp::new("address-start")?;
+    let mut host = open(&tmp, true)?;
+    let initial = host.ok("host.connection", json!({}))?;
+    assert_eq!(initial["way"], "pending");
+    let applied = host.ok("host.connection", address_start(&initial["revision"]))?;
+    assert_eq!(applied["revision"].as_u64(), initial["revision"].as_u64().checked()?.checked_add(1));
+    assert_eq!(applied["way"], "tor");
+    assert_eq!(applied["route_profile"], 2);
+    assert_eq!(applied["sync_over_tor"], false);
+    assert_eq!(applied["nostr_direct"], true);
+    check_grants(&mut host, 0)?;
+    host = restart(&tmp, host)?;
+    let status = host.status()?;
+    assert_eq!(status["direct_post"], false);
+    assert_eq!(status["tor_off"], false);
+    for route in [&applied, &status["connection"]] {
+        assert_eq!(route["bridges"], "");
+        assert_eq!(route["temporary_sync"], false);
+        for key in ["checked", "direct_consent", "verified_relays", "board_route", "exchange_route"] {
+            assert_eq!(route.get(key), Some(&Value::Null), "{key}");
+        }
+    }
+    check_grants(&mut host, 0)?;
+    assert_eq!(host.end()?.0, 0);
+    Ok(())
+}
+
+#[test]
+fn address_start_keeps_chain_and_nostr_running_without_a_tor_receipt() -> TestResult {
+    for restore in [false, true] {
+        let tmp = Temp::new(if restore { "address-restore" } else { "address-create" })?;
+        let relay = tmp.relay()?;
+        let start = || Proc::with_chain(HOST, &tmp.0, "p", Some(&relay), "fixture.invalid");
+        let mut host = start()?;
+        let password = "isolated address startup fixture";
+        if restore {
+            let phrase = std::iter::repeat_n("abandon", 23).chain(["art"]).collect::<Vec<_>>().join(" ");
+            host.ok("host.profile.restore", json!({"network":"test", "password":password, "mnemonic":phrase}))?;
+        } else {
+            host.ok("host.profile.create", json!({"network":"test", "password":password}))?;
+        }
+        host.ok("host.unlock", json!({"password":password}))?;
+        host.ok("paycore.identity.create", json!({}))?;
+        let initial = host.status()?;
+        assert_eq!(initial["chain"]["starts"], 0);
+        assert_eq!(initial["transport"]["starts"], 0);
+        host.ok("host.connection", address_start(&initial["connection"]["revision"]))?;
+        for reopened in [false, true] {
+            if reopened {
+                host.end()?;
+                host = start()?;
+                host.ok("host.unlock", json!({"password":password}))?;
+            }
+            // Android detaches and revokes any temporary grant on reattachment.
+            host.ok("host.connection", json!({"action":"stop_temporary_sync"}))?;
+            wait_for("direct chain and Nostr before any Tor check", || {
+                let status = host.status()?;
+                Ok(status["chain"]["phase"] == "ready" && status["transport"]["phase"] == "ready")
+            })?;
+            let status = host.status()?;
+            assert_eq!(status["connection"]["route_profile"], 2);
+            assert_eq!(status["connection"]["checked"], Value::Null);
+            assert_eq!(status["connection"]["temporary_sync"], false);
+            assert_eq!(status["direct_post"], false);
+            assert_eq!(status["tor_off"], false);
+            assert_eq!(status["chain"]["starts"], 1);
+        }
+        host.end()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn address_start_rejects_stale_incomplete_or_broader_consent() -> TestResult {
+    let tmp = Temp::new("address-consent")?;
+    let mut host = open(&tmp, true)?;
+    let initial = host.ok("host.connection", json!({}))?;
+    let request = address_start(&initial["revision"]);
+    for (key, value) in [
+        ("consent", json!(false)), ("confirmed", json!(false)),
+        ("expected_way", Value::Null), ("expected_revision", Value::Null),
+        ("sync_over_tor", Value::Null), ("nostr_direct", Value::Null),
+        ("route_profile", json!(0)), ("way", json!("snowflake")),
+        ("bridges", json!("unexpected")), ("checked", json!(true)), ("checked", Value::Null),
+        ("verified_relays", json!([])), ("board_route", json!("direct")), ("exchange_route", json!("direct")),
+        ("temporary_sync", json!(true)), ("temporary_only", json!(true)),
+    ] {
+        let mut wrong = request.clone();
+        wrong[key] = value;
+        assert_eq!(host.kind("host.connection", wrong)?, "invalid_params", "{key}");
+    }
+    assert_eq!(host.ok("host.connection", json!({}))?, initial);
+    let offline = host.ok("host.connection", json!({"action":"offline"}))?;
+    assert_eq!(offline["way"], "pending");
+    assert_eq!(host.kind("host.connection", request)?, "connection_changed");
+    assert_eq!(host.ok("host.connection", json!({}))?, offline);
+    let active = tor(&mut host)?;
+    let mut wrong = address_start(&active["revision"]);
+    wrong["expected_way"] = json!("tor");
+    assert_eq!(host.kind("host.connection", wrong)?, "invalid_params");
+    assert_eq!(host.ok("host.connection", json!({}))?, active);
+    check_grants(&mut host, 0)?;
+    assert_eq!(host.end()?.0, 0);
     Ok(())
 }
 

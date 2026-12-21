@@ -1,23 +1,20 @@
-import { FormError, Divider, Card, Btn, Chip, Heading, Muted, Ask, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
+import { FormError, Divider, Card, Btn, Chip, Heading, Muted, Ask, Icons, Icon, IconBtn, MenuItem, BtnKind, Segmented, Segment, ToggleChip, CountBadge, Choice } from "parts.slint";
 // The cards of the main window: balance, waiting, requisites, contacts, conversation, GlauxMail, link, operations, incoming.
 // Moved out of app.slint unchanged (0.5.3).
 import { ContactRoutes } from "contact-routes.slint";
 
-import { BalanceEye } from "privacy.slint";
 import { ChatRequests } from "request-state.slint";
 import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Settings, Glaux, Files, Find, Gauge, Money, InvoiceFor, Lamps, WaitSteps } from "theme.slint";
-import { ChatBox, ChatRead, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
+import { Theme, Device, Settings, Glaux, Files, Find, InvoiceFor, Lamps } from "theme.slint";
+import { ChatBox, ChatRead, ChatLine, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { AddressLine, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
 import { FlowSigns } from "flow.slint";
-import { ContactPayment } from "contact-payment.slint";
 import { Marketplace, BackupStatus, ModuleSettings } from "marketplace.slint";
-import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
-import { WalletStatusChip } from "app-settings.slint";
+import { Waiting, Contact, SyncRow } from "app-types.slint";
 import { FoldHeading, Toggle } from "app-login.slint";
-import { ChainGauge, StatusCell, PriceNote, PaymentDelivery, MoneyCell, BalanceSurface, BalanceAmount, FindCoinsLink } from "app-status.slint";
+import { StatusCell } from "app-status.slint";
 
 component SectionGlyph inherits Rectangle {
     in property <string> sign;

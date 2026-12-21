@@ -1212,6 +1212,22 @@ fn balance_and_verified_status_belong_to_one_wallet_state() {
          || matches!(seen, Some((0, ref s)) if s == "at_tip"), "{seen:?}");
 }
 
+#[test]
+fn only_an_unusable_opening_snapshot_skips_the_rest_of_the_read() {
+    for opening in [true, false] {
+        let mut asked = Vec::new();
+        let view = gather_from(None, None, opening, |method, _| {
+            asked.push(method.to_owned());
+            Ok(Value::Null)
+        });
+        assert!(view.balance.is_none());
+        assert!(asked.iter().any(|method| method == "paycore.wallet.chain_status"));
+        for method in ["paycore.history", "paycore.search.status"] {
+            assert_eq!(asked.iter().any(|name| name == method), !opening, "{asked:?}");
+        }
+    }
+}
+
 /// 0.4.9B: the wallet's own record of the balance is read before the
 /// question the chain process answers itself, and the first read of an
 /// opening does not ask that question at all. A chain process busy

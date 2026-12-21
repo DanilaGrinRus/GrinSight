@@ -19,6 +19,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
+. (Join-Path $PSScriptRoot 'tools-release\windows-crt.ps1')
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
 $mark = Get-GrinSightPackageMark
@@ -60,7 +61,10 @@ $licenses = foreach ($font in 'Onest','Inter','DejaVu','WalletCJK') {
     $font + [Environment]::NewLine + [IO.File]::ReadAllText((Join-Path $PSScriptRoot "ui\app\fonts\LICENSE-$font.txt"))
 }
 [IO.File]::WriteAllText((Join-Path $tree 'FONT-LICENSES.txt'), ($licenses -join ([Environment]::NewLine * 2)))
-$allowed += 'FONT-LICENSES.txt'
+[IO.File]::Copy((Join-Path $PSScriptRoot 'dist-files\SKIA-LICENSE.txt'), (Join-Path $tree 'SKIA-LICENSE.txt'), $false)
+$allowed += @('FONT-LICENSES.txt','SKIA-LICENSE.txt')
+Copy-GrinSightCrt -Destination $tree
+$allowed += @((Get-GrinSightCrtPins).Keys)
 Copy-Item -LiteralPath $WindowExe -Destination (Join-Path $tree 'GrinSight.exe')
 Copy-Item -LiteralPath $ChainExe -Destination (Join-Path $tree 'bin\grinsight-chain.exe')
 Copy-Item -LiteralPath $HostExe -Destination (Join-Path $tree 'bin\grinsight-host.exe')
@@ -85,6 +89,7 @@ $portableReadme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dist-files\RE
     "Chain freshness and payment confirmation are checked separately." + [Environment]::NewLine +
     "When sending a payment or issuing an invoice, keep the wallet open and unlocked until the exchange finishes. After a restart, check unfinished payments before starting a new exchange. A saved final transaction can be sent again." + [Environment]::NewLine +
     [Environment]::NewLine + $portableReadme))
+Assert-GrinSightCrt -Directory $tree
 $catalog = foreach ($rel in ($allowed | Sort-Object)) {
     if ($rel -ne 'SHA256SUMS.txt') {
         (Get-FileHash -LiteralPath (Join-Path $tree $rel)).Hash.ToLowerInvariant() + '  ' + $rel.Replace('\','/')

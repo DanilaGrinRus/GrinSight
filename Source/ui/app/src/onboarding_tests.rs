@@ -31,7 +31,7 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     crate::set_language(&app, "en");
     let wizard = app.global::<Onboarding>();
     let check = app.global::<ConnectionCheck>();
-    assert!(!wizard.get_chain() && check.get_setup_chain_tor());
+    assert!(!wizard.get_chain() && !check.get_setup_chain_tor());
     app.global::<Device>().set_phone(true);
     assert_eq!(wizard.get_mode(), 3);
     assert!(!wizard.get_chain() && !wizard.get_direct() && wizard.get_nostr_tor());
@@ -39,9 +39,10 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     app.show()?;
     window.set_size(PhysicalSize::new(390, 1000));
     let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 1000];
+        let size = window.size();
+        let mut frame = vec![PremultipliedRgbaColor::default(); size.width.saturating_mul(size.height) as usize];
         window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 390); });
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
     };
     wizard.set_open(true);
     wizard.set_step(3);
@@ -63,9 +64,33 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     app.set_has_profile(true);
     app.set_page(0);
     check.set_setup_stage(SetupStage::Sync);
+    let direct_notice = |action: &str| format!(
+        "!  {action} · Direct sync and Nostr\nTor · Address payments only\n{}", check.get_ip_notice()
+    );
+    for (phone, width) in [(true, 390), (false, 1100)] {
+        app.global::<Device>().set_phone(phone);
+        window.set_size(PhysicalSize::new(width, 1000));
+        check.set_offer_address_start(false);
+        paint();
+        assert!(shown(&app, "!  Grin nodes see your IP during direct sync, even after the Tor check."));
+        check.set_offer_address_start(true);
+        paint();
+        assert!(shown(&app, &direct_notice("Start now")));
+        press(&app, "Sync the Grin chain through Tor too")?;
+        paint();
+        assert!(check.get_setup_chain_tor());
+        assert!(!shown(&app, &direct_notice("Start now")));
+        press(&app, "Sync the Grin chain through Tor too")?;
+        assert!(!check.get_setup_chain_tor());
+    }
+    check.set_setup_stage(SetupStage::Offline);
+    check.set_can_resume_direct_sync(true);
+    app.set_page(1);
     paint();
-    press(&app, "Sync the Grin chain through Tor too")?;
-    assert!(check.get_setup_chain_tor());
+    assert!(shown(&app, &direct_notice("Sync directly and check Tor")));
+    check.set_offer_address_start(false);
+    paint();
+    assert!(shown(&app, "!  Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."));
     app.hide()?;
     let restored = App::new()?;
     restored.global::<Device>().set_phone(true);

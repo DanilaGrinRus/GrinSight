@@ -136,6 +136,21 @@ internal static class PortableLauncher
         return OwnedDataRoot(preferred) ? preferred : DirectoryUnder(local, "GrinSightLight");
     }
 
+    // Keep logs and other service files. Never follow a link while checking
+    // for uncatalogued libraries, including nested copies.
+    private static void CheckCacheFiles(string directory, HashSet<string> libraries)
+    {
+        foreach (string path in Directory.EnumerateFileSystemEntries(directory))
+        {
+            RejectLink(path);
+            if (Directory.Exists(path))
+                CheckCacheFiles(path, libraries);
+            else if (String.Equals(Path.GetExtension(path), ".dll", StringComparison.OrdinalIgnoreCase)
+                && !libraries.Contains(path))
+                throw new IOException("Unexpected DLL in the application cache.");
+        }
+    }
+
     private static string Prepare(out bool bundledOnion)
     {
         bundledOnion = false;
@@ -152,6 +167,7 @@ internal static class PortableLauncher
             using (var zip = new ZipArchive(payload, ZipArchiveMode.Read))
             {
                 DirectoryUnder(runtime, "bin");
+                var libraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 string line;
                 while ((line = manifest.ReadLine()) != null)
                 {
@@ -159,10 +175,13 @@ internal static class PortableLauncher
                     if (fields[0] == @"bin\grinsight-onion.exe") bundledOnion = true;
                     // The build generates paths only from its fixed package allowlist.
                     string target = Path.Combine(runtime, fields[0]);
+                    if (String.Equals(Path.GetExtension(target), ".dll", StringComparison.OrdinalIgnoreCase))
+                        libraries.Add(target);
                     long length = Int64.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture);
                     if (!Matches(target, fields[1], length))
                         Restore(zip.GetEntry(fields[3]), target, fields[1], length);
                 }
+                CheckCacheFiles(runtime, libraries);
             }
             return runtime;
         }

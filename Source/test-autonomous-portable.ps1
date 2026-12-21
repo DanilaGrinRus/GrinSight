@@ -3,6 +3,14 @@ param([Parameter(Mandatory)][string]$Executable,[Parameter(Mandatory)][string]$Q
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path -LiteralPath $Executable).Path
 . (Join-Path $PSScriptRoot 'package-version.ps1')
+. (Join-Path $PSScriptRoot 'tools-release\windows-crt.ps1')
+$skiaLicenseHash = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot 'dist-files\SKIA-LICENSE.txt') -Algorithm SHA256).Hash
+function Assert-PreparedPortable([string]$Directory) {
+    Assert-GrinSightCrt -Directory $Directory
+    if ((Get-FileHash -LiteralPath (Join-Path $Directory 'SKIA-LICENSE.txt') -Algorithm SHA256).Hash -ne $skiaLicenseHash) {
+        throw 'Skia license mismatch in the prepared portable.'
+    }
+}
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
 if ((Get-Item -LiteralPath $exe).VersionInfo.ProductVersion -ne $version) {throw 'Unexpected product version'}
@@ -26,8 +34,11 @@ Copy-Item -LiteralPath (Join-Path $fixtures 'main.history') -Destination (Join-P
 $runtime = $null
 foreach ($mode in @('--prepare-only', ('--verify-checkpoint main "{0}"' -f $pair),
                     ('--verify-checkpoint test "{0}"' -f $pair), '--check-install', $argsForScenario)) {
-    if ($mode -eq $argsForScenario) {
+    $scenario = $mode -eq $argsForScenario
+    if ($scenario) {
         $start.FileName = (Resolve-Path -LiteralPath $QaUi).Path
+        $qaDirectory = [IO.Path]::GetDirectoryName($start.FileName)
+        Assert-GrinSightCrt -Directory $qaDirectory
         $mode += ' --host "{0}\bin\grinsight-host.exe"' -f $runtime
     }
     $expected = if ($mode.StartsWith('--verify-checkpoint test')) {1} else {0}
@@ -49,6 +60,8 @@ foreach ($mode in @('--prepare-only', ('--verify-checkpoint main "{0}"' -f $pair
             throw "Portable preparation failed in $test. Choose a shorter private smoke-test root if needed. $($failure.GetAwaiter().GetResult())"
         }
         if ($code -ne $expected) {throw "Exit $code in $mode, expected $expected. Inspect $test\checks\scenario.log. $($failure.GetAwaiter().GetResult())"}
+        # The packaged window checks its loaded DLL paths before returning.
+        if ($mode -eq '--check-install') { Write-Output 'UI_LOCAL_CRT_VERIFIED=1' }
         if ($prepare) {
             $prepared = @($answer.GetAwaiter().GetResult() -split '\r?\n' | Where-Object { $_ -like 'PORTABLE_RUNTIME=*' })
             if ($prepared.Count -ne 1) { throw 'The portable launcher did not report its runtime path' }
@@ -57,6 +70,7 @@ foreach ($mode in @('--prepare-only', ('--verify-checkpoint main "{0}"' -f $pair
             if ([IO.Path]::GetDirectoryName($runtime) -ne $cache -or ![IO.Directory]::Exists($runtime)) {
                 throw 'The prepared runtime is outside the isolated portable cache or is missing'
             }
+            Assert-PreparedPortable $runtime
         }
         if ($mode.StartsWith('--verify-checkpoint main') -and
             $answer.GetAwaiter().GetResult() -notmatch 'GSHP1 sample verified: height=4115520 hash=000622ed34fb7c40c407c79d70b27bcf5841d1c2893da88c191779b7b4761482 samples=420') {
@@ -93,12 +107,40 @@ try {
     if ([IO.Path]::GetDirectoryName($cachePath) -ne $fallback) {
         throw 'Portable did not fall back on a foreign data root'
     }
+    Assert-PreparedPortable $cachePath
     if (@(Get-ChildItem -LiteralPath $foreign -Force).Count -ne 1 -or
         [IO.File]::ReadAllText($sentinel) -ne 'another application') {
         throw 'Portable modified the foreign data root'
     }
 } finally { $proc.Dispose() }
 Write-Output 'FOREIGN_PORTABLE_DATA_UNCHANGED=1'
+# Only damage the test's secondary cache, after the ownership check.
+foreach ($extra in $false, $true) {
+    if ($extra) {
+        $unexpected = Join-Path $cachePath 'bin\extra.dll'
+        [IO.File]::WriteAllText($unexpected, 'not a catalogued library')
+    } else {
+        [IO.File]::WriteAllText((Join-Path $cachePath 'msvcp140.dll'), 'damaged')
+    }
+    $proc = [Diagnostics.Process]::Start($start)
+    try {
+        $failure = $proc.StandardError.ReadToEndAsync()
+        $answer = $proc.StandardOutput.ReadToEndAsync()
+        if (!$proc.WaitForExit(30000)) {
+            try { $proc.Kill() } catch {}
+            throw 'Timeout checking CRT repair in test cache'
+        }
+        if ($extra) {
+            if ($proc.ExitCode -ne 1 -or $failure.GetAwaiter().GetResult() -notmatch 'Unexpected DLL') {
+                throw 'Portable did not reject an uncatalogued DLL'
+            }
+        } else {
+            if ($proc.ExitCode -ne 0) { throw 'Portable failed to repair its cached CRT' }
+            Assert-PreparedPortable $cachePath
+        }
+    } finally { $proc.Dispose() }
+}
+Write-Output 'PORTABLE_CRT_REPAIR_AND_REJECTION=1'
 $log = Join-Path $test 'checks\scenario.log'
 if (!(Test-Path -LiteralPath $log -PathType Leaf)) {throw 'Missing scenario log'}
 Get-Content -LiteralPath $log -Tail 1

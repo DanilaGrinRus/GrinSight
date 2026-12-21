@@ -46,6 +46,16 @@ function Check-Uninstall([string]$Text, [string]$Description, [bool]$HasShortcut
 
 $current = Get-Content -LiteralPath $source -Raw
 Check-Uninstall $current 'Current installer' $true
+# Only the current installer ships the UI's pinned CRT and Skia license.
+. (Join-Path $PSScriptRoot '..\tools-release\windows-crt.ps1')
+$payload = @((Read-Section $current 'Files') -split '\r?\n' | Where-Object { $_ -match '^Source: ' })
+if ($payload -match '[*?]') { throw 'Installer files must be named individually.' }
+$uiFiles = @((Get-GrinSightCrtPins).Keys) + 'SKIA-LICENSE.txt'
+$required = @($uiFiles | ForEach-Object { 'Source: "{#SourceDir}\' + $_ + '"; DestDir: "{app}"; Flags: ignoreversion' })
+$installed = @($payload -match '(\.dll|SKIA-LICENSE\.txt)"')
+if ($installed.Count -ne $required.Count -or (Compare-Object $installed $required -CaseSensitive)) {
+    throw 'The installer must put the pinned CRT files and Skia license beside GrinSight.exe.'
+}
 if ($CurrentOnly -and $PriorInstallerFile) { throw 'Choose either CurrentOnly or PriorInstallerFile.' }
 if ($CurrentOnly) {
     Write-Output 'Checking the current installer contract only.'

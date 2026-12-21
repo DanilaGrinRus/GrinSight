@@ -1,6 +1,6 @@
 // Desktop navigation, command search and wallet feed.
 import { NoticeBell } from "notice-popups.slint";
-import { Theme, Settings, Wallets, WaitStep } from "theme.slint";
+import { Theme, Wallets } from "theme.slint";
 import { Btn, Icon, Icons, IconBtn, FlipLogo, StepBar } from "parts.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
@@ -376,35 +376,6 @@ component FilterPill inherits IconBtn {
     accessible-checkable: true;
     accessible-checked: root.active;
     clicked => { root.selection = root.active ? 0 : root.kind; }
-}
-
-// "Waits for you": a payment that needs the owner's word, light-edged
-export component WaitTile inherits Rectangle {
-    in property <string> who;
-    in property <string> what;
-    in property <string> action;
-    in property <string> second;
-    in property <WaitStep> at;
-    callback act(bool);
-    border-radius: 14px;
-    background: Theme.card;
-    border-width: 1px;
-    border-color: Theme.accent;
-    min-height: tile.preferred-height;
-    tile := VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
-        Text { text: root.who; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
-        Text { text: root.what; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
-        if root.at.step > 0: StepBar { step: root.at.step; broken: root.at.broken; thick: 3px; gap: 4px; }
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            // 0.5.2B-ref: the owner's move, at full size
-            Btn { kind: primary; size: M; min-width: 120px; text: root.action; clicked => { root.act(true); } }
-            if root.second != "": Btn { size: M; min-width: 120px; text: root.second; clicked => { root.act(false); } }
-        }
-    }
 }
 
 // A payment of a contact on its way: four steps as four bars

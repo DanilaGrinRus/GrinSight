@@ -66,14 +66,15 @@ def linux_names(release):
     block = re.search(r"^release_tree=.*?^fi$", text, re.MULTILINE | re.DOTALL)
     if not block:
         raise AssertionError("build-linux.sh: no naming block")
-    later = lines("build-linux.sh", r'(DEB=|if \[\[ -n "\$release_tree" \]\]; then DEB=|RELEASE_RPM=|TGZ=)')
+    variants = re.search(r"^for edition in .*?^  TGZ=[^\n]+$", text, re.MULTILINE | re.DOTALL)
+    if not variants:
+        raise AssertionError("build-linux.sh: no package variants")
     return shell_names("\n".join([
         "set -euo pipefail",
-        # The build record is not part of naming.
-        "python3() { :; }; command() { return 0; }",
-        "VER=9.9.9 DEB_VERSION=9.9.9-1 OUT=out PHASE=all SOURCE=source",
-        block.group(0), *later,
+        "VER=9.9.9 DEB_VERSION=9.9.9-1 OUT=out",
+        block.group(0), "modern=skia CACHE=compat", variants.group(0),
         'printf "%s\\n" "${DEB#out/}" "$RELEASE_RPM" "$TGZ"',
+        "done",
     ]), release)
 
 
@@ -127,7 +128,10 @@ class PackageNames(unittest.TestCase):
             with self.subTest(release=release):
                 self.check(linux_names(release), release, [
                     "GrinSight-9.9.9-linux-amd64.deb", "GrinSight-9.9.9-linux-x86_64.rpm",
-                    "GrinSight-9.9.9-linux-x86_64.tar.gz"])
+                    "GrinSight-9.9.9-linux-x86_64.tar.gz",
+                    "GrinSight-9.9.9-linux-compat-amd64.deb",
+                    "GrinSight-9.9.9-linux-compat-x86_64.rpm",
+                    "GrinSight-9.9.9-linux-compat-x86_64.tar.gz"])
 
     @unittest.skipUnless(BASH, "needs bash")
     def test_macos(self):

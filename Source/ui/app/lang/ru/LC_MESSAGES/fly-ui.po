@@ -4731,6 +4731,18 @@ msgstr "КиБ/с"
 msgid "Automatically"
 msgstr "Автоматически"
 
+msgid "Rendering"
+msgstr "Рисование"
+
+msgid "Without GPU"
+msgstr "Без видеокарты"
+
+msgid "Changes take effect when you restart GrinSight."
+msgstr "Изменения вступят в силу после перезапуска GrinSight."
+
+msgid "After two failed starts, this window is running without the GPU."
+msgstr "После двух неудачных запусков это окно работает без видеокарты."
+
 msgid "Choose manually"
 msgstr "Выбрать вручную"
 

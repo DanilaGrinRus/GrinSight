@@ -1,4 +1,4 @@
-//! What waits for the owner: the rows on the main screen and the step each stands at.
+//! What waits for the owner on the main screen.
 
 use super::*;
 
@@ -74,25 +74,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
             }
         })
         .collect();
-    // 0.5.2B-ref: where each waiting item stands among the four steps of a
-    // payment (sent or offered, the reply, the signature, the block), for the bar
-    // under it; what is not a payment has no bar.
-    let steps: Vec<crate::ui::WaitStep> = waits
-        .iter()
-        .map(|w| {
-            let (step, broken) = match w {
-                Wait::Incoming(_) => (1, false),
-                Wait::Reply(_) | Wait::Sent(_) => (2, false),
-                Wait::Sign(_) => (3, false),
-                Wait::Locked { .. } => (3, true),
-                Wait::Unsent(_) => (4, false),
-                Wait::Point(_) | Wait::KernelHistory { .. } => (0, false),
-            };
-            crate::ui::WaitStep { step, broken }
-        })
-        .collect();
     f.waits = waits;
     app.set_waiting(model(rows));
-    app.global::<crate::ui::WaitSteps>().set_list(model(steps));
     now
 }

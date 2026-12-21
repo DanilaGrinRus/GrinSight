@@ -119,19 +119,84 @@ fn consent_status(revision: u64) -> TestResult<HostStatus> {
     })).checked()
 }
 
+struct Requests(mpsc::Sender<Vec<u8>>);
+impl Write for Requests {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.send(bytes.to_vec()).map_err(|_| io::ErrorKind::BrokenPipe)?;
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> io::Result<()> { Ok(()) }
+}
+
+#[test]
+fn address_setup_persists_only_an_explicit_immediate_start() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{Device, Onboarding};
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    for phone in [false, true] {
+        for scenario in ["default", "wait", "all", "custom", "bridges", "no-plain", "second", "paused"] {
+            let app = App::new()?;
+            app.global::<Device>().set_phone(phone);
+            let paused = scenario == "paused";
+            let status = HostStatus::read(&json!({
+                "way":"pending","network":"test","revision":7,"nostr_enabled":true,
+                "probe_relays":["wss://example.org/"], "asked":paused,
+                "route_profile":if paused { 2 } else { 0 },"nostr_direct":paused
+            })).checked()?;
+            wire(&app, Some(status.clone()));
+            let check = app.global::<ConnectionCheck>();
+            let wizard = app.global::<Onboarding>();
+            wizard.set_pending(!matches!(scenario, "paused" | "second"));
+            match scenario {
+                "wait" => wizard.set_sync_now(false),
+                "all" => wizard.set_mode(0),
+                "custom" => wizard.set_mode(2),
+                "bridges" => { wizard.set_bridges(true); check.set_blocked(true); }
+                "no-plain" => check.set_try_direct(false),
+                _ => {}
+            }
+            let (reader, _replies) = io::pipe()?;
+            let (writes, sent) = mpsc::channel();
+            let host = fly_host_link::Client::start(Box::new(reader), Box::new(Requests(writes)), Box::new(|_| {}));
+            with(|f| f.client = Some(host.clone()));
+            unlocked(&app, status);
+            if paused || scenario == "second" {
+                assert_eq!(Arc::strong_count(&host), 2, "no implicit direct access");
+                if paused {
+                    assert!(check.get_can_resume_direct_sync() && check.get_offer_address_start());
+                    check.invoke_resume_direct_sync();
+                } else {
+                    check.invoke_automatic(true);
+                    assert!(check.get_offer_address_start());
+                    check.invoke_sync_during_check(true);
+                }
+            }
+            let request: Value = serde_json::from_slice(&sent.recv_timeout(Duration::from_secs(5))?)?;
+            let params = request.get("params").checked()?;
+            assert_eq!(params.get("expected_revision"), Some(&json!(7)));
+            assert_eq!(params.get("expected_way"), Some(&json!("pending")));
+            if matches!(scenario, "default" | "paused" | "second") {
+                let mut expected = address_start_params();
+                let fields = expected.as_object_mut().checked()?;
+                fields.insert("expected_revision".into(), json!(7));
+                fields.insert("expected_way".into(), json!("pending"));
+                assert_eq!(params, &expected, "{scenario}");
+            } else {
+                assert_eq!(params.get("action"), Some(&json!("checking")), "{scenario}");
+                assert_eq!(params.get("temporary_sync"), Some(&json!(!matches!(scenario, "wait" | "all"))));
+                assert_eq!(params.get("sync_over_tor"), Some(&json!(scenario == "all")));
+            }
+            with(|f| f.client = None);
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn unconfirmed_direct_routes_never_reach_the_host() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::{Glaux, Marketplace};
     use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-
-    struct Requests(mpsc::Sender<Vec<u8>>);
-    impl Write for Requests {
-        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-            self.0.send(bytes.to_vec()).map_err(|_| io::ErrorKind::BrokenPipe)?;
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> io::Result<()> { Ok(()) }
-    }
 
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
@@ -962,6 +1027,38 @@ fn two_samples_must_agree_on_grin_and_each_confirmed_relay() -> TestResult {
         send.send(Ok(first.confirmed_by(Evidence { node: true, mask }))).checked()?;
         let Step::Success(proof) = advance(&mut state) else { return Err("missing Grin result".into()); };
         assert_eq!(proof.outcome(), outcome);
+    }
+    Ok(())
+}
+
+#[test]
+fn payment_tor_failure_never_revokes_the_direct_reader() -> TestResult {
+    let saved = HostStatus::read(&json!({
+        "way":"tor","network":"test","revision":4,"nostr_enabled":true,"asked":true,
+        "probe_relays":["wss://example.org/"],"route_profile":2,"nostr_direct":true,
+        "sync_over_tor":false,"checked":null
+    })).checked()?;
+    assert!(saved.direct_nostr() && !saved.probe_relays_over_tor());
+    assert!(!saved.direct() && !saved.temporary_sync);
+    for ready in [false, true] {
+        let (send, mut state) = test_attempt(saved.probe_relays_over_tor(), false, false);
+        state.status = Some(saved.clone());
+        state.unlocked = true;
+        let check = state.check.as_mut().checked()?;
+        check.kind = CheckKind::Payments;
+        check.expected = saved.route;
+        send.send(Ok(Evidence { node: ready, mask: 0 })).checked()?;
+        match advance(&mut state) {
+            Step::Refresh if !ready => assert_eq!(state.outcome, Some(Outcome::NoReply)),
+            Step::Success(proof) if ready => {
+                assert!(proof.apply_immediately() && proof.matches_status(&saved, true));
+                assert!(!proof.nostr && proof.relays.is_empty());
+            }
+            _ => return Err("payment check must not trigger setup failure or revocation".into()),
+        }
+        assert!(state.setup.is_none() && !state.can_resume_direct_sync());
+        assert!(state.due_sync_renewal(Instant::now()).is_none());
+        assert_eq!(state.status.as_ref().checked()?.route, Route::Tor(Mode::Direct));
     }
     Ok(())
 }

@@ -7,6 +7,9 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'windows-crt.ps1')
+$pins = Get-GrinSightCrtPins
+$uiRoot = $null
 if (-not $RuntimeDirectory -and -not $BinaryPath) {
     throw 'Specify a runtime directory, one or more PE files, or both.'
 }
@@ -33,7 +36,11 @@ $dumpbin = (Get-Item -LiteralPath $DumpbinPath).FullName
 $binaries = @(
     if ($RuntimeDirectory) {
         $runtime = Get-Item -LiteralPath $RuntimeDirectory
-        if (-not $runtime.PSIsContainer) { throw 'RuntimeDirectory must be a directory.' }
+        Assert-GrinSightCrt -Directory $runtime.FullName
+        $uiRoot = $runtime.FullName
+        if (!(Test-Path -LiteralPath (Join-Path $uiRoot 'GrinSight.exe') -PathType Leaf)) {
+            throw 'Missing GrinSight.exe in the Windows payload.'
+        }
         $payload = @(Get-ChildItem -LiteralPath $runtime.FullName -File -Recurse -Force |
             Where-Object { $_.Extension -in '.exe', '.dll' })
         if (-not $payload) { throw 'RuntimeDirectory has no EXE or DLL files.' }
@@ -71,10 +78,17 @@ foreach ($binary in $binaries) {
     Write-Output ('WINDOWS_PE {0} SHA256={1} DLLS=[{2}] OS_CRT=[{3}]' -f
         $binary.FullName, $hash, ($dependencies -join ', '), ($osCrt -join ', '))
 
-    if ($binary.Name -match $crtPattern -or $binary.Name -in $systemCrt) {
-        $violations.Add("Bundled CRT file: $($binary.FullName)")
+    # Only the window and its pinned CRT may depend on the app-local runtime.
+    # Helpers, the portable launcher and the installer retain the static policy.
+    $besideUi = $uiRoot -and $binary.DirectoryName -eq $uiRoot
+    $localCrt = $besideUi -and $pins.Contains($binary.Name)
+    if ($binary.Extension -eq '.dll' -and (!$localCrt -or $hash -ine $pins[$binary.Name])) {
+        $violations.Add("Unexpected bundled DLL: $($binary.FullName)")
     }
-    $externalCrt = @($dependencies | Where-Object { $_ -match $crtPattern -and $_ -notin $systemCrt })
+    $allowLocal = $localCrt -or ($besideUi -and $binary.Name -eq 'GrinSight.exe')
+    $externalCrt = @($dependencies | Where-Object {
+        $_ -match $crtPattern -and $_ -notin $systemCrt -and !($allowLocal -and $pins.Contains($_))
+    })
     if ($externalCrt) {
         $violations.Add("$($binary.FullName) requires $($externalCrt -join ', ')")
     }

@@ -69,6 +69,8 @@ mod alt_codes;
 #[cfg(windows)]
 mod window_bounds;
 mod last_ui_failure;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod desktop_renderer;
 mod live;
 mod people_filter;
 mod qr;
@@ -1256,6 +1258,8 @@ pub(crate) fn fill_common(app: &App) {
 pub struct Args {
     #[cfg(any(test, feature = "qa-tools"))]
     snapshot: Option<PathBuf>,
+    #[cfg(all(any(test, feature = "qa-tools"), any(windows, target_os = "linux", target_os = "macos")))]
+    snapshot_renderer: Option<String>,
     #[cfg(any(test, feature = "qa-tools"))]
     scenario: Option<PathBuf>,
     host: Option<PathBuf>,
@@ -1281,6 +1285,8 @@ fn parse_args() -> Result<Args, String> {
         match arg.as_str() {
             #[cfg(any(test, feature = "qa-tools"))]
             "--snapshot" => args.snapshot = Some(it.next().ok_or("--snapshot needs a folder")?.into()),
+            #[cfg(all(any(test, feature = "qa-tools"), any(windows, target_os = "linux", target_os = "macos")))]
+            "--renderer" => args.snapshot_renderer = Some(it.next().ok_or("--renderer needs a name")?),
             #[cfg(any(test, feature = "qa-tools"))]
             "--scenario" => args.scenario = Some(it.next().ok_or("--scenario needs a folder")?.into()),
             "--host" => args.host = Some(it.next().ok_or("--host needs a program")?.into()),
@@ -1301,6 +1307,14 @@ fn parse_args() -> Result<Args, String> {
             }
             "--chain-direct-post" => args.host_args.push(arg),
             other => return Err(format!("unknown argument {other}")),
+        }
+    }
+    #[cfg(all(any(test, feature = "qa-tools"), any(windows, target_os = "linux", target_os = "macos")))]
+    if let Some(name) = &args.snapshot_renderer {
+        if args.snapshot.is_none() || args.scenario.is_some() || args.host.is_some()
+            || !matches!(name.as_str(), "skia" | "software")
+        {
+            return Err("--renderer requires a synthetic desktop --snapshot".into());
         }
     }
     if args.host.is_some() && !args.host_args.iter().any(|a| a == "--profile") {
@@ -1562,6 +1576,8 @@ pub fn desktop_main() {
 #[cfg(not(any(test, feature = "qa-tools", target_os = "android")))]
 fn check_install() -> Result<(), Box<dyn std::error::Error>> {
     use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    #[cfg(windows)]
+    check_ui_runtime()?;
     #[cfg(target_os = "linux")]
     update_install::check_portable_startup()?;
     struct Offline;
@@ -1576,6 +1592,36 @@ fn check_install() -> Result<(), Box<dyn std::error::Error>> {
     app.window().set_size(slint::PhysicalSize::new(640, 480));
     app.show()?;
     app.hide()?;
+    Ok(())
+}
+
+// Only the installed/portable self-test checks the Windows loader. A system
+// Redistributable on the build machine must not mask a packaging mistake.
+#[cfg(all(windows, not(any(test, feature = "qa-tools"))))]
+#[allow(unsafe_code)]
+fn check_ui_runtime() -> Result<(), Box<dyn std::error::Error>> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::core::w;
+    use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
+
+    let exe = std::env::current_exe()?.canonicalize()?;
+    let mut buffer = vec![0u16; 32768];
+    for name in [w!("msvcp140.dll"), w!("vcruntime140.dll"), w!("vcruntime140_1.dll")] {
+        // SAFETY: the names are NUL-terminated literals. These are process
+        // imports, so the module stays loaded and the handle is borrowed.
+        let length = unsafe {
+            let module = GetModuleHandleW(name)?;
+            GetModuleFileNameW(Some(module), &mut buffer)
+        };
+        let n = usize::try_from(length)?;
+        if n == 0 || n >= buffer.len() {
+            return Err("Cannot locate Windows UI runtime".into());
+        }
+        let path = std::ffi::OsString::from_wide(buffer.get(..n).ok_or("Invalid module path")?);
+        if std::fs::canonicalize(path)?.parent() != exe.parent() {
+            return Err("Windows UI runtime loaded from outside the application".into());
+        }
+    }
     Ok(())
 }
 
@@ -1631,6 +1677,12 @@ fn run_window(args: &Args) {
         _ => None,
     });
     let run = last_ui_failure::WindowRun(profile);
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    let renderer = desktop_renderer::Renderer::start(settings_path(args)).unwrap_or_else(|_| {
+        run.failed();
+        eprintln!("GrinSight: could not initialize the window backend");
+        std::process::exit(1);
+    });
     let Ok(app) = App::new() else {
         run.failed();
         eprintln!("GrinSight: the window cannot be made");
@@ -1643,6 +1695,8 @@ fn run_window(args: &Args) {
     #[cfg(not(target_os = "android"))]
     crate::sync::set_layout_notice(args.layout_notice);
     let network_settings = wire_settings(&app, settings_path(args));
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    renderer.wire(&app);
     let _release_watch = release_news::install(&app, args);
     updates::clean_legacy(args);
     if args.update_failed {
@@ -1705,6 +1759,8 @@ fn run_window(args: &Args) {
     });
     let shown = app.show();
     let ran = shown.and_then(|()| {
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        renderer.shown(&app);
         #[cfg(windows)]
         window_bounds::fit_on_open(app.window());
         // Backups belong to a previous release. Keep them until the new
@@ -1725,6 +1781,8 @@ fn run_window(args: &Args) {
         run.failed();
         std::process::exit(1);
     }
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    renderer.closed();
 }
 
 /// What the main window lets go of when it is closed.

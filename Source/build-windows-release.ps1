@@ -10,6 +10,8 @@ param([ValidateSet('Core','Portable','All')][string]$Phase = 'All',
 $ErrorActionPreference = 'Stop'
 $source = $PSScriptRoot
 . (Join-Path $PSScriptRoot 'package-version.ps1')
+. (Join-Path $source 'tools-release\windows-crt.ps1')
+. (Join-Path $source 'tools-release\windows-skia.ps1')
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
 $windowsTarget = 'x86_64-pc-windows-msvc'
@@ -54,7 +56,7 @@ try {
     $native = & py -3 $pathCheck msvc $cargoRoot
     if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare MSVC path mappings.' }
     $env:_CL_ = ($previousNativeFlags + ' ' + (ConvertFrom-Json -InputObject $native)).Trim()
-    $env:CARGO_ENCODED_RUSTFLAGS = ($flags + @('-C', 'target-feature=+crt-static')) -join $flagSeparator
+    $skiaEnvironment = $null
     try {
         foreach ($job in $jobs) {
             Push-Location (Join-Path $source $job.crate)
@@ -62,10 +64,16 @@ try {
                 $env:CARGO_TARGET_DIR = Join-Path $cargoRoot $job.target
                 $features = if ($job.features) { @('--features', ($job.features -join ',')) } else { @() }
                 $ui = $job.bin -eq 'fly-ui'
+                $crt = if ($ui) { '-crt-static' } else { '+crt-static' }
+                $env:CARGO_ENCODED_RUSTFLAGS = ($flags + @('-C', "target-feature=$crt")) -join $flagSeparator
                 $kind = if ($ui) { 'ui' } else { 'core' }
                 $limit = & py -3 "$source\tools-release\build-jobs.py" $kind
                 if ($LASTEXITCODE -ne 0 -or $limit -notmatch '^[1-8]$') { throw 'Invalid build job count.' }
                 if ($ui) {
+                    Copy-GrinSightCrt -Destination $stage
+                    $receipt = Join-Path $stage 'SKIA-INPUTS.txt'
+                    $skiaEnvironment = Set-GrinSightWindowsSkia -StageDirectory (Join-Path $cargoRoot 'skia') -Receipt $receipt
+                    Get-Content -LiteralPath $receipt
                     # Build the QA driver first, then restore the production binary in Cargo's output.
                     & cargo build --offline --locked --release --target $windowsTarget --bin fly-ui --features qa-tools --jobs $limit --timings
                     if ($LASTEXITCODE -ne 0) { throw 'QA driver build failed' }
@@ -83,6 +91,7 @@ try {
             } finally { Pop-Location }
         }
     } finally {
+        Restore-GrinSightWindowsSkia $skiaEnvironment
         $env:CARGO_TARGET_DIR = $previousTargetDir
         $env:CARGO_ENCODED_RUSTFLAGS = $previousEncodedFlags
         $env:_CL_ = $previousNativeFlags
@@ -129,6 +138,7 @@ if (!$payload.Count) { throw 'No Windows runtime binaries to check.' }
 & py -3 $pathCheck check $cargoRoot $portable @payload
 if ($LASTEXITCODE -ne 0) { throw 'Windows runtime contains build paths.' }
 $verifyRuntime = "$source\tools-release\verify-windows-runtime.ps1"
+Deliver $receipt 'SKIA-INPUTS.txt'
 if ($Phase -eq 'Portable') {
     & $verifyRuntime -RuntimeDirectory $runtime -BinaryPath $portable
     Deliver $portable $portableName
