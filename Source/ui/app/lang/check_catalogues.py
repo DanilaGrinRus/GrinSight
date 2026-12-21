@@ -1,5 +1,6 @@
 """Check the single-line UI catalogues using only Python's standard library."""
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -72,15 +73,51 @@ def entries(lang):
     return result, runtime
 
 
-def sources_text():
-    """The window's product sources as one text, to look a message up in. Tests do not keep a message alive."""
-    return "\n".join(product_text(source)
-                     for source in [*(APP / "ui").glob("*.slint"), *product_sources()])
+# Keep an exact quoted reference anywhere in Source, including host code,
+# tests and scripts. The catalogues and their own checker are not references.
+SOURCE_TYPES = {".rs", ".slint", ".java", ".c", ".h", ".cs", ".py", ".ps1", ".sh",
+                ".awk", ".iss", ".json", ".toml", ".xml", ".md", ".txt"}
+LITERAL = re.compile(r'\b[bc]?r(?P<hashes>#{0,255})"(?P<raw>.*?)"(?P=hashes)'
+                     r'|"(?P<quoted>(?:[^"\\\n]|\\.)*)"', re.S)
 
 
-def mentioned(key, text):
-    """A message is used while its text stands in a source, as written there."""
-    return json.dumps(key, ensure_ascii=False)[1:-1] in text or key in text
+def literals(text):
+    """Keep raw Rust strings whole, even when they contain double quotes."""
+    for match in LITERAL.finditer(text):
+        if match["raw"] is not None:
+            yield match["raw"]
+        elif "\\" not in match["quoted"]:
+            yield match["quoted"]
+        else:
+            try:
+                yield json.loads(match[0])
+            except json.JSONDecodeError:
+                # Script paths and Slint interpolations need not be JSON.
+                yield match["quoted"]
+
+
+def unused_messages():
+    """Only prune a key if it is absent from sources and never marked runtime."""
+    def fail_scan(error):
+        # os.walk otherwise skips unreadable directories, unsafe for --prune.
+        raise error
+
+    candidates = set()
+    protected = set()
+    for lang in ("ru", *LANGUAGES):
+        translated, runtime = entries(lang)
+        candidates.update(translated)
+        protected.update(runtime)
+    candidates.difference_update(protected)
+    for root, dirs, files in os.walk(APP.parents[1], onerror=fail_scan):
+        folder = Path(root)
+        dirs[:] = [name for name in dirs if name not in {".git", "target", "vendor-crates", "vendor-sets"}
+                   and folder / name != APP / "lang"]
+        for name in files:
+            path = folder / name
+            if path.suffix in SOURCE_TYPES:
+                candidates.difference_update(literals(path.read_text(encoding="utf8")))
+    return candidates
 
 
 def prune(unused):
@@ -100,19 +137,23 @@ def prune(unused):
         path.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode("utf8"))
 
 
-def main():
-    static_keys = keys(STATIC, (APP / "ui").glob("*.slint"))
-    dynamic_keys = keys(DYNAMIC, product_sources())
-    # 0.5.2: a message no source mentions any more is dead; --prune drops it
-    text = sources_text()
-    # The same source literal occurs in up to six catalogues. Search the
-    # full source tree once per distinct key, including keys unique to ru.
-    catalogue_keys = {key for lang in ("ru", *LANGUAGES) for key in entries(lang)[0]}
-    unused = {key for key in catalogue_keys if not mentioned(key, text)}
-    if unused and "--prune" in sys.argv:
+def catalogue_check(static_keys, dynamic_keys, *, strict, write):
+    # Explicit translation calls always win, even in code whose surrounding
+    # quotes a generic literal scanner cannot parse.
+    unused = unused_messages() - static_keys - dynamic_keys
+    if unused and write:
         prune(unused)
         print(f"pruned {len(unused)} unused messages")
         unused = set()
+    elif unused and not strict:
+        # Keep the existing CI gate during catalogue review. An orphan with a
+        # substring match needs review too, but pruning is always explicit.
+        text = "\n".join(product_text(path) for path in
+                         [*(APP / "ui").glob("*.slint"), *product_sources()])
+        partial = {key for key in unused if key in text or json.dumps(key, ensure_ascii=False)[1:-1] in text}
+        if partial:
+            print(f"{len(partial)} substring-only candidates for review (--check-unused)")
+        unused -= partial
     reference = None
     # English is the source. Russian uses a PO only for Slint and keeps its
     # runtime text next to the English text in Rust.
@@ -142,6 +183,12 @@ def main():
             raise SystemExit(1)
         print(f"{lang}: {len(translated)} messages, {len(runtime)} runtime entries, "
               f"all {len(static_keys)} Slint literals present")
+
+
+def main():
+    static_keys = keys(STATIC, (APP / "ui").glob("*.slint"))
+    dynamic_keys = keys(DYNAMIC, product_sources())
+    catalogue_check(static_keys, dynamic_keys, strict="--check-unused" in sys.argv, write="--prune" in sys.argv)
 
 
 if __name__ == "__main__":

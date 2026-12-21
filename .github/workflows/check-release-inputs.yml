@@ -34,6 +34,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends rpm
           fi
           python3 Source/tools-audit/check-dependency-inputs.py
+          python3 -B Source/ui/app/lang/test_check_catalogues.py
           python3 Source/ui/app/lang/check_catalogues.py
           python3 Source/ui/app/layout/stages/test_check.py
           python3 Source/tools-audit/test-release-inputs.py
