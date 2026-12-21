@@ -9,7 +9,16 @@
 [Скачать 0.5.6](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.6) · [Первые шаги](Documents/HOW_IT_WORKS_RU.md) · [Проверить скачанный файл](Documents/VERIFY_RU.md) · [Все документы](Documents/README.md)
 
 <p align="center">
-  <img src="site/shot-flow-ru.png" width="800" alt="Главное окно GrinSight в режиме ленты, учебные данные">
+  <picture>
+    <source media="(max-width: 600px)" srcset="site/shot-phone-ru.png">
+    <img src="site/shot-flow-ru.png" width="860" alt="GrinSight 0.5.6 с балансом, запросом на оплату и лентой операций в Testnet">
+  </picture>
+</p>
+<p align="center">
+  <a href="site/shot-flow-ru.png">На компьютере</a> ·
+  <a href="site/shot-main-ru.png">Как отправить GRIN</a> ·
+  <a href="site/shot-phone-ru.png">Android</a>
+  <br><em>На снимках показаны учебные данные Testnet.</em>
 </p>
 
 ## Что вы хотите сделать?
