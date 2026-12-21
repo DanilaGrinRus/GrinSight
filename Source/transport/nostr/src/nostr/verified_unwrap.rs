@@ -1,5 +1,6 @@
-//! Research-only input boundary for synthetic NIP-59 messages.
-//! This is not a network receiver, contact database or payment handler.
+//! Verify and decrypt NIP-59 messages for contact sessions and invitations.
+//! Contact sessions check the expected sender. Invitations return the verified
+//! sender key so the caller can decide whether to accept the request.
 
 #[cfg(test)]
 use ::nostr::prelude::{FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};

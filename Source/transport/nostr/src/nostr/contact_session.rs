@@ -1,7 +1,7 @@
 //! One contact's Nostr session: gift-wrapped payment and chat messages sealed
 //! offline, published to one relay over Tor (or a chosen direct route) and
 //! received from it. Storage of what is sent and received is the caller's.
-//! It is not a production inbox, payment processor or user interface.
+//! The mailbox coordinates sessions across relays and hands messages to the wallet.
 use std::{collections::{HashSet, VecDeque}, time::Duration};
 use fly_tor::SharedTor;
 use ::nostr::prelude::{FinalizeEvent as _, FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
