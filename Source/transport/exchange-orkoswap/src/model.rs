@@ -857,15 +857,23 @@ struct Trade {
     time: u64,
 }
 
-/// The newest public trades, newest first. `price` checks the same reply
-/// and must have accepted it before the list is shown.
-pub fn recent_trades(reply: &Reply) -> Result<Vec<PublicTrade>, Failure> {
-    let Trades { mut trades, .. } = parse(reply)?;
+pub struct MarketTrades {
+    pub status: PriceStatus,
+    pub traded_at: Option<u64>,
+    pub price: Option<Amount>,
+    pub recent: Vec<PublicTrade>,
+}
+
+pub fn market_trades(reply: &Reply, now: u64) -> Result<MarketTrades, Failure> {
+    let Trades { mut trades, complete_since } = parse(reply)?;
+    // Day coverage depends on the server's original order. Validate every row
+    // before filtering or sorting the subset displayed in the trade feed.
+    let (status, traded_at, price) = price(&trades, complete_since, reply.date, now)?;
     if let Some(date) = reply.date {
         trades.retain(|trade| trade.time <= date);
     }
     trades.sort_by_key(|trade| std::cmp::Reverse((trade.time, trade.id)));
-    Ok(trades
+    let recent = trades
         .into_iter()
         .take(SHOWN_TRADES)
         .map(|trade| PublicTrade {
@@ -874,17 +882,16 @@ pub fn recent_trades(reply: &Reply) -> Result<Vec<PublicTrade>, Failure> {
             price: trade.price,
             qty: trade.qty,
         })
-        .collect())
+        .collect();
+    Ok(MarketTrades { status, traded_at, price, recent })
 }
 
-pub fn price(
-    reply: &Reply,
+fn price(
+    trades: &[Trade],
+    complete_since: Option<u64>,
+    date: Option<u64>,
     now: u64,
 ) -> Result<(PriceStatus, Option<u64>, Option<Amount>), Failure> {
-    let Trades {
-        trades,
-        complete_since,
-    } = parse(reply)?;
     let mut ids = BTreeSet::new();
     if trades.len() > MAX_LIST
         || trades.iter().any(|trade| {
@@ -898,7 +905,7 @@ pub fn price(
     {
         return Err(Failure::InvalidResponse);
     }
-    let Some(date) = reply.date.filter(|date| date.abs_diff(now) <= CLOCK_SKEW) else {
+    let Some(date) = date.filter(|date| date.abs_diff(now) <= CLOCK_SKEW) else {
         return Ok((PriceStatus::Unknown, None, None));
     };
     let cutoff = date.saturating_sub(SECONDS_IN_DAY);
