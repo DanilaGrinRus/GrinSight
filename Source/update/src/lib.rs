@@ -207,25 +207,11 @@ impl std::error::Error for Error {
 pub struct VerifiedAsset {
     filename: String,
     sha256: [u8; 32],
-    version: String,
-    asset: Asset,
 }
 
 impl VerifiedAsset {
     pub fn filename(&self) -> &str {
         &self.filename
-    }
-
-    pub fn sha256(&self) -> [u8; 32] {
-        self.sha256
-    }
-
-    pub fn version(&self) -> &str {
-        &self.version
-    }
-
-    pub fn asset(&self) -> Asset {
-        self.asset
     }
 
     pub fn verify_reader(&self, mut source: impl io::Read) -> Result<(), Error> {
@@ -373,8 +359,6 @@ fn verify_for(
     Ok(VerifiedAsset {
         filename,
         sha256: hash,
-        version: latest.to_owned(),
-        asset,
     })
 }
 
@@ -403,17 +387,6 @@ pub mod testkit {
             .map_err(|_| io::Error::other("bad ed25519 test key"))?;
         assert_eq!(key.public_key().as_ref(), public_key()?);
         Ok(key.sign(manifest))
-    }
-
-    pub fn verify_test_release(
-        current: &str,
-        latest: &str,
-        asset: Asset,
-        manifest: &[u8],
-        signed: &[u8],
-    ) -> Result<VerifiedAsset, Error> {
-        let key = public_key().map_err(Error::Read)?;
-        verify_with_key(current, latest, asset, manifest, signed, &key)
     }
 }
 
