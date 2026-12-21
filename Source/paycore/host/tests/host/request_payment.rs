@@ -66,10 +66,12 @@ fn pay_with_restart(lost_reply: bool) -> TestResult {
     })?;
     let address = slatepack_address(&mut payer)?;
     let destination = slatepack_address(&mut issuer)?;
-    let issued = issuer.ok(
-        "paycore.request.issue",
-        json!({"payer":address,"amount":GRIN.to_string()}),
-    )?;
+    // Leave the first of two equal requests unpaid. Only the second one
+    // may lead back to this operation after either process restarts.
+    let terms = json!({"payer":address,"amount":GRIN.to_string()});
+    let unpaid = issuer.ok("paycore.request.issue", terms.clone())?;
+    let issued = issuer.ok("paycore.request.issue", terms)?;
+    assert_ne!(unpaid["request_id"], issued["request_id"]);
     assert!(issued["request_id"].as_str().is_some_and(|s| !s.is_empty()));
     let request = &issued["request"];
     assert!(request.as_str().checked()?.starts_with("GRINSIGHT-REQUEST-1:"));
@@ -125,6 +127,12 @@ fn pay_with_restart(lost_reply: bool) -> TestResult {
     })?;
     payer = reopen(payer, &t.0, "payer", &peer, block)?;
     issuer = reopen(issuer, &t.0, "issuer", &peer, block)?;
+    let other = payer.ok("paycore.request.review", json!({"request":unpaid["request"]}))?;
+    assert_eq!(other["request_id"], unpaid["request_id"]);
+    assert_eq!(other.get("paid_op"), Some(&Value::Null));
+    let paid_again = payer.ok("paycore.request.review", json!({"request":request}))?;
+    assert_eq!(paid_again["request_id"], issued["request_id"]);
+    assert_eq!(paid_again["paid_op"], first["op"]);
     let again = payer.ok("paycore.request.pay", pay)?;
     assert_eq!(again["op"], first["op"]);
     assert!(payer.call("paycore.request.pay", resend)?.is_err());
