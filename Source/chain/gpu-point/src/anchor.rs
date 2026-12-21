@@ -51,10 +51,6 @@ impl PreparedHeaders {
     }
 }
 
-fn same_tip(left: &BlockHeader, right: &BlockHeader) -> bool {
-    left == right
-}
-
 fn selected_header(chain: &HeaderChain, height: u64) -> io::Result<Vec<u8>> {
     let header = chain
         .header_at(height)?
@@ -431,7 +427,7 @@ impl<'a> Anchor<'a> {
         if selected.net() != Net::Main
             || !selected
                 .header_at(current.height)?
-                .is_some_and(|header| same_tip(current, &header))
+                .is_some_and(|header| *current == header)
         {
             return Ok(Progress::NeedsRebase);
         }
@@ -594,7 +590,7 @@ impl<'a> Anchor<'a> {
         )?;
         if staged
             .as_ref()
-            .is_some_and(|prepared| !same_tip(prepared.chain.tip_header(), self.live.tip()))
+            .is_some_and(|prepared| prepared.chain.tip_header() != self.live.tip())
         {
             return Err(io::Error::other("GPU anchor changed while staging"));
         }
@@ -642,7 +638,7 @@ impl<'a> Anchor<'a> {
                 }
             }
             if tip.height == archive.height {
-                matched_archive = same_tip(tip, archive);
+                matched_archive = tip == archive;
             }
             Ok(())
         })?;
@@ -654,7 +650,7 @@ impl<'a> Anchor<'a> {
                 prepared.chain.offer(&tail, now)?;
             }
             if prepared.chain.switch_pending()
-                || !same_tip(prepared.chain.tip_header(), anchor.point().tip())
+                || prepared.chain.tip_header() != anchor.point().tip()
             {
                 return Err(io::Error::other(
                     "staged GPU headers did not reach the verified tip",
