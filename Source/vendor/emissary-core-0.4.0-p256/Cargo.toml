@@ -198,10 +198,6 @@ default-features = false
 version = "0.1.41"
 default-features = false
 
-[dependencies.uint]
-version = "0.9.5"
-default-features = false
-
 [dependencies.x25519-dalek]
 version = "3.0.0-pre.6"
 features = [

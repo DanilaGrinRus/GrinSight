@@ -3,6 +3,7 @@
 use super::tests::{local, sharing, NOW};
 use super::*;
 use crate::node::gszkr::{client, verify_bundle};
+use crate::node::range_history::Candidate as RangePoint;
 use serde_json::Value;
 use std::{
     env, fs,
@@ -25,7 +26,7 @@ const EXTENSIONS: [&str; 4] = ["gsz", "gskpoint", "gsk51", "gsrpoint"];
 impl Case {
     fn read(kit: &Path, data: Value, height: u64) -> io::Result<Self> {
         let stem = kit
-            .join("points")
+            .join(if data["exit"] == 0 { "points" } else { "negative" })
             .join(height.to_string())
             .join(format!("GrinSight-Mainnet-{height}"));
         let mut files = [const { Vec::new() }; 4];
@@ -62,7 +63,31 @@ impl Case {
         !self.data["catalog_v1_hex"].is_null()
     }
 
-    fn validate_peer(&self, source: &str, verify: bool) -> io::Result<()> {
+    fn verified(&self) -> io::Result<(VerifiedPair, RangePoint)> {
+        let [m3, m5, m51, m6] = &self.files;
+        let admitted = verify_bundle(m3, m5, m51, m6, NOW);
+        let (pair, range) = if self.data["height"] == gpu_point::CUT_HEIGHT {
+            admitted.map_err(io::Error::other)?
+        } else {
+            // Later receipts are valid protocol fixtures, not wallet starting points.
+            let pair = VerifiedPair::verify_reference_history(m3, m5, m51, NOW)?;
+            let range = RangePoint::verify_reference_range(pair.header(), m6)
+                .map_err(io::Error::other)?;
+            assert!(matches!(admitted, Err("invalid")));
+            (pair, range)
+        };
+        let header = pair.header();
+        let expected = &self.data["check"];
+        assert_eq!(expected["height"], header.height);
+        assert_eq!(expected["hash"], hex(&fly_chain_headers::hash_bytes(header)));
+        assert_eq!(expected["work"], header.pow.total_difficulty.to_num());
+        assert_eq!(expected["kernels"], pair.kernels());
+        assert_eq!(expected["leaves"], header.output_mmr_count());
+        assert_eq!(self.data["m6"].as_str().map(str::as_bytes), m6.get(..8));
+        Ok((pair, range))
+    }
+
+    fn validate_peer(&self, source: &str, reference: &VerifiedPair) -> io::Result<()> {
         let mut peer = Peer {
             source,
             dial: local,
@@ -91,6 +116,7 @@ impl Case {
             }
             let offer = peer.catalog(version)?;
             self.check_catalog(offer);
+            assert_eq!(offer, Offer::from_pair(reference, version)?);
             if version == Version::V2 {
                 assert_eq!(hello, offer);
             } else {
@@ -103,12 +129,14 @@ impl Case {
             {
                 assert!(got == expected, "file changed in transit");
             }
-            if verify {
-                let (pair, range) =
-                    client::authenticate(candidate, NOW).map_err(io::Error::other)?;
+            let admitted = client::authenticate(candidate, NOW);
+            if offer.height == gpu_point::CUT_HEIGHT {
+                let (pair, range) = admitted.map_err(io::Error::other)?;
                 assert_eq!(pair.header().height, offer.height);
-                assert!(pair.export_history().is_some());
+                assert_eq!(pair.export_history(), reference.export_history());
                 assert!(range.raw() == self.files[3]);
+            } else {
+                assert!(matches!(admitted, Err("invalid")), "foreign point at {}", offer.height);
             }
             println!(
                 "GSZKR H={} v{} catalog={} all four parts match",
@@ -156,6 +184,16 @@ fn each_case(fixture: &Fixture, mut run: impl FnMut(Case) -> io::Result<()>) -> 
         assert_eq!(case.has_v1(), height <= 4_149_869);
         run(case)?;
     }
+    for height in [4_149_868, 4_149_902] {
+        let data = vectors["cases"]
+            .as_array()
+            .and_then(|cases| cases.iter().find(|v| v["height"] == height && v["exit"] == 1))
+            .ok_or_else(|| invalid("missing negative vector"))?;
+        let case = Case::read(&kit, data.clone(), height)?;
+        let [m3, m5, m51, m6] = &case.files;
+        assert!(VerifiedPair::verify_reference_history(m3, m5, m51, NOW).is_err());
+        assert!(verify_bundle(m3, m5, m51, m6, NOW).is_err());
+    }
     Ok(())
 }
 
@@ -173,10 +211,9 @@ fn gszkr_047_all_reference_catalogs() -> io::Result<()> {
 
 fn check_catalogs(fixture: &Fixture) -> io::Result<()> {
     each_case(fixture, |case| {
-        let [m3, m5, m51, m6] = &case.files;
-        let (pair, range) = verify_bundle(m3, m5, m51, m6, NOW).map_err(io::Error::other)?;
+        let (pair, range) = case.verified()?;
         sharing(&pair, range.raw(), |source, _| {
-            case.validate_peer(&source, false)
+            case.validate_peer(&source, &pair)
         })
     })
 }
@@ -205,7 +242,7 @@ fn command(exe: &Path) -> Command {
     command
 }
 
-fn reference_server(exe: &Path, case: &Case) -> io::Result<()> {
+fn reference_server(exe: &Path, case: &Case, pair: &VerifiedPair) -> io::Result<()> {
     let mut child = Worker(
         command(exe)
             .args(["serve", "127.0.0.1:0"])
@@ -233,7 +270,7 @@ fn reference_server(exe: &Path, case: &Case) -> io::Result<()> {
         .parse()
         .map_err(io::Error::other)?;
     assert!(addr.ip().is_loopback() && addr.port() != 0);
-    let checked = case.validate_peer(&addr.to_string(), true);
+    let checked = case.validate_peer(&addr.to_string(), pair);
     drop(child);
     reader.join().unwrap();
     checked
@@ -244,7 +281,13 @@ fn reference_receiver(exe: &Path, source: &str, case: &Case) -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     for op in ["receive", "receive-v1"] {
         let output = dir.path().join(op);
-        let mut child = Worker(command(exe).args([op, source]).arg(&output).spawn()?);
+        let expect_refusal = op == "receive-v1" && !case.has_v1();
+        let mut request = command(exe);
+        request.args([op, source]).arg(&output);
+        if expect_refusal {
+            request.stdout(Stdio::piped());
+        }
+        let mut child = Worker(request.spawn()?);
         let until = deadline(ROUND)?;
         let status = loop {
             if let Some(status) = child.0.try_wait()? {
@@ -255,8 +298,14 @@ fn reference_receiver(exe: &Path, source: &str, case: &Case) -> io::Result<()> {
             }
             thread::sleep(Duration::from_millis(50));
         };
-        if op == "receive-v1" && !case.has_v1() {
-            assert!(!status.success() && !output.exists());
+        if expect_refusal {
+            // A crashed worker is not evidence of a protocol refusal.
+            let stdout = child.0.stdout.take().unwrap();
+            let event: Value = serde_json::from_reader(stdout).map_err(io::Error::other)?;
+            assert!(!status.success() && !output.try_exists()?);
+            assert_eq!(event["event"], "failure");
+            assert_eq!(event["stage"], "node");
+            assert_eq!(event["detail"], "bad or unsupported response 0x1");
             continue;
         }
         assert!(status.success(), "{op} failed: {status}");
@@ -293,9 +342,8 @@ fn both_directions(fixture: &Fixture) -> io::Result<()> {
     io::copy(&mut fs::File::open(&exe)?, &mut hash)?;
     assert_eq!(hex(&hash.finalize()), fixture.sha256);
     each_case(fixture, |case| {
-        reference_server(&exe, &case)?;
-        let [m3, m5, m51, m6] = &case.files;
-        let (pair, range) = verify_bundle(m3, m5, m51, m6, NOW).map_err(io::Error::other)?;
+        let (pair, range) = case.verified()?;
+        reference_server(&exe, &case, &pair)?;
         sharing(&pair, range.raw(), |source, _| {
             reference_receiver(&exe, &source, &case)
         })

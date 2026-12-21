@@ -18,10 +18,6 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-#[cfg(test)]
-#[path = "../../../../test-support/checked.rs"]
-mod checked;
-
 const MAGIC: &[u8; 4] = b"GXU1";
 const HEADER: usize = 26;
 const CHUNK: usize = 1100;
@@ -584,7 +580,7 @@ pub(crate) fn usable_outside(address: SocketAddr) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::checked::{Checked, TestResult};
+    use crate::checked::{Checked, TestResult};
     use super::*;
 
     fn loopback_pair() -> TestResult<(Hub, Hub, SocketAddr, SocketAddr)> {

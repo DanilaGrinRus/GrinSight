@@ -3,8 +3,10 @@
 //! computer over TLS and say what the test tells them to. Run with
 //! `cargo test --features test-net`.
 #![cfg(feature = "test-net")]
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
+include!("../../../transport/tls_provider.rs");
+
 use checked::{Checked, CheckedError, TestResult};
 
 mod kit;
@@ -68,7 +70,7 @@ impl Operator {
     fn start() -> TestResult<Operator> {
         let chain = vec![CertificateDer::from_pem_slice(include_bytes!("../../tips/tests/certs/localhost.pem")).checked()?];
         let key = PrivateKeyDer::from_pem_slice(include_bytes!("../../tips/tests/certs/localhost.key")).checked()?;
-        let config = ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        let config = ServerConfig::builder_with_provider(Arc::new(tls_provider()))
             .with_safe_default_protocol_versions()
             .checked()?
             .with_no_client_auth()

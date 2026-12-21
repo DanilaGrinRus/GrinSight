@@ -24,6 +24,10 @@ A new verified lookup also refreshes the recipient key for the next
 unanswered session attempt. Established sessions and outstanding reply
 tags stay intact. See new_session_retried_after_destination_restart.
 
+The routing table compares fixed-width big-endian XOR distances directly.
+This removes the uint 0.9.5 macro that produces a future-incompatible
+expression. The regression checks ordering and every bucket index.
+
 Retain Cargo.toml.orig verbatim as upstream workspace metadata. Omit the
 upstream Cargo.lock because the consuming application owns dependency
 resolution. Keep all upstream test vectors and source notices. local.patch

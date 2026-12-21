@@ -208,7 +208,141 @@ fn live_a_payment_crosses_a_real_relay() -> TestResult {
     Ok(())
 }
 
-/// The host with the real chain program on the test network: the chain
+fn live_opt_in(name: &str) -> TestResult<bool> {
+    match std::env::var_os(name) {
+        None => Ok(false),
+        Some(value) if value == "1" => Ok(true),
+        Some(_) => Err(TestFailure::new(format_args!("set {name}=1 or leave it unset"))),
+    }
+}
+
+// Keep the observer and its chain child inside the disposable lab. In
+// particular, no phrase, logging override or payment-test options are inherited.
+fn observer(t: &Temp, program: &str, peers: &[String]) -> TestResult<Proc> {
+    let mut command = Command::new(HOST);
+    command.current_dir(&t.0).env_clear()
+        .arg("--profile").arg(t.0.join("p"))
+        .arg("--guard-dir").arg(t.0.join("p-guard"))
+        .arg("--chain").arg(std::path::absolute(program).checked()?);
+    for name in ["PATH", "SystemRoot", "windir", "SystemDrive", "ComSpec", "PATHEXT"] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
+    for name in ["HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "TMPDIR"] {
+        command.env(name, &t.0);
+    }
+    for peer in peers {
+        command.arg("--chain-peer").arg(peer);
+    }
+    Proc::spawn(command)
+}
+
+fn observer_password() -> TestResult<zeroize::Zeroizing<String>> {
+    let mut bytes = zeroize::Zeroizing::new([0u8; 24]);
+    getrandom::getrandom(bytes.as_mut()).checked()?;
+    Ok(zeroize::Zeroizing::new(hex::encode(bytes.as_slice())))
+}
+
+fn empty_balance(balance: &Value) -> TestResult {
+    for field in ["spendable", "immature", "reserved", "kept"] {
+        if balance.get_or_null(field) != "0" {
+            return Err(TestFailure::new(format_args!("expected an empty {field} balance")));
+        }
+    }
+    Ok(())
+}
+
+fn observe_direct(h: &mut Proc) -> TestResult {
+    let route = h.ok("host.connection", json!({"action":"direct", "consent":true}))?;
+    assert_eq!(route.get_or_null("way"), "direct");
+    assert!(route.get_or_null("direct_consent").as_u64().is_some_and(|at| at > 0));
+    Ok(())
+}
+
+// Route selection and the first status event travel on different queues.
+// Only the pre-launch report can survive the selection acknowledgement.
+fn waiting_for_first_route(report: &Value, elapsed: Duration) -> bool {
+    elapsed < Duration::from_secs(5)
+        && report.get_or_null("phase") == "down"
+        && report.get_or_null("starts") == 0
+        && report.get_or_null("error") == "a network connection has not been selected"
+}
+
+#[test]
+fn only_the_initial_unselected_route_is_transient() {
+    let mut report = json!({
+        "phase":"down", "starts":0, "error":"a network connection has not been selected"
+    });
+    assert!(waiting_for_first_route(&report, Duration::ZERO));
+    assert!(!waiting_for_first_route(&report, Duration::from_secs(5)));
+    report["starts"] = json!(1);
+    assert!(!waiting_for_first_route(&report, Duration::ZERO));
+    report["starts"] = json!(0);
+    report["error"] = json!("could not start chain");
+    assert!(!waiting_for_first_route(&report, Duration::ZERO));
+}
+
+// Use the wallet's decision, including the selected tip, trusted clock and
+// completed output search. A ready chain process alone does not establish it.
+fn wait_for_empty_tip(h: &mut Proc, began: Instant, limit: Duration) -> TestResult {
+    let mut saw_tip = false;
+    let mut shown = Instant::now();
+    loop {
+        if began.elapsed() >= limit {
+            return Err(TestFailure::new("wallet did not reach a verified tip in time"));
+        }
+        let status = h.status()?;
+        let report = status.get_or_null("chain");
+        let phase = report.get_or_null("phase").as_str().checked()?;
+        if waiting_for_first_route(report, began.elapsed()) {
+            println!("waiting for first route acknowledgement");
+            std::thread::sleep(Duration::from_millis(100));
+            continue;
+        }
+        if phase == "down" {
+            return Err(TestFailure::new("chain process is down"));
+        }
+        let chain = h.ok("paycore.chain.status", json!({}))?;
+        let wallet = h.ok("paycore.wallet.chain_status", json!({}))?;
+        let selected = chain.get("selected_height").and_then(Value::as_u64);
+        let height = wallet.get("tip_height").and_then(Value::as_u64);
+        let balance = wallet.get_or_null("balance");
+        let at_tip = phase == "ready" && chain.get_or_null("state") == "at_tip"
+            && selected.is_some_and(|tip| tip > 0)
+            && chain.get_or_null("rangeproofs_authenticated") == true
+            && chain.get_or_null("confirmed_time").is_u64();
+        if at_tip && !saw_tip {
+            saw_tip = true;
+            println!("chain selected a verified tip in {:.1}s", began.elapsed().as_secs_f32());
+        }
+        if at_tip && height == selected
+            && wallet.get_or_null("state") == "at_tip"
+            && wallet.get_or_null("selected_height").as_u64() == selected
+            && wallet.pointer("/verified_cursor/0").and_then(Value::as_u64) == selected
+            && wallet.get_or_null("confirmed_time").is_u64()
+            && wallet.get("signing_wait") == Some(&Value::Null)
+            && balance.get_or_null("current") == true
+            && balance.get_or_null("incomplete") == false
+        {
+            assert_eq!(chain.get_or_null("k_conf"), 10);
+            assert!(balance.get_or_null("as_of_height").as_u64() == height);
+            empty_balance(balance)?;
+            assert!(began.elapsed() < limit, "late verified status");
+            println!("wallet verified in {:.1}s", began.elapsed().as_secs_f32());
+            return Ok(());
+        }
+        if shown.elapsed() >= Duration::from_secs(10) {
+            println!("waiting for verified wallet, {:.1}s", began.elapsed().as_secs_f32());
+            shown = Instant::now();
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+/// Testnet by default, with Tor unless FLY_CHAIN_DIRECT=1 grants direct access.
+/// FLY_CHAIN_NETWORK=main requires that explicit opt-in and a fresh lab.
+/// The host with the real chain program: the chain
 /// process verifies headers, collects the state and applies the blocks,
 /// and the wallet follows it block by block to the tip. Not part of the
 /// ordinary run: it uses the network. The chain program is named by the
@@ -217,19 +351,30 @@ fn live_a_payment_crosses_a_real_relay() -> TestResult {
 /// put into the chain process's own directory first: the program trusts
 /// none of them and checks each again, and it saves the downloading.
 #[test]
-#[ignore = "connects to Grin nodes of the test network; needs FLY_CHAIN_EXE"]
+#[ignore = "connects to Grin nodes; needs FLY_CHAIN_EXE, Mainnet requires FLY_CHAIN_DIRECT=1"]
 fn live_the_host_follows_the_real_chain() -> TestResult {
     let program = std::env::var("FLY_CHAIN_EXE").checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "FLY_CHAIN_EXE names the chain program")))?;
-    let seed = std::env::var("FLY_CHAIN_SEED_DIR").ok().map(std::path::PathBuf::from);
+    let seed = std::env::var_os("FLY_CHAIN_SEED_DIR").map(PathBuf::from);
+    let direct = live_opt_in("FLY_CHAIN_DIRECT")?;
+    let network = std::env::var("FLY_CHAIN_NETWORK").unwrap_or_else(|_| "test".to_owned());
+    match network.as_str() {
+        "test" => {}
+        "main" if direct && seed.is_none() => {}
+        _ => return Err(TestFailure::new("use test or explicitly opt in to direct Mainnet without a seed directory")),
+    }
     let t = Temp::new("livechain")?;
-    let start = |t: &Temp| {
-        let mut command = Command::new(HOST);
-        command.arg("--profile").arg(t.0.join("p")).arg("--guard-dir").arg(t.0.join("p-guard")).arg("--chain").arg(&program);
-        Proc::spawn(command)
-    };
+    let start = |t: &Temp| observer(t, &program, &[]);
+    let password = observer_password()?;
     let mut h = start(&t)?;
-    h.ok("host.profile.create", json!({"password": "product-test-password", "network": "test"}))?;
-    h.ok("host.unlock", json!({"password": "product-test-password"}))?;
+    h.ok("host.profile.create", json!({"password":password.as_str(), "network":network}))?;
+    let mut began = Instant::now();
+    h.ok("host.unlock", json!({"password":password.as_str()}))?;
+    if direct {
+        observe_direct(&mut h)?;
+    } else {
+        let route = h.ok("host.connection", json!({"action":"tor","way":"tor","bridges":"","sync_over_tor":true}))?;
+        assert_eq!(route.get_or_null("sync_over_tor"), true);
+    }
     if let Some(seed) = seed.filter(|dir| dir.join("headers.dat").exists()) {
         // the chain process's directory exists once the profile was opened;
         // stop everything, put the files there, start again
@@ -247,72 +392,18 @@ fn live_the_host_follows_the_real_chain() -> TestResult {
         }
         println!("files of an earlier run put in place: {copied} bytes");
         h = start(&t)?;
-        h.ok("host.unlock", json!({"password": "product-test-password"}))?;
+        began = Instant::now();
+        h.ok("host.unlock", json!({"password":password.as_str()}))?;
     }
-    let began = Instant::now();
-    // where the chain process says its blocks end, once they end at the tip
-    let at_tip = |h: &mut Proc| -> TestResult<Option<u64>> {
-        let st = h.status()?;
-        assert_ne!((*(*st.get_or_null("chain")).get_or_null("phase")), "down", "the chain process is down: {}", (*(*st.get_or_null("chain")).get_or_null("error")));
-        let height = st.get_or_null("chain").get_or_null("problem").as_str()
-            .and_then(|text| text.split("blocks applied to the tip, ").nth(1))
-            .and_then(|rest| rest.chars().take_while(char::is_ascii_digit).collect::<String>().parse().ok());
-        Ok(height)
-    };
-    let mut last = String::new();
-    let mut shown = Instant::now();
-    let tip = loop {
-        assert!(began.elapsed() < Duration::from_secs(40 * 60), "the chain process did not reach the tip in forty minutes: {last}");
-        if let Some(tip) = at_tip(&mut h)? {
-            break tip;
-        }
-        let now = h.status()?.get_or_null("chain").get_or_null("problem").as_str().unwrap_or("").to_string();
-        if now != last && shown.elapsed() > Duration::from_secs(5) {
-            println!("{:7.1}s chain: {now}", began.elapsed().as_secs_f32());
-            shown = Instant::now();
-        }
-        last = now;
-        std::thread::sleep(Duration::from_millis(500));
-    };
-    println!("chain process at the tip, {tip}, in {:.1} s", began.elapsed().as_secs_f32());
-
-    // the wallet follows by itself, block by block
-    let follow = Instant::now();
-    let mut seen = Value::Null;
-    loop {
-        assert!(follow.elapsed() < Duration::from_secs(20 * 60), "the wallet did not reach the tip in twenty minutes: it is at {seen}");
-        let now = h.tip()?;
-        if now.as_u64().is_some_and(|height| height >= tip) {
-            seen = now;
-            break;
-        }
-        if now != seen && shown.elapsed() > Duration::from_secs(5) {
-            println!("{:7.1}s wallet at {now}", began.elapsed().as_secs_f32());
-            shown = Instant::now();
-        }
-        seen = now;
-        std::thread::sleep(Duration::from_millis(500));
-    }
-    println!("wallet at {seen} in {:.1} s after the chain process", follow.elapsed().as_secs_f32());
-
-    // What the wallet is told about the chain. The layer follows the
-    // heaviest valid chain it is shown and selects no tip: nothing it hands
-    // over is more than preliminary.
-    let st = h.ok("paycore.chain.status", json!({}))?;
-    println!("chain status: {st}");
-    assert_eq!((&(*st.get_or_null("state")), &(*st.get_or_null("selected_height"))), (&json!("behind"), &Value::Null));
-    assert_eq!((&(*st.get_or_null("k_conf")), &(*st.get_or_null("rangeproofs_authenticated")), &(*st.get_or_null("confirmed_time"))), (&json!(10), &json!(true), &Value::Null));
-    assert!((*st.get_or_null("tip_height")).as_u64().is_some_and(|height| height >= tip));
-    // a new wallet has nothing, and says so from verified blocks
-    let balance = h.ok("paycore.balance", json!({}))?;
-    println!("balance: {balance}");
-    assert_eq!((*balance.get_or_null("spendable")), "0");
+    wait_for_empty_tip(&mut h, began, Duration::from_secs(60 * 60))?;
+    assert_eq!(h.end()?.0, 0);
     Ok(())
 }
 
-/// A wallet restored from a phrase that has a history, with the real chain
-/// program on a real network: the search for old outputs runs to its end.
-/// Not part of the ordinary run. The phrase is read from the environment
+/// Restore on a real network and run the search for old outputs to its end.
+/// FLY_RESTORE_EMPTY=1 with FLY_CHAIN_DIRECT=1 generates a disposable phrase
+/// locally. It cannot be combined with a supplied phrase or a seeded chain.
+/// Otherwise the phrase is read from the environment
 /// variable FLY_RESTORE_PHRASE and is given to the host and to nothing
 /// else: it is not printed, not in any message of this test, and the
 /// profile made around it - sealed with a random password - is deleted
@@ -320,53 +411,44 @@ fn live_the_host_follows_the_real_chain() -> TestResult {
 /// `main`; FLY_CHAIN_EXE and FLY_CHAIN_SEED_DIR as in the test above.
 /// FLY_CHAIN_PEERS, if set, names the nodes to use, separated by commas:
 /// only they are asked then, not the seed names of the network.
-/// Amounts are printed on lines that begin with `BALANCE`, so that
-/// whoever runs the test can keep them out of a log.
 #[test]
-#[ignore = "connects to Grin nodes; needs FLY_CHAIN_EXE and FLY_RESTORE_PHRASE"]
+#[ignore = "needs FLY_CHAIN_EXE and either FLY_RESTORE_PHRASE or explicit empty direct restore"]
 fn live_a_restored_wallet_finds_its_outputs() -> TestResult {
     let program = std::env::var("FLY_CHAIN_EXE").checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "FLY_CHAIN_EXE names the chain program")))?;
-    let seed_dir = std::env::var("FLY_CHAIN_SEED_DIR").ok().map(std::path::PathBuf::from);
+    let seed_dir = std::env::var_os("FLY_CHAIN_SEED_DIR").map(PathBuf::from);
     let network = std::env::var("FLY_RESTORE_NETWORK").unwrap_or_else(|_| "test".to_string());
     assert!(network == "test" || network == "main", "FLY_RESTORE_NETWORK is test or main");
-    let Ok(phrase) = std::env::var("FLY_RESTORE_PHRASE") else {
-        return Err(TestFailure::new("FLY_RESTORE_PHRASE must be set for this live test"));
+    let empty = live_opt_in("FLY_RESTORE_EMPTY")?;
+    let phrase = if empty {
+        if !live_opt_in("FLY_CHAIN_DIRECT")? || seed_dir.is_some() || std::env::var_os("FLY_RESTORE_PHRASE").is_some() {
+            return Err(TestFailure::new("empty restore requires direct opt-in, no supplied phrase and no chain seed"));
+        }
+        let mut entropy = zeroize::Zeroizing::new([0u8; 32]);
+        getrandom::getrandom(entropy.as_mut()).checked()?;
+        zeroize::Zeroizing::new(grin_keychain::mnemonic::from_entropy(entropy.as_slice())
+            .map_err(|_| TestFailure::new("could not generate a disposable phrase"))?)
+    } else {
+        zeroize::Zeroizing::new(std::env::var("FLY_RESTORE_PHRASE")
+            .map_err(|_| TestFailure::new("FLY_RESTORE_PHRASE must be set for this live test"))?)
     };
-    let phrase = zeroize::Zeroizing::new(phrase);
-    let mut random = [0u8; 24];
-    getrandom::getrandom(&mut random).checked()?;
-    let password: String = random.iter().map(|b| format!("{b:02x}")).collect();
+    let password = observer_password()?;
 
     let peers: Vec<String> = std::env::var("FLY_CHAIN_PEERS")
         .map(|list| list.split(',').map(|peer| peer.trim().to_string()).filter(|peer| !peer.is_empty()).collect())
         .unwrap_or_default();
-    if !peers.is_empty() {
-        println!("nodes: {} (only these)", peers.join(", "));
-    }
     let t = Temp::new("liverestore")?;
-    let start = |t: &Temp| {
-        let mut command = Command::new(HOST);
-        command.arg("--profile").arg(t.0.join("p")).arg("--guard-dir").arg(t.0.join("p-guard")).arg("--chain").arg(&program);
-        for peer in peers.iter() {
-            command.arg("--chain-peer").arg(peer);
-        }
-        // the phrase is not for the processes started here
-        command.env_remove("FLY_RESTORE_PHRASE");
-        Proc::spawn(command)
-    };
+    let start = |t: &Temp| observer(t, &program, &peers);
     let mut h = start(&t)?;
     // no part of the request or of the answer is printed
-    let restored = h.call("host.profile.restore", json!({"password": password, "network": network, "mnemonic": phrase.as_str()}))?;
+    let restore_started = Instant::now();
+    let restored = h.call("host.profile.restore", json!({"password": password.as_str(), "network": network, "mnemonic": phrase.as_str()}))?;
     drop(phrase);
-    match restored {
-        Ok(_) => println!("profile restored on the {network} network"),
-        Err(e) => return Err(TestFailure::new(format_args!("recovery refused: {}", e.get_or_null("message").as_str().unwrap_or("?")))),
+    if restored.is_err() {
+        return Err(TestFailure::new("recovery refused"));
     }
-    h.ok("host.unlock", json!({"password": password}))?;
-    // 0.5.2B: the chain process starts only once a connection is chosen; this live test goes
-    // direct, as its script says (public nodes see this computer's address)
-    let direct = h.ok("host.connection", json!({"action": "direct", "consent": true}))?;
-    assert_eq!(direct.get_or_null("way"), "direct");
+    let mut began = Instant::now();
+    h.ok("host.unlock", json!({"password": password.as_str()}))?;
+    observe_direct(&mut h)?;
     assert_eq!((*h.ok("paycore.search.status", json!({}))?.get_or_null("state")), "reading", "a restored profile searches");
     if let Some(seed) = seed_dir.filter(|dir| dir.join("headers.dat").exists()) {
         wait_for("the chain directory", || has_chain_directory(&t.0.join("p")))?;
@@ -382,19 +464,24 @@ fn live_a_restored_wallet_finds_its_outputs() -> TestResult {
         }
         println!("files of an earlier run put in place: {copied} bytes");
         h = start(&t)?;
-        h.ok("host.unlock", json!({"password": password}))?;
+        began = Instant::now();
+        h.ok("host.unlock", json!({"password": password.as_str()}))?;
     }
 
-    let began = Instant::now();
+    let limit = if empty && network == "main" {
+        Duration::from_secs(15 * 60).saturating_sub(began.duration_since(restore_started))
+    } else {
+        Duration::from_secs(3 * 3600)
+    };
     let (mut shown, mut last) = (Instant::now(), String::new());
     // Where the time went, as the wallet process counts it: once when the
     // first piece has been read (everything before it is headers, state
     // and blocks) and once at the end. Counts and milliseconds only.
     let mut reading = false;
     let done = loop {
-        assert!(began.elapsed() < Duration::from_secs(3 * 3600), "the search did not end in three hours: {last}");
+        assert!(began.elapsed() < limit, "the search did not finish before the deadline");
         let st = h.status()?;
-        assert_ne!((*(*st.get_or_null("chain")).get_or_null("phase")), "down", "the chain process is down: {}", (*(*st.get_or_null("chain")).get_or_null("error")));
+        assert_ne!(st.get_or_null("chain").get_or_null("phase"), "down", "the chain process is down");
         let search = h.ok("paycore.search.status", json!({}))?;
         if (*search.get_or_null("state")) == "done" {
             break search;
@@ -404,12 +491,9 @@ fn live_a_restored_wallet_finds_its_outputs() -> TestResult {
             println!("TIMING at {:.1} s, the first pieces read: {}", began.elapsed().as_secs_f32(), h.ok("paycore.chain.timing", json!({}))?);
         }
         let now = format!(
-            "wallet at {}; search: piece {} of {}, found {}; chain: {}",
-            h.tip()?,
+            "search: piece {} of {}",
             (*search.get_or_null("next")),
             (*search.get_or_null("pieces")),
-            (*search.get_or_null("found")),
-            (*(*st.get_or_null("chain")).get_or_null("problem")).as_str().unwrap_or("")
         );
         if now != last && shown.elapsed() > Duration::from_secs(10) {
             println!("{:7.1}s {now}", began.elapsed().as_secs_f32());
@@ -418,18 +502,32 @@ fn live_a_restored_wallet_finds_its_outputs() -> TestResult {
         last = now;
         std::thread::sleep(Duration::from_millis(500));
     };
-    println!("search over in {:.1} s: pieces={} found={} gone={}", began.elapsed().as_secs_f32(), (*done.get_or_null("pieces")), (*done.get_or_null("found")), (*done.get_or_null("gone")));
     println!("TIMING at {:.1} s, the search over: {}", began.elapsed().as_secs_f32(), h.ok("paycore.chain.timing", json!({}))?);
-    assert_eq!((*done.get_or_null("gone")), 0, "a new journal had nothing to lose");
+    assert!(done.get_or_null("gone") == 0, "a new journal had nothing to lose");
+    let found = done.get_or_null("found").as_u64().checked()?;
+    if empty {
+        assert!(found == 0, "unexpected recovery match");
+        assert!(done.get_or_null("pieces").as_u64().is_some_and(|pieces| pieces > 0));
+        assert!(done.get("next") == Some(&Value::Null));
+        wait_for_empty_tip(&mut h, began, limit)?;
+        println!("restore to verified in {:.1}s", restore_started.elapsed().as_secs_f32());
+    }
     let balance = h.ok("paycore.balance", json!({}))?;
-    let amount = |name: &str| -> TestResult<u64> { balance.get_or_null(name).as_str().checked()?.parse().checked() };
-    println!("something was found: {}", (*done.get_or_null("found")).as_u64().checked()? > 0);
-    println!("BALANCE spendable={} immature={} reserved={} (nanogrin)", amount("spendable")?, amount("immature")?, amount("reserved")?);
+    for field in ["spendable", "immature", "reserved"] {
+        balance.get_or_null(field).as_str().checked()?.parse::<u64>().checked()?;
+    }
     // what was found stays: locked and opened again, the same
     h.ok("host.lock", json!({}))?;
-    h.ok("host.unlock", json!({"password": password}))?;
-    assert_eq!(h.ok("paycore.search.status", json!({}))?, done);
-    assert_eq!(h.ok("paycore.balance", json!({}))?, balance);
+    h.ok("host.unlock", json!({"password": password.as_str()}))?;
+    assert!(h.ok("paycore.search.status", json!({}))? == done, "search changed after unlock");
+    let reopened = h.ok("paycore.balance", json!({}))?;
+    if empty {
+        // Selection may be pending again, the saved amounts must not change.
+        empty_balance(&balance)?;
+        empty_balance(&reopened)?;
+    } else {
+        assert!(reopened == balance, "balance changed after unlock");
+    }
     assert_eq!(h.end()?.0, 0);
     Ok(())
 }

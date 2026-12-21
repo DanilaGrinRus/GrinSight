@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ko\n"
 
-msgid "No such payments"
-msgstr "해당 결제가 없습니다"
-
 msgid "With contacts"
 msgstr "연락처와의 결제"
 
@@ -208,8 +205,8 @@ msgstr "이 결제에는 이미 다른 응답이 선택되어 있습니다"
 msgid "Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."
 msgstr "언어와 관계없이 문자, 숫자, 기호, 공백을 쓸 수 있습니다. 대문자와 소문자를 구분합니다."
 
-msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
-msgstr "이 컴퓨터의 모든 프로그램이 클립보드를 읽을 수 있습니다. 1분 뒤에도 단어가 남아 있으면 지갑이 지우지만 Windows 클립보드 기록(Win+V)은 지울 수 없습니다."
+msgid "Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."
+msgstr "다른 앱도 클립보드를 읽을 수 있습니다. 1분 후에도 단어가 남아 있으면 GrinSight가 클립보드를 지웁니다."
 
 msgid "Ask for GRIN"
 msgstr "GRIN 요청"
@@ -299,9 +296,6 @@ msgstr "연락처별"
 
 msgid "By hand"
 msgstr "수동"
-
-msgid "By hand — I pass the Slatepack text on myself"
-msgstr "수동 — Slatepack 텍스트를 직접 전달"
 
 msgid "By hand: every payment is a text you pass on yourself."
 msgstr "수동: 결제마다 텍스트를 직접 상대에게 전달합니다."
@@ -1986,9 +1980,6 @@ msgstr "받는 사람"
 msgid "To a file"
 msgstr "파일로"
 
-msgid "To a grin1 address — the wallet sends it itself, over Tor"
-msgstr "grin1 주소로 — 지갑이 Tor로 직접 보냄"
-
 msgid "To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "GRIN을 요청하려면 청구서를 지불자에게 보내세요. 상대의 답장을 붙여넣어 청구를 마칠 때까지 지갑을 잠금 해제 상태로 두세요."
 
@@ -2333,9 +2324,6 @@ msgstr "오류가 있는 주소"
 #. runtime
 msgid "after {} blocks"
 msgstr "{} 블록 후"
-
-msgid "amount to ask for, GRIN"
-msgstr "요청 금액, GRIN"
 
 #. runtime
 msgid "and {} earlier"
@@ -4189,9 +4177,6 @@ msgstr "연락처"
 msgid "Choose the original contact to send this payment again."
 msgstr "이 결제를 다시 보내려면 원래 연락처를 선택하세요."
 
-msgid "Hide other delivery methods"
-msgstr "다른 전달 방법 숨기기"
-
 #. runtime
 msgid "In a block"
 msgstr "블록에 포함됨"
@@ -4203,9 +4188,6 @@ msgstr "{}의 응답이 올 때까지 지갑을 열어 두세요. 지갑이 잠�
 #. runtime
 msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
 msgstr "전달되지 않음: Tor에 연결되지 않습니다. 결제는 대기 중이며 자금은 예약되어 있습니다."
-
-msgid "Other delivery methods"
-msgstr "다른 전달 방법"
 
 msgid "Pass on as text"
 msgstr "텍스트로 전달"
@@ -4263,9 +4245,6 @@ msgstr "이전 결제가 취소되었습니다. 새 결제를 준비하지 못�
 #. runtime
 msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
 msgstr "응답이 이 결제와 일치하지 않습니다. 서명하기 전에 연락처에 올바른 응답을 요청하세요."
-
-msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
-msgstr "지갑이 {}의 응답을 확인하고 금액과 수수료가 같으면 자동으로 서명합니다."
 
 msgid "Tor bridges ›"
 msgstr "Tor 브리지 ›"
@@ -5106,23 +5085,11 @@ msgstr "{}에게 보낼 청구서를 만드세요. 상대가 지불하면 답장
 msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "답장을 붙여넣고 청구서를 마칠 때까지 지갑을 열어 두세요."
 
-msgid "the recipient gets the amount minus the fee"
-msgstr "받는 사람은 금액에서 수수료를 뺀 만큼 받습니다"
-
-msgid "lower the amount if the outputs are not enough"
-msgstr "출력이 부족하면 금액을 줄입니다"
-
 msgid "Outputs to pay with"
 msgstr "지불에 쓸 출력"
 
 msgid "the wallet picks them"
 msgstr "지갑이 선택합니다"
-
-msgid "mark them in the list below"
-msgstr "아래 목록에서 표시하세요"
-
-msgid "By the wallet"
-msgstr "지갑에 맡기기"
 
 msgid "Choose"
 msgstr "선택"
@@ -5244,15 +5211,6 @@ msgstr "Snowflake: 느림"
 
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor가 Snowflake를 거칩니다. 느리기 때문에 Nostr 연결에 3~5분이 걸리고 결제 전송도 늦어질 수 있습니다."
-
-msgid "All options"
-msgstr "모든 옵션"
-
-msgid "The reply is signed automatically"
-msgstr "답장은 자동으로 서명됩니다"
-
-msgid "You sign the reply yourself"
-msgstr "답장은 직접 서명합니다"
 
 msgid "Network: Tor and Nostr"
 msgstr "네트워크: Tor와 Nostr"
@@ -7571,9 +7529,6 @@ msgstr "지갑 이름 바꾸기"
 msgid "Wallet menu"
 msgstr "지갑 메뉴"
 
-msgid "Getting to know Grin"
-msgstr "Grin 알아보기"
-
 msgid "Setup step by step"
 msgstr "단계별 설정"
 
@@ -7828,23 +7783,11 @@ msgstr "첫 메시지를 쓰세요"
 msgid "The message is too long for a group: shorten it"
 msgstr "그룹에 보내기에는 메시지가 너무 깁니다. 줄여 주세요"
 
-msgid "Which interface do you prefer?"
-msgstr "어떤 화면이 더 편하신가요?"
-
-msgid "classic: everything at hand on one screen"
-msgstr "클래식: 한 화면에 모든 것이 손닿는 곳에"
-
-msgid "minimal: one stream, commands and search across everything from one line"
-msgstr "미니멀: 하나의 흐름, 한 줄에서 명령과 전체 검색"
-
 msgid "Your name on the contact card"
 msgstr "명함에 표시될 이름"
 
 msgid "Classic"
 msgstr "클래식"
-
-msgid "Adaptive"
-msgstr "적응형"
 
 msgid "My contacts"
 msgstr "내 연락처"
@@ -7863,9 +7806,6 @@ msgstr "찾아지기를 원하는 사람들은 게시판에 연락처를 올립�
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "이름 뒤에 누가 있는지 아무도 확인하지 않습니다. 결제 전에 확인 단어를 대조하세요."
-
-msgid "It changes at once; you can change it later in Settings, Appearance."
-msgstr "바로 바뀝니다. 나중에 설정의 '모양'에서 바꿀 수 있습니다."
 
 msgid "Create my contact"
 msgstr "내 연락처 만들기"
@@ -8709,6 +8649,7 @@ msgstr "동기화"
 msgid "The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."
 msgstr "지난 1분 동안 지속적인 다운로드만 속도 평가에 반영합니다. 응답은 핑 이후 작업량 보고까지 걸린 시간의 중앙값입니다."
 
+#. runtime
 msgid "Thresholds"
 msgstr "기준값"
 
@@ -10945,3 +10886,6 @@ msgstr "텍스트 직접 전달"
 
 msgid "Payment priority"
 msgstr "결제 우선순위: Nostr → Tor → GlauxMail"
+
+msgid "Open in a separate window"
+msgstr "별도 창에서 열기"

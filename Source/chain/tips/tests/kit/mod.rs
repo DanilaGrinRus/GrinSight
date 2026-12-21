@@ -1,6 +1,8 @@
 //! A server that listens on this computer for the length of one test and
 //! answers one question over TLS, the way the test tells it to.
 #![allow(dead_code)]
+include!("../../../../transport/tls_provider.rs");
+
 use crate::checked::{Checked, TestFailure, TestResult};
 use fly_chain_tips::{Asker, Source};
 use rustls::pki_types::pem::PemObject;
@@ -92,7 +94,7 @@ pub fn serve_after(wait: Duration, cert: &str, then: Then) -> TestResult<Server>
     let (chain, key) = pem(cert)?;
     let chain = vec![CertificateDer::from_pem_slice(chain).checked()?];
     let key = PrivateKeyDer::from_pem_slice(key).checked()?;
-    let config = ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    let config = ServerConfig::builder_with_provider(Arc::new(tls_provider()))
         .with_safe_default_protocol_versions()
         .checked()?
         .with_no_client_auth()

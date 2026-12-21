@@ -29,7 +29,7 @@
 )]
 
 #[cfg(test)]
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 
 pub mod chain;
@@ -44,6 +44,7 @@ mod transfer;
 pub mod transport;
 mod relay_preferences;
 mod connection;
+#[cfg_attr(not(test), path = "host_layout.rs")]
 mod app_layout;
 
 pub use session::{HostBridge, HostCore};
@@ -1524,7 +1525,7 @@ impl Host {
     }
 
     fn check_profile_replacement(&self) -> Result<(), HostFail> {
-        if app_layout::ProfileSearch::is_collection_anchor(&self.places.profile) {
+        if app_layout::is_collection_anchor(&self.places.profile) {
             return Err(fail(-32049, "collection_anchor", "wallet 1 identifies the collected folder"));
         }
         Ok(())

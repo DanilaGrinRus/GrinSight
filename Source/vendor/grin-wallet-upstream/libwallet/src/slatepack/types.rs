@@ -26,6 +26,7 @@ use grin_wallet_util::byte_ser;
 
 use super::SlatepackAddress;
 
+use std::convert::TryFrom;
 use std::fmt;
 use std::io::{Cursor, Read, Write};
 
@@ -550,11 +551,13 @@ impl<'de> serde::Deserialize<'de> for SlatepackEncMetadataBin {
 impl Writeable for SlatepackEncMetadataBin {
 	fn write<W: Writer>(&self, writer: &mut W) -> Result<(), ser::Error> {
 		let inner = &self.0;
-		// write entire metadata length
-		writer.write_u32(inner.encoded_len().map_err(|e| {
+		let recipients =
+			u16::try_from(inner.recipients.len()).map_err(|_| ser::Error::CorruptedData)?;
+		let encoded_len = inner.encoded_len().map_err(|e| {
 			error!("Cannot write encrypted metadata length: {}", e);
 			ser::Error::CorruptedData
-		})? as u32)?;
+		})?;
+		writer.write_u32(u32::try_from(encoded_len).map_err(|_| ser::Error::CorruptedData)?)?;
 
 		// 16 bits of optional content flags (2), most reserved for future use
 		let mut opt_flags: u16 = 0;
@@ -572,13 +575,7 @@ impl Writeable for SlatepackEncMetadataBin {
 
 		// Recipients List
 		if !inner.recipients.is_empty() {
-			let len = inner.recipients.len();
-			// write number of recipients
-			if len as u16 > std::u16::MAX {
-				error!("Too many recipients: {}", len);
-				return Err(ser::Error::CorruptedData);
-			}
-			writer.write_u16(len as u16)?;
+			writer.write_u16(recipients)?;
 			for r in inner.recipients.iter() {
 				r.write(writer)?;
 			}

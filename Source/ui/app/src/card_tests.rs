@@ -229,12 +229,17 @@ fn the_message_key_is_shown_and_brought_under_the_password() -> Result<(), Box<d
     // On desktop the owner can still explicitly copy the revealed key.
     let copies = Rc::new(std::cell::Cell::new(0_u8));
     let called = copies.clone();
-    app.on_copy_words(move || called.set(called.get() + 1));
+    app.on_put_secret(move |_| {
+        called.set(called.get().saturating_add(1));
+        false
+    });
     app.global::<Device>().set_phone(false);
     screen.window.set_size(PhysicalSize::new(1280, u32::from(HEIGHT)));
     screen.paint(1280);
     element(&app, "KeySheet::copy-secret-key")?.invoke_accessible_default_action();
     assert_eq!(copies.get(), 1);
+    assert!(button(&app, "Copy the key").is_ok(), "a refused copy must not show Copied");
+    assert!(screen.clipboard.borrow().is_empty());
     element(&app, "KeySheet::close-secret-key")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 0);
     assert!(!app.get_secret_on_screen());

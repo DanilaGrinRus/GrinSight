@@ -507,12 +507,6 @@ msgstr "Отправить через Tor"
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "Ваш адрес. Платёж, отправленный на него через Tor, придёт сам, пока кошелёк открыт; отправитель может указать его и для подтверждения платежа."
 
-msgid "To a grin1 address — the wallet sends it itself, over Tor"
-msgstr "На адрес grin1 — кошелёк отправит сам, через Tor"
-
-msgid "By hand — I pass the Slatepack text on myself"
-msgstr "Вручную — текст Slatepack передам сам"
-
 msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to sign opens by itself."
 msgstr "Жду ответа кошелька по этому адресу — до двух минут. Окно подписи откроется само."
 
@@ -813,9 +807,6 @@ msgstr "Чтобы запросить GRIN, передайте счёт плат
 msgid "Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."
 msgstr "Держите кошелёк открытым до подписания платежа. Закрытие или блокировка завершат сеанс подписи."
 
-msgid "amount to ask for, GRIN"
-msgstr "сколько запросить, GRIN"
-
 msgid "Make an invoice"
 msgstr "Выставить счёт"
 
@@ -876,8 +867,8 @@ msgstr "Мосты — там, где Tor блокируют"
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "Насколько кошелёк проверил сеть и что говорят его программы"
 
-msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
-msgstr "Буфер обмена может прочитать любая программа на этом компьютере. Через минуту кошелёк очистит его, если слова ещё там; журнал буфера Windows (Win+V) он очистить не может."
+msgid "Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."
+msgstr "Другие программы могут прочитать буфер обмена. Через минуту GrinSight очистит его, если слова ещё там."
 
 msgid "No contacts yet."
 msgstr "Контактов пока нет."
@@ -1644,12 +1635,6 @@ msgstr "контакт"
 msgid "Cancel the payment"
 msgstr "Отменить платёж"
 
-msgid "Hide other delivery methods"
-msgstr "Скрыть другие способы доставки"
-
-msgid "Other delivery methods"
-msgstr "Другие способы доставки"
-
 msgid "Pass on as text"
 msgstr "Передать текстом"
 
@@ -1673,9 +1658,6 @@ msgstr "Подписывать ответ автоматически"
 
 msgid "The money is reserved until the payment is completed or cancelled."
 msgstr "Деньги в резерве, пока платёж не завершён или не отменён."
-
-msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
-msgstr "Кошелёк проверит ответ {} и подпишет его автоматически, если сумма и комиссия совпадут."
 
 msgid "Tor bridges ›"
 msgstr "Мосты Tor ›"
@@ -2319,23 +2301,11 @@ msgstr "Счёт для контакта «{}»: после оплаты вст�
 msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "Держите кошелёк открытым, пока не вставите ответ и не завершите счёт."
 
-msgid "the recipient gets the amount minus the fee"
-msgstr "получатель получит сумму минус комиссию"
-
-msgid "lower the amount if the outputs are not enough"
-msgstr "уменьшить сумму, если выходов не хватит"
-
 msgid "Outputs to pay with"
 msgstr "Выходы для оплаты"
 
 msgid "the wallet picks them"
 msgstr "кошелёк выберет сам"
-
-msgid "mark them in the list below"
-msgstr "отметьте их в списке ниже"
-
-msgid "By the wallet"
-msgstr "Кошельком"
 
 msgid "Choose"
 msgstr "Выбрать"
@@ -2361,15 +2331,6 @@ msgstr "Snowflake: медленнее"
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor идёт через Snowflake. Это медленнее: подключение к Nostr может занять 3–5 минут, платежи могут уходить дольше."
 
-msgid "All options"
-msgstr "Все варианты"
-
-msgid "The reply is signed automatically"
-msgstr "Ответ подпишется сам"
-
-msgid "You sign the reply yourself"
-msgstr "Ответ подпишете вы"
-
 msgid "Network: Tor and Nostr"
 msgstr "Сеть: Tor и Nostr"
 
@@ -2387,9 +2348,6 @@ msgstr "Синхронизировать цепочку Grin тоже через
 
 msgid "more private, but much slower; may not sync through bridges"
 msgstr "скрытнее, но намного медленнее; через мосты может не синхронизироваться"
-
-msgid "No such payments"
-msgstr "Таких операций нет"
 
 msgid "With contacts"
 msgstr "С контактами"
@@ -3810,9 +3768,6 @@ msgstr "Переименовать кошелёк"
 msgid "Wallet menu"
 msgstr "Меню кошелька"
 
-msgid "Getting to know Grin"
-msgstr "Знакомство с Grin"
-
 msgid "Setup step by step"
 msgstr "Настройка шаг за шагом"
 
@@ -3978,23 +3933,11 @@ msgstr "Первое сообщение"
 msgid "Create and send"
 msgstr "Создать и отправить"
 
-msgid "Which interface do you prefer?"
-msgstr "Какой интерфейс вам удобнее?"
-
-msgid "classic: everything at hand on one screen"
-msgstr "классика: всё под рукой на одном экране"
-
-msgid "minimal: one stream, commands and search across everything from one line"
-msgstr "минимализм: одна лента, команды и поиск по всем разделам из одной строки"
-
 msgid "Your name on the contact card"
 msgstr "Ваше имя на визитке"
 
 msgid "Classic"
 msgstr "Классический"
-
-msgid "Adaptive"
-msgstr "Адаптивный"
 
 msgid "My contacts"
 msgstr "Мои контакты"
@@ -4013,9 +3956,6 @@ msgstr "Люди, которые хотят, чтобы их нашли, пуб�
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "Никто не проверяет, кто стоит за именем: перед оплатой сверьте проверочные слова."
-
-msgid "It changes at once; you can change it later in Settings, Appearance."
-msgstr "Меняется сразу; потом его можно сменить в настройках, «Внешний вид»."
 
 msgid "Create my contact"
 msgstr "Создать мой контакт"
@@ -6060,3 +6000,6 @@ msgstr "Текстом вручную"
 
 msgid "Payment priority"
 msgstr "Приоритет оплаты: Nostr → Tor → GlauxMail"
+
+msgid "Open in a separate window"
+msgstr "Открыть в отдельном окне"

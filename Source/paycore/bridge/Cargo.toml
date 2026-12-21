@@ -37,9 +37,6 @@ grin_util = { path = "../../vendor/grin/util" }
 zeroize = "1"
 ed25519-dalek = "2"
 
-[patch.crates-io]
-scrypt = { path = "../../vendor/scrypt-0.9-research" }
-
 [profile.release]
 overflow-checks = true
 

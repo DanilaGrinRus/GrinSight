@@ -327,15 +327,25 @@ fn addressed_request_survives_receiver_restart_and_settles_once() -> TestResult 
 }
 
 #[test]
-#[ignore = "requires FLY_LEGACY_REFUND_HOST with take_back support and the current FLY_AUTOMATED_HOST"]
+#[ignore = "requires FLY_LEGACY_REFUND_HOST built from 0.5.5 and the current FLY_AUTOMATED_HOST"]
 fn previously_signed_refund_is_accounted_for_after_upgrade() -> TestResult {
     use grin_core::core::{CommitWrapper, Transaction};
+    use sha2::{Digest, Sha256};
+
+    fn host_digest(name: &str) -> TestResult<[u8; 32]> {
+        let mut binary = std::fs::File::open(std::env::var_os(name).checked()?).checked()?;
+        let mut digest = Sha256::new();
+        std::io::copy(&mut binary, &mut digest).checked()?;
+        Ok(digest.finalize().into())
+    }
 
     fn transaction(reply: &Value) -> TestResult<Transaction> {
         let bytes = grin_util::from_hex(reply["tx"].as_str().checked()?).checked()?;
         grin_core::ser::deserialize_default(&mut &bytes[..]).checked()
     }
 
+    // A copy of today's host under a different name is not an upgrade.
+    assert_ne!(host_digest("FLY_LEGACY_REFUND_HOST")?, host_digest("FLY_AUTOMATED_HOST")?);
     for refund_wins in [true, false] {
         with_funded_wallets("wallet-invoice-conflict", "FLY_LEGACY_REFUND_HOST", |mut payer, mut issuer, dir, source, nodes, operators| {
             let i1 = issuer.call("paycore.invoice.issue", json!({"amount":PAYMENT}))?;
@@ -344,8 +354,13 @@ fn previously_signed_refund_is_accounted_for_after_upgrade() -> TestResult {
                 "slate":i1["slate"], "max_amount":PAYMENT, "max_fee":review["fee"],
             }))?;
             let signed = issuer.call("paycore.invoice.finalize", json!({"slate_id":i1["slate_id"],"slate":i2["slate"]}))?;
-            let quote = payer.call("paycore.send.take_back", json!({"op":i2["op"],"plan":true}))?;
-            let refund = payer.call("paycore.send.take_back", json!({"op":i2["op"],"quote":quote}))?;
+            let quote = payer.call("paycore.invoice.return", json!({"op":i2["op"],"plan":true}))?;
+            assert_eq!(quote["replaces"], i2["op"]);
+            assert_eq!(quote["inputs"], 1);
+            let refund = payer.call("paycore.invoice.return", json!({"op":i2["op"],"quote":quote}))?;
+            assert_ne!(refund["op"], i2["op"]);
+            assert_eq!(refund["fee"], quote["fee"]);
+            assert_eq!(refund["amount"], quote["amount"]);
             drop(payer);
             let mut payer = Host::start(dir, "payer", nodes)?;
             payer.call("host.unlock", json!({"password":"fixture-only"}))?;
@@ -353,29 +368,44 @@ fn previously_signed_refund_is_accounted_for_after_upgrade() -> TestResult {
                 let state = payer.call("paycore.balance", json!({}))?;
                 Ok(state["reserved"] == (REWARD - u64::from(FEE)).to_string() && state["spendable"] == "0")
             })?;
+            let stored_i2 = payer.call("paycore.send.result", json!({"op":i2["op"]}))?;
+            assert_eq!(stored_i2["tx"], "");
+            assert!(stored_i2["slate"] == i2["slate"], "the signed I2 must survive the upgrade");
+            let stored_refund = payer.call("paycore.send.result", json!({"op":refund["op"]}))?;
+            assert_eq!(stored_refund["tx"], refund["tx"]);
             let payment_tx = transaction(&signed)?;
-            let refund_tx = transaction(&refund)?;
+            let refund_tx = transaction(&stored_refund)?;
             let inputs: Vec<CommitWrapper> = payment_tx.inputs().into();
             assert_eq!(inputs.len(), 1);
             assert_eq!(Vec::<CommitWrapper>::from(refund_tx.inputs()), inputs);
+            let input = inputs.first().checked()?.commitment();
+            assert_eq!(quote["commitments"], json!([kit::hex(&input.0)]));
             let (winner, loser) = if refund_wins { (refund_tx, payment_tx) } else { (payment_tx, refund_tx) };
+            // Either wallet may already have published before the upgrade.
+            // Mine the bytes received by a peer, without requiring a second post.
+            let mut received = None;
             kit::wait_for("winning transaction arrives from the wallet over local P2P", || {
                 for node in nodes {
-                    if node.served.stems.lock().checked()?.contains(&winner)
-                        || node.served.pool.lock().checked()?.contains(&winner)
-                    {
-                        return Ok(true);
+                    for pool in [&node.served.stems, &node.served.pool] {
+                        if let Some(tx) = pool.lock().checked()?.iter().find(|tx| *tx == &winner) {
+                            received = Some(tx.clone());
+                            return Ok(true);
+                        }
                     }
                 }
                 Ok(false)
             })?;
+            let received = received.checked()?;
+            let raw = grin_core::ser::ser_vec(&received, grin_core::ser::ProtocolVersion::local()).checked()?;
+            let expected = if refund_wins { &refund } else { &signed };
+            assert_eq!(kit::hex(&raw), expected["tx"].as_str().checked()?);
             {
                 let mut local = source.write().checked()?;
-                local.chain.validate_tx(&winner).checked()?;
+                local.chain.validate_tx(&received).checked()?;
                 local.chain.validate_tx(&loser).checked()?;
-                local.mine_with(&[winner]);
+                local.mine_with(&[received]);
                 assert!(matches!(local.chain.validate_tx(&loser),
-                    Err(grin_chain::Error::AlreadySpent(commit)) if commit == inputs[0].commitment()));
+                    Err(grin_chain::Error::AlreadySpent(commit)) if commit == input));
             }
             announce(source, nodes, operators)?;
             let expected_in = if refund_wins { 0 } else { PAYMENT };
@@ -387,6 +417,12 @@ fn previously_signed_refund_is_accounted_for_after_upgrade() -> TestResult {
                 let b = issuer.call("paycore.balance", json!({}))?;
                 Ok(a["spendable"] == remaining.to_string() && a["reserved"] == "0" && b["spendable"] == expected_in.to_string())
             })?;
+            let (won, lost) = if refund_wins { (&refund, &i2) } else { (&i2, &refund) };
+            for (send, state) in [(won, "confirmed"), (lost, "dead")] {
+                let status = payer.call("paycore.send.status", json!({"op":send["op"]}))?;
+                assert_eq!(status["state"], state);
+                assert_eq!(status["reserve"], false);
+            }
             println!("refund_wins={refund_wins}: local Grin chain rejected the other transaction as AlreadySpent; payer={remaining}, issuer={expected_in}, fee={fee} nanogrin");
             Ok(())
         })?;

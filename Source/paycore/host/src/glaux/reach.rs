@@ -733,7 +733,7 @@ fn bad() -> io::Error {
 
 #[cfg(test)]
 mod tests {
-    use super::super::checked::{Checked, TestResult};
+    use crate::checked::{Checked, TestResult};
     use super::*;
     use std::net::TcpListener;
 

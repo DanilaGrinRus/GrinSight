@@ -10,10 +10,7 @@
 //!
 //! The file is written whole to a temporary name, flushed, and renamed.
 #[cfg(test)]
-#[path = "../../../test-support/checked.rs"]
-mod checked;
-#[cfg(test)]
-use checked::{Checked, TestResult};
+use crate::checked::{Checked, TestResult};
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::XChaCha20Poly1305;

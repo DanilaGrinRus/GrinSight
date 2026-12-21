@@ -68,7 +68,7 @@ impl Asker {
 
     /// An asker that trusts the given authorities and no others.
     pub fn trusting(roots: RootCertStore) -> Result<Asker, Failure> {
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = Arc::new(crate::tls::tls_provider());
         let mut config = ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|_| Failure::Secure)?

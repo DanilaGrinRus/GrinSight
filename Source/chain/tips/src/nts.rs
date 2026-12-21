@@ -46,7 +46,7 @@ pub fn sample(host: &str, within: Duration) -> N<u64> {
     let (stream, ip) = tcp.ok_or("nts-connect")?;
     let roots = crate::tls::roots();
     let mut cfg =
-        ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        ClientConfig::builder_with_provider(Arc::new(crate::tls::tls_provider()))
             .with_protocol_versions(&[&rustls::version::TLS13])
             .map_err(|_| "nts-tls")?
             .with_root_certificates(roots)

@@ -27,7 +27,7 @@
 use fly_ui_layout as ui;
 
 #[cfg(test)]
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 mod contact_card;
 #[cfg(target_os = "android")]
@@ -39,6 +39,8 @@ mod export_android;
 mod files;
 mod mobile_visibility;
 mod screen_guard;
+#[cfg(any(windows, test))]
+mod secret_clipboard;
 mod wallets;
 mod profile_settings;
 mod words;
@@ -1635,6 +1637,8 @@ fn run_window(args: &Args) {
         std::process::exit(1);
     };
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
+    #[cfg(windows)]
+    secret_clipboard::wire(&app);
     let _back_focus = Some(keep_back_focus(&app));
     #[cfg(not(target_os = "android"))]
     crate::sync::set_layout_notice(args.layout_notice);

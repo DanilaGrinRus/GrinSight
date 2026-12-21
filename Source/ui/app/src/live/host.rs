@@ -61,6 +61,7 @@ pub(super) fn open_host(program: &Path, args: &[String], notes: Notes) -> Result
 
 /// The arguments of the wallet process with the file of Tor bridges
 /// named: next to the profile folder, whether it is there yet or not.
+#[cfg(any(not(target_os = "android"), test, feature = "qa-tools"))]
 pub(crate) fn with_tor_bridges(args: &[String]) -> Vec<String> {
     let mut all = args.to_vec();
     if all.iter().any(|a| a == "--tor-bridges") {
@@ -186,6 +187,7 @@ pub(super) fn wire_tor(app: &App) {
     });
 }
 
+#[cfg(any(not(target_os = "android"), test, feature = "qa-tools"))]
 pub(super) fn spawn_host(program: &Path, args: &[String], notes: Notes) -> Result<Host, String> {
     let args = &with_tor_bridges(args);
     Host::spawn(

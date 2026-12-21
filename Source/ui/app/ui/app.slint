@@ -592,18 +592,24 @@ export component App inherits Window {
     in property <string> words-line;
     // what was put on the clipboard, until the clipboard is emptied again
     property <string> words-clip;
-    // O74: the words go to the clipboard; in a minute, or when the wallet
-    // locks, the clipboard is emptied if it still holds them
-    callback copy-words();
-    copy-words => {
-        if (Device.phone || root.words-line == "") { return; }
-        words-out.text = root.words-line;
+    // The Windows window overrides this callback before it is shown.
+    // Other desktops and the headless tests use the Slint clipboard.
+    callback put-secret(string) -> bool;
+    put-secret(value) => {
+        words-out.text = value;
         words-out.select-all();
         words-out.copy();
         words-out.text = "";
+        return true;
+    }
+    callback copy-words() -> bool;
+    copy-words => {
+        if (Device.phone || root.words-line == "") { return false; }
+        if (!root.put-secret(root.words-line)) { return false; }
         root.words-clip = root.words-line;
         words-timer.running = false;
         words-timer.running = true;
+        return true;
     }
     public function clear-copied-words() {
         if (root.words-clip != "") {
@@ -1056,7 +1062,7 @@ export component App inherits Window {
             words: root.words;
             // 0.5.2B-ref: the words as one line, for "Copy the words"
             line: root.words-line;
-            copy-words => { root.copy-words(); }
+            copy-words => { return root.copy-words(); }
             ask: root.ask;
             word-count <=> root.new-word-count;
             testnet: root.testnet;
@@ -1818,7 +1824,7 @@ export component App inherits Window {
             words: root.words;
             line: root.words-line;
             card-width: 720px;
-            copy-words => { root.copy-words(); }
+            copy-words => { return root.copy-words(); }
             close => { root.words-closed(); root.sheet = 0; }
         }
         // 0.5.3B: what the line of commands can do
@@ -1852,7 +1858,7 @@ export component App inherits Window {
         // 0.5.0: the message key, shown like the words and dropped like them
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 25: KeySheet {
             key: root.words-line;
-            copy-key => { root.copy-words(); }
+            copy-key => { return root.copy-words(); }
             close => { root.words-closed(); root.sheet = 0; }
         }
         if root.page == 1 && root.sheet == 22: OutputScanSheet {

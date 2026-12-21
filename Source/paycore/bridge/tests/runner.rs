@@ -61,7 +61,7 @@ impl Mailbox for Post {
         if self.relay.publishing.load(Ordering::SeqCst) {
             return Err("the previous publish still owns the link".into());
         }
-        let previous = self.relay.next_id.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |value| {
+        let previous = self.relay.next_id.try_update(Ordering::SeqCst, Ordering::SeqCst, |value| {
             value.checked_add(1)
         }).checked()?;
         let n = previous.checked_add(1).checked()?;

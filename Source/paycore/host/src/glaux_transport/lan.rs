@@ -16,10 +16,6 @@ use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::time::{Duration, Instant};
 
-#[cfg(test)]
-#[path = "../../../../test-support/checked.rs"]
-mod checked;
-
 pub(super) const GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 71, 88);
 pub(super) const PORT: u16 = 41_871;
 const MAGIC: &[u8; 4] = b"GXN1";
@@ -137,7 +133,7 @@ pub(super) fn target(port: u16) -> SocketAddr {
 
 #[cfg(test)]
 mod tests {
-    use super::checked::{Checked, TestResult};
+    use crate::checked::{Checked, TestResult};
     use super::super::{contacts, GlauxPeer};
     use super::*;
 

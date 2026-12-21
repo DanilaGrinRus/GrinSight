@@ -863,14 +863,11 @@ impl ChainView for Link {
     }
 }
 
-#[cfg(test)]
-#[path = "../../../test-support/checked.rs"]
-mod checked;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::checked::{Checked, TestResult};
+    use crate::checked::{Checked, TestResult};
 
     #[test]
     fn gszkr_rejects_legacy_downloads_even_in_share_mode() {

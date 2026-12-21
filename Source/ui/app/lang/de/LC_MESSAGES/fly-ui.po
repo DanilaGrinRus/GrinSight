@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: de\n"
 
-msgid "No such payments"
-msgstr "Keine solchen Zahlungen"
-
 msgid "With contacts"
 msgstr "Mit Kontakten"
 
@@ -208,8 +205,8 @@ msgstr "Für diese Zahlung wurde bereits eine andere Antwort gewählt"
 msgid "Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."
 msgstr "Sie können beliebige Buchstaben, Ziffern, Zeichen und Leerzeichen verwenden. Groß- und Kleinbuchstaben werden unterschieden."
 
-msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
-msgstr "Jedes Programm auf diesem Computer kann die Zwischenablage lesen. Wenn die Wörter nach einer Minute noch dort stehen, leert die Wallet die Zwischenablage. Den Windows-Zwischenablageverlauf (Win+V) kann sie nicht löschen."
+msgid "Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."
+msgstr "Andere Programme können die Zwischenablage lesen. Wenn die Wörter nach einer Minute noch darin stehen, leert GrinSight sie."
 
 msgid "Ask for GRIN"
 msgstr "GRIN anfordern"
@@ -299,9 +296,6 @@ msgstr "Nach Kontakt"
 
 msgid "By hand"
 msgstr "Manuell"
-
-msgid "By hand — I pass the Slatepack text on myself"
-msgstr "Von Hand — ich gebe den Slatepack-Text selbst weiter"
 
 msgid "By hand: every payment is a text you pass on yourself."
 msgstr "Von Hand: Jede Zahlung ist ein Text, den Sie selbst weitergeben."
@@ -1986,9 +1980,6 @@ msgstr "An"
 msgid "To a file"
 msgstr "In eine Datei"
 
-msgid "To a grin1 address — the wallet sends it itself, over Tor"
-msgstr "An eine grin1-Adresse. Die Wallet sendet die Zahlung selbst über Tor."
-
 msgid "To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "Um GRIN anzufordern, senden Sie die Rechnung an den Zahler und halten Sie die Wallet entsperrt, bis Sie die Antwort einfügen und die Rechnung fertigstellen."
 
@@ -2333,9 +2324,6 @@ msgstr "Adresse mit Fehler"
 #. runtime
 msgid "after {} blocks"
 msgstr "nach {} Blöcken"
-
-msgid "amount to ask for, GRIN"
-msgstr "angefragter Betrag, GRIN"
 
 #. runtime
 msgid "and {} earlier"
@@ -4189,9 +4177,6 @@ msgstr "der Kontakt"
 msgid "Choose the original contact to send this payment again."
 msgstr "Wähle den ursprünglichen Kontakt, um die Zahlung erneut zu senden."
 
-msgid "Hide other delivery methods"
-msgstr "Weitere Zustellwege ausblenden"
-
 #. runtime
 msgid "In a block"
 msgstr "Im Block"
@@ -4203,9 +4188,6 @@ msgstr "Lass das Wallet entsperrt, bis {} antwortet. Die Antwort kann nur in die
 #. runtime
 msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
 msgstr "Nicht zugestellt: Tor verbindet sich nicht. Die Zahlung wartet in der Warteschlange, das Geld ist reserviert."
-
-msgid "Other delivery methods"
-msgstr "Weitere Zustellwege"
 
 msgid "Pass on as text"
 msgstr "Als Text weitergeben"
@@ -4263,9 +4245,6 @@ msgstr "Die vorherige Zahlung wurde abgebrochen. Die neue konnte nicht vorbereit
 #. runtime
 msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
 msgstr "Die Antwort passt nicht zur Zahlung. Bitte den Kontakt vor dem Signieren um die richtige Antwort."
-
-msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
-msgstr "Das Wallet prüft die Antwort von {} und signiert sie automatisch, wenn Betrag und Gebühr übereinstimmen."
 
 msgid "Tor bridges ›"
 msgstr "Tor-Brücken ›"
@@ -5106,23 +5085,11 @@ msgstr "Erstellen Sie eine Rechnung für {}: diese Person zahlt, die Antwort fü
 msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "Lassen Sie die Wallet entsperrt, bis Sie die Antwort einfügen und die Rechnung abschließen."
 
-msgid "the recipient gets the amount minus the fee"
-msgstr "der Empfänger erhält den Betrag abzüglich der Gebühr"
-
-msgid "lower the amount if the outputs are not enough"
-msgstr "den Betrag senken, wenn die Outputs nicht reichen"
-
 msgid "Outputs to pay with"
 msgstr "Outputs zum Bezahlen"
 
 msgid "the wallet picks them"
 msgstr "die Wallet wählt sie"
-
-msgid "mark them in the list below"
-msgstr "markieren Sie sie in der Liste unten"
-
-msgid "By the wallet"
-msgstr "Von der Wallet"
 
 msgid "Choose"
 msgstr "Wählen"
@@ -5244,15 +5211,6 @@ msgstr "Snowflake: langsamer"
 
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor läuft über Snowflake. Das ist langsamer: die Verbindung zu Nostr kann 3 bis 5 Minuten dauern, Zahlungen brauchen länger."
-
-msgid "All options"
-msgstr "Alle Optionen"
-
-msgid "The reply is signed automatically"
-msgstr "Die Antwort wird automatisch signiert"
-
-msgid "You sign the reply yourself"
-msgstr "Sie signieren die Antwort selbst"
 
 msgid "Network: Tor and Nostr"
 msgstr "Netzwerk: Tor und Nostr"
@@ -7571,9 +7529,6 @@ msgstr "Wallet umbenennen"
 msgid "Wallet menu"
 msgstr "Wallet-Menü"
 
-msgid "Getting to know Grin"
-msgstr "Grin kennenlernen"
-
 msgid "Setup step by step"
 msgstr "Einrichtung Schritt für Schritt"
 
@@ -7828,23 +7783,11 @@ msgstr "Schreiben Sie die erste Nachricht"
 msgid "The message is too long for a group: shorten it"
 msgstr "Die Nachricht ist für eine Gruppe zu lang: kürzen Sie sie"
 
-msgid "Which interface do you prefer?"
-msgstr "Welche Oberfläche ist Ihnen lieber?"
-
-msgid "classic: everything at hand on one screen"
-msgstr "klassisch: alles griffbereit auf einem Bildschirm"
-
-msgid "minimal: one stream, commands and search across everything from one line"
-msgstr "minimal: ein Strom, Befehle und Suche über alles aus einer Zeile"
-
 msgid "Your name on the contact card"
 msgstr "Ihr Name auf der Kontaktkarte"
 
 msgid "Classic"
 msgstr "Klassisch"
-
-msgid "Adaptive"
-msgstr "Adaptiv"
 
 msgid "My contacts"
 msgstr "Meine Kontakte"
@@ -7863,9 +7806,6 @@ msgstr "Wer gefunden werden möchte, veröffentlicht seinen Kontakt auf der Pinn
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "Niemand prüft, wer hinter einem Namen steht: Vergleichen Sie vor dem Bezahlen die Prüfwörter."
-
-msgid "It changes at once; you can change it later in Settings, Appearance."
-msgstr "Er wechselt sofort; später ändern Sie ihn unter Einstellungen, Darstellung."
 
 msgid "Create my contact"
 msgstr "Meinen Kontakt anlegen"
@@ -8709,6 +8649,7 @@ msgstr "Abgleich"
 msgid "The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."
 msgstr "In der letzten Minute zählt die Geschwindigkeit nur bei anhaltendem Download. Die Antwortzeit ist der Median bis zur Arbeitsmeldung nach einem Ping."
 
+#. runtime
 msgid "Thresholds"
 msgstr "Grenzwerte"
 
@@ -10945,3 +10886,6 @@ msgstr "Text manuell übergeben"
 
 msgid "Payment priority"
 msgstr "Zahlungspriorität: Nostr → Tor → GlauxMail"
+
+msgid "Open in a separate window"
+msgstr "In einem eigenen Fenster öffnen"

@@ -1,6 +1,4 @@
-#[path = "../../../../test-support/checked.rs"]
-mod checked;
-use checked::{Checked, CheckedError, TestFailure, TestResult};
+use crate::checked::{Checked, CheckedError, TestFailure, TestResult};
 
 use super::*;
 use tempfile::tempdir;

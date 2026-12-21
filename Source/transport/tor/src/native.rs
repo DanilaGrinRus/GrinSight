@@ -1,3 +1,5 @@
+include!("../../tls_provider.rs");
+
 use arti_client::config::{CfgPath, TorClientConfigBuilder};
 use arti_client::{DataStream, ErrorKind, HasKind, TorClient};
 use std::{
@@ -144,7 +146,7 @@ impl SharedTor {
         // race, in which case the installed provider is used. This prevents
         // Arti's TLS setup from panicking when no provider was configured.
         if rustls::crypto::CryptoProvider::get_default().is_none() {
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            let _ = tls_provider().install_default();
         }
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             return Err(TorError::Config);

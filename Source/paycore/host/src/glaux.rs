@@ -5,10 +5,7 @@ mod signal;
 mod transfer;
 pub(crate) use transfer::{transfer_snapshot, GlauxSnapshot};
 #[cfg(test)]
-#[path = "../../../test-support/checked.rs"]
-mod checked;
-#[cfg(test)]
-use checked::{Checked, TestResult};
+use crate::checked::{Checked, TestResult};
 
 use crate::glaux_transport::{validate_peer, GlauxIdentity, GlauxMailbox, GlauxPeer, MAX_ALSO, NEARBY_GROUP_PORT};
 use crate::profile::hex;
@@ -577,7 +574,8 @@ impl Glaux {
         // Six groups, 96 bits. With three groups (48 bits, before 0.5.2B-ref) someone
         // replacing both invitations could find keys giving both sides one code in
         // about 2^24 tries. Both wallets must run this version for the codes to match.
-        Ok(digest.chunks_exact(2).take(6).map(hex).collect::<Vec<_>>().join("-"))
+        let (pairs, _) = digest.as_chunks::<2>();
+        Ok(pairs.iter().take(6).map(|pair| hex(pair)).collect::<Vec<_>>().join("-"))
     }
 
     fn start(&self, settings: &Settings) -> Result<GlauxMailbox, String> {

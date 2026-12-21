@@ -4,7 +4,7 @@
 //! directory of the stand-ins.
 //! Run with `cargo test --features test-chain`.
 #![cfg(feature = "test-chain")]
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
 
@@ -258,6 +258,17 @@ impl Proc {
     }
     /// Start a host whose chain is a stand-in chain process told `peer`.
     fn with_chain(program: &str, base: &Path, name: &str, relay: Option<&str>, peer: &str) -> TestResult<Proc> {
+        Self::with_chain_helper(program, Path::new(CHAIN), base, name, relay, peer)
+    }
+
+    fn with_chain_helper(
+        program: &str,
+        helper: &Path,
+        base: &Path,
+        name: &str,
+        relay: Option<&str>,
+        peer: &str,
+    ) -> TestResult<Proc> {
         let mut command = Command::new(program);
         command
             .arg("--profile")
@@ -265,7 +276,7 @@ impl Proc {
             .arg("--guard-dir")
             .arg(base.join(format!("{name}-guard")))
             .arg("--chain")
-            .arg(CHAIN)
+            .arg(helper)
             .arg("--chain-peer")
             .arg(peer);
         if let Some(relay) = relay {

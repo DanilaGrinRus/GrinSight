@@ -10,8 +10,51 @@ use fly_chain_tips::generation::{Generation, Pace, Verdict};
 use std::{fs, path::Path, thread};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+// Cold starts can keep the journal under the selected checkpoint. Do not
+// choose by directory order if the lab contains more than one generation.
+fn journal(dir: &Path) -> Result<std::path::PathBuf> {
+    let mut paths = vec![dir.join("headers.dat")];
+    let points = dir.join("gpu-point");
+    if points.try_exists()? && points.symlink_metadata()?.is_dir() {
+        for entry in fs::read_dir(points)? {
+            let entry = entry?;
+            if entry.file_type()?.is_dir()
+                && entry.file_name().to_string_lossy().starts_with("selected-")
+            {
+                paths.push(entry.path().join("headers.dat"));
+            }
+        }
+    }
+    let mut file = None;
+    for path in paths {
+        if path.try_exists()? && path.symlink_metadata()?.is_file() && file.replace(path).is_some() {
+            return Err("ambiguous lab journal".into());
+        }
+    }
+    file.ok_or_else(|| "missing journal".into())
+}
+
+#[test]
+fn lab_journal_requires_one_header_generation() -> Result<()> {
+    let lab = tempfile::tempdir()?;
+    let dir = lab.path();
+    assert!(journal(dir).is_err());
+    let selected = dir.join("gpu-point").join("selected-a");
+    fs::create_dir_all(&selected)?;
+    let nested = selected.join("headers.dat");
+    fs::write(&nested, [])?;
+    assert_eq!(journal(dir)?, nested);
+    let old = dir.join("headers.dat");
+    fs::write(&old, [])?;
+    assert!(journal(dir).is_err());
+    fs::remove_file(nested)?;
+    assert_eq!(journal(dir)?, old);
+    Ok(())
+}
+
 fn snapshot(dir: &Path) -> Result<Vec<BlockHeader>> {
-    let bytes = fs::read(dir.join("headers.dat"))?;
+    let bytes = fs::read(journal(dir)?)?;
     let mut raw = bytes.get(49..).ok_or("missing journal")?;
     let mut last = std::collections::VecDeque::new();
     while !raw.is_empty() {

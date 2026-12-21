@@ -452,14 +452,11 @@ impl Mailbox for HostMailbox {
     }
 }
 
-#[cfg(test)]
-#[path = "../../../test-support/checked.rs"]
-mod checked;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::checked::{Checked, TestResult};
+    use crate::checked::{Checked, TestResult};
     use zeroize::Zeroizing;
 
     /// With no transport to ask, every answer is the cautious one. Above

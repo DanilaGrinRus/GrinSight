@@ -6,10 +6,12 @@
 #[path = "certificates.rs"]
 mod certificates;
 
+include!("../../../transport/tls_provider.rs");
+
 use futures::{stream, StreamExt};
 use futures_rustls::{
     pki_types::ServerName,
-    rustls::{crypto::ring, ClientConfig, RootCertStore},
+    rustls::{self, ClientConfig, RootCertStore},
     TlsConnector,
 };
 use rand::seq::SliceRandom;
@@ -197,7 +199,7 @@ pub(super) fn restore(bundles: &[Vec<u8>], now: u64) -> Option<Vec<Vec<u8>>> {
 /// downloads. The router validates each RouterInfo's own signature and network.
 pub(crate) async fn reseed() -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
     let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let Ok(builder) = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    let Ok(builder) = ClientConfig::builder_with_provider(Arc::new(tls_provider()))
         .with_safe_default_protocol_versions()
     else {
         return Default::default();

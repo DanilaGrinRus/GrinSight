@@ -1574,7 +1574,7 @@ export component WordsSheet inherits Sheet {
     // O74: the words as one line, for the clipboard
     in property <string> line;
     property <bool> copied: false;
-    callback copy-words();
+    callback copy-words() -> bool;
     property <int> cols: root.width < 600px ? 2 : 4;
     title: @tr("Your 24 words");
     Muted { text: @tr("Write them on paper in order. Close this window when done."); }
@@ -1594,10 +1594,10 @@ export component WordsSheet inherits Sheet {
         if !Device.phone && root.line != "": Btn {
             text: root.copied ? @tr("Copied") : @tr("Copy the words");
             horizontal-stretch: 1;
-            clicked => { root.copy-words(); root.copied = true; }
+            clicked => { root.copied = root.copy-words(); }
         }
     }
-    if root.copied: Text { text: @tr("Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.copied: Text { text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
 }
 
 // 0.5.0: the secret of the message key, shown for the password; closing the
@@ -1605,7 +1605,7 @@ export component WordsSheet inherits Sheet {
 export component KeySheet inherits Sheet {
     in property <string> key;
     property <bool> copied: false;
-    callback copy-key();
+    callback copy-key() -> bool;
     title: @tr("Your message key");
     Muted { text: @tr("In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."); }
     Text {
@@ -1621,10 +1621,10 @@ export component KeySheet inherits Sheet {
         if !Device.phone && root.key != "": copy-secret-key := Btn {
             text: root.copied ? @tr("Copied") : @tr("Copy the key");
             horizontal-stretch: 1;
-            clicked => { root.copy-key(); root.copied = true; }
+            clicked => { root.copied = root.copy-key(); }
         }
     }
-    if root.copied: Text { text: @tr("Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.copied: Text { text: Theme.caution + @tr("Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
 }
 
 // The user's own nodes and own starting point, for the chain process.

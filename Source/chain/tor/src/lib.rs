@@ -30,6 +30,8 @@
     missing_docs
 )]
 
+include!("../../../transport/tls_provider.rs");
+
 use arti_client::config::{CfgPath, TorClientConfigBuilder};
 use arti_client::{ErrorKind, HasKind, TorClient};
 pub use fly_tor_bridges::{own_program, BridgeError, TorBridges};
@@ -284,7 +286,7 @@ impl Tor {
         let deadline = std::time::Instant::now().checked_add(within).ok_or(TorError::Wait)?;
         // rustls has one provider for the whole process; Tor needs one
         if rustls::crypto::CryptoProvider::get_default().is_none() {
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            let _ = tls_provider().install_default();
         }
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             return Err(TorError::Setup);

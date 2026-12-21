@@ -1,7 +1,7 @@
 //! Payments that travel by themselves: two wallets, each behind its bridge,
 //! and a stand-in relay between their mailboxes. Nothing but JSON-RPC drives
 //! the wallets.
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestResult};
 

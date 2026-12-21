@@ -1,7 +1,7 @@
 //! Payments to and from an address through Tor (specification 7.25,
 //! K151-K158): two wallets, each behind its bridge, and a stand-in for Tor
 //! between their onion services. Nothing but JSON-RPC drives the wallets.
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
 
@@ -1042,7 +1042,7 @@ struct Routed {
 }
 impl Routed {
     fn new() -> TestResult<Routed> {
-        let World { tor, mut a, mut b, .. } = world()?;
+        let World { tor, a, mut b, .. } = world()?;
         let counts = Counts::default();
         let mut identity = [0u8; 32];
         identity[31] = 2;

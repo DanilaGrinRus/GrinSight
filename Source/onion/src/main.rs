@@ -29,6 +29,8 @@ mod checked;
 #[cfg(test)]
 use checked::{Checked, TestResult};
 
+include!("../../transport/tls_provider.rs");
+
 mod http;
 
 #[cfg(all(test, target_os = "android"))]
@@ -662,7 +664,7 @@ fn main() -> std::process::ExitCode {
         let config = config.ok_or("the configuration is not one")?;
         // rustls has one provider for the whole process; Tor needs one
         if rustls::crypto::CryptoProvider::get_default().is_none() {
-            let _ = rustls::crypto::ring::default_provider().install_default();
+            let _ = tls_provider().install_default();
         }
         if rustls::crypto::CryptoProvider::get_default().is_none() {
             return Err("Tor could not be set up");
@@ -1138,7 +1140,7 @@ mod tests {
     #[ignore = "uses the Tor network"]
     fn live_a_wallet_answers_itself_through_tor() -> TestResult {
         assert_eq!(std::env::var("FLY_ALLOW_TOR").as_deref(), Ok("1"));
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = tls_provider().install_default();
         let mut secret = [0u8; 32];
         getrandom::getrandom(&mut secret).checked()?;
         let public = tor_llcrypto::pk::ed25519::Keypair::from_bytes(&secret).verifying_key().to_bytes();

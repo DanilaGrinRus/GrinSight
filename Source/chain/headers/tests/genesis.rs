@@ -6,8 +6,7 @@
     clippy::arithmetic_side_effects
 )]
 use fly_chain_headers::genesis::{GenesisError, GenesisVerifier};
-use fly_chain_headers::{checkpoint, hash_bytes, read_header, rules::Reject, Net};
-use grin_core::core::hash::Hashed;
+use fly_chain_headers::{hash_bytes, read_header, rules::Reject, Net};
 use grin_core::core::BlockHeader;
 
 #[path = "../../../test-support/checked.rs"]
@@ -228,9 +227,10 @@ fn compare_genesis_precheck_on_4100_headers() -> TestResult {
 #[cfg(feature = "testkit")]
 mod fork {
     use super::*;
+    use fly_chain_headers::checkpoint;
     use grin_core::{
         consensus::{self, HeaderDifficultyInfo},
-        core::pmmr,
+        core::{hash::Hashed, pmmr},
         global,
         pow::{self, Difficulty},
     };

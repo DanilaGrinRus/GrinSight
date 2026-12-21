@@ -7,10 +7,7 @@
 //! up, is started again after a pause, and only after the previous process
 //! is gone: two processes never announce one address.
 #[cfg(test)]
-#[path = "../../../test-support/checked.rs"]
-mod checked;
-#[cfg(test)]
-use checked::{Checked, TestResult};
+use crate::checked::{Checked, TestResult};
 
 use fly_paycore_bridge::onion_pipe::{Config, Event, Onion, Phase, PipeOnion, Starting, State};
 use std::path::PathBuf;

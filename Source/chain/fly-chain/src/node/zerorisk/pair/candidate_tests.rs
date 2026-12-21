@@ -4,6 +4,44 @@ use std::{fs::File, io::Read};
 
 const NOW: u64 = 2_000_000_000;
 
+impl VerifiedPair {
+    // Test vectors include valid receipts outside the wallet's admission list.
+    // Verify their complete history for the wire and archive tests only.
+    pub(in crate::node) fn verify_reference_history(
+        m3: &[u8],
+        m5: &[u8],
+        m51: &[u8],
+        now: u64,
+    ) -> io::Result<Self> {
+        use grin_kernel_verify::history::{self, Header};
+        Net::Main.enter();
+        let base = VerifiedPoint::open(m3).map_err(|e| invalid(format!("M3: {e}")))?;
+        let h = Boundary::check_header(&base, now)?;
+        let ep = base.endpoint();
+        let wire = fly_chain_headers::write_header(h).ok_or_else(|| invalid("M5.1 header"))?;
+        let (point, inner) = history::verify(m51, Header {
+            height: ep.height(),
+            hash: ep.header_hash(),
+            work: ep.total_work(),
+            root: ep.header_root(),
+            context: ep.context_commitment(),
+            wire: &wire,
+            size: h.kernel_mmr_size,
+            kernels: h.kernel_root.as_bytes(),
+        }).map_err(|e| invalid(format!("M5.1 {e}")))?;
+        if m51.get(inner.clone()) != Some(m5) {
+            return Err(invalid("M5.1 embedded point differs from M5"));
+        }
+        let pair = Self {
+            boundary: Boundary::from_point(h, point)?,
+            files: Files::Received(m3.into(), m51.into()),
+            inner: Some(inner),
+        };
+        pair.raw_excess().ok_or_else(|| invalid("M5.1 excess"))?;
+        Ok(pair)
+    }
+}
+
 fn rejection(m3: &[u8], m5: &[u8], now: u64) -> io::Result<io::Error> {
     VerifiedPair::authenticate(m3, m5, now)
         .err()

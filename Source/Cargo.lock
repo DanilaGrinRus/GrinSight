@@ -3093,7 +3093,6 @@ dependencies = [
  "subtle",
  "thingbuf",
  "tracing",
- "uint",
  "x25519-dalek 3.0.0",
  "zeroize",
 ]
@@ -3969,6 +3968,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
+ "clipboard-win",
  "fly-host-link",
  "fly-paycore-board-pipe",
  "fly-safe-display",
@@ -3979,6 +3979,7 @@ dependencies = [
  "objc2-app-kit 0.3.2",
  "objc2-foundation 0.3.2",
  "qrcodegen",
+ "raw-window-handle",
  "ring",
  "rspolib",
  "rustix 1.1.6",
@@ -9977,6 +9978,7 @@ dependencies = [
  "i-slint-renderer-software",
  "once_cell",
  "pin-weak",
+ "raw-window-handle",
  "slint-macros",
  "vtable",
 ]
@@ -12202,18 +12204,6 @@ dependencies = [
  "memoffset",
  "tempfile",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "uint"
-version = "0.9.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "76f64bba2c53b04fcab63c01a7d7427eadc821e3bc48c34dc9ba29c501164b52"
-dependencies = [
- "byteorder",
- "crunchy",
- "hex",
- "static_assertions",
 ]
 
 [[package]]

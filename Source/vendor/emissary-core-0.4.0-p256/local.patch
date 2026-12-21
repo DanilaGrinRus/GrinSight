@@ -23,20 +23,23 @@
  [dependencies.ml-kem]
 -version = "0.3.0-rc.0"
 +version = "0.3.8"
-
-@@ -151,11 +151,10 @@
- default-features = false
  
+@@ -153,3 +153,3 @@
  [dependencies.p256]
 -version = "0.13.2"
 +version = "=0.14.0"
  features = [
-     "alloc",
+@@ -157,3 +157,2 @@
      "ecdsa",
 -    "ecdsa-core",
  ]
- default-features = false
+@@ -201,6 +200,2 @@
  
+-[dependencies.uint]
+-version = "0.9.5"
+-default-features = false
+-
+ [dependencies.x25519-dalek]
 --- a/emissary-core-0.4.0-p256/src/crypto/mod.rs
 +++ b/emissary-core-0.4.0-p256/src/crypto/mod.rs
 @@ -590,7 +590,7 @@
@@ -347,3 +350,94 @@
      /// Create new [`Session`] from an [`InboundSession`].
      pub fn new_inbound(
          local: DestinationId,
+--- a/emissary-core-0.4.0-p256/src/netdb/routing_table.rs
++++ b/emissary-core-0.4.0-p256/src/netdb/routing_table.rs
+@@ -205,3 +205,3 @@
+     fn next_in(&self, i: BucketIndex) -> Option<BucketIndex> {
+-        (0..*i).rev().find_map(|i| self.distance.0.bit(i).then_some(BucketIndex(i)))
++        (0..*i).rev().find_map(|i| self.distance.bit(i).then_some(BucketIndex(i)))
+     }
+@@ -209,3 +209,3 @@
+     fn next_out(&self, i: BucketIndex) -> Option<BucketIndex> {
+-        (*i + 1..NUM_BUCKETS).find_map(|i| (!self.distance.0.bit(i)).then_some(BucketIndex(i)))
++        (*i + 1..NUM_BUCKETS).find_map(|i| (!self.distance.bit(i)).then_some(BucketIndex(i)))
+     }
+@@ -247,3 +247,8 @@
+     use super::*;
+-    use crate::netdb::types::U256;
++
++    fn distance(low: u8) -> Distance {
++        let mut bytes = [0; 32];
++        bytes[31] = low;
++        Distance(bytes)
++    }
+ 
+@@ -285,3 +290,3 @@
+         // Test zooming-in & zooming-out of the iterator using a toy example with set LSB.
+-        let d = Distance(U256::from(0b10011011));
++        let d = distance(0b10011011);
+         let mut iter = ClosestBucketsIter::new(d);
+@@ -306,3 +311,3 @@
+         // Test zooming-in & zooming-out of the iterator using a toy example with unset LSB.
+-        let d = Distance(U256::from(0b01011010));
++        let d = distance(0b01011010);
+         let mut iter = ClosestBucketsIter::new(d);
+--- a/emissary-core-0.4.0-p256/src/netdb/types.rs
++++ b/emissary-core-0.4.0-p256/src/netdb/types.rs
+@@ -26,3 +26,2 @@
+ use sha2::digest::generic_array::{typenum::U32, GenericArray};
+-use uint::construct_uint;
+ 
+@@ -33,7 +32,2 @@
+ };
+-
+-construct_uint! {
+-    /// 256-bit unsigned integer.
+-    pub(super) struct U256(4);
+-}
+ 
+@@ -145,5 +139,4 @@
+     {
+-        let a = U256::from(self.0.as_slice());
+-        let b = U256::from(other.as_ref().0.as_slice());
+-        Distance(a ^ b)
++        let other = other.as_ref();
++        Distance(core::array::from_fn(|i| self.0[i] ^ other.0[i]))
+     }
+@@ -159,3 +152,3 @@
+ #[derive(Copy, Clone, PartialEq, Eq, Default, PartialOrd, Ord, Debug)]
+-pub struct Distance(pub(super) U256);
++pub struct Distance(pub(super) [u8; 32]);
+ 
+@@ -166,3 +159,30 @@
+     pub fn ilog2(&self) -> Option<u32> {
+-        (256 - self.0.leading_zeros()).checked_sub(1)
++        // Big-endian bytes preserve unsigned ordering. Bucket zero is the low bit.
++        self.0.iter().enumerate().find_map(|(index, byte)| {
++            byte.checked_ilog2().map(|bit| (31 - index as u32) * 8 + bit)
++        })
++    }
++
++    pub(super) fn bit(&self, index: usize) -> bool {
++        self.0.iter().rev().nth(index / 8).is_some_and(|byte| byte & (1 << (index % 8)) != 0)
++    }
++}
++
++#[test]
++fn distance_buckets_follow_big_endian_xor_order() {
++    let origin = KeyBytes::new([0xa5; 32]);
++    let mut previous = origin.distance(&origin);
++    assert_eq!(previous.ilog2(), None);
++    for i in 0..256 {
++        let mut bytes = [0xa5; 32];
++        bytes[31 - i / 8] ^= 1 << (i % 8);
++        let other = KeyBytes::new(bytes);
++        let distance = origin.distance(&other);
++        assert_eq!(distance, other.distance(&origin));
++        assert_eq!(distance.ilog2(), Some(i as u32));
++        assert!(distance > previous);
++        for bit in 0..256 {
++            assert_eq!(distance.bit(bit), bit == i);
++        }
++        previous = distance;
+     }

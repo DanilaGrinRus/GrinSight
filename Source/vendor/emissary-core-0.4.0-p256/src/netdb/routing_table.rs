@@ -203,11 +203,11 @@ impl ClosestBucketsIter {
     }
 
     fn next_in(&self, i: BucketIndex) -> Option<BucketIndex> {
-        (0..*i).rev().find_map(|i| self.distance.0.bit(i).then_some(BucketIndex(i)))
+        (0..*i).rev().find_map(|i| self.distance.bit(i).then_some(BucketIndex(i)))
     }
 
     fn next_out(&self, i: BucketIndex) -> Option<BucketIndex> {
-        (*i + 1..NUM_BUCKETS).find_map(|i| (!self.distance.0.bit(i)).then_some(BucketIndex(i)))
+        (*i + 1..NUM_BUCKETS).find_map(|i| (!self.distance.bit(i)).then_some(BucketIndex(i)))
     }
 }
 
@@ -245,7 +245,12 @@ impl Iterator for ClosestBucketsIter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::netdb::types::U256;
+
+    fn distance(low: u8) -> Distance {
+        let mut bytes = [0; 32];
+        bytes[31] = low;
+        Distance(bytes)
+    }
 
     #[test]
     fn closest_routers() {
@@ -283,7 +288,7 @@ mod tests {
     #[test]
     fn closest_buckets_iterator_set_lsb() {
         // Test zooming-in & zooming-out of the iterator using a toy example with set LSB.
-        let d = Distance(U256::from(0b10011011));
+        let d = distance(0b10011011);
         let mut iter = ClosestBucketsIter::new(d);
         // Note that bucket 0 is visited twice. This is, technically, a bug, but to not
         // complicate the implementation and keep it consistent with `libp2p` it's kept as is.
@@ -304,7 +309,7 @@ mod tests {
     #[test]
     fn closest_buckets_iterator_unset_lsb() {
         // Test zooming-in & zooming-out of the iterator using a toy example with unset LSB.
-        let d = Distance(U256::from(0b01011010));
+        let d = distance(0b01011010);
         let mut iter = ClosestBucketsIter::new(d);
         let expected_buckets =
             vec![6, 4, 3, 1, 0, 2, 5, 7].into_iter().chain(8..=255).map(|i| BucketIndex(i));

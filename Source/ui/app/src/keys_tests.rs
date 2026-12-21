@@ -152,5 +152,18 @@ fn the_words_go_to_the_clipboard_and_are_taken_back() -> Result<(), Box<dyn std:
     app.invoke_copy_words();
     app.invoke_clear_copied_words();
     assert_eq!(held.borrow().as_str(), "untouched");
+    // A failed protected copy never falls back to Slint, and an earlier
+    // successful copy still has its own cleanup pending.
+    app.set_words_line(line.into());
+    assert!(app.invoke_copy_words());
+    app.on_put_secret(|_| false);
+    app.set_words_line("second fixture".into());
+    assert!(!app.invoke_copy_words());
+    assert_eq!(held.borrow().as_str(), line);
+    app.invoke_clear_copied_words();
+    assert_eq!(held.borrow().as_str(), " ");
+    app.on_put_secret(|_| true);
+    app.global::<crate::ui::Device>().set_phone(true);
+    assert!(!app.invoke_copy_words());
     Ok(())
 }

@@ -1,5 +1,5 @@
 //! The bridge driven the way the UI drives it: JSON in, JSON out.
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
 

@@ -1,3 +1,5 @@
+include!("../../../../transport/tls_provider.rs");
+
 use fly_tor::SharedTor;
 use futures_util::{SinkExt, StreamExt};
 use nostr::prelude::*;
@@ -11,7 +13,7 @@ use std::{
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_rustls::{
-    rustls::{pki_types::ServerName, ClientConfig, RootCertStore},
+    rustls::{self, pki_types::ServerName, ClientConfig, RootCertStore},
     TlsConnector,
 };
 use tokio_tungstenite::{
@@ -207,7 +209,8 @@ async fn nip11(tor: &SharedTor, host: &str) -> R<Value> {
     let roots = RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
-    let config = ClientConfig::builder()
+    let config = ClientConfig::builder_with_provider(Arc::new(tls_provider()))
+        .with_safe_default_protocol_versions()?
         .with_root_certificates(roots)
         .with_no_client_auth();
     let mut tls = TlsConnector::from(Arc::new(config))
@@ -387,7 +390,7 @@ fn out(value: Value) {
 #[tokio::main(flavor = "multi_thread", worker_threads = 3)]
 async fn main() -> R<()> {
     let epoch = Instant::now();
-    let _ = tokio_rustls::rustls::crypto::ring::default_provider().install_default();
+    let _ = tls_provider().install_default();
     let args: Vec<_> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("prepare") {
         out(bundle().await?);

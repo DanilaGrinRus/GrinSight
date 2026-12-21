@@ -27,7 +27,7 @@ export global NewWallet {
     callback cancel();
     // the words are already there: the page of a new wallet, as before
     callback by-words();
-    callback copy-words();
+    callback copy-words() -> bool;
 }
 
 export component NewWalletSheet inherits Sheet {
@@ -95,8 +95,14 @@ export component NewWalletSheet inherits Sheet {
             if !Device.phone: Btn {
                 text: root.copied ? @tr("Copied") : @tr("Copy the words");
                 horizontal-stretch: 1;
-                clicked => { NewWallet.copy-words(); root.copied = true; }
+                clicked => { root.copied = NewWallet.copy-words(); }
             }
+        }
+        if root.copied: Text {
+            text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there.");
+            color: Theme.warn;
+            font-size: 14px;
+            wrap: word-wrap;
         }
     }
     if NewWallet.step == 2: VerticalLayout {

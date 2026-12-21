@@ -45,19 +45,26 @@ fn connected_public() -> Result<(), Box<dyn std::error::Error>> {
         "{}",
         json!({"api_sources":setup.sources.len(),"api_client":setup.asker.is_some()})
     );
+    let mut observed = false;
     driver::run(
         [route, "1200".to_string(), "230".to_string()].into_iter(),
         || {
             if !api {
+                observed = true;
                 return true;
             }
             let at = PAIRED.get_or_init(|| {
                 println!("{}", json!({"paired_begin":clock_ms()}));
                 Instant::now()
             });
-            DONE.load(Ordering::Acquire) || at.elapsed() > Duration::from_secs(330)
+            observed = DONE.load(Ordering::Acquire);
+            observed || at.elapsed() > Duration::from_secs(330)
         },
-    )
+    )?;
+    if !observed {
+        return Err("public comparison timed out before observations completed".into());
+    }
+    Ok(())
 }
 
 #[derive(Default)]

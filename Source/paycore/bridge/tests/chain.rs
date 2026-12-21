@@ -1,6 +1,6 @@
 //! The bridge following a chain layer: the wallet says where it stands,
 //! the layer says what comes next.
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 #[path = "../../wallet/tests/support/v1_archive.rs"]
 mod v1_archive;

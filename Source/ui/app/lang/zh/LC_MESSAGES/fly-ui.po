@@ -3,9 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: zh\n"
 
-msgid "No such payments"
-msgstr "没有此类付款"
-
 msgid "With contacts"
 msgstr "与联系人"
 
@@ -208,8 +205,8 @@ msgstr "这笔付款已选定另一份回复"
 msgid "Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."
 msgstr "可使用任意语言的文字、数字、符号和空格。区分大小写。"
 
-msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
-msgstr "此电脑上的任何程序都能读取剪贴板。若恢复词一分钟后仍在，钱包会清空剪贴板，但无法清除 Windows 剪贴板历史记录（Win+V）。"
+msgid "Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."
+msgstr "其他应用可以读取剪贴板。一分钟后，如果恢复词仍在剪贴板中，GrinSight 会清空剪贴板。"
 
 msgid "Ask for GRIN"
 msgstr "请求 GRIN"
@@ -299,9 +296,6 @@ msgstr "按联系人"
 
 msgid "By hand"
 msgstr "手动"
-
-msgid "By hand — I pass the Slatepack text on myself"
-msgstr "手动 — 自己转交 Slatepack 文本"
 
 msgid "By hand: every payment is a text you pass on yourself."
 msgstr "手动：每笔付款都是一段需要您自己转交的文本。"
@@ -1986,9 +1980,6 @@ msgstr "收款人"
 msgid "To a file"
 msgstr "保存到文件"
 
-msgid "To a grin1 address — the wallet sends it itself, over Tor"
-msgstr "发到 grin1 地址 — 钱包通过 Tor 自动发送"
-
 msgid "To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "要请求 GRIN，请把发票发给付款人。在粘贴对方回复并完成发票之前，请保持钱包解锁。"
 
@@ -2333,9 +2324,6 @@ msgstr "地址有误"
 #. runtime
 msgid "after {} blocks"
 msgstr "{} 个区块后"
-
-msgid "amount to ask for, GRIN"
-msgstr "请求金额，GRIN"
 
 #. runtime
 msgid "and {} earlier"
@@ -4189,9 +4177,6 @@ msgstr "联系人"
 msgid "Choose the original contact to send this payment again."
 msgstr "请选择原联系人以重新发送付款。"
 
-msgid "Hide other delivery methods"
-msgstr "隐藏其他发送方式"
-
 #. runtime
 msgid "In a block"
 msgstr "已进区块"
@@ -4203,9 +4188,6 @@ msgstr "请在 {} 回复前保持钱包解锁。必须在本会话中签署回�
 #. runtime
 msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
 msgstr "未送达：Tor 无法连接。正在等待发送，款项已保留。"
-
-msgid "Other delivery methods"
-msgstr "其他发送方式"
 
 msgid "Pass on as text"
 msgstr "以文本发送"
@@ -4263,9 +4245,6 @@ msgstr "原付款已取消。无法准备新付款：{}"
 #. runtime
 msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
 msgstr "回复与此付款不匹配。签名前请向联系人索取正确回复。"
-
-msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
-msgstr "钱包将核查 {} 的回复。如果金额和手续费一致，钱包将自动签名。"
 
 msgid "Tor bridges ›"
 msgstr "Tor 网桥 ›"
@@ -5106,23 +5085,11 @@ msgstr "为 {} 开具账单：对方付款后，把对方的回复粘贴到这�
 msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "在粘贴对方回复并完成账单之前，请保持钱包解锁。"
 
-msgid "the recipient gets the amount minus the fee"
-msgstr "收款人收到金额减去手续费"
-
-msgid "lower the amount if the outputs are not enough"
-msgstr "输出不足时减少金额"
-
 msgid "Outputs to pay with"
 msgstr "用于支付的输出"
 
 msgid "the wallet picks them"
 msgstr "由钱包选择"
-
-msgid "mark them in the list below"
-msgstr "在下方列表中勾选"
-
-msgid "By the wallet"
-msgstr "由钱包"
 
 msgid "Choose"
 msgstr "选择"
@@ -5244,15 +5211,6 @@ msgstr "Snowflake：较慢"
 
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor 经 Snowflake 连接，速度较慢：连接 Nostr 可能需要 3 到 5 分钟，付款发出也可能更久。"
-
-msgid "All options"
-msgstr "全部选项"
-
-msgid "The reply is signed automatically"
-msgstr "回复将自动签名"
-
-msgid "You sign the reply yourself"
-msgstr "回复由您自己签名"
 
 msgid "Network: Tor and Nostr"
 msgstr "网络：Tor 和 Nostr"
@@ -7571,9 +7529,6 @@ msgstr "重命名钱包"
 msgid "Wallet menu"
 msgstr "钱包菜单"
 
-msgid "Getting to know Grin"
-msgstr "了解 Grin"
-
 msgid "Setup step by step"
 msgstr "分步设置"
 
@@ -7828,23 +7783,11 @@ msgstr "请写第一条消息"
 msgid "The message is too long for a group: shorten it"
 msgstr "消息对群组来说太长，请缩短"
 
-msgid "Which interface do you prefer?"
-msgstr "您更喜欢哪种界面？"
-
-msgid "classic: everything at hand on one screen"
-msgstr "经典：所有功能都在一个屏幕上"
-
-msgid "minimal: one stream, commands and search across everything from one line"
-msgstr "极简：一条信息流，一行命令即可搜索全部内容"
-
 msgid "Your name on the contact card"
 msgstr "名片上的名字"
 
 msgid "Classic"
 msgstr "经典"
-
-msgid "Adaptive"
-msgstr "自适应"
 
 msgid "My contacts"
 msgstr "我的联系人"
@@ -7863,9 +7806,6 @@ msgstr "想被找到的人会在看板上发布联系方式。开启看板即可
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "没有人核实名字背后是谁：付款前请核对校验词。"
-
-msgid "It changes at once; you can change it later in Settings, Appearance."
-msgstr "立即切换；之后可在设置的“外观”中更改。"
 
 msgid "Create my contact"
 msgstr "创建我的联系人"
@@ -8709,6 +8649,7 @@ msgstr "同步"
 msgid "The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."
 msgstr "仅在过去一分钟持续下载时评估速度。响应时间为发送 ping 后收到工作量报告的时间中位数。"
 
+#. runtime
 msgid "Thresholds"
 msgstr "阈值"
 
@@ -10945,3 +10886,6 @@ msgstr "手动传递文本"
 
 msgid "Payment priority"
 msgstr "付款顺序：Nostr → Tor → GlauxMail"
+
+msgid "Open in a separate window"
+msgstr "在单独的窗口中打开"

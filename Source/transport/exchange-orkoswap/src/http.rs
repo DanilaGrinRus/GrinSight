@@ -1,4 +1,7 @@
 #[cfg(feature = "native-tor")]
+include!("../../tls_provider.rs");
+
+#[cfg(feature = "native-tor")]
 use fly_paycore_exchange_pipe::DIRECT_HOST;
 use fly_paycore_exchange_pipe::{order_id, simple_id, Amount, LimitOrder, Secret, Side, ONION};
 use serde::{Deserialize, Serialize};
@@ -179,7 +182,7 @@ impl DirectApi {
     pub fn new() -> Result<Self, Failure> {
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+        let provider = std::sync::Arc::new(tls_provider());
         let config = rustls::ClientConfig::builder_with_provider(provider)
             .with_safe_default_protocol_versions()
             .map_err(|_| Failure::Unavailable)?

@@ -14,10 +14,7 @@
 //! [`UNUSABLE`], which is not a bridge line, so the processes refuse to
 //! start Tor instead of reaching it directly against the user's choice.
 #[cfg(test)]
-#[path = "../../../test-support/checked.rs"]
-mod checked;
-#[cfg(test)]
-use checked::{Checked, TestResult};
+use crate::checked::{Checked, TestResult};
 
 use std::io::Read;
 use std::path::{Path, PathBuf};

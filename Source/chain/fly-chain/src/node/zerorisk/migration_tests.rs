@@ -517,12 +517,7 @@ fn old_receipts_with_public_prefix() -> io::Result<()> {
     Ok(())
 }
 
-#[test]
-#[ignore = "requires GRINSIGHT_M3_TAIL covering 4144220..4149869"]
-fn public_headers_upgrade_replay_and_restart() -> io::Result<()> {
-    let dir = tempfile::tempdir()?;
-    let root = dir.path().join(STORE);
-    Store::open(&root)?.install_at(OLD_M3, NOW)?;
+pub(super) fn append_m3_tail(root: &Path) -> io::Result<std::path::PathBuf> {
     let mut tail = Vec::new();
     fixture("GRINSIGHT_M3_TAIL")?
         .take(16 << 20)
@@ -530,7 +525,16 @@ fn public_headers_upgrade_replay_and_restart() -> io::Result<()> {
     let path = root.join("anchor-a.log");
     let mut journal = fs::OpenOptions::new().append(true).open(&path)?;
     append_public_frames(&mut journal, &tail, 4_144_220, HEIGHT + 1, false)?;
-    drop(journal);
+    Ok(path)
+}
+
+#[test]
+#[ignore = "requires GRINSIGHT_M3_TAIL covering 4144220..4149869"]
+fn public_headers_upgrade_replay_and_restart() -> io::Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join(STORE);
+    Store::open(&root)?.install_at(OLD_M3, NOW)?;
+    let path = append_m3_tail(&root)?;
     let original = fs::read(&path)?;
     let mut seen = 0;
     let interrupted = GpuPoint::load(dir.path(), Net::Main, NOW, &mut true, |height| {

@@ -1,7 +1,7 @@
 //! A wallet IPC client connected to two loopback Grin peers. No checkpoint,
 //! external API, proof provider, private wallet, or relay is configured.
 #![cfg(feature = "test-net")]
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestResult};
 

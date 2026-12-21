@@ -5,7 +5,7 @@ edition = "2021"
 publish = false
 description = "Bounded Android helper launch before the GrinSight pipe handshake"
 
-[dependencies]
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [workspace]
