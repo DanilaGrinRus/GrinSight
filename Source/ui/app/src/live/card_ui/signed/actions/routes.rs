@@ -325,7 +325,7 @@ fn enable(app: &App, pw: &str, consent: bool, glaux: bool) {
                     &pw,
                     SLOW,
                 )
-                .is_ok_and(|v| v["enabled"] == true);
+                .is_ok_and(|v| v.get("enabled").and_then(Value::as_bool) == Some(true));
             ok.then(|| reload(&client, &r.person.id, &pw))
         },
         move |app, outcome| {

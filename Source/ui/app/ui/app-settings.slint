@@ -366,9 +366,6 @@ export component SettingsSheet inherits Sheet {
     title: @tr("Settings");
     card-width: 820px;
     row-spacing: 10px;
-    // 0.5.3B: in the style of the setup step by step: the parts on a rail at
-    // the left with how each stands, the choices as rows on cards, each switch
-    // with what it means; the cross in the Лента
     close-icon: true;
 
     if Settings.save-failed || Settings.network-save-failed || Settings.apply-error != "": SettingsSaveError { }
@@ -416,7 +413,6 @@ export component SettingsSheet inherits Sheet {
             // ── Appearance
             if root.category == SettingsCategory.appearance: VerticalLayout {
                 spacing: 16px;
-                // 0.5.2A «Лента»: the colours as tiles
                 RowGroup {
                     caption: @tr("Colour");
                     GridLayout {

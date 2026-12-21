@@ -12,12 +12,13 @@ static ICONS: LazyLock<Vec<Icon>> = LazyLock::new(|| {
     let data: serde_json::Value = serde_json::from_str(
         include_str!("../../../../../paycore/board-pipe/board-icons.json"),
     ).unwrap_or_default();
-    data["icons"].as_array().into_iter().flatten().filter_map(|item| {
-        let name = item["name"].as_str()?.to_owned();
-        let rows = item["rows"].as_array()?;
+    let icons = data.get("icons").and_then(serde_json::Value::as_array);
+    icons.into_iter().flatten().filter_map(|item| {
+        let name = item.get("name")?.as_str()?.to_owned();
+        let rows = item.get("rows")?.as_array()?;
         if rows.len() != SIDE { return None; }
         let mut mask = [0; SIDE * SIDE];
-        for (line, row) in mask.chunks_exact_mut(SIDE).zip(rows) {
+        for (line, row) in mask.as_chunks_mut::<SIDE>().0.iter_mut().zip(rows) {
             let row = row.as_str()?;
             if row.len() != SIDE { return None; }
             for (pixel, symbol) in line.iter_mut().zip(row.bytes()) {
@@ -42,7 +43,7 @@ pub(super) fn render(name: SharedString, tint: Color) -> Image {
         return Image::default();
     };
     let mut pixels = SharedPixelBuffer::<Rgba8Pixel>::new(20, 20);
-    for (pixel, &alpha) in pixels.make_mut_bytes().chunks_exact_mut(4).zip(&icon.mask) {
+    for (pixel, &alpha) in pixels.make_mut_bytes().as_chunks_mut::<4>().0.iter_mut().zip(&icon.mask) {
         pixel.copy_from_slice(&[tint.red(), tint.green(), tint.blue(), alpha]);
     }
     Image::from_rgba8(pixels)

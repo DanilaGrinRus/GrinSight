@@ -1,0 +1,205 @@
+import { FormError, Btn, Muted, Explained, OutLine, Icons, Icon, ToggleChip } from "parts.slint";
+import { Theme, Device } from "theme.slint";
+import { RowSigns } from "setting-rows.slint";
+import { Sheet } from "flows.slint";
+
+component OutputPick inherits Rectangle {
+    in property <bool> enabled;
+    in property <bool> picked;
+    in property <string> label;
+    callback pick();
+    width: 44px;
+    height: 44px;
+    border-radius: Theme.corner(8px);
+    border-width: focus.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    background: touch.has-hover ? Theme.soft : transparent;
+    opacity: root.enabled ? 1 : 0.6;
+    accessible-role: checkbox;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.picked;
+    accessible-action-default => { if root.enabled { root.pick(); } }
+
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 20px;
+        height: 20px;
+        border-radius: Theme.corner(5px);
+        border-width: 1.5px;
+        border-color: root.picked ? Theme.accent : Theme.muted;
+        background: root.picked ? Theme.accent : transparent;
+        if root.picked: Icon { x: 2px; y: 2px; sign: Icons.tick; size: 16px; tint: Theme.on-accent; }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == "\n") {
+                root.pick();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { focus.focus(); root.pick(); }
+    }
+}
+
+// 0.5.2B-ref: the outputs other wallets cannot see (a branch m/0/0/b/i or a
+// stateless path), and whether new outputs take the standard keys m/0/0/n yet.
+export global StandardKeys {
+    in property <int> hidden;
+    in property <bool> ready;
+}
+
+// The wallet's unspent outputs and the owner's marks on them (O51).
+export component OutputsSheet inherits Sheet {
+    in property <[OutLine]> outs;
+    in property <string> error;
+    in property <int> picked-count;
+    in property <string> picked-sum;
+    callback keep(int, bool);
+    callback pick(int);
+    callback unpick();
+    // K196: collecting into one, and the small ones going along with payments
+    in property <bool> gather;
+    in property <string> plan;
+    in property <string> done;
+    in property <bool> busy;
+    callback set-gather(bool);
+    callback collect-ask();
+    callback collect-picked-ask();
+    callback collect-do();
+    callback collect-cancel();
+    private property <bool> editable: !root.busy && root.plan == "";
+    title: @tr("Manage coins");
+    title-icon: RowSigns.coins;
+    card-width: 620px;
+    close-icon: Device.phone;
+    can-close: !root.busy;
+    Explained {
+        title: @tr("Wallet outputs");
+        words: @tr("Your money is kept in outputs: one for every payment you got and for the change of every payment you made. An output you mark “not to be spent” stays yours, but the wallet passes it by when it pays, and “Available” is shown without it. You take the mark off here whenever you like.");
+        small: true;
+    }
+    if root.outs.length == 0: Muted { text: @tr("The wallet has no outputs yet"); }
+    for o[i] in root.outs: Rectangle {
+        min-height: 54px;
+        border-radius: Theme.corner(10px);
+        border-width: 1px;
+        border-color: o.picked ? Theme.accent : Theme.line;
+        background: o.picked ? Theme.accent.with-alpha(0.08) : Theme.card;
+        HorizontalLayout {
+            padding: 5px;
+            padding-right: 8px;
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                width: 44px;
+                if o.free && !o.kept: OutputPick {
+                    picked: o.picked;
+                    label: @tr("Select output") + " " + o.amount;
+                    enabled: root.editable;
+                    pick => { root.pick(i); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                output-amount := Text { text: o.amount; color: o.kept || o.held ? Theme.muted : Theme.text; font-size: 14px; font-weight: 700; }
+                Muted { text: (o.state != "" ? o.state + " · " : "") + @tr("block ") + o.block + (o.key != "" ? " · " + @tr("key {}", o.key) : ""); font-size: 12px; }
+                if o.account == 2: Text { text: @tr("only in GrinSight"); color: Theme.muted; font-size: 12px; wrap: word-wrap; }
+            }
+            if !o.held: VerticalLayout {
+                alignment: center;
+                ToggleChip {
+                    text: @tr("Not to be spent");
+                    wrap-label: true;
+                    elide-label: true;
+                    inset: 8px;
+                    selected: o.kept;
+                    warning: true;
+                    leading-icon: Icons.lock;
+                    enabled: root.editable;
+                    clicked => { root.keep(i, !o.kept); }
+                }
+            }
+        }
+    }
+    Rectangle {
+        border-radius: Theme.corner(10px);
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.line;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Explained {
+                title: @tr("Many small outputs");
+                words: @tr("Every output a payment spends adds to its fee, and a wallet restored from the words shows each as a line of its own in other programs. You can make one output of many: the wallet pays itself, for a fee. It is one transaction in the chain, and whoever looks at the chain sees from it that these outputs had one owner.");
+                small: true;
+            }
+            if root.plan == "": ToggleChip {
+                text: @tr("Take small ones with payments");
+                wrap-label: true;
+                elide-label: true;
+                selected: root.gather;
+                enabled: root.editable;
+                clicked => { root.set-gather(!root.gather); }
+            }
+            if root.plan == "" && root.gather: Muted { text: @tr("A payment that has change now also spends up to eight of the smallest outputs, and they come back inside the change. The amount paid is the same; the fee is a little higher; the outputs spent together are seen to have one owner. Marked outputs are not touched."); font-size: 13px; wrap: word-wrap; }
+            if root.plan != "": Text { text: root.plan; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            if root.plan != "": HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Signing…"); text: @tr("Collect"); enabled: !root.busy; clicked => { if (!root.busy) { root.collect-do(); } } }
+                Btn { size: S; text: @tr("Cancel"); enabled: !root.busy; clicked => { if (!root.busy) { root.collect-cancel(); } } }
+            }
+            if root.done != "": Text { text: root.done; color: Theme.state-ok; font-size: 13px; wrap: word-wrap; }
+        }
+    }
+    if root.error != "": FormError { text: root.error; }
+    if root.plan == "": VerticalLayout {
+        spacing: 6px;
+        if StandardKeys.hidden > 0: Text {
+            text: Theme.caution + @tr("Outputs seen only in GrinSight: {}. Move them to the standard wallet paths: other wallets may be incompatible with them.", StandardKeys.hidden);
+            color: Theme.warn;
+            font-size: 13px;
+            wrap: word-wrap;
+        }
+        if StandardKeys.hidden > 0 && !StandardKeys.ready: Muted {
+            text: @tr("The move becomes possible once the wallet has followed the chain to the top and finished looking for old outputs.");
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Muted { color: root.picked-count > 0 ? Theme.text : Theme.muted; font-weight: 600; text: @tr("{} selected · {} GRIN", root.picked-count, root.picked-count > 0 ? root.picked-sum : "0.00"); horizontal-stretch: 1; wrap: word-wrap; vertical-alignment: center; }
+            if root.picked-count > 0: Btn { size: S; text: @tr("Clear selection"); enabled: root.editable; clicked => { root.unpick(); } }
+        }
+        Btn {
+            kind: primary;
+            size: L;
+            wrap-label: true;
+            elide-label: true;
+            text: root.picked-count > 0 ? @tr("Move the selected to the standard wallet paths (m/0/0/n)") : @tr("Move to the standard wallet paths (m/0/0/n)");
+            // with nothing selected: every output seen only in GrinSight that can be spent
+            enabled: root.editable && StandardKeys.ready && (root.picked-count > 0 || StandardKeys.hidden > 0);
+            clicked => { root.collect-picked-ask(); }
+        }
+        // 0.5.2B-ref: why the standard paths, and what the move costs
+        Muted {
+            text: @tr("Other wallets, grin-wallet among them, find only the standard paths m/0/0/n. Payments spend the other outputs first, so they move by themselves; this moves them now, in one transaction. For privacy, though, keeping coins on separate outputs is better.");
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        if root.picked-count == 0: Muted { text: @tr("Select outputs"); font-size: 12px; }
+        Btn { text: @tr("Collect all into one"); enabled: root.editable; clicked => { root.collect-ask(); } }
+    }
+    if !Device.phone: Btn { text: @tr("Done"); enabled: !root.busy; clicked => { root.close(); } }
+}

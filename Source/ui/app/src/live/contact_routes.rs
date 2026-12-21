@@ -63,8 +63,9 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
     let index: HashMap<_, _> = f
         .contacts
         .iter()
+        .zip(rows.iter())
         .enumerate()
-        .map(|(i, c)| (&c.key, i))
+        .map(|(i, (c, row))| (&c.key, (i, c, row.unread, row.traded)))
         .collect();
     let routes = app.global::<ContactRoutes>();
     // A choice lives only in this unlocked profile and only for the
@@ -96,32 +97,30 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
     let glaux_ui = app.global::<crate::ui::Glaux>();
     let glaux_route = glaux_ui.get_route();
     let mut endpoints = Vec::with_capacity(rows.len());
-    let count = rows.len() - f.links.len() / 2;
-    for (i, c) in f.contacts.iter().enumerate() {
+    let count = rows.len().saturating_sub(f.links.len() / 2);
+    for (c, row) in f.contacts.iter().zip(rows.iter_mut()) {
         // The channel switch shows its own unread count. The book shows both.
-        let unread = rows[i].unread;
+        let unread = row.unread;
         let other = f.links.get(&c.key).and_then(|key| index.get(key)).copied();
-        let mut addr = c.address.as_deref();
-        if let Some(j) = other {
-            addr = addr.or(f.contacts[j].address.as_deref());
-            if !c.glaux {
-                rows[i].unread = rows[i].unread.saturating_add(rows[j].unread);
-                rows[i].traded |= rows[j].traded;
-                if !rows[i].attention {
-                    rows[i].last = if addr.is_some() {
-                        "Nostr · GlauxMail · Tor"
-                    } else {
-                        "Nostr · GlauxMail"
-                    }
-                    .into();
+        let peer = other.map(|(_, contact, _, _)| contact);
+        let addr = c.address.as_deref().or_else(|| peer?.address.as_deref());
+        if let Some((_, _, peer_unread, peer_traded)) = other.filter(|_| !c.glaux) {
+            row.unread = unread.saturating_add(peer_unread);
+            row.traded |= peer_traded;
+            if !row.attention {
+                row.last = if addr.is_some() {
+                    "Nostr · GlauxMail · Tor"
+                } else {
+                    "Nostr · GlauxMail"
                 }
+                .into();
             }
         }
-        let preview = std::iter::once(i).chain(other)
-            .filter_map(|j| previews.get(f.contacts[j].key.as_str()).copied())
+        let preview = std::iter::once(c).chain(peer)
+            .filter_map(|contact| previews.get(contact.key.as_str()).copied())
             .max_by_key(|(at, _)| *at);
         if let Some((at, _)) = preview {
-            rows[i].time = when(*at, now).into();
+            row.time = when(*at, now).into();
         }
         let available = glaux::can_chat(app, c);
         endpoints.push(ContactEndpoint {
@@ -130,7 +129,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             npub: c.npub.as_str().into(),
             preview: preview.map(|(_, line)| line.as_str()).unwrap_or_default().into(),
             short_address: match addr {
-                Some(a) if a.is_ascii() && a.len() > 18 => format!("{}…{}", &a[..9], &a[a.len()-6..]).into(),
+                Some(a) if a.is_ascii() && a.len() > 18 => format!("{}…{}", &a[..9], &a[a.len().saturating_sub(6)..]).into(),
                 Some(a) => a.into(),
                 None => Default::default(),
             },
@@ -139,10 +138,10 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             nostr: !c.glaux && !c.npub.is_empty(),
             nostr_down: !c.glaux && nostr_down,
             available,
-            verified: c.checked && !rows[i].mismatch,
+            verified: c.checked && !row.mismatch,
             fully_verified: false, partial: false,
             // A linked transport does not inherit its neighbour's verification.
-            address_verified: c.checked && !rows[i].mismatch && c.address.is_some(),
+            address_verified: c.checked && !row.mismatch && c.address.is_some(),
             pay_ready: can_pay(app, c),
             tor_ready,
             route: if c.glaux { glaux_route.clone() } else { nostr_route.clone() },
@@ -155,16 +154,16 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             i2p: c.glaux && (c.glaux_route == glaux::Route::I2p
                 || glaux_route == "i2p"),
             mode: choices.get(&c.key)
-                .filter(|(peer, _)| other.is_some_and(|j| peer.as_str() == f.contacts[j].key))
+                .filter(|(key, _)| peer.is_some_and(|contact| key.as_str() == contact.key))
                 .map_or(0, |(_, mode)| *mode),
-            peer: other.and_then(|j| i32::try_from(j).ok()).unwrap_or(-1),
+            peer: other.and_then(|(j, ..)| i32::try_from(j).ok()).unwrap_or(-1),
             address: addr.unwrap_or_default().into(),
             unread,
         });
     }
     crate::people_filter::coverage(&mut endpoints);
     routes.set_rows(model(endpoints));
-    routes.set_count(if f.links.is_empty() { -1 } else { count as i32 });
+    routes.set_count(if f.links.is_empty() { -1 } else { i32::try_from(count).unwrap_or(i32::MAX) });
 }
 
 /// Freeze both addresses when the editor opens. Never resolve a confirmation
@@ -258,8 +257,7 @@ pub(super) fn wire(app: &App) {
         // Recheck by endpoint identity. Never replace a missing endpoint
         // with its linked neighbour, even if that service is available.
         let Some(i) = with(|f| {
-            let i = f.contacts.iter().position(|c| c.key == key.as_str())?;
-            let c = &f.contacts[i];
+            let (i, c) = f.contacts.iter().enumerate().find(|(_, c)| c.key == key.as_str())?;
             let allowed = if tor {
                 tor_enabled(&app) && address_for(f, c).is_some_and(|a| !a.is_empty())
             } else {
@@ -284,13 +282,14 @@ pub(super) fn wire(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         let routes = app.global::<ContactRoutes>();
         let mut rows: Vec<_> = routes.get_rows().iter().collect();
-        let Some(i) = rows.iter().position(|r| r.key == key) else { return };
-        let Ok(j) = usize::try_from(rows[i].peer) else { return };
-        if !(0..=2).contains(&mode) || !rows.get(j).is_some_and(|p| p.peer == i as i32 && p.glaux != rows[i].glaux) {
+        let Some((i, row)) = rows.iter().enumerate().find(|(_, r)| r.key == key) else { return };
+        let Ok(j) = usize::try_from(row.peer) else { return };
+        let Ok([row, peer]) = rows.get_disjoint_mut([i, j]) else { return };
+        if !(0..=2).contains(&mode) || usize::try_from(peer.peer).ok() != Some(i) || peer.glaux == row.glaux {
             return;
         }
-        rows[i].mode = mode;
-        rows[j].mode = mode;
+        row.mode = mode;
+        peer.mode = mode;
         routes.set_rows(model(rows));
     });
     let weak = app.as_weak();

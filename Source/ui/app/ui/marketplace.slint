@@ -690,9 +690,6 @@ export component CommunicationTabs inherits VerticalLayout {
     }
 }
 
-// 0.4.9A Прибор: a communication block. The tabs sit on the top edge of
-// the panel's frame; one panel is shown at a time. 0.5.1: the chat and the
-// exchange; the board is in the modules window.
 
 component CategoryButtons inherits FilterChips {
     in-out property <string> category;
@@ -870,7 +867,6 @@ component ListingCard inherits Rectangle {
     private property <bool> unfolded;
     // a text longer than about four lines is folded until asked for
     private property <bool> long: root.listing.description.character-count > 240;
-    // 0.5.3B «Лента»: a card of its own colour, each category with its mark
     private property <color> mark: root.listing.category == "sell" ? Theme.state-ok : root.listing.category == "buy" ? Theme.state-busy
         : root.listing.category == "trade" ? Theme.accent : root.listing.category == "services" ? #B48CFF : root.listing.category == "jobs" ? #FF9A5A : Theme.muted;
     background: Theme.card;
@@ -913,7 +909,6 @@ component ListingCard inherits Rectangle {
             }
             if root.compact: IconBtn { sign: Icons.expand; says: @tr("Open the listing"); clicked => { Marketplace.detail-id = root.listing.id; } }
         }
-        // 0.5.3B «Лента»: the category as a coloured pill, the place beside it
         if (BoardWords.category(root.listing.category) != "" || root.listing.place != ""): HorizontalLayout {
             spacing: 8px;
             alignment: start;

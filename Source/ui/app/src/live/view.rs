@@ -229,7 +229,8 @@ pub(super) fn gather_from(
         // Opening an uncached conversation list requires one RPC per chat.
         // read_wallet starts a full refresh as soon as this snapshot is drawn.
         if let Some(summaries) = view.summaries.as_mut().filter(|_| !opening) {
-            view.groups = Some(super::groups::gather_from(summaries, &sum["group_choices"], &mut call));
+            let choices = sum.get("group_choices").unwrap_or(&Value::Null);
+            view.groups = Some(super::groups::gather_from(summaries, choices, &mut call));
         }
     }
     if let Some(key) = chat {
@@ -577,7 +578,7 @@ fn checkpoint_same_height_reorg_does_not_authorize_a_deferred_signature() {
     assert_eq!(valid.sync.state.as_deref(), Some("at_tip"));
 }
 
-#[cfg(feature = "layout-audit")]
+#[cfg(all(feature = "layout-audit", any(test, feature = "qa-tools")))]
 pub(crate) fn audit_contacts_list_timeout(app: &App) -> bool {
     let Some(client) = client() else { return false };
     let view = gather_from(None, with(|f| f.testnet), false, |method, params| {

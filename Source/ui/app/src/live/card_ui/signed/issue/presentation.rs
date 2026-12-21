@@ -223,10 +223,11 @@ pub(super) fn request(app: &App, action: &str) {
     let renew = action == "new";
     let rotate = action == "rotate";
     let audience = if public { "public" } else { "personal" };
-    let mut params = json!({"audience":audience,"new_invitation":renew});
-    if renew {
-        params["expected_handle"] = json!(handle.as_str());
-    }
+    let params = if renew {
+        json!({"audience":audience,"new_invitation":true,"expected_handle":handle.as_str()})
+    } else {
+        json!({"audience":audience,"new_invitation":false})
+    };
     spawn(
         app,
         move || {
@@ -237,12 +238,12 @@ pub(super) fn request(app: &App, action: &str) {
                 return Some((status, None));
             }
             let response = client.call("host.contact_v2.show", params, QUICK).ok()?;
-            let relays = if !export || response["state"] == "changed" {
+            let relays = if !export || field(&response, "state") == "changed" {
                 let v = client
                     .call("host.contact_v2.relays", json!({}), QUICK)
                     .ok()?;
                 Some(
-                    v["relays"]
+                    v.get("relays")?
                         .as_array()?
                         .iter()
                         .filter_map(Value::as_str)

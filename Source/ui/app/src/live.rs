@@ -37,6 +37,14 @@ mod marketplace;
 mod modules_apart;
 mod payment_diagnostics;
 mod tx_observation;
+mod file_actions;
+use file_actions::wire_files;
+#[cfg(test)]
+use file_actions::begin_export;
+#[cfg(any(test, target_os = "android"))]
+use file_actions::finish_export;
+mod tor_status;
+use tor_status::{tor_ask, tor_reason, tor_step, TOR_ASK};
 #[cfg(any(test, feature = "qa-tools"))]
 pub(crate) use marketplace::wire_composer_helpers;
 mod other_coins;
@@ -58,8 +66,6 @@ mod contact_payment;
 mod payment_request;
 #[cfg(test)]
 mod freshness_tests;
-// 0.5.3: the parts of the live window, moved out of this file unchanged.
-// Their items are imported back here, so the code calls them as before.
 mod messages;
 mod view;
 mod chain_status;
@@ -90,12 +96,11 @@ pub(crate) use self::host::*;
 pub(crate) use self::command_bar::*;
 #[cfg(test)]
 pub(crate) use self::view::{auto_receive_fixture, refresh_balance_fixture};
-#[cfg(feature = "layout-audit")]
+#[cfg(all(feature = "layout-audit", any(test, feature = "qa-tools")))]
 pub(crate) use self::view::audit_contacts_list_timeout;
 
 const QUICK: Duration = Duration::from_secs(10);
-/// 0.4.9A: how many reads the opening of a wallet waits for its balance
-/// (each up to QUICK, two seconds apart): about two minutes.
+/// Maximum balance reads after unlock before reporting a timeout.
 const OPEN_TRIES: u8 = 10;
 /// Opening, creating or restoring a profile runs scrypt (128 MB, a second
 /// or more on a slow machine).
@@ -153,9 +158,8 @@ enum OpRef {
     /// A payment this wallet signed: its final text is kept (K191).
     /// `waiting`: signed and not in a block yet.
     Signed { op: String, waiting: bool },
-    /// 0.5.2B: an incoming payment or a request not in a block yet: it can be
-    /// given up; `reply`: the reply made to it is kept and can be shown;
-    /// `invoice`: an invoice issued here, whose text can be shown again.
+    /// An unconfirmed incoming payment or request. A saved reply or local
+    /// invoice can be displayed again.
     Waiting { slate: String, reply: bool, invoice: bool },
     None,
 }
@@ -193,109 +197,6 @@ struct ContactRec {
 /// What the send window passes for "over Tor, to a grin1 address"; a
 /// contact is its number in the list, by hand is -1.
 const TO_ADDRESS: i32 = -2;
-
-/// Why a payment did not get through Tor, in the window's words. The
-/// reasons are fixed words of the wallet and of its Tor process; what
-/// another wallet said comes after "refused:" and is shown as it was
-/// cleaned on the way here.
-fn tor_reason(reason: &str) -> String {
-    if reason.starts_with("Tor did not reach the wallet at this address") {
-        return tr("Tor did not reach the wallet at this address: it is closed, offline, or its Tor is not up yet", "Tor не дошёл до кошелька по этому адресу: он закрыт, не в сети или его Tor ещё не поднялся").into();
-    }
-    if let Some(said) = reason.strip_prefix("the wallet at this address refused: ") {
-        return fill(tr("The wallet at this address refused: {}", "Кошелёк по этому адресу отказал: {}"), &[said]);
-    }
-    if let Some((status @ ("429" | "503"), hint)) = reason
-        .strip_prefix("The recipient wallet is busy (HTTP ")
-        .and_then(|tail| tail.split_once("). "))
-    {
-        if let Some(seconds) = hint.strip_prefix("Try again in ").and_then(|tail| tail.strip_suffix(" s."))
-            .and_then(|value| value.parse::<u64>().ok())
-        {
-            return fill(tr("The recipient wallet is busy (HTTP {}). Try again in {} s.", "Кошелёк получателя занят (HTTP {}). Попробуйте снова через {} с."), &[status, &seconds.to_string()]);
-        }
-        return fill(tr("The recipient wallet is busy (HTTP {}). Try again later.", "Кошелёк получателя занят (HTTP {}). Попробуйте позже."), &[status]);
-    }
-    match reason {
-        "the wallet at this address did not answer in time" => tr("The wallet at this address did not answer in time", "Кошелёк по этому адресу не ответил вовремя").into(),
-        "the wallet at this address refused the request" => tr("The wallet at this address does not take payments this way", "Кошелёк по этому адресу не принимает платежи таким способом").into(),
-        "the connection to the wallet was lost" => tr("The connection to the wallet at this address was lost", "Связь с кошельком по этому адресу оборвалась").into(),
-        "the answer is not a wallet's answer" | "the answer is not a reply to a payment" => tr("What answered at this address is not a Grin wallet's reply", "То, что ответило по этому адресу, — не ответ кошелька Grin").into(),
-        "the reply does not match the payment" => tr("The reply does not match this payment and was not taken", "Ответ не подходит к этому платежу и не принят").into(),
-        other if other.starts_with("Tor gave no outcome") => tr("Tor gave no outcome: whether the wallet at this address got the payment is not known", "Tor не сообщил исход: получил ли кошелёк по этому адресу платёж, неизвестно").into(),
-        other => other.to_string(),
-    }
-}
-
-/// What became of the payment the open text window sent over Tor.
-#[derive(Debug, PartialEq, Eq)]
-enum TorOutcome {
-    /// Nothing yet.
-    Wait,
-    /// The window is closed or shows another payment: the outcome will be
-    /// in the lists, not here.
-    Gone,
-    /// The reply is here: the window to sign opens.
-    Sign,
-    /// It did not get through, and why.
-    Failed(String),
-}
-
-/// `shown`: the text window is open for this very payment. `held`: the
-/// wallet holds the reply to it. `failed`: why its sending failed, if it did.
-fn tor_outcome(shown: bool, held: bool, failed: Option<&str>) -> TorOutcome {
-    if !shown {
-        return TorOutcome::Gone;
-    }
-    // a reply that is here matters more than an earlier failure
-    if held {
-        return TorOutcome::Sign;
-    }
-    match failed {
-        Some(why) => TorOutcome::Failed(why.to_string()),
-        None => TorOutcome::Wait,
-    }
-}
-
-/// Shows the outcome of a payment sent over Tor in the window it was sent
-/// from, as soon as the wallet knows it.
-fn tor_step(app: &App, view: &View) {
-    let open = app.get_sheet() == 2;
-    let step = with(|f| {
-        let op = f.tor_wait.clone()?;
-        let mine = f.send.as_ref().filter(|s| s.op == op).cloned();
-        let held = view.sends.iter().any(|s| s.op == op && s.held);
-        let failed = view.onion_sends.iter().find(|(sent, failed, _)| sent == &op && *failed).map(|(_, _, why)| why.as_str());
-        let outcome = tor_outcome(open && mine.is_some(), held, failed);
-        if outcome != TorOutcome::Wait {
-            f.tor_wait = None;
-        }
-        Some((outcome, mine))
-    });
-    match step {
-        Some((TorOutcome::Sign, Some(flow))) => {
-            app.set_out_waiting(false);
-            open_sign(app, flow, None);
-        }
-        Some((TorOutcome::Failed(why), _)) => {
-            app.set_out_waiting(false);
-            app.set_out_title(tr("The payment did not get through Tor", "Платёж не дошёл через Tor").into());
-            app.set_out_note(tr("The payment is still prepared and the money reserved. Send it over Tor again with the button below, pass this text on by hand and paste the reply, or cancel the payment under “Waiting for you”.", "Платёж по-прежнему подготовлен, деньги в резерве. Отправьте его через Tor ещё раз кнопкой ниже, передайте этот текст вручную и вставьте ответ или отмените платёж в «Ждут вас».").into());
-            app.set_out_can_tor(true);
-            sheet_error(app, why);
-        }
-        _ => {}
-    }
-}
-
-/// How the window names a payment that arrived at the wallet's address
-/// through Tor: this, then the number the wallet gave it.
-const TOR_ASK: &str = "tor:";
-
-/// The number of such a payment, if `id` names one.
-fn tor_ask(id: &str) -> Option<u64> {
-    id.strip_prefix(TOR_ASK)?.parse().ok()
-}
 
 /// An incoming payment the transport brought, waiting for a yes or a no.
 #[derive(Clone)]
@@ -350,8 +251,7 @@ enum Wait {
     /// A signed payment the network check could not send: Tor did not
     /// come up. The owner chooses what to do (O45, K192).
     Unsent(String),
-    /// O67: the starting point lies this many blocks below the checked
-    /// chain: a new one is offered. Never made without the owner.
+    /// Blocks since the active starting point.
     Point(u64),
     /// User confirmation for a larger historical kernel download (O90).
     KernelHistory { op: String, bytes: u64 },
@@ -457,17 +357,16 @@ struct IncomingRow {
     reply_kept: bool,
     /// K200: the sender's text is kept by the wallet.
     request_kept: bool,
-    /// 0.5.2B: an invoice issued here; its text can be shown again.
+    /// The invoice was issued locally and can be reopened.
     invoice: bool,
     /// The block the wallet stood at when it was answered.
     made: Option<u64>,
-    /// 0.5.0: the contact whose delivery brought it, where the wallet process noted one.
+    /// Sender identified by the delivery service, if known.
     from: Option<String>,
 }
 
-/// 0.5.0: a payment a contact delivered, as the wallet process noted it
-/// beside the wallet: the wallet's own record of an incoming payment names
-/// no sender, and unattended receive leaves no record at all.
+/// The wallet journal alone has no sender identity. Keep the delivery
+/// record even for unattended payments.
 #[derive(Clone, Debug, Default)]
 struct ReceivedRow {
     slate_id: String,
@@ -537,7 +436,7 @@ struct OutRow {
     state: String,
     kept: bool,
     main_account: Option<bool>,
-    /// 0.5.2B-ref: the n of a standard key m/0/0/n.
+    /// Index n of the standard path m/0/0/n.
     key_index: Option<u32>,
 }
 
@@ -582,8 +481,7 @@ fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool)
         return (fill(tr("in a block · the wallet is catching up with the tip · {}", "в блоке · кошелёк догоняет вершину · {}"), &[kind]), 0);
     }
     match confirmations(Some(row.height), tip) {
-        // 0.5.2B-ref: deep enough, the block says more than a count; that no
-        // record stands for it is told in the details, not on every line
+        // Show the block height after the required confirmations.
         Some(have) if have >= k_conf.max(1) && row.coinbase => (fill(tr("a block reward · in block {}", "награда за блок · в блоке {}"), &[&crate::sync::spaced(row.height)]), 1),
         Some(have) if have >= k_conf.max(1) => (fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(row.height)]), 1),
         Some(have) => (fill(tr("in a block · confirmations: {} of {} · {}", "в блоке · подтверждений: {} из {} · {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf.max(1)), kind]), 2),
@@ -668,7 +566,6 @@ fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up:
     }
     let have = confirmations(row.kernel_height, tip);
     match (row.status.as_str(), have) {
-        // 0.5.2B-ref: the block instead of a count that only grows
         ("confirmed", Some(_)) => (fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]), 1),
         ("confirmed", None) => (tr("received", "получено").into(), 1),
         ("preliminary", Some(have)) if have < k_conf => (fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf)]), 2),
@@ -771,8 +668,7 @@ struct Flow {
     refresh: RefreshState,
     open_after_refresh: bool,
     open_view_ready: bool,
-    /// 0.4.9A: first reads after unlocking that came back without the
-    /// balance; the opening waits for the wallet instead of giving up at once.
+    /// Consecutive initial balance reads that returned no balance.
     open_misses: u8,
     opening_started: Option<Instant>,
     opening_cancelled: bool,
@@ -801,10 +697,10 @@ struct Flow {
     op_to: HashMap<String, (String, Option<String>)>,
     /// The locked payment the release window is about.
     release: Option<String>,
-    /// O64: the invoice made here whose text is shown and whose answer is waited for.
+    /// Local invoice awaiting the payer’s answer.
     issued: Option<String>,
     signed_invoice_notice: Option<(String, Instant)>,
-    /// O64: the contact being changed in the contact window.
+    /// Contact currently being edited.
     edit_key: Option<String>,
     card_invite: Option<Zeroizing<String>>,
     card_v2: Option<Arc<Zeroizing<String>>>,
@@ -853,7 +749,7 @@ struct Flow {
     /// payment that is being prepared (O51).
     outputs: Vec<OutRow>,
     picked: std::collections::BTreeSet<String>,
-    /// 0.5.2B-ref: new outputs take the standard keys m/0/0/n now.
+    /// New outputs use the standard path m/0/0/n.
     standard_ready: bool,
     /// The block the wallet stood at when its history was last read.
     history_tip: Option<u64>,
@@ -862,8 +758,7 @@ struct Flow {
     opened_at: Option<Instant>,
     synced_after: Option<u64>,
     last_chain_refresh: Option<Instant>,
-    /// 0.4.9A: the block the wallet stood at when it was first seen in
-    /// this opening: the left end of the scale of the chain check.
+    /// Height at first observation sets the lower bound of the progress gauge.
     gauge_start: Option<u64>,
     /// What the wallet last said while catching up; see [`steady_chain`].
     chain_seen: Option<Behind>,
@@ -881,11 +776,10 @@ struct Flow {
     deferred_at: Option<Given>,
     /// The contact whose conversation is open (key, hex).
     chat: Option<String>,
-    /// O75: per contact key, how many messages the owner has seen in this
-    /// unlock: what came after that is new. Kept in memory only.
+    /// Messages already read per contact during this unlock. Never persisted.
     seen: std::collections::BTreeMap<String, ReadMark>,
     summaries: Option<Vec<ConversationSummary>>,
-    /// O75: per contact key, the payments to it, for its conversation.
+    /// Payments displayed in each contact thread.
     plaques: std::collections::BTreeMap<String, Vec<Plaque>>,
     /// How the wallet process is started: the program and its arguments
     /// without `--chain-direct-post`.
@@ -894,7 +788,7 @@ struct Flow {
     /// The owner switched a part on or off in an open wallet (O42): once
     /// the wallet is locked its process is started anew without that part.
     restart_after_lock: bool,
-    /// 0.5.2A: the wallet the rail asked for; it opens once this one is locked
+    /// Open the selected wallet after the current one locks.
     switch_to: Option<(u32, OpenMode)>,
     network_settings: crate::NetworkSettings,
     applied_network: Option<crate::NetworkConfiguration>,
@@ -917,25 +811,10 @@ thread_local! {
     static FLOW: RefCell<Flow> = RefCell::new(Flow::default());
 }
 
-thread_local! {
-    /// 0.5.3B: where the wallet's state was last taken by `with`, to name
-    /// both places when it is asked for a second time while still held.
-    static HOLDER: std::cell::Cell<Option<&'static std::panic::Location<'static>>> = const { std::cell::Cell::new(None) };
-}
-
+/// Finish the state update before invoking UI callbacks that can re-enter this function.
 #[track_caller]
 fn with<T>(f: impl FnOnce(&mut Flow) -> T) -> T {
-    let here = std::panic::Location::caller();
-    FLOW.with(|flow| {
-        let Ok(mut flow) = flow.try_borrow_mut() else {
-            let held = HOLDER.with(std::cell::Cell::get).map_or_else(|| "outside with()".to_owned(), ToString::to_string);
-            panic!("the wallet's state is asked for at {here} while it is held at {held}");
-        };
-        let before = HOLDER.with(|h| h.replace(Some(here)));
-        let out = f(&mut flow);
-        HOLDER.with(|h| h.set(before));
-        out
-    })
+    FLOW.with_borrow_mut(f)
 }
 
 fn client() -> Option<Arc<Client>> {
@@ -956,7 +835,6 @@ thread_local! {
 #[cfg(target_os = "android")]
 pub(super) fn suspend_android_window() {
     let Some(app) = ANDROID_WINDOW.with_borrow(|slot| slot.as_ref().and_then(|w| w.upgrade())) else { return };
-    // O74: nothing the wallet copied stays on the clipboard behind a hidden window
     app.invoke_clear_copied_words();
     match suspend_action(app.get_page(), app.get_opening_loading(), app.get_busy(), app.get_opening_elapsed().is_empty()) {
         Suspend::Nothing => {}
@@ -1044,7 +922,6 @@ fn begin_lock(app: Option<&App>) -> Option<(u32, OpenMode)> {
 
 fn end_session(app: Option<&App>) {
     if let Some(app) = app {
-        // O74: words or a message key copied and still on the clipboard do not outlive the session
         app.invoke_clear_copied_words();
         checkpoint::imports::interrupt(app);
     }
@@ -1302,7 +1179,6 @@ fn outgoing_caption(row: &SendRow, tip: Option<u64>) -> (String, i32) {
         Some(_) if row.kernel_height_bound => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
         Some(have) if row.kernel_from_history =>
             fill(tr("Kernel proved in history · confirmations: {}", "Ядро доказано по истории · подтверждений: {}"), &[&crate::sync::spaced(have)]),
-        // 0.5.2B-ref: past the first ten, the block instead of the count
         Some(have) if have >= 10 => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
         Some(have) => fill(tr("in a block · confirmations: {}", "в блоке · подтверждений: {}"), &[&crate::sync::spaced(have)]),
         _ if row.kernel_history_reading =>
@@ -1388,8 +1264,7 @@ pub(crate) fn held_line(reserved: u64, immature: u64, kept: u64) -> String {
     parts.join(" · ")
 }
 
-/// O60: what the window to sign says when Tor looks unable to send:
-/// why, and what the owner can do before signing.
+/// Explain a potential broadcast failure before signing.
 fn sign_doubt_words(why: &str) -> String {
     fill(
         tr(
@@ -1416,10 +1291,8 @@ fn direct_note(waiting: bool, agreed: bool, tor_off: bool) -> &'static str {
     }
 }
 
-/// O64: completes an invoice this wallet made with the payer's answer:
-/// the wallet checks the answer against its invoice and signs its part.
-/// `expected`: the invoice whose window is open; an answer to another one
-/// is refused there. Without it the answer names its invoice itself.
+/// Finish a local invoice with the payer’s answer. If an invoice is open,
+/// reject replies for any other invoice.
 fn finish_invoice(app: &App, expected: Option<String>, reply: String) {
     let Some(client) = client() else { return };
     if reply.is_empty() {
@@ -1468,9 +1341,7 @@ fn expire_signed_notice(app: &App, now: Instant, incoming: &[IncomingRow]) {
     }
 }
 
-/// O64: which invoice a pasted text answers, or why it is not taken: it
-/// has to be a payer's answer, and - where an invoice's window is open -
-/// the answer to that invoice.
+/// Validate the reply stage and match the open invoice, if any.
 fn invoice_answer(stage: Option<&str>, id: Option<String>, expected: Option<&str>) -> Result<String, &'static str> {
     if stage != Some("I2") {
         return Err(tr("This is not a payer's answer to an invoice", "Это не ответ плательщика на счёт"));
@@ -1513,7 +1384,6 @@ fn code_line(answer: &Value) -> String {
     }
 }
 
-/// O63: deletes contacts, each with its conversation, one after another.
 fn remove_contacts(app: &App, keys: Vec<String>) {
     let Some(client) = client() else { return };
     if keys.is_empty() {
@@ -1545,15 +1415,24 @@ fn remove_contacts(app: &App, keys: Vec<String>) {
     );
 }
 
-/// O63: what the wallet is asked for a list of contacts typed as two
-/// columns - message keys one a line, addresses one a line, line to line.
-/// Empty lines of keys are passed over together with their address line;
-/// an address may be missing. The whole list is checked before anything
-/// is asked: a wrong line is named and nothing is added.
+fn contact_address_key(typed: &str, testnet: bool) -> Result<String, &'static str> {
+    let parsed = address(typed)
+        .map_err(|_| tr("Broken address: check all of it", "Адрес с ошибкой: проверьте его целиком"))?;
+    if parsed.testnet != testnet {
+        return Err(tr("An address of the other network", "Адрес из другой сети"));
+    }
+    key_of_address(&parsed)
+        .map(|key| hex(&key))
+        .ok_or_else(|| tr("This is not a Grin wallet address", "Это не адрес кошелька Grin"))
+}
+
+/// Validate the entire batch before importing any contacts. Preserve row
+/// alignment, skipping the matching address when a key line is empty.
 fn contact_list(keys: &str, addresses: &str, testnet: bool) -> Result<Vec<Value>, String> {
-    let addresses: Vec<&str> = addresses.lines().map(str::trim).collect();
+    let mut addresses = addresses.lines();
     let mut out = Vec::new();
     for (line, key) in keys.lines().map(str::trim).enumerate() {
+        let typed = addresses.next().unwrap_or_default().trim();
         if key.is_empty() {
             continue;
         }
@@ -1562,11 +1441,10 @@ fn contact_list(keys: &str, addresses: &str, testnet: bool) -> Result<Vec<Value>
             return Err(fill(tr("Line {}: a message key starts with npub1", "Строка {}: ключ для сообщений начинается с npub1"), &[&at]));
         }
         let mut params = json!({ "npub": key });
-        let typed = addresses.get(line).copied().unwrap_or_default();
         if !typed.is_empty() {
-            let key = address(typed).ok().filter(|a| a.testnet == testnet).and_then(|a| key_of_address(&a)).ok_or_else(|| fill(tr("Line {}: the address is broken or of the other network", "Строка {}: адрес с ошибкой или из другой сети"), &[&at]))?;
+            let key = contact_address_key(typed, testnet).map_err(|_| fill(tr("Line {}: the address is broken or of the other network", "Строка {}: адрес с ошибкой или из другой сети"), &[&at]))?;
             if let Some(fields) = params.as_object_mut() {
-                fields.insert("address".into(), json!(hex(&key)));
+                fields.insert("address".into(), Value::String(key));
             }
         }
         out.push(params);
@@ -1722,7 +1600,6 @@ fn show_outputs(app: &App) {
         (lines, (!chosen.is_empty()).then(|| amount(sum)), chosen.iter().any(|o| o.kept), chosen.len())
     });
     app.set_outs(model(lines));
-    // 0.5.2B-ref: how many unspent outputs other wallets cannot see
     let (hidden, ready) = with(|f| (f.outputs.iter().filter(|o| o.main_account == Some(false)).count(), f.standard_ready));
     let standard = app.global::<crate::ui::StandardKeys>();
     standard.set_hidden(i32::try_from(hidden).unwrap_or(i32::MAX));
@@ -1923,7 +1800,6 @@ fn install_rest(app: &App) {
         if typed_name.is_empty() {
             return sheet_error(&app, tr("Type a name", "Впишите имя"));
         }
-        // O64: a contact being changed is named by its key, which stays
         let mut params = match reviewed_card {
             card_ui::Save::Replace(contact) => json!({ "key": contact.key, "name": contact.raw_name }),
             card_ui::Save::Ordinary => match with(|f| f.edit_key.clone()) {
@@ -1937,20 +1813,15 @@ fn install_rest(app: &App) {
                 }
             },
         };
-        let typed_address = typed_address.trim().to_string();
+        let typed_address = typed_address.trim();
         if !typed_address.is_empty() {
             let Some(testnet) = with(|f| f.testnet) else { return sheet_error(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна")) };
-            match address(&typed_address) {
-                Ok(a) if a.testnet == testnet => match key_of_address(&a) {
-                    Some(key) => {
-                        if let Some(fields) = params.as_object_mut() {
-                            fields.insert("address".into(), json!(hex(&key)));
-                        }
-                    }
-                    None => return sheet_error(&app, tr("This is not a Grin wallet address", "Это не адрес кошелька Grin")),
-                },
-                Ok(_) => return sheet_error(&app, tr("An address of the other network", "Адрес из другой сети")),
-                Err(_) => return sheet_error(&app, tr("Broken address: check all of it", "Адрес с ошибкой: проверьте его целиком")),
+            let key = match contact_address_key(typed_address, testnet) {
+                Ok(key) => key,
+                Err(reason) => return sheet_error(&app, reason),
+            };
+            if let Some(fields) = params.as_object_mut() {
+                fields.insert("address".into(), Value::String(key));
             }
         }
         let Some(client) = client() else { return };
@@ -1968,7 +1839,6 @@ fn install_rest(app: &App) {
                 }
                 Ok(_) => {
                     if let Some(saved) = saved {
-                        // 0.5.3B: a new contact (not one changed) is compared at once
                         if adding {
                             contact_phrase::after_add(app, saved.clone());
                             notices::note(app, notices::BOOK, &fill(tr("Contact added: {}", "Контакт добавлен: {}"), &[&added_name]), "");
@@ -1993,7 +1863,6 @@ fn install_rest(app: &App) {
         app.set_wait_note(SharedString::new());
         match (wait, yes) {
             (Wait::Sign(op), _) => open_sign(&app, SendFlow { op, slate_id: None }, None),
-            // O67: the same as the button; its answer is shown next to that button
             (Wait::Point(_), _) => app.invoke_make_point(),
             (Wait::KernelHistory { op, bytes }, true) => {
                 let Some(client) = client() else { return };
@@ -2032,7 +1901,6 @@ fn install_rest(app: &App) {
     app.on_sheet_closed(move |sheet| {
         if let Some(app) = weak.upgrade() {
             app.set_sheet_busy(false);
-            // 0.5.1: what the last save answered belongs to the window it was made in
             app.global::<crate::ui::Files>().invoke_clear_export();
             if sheet == 1 {
                 send_fee::close(&app);
@@ -2075,8 +1943,6 @@ fn install_rest(app: &App) {
     });
 }
 
-/// 0.5.2B: an incoming payment or a request is no longer waited for. The
-/// wallet keeps its key: a payment that still comes is found by the scan.
 fn give_up_incoming(app: &App, slate: String) {
     app.global::<crate::ui::OpCancel>().set_error(SharedString::new());
     let Some(client) = client() else { return };
@@ -2314,10 +2180,8 @@ fn read_wallet(app: &App, after_action: bool) {
         }
         let opening = with(|f| f.open_after_refresh);
         if opening && view.balance.is_none() {
-            // 0.4.9A: the wallet process answers between its sync rounds, and
-            // the first round after unlocking can outlast one answer's wait
-            // (slow public nodes, Tor through bridges). Ask again for a while
-            // before giving up; the login screen keeps counting the time.
+            // The host answers between sync rounds. A slow first round can outlast
+            // a single read, especially over a bridge. Keep the login timer running.
             let misses = with(|f| {
                 f.open_misses = f.open_misses.saturating_add(1);
                 f.open_misses
@@ -2352,97 +2216,6 @@ fn read_wallet(app: &App, after_action: bool) {
     });
 }
 
-/// What went wrong with a Slatepack file, in the window's words.
-fn file_words(e: crate::files::FileError) -> &'static str {
-    use crate::files::FileError;
-    match e {
-        FileError::Empty => tr("There is no text to save", "Нет текста для сохранения"),
-        FileError::Folder => tr("The folder for Slatepack files cannot be used", "Папку для файлов Slatepack не удалось использовать"),
-        FileError::Write => tr("The file could not be written", "Файл не удалось записать"),
-        FileError::Read => tr("The file could not be read", "Файл не удалось прочитать"),
-        FileError::Large => tr("The file is too large to be a Slatepack text", "Файл слишком велик для текста Slatepack"),
-        FileError::NotText => tr("The file is not text", "Файл не является текстом"),
-    }
-}
-
-
-/// The wallet's own folder for Slatepack files, if the profile is known.
-fn slatepack_dir() -> Option<std::path::PathBuf> {
-    with(|f| f.profile.as_deref().and_then(crate::files::folder))
-}
-
-fn begin_export(app: &App, kind: SharedString) -> i32 {
-    let files = app.global::<crate::ui::Files>();
-    let request = files.get_export_id().wrapping_add(1);
-    files.set_export_id(request);
-    files.set_export_kind(kind);
-    files.set_export_note(SharedString::new());
-    request
-}
-
-fn finish_export(app: &App, request: i32, note: String) {
-    let files = app.global::<crate::ui::Files>();
-    if files.get_export_id() == request && !files.get_export_kind().is_empty() {
-        files.set_export_note(note.into());
-    }
-}
-
-/// Slatepack text to and from files of the wallet's own folder.
-fn wire_files(app: &App) {
-    let files = app.global::<crate::ui::Files>();
-    files.on_save(|text| {
-        let Some(dir) = slatepack_dir() else {
-            return tr("The wallet's folder is not known", "Папка кошелька неизвестна").into();
-        };
-        match crate::files::save(&dir, &text, std::time::SystemTime::now()) {
-            Ok(path) => fill(tr("Saved: {}", "Сохранено: {}"), &[&path.to_string_lossy()]).into(),
-            Err(e) => file_words(e).into(),
-        }
-    });
-    // 0.5.1: a contact card or a QR picture where the owner chooses
-    let weak = app.as_weak();
-    files.on_export(move |kind, text| {
-        let Some(app) = weak.upgrade() else { return };
-        let f = app.global::<crate::ui::Files>();
-        let request = begin_export(&app, kind.clone());
-        let Some(export) = crate::export::prepare(kind.as_str(), text.as_str()) else {
-            f.set_export_note(tr("There is nothing to save", "Сохранять нечего").into());
-            return;
-        };
-        #[cfg(target_os = "android")]
-        if crate::export_android::request(&export) {
-            with(|flow| flow.android_export = Some(request));
-        } else {
-            f.set_export_note(tr("The file could not be written", "Файл не удалось записать").into());
-        }
-        #[cfg(not(target_os = "android"))]
-        if crate::export::ON_MAIN_THREAD || crate::export::fixed_folder().is_some() {
-            finish_export(&app, request, crate::export::run(&export));
-        } else {
-            // spawn also binds completion to this unlocked wallet session.
-            spawn(&app, move || crate::export::run(&export), move |app, note| finish_export(app, request, note));
-        }
-    });
-    let weak = app.as_weak();
-    files.on_list(move || {
-        let Some(dir) = slatepack_dir() else { return model(Vec::new()) };
-        if let Some(app) = weak.upgrade() {
-            app.global::<crate::ui::Files>().set_folder(dir.to_string_lossy().as_ref().into());
-        }
-        let found = crate::files::list(&dir);
-        // a name is a file's own and may hold anything: shown as plain text
-        let names: Vec<SharedString> = found.iter().map(|(name, _)| foreign_line(name, 80).text.into()).collect();
-        with(|f| f.file_list = found.into_iter().map(|(_, path)| path).collect());
-        model(names)
-    });
-    files.on_load(|index| {
-        let path = usize::try_from(index).ok().and_then(|i| with(|f| f.file_list.get(i).cloned()));
-        // what the file holds goes into the box as pasted text would: the
-        // wallet reads and checks it when the user goes on
-        path.and_then(|p| crate::files::load(&p).ok()).unwrap_or_default().into()
-    });
-}
-
 /// The picture of a QR code for the window: one pixel a module. An empty
 /// picture says "no code" (no text, or too long a text).
 pub(crate) fn qr_picture(text: &str) -> slint::Image {
@@ -2464,7 +2237,6 @@ fn settings_blocked_words(unreadable: Option<&str>) -> String {
 pub(crate) fn wire_qr(app: &App) {
     app.global::<crate::ui::Qr>().on_picture(|text| qr_picture(&text));
     card_ui::wire_owner(app);
-    // O75: finding a contact by a part of its name
     app.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
     let weak = app.as_weak();
     app.on_op_heads_day(move |at, filter, who, query| {
@@ -2575,8 +2347,6 @@ impl Live {
         app.set_wallet_name(name(tr("wallet", "кошелёк")));
         if status.get("profile").and_then(Value::as_str) == Some("none") {
             app.set_has_profile(false);
-            // 0.5.3: no wallet on the device at all: the first-start window,
-            // from the language when none was chosen yet
             if crate::wallets::first().is_none_or(|first| crate::wallets::list(&first).is_empty()) {
                 let onboarding = app.global::<crate::ui::Onboarding>();
                 onboarding.set_step(if app.global::<crate::ui::Settings>().get_choose_language() { 0 } else { 1 });
@@ -2790,7 +2560,6 @@ impl Live {
                 f.lock_unconfirmed = true;
                 f.testnet = None;
             });
-            // O70: no conversation stays on the screen behind a locked wallet
             apart::close_all();
             modules_apart::close_all();
             let window = weak.upgrade();
@@ -2803,9 +2572,7 @@ impl Live {
                 app.set_bootstrap_feedback(SharedString::new());
                 app.set_search_submitting(false);
                 app.set_search_feedback(SharedString::new());
-                // O74: words copied and still on the clipboard do not outlive the lock; O73: nor an open "?"
                 app.invoke_clear_copied_words();
-                // 0.5.3 (D4): a wallet being made over this one is let go with it
                 new_wallet::close(&app);
                 app.set_words_line(SharedString::new());
                 app.global::<crate::ui::Help>().set_open(false);

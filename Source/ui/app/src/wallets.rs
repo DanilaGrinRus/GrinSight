@@ -497,7 +497,7 @@ pub(crate) fn archived(first: &Path) -> Vec<Archived> {
         let name = archive.file_name().and_then(|name| name.to_str()).unwrap_or_default().to_owned();
         wallets_in(&archive, 4, &name, &mut out);
     }
-    out.sort_by(|a, b| b.changed.cmp(&a.changed));
+    out.sort_by_key(|archive| std::cmp::Reverse(archive.changed));
     out
 }
 

@@ -1,10 +1,5 @@
 import { Divider, Btn, BtnKind, BtnSize, Icon, Icons, IconBtn } from "parts.slint";
-// 0.5.2A «Лента»: the first window of a wallet. A short way through the
-// connection, the messages, the board, the exchange; each step says what it
-// means and changes nothing without a press.
-// 0.5.2B-ref: one size for every step, centred on the window; the steps on
-// the left with their state; a footer that stays in its place. It opens once
-// a wallet has been created or restored, and from Help.
+// Keep the same window dimensions and footer position throughout setup.
 import { Switch } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Settings, Glaux } from "theme.slint";

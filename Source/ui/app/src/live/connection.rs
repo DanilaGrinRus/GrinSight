@@ -219,7 +219,8 @@ impl HostStatus {
             board_forced_tor: value.get("board_forced_tor").and_then(Value::as_bool) == Some(true),
             exchange_forced_tor: value.get("exchange_forced_tor").and_then(Value::as_bool) == Some(true),
             glaux_paused: value.get("glaux_paused").and_then(Value::as_bool) == Some(true),
-            route_profile: value.get("route_profile").and_then(Value::as_u64).filter(|id| *id <= 2).unwrap_or_default() as i32,
+            route_profile: value.get("route_profile").and_then(Value::as_u64)
+                .filter(|id| *id <= 2).and_then(|id| i32::try_from(id).ok()).unwrap_or_default(),
             nostr_direct: value.get("nostr_direct").and_then(Value::as_bool) == Some(true),
             sync_over_tor: value.get("sync_over_tor").and_then(Value::as_bool) == Some(true),
         })
@@ -364,6 +365,12 @@ impl Drop for Probe {
     }
 }
 
+/// The child gets a timeout in seconds. The parent also budgets time for its receipt.
+struct ProbeBudget {
+    seconds: u64,
+    deadline: Instant,
+}
+
 #[derive(Clone)]
 struct Targets {
     chain: PathBuf,
@@ -398,8 +405,12 @@ impl Targets {
         })
     }
 
-    fn probe(&self, state: &Path, cache: &Path, bridge: &Path, deadline: Instant, seconds: u64, cancelled: &AtomicBool, node_ready: &AtomicBool) -> Result<Evidence, ProbeError> {
+    fn probe(
+        &self, state: &Path, cache: &Path, bridge: &Path, budget: ProbeBudget,
+        cancelled: &AtomicBool, node_ready: &AtomicBool,
+    ) -> Result<Evidence, ProbeError> {
         use std::ffi::OsStr;
+        let ProbeBudget { seconds, deadline } = budget;
         let seconds = seconds.to_string();
         // Tor keeps its directory between checks of the same way, so a repeat
         // check does not download the whole network list again.
@@ -863,7 +874,7 @@ fn cached_text(path: &Path, limit: u64) -> Option<String> {
     let meta = std::fs::symlink_metadata(path).ok()?;
     if !meta.is_file() || meta.len() > limit { return None; }
     let mut text = String::new();
-    std::fs::File::open(path).ok()?.take(limit + 1).read_to_string(&mut text).ok()?;
+    std::fs::File::open(path).ok()?.take(limit.checked_add(1)?).read_to_string(&mut text).ok()?;
     (text.len() as u64 <= limit).then_some(text)
 }
 
@@ -1314,7 +1325,7 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
         let sample = |seconds| {
             let now = Instant::now();
             let deadline = now.checked_add(Duration::from_secs(seconds).saturating_add(RECEIPT_GRACE)).unwrap_or(now);
-            targets.probe(state.path(), &cache, &bridge, deadline, seconds, &worker, &node_seen)
+            targets.probe(state.path(), &cache, &bridge, ProbeBudget { seconds, deadline }, &worker, &node_seen)
         };
         let result = sample(attempt.seconds).and_then(|first| {
             if !first.node || worker.load(Ordering::Acquire) { return Ok(Evidence::default()); }

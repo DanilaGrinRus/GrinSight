@@ -3,16 +3,16 @@
 use super::*;
 
 /// The lines before they are put in order: the same index is the same payment in each list.
-pub(super) struct Rows {
-    pub(super) ops: Vec<Op>,
-    pub(super) refs: Vec<OpRef>,
-    pub(super) times: Vec<u64>,
-    pub(super) details: Vec<OpLine>,
-    pub(super) waits: Vec<Wait>,
-    pub(super) contact_cards: Vec<crate::ui::ContactPayment>,
+struct Rows {
+    ops: Vec<Op>,
+    refs: Vec<OpRef>,
+    times: Vec<u64>,
+    details: Vec<OpLine>,
+    waits: Vec<Wait>,
+    contact_cards: Vec<crate::ui::ContactPayment>,
 }
 
-pub(super) fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: bool) -> Rows {
+fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: bool) -> Rows {
     let mut ops = Vec::new();
     let mut refs: Vec<OpRef> = Vec::new();
     let mut times: Vec<u64> = Vec::new();
@@ -20,7 +20,7 @@ pub(super) fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catch
     let mut waits = Vec::new();
     f.expired_contacts = view.sends.iter().filter(|row| row.state == "prepared" && row.session_expired)
         .filter_map(|row| Some((row.op.clone(), (row.to.clone()?, row.amount)))).collect();
-    let contact_cards = contact_payment::cards(f, &view, now);
+    let contact_cards = contact_payment::cards(f, view, now);
     if f.contact_cards != contact_cards {
         f.contact_cards.clone_from(&contact_cards);
         app.set_contact_payments(model(contact_cards.clone()));
@@ -178,18 +178,21 @@ pub(super) fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catch
     Rows { ops, refs, times, details, waits, contact_cards }
 }
 
-pub(super) fn show(app: &App, f: &mut Flow, view: &View, through: u64, ops: Vec<Op>, refs: Vec<OpRef>, times: Vec<u64>, details: Vec<OpLine>, contact_cards: &[crate::ui::ContactPayment]) {
+pub(super) fn show(
+    app: &App, f: &mut Flow, view: &View, through: u64, now: u64, history_catching_up: bool,
+) -> Vec<Wait> {
+    let Rows { ops, refs, times, details, waits, contact_cards } = rows(app, f, view, now, history_catching_up);
     f.history_tip = view.history_tip;
-    // the newest on top, whatever kind it is (O49)
+    // Newest first, with a stable tie-breaker for payments in the same block.
     let mut order: Vec<usize> = (0..ops.len()).collect();
     order.sort_by(|a, b| times.get(*b).cmp(&times.get(*a)).then(b.cmp(a)));
-    // what the owner hid in this window is left out of both lists (O50)
+    // Filter once so visible rows and their actions stay aligned.
     let all = order.len();
     order.retain(|at| times.get(*at).is_some_and(|time| !hidden(*time, through)));
     app.set_ops_hidden(i32::try_from(all.saturating_sub(order.len())).unwrap_or(i32::MAX));
     let ops: Vec<Op> = order.iter().filter_map(|at| ops.get(*at).cloned()).collect();
     let refs: Vec<OpRef> = order.iter().filter_map(|at| refs.get(*at).cloned()).collect();
-    // 0.5.2B: the day of each line, from its block (a minute a block back from now)
+    // Estimate the day using one minute per block.
     let now = unix_now();
     let day_of = |time: u64| -> SharedString {
         if time == u64::MAX { return tr("Under way", "В пути").into(); }
@@ -266,16 +269,17 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, through: u64, ops: Vec<
     app.global::<crate::ui::Marketplace>().set_funding_ops(model(funding));
     // the latest few on the main screen, each with the same way back to its text
     let latest: Vec<Op> = ops.iter().zip(refs.iter()).take(6).map(|(o, r)| Op { show: r.shows(), cancel: r.cancels(), ..o.clone() }).collect();
-    // 0.5.0: a payment with a card of its own on the main screen is stopped from the card, not from its line too
+    // Payments with a separate card have their cancel button on that card.
     let carded: Vec<bool> = refs.iter().map(|r| match r {
         OpRef::Send(op) | OpRef::Signed { op, .. } => contact_cards.iter().any(|card| card.op.as_str() == op.as_str()),
         _ => false,
     }).collect();
     app.set_op_carded(model(carded));
-    // a question about one line is not carried over to another line that took its place
+    // A pending cancellation belongs to the original row.
     if f.op_rows != refs {
         app.global::<crate::ui::OpCancel>().set_asked(-1);
     }
     f.op_rows = refs;
     app.set_ops(model(latest));
+    waits
 }

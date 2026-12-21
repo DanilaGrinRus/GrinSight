@@ -13,9 +13,12 @@ pub(super) fn clear_session(app: &App) {
     commands.set_invoice_amount(SharedString::new());
 }
 
-/// 0.5.2A «Лента»: the names of the contacts, in the order of the list.
+/// Contact names in display order, excluding the trailing link entries.
 pub(super) fn contact_names() -> Vec<String> {
-    with(|f| f.contacts.iter().take(f.contacts.len() - f.links.len() / 2).map(|c| c.raw_name.clone()).collect())
+    with(|f| {
+        let count = f.contacts.len().saturating_sub(f.links.len() / 2);
+        f.contacts.iter().take(count).map(|c| c.raw_name.clone()).collect()
+    })
 }
 
 /// 0.5.2A: what the line finds for the words: the command it read first,

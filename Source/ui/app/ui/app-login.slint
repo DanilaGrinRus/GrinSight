@@ -374,8 +374,6 @@ export component StorageAccessSheet inherits Sheet {
     }
 }
 
-// 0.5.2B-ref: one row of the chooser: the number in a square (filled for the
-// wallet this page opens), the name with the network under it, and a mark.
 export component WalletRow inherits Rectangle {
     in property <string> label;
     in property <string> name;
@@ -512,8 +510,7 @@ export component WalletChooser inherits VerticalLayout {
     }
 }
 
-// 0.5.2B-ref: another wallet chosen in the feed: its password is asked here,
-// over the feed, instead of sending the owner to the page of the password.
+// Switching wallets must leave the current feed behind the password prompt.
 export component WalletSwitchSheet inherits Sheet {
     in property <int> number;
     in property <bool> busy;

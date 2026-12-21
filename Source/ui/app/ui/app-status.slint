@@ -62,8 +62,6 @@ export component ChainGauge inherits Rectangle {
     }
 }
 
-// 0.4.9A: the instruments along the bottom of the computer window. Each
-// cell is a button to what it shows.
 export component StatusCell inherits Rectangle {
     in property <string> label;
     in property <string> says;
@@ -118,7 +116,6 @@ export component StatusStrip inherits Rectangle {
     in property <string> verified-chip;
     in property <bool> verified-good;
     in property <string> version;
-    // 0.5.3B: the network, the updates and Help moved here from the header (Прибор)
     in property <string> network;
     // a phone: the four marks only
     in property <bool> compact;

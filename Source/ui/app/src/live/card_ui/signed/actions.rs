@@ -65,7 +65,8 @@ fn compare(app: &App, id: &str, password: &str, choice: i32) {
     app.set_sheet_busy(true);
     spawn(app, move || {client.call_secret("host.contact_v2.compare",
         json!({"id":id, "words":list.as_slice(), "confirmed":yes}), "password", &password, SLOW)
-        .is_ok_and(|r| r["checked"] == yes).then(||routes::reload(&client,&id,&password))}, move |app, outcome| {
+        .is_ok_and(|r| r.get("checked").and_then(Value::as_bool) == Some(yes))
+        .then(||routes::reload(&client,&id,&password))}, move |app, outcome| {
             if !issue::current_tool(app, 2, &ticket) { return; }
             app.set_sheet_busy(false);
             let Some(route) = outcome else { return invalid(app); };
@@ -108,7 +109,7 @@ fn inspect(client: &Client, testnet: bool, kind: i32, link: Zeroizing<String>, r
         if !(1..=1024).contains(&password.len()) { return None; }
         let v = client.call_secret("host.contact_v2.identity", json!({}), "password", &password, SLOW).ok()?;
         let me = v.get("id")?.as_str()?;
-        if !key(me) || v["network"] != (if testnet { "test" } else { "main" }) { return None; }
+        if !key(me) || v.get("network")?.as_str()? != (if testnet { "test" } else { "main" }) { return None; }
         match kind {
             0 => (String::new(), me.to_owned(), String::new()),
             1 if key(&link) && me != link.as_str() => (me.to_owned(), link.to_string(), String::new()),
@@ -132,7 +133,8 @@ fn sign(client: &Client, p: Pending, password: Zeroizing<String>) -> Option<Stri
         3 => {
             let v = client.call_secrets("host.contact_v2.apply_move", json!({"confirm_move":true}),
                 &[("link",p.link.as_str()),("record",p.record.as_str()),("password",password.as_str())], SLOW).ok()?;
-            return (v["id"] == p.to && v["moved"] == true && v["checked"] == false).then(String::new);
+            return (v.get("id")?.as_str()? == p.to && v.get("moved")?.as_bool()?
+                && !v.get("checked")?.as_bool()?).then(String::new);
         }
         _ => return None,
     };

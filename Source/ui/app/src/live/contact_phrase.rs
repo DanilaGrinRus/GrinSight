@@ -49,8 +49,7 @@ pub(super) fn after_add(app: &App, key: String) {
 fn next_comparison(queue: &mut VecDeque<String>, contacts: &[ContactRec], blocked: bool) -> Option<i32> {
     if blocked { return None; }
     while let Some(key) = queue.front() {
-        if let Some(index) = contacts.iter().position(|c| c.key == *key || c.npub == *key) {
-            let contact = &contacts[index];
+        if let Some((index, contact)) = contacts.iter().enumerate().find(|(_, c)| c.key == *key || c.npub == *key) {
             if !contact.checked && Binding::of(contact).is_some_and(|b| !b.address.is_empty()) {
                 return i32::try_from(index).ok();
             }

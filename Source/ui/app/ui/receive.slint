@@ -1,0 +1,332 @@
+import { FormError, Divider, Btn, Muted, Ask, Icons, Segmented, Segment, FilterChips, FilterChip } from "parts.slint";
+import { ContactRoutes } from "contact-routes.slint";
+import { Theme, Device, InvoiceFor } from "theme.slint";
+import { Field, QrView, TextBox, AddressLine, Sheet } from "flows.slint";
+
+// A Slatepack text to pass on, and — when an answer is expected — a place
+// to paste it.
+export component SlateSheet inherits Sheet {
+    in property <string> note;
+    in property <string> out;
+    in property <bool> wants-reply;
+    in property <bool> needs-session;
+    in property <bool> can-tor;
+    // the payment went over Tor and the answer is waited for
+    in property <bool> waiting;
+    in property <bool> busy;
+    in property <string> error;
+    callback reply(string);
+    callback tor();
+    // a signed payment that waits for a block can be sent to the network again (O43)
+    in property <bool> can-resend;
+    // sending this one payment directly is a choice while Tor is in use (K192)
+    in property <bool> can-direct;
+    in property <string> resend-note;
+    in property <string> resend-route-note;
+    in property <bool> can-check-connection;
+    // K200: the sender's text of this payment can be shown too
+    in property <bool> can-request;
+    callback request();
+    callback resend(bool);
+    callback check-connection();
+    callback tor-off();
+    property <bool> direct-asked: false;
+    property <string> back-text;
+    if root.waiting: Rectangle {
+        border-radius: Theme.corner(10px);
+        background: Theme.text.with-alpha(0.045);
+        min-height: 44px;
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 10px;
+            VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: Theme.corner(5px); background: Theme.muted; } }
+            Text { text: @tr("Waiting for the wallet at this address to answer — this can take up to two minutes. The window to sign opens by itself."); color: Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+        }
+    }
+    Muted { text: root.note; font-size: 14px; }
+    if root.needs-session: Muted { text: @tr("Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."); font-size: 12px; }
+    TextBox { label: @tr("Pass on this text"); read-only: true; with-files: true; with-qr: true; text: root.out; }
+    if root.can-tor: Btn { busy: root.busy; busy-text: @tr("Sending…"); text: @tr("Send over Tor to the address"); clicked => { if (!root.busy) { root.tor(); } } }
+    if root.resend-route-note != "": Muted { text: root.resend-route-note; font-size: 13px; wrap: word-wrap; }
+    if root.can-check-connection: Btn { text: @tr("Check the connection"); clicked => { root.check-connection(); } }
+    if root.can-resend: Btn { text: root.can-direct ? @tr("Wait for Tor: send through Tor again") : @tr("Send to the network again"); clicked => { root.direct-asked = false; root.resend(false); } }
+    if root.can-resend && root.can-direct && !root.direct-asked: Btn { text: @tr("Send this payment directly"); clicked => { root.direct-asked = true; } }
+    if root.can-resend && root.can-direct && root.direct-asked: Rectangle {
+        background: Theme.bg;
+        border-radius: Theme.corner(10px);
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            Text { text: Theme.caution + @tr("Send this one payment without Tor? The node that takes it sees the address of your device. Other payments still go through Tor."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Btn { size: S; text: @tr("Send it directly"); clicked => { root.direct-asked = false; root.resend(true); } }
+                Btn { size: S; text: @tr("Cancel"); clicked => { root.direct-asked = false; } }
+            }
+        }
+    }
+    if root.can-resend && root.can-direct: Btn { kind: danger; text: @tr("Switch Tor off for all payments"); clicked => { root.tor-off(); } }
+    if root.can-resend && root.can-direct: Muted { text: @tr("Tor is switched off at once, the wallet stays open; after that payments go directly until you switch Tor back on."); font-size: 13px; wrap: word-wrap; }
+    if root.can-request: Btn { text: @tr("Show the payment as it came"); clicked => { root.request(); } }
+    if root.resend-note != "": Muted { text: root.resend-note; font-size: 13px; wrap: word-wrap; }
+    if root.wants-reply: TextBox { with-files: true; label: @tr("The recipient's reply"); hint: @tr("paste the BEGINSLATEPACK… ENDSLATEPACK. text here"); text <=> root.back-text; box-height: 110px; }
+    if root.error != "": FormError { text: root.error; }
+    if root.wants-reply: Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Checking…"); text: @tr("Next"); clicked => { if (!root.busy) { root.reply(root.back-text); } } }
+    if !root.wants-reply: Btn { text: @tr("Done"); clicked => { root.close(); } }
+}
+
+// Keep the three methods in one sheet. Switching methods does not lose a draft.
+component ReceiveMethod inherits Segment {
+    min-width: 0px;
+    wrap-label: true;
+    background: root.selected ? Theme.card : root.hovered ? Theme.soft : transparent;
+    border-color: root.focused ? Theme.accent : root.selected ? Theme.line : transparent;
+    foreground: root.selected ? Theme.accent : Theme.muted;
+}
+
+export component ReceiveSheet inherits Sheet {
+    in property <[string]> groups;
+    in property <string> full;
+    in property <bool> busy;
+    in property <string> error;
+    in property <string> preset;
+    in property <[string]> contacts;
+    callback read(string);
+    callback invoice(string);
+    callback add-contact();
+    property <string> text;
+    property <string> asked: root.preset;
+    property <bool> standard: false;
+    property <int> tab: InvoiceFor.name != "" || root.preset != "" ? 2 : 0;
+    private property <bool> wide: root.width >= 620px;
+    private property <bool> request: InvoiceFor.name != "" && !root.standard;
+    title-icon: Icons.incoming-payment;
+    title: root.tab == 2 && InvoiceFor.name != "" ? @tr("Ask for GRIN: {}", InvoiceFor.name) : @tr("Receive");
+    close-icon: true;
+    row-spacing: 14px;
+    function create() {
+        if root.busy { return; }
+        if root.request { InvoiceFor.issue(root.asked); } else { root.invoice(root.asked); }
+    }
+    receive-tabs := Segmented {
+        ReceiveMethod { row: 0; col: 0; text: @tr("My address"); leading-icon: root.wide ? Icons.qr : ""; enabled: !root.busy; selected: root.tab == 0; clicked => { root.tab = 0; } }
+        ReceiveMethod { row: 0; col: 1; text: @tr("Ask for GRIN"); leading-icon: root.wide ? Icons.ask : ""; enabled: !root.busy; selected: root.tab == 2; clicked => { root.tab = 2; } }
+        ReceiveMethod { row: 0; col: 2; text: @tr("Payment text"); leading-icon: root.wide ? Icons.file-text : ""; enabled: !root.busy; selected: root.tab == 1; clicked => { root.tab = 1; } }
+    }
+    if root.tab == 0: Rectangle {
+        border-radius: Theme.corner(14px);
+        background: Theme.bg;
+        border-color: Theme.line;
+        border-width: 1px;
+        GridLayout {
+            padding: 14px;
+            spacing: 12px;
+            VerticalLayout {
+                row: 0; col: 0;
+                spacing: 8px;
+                min-width: 0px;
+                horizontal-stretch: 1;
+                alignment: center;
+                Text { text: @tr("Wallet address"); color: Theme.text; font-weight: 600; font-size: 15px; }
+                AddressLine { groups: root.groups; full: root.full; per-row: root.wide ? 8 : 6; }
+                Muted { text: @tr("Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."); wrap: word-wrap; }
+            }
+            if root.full != "": VerticalLayout {
+                row: root.wide ? 0 : 1; col: root.wide ? 1 : 0;
+                horizontal-stretch: 0;
+                alignment: center;
+                HorizontalLayout {
+                    alignment: center;
+                    QrView { width: root.wide ? 192px : 216px; max-side: self.width; text: root.full; }
+                }
+            }
+        }
+    }
+    if root.tab == 2: VerticalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            spacing: 6px;
+            Text { text: @tr("Ask for a sum · from whom"); color: Theme.muted; font-size: 13px; font-weight: 600; }
+            FilterChips {
+                FilterChip {
+                    text: @tr("By hand");
+                    selected: InvoiceFor.name == "";
+                    enabled: !root.busy;
+                    clicked => { root.tab = 2; InvoiceFor.name = ""; root.standard = false; }
+                }
+                for name[i] in root.contacts: FilterChip {
+                    text: ContactRoutes.peer(i) >= 0
+                        ? name + (ContactRoutes.rows[i].glaux ? " · GlauxMail" : " · Nostr") : name;
+                    selected: InvoiceFor.name != "" && (i < ContactRoutes.rows.length
+                        ? InvoiceFor.contact-key == ContactRoutes.rows[i].key : InvoiceFor.name == name);
+                    enabled: !root.busy;
+                    clicked => { InvoiceFor.choose(i); }
+                }
+            }
+            if root.contacts.length == 0 && InvoiceFor.name == "": HorizontalLayout {
+                spacing: 10px;
+                Text { text: @tr("With a contact, the request goes to them in one press. No contacts yet."); color: Theme.muted; font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                VerticalLayout { alignment: center; Btn { size: S; kind: tonal; leading-icon: Icons.plus; text: @tr("Add a contact"); enabled: !root.busy; clicked => { root.add-contact(); } } }
+            }
+        }
+        if InvoiceFor.name != "": Segmented {
+            ReceiveMethod { row: 0; col: 0; text: "GrinSight"; selected: !root.standard; enabled: !root.busy; clicked => { root.standard = false; } }
+            ReceiveMethod { row: 0; col: 1; text: "Slatepack"; selected: root.standard; enabled: !root.busy; clicked => { root.standard = true; } }
+        }
+        Field {
+            hint: @tr("amount, GRIN");
+            plain: true; text <=> root.asked; enabled: !root.busy;
+            input-height: 52px; input-font-size: 21px;
+        }
+        Muted {
+            text: root.request
+                ? (InvoiceFor.by-chat ? @tr("The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid.", InvoiceFor.name)
+                    : InvoiceFor.address == "" ? @tr("Add a wallet address to this contact or choose Slatepack.") : @tr("Send the request to this contact. They finish the payment after your reply."))
+                : (InvoiceFor.name != "" ? @tr("Make an invoice for {}: they pay it, you paste their answer here.", InvoiceFor.name)
+                    : @tr("To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."));
+            wrap: word-wrap;
+        }
+        if !root.request && InvoiceFor.name != "": Muted { text: @tr("Keep the wallet unlocked until you paste their reply and finish the invoice."); }
+        Btn {
+            kind: primary; size: L; busy: root.busy;
+            leading-icon: root.request && InvoiceFor.by-chat ? Icons.send : Icons.ask;
+            text: root.request && InvoiceFor.by-chat ? @tr("Send the request") : root.request ? @tr("Create request") : @tr("Make an invoice");
+            enabled: !root.busy && root.asked != "" && (!root.request || InvoiceFor.by-chat || InvoiceFor.address != "");
+            clicked => { root.create(); }
+        }
+    }
+    if root.tab == 1: VerticalLayout {
+        spacing: 12px;
+        TextBox { with-files: true; label: @tr("Payment text"); hint: @tr("Paste a GrinSight request, its reply, or a Slatepack"); text <=> root.text; box-height: 150px; }
+        Btn {
+            kind: primary; size: L; enabled: root.text != ""; busy: root.busy;
+            leading-icon: Icons.file-text;
+            busy-text: @tr("Reading…"); text: @tr("Read payment text");
+            clicked => { if (!root.busy) { root.read(root.text); } }
+        }
+    }
+    if root.error != "": FormError { text: root.error; }
+}
+
+// An incoming payment waiting for a yes or a no.
+export component IncomingSheet inherits Sheet {
+    in property <string> amount;
+    in property <string> from;
+    in property <string> from-note;
+    in property <[string]> from-groups;
+    in property <bool> busy;
+    in property <string> error;
+    callback accept();
+    callback decline();
+    title: @tr("Incoming payment");
+    title-icon: Icons.incoming-payment;
+    VerticalLayout {
+        spacing: 0px;
+        Muted { text: @tr("You receive"); font-size: 12px; }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 8px;
+            Text { text: root.amount; color: Theme.text; font-size: 40px; font-weight: 700; vertical-alignment: bottom; }
+            Text { text: "GRIN"; color: Theme.muted; font-size: 16px; vertical-alignment: bottom; }
+        }
+    }
+    Muted { text: @tr("The sender pays the network fee."); font-size: 12px; }
+    Muted { text: @tr("From"); font-size: 12px; font-weight: 600; }
+    Text { text: root.from; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+    if root.from-groups.length > 0: AddressLine { groups: root.from-groups; copyable: false; }
+    if root.from-note != "": Text { text: root.from-note; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+    if root.error != "": FormError { text: root.error; }
+    HorizontalLayout {
+        spacing: 10px;
+        Btn { size: L; text: @tr("Decline"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.decline(); } } }
+        Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Accepting…"); text: @tr("Accept"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.accept(); } } }
+    }
+}
+
+// Paying an invoice: what it asks for and what paying costs, by the
+// wallet's own count (О10). An invoice names nobody, and the window says so.
+export component InvoiceSheet inherits Sheet {
+    in property <[string]> groups;
+    in property <bool> request;
+    in property <bool> resume;
+    in property <string> address;
+    in property <bool> finished;
+    in property <string> amount;
+    in property <string> fee;
+    in property <string> total;
+    in property <string> until;
+    in property <bool> reviewed;
+    in property <string> chain-wait;
+    in property <bool> chain-soon;
+    property <bool> can-pay: root.reviewed && !root.finished && !root.busy && (root.resume || root.chain-wait == "" || root.chain-soon);
+    in property <bool> busy;
+    in property <string> error;
+    callback pay();
+    title: @tr("Pay the invoice");
+    title-icon: Icons.file-text;
+    if root.reviewed: GridLayout {
+        spacing: 8px;
+        Row {
+            Muted { text: @tr("The invoice asks for"); }
+            Text { text: root.amount + " GRIN"; color: Theme.text; font-size: 15px; font-weight: 700; horizontal-alignment: right; }
+        }
+        Row {
+            Muted { text: @tr("Network fee"); }
+            Text { text: root.fee + " GRIN"; color: Theme.text; font-size: 15px; horizontal-alignment: right; }
+        }
+        Row {
+            Text { text: @tr("Total to be spent"); color: Theme.text; font-size: 15px; font-weight: 600; }
+            Text { text: root.total + " GRIN"; color: Theme.text; font-size: 20px; font-weight: 700; horizontal-alignment: right; }
+        }
+    }
+    Divider {}
+    if root.address != "": Muted { text: @tr("Recipient address"); }
+    if root.address != "": AddressLine { groups: root.groups; full: root.address; per-row: Device.phone ? 5 : 8; }
+    if !root.request: Text { text: Theme.caution + @tr("An invoice does not say who issued it. Pay only an invoice you were expecting."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    if root.address != "" && !root.finished: Muted { text: @tr("Send the payment text to the recipient, then paste their reply to sign."); }
+    if root.finished: Muted { text: @tr("This request already has a payment. Check its status in Payments."); }
+    if !root.request: Muted { text: @tr("Once signed, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."); font-size: 13px; }
+    if root.until != "": Muted { text: root.until; font-size: 13px; }
+    if root.chain-wait != "" && !root.chain-soon: Text { text: root.chain-wait; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
+    if root.chain-wait != "" && root.chain-soon: Muted { text: @tr("A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."); font-size: 13px; wrap: word-wrap; }
+    if root.error != "": FormError { text: root.error; }
+    if root.width >= 520px: HorizontalLayout {
+        spacing: 10px;
+        Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Signing…"); text: root.resume ? @tr("Show saved payment text") : root.request ? @tr("Prepare payment") : @tr("Sign the payment"); horizontal-stretch: 2; enabled: root.can-pay; clicked => { if (root.can-pay) { root.pay(); } } }
+        Btn { text: @tr("Do not pay"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.close(); } } }
+    }
+    // a phone: one under the other
+    if root.width < 520px: VerticalLayout {
+        spacing: 8px;
+        Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Signing…"); text: root.resume ? @tr("Show saved payment text") : root.request ? @tr("Prepare payment") : @tr("Sign the payment"); enabled: root.can-pay; clicked => { if (root.can-pay) { root.pay(); } } }
+        Btn { text: @tr("Do not pay"); clicked => { if (!root.busy) { root.close(); } } }
+    }
+}
+
+// A payment prepared before the wallet was restored from an older copy: the
+// wallet cannot say whether it was signed. Letting it go is not a cancel,
+// and the window says what it may cost.
+export component ReleaseSheet inherits Sheet {
+    in property <string> note;
+    in property <bool> busy;
+    in property <string> error;
+    callback release();
+    title: @tr("Review the payment reserve");
+    title-icon: Icons.lock;
+    Text { text: root.note; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+    Text { text: Theme.caution + @tr("If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    Muted { text: @tr("The payment history records a manual release of the reserve."); font-size: 13px; }
+    if root.error != "": FormError { text: root.error; }
+    if root.width >= 520px: HorizontalLayout {
+        spacing: 10px;
+        Btn { kind: primary; size: L; text: @tr("Keep it reserved"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.close(); } } }
+        Btn { kind: danger; busy: root.busy; busy-text: @tr("Releasing…"); text: @tr("Release the reserve"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.release(); } } }
+    }
+    // a phone: one under the other
+    if root.width < 520px: VerticalLayout {
+        spacing: 8px;
+        Btn { kind: primary; size: L; text: @tr("Keep it reserved"); clicked => { if (!root.busy) { root.close(); } } }
+        Btn { kind: danger; busy: root.busy; busy-text: @tr("Releasing…"); text: @tr("Release the reserve"); clicked => { if (!root.busy) { root.release(); } } }
+    }
+}

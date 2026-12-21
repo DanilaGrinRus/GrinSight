@@ -180,7 +180,8 @@ fn lookup(w: &AddressBookWindow, name: String,
     w.set_goblin_busy(true);
     let back = w.as_weak();
     let cancelled = ask.token();
-    let deliver = super::scoped_callback(move |(w, name, answer): (AddressBookWindow, String, Result<(String, Vec<String>), String>)| {
+    type LookupResult = Result<(String, Vec<String>), String>;
+    let deliver = super::scoped_callback(move |(w, name, answer): (AddressBookWindow, String, LookupResult)| {
         if !current(&w) { return; }
         w.set_goblin_busy(false);
         if cancelled.load(std::sync::atomic::Ordering::Acquire) { return; }

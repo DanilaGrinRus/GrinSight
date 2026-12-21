@@ -63,7 +63,6 @@ export component WalletActions inherits HorizontalLayout {
     in property <bool> show-problems;
     in property <bool> show-help;
     in property <bool> help-caption;
-    // 0.5.3B: Прибор shows the version and the updates in its strip below
     in property <bool> show-version: true;
     // the phone's «More»: the version and its news alone; the rest are lines of the list
     in property <bool> version-only;
@@ -94,7 +93,6 @@ export component WalletActions inherits HorizontalLayout {
         accessible-label: @tr("Problems") + self.count;
         ink: root.active-problems > 0 ? Theme.warn : Theme.text;
         border-color: root.active-problems > 0 ? Theme.warn : Theme.line;
-        // Прибор: a small button like the others, with the warning sign when there is something
         size: BtnSize.S;
         leading-icon: root.compact || root.active-problems > 0 ? Icons.caution : "";
         inset: root.compact ? 6px : 12px;

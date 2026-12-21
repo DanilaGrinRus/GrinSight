@@ -31,7 +31,7 @@ fn sorted(rows: &[Value], sort: i32) -> Vec<PeerRow> {
             let n = v[key].as_u64().filter(|&n| key != "height" || n > 0);
             (
                 n.is_none(),
-                n.map(|n| if sort >= 6 { n } else { u64::MAX - n }),
+                n.map(|n| if sort >= 6 { n } else { u64::MAX.saturating_sub(n) }),
             )
         });
     }
@@ -119,20 +119,27 @@ enum Action {
 
 impl Action {
     fn request(&self, rate: i32, delay: i32) -> Value {
-        let mut request = json!({"action":"peers","replace":false,"reveal":false,
-            "min_kib":rate,"max_ms":delay});
+        let mut request = serde_json::Map::from_iter([
+            ("action".into(), json!("peers")),
+            ("replace".into(), Value::Bool(false)),
+            ("reveal".into(), Value::Bool(false)),
+            ("min_kib".into(), json!(rate)),
+            ("max_ms".into(), json!(delay)),
+        ]);
         match self {
             Self::Report { replace, reveal } => {
-                request["replace"] = json!(replace);
-                request["reveal"] = json!(reveal);
+                request.insert("replace".into(), Value::Bool(*replace));
+                request.insert("reveal".into(), Value::Bool(*reveal));
             }
             Self::Onions(input) => {
-                request["onions"] = json!(input.as_str());
-                request["reveal"] = json!(true);
+                request.insert("onions".into(), json!(input.as_str()));
+                request.insert("reveal".into(), Value::Bool(true));
             }
-            Self::Limits => request["apply_limits"] = json!(true),
+            Self::Limits => {
+                request.insert("apply_limits".into(), Value::Bool(true));
+            }
         }
-        request
+        Value::Object(request)
     }
 }
 
@@ -240,47 +247,51 @@ fn refresh(app: &App, action: Action) {
             let ru = app.global::<crate::ui::Settings>().get_language() == "ru";
             let (work, recovery) = crate::sync::peer_work(&data, ru);
             tools.set_work(work.into());
-            tools.set_survey(survey_text(&data["peer_discovery"]["survey"], ru).into());
+            let survey = field(field(&data, "peer_discovery"), "survey");
+            tools.set_survey(survey_text(survey, ru).into());
             tools.set_recovery(recovery.into());
             tools.set_route(
-                match data["tor"].as_bool() {
+                match field(&data, "tor").as_bool() {
                     Some(true) => "Tor",
                     Some(false) => "IP",
                     None => "",
                 }
                 .into(),
             );
-            if data["stem"].is_u64() && data["fluff"].is_u64() {
+            if let (Some(stem), Some(fluff)) =
+                (field(&data, "stem").as_u64(), field(&data, "fluff").as_u64())
+            {
                 tools.set_phase(
                     format!(
                         "Dandelion++  ·  {}  ·  Stem {}  ·  Fluff {}",
                         tr("local stages", "локальные этапы"),
-                        nano(&data["stem"]),
-                        nano(&data["fluff"])
+                        stem,
+                        fluff
                     )
                     .into(),
                 );
             } else {
                 tools.set_phase("".into());
             }
-            let rejected = nano(&data["onion_rejected"]);
+            let count = |key: &str| nano(field(&data, key));
+            let rejected = count("onion_rejected");
             let mut summary = format!(
                 ".onion  {}/{}",
-                nano(&data["onion_live"]),
-                nano(&data["onions"])
+                count("onion_live"),
+                count("onions")
             );
             if rejected > 0 {
                 summary.push_str(&format!("  ·  ⚠ {rejected}"));
             }
             tools.set_summary(summary.into());
-            let rows = data["rows"]
+            let rows = field(&data, "rows")
                 .as_array()
                 .map(Vec::as_slice)
                 .unwrap_or_default();
             app.set_peer_rows(model(sorted(rows, app.get_peer_sort_key())));
-            let requested = nano(&data["requested"]);
-            let pending = nano(&data["pending"]);
-            let done = nano(&data["done"]);
+            let requested = count("requested");
+            let pending = count("pending");
+            let done = count("done");
             let status = replacement_status(requested, pending, done, replace);
             app.set_peer_status(status.into());
         },
@@ -421,7 +432,7 @@ fn survey_text(s: &Value, ru: bool) -> String {
     let counts = ["both", "peers_only", "policy_only", "neither"]
         .map(|key| s[key].as_u64().filter(|n| *n <= u32::MAX as u64));
     if let [Some(both), Some(peers), Some(policy), Some(neither)] = counts {
-        if both + peers + policy + neither > 0 {
+        if both != 0 || peers != 0 || policy != 0 || neither != 0 {
             result.push_str(&if ru {
                 format!("\nЗа сеанс · оба {both} · только P2P {peers} · только штатная проверка {policy} · ни один {neither}")
             } else {

@@ -6,6 +6,9 @@
 //! `paycore.search.status`): nothing is guessed, and
 //! a number the wallet did not give is shown as a dash, not as zero.
 
+mod timeline;
+pub(crate) use timeline::{phase_steps, phase_summary, Steps};
+
 use crate::{fill, tr};
 #[cfg(not(target_os = "android"))]
 use crate::app_layout::Notice;
@@ -41,51 +44,6 @@ fn layout_notice_row(notice: Notice) -> Row {
     // only a folder that could not be taken asks for something
     let tone = if matches!(notice, Notice::SharedGuards) { 0 } else { 2 };
     row(tr("Wallet storage", "Файлы кошелька"), text.into(), tone)
-}
-
-/// A historical first-arrival timeline, independent of the current verification verdict.
-/// 0.5.1G: said in seconds, the wallet first, then each stage of the run.
-pub(crate) fn phase_summary(value: &serde_json::Value) -> Option<String> {
-    let phases = value.as_object()?;
-    let mark = |key: &str| -> Option<(u64, u64, u64)> {
-        let mark = phases.get(key)?;
-        Some((mark.get("elapsed_ms")?.as_u64()?, mark.get("p2p_payload_bytes")?.as_u64()?, mark.get("peers")?.as_u64()?))
-    };
-    let stages = [
-        ("peer", tr("first peer", "первый пир")),
-        ("headers", tr("headers", "заголовки")),
-        ("state", tr("state", "состояние")),
-        ("blocks", tr("blocks", "блоки")),
-        ("quorum", tr("quorum", "кворум")),
-    ];
-    let wallet = mark("wallet");
-    if wallet.is_none() && stages.iter().all(|(key, _)| mark(key).is_none()) { return None; }
-    let seconds = |ms: u64| {
-        let tenths = ms.saturating_add(50) / 100;
-        format!("{}{}{} {}", tenths / 10, tr(".", ","), tenths % 10, tr("s", "с"))
-    };
-    let head = match wallet {
-        Some((ms, _, _)) => fill(tr("Wallet ready in {}", "Кошелёк готов за {}"), &[&seconds(ms)]),
-        None => tr("The wallet is not ready yet", "Кошелёк ещё не готов").to_owned(),
-    };
-    let mut line = head;
-    for (key, name) in stages {
-        line.push_str(" · ");
-        line.push_str(name);
-        line.push(' ');
-        line.push_str(&mark(key).map_or_else(|| "—".to_owned(), |(ms, _, _)| seconds(ms)));
-    }
-    let last = wallet.or_else(|| stages.iter().rev().find_map(|(key, _)| mark(key)));
-    if let Some((_, bytes, peers)) = last {
-        if bytes > 0 {
-            let kib = bytes.div_ceil(1024);
-            let size = if kib < 1024 { format!("{} {}", spaced(kib), tr("KB", "КБ")) }
-                else { format!("{}{}{} {}", kib / 1024, tr(".", ","), (kib % 1024).saturating_mul(10) / 1024, tr("MB", "МБ")) };
-            line.push_str(&fill(tr(" · data {}", " · данные {}"), &[&size]));
-        }
-        line.push_str(&fill(tr(" · peers {}", " · пиров {}"), &[&peers.to_string()]));
-    }
-    Some(line)
 }
 
 /// One of the wallet's helper processes as `host.status` describes it.
@@ -133,101 +91,27 @@ impl Search {
     }
 }
 
-/// 0.5.3: the first arrival at each step of this run, in the order the
-/// window lists them (a node, headers, state, blocks, the tip confirmed,
-/// the wallet at the tip), and how long the run has gone on.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Steps {
-    pub marks: [Option<u64>; 6],
-    pub now_ms: Option<u64>,
-}
-
-const STEP_KEYS: [&str; 6] = ["peer", "headers", "state", "blocks", "quorum", "wallet"];
-
-pub(crate) fn phase_steps(value: &serde_json::Value) -> Option<Steps> {
-    let phases = value.as_object()?;
-    let mut steps = Steps { now_ms: phases.get("now_ms").and_then(serde_json::Value::as_u64), ..Steps::default() };
-    for (slot, key) in steps.marks.iter_mut().zip(STEP_KEYS) {
-        *slot = phases.get(key).and_then(|mark| mark.get("elapsed_ms")).and_then(serde_json::Value::as_u64);
-    }
-    Some(steps)
-}
-
-/// A span of the run: tenths of a second under a minute, minutes after.
-fn duration_words(ms: u64) -> String {
-    if ms >= 60_000 {
-        return crate::live::span_words(ms / 1000);
-    }
-    let tenths = ms.saturating_add(50) / 100;
-    format!("{}{}{} {}", tenths / 10, tr(".", ","), tenths % 10, tr("s", "с"))
-}
-
-/// 0.5.3: while the wallet is not at the tip yet, the way to «Verified» as a
-/// list: each step with the time it was reached at, the one worked on with
-/// its own running time and what it has got so far, and the time in all.
-fn step_rows(f: &Facts, steps: &Steps) -> Vec<Row> {
-    let names = [
-        tr("Connected to a Grin node", "Связь с нодой Grin"),
-        tr("Headers verified", "Заголовки проверены"),
-        tr("Network state collected", "Состояние сети собрано"),
-        tr("Blocks up to the tip", "Блоки до вершины"),
-        tr("Chain tip verified", "Вершина цепи проверена"),
-        tr("Wallet at the tip", "Кошелёк на вершине"),
-    ];
-    let told = said(&f.chain.problem);
-    let total = steps.now_ms.map_or_else(|| tr("in progress", "идёт").to_owned(),
-        |ms| fill(tr("going on for {}", "идёт {}"), &[&duration_words(ms)]));
-    let mut out = vec![row(tr("Until verified", "До «Проверено»"), total, 1)];
-    // the step worked on: the first not reached; its time runs from the
-    // last step reached before it
-    let current = steps.marks.iter().position(Option::is_none);
-    for (i, name) in names.into_iter().enumerate() {
-        let (value, tone) = match steps.marks[i] {
-            Some(ms) => (fill(tr("✓ in {}", "✓ за {}"), &[&duration_words(ms)]), 1),
-            None if Some(i) == current => {
-                let since = steps.marks[..i].iter().flatten().max().copied().unwrap_or(0);
-                let mut words = steps.now_ms.map_or_else(|| tr("in progress", "идёт").to_owned(),
-                    |now| fill(tr("in progress {}", "идёт {}"), &[&duration_words(now.saturating_sub(since))]));
-                let got = match i {
-                    1 => told.headers.map(|at| fill(tr("up to {}", "до {}"), &[&spaced(at)])),
-                    2 => told.collecting.map(|(have, all)| fill(tr("{} of {} pieces", "{} из {} частей"), &[&have.to_string(), &all.to_string()])),
-                    3 => told.blocks.map(|(at, _)| fill(tr("at block {}", "на блоке {}"), &[&spaced(at)])),
-                    _ => None,
-                };
-                if let Some(got) = got {
-                    words.push_str(" · ");
-                    words.push_str(&got);
-                }
-                (words, 1)
-            }
-            None => (tr("not yet", "ещё нет").to_owned(), 0),
-        };
-        out.push(row(name, value, tone));
-    }
-    out
-}
-
 /// The chain process's statements, split at "; " but never inside brackets:
 /// "no node is connected (65 known; last at …)" is one statement.
 fn statements(problem: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let (mut depth, mut start) = (0usize, 0usize);
-    let bytes = problem.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        match bytes[i] {
-            b'(' => depth = depth.saturating_add(1),
-            b')' => depth = depth.saturating_sub(1),
-            b';' if depth == 0 && bytes.get(i + 1) == Some(&b' ') => {
-                out.push(problem[start..i].trim());
-                start = i + 2;
-                i += 1;
+    for (i, pair) in problem.as_bytes().windows(2).enumerate() {
+        match pair {
+            [b'(', _] => depth = depth.saturating_add(1),
+            [b')', _] => depth = depth.saturating_sub(1),
+            b"; " if depth == 0 => {
+                if let Some(part) = problem.get(start..i) {
+                    out.push(part.trim());
+                }
+                start = i.saturating_add(2);
             }
             _ => {}
         }
-        i += 1;
     }
-    out.push(problem[start..].trim());
+    if let Some(tail) = problem.get(start..) {
+        out.push(tail.trim());
+    }
     out.retain(|part| !part.is_empty());
     out
 }
@@ -369,7 +253,7 @@ pub(crate) struct Facts {
     pub wallet_info_answered: bool,
     /// The wallet opened more key branches than the risk budget allows.
     pub branch_budget_exceeded: bool,
-    /// 0.5.3: the words of this wallet are in use in another wallet too.
+    /// The same recovery words are in use by another wallet.
     pub keys_used_elsewhere: bool,
     /// The Tor process for payments to and from the wallet's address, as
     /// `paycore.onion.status` describes it: `phase` is `none`, `starting`,
@@ -414,7 +298,7 @@ impl MaturityDetails {
     }
 
     fn rows(&self) -> impl Iterator<Item = Row> {
-        // 0.5.2: Recovery no longer moves the start back: the wallet waits
+        // Recovery waits for the chain instead of resetting its starting point.
         let wait = self.waiting.map(|(height, remaining, _release)| {
             let height = spaced(height);
             let remaining = spaced(remaining);
@@ -615,15 +499,13 @@ pub(crate) fn non_tor_payment_route(facts: &Facts) -> &'static str {
 }
 
 /// The whole path, top to bottom, in the order it is walked.
-/// 0.4.6: what the chain process says of the history before its starting
-/// point. Only a build that carries the proof of history says anything; the
-/// others have no such line. "Checked" is said for one statement only -
-/// anything else the process may say of it is "not checked".
+/// Show the history verdict supplied by the chain. Unknown statements must
+/// never promote the history to verified.
 pub(crate) fn history_row(f: &Facts) -> Option<Row> {
     if !f.answered || f.chain.phase != "ready" {
         return None;
     }
-    // 0.5.1G: the zero-knowledge proof says more than a sample of the work
+    // Prefer the verified checkpoint over the historical work sample.
     if let Some((words, tone)) = f.checkpoint.proof_words() {
         return Some(row(tr("History before the starting point", "История до стартовой точки"), words, tone));
     }
@@ -653,7 +535,7 @@ pub(crate) fn history_row(f: &Facts) -> Option<Row> {
         "sequentially verified from network genesis" => (tr("Headers checked from genesis. Historical transactions were not replayed.", "Заголовки проверены от первого блока. Проверка истории транзакций не проводилась."), 1),
         "locally saved after sequential verification from genesis" => (tr("Started from this wallet’s compact point after its own header check from genesis.", "Запуск с компактной точки этого кошелька после собственной проверки заголовков от первого блока."), 1),
         "sampled" => (tr("Release starting point. History up to it was checked by sampling its work.", "Точка из выпуска. История до неё проверена выборкой по накопленной работе."), 1),
-        // 0.5.2: with an active ZeroRisk receipt the sample is not checked at all
+        // The active receipt replaces this sample.
         "gated by ZeroRisk receipt" => (tr("Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block.", "Точка из выпуска. Историю покрывает доказательство с нулевым разглашением: вершина появится, когда цепь дойдёт до доказанного блока."), 1),
         "sampled to the program's point" => (
             tr("checked by sampling its work up to the program's point; from there checked by the wallet that made your point", "проверена выборкой работы до точки программы; дальше — кошельком, который сделал вашу точку"),
@@ -680,15 +562,7 @@ pub(crate) fn detail_rows(f: &Facts) -> (Vec<Row>, usize) {
     if !f.answered && !f.status_answered {
         return (vec![row(tr("Wallet", "Кошелёк"), tr("does not answer", "не отвечает").into(), 2)], 0);
     }
-    // Show the live elapsed time and steps first, then the one-line record
-    // once complete. Keep all technical details below the run.
-    let mut out = match f.sync_steps.as_ref().filter(|steps| steps.marks[5].is_none() && f.chain.phase == "ready") {
-        Some(steps) => step_rows(f, steps),
-        None => match &f.sync_phases {
-            Some(stamps) => vec![row(tr("First sync milestones", "Этапы этого запуска"), stamps.clone(), 0)],
-            None => Vec::new(),
-        },
-    };
+    let mut out = timeline::rows(f);
     let mut after_steps = out.len();
     let (value, tone) = phase_words(&f.chain);
     out.push(row(tr("Network check", "Проверка сети"), value, tone));
@@ -1112,7 +986,6 @@ pub(crate) fn address_words_ru(said: &str) -> String {
         } else if let Some(port) = port {
             out.push(format!("{number} на другой порт (последний: {port})"));
         } else if let Some(method) = part.strip_prefix("the last of them: a ").and_then(|m| m.strip_suffix(" request")) {
-            // 0.5.3: only a method from a short list comes from the address process
             let method = if method.bytes().all(|b| b.is_ascii_uppercase()) { method } else { "?" };
             out.push(if method == "other" || method == "?" { "последний из них: другой запрос".to_string() } else { format!("последний из них: запрос {method}") });
         } else {
@@ -1134,11 +1007,8 @@ pub(crate) fn not_sent(f: &Facts) -> Option<String> {
     Some(said.get(..end).unwrap_or(said).to_string())
 }
 
-/// O60: whether Tor looks unable to carry a transaction to the network
-/// now, said before a payment is signed. The Tor for transactions starts
-/// only with a sending, so the signs are indirect: an earlier transaction
-/// the chain process says it could not send, or a Tor of this wallet that
-/// is down. `None`: nothing speaks against it, or Tor is switched off.
+/// A pre-signing warning based on observed failures. Tor for broadcasts
+/// starts on demand, so a missing warning cannot prove readiness.
 pub(crate) fn tor_doubt(f: &Facts) -> Option<&'static str> {
     if f.tor_off {
         return None;
@@ -1205,9 +1075,7 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bo
 /// in use, 3 coming up, 1 working, 2 needs attention. The same marks as
 /// the stages of synchronisation, so that "starting" is not shown like
 /// "broken" (О35). In the order: messages, transactions, your address.
-/// 0.4.9A: a lamp of the main screen: its tone (0 off or not in use,
-/// 3 coming up, 1 working, 2 needs attention), its word, and a hint that
-/// says what it means and what to do about it.
+/// Status tone (0 off, 1 working, 2 needs attention, 3 starting), label and hint.
 pub(crate) type Lamp = (i32, &'static str, &'static str);
 
 fn no_answer() -> Lamp {
@@ -1216,10 +1084,8 @@ fn no_answer() -> Lamp {
         "Кошелёк не отвечает. Подождите минуту; если не пройдёт — смотрите «Неполадки» или перезапустите кошелёк."))
 }
 
-/// 0.4.9A: the Tor lamp. "Working" needs a proof: the wallet's address is
-/// listening over Tor, or the message service is connected through Tor. A
-/// Tor that failed, or a transaction Tor could not send, is said as
-/// unavailable; one that is still starting, as such.
+/// Only report Tor as working after observing a listener or a connection
+/// through Tor. Starting the service alone is insufficient.
 pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
     if f.tor_off {
         return (0, tr("switched off", "выключен"),
@@ -1264,8 +1130,7 @@ pub(crate) fn tor_lamp(f: &Facts) -> Lamp {
         "Tor пока ничем не занят. Он запустится, когда понадобится вашему адресу или сообщениям."))
 }
 
-/// 0.4.9A: the Nostr lamp: whether messages and contact payments get
-/// through now, by the message service and the route chosen for it.
+/// Delivery status for messages and contact payments on the selected Nostr route.
 pub(crate) fn nostr_lamp(f: &Facts) -> Lamp {
     if f.nostr_off {
         return (0, tr("switched off", "выключен"),
@@ -1371,7 +1236,7 @@ pub(crate) enum Kind {
     LegacyBridgesUnreadable,
     NoChain,
     ChainDown,
-    /// O66: the chain process cannot start because another one holds its files.
+    /// Another process holds the chain files.
     ChainHeld,
     NotSent,
     DeliveryDown,
@@ -1379,7 +1244,7 @@ pub(crate) enum Kind {
     AutoReceiveSetup,
     /// More key branches than the risk budget (100) were opened.
     BranchBudget,
-    /// 0.5.3: the words are used in another wallet at the same time.
+    /// Another wallet is using the same recovery words.
     KeysElsewhere,
     /// Tor for the wallet's address does not work.
     AddressTor,
@@ -1406,9 +1271,7 @@ pub(crate) struct Trouble {
     pub detail: String,
 }
 
-/// O67: how far the chain is checked above the starting point the chain
-/// process began from, as that process says itself ("headers verified to
-/// N from a ... starting point (S)"). `None`: it does not say so now.
+/// Distance from the starting point reported by the chain, when available.
 pub(crate) fn point_gap(f: &Facts) -> Option<u64> {
     if !f.answered || f.chain.phase != "ready" {
         return None;
@@ -1423,15 +1286,13 @@ pub(crate) fn point_gap(f: &Facts) -> Option<u64> {
     checked.checked_sub(start)
 }
 
-/// O67: above this many blocks a new starting point is offered.
+/// Offer a new starting point beyond this distance in blocks.
 pub(crate) const POINT_OLD: u64 = 30_000;
 
 /// How the chain process says that another one has its files (`fly-chain`, `node.rs`).
 const CHAIN_HELD: &str = "another chain process has the header file open";
 
-/// O66: whether starting the wallet's processes anew is offered for this
-/// trouble: where the wallet does not answer, and where the files of the
-/// chain are held by a process of an earlier run.
+/// Only offer a restart when it could release a stale lock or recover an unresponsive service.
 pub(crate) fn restart_offered(kind: Kind) -> bool {
     matches!(kind, Kind::NoAnswer | Kind::ChainHeld)
 }
@@ -1619,7 +1480,7 @@ pub(crate) struct Journal {
     // At most one record per enum variant, regardless of session duration.
     report: Vec<ReportEntry>,
     active_count: usize,
-    // 0.5.1G: troubles that began since the window last took them, for Logs
+    // New issues waiting for the log reader.
     fresh: Vec<Trouble>,
 }
 
@@ -1733,7 +1594,7 @@ impl Journal {
         });
     }
 
-    /// 0.5.1G: the troubles that began since the last call, once each.
+    /// Drain issues that began since the previous read.
     pub(crate) fn take_fresh(&mut self) -> Vec<Trouble> {
         std::mem::take(&mut self.fresh)
     }
@@ -1769,158 +1630,4 @@ impl Journal {
 mod tests;
 
 #[cfg(test)]
-#[test]
-fn phase_details_distinguish_an_observed_zero_from_an_unreached_milestone() {
-    let value = serde_json::json!({"peer":{"elapsed_ms":51,"p2p_payload_bytes":0,"peers":2},"wallet":null});
-    let summary = phase_summary(&value);
-    assert!(summary.as_deref().is_some_and(|s| s.contains("not ready") && s.contains("first peer 0.1 s")
-        && s.contains("headers —") && s.contains("peers 2") && !s.contains("data")), "{summary:?}");
-    let ready = phase_summary(&serde_json::json!({"peer":{"elapsed_ms":11825,"p2p_payload_bytes":0,"peers":1},
-        "wallet":{"elapsed_ms":15350,"p2p_payload_bytes":3_500_000,"peers":4}}));
-    assert!(ready.as_deref().is_some_and(|s| s.starts_with("Wallet ready in 15.4 s") && s.contains("first peer 11.8 s")
-        && s.contains("data 3.3 MB") && s.contains("peers 4")), "{ready:?}");
-    let facts = Facts { answered: true, sync_phases: summary.clone(), ..Facts::default() };
-    assert!(rows(&facts).iter().any(|r| Some(&r.value) == summary.as_ref() && r.tone == 0));
-    assert!(phase_summary(&serde_json::json!({"wallet":null})).is_none());
-}
-
-#[cfg(test)]
-#[test]
-fn the_way_to_verified_is_a_list_with_running_times_until_the_wallet_is_at_the_tip() {
-    let mark = |ms: u64| serde_json::json!({"elapsed_ms": ms, "p2p_payload_bytes": 0, "peers": 2});
-    let value = serde_json::json!({"peer": mark(17_600), "headers": mark(17_600), "state": null, "blocks": null,
-        "quorum": mark(20_300), "wallet": null, "now_ms": 84_000});
-    let mut f = Facts {
-        answered: true,
-        sync_phases: phase_summary(&value),
-        sync_steps: phase_steps(&value),
-        chain: Part { configured: true, phase: "ready".into(),
-            problem: "headers verified to 4143723 from a built-in starting point (4115520); collecting the state at 4140720: 288 of 308 pieces; no node is connected (65 known; last at 10:39)".into(),
-            ..Part::default() },
-        ..Facts::default()
-    };
-    let shown = rows(&f);
-    let value_of = |label: &str| shown.iter().find(|r| r.label == label).map(|r| r.value.clone());
-    assert_eq!(value_of("Until verified").as_deref(), Some("going on for 1 min 24 s"));
-    assert_eq!(value_of("Connected to a Grin node").as_deref(), Some("✓ in 17.6 s"));
-    // the state is worked on: its time runs from the last step reached before it
-    assert_eq!(value_of("Network state collected").as_deref(), Some("in progress 1 min 06 s · 288 of 308 pieces"));
-    assert_eq!(value_of("Blocks up to the tip").as_deref(), Some("not yet"));
-    assert_eq!(value_of("Chain tip verified").as_deref(), Some("✓ in 20.3 s"));
-    assert!(value_of("First sync milestones").is_none());
-    // a statement with "; " inside its brackets is one line
-    assert!(chain_words(&f).iter().any(|line| line == "no node is connected (65 known; last at 10:39)"));
-    assert_eq!(statements("a; b (c; d); e"), vec!["a", "b (c; d)", "e"]);
-    // at the tip: the run in one line again
-    let done = serde_json::json!({"peer": mark(17_600), "headers": mark(17_600), "state": mark(70_000), "blocks": mark(90_000),
-        "quorum": mark(20_300), "wallet": mark(95_000), "now_ms": 96_000});
-    f.sync_steps = phase_steps(&done);
-    f.sync_phases = phase_summary(&done);
-    let shown = rows(&f);
-    assert!(shown.iter().any(|r| r.label == "First sync milestones"));
-    assert!(!shown.iter().any(|r| r.label == "Until verified"));
-}
-
-#[cfg(test)]
-mod lamp_tests {
-    use super::{nostr_lamp, tor_lamp, Facts, Part};
-
-    fn part(phase: &str) -> Part {
-        Part { configured: true, phase: phase.into(), ..Part::default() }
-    }
-
-    fn facts(onion: &str, transport: &str) -> Facts {
-        Facts { answered: true, onion: part(onion), transport: part(transport), chain: part("ready"), ..Facts::default() }
-    }
-
-    #[test]
-    fn the_tor_lamp_needs_a_proof_to_say_working() {
-        assert_eq!(tor_lamp(&facts("listening", "starting")).0, 1);
-        assert_eq!(tor_lamp(&facts("starting", "ready")).0, 1);
-        // Mailbox readiness already required Tor bootstrap on this route.
-        let mut hindered = facts("starting", "ready");
-        hindered.transport.problem = "relay: no answer".into();
-        assert_eq!(tor_lamp(&hindered), tor_lamp(&facts("starting", "ready")));
-        assert_ne!(tor_lamp(&hindered).2, tor_lamp(&facts("listening", "ready")).2);
-        assert_eq!(nostr_lamp(&hindered).0, 2);
-        assert_eq!(tor_lamp(&facts("failed", "starting")).0, 2);
-        assert_eq!(tor_lamp(&facts("up", "down")).0, 2);
-        assert_eq!(tor_lamp(&facts("up", "starting")).0, 1);
-        assert_eq!(tor_lamp(&facts("none", "none")).0, 0);
-        // a message service reached directly says nothing about Tor
-        let mut direct = facts("none", "ready");
-        direct.direct_chat = true;
-        assert_eq!(tor_lamp(&direct).0, 0);
-        direct.direct_chat = false;
-        direct.socks_chat = true;
-        assert_eq!(tor_lamp(&direct).0, 0);
-        // a transaction Tor could not send
-        let mut unsent = facts("up", "starting");
-        unsent.chain.problem = format!("{}tx 1", super::NOT_SENT);
-        assert_eq!(tor_lamp(&unsent).0, 2);
-        let mut off = facts("listening", "ready");
-        off.tor_off = true;
-        assert_eq!(tor_lamp(&off).0, 0);
-        assert_eq!(tor_lamp(&Facts::default()).0, 2, "no answer from the wallet");
-    }
-
-    #[test]
-    fn every_lamp_says_what_to_do() {
-        let mut cases = vec![facts("listening", "ready"), facts("failed", "down"), facts("up", "starting"), facts("none", "none"), Facts::default()];
-        let mut off = facts("listening", "ready");
-        off.tor_off = true;
-        off.nostr_off = true;
-        cases.push(off);
-        let mut needs_tor = facts("none", "down");
-        needs_tor.tor_off = true;
-        cases.push(needs_tor);
-        let mut hindered = facts("listening", "ready");
-        hindered.transport.problem = "relay: no answer".into();
-        cases.push(hindered);
-        let mut unset = facts("none", "none");
-        unset.transport.configured = false;
-        cases.push(unset);
-        for f in &cases {
-            for (tone, word, hint) in [tor_lamp(f), nostr_lamp(f)] {
-                assert!((0..=3).contains(&tone));
-                assert!(!word.is_empty() && hint.len() > word.len(), "{word}: a hint for every case");
-            }
-        }
-    }
-
-    #[test]
-    fn relay_problems_preserve_the_other_channel() {
-        let mut facts = Facts::default();
-        facts.transport.problem = "unreachable".into();
-        assert!(facts.chat_hindered() && facts.payment_hindered());
-        facts.problem_channel = "chat".into();
-        assert!(facts.chat_hindered() && !facts.payment_hindered());
-        facts.problem_channel = "payments".into();
-        assert!(!facts.chat_hindered() && facts.payment_hindered());
-        facts.transport.problem.clear();
-        assert!(!facts.chat_hindered() && !facts.payment_hindered());
-    }
-
-    #[test]
-    fn the_nostr_lamp_follows_the_message_service() {
-        assert_eq!(nostr_lamp(&facts("listening", "ready")).0, 1);
-        let mut hindered = facts("listening", "ready");
-        hindered.transport.problem = "relay: no answer".into();
-        assert_eq!(nostr_lamp(&hindered).0, 2);
-        assert_eq!(nostr_lamp(&facts("listening", "starting")).0, 3);
-        assert_eq!(nostr_lamp(&facts("listening", "down")).0, 2);
-        assert_eq!(nostr_lamp(&facts("listening", "none")).0, 0);
-        let mut off = facts("listening", "ready");
-        off.nostr_off = true;
-        assert_eq!(nostr_lamp(&off).0, 0);
-        // over Tor with Tor switched off it cannot work; directly it can
-        let mut no_tor = facts("none", "down");
-        no_tor.tor_off = true;
-        assert_eq!(nostr_lamp(&no_tor).0, 2);
-        let mut direct = facts("none", "ready");
-        direct.tor_off = true;
-        direct.direct_chat = true;
-        assert_eq!(nostr_lamp(&direct).0, 1);
-        assert_eq!(nostr_lamp(&Facts::default()).0, 2, "no answer from the wallet");
-    }
-}
+mod lamp_tests;

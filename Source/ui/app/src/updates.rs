@@ -135,7 +135,7 @@ fn clean_finished(dir: &Path) -> bool {
 
 pub(crate) fn clean_legacy(args: &Args) {
     if args.host.is_none()
-        || !args.host_args.windows(2).any(|pair| pair[0] == "--chain")
+        || !args.host_args.windows(2).any(|pair| matches!(pair, [flag, _] if flag == "--chain"))
         || update_install::target(args).is_none()
     {
         return;

@@ -105,12 +105,12 @@ pub(super) fn apply(app: &App, status: Value) {
     ui.set_ready(field(&status, "ready").as_bool().unwrap_or_default());
     ui.set_mode(mode.into());
     let epoch = string(&status, "epoch");
-    let valid = ui.get_ready() && mode == "card" && token(epoch) && status["cards"].is_array();
+    let valid = ui.get_ready() && mode == "card" && token(epoch) && field(&status, "cards").is_array();
     if !valid || epoch != ui.get_epoch().as_str() {
         ui.invoke_reset_card();
     }
     ui.set_epoch(if valid { epoch.into() } else { SharedString::new() });
-    ui.set_cards_full(status["cards_full"].as_bool().unwrap_or(false));
+    ui.set_cards_full(field(&status, "cards_full").as_bool() == Some(true));
     let id = ui.get_card_id();
     if !id.is_empty() {
         let card = list(&status, "cards").find(|c| string(c, "id") == id.as_str());
@@ -369,13 +369,11 @@ pub(super) fn wire(app: &App) {
             return;
         }
         let params = match action.as_str() {
-            "mode" | "confirm-mode" => {
-                let mut p = json!({"action":"mode","mode":value.as_str()});
-                if action == "confirm-mode" {
-                    let incoming = app.global::<ChatRequests>().get_incoming();
-                    p["confirmed_incoming"] = Value::Array(incoming.iter().map(|row| json!(row.token.as_str())).collect());
-                }
-                p
+            "mode" => json!({"action":"mode","mode":value.as_str()}),
+            "confirm-mode" => {
+                let incoming = app.global::<ChatRequests>().get_incoming();
+                let tokens: Vec<_> = incoming.iter().map(|row| json!(row.token.as_str())).collect();
+                json!({"action":"mode","mode":value.as_str(),"confirmed_incoming":tokens})
             }
             "rotate" => json!({"action":"rotate"}),
             "accept" | "decline" | "block" => json!({"action":action.as_str(),"id":value.as_str()}),

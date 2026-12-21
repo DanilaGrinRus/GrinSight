@@ -183,7 +183,6 @@ export component Dashboard inherits Rectangle {
     private property <bool> profile-notice: root.retired-point-path != "" || Settings.save-failed
         || Settings.network-save-failed || Settings.apply-error != "";
     callback privacy();
-    // 0.4.9A: the connection card in a window of its own (Прибор)
     in-out property <bool> link-open <=> ConnectionCheck.center-open;
     private property <bool> tor-menu;
     private property <int> requested-method: -1;
@@ -341,15 +340,6 @@ export component Dashboard inherits Rectangle {
     // with several wallets side by side the header says which one is open
     // 0.5.3: a name the owner gave is shown even with one wallet
     private property <string> shown-name: Wallets.names[Wallets.current] != "" || Wallets.list.length > 1 || Wallets.current > 1 ? Wallets.title(Wallets.current) : root.wallet-name;
-    private property <length> deck-width: min(root.width, 1440px) - 46px;
-    private property <length> deck-gap: 12px;
-    // Keep the chat heading in view below the fixed sync panel and the three latest payments.
-    private property <length> row-gap: root.deck-gap;
-    // 0.5.2 Прибор: the payments' column a little wider
-    private property <length> network-width: max(314px, (root.deck-width - root.deck-gap) * (0.44));
-    private property <length> balance-width: root.deck-width - root.deck-gap - root.network-width;
-    // 0.5.2A «Лента»: the stream instead of the cards, on a computer
-    private property <bool> flow: !root.narrow;
     private property <length> people-width: root.width < 1100px ? 300px : max(420px, min(600px, root.width * 0.34));
     private property <length> gutter: root.width < 940px ? 14px : 40px;
     // 0 means no filter. Never keep a filter that has lost its button.
@@ -358,8 +348,7 @@ export component Dashboard inherits Rectangle {
     changed board-filter => { if !root.board-filter && root.flow-kind == 4 { root.flow-kind = 0; } }
 
     Ground { }
-    // 0.5.2A «Лента»: the main screen as one stream, on a computer
-    if root.flow: feed-pane := Rectangle {
+    if !root.narrow: feed-pane := Rectangle {
         width: parent.width;
         height: parent.height;
         private property <length> feed-space: root.width - flow-rail.width - root.people-width - 2 * root.gutter - 1px;
@@ -563,8 +552,7 @@ export component Dashboard inherits Rectangle {
                                     text: Money.display(root.balance);
                                     color: Theme.text;
                                     font-weight: 500;
-                                    // 0.5.2B-ref: a sum of money is never cut with dots: a long
-                                    // one is set smaller instead
+                                    // Shrink long balances rather than ellipsizing a monetary amount.
                                     font-size: min(64px, max(12px, (feed-pane.feed-space - 50px) * 1.43 / max(1, self.text.character-count)));
                                     vertical-alignment: center;
                                 }
@@ -591,8 +579,6 @@ export component Dashboard inherits Rectangle {
                                 details => { root.open(15); }
                             }
                         }
-                        // 0.5.2B-ref: the buttons under the money they move, not across
-                        // the page from it
                         VerticalLayout {
                             row: 1;
                             col: 0;
@@ -610,9 +596,7 @@ export component Dashboard inherits Rectangle {
                         }
                     }
                     if root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
-                    // what waits for the owner, and payments of contacts on their way
-                    // 0.5.2B-ref: two blocks instead of one: what waits for the owner's
-                    // move, and payments on their way, where the move is somebody else's
+                    // Keep actions for the owner separate from payments waiting on a peer.
                     if root.contact-payments.length > 0: VerticalLayout {
                         spacing: 10px;
                         HorizontalLayout {
@@ -634,7 +618,6 @@ export component Dashboard inherits Rectangle {
                     // 0.5.3B: the line of commands in the middle of the screen, above
                     // the feed, with the window that teaches it beside it
                     flow-command := CommandLine { compact: root.width < 980px; horizontal-stretch: 1; }
-                    // 0.5.2B-ref: the filters right after the word they belong to
                     HorizontalLayout {
                         spacing: 8px;
                         alignment: start;
@@ -655,7 +638,7 @@ export component Dashboard inherits Rectangle {
                         horizontal-scrollbar-policy: always-off;
                         VerticalLayout {
                             alignment: start;
-                            // 0.5.2B-ref: the scrollbar runs beside the amounts, not over them
+                            // Reserve space for the scrollbar beside the amounts.
                             padding-right: 16px;
                             if root.profile-notice: ProfileNotices {
                                 retired-point-path: root.retired-point-path;
@@ -1139,7 +1122,7 @@ export component Dashboard inherits Rectangle {
         }
     }
         if People.open: PeoplePage {
-            x: root.flow ? 100px : 0px;
+            x: root.narrow ? 0px : 100px;
             width: root.width - self.x;
             y: 0px;
             height: root.height - (root.compact-nav ? 86px : 0px);

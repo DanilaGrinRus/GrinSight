@@ -14,14 +14,15 @@ pub(crate) use self::host_notes::take_notes;
 // Keep the original indices for details/retry, even when the first row
 // of a day is hidden by the incoming/outgoing filter.
 pub(super) fn mark_feed_days(lines: &mut [OpLine]) {
-    let mut previous = [SharedString::new(), SharedString::new()];
+    let mut outgoing_day = SharedString::new();
+    let mut incoming_day = SharedString::new();
     let mut contact_day = SharedString::new();
     for line in lines {
         line.continues_contact_day = !line.contact.is_empty() && !line.day.is_empty() && line.day == contact_day;
         if !line.contact.is_empty() {
             contact_day = line.day.clone();
         }
-        let last = &mut previous[usize::from(line.incoming)];
+        let last = if line.incoming { &mut incoming_day } else { &mut outgoing_day };
         line.continues_day = !line.day.is_empty() && *last == line.day;
         *last = line.day.clone();
     }
@@ -100,8 +101,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     let (history_catching_up, payments) = people::chat_payments(app, &view, coming, now);
     let fresh_unread = with(|f| {
         people::keep_choices(app, f, &view, full);
-        let feed::Rows { ops, refs, times, details, waits, contact_cards } = feed::rows(app, f, &view, now, history_catching_up);
-        feed::show(app, f, &view, through, ops, refs, times, details, &contact_cards);
+        let waits = feed::show(app, f, &view, through, now, history_catching_up);
         let now = waiting::show(app, f, &view, waits);
         people::show_list(app, f, &mut view, payments, now)
     });

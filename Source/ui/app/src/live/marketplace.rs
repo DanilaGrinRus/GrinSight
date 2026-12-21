@@ -14,23 +14,15 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use zeroize::Zeroizing;
 
+mod exchange_refresh;
 mod exchange_view;
 mod icons;
 mod view;
 
+use exchange_refresh::{refresh_exchange, Refresh};
 use exchange_view::{listing_quote, market_name, safe_asset, safe_decimal, show_exchange, show_market, utc_time};
 #[cfg(test)]
 use exchange_view::{fresh_book, quote};
-
-// A manual refresh needs both reads, even when a balance read is in flight.
-// The host executes at most one request at a time.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum Refresh {
-    #[default]
-    Idle,
-    Snapshot,
-    Book,
-}
 
 #[derive(Default)]
 struct State {
@@ -56,13 +48,12 @@ struct State {
     next_book: Option<std::time::Instant>,
     markets: Vec<String>,
     market_details: BTreeMap<String, Value>,
-    /// What no open order holds, by asset, as the exchange said last.
+    /// Free balance per asset, excluding amounts held by open orders.
     free: BTreeMap<String, String>,
-    // 0.5.2: a deposit or withdrawal asked for while the exchange could not take it
     pending_funding: Option<PendingFunding>,
     orders_asked_at: u64,
     balances_asked_at: u64,
-    /// 0.5.2B: when the state of the copy of the book was last asked.
+    /// Last address book backup status request.
     backup_at: u64,
     // A manual action can supersede an in-flight periodic status read.
     backup_request: u64,
@@ -149,7 +140,7 @@ fn listing(value: &Value) -> Option<Listing> {
     let tags = value.get("tags").and_then(Value::as_array);
     for tag in tags.into_iter().flatten().take(8).filter_map(Value::as_str) {
         let tag = foreign_line(tag, 32).text;
-        // 0.5.2B: found by "design" and by "#design" alike
+        // Search matches tags with or without the leading #.
         search.push_str(&format!(" {tag} #{tag}"));
     }
     let price = parse_amount(field(value, "price"))
@@ -182,7 +173,6 @@ fn listing(value: &Value) -> Option<Listing> {
     })
 }
 
-/// 0.5.0: a count the host gives, bounded for showing.
 fn count(value: &Value, key: &str) -> i32 {
     value.get(key).and_then(Value::as_u64).map_or(0, |n| i32::try_from(n.min(9_999)).unwrap_or(0))
 }
@@ -260,7 +250,6 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     m.set_feed_state(feed_state.into());
     m.set_board_diag(if feed_state == "ready" { SharedString::new() } else { board_diag(reply.get("diag").unwrap_or(&Value::Null)).into() });
     m.set_unseen(if enabled { count(&reply, "unseen") } else { 0 });
-    // 0.5.3B: new replies and an ended publication are notices
     super::notices::board_unseen(app, m.get_unseen());
     let route = match field(&reply, "route") {
         "tor" => "tor",
@@ -326,9 +315,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     }
 }
 
-/// 0.5.2: what the board process has been through, in one line, while the
-/// feed has not come: the owner can tell a feed that is on its way from one
-/// that is never asked for or keeps being interrupted.
+/// Distinguish an idle board from a pending or interrupted feed read.
 fn board_diag(diag: &Value) -> String {
     let number = |name: &str| diag.get(name).and_then(Value::as_u64);
     let mut parts: Vec<String> = Vec::new();
@@ -414,9 +401,7 @@ fn feed_pages(
     Ok(items)
 }
 
-/// 0.5.2: My details, "Publish my contact". The board is asked for the
-/// listings of this wallet first; a contact that stands there already is
-/// shown, not published a second time.
+/// Reuse the wallet's existing contact listing before offering to publish one.
 fn check_own_contact(app: &App) {
     let m = app.global::<Marketplace>();
     let Some(c) = client() else {
@@ -463,10 +448,8 @@ fn check_own_contact(app: &App) {
     );
 }
 
-/// 0.5.3B: the address book reads the people of the board itself, whatever
-/// tab of the board is open (the board's feed is read only while it is
-/// shown): the relays asked again when `ask`, the people of the feed, and
-/// this wallet's own contact, which the feed leaves out.
+/// The address book loads people independently of the active board tab.
+/// Include the owner's listing separately because the feed omits it.
 pub(super) fn book_people(app: &App, ask: bool) {
     let m = app.global::<Marketplace>();
     if !m.get_board_enabled() { return; }
@@ -571,7 +554,6 @@ fn load_feed(app: &App) {
                     let people = feed.iter().filter(|row| row.category == "people").count();
                     m.set_feed_people(i32::try_from(people).unwrap_or_default());
                     m.set_feed(model(feed));
-                    // 0.5.3B: the people of the board are shown in the address book window too
                     super::address_book::refresh(app);
                 }
                 load_contact_updates(app);
@@ -580,8 +562,7 @@ fn load_feed(app: &App) {
     );
 }
 
-/// 0.5.2B: the new names of people the owner took as contacts from the
-/// address book; asked after the feed, which holds the people as they are now.
+/// Compare saved contact names after refreshing the people feed.
 fn load_contact_updates(app: &App) {
     let Some(c) = client() else { return };
     if !app.global::<Marketplace>().get_board_enabled() {
@@ -608,7 +589,6 @@ fn load_contact_updates(app: &App) {
     );
 }
 
-/// 0.5.2B: the state of the copy of the contact book, in the owner's words.
 fn backup_note(state: &str, saved_at: u64, found_at: u64) -> String {
     let date = |at: u64| if at == 0 { String::new() } else { utc_time(at) };
     match state {
@@ -656,7 +636,6 @@ fn show_backup(app: &App, value: &Value) {
     m.set_backup_available(true);
 }
 
-/// 0.5.2B: an action on the copy, or only its state.
 fn backup_call(app: &App, action: &str, confirmed: bool) {
     let changes = action != "status";
     if !matches!(app.get_page(), 1 | 4 | 5) || (changes && !app.global::<Marketplace>().get_backup_available()) {
@@ -796,8 +775,9 @@ fn load_thread(app: &App, before: Option<u64>) {
                 return;
             }
             let Ok(reply) = result else { return };
-            m.set_waiting_count(reply["waiting"].as_i64().unwrap_or_default().clamp(0,64) as i32);
-            m.set_waiting_full(reply["overflow"] == true);
+            let waiting = reply.get("waiting").and_then(Value::as_i64).unwrap_or_default();
+            m.set_waiting_count(i32::try_from(waiting.clamp(0, 64)).unwrap_or_default());
+            m.set_waiting_full(flag(&reply, "overflow"));
             m.set_next_request(field(&reply, "next_request").into());
             let threads = reply
                 .get("threads")
@@ -878,8 +858,7 @@ fn load_thread(app: &App, before: Option<u64>) {
     );
 }
 
-/// The open thread is on the screen: in the main window, or in the modules
-/// window of its own when that one shows it.
+/// A thread can be read in either the main or the detached window.
 fn thread_read_on_screen(app: &App) -> bool {
     (app.get_board_thread_visible() && crate::mobile_visibility::reading_window(app.window()))
         || super::modules_apart::thread_visible()
@@ -981,16 +960,7 @@ pub(super) fn tick(app: &App) {
             if thread_read_on_screen(app) {
                 load_thread(app, None);
             }
-            let last = STATE.with_borrow(|state| state.exchange_loaded_at);
-            let foreground = m.get_exchange_open();
-            // 0.5.1: the price tile of the main page wants the snapshot too, once a minute
-            if m.get_exchange_ready()
-                && (foreground || exchange_shown(&m) || app.get_page() == 1)
-                && (STATE.with_borrow(|state| state.refresh != Refresh::Idle)
-                    || unix_now().saturating_sub(last) >= if foreground { 6 } else { 10 })
-            {
-                refresh_exchange(app, false);
-            }
+            exchange_refresh::poll(app, &m);
         },
     );
 }
@@ -1013,7 +983,7 @@ pub(super) fn clear(app: &App) {
     m.set_board_direct_only(false);
     m.set_board_requesting(false);
     m.set_board_worker_busy(false);
-    // a question still on its way is not answered to this session: its buttons come back (audit 25 A2)
+    // A pending relay request belongs to the previous session.
     m.set_relays_asked(false);
     m.set_names_busy(false);
     m.set_board_reason("".into());
@@ -1162,7 +1132,7 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
                         return;
                     }
                     if method == "host.board.accept_card" {
-                        if reply["added"] == true {
+                        if flag(&reply, "added") {
                             super::contact_phrase::after_add(app, field(&reply, "key").to_owned());
                         }
                         super::refresh(app);
@@ -1224,7 +1194,7 @@ fn module_enable(enabled: bool, direct_button: bool, wants_direct: bool, accepte
     if enabled && (!accepted || direct_button != wants_direct) { return None; }
     let mut params = json!({ "enabled": enabled, "confirmed": accepted });
     if enabled && direct_button {
-        params["direct_allowed"] = json!(true);
+        params.as_object_mut()?.insert("direct_allowed".into(), json!(true));
     }
     Some(params)
 }
@@ -1254,14 +1224,12 @@ fn configure(app: &App, which: &str, enabled: bool, accepted: bool) {
         "exchange-direct-only" | "exchange-direct" if m.get_exchange_enabled() => {
             // The host requires confirmation to keep the exchange enabled
             // even on an explicit revocation of both direct grants.
-            let mut params = json!({ "enabled": true, "confirmed": !enabled || accepted });
-            if enabled {
+            let params = if enabled {
                 let scope = if which == "exchange-direct-only" { "direct_only" } else { "direct_allowed" };
-                params[scope] = json!(true);
+                json!({ "enabled": true, "confirmed": accepted, (scope): true })
             } else {
-                params["direct_allowed"] = json!(false);
-                params["direct_only"] = json!(false);
-            }
+                json!({ "enabled": true, "confirmed": true, "direct_allowed": false, "direct_only": false })
+            };
             exchange_call(app, "host.exchange.configure", params, false);
         }
         _ => {}
@@ -1326,15 +1294,20 @@ fn board_action(app: &App, action: &str, id: &str, confirmed: bool) {
 }
 
 fn direct_confirmation(m: &Marketplace<'_>, confirmed: bool) -> bool {
-    match m.get_board_route().as_str() {
+    route_confirmed(&m.get_board_route(), m.get_direct_allowed(), confirmed)
+}
+
+// New publications and retries must agree with the currently selected route.
+fn route_confirmed(route: &str, direct_allowed: bool, confirmed: bool) -> bool {
+    match route {
         "tor" => !confirmed,
-        "direct" => confirmed && m.get_direct_allowed(),
+        "direct" => confirmed && direct_allowed,
         _ => false,
     }
 }
 
 fn retry_params(mut params: Value, route: &str, allowed: bool, confirmed: bool) -> Option<Value> {
-    if !matches!((route, confirmed), ("tor", false) | ("direct", true)) || (confirmed && !allowed) {
+    if !route_confirmed(route, allowed, confirmed) {
         return None;
     }
     params.as_object_mut()?.insert("direct_confirmed".into(), json!(confirmed));
@@ -1376,12 +1349,17 @@ fn tag_values(tags: &str) -> impl Iterator<Item = &str> {
     tags.split(',').map(str::trim).filter(|tag| !tag.is_empty())
 }
 
+fn hashtag_limit(price: bool, place: bool, people: bool) -> usize {
+    fly_paycore_board_pipe::hashtag_limit(price, place, people, usize::from(!people))
+}
+
 // The counter and every display column consume this same ordered model.
 pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
     m.on_board_icon(icons::render);
     m.on_board_icons(icons::names);
+    m.on_valid_price(|price| parse_amount(price.trim()).is_ok_and(|v| v > 0));
     m.on_hashtag_limit(|price, place, people| {
-        fly_paycore_board_pipe::hashtag_limit(price, place, people, usize::from(!people)) as i32
+        i32::try_from(hashtag_limit(price, place, people)).unwrap_or_default()
     });
     m.on_board_rows(|rows, search, place, category, people, others, saved, sort| {
         let search = search.trim().to_lowercase();
@@ -1397,7 +1375,7 @@ pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
         }).collect();
         visible.sort_by_cached_key(|row| {
             let price = if sort == 0 { Some(0) } else { parse_amount(&row.price).ok() };
-            let key = price.map(|n| if sort == 2 { u64::MAX - n } else { n });
+            let key = price.map(|n| if sort == 2 { u64::MAX.saturating_sub(n) } else { n });
             (key.is_none(), key, std::cmp::Reverse(row.created.parse::<u64>().unwrap_or_default()))
         });
         model(visible)
@@ -1407,9 +1385,7 @@ pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
 pub(crate) fn wire_composer_helpers(app: &App) {
     let m = app.global::<Marketplace>();
     wire_board_rows(&m);
-    m.on_valid_price(|price| parse_amount(price.trim()).is_ok_and(|v| v > 0));
     m.on_canonical_location(|place| location_tag(&place).unwrap_or_default().into());
-    // 0.5.2: the listed places, in the language of the window, as one types
     m.on_place_suggestions(|language, typed| {
         model(place_suggestions(&language, &typed, 6).into_iter().map(SharedString::from).collect())
     });
@@ -1466,7 +1442,7 @@ fn draft_params(draft: &Draft<'_>, locale: &str, confirmed: bool) -> Option<Valu
         Some(amount(number).replace('\u{202f}', ""))
     };
     let people = draft.category == "people";
-    if tags.len() > fly_paycore_board_pipe::hashtag_limit(price.is_some(), !place.is_empty(), people, usize::from(!people)) {
+    if tags.len() > hashtag_limit(price.is_some(), !place.is_empty(), people) {
         return None;
     }
     let wire_category = match category(draft.category)? {
@@ -1480,7 +1456,7 @@ fn draft_params(draft: &Draft<'_>, locale: &str, confirmed: bool) -> Option<Valu
         "locale": locale, "direct_confirmed": confirmed, "notifications": draft.notifications,
     });
     if !people {
-        params["icon"] = json!(fly_paycore_board_pipe::board_icon(draft.icon));
+        params.as_object_mut()?.insert("icon".into(), json!(fly_paycore_board_pipe::board_icon(draft.icon)));
     }
     Some(params)
 }
@@ -1542,151 +1518,6 @@ fn thread_action(app: &App, action: &str, value: &str, confirmed: bool) {
         _ => return,
     };
     board_call(app, method, Value::Object(params), false);
-}
-
-impl State {
-    // The helper reserves a public polling slot before the HTTP request.
-    // Even a failed read uses it. Opening the terminal during the background
-    // interval must not turn a connection error into a rate limit on the account.
-    fn allow_public_read(&mut self, method: &str, foreground: bool, now: std::time::Instant) -> bool {
-        let next = match method {
-            "host.exchange.snapshot" => &mut self.next_snapshot,
-            "host.exchange.market" => &mut self.next_book,
-            _ => return true,
-        };
-        if next.is_some_and(|deadline| now < deadline) {
-            return false;
-        }
-        // Match the helper's 5s / 10s cadence, allowing for the local RPC hop.
-        *next = now.checked_add(std::time::Duration::from_millis(if foreground { 5250 } else { 10250 }));
-        true
-    }
-
-    fn next_refresh(&mut self, chosen: &str, now: u64, foreground: bool) -> Refresh {
-        // The transport throttles these two endpoints separately.
-        let interval = if foreground { 5 } else { 10 };
-        if self.refresh == Refresh::Snapshot {
-            self.refresh = Refresh::Book;
-            if self.markets.is_empty() || now.saturating_sub(self.exchange_snapshot_at) >= interval {
-                self.exchange_loaded_at = now;
-                return Refresh::Snapshot;
-            }
-        }
-        if self.refresh == Refresh::Book {
-            self.refresh = Refresh::Idle;
-            if self.markets.iter().any(|market| market == chosen)
-                && !self.market_details.get(chosen)
-                    .and_then(|market| market.get("checked_at")).and_then(Value::as_u64)
-                    .is_some_and(|at| at <= now && now - at < interval)
-            {
-                self.exchange_loaded_at = now;
-                return Refresh::Book;
-            }
-        }
-        Refresh::Idle
-    }
-}
-
-fn refresh_exchange(app: &App, manual: bool) {
-    let m = app.global::<Marketplace>();
-    let foreground = m.get_exchange_open();
-    if !m.get_exchange_enabled() {
-        return;
-    }
-    if manual {
-        STATE.with_borrow_mut(|state| {
-            if state.refresh == Refresh::Idle {
-                state.refresh = Refresh::Snapshot;
-            }
-        });
-    }
-    if !m.get_exchange_ready() || m.get_exchange_busy() || !m.get_exchange_retry().is_empty() {
-        return;
-    }
-    let now = unix_now();
-    // 0.5.1: with no exchange on screen only the price tile is fed: the
-    // snapshot, once a minute, and nothing else
-    if !foreground && !exchange_shown(&m) {
-        let due = STATE.with_borrow_mut(|state| {
-            state.refresh = Refresh::Idle;
-            now.saturating_sub(state.exchange_snapshot_at) >= 60 || state.markets.is_empty()
-        });
-        if due && m.get_can_snapshot() {
-            STATE.with_borrow_mut(|state| state.exchange_loaded_at = now);
-            exchange_call(app, "host.exchange.snapshot", json!({ "foreground": false }), false);
-        }
-        return;
-    }
-    let chosen = m.get_market_name();
-    let requested = STATE.with_borrow_mut(|state| state.next_refresh(&chosen, now, foreground));
-    if requested != Refresh::Idle {
-        match requested {
-            Refresh::Snapshot if m.get_can_snapshot() => {
-                exchange_call(app, "host.exchange.snapshot", json!({ "foreground": foreground }), false);
-            }
-            Refresh::Book if m.get_can_market() => {
-                exchange_call(app, "host.exchange.market", json!({ "market": chosen.as_str(), "foreground": foreground }), false);
-            }
-            _ => {}
-        }
-        return;
-    }
-    let next = STATE.with_borrow(|state| {
-        if now.saturating_sub(state.exchange_snapshot_at) >= 60 || state.markets.is_empty() {
-            return m.get_can_snapshot().then_some((
-                "host.exchange.snapshot",
-                json!({ "foreground": foreground }),
-            ));
-        }
-        if !m.get_can_market() {
-            return None;
-        }
-        // The market on screen is refreshed before the others.
-        let first = state.markets.iter().filter(|name| name.as_str() == chosen.as_str());
-        let candidate = first.chain(state.markets.iter()).find(|name| {
-            let checked_at = state
-                .market_details
-                .get(*name)
-                .and_then(|row| row.get("checked_at"))
-                .and_then(Value::as_u64)
-                .unwrap_or(0);
-            now.saturating_sub(checked_at) >= 60
-        });
-        candidate.map(|market| {
-            (
-                "host.exchange.market",
-                json!({ "market": market, "foreground": foreground }),
-            )
-        })
-    });
-    // With the terminal open and the owner signed in, the open orders and
-    // the funds are read again between the public reads.
-    let account = (foreground && m.get_can_orders())
-        .then(|| {
-            STATE.with_borrow_mut(|state| {
-                if now.saturating_sub(state.orders_asked_at) >= 30 {
-                    state.orders_asked_at = now;
-                    Some("host.exchange.orders")
-                } else if now.saturating_sub(state.balances_asked_at) >= 60 {
-                    state.balances_asked_at = now;
-                    Some("host.exchange.balances")
-                } else {
-                    None
-                }
-            })
-        })
-        .flatten();
-    let next = account.map(|method| (method, json!({}))).or(next);
-    if let Some((method, params)) = next {
-        STATE.with_borrow_mut(|state| state.exchange_loaded_at = now);
-        exchange_call(app, method, params, false);
-    }
-}
-
-/// 0.5.1: the exchange is on screen: in the right block or the modules window.
-fn exchange_shown(m: &Marketplace) -> bool {
-    m.get_right() == 2 || (m.get_modules_shown() == 2 && m.get_modules_open())
-        || (m.get_apart_open() && m.get_apart_exchange())
 }
 
 fn exchange_call(app: &App, method: &'static str, params: Value, switched_off: bool) {
@@ -1793,9 +1624,7 @@ fn exchange_login(
     );
 }
 
-/// 0.5.2: a deposit or a withdrawal the exchange could not take when it was
-/// asked for. It goes at the first status that lets it; a withdrawal's 2FA
-/// code is good for a short while only, so an older one is dropped.
+/// Defer until the exchange is ready. Discard expired withdrawal codes.
 enum PendingFunding {
     Deposit { amount: String, all: bool },
     Withdrawal { amount: String, code: Zeroizing<String>, at: std::time::Instant },
@@ -1811,7 +1640,6 @@ fn pending_name(pending: Option<&PendingFunding>) -> &'static str {
     }
 }
 
-/// Keeps a request the exchange cannot take now; true when kept.
 fn keep_funding(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
     let m = app.global::<Marketplace>();
     if !m.get_exchange_enabled() || !m.get_signed_in() || m.get_funding_reason() == "test_network" {
@@ -1834,7 +1662,6 @@ fn keep_funding(app: &App, action: &str, a: &str, b: &str, c: &str) -> bool {
     true
 }
 
-/// Sends the waiting request once the exchange can take it.
 fn send_pending_funding(app: &App) {
     let m = app.global::<Marketplace>();
     if !m.get_signed_in() {
@@ -1842,8 +1669,7 @@ fn send_pending_funding(app: &App) {
         if !m.get_funding_pending().is_empty() { m.set_funding_pending(SharedString::new()); }
         return;
     }
-    // A3.9: not while the window's own request is on its way: the busy
-    // check would drop what was taken here without a word
+    // Keep the pending request until exchange_action can accept it.
     let free = m.get_exchange_ready() && !m.get_exchange_busy();
     let pending = STATE.with_borrow_mut(|state| match &state.pending_funding {
         Some(PendingFunding::Withdrawal { at, .. }) if at.elapsed().as_secs() > PENDING_CODE_SECS => {
@@ -1874,8 +1700,7 @@ fn funding_all(typed: &str) -> bool {
     parse_amount(typed) == Ok(FULL_SHARE)
 }
 
-/// 0.5.2: the amount for a share of what can be moved: the wallet's
-/// spendable GRIN for a deposit, the exchange's free GRIN for a withdrawal.
+/// Use the wallet's spendable GRIN for deposits and free exchange GRIN for withdrawals.
 fn funding_share(app: &App, kind: i32, typed: &str) -> SharedString {
     let share = match parse_amount(typed) {
         Ok(share) => share,
@@ -2028,8 +1853,7 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
     }
 }
 
-/// A step of an order. What goes wrong with it is kept apart from the
-/// exchange's general trouble line, which every background read clears.
+/// Keep order errors separate from the status line cleared by background reads.
 fn order_call(app: &App, method: &'static str, params: Value) {
     let Some(c) = client() else { return };
     let m = app.global::<Marketplace>();
@@ -2063,6 +1887,13 @@ pub(super) fn wire(app: &App) {
     let m = app.global::<Marketplace>();
     clear(app);
     wire_composer_helpers(app);
+    wire_feed(app, &m);
+    wire_publication(app, &m);
+    wire_threads(app, &m);
+    wire_exchange(app);
+}
+
+fn wire_feed(app: &App, m: &Marketplace<'_>) {
     let weak = app.as_weak();
     m.on_configure(move |name, on, accepted| {
         if let Some(app) = weak.upgrade() {
@@ -2081,8 +1912,6 @@ pub(super) fn wire(app: &App) {
             load_feed(&app);
         }
     });
-    // 0.5.3: the owner asks the relays now, not at the next read; the host
-    // takes the read in turn and the window shows the feed as it comes
     let weak = app.as_weak();
     m.on_ask_relays(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -2096,7 +1925,6 @@ pub(super) fn wire(app: &App) {
             move || c.call("host.board.feed", json!({"others": others, "view": "public", "offset": 0, "refresh": true}), QUICK).is_ok(),
             |app, _asked| {
                 load_feed(app);
-                // the button comes back after a few seconds, not at once
                 let weak = app.as_weak();
                 slint::Timer::single_shot(std::time::Duration::from_secs(5), move || {
                     if let Some(app) = weak.upgrade() { app.global::<Marketplace>().set_relays_asked(false); }
@@ -2104,8 +1932,7 @@ pub(super) fn wire(app: &App) {
             },
         );
     });
-    // 0.5.2B-ref: asked from the list of contacts, whatever tab of the board is
-    // open: the listings are read anew, then the names are compared again
+    // Refresh the people feed even when another board tab is open.
     let weak = app.as_weak();
     m.on_refresh_names(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -2125,6 +1952,9 @@ pub(super) fn wire(app: &App) {
             },
         );
     });
+}
+
+fn wire_publication(app: &App, m: &Marketplace<'_>) {
     let weak = app.as_weak();
     m.on_publish(move |title, text, kind, price, place, tags, icon, notifications, confirmed| {
         let Some(app) = weak.upgrade() else { return };
@@ -2136,7 +1966,7 @@ pub(super) fn wire(app: &App) {
         {
             return;
         }
-        // the answer of the board decides again at the next "Publish my contact"
+        // Recheck the owner's listing next time they open the form.
         if kind == "people" {
             m.set_own_contact("".into());
         }
@@ -2192,6 +2022,9 @@ pub(super) fn wire(app: &App) {
             board_action(&app, &action, &id, confirmed);
         }
     });
+}
+
+fn wire_threads(app: &App, m: &Marketplace<'_>) {
     let weak = app.as_weak();
     m.on_thread_open(move |id, title| {
         let Some(app) = weak.upgrade() else { return };
@@ -2263,7 +2096,6 @@ pub(super) fn wire(app: &App) {
             );
         }
     });
-    wire_exchange(app);
 }
 
 fn wire_exchange(app: &App) {

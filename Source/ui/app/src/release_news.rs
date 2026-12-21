@@ -192,6 +192,8 @@ fn wire_links(app: &App) {
     });
 }
 
+type ReleaseQuery = dyn Fn(&Context, u64, bool) -> Option<String> + Send + Sync;
+
 struct Context {
     dir: PathBuf,
     /// 0.5.3 (T4): Tor's state, shared with the updater
@@ -200,7 +202,7 @@ struct Context {
     generation: AtomicU64,
     /// Asks for the newest version: the chain helper, or a stand-in in tests.
     /// The flag is the route the question was started for: true is direct.
-    ask: Box<dyn Fn(&Context, u64, bool) -> Option<String> + Send + Sync>,
+    ask: Box<ReleaseQuery>,
     /// Until then the disk is not asked again whether a check is due.
     wait_until: Mutex<Option<Instant>>,
 }

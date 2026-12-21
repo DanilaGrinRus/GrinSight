@@ -362,12 +362,12 @@ fn owner_card(name: &str, npub: &str, address: &str, testnet: bool, include_addr
 fn save(app: &App, save: Save) {
     if app.get_contact_book_busy() { return; }
     app.set_contact_book_note(SharedString::new());
-    let Some(testnet) = with(|f| f.testnet) else { return fail(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
+    let Some(testnet) = with(|f| f.testnet) else { return fail(app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
     // 0.5.3 (D3): the message key goes only into a sealed file, and only
     // for the wallet's password
     let Save { contacts: with_contacts, messages: with_messages, include_address, password, verify_wallet, key: with_key, wallet_password, settings } = save;
     if with_key && (password.is_empty() || wallet_password.is_empty()) {
-        return fail(&app, tr("To carry the message key, give the file a password and enter the wallet's password", "Чтобы перенести ключ сообщений, задайте пароль файла и введите пароль кошелька").into());
+        return fail(app, tr("To carry the message key, give the file a password and enter the wallet's password", "Чтобы перенести ключ сообщений, задайте пароль файла и введите пароль кошелька").into());
     }
     let Some(client) = client() else { return };
     let mut password = password;
@@ -396,10 +396,10 @@ fn save(app: &App, save: Save) {
         return fail(app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into());
     }
     if contacts.is_empty() && own.is_none() && !with_key && settings.is_empty() {
-        return fail(&app, tr("There is nothing to save", "Сохранять нечего").into());
+        return fail(app, tr("There is nothing to save", "Сохранять нечего").into());
     }
     app.set_contact_book_busy(true);
-    spawn(&app, move || {
+    spawn(app, move || {
         // Identity export already verifies this password. A separate book password stays independent.
         if verify_wallet && !with_key {
             client.call_secret("host.profile.verify_password", json!({}), "password", &password, SLOW)?;

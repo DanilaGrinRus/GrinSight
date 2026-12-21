@@ -72,7 +72,6 @@ export global Theme {
     out property <brush> balance-panel: root.aurora
         ? @linear-gradient(113deg, #143d3e, root.card 52%, #352b53)
         : @linear-gradient(113deg, root.card.mix(root.palette.low, 0.46), root.card 51%, root.accent.mix(root.card, 0.085));
-    // Give the smaller instrument controls a slightly tighter radius.
     public pure function corner(r: length) -> length {
         return min(r, 14px);
     }
@@ -97,7 +96,6 @@ export global Theme {
             : tint == Tint.emerald || tint == Tint.cyan ? Tint.aurora : Tint.emerald;
     }
 
-    // 0.4.9A: Прибор is the only theme; the choice is its colour
     public function next() {
         name = ThemeName.instrument;
         root.next-tint();
@@ -156,8 +154,7 @@ export global Wallets {
     callback refresh();
 }
 
-// 0.5.2B-ref: where each waiting item stands among the four steps of a payment,
-// in the order of the list of waiting items. `step` 0: not a payment, no bar.
+// Indexed like the waiting list. Step 0 hides the bar for non-payment items.
 export struct WaitStep {
     step: int,
     broken: bool,

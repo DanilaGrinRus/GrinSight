@@ -197,7 +197,9 @@ fn the_answer_to_an_invoice_is_checked_before_the_wallet_is_asked() {
 fn a_list_of_contacts_is_read_line_to_line() {
     let address = address_of_key(&[7; 32], false);
     let address = address.as_str();
-    let list = contact_list("npub1aa\n\n  npub1bb  \nnpub1cc", &format!("\n\n{address}\n"), false);
+    assert_eq!(contact_address_key(address, false), Ok("07".repeat(32)));
+    assert_eq!(contact_address_key(address, true), Err("An address of the other network"));
+    let list = contact_list("npub1aa\n\n  npub1bb  \nnpub1cc", &format!("\nunused\n{address}\n"), false);
     assert!(list.is_ok(), "{list:?}");
     let list = list.unwrap_or_default();
     let seen: Vec<(String, bool)> = list.iter().map(|p| (text(p, "npub").unwrap_or_default(), p.get("address").is_some())).collect();
@@ -216,7 +218,16 @@ fn a_list_of_contacts_is_read_line_to_line() {
 /// unfolds below the fold; the state stands above the money.
 #[test]
 fn help_and_details_open_in_windows_of_their_own() {
-    let files = [crate::APP_SLINT, include_str!("../../ui/flows.slint"), include_str!("../../ui/pages.slint"), include_str!("../../ui/parts.slint")];
+    let files = [
+        crate::APP_SLINT,
+        include_str!("../../ui/flows.slint"),
+        include_str!("../../ui/pages.slint"),
+        include_str!("../../ui/parts.slint"),
+        include_str!("../../ui/send.slint"),
+        include_str!("../../ui/outputs.slint"),
+        include_str!("../../ui/receive.slint"),
+        include_str!("../../ui/contact-forms.slint"),
+    ];
     for text in files {
         for (at, _) in text.match_indices("Ask {") {
             let rest = text.get(at..).unwrap_or_default();

@@ -369,7 +369,10 @@ fn measure_bridge(app: &App, mode: i32, own: &str, index: i32) {
     targets.nostr = false;
     let seconds = budget(if tor::uses_snowflake(&recipe) { Mode::Snowflake } else { one });
     let timer = BridgeTimer::new(Duration::from_secs(seconds).saturating_add(RECEIPT_GRACE));
-    let deadline = timer.began + timer.limit;
+    let Some(deadline) = timer.began.checked_add(timer.limit) else {
+        view.set_timing(failed.into());
+        return;
+    };
     let cancelled = timer.cancelled.clone();
     STATE.with(|s| s.borrow_mut().bridge_timer = Some(timer));
     let weak = app.as_weak();
@@ -382,7 +385,8 @@ fn measure_bridge(app: &App, mode: i32, own: &str, index: i32) {
             let file = state.path().join(tor::FILE);
             std::fs::write(&file, recipe.as_bytes()).map_err(|_| ProbeStart)?;
             if cancelled.load(Ordering::Acquire) { return Err(ProbeStart); }
-            targets.probe(state.path(), state.path(), &file, deadline, seconds, &cancelled, &AtomicBool::new(false))
+            targets.probe(state.path(), state.path(), &file, ProbeBudget { seconds, deadline },
+                &cancelled, &AtomicBool::new(false))
                 .map(|result| result.node)
         })();
         let elapsed = start.elapsed().as_millis();

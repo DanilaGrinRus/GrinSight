@@ -38,8 +38,11 @@ pub(super) struct Coverage {
 impl Coverage {
     pub(super) fn read(status: &Value) -> Option<Self> {
         let missing = Value::Null;
-        let extra_policy = status["native_history"]["required"].as_bool() == Some(true)
-            || status["ranges"]["required"].as_bool() == Some(true);
+        let native = field(status, "native_history");
+        let ranges = field(status, "ranges");
+        let native_required = native["required"].as_bool() == Some(true);
+        let ranges_required = ranges["required"].as_bool() == Some(true);
+        let extra_policy = native_required || ranges_required;
         let gpu = status
             .get("gpu_point")
             .or_else(|| extra_policy.then_some(&missing))?;
@@ -87,15 +90,12 @@ impl Coverage {
             return None;
         }
         let hash = m5.get("sum_hash").and_then(Value::as_str);
-        let ranges = &status["ranges"];
-        let native = &status["native_history"];
         Some(Self {
             range_reason: ranges["reason"].as_str().unwrap_or_default().into(),
-            ranges_ok: ranges["required"].as_bool() != Some(true)
-                || ranges["ready"].as_bool() == Some(true),
+            ranges_ok: !ranges_required || ranges["ready"].as_bool() == Some(true),
             range_receipt: ranges["receipt_height"].as_u64(),
             range_native: ranges["native_height"].as_u64(),
-            native_required: native["required"].as_bool().unwrap_or(false),
+            native_required,
             native_ready: native["complete"].as_bool() == Some(true),
             roots: native["roots_height"].as_u64(),
             sum: m5.get("sum_height").and_then(Value::as_u64),

@@ -1,167 +1,209 @@
-//! 0.5.1: the modules (the board and exchange) in a window of the system, on a
-//! computer, like a conversation in a window of its own: it moves and sizes
-//! freely, apart from the main window.
-//!
-//! The window has its own copy of the `Marketplace` global. Its state stays
-//! the main window's: a timer brings the two together several times a second,
-//! each property by itself, the side that changed since the last meeting
-//! winning; every action of the window is passed to the main window's
-//! handler after the two have met, so the handler reads what the owner just
-//! did. Locking the wallet closes the window like the conversations.
+//! Detached desktop window for the board and exchange. The main window
+//! owns the handlers. Both windows keep their own Slint globals.
 use crate::ui::{App, ConnectionCheck, Device, Marketplace, ModulesApart, Settings, Theme};
 use crate::ui::{BoardMessage, BookLevel, ExchangeLine, ExchangeQuote, Listing, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
 use std::time::Duration;
 
-/// What both copies held at their last meeting.
+// Declare each property once, keeping the saved value and the Slint
+// accessors together. If both windows edited it, the detached edit wins.
+macro_rules! shared_fields {
+    ($group:ident { $($field:ident: $ty:ty => $get:ident, $set:ident;)+ }) => {
+        #[derive(Default)]
+        struct $group {
+            $($field: $ty,)+
+        }
+
+        impl $group {
+            fn sync(&mut self, main: &Marketplace<'_>, detached: &Marketplace<'_>) {
+                $({
+                    let local = detached.$get();
+                    if local != self.$field {
+                        main.$set(local.clone());
+                        self.$field = local;
+                    } else {
+                        let current = main.$get();
+                        if current != self.$field {
+                            detached.$set(current.clone());
+                            self.$field = current;
+                        }
+                    }
+                })+
+            }
+        }
+    };
+}
+
+shared_fields!(Board {
+    board_available: bool => get_board_available, set_board_available;
+    board_enabled: bool => get_board_enabled, set_board_enabled;
+    unseen: i32 => get_unseen, set_unseen;
+    reply_notice: SharedString => get_reply_notice, set_reply_notice;
+    board_phase: SharedString => get_board_phase, set_board_phase;
+    board_route: SharedString => get_board_route, set_board_route;
+    board_reason: SharedString => get_board_reason, set_board_reason;
+    direct_allowed: bool => get_direct_allowed, set_direct_allowed;
+    board_direct_only: bool => get_board_direct_only, set_board_direct_only;
+    board_requesting: bool => get_board_requesting, set_board_requesting;
+    board_worker_busy: bool => get_board_worker_busy, set_board_worker_busy;
+    board_error: SharedString => get_board_error, set_board_error;
+    publish_kind: SharedString => get_publish_kind, set_publish_kind;
+    publish_state: SharedString => get_publish_state, set_publish_state;
+    publication_token: SharedString => get_publication_token, set_publication_token;
+    feed_state: SharedString => get_feed_state, set_feed_state;
+    feed_people: i32 => get_feed_people, set_feed_people;
+    board_diag: SharedString => get_board_diag, set_board_diag;
+    tor_waiting: bool => get_tor_waiting, set_tor_waiting;
+    relays_asked: bool => get_relays_asked, set_relays_asked;
+    people: bool => get_people, set_people;
+    compose_kind: SharedString => get_compose_kind, set_compose_kind;
+    tab: i32 => get_tab, set_tab;
+    panel: i32 => get_panel, set_panel;
+    modules_view: i32 => get_modules_view, set_modules_view;
+    price_line: SharedString => get_price_line, set_price_line;
+    others: bool => get_others, set_others;
+    external_count: i32 => get_external_count, set_external_count;
+    category: SharedString => get_category, set_category;
+    board_search: SharedString => get_board_search, set_board_search;
+    board_place: SharedString => get_board_place, set_board_place;
+    board_sort: i32 => get_board_sort, set_board_sort;
+    feed: ModelRc<Listing> => get_feed, set_feed;
+    personal: ModelRc<Listing> => get_personal, set_personal;
+    bookmarks: ModelRc<Listing> => get_bookmarks, set_bookmarks;
+    hidden_open: bool => get_hidden_open, set_hidden_open;
+    hidden_authors: ModelRc<Listing> => get_hidden_authors, set_hidden_authors;
+    hidden_offset: i32 => get_hidden_offset, set_hidden_offset;
+    hidden_total: i32 => get_hidden_total, set_hidden_total;
+    dialogs: ModelRc<Listing> => get_dialogs, set_dialogs;
+    detail_id: SharedString => get_detail_id, set_detail_id;
+    compose: bool => get_compose, set_compose;
+    pending_action: SharedString => get_pending_action, set_pending_action;
+    pending_id: SharedString => get_pending_id, set_pending_id;
+    thread_listing: SharedString => get_thread_listing, set_thread_listing;
+    thread_id: SharedString => get_thread_id, set_thread_id;
+    thread_draft: SharedString => get_thread_draft, set_thread_draft;
+    thread_title: SharedString => get_thread_title, set_thread_title;
+    thread_choices: ModelRc<SharedString> => get_thread_choices, set_thread_choices;
+    messages: ModelRc<BoardMessage> => get_messages, set_messages;
+    thread_has_older: bool => get_thread_has_older, set_thread_has_older;
+    waiting_count: i32 => get_waiting_count, set_waiting_count;
+    waiting_full: bool => get_waiting_full, set_waiting_full;
+    next_request: SharedString => get_next_request, set_next_request;
+    glaux_ready: bool => get_glaux_ready, set_glaux_ready;
+    glaux_route: SharedString => get_glaux_route, set_glaux_route;
+    glaux_format: SharedString => get_glaux_format, set_glaux_format;
+    glaux_available: bool => get_glaux_available, set_glaux_available;
+    glaux_confirm: bool => get_glaux_confirm, set_glaux_confirm;
+});
+
+shared_fields!(Exchange {
+    exchange_available: bool => get_exchange_available, set_exchange_available;
+    exchange_enabled: bool => get_exchange_enabled, set_exchange_enabled;
+    exchange_ready: bool => get_exchange_ready, set_exchange_ready;
+    exchange_phase: SharedString => get_exchange_phase, set_exchange_phase;
+    exchange_reason: SharedString => get_exchange_reason, set_exchange_reason;
+    exchange_open: bool => get_exchange_open, set_exchange_open;
+    exchange_code_form: bool => get_exchange_code_form, set_exchange_code_form;
+    login_open: bool => get_login_open, set_login_open;
+    register_open: bool => get_register_open, set_register_open;
+    explain_open: bool => get_explain_open, set_explain_open;
+    wallet_balance: SharedString => get_wallet_balance, set_wallet_balance;
+    exchange_focus: i32 => get_exchange_focus, set_exchange_focus;
+    market_name: SharedString => get_market_name, set_market_name;
+    chosen: ExchangeQuote => get_chosen, set_chosen;
+    book_known: bool => get_book_known, set_book_known;
+    book_asks: ModelRc<BookLevel> => get_book_asks, set_book_asks;
+    book_bids: ModelRc<BookLevel> => get_book_bids, set_book_bids;
+    book_buy_share: i32 => get_book_buy_share, set_book_buy_share;
+    tape: ModelRc<MarketTrade> => get_tape, set_tape;
+    tape_line: SharedString => get_tape_line, set_tape_line;
+    funds_base: SharedString => get_funds_base, set_funds_base;
+    funds_quote: SharedString => get_funds_quote, set_funds_quote;
+    book_folded: bool => get_book_folded, set_book_folded;
+    tape_folded: bool => get_tape_folded, set_tape_folded;
+    exchange_route: SharedString => get_exchange_route, set_exchange_route;
+    exchange_direct_only: bool => get_exchange_direct_only, set_exchange_direct_only;
+    has_draft: bool => get_has_draft, set_has_draft;
+    draft: OrderDraft => get_draft, set_draft;
+    order_draft_id: SharedString => get_order_draft_id, set_order_draft_id;
+    can_recheck_funding: bool => get_can_recheck_funding, set_can_recheck_funding;
+    placed_state: SharedString => get_placed_state, set_placed_state;
+    placed_filled: SharedString => get_placed_filled, set_placed_filled;
+    placed_resting: SharedString => get_placed_resting, set_placed_resting;
+    order_error: SharedString => get_order_error, set_order_error;
+    can_orders: bool => get_can_orders, set_can_orders;
+    can_trade: bool => get_can_trade, set_can_trade;
+    orders_known: bool => get_orders_known, set_orders_known;
+    orders: ModelRc<OpenOrderRow> => get_orders, set_orders;
+    own_trades_known: bool => get_own_trades_known, set_own_trades_known;
+    own_trades: ModelRc<OwnTradeRow> => get_own_trades, set_own_trades;
+    exchange_requesting: bool => get_exchange_requesting, set_exchange_requesting;
+    exchange_worker_busy: bool => get_exchange_worker_busy, set_exchange_worker_busy;
+    exchange_error: SharedString => get_exchange_error, set_exchange_error;
+    exchange_operation: SharedString => get_exchange_operation, set_exchange_operation;
+    exchange_direction: SharedString => get_exchange_direction, set_exchange_direction;
+    exchange_amount: SharedString => get_exchange_amount, set_exchange_amount;
+    exchange_progress: i32 => get_exchange_progress, set_exchange_progress;
+    exchange_deposit_confirmed: bool => get_exchange_deposit_confirmed, set_exchange_deposit_confirmed;
+    exchange_funds_held: bool => get_exchange_funds_held, set_exchange_funds_held;
+    signed_in: bool => get_signed_in, set_signed_in;
+    remembered_exchange_login: bool => get_remembered_exchange_login, set_remembered_exchange_login;
+    exchange_logout_status: SharedString => get_exchange_logout_status, set_exchange_logout_status;
+    can_login: bool => get_can_login, set_can_login;
+    quotes: ModelRc<ExchangeQuote> => get_quotes, set_quotes;
+    exchange_status: ModelRc<ExchangeLine> => get_exchange_status, set_exchange_status;
+    exchange_balances: ModelRc<ExchangeLine> => get_exchange_balances, set_exchange_balances;
+    exchange_held: ModelRc<ExchangeLine> => get_exchange_held, set_exchange_held;
+    can_deposit: bool => get_can_deposit, set_can_deposit;
+    can_confirm_deposit: bool => get_can_confirm_deposit, set_can_confirm_deposit;
+    can_cancel_deposit: bool => get_can_cancel_deposit, set_can_cancel_deposit;
+    can_withdraw: bool => get_can_withdraw, set_can_withdraw;
+    deposit_open: bool => get_deposit_open, set_deposit_open;
+    withdraw_open: bool => get_withdraw_open, set_withdraw_open;
+    funding_reason: SharedString => get_funding_reason, set_funding_reason;
+    funding_form: i32 => get_funding_form, set_funding_form;
+    funding_pending: SharedString => get_funding_pending, set_funding_pending;
+});
+
+shared_fields!(Review {
+    can_order: bool => get_can_order, set_can_order;
+    minimum_deposit: SharedString => get_minimum_deposit, set_minimum_deposit;
+    withdraw_fee: SharedString => get_withdraw_fee, set_withdraw_fee;
+    withdraw_fee_expected: SharedString => get_withdraw_fee_expected, set_withdraw_fee_expected;
+    withdraw_fee_offered: SharedString => get_withdraw_fee_offered, set_withdraw_fee_offered;
+    withdraw_fee_cancelled: bool => get_withdraw_fee_cancelled, set_withdraw_fee_cancelled;
+    order_review: SharedString => get_order_review, set_order_review;
+    can_confirm_order: bool => get_can_confirm_order, set_can_confirm_order;
+    can_confirm_withdraw: bool => get_can_confirm_withdraw, set_can_confirm_withdraw;
+    can_cancel_withdraw: bool => get_can_cancel_withdraw, set_can_cancel_withdraw;
+    can_snapshot: bool => get_can_snapshot, set_can_snapshot;
+    can_market: bool => get_can_market, set_can_market;
+    exchange_retry: SharedString => get_exchange_retry, set_exchange_retry;
+    exchange_review: ModelRc<ExchangeLine> => get_exchange_review, set_exchange_review;
+});
+
 #[derive(Default)]
-struct Last {
-    board_available: bool,
-    board_enabled: bool,
-    unseen: i32,
-    reply_notice: SharedString,
-    board_phase: SharedString,
-    board_route: SharedString,
-    board_reason: SharedString,
-    direct_allowed: bool,
-    board_direct_only: bool,
-    board_requesting: bool,
-    board_worker_busy: bool,
-    board_error: SharedString,
-    publish_state: SharedString,
-    publish_kind: SharedString,
-    publication_token: SharedString,
-    feed_state: SharedString,
-    feed_people: i32,
-    board_diag: SharedString,
-    tor_waiting: bool,
-    relays_asked: bool,
-    people: bool,
-    compose_kind: SharedString,
-    tab: i32,
-    panel: i32,
-    modules_view: i32,
-    price_line: SharedString,
-    others: bool,
-    external_count: i32,
-    category: SharedString,
-    board_search: SharedString,
-    board_place: SharedString,
-    board_sort: i32,
-    feed: ModelRc<Listing>,
-    personal: ModelRc<Listing>,
-    bookmarks: ModelRc<Listing>,
-    hidden_open: bool,
-    hidden_authors: ModelRc<Listing>,
-    hidden_offset: i32,
-    hidden_total: i32,
-    dialogs: ModelRc<Listing>,
-    detail_id: SharedString,
-    compose: bool,
-    pending_action: SharedString,
-    pending_id: SharedString,
-    thread_listing: SharedString,
-    thread_id: SharedString,
-    thread_draft: SharedString,
-    thread_title: SharedString,
-    thread_choices: ModelRc<SharedString>,
-    messages: ModelRc<BoardMessage>,
-    thread_has_older: bool,
-    waiting_count: i32,
-    waiting_full: bool,
-    next_request: SharedString,
-    glaux_ready: bool,
-    glaux_route: SharedString,
-    glaux_format: SharedString,
-    glaux_available: bool,
-    glaux_confirm: bool,
-    exchange_available: bool,
-    exchange_enabled: bool,
-    exchange_ready: bool,
-    exchange_phase: SharedString,
-    exchange_reason: SharedString,
-    exchange_open: bool,
-    exchange_code_form: bool,
-    login_open: bool,
-    register_open: bool,
-    explain_open: bool,
-    wallet_balance: SharedString,
-    exchange_focus: i32,
-    market_name: SharedString,
-    chosen: ExchangeQuote,
-    book_known: bool,
-    book_asks: ModelRc<BookLevel>,
-    book_bids: ModelRc<BookLevel>,
-    book_buy_share: i32,
-    tape: ModelRc<MarketTrade>,
-    tape_line: SharedString,
-    funds_base: SharedString,
-    funds_quote: SharedString,
-    book_folded: bool,
-    tape_folded: bool,
-    exchange_route: SharedString,
-    exchange_direct_only: bool,
-    has_draft: bool,
-    draft: OrderDraft,
-    order_draft_id: SharedString,
-    can_recheck_funding: bool,
-    placed_state: SharedString,
-    placed_filled: SharedString,
-    placed_resting: SharedString,
-    order_error: SharedString,
-    can_orders: bool,
-    can_trade: bool,
-    orders_known: bool,
-    orders: ModelRc<OpenOrderRow>,
-    own_trades_known: bool,
-    own_trades: ModelRc<OwnTradeRow>,
-    exchange_requesting: bool,
-    exchange_worker_busy: bool,
-    exchange_error: SharedString,
-    exchange_operation: SharedString,
-    exchange_direction: SharedString,
-    exchange_amount: SharedString,
-    exchange_progress: i32,
-    exchange_deposit_confirmed: bool,
-    exchange_funds_held: bool,
-    signed_in: bool,
-    remembered_exchange_login: bool,
-    exchange_logout_status: SharedString,
-    can_login: bool,
-    quotes: ModelRc<ExchangeQuote>,
-    exchange_status: ModelRc<ExchangeLine>,
-    exchange_balances: ModelRc<ExchangeLine>,
-    exchange_held: ModelRc<ExchangeLine>,
-    can_deposit: bool,
-    can_confirm_deposit: bool,
-    can_cancel_deposit: bool,
-    can_withdraw: bool,
-    deposit_open: bool,
-    withdraw_open: bool,
-    funding_reason: SharedString,
-    funding_form: i32,
-    funding_pending: SharedString,
-    can_order: bool,
-    minimum_deposit: SharedString,
-    withdraw_fee: SharedString,
-    withdraw_fee_expected: SharedString,
-    withdraw_fee_offered: SharedString,
-    withdraw_fee_cancelled: bool,
-    order_review: SharedString,
-    can_confirm_order: bool,
-    can_confirm_withdraw: bool,
-    can_cancel_withdraw: bool,
-    can_snapshot: bool,
-    can_market: bool,
-    exchange_retry: SharedString,
-    exchange_review: ModelRc<ExchangeLine>,
+struct Mirror {
+    board: Board,
+    exchange: Exchange,
+    review: Review,
+}
+
+impl Mirror {
+    fn sync(&mut self, main: &Marketplace<'_>, detached: &Marketplace<'_>) {
+        self.board.sync(main, detached);
+        self.exchange.sync(main, detached);
+        // Only the host assigns the funding review identifier.
+        detached.set_funding_draft_id(main.get_funding_draft_id());
+        self.review.sync(main, detached);
+    }
 }
 
 struct Open {
     window: ModulesApart,
     main: slint::Weak<App>,
-    last: Last,
+    mirror: Mirror,
     behind_main: bool,
 }
 
@@ -170,177 +212,14 @@ thread_local! {
     static TICK: RefCell<Option<Timer>> = const { RefCell::new(None) };
 }
 
-/// One property: the window's change goes to the main window, else the main
-/// window's to the window.
-macro_rules! meet {
-    ($m:ident, $a:ident, $last:ident, $field:ident, $get:ident, $set:ident) => {{
-        let ours = $a.$get();
-        if ours != $last.$field {
-            $m.$set(ours.clone());
-            $last.$field = ours;
-        } else {
-            let theirs = $m.$get();
-            if theirs != $last.$field {
-                $a.$set(theirs.clone());
-                $last.$field = theirs;
-            }
-        }
-    }};
-}
-
-fn meet(m: &Marketplace<'_>, a: &Marketplace<'_>, last: &mut Last) {
-    meet!(m, a, last, board_available, get_board_available, set_board_available);
-    meet!(m, a, last, board_enabled, get_board_enabled, set_board_enabled);
-    meet!(m, a, last, unseen, get_unseen, set_unseen);
-    meet!(m, a, last, reply_notice, get_reply_notice, set_reply_notice);
-    meet!(m, a, last, board_phase, get_board_phase, set_board_phase);
-    meet!(m, a, last, board_route, get_board_route, set_board_route);
-    meet!(m, a, last, board_reason, get_board_reason, set_board_reason);
-    meet!(m, a, last, direct_allowed, get_direct_allowed, set_direct_allowed);
-    meet!(m, a, last, board_direct_only, get_board_direct_only, set_board_direct_only);
-    meet!(m, a, last, board_requesting, get_board_requesting, set_board_requesting);
-    meet!(m, a, last, board_worker_busy, get_board_worker_busy, set_board_worker_busy);
-    meet!(m, a, last, board_error, get_board_error, set_board_error);
-    meet!(m, a, last, publish_kind, get_publish_kind, set_publish_kind);
-    meet!(m, a, last, publish_state, get_publish_state, set_publish_state);
-    meet!(m, a, last, publication_token, get_publication_token, set_publication_token);
-    meet!(m, a, last, feed_state, get_feed_state, set_feed_state);
-    meet!(m, a, last, feed_people, get_feed_people, set_feed_people);
-    meet!(m, a, last, board_diag, get_board_diag, set_board_diag);
-    meet!(m, a, last, tor_waiting, get_tor_waiting, set_tor_waiting);
-    meet!(m, a, last, relays_asked, get_relays_asked, set_relays_asked);
-    meet!(m, a, last, people, get_people, set_people);
-    meet!(m, a, last, compose_kind, get_compose_kind, set_compose_kind);
-    meet!(m, a, last, tab, get_tab, set_tab);
-    meet!(m, a, last, panel, get_panel, set_panel);
-    meet!(m, a, last, modules_view, get_modules_view, set_modules_view);
-    meet!(m, a, last, price_line, get_price_line, set_price_line);
-    meet!(m, a, last, others, get_others, set_others);
-    meet!(m, a, last, external_count, get_external_count, set_external_count);
-    meet!(m, a, last, category, get_category, set_category);
-    meet!(m, a, last, board_search, get_board_search, set_board_search);
-    meet!(m, a, last, board_place, get_board_place, set_board_place);
-    meet!(m, a, last, board_sort, get_board_sort, set_board_sort);
-    meet!(m, a, last, feed, get_feed, set_feed);
-    meet!(m, a, last, personal, get_personal, set_personal);
-    meet!(m, a, last, bookmarks, get_bookmarks, set_bookmarks);
-    meet!(m, a, last, hidden_open, get_hidden_open, set_hidden_open);
-    meet!(m, a, last, hidden_authors, get_hidden_authors, set_hidden_authors);
-    meet!(m, a, last, hidden_offset, get_hidden_offset, set_hidden_offset);
-    meet!(m, a, last, hidden_total, get_hidden_total, set_hidden_total);
-    meet!(m, a, last, dialogs, get_dialogs, set_dialogs);
-    meet!(m, a, last, detail_id, get_detail_id, set_detail_id);
-    meet!(m, a, last, compose, get_compose, set_compose);
-    meet!(m, a, last, pending_action, get_pending_action, set_pending_action);
-    meet!(m, a, last, pending_id, get_pending_id, set_pending_id);
-    meet!(m, a, last, thread_listing, get_thread_listing, set_thread_listing);
-    meet!(m, a, last, thread_id, get_thread_id, set_thread_id);
-    meet!(m, a, last, thread_draft, get_thread_draft, set_thread_draft);
-    meet!(m, a, last, thread_title, get_thread_title, set_thread_title);
-    meet!(m, a, last, thread_choices, get_thread_choices, set_thread_choices);
-    meet!(m, a, last, messages, get_messages, set_messages);
-    meet!(m, a, last, thread_has_older, get_thread_has_older, set_thread_has_older);
-    // the queue of new conversations of an advertisement (audit 25 A1)
-    meet!(m, a, last, waiting_count, get_waiting_count, set_waiting_count);
-    meet!(m, a, last, waiting_full, get_waiting_full, set_waiting_full);
-    meet!(m, a, last, next_request, get_next_request, set_next_request);
-    meet!(m, a, last, glaux_ready, get_glaux_ready, set_glaux_ready);
-    meet!(m, a, last, glaux_route, get_glaux_route, set_glaux_route);
-    meet!(m, a, last, glaux_format, get_glaux_format, set_glaux_format);
-    meet!(m, a, last, glaux_available, get_glaux_available, set_glaux_available);
-    meet!(m, a, last, glaux_confirm, get_glaux_confirm, set_glaux_confirm);
-    meet!(m, a, last, exchange_available, get_exchange_available, set_exchange_available);
-    meet!(m, a, last, exchange_enabled, get_exchange_enabled, set_exchange_enabled);
-    meet!(m, a, last, exchange_ready, get_exchange_ready, set_exchange_ready);
-    meet!(m, a, last, exchange_phase, get_exchange_phase, set_exchange_phase);
-    meet!(m, a, last, exchange_reason, get_exchange_reason, set_exchange_reason);
-    meet!(m, a, last, exchange_open, get_exchange_open, set_exchange_open);
-    meet!(m, a, last, exchange_code_form, get_exchange_code_form, set_exchange_code_form);
-    meet!(m, a, last, login_open, get_login_open, set_login_open);
-    meet!(m, a, last, register_open, get_register_open, set_register_open);
-    meet!(m, a, last, explain_open, get_explain_open, set_explain_open);
-    meet!(m, a, last, wallet_balance, get_wallet_balance, set_wallet_balance);
-    meet!(m, a, last, exchange_focus, get_exchange_focus, set_exchange_focus);
-    meet!(m, a, last, market_name, get_market_name, set_market_name);
-    meet!(m, a, last, chosen, get_chosen, set_chosen);
-    meet!(m, a, last, book_known, get_book_known, set_book_known);
-    meet!(m, a, last, book_asks, get_book_asks, set_book_asks);
-    meet!(m, a, last, book_bids, get_book_bids, set_book_bids);
-    meet!(m, a, last, book_buy_share, get_book_buy_share, set_book_buy_share);
-    meet!(m, a, last, tape, get_tape, set_tape);
-    meet!(m, a, last, tape_line, get_tape_line, set_tape_line);
-    meet!(m, a, last, funds_base, get_funds_base, set_funds_base);
-    meet!(m, a, last, funds_quote, get_funds_quote, set_funds_quote);
-    meet!(m, a, last, book_folded, get_book_folded, set_book_folded);
-    meet!(m, a, last, tape_folded, get_tape_folded, set_tape_folded);
-    meet!(m, a, last, exchange_route, get_exchange_route, set_exchange_route);
-    meet!(m, a, last, exchange_direct_only, get_exchange_direct_only, set_exchange_direct_only);
-    meet!(m, a, last, has_draft, get_has_draft, set_has_draft);
-    meet!(m, a, last, draft, get_draft, set_draft);
-    meet!(m, a, last, order_draft_id, get_order_draft_id, set_order_draft_id);
-    meet!(m, a, last, can_recheck_funding, get_can_recheck_funding, set_can_recheck_funding);
-    meet!(m, a, last, placed_state, get_placed_state, set_placed_state);
-    meet!(m, a, last, placed_filled, get_placed_filled, set_placed_filled);
-    meet!(m, a, last, placed_resting, get_placed_resting, set_placed_resting);
-    meet!(m, a, last, order_error, get_order_error, set_order_error);
-    meet!(m, a, last, can_orders, get_can_orders, set_can_orders);
-    meet!(m, a, last, can_trade, get_can_trade, set_can_trade);
-    meet!(m, a, last, orders_known, get_orders_known, set_orders_known);
-    meet!(m, a, last, orders, get_orders, set_orders);
-    meet!(m, a, last, own_trades_known, get_own_trades_known, set_own_trades_known);
-    meet!(m, a, last, own_trades, get_own_trades, set_own_trades);
-    meet!(m, a, last, exchange_requesting, get_exchange_requesting, set_exchange_requesting);
-    meet!(m, a, last, exchange_worker_busy, get_exchange_worker_busy, set_exchange_worker_busy);
-    meet!(m, a, last, exchange_error, get_exchange_error, set_exchange_error);
-    meet!(m, a, last, exchange_operation, get_exchange_operation, set_exchange_operation);
-    meet!(m, a, last, exchange_direction, get_exchange_direction, set_exchange_direction);
-    meet!(m, a, last, exchange_amount, get_exchange_amount, set_exchange_amount);
-    meet!(m, a, last, exchange_progress, get_exchange_progress, set_exchange_progress);
-    meet!(m, a, last, exchange_deposit_confirmed, get_exchange_deposit_confirmed, set_exchange_deposit_confirmed);
-    meet!(m, a, last, exchange_funds_held, get_exchange_funds_held, set_exchange_funds_held);
-    meet!(m, a, last, signed_in, get_signed_in, set_signed_in);
-    meet!(m, a, last, remembered_exchange_login, get_remembered_exchange_login, set_remembered_exchange_login);
-    meet!(m, a, last, exchange_logout_status, get_exchange_logout_status, set_exchange_logout_status);
-    meet!(m, a, last, can_login, get_can_login, set_can_login);
-    meet!(m, a, last, quotes, get_quotes, set_quotes);
-    meet!(m, a, last, exchange_status, get_exchange_status, set_exchange_status);
-    meet!(m, a, last, exchange_balances, get_exchange_balances, set_exchange_balances);
-    meet!(m, a, last, exchange_held, get_exchange_held, set_exchange_held);
-    meet!(m, a, last, can_deposit, get_can_deposit, set_can_deposit);
-    meet!(m, a, last, can_confirm_deposit, get_can_confirm_deposit, set_can_confirm_deposit);
-    meet!(m, a, last, can_cancel_deposit, get_can_cancel_deposit, set_can_cancel_deposit);
-    meet!(m, a, last, can_withdraw, get_can_withdraw, set_can_withdraw);
-    meet!(m, a, last, deposit_open, get_deposit_open, set_deposit_open);
-    meet!(m, a, last, withdraw_open, get_withdraw_open, set_withdraw_open);
-    meet!(m, a, last, funding_reason, get_funding_reason, set_funding_reason);
-    meet!(m, a, last, funding_form, get_funding_form, set_funding_form);
-    meet!(m, a, last, funding_pending, get_funding_pending, set_funding_pending);
-    // The funding review and its identifier originate in the host.
-    a.set_funding_draft_id(m.get_funding_draft_id());
-    meet!(m, a, last, can_order, get_can_order, set_can_order);
-    meet!(m, a, last, minimum_deposit, get_minimum_deposit, set_minimum_deposit);
-    meet!(m, a, last, withdraw_fee, get_withdraw_fee, set_withdraw_fee);
-    meet!(m, a, last, withdraw_fee_expected, get_withdraw_fee_expected, set_withdraw_fee_expected);
-    meet!(m, a, last, withdraw_fee_offered, get_withdraw_fee_offered, set_withdraw_fee_offered);
-    meet!(m, a, last, withdraw_fee_cancelled, get_withdraw_fee_cancelled, set_withdraw_fee_cancelled);
-    meet!(m, a, last, order_review, get_order_review, set_order_review);
-    meet!(m, a, last, can_confirm_order, get_can_confirm_order, set_can_confirm_order);
-    meet!(m, a, last, can_confirm_withdraw, get_can_confirm_withdraw, set_can_confirm_withdraw);
-    meet!(m, a, last, can_cancel_withdraw, get_can_cancel_withdraw, set_can_cancel_withdraw);
-    meet!(m, a, last, can_snapshot, get_can_snapshot, set_can_snapshot);
-    meet!(m, a, last, can_market, get_can_market, set_can_market);
-    meet!(m, a, last, exchange_retry, get_exchange_retry, set_exchange_retry);
-    meet!(m, a, last, exchange_review, get_exchange_review, set_exchange_review);
-}
-
-/// Brings the window and the main window together now.
+/// Sync edits before dispatching actions and on each timer tick.
 fn sync() {
     OPEN.with_borrow_mut(|open| {
         let Some(open) = open.as_mut() else { return };
         let Some(app) = open.main.upgrade() else { return };
         let m = app.global::<Marketplace>();
         let a = open.window.global::<Marketplace>();
-        meet(&m, &a, &mut open.last);
+        open.mirror.sync(&m, &a);
         // The terminal and protected login/2FA sheets belong to the main
         // window. Keep the detached overview from covering those sheets.
         let sheet = app.global::<ConnectionCheck>().get_center_open()
@@ -445,9 +324,10 @@ fn open(app: &App) {
         return;
     };
     let a = window.global::<Marketplace>();
-    // 0.5.2: a global is the window's own: without this every listing failed
-    // the filter of the feed here, and the window showed none
-    window.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+    // Each window needs its own feed filter callback.
+    window.global::<crate::ui::Find>().on_matches(|name, part| {
+        name.to_lowercase().contains(part.trim().to_lowercase().as_str())
+    });
     a.set_apart_capable(true);
     a.set_apart_open(true);
     a.set_modules_open(true);
@@ -460,168 +340,87 @@ fn open(app: &App) {
         slint::CloseRequestResponse::HideWindow
     });
     OPEN.with_borrow_mut(|open| {
-        *open = Some(Open { window: window.clone_strong(), main: app.as_weak(), last: Last::default(), behind_main: false })
+        *open = Some(Open {
+            window: window.clone_strong(),
+            main: app.as_weak(),
+            mirror: Mirror::default(),
+            behind_main: false,
+        });
     });
     sync();
     m.set_apart_open(true);
     let _ = window.show();
 }
 
-/// Every action of the window goes to the main window's handler, after the
-/// two have met.
-fn forward(window: &ModulesApart) {
-    let a = window.global::<Marketplace>();
-    a.on_open_apart(move || {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_open_apart(); }
-        sync();
-    });
-    // Route edits belong to the main window. Never synthesize a consent,
-    // retry a publication or restart a service on the way to the map.
-    a.on_network_center(move |service| {
-        if let Some(app) = main_app() {
-            app.global::<Marketplace>().invoke_network_center(service);
-        }
-    });
-    a.on_reload_board(move || {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_reload_board(); }
-        sync();
-    });
-    a.on_ask_relays(move || {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_ask_relays(); }
-        sync();
-    });
-    super::marketplace::wire_board_rows(&a);
-    a.on_valid_price(|value| fly_safe_display::parse_amount(value.trim()).is_ok_and(|v| v > 0));
-    a.on_publish(move |p0, p1, p2, p3, p4, p5, p6, p7, p8| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_publish(p0, p1, p2, p3, p4, p5, p6, p7, p8); }
-        sync();
-    });
-    a.on_canonical_location(move |p0| {
-        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_canonical_location(p0))
-    });
-    a.on_place_suggestions(move |p0, p1| {
-        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_place_suggestions(p0, p1))
-    });
-    a.on_canonical_tag(move |p0| {
-        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_canonical_tag(p0))
-    });
-    a.on_tag_chips(move |p0| {
-        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_tag_chips(p0))
-    });
-    a.on_add_tag(move |p0, p1| {
-        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_add_tag(p0, p1))
-    });
-    a.on_remove_tag(move |p0, p1| {
-        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_remove_tag(p0, p1))
-    });
-    a.on_char_count(move |p0| {
-        main_app().map_or(0, |app| app.global::<Marketplace>().invoke_char_count(p0))
-    });
-    a.on_reply_fits(move |text| {
-        main_app().is_some_and(|app| app.global::<Marketplace>().invoke_reply_fits(text))
-    });
-    a.on_reply_size(move |text| {
-        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_reply_size(text))
-    });
-    a.on_body_limit(move |p0| {
-        main_app().map_or(0, |app| app.global::<Marketplace>().invoke_body_limit(p0))
-    });
-    a.on_board_action(move |p0, p1, p2| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_board_action(p0, p1, p2); }
-        sync();
-    });
-    a.on_thread_open(move |p0, p1| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_thread_open(p0, p1); }
-        sync();
-    });
-    a.on_thread_choose(move |p0| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_thread_choose(p0); }
-        sync();
-    });
-    a.on_edit_reply(move |p0| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_edit_reply(p0); }
-        sync();
-    });
-    a.on_row_shown(move |p0, p1, p2| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_row_shown(p0, p1, p2); }
-        sync();
-    });
-    a.on_thread_older(move || {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_thread_older(); }
-        sync();
-    });
-    a.on_thread_action(move |p0, p1, p2| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_thread_action(p0, p1, p2); }
-        sync();
-    });
-    a.on_glaux_settings(move || {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_glaux_settings(); }
-        sync();
-    });
-    a.on_exchange_refresh(move || {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_refresh(); }
-        sync();
-    });
-    a.on_exchange_market(move |p0| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_market(p0); }
-        sync();
-    });
-    a.on_listing_quote(move |p0, p1| {
-        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_listing_quote(p0, p1))
-    });
-    a.on_exchange_pick(move |p0| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_pick(p0); }
-        sync();
-    });
-    a.on_funding_share(move |kind, value| {
-        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_funding_share(kind, value))
-    });
-    a.on_funding_all(move |value| {
-        main_app().is_some_and(|app| app.global::<Marketplace>().invoke_funding_all(value))
-    });
-    a.on_order_total(move |p0, p1, p2| {
-        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_order_total(p0, p1, p2))
-    });
-    a.on_order_part(move |p0, p1, p2, p3| {
-        main_app().map_or(Default::default(), |app| app.global::<Marketplace>().invoke_order_part(p0, p1, p2, p3))
-    });
-    a.on_open_registration(move || {
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_open_registration(); }
-    });
-    a.on_exchange_login(move |p0, p1, p2, p3| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_login(p0, p1, p2, p3); }
-        sync();
-    });
-    a.on_exchange_auth(move |p0| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_auth(p0); }
-        sync();
-    });
-    a.on_exchange_action(move |p0, p1, p2, p3| {
-        sync();
-        if let Some(app) = main_app() { app.global::<Marketplace>().invoke_exchange_action(p0, p1, p2, p3); }
-        sync();
-    });
+fn with_main<T: Default>(call: impl FnOnce(&Marketplace<'_>) -> T) -> T {
+    main_app().map_or_else(T::default, |app| call(&app.global::<Marketplace>()))
 }
 
-/// On a computer the modules open in a window of their own; the timer keeps
-/// it and the main window together and closes it when its Close was pressed.
+// Flush detached edits before the handler reads them, then mirror its reply.
+fn dispatch(action: impl FnOnce(&Marketplace<'_>)) {
+    sync();
+    with_main(action);
+    sync();
+}
+
+fn forward(window: &ModulesApart) {
+    let view = window.global::<Marketplace>();
+    view.on_open_apart(|| dispatch(|m| m.invoke_open_apart()));
+    // The main window alone handles route changes and direct consent.
+    view.on_network_center(|service| with_main(|m| m.invoke_network_center(service)));
+    view.on_reload_board(|| dispatch(|m| m.invoke_reload_board()));
+    view.on_ask_relays(|| dispatch(|m| m.invoke_ask_relays()));
+    super::marketplace::wire_board_rows(&view);
+    view.on_publish(|title, text, kind, price, place, tags, icon, notifications, confirmed| {
+        dispatch(|m| m.invoke_publish(title, text, kind, price, place, tags, icon, notifications, confirmed))
+    });
+    view.on_canonical_location(|place| with_main(|m| m.invoke_canonical_location(place)));
+    view.on_place_suggestions(|language, typed| {
+        with_main(|m| m.invoke_place_suggestions(language, typed))
+    });
+    view.on_canonical_tag(|tag| with_main(|m| m.invoke_canonical_tag(tag)));
+    view.on_tag_chips(|tags| with_main(|m| m.invoke_tag_chips(tags)));
+    view.on_add_tag(|tags, entry| with_main(|m| m.invoke_add_tag(tags, entry)));
+    view.on_remove_tag(|tags, entry| with_main(|m| m.invoke_remove_tag(tags, entry)));
+    view.on_char_count(|text| with_main(|m| m.invoke_char_count(text)));
+    view.on_reply_fits(|text| with_main(|m| m.invoke_reply_fits(text)));
+    view.on_reply_size(|text| with_main(|m| m.invoke_reply_size(text)));
+    view.on_body_limit(|locale| with_main(|m| m.invoke_body_limit(locale)));
+    view.on_board_action(|action, id, confirmed| {
+        dispatch(|m| m.invoke_board_action(action, id, confirmed))
+    });
+
+    view.on_thread_open(|id, title| dispatch(|m| m.invoke_thread_open(id, title)));
+    view.on_thread_choose(|index| dispatch(|m| m.invoke_thread_choose(index)));
+    view.on_edit_reply(|text| dispatch(|m| m.invoke_edit_reply(text)));
+    view.on_row_shown(|listing, thread, id| dispatch(|m| m.invoke_row_shown(listing, thread, id)));
+    view.on_thread_older(|| dispatch(|m| m.invoke_thread_older()));
+    view.on_thread_action(|action, value, confirmed| {
+        dispatch(|m| m.invoke_thread_action(action, value, confirmed))
+    });
+    view.on_glaux_settings(|| dispatch(|m| m.invoke_glaux_settings()));
+
+    view.on_exchange_refresh(|| dispatch(|m| m.invoke_exchange_refresh()));
+    view.on_exchange_market(|market| dispatch(|m| m.invoke_exchange_market(market)));
+    view.on_listing_quote(|price, quote| with_main(|m| m.invoke_listing_quote(price, quote)));
+    view.on_exchange_pick(|market| dispatch(|m| m.invoke_exchange_pick(market)));
+    view.on_funding_share(|kind, typed| with_main(|m| m.invoke_funding_share(kind, typed)));
+    view.on_funding_all(|value| with_main(|m| m.invoke_funding_all(value)));
+    view.on_order_total(|price, quantity, asset| {
+        with_main(|m| m.invoke_order_total(price, quantity, asset))
+    });
+    view.on_order_part(|funds, percent, price, buy| {
+        with_main(|m| m.invoke_order_part(funds, percent, price, buy))
+    });
+    view.on_open_registration(|| with_main(|m| m.invoke_open_registration()));
+    view.on_exchange_login(|user, password, code, remember| {
+        dispatch(|m| m.invoke_exchange_login(user, password, code, remember))
+    });
+    view.on_exchange_auth(|action| dispatch(|m| m.invoke_exchange_auth(action)));
+    view.on_exchange_action(|action, a, b, c| dispatch(|m| m.invoke_exchange_action(action, a, b, c)));
+}
+
+/// Keep the detached window in sync and close it when its panel is dismissed.
 pub(super) fn wire(app: &App) {
     app.on_cover_windows(|hidden| {
         super::apart::cover(hidden);
@@ -652,10 +451,8 @@ pub(super) fn wire(app: &App) {
         // Both the selected panel and its visibility can change on one click.
         if opening.replace(true) { return; }
         let scheduled = opening.clone();
-        // 0.5.1G: the request comes from a `changed` handler of the main
-        // window. Making and showing a window runs the change handlers again,
-        // and Slint stops the program when the handler still running is
-        // reached a second time; so the window opens right after it.
+        // Opening a window can re-enter Slint's changed handler. Defer it
+        // until the current callback returns.
         let weak = weak.clone();
         Timer::single_shot(Duration::ZERO, move || {
             scheduled.set(false);

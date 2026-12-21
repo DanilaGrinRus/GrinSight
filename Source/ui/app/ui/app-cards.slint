@@ -129,7 +129,6 @@ export component RequisitesCard inherits Card {
     // On a computer the two network statuses share a full row.
     property <bool> auto-beside: !root.narrow;
     VerticalLayout {
-        // Прибор: a card made taller to end with its column keeps its rows at the top
         alignment: LayoutAlignment.start;
         padding: root.public-only ? 0px : root.narrow ? 14px : 12px;
         spacing: root.narrow ? 6px : 4px;
@@ -233,10 +232,7 @@ export component RequisitesCard inherits Card {
             clicked => { root.make-identity(); }
         }
         if root.identity-made && root.key-qr: QrView { text: root.phrase; max-side: 232px; }
-        // 0.5.2: the address book of the board, asked before publishing again.
-        // 0.5.2B-ref: the button stays while the board has not answered yet
-        // (Nostr connecting), greyed, with the reason, instead of vanishing;
-        // folded, the block keeps its short height and shows it only when it works
+        // Keep the publish action visible while Nostr connects, except in a folded card.
         if root.identity-made && (Marketplace.board-available || !root.collapsed): VerticalLayout {
             spacing: 4px;
             if !Marketplace.board-available: Muted {
@@ -270,8 +266,6 @@ export component RequisitesCard inherits Card {
             clicked => { root.show-contact-card(); }
         }
         if !root.public-only: Rectangle { height: 1px; background: Theme.line.with-alpha(0.7); }
-        // 0.4.9A Прибор: on a computer the delivery sits by Send and Receive
-        // Прибор: the connection the delivery depends on, in words, with its two actions named
         if !root.public-only && root.narrow: Text { text: @tr("Connection"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
         if !root.public-only && !root.collapsed && root.narrow: requisites-lamps := Muted { text: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr; font-size: 13px; wrap: word-wrap; }
         if !root.public-only: HorizontalLayout {
@@ -489,12 +483,10 @@ export component ConversationCard inherits Card {
     callback peer-check-compare(int);
     callback select-contact(int);
     callback chat-send(string);
-    // Прибор: the tab above already says «Conversation»
     in property <bool> titled: !Marketplace.board-available;
     // room left at the top for the tabs on the frame (CommDeck)
     in property <length> tab-room;
-    // 0.5.2B-ref: in the feed layout an unchosen conversation is one quiet line,
-    // not a big empty card beside the people it asks to choose from
+    // An empty conversation only needs one line in the feed.
     in property <bool> compact-empty;
     private property <bool> quiet: root.compact-empty && !root.selected && root.contacts.length > 0;
     // The empty dashboard panel has no composer. Leave the address book
@@ -616,8 +608,7 @@ export component ConversationCard inherits Card {
                     if root.width >= 960px: Btn { size: S; text: @tr("Ask for GRIN"); leading-icon: Icons.ask; clicked => { InvoiceFor.name = root.thread-state.name; InvoiceFor.choose-current(); root.open(4); } }
                     if root.width < 960px: IconBtn { sign: Icons.ask; says: @tr("Ask for GRIN"); clicked => { InvoiceFor.name = root.thread-state.name; InvoiceFor.choose-current(); root.open(4); } }
                 }
-                // 0.4.9A: in a narrow block (the right column of Прибор) checking,
-                // editing and deleting stay in ⋯, so the own-window button keeps its place
+                // Below 640px, move secondary actions to the menu to keep the pop-out accessible.
                 if root.width >= 640px && root.current.phrase >= 0: VerticalLayout {
                     alignment: center;
                     ContactCheckAction {
@@ -1328,9 +1319,6 @@ export component LinkCard inherits Card {
     private property <length> card-padding: root.stage-columns == 2 ? 10px : 12px;
     private property <length> stage-gap: 4px;
     private property <length> stage-area-width: root.width - 2 * root.card-padding;
-    // 0.5.3B: in the style of «Лента», in both interfaces: Tor and Nostr as two
-    // tiles with their switch and their settings, the synchronisation as a
-    // tile of its own with its stages, the modules under it
     connection-card-layout := VerticalLayout {
         alignment: start;
         padding: root.bare ? 0px : root.card-padding;

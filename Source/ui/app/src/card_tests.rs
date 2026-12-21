@@ -3474,12 +3474,31 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
             assert!(app.get_phone_status());
             app.set_phone_status(false);
             screen.paint(width);
-            button(&app, "Мои реквизиты")?.invoke_accessible_default_action();
+            let details = element(&app, "PhoneBalance::my-details")?;
+            assert_eq!(details.accessible_label().as_deref(), Some("Мои реквизиты"));
+            details.invoke_accessible_default_action();
             screen.paint(width);
-            for label in ["Найти монеты", "Скрыть личные данные"] {
+            assert_eq!(details.accessible_checked(), Some(true));
+            // With the address and message key present the scan button can
+            // be below the fold. Slint skips clipped elements during lookup.
+            let scroll = |delta_y| {
+                app.window().dispatch_event(WindowEvent::PointerScrolled {
+                    position: LogicalPosition::new(170., 380.), delta_x: 0., delta_y,
+                });
+                screen.paint(width);
+            };
+            let visible = |label| -> TestResult<()> {
                 let action = button(&app, label)?;
-                assert!(action.size().width >= 44. && action.absolute_position().x + action.size().width <= 360.);
-            }
+                let pos = action.absolute_position();
+                let size = action.size();
+                assert!(size.width >= 44. && pos.x >= 0. && pos.x + size.width <= 360., "{label}");
+                assert!(pos.y >= 0. && pos.y + size.height <= 780., "{label}");
+                Ok(())
+            };
+            scroll(-280.);
+            visible("Найти монеты")?;
+            scroll(280.);
+            visible("Скрыть личные данные")?;
             if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
                 crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("privacy-entry.bmp"))?;
             }

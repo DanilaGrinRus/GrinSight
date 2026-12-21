@@ -12,7 +12,11 @@ import { PeerRow, PeerTools } from "bear-peers.slint";
 export { PeerRow, PeerTools }
 export { Gszkr } from "gszkr.slint";
 import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
-import { NetworkTabs, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, ContactPreviewV2, ContactIssueV2, ContactCheckV2, ContactMoveV2, OutputsSheet, StandardKeys, Sheet } from "flows.slint";
+import { NetworkTabs, CreatePage, RestorePage, SignSheet, Sheet } from "flows.slint";
+import { SendSheet } from "send.slint";
+import { OutputsSheet, StandardKeys } from "outputs.slint";
+import { SlateSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet } from "receive.slint";
+import { ContactSheet, ContactPreviewV2, ContactIssueV2, ContactCheckV2, ContactMoveV2 } from "contact-forms.slint";
 import { ReleaseNews, UpdateSheet } from "wallet-header.slint";
 import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
 import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage } from "connection.slint";
@@ -65,8 +69,7 @@ export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLe
 export { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow }
 
 export component App inherits Window {
-    // 0.5.1: on a computer the modules open in a window of the system
-    // 0.5.2B «Лента»: the exchange too, to keep beside the wallet
+    // On desktop, the board and exchange can open in their own windows.
     private property <bool> apart-view: Marketplace.modules-view == 1 || Marketplace.modules-view == 3
         || (Marketplace.modules-view == 2 && Marketplace.exchange-available);
     private property <bool> modules-wanted: Marketplace.modules-open;
@@ -984,7 +987,7 @@ export component App inherits Window {
             }
             reject
         }
-        // 0.5.2A «Лента»: a sign typed while nothing else is written starts the line
+        // Typing outside a field opens the command bar.
         key-pressed(event) => {
             if root.private-screen { return accept; }
             if !Device.phone && root.page == 1 && root.sheet == 0 && !Help.open && !WalletGuideData.open
@@ -1408,7 +1411,6 @@ export component App inherits Window {
                 && (root.contacts[root.send-to].phrase == 3 || root.contacts[root.send-to].mismatch);
             tor-address: root.tor-on && root.tor-address;
             spendable: root.balance;
-            // Прибор: the ways to repair a route only when the route needs repair
             if root.send-to < 0 && !Settings.by-hand && !root.sheet-busy
                 && (!root.tor-on || (root.nostr-on && !Settings.direct-chat && Settings.chat-proxy == "" && root.tor-tone == 2) || root.addr-tone == 2): VerticalLayout {
                 spacing: 6px;
@@ -2320,10 +2322,7 @@ export component App inherits Window {
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation { visible: !ConnectionCheck.center-open;}
         if root.page == 1 && root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && !Welcome.open: PeopleOffer { visible: !ConnectionCheck.center-open;}
-        // 0.5.2A «Лента»: the first window leads through Tor, Nostr, the board and the exchange
-        // 0.5.3: the three ways to pay on the new wallet, once, before the first window
-        // Keep these overlays inside the parent's system-bar and keyboard insets.
-        // 0.5.3B: first the interface and the card name, on a computer
+        // Keep onboarding overlays within the system-bar and keyboard insets.
         if root.page == 1 && root.sheet == 0 && Onboarding.interface-due && !ConnectionCheck.open: InterfaceSheet {
             x: 0px;
             y: 0px;

@@ -64,7 +64,7 @@ pub(crate) fn new_id(bytes: usize) -> String {
 impl Wire {
     pub(crate) fn text(&self) -> Option<String> {
         let mut body = json!({ "g": self.group, "n": self.name, "m": self.members, "i": self.id, "t": self.text });
-        if !self.kind.is_empty() { body["k"] = json!(self.kind); }
+        if !self.kind.is_empty() { body.as_object_mut()?.insert("k".into(), json!(self.kind)); }
         Some(format!("{MARK}{}", serde_json::to_string(&body).ok()?))
     }
 
@@ -138,7 +138,8 @@ fn gather_with_choices(conversations: &[(String, Vec<super::Said>)], choices: &V
     // what names a group and its members: the owner's newest message, or,
     // before the owner wrote, the first one that came; a later message of a
     // member does not change who is in it
-    let mut groups: BTreeMap<String, (Group, Option<(bool, u64, bool)>)> = BTreeMap::new();
+    type NameSource = (bool, u64, bool); // outgoing, timestamp, explicit edit
+    let mut groups: BTreeMap<String, (Group, Option<NameSource>)> = BTreeMap::new();
     // A normal text (including one sent before a delayed notice arrived)
     // cannot undo a departure. Only a deliberate local edit can do that.
     let mut departures: BTreeMap<(String, String), u64> = BTreeMap::new();
@@ -337,9 +338,9 @@ pub(super) fn gather_from(summaries: &mut [super::view::ConversationSummary], ch
         }
         let Ok(response) = call("paycore.messages.list", json!({ "key": summary.key })) else { continue };
         let Some(list) = apart::MessageList::read(&response) else { continue };
-        let arrivals = response["messages"].as_array().into_iter().flatten().filter_map(|m| {
-            if m["group_arrival"] != true || m["dir"] != "in" { return None; }
-            let w = Wire::read(m["text"].as_str()?)?;
+        let arrivals = field(&response, "messages").as_array().into_iter().flatten().filter_map(|m| {
+            if !m.get("group_arrival")?.as_bool()? || m.get("dir")?.as_str()? != "in" { return None; }
+            let w = Wire::read(m.get("text")?.as_str()?)?;
             if !w.members.contains(&summary.key) { return None; }
             Some((w.group.clone(), format!("{}:{}:{}", w.group, summary.key, w.id)))
         }).collect();
@@ -614,7 +615,7 @@ fn send_kind(app: &App, group: &Group, post: Post<'_>, done: impl FnOnce(&App) +
         if let Some(key) = archive {
             let saved = client.call("paycore.messages.archive", json!({ "key": key, "local_exit": true, "items": [
                 { "dir": "out", "id": new_id(32), "at": unix_now(), "text": words }
-            ] }), QUICK).is_ok_and(|reply| reply["added"].as_u64() == Some(1));
+            ] }), QUICK).is_ok_and(|reply| field(&reply, "added").as_u64() == Some(1));
             return (usize::from(!saved), 0, Vec::new());
         }
         let mut sent = Vec::new();
@@ -624,7 +625,7 @@ fn send_kind(app: &App, group: &Group, post: Post<'_>, done: impl FnOnce(&App) +
                 sent.push(key.clone());
             }
         }
-        (to.len() - sent.len(), to.len(), sent)
+        (to.len().saturating_sub(sent.len()), to.len(), sent)
     }, move |app, (failed, all, sent)| {
         let window = app.global::<crate::ui::Groups>();
         window.set_busy(false);

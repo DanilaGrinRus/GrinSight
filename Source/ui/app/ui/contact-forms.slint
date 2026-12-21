@@ -1,0 +1,938 @@
+import { FormError, Divider, Btn, Heading, Muted, Ask, Icons, Icon, IconBtn, Segment, ContactPeerHint } from "parts.slint";
+import { ChatRequests } from "request-state.slint";
+import { ContactRoutes, LinkChannels } from "contact-routes.slint";
+import { Theme, Device, Files, Settings, Glaux, Back, Words } from "theme.slint";
+import { Field, QrView, Sheet, WalletCheckBox } from "flows.slint";
+
+// A new contact: a name and the contact's key for messages.
+// A signed v2 link is never copied into the editable v1 fields.
+component ContactChannelV2 inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> note;
+    in property <string> sign;
+    in property <bool> present: true;
+    spacing: 9px;
+    Icon { sign: root.sign; size: 18px; tint: Theme.text; }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 600; }
+        Muted { text: root.note; font-size: 12px; overflow: elide; }
+    }
+    if root.present: Icon { sign: Icons.tick; size: 16px; tint: Theme.muted; }
+}
+
+component ContactChannelsV2 inherits Rectangle {
+    in property <int> relay-count;
+    in property <bool> has-i2p;
+    in property <string> grin;
+    in property <bool> invited;
+    border-width: 1px; border-color: Theme.line; background: Theme.text.with-alpha(0.045); border-radius: Theme.corner(12px);
+    VerticalLayout {
+        padding: 10px; spacing: 6px;
+        ContactChannelV2 { title: "Nostr"; sign: Icons.send; note: @tr("Relays") + " · " + root.relay-count; }
+        Divider {}
+        ContactChannelV2 { title: "GlauxMail"; sign: Icons.key; note: root.has-i2p ? @tr("Via I2P") : @tr("Public keys"); }
+        Divider {}
+        ContactChannelV2 { title: @tr("Grin address"); sign: Icons.contact-card; note: root.grin != "" ? root.grin : @tr("Not included"); present: root.grin != ""; }
+        if root.invited: Divider {}
+        if root.invited: ContactChannelV2 { title: @tr("Invitation"); sign: Icons.qr; note: @tr("Included in the link"); }
+    }
+}
+
+export component ContactPreviewV2 inherits Sheet {
+    in property <int> relay-count;
+    in property <bool> invited;
+    in property <bool> has-i2p;
+    in property <string> grin;
+    in property <bool> nostr-enabled;
+    in property <bool> busy;
+    in property <bool> upgrade;
+    in property <bool> saved;
+    in property <string> error;
+    in property <string> name;
+    in property <string> identity;
+    in property <string> details;
+    private property <string> password;
+    private property <bool> mutual;
+    private property <bool> consent;
+    callback save-card(string, bool, bool, bool);
+    in property <string> legacy;
+    private property <bool> merge;
+    private property <bool> merging: root.legacy != "" && !root.decline && (!root.nostr || root.incoming != 0);
+    in property <int> incoming; // 0 link, 1 Nostr request, 2 response
+    in property <string> own;
+    in property <string> result;
+    callback prepare(string);
+    callback mail(string, string, bool, bool, bool, bool);
+    private property <bool> via-nostr;
+    private property <bool> expanded;
+    row-spacing: root.width < 440px ? 5px : 9px;
+    private property <bool> decline;
+    private property <bool> send;
+    private property <string> invitation;
+    private property <bool> nostr: root.incoming != 0 || root.via-nostr;
+    private property <bool> shares: root.nostr && !root.decline && root.incoming != 2;
+    private property <bool> upgrades: root.upgrade && !root.decline && (!root.nostr || root.incoming != 0);
+    private property <bool> ready: root.displayed-revision == root.revision && (!root.shares || root.nostr-enabled) && (root.nostr ? (root.send && (!root.shares || root.own != "")) : root.mutual)
+        && (!root.upgrades || root.consent) && (!root.merging || root.merge);
+    function reset-choice() {
+        root.password = "";
+        root.invitation = "";
+        root.mutual = false;
+        root.merge = false;
+        root.consent = false;
+        root.send = false;
+    }
+    in property <int> revision;
+    private property <int> displayed-revision: -1;
+    init => { root.displayed-revision = root.revision; }
+    changed revision => {
+        root.expanded = false;
+        root.via-nostr = false;
+        root.decline = false;
+        root.reset-choice();
+        root.displayed-revision = root.revision;
+    }
+    changed identity => { root.expanded = false; root.reset-choice(); }
+    changed incoming => { root.reset-choice(); }
+    changed legacy => { root.reset-choice(); }
+    changed saved => { root.reset-choice(); }
+    changed via-nostr => { root.reset-choice(); }
+    changed decline => { root.reset-choice(); }
+    changed own => { root.reset-choice(); }
+    can-close: !root.busy;
+    title: @tr("You received a card") + " · v2";
+    card-width: 510px;
+    footer-label: root.saved ? @tr("Done") : root.busy ? @tr("Please wait…")
+        : root.decline ? @tr("Decline request") : root.incoming != 0 ? @tr("Accept contact")
+        : root.nostr ? @tr("Send request via Nostr") : @tr("Add only");
+    footer-cancel: root.saved || root.busy ? "" : @tr("Cancel");
+    footer-cancel-danger: false;
+    footer-enabled: root.saved || (!root.busy && root.identity != "" && root.ready && root.password != "");
+    footer-cancelled => { if !root.busy { root.reset-choice(); root.close(); } }
+    footer-action => {
+        if root.saved { root.close(); }
+        else if root.footer-enabled {
+            if root.nostr {
+                root.mail(root.password, root.invitation, root.send, root.consent, root.decline, root.merge);
+            } else {
+                root.save-card(root.password, root.mutual, root.consent, root.merge);
+            }
+            root.invitation = "";
+            root.password = "";
+        }
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        Rectangle {
+            width: 42px; height: 42px; border-radius: 21px; background: Theme.text.with-alpha(0.045);
+            Icon { size: 22px; x: 10px; y: 10px; sign: Icons.contact-card; tint: Theme.text; }
+        }
+        VerticalLayout {
+            Heading { text: root.name; wrap: char-wrap; }
+            Muted { text: @tr("Signature valid") + " · " + @tr("Identity not verified"); color: Theme.muted; wrap: word-wrap; }
+        }
+    }
+    if !root.saved && (root.width >= 440px || root.expanded): ContactChannelsV2 {
+        relay-count: root.relay-count; has-i2p: root.has-i2p; grin: root.grin; invited: root.invited;
+    }
+    if !root.saved && root.width < 440px && !root.expanded: Muted {
+        text: "Nostr · GlauxMail" + (root.has-i2p ? " · I2P" : "") + (root.grin != "" ? " · GRIN" : "");
+        wrap: word-wrap;
+    }
+    if root.saved || root.expanded: Muted { text: "ID · " + root.identity; wrap: char-wrap; }
+    if root.saved || root.expanded: Btn {
+        size: S; text: @tr("Copy ID for verification"); clicked => {
+            identity-copy.text = root.identity; identity-copy.select-all(); identity-copy.copy(); identity-copy.text = "";
+        }
+        identity-copy := TextInput { visible: false; width: 0px; height: 0px; }
+    }
+    if root.saved: Muted {
+        text: root.result != "" ? root.result : @tr("Saved in the v2 address book. No message was sent. Compare the six words separately.");
+        wrap: word-wrap;
+    }
+    if !root.saved: VerticalLayout {
+        spacing: root.width < 440px ? 5px : 10px;
+        Btn {
+            size: S; text: root.expanded ? @tr("Hide details") : @tr("Show signed details");
+            clicked => { root.expanded = !root.expanded; }
+        }
+        if root.expanded: Muted { text: root.details; wrap: char-wrap; }
+        if !root.nostr-enabled && (root.incoming == 0 || root.incoming == 1): Muted {
+            text: @tr("Nostr is off. Exchange QR codes in person."); wrap: word-wrap; color: Theme.muted;
+        }
+        if root.incoming == 0: HorizontalLayout {
+            spacing: 8px;
+            Segment { text: @tr("Mutual QR"); selected: !root.via-nostr; enabled: !root.busy; clicked => { root.via-nostr = false; } }
+            Segment { text: "Nostr"; selected: root.via-nostr; enabled: !root.busy && root.nostr-enabled; clicked => { root.via-nostr = true; } }
+        }
+        if root.incoming != 0: HorizontalLayout {
+            spacing: 8px;
+            Segment { text: @tr("Accept"); selected: !root.decline; enabled: !root.busy; clicked => { root.decline = false; } }
+            Segment { text: @tr("Decline"); selected: root.decline; enabled: !root.busy; clicked => { root.decline = true; } }
+        }
+        if !root.nostr: Muted {
+            text: @tr("Only save here after exchanging QR codes in person. A link alone is not enough.");
+            wrap: word-wrap;
+        }
+        if !root.nostr: mutual-check := WalletCheckBox {
+            text: @tr("We scanned each other’s QR codes");
+            checked <=> root.mutual;
+            enabled: !root.busy;
+        }
+        if root.shares: VerticalLayout {
+            spacing: 8px;
+            Btn { text: @tr("Paste my signed v2 card"); enabled: !root.busy;
+                clicked => { mine.text = ""; mine.paste(); root.prepare(mine.text); mine.text = ""; }
+            }
+            mine := TextInput { width: 0px; height: 0px; visible: false; }
+            if root.own != "": Muted { text: root.own; wrap: char-wrap; }
+            if root.incoming == 0 && root.invited: Muted { text: @tr("Invitation included in the link."); }
+            if root.incoming == 0 && !root.invited && root.invitation == "": Muted {
+                text: Theme.caution + @tr("Without a code, the request only reaches people who accept requests from everyone.");
+                wrap: word-wrap; color: Theme.warn;
+            }
+            if root.incoming == 0 && !root.invited: Field {
+                label: @tr("Invitation code (if required)");
+                enabled: !root.busy;
+                text <=> root.invitation;
+                secret: true;
+                with-paste: true;
+            }
+        }
+        if root.nostr: WalletCheckBox {
+            text: root.decline ? @tr("Discard this request without adding a contact")
+                : root.incoming == 2 ? @tr("Save this reply as a contact")
+                : @tr("Send my displayed card to this person via Nostr");
+            checked <=> root.send;
+            enabled: !root.busy && (!root.shares || root.own != "");
+        }
+        if root.merging: Muted { text: @tr("Existing contacts") + "\n" + root.legacy; wrap: char-wrap; }
+        if root.merging: Muted {
+            text: Theme.caution + @tr("Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit.");
+            wrap: word-wrap; color: Theme.warn;
+        }
+        if root.merging: WalletCheckBox {
+            text: @tr("Link these contacts and compare six words again");
+            checked <=> root.merge;
+            enabled: !root.busy;
+        }
+        if root.upgrades: Muted {
+            text: Theme.caution + @tr("Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged.");
+            wrap: word-wrap;
+            color: Theme.warn;
+        }
+        if root.upgrades: upgrade-check := WalletCheckBox {
+            text: @tr("I agree to upgrade this profile");
+            checked <=> root.consent;
+            enabled: !root.busy;
+        }
+        Field {
+            label: @tr("Wallet password");
+            password-field: true;
+            text <=> root.password;
+            enabled: !root.busy && root.ready;
+        }
+        if root.error != "": Muted { text: root.error; color: Theme.failure; wrap: word-wrap; }
+    }
+}
+
+export component ContactCheckV2 inherits Sheet {
+    in property <bool> busy;
+    in property <string> error;
+    in property <[string]> words;
+    in property <int> verdict;
+    in property <[string]> directory;
+    in property <string> directory-note;
+    in property <string> identity;
+    in property <string> display-name;
+    in property <string> details;
+    in property <bool> verified;
+    in property <bool> blocked;
+    in property <bool> connected;
+    private property <string> manual;
+    private property <string> password;
+    private property <int> selection: -1;
+    private property <int> offset;
+    private property <bool> consent;
+    private property <bool> reviewed: root.identity != "";
+    private property <bool> can-add: root.reviewed && root.words.length == 0 && root.verified && !root.blocked && !root.connected;
+    changed identity => { root.consent = false; root.password = ""; }
+    changed verdict => { root.consent = false; root.password = ""; }
+    callback list-cards(string);
+    callback review(int, string, string);
+    callback add-nostr(string, bool);
+    in property <bool> glaux-allowed;
+    callback add-glaux(string, bool);
+    private property <bool> glaux-consent;
+    private property <bool> can-glaux: root.reviewed && root.words.length == 0 && root.glaux-allowed && !root.blocked && root.verdict >= 0;
+    changed details => { root.password = ""; root.glaux-consent = false; root.consent = false; }
+    changed words => { root.password = ""; root.glaux-consent = false; root.consent = false; }
+    callback check(string, string, int);
+    can-close: !root.busy;
+    title: root.reviewed ? @tr("Compare six words") : @tr("Saved v2 contacts");
+    card-width: 490px;
+    row-spacing: 8px;
+    if !root.reviewed: VerticalLayout {
+        spacing: 6px;
+        if root.directory-note != "": Muted { text: root.directory-note; }
+        if root.directory.length > 0: Muted { text: @tr("Choose a contact or enter an ID below."); }
+        for i in min(6, max(0, root.directory.length - root.offset)): Segment {
+            text: root.directory[root.offset + i]; selected: root.selection == root.offset + i; enabled: !root.busy;
+            clicked => { root.password = ""; root.manual = ""; root.selection = root.selection == root.offset + i ? -1 : root.offset + i; }
+        }
+        if root.directory.length > 6: HorizontalLayout {
+            spacing: 6px;
+            Btn {
+                size: S; text: @tr("Back"); enabled: !root.busy && root.offset > 0;
+                clicked => { root.selection = -1; root.password = ""; root.offset -= 6; }
+            }
+            Muted { text: "" + (root.offset + 1) + "–" + min(root.directory.length, root.offset + 6) + " / " + root.directory.length; }
+            Btn {
+                size: S; text: @tr("Next"); enabled: !root.busy && root.offset + 6 < root.directory.length;
+                clicked => { root.selection = -1; root.password = ""; root.offset += 6; }
+            }
+        }
+        if root.selection == -1: Field {
+            label: @tr("Contact ID from the signed card"); text <=> root.manual; enabled: !root.busy;
+        }
+    }
+    if root.reviewed: VerticalLayout {
+        spacing: 5px;
+        Heading { text: root.display-name; wrap: char-wrap; }
+        Muted { text: "ID · " + root.identity; wrap: char-wrap; }
+        if root.words.length == 0 && root.details != "": Muted { text: root.details; wrap: char-wrap; }
+        if root.words.length == 0 && root.verdict == 0: Muted {
+            text: root.verified ? @tr("Verified by six words") : @tr("Identity not verified");
+            color: root.verified ? Theme.state-ok : Theme.muted; wrap: word-wrap;
+        }
+        if root.blocked: Muted { text: Theme.caution + @tr("An existing contact conflicts with this card. Nothing will be overwritten."); color: Theme.warn; }
+    }
+    if root.words.length == 6: VerticalLayout {
+        spacing: 8px;
+        Muted { text: Theme.caution + @tr("Compare in person or by a trusted call. Do not send the words in this chat."); color: Theme.warn; wrap: word-wrap; }
+        for row in 3: HorizontalLayout {
+            spacing: 8px;
+            for col in 2: Heading { text: "" + (row * 2 + col + 1) + " · " + root.words[row * 2 + col]; horizontal-stretch: 1; }
+        }
+    }
+    if (root.verdict == 0 && (!root.reviewed || root.details != "")) || root.can-add || root.can-glaux: Field { label: @tr("Wallet password"); password-field: true; text <=> root.password; enabled: !root.busy; }
+    if root.words.length == 6: HorizontalLayout {
+        spacing: 8px;
+        Btn { text: @tr("Different"); enabled: !root.busy && root.password != ""; clicked => { root.check(root.identity, root.password, -1); root.password = ""; } }
+        Btn { text: @tr("All match"); kind: primary; enabled: !root.busy && root.password != ""; clicked => { root.check(root.identity, root.password, 1); root.password = ""; } }
+    }
+    if root.verdict != 0: Muted {
+        text: root.verdict == 1 ? @tr("Verified by six words") : @tr("Possible address substitution. Do not pay. Ask for a fresh card another way.");
+        color: root.verdict == 1 ? Theme.state-ok : Theme.failure;
+        wrap: word-wrap;
+    }
+    if !root.reviewed && root.manual == "" && root.selection == -1: Btn {
+        text: @tr("Load saved contacts"); enabled: !root.busy && root.password != "";
+        clicked => { root.offset = 0; root.list-cards(root.password); root.password = ""; }
+    }
+    if !root.reviewed && (root.manual != "" || root.selection >= 0): Btn {
+        text: @tr("Review contact and channels"); enabled: !root.busy && root.password != "";
+        clicked => { root.review(root.selection, root.manual, root.password); root.password = ""; }
+    }
+    if root.can-glaux: VerticalLayout {
+        spacing: 6px;
+        WalletCheckBox {
+            text: @tr("I checked the name and GlauxMail key above"); checked <=> root.glaux-consent; enabled: !root.busy;
+        }
+        Btn {
+            text: @tr("Add GlauxMail to active contacts"); enabled: root.glaux-consent && !root.busy && root.password != "";
+            clicked => { root.add-glaux(root.password, root.glaux-consent); root.password = ""; root.glaux-consent = false; }
+        }
+    }
+    if root.can-add: VerticalLayout {
+        spacing: 6px;
+        WalletCheckBox {
+            text: @tr("I checked the name and Nostr key above"); checked <=> root.consent; enabled: !root.busy;
+        }
+        Btn {
+            text: @tr("Add Nostr to active contacts"); enabled: root.consent && !root.busy && root.password != "";
+            clicked => { root.add-nostr(root.password, root.consent); root.password = ""; root.consent = false; }
+        }
+    }
+    if root.verdict != 0 || (root.connected && root.details == ""): Btn { text: @tr("Done"); enabled: !root.busy; clicked => { root.close(); } }
+    if root.reviewed && root.verdict == 0 && root.words.length == 0 && root.details != "": Btn {
+        text: @tr("Show six words"); enabled: !root.busy && root.password != "" && root.identity != "";
+        clicked => { root.check(root.identity, root.password, 0); root.password = ""; }
+    }
+    if root.error != "": Muted { text: root.error; color: Theme.failure; wrap: word-wrap; }
+}
+
+export component ContactMoveV2 inherits Sheet {
+    in property <bool> busy;
+    in property <string> error;
+    in property <string> source;
+    in property <string> target;
+    in property <string> note;
+    in property <string> signed-data;
+    in property <bool> finished;
+    private property <int> mode;
+    private property <string> link;
+    private property <string> record;
+    private property <string> password;
+    private property <bool> agreed;
+    private property <bool> reviewed: root.target != "";
+    callback relocate(int, string, string, string, bool);
+    can-close: !root.busy;
+    title: @tr("Move identity");
+    card-width: 530px;
+    row-spacing: 7px;
+    if !root.reviewed: VerticalLayout {
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 6px;
+            Segment { selected: root.mode == 0; text: @tr("My ID"); enabled: !root.busy; clicked => { root.mode = 0; root.password = ""; } }
+            Segment { selected: root.mode == 1; text: @tr("Old wallet"); enabled: !root.busy; clicked => { root.mode = 1; root.password = ""; root.link = ""; } }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Segment { selected: root.mode == 2; text: @tr("New wallet"); enabled: !root.busy; clicked => { root.mode = 2; root.password = ""; root.record = ""; } }
+            Segment { selected: root.mode == 3; text: @tr("Contact"); enabled: !root.busy; clicked => { root.mode = 3; root.password = ""; root.link = ""; root.record = ""; } }
+        }
+        if root.mode == 0: Muted { text: @tr("Start in the new wallet. Take its ID to the old wallet."); }
+        if root.mode == 1 || root.mode == 3: Field { label: root.mode == 1 ? @tr("New wallet ID") : @tr("New signed card"); text <=> root.link; enabled: !root.busy; }
+        if root.mode >= 2: Field { label: root.mode == 2 ? @tr("Signed offer") : @tr("Both signatures"); text <=> root.record; enabled: !root.busy; }
+    }
+    if root.source != "": Muted { text: @tr("Old ID") + "\n" + root.source; wrap: char-wrap; }
+    if root.reviewed: Muted { text: @tr("New wallet ID") + "\n" + root.target; wrap: char-wrap; }
+    if root.note != "": Muted { text: root.note; wrap: char-wrap; }
+    if root.reviewed && root.mode != 0 && !root.finished: VerticalLayout {
+        spacing: 8px;
+        Muted {
+            text: root.mode == 3 ? Theme.caution + @tr("Anyone with the old recovery words can claim a move. Check independently. Verification will be reset.")
+                : Theme.caution + @tr("Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here.");
+            color: Theme.warn; wrap: word-wrap;
+        }
+        WalletCheckBox { text: @tr("I checked both IDs and agree to the move"); checked <=> root.agreed; enabled: !root.busy; }
+    }
+    if !root.finished && !(root.mode == 0 && root.reviewed): VerticalLayout {
+        spacing: 6px;
+        if root.mode != 3 || root.reviewed: Field { label: @tr("Wallet password"); text <=> root.password; password-field: true; enabled: !root.busy; }
+        Btn {
+            text: !root.reviewed ? @tr("Review") : root.mode == 3 ? @tr("Apply move") : @tr("Sign move");
+            enabled: !root.busy && (root.password != "" || (root.mode == 3 && !root.reviewed)) && (!root.reviewed || root.agreed);
+            clicked => {
+                root.relocate(root.mode, root.link, root.record, root.password, root.agreed);
+                root.password = "";
+            }
+        }
+    }
+    if root.finished: Muted {
+        text: root.mode == 1 ? @tr("Take the signed offer to the new wallet.") : root.mode == 2 ?
+            @tr("Share both signatures and your new signed card with your contacts.") : @tr("Identity moved. Compare six words again before paying.");
+        wrap: word-wrap;
+    }
+    if (root.mode == 0 && root.reviewed) || root.signed-data != "": Btn {
+        text: root.mode == 0 ? @tr("Copy ID") : root.mode == 1 ? @tr("Copy offer") : @tr("Copy both signatures");
+        clicked => {
+            data-copy.text = root.mode == 0 ? root.target : root.signed-data;
+            data-copy.select-all(); data-copy.copy(); data-copy.text = "";
+        }
+        data-copy := TextInput { visible: false; width: 0px; height: 0px; }
+    }
+    if root.error != "": Muted { text: root.error; color: Theme.failure; wrap: word-wrap; }
+}
+
+component CardRelayChoices inherits VerticalLayout {
+    in property <[string]> relays;
+    in property <bool> busy;
+    in-out property <bool> first;
+    in-out property <bool> second;
+    in-out property <bool> third;
+    spacing: 5px;
+    if root.relays.length > 0: WalletCheckBox { text: root.relays[0]; checked <=> root.first; enabled: !root.busy; }
+    if root.relays.length > 1: WalletCheckBox { text: root.relays[1]; checked <=> root.second; enabled: !root.busy; }
+    if root.relays.length > 2: WalletCheckBox { text: root.relays[2]; checked <=> root.third; enabled: !root.busy; }
+}
+
+export component ContactIssueV2 inherits Sheet {
+    in property <bool> busy;
+    in property <string> error;
+    in property <[string]> relays;
+    in property <string> link;
+    in property <bool> invite;
+    in property <bool> allow-legacy;
+    private property <string> password;
+    in property <bool> grin-ready;
+    // Personal and public audiences have independent drafts. Changing tabs
+    // must not export a private name, relay selection, or payment address.
+    private property <string> personal-name: Settings.card-name;
+    private property <string> public-name;
+    private property <string> name: root.publishable ? root.public-name : root.personal-name;
+    private property <bool> first: true;
+    private property <bool> second: true;
+    private property <bool> third: true;
+    private property <bool> public-first;
+    private property <bool> public-second;
+    private property <bool> public-third;
+    private property <bool> grin: true;
+    private property <bool> public-grin;
+    private property <bool> i2p: true;
+    private property <bool> i2p-ready: Glaux.known && Glaux.enabled && Glaux.i2p-ready;
+    in property <bool> signed-i2p;
+    in property <bool> signed-grin;
+    in property <string> card-name;
+    in property <int> relay-count;
+    in property <int> card-mask;
+    in property <bool> upgrade;
+    in property <string> status;
+    in property <string> mode;
+    in property <bool> concealed;
+    in property <bool> copied;
+    in-out property <bool> publishable;
+    private property <bool> confirmed;
+    private property <bool> menu-open;
+    in property <bool> previous-invalid;
+    private property <string> pending;
+    private property <bool> revoke: root.pending != "";
+    private property <bool> draft: root.status == "missing" || root.status == "changed" || root.status == "edit";
+    private property <bool> ready: !root.concealed && root.status == "ready" && root.link != "";
+    private property <bool> use-first: root.relays.length > 0 && (root.publishable ? root.public-first : root.first);
+    private property <bool> use-second: root.relays.length > 1 && (root.publishable ? root.public-second : root.second);
+    private property <bool> use-third: root.relays.length > 2 && (root.publishable ? root.public-third : root.third);
+    private property <int> selected: (root.use-first ? 1 : 0) + (root.use-second ? 2 : 0) + (root.use-third ? 4 : 0);
+    callback issue(string, string, int, bool, bool, bool);
+    callback present(string);
+    callback legacy();
+    function reset-form() {
+        root.password = ""; root.confirmed = false; root.menu-open = false; root.pending = "";
+    }
+    function choose(public-tab: bool) {
+        if root.publishable != public-tab {
+            root.reset-form();
+            root.publishable = public-tab;
+            root.present("switch");
+        }
+    }
+    function load-card() {
+        root.reset-form();
+        if root.publishable {
+            root.public-name = root.card-name;
+            root.public-grin = root.signed-grin;
+            root.public-first = mod(root.card-mask, 2) == 1;
+            root.public-second = mod(root.card-mask, 4) >= 2;
+            root.public-third = root.card-mask >= 4;
+        } else {
+            root.personal-name = root.card-name;
+            root.grin = root.signed-grin;
+            root.i2p = root.signed-i2p;
+            root.first = mod(root.card-mask, 2) == 1;
+            root.second = mod(root.card-mask, 4) >= 2;
+            root.third = root.card-mask >= 4;
+        }
+
+    }
+    changed concealed => { root.reset-form(); }
+    changed status => { root.reset-form(); if root.status == "changed" { root.load-card(); } }
+    can-close: !root.busy;
+    title: @tr("My contact card");
+    card-width: 560px;
+    row-spacing: 8px;
+    footer-label: root.revoke ? "" : root.draft ? @tr("Sign my contact card")
+        : root.ready ? (root.copied ? @tr("Copied") : @tr("Copy the card")) : "";
+    footer-enabled: !root.busy && !root.concealed && !root.revoke && (root.ready
+        || (root.draft && root.selected != 0 && root.password != "" && root.name != "" && (!root.upgrade || root.confirmed)));
+    footer-action => {
+        if root.footer-enabled {
+            if root.ready { root.present("copy"); }
+            else if root.draft {
+                root.issue(root.name, root.password, root.selected, !root.publishable && root.i2p-ready && root.i2p,
+                    root.grin-ready && (root.publishable ? root.public-grin : root.grin), root.upgrade && root.confirmed);
+                root.password = "";
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 5px;
+        Segment { text: @tr("Show in person"); selected: !root.publishable; enabled: !root.busy; clicked => { root.choose(false); } }
+        Segment { text: @tr("For publication"); selected: root.publishable; enabled: !root.busy; clicked => { root.choose(true); } }
+        card-menu := IconBtn { sign: Icons.more; says: @tr("More"); enabled: !root.busy; clicked => { root.pending = ""; root.menu-open = !root.menu-open; } }
+    }
+    if root.menu-open && !root.revoke: VerticalLayout {
+        spacing: 6px;
+        if root.ready && root.invite && !root.publishable: Btn {
+            size: S; text: @tr("Change code"); enabled: !root.busy;
+            clicked => { root.pending = "new"; }
+        }
+        if root.allow-legacy: Btn { size: S; text: @tr("For older versions"); enabled: !root.busy; clicked => { root.reset-form(); root.legacy(); } }
+        Btn { size: S; text: @tr("Revoke all invitations"); enabled: !root.busy; clicked => { root.password = ""; root.pending = "rotate"; } }
+    }
+    if root.revoke: VerticalLayout {
+        spacing: 6px;
+        Muted { text: root.pending == "new" ? Theme.caution + @tr("The old QR code will stop working for new requests. Your other invitations will still work.") : Theme.caution + @tr("All issued invitations will stop working. Pending requests will stay in your inbox."); color: Theme.warn; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 6px;
+            Btn { text: @tr("Cancel"); enabled: !root.busy; clicked => { root.reset-form(); } }
+            Btn { text: @tr("Confirm"); enabled: !root.busy; clicked => { root.present(root.pending); root.reset-form(); } }
+        }
+    }
+    if root.mode == "off": VerticalLayout {
+        spacing: 4px;
+        Muted { text: @tr("Chat requests will not arrive."); color: Theme.muted; wrap: word-wrap; }
+        Btn { text: @tr("Change setting"); size: S; enabled: !root.busy; clicked => { root.reset-form(); ChatRequests.show(false); } }
+    }
+    if root.status == "loading" || root.status == "changed" || root.status == "revoked" || root.status == "full": Muted {
+        color: root.status == "changed" || root.status == "full" ? Theme.warn : Theme.muted;
+        text: root.status == "loading" ? @tr("Please wait…")
+            : root.status == "changed" ? Theme.caution + @tr("Details changed. Update your card.")
+            : root.status == "revoked" ? @tr("Invitations revoked. Reopen your card to get a new code.")
+            : Theme.caution + @tr("All 128 codes are active. Wait for one to run out or revoke all invitations.");
+    }
+    if root.status == "unavailable" || root.status == "full": Btn { text: @tr("Try again"); enabled: !root.busy; clicked => { root.present("retry"); } }
+    if root.draft: VerticalLayout {
+        spacing: 7px;
+        Muted {
+            text: root.publishable ? @tr("No I2P address or invitation code. Nothing is posted automatically.")
+                : @tr("Your personal card includes a permanent code when you require an invitation.");
+            wrap: word-wrap;
+        }
+        if root.publishable: Field { label: @tr("Name"); text <=> root.public-name; enabled: !root.busy; }
+        if !root.publishable: Field { label: @tr("Name"); text <=> root.personal-name; enabled: !root.busy; }
+        Rectangle {
+            border-radius: Theme.corner(12px); border-width: 1px; border-color: Theme.line; background: Theme.card;
+            VerticalLayout {
+                padding: 10px; spacing: 5px;
+                ContactChannelV2 { title: "Nostr"; sign: Icons.send; note: @tr("Key and relays"); present: root.selected != 0 && root.relays.length > 0; }
+                if root.relays.length == 0: Muted { text: Theme.caution + @tr("Choose Nostr relays in the connection settings first."); color: Theme.warn; wrap: word-wrap; }
+                if !root.publishable: CardRelayChoices {
+                    relays: root.relays; busy: root.busy;
+                    first <=> root.first; second <=> root.second; third <=> root.third;
+                }
+                if root.publishable: CardRelayChoices {
+                    relays: root.relays; busy: root.busy;
+                    first <=> root.public-first; second <=> root.public-second; third <=> root.public-third;
+                }
+                Divider {}
+                ContactChannelV2 { title: "GlauxMail"; sign: Icons.key; note: @tr("Public keys"); }
+                if !root.publishable && root.i2p-ready: WalletCheckBox { text: @tr("Include my I2P address"); checked <=> root.i2p; enabled: !root.busy; }
+                if !root.publishable && root.i2p-ready && root.i2p: Muted { text: Theme.caution + @tr("This address can reveal when you are online."); color: Theme.warn; wrap: word-wrap; }
+                Divider {}
+                if root.grin-ready && !root.publishable: WalletCheckBox { text: @tr("Include my GRIN address"); checked <=> root.grin; enabled: !root.busy; }
+                if root.grin-ready && root.publishable: WalletCheckBox { text: @tr("Include my GRIN address"); checked <=> root.public-grin; enabled: !root.busy; }
+            }
+        }
+        if root.upgrade: Muted {
+            text: Theme.caution + @tr("Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged.");
+            color: Theme.warn; wrap: word-wrap;
+        }
+        if root.upgrade: WalletCheckBox { text: @tr("I agree to upgrade this profile"); checked <=> root.confirmed; enabled: !root.busy; }
+        Field { label: @tr("Wallet password"); password-field: true; text <=> root.password; enabled: !root.busy; }
+        if root.status == "edit": Btn { text: @tr("Cancel"); enabled: !root.busy; clicked => { root.reset-form(); root.present("cancel"); } }
+    }
+    if root.ready && !root.revoke: VerticalLayout {
+        spacing: 8px;
+        if root.invite && !root.publishable: Heading { text: @tr("Permanent code"); horizontal-alignment: center; }
+        if root.previous-invalid && root.invite: Muted { text: Theme.caution + @tr("The previous QR code no longer works for new requests."); color: Theme.warn; wrap: word-wrap; }
+        QrView { text: root.link; max-side: min(root.width - 38px, 316px); allow-save: false; }
+        Heading { text: root.card-name; wrap: char-wrap; horizontal-alignment: center; }
+        HorizontalLayout {
+            spacing: 6px;
+            if Device.phone: Btn { text: @tr("Share"); enabled: !root.busy; clicked => { root.present("share"); } }
+            Btn { text: @tr("Edit"); leading-icon: Icons.edit; enabled: !root.busy; clicked => { root.load-card(); root.present("edit"); } }
+        }
+        if root.invite: Muted {
+            text: Theme.caution + @tr("If your card is forwarded, a stranger can request a chat. The chat starts only if you agree.");
+            color: Theme.warn; wrap: word-wrap;
+        }
+        ContactChannelsV2 {
+            relay-count: root.relay-count;
+            has-i2p: root.signed-i2p; grin: root.signed-grin ? @tr("Included") : ""; invited: root.invite;
+        }
+    }
+    if root.error != "": Muted { text: root.error; color: Theme.failure; wrap: word-wrap; }
+}
+
+export component ContactSheet inherits Sheet {
+    in property <bool> busy;
+    in property <string> error;
+    can-close: !root.busy;
+    callback add(string, string, string);
+    callback paste-card(string);
+    in property <bool> signed-ready;
+    in property <[string]> inbox;
+    callback review-request(int);
+    callback show-tool(int);
+    // 0.5.0: the files of the wallet's folder a card can be taken from
+    private property <bool> card-picking: false;
+    private property <[string]> card-files;
+    in property <bool> card-filled;
+    in property <bool> name-shortened;
+    in property <string> duplicate;
+    in property <string> previous-address;
+    in property <bool> can-update-address;
+    private property <bool> confirming-update: false;
+    changed npub => { root.confirming-update = false; }
+    changed previous-address => { root.confirming-update = false; }
+    changed address => { root.confirming-update = false; }
+    // O64: a contact that is there already is changed in the same window:
+    // its name and address; the message key is the contact itself
+    in property <bool> editing;
+    // O65: the check code and the mark that it was compared
+    in property <bool> checked;
+    in property <int> phrase;
+    in property <bool> peer-check-hint;
+    callback peer-check-dismiss();
+    in property <string> code;
+    callback show-code();
+    callback check(bool);
+    callback mismatch();
+    in property <string> stored-key;
+    in property <string> stored-address;
+    private property <bool> can-compare: root.stored-key != "" && root.stored-address != "" && root.address == root.stored-address;
+    private property <bool> mismatch-reported: false;
+    changed can-compare => { root.mismatch-reported = false; }
+    in-out property <string> name;
+    in-out property <string> npub;
+    in-out property <string> address;
+    // 0.5.0: opened to compare the check code: the check is the whole window,
+    // the fields of the contact are one press away
+    in-out property <bool> comparing;
+    private property <bool> check-only: root.comparing && root.editing;
+    title: root.check-only ? @tr("Compare the check code") : root.editing ? @tr("Change the contact") : @tr("New contact");
+    if !root.editing && !root.card-filled: Muted {
+        text: @tr("Scan the QR with your phone camera and open the link in GrinSight, or paste the card here.");
+        wrap: word-wrap;
+    }
+    if !root.editing: Btn {
+        size: S;
+        text: @tr("Paste contact card");
+        enabled: !root.busy;
+        clicked => {
+            card-clipboard.text = "";
+            card-clipboard.paste();
+            root.paste-card(card-clipboard.text);
+            card-clipboard.text = "";
+        }
+    }
+    // 0.5.0: a card someone saved as a file and passed on, from the wallet's folder
+    if !root.editing: Btn {
+        size: S;
+        text: root.card-picking ? @tr("Close the list") : @tr("From a file");
+        enabled: !root.busy;
+        clicked => {
+            if (root.card-picking) { root.card-picking = false; } else { root.card-files = Files.list(); root.card-picking = true; }
+        }
+    }
+    if !root.editing && root.card-picking: VerticalLayout {
+        spacing: 4px;
+        if root.card-files.length == 0: Muted { text: @tr("No files yet. Put a .txt or .slatepack file into this folder: ") + Files.folder; font-size: 12px; }
+        for name[i] in root.card-files: Btn {
+            size: S;
+            text: name;
+            clicked => {
+                root.card-picking = false;
+                root.paste-card(Files.load(i));
+            }
+        }
+    }
+    if !root.editing && root.signed-ready: VerticalLayout {
+        spacing: 6px;
+        Btn { size: S; enabled: !root.busy; text: @tr("Signed requests via Nostr"); clicked => { root.review-request(-1); } }
+        Btn { size: S; enabled: !root.busy; text: @tr("My contact card"); clicked => { root.show-tool(1); } }
+        Btn { size: S; enabled: !root.busy; text: @tr("Saved cards"); clicked => { root.show-tool(2); } }
+        for item[i] in root.inbox: Btn {
+            size: S; enabled: !root.busy; text: item; clicked => { root.review-request(i); }
+        }
+    }
+    card-clipboard := TextInput { width: 0px; height: 0px; visible: false; }
+    if root.card-filled: Heading { text: @tr("Filled in from a contact card"); font-size: 15px; wrap: word-wrap; }
+    if root.card-filled && !root.editing && root.npub != "" && root.npub == ChatRequests.card-key: Btn {
+        text: @tr("Request a chat");
+        enabled: !root.busy;
+        clicked => { ChatRequests.show(true); }
+    }
+    if root.name-shortened: Muted { text: @tr("The contact name was shortened to fit."); }
+    if root.card-filled: Muted {
+        text: @tr("Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”.", root.name == "" ? @tr("the contact") : root.name);
+        wrap: word-wrap;
+    }
+    if root.duplicate != "": Muted { text: root.duplicate; }
+    if root.editing && !root.check-only: Muted { text: @tr("The name and the wallet address can be changed. The message key cannot: with another key it is another contact — add that one and delete this."); }
+    if root.check-only: Heading { text: root.name; font-size: 16px; wrap: word-wrap; }
+    if root.duplicate == "" && !root.check-only: Field { label: @tr("Name"); hint: @tr("what you call them"); text <=> root.name; }
+    if !root.editing && root.duplicate == "": Field { label: @tr("Message key"); hint: "npub1…"; plain: true; with-paste: true; text <=> root.npub; }
+    grin-address-field := Field {
+        // comparing: the field is in the way unless the address is still to be saved
+        private property <bool> wanted: root.duplicate == "" && !(root.check-only && root.can-compare);
+        visible: self.wanted;
+        min-height: self.wanted ? self.preferred-height : 0px;
+        max-height: self.wanted ? 1000px : 0px;
+        label: @tr("Wallet address (optional)");
+        hint: "grin1…";
+        plain: true;
+        with-paste: true;
+        text <=> root.address;
+    }
+    if root.editing && !root.check-only && ContactRoutes.choices.length > 0: LinkChannels {
+        stored: root.stored-address;
+        unchanged: root.address == root.stored-address && root.name == ContactRoutes.editing-name;
+        busy: root.busy;
+    }
+    if root.editing: Rectangle {
+        background: Theme.bg;
+        border-radius: Theme.corner(10px);
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Heading { text: @tr("Check contact details"); font-size: 15px; wrap: word-wrap; }
+            Muted { text: @tr("To check the phrase, each wallet must have both of the other person's details saved: their public Nostr key (npub…) and Grin address (grin1… or tgrin1…)."); font-size: 13px; wrap: word-wrap; }
+            Muted { text: @tr("Public Nostr key"); font-size: 12px; font-weight: 700; }
+            Text {
+                text: root.stored-key == "" ? @tr("Missing") : root.stored-key;
+                color: root.stored-key == "" ? Theme.muted : Theme.text;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            Muted { text: @tr("Grin address"); font-size: 12px; font-weight: 700; }
+            Text {
+                text: root.stored-address == "" ? @tr("Missing") : root.stored-address;
+                color: root.stored-address == "" ? Theme.muted : Theme.text;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.stored-key != "" && root.stored-address == "": Muted {
+                text: Theme.caution + @tr("Save the Grin address before you start the check.");
+                color: Theme.warn;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.stored-key != "" && root.stored-address == "" && root.address == "": Btn {
+                size: S;
+                text: @tr("Add Grin address");
+                enabled: !root.busy;
+                clicked => { if (!root.busy) { grin-address-field.focus-it(); } }
+            }
+            if root.stored-address != "" && root.address != root.stored-address: Muted {
+                text: Theme.caution + @tr("Save a changed address first: the code is of the saved one, and the mark goes when the address changes.");
+                color: Theme.warn;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.can-compare: Muted {
+                text: @tr("Compare all six words with your contact over a trusted channel, for example by calling them.");
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            if root.can-compare && (root.mismatch-reported || root.phrase == 3): Text {
+                text: "! " + @tr("check code does not match — check the address");
+                color: Theme.failure;
+                font-size: 13px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            if root.can-compare && root.checked && !root.mismatch-reported && root.phrase != 3: Text {
+                text: "✓ " + @tr("Contact verified");
+                color: Theme.state-ok;
+                font-size: 13px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            // 0.5.2: the automatic check passed; the owner confirms it in one step
+            if root.can-compare && !root.checked && !root.mismatch-reported && root.phrase == 2: Rectangle {
+                border-radius: Theme.corner(10px);
+                border-width: 1px;
+                border-color: Theme.line-strong;
+                background: Theme.text.with-alpha(0.045);
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 6px;
+                    Text { text: @tr("The automatic check passed"); color: Theme.text; font-size: 14px; font-weight: 700; wrap: word-wrap; }
+                    Muted {
+                        text: @tr("The six words matched in the conversation: both wallets keep each other's details right. Confirm if you are sure this is the right person — you know them, or you compared the words over a call.");
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    auto-confirm := Btn {
+                        kind: primary;
+                        text: @tr("Confirm");
+                        enabled: !root.busy;
+                        clicked => { if (!root.busy) { root.mismatch-reported = false; root.check(true); } }
+                    }
+                }
+            }
+            if root.can-compare && root.peer-check-hint && !root.checked: ContactPeerHint {
+                contact-name: root.name;
+                compare => { if !root.busy { root.show-code(); } }
+                dismiss => { root.peer-check-dismiss(); }
+            }
+            if root.can-compare && root.code != "": Text { text: root.code; color: Theme.text; font-size: 15px; font-weight: 700; wrap: word-wrap; }
+            if root.code == "" || !root.can-compare: Btn {
+                size: S;
+                text: @tr("Show the check code");
+                enabled: root.can-compare && !root.busy;
+                opacity: root.can-compare && !root.busy ? 1.0 : 0.65;
+                clicked => { if (root.can-compare && !root.busy) { root.show-code(); } }
+            }
+            if root.can-compare && root.code != "" && !root.checked: Btn {
+                size: S;
+                text: @tr("They are the same");
+                enabled: !root.busy;
+                clicked => { if (!root.busy) { root.mismatch-reported = false; root.check(true); } }
+            }
+            if root.can-compare && root.code != "" && !root.checked: Muted {
+                text: @tr("The contact will get a hint to compare the code on their side.");
+                font-size: 12px;
+            }
+            if root.can-compare && root.code != "" && !root.mismatch-reported: Btn {
+                size: S;
+                text: @tr("Words do not match");
+                enabled: !root.busy;
+                clicked => {
+                    if (!root.busy) {
+                        root.mismatch-reported = true;
+                        root.mismatch();
+                        if (root.checked) { root.check(false); }
+                    }
+                }
+            }
+            if root.can-compare && root.checked: Btn {
+                size: S;
+                text: @tr("Take the mark off");
+                enabled: !root.busy;
+                clicked => { if (!root.busy) { root.check(false); } }
+            }
+        }
+    }
+    if root.check-only: Btn {
+        kind: text;
+        size: S;
+        text: @tr("Change the contact's details");
+        enabled: !root.busy;
+        clicked => { if (!root.busy) { root.comparing = false; } }
+    }
+    if root.can-update-address: VerticalLayout {
+        spacing: 6px;
+        Muted { text: @tr("Current address"); }
+        Text { text: root.previous-address == "" ? @tr("Missing") : root.previous-address; color: Theme.text; wrap: word-wrap; font-size: 13px; }
+        Muted { text: @tr("New address"); }
+        Text { text: root.address; color: Theme.text; wrap: word-wrap; font-size: 13px; }
+        if root.confirming-update: Muted { text: Theme.caution + @tr("Updating the address clears the contact’s check mark."); color: Theme.warn; }
+        Btn {
+            kind: root.confirming-update ? primary : outline;
+            size: L;
+            busy: root.busy;
+            busy-text: @tr("Saving…");
+            text: root.confirming-update ? @tr("Confirm address update") : @tr("Update address");
+            clicked => {
+                if (!root.busy) {
+                    if root.confirming-update { root.add(root.name, root.npub, root.address); }
+                    else { root.confirming-update = true; }
+                }
+            }
+        }
+    }
+    if root.error != "": FormError { text: root.error; }
+    if root.duplicate == "" && !(root.check-only && root.can-compare): Btn {
+        kind: primary;
+        size: L;
+        busy: root.busy;
+        busy-text: @tr("Saving…");
+        text: root.editing ? @tr("Save") : @tr("Save contact");
+        clicked => { if (!root.busy) { root.add(root.name, root.npub, root.address); } }
+    }
+}

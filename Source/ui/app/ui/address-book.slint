@@ -147,7 +147,6 @@ export component AddressBookWindow inherits Window {
                             private property <bool> matches: root.search == "" || Find.matches(c.name, root.search);
                             visible: self.matches;
                             height: self.matches ? 60px : 0px;
-                            // 0.5.3 (D2): as in Лента's list of people
                             border-radius: Theme.corner(12px);
                             background: row-touch.has-hover ? Theme.text.with-alpha(0.08) : Theme.card;
                             accessible-role: button;

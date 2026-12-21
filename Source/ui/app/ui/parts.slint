@@ -579,9 +579,7 @@ export component Muted inherits Text {
     wrap: word-wrap;
 }
 
-// 0.5.2B-ref: the four steps of a payment as four bars, one element for both
-// interfaces. Green: made. Orange: going on now. Grey: ahead. Red: the payment
-// stopped at this step. The step is always said in words next to the bar.
+// Four payment stages. Only a failed stage is shown in red.
 export component StepBar inherits HorizontalLayout {
     // 1..4: the step going on now; 0: nothing to show
     in property <int> step;

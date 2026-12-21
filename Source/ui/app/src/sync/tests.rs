@@ -987,3 +987,70 @@ fn a_payment_kept_by_another_cause_is_not_a_failure_of_tor() {
     // it is the chain's own state, shown whole in the synchronisation block
     assert!(chain_words(&f).iter().any(|line| line.contains("the node would not take it")), "{:?}", chain_words(&f));
 }
+
+#[test]
+fn phase_details_distinguish_an_observed_zero_from_an_unreached_milestone() {
+    let value = serde_json::json!({"peer":{"elapsed_ms":51,"p2p_payload_bytes":0,"peers":2},"wallet":null});
+    let summary = phase_summary(&value);
+    assert!(summary.as_deref().is_some_and(|s| s.contains("not ready") && s.contains("first peer 0.1 s")
+        && s.contains("headers —") && s.contains("peers 2") && !s.contains("data")), "{summary:?}");
+    let ready = phase_summary(&serde_json::json!({"peer":{"elapsed_ms":11825,"p2p_payload_bytes":0,"peers":1},
+        "wallet":{"elapsed_ms":15350,"p2p_payload_bytes":3_500_000,"peers":4}}));
+    assert!(ready.as_deref().is_some_and(|s| s.starts_with("Wallet ready in 15.4 s") && s.contains("first peer 11.8 s")
+        && s.contains("data 3.3 MB") && s.contains("peers 4")), "{ready:?}");
+    let facts = Facts { answered: true, sync_phases: summary.clone(), ..Facts::default() };
+    assert!(rows(&facts).iter().any(|r| Some(&r.value) == summary.as_ref() && r.tone == 0));
+    assert!(phase_summary(&serde_json::json!({"wallet":null})).is_none());
+}
+
+#[test]
+fn the_way_to_verified_is_a_list_with_running_times_until_the_wallet_is_at_the_tip() {
+    let mark = |ms: u64| serde_json::json!({"elapsed_ms": ms, "p2p_payload_bytes": 0, "peers": 2});
+    let value = serde_json::json!({"peer": mark(17_600), "headers": mark(17_600), "state": null, "blocks": null,
+        "quorum": mark(20_300), "wallet": null, "now_ms": 84_000});
+    let mut f = Facts {
+        answered: true,
+        sync_phases: phase_summary(&value),
+        sync_steps: phase_steps(&value),
+        chain: Part { configured: true, phase: "ready".into(),
+            problem: "headers verified to 4143723 from a built-in starting point (4115520); collecting the state at 4140720: 288 of 308 pieces; no node is connected (65 known; last at 10:39)".into(),
+            ..Part::default() },
+        ..Facts::default()
+    };
+    let shown = rows(&f);
+    let value_of = |label: &str| shown.iter().find(|r| r.label == label).map(|r| r.value.clone());
+    assert_eq!(value_of("Until verified").as_deref(), Some("going on for 1 min 24 s"));
+    assert_eq!(value_of("Connected to a Grin node").as_deref(), Some("✓ in 17.6 s"));
+    // the state is worked on: its time runs from the last step reached before it
+    assert_eq!(value_of("Network state collected").as_deref(), Some("in progress 1 min 06 s · 288 of 308 pieces"));
+    assert_eq!(value_of("Blocks up to the tip").as_deref(), Some("not yet"));
+    assert_eq!(value_of("Chain tip verified").as_deref(), Some("✓ in 20.3 s"));
+    assert!(value_of("First sync milestones").is_none());
+    // a statement with "; " inside its brackets is one line
+    assert!(chain_words(&f).iter().any(|line| line == "no node is connected (65 known; last at 10:39)"));
+    assert_eq!(statements("a; b (c; d); e"), vec!["a", "b (c; d)", "e"]);
+    assert_eq!(statements("; узел (a (b; c); d); ; 3;4; "), ["узел (a (b; c); d)", "3;4"]);
+    // at the tip: the run in one line again
+    let done = serde_json::json!({"peer": mark(17_600), "headers": mark(17_600), "state": mark(70_000), "blocks": mark(90_000),
+        "quorum": mark(20_300), "wallet": mark(95_000), "now_ms": 96_000});
+    f.sync_steps = phase_steps(&done);
+    f.sync_phases = phase_summary(&done);
+    let shown = rows(&f);
+    assert!(shown.iter().any(|r| r.label == "First sync milestones"));
+    assert!(!shown.iter().any(|r| r.label == "Until verified"));
+}
+
+#[test]
+fn partial_timing_data_preserves_zero_and_missing_stages() {
+    let value = serde_json::json!({
+        "peer": {"elapsed_ms": 0}, "state": {"elapsed_ms": 890},
+        "headers": {"elapsed_ms": "missing"}, "now_ms": 1500
+    });
+    let steps = phase_steps(&value);
+    assert_eq!(steps, Some(Steps {
+        marks: [Some(0), None, Some(890), None, None, None],
+        now_ms: Some(1500),
+    }));
+    // The one-line report requires both peer count and byte count.
+    assert_eq!(phase_summary(&value), None);
+}
