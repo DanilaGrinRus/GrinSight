@@ -119,15 +119,20 @@ fn offer(encoded: &str, network: Network) -> Result<MoveOffer> {
     MoveOffer::decode(&bytes, network)
 }
 
+fn key_id(text: &str) -> Result<Key> {
+    let mut id = [0; 32];
+    hex::decode_to_slice(text, &mut id).map_err(|_| "identity format")?;
+    if hex::encode(id) != text {
+        return Err("identity format");
+    }
+    Ok(id)
+}
+
 fn propose(p: Proposal, identity: &Identity, time: u64) -> Result<Value> {
     if !p.confirm_identity_only || p.from != hex::encode(identity.id()) {
         return Err("confirm move source");
     }
-    let mut to = [0; 32];
-    hex::decode_to_slice(&p.to, &mut to).map_err(|_| "move target format")?;
-    if hex::encode(to) != p.to {
-        return Err("move target format");
-    }
+    let to = key_id(&p.to).map_err(|_| "move target format")?;
     let signed = identity.propose(to, time)?;
     Ok(json!({"offer":URL_SAFE_NO_PAD.encode(signed.bytes())}))
 }
@@ -229,7 +234,33 @@ fn destination(status: &Value) -> Result<Key> {
         .map_err(|_| "I2P destination size")
 }
 
-fn preview(data: Preview, network: Network) -> Result<Value> {
+fn active_book(host: &Host, wallet: &OpenWallet, password: &Secret) -> Result<Option<Book>> {
+    let opened = host
+        .opened_for_session(password.0.as_bytes())
+        .map_err(|_| "profile authentication")?;
+    opened
+        .contact_generation()
+        .map(|generation| super::vault::read_active(&wallet.lease, &opened.secrets, generation))
+        .transpose()
+}
+
+const ENCODED_MOVE_LEN: usize = 274;
+
+fn move_to_card(encoded: &str, network: Network, card: &Card) -> Result<Move> {
+    if encoded.len() != ENCODED_MOVE_LEN {
+        return Err("move length");
+    }
+    let bytes = URL_SAFE_NO_PAD
+        .decode(encoded)
+        .map_err(|_| "move encoding")?;
+    let movement = Move::decode(&bytes, network)?;
+    if !movement.matches(card) {
+        return Err("move destination mismatch");
+    }
+    Ok(movement)
+}
+
+fn preview(data: Preview, network: Network) -> Result<(Card, Value)> {
     let (card, invitation) = Card::parse_invitation(&data.link, network)?;
     let fields = card.channels();
     let hrp = if network == Network::Main {
@@ -249,24 +280,14 @@ fn preview(data: Preview, network: Network) -> Result<Value> {
         "address":address,"signature_valid":true,"verified":false,"has_invitation":invitation.is_some(),
     });
     if let Some(encoded) = data.record {
-        if encoded.len() != 274 {
-            return Err("move length");
-        }
-        let bytes = URL_SAFE_NO_PAD
-            .decode(encoded)
-            .map_err(|_| "move encoding")?;
-        let movement = Move::decode(&bytes, network)?;
-        if !movement.matches(&card) {
-            return Err("move destination mismatch");
-        }
-        let (from, to, time) = movement.details();
+        let (from, to, time) = move_to_card(&encoded, network, &card)?.details();
         let object = result.as_object_mut().ok_or("preview")?;
         object.insert(
             "move".into(),
             json!({"from":hex::encode(from),"to":hex::encode(to),"time":time}),
         );
     }
-    Ok(result)
+    Ok((card, result))
 }
 
 fn relays(host: &Host) -> Result<Vec<&str>> {
@@ -358,8 +379,7 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
         "relays" => Ok(json!({"relays":relays(host).map_err(bad_params)?})),
         "preview" => {
             let input: Preview = request(line).map_err(bad_params)?;
-            let card = Card::parse(&input.link, wallet.network).map_err(bad_params)?;
-            let mut response = preview(input, wallet.network).map_err(bad_params)?;
+            let (card, mut response) = preview(input, wallet.network).map_err(bad_params)?;
             legacy::preview(wallet, &card, &mut response).map_err(bad_params)?;
             let upgrade = crate::profile::contact_upgrade_required(&host.places.profile)?;
             response
@@ -421,6 +441,33 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_keeps_the_invitation_outside_the_signed_move_target() -> Result<()> {
+        use crate::contact_v2::tests::{card, profile};
+        let old = Identity::from_profile(&profile(7))?;
+        let new = Identity::from_profile(&profile(8))?;
+        let movement = new.countersign(&old.propose(new.id(), 10)?)?;
+        let input = |link| Preview {
+            link,
+            record: Some(URL_SAFE_NO_PAD.encode(movement.bytes())),
+        };
+        let target = card(8)?;
+        let (link, _) = target.present(Some([3; 16]))?;
+        let (parsed, response) = preview(input(link), Network::Test)?;
+        assert_eq!(parsed.link(), target.link());
+        assert_eq!(response.get("has_invitation"), Some(&json!(true)));
+        assert_eq!(
+            response.pointer("/move/to"),
+            Some(&json!(hex::encode(target.id())))
+        );
+        assert_eq!(
+            preview(input(card(7)?.link()), Network::Test).err(),
+            Some("move destination mismatch")
+        );
+        Ok(())
+    }
+
     #[test]
     fn move_signing_requires_explicit_consent_matching_both_wallets() -> Result<()> {
         let identity = |n| Identity {

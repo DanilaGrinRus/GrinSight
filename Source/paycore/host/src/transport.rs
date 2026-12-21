@@ -1,12 +1,6 @@
-//! The transport process, as the payment core sees it.
-//!
-//! The core gets a `Mailbox` at once; the process behind it may still be
-//! bringing up its network, may have failed to, or may have died. Until it
-//! is ready nothing is published, nothing arrives and nothing can be sealed;
-//! the answers are the cautious ones of the pipe ("busy", "nothing", never
-//! "there is no stored reply"). A transport that is down is started again
-//! after a pause, with the same identity, and only after the previous
-//! process is gone.
+//! Nonblocking Nostr helper lifecycle. The core gets a mailbox immediately.
+//! Until the helper is ready, delivery stays busy and stored replies are
+//! unknown. Restart only after the previous process has released its files.
 use fly_paycore_bridge::pipe::{Config, PipeMailbox, Starting};
 use fly_paycore_bridge::ports::{Envelope, Incoming, Mailbox, Published, TransportSpec};
 use crate::connection::Way;
@@ -22,8 +16,7 @@ const PUBLISH_TIMEOUT_MS: u32 = 20_000;
 const POLL_MS: u32 = 100;
 /// Longest wait for the transport's network to come up, in seconds.
 const START_TIMEOUT_SECS: u32 = 180;
-/// Longest wait for the answer to one call.
-// A cold publication may need one connection followed by one relay ACK.
+/// A cold publication needs time for both connection and relay acknowledgement.
 const CALL_TIMEOUT: Duration = Duration::from_millis(PUBLISH_TIMEOUT_MS as u64 * 2 + 5_000);
 
 /// Where the transport program is and what it is told that is not secret.
@@ -47,8 +40,7 @@ pub struct Launcher {
     pub data_dir: String,
     /// Pause before a transport that is down is started again.
     pub retry: Duration,
-    /// The owner's Tor switch: the transport speaks through Tor only, so
-    /// while it is set there is no process.
+    /// Current Nostr route, or the legacy Tor switch if no route is configured.
     pub off: crate::chain::TorSwitch,
 }
 
@@ -104,7 +96,7 @@ enum Stage {
     Starting(Starting),
     Ready(PipeMailbox),
     Down(Instant),
-    /// The owner has Tor switched off: nothing runs, nothing is retried.
+    /// Suspended until a usable route and valid preferences are available.
     Off,
 }
 
@@ -118,8 +110,7 @@ pub struct HostMailbox {
     contacts_pending: bool,
     stage: Stage,
     report: SharedReport,
-    /// The change of the bridges or of the Nostr route the process was
-    /// started under (K201, 0.5.4A).
+    /// Nostr route and bridge revision at launch.
     turn: u64,
 }
 
@@ -167,7 +158,7 @@ impl HostMailbox {
         mailbox
     }
 
-    /// With Tor switched off: whatever ran is let go, and that is said.
+    /// Stop the helper while the selected route is unavailable.
     fn rest(&mut self) {
         self.stage = Stage::Off;
         let reason = if self.launcher.off.way() == Some(Way::Pending) {
@@ -182,15 +173,16 @@ impl HostMailbox {
         });
     }
 
-    /// The relays use their own Tor client. The onion listener may still be starting.
+    /// Relay startup is independent of the onion listener.
     fn launch(&mut self) {
         self.config.tor_bridges = self.launcher.off.bridge_text();
         self.config.start_timeout_secs = crate::connection::bridge_start_seconds(&self.config.tor_bridges, START_TIMEOUT_SECS);
         (self.config.relay, self.config.chat_relay) = self.launcher.active_relays();
         if let Some(route) = self.launcher.off.route() {
-            self.config.direct_chat = route.nostr_direct();
-            self.config.payments_without_tor = route.nostr_direct();
-            if route.nostr_direct() { self.config.tor_bridges.clear(); }
+            let direct = route.nostr_direct();
+            self.config.direct_chat = direct;
+            self.config.payments_without_tor = direct;
+            if direct { self.config.tor_bridges.clear(); }
             self.config.socks_proxy.clear();
         }
         self.turn = crate::chain::nostr_turn(&self.launcher.off);
@@ -215,7 +207,6 @@ impl HostMailbox {
     }
 
     fn down(&mut self, why: String) {
-        // whatever was there is dropped here, and its process with it
         self.stage = Stage::Down(Instant::now());
         update(&self.report, |r| {
             r.phase = Phase::Down;
@@ -225,17 +216,15 @@ impl HostMailbox {
     }
 
     fn advance_launch(&mut self) {
-        // K193: the switch decides first, in both directions, at once
         if self.launcher.invalid_preferences {
             return;
         }
         match (self.network_blocked(), matches!(self.stage, Stage::Off)) {
             (true, false) => self.rest(),
             (false, true) => self.launch(),
-            // K201: the bridges were changed - a new process, on the new lines, at once
             (false, false) if (!self.without_tor() || self.launcher.off.way().is_some())
                 && crate::chain::nostr_turn(&self.launcher.off) != self.turn => {
-                // the old one first, to its end: two at once would contend for the same files
+                // Drop the old helper before opening its files on the new route.
                 self.stage = Stage::Down(Instant::now());
                 self.launch();
             }
@@ -289,15 +278,11 @@ impl HostMailbox {
             _ => None,
         }
     }
-}
 
-impl Drop for HostMailbox {
-    fn drop(&mut self) {
-        update(&self.report, |r| *r = Report::default());
+    fn require_live(&mut self) -> Result<&mut PipeMailbox, String> {
+        self.live().ok_or_else(|| "the transport is not ready".into())
     }
-}
 
-impl HostMailbox {
     fn network_blocked(&self) -> bool {
         self.launcher.off.way().map_or_else(
             || !self.without_tor() && crate::chain::tor_is_off(&self.launcher.off),
@@ -316,9 +301,9 @@ impl HostMailbox {
         self.launcher.off.way().is_none() && self.without_tor() && !self.launcher.payments_without_tor
     }
 
-    fn publish_envelope(&mut self, envelope: &Envelope, chat: bool) -> Published {
+    fn try_publish(&mut self, send: impl FnOnce(&mut PipeMailbox) -> Published) -> Published {
         let Some(mailbox) = self.live() else { return Published::Busy };
-        let result = if chat { mailbox.publish_chat(envelope) } else { mailbox.publish(envelope) };
+        let result = send(mailbox);
         let problem = mailbox.problem();
         self.tell(problem);
         result
@@ -329,15 +314,19 @@ impl HostMailbox {
     }
 }
 
+impl Drop for HostMailbox {
+    fn drop(&mut self) {
+        update(&self.report, |r| *r = Report::default());
+    }
+}
+
 impl Mailbox for HostMailbox {
     fn invitation_step(
         &mut self,
         listen: bool,
         outgoing: Option<fly_paycore_mailbox::Invitation>,
     ) -> Result<fly_paycore_mailbox::InvitationBatch, String> {
-        // This is chat traffic. live() enforces the current network switch
-        // and waits for the existing Nostr helper, including after a restart.
-        self.live().ok_or("the transport is not ready")?.invitation_step(listen, outgoing)
+        self.require_live()?.invitation_step(listen, outgoing)
     }
 
     fn poll_startup(&mut self) {
@@ -381,16 +370,13 @@ impl Mailbox for HostMailbox {
         if self.chat_only() && !text.starts_with(fly_paycore_wallet::MESSAGE_PREFIX) {
             return Err("payments without Tor are off in Nostr settings".into());
         }
-        match self.live() {
-            Some(mailbox) => mailbox.seal(to, text),
-            None => Err("the transport is not ready".to_string()),
-        }
+        self.require_live()?.seal(to, text)
     }
     fn publish(&mut self, envelope: &Envelope) -> Published {
         if self.chat_only() {
             return Published::Busy;
         }
-        self.publish_envelope(envelope, false)
+        self.try_publish(|mailbox| mailbox.publish(envelope))
     }
     fn publishing_payment(&self) -> Option<[u8; 32]> {
         match &self.stage {
@@ -407,7 +393,7 @@ impl Mailbox for HostMailbox {
         reported
     }
     fn publish_chat(&mut self, envelope: &Envelope) -> Published {
-        self.publish_envelope(envelope, true)
+        self.try_publish(|mailbox| mailbox.publish_chat(envelope))
     }
     fn next_incoming(&mut self) -> Option<Incoming> {
         let chat_only = self.chat_only();
@@ -420,7 +406,6 @@ impl Mailbox for HostMailbox {
             }
         }
         if incoming.is_none() {
-            // the end of a round: a good moment to ask how it is going
             let problem = mailbox.problem();
             self.tell(problem);
         }
@@ -430,21 +415,21 @@ impl Mailbox for HostMailbox {
         if let Stage::Ready(mailbox) = &self.stage {
             if mailbox.stored_during_publication(incoming).is_some() { return Ok(true); }
         }
-        self.live().ok_or_else(|| "the transport is not ready".to_string())?.owns_incoming(incoming)
+        self.require_live()?.owns_incoming(incoming)
     }
     fn incoming_info(&mut self, incoming: &[u8; 32]) -> Result<(bool, Option<u64>), String> {
         if let Stage::Ready(mailbox) = &self.stage {
             if let Some(info) = mailbox.stored_during_publication(incoming) { return Ok(info); }
         }
-        self.live().ok_or("the transport is not ready")?.incoming_info(incoming)
+        self.require_live()?.incoming_info(incoming)
     }
     fn decline_incoming(&mut self, incoming: &[u8; 32]) -> Result<(), String> {
-        self.live().ok_or("the transport is not ready")?.decline_incoming(incoming)
+        self.require_live()?.decline_incoming(incoming)
     }
 
     fn resend_reply(&mut self, incoming: &[u8; 32]) -> Option<Published> {
         if self.chat_only() { return Some(Published::Busy); }
-        // without a transport to ask, "no stored reply" is not ours to say
+        // None means the helper confirmed that no stored reply exists.
         match self.live() {
             Some(mailbox) => mailbox.resend_reply(incoming),
             None => Some(Published::Busy),
@@ -452,13 +437,7 @@ impl Mailbox for HostMailbox {
     }
     fn reply(&mut self, incoming: &[u8; 32], text: &str) -> Published {
         if self.chat_only() { return Published::Busy; }
-        let Some(mailbox) = self.live() else {
-            return Published::Busy;
-        };
-        let outcome = mailbox.reply(incoming, text);
-        let problem = mailbox.problem();
-        self.tell(problem);
-        outcome
+        self.try_publish(|mailbox| mailbox.reply(incoming, text))
     }
     fn done(&mut self, incoming: &[u8; 32]) {
         if let Some(mailbox) = self.live() {
@@ -466,7 +445,7 @@ impl Mailbox for HostMailbox {
         }
     }
     fn finish_incoming(&mut self, incoming: &[u8; 32]) -> Result<(), String> {
-        self.live().ok_or("the transport is not ready")?.finish_incoming(incoming)
+        self.require_live()?.finish_incoming(incoming)
     }
     fn problem(&mut self) -> Option<String> {
         self.live()?.problem()

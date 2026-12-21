@@ -6,6 +6,7 @@
 //! opens the file. The text is sealed in pieces, each a request small enough
 //! for the pipe; a piece is bound to its number, so pieces cannot be
 //! reordered or left out of the middle unnoticed.
+use crate::profile::hex;
 use crate::{bad_params, fail, HostFail};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::XChaCha20Poly1305;
@@ -25,10 +26,6 @@ const TAG: &[u8] = b"grinsight-book-1";
 
 fn refused(name: &'static str) -> HostFail {
     fail(-32056, name, "")
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn unhex(text: &str) -> Option<Vec<u8>> {

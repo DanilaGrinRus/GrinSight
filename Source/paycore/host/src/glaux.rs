@@ -11,6 +11,7 @@ mod checked;
 use checked::{Checked, TestResult};
 
 use crate::glaux_transport::{validate_peer, GlauxIdentity, GlauxMailbox, GlauxPeer, MAX_ALSO, NEARBY_GROUP_PORT};
+use crate::profile::hex;
 use fly_paycore_bridge::ports::{Envelope, GlauxAddress, GlauxControl, Incoming, Mailbox, MailboxFactory, Published};
 use invitations::Issued;
 use serde::{Deserialize, Serialize};
@@ -133,10 +134,6 @@ fn invitation_time() -> Result<u64, String> {
         .duration_since(UNIX_EPOCH)
         .map(|time| time.as_secs())
         .map_err(|_| "GlauxMail invitation time is unavailable".into())
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn decode_hex<const N: usize>(text: &str) -> Option<[u8; N]> {

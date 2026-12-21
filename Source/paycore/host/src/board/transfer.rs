@@ -218,13 +218,13 @@ fn conversation(rows: &[Chat]) -> Result<Vec<Reply>, String> {
 }
 
 fn pending(job: &Job) -> bool {
-    match job {
+    matches!(
+        job,
         Job::Edit { .. }
-        | Job::PrepareReply { .. }
-        | Job::DeliverReply { .. }
-        | Job::BackupWrite { .. } => true,
-        _ => false,
-    }
+            | Job::PrepareReply { .. }
+            | Job::DeliverReply { .. }
+            | Job::BackupWrite { .. }
+    )
 }
 
 impl Service {

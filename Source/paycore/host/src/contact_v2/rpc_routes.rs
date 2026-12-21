@@ -15,21 +15,19 @@ struct Enable {
     confirm_enable: bool,
 }
 
-fn book(host: &Host, wallet: &OpenWallet, password: &Secret) -> Result<Option<Book>> {
-    let opened = host
-        .opened_for_session(password.0.as_bytes())
-        .map_err(|_| "profile authentication")?;
-    opened
-        .contact_generation()
-        .map(|generation| {
-            super::super::vault::read_active(&wallet.lease, &opened.secrets, generation)
-        })
-        .transpose()
+fn activation(line: &str) -> Result<(Secret, Key, u64)> {
+    let p: Enable = request(line)?;
+    if !p.confirm_enable {
+        return Err("confirm contact activation");
+    }
+    let id = key_id(&p.id)?;
+    let serial = p.serial.parse::<u64>().map_err(|_| "invalid issue")?;
+    Ok((p.password, id, serial))
 }
 
 pub(super) fn list(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
     let p: Authorize = request(line)?;
-    let Some(book) = book(host, wallet, &p.password)? else {
+    let Some(book) = active_book(host, wallet, &p.password)? else {
         return Ok(json!({"contacts":[],"truncated":false}));
     };
     let rows = book.summaries(512)?;
@@ -38,8 +36,8 @@ pub(super) fn list(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value
 
 pub(super) fn routes(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
     let p: Inspect = request(line)?;
-    let id = actions::key_id(&p.id)?;
-    let book = book(host, wallet, &p.password)?.ok_or("no contacts")?;
+    let id = key_id(&p.id)?;
+    let book = active_book(host, wallet, &p.password)?.ok_or("no contacts")?;
     let person = book.lookup(id)?.ok_or("unknown person")?;
     if person.card.id() != id {
         return Err("retired person");
@@ -90,16 +88,11 @@ pub(super) fn routes(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
 }
 
 pub(super) fn enable_glaux(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
-    let p: Enable = request(line)?;
-    if !p.confirm_enable {
-        return Err("confirm contact activation");
-    }
-    let id = actions::key_id(&p.id)?;
-    let serial = p.serial.parse::<u64>().map_err(|_| "invalid issue")?;
+    let (password, id, serial) = activation(line)?;
     let (card, renewed) = super::super::slot::change(
         host,
         wallet,
-        &p.password,
+        &password,
         false,
         move |_, draft, secrets, bridge| {
             let prior = draft.book().lookup(id)?.ok_or("unknown identity")?;
@@ -147,16 +140,11 @@ pub(super) fn enable_glaux(host: &Host, wallet: &OpenWallet, line: &str) -> Resu
 }
 
 pub(super) fn enable(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
-    let p: Enable = request(line)?;
-    if !p.confirm_enable {
-        return Err("confirm contact activation");
-    }
-    let id = actions::key_id(&p.id)?;
-    let serial = p.serial.parse::<u64>().map_err(|_| "invalid issue")?;
+    let (password, id, serial) = activation(line)?;
     let card = super::super::slot::change(
         host,
         wallet,
-        &p.password,
+        &password,
         false,
         move |_, draft, _, bridge| {
             let card = draft.book().reserve_nostr(id, serial)?;

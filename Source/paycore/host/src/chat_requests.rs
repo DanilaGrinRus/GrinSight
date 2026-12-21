@@ -24,8 +24,8 @@ use std::{
 };
 use wire::{decode_address, encode_address, peer_key, random_id, valid_name, Packet, TTL};
 type Key = [u8; 32];
-// Older snapshots have a fixed ten-use code. Only newly issued codes
-// default to a single use. Unlimited is a distinct, explicit choice.
+// Legacy snapshots used ten requests. Separate codes default to one;
+// a saved v2 card explicitly requests an unlimited code.
 #[derive(Clone, Copy, Serialize, Deserialize)]
 enum CardLimit {
     Count(std::num::NonZeroU32),
@@ -39,14 +39,16 @@ impl Default for CardLimit {
 }
 
 const MAX_SEPARATE: usize = 128;
-// Of the 512 records, the last 64 are never given to a request that came
-// without an invitation code: a full screen of invited people still fits.
+// Reserve 64 of 512 slots for invited contacts.
 const MAX_OPEN_ITEMS: usize = 448;
-// 0.5.4A: when those places or the screen of waiting requests are taken, a new
-// uninvited request takes the place of the uninvited one that waited longest,
-// at most once in this many seconds: a flood cannot turn the screen over at
-// once, and the owner has time to confirm a change of the mode.
+// At capacity, replace the oldest uninvited request at most once a minute.
 const DISPLACE_EVERY: u64 = 60;
+
+pub(crate) fn valid_id(s: &str) -> bool {
+    s.len() == 32
+        && s.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 struct SeparateCard {
@@ -623,18 +625,19 @@ impl Service {
             .iter_mut()
             .filter(|i| matches!(i.phase, Phase::Approving | Phase::Completing))
         {
-            let mut params = json!({"key":hex::encode(i.peer),"name":i.name,"chat_only":true});
+            let mut params = serde_json::Map::new();
+            params.insert("key".into(), hex::encode(i.peer).into());
+            params.insert("name".into(), json!(i.name));
+            params.insert("chat_only".into(), Value::Bool(true));
             if !i.address.is_empty() {
-                params["address"] = hex::encode(
-                    decode_address(self.net, &i.address).ok_or_else(|| bad_params("address"))?,
-                )
-                .into();
+                let address = decode_address(self.net, &i.address).ok_or_else(|| bad_params("address"))?;
+                params.insert("address".into(), hex::encode(address).into());
             }
             let req =
                 json!({"jsonrpc":"2.0","method":"paycore.contacts.add","id":1,"params":params});
             let response: Value = serde_json::from_str(&bridge.call(&req.to_string()))
                 .map_err(|_| bad_params("contact"))?;
-            if !response["result"]["added"].is_boolean() {
+            let Some(was_added) = response.pointer("/result/added").and_then(Value::as_bool) else {
                 // No receipt on failure (e.g. a full address book). Let the
                 // recipient retry or decline instead of losing the item.
                 if i.phase == Phase::Approving {
@@ -643,8 +646,8 @@ impl Service {
                     failed = true;
                 }
                 continue;
-            }
-            if requested == Some(i.handle.as_str()) && response["result"]["added"] == true {
+            };
+            if requested == Some(i.handle.as_str()) && was_added {
                 added = Some(hex::encode(i.peer));
             }
             i.phase = if i.phase == Phase::Approving {
@@ -690,9 +693,9 @@ impl Service {
             "issue" => issued = Some(d.issue(&args)?),
             "limit" => d.set_limit(&args)?,
             "mode" => {
-                let mode =
-                    serde_json::from_value(args["mode"].clone()).map_err(|_| bad_params("mode"))?;
-                d.set_mode(mode, &args["confirmed_incoming"], now)?;
+                let mode = args.get("mode").ok_or_else(|| bad_params("mode"))?;
+                let mode = Mode::deserialize(mode).map_err(|_| bad_params("mode"))?;
+                d.set_mode(mode, args.get("confirmed_incoming").unwrap_or(&Value::Null), now)?;
             }
             "rotate" if d.mode == Mode::Card => d.change_mode(Mode::Card, now)?,
             "revoke" if d.mode == Mode::Card => d.revoke(field(&args,"id"))?,
@@ -724,11 +727,12 @@ impl Service {
             None
         };
         let mut status = self.state()?.status()?;
+        let fields = status.as_object_mut().ok_or_else(|| bad_params("status"))?;
         if let Some(key) = added {
-            status["added_key"] = key.into();
+            fields.insert("added_key".into(), key.into());
         }
         if let Some(card) = issued {
-            status["issued"] = card;
+            fields.insert("issued".into(), card);
         }
         Ok(status)
     }

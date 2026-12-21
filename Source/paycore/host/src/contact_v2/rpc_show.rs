@@ -56,7 +56,10 @@ pub(super) fn show(
         .get("mode")
         .and_then(Value::as_str)
         .ok_or("request mode")?;
-    let mut out = json!({"state":"missing","mode":mode,"upgrade_required":upgrade,"has_invitation":false,"unlimited":false,"previous_invalid":false,"handle":""});
+    let mut out = json!({
+        "state": "missing", "mode": mode, "upgrade_required": upgrade,
+        "has_invitation": false, "unlimited": false, "previous_invalid": false, "handle": ""
+    });
     let Some(display) = locked.as_ref() else {
         return Ok(out);
     };
@@ -72,20 +75,21 @@ pub(super) fn show(
         return Ok(out);
     };
     let c = card.channels();
-    out["name"] = json!(c.name);
-    out["serial"] = json!(card.serial().to_string());
-    out["include_grin"] = json!(c.grin.is_some());
-    out["include_i2p"] = json!(c.i2p.is_some());
-    out["relays"] = json!(c.relays);
+    let fields = out.as_object_mut().ok_or("presentation")?;
+    fields.insert("name".into(), json!(c.name));
+    fields.insert("serial".into(), json!(card.serial().to_string()));
+    fields.insert("include_grin".into(), json!(c.grin.is_some()));
+    fields.insert("include_i2p".into(), json!(c.i2p.is_some()));
+    fields.insert("relays".into(), json!(c.relays));
     match relays(host).and_then(|r| current(|method| query(wallet, method), &display.glaux, c, &r))
     {
         Ok(true) => (),
         Ok(false) => {
-            out["state"] = json!("changed");
+            fields.insert("state".into(), json!("changed"));
             return Ok(out);
         }
         Err(_) => {
-            out["state"] = json!("unavailable");
+            fields.insert("state".into(), json!("unavailable"));
             return Ok(out);
         }
     }
@@ -103,20 +107,23 @@ pub(super) fn show(
             .get("mode")
             .and_then(Value::as_str)
             .ok_or("request mode")?;
-        out["mode"] = json!(mode);
+        fields.insert("mode".into(), json!(mode));
         let state = reply
             .get("state")
             .and_then(Value::as_str)
             .ok_or("unknown presentation")?;
-        let pair: Option<Permit> =
-            serde_json::from_value(reply["pair"].clone()).map_err(|_| "invitation")?;
+        let pair: Option<Permit> = match reply.get("pair") {
+            None | Some(Value::Null) => None,
+            Some(value) => Some(serde_json::from_value(value.clone()).map_err(|_| "invitation")?),
+        };
         if state == "ready" && (mode == "card") != pair.is_some() {
             return Err("invalid invitation state");
         }
         if let Some(p) = &pair {
-            out["handle"] = json!(p.handle);
-            out["unlimited"] = json!(true);
-            out["previous_invalid"] = json!(reply["previous_invalid"].as_bool() == Some(true));
+            fields.insert("handle".into(), json!(p.handle));
+            fields.insert("unlimited".into(), json!(true));
+            let invalid = reply.get("previous_invalid").and_then(Value::as_bool) == Some(true);
+            fields.insert("previous_invalid".into(), json!(invalid));
             let mut raw = [0; 16];
             hex::decode_to_slice(&p.code, &mut raw).map_err(|_| "invalid invitation")?;
             code = Some(raw);
@@ -126,15 +133,15 @@ pub(super) fn show(
             display.persist(&wallet.lease, draft)?;
         }
         if state != "ready" {
-            out["state"] = json!(state);
+            fields.insert("state".into(), json!(state));
             return Ok(out);
         }
     }
     let (link, qr) = card.present(code)?;
-    out["state"] = json!("ready");
-    out["link"] = json!(link);
-    out["has_invitation"] = json!(code.is_some());
-    out["qr_modules"] = json!(qr.size());
+    fields.insert("state".into(), json!("ready"));
+    fields.insert("link".into(), json!(link));
+    fields.insert("has_invitation".into(), json!(code.is_some()));
+    fields.insert("qr_modules".into(), json!(qr.size()));
     Ok(out)
 }
 

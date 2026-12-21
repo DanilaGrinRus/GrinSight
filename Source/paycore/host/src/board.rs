@@ -5,7 +5,7 @@ pub(crate) use transfer::BoardSnapshot;
 use crate::board_identity;
 use crate::connection::{Way, DEFAULT_RELAYS};
 use crate::module_file::{ModuleDirectGrant, ModuleFile};
-use crate::profile::Secrets;
+use crate::profile::{hex, Secrets};
 use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
 use fly_paycore_board_pipe::{
@@ -342,7 +342,7 @@ pub(super) struct Service {
 fn renewal_due(own: &BTreeMap<String, Own>, feed: &[Listing], time: u64) -> Option<String> {
     own.iter().find(|(_, entry)| entry.draft.category == fly_paycore_board_pipe::Category::People
         && !entry.archived && !entry.publication_pending && entry.pending_change.is_none() && !entry.view.event_id.is_empty()
-        && entry.view.expires_at > time && entry.view.expires_at - time < RENEW_AHEAD
+        && entry.view.expires_at > time && entry.view.expires_at.saturating_sub(time) < RENEW_AHEAD
         && feed.iter().any(|item| !item.others && item.id == entry.view.id
             && item.author == entry.view.author && item.event_id == entry.view.event_id
             && item.category == Some(fly_paycore_board_pipe::Category::People) && !item.sold))
@@ -385,19 +385,9 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_secs())
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 pub(super) fn hash_bytes(text: &str) -> Option<[u8; 32]> {
-    if text.len() != 64 { return None; }
     let mut bytes = [0; 32];
-    for (byte, pair) in bytes.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
-        let [high, low] = pair else { return None; };
-        let high = char::from(*high).to_digit(16)?;
-        let low = char::from(*low).to_digit(16)?;
-        *byte = u8::try_from(high.checked_mul(16)?.checked_add(low)?).ok()?;
-    }
+    ::hex::decode_to_slice(text, &mut bytes).ok()?;
     Some(bytes)
 }
 
@@ -412,6 +402,31 @@ fn flag(p: &Value, name: &str) -> bool {
 }
 
 fn field(p: &Value, name: &str) -> Option<bool> { p.get(name).and_then(Value::as_bool) }
+
+#[derive(Serialize)]
+struct DialogRow<'a> {
+    #[serde(flatten)]
+    listing: &'a Listing,
+    own: bool,
+    unseen: usize,
+    archived: bool,
+}
+
+#[derive(Serialize)]
+struct FeedRow<'a> {
+    #[serde(flatten)]
+    listing: &'a Listing,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bookmarked: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expired: Option<bool>,
+}
+
+fn feed_slot<T>(slots: &mut [T; 2], others: bool) -> &mut T {
+    let [native, external] = slots;
+    if others { external } else { native }
+}
+
 fn page_offset(p: &Value) -> usize {
     p.get("offset").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or_default()
 }
@@ -867,7 +882,8 @@ impl Service {
     fn hidden_page(&self, offset: usize) -> Value {
         let titles = self.hidden_titles();
         let count = self.saved.hidden.len();
-        let offset = offset.min(count.saturating_sub(1)) / PAGE_SIZE * PAGE_SIZE;
+        let last = offset.min(count.saturating_sub(1));
+        let offset = last.saturating_div(PAGE_SIZE).saturating_mul(PAGE_SIZE);
         let page: Vec<_> = self.saved.hidden.iter().skip(offset).take(PAGE_SIZE).map(|key| {
             let title = titles.get(key).filter(|s| !s.trim().is_empty()).unwrap_or(key);
             json!({"id": key, "title": title})
@@ -920,13 +936,9 @@ impl Service {
             rows.push((last, &item.view, false, unseen(&item.messages), false));
         }
         rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
-        let page: Vec<_> = rows.iter().skip(offset).take(PAGE_SIZE).map(|(_, row, own, count, archived)| {
-            let mut item = json!(row);
-            item["own"] = json!(own);
-            item["unseen"] = json!(count);
-            item["archived"] = json!(archived);
-            item
-        }).collect();
+        let page: Vec<_> = rows.iter().skip(offset).take(PAGE_SIZE)
+            .map(|&(_, listing, own, unseen, archived)| DialogRow { listing, own, unseen, archived })
+            .collect();
         let next = offset.saturating_add(page.len());
         json!({"dialogs":page,"next_offset":(next < rows.len()).then_some(next)})
     }
@@ -943,14 +955,15 @@ impl Service {
                 if !people && self.selected_scope != others {
                     self.diag.feed = None;
                     self.selected_scope = others;
-                    self.wanted_feed[usize::from(!others)] = false;
+                    *feed_slot(&mut self.wanted_feed, !others) = false;
                 }
-                if !people || !self.selected_scope || flag(params, "refresh") || Instant::now() >= self.next_feed[index] {
-                    self.wanted_feed[index] = true;
+                let refresh = flag(params, "refresh");
+                let next = feed_slot(&mut self.next_feed, others);
+                if !people || !self.selected_scope || refresh || Instant::now() >= *next {
+                    *feed_slot(&mut self.wanted_feed, others) = true;
                 }
-                // 0.5.3: the owner asks the relays now instead of at the next poll
-                if flag(params, "refresh") {
-                    if let Some(next) = self.next_feed.get_mut(index) { *next = (*next).min(Instant::now()); }
+                if refresh {
+                    *next = (*next).min(Instant::now());
                 }
                 self.advance_connection();
                 self.start_job();
@@ -959,12 +972,10 @@ impl Service {
                     listing.expires_at > time && !self.saved.hidden.contains(&listing.author) && !self.saved.own.contains_key(&listing.id)
                         && (!people || listing.category == Some(fly_paycore_board_pipe::Category::People))
                 }).skip(offset);
-                let page: Vec<_> = found.by_ref().take(PAGE_SIZE).map(|row| {
-                    let mut item = json!(row);
-                    if !people && self.saved.bookmarks.contains_key(&row.id) {
-                        item["bookmarked"] = json!(true);
-                    }
-                    item
+                let page: Vec<_> = found.by_ref().take(PAGE_SIZE).map(|listing| FeedRow {
+                    listing,
+                    bookmarked: (!people && self.saved.bookmarks.contains_key(&listing.id)).then_some(true),
+                    expired: None,
                 }).collect();
                 Ok(json!({"listings":page, "next_offset":found.next().map(|_| offset.saturating_add(page.len()))}))
             }
@@ -976,10 +987,7 @@ impl Service {
                 let page: Vec<_> = found.by_ref().take(PAGE_SIZE).map(|saved| {
                     let row = self.feed.iter().flatten().find(|row| row.id == saved.id
                         && row.author == saved.author && row.created_at >= saved.created_at).unwrap_or(saved);
-                    let mut item = json!(row);
-                    item["bookmarked"] = json!(true);
-                    item["expired"] = json!(row.expires_at <= time);
-                    item
+                    FeedRow { listing: row, bookmarked: Some(true), expired: Some(row.expires_at <= time) }
                 }).collect();
                 Ok(json!({"bookmarks":page,"next_offset":found.next().map(|_| offset.saturating_add(page.len()))}))
             }
@@ -1250,7 +1258,7 @@ impl Service {
         if method == "glaux_offer" {
             let status = through_bridge(bridge, "host.glaux.status", json!({}))?;
             let expected = params.get("expected_route").and_then(Value::as_str);
-            if expected.is_some_and(|route| status["route"] != route)
+            if expected.is_some_and(|route| status.get("route").and_then(Value::as_str) != Some(route))
                 || (expected != Some("i2p") && !flag(params, "ip_confirmed"))
             {
                 return Err(module_error("board_glaux_consent"));
@@ -1492,11 +1500,12 @@ impl Service {
         // A book request during an external feed gets its own turn. Keep
         // a single page sequence, since the helper has one paging cursor.
         for others in [self.selected_scope, false] {
-            let index = usize::from(others);
-            if self.wanted_feed[index] && time >= self.next_feed[index] {
+            let wanted = feed_slot(&mut self.wanted_feed, others);
+            let next = feed_slot(&mut self.next_feed, others);
+            if *wanted && time >= *next {
                 self.last_background_was_inbox = false;
-                if others != self.selected_scope { self.wanted_feed[index] = false; }
-                self.next_feed[index] = time.checked_add(FEED_POLL).unwrap_or(time);
+                if others != self.selected_scope { *wanted = false; }
+                *next = time.checked_add(FEED_POLL).unwrap_or(time);
                 return Some((Job::Feed { others, first:true }, Request::Feed { others,offset:None }));
             }
         }
@@ -1809,7 +1818,7 @@ impl Service {
                     }
                 }
             }
-            BackupRead::Merge { .. } if !self.saved.backup.wants_write(false) => return,
+            BackupRead::Merge { .. } if !self.saved.backup.wants_write(false) => {}
             BackupRead::Merge { cards, hash } => {
                 // write only over what was read: a copy that does not open, a
                 // missing copy where one was written or seen, or an older one

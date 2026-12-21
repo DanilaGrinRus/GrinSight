@@ -1,6 +1,6 @@
 //! Building the payment core of one profile. Everything here runs on the
 //! thread that will own the core.
-use crate::profile::{Network, Secrets};
+use crate::profile::{hex, Network, Secrets};
 use crate::transport::{HostMailbox, Launcher, SharedReport};
 use crate::{ChainPorts, HostFail, Setup};
 use fly_paycore_bridge::ports::{JsonCodec, Ports};
@@ -182,10 +182,6 @@ pub(crate) struct Opened {
 
 fn other(step: &str) -> Fail {
     Fail::Other(step.to_string())
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub(super) fn guard_path(places: &Places, instance: &[u8; 16]) -> std::io::Result<PathBuf> {

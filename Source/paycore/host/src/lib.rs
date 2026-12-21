@@ -584,17 +584,7 @@ fn device_key_line(line: &[u8]) -> Result<Option<Zeroizing<[u8; 32]>>, &'static 
     if digits.len() != 64 {
         return Err(wrong);
     }
-    for (byte, pair) in key.iter_mut().zip(digits.chunks_exact(2)) {
-        let nibble = |c: &u8| match c {
-            b'0'..=b'9' => c.checked_sub(b'0'),
-            b'a'..=b'f' => c.checked_sub(b'a').and_then(|v| v.checked_add(10)),
-            _ => None,
-        };
-        let (Some(high), Some(low)) = (pair.first().and_then(nibble), pair.get(1).and_then(nibble)) else {
-            return Err(wrong);
-        };
-        *byte = high.checked_mul(16).and_then(|h| h.checked_add(low)).ok_or(wrong)?;
-    }
+    profile::decode_lower_hex(digits, &mut *key).ok_or(wrong)?;
     Ok(Some(key))
 }
 

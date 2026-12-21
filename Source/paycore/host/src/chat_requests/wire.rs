@@ -26,12 +26,6 @@ pub(super) fn random_id() -> Result<String, HostFail> {
     Ok(hex::encode(id))
 }
 
-fn id_ok(s: &str) -> bool {
-    s.len() == 32
-        && s.bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-}
-
 fn clean(s: &str) -> bool {
     !s.contains("BEGINSLATEPACK.") && !s.chars().any(|c| c.is_control() || crate::board::never_drawn(c))
 }
@@ -129,7 +123,7 @@ impl Packet {
         from: Key,
         to: Key,
     ) -> Result<(), HostFail> {
-        if !(code.is_empty() || id_ok(code)) || !self.content_ok(net) {
+        if !(code.is_empty() || valid_id(code)) || !self.content_ok(net) {
             return Err(bad_params("request"));
         }
         self.tag = self.tag(code, from, to);
@@ -155,7 +149,7 @@ impl Packet {
         }
         let p: Self = serde_json::from_str(text.strip_prefix(INVITATION_PREFIX)?).ok()?;
         if p.network != net.name()
-            || !id_ok(&p.id)
+            || !valid_id(&p.id)
             || p.at > now.saturating_add(300)
             || p.at.saturating_add(TTL) <= now
         {
@@ -187,7 +181,7 @@ impl Packet {
             return self.tag.is_empty().then_some(Admission::Open);
         }
         // An invalid packet never triggers a scan of the separate codes.
-        let matches = |code: &str| id_ok(code) && self.tag == self.tag(code, from, state.owner);
+        let matches = |code: &str| valid_id(code) && self.tag == self.tag(code, from, state.owner);
         state
             .separate
             .iter()

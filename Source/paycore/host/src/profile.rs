@@ -146,34 +146,29 @@ struct OnDisk {
 }
 
 pub(crate) fn hex(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len().saturating_mul(2));
-    for b in bytes {
-        out.push_str(&format!("{b:02x}"));
+    ::hex::encode(bytes)
+}
+
+/// Profiles and mailbox filenames use canonical lowercase hex.
+pub(crate) fn decode_lower_hex(text: &[u8], out: &mut [u8]) -> Option<()> {
+    if text.iter().any(u8::is_ascii_uppercase) {
+        return None;
     }
-    out
+    ::hex::decode_to_slice(text, out).ok()
 }
 
 pub(crate) fn unhex<const N: usize>(text: &str) -> Option<[u8; N]> {
-    <[u8; N]>::try_from(unhex_vec(text, N)?).ok()
+    let mut out = [0; N];
+    decode_lower_hex(text.as_bytes(), &mut out)?;
+    Some(out)
 }
 
 fn unhex_vec(text: &str, max: usize) -> Option<Vec<u8>> {
-    let bytes = text.as_bytes();
-    if bytes.len() & 1 == 1 || bytes.len() / 2 > max {
+    if text.len() & 1 == 1 || text.len() / 2 > max {
         return None;
     }
-    let digit = |c: u8| -> Option<u8> {
-        match c {
-            b'0'..=b'9' => c.checked_sub(b'0'),
-            b'a'..=b'f' => c.checked_sub(b'a').and_then(|d| d.checked_add(10)),
-            _ => None,
-        }
-    };
-    let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks_exact(2) {
-        let (hi, lo) = (digit(*pair.first()?)?, digit(*pair.get(1)?)?);
-        out.push(hi.checked_mul(16)?.checked_add(lo)?);
-    }
+    let mut out = vec![0; text.len() / 2];
+    decode_lower_hex(text.as_bytes(), &mut out)?;
     Some(out)
 }
 
@@ -594,6 +589,18 @@ pub fn remove(dir: &Path) -> Result<(), ProfileError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn accepts_only_canonical_hex_within_the_size_limit() {
+        assert_eq!(unhex::<2>("09af"), Some([9, 175]));
+        assert_eq!(unhex_vec("09af", 2), Some(vec![9, 175]));
+        assert_eq!(unhex_vec("09af", 1), None);
+        assert_eq!(unhex::<3>("09af"), None);
+        for bad in ["09AF", "09Af", "09ag", "09+1", "09 1", "09é", "09a"] {
+            assert_eq!(unhex::<2>(bad), None);
+            assert_eq!(unhex_vec(bad, 2), None);
+        }
+    }
 
     #[cfg(windows)]
     #[test]

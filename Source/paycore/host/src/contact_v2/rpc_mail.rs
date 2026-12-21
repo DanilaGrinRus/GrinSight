@@ -35,6 +35,20 @@ fn require_nostr(host: &Host) -> Result<()> {
     Ok(())
 }
 
+fn check_own_nostr(wallet: &OpenWallet, card: &Card) -> Result<()> {
+    if card.channels().nostr != key_hex(&query(wallet, "paycore.identity.get")?, "public")? {
+        return Err("stale Nostr identity");
+    }
+    Ok(())
+}
+
+fn outgoing(draft: &Draft, id: [u8; 16], peer: Key) -> Result<Option<Outbound>> {
+    Ok(draft
+        .outgoing()?
+        .into_iter()
+        .find(|q| q.id == id && q.peer == peer))
+}
+
 fn submit(wallet: &OpenWallet, item: Outbound, code: &str, id: &str) -> Result<()> {
     let npub = fly_paycore_wallet::npub_encode(&item.nostr).map_err(|_| "recipient")?;
     invoke(
@@ -48,14 +62,7 @@ fn submit(wallet: &OpenWallet, item: Outbound, code: &str, id: &str) -> Result<(
 pub(super) fn send(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
     let p: Send = request(line)?;
     require_nostr(host)?;
-    if !p.confirm_send
-        || (!p.code.is_empty()
-            && (p.code.len() != 32
-                || !p
-                    .code
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())))
-    {
+    if !p.confirm_send || (!p.code.is_empty() && !crate::chat_requests::valid_id(&p.code)) {
         return Err("confirm introduction and code");
     }
     let own = Card::parse(&p.own_link, wallet.network)?;
@@ -65,9 +72,7 @@ pub(super) fn send(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value
         Some(raw) => hex::encode(raw),
         None => p.code,
     };
-    if own.channels().nostr != key_hex(&query(wallet, "paycore.identity.get")?, "public")? {
-        return Err("stale Nostr identity");
-    }
+    check_own_nostr(wallet, &own)?;
     let item = super::super::vault::with_lease(
         &wallet.lease,
         p.password.0.as_bytes(),
@@ -76,11 +81,7 @@ pub(super) fn send(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value
         false,
         |_, draft, _| {
             let id = draft.request(own, &peer)?;
-            draft
-                .outgoing()?
-                .into_iter()
-                .find(|q| q.id == id && q.peer == peer.id())
-                .ok_or("outgoing request")
+            outgoing(draft, id, peer.id())?.ok_or("outgoing request")
         },
     )?;
     submit(wallet, item, &code, "")?;
@@ -139,9 +140,7 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
     } else {
         require_nostr(host)?;
         let card = Card::parse(&p.own_link, wallet.network)?;
-        if card.channels().nostr != key_hex(&query(wallet, "paycore.identity.get")?, "public")? {
-            return Err("stale Nostr identity");
-        }
+        check_own_nostr(wallet, &card)?;
         Some(card)
     };
     let result = super::super::slot::change(
@@ -159,11 +158,7 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
             let peer = event.sender().id();
             let id = event.request_id();
             draft.decide(identity, peer, id, own, &old, merge)?;
-            let response = draft
-                .outgoing()?
-                .into_iter()
-                .find(|q| q.id == id && q.peer == peer)
-                .ok_or("missing response")?;
+            let response = outgoing(draft, id, peer)?.ok_or("missing response")?;
             Ok(Some(response))
         },
     )?;

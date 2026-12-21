@@ -157,7 +157,12 @@ impl TorSet {
         // The UI can disappear while Android keeps the service alive.
         let mut end = self.temporary_sync.lock().unwrap_or_else(|e| e.into_inner());
         let was_allowed = end.is_some();
-        *end = allow.then(|| Instant::now() + TEMPORARY_SYNC_LEASE);
+        *end = if allow {
+            let Some(deadline) = Instant::now().checked_add(TEMPORARY_SYNC_LEASE) else { return false };
+            Some(deadline)
+        } else {
+            None
+        };
         if was_allowed != allow {
             self.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -175,7 +180,8 @@ impl TorSet {
         let Ok(mut end) = self.temporary_sync.lock() else { return false };
         let now = Instant::now();
         if !end.is_some_and(|deadline| deadline > now) { return false; }
-        *end = Some(now + TEMPORARY_SYNC_LEASE);
+        let Some(deadline) = now.checked_add(TEMPORARY_SYNC_LEASE) else { return false };
+        *end = Some(deadline);
         true
     }
 

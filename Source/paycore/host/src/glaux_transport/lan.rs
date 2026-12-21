@@ -98,7 +98,7 @@ pub(super) fn read(
     let message = signed_part(heard, ip, port, time);
     let signature = Signature::from_bytes(signature);
     contacts.iter().find_map(|(key, contact)| {
-        if contact.endpoint.is_none() { return None; }
+        contact.endpoint.as_ref()?;
         let known: &VerifyingKey = &contact.verify;
         (tag(key, time).as_ref() == Some(heard) && known.verify_strict(&message, &signature).is_ok())
             .then_some((*key, SocketAddr::from((ip, port))))

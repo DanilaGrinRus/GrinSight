@@ -110,6 +110,15 @@ fn check_grants(host: &mut Proc, grants: u8) -> TestResult {
     Ok(())
 }
 
+fn configure_legacy_grants(host: &mut Proc, grants: u8) -> TestResult {
+    for (i, module) in MODULES.iter().enumerate() {
+        host.ok(&format!("host.{module}.configure"), json!({
+            "enabled":true,"confirmed":true,"direct_only":grants & (1 << i) != 0
+        }))?;
+    }
+    check_grants(host, grants)
+}
+
 #[test]
 fn all_tor_survives_direct_and_does_not_restore_revoked_module_grants() -> TestResult {
     let tmp = Temp::new("tor-grants")?;
@@ -121,19 +130,19 @@ fn all_tor_survives_direct_and_does_not_restore_revoked_module_grants() -> TestR
     }
     let all = (1u8 << MODULES.len()) - 1;
     for grants in 0..=all {
-        for (i, module) in MODULES.iter().enumerate() {
-            host.ok(&format!("host.{module}.configure"), json!({
-                "enabled":true,"confirmed":true,"direct_only":grants & (1 << i) != 0
-            }))?;
-        }
-        check_grants(&mut host, grants)?;
+        configure_legacy_grants(&mut host, grants)?;
         edit(&mut host, json!({"action":"route_profile","route_profile":1}))?;
         host = restart(&tmp, host)?;
         check_grants(&mut host, 0)?;
         host.ok("host.connection", json!({"action":"direct","consent":true}))?;
         host = restart(&tmp, host)?;
+        // Restarting under AllTor discards dormant legacy permissions.
+        // Choosing Direct for the wallet must not recreate them.
+        check_grants(&mut host, 0)?;
+        configure_legacy_grants(&mut host, grants)?;
+        host = restart(&tmp, host)?;
         check_grants(&mut host, grants)?;
-        let remaining = if grants == all {
+        if grants == all {
             for module in MODULES {
                 host.ok(&format!("host.{module}.configure"), json!({
                     "enabled":true,"confirmed":true,"direct_allowed":false
@@ -141,10 +150,7 @@ fn all_tor_survives_direct_and_does_not_restore_revoked_module_grants() -> TestR
             }
             host = restart(&tmp, host)?;
             check_grants(&mut host, 0)?;
-            0
-        } else {
-            grants
-        };
+        }
         let restored = tor(&mut host)?;
         assert_eq!(restored["route_profile"], 1);
         assert_eq!(restored["nostr_direct"], false);
@@ -160,7 +166,8 @@ fn all_tor_survives_direct_and_does_not_restore_revoked_module_grants() -> TestR
         assert_eq!(custom["nostr_direct"], true);
         assert_eq!(custom["board_wants_direct"], true);
         host = restart(&tmp, host)?;
-        check_grants(&mut host, remaining)?;
+        // A saved route preference is not permission to connect directly.
+        check_grants(&mut host, 0)?;
     }
     assert_eq!(host.end()?.0, 0);
     Ok(())

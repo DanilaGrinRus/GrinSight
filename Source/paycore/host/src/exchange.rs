@@ -1406,7 +1406,7 @@ impl Service {
                     let lookup = self.address_lookup.as_ref().filter(|item| {
                         item.query == query && self.trading_allowed()
                     });
-                    view["deposit_result"] = match lookup {
+                    let result = match lookup {
                         Some(_) if matches!(self.work, Some(Work::DepositAddress)) =>
                             json!({"query": query, "waiting": true}),
                         Some(AddressLookup { asset, network, result: Some((address, minimum)), .. }) =>
@@ -1414,6 +1414,9 @@ impl Service {
                                    "address": address, "minimum": minimum}),
                         _ => json!({"query": query}),
                     };
+                    view.as_object_mut()
+                        .ok_or_else(|| error("exchange_deposit_unavailable"))?
+                        .insert("deposit_result".into(), result);
                 }
                 Ok(view)
             }
@@ -1567,7 +1570,7 @@ impl Service {
                 }
                 (Some(Work::Logout), result) => {
                     self.logout = Some(LogoutStatus::Unconfirmed);
-                    if matches!(result, Err(_)) {
+                    if result.is_err() {
                         self.pause();
                         self.process = Process::Failed(Instant::now());
                     }

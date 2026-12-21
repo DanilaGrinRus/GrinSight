@@ -1,5 +1,4 @@
-//! 0.5.2B: the owner's contact cards, sealed with keys from the wallet seed,
-//! for a copy on Nostr that the words bring back.
+//! Encrypted Nostr backup of the owner's contact cards, recoverable from the seed.
 //!
 //! Two keys come from the seed through a hardened path that no output and
 //! no account uses (`m/0x47534231'/0x424B5550'`, depth 2) and HKDF with a
@@ -17,7 +16,9 @@
 //! A copy is joined with the book, never put in its place: a contact removed
 //! from the book stays in the copy, and a later look offers it again.
 //! Fields and cards a later version adds are passed over, not refused.
-use crate::profile::Network;
+use crate::profile::{hex, Network};
+use base64::engine::general_purpose::{GeneralPurpose, PAD};
+use base64::{alphabet, Engine as _};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::XChaCha20Poly1305;
 use grin_keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
@@ -184,59 +185,17 @@ pub(crate) fn merge(local: &[Card], remote: &[Card]) -> (Vec<Card>, usize) {
     (all, added)
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+// Keep the original padded codec. Only open() accepts backups, and it
+// rejects noncanonical trailing bits by checking the exact encoding.
+const COPY_CODEC: GeneralPurpose =
+    GeneralPurpose::new(&alphabet::STANDARD, PAD.with_decode_allow_trailing_bits(true));
 
 fn base64_encode(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len().div_ceil(3).saturating_mul(4));
-    for chunk in bytes.chunks(3) {
-        let n = u32::from_be_bytes([0, chunk.first().copied().unwrap_or(0), chunk.get(1).copied().unwrap_or(0), chunk.get(2).copied().unwrap_or(0)]);
-        for (i, shift) in [18u32, 12, 6, 0].into_iter().enumerate() {
-            if i <= chunk.len() {
-                let index = usize::try_from(n.checked_shr(shift).unwrap_or(0) & 63).unwrap_or(0);
-                out.push(char::from(ALPHABET.get(index).copied().unwrap_or(b'A')));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
+    COPY_CODEC.encode(bytes)
 }
 
 fn base64_decode(text: &str) -> Option<Vec<u8>> {
-    let bytes = text.as_bytes();
-    if !bytes.len().is_multiple_of(4) {
-        return None;
-    }
-    if bytes.is_empty() {
-        return Some(Vec::new());
-    }
-    let mut out = Vec::with_capacity(bytes.len().saturating_mul(3) / 4);
-    let last = bytes.chunks(4).len().checked_sub(1)?;
-    for (index, chunk) in bytes.chunks(4).enumerate() {
-        let mut n = 0u32;
-        let mut pad = 0usize;
-        for (i, &c) in chunk.iter().enumerate() {
-            let value = if c == b'=' {
-                // padding only at the end of the last group
-                if index != last || i < 2 { return None; }
-                pad = pad.saturating_add(1);
-                0
-            } else {
-                if pad > 0 { return None; }
-                u32::try_from(ALPHABET.iter().position(|&a| a == c)?).ok()?
-            };
-            n = n.checked_shl(6)? | value;
-        }
-        let [_, a, b, c] = n.to_be_bytes();
-        out.push(a);
-        if pad < 2 { out.push(b); }
-        if pad < 1 { out.push(c); }
-    }
-    Some(out)
+    COPY_CODEC.decode(text).ok()
 }
 
 #[cfg(test)]
@@ -334,6 +293,9 @@ mod tests {
             assert_eq!(base64_decode(&base64_encode(&data)), Some(data));
         }
         assert_eq!(base64_encode(b"Man"), "TWFu");
+        assert_eq!(base64_encode(&[0xfb, 0xff]), "+/8=");
+        assert_eq!(base64_decode("+/8"), None);
+        assert_eq!(base64_decode("TWFu===="), None);
         assert_eq!(base64_decode("TWE="), Some(b"Ma".to_vec()));
         assert_eq!(base64_decode("TW=E"), None);
         assert_eq!(base64_decode("TWF"), None);

@@ -81,7 +81,7 @@ impl LookupPermit {
     fn acquire() -> Option<Self> {
         let mut n = RESOLVING.load(Ordering::Acquire);
         while n < 2 {
-            match RESOLVING.compare_exchange_weak(n, n + 1, Ordering::AcqRel, Ordering::Acquire) {
+            match RESOLVING.compare_exchange_weak(n, n.checked_add(1)?, Ordering::AcqRel, Ordering::Acquire) {
                 Ok(_) => return Some(Self),
                 Err(current) => n = current,
             }
@@ -500,10 +500,8 @@ impl Session {
                     out.done = true;
                 }
             }
-            NEED => {
-                if self.out.as_ref().is_some_and(|out| out.number == p.number) {
-                    self.resend(Some(p.payload));
-                }
+            NEED if self.out.as_ref().is_some_and(|out| out.number == p.number) => {
+                self.resend(Some(p.payload));
             }
             _ => {}
         }

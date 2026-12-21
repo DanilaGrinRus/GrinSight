@@ -64,8 +64,7 @@ pub(super) struct Service {
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
-    let name: String = instance.iter().map(|byte| format!("{byte:02x}")).collect();
-    profile.join(format!("senders-{name}"))
+    profile.join(format!("senders-{}", hex::encode(instance)))
 }
 
 fn lower_hex(text: &str, bytes: usize) -> bool {

@@ -76,12 +76,9 @@ impl Cards {
         let public = self.get(false, network, owner, last)?;
         if let Some(pair) = &self.invitation {
             if personal.is_none()
-                || [&pair.epoch, &pair.handle, &pair.code].iter().any(|s| {
-                    s.len() != 32
-                        || !s
-                            .bytes()
-                            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-                })
+                || [&pair.epoch, &pair.handle, &pair.code]
+                    .iter()
+                    .any(|s| !crate::chat_requests::valid_id(s))
             {
                 return Err("invalid saved invitation");
             }

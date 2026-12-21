@@ -106,8 +106,8 @@ pub(super) fn accept_card(
     network: Network,
 ) -> Result<Value, HostFail> {
     let (name, key, address) = parse(raw, network)?;
-    let key: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
-    let address: String = address.iter().map(|byte| format!("{byte:02x}")).collect();
+    let key = hex::encode(key);
+    let address = hex::encode(address);
     let own = through_bridge(bridge, "paycore.identity.get", json!({}))?;
     if own.get("public").and_then(Value::as_str) == Some(key.as_str()) {
         return Err(bad_params("own card"));
@@ -132,7 +132,8 @@ pub(super) fn accept_card(
         "paycore.contacts.add",
         json!({"key":key,"address":address,"name":name}),
     )?;
-    Ok(json!({"accepted":true,"key":key,"added":result["added"] == true}))
+    let added = result.get("added").and_then(Value::as_bool) == Some(true);
+    Ok(json!({"accepted":true,"key":key,"added":added}))
 }
 
 #[cfg(test)]
