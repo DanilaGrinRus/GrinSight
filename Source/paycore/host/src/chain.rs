@@ -257,6 +257,16 @@ pub struct ChainLauncher {
     pub tor_off: TorSwitch,
 }
 
+impl ChainLauncher {
+    fn starting_digest(&self) -> Result<Option<[u8; 32]>, String> {
+        if bootstrap::selected(Path::new(&self.data_dir), self.network).map_err(|e| e.to_string())? {
+            return Ok(None);
+        }
+        self.own_point.as_ref().map_or(Ok(None), |point| point.approved_digest())
+            .map_err(|_| crate::own_point::REFUSED.to_owned())
+    }
+}
+
 /// The state of the chain process as last seen by the worker.
 #[derive(Clone, Debug, Default)]
 pub struct ChainReport {
@@ -327,20 +337,10 @@ impl HostChain {
             self.down("a network connection has not been selected".into());
             return;
         }
-        let own_point_digest = match bootstrap::selected(
-            Path::new(&self.launcher.data_dir),
-            self.launcher.network,
-        ) {
-            Ok(true) => None,
-            Ok(false) => match self.launcher.own_point.as_ref().map_or(Ok(None), |point| point.approved_digest()) {
-                Ok(digest) => digest,
-                Err(_) => {
-                    self.down(crate::own_point::REFUSED.into());
-                    return;
-                }
-            },
+        let own_point_digest = match self.launcher.starting_digest() {
+            Ok(digest) => digest,
             Err(why) => {
-                self.down(why.to_string());
+                self.down(why);
                 return;
             }
         };
@@ -958,11 +958,8 @@ mod tests {
         drop(fallback);
 
         bootstrap::schedule(&data, secrets.network.tag()).checked()?;
-        // the damaged receipt is not read: the start goes on to the program
-        let genesis = Link::start(launcher.clone(), report.clone());
-        assert_eq!(report.lock().checked()?.error.as_deref(), Some("the chain process could not be started"));
+        assert_eq!(launcher.starting_digest(), Ok(None));
         assert_eq!(std::fs::read(&marker).checked()?, bad_receipt);
-        drop(genesis);
 
         std::fs::write(data.join("genesis-automated-v1.intent"), b"damaged choice").checked()?;
         let refused = Link::start(launcher, report.clone());
