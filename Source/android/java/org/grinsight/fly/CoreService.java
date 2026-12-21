@@ -38,6 +38,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -204,10 +205,17 @@ public class CoreService extends Service {
         }
     }
 
+    private Notification.Builder noticeBuilder(String channel) {
+        return Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, channel) : new Notification.Builder(this);
+    }
+
+    private PendingIntent openWallet() {
+        return PendingIntent.getActivity(this, 0, new Intent(this, FlyActivity.class), PendingIntent.FLAG_IMMUTABLE);
+    }
+
     private Notification foregroundNotice(GenesisPower.Progress progress) {
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, FlyActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = noticeBuilder(CHANNEL);
         if (progress != null) {
             if (GenesisNotice.hasTarget(progress)) {
                 b.setProgress(100, (int) (100.0 * progress.verified / progress.target), false);
@@ -218,7 +226,7 @@ public class CoreService extends Service {
         return b.setContentTitle("GrinSight")
                 .setContentText(GenesisNotice.text(noticeLanguage(false), progress))
                 .setSmallIcon(progress == null ? android.R.drawable.stat_sys_download_done : android.R.drawable.stat_sys_download)
-                .setContentIntent(open)
+                .setContentIntent(openWallet())
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .build();
@@ -242,71 +250,46 @@ public class CoreService extends Service {
     }
 
     private void publishPaymentNotice(PaymentNotices.Notice notice) {
-        if (notice == null || stopping) return;
-        NotificationManager manager = getSystemService(NotificationManager.class);
-        if (manager == null || !manager.areNotificationsEnabled()) return;
-        String language = noticeLanguage(true);
-        if (language == null) return;
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, FlyActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        if (notice == null) return;
         int icon = notice.sent ? android.R.drawable.stat_sys_upload_done : android.R.drawable.stat_notify_more;
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = new NotificationChannel(PAYMENT_CHANNEL,
-                    PaymentNoticeText.channel(language), NotificationManager.IMPORTANCE_DEFAULT);
-            channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
-            manager.createNotificationChannel(channel);
-        }
-        // Android displays this title-only version when lock-screen content is hidden.
-        Notification publicNotice = paymentBuilder().setContentTitle("GrinSight").setSmallIcon(icon).build();
-        String message = PaymentNoticeText.text(language, notice);
-        Notification notification = paymentBuilder()
-                .setContentTitle("GrinSight").setContentText(message).setSmallIcon(icon)
-                .setStyle(new Notification.BigTextStyle().bigText(message))
-                .setContentIntent(open).setAutoCancel(true)
-                .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicNotice)
-                .build();
-        try {
-            manager.notify(notice.payment.notificationTag, 0, notification);
-        } catch (SecurityException permissionChanged) {
-            // The notification permission can be revoked between the check and notify.
-        }
+        publishPrivateNotice(PAYMENT_CHANNEL, notice.payment.notificationTag, icon,
+                PaymentNoticeText::channel, language -> PaymentNoticeText.text(language, notice));
     }
 
-    // 0.5.0: the board's word that a reply came, without what it says or about which listing
+    // Never include the listing or the reply itself in a board notification.
     private void publishBoardNotice() {
+        publishPrivateNotice(BOARD_CHANNEL, BOARD_TAG, android.R.drawable.stat_notify_chat,
+                PaymentNoticeText::boardChannel, PaymentNoticeText::boardReply);
+    }
+
+    private void publishPrivateNotice(String channelId, String tag, int icon,
+            Function<String, String> channelName, Function<String, String> body) {
         if (stopping) return;
         NotificationManager manager = getSystemService(NotificationManager.class);
         if (manager == null || !manager.areNotificationsEnabled()) return;
         String language = noticeLanguage(true);
         if (language == null) return;
-        PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, FlyActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        int icon = android.R.drawable.stat_notify_chat;
         if (Build.VERSION.SDK_INT >= 26) {
-            NotificationChannel channel = new NotificationChannel(BOARD_CHANNEL,
-                    PaymentNoticeText.boardChannel(language), NotificationManager.IMPORTANCE_DEFAULT);
+            NotificationChannel channel = new NotificationChannel(channelId,
+                    channelName.apply(language), NotificationManager.IMPORTANCE_DEFAULT);
             channel.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
             manager.createNotificationChannel(channel);
         }
-        Notification.Builder publicBuilder = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, BOARD_CHANNEL) : new Notification.Builder(this);
-        Notification publicNotice = publicBuilder.setContentTitle("GrinSight").setSmallIcon(icon).build();
-        String message = PaymentNoticeText.boardReply(language);
-        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, BOARD_CHANNEL) : new Notification.Builder(this);
-        Notification notification = builder
+        // The lock-screen version must contain no payment or conversation details.
+        Notification publicNotice = noticeBuilder(channelId).setContentTitle("GrinSight").setSmallIcon(icon).build();
+        String message = body.apply(language);
+        Notification.Builder builder = noticeBuilder(channelId)
                 .setContentTitle("GrinSight").setContentText(message).setSmallIcon(icon)
-                .setContentIntent(open).setAutoCancel(true)
-                .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicNotice)
-                .build();
-        try {
-            manager.notify(BOARD_TAG, 0, notification);
-        } catch (SecurityException permissionChanged) {
-            // The notification permission can be revoked between the check and notify.
+                .setContentIntent(openWallet()).setAutoCancel(true)
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setPublicVersion(publicNotice);
+        if (PAYMENT_CHANNEL.equals(channelId)) {
+            builder.setStyle(new Notification.BigTextStyle().bigText(message));
         }
-    }
-
-    private Notification.Builder paymentBuilder() {
-        return Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, PAYMENT_CHANNEL) : new Notification.Builder(this);
+        try {
+            manager.notify(tag, 0, builder.build());
+        } catch (SecurityException permissionChanged) {
+            // Permission can be revoked after areNotificationsEnabled().
+        }
     }
 
     private void pollContactPayment() {
