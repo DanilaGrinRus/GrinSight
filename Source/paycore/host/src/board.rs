@@ -3,7 +3,7 @@ mod transfer;
 pub(crate) use transfer::BoardSnapshot;
 
 use crate::board_identity;
-use crate::connection::{Way, DEFAULT_RELAYS};
+use crate::connection::{local_seconds as now, Way, DEFAULT_RELAYS};
 use crate::module_file::{ModuleDirectGrant, ModuleFile};
 use crate::profile::{hex, Secrets};
 use crate::session::{HostBridge, Places};
@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     path::{Path, PathBuf},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 const MAX_ACTIVE: usize = 20;
@@ -379,10 +379,6 @@ pub(super) fn settings(places: &Places, secrets: &Secrets) -> std::io::Result<Mo
 pub(super) fn initialize_new(file: ModuleFile) -> std::io::Result<()> {
     crate::session::create_directory(file.directory(), false)?;
     file.save(&Saved::default())
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_secs())
 }
 
 pub(super) fn hash_bytes(text: &str) -> Option<[u8; 32]> {

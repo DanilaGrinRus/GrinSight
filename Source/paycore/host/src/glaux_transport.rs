@@ -19,6 +19,7 @@ mod tests;
 pub(crate) use crypto::GlauxIdentity;
 pub(crate) use punch::{Punch, Signal};
 pub(crate) use udp::DEFAULT_STUN;
+use crate::connection::local_seconds as now;
 use crate::profile::hex;
 use crypto::{destination, hash, Contact, Contacts, MAX_FRAME};
 use fly_paycore_bridge::ports::{Envelope, Incoming, Mailbox, Published};
@@ -31,7 +32,7 @@ use std::sync::{
     Arc, Mutex, MutexGuard, RwLock,
 };
 use std::thread::{self, JoinHandle};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 use store::Store;
 
 const IO_BUDGET: Duration = Duration::from_secs(3);
@@ -59,12 +60,6 @@ fn usable(endpoint: &SocketAddr) -> bool {
 }
 fn bad() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid GlauxMail envelope")
-}
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs()
 }
 
 fn checked_contact(identity: &GlauxIdentity, peer: &GlauxPeer) -> Result<Contact, String> {

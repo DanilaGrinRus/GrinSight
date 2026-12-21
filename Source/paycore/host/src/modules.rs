@@ -1,6 +1,7 @@
 //! Wallet-scoped process lifetimes and RPC dispatch for optional modules.
 mod history;
 
+use crate::connection::local_seconds as now;
 use crate::profile::Secrets;
 use crate::session::{HostBridge, Places};
 use crate::{answer, HostFail};
@@ -160,8 +161,4 @@ impl ProfileServices<HostBridge> for Modules {
             self.exchange.pause();
         }
     }
-}
-
-fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs())
 }

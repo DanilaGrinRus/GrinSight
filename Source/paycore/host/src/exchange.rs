@@ -3,7 +3,7 @@ mod funding;
 mod transfer;
 pub(crate) use transfer::ExchangeSnapshot;
 
-use crate::connection::Way;
+use crate::connection::{local_seconds as now, Way};
 use crate::module_file::{ExchangeFile, ModuleDirectGrant, ModuleFile};
 use crate::profile::Secrets;
 use crate::session::{HostBridge, Places};
@@ -20,7 +20,7 @@ use fly_paycore_exchange_pipe::{OrderPage, Recovery, TradePage};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 const DOMAIN: &[u8] = b"GrinSight OrkoSwap v1";
@@ -354,12 +354,6 @@ fn field<'a>(params: &'a Value, name: &str) -> Result<&'a str, HostFail> {
 
 fn yes(params: &Value, key: &str) -> bool {
     params.get(key).and_then(Value::as_bool) == Some(true)
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_secs())
 }
 
 impl Service {
