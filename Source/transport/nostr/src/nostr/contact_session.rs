@@ -15,6 +15,11 @@ use super::{protocol, tor_transport, verified_unwrap::unwrap_from_contact};
 
 pub mod invitations;
 
+// Tokio and the SDK may reach the same deadline in either order.
+fn sdk_failure(kind: nostr_sdk::error::ErrorKind, fallback: SessionError) -> SessionError {
+    if kind == nostr_sdk::error::ErrorKind::Timeout { SessionError::Timeout } else { fallback }
+}
+
 fn ensure_active(relay: &Relay) -> Result<(), SessionError> {
     match relay.status() {
         RelayStatus::Banned | RelayStatus::Terminated | RelayStatus::Shutdown => Err(SessionError::Closed),
@@ -349,14 +354,21 @@ impl ContactSession {
         client.add_relay(relay.as_str()).await.map_err(|_| SessionError::ConnectionFailed)?;
         set_note(note, "connecting to the relay", "");
         tokio::time::timeout(timeout, client.try_connect_relay(relay.as_str(), timeout)).await
-            .map_err(|_| SessionError::Timeout)?.map_err(|_| SessionError::ConnectionFailed)?;
+            .map_err(|_| SessionError::Timeout)?
+            .map_err(|err| {
+                if let Some(stage) = tor_transport::connection_stage(&err) {
+                    set_note(note, stage, "");
+                }
+                sdk_failure(err.kind(), SessionError::ConnectionFailed)
+            })?;
         let relay_state = client.relay(relay.as_str()).await
             .map_err(|_| SessionError::ConnectionFailed)?.ok_or(SessionError::ConnectionFailed)?;
         ensure_active(&relay_state)?;
         set_note(note, "subscribing", "");
         let filter = Filter::new().kind(Kind::GiftWrap).pubkey(keys.public_key()).limit(4 * MAX_PENDING);
         let output = tokio::time::timeout(timeout, client.subscribe(ReqTarget::single(relay.as_str(), [filter.clone()]))).await
-            .map_err(|_| SessionError::Timeout)?.map_err(|_| SessionError::SubscriptionFailed)?;
+            .map_err(|_| SessionError::Timeout)?
+            .map_err(|err| sdk_failure(err.kind(), SessionError::SubscriptionFailed))?;
         if output.success.len() != 1 {
             set_note(note, "the relay did not take the subscription", output.failed.values().next().map_or("", String::as_str));
             return Err(SessionError::SubscriptionFailed);
@@ -688,6 +700,15 @@ mod tests {
     use futures_util::Sink;
     use nostr_sdk::{error::Error as TransportError, transport::websocket::{WebSocketSink, WebSocketStream, WebSocketTransport}};
     use tokio::sync::mpsc::{self, UnboundedSender};
+
+    #[test]
+    fn sdk_and_outer_deadlines_have_the_same_outcome() {
+        use nostr_sdk::error::ErrorKind;
+        for stage in [SessionError::ConnectionFailed, SessionError::SubscriptionFailed] {
+            assert_eq!(sdk_failure(ErrorKind::Timeout, stage), SessionError::Timeout);
+            assert_eq!(sdk_failure(ErrorKind::Transport, stage), stage);
+        }
+    }
 
     #[derive(Clone, Default)]
     struct FakeRelay {

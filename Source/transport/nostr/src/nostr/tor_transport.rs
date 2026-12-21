@@ -31,17 +31,42 @@ fn error() -> TransportError {
     TransportError::transport(std::io::Error::new(std::io::ErrorKind::Other, "Tor WebSocket transport failed"))
 }
 
+#[derive(Debug)]
+struct Stage(&'static str);
+
+impl fmt::Display for Stage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str(self.0) }
+}
+
+impl std::error::Error for Stage {}
+
 fn stage_error(stage: &'static str) -> TransportError {
-    TransportError::transport(std::io::Error::new(std::io::ErrorKind::Other, stage))
+    TransportError::transport(Stage(stage))
+}
+
+// The SDK wraps a transport error again. Only read our own static label,
+// never the relay's response body or the underlying error text.
+pub(super) fn connection_stage(error: &TransportError) -> Option<&'static str> {
+    let mut cause = error as &dyn std::error::Error;
+    for _ in 0..4 {
+        cause = cause.source()?;
+        if let Some(stage) = cause.downcast_ref::<Stage>() {
+            return Some(stage.0);
+        }
+    }
+    None
 }
 
 fn handshake_error(err: WireError) -> &'static str {
     match err {
         WireError::Io(ref io) if io.kind() == std::io::ErrorKind::UnexpectedEof => "WSS connection ended during handshake",
         WireError::Io(ref io) if io.kind() == std::io::ErrorKind::ConnectionReset => "WSS connection reset during handshake",
+        // tokio-tungstenite also wraps rustls failures as io::Error.
+        WireError::Io(ref io) if io.kind() == std::io::ErrorKind::InvalidData => "invalid TLS or WSS handshake data",
         WireError::Io(_) => "WSS I/O failed during handshake",
         WireError::Tls(_) => "WSS TLS validation or handshake failed",
         WireError::Http(ref response) if response.status().is_client_error() => "WSS relay rejected handshake (4xx)",
+        WireError::Http(ref response) if response.status().as_u16() == 503 => "WSS relay unavailable (HTTP 503)",
         WireError::Http(ref response) if response.status().is_server_error() => "WSS relay failed handshake (5xx)",
         WireError::Http(_) => "WSS relay rejected handshake",
         WireError::Protocol(_) => "WSS protocol handshake failed",
@@ -96,7 +121,7 @@ async fn connect_relay(tor: &SharedTor, url: &Url, timeout: Duration)
     let (host, port) = destination(url, timeout).map_err(|_| "invalid WSS destination")?;
     let connect = async {
         let stream = tor.connect_domain(host, port, timeout).await
-            .map_err(|_| "Tor connection failed")?;
+            .map_err(fly_tor::TorError::connection_stage)?;
         let config = WebSocketConfig::default().max_message_size(Some(MAX_MESSAGE))
             .max_frame_size(Some(MAX_MESSAGE)).max_write_buffer_size(MAX_MESSAGE * 2);
         // Rustls verifies the certificate and name using webpki roots.
@@ -156,6 +181,19 @@ mod tests {
         assert!(destination(&good, Duration::from_secs(301)).is_err());
         Ok(())
     }
+    #[test]
+    fn diagnostics_distinguish_http_unavailability_from_invalid_data() -> TestResult {
+        let response = tokio_tungstenite::tungstenite::http::Response::builder()
+            .status(503).body(Some(b"private details".to_vec())).checked()?;
+        assert_eq!(handshake_error(WireError::Http(Box::new(response))), "WSS relay unavailable (HTTP 503)");
+        let wrapped = TransportError::transport(stage_error("WSS relay unavailable (HTTP 503)"));
+        assert_eq!(connection_stage(&wrapped), Some("WSS relay unavailable (HTTP 503)"));
+        assert_eq!(connection_stage(&TransportError::transport("untrusted response")), None);
+        let invalid = std::io::Error::new(std::io::ErrorKind::InvalidData, "private details");
+        assert_eq!(handshake_error(WireError::Io(invalid)), "invalid TLS or WSS handshake data");
+        Ok(())
+    }
+
     #[test]
     fn wire_conversion_roundtrips_and_redacts_errors() -> TestResult {
         assert_eq!(from_wire(WireMessage::Text("synthetic".into())).checked()?, Message::Text("synthetic".into()));

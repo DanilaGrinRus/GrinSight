@@ -17,6 +17,27 @@ use tokio_tungstenite::{
 };
 use tokio_util::compat::FuturesAsyncReadCompatExt;
 
+const RELAYS: [&str; 3] = ["relay.floonet.dev", "relay.damus.io", "nos.lol"];
+
+// Separate opt-in, never a fallback from the Tor test.
+#[tokio::test]
+#[ignore = "direct public read exposes the test host IP to relays"]
+async fn direct_read_only_control() {
+    assert_eq!(std::env::var("GRINSIGHT_ALLOW_DIRECT_RELAY_CONTROL").as_deref(), Ok("1"));
+    let checks = RELAYS.map(|host| async move {
+        let started = Instant::now();
+        let reply = match tokio::time::timeout(
+            Duration::from_secs(60), tokio::net::TcpStream::connect((host, 443)),
+        ).await {
+            Ok(Ok(stream)) => read_subscription(stream, host, started).await,
+            _ => Err("direct connection failed".into()),
+        };
+        println!("relay={host} direct={reply:?} published=0");
+        reply.is_ok()
+    });
+    assert!(join_all(checks).await.into_iter().all(|ok| ok));
+}
+
 #[tokio::test]
 #[ignore = "opt-in public network read over Tor"]
 async fn packaged_relay_answers_read_only_subscription_over_tor() -> TestResult {
@@ -30,7 +51,7 @@ async fn packaged_relay_answers_read_only_subscription_over_tor() -> TestResult 
         .await
         .checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "Tor bootstrap")))?;
     println!("tor_bootstrap_ms={}", started.elapsed().as_millis());
-    let checks = ["relay.floonet.dev", "relay.damus.io", "nos.lol"].map(|host| {
+    let checks = RELAYS.map(|host| {
         let tor = &tor;
         async move {
             let reply = probe(tor, host).await;
@@ -50,6 +71,13 @@ async fn probe(tor: &SharedTor, host: &str) -> Result<(), String> {
         .await
         .map_err(|err| format!("Tor connection: {err:?}"))?;
     println!("relay={host} tor_connected_ms={}", started.elapsed().as_millis());
+    read_subscription(stream.compat(), host, started).await
+}
+
+async fn read_subscription<S>(stream: S, host: &str, started: Instant) -> Result<(), String>
+where
+    S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin + Send + 'static,
+{
     let deadline = Duration::from_secs(60);
     let limits = WebSocketConfig::default()
         .max_message_size(Some(256 << 10))
@@ -58,7 +86,7 @@ async fn probe(tor: &SharedTor, host: &str) -> Result<(), String> {
         deadline,
         client_async_tls_with_config(
             format!("wss://{host}/"),
-            stream.compat(),
+            stream,
             Some(limits),
             None,
         ),

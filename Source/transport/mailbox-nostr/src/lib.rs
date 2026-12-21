@@ -50,8 +50,9 @@ pub const LOOK_BUDGET: Duration = Duration::from_secs(2);
 /// After the first relay took a message, how long the others are still
 /// given to say so.
 pub const AFTER_FIRST: Duration = Duration::from_millis(1500);
-/// Longest wait for a connection to one relay through Tor.
-pub const TOR_CONNECT: Duration = Duration::from_secs(12);
+/// A cold Tor circuit and WSS upgrade can take over 20 s. This only
+/// bounds the background connection. Calls still stop at their own budget.
+pub const TOR_CONNECT: Duration = Duration::from_secs(30);
 /// Longest wait for a connection to one relay without Tor.
 pub const DIRECT_CONNECT: Duration = Duration::from_secs(6);
 /// A connection on its way. It runs in the background, on the mailbox's

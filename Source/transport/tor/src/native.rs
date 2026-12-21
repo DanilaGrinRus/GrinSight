@@ -20,7 +20,7 @@ pub enum TorError {
     ClientSetup(ErrorKind),
     Bootstrap(ErrorKind),
     BootstrapTimeout { progress: u8, blockage: &'static str },
-    Connect,
+    Connect(ErrorKind),
     Deadline,
     /// Tor bridges are asked for and cannot be used.
     Bridges,
@@ -34,6 +34,23 @@ impl std::fmt::Display for TorError {
 }
 
 impl std::error::Error for TorError {}
+
+impl TorError {
+    /// Only fixed stages cross the transport boundary. Never expose Arti's
+    /// source error, which may contain a relay address or a local path.
+    pub fn connection_stage(self) -> &'static str {
+        match self {
+            Self::Deadline => "Tor connection deadline",
+            Self::Connect(ErrorKind::RemoteNetworkTimeout) => "Tor exit timed out connecting to the relay",
+            Self::Connect(ErrorKind::TorNetworkTimeout) => "Tor circuit timed out",
+            Self::Connect(ErrorKind::RemoteConnectionRefused) => "relay refused the Tor connection",
+            Self::Connect(ErrorKind::RemoteHostNotFound | ErrorKind::RemoteHostResolutionFailed) =>
+                "relay name resolution failed through Tor",
+            Self::Connect(ErrorKind::ExitPolicyRejected) => "Tor exit policy rejected the connection",
+            _ => "Tor connection failed",
+        }
+    }
+}
 
 /// An explicitly owned client which can be cloned by Nostr, HTTP and wallet
 /// components. Each clone uses the same TorClient; this type never opens a
@@ -185,7 +202,7 @@ impl SharedTor {
         tokio::time::timeout(timeout, self.client.connect((host.as_str(), port)))
             .await
             .map_err(|_| TorError::Deadline)?
-            .map_err(|_| TorError::Connect)
+            .map_err(|err| TorError::Connect(err.kind()))
     }
 }
 
@@ -193,6 +210,14 @@ impl SharedTor {
 mod tests {
     use crate::checked::{Checked, TestResult};
     use super::*;
+
+    #[test]
+    fn distinguish_the_stream_timeout_from_the_caller_and_the_circuit() {
+        let remote = TorError::Connect(ErrorKind::RemoteNetworkTimeout).connection_stage();
+        assert_ne!(remote, TorError::Deadline.connection_stage());
+        assert_ne!(remote, TorError::Connect(ErrorKind::TorNetworkTimeout).connection_stage());
+        assert_ne!(remote, TorError::Connect(ErrorKind::RemoteConnectionRefused).connection_stage());
+    }
 
     #[test]
     fn destination_does_not_accept_urls_addresses_or_credentials() {
