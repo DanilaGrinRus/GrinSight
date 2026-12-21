@@ -14,24 +14,41 @@ jobs:
     # macos-26 is Apple silicon too
     runs-on: macos-26
     timeout-minutes: 180
+    env:
+      GRINSIGHT_RELEASE_SOURCE_TREE: ${{ inputs.source_tree }}
+      GRINSIGHT_WITH_EXCHANGE: '1'
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      PYTHONDONTWRITEBYTECODE: '1'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Build the release architectures and run the wallet checks
-        env:
-          # the same module set as the Windows, Android and Linux packages
-          GRINSIGHT_WITH_EXCHANGE: '1'
-          # with the reviewed tree the package is a release one and gets its build record
-          GRINSIGHT_RELEASE_SOURCE_TREE: ${{ inputs.source_tree }}
+      - name: Prepare pinned inputs on the fresh macOS runner
         run: |
-          set -e
+          set -euo pipefail
+          if [[ -n "$GRINSIGHT_RELEASE_SOURCE_TREE" ]]; then
+            python3 Source/tools-release/build-record.py begin --allow-registry
+          fi
           bash_path="$(brew --prefix bash)/bin/bash"
           if [ ! -x "$bash_path" ]; then
             HOMEBREW_NO_AUTO_UPDATE=1 brew install bash
           fi
           "$bash_path" --version
-          "$bash_path" Source/build-macos.sh
+          echo "GRINSIGHT_BASH=$bash_path" >> "$GITHUB_ENV"
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          if [[ $(awk -v field=mac -f Source/package-version.awk Source/ui/app/src/lib.rs) == macos-universal ]]; then
+            rustup target add x86_64-apple-darwin
+          fi
+          test ! -e Source/vendor-crates && test ! -L Source/vendor-crates
+          python3 Source/tools-audit/release-cargo-sources.py prepare
+          digest=$(python3 Source/tools-audit/release-cargo-sources.py fingerprint)
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          echo "GRINSIGHT_VENDOR_FINGERPRINT=$digest" >> "$GITHUB_ENV"
+          python3 Source/tools-release/prepare-macos.py
+      - name: Build the DMG offline and run wallet checks
+        run: |
+          set -euo pipefail
+          "$GRINSIGHT_BASH" Source/build-macos.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: GrinSight-macos
@@ -39,5 +56,6 @@ jobs:
             Source/dist-macos/*.dmg
             Source/dist-macos/*.build.txt
             Source/dist-macos/SHA256SUMS.txt
+            Source/dist-macos/SKIA-INPUTS.txt
             Source/dist-macos/scenario.log
           if-no-files-found: error

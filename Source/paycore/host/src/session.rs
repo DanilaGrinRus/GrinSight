@@ -1,6 +1,6 @@
 //! Building the payment core of one profile. Everything here runs on the
 //! thread that will own the core.
-use crate::profile::{Network, Secrets};
+use crate::profile::{hex, Network, Secrets};
 use crate::transport::{HostMailbox, Launcher, SharedReport};
 use crate::{ChainPorts, HostFail, Setup};
 use fly_paycore_bridge::ports::{JsonCodec, Ports};
@@ -172,6 +172,7 @@ pub(crate) enum Fail {
 
 /// What opening found out.
 pub(crate) struct Opened {
+    pub(super) witnesses: crate::module_file::RouteWitnesses,
     pub guard: GuardCheck,
     pub nostr_settings_changed: bool,
     pub recovered: bool,
@@ -181,10 +182,6 @@ pub(crate) struct Opened {
 
 fn other(step: &str) -> Fail {
     Fail::Other(step.to_string())
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 pub(super) fn guard_path(places: &Places, instance: &[u8; 16]) -> std::io::Result<PathBuf> {
@@ -399,7 +396,7 @@ fn protector(places: &Places, secrets: &Secrets) -> wrap::Wrap {
 #[cfg(not(windows))]
 mod wrap {
     use chacha20poly1305::aead::{Aead, KeyInit};
-    use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+    use chacha20poly1305::XChaCha20Poly1305;
     use fly_paycore_guard_os::Protector;
     use std::io;
     use zeroize::Zeroizing;
@@ -415,7 +412,7 @@ mod wrap {
         let mut nonce = [0u8; 24];
         getrandom::getrandom(&mut nonce).map_err(|_| io::Error::other("no randomness"))?;
         let sealed = XChaCha20Poly1305::new(key.into())
-            .encrypt(XNonce::from_slice(&nonce), plain)
+            .encrypt((&nonce).into(), plain)
             .map_err(|_| io::Error::other("wrapping failed"))?;
         let mut out = nonce.to_vec();
         out.extend_from_slice(&sealed);
@@ -427,7 +424,7 @@ mod wrap {
             .split_first_chunk::<24>()
             .ok_or_else(|| io::Error::other("not a wrapped key"))?;
         XChaCha20Poly1305::new(key.into())
-            .decrypt(XNonce::from_slice(nonce), sealed)
+            .decrypt(nonce.into(), sealed)
             .map(Zeroizing::new)
             .map_err(|_| io::Error::other("the key does not unwrap"))
     }
@@ -548,6 +545,7 @@ pub(crate) fn open(
     reset_guard: bool,
     report: &SharedReport,
     chain_report: &crate::chain::SharedChainReport,
+    routes: fly_paycore_bridge::PersonRoutes,
 ) -> Result<(HostBridge, Opened), Fail> {
     let (identity, maturity) = chain(secrets);
     let keychain = keychain(secrets)?;
@@ -605,7 +603,7 @@ pub(crate) fn open(
     };
     let glaux_dir = glaux_dir(&places.profile, &secrets.instance);
     let glaux = if make_private_dir(&glaux_dir).is_ok() {
-        let glaux = crate::glaux::Glaux::new(&secrets.root, secrets.network.tag(), core.receive_address().ok(), glaux_dir)
+        let glaux = crate::glaux::Glaux::new_with_routes(&secrets.root, secrets.network.tag(), core.receive_address().ok(), glaux_dir, &routes)
             .map_err(|_| other("GlauxMail keys could not be derived"))?
             .with_connection(places.tor.clone());
         #[cfg(feature = "test-chain")]
@@ -624,6 +622,7 @@ pub(crate) fn open(
             mailbox: None,
         },
     );
+    bridge.set_person_routes(routes);
     bridge.set_slatepack(true);
     bridge.set_auto_receive_default(true);
     if let Some(glaux) = glaux {
@@ -654,6 +653,7 @@ pub(crate) fn open(
     Ok((
         bridge,
         Opened {
+            witnesses: crate::module_file::RouteWitnesses::load(places, secrets),
             nostr_settings_changed,
             guard: found.guard,
             recovered: found.recovered,

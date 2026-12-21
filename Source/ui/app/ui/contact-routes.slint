@@ -1,8 +1,12 @@
-import { Btn, Segmented, Segment, Muted, Heading } from "parts.slint";
+import { Btn, Muted, Heading } from "parts.slint";
 import { Theme } from "theme.slint";
 
 export struct ContactEndpoint {
-    key: string, glaux: bool, peer: int, address: string, unread: int,
+    preview: string, short-address: string, npub: string, hidden: bool, blocked: bool,
+    verified: bool, address-verified: bool, fully-verified: bool, partial: bool,
+    pay-ready: bool, tor-ready: bool,
+    mode: int, available: bool, i2p: bool, route: string, reason: string,
+    key: string, glaux: bool, nostr: bool, nostr-down: bool, peer: int, address: string, unread: int,
 }
 
 export struct LinkChoice {
@@ -10,12 +14,49 @@ export struct LinkChoice {
 }
 
 export global ContactRoutes {
+    public pure function endpoint(i: int, glaux: bool) -> int {
+        let index = self.chat(i) && self.rows[i].glaux == glaux ? i : self.peer(i);
+        return self.chat(index) && self.rows[index].glaux == glaux ? index : -1;
+    }
+    public pure function channels(i: int) -> string {
+        let n = self.endpoint(i, false) >= 0;
+        let g = self.endpoint(i, true) >= 0;
+        return (n ? "Nostr" : "") + (g ? (n ? " · GlauxMail" : "GlauxMail") : "")
+            + (self.address(i) != "" ? (n || g ? " · Tor" : "Tor") : "");
+    }
+    // The send sheet consumes this once, even if the key is no longer present.
+    in-out property <string> pending-tor;
+    callback payment(string, bool);
+    callback prefer(string, int);
+    callback goblin();
+    callback hide(string, bool);
+    in-out property <int> book-action;
+    public pure function complete(i: int, fallback: bool) -> bool {
+        return i >= 0 && i < self.rows.length ? self.rows[i].fully-verified : fallback;
+    }
+    public pure function automatic(i: int) -> int {
+        let g = self.endpoint(i, true);
+        let n = self.endpoint(i, false);
+        // A pending probe alone is not a reason to change transports.
+        if n < 0 { return g; }
+        if g < 0 || !self.rows[g].available { return n; }
+        return self.rows[n].available && !self.rows[n].nostr-down ? n : g;
+    }
+    public pure function preferred(i: int) -> int {
+        if self.peer(i) < 0 { return i; }
+        let g = self.rows[i].glaux ? i : self.peer(i);
+        let n = self.rows[i].glaux ? self.peer(i) : i;
+        return self.rows[i].mode == 0 ? self.automatic(i) : self.rows[i].mode == 1 ? g : n;
+    }
     in property <[ContactEndpoint]> rows;
     // The visible prefix contains one row per person. A hidden endpoint still
     // has its own stable key, conversation, check mark and payment history.
     in property <int> count: -1;
     public pure function size(total: int) -> int {
         return self.count < 0 ? total : min(self.count, total);
+    }
+    public pure function chat(i: int) -> bool {
+        return i >= 0 && i < self.rows.length && (self.rows[i].glaux || self.rows[i].nostr);
     }
     public pure function peer(i: int) -> int {
         return i >= 0 && i < self.rows.length ? self.rows[i].peer : -1;
@@ -32,27 +73,65 @@ export global ContactRoutes {
     callback change(LinkChoice, bool);
 }
 
-export component ChatChannels inherits HorizontalLayout {
+export component ChatChannels inherits VerticalLayout {
     in property <int> current;
     in property <bool> busy;
+    in property <bool> always-open;
     callback choose(int);
+    callback edit();
+    private property <bool> expanded;
     private property <int> other: ContactRoutes.peer(root.current);
-    private property <bool> glaux: root.other >= 0 && ContactRoutes.rows[root.current].glaux;
-    private property <int> nostr-index: root.glaux ? root.other : root.current;
-    private property <int> glaux-index: root.glaux ? root.current : root.other;
-    padding-left: 10px;
-    padding-right: 10px;
-    Segmented {
-        Segment {
-            row: 0; col: 0; text: "Nostr" + ContactRoutes.badge(root.nostr-index);
-            selected: !root.glaux; enabled: !root.busy;
-            clicked => { if root.glaux { root.choose(root.nostr-index); } }
+    private property <bool> glaux: ContactRoutes.chat(root.current) && ContactRoutes.rows[root.current].glaux;
+    private property <int> n: root.glaux ? root.other : root.current;
+    private property <int> g: root.glaux ? root.current : root.other;
+    private property <int> mode: root.other < 0 ? 0 : ContactRoutes.rows[root.current].mode;
+    function select(mode: int) {
+        if !root.busy && root.other >= 0 {
+            ContactRoutes.prefer(ContactRoutes.rows[root.current].key, mode);
+            root.expanded = false;
+            let target = mode == 0 ? ContactRoutes.automatic(root.current) : mode == 1 ? root.g : root.n;
+            if target != root.current { root.choose(target); }
         }
-        Segment {
-            row: 0; col: 1; text: "GlauxMail" + ContactRoutes.badge(root.glaux-index);
-            selected: root.glaux; enabled: !root.busy;
-            clicked => { if !root.glaux { root.choose(root.glaux-index); } }
+    }
+    changed current => { root.expanded = false; }
+    padding-left: 8px; padding-right: 8px; spacing: 4px;
+    Btn {
+        size: S; kind: outline; elide-label: true;
+        text: @tr("Chat via") + " · " + (root.glaux ? "GlauxMail" : "Nostr")
+            + (root.other >= 0 && root.mode == 0 ? " · " + @tr("Auto") : "") + (root.always-open ? "" : "  ⌄");
+        enabled: !root.busy && !root.always-open;
+        clicked => { root.expanded = !root.expanded; }
+    }
+    if root.expanded || root.always-open: VerticalLayout {
+        spacing: 4px;
+        if root.other >= 0: Btn {
+            size: S; kind: root.mode == 0 ? tonal : outline; text: @tr("Auto");
+            enabled: !root.busy; clicked => { root.select(0); }
         }
+        for i in [root.n, root.g]: VerticalLayout {
+            private property <bool> valid: ContactRoutes.chat(i);
+            private property <bool> g: self.valid && ContactRoutes.rows[i].glaux;
+            private property <string> route: self.valid ? ContactRoutes.rows[i].route : "";
+            if self.valid: Btn {
+                size: S; kind: (parent.g ? root.mode == 1 : root.mode == 2) ? tonal : outline;
+                text: (parent.g ? @tr("GlauxMail only") : @tr("Nostr only")) + ContactRoutes.badge(i);
+                enabled: !root.busy && root.other >= 0;
+                clicked => { root.select(parent.g ? 1 : 2); }
+            }
+            if self.valid: Muted {
+                private property <bool> direct-risk: ContactRoutes.rows[i].available && !ContactRoutes.rows[i].i2p && parent.route != "tor" && parent.route != "socks5";
+                color: self.direct-risk ? Theme.warn : Theme.muted;
+                text: (self.direct-risk ? Theme.caution : "") + (!ContactRoutes.rows[i].available ? @tr("Unavailable")
+                    : parent.g ? @tr("Ready") : ContactRoutes.rows[i].reason)
+                    + (!ContactRoutes.rows[i].available ? " · " + ContactRoutes.rows[i].reason
+                    : ContactRoutes.rows[i].i2p ? " · I2P"
+                    : parent.route == "tor" ? " · " + @tr("via Tor")
+                    : parent.route == "socks5" ? " · SOCKS5" : " · " + @tr("IP may be visible"));
+                wrap: word-wrap;
+            }
+        }
+        if root.other < 0: Muted { text: @tr("Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."); }
+        if root.other < 0 && !root.glaux: Btn { size: S; text: @tr("Link contacts"); enabled: !root.busy; clicked => { root.edit(); } }
     }
 }
 
@@ -94,7 +173,7 @@ export component LinkChannels inherits VerticalLayout {
                 Muted { text: other.key; wrap: char-wrap; }
                 if other.address != "": Muted { text: other.address; wrap: char-wrap; }
                 if root.stored != "" && other.address != "" && root.stored != other.address: Muted {
-                    color: Theme.warn; text: @tr("The Grin addresses differ."); wrap: word-wrap;
+                    color: Theme.warn; text: Theme.caution + @tr("The Grin addresses differ."); wrap: word-wrap;
                 }
                 Btn {
                     text: ContactRoutes.linked ? @tr("Separate contacts") : @tr("Link contacts");

@@ -111,9 +111,6 @@ msgstr "Список скрытых авторов заполнен. Верни�
 msgid "Next"
 msgstr "Дальше"
 
-msgid "For a new wallet"
-msgstr "Для нового кошелька"
-
 msgid "Add a contact"
 msgstr "Добавить контакт"
 
@@ -143,9 +140,6 @@ msgstr "Изумруд"
 
 msgid "Name"
 msgstr "Имя"
-
-msgid "The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."
-msgstr "Ключ для сообщений (npub1…) контакт найдёт у себя в «Моих реквизитах». Адрес нужен, чтобы окно подписи могло назвать его по имени."
 
 msgid "Message key"
 msgstr "Ключ для сообщений"
@@ -302,9 +296,6 @@ msgstr "Сеть Mainnet. "
 
 msgid "Testnet. "
 msgstr "Сеть Testnet. "
-
-msgid "The network was chosen when the wallet was made"
-msgstr "Сеть кошелька выбрана при его создании"
 
 msgid "Network"
 msgstr "Сеть"
@@ -516,12 +507,6 @@ msgstr "Отправить через Tor"
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "Ваш адрес. Платёж, отправленный на него через Tor, придёт сам, пока кошелёк открыт; отправитель может указать его и для подтверждения платежа."
 
-msgid "To a grin1 address — the wallet sends it itself, over Tor"
-msgstr "На адрес grin1 — кошелёк отправит сам, через Tor"
-
-msgid "By hand — I pass the Slatepack text on myself"
-msgstr "Вручную — текст Slatepack передам сам"
-
 msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to sign opens by itself."
 msgstr "Жду ответа кошелька по этому адресу — до двух минут. Окно подписи откроется само."
 
@@ -596,9 +581,6 @@ msgstr "Подробнее"
 
 msgid "Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."
 msgstr "Подойдут любые символы: буквы любого языка, цифры, знаки и пробелы. Заглавные и строчные буквы различаются."
-
-msgid "Mainnet is real GRIN. Testnet is practice coins that are worth nothing."
-msgstr "Mainnet — настоящие GRIN. Testnet — учебные монеты, они ничего не стоят."
 
 msgid "Delete the wallet"
 msgstr "Удалить кошелёк"
@@ -825,9 +807,6 @@ msgstr "Чтобы запросить GRIN, передайте счёт плат
 msgid "Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."
 msgstr "Держите кошелёк открытым до подписания платежа. Закрытие или блокировка завершат сеанс подписи."
 
-msgid "amount to ask for, GRIN"
-msgstr "сколько запросить, GRIN"
-
 msgid "Make an invoice"
 msgstr "Выставить счёт"
 
@@ -888,8 +867,8 @@ msgstr "Мосты — там, где Tor блокируют"
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "Насколько кошелёк проверил сеть и что говорят его программы"
 
-msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
-msgstr "Буфер обмена может прочитать любая программа на этом компьютере. Через минуту кошелёк очистит его, если слова ещё там; журнал буфера Windows (Win+V) он очистить не может."
+msgid "Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."
+msgstr "Другие программы могут прочитать буфер обмена. Через минуту GrinSight очистит его, если слова ещё там."
 
 msgid "No contacts yet."
 msgstr "Контактов пока нет."
@@ -925,7 +904,7 @@ msgid "More"
 msgstr "Ещё"
 
 msgid "Compare the check code"
-msgstr "Сверить код"
+msgstr "Сверить"
 
 msgid "Delete the contact…"
 msgstr "Удалить контакт…"
@@ -1299,83 +1278,14 @@ msgstr "Не удалось собрать состояние архива. Со
 msgid "Archive collection stopped because the wallet could not assemble the state."
 msgstr "Не удалось собрать состояние архива. Сбор остановлен из-за ошибки кошелька."
 
-msgid "This release cannot be verified. Download it from GitHub."
-msgstr "Этот выпуск нельзя проверить — скачайте его со страницы GitHub."
-
-msgid "Checking the update signature…"
-msgstr "Проверяем подпись обновления…"
-
-msgid "Starting download…"
-msgstr "Начинаем загрузку…"
-
-msgid "{} of {} MiB downloaded"
-msgstr "Загружено {} из {} МиБ"
-
-msgid "Using a direct connection to GitHub."
-msgstr "Используется прямое подключение к GitHub."
-
-msgid "Cancelling…"
-msgstr "Отменяем…"
-
-msgid "Install the verified update? The wallet will lock first."
-msgstr "Установить проверенное обновление? Сначала кошелёк заблокируется."
-
-msgid "Payments are waiting for signatures. Locking ends unfinished signing sessions."
-msgstr "Есть платежи, ожидающие подписи. Блокировка завершит незаконченные сеансы подписи."
-
-msgid "Install update"
-msgstr "Установить обновление"
-
-msgid "Preparing to install the update…"
-msgstr "Готовим обновление к установке…"
-
-msgid "Confirm installation in the system window."
-msgstr "Подтвердите установку в системном окне."
-
-msgid "The verified update was handed to the system installer."
-msgstr "Проверенное обновление передано системному установщику."
-
-msgid "The connection was interrupted."
-msgstr "Подключение прервалось."
-
-msgid "The update files could not be accessed."
-msgstr "Не удалось получить доступ к файлам обновления."
-
-msgid "The downloaded update failed verification."
-msgstr "Скачанное обновление не прошло проверку."
-
-msgid "Update cancelled."
-msgstr "Обновление отменено."
-
-msgid "Another update is in progress."
-msgstr "Уже выполняется другое обновление."
-
-msgid "The wallet could not confirm that it is locked."
-msgstr "Кошелёк не подтвердил блокировку."
-
-msgid "The update could not restore the previous file automatically."
-msgstr "Не удалось автоматически вернуть прежний файл программы."
-
-msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
-msgstr "Новые версии собираются только для Mac с процессором Apple (M1 и новее). У этого Mac процессор Intel."
-
 msgid "The installer could not complete the update."
 msgstr "Установщик не смог завершить обновление."
-
-msgid "Resume download"
-msgstr "Продолжить загрузку"
 
 msgid "Try again"
 msgstr "Повторить"
 
-msgid "A direct connection shows your IP address to GitHub."
-msgstr "При прямом подключении GitHub видит ваш IP-адрес."
-
 msgid "Connect directly"
 msgstr "Подключиться напрямую"
-
-msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
-msgstr "Версия v{} подписана и проверена. Скачайте APK на странице выпуска и откройте его, чтобы обновиться."
 
 msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
 msgstr "Устанавливайте поверх этой версии. Если сначала удалить GrinSight, файлы кошельков на этом телефоне удалятся."
@@ -1725,12 +1635,6 @@ msgstr "контакт"
 msgid "Cancel the payment"
 msgstr "Отменить платёж"
 
-msgid "Hide other delivery methods"
-msgstr "Скрыть другие способы доставки"
-
-msgid "Other delivery methods"
-msgstr "Другие способы доставки"
-
 msgid "Pass on as text"
 msgstr "Передать текстом"
 
@@ -1754,9 +1658,6 @@ msgstr "Подписывать ответ автоматически"
 
 msgid "The money is reserved until the payment is completed or cancelled."
 msgstr "Деньги в резерве, пока платёж не завершён или не отменён."
-
-msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
-msgstr "Кошелёк проверит ответ {} и подпишет его автоматически, если сумма и комиссия совпадут."
 
 msgid "Tor bridges ›"
 msgstr "Мосты Tor ›"
@@ -1851,9 +1752,6 @@ msgstr "В архиве"
 msgid "Asset"
 msgstr "Монета"
 
-msgid "Atomic swap GRIN ↔ BTC"
-msgstr "Атомарный обмен GRIN ↔ BTC"
-
 msgid "Board"
 msgstr "Доска"
 
@@ -1877,12 +1775,6 @@ msgstr "Доска объявлений"
 
 msgid "Classifieds are offline."
 msgstr "Доска вне сети."
-
-msgid "Classifieds need separate permission to connect directly."
-msgstr "Доске нужно отдельное разрешение на прямое подключение."
-
-msgid "Coming soon"
-msgstr "Скоро"
 
 msgid "Communication"
 msgstr "Связь"
@@ -1922,9 +1814,6 @@ msgstr "Включить обмен через OrkoSwap"
 
 msgid "Exchange"
 msgstr "Обменять"
-
-msgid "Exchange in progress"
-msgstr "Обмен идёт"
 
 msgid "Exchange password"
 msgstr "Пароль на бирже"
@@ -2034,12 +1923,6 @@ msgstr "Цена в GRIN"
 msgid "Publish"
 msgstr "Опубликовать"
 
-msgid "Publish this listing directly"
-msgstr "Опубликовать это объявление напрямую"
-
-msgid "Publish through a direct connection?"
-msgstr "Опубликовать через прямое соединение?"
-
 msgid "Quantity"
 msgstr "Количество"
 
@@ -2115,9 +1998,6 @@ msgstr "Это действие недоступно в этой сборке."
 msgid "Trading"
 msgstr "Меняю"
 
-msgid "Turn off direct classifieds"
-msgstr "Выключить прямую работу доски"
-
 msgid "Turning notifications off keeps replies in this listing’s conversation."
 msgstr "При выключенных уведомлениях отклики остаются в переписке объявления."
 
@@ -2138,9 +2018,6 @@ msgstr "Комиссия за вывод"
 
 msgid "Without Tor, the relay sees your device's address."
 msgstr "Без Tor релей видит адрес устройства."
-
-msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
-msgstr "Без Tor релей увидит адрес вашего устройства рядом с объявлением и откликами на него."
 
 msgid "You get"
 msgstr "Получаете"
@@ -2235,14 +2112,8 @@ msgstr "Добавить хештег"
 msgid "Any place"
 msgstr "Любое место"
 
-msgid "Atomic swap"
-msgstr "Атомарный обмен"
-
 msgid "Bangkok"
 msgstr "Бангкок"
-
-msgid "Both transfers go through or funds can return at the refund deadline."
-msgstr "Оба перевода проходят, иначе средства можно вернуть по истечении срока."
 
 msgid "Can I cancel?"
 msgstr "Можно ли отменить?"
@@ -2265,12 +2136,6 @@ msgstr "Ввод ждёт подтверждения в цепи. Скорост
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "Исполнение. Частичное видно, остаток отменяется в срок."
 
-msgid "Funds credited to OrkoSwap stay there until withdrawn."
-msgstr "Зачисленные в OrkoSwap деньги остаются там до вывода."
-
-msgid "Funds locked on-chain until swap or refund"
-msgstr "Деньги заперты в цепи до обмена или возврата"
-
 msgid "How long does it take?"
 msgstr "Сколько ждать?"
 
@@ -2288,9 +2153,6 @@ msgstr "Заявка"
 
 msgid "Order: choose your limit. There are no market orders."
 msgstr "Заявка. Вы задаёте лимит. Рыночных заявок нет."
-
-msgid "OrkoSwap → wallet"
-msgstr "OrkoSwap → кошелёк"
 
 msgid "Place (optional)"
 msgstr "Место, по желанию"
@@ -2316,9 +2178,6 @@ msgstr "Убрать #{}"
 msgid "Russia"
 msgstr "Россия"
 
-msgid "The exchange is holding the funds now."
-msgstr "Деньги сейчас у биржи."
-
 msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
 msgstr "Биржа видит ваш счёт, почту, суммы, выход в цепи и адрес вывода."
 
@@ -2333,9 +2192,6 @@ msgstr "Неисполненную часть заявки можно отмен
 
 msgid "Use a listed place or one short tag without spaces."
 msgstr "Выберите место из списка или введите короткую метку без пробелов."
-
-msgid "Wallet → OrkoSwap"
-msgstr "Кошелёк → OrkoSwap"
 
 msgid "What are you looking for?"
 msgstr "Что ищете?"
@@ -2415,8 +2271,11 @@ msgstr "всего"
 msgid "The search for your money is still running: the amount can grow."
 msgstr "Поиск ваших денег ещё идёт: сумма может вырасти."
 
-msgid "Cyan"
-msgstr "Бирюза"
+msgid "B/W and Honey"
+msgstr "ЧБ и мёд"
+
+msgid "Emerald and Ice"
+msgstr "Изумруд и лёд"
 
 msgid "Colour"
 msgstr "Цвет"
@@ -2442,23 +2301,11 @@ msgstr "Счёт для контакта «{}»: после оплаты вст�
 msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "Держите кошелёк открытым, пока не вставите ответ и не завершите счёт."
 
-msgid "the recipient gets the amount minus the fee"
-msgstr "получатель получит сумму минус комиссию"
-
-msgid "lower the amount if the outputs are not enough"
-msgstr "уменьшить сумму, если выходов не хватит"
-
 msgid "Outputs to pay with"
 msgstr "Выходы для оплаты"
 
 msgid "the wallet picks them"
 msgstr "кошелёк выберет сам"
-
-msgid "mark them in the list below"
-msgstr "отметьте их в списке ниже"
-
-msgid "By the wallet"
-msgstr "Кошельком"
 
 msgid "Choose"
 msgstr "Выбрать"
@@ -2484,15 +2331,6 @@ msgstr "Snowflake: медленнее"
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor идёт через Snowflake. Это медленнее: подключение к Nostr может занять 3–5 минут, платежи могут уходить дольше."
 
-msgid "All options"
-msgstr "Все варианты"
-
-msgid "The reply is signed automatically"
-msgstr "Ответ подпишется сам"
-
-msgid "You sign the reply yourself"
-msgstr "Ответ подпишете вы"
-
 msgid "Network: Tor and Nostr"
 msgstr "Сеть: Tor и Nostr"
 
@@ -2510,12 +2348,6 @@ msgstr "Синхронизировать цепочку Grin тоже через
 
 msgid "more private, but much slower; may not sync through bridges"
 msgstr "скрытнее, но намного медленнее; через мосты может не синхронизироваться"
-
-msgid "Swaps"
-msgstr "Свопы"
-
-msgid "No such payments"
-msgstr "Таких операций нет"
 
 msgid "With contacts"
 msgstr "С контактами"
@@ -2610,9 +2442,6 @@ msgstr "за 1 GRIN"
 msgid "not connected"
 msgstr "нет соединения"
 
-msgid "via Tor, connected"
-msgstr "через Tor, подключено"
-
 msgid "Buy {}"
 msgstr "Купить {}"
 
@@ -2627,9 +2456,6 @@ msgstr "Пополнить"
 
 msgid "Withdraw funds"
 msgstr "Вывести"
-
-msgid "Allow without Tor"
-msgstr "Разрешить без Tor"
 
 msgid "Cancel the order"
 msgstr "Отменить заявку"
@@ -2676,9 +2502,6 @@ msgstr "Войдите на биржу, чтобы ставить заявки."
 msgid "Sign in to see your orders."
 msgstr "Войдите на биржу, чтобы увидеть свои заявки."
 
-msgid "Stop reaching the exchange without Tor"
-msgstr "Не ходить на биржу без Tor"
-
 msgid "Taken from the free funds"
 msgstr "Спишется из свободных средств"
 
@@ -2720,9 +2543,6 @@ msgstr "Ждём истечения предложения без подписи
 
 msgid "The order was not sent."
 msgstr "Заявка не отправлена."
-
-msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
-msgstr "Кошелёк работает без Tor. Чтобы и биржа работала так же, нужно отдельное разрешение."
 
 msgid "Traded at once: {} GRIN."
 msgstr "Исполнено сразу: {} GRIN."
@@ -3069,11 +2889,8 @@ msgstr "Каждая ошибка этого сеанса — одной стр�
 msgid "No errors in this session."
 msgstr "В этом сеансе ошибок нет."
 
-msgid "Board, exchange and swaps"
-msgstr "Доска, биржа и свопы"
-
-msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
-msgstr "Кнопка «Доска и биржа» открывает доску объявлений, биржу и атомарные свопы в отдельном окне, которое перемещается независимо от главного. Объявление использует собственные ключи, а когда делиться своим контактом, решаете вы. Модули включаются и выключаются в настройках."
+msgid "Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."
+msgstr "Откройте доску объявлений или биржу с главного экрана. У каждого объявления свои ключи. Вы сами решаете, когда делиться своими контактами."
 
 msgid "identity confirmed"
 msgstr "личность подтверждена"
@@ -3097,7 +2914,7 @@ msgid "The automatic check passed. Do you confirm it?"
 msgstr "Автоматическая проверка прошла. Подтверждаете?"
 
 msgid "Make sure {} sent this link themselves. Then compare the six words — that gives “identity confirmed”."
-msgstr "Убедитесь, что {} сам прислал эту ссылку. Затем сверьте шесть слов — это даёт «личность подтверждена»."
+msgstr "Убедитесь, что {} сам прислал эту ссылку. Затем сверьте шесть слов — появится отметка «Сверен»."
 
 msgid "Show the key to carry it to another wallet, or bring one from there"
 msgstr "Показать ключ, чтобы перенести его в другой кошелёк, или принести ключ оттуда"
@@ -3333,9 +3150,6 @@ msgstr "Найти монеты"
 msgid "Make an OrkoSwap account"
 msgstr "Создать аккаунт OrkoSwap"
 
-msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
-msgstr "Обычный браузер не открывает адреса .onion. Потом вернитесь и войдите здесь."
-
 msgid "A deposit or withdrawal is already in progress."
 msgstr "Уже идёт пополнение или вывод."
 
@@ -3380,12 +3194,6 @@ msgstr "Отменить запрос"
 
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "Пока запрос ждал, код 2FA устарел. Введите новый."
-
-msgid "Reach the exchange via Tor again"
-msgstr "Снова подключаться к бирже через Tor"
-
-msgid "Reach only the exchange directly, without Tor"
-msgstr "Подключаться только к бирже напрямую, без Tor"
 
 msgid "Number of words"
 msgstr "Количество слов"
@@ -3960,9 +3768,6 @@ msgstr "Переименовать кошелёк"
 msgid "Wallet menu"
 msgstr "Меню кошелька"
 
-msgid "Getting to know Grin"
-msgstr "Знакомство с Grin"
-
 msgid "Setup step by step"
 msgstr "Настройка шаг за шагом"
 
@@ -4101,8 +3906,8 @@ msgstr "Мосты obfs4"
 msgid "Tick at least one way."
 msgstr "Отметьте хотя бы один способ."
 
-msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
-msgstr "иначе сначала пробуется обычный Tor, затем obfs4, Snowflake и WebTunnel"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
+msgstr "иначе сначала пробуется обычный Tor, затем WebTunnel, obfs4 и Snowflake"
 
 msgid "Groups"
 msgstr "Группы"
@@ -4128,23 +3933,11 @@ msgstr "Первое сообщение"
 msgid "Create and send"
 msgstr "Создать и отправить"
 
-msgid "Which interface do you prefer?"
-msgstr "Какой интерфейс вам удобнее?"
-
-msgid "classic: everything at hand on one screen"
-msgstr "классика: всё под рукой на одном экране"
-
-msgid "minimal: one stream, commands and search across everything from one line"
-msgstr "минимализм: одна лента, команды и поиск по всем разделам из одной строки"
-
 msgid "Your name on the contact card"
 msgstr "Ваше имя на визитке"
 
 msgid "Classic"
 msgstr "Классический"
-
-msgid "Adaptive"
-msgstr "Адаптивный"
 
 msgid "My contacts"
 msgstr "Мои контакты"
@@ -4163,9 +3956,6 @@ msgstr "Люди, которые хотят, чтобы их нашли, пуб�
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "Никто не проверяет, кто стоит за именем: перед оплатой сверьте проверочные слова."
-
-msgid "It changes at once; you can change it later in Settings, Appearance."
-msgstr "Меняется сразу; потом его можно сменить в настройках, «Внешний вид»."
 
 msgid "Create my contact"
 msgstr "Создать мой контакт"
@@ -4305,8 +4095,8 @@ msgstr "ждём Tor"
 msgid "the board is off"
 msgstr "доска выключена"
 
-msgid "needs permission to connect directly"
-msgstr "нужно разрешение на прямое подключение"
+msgid "Tor unavailable"
+msgstr "Tor недоступен"
 
 msgid "connecting to Nostr…"
 msgstr "подключаемся к Nostr…"
@@ -4451,9 +4241,6 @@ msgstr "Как принимаются платежи"
 
 msgid "Payments arrive by themselves while the wallet is open."
 msgstr "Платежи приходят сами, пока кошелёк открыт."
-
-msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
-msgstr "Объявления, чтобы купить и продать за Grin. Мы не проверяем объявления и людей; доска не держит денег и не участвует в сделке."
 
 msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
 msgstr "Платёж на ваш адрес или от контакта кошелёк может принять сам, пока он открыт. Или каждый платёж ждёт вас, и вы принимаете его сами."
@@ -4722,9 +4509,6 @@ msgstr "Nostr · переписка и платежи контактам"
 msgid "Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."
 msgstr "При отключении Tor платежи по адресу остановятся. Узлы и релеи Nostr увидят ваш IP."
 
-msgid "The board connects directly. Nostr contact backups wait for Tor."
-msgstr "Доска подключается напрямую. Копирование контактов в Nostr ждёт возврата доски на Tor."
-
 msgid "By service"
 msgstr "По службам"
 
@@ -4782,8 +4566,8 @@ msgstr "Заголовки"
 msgid "Height"
 msgstr "Высота"
 
-msgid "Keep connected until a replacement is ready."
-msgstr "Сохраним соединение, пока не найдём замену."
+msgid "The wallet looks for replacements automatically and keeps each peer until a suitable one connects."
+msgstr "Кошелёк сам ищет замену и отключает медленный узел только после подключения подходящего."
 
 msgid "Low download speed"
 msgstr "Медленный приём"
@@ -4804,7 +4588,7 @@ msgid "Peer"
 msgstr "Узел"
 
 msgid "Replace slow peers"
-msgstr "Сбросить медленных"
+msgstr "Искать замену медленным"
 
 msgid "Response"
 msgstr "Отклик"
@@ -4946,6 +4730,18 @@ msgstr "КиБ/с"
 
 msgid "Automatically"
 msgstr "Автоматически"
+
+msgid "Rendering"
+msgstr "Рисование"
+
+msgid "Without GPU"
+msgstr "Без видеокарты"
+
+msgid "Changes take effect when you restart GrinSight."
+msgstr "Изменения вступят в силу после перезапуска GrinSight."
+
+msgid "After two failed starts, this window is running without the GPU."
+msgstr "После двух неудачных запусков это окно работает без видеокарты."
 
 msgid "Choose manually"
 msgstr "Выбрать вручную"
@@ -5131,9 +4927,6 @@ msgstr "Срок истёк"
 msgid "Reply is too long. Shorten the text."
 msgstr "Слишком длинный отклик. Сократите текст."
 
-msgid "The relay will see your device's address."
-msgstr "Релей увидит адрес вашего устройства."
-
 msgid "Send again via Direct"
 msgstr "Повторить напрямую"
 
@@ -5287,11 +5080,8 @@ msgstr "Сначала проверить Tor"
 msgid "Local only"
 msgstr "Только локальные"
 
-msgid "Receive only"
-msgstr "Получать"
-
-msgid "Receive and share"
-msgstr "Получать и раздавать"
+msgid "Share checkpoints"
+msgstr "Раздавать точки"
 
 msgid "GSZKR checkpoints"
 msgstr "Точки GSZKR"
@@ -5311,11 +5101,11 @@ msgstr "Проверяем доступность…"
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "Обмен точками доступен только в основной сети Mainnet."
 
-msgid "This mode lasts until you leave the session or change routes."
-msgstr "Режим действует до конца сеанса или смены маршрута."
+msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
+msgstr "Кошелёк принимает только встроенные точки. Раздача остановится при выходе или смене маршрута."
 
-msgid "Tor supports receiving only."
-msgstr "Через Tor доступно только получение."
+msgid "Checkpoint sharing is unavailable over Tor."
+msgstr "Через Tor раздача точек недоступна."
 
 msgid "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open."
 msgstr "На доверенной сети устройства с теми же первыми тремя числами IPv4 смогут получить публичные точки. Оставьте эту вкладку открытой."
@@ -5323,26 +5113,17 @@ msgstr "На доверенной сети устройства с теми же
 msgid "Enable local network sharing"
 msgstr "Включить раздачу в локальной сети"
 
-msgid "Choose Receive only on the other device and enter this address. Keep this tab open."
-msgstr "На втором устройстве выберите «Получать» и введите адрес. Оставьте вкладку открытой."
-
-msgid "GSZKR sources · up to 8 addresses, one per line"
-msgstr "Источники GSZKR · до 8 адресов, по одному в строке"
+msgid "Share this address with a compatible client. Keep this tab open."
+msgstr "Передайте этот адрес пользователю совместимого клиента. Оставьте вкладку открытой."
 
 msgid "This device’s IP address and port from 1024 to 65535"
 msgstr "Адрес этого устройства и порт от 1024 до 65535"
 
-msgid "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty."
-msgstr "Откроется входящий порт для раздачи проверенных публичных доказательств заголовков, ядер и, если доступны, диапазонов. Список источников можно оставить пустым."
+msgid "This opens a listening port to share verified public checkpoints. Other devices can see your IP address."
+msgstr "Для раздачи проверенных публичных точек откроется входящий порт. Другие устройства увидят ваш IP-адрес."
 
 msgid "Enable sharing"
 msgstr "Включить раздачу"
-
-msgid "Get checkpoints"
-msgstr "Получить точки"
-
-msgid "Get again"
-msgstr "Получить ещё"
 
 msgid "Proof"
 msgstr "Доказательство"
@@ -5419,95 +5200,17 @@ msgstr "Укажите цену больше нуля, до девяти зна�
 msgid "Photos"
 msgstr "Фотографии"
 
-msgid "Add photo"
-msgstr "Добавить фото"
-
 msgid "Camera"
 msgstr "Камера"
 
-msgid "Remove photo"
-msgstr "Убрать фото"
-
 msgid "Cover"
 msgstr "Обложка"
-
-msgid "Make cover"
-msgstr "На обложку"
-
-msgid "Photos are resized and location metadata is removed."
-msgstr "Размер фото будет изменён, а данные о месте съёмки удалены."
-
-msgid "Choose a JPEG, PNG or WebP picture."
-msgstr "Выберите изображение JPEG, PNG или WebP."
-
-msgid "Could not open the picture. Choose another file."
-msgstr "Не удалось открыть изображение. Выберите другой файл."
-
-msgid "This photo is already in the listing."
-msgstr "Это фото уже есть в объявлении."
-
-msgid "Photo settings"
-msgstr "Настройки фото"
-
-msgid "Blossom server"
-msgstr "Сервер Blossom"
-
-msgid "Enter the server domain only, without a path or port."
-msgstr "Укажите только домен сервера, без пути и порта."
-
-msgid "Use a server you trust. Changing it only affects future uploads."
-msgstr "Выберите сервер, которому доверяете. На него попадут только новые фото."
-
-msgid "Load covers via Tor"
-msgstr "Загружать обложки через Tor"
-
-msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
-msgstr "Автоматически загружается только первое фото. При прямом подключении каждое фото нужно открыть вручную."
-
-msgid "Publish photos on"
-msgstr "Сервер для фото"
-
-msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
-msgstr "После загрузки фото видны всем. Копии могут сохраниться, даже если объявление не удалось опубликовать или вы его удалили."
-
-msgid "The photo server will see your IP address."
-msgstr "Сервер фотографий увидит ваш IP-адрес."
-
-msgid "Uploading photo {} of {}"
-msgstr "Загружаем фото {} из {}"
-
-msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
-msgstr "Не удалось загрузить фото. Объявление не отправлено. Проверьте связь или смените сервер."
-
-msgid "The connection changed. Review the listing again."
-msgstr "Подключение изменилось. Проверьте объявление ещё раз."
-
-msgid "Open photo"
-msgstr "Открыть фото"
 
 msgid "Previous"
 msgstr "Назад"
 
 msgid "Loading…"
 msgstr "Загружаем…"
-
-msgid "Load via Tor"
-msgstr "Загрузить через Tor"
-
-msgid "Load directly"
-msgstr "Загрузить напрямую"
-
-msgid "Loading this photo directly reveals your IP to the server."
-msgstr "Если загрузить фото напрямую, сервер увидит ваш IP-адрес."
-
-msgid "This photo is on a server you have not selected."
-msgstr "Фото находится на сервере, который вы не выбирали."
-
-msgid "Photo unavailable. You can still read the listing."
-msgstr "Фото недоступно. Текст объявления можно прочитать."
-
-msgid "Please try again."
-msgstr "Попробуйте ещё раз."
 
 #. runtime
 msgid "photos"
@@ -5615,20 +5318,8 @@ msgstr "По этим фильтрам ничего не найдено."
 msgid "Remove a bookmark to save another listing."
 msgstr "В избранном уже 100 объявлений. Уберите одно, чтобы добавить новое."
 
-msgid "Remove extra hashtags to keep every photo."
-msgstr "Уберите лишние метки, чтобы сохранить все фотографии."
-
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "Получение адреса на реальном аккаунте ещё не проверяли. Сверьте адрес и сеть в OrkoSwap."
-
-msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
-msgstr "До 16 МиБ и 16 777 216 пикселей. Уменьшим фото и удалим данные о местоположении."
-
-msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
-msgstr "Слишком большое фото. Пределы — 16 МиБ, 16 777 216 пикселей и 8192 пикселя по каждой стороне."
-
-msgid "Photo picker is busy. Try again shortly."
-msgstr "Выбор фото уже открыт. Повторите через несколько секунд."
 
 msgid "Retry missing copies only"
 msgstr "Повторить только для пропущенных"
@@ -5666,8 +5357,8 @@ msgstr "Объединить контакты"
 msgid "Delivery to a grin1 address requires Tor. Choose a delivery method again."
 msgstr "Для доставки на адрес grin1 нужен Tor. Заново выберите способ доставки."
 
-msgid "Select one file on desktop or all four on Android."
-msgstr "На компьютере выберите один файл, а на Android все четыре."
+msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
+msgstr "Подходят только точные копии встроенной точки Mainnet на блоке 4 149 868. Для полного комплекта выберите один файл на компьютере или все четыре на Android."
 
 msgid "Choose a complete checkpoint"
 msgstr "Выбрать полный комплект точки"
@@ -5678,11 +5369,11 @@ msgstr "Выбраны четыре файла. После импорта это
 msgid "Profile transfer file"
 msgstr "Файл переноса"
 
-msgid "Save an encrypted copy for GrinSight 0.5.5A"
-msgstr "Сохранить зашифрованную копию для GrinSight 0.5.5A"
+msgid "Save an encrypted copy"
+msgstr "Сохранить зашифрованную копию"
 
-msgid "For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
-msgstr "Для GrinSight 0.5.5A. В файле будут контакты, переписка, история платежей, настройки, ключи связи и сохранённый токен биржи. Слов восстановления в нём нет. Храните файл в секрете."
+msgid "Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
+msgstr "В файле будут контакты, переписка, история платежей, настройки, ключи связи и сохранённый токен биржи. Слов восстановления в нём нет. Храните файл в секрете."
 
 msgid "Keep your recovery words. You still need them to recover your coins."
 msgstr "Сохраните слова восстановления. Они по-прежнему нужны для восстановления монет."
@@ -5695,3 +5386,632 @@ msgstr "Пароль файла"
 
 msgid "Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8."
 msgstr "Пароль файла должен отличаться от пароля кошелька. Минимум 12 символов, максимум 512 байт в UTF-8."
+
+msgid "Chat via"
+msgstr "Как связываться"
+
+msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
+msgstr "Сохраните оба контакта. В карточке Nostr нажмите «Привязать контакт GlauxMail»."
+
+msgid "Phone"
+msgstr "Телефон"
+
+msgid "Laptop"
+msgstr "Ноутбук"
+
+msgid "Computer"
+msgstr "Компьютер"
+
+msgid "Computer parts"
+msgstr "Комплектующие"
+
+msgid "Audio"
+msgstr "Звук"
+
+msgid "Games"
+msgstr "Игры"
+
+msgid "Television"
+msgstr "Телевизор"
+
+msgid "Clothing"
+msgstr "Одежда"
+
+msgid "Shoes"
+msgstr "Обувь"
+
+msgid "Jewelry"
+msgstr "Украшения"
+
+msgid "Watch"
+msgstr "Часы"
+
+msgid "Glasses"
+msgstr "Очки"
+
+msgid "Bags"
+msgstr "Сумки"
+
+msgid "Furniture"
+msgstr "Мебель"
+
+msgid "Household goods"
+msgstr "Для дома"
+
+msgid "Tools"
+msgstr "Инструмент"
+
+msgid "Plants"
+msgstr "Растения"
+
+msgid "Pets"
+msgstr "Животные"
+
+msgid "Children’s goods"
+msgstr "Детское"
+
+msgid "Toys"
+msgstr "Игрушки"
+
+msgid "Books"
+msgstr "Книги"
+
+msgid "Art"
+msgstr "Искусство"
+
+msgid "Music"
+msgstr "Музыка"
+
+msgid "Sport"
+msgstr "Спорт"
+
+msgid "Bicycle"
+msgstr "Велосипед"
+
+msgid "Car"
+msgstr "Авто"
+
+msgid "Motorcycle"
+msgstr "Мото"
+
+msgid "Vehicle parts"
+msgstr "Запчасти"
+
+msgid "Housing"
+msgstr "Жильё"
+
+msgid "Food"
+msgstr "Еда"
+
+msgid "Gifts"
+msgstr "Подарки"
+
+msgid "Repair"
+msgstr "Ремонт"
+
+msgid "Beauty"
+msgstr "Красота"
+
+msgid "Delivery"
+msgstr "Доставка"
+
+msgid "Code and websites"
+msgstr "Код и сайты"
+
+msgid "Lessons"
+msgstr "Обучение"
+
+msgid "Translation"
+msgstr "Переводы"
+
+msgid "Other"
+msgstr "Другое"
+
+msgid "Listing icon"
+msgstr "Значок объявления"
+
+msgid "Remove extra hashtags."
+msgstr "Уберите лишние метки."
+
+msgid "Publish without photos?"
+msgstr "Опубликовать без фотографий?"
+
+msgid "Photos will be removed from this listing. Files already uploaded remain on the server under its retention policy."
+msgstr "Фотографии будут убраны из объявления. Загруженные файлы остаются на сервере по его правилам хранения."
+
+msgid "I already have an account"
+msgstr "У меня уже есть аккаунт"
+
+msgid "If the browser didn’t open, copy this address and open it in your browser."
+msgstr "Если браузер не открылся, скопируйте адрес и откройте его в браузере."
+
+#. runtime
+msgid "You are now contacts"
+msgstr "Теперь вы в контактах"
+
+msgid "Payments to review: {}"
+msgstr "Платежей на проверку: {}"
+
+msgid " · {} more"
+msgstr " · ещё {}"
+
+msgid "Dismiss notification"
+msgstr "Закрыть уведомление"
+
+msgid "Show events"
+msgstr "Показать события"
+
+msgid "Compare six words"
+msgstr "Сверить шесть слов"
+
+msgid "Signature valid"
+msgstr "Подпись верна"
+
+msgid "Identity not verified"
+msgstr "Личность не сверена"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "Визитка сохранена в книге v2. Сообщения не отправлялись. Сверьте шесть слов отдельно."
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "Сохраняйте здесь только после личного обмена QR-кодами. Одной ссылки недостаточно."
+
+msgid "We scanned each other’s QR codes"
+msgstr "Мы отсканировали QR-коды друг друга"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "Сохранение визитки необратимо обновит профиль. GrinSight 0.5.5 больше не сможет его открыть. Отмените действие, чтобы оставить всё как есть."
+
+msgid "I agree to upgrade this profile"
+msgstr "Я согласен обновить профиль"
+
+msgid "Please wait…"
+msgstr "Подождите…"
+
+msgid "Decline request"
+msgstr "Отклонить запрос"
+
+msgid "Accept contact"
+msgstr "Принять контакт"
+
+msgid "Send request via Nostr"
+msgstr "Отправить запрос по Nostr"
+
+msgid "Hide details"
+msgstr "Скрыть подробности"
+
+msgid "Show signed details"
+msgstr "Показать реквизиты подписи"
+
+msgid "Mutual QR"
+msgstr "Обмен QR"
+
+msgid "Paste my signed v2 card"
+msgstr "Вставить мою визитку v2"
+
+msgid "Invitation code (if required)"
+msgstr "Код приглашения, если нужен"
+
+msgid "Discard this request without adding a contact"
+msgstr "Отклонить запрос без добавления контакта"
+
+msgid "Save this reply as a contact"
+msgstr "Сохранить ответившего в контакты"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "Отправить этому человеку мою визитку выше по Nostr"
+
+msgid "Existing contacts"
+msgstr "Уже в контактах"
+
+msgid "Link these contacts and compare six words again"
+msgstr "Связать эти записи и заново сверить шесть слов"
+
+msgid "Signed requests via Nostr"
+msgstr "Подписанные запросы Nostr"
+
+msgid "Create my signed v2 card"
+msgstr "Создать свою визитку v2"
+
+msgid "Sign my contact card"
+msgstr "Подписать визитку"
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "Сначала выберите реле Nostr в настройках связи."
+
+msgid "Include my I2P address"
+msgstr "Добавить адрес I2P"
+
+msgid "Include my GRIN address"
+msgstr "Добавить адрес GRIN"
+
+msgid "Copy ID for verification"
+msgstr "Скопировать ID для сверки"
+
+msgid "Move identity"
+msgstr "Переезд"
+
+msgid "Contact ID from the signed card"
+msgstr "ID контакта из подписанной визитки"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "Сверьте слова лично или по доверенному звонку. Не отправляйте их в этом чате."
+
+msgid "Different"
+msgstr "Не совпали"
+
+msgid "All match"
+msgstr "Совпали"
+
+msgid "Verified by six words"
+msgstr "Личность сверена по шести словам"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "Возможна подмена адреса. Не платите. Попросите новую визитку другим путём."
+
+msgid "Show six words"
+msgstr "Показать шесть слов"
+
+msgid "My ID"
+msgstr "Мой ID"
+
+msgid "Old wallet"
+msgstr "Старый кошелёк"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "Начните с нового кошелька. Перенесите его ID в старый кошелёк."
+
+msgid "New wallet ID"
+msgstr "ID нового кошелька"
+
+msgid "New signed card"
+msgstr "Новая подписанная визитка"
+
+msgid "Signed offer"
+msgstr "Подписанное предложение"
+
+msgid "Both signatures"
+msgstr "Обе подписи"
+
+msgid "Old ID"
+msgstr "Прежний ID"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "Любой, кто знает прежние слова восстановления, может объявить о переезде. Проверьте его другим способом. Сверка сбросится."
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "Переезжает только личность. Монеты, контакты и история останутся в старом кошельке. Не вводите здесь прежние слова восстановления."
+
+msgid "I checked both IDs and agree to the move"
+msgstr "Я сверил оба ID и подтверждаю переезд"
+
+msgid "Review"
+msgstr "Проверить"
+
+msgid "Apply move"
+msgstr "Принять переезд"
+
+msgid "Sign move"
+msgstr "Подписать переезд"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "Передайте подписанное предложение в новый кошелёк."
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "Передайте контактам обе подписи и новую подписанную визитку."
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "Переезд принят. Перед оплатой заново сверьте шесть слов."
+
+msgid "Copy ID"
+msgstr "Скопировать ID"
+
+msgid "Copy offer"
+msgstr "Скопировать предложение"
+
+msgid "Copy both signatures"
+msgstr "Скопировать обе подписи"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "Сначала завершите текущие обмены. Старые версии могут не доставить сообщения в пути."
+
+msgid "Saved v2 contacts"
+msgstr "Сохранённые контакты v2"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "Выберите контакт или введите ID ниже."
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "Визитка конфликтует с существующим контактом. Его данные не изменятся."
+
+msgid "Load saved contacts"
+msgstr "Загрузить контакты"
+
+msgid "Review contact and channels"
+msgstr "Посмотреть контакт и каналы"
+
+msgid "I checked the name and Nostr key above"
+msgstr "Я сверил имя и ключ Nostr выше"
+
+msgid "Add Nostr to active contacts"
+msgstr "Добавить Nostr в контакты"
+
+msgid "Saved cards"
+msgstr "Визитки"
+
+msgid "Home tiles"
+msgstr "Плитки на главной"
+
+msgid "Move up"
+msgstr "Выше"
+
+msgid "Move down"
+msgstr "Ниже"
+
+msgid "Markets"
+msgstr "Биржа"
+
+msgid "Add GlauxMail to active contacts"
+msgstr "Добавить GlauxMail в контакты"
+
+msgid "Add only"
+msgstr "Только добавить"
+
+msgid "For older versions"
+msgstr "Для старых версий"
+
+msgid "For publication"
+msgstr "Для публикации"
+
+msgid "I checked the name and GlauxMail key above"
+msgstr "Я сверил имя и ключ GlauxMail выше"
+
+msgid "Included"
+msgstr "Включён"
+
+msgid "Included in the link"
+msgstr "В ссылке"
+
+msgid "Invitation"
+msgstr "Приглашение"
+
+msgid "Invitation included in the link."
+msgstr "Приглашение уже в ссылке."
+
+msgid "Key and relays"
+msgstr "Ключ и реле"
+
+msgid "No I2P address or invitation code. Nothing is posted automatically."
+msgstr "Без адреса I2P и кода приглашения. Автоматической публикации нет."
+
+#. runtime
+msgid "Nostr is off. Exchange QR codes in person."
+msgstr "Nostr выключен. Обменяйтесь QR-кодами лично."
+
+msgid "Not included"
+msgstr "Не включён"
+
+msgid "Public keys"
+msgstr "Открытые ключи"
+
+msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
+msgstr "Наведите камеру телефона на QR-код и откройте ссылку в GrinSight или вставьте визитку сюда."
+
+msgid "Show in person"
+msgstr "Показать лично"
+
+msgid "This address can reveal when you are online."
+msgstr "По этому адресу можно узнать, когда вы в сети."
+
+msgid "Via I2P"
+msgstr "Через I2P"
+
+msgid "Without a code, the request only reaches people who accept requests from everyone."
+msgstr "Без кода запрос дойдёт, только если человек принимает запросы от всех."
+
+msgid "You received a card"
+msgstr "Вам передали визитку"
+
+msgid "Add contact"
+msgstr "Добавить контакт"
+
+msgid "Ask relays again"
+msgstr "Запросить у реле снова"
+
+msgid "Blocked"
+msgstr "Заблокированные"
+
+msgid "Conversations"
+msgstr "Беседы"
+
+msgid "Export book"
+msgstr "Сохранить книгу"
+
+msgid "From board"
+msgstr "С доски"
+
+msgid "GlauxMail only"
+msgstr "Только GlauxMail"
+
+msgid "Hidden"
+msgstr "Скрытые"
+
+msgid "IP may be visible"
+msgstr "IP может быть виден"
+
+msgid "Import book"
+msgstr "Загрузить книгу"
+
+msgid "My card and keys"
+msgstr "Моя визитка и ключи"
+
+msgid "Nostr only"
+msgstr "Только Nostr"
+
+msgid "Paused"
+msgstr "Приостановлено"
+
+msgid "Requests"
+msgstr "Запросы"
+
+msgid "Save and restore"
+msgstr "Сохранение и восстановление"
+
+msgid "Transfer file"
+msgstr "Файл переноса"
+
+msgid "Who can contact me first"
+msgstr "Кто может писать первым"
+
+msgid "Some direct"
+msgstr "Часть напрямую"
+
+msgid "All via Tor"
+msgstr "Всё через Tor"
+
+msgid "Details missing"
+msgstr "Нет реквизитов"
+
+msgid "Service"
+msgstr "Служба"
+
+msgid "Recommended"
+msgstr "Рекомендуем"
+
+msgid "How to send GRIN"
+msgstr "Как отправить GRIN"
+
+msgid "Service not confirmed"
+msgstr "Готовность службы не подтверждена"
+
+msgid "Change code"
+msgstr "Сменить код"
+
+msgid "Change setting"
+msgstr "Изменить настройку"
+
+msgid "Chat requests will not arrive."
+msgstr "Запрос на общение не дойдёт."
+
+msgid "Details changed. Update your card."
+msgstr "Данные изменились, обновите визитку."
+
+msgid "If your card is forwarded, a stranger can request a chat. The chat starts only if you agree."
+msgstr "Если визитку перешлют, незнакомый человек сможет отправить запрос. Переписка начнётся только после вашего согласия."
+
+msgid "Invitations revoked. Reopen your card to get a new code."
+msgstr "Приглашения отозваны. Откройте визитку заново, чтобы получить новый код."
+
+msgid "Permanent code"
+msgstr "Постоянный код"
+
+msgid "The old QR code will stop working for new requests. Your other invitations will still work."
+msgstr "По старому QR нельзя будет отправлять новые запросы. Остальные приглашения продолжат действовать."
+
+msgid "The previous QR code no longer works for new requests."
+msgstr "Прежний QR больше не подходит для новых запросов."
+
+msgid "Your personal card includes a permanent code when you require an invitation."
+msgstr "В режиме «По приглашению» личная визитка содержит постоянный код."
+
+msgid "Blocked contacts"
+msgstr "Заблокированные контакты"
+
+msgid "By phone or in person"
+msgstr "По телефону или при встрече"
+
+msgid "Choose Tor for a single payment when sending."
+msgstr "Для разового платежа через Tor выберите его при отправке."
+
+msgid "Confirmation required"
+msgstr "С подтверждением"
+
+msgid "Delete all contacts"
+msgstr "Удалить все контакты"
+
+msgid "File or text"
+msgstr "Файл или текст"
+
+msgid "Filters"
+msgstr "Фильтры"
+
+msgid "Find and add"
+msgstr "Найти и добавить"
+
+msgid "Keys and addresses"
+msgstr "Ключи и адреса"
+
+msgid "Messages only. Payments are unaffected."
+msgstr "Только сообщения. Платежи продолжат поступать."
+
+msgid "Name, key or address"
+msgstr "Имя, ключ или адрес"
+
+msgid "Published contacts"
+msgstr "Опубликованные контакты"
+
+msgid "Refresh names"
+msgstr "Обновить имена"
+
+msgid "Request"
+msgstr "Запросить"
+
+msgid "Restore missing contacts"
+msgstr "Вернуть недостающие контакты"
+
+msgid "Share contact details"
+msgstr "Поделиться реквизитами"
+
+msgid "Transfer profile data"
+msgstr "Перенести данные профиля"
+
+msgid "With or without a password"
+msgstr "С паролем или без"
+
+msgid "Write"
+msgstr "Написать"
+
+msgid "alice@service"
+msgstr "алиса@сервис"
+
+msgid "Contact verified"
+msgstr "Сверен"
+
+msgid "Contact not verified"
+msgstr "Не сверен"
+
+msgid "Partially verified"
+msgstr "Сверен не полностью"
+
+msgid "Verified contacts"
+msgstr "Сверенные"
+
+msgid "Who to show"
+msgstr "Кого показать"
+
+msgid "Except hidden"
+msgstr "Кроме скрытых"
+
+msgid "Six words match"
+msgstr "Шесть слов совпали"
+
+msgid "Group conversations"
+msgstr "Общие беседы"
+
+msgid "Hidden from the main list"
+msgstr "В общем списке не видны"
+
+msgid "{} of {}"
+msgstr "{} из {}"
+
+msgid "No verified channel ready"
+msgstr "Нет готового сверенного канала"
+
+msgid "Manual text"
+msgstr "Текстом вручную"
+
+msgid "Payment priority"
+msgstr "Приоритет оплаты: Nostr → Tor → GlauxMail"
+
+msgid "Open in a separate window"
+msgstr "Открыть в отдельном окне"

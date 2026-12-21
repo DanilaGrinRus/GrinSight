@@ -166,6 +166,7 @@ impl Progress {
         };
         let can_cancel = row.state == "prepared" && !matches!(self, Self::Expired);
         ContactPayment {
+            peer_key: row.to.as_deref().unwrap_or_default().into(),
             op: row.op.as_str().into(),
             who: who.into(),
             status: status.into(),
@@ -279,6 +280,7 @@ fn open_retry(app: &App, op: String) {
 
 pub(super) type Attempts = BTreeMap<String, Attempt>;
 
+#[cfg(any(test, feature = "qa-tools"))]
 pub(super) fn sample(shot: usize) -> ContactPayment {
     let (progress, state) = match shot {
         1 => (Progress::InNetwork, "finalized"),

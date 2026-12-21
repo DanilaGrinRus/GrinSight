@@ -390,6 +390,15 @@ fn connected_peer_panel_masks_endpoints_and_enforces_route() -> TestResult {
         let raw = panel(req.clone())?.checked()?;
         assert!(!raw.contains("127.0.0.1"));
         let masked: Value = serde_json::from_str(&raw).checked()?;
+        for invalid in [
+            json!({"apply_limits":true,"min_kib":0,"max_ms":350,"replace":false}),
+            json!({"apply_limits":true,"min_kib":32,"max_ms":350,"replace":true}),
+            json!({"apply_limits":true,"min_kib":32,"max_ms":350,"replace":false,"reveal":true}),
+        ] {
+            assert!(panel(invalid)?.is_err());
+        }
+        let updated = panel(json!({"apply_limits":true,"min_kib":16,"max_ms":750,"replace":false}))?.checked()?;
+        assert!(!updated.contains("127.0.0.1"));
         assert_eq!(masked["rows"][0]["address"], "#1");
         assert_eq!(masked["tor"], false);
         let summary = &masked["peer_discovery"];
@@ -440,6 +449,82 @@ fn wait_for_panel(
     ready: impl Fn(&serde_json::Value) -> bool,
 ) -> TestResult<serde_json::Value> {
     wait_for_panel_within(events, Duration::from_secs(20), ready)
+}
+
+// Let the local nodes serve the archive first, then make their replies
+// consistently late. The wallet must initiate a review with no panel client.
+#[test]
+#[ignore = "requires a full minute of loopback measurements"]
+fn automatic_review_without_opening_the_peer_panel() -> TestResult {
+    use std::io::{Read, Write};
+    let source = Source::thin(40);
+    source.compact();
+    let source = Arc::new(RwLock::new(source));
+    let dir = Temp::new("automatic-peer-review")?;
+    let chain = TestChain::from_headers(source.read().checked()?.headers());
+    std::fs::write(dir.0.join(fly_chain::TEST_START_FILE), chain.record(14)).checked()?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut nodes = Vec::new();
+    let mut peers = Vec::new();
+    for _ in 0..10 {
+        let node = Node::with_state(&source)?;
+        let target = node.addr;
+        nodes.push(node);
+        let gate = TcpListener::bind("127.0.0.1:0").checked()?;
+        gate.set_nonblocking(true).checked()?;
+        peers.push(gate.local_addr().checked()?.to_string());
+        let stopped = stop.clone();
+        thread::spawn(move || {
+            while !stopped.load(Relaxed) {
+                let Ok((mut client, _)) = gate.accept() else {
+                    thread::sleep(Duration::from_millis(20));
+                    continue;
+                };
+                thread::spawn(move || -> std::io::Result<()> {
+                    client.set_nonblocking(false)?;
+                    let mut server = TcpStream::connect(target)?;
+                    let mut rx = client.try_clone()?;
+                    let mut tx = server.try_clone()?;
+                    thread::spawn(move || {
+                        let _ = std::io::copy(&mut rx, &mut tx);
+                        let _ = tx.shutdown(Shutdown::Both);
+                    });
+                    let begin = Instant::now();
+                    let mut bytes = [0u8; 16384];
+                    loop {
+                        let n = server.read(&mut bytes)?;
+                        if n == 0 { break; }
+                        if begin.elapsed() >= Duration::from_secs(12) {
+                            thread::sleep(Duration::from_millis(550));
+                        }
+                        client.write_all(&bytes[..n])?;
+                    }
+                    let _ = client.shutdown(Shutdown::Both);
+                    Ok(())
+                });
+            }
+        });
+    }
+    let net = Net::Automated;
+    let (view, events, worker) = fly_chain::start_wallet(
+        net, net.genesis_hash(), dir.0.clone(), peers,
+        fly_chain::Sending::default(), None, stop.clone(),
+    ).checked()?;
+    let connected = until(15000, || view.lock().is_ok_and(|v| v.peers >= 3));
+    let result = if connected {
+        thread::sleep(Duration::from_secs(72));
+        wait_for_panel_within(&events, Duration::from_secs(12), |panel| {
+            panel["done"].as_u64().unwrap_or_default() > 0
+        })
+    } else {
+        Err("not enough loopback peers".into())
+    };
+    stop.store(true, Relaxed);
+    worker.join().checked()?;
+    let result = result?;
+    assert!(result["peer_discovery"]["connected"].as_u64().unwrap_or_default() >= 3);
+    println!("AUTO requested={} done={} connected={}", result["requested"], result["done"], result["peer_discovery"]["connected"]);
+    Ok(())
 }
 
 fn wait_for_panel_within(

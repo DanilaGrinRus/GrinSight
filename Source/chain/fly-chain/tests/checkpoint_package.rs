@@ -1,6 +1,6 @@
 //! Boundaries and backwards compatibility of the portable checkpoint format.
 #![cfg(feature = "history-proof")]
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestResult};
 

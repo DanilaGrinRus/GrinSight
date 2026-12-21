@@ -5,7 +5,7 @@ use checked::{Checked, TestFailure, TestResult};
 
 use fly_paycore_mailbox::Mailbox;
 use fly_paycore_mailbox_pipe::{Config, PipeMailbox};
-use nostr_sdk::Keys;
+use ::nostr::prelude::Keys;
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};

@@ -2,7 +2,8 @@
 # clean Windows test account or Windows Sandbox and explicit opt-in.
 param([string]$Pack = '', [string]$RuntimeDirectory = '',
       [string]$OutputDirectory = 'C:\DHW\dist',
-      [switch]$IsolatedInstallCheck)
+      [string]$QaUi = '', [switch]$IsolatedInstallCheck)
+if ($IsolatedInstallCheck -and (!$QaUi -or !(Test-Path -LiteralPath $QaUi -PathType Leaf))) { throw 'Provide -QaUi built with qa-tools.' }
 $ErrorActionPreference = 'Continue'
 $core = $PSScriptRoot
 $dist = 'C:\DHW\dist'
@@ -35,13 +36,20 @@ function Sha($path) { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.T
 Say "started $(Get-Date -Format s)"
 Say "pack: $src"
 
-$iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+$iscc = @($env:GRINSIGHT_ISCC, "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe") |
     Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-if (-not $iscc) { Say "Inno Setup 6 is not installed (ISCC.exe not found). Install it: winget install JRSoftware.InnoSetup"; exit 3 }
+if (-not $iscc) { Say "Inno Setup 7.1.1 is required (ISCC.exe not found)."; exit 3 }
 Say "iscc: $iscc"
+$compilerVersion = & $iscc --version
+if ($LASTEXITCODE -ne 0 -or "$compilerVersion" -ne '7.1.1') { Say "Expected Inno Setup 7.1.1, got $compilerVersion"; exit 3 }
 
-# the pack must be whole: its own sums
-$programs = @('GrinSight.exe', 'bin\grinsight-host.exe', 'bin\grinsight-chain.exe', 'bin\grinsight-mailbox.exe', 'bin\grinsight-onion.exe', 'bin\lyrebird.exe', 'LICENSE-GPL-3.0.txt', 'LICENSE-lyrebird.txt')
+# Check the UI runtime against the release pins before trusting the pack's own sums.
+$ErrorActionPreference = 'Stop'
+. (Join-Path $core 'tools-release\windows-crt.ps1')
+Assert-GrinSightCrt -Directory $src
+$crtFiles = @((Get-GrinSightCrtPins).Keys)
+$ErrorActionPreference = 'Continue'
+$programs = @('GrinSight.exe', 'bin\grinsight-host.exe', 'bin\grinsight-chain.exe', 'bin\grinsight-mailbox.exe', 'bin\grinsight-onion.exe', 'bin\lyrebird.exe', 'LICENSE-GPL-3.0.txt', 'LICENSE-lyrebird.txt', 'SKIA-LICENSE.txt') + $crtFiles
 if (Test-Path -LiteralPath (Join-Path $src 'FONT-LICENSES.txt')) { $programs += 'FONT-LICENSES.txt' }
 foreach ($helper in 'bin\grinsight-board.exe', 'bin\grinsight-exchange.exe') {
     if (Test-Path -LiteralPath (Join-Path $src $helper) -PathType Leaf) { $programs += $helper }
@@ -116,6 +124,10 @@ $failed = 0
 $code = RunTimed $setup @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOICONS', '/CURRENTUSER', ('/DIR="{0}"' -f $app), ('/LOG="{0}\install.log"' -f $check)) 300
 Say "install exit=$code"
 if ($code -ne 0) { $failed++ }
+if ($failed -eq 0) {
+    try { Assert-GrinSightCrt -Directory $app }
+    catch { Say "Installed CRT check failed: $_"; $failed++ }
+}
 foreach ($f in ($set.Keys | Sort-Object)) {
     $p = Join-Path $app $f
     $same = (Test-Path -LiteralPath $p -PathType Leaf) -and ((Sha $p) -eq $set[$f])
@@ -130,7 +142,9 @@ if ($failed -eq 0) {
     $scenarioArgs = @('--scenario', ('"{0}\out"' -f $scn),
         '--host', ('"{0}\bin\grinsight-host.exe"' -f $app),
         '--profile', ('"{0}\profiles"' -f $scn), '--guard-dir', ('"{0}\guards"' -f $scn))
-    $p = Start-Process -FilePath (Join-Path $app 'GrinSight.exe') -ArgumentList $scenarioArgs -Wait -PassThru -NoNewWindow -RedirectStandardError (Join-Path $check 'scenario.err')
+    $smoke = Start-Process -FilePath (Join-Path $app 'GrinSight.exe') -ArgumentList '--check-install' -Wait -PassThru -NoNewWindow
+    if ($smoke.ExitCode -ne 0) { $failed++ }
+    $p = Start-Process -FilePath $QaUi -ArgumentList $scenarioArgs -Wait -PassThru -NoNewWindow -RedirectStandardError (Join-Path $check 'scenario.err')
     Say "scenario exit=$($p.ExitCode)"
     if ($p.ExitCode -ne 0) { $failed++ }
     if (Test-Path "$scn\out\scenario.log") { Get-Content "$scn\out\scenario.log" | Select-Object -Last 1 | ForEach-Object { Say "scenario: $_" } }

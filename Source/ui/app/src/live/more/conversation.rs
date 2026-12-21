@@ -41,7 +41,6 @@ pub(super) fn wire(app: &App) {
             app.set_chat_index(-1);
         }
     });
-    // 0.5.3: the address book in a window of its own; where none can be made, the list in the main window
     let weak = app.as_weak();
     app.on_address_book(move || {
         let Some(app) = weak.upgrade() else { return };

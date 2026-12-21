@@ -19,6 +19,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             mailboxes,
             auto_sign: false,
             auto_finalize: BTreeMap::new(),
+            blocked_chat: BTreeSet::new(),
             manual_finalize: BTreeSet::new(),
             approvals: VecDeque::new(),
             min_auto_amount: 0,
@@ -160,9 +161,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(crate) fn update_glaux_contacts(&mut self) {
-        let contacts: Vec<_> = self.core.contacts().into_iter().filter_map(|c| c.glaux_invite.map(|invite| (c.key, invite))).collect();
+        let mut contacts: Vec<_> = self.core.contacts().into_iter()
+            .filter_map(|c| c.glaux_invite.map(|invite| (c.key, invite))).collect();
         self.mailboxes.glaux_keys = contacts.iter().map(|(key, _)| *key).collect();
+        contacts.retain(|(key, _)| self.mailboxes.people.permits(key, true));
         if let Some(mailbox) = self.mailboxes.glaux.as_mut() {
+            mailbox.set_person_routes(&self.mailboxes.people);
             mailbox.update_contacts(&contacts);
         }
     }
@@ -289,7 +293,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
 
     pub(crate) fn contact_keys(&self) -> Vec<[u8; 32]> {
         let mut keys: Vec<_> = self.core.contacts().into_iter()
-            .filter(|c| c.glaux_invite.is_none()).map(|c| c.key).collect();
+            .filter(|c| c.glaux_invite.is_none() && self.mailboxes.people.permits(&c.key,false)).map(|c| c.key).collect();
         keys.sort_unstable();
         keys
     }
@@ -356,6 +360,14 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// Smallest amount unattended receive answers through the mailbox.
     pub fn set_min_auto_amount(&mut self, nanogrin: u64) {
         self.min_auto_amount = nanogrin;
+    }
+
+    /// The host owns this list in encrypted profile storage. The receiver
+    /// checks it only after classifying a plain chat envelope.
+    pub fn set_blocked_chat(&mut self, keys: &BTreeSet<[u8; 32]>) {
+        if self.blocked_chat != *keys {
+            self.blocked_chat.clone_from(keys);
+        }
     }
 
     /// The core, for reads by the host.

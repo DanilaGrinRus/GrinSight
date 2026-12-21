@@ -1,7 +1,4 @@
-//! 0.5.2: the stages of bringing a wallet to the tip, each with its start and
-//! its end in the journal of the chain process, for finding where the time
-//! goes: the network, the processor or waiting for an answer. These lines
-//! measure; they certify nothing about the state of the wallet.
+//! Log sync stage timings for diagnostics. Wallet readiness is checked separately.
 use super::View;
 use crate::schedule::Stats;
 use serde_json::{json, Value};

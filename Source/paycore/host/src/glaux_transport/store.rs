@@ -535,14 +535,7 @@ impl Store {
 }
 
 fn parse_id(name: &str) -> Option<[u8; 32]> {
-    if name.len() != 64 || !name.is_ascii() {
-        return None;
-    }
-    let mut bytes = [0; 32];
-    for (slot, pair) in bytes.iter_mut().zip(name.as_bytes().chunks_exact(2)) {
-        *slot = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
-    }
-    (hex(&bytes) == name).then_some(bytes)
+    crate::profile::unhex(name)
 }
 
 #[cfg(test)]

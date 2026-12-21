@@ -1,5 +1,5 @@
 use super::*;
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestResult};
 use std::io::{pipe, BufRead, BufReader, Write};

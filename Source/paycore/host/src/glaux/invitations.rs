@@ -1,7 +1,7 @@
 //! Encrypted journal of invitations issued by this profile.
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use chacha20poly1305::XChaCha20Poly1305;
 use hkdf::Hkdf;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -123,7 +123,7 @@ fn read(dir: &Path, key: &[u8; 32]) -> io::Result<Journal> {
     }
     let (nonce, ciphertext) = data.split_first_chunk::<24>().ok_or_else(invalid)?;
     let plaintext = Zeroizing::new(XChaCha20Poly1305::new(key.into())
-        .decrypt(XNonce::from_slice(nonce), Payload { msg: ciphertext, aad: DOMAIN })
+        .decrypt(nonce.into(), Payload { msg: ciphertext, aad: DOMAIN })
         .map_err(|_| invalid())?);
     serde_json::from_slice(&plaintext).map_err(|_| invalid())
 }
@@ -144,7 +144,7 @@ fn write(dir: &Path, key: &[u8; 32], journal: &mut Journal, now: u64) -> io::Res
     let mut nonce = [0u8; 24];
     getrandom::getrandom(&mut nonce).map_err(|_| io::Error::other("no randomness"))?;
     let ciphertext = XChaCha20Poly1305::new(key.into())
-        .encrypt(XNonce::from_slice(&nonce), Payload { msg: &plaintext, aad: DOMAIN })
+        .encrypt((&nonce).into(), Payload { msg: &plaintext, aad: DOMAIN })
         .map_err(|_| io::Error::other(STORAGE))?;
     #[cfg(windows)]
     let dir = dir.canonicalize()?;

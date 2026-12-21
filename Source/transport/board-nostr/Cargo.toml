@@ -4,27 +4,21 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
-[workspace]
-
 [features]
 # Offline end-to-end tests only. This build must never dial a remote relay.
 loopback-test = []
 
 [dependencies]
-base64 = "=0.22.1"
 fly-board-pow = { path = "../../tools-board/probe/pow" }
 fly-paycore-board-pipe = { path = "../../paycore/board-pipe" }
 fly-nostr = { path = "../nostr" }
 fly-tor = { path = "../tor" }
-httparse = "=1.10.1"
-nostr-sdk = { version = "=0.44.1", default-features = false, features = ["nip44", "nip59"] }
+nostr-sdk = { version = "=0.45.7", default-features = false }
+nostr = { version = "=0.45.11", default-features = false, features = ["std", "nip59", "os-rng"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "=0.10.9"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "io-util"] }
-tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
-tokio-util = { version = "0.7", features = ["compat"] }
-webpki-roots = "=1.0.12"
 
 [dev-dependencies]
 futures-util = { version = "0.3", features = ["sink"] }
@@ -34,10 +28,3 @@ tokio-tungstenite = { version = "=0.26.2", default-features = false, features = 
 [[bin]]
 name = "fly-board"
 path = "src/main.rs"
-
-[patch.crates-io]
-tor-chanmgr = { path = "../vendor/tor-chanmgr-0.48.0-snowflake" }
-tor-dirmgr = { path = "../vendor/tor-dirmgr-0.48.0-sqlite" }
-nostr-relay-pool = { path = "../vendor/nostr-relay-pool-0.44.3-privacy" }
-nostr-database = { path = "../vendor/nostr-database-0.44.0-lru" }
-nostr-sdk = { path = "../vendor/nostr-sdk-0.44.1-privacy" }

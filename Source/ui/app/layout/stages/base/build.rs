@@ -97,6 +97,58 @@ fn cut<'a>(s: &'a str, marker: &str) -> Result<(&'a str, &'a str)> {
     ))
 }
 
+// Slint already emits short lines. In its ordinary output only visibility
+// needs changing. If a quote can be escaped, a raw delimiter can contain
+// quotes, or comments can change quote pairing, use the full token path.
+fn simple_visibility(module: &str) -> bool {
+    if ["//", "/*", "\\\"", "'\"", "r#\"", "r##"]
+        .iter()
+        .any(|marker| module.contains(*marker))
+    {
+        return false;
+    }
+    let mut literal = false;
+    for piece in module.split('"') {
+        if literal && piece.contains("super") {
+            return false;
+        }
+        literal = !literal;
+    }
+    // An even number of quotes produces an odd number of pieces.
+    literal
+}
+
+fn emit_component(name: &str, module: &str, out: &mut Vec<u8>) -> Result<()> {
+    if simple_visibility(module) {
+        // Slint can wrap the visibility at any token boundary. Keep line
+        // breaks outside the qualifier and leave super:: paths untouched.
+        let mut start = 0;
+        for (pos, _) in module.match_indices("super") {
+            let before = module[..pos].trim_end();
+            let Some(prefix) = before.strip_suffix('(') else { continue };
+            let Some(head) = prefix.trim_end().strip_suffix("pub") else { continue };
+            if !head.is_empty() && !head.ends_with(char::is_whitespace) {
+                continue;
+            }
+            let after = module[pos + "super".len()..].trim_start();
+            let Some(rest) = after.strip_prefix(')') else { continue };
+            out.extend_from_slice(&module.as_bytes()[start..head.len()]);
+            out.extend_from_slice(b"pub ");
+            start = module.len() - rest.len();
+        }
+        out.extend_from_slice(&module.as_bytes()[start..]);
+        return Ok(());
+    }
+    let tokens = expose(TokenStream::from_str(module)?);
+    let start = out.len();
+    write_formatted(&tokens, &mut *out)?;
+    let rendered = std::str::from_utf8(&out[start..])?;
+    if TokenStream::from_str(rendered)?.to_string() != tokens.to_string() {
+        return Err(format!("Slint component changed while formatting {name}").into());
+    }
+    Ok(())
+}
+
 fn split(dir: &Path) -> Result<()> {
     let generated = fs::read_to_string(dir.join("app.rs"))?;
     let (start, components) = cut(&generated, "     mod sc_")?;
@@ -117,17 +169,18 @@ fn split(dir: &Path) -> Result<()> {
     }
 
     let mut seen = HashSet::new();
-    let mut previous = "";
+    let mut previous = String::new();
     let mut chunks = components;
-    for (i, name) in ["base", "panels", "sheets"].into_iter().enumerate() {
+    const PARTS: [&str; 6] = ["base", "controls", "forms", "panels", "screens", "sheets"];
+    for (i, name) in PARTS.iter().enumerate() {
         let mut out = Vec::from(header.as_bytes());
         out.extend_from_slice(previous.as_bytes());
         if i == 0 {
             out.extend_from_slice(common.as_bytes());
         }
         let before = chunks.len();
-        let target = before / (3 - i);
-        while !chunks.is_empty() && (i == 2 || before - chunks.len() < target) {
+        let target = before / (PARTS.len() - i);
+        while !chunks.is_empty() && (i + 1 == PARTS.len() || before - chunks.len() < target) {
             let (module, import) = cut(chunks, "\n     use sc_")?;
             let (import, next) = import.split_once(";\n").ok_or("missing use")?;
             if !module.starts_with("     mod sc_") || !import.ends_with(" :: * ") {
@@ -141,17 +194,7 @@ fn split(dir: &Path) -> Result<()> {
             if !seen.insert(name) || import.trim() != format!("use {name} :: *") {
                 return Err(format!("duplicate or mismatched Slint component {name}").into());
             }
-            let tokens = expose(TokenStream::from_str(module)?);
-            let start = out.len();
-            // Keep Slint's short lines. Very long source lines make rustc
-            // repeatedly scan megabytes when computing panic locations.
-            write_formatted(&tokens, &mut out)?;
-            // Verify the formatted Rust one component at a time, without
-            // keeping another copy of the entire syntax tree in memory.
-            let rendered = std::str::from_utf8(&out[start..])?;
-            if TokenStream::from_str(rendered)?.to_string() != tokens.to_string() {
-                return Err(format!("Slint component changed while formatting {name}").into());
-            }
+            emit_component(name, module, &mut out)?;
             out.extend_from_slice(b"\npub ");
             out.extend_from_slice(import.trim().as_bytes());
             out.extend_from_slice(b";\n");
@@ -162,11 +205,7 @@ fn split(dir: &Path) -> Result<()> {
         }
         out.extend_from_slice(b"}\npub use self::slint_generatedApp::*;\n");
         fs::write(dir.join(format!("{name}.rs")), out)?;
-        previous = [
-            "pub use fly_ui_base::*;\n",
-            "pub use fly_ui_panels::*;\n",
-            "pub use fly_ui_sheets::*;\n",
-        ][i];
+        previous = format!("pub use fly_ui_{name}::*;\n");
     }
     fs::write(
         dir.join("windows.rs"),

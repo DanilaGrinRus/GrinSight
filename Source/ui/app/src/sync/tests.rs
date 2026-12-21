@@ -323,11 +323,6 @@ fn the_starting_point_is_weighed_by_its_distance() {
     assert_eq!(point_gap(&says("asking public nodes about the tip")), None);
     let down = Facts { chain: Part { phase: "down".into(), ..says("headers verified to 9 from a release starting point (5)").chain }, ..says("") };
     assert_eq!(point_gap(&down), None);
-    assert_eq!(point_hint(None), "");
-    assert!(point_hint(Some(19_999)).contains("almost nothing") && point_hint(Some(19_999)).contains("19 999"));
-    assert!(point_hint(Some(20_000)).contains("some time"));
-    assert!(point_hint(Some(30_000)).contains("some time"));
-    assert!(point_hint(Some(30_001)).contains("noticeably faster"));
 }
 
 /// O66: a chain process that cannot start because another one holds
@@ -372,6 +367,52 @@ fn a_doubt_about_tor_is_said_before_signing() {
     for off in [waiting, down, failed] {
         assert_eq!(tor_doubt(&Facts { tor_off: true, ..off }), None);
     }
+}
+
+#[test]
+fn details_lead_with_elapsed_time_steps_and_one_recovery_row() {
+    let mut f = at_tip();
+    f.sync_steps = Some(Steps {
+        marks: [Some(500), Some(800), Some(950), Some(1_200), Some(1_300), None],
+        now_ms: Some(84_000),
+    });
+    f.sync_phases = Some("The wallet is not ready yet".into());
+    let mut search = Search { state: "reading".into(), next: Some(0), ..Search::default() };
+    f.search = Some(search.clone());
+    let (pending, length) = detail_rows(&f);
+    assert_eq!(length, 8);
+    let labels = pending.iter().map(|r| r.label.as_str()).collect::<Vec<_>>();
+    assert!(labels.starts_with(&[
+        "Until verified", "Connected to a Grin node", "Headers verified",
+        "Network state collected", "Blocks up to the tip", "Chain tip verified",
+        "Wallet at the tip", "Search for old money", "Network check",
+    ]));
+    assert!(!labels.contains(&"First sync milestones"));
+    assert_eq!(value(&pending, "Until verified").value, "going on for 1 min 24 s");
+    assert_eq!(value(&pending, "Search for old money").value, "waiting for the chain");
+    assert_eq!(value(&stages(&f), "Search for old money").value, "waiting for the chain");
+
+    search.pieces = 310;
+    for (cursor, expected) in [(None, "part — of 310 · found 0"), (Some(120), "part 120 of 310 · found 0")] {
+        search.next = cursor;
+        f.search = Some(search.clone());
+        let shown = rows(&f);
+        assert_eq!(shown.iter().filter(|r| r.label == "Search for old money").count(), 1);
+        assert_eq!(value(&shown, "Search for old money").value, expected);
+        assert_eq!(value(&stages(&f), "Search for old money").value, expected);
+    }
+
+    let (done, length) = detail_rows(&Facts {
+        sync_steps: Some(Steps { marks: [Some(92_000); 6], now_ms: Some(99_000) }),
+        sync_phases: Some("Wallet ready in 92.0 s".into()),
+        ..at_tip()
+    });
+    assert_eq!(length, 2);
+    let labels = done.iter().map(|r| r.label.as_str()).collect::<Vec<_>>();
+    assert!(labels.starts_with(&["First sync milestones", "Search for old money", "Network check"]));
+    assert_eq!(labels.iter().filter(|&&name| name == "Search for old money").count(), 1);
+    assert!(!labels.contains(&"Until verified"));
+    assert_eq!(value(&done, "Search for old money").value, "finished · found 3 · spent 1");
 }
 
 #[test]
@@ -807,6 +848,10 @@ fn the_stages_of_following_the_network_are_each_shown_as_they_stand() {
     let f = chain_says("verifying the stored headers");
     assert_eq!(stage(&f, "Block headers"), ("checking the stored ones".into(), 3));
     assert_eq!(stage(&f, "Network state").1, 0);
+    let waiting = chain_says("no node is connected yet (waiting for Tor)");
+    assert_eq!(stage(&waiting, "Nodes"), ("Tor · connecting".into(), 3));
+    let unavailable = chain_says("no node is connected (Tor route unavailable)");
+    assert_eq!(stage(&unavailable, "Nodes").1, 2);
     // headers under way, no node yet
     let f = chain_says("headers verified to 4115520 from a release starting point: public nodes of two operators named it when it was made (4115520); no block has been applied yet; not at the tip yet; no node is connected yet (15 known)");
     assert_eq!(labels(&f), ["Nodes", "Block headers", "Network state", "Blocks", "Tip", "Wallet"]);
@@ -941,4 +986,71 @@ fn a_payment_kept_by_another_cause_is_not_a_failure_of_tor() {
     assert!(!troubles(&f).iter().any(|t| t.kind == Kind::NotSent));
     // it is the chain's own state, shown whole in the synchronisation block
     assert!(chain_words(&f).iter().any(|line| line.contains("the node would not take it")), "{:?}", chain_words(&f));
+}
+
+#[test]
+fn phase_details_distinguish_an_observed_zero_from_an_unreached_milestone() {
+    let value = serde_json::json!({"peer":{"elapsed_ms":51,"p2p_payload_bytes":0,"peers":2},"wallet":null});
+    let summary = phase_summary(&value);
+    assert!(summary.as_deref().is_some_and(|s| s.contains("not ready") && s.contains("first peer 0.1 s")
+        && s.contains("headers —") && s.contains("peers 2") && !s.contains("data")), "{summary:?}");
+    let ready = phase_summary(&serde_json::json!({"peer":{"elapsed_ms":11825,"p2p_payload_bytes":0,"peers":1},
+        "wallet":{"elapsed_ms":15350,"p2p_payload_bytes":3_500_000,"peers":4}}));
+    assert!(ready.as_deref().is_some_and(|s| s.starts_with("Wallet ready in 15.4 s") && s.contains("first peer 11.8 s")
+        && s.contains("data 3.3 MB") && s.contains("peers 4")), "{ready:?}");
+    let facts = Facts { answered: true, sync_phases: summary.clone(), ..Facts::default() };
+    assert!(rows(&facts).iter().any(|r| Some(&r.value) == summary.as_ref() && r.tone == 0));
+    assert!(phase_summary(&serde_json::json!({"wallet":null})).is_none());
+}
+
+#[test]
+fn the_way_to_verified_is_a_list_with_running_times_until_the_wallet_is_at_the_tip() {
+    let mark = |ms: u64| serde_json::json!({"elapsed_ms": ms, "p2p_payload_bytes": 0, "peers": 2});
+    let value = serde_json::json!({"peer": mark(17_600), "headers": mark(17_600), "state": null, "blocks": null,
+        "quorum": mark(20_300), "wallet": null, "now_ms": 84_000});
+    let mut f = Facts {
+        answered: true,
+        sync_phases: phase_summary(&value),
+        sync_steps: phase_steps(&value),
+        chain: Part { configured: true, phase: "ready".into(),
+            problem: "headers verified to 4143723 from a built-in starting point (4115520); collecting the state at 4140720: 288 of 308 pieces; no node is connected (65 known; last at 10:39)".into(),
+            ..Part::default() },
+        ..Facts::default()
+    };
+    let shown = rows(&f);
+    let value_of = |label: &str| shown.iter().find(|r| r.label == label).map(|r| r.value.clone());
+    assert_eq!(value_of("Until verified").as_deref(), Some("going on for 1 min 24 s"));
+    assert_eq!(value_of("Connected to a Grin node").as_deref(), Some("✓ in 17.6 s"));
+    // the state is worked on: its time runs from the last step reached before it
+    assert_eq!(value_of("Network state collected").as_deref(), Some("in progress 1 min 06 s · 288 of 308 pieces"));
+    assert_eq!(value_of("Blocks up to the tip").as_deref(), Some("not yet"));
+    assert_eq!(value_of("Chain tip verified").as_deref(), Some("✓ in 20.3 s"));
+    assert!(value_of("First sync milestones").is_none());
+    // a statement with "; " inside its brackets is one line
+    assert!(chain_words(&f).iter().any(|line| line == "no node is connected (65 known; last at 10:39)"));
+    assert_eq!(statements("a; b (c; d); e"), vec!["a", "b (c; d)", "e"]);
+    assert_eq!(statements("; узел (a (b; c); d); ; 3;4; "), ["узел (a (b; c); d)", "3;4"]);
+    // at the tip: the run in one line again
+    let done = serde_json::json!({"peer": mark(17_600), "headers": mark(17_600), "state": mark(70_000), "blocks": mark(90_000),
+        "quorum": mark(20_300), "wallet": mark(95_000), "now_ms": 96_000});
+    f.sync_steps = phase_steps(&done);
+    f.sync_phases = phase_summary(&done);
+    let shown = rows(&f);
+    assert!(shown.iter().any(|r| r.label == "First sync milestones"));
+    assert!(!shown.iter().any(|r| r.label == "Until verified"));
+}
+
+#[test]
+fn partial_timing_data_preserves_zero_and_missing_stages() {
+    let value = serde_json::json!({
+        "peer": {"elapsed_ms": 0}, "state": {"elapsed_ms": 890},
+        "headers": {"elapsed_ms": "missing"}, "now_ms": 1500
+    });
+    let steps = phase_steps(&value);
+    assert_eq!(steps, Some(Steps {
+        marks: [Some(0), None, Some(890), None, None, None],
+        now_ms: Some(1500),
+    }));
+    // The one-line report requires both peer count and byte count.
+    assert_eq!(phase_summary(&value), None);
 }

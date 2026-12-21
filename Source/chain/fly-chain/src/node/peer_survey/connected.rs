@@ -159,22 +159,16 @@ impl Node {
         }
     }
 
-    pub(super) fn reuse(&mut self, round: &mut Round, now: Instant) {
-        let tip = &round.request.target.tip;
-        let budget = Duration::from_secs(if self.route.is_tor() { 8 } else { 4 });
-        let until = now
-            .checked_add(budget)
-            .unwrap_or(round.until)
-            .min(round.until);
+    // Both the early retry decision and the request itself require the
+    // same fresh control links, with no outstanding GetHeaders responses.
+    pub(super) fn reusable_addresses(&self, tip: &BlockHeader, now: Instant) -> Vec<SocketAddr> {
         let wall = crate::node::unix_now();
-        let eligible: Vec<_> = self
+        self
             .control_links()
             .filter(|l| {
                 l.peer.is_connected()
                     && matches!(l.survey_lane, HeaderLane::Clear)
-                    && !(l.height > 0
-                        && l.height <= tip.height.saturating_sub(HISTORY)
-                        && l.work < tip.pow.total_difficulty.to_num())
+                    && !behind_witness_tip(l.height, l.work, tip)
                     && self.book.permitted(l.addr, &self.route)
                     && self.candidates.iter().any(|c| {
                         c.addr == l.addr && self.book.survey_fresh(c, wall)
@@ -190,7 +184,17 @@ impl Node {
                     && self.bulk_available(l.addr, now)
             })
             .map(|l| l.addr)
-            .collect();
+            .collect()
+    }
+
+    pub(super) fn reuse(&mut self, round: &mut Round, now: Instant) {
+        let tip = &round.request.target.tip;
+        let budget = Duration::from_secs(if self.route.is_tor() { 8 } else { 4 });
+        let until = now
+            .checked_add(budget)
+            .unwrap_or(round.until)
+            .min(round.until);
+        let eligible = self.reusable_addresses(tip, now);
         let chosen = destinations(
             &eligible,
             self.peer_survey.offset,
@@ -201,13 +205,7 @@ impl Node {
             let Some(link) = self.links.iter_mut().find(|l| l.addr == addr) else {
                 continue;
             };
-            if link
-                .peer
-                .send_ping(
-                    Difficulty::from_num(tip.pow.total_difficulty.to_num()),
-                    tip.height,
-                )
-                .is_err()
+            if !link.send_measured_ping(Difficulty::from_num(tip.pow.total_difficulty.to_num()), tip.height)
                 || link
                     .peer
                     .send_header_request(round.request.locators().map(|h| Hash::from_vec(&h)).collect())
@@ -215,9 +213,7 @@ impl Node {
             {
                 continue;
             }
-            link.last_ping = now;
-            link.last_bulk = Some(now);
-            link.meter.ping = Some(now);
+            link.last_bulk = Some(link.last_ping);
             self.peer_survey.slots.push(Slot {
                 response: HeaderLane::Reading(0),
                 addr,

@@ -10,6 +10,8 @@ param([ValidateSet('Core','Portable','All')][string]$Phase = 'All',
 $ErrorActionPreference = 'Stop'
 $source = $PSScriptRoot
 . (Join-Path $PSScriptRoot 'package-version.ps1')
+. (Join-Path $source 'tools-release\windows-crt.ps1')
+. (Join-Path $source 'tools-release\windows-skia.ps1')
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
 $windowsTarget = 'x86_64-pc-windows-msvc'
@@ -23,27 +25,29 @@ $hostFeatures = @()
 if ($env:GRINSIGHT_RELEASE_SOURCE_TREE) { $hostFeatures += 'release-package' }
 if ($WithExchange) { $hostFeatures += 'exchange-orkoswap' }
 $jobs = @(
-    @{crate='paycore\host'; target='target-host'; bin='fly-paycore-host'; features=$hostFeatures},
-    @{crate='chain\fly-chain'; target='target-chain'; bin='fly-chain'},
-    @{crate='onion'; target='target-chain'; bin='fly-onion'},
-    @{crate='transport\mailbox-nostr'; target='target-mailbox'; bin='fly-mailbox'},
-    @{crate='transport\board-nostr'; target='target-mailbox'; bin='fly-board'})
-if ($WithExchange) { $jobs += @{crate='transport\exchange-orkoswap'; target='target-mailbox'; bin='fly-exchange'} }
-if ($Phase -ne 'Core') { $jobs += @{crate='ui\app'; target='target-ui'; bin='fly-ui'} }
+    @{crate='paycore\host'; target='target-core'; bin='fly-paycore-host'; features=$hostFeatures},
+    @{crate='chain\fly-chain'; target='target-core'; bin='fly-chain'},
+    @{crate='onion'; target='target-core'; bin='fly-onion'},
+    @{crate='transport\mailbox-nostr'; target='target-core'; bin='fly-mailbox'},
+    @{crate='transport\board-nostr'; target='target-core'; bin='fly-board'})
+if ($WithExchange) { $jobs += @{crate='transport\exchange-orkoswap'; target='target-core'; bin='fly-exchange'} }
+if ($Phase -ne 'Core') { $jobs += @{crate='ui\app'; target='target-core'; bin='fly-ui'} }
 $previousTargetDir = $env:CARGO_TARGET_DIR
 $previousEncodedFlags = $env:CARGO_ENCODED_RUSTFLAGS
 $previousNativeFlags = $env:_CL_
 $flagSeparator = [string][char]31
 $pathCheck = Join-Path $source 'tools-release\build-paths.py'
 $stage = $null
-$cargoRoot = $BuildCache
+$cachePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BuildCache)
+$cargoRoot = Join-Path $cachePath 'cargo-windows'
+$null = [IO.Directory]::CreateDirectory($cargoRoot)
 if ($Phase -ne 'Core') {
-    $cachePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BuildCache)
     $stage = Join-Path $cachePath ('release-' + $version + '-' + [Guid]::NewGuid().ToString('N'))
     if (Test-Path -LiteralPath $stage) { throw 'Release staging directory already exists.' }
     $null = [IO.Directory]::CreateDirectory($stage)
-    $cargoRoot = Join-Path $stage 'cargo-targets'
 }
+# Keep the cache exclusive until packaging has copied all binaries.
+$cacheLock = [IO.File]::Open((Join-Path $cargoRoot 'build.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 # An explicit target keeps these flags out of host build scripts and proc macros.
 try {
     $encoded = & py -3 $pathCheck json $cargoRoot
@@ -52,7 +56,7 @@ try {
     $native = & py -3 $pathCheck msvc $cargoRoot
     if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare MSVC path mappings.' }
     $env:_CL_ = ($previousNativeFlags + ' ' + (ConvertFrom-Json -InputObject $native)).Trim()
-    $env:CARGO_ENCODED_RUSTFLAGS = ($flags + @('-C', 'target-feature=+crt-static')) -join $flagSeparator
+    $skiaEnvironment = $null
     try {
         foreach ($job in $jobs) {
             Push-Location (Join-Path $source $job.crate)
@@ -60,9 +64,26 @@ try {
                 $env:CARGO_TARGET_DIR = Join-Path $cargoRoot $job.target
                 $features = if ($job.features) { @('--features', ($job.features -join ',')) } else { @() }
                 $ui = $job.bin -eq 'fly-ui'
-                $limit = if ($ui) { @('--jobs', '1') } else { @() }
-                & cargo build --offline --locked --release --target $windowsTarget --bin $job.bin @features @limit
+                $crt = if ($ui) { '-crt-static' } else { '+crt-static' }
+                $env:CARGO_ENCODED_RUSTFLAGS = ($flags + @('-C', "target-feature=$crt")) -join $flagSeparator
+                $kind = if ($ui) { 'ui' } else { 'core' }
+                $limit = & py -3 "$source\tools-release\build-jobs.py" $kind
+                if ($LASTEXITCODE -ne 0 -or $limit -notmatch '^[1-8]$') { throw 'Invalid build job count.' }
+                if ($ui) {
+                    Copy-GrinSightCrt -Destination $stage
+                    $receipt = Join-Path $stage 'SKIA-INPUTS.txt'
+                    $skiaEnvironment = Set-GrinSightWindowsSkia -StageDirectory (Join-Path $cargoRoot 'skia') -Receipt $receipt
+                    Get-Content -LiteralPath $receipt
+                    # Build the QA driver first, then restore the production binary in Cargo's output.
+                    & cargo build --offline --locked --release --target $windowsTarget --bin fly-ui --features qa-tools --jobs $limit --timings
+                    if ($LASTEXITCODE -ne 0) { throw 'QA driver build failed' }
+                    $qaUi = Join-Path $stage 'qa-ui.exe'
+                    [IO.File]::Copy("$env:CARGO_TARGET_DIR\$windowsTarget\release\fly-ui.exe", $qaUi)
+                }
+                $watch = [Diagnostics.Stopwatch]::StartNew()
+                & cargo build --offline --locked --release --target $windowsTarget --bin $job.bin @features --jobs $limit --timings
                 if ($LASTEXITCODE -ne 0) { throw "Build failed: $($job.bin)" }
+                Write-Host "$($job.bin) jobs=$limit seconds=$([int]$watch.Elapsed.TotalSeconds)"
                 if ($ui) {
                     & py -3 "$source\ui\app\layout\stages\check.py" --dep-info "$env:CARGO_TARGET_DIR\$windowsTarget\release\fly-ui.d"
                     if ($LASTEXITCODE -ne 0) { throw 'Slint layout check failed.' }
@@ -70,6 +91,7 @@ try {
             } finally { Pop-Location }
         }
     } finally {
+        Restore-GrinSightWindowsSkia $skiaEnvironment
         $env:CARGO_TARGET_DIR = $previousTargetDir
         $env:CARGO_ENCODED_RUSTFLAGS = $previousEncodedFlags
         $env:_CL_ = $previousNativeFlags
@@ -77,40 +99,22 @@ try {
     if ($Phase -eq 'Core') { return }
     $argsForPack = @{
         OutputDir=$stage
-        WindowExe="$cargoRoot\target-ui\$windowsTarget\release\fly-ui.exe"
-        HostExe="$cargoRoot\target-host\$windowsTarget\release\fly-paycore-host.exe"
-        ChainExe="$cargoRoot\target-chain\$windowsTarget\release\fly-chain.exe"
-        MailboxExe="$cargoRoot\target-mailbox\$windowsTarget\release\fly-mailbox.exe"
-        OnionExe="$cargoRoot\target-chain\$windowsTarget\release\fly-onion.exe"
-        BoardExe="$cargoRoot\target-mailbox\$windowsTarget\release\fly-board.exe"
+        WindowExe="$cargoRoot\target-core\$windowsTarget\release\fly-ui.exe"
+        HostExe="$cargoRoot\target-core\$windowsTarget\release\fly-paycore-host.exe"
+        ChainExe="$cargoRoot\target-core\$windowsTarget\release\fly-chain.exe"
+        MailboxExe="$cargoRoot\target-core\$windowsTarget\release\fly-mailbox.exe"
+        OnionExe="$cargoRoot\target-core\$windowsTarget\release\fly-onion.exe"
+        BoardExe="$cargoRoot\target-core\$windowsTarget\release\fly-board.exe"
     }
-    if ($WithExchange) { $argsForPack.ExchangeExe = "$cargoRoot\target-mailbox\$windowsTarget\release\fly-exchange.exe" }
+    if ($WithExchange) { $argsForPack.ExchangeExe = "$cargoRoot\target-core\$windowsTarget\release\fly-exchange.exe" }
     & "$source\run-autonomous-portable.ps1" @argsForPack
 } finally {
-    if ($stage) {
-        try {
-            if (Test-Path -LiteralPath $cargoRoot) {
-                # Delete only this build's target tree. Directory.Delete skips traversing reparse points within it.
-                $targetDirectory = Get-Item -LiteralPath $cargoRoot -Force
-                if ($targetDirectory -isnot [IO.DirectoryInfo] -or $targetDirectory.Parent.FullName -ine $stage) {
-                    throw 'Cargo target directory is outside release staging.'
-                }
-                for ($directory = $targetDirectory; $null -ne $directory; $directory = $directory.Parent) {
-                    if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-                        throw 'Cargo target path contains a reparse point.'
-                    }
-                }
-                [IO.Directory]::Delete($targetDirectory.FullName, $true)
-            }
-        } catch {
-            Write-Warning "Could not remove release Cargo targets at '$cargoRoot': $_" -WarningAction Continue
-        }
-    }
+    $cacheLock.Dispose()
 }
 $mark = Get-GrinSightPackageMark
 $portableName = "GrinSight-$version$mark-windows-x64-portable.exe"
 $portable = Join-Path $stage $portableName
-$smokeLog = @(& "$source\test-autonomous-portable.ps1" -Executable $portable -TestRoot $SmokeRoot)
+$smokeLog = @(& "$source\test-autonomous-portable.ps1" -Executable $portable -TestRoot $SmokeRoot -QaUi $qaUi)
 $smokeLog | ForEach-Object { Write-Output $_ }
 $dest = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
 function Deliver([string]$from, [string]$name) {
@@ -134,6 +138,7 @@ if (!$payload.Count) { throw 'No Windows runtime binaries to check.' }
 & py -3 $pathCheck check $cargoRoot $portable @payload
 if ($LASTEXITCODE -ne 0) { throw 'Windows runtime contains build paths.' }
 $verifyRuntime = "$source\tools-release\verify-windows-runtime.ps1"
+Deliver $receipt 'SKIA-INPUTS.txt'
 if ($Phase -eq 'Portable') {
     & $verifyRuntime -RuntimeDirectory $runtime -BinaryPath $portable
     Deliver $portable $portableName
@@ -144,7 +149,7 @@ if ($Phase -eq 'Portable') {
     }
     return
 }
-$log = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$source\run-installer.ps1" -RuntimeDirectory $runtime -OutputDirectory $stage
+$log = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$source\run-installer.ps1" -RuntimeDirectory $runtime -OutputDirectory $stage -QaUi $qaUi
 $log | ForEach-Object { Write-Output $_ }
 if ($LASTEXITCODE -ne 0) { throw 'Windows setup check failed' }
 $passed = @($log | Where-Object { $_ -like 'BUILT_SETUP=*' })

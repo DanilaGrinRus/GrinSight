@@ -29,8 +29,13 @@ fn history(p: &mut Proc, id: &Value, back: &Value, original: &str, replacement: 
     assert_eq!(rows.len(), 2, "one invoice payment and one return");
     let a = rows.iter().find(|r| r["op"] == *id).checked()?;
     let b = rows.iter().find(|r| r["op"] == *back).checked()?;
-    assert_eq!(a["state"], original);
-    assert_eq!(b["state"], replacement);
+    for (row, expected) in [(a, original), (b, replacement)] {
+        assert_eq!(row["state"], expected);
+        let status = p.ok("paycore.send.status", json!({"op": row["op"]}))?;
+        assert_eq!(status["state"], expected);
+        assert_eq!(status["reserve"], expected == "finalized");
+        assert_eq!(status["conflict"], expected == "dead");
+    }
     if replacement == "confirmed" {
         assert!(a["replaced_by"].is_null(), "a confirmed return is no longer in flight");
     } else {
@@ -56,6 +61,15 @@ fn tx_bytes(result: &Value) -> TestResult<Vec<u8>> {
     Ok(bytes)
 }
 
+fn saved_pair(payer: &mut Proc, paid: &Value, refund: &Value, tx: &[u8]) -> TestResult {
+    let invoice = payer.ok("paycore.send.result", json!({"op": paid["op"]}))?;
+    assert_eq!(invoice["tx"], "", "the payer stores I2, not the issuer's transaction");
+    assert!(invoice["slate"] == paid["slate"], "stored I2 changed");
+    let result = payer.ok("paycore.send.result", json!({"op": refund}))?;
+    assert_eq!(tx_bytes(&result)?, tx);
+    Ok(())
+}
+
 // One branch loses the issuer's signature context. In the other, the issuer
 // has already signed I3 before dying and can still broadcast it. Give the
 // competing transactions different winning branches of the same test chain.
@@ -65,7 +79,18 @@ fn recover(saved_i3: bool, previous_host: Option<&str>) -> TestResult {
     let mut chain = Chain::new(&t.0)?;
     chain.old(0, 1, vec![])?;
     let peer = chain.peer()?;
-    let mut payer = Proc::with_chain(previous_host.unwrap_or(HOST_TEST), &t.0, "payer", None, &peer)?;
+    // Create the fixture with the 0.5.5 host and its own chain IPC helper.
+    // Reopening always uses the current host and IPC.
+    let mut payer = if let Some(previous) = previous_host {
+        assert_ne!(Path::new(previous).canonicalize().checked()?, Path::new(HOST_TEST).canonicalize().checked()?);
+        let helper = Path::new(previous).with_file_name(Path::new(CHAIN).file_name().checked()?);
+        if !helper.is_file() {
+            return Err(TestFailure::new("build host-chain-stub beside the previous test host"));
+        }
+        Proc::with_chain_helper(previous, &helper, &t.0, "payer", None, &peer)?
+    } else {
+        Proc::with_chain(HOST_TEST, &t.0, "payer", None, &peer)?
+    };
     let mut issuer = Proc::with_chain(HOST_TEST, &t.0, "issuer", None, &peer)?;
     let words = create(&mut payer, PASSWORD, &[])?;
     create(&mut issuer, PASSWORD, &[])?;
@@ -128,15 +153,26 @@ fn recover(saved_i3: bool, previous_host: Option<&str>) -> TestResult {
         assert_eq!(issuer.end()?.0, 0);
         return Ok(());
     }
-    // Only the previous binary can produce this signed pair. The new binary
-    // must still track both operations if a user already has them on disk.
-    let quote = payer.ok("paycore.send.take_back", json!({"op": op, "plan": true}))?;
+    // The invoice-specific return was already supported in 0.5.5.
+    // Neither version accepts a general recall of a signed payment.
+    let plan = json!({"op": op, "plan": true});
+    missing_recall_rpc(&mut payer, plan.clone())?;
+    let quote = payer.ok("paycore.invoice.return", plan.clone())?;
     let fee: u64 = quote["fee"].as_str().checked()?.parse().checked()?;
+    assert_eq!(&quote["replaces"], op);
+    assert_eq!(quote["commitments"], json!([hex::encode(commitment)]));
     assert_eq!(quote["amount"], (FUNDING - fee).to_string());
     assert_eq!(quote["inputs"], 1);
+    let mut stale = quote.clone();
+    stale["fee"] = json!("0");
+    assert_eq!(payer.kind("paycore.invoice.return", json!({"op": op, "quote": stale}))?, "refused");
     let execute = json!({"op": op, "quote": quote});
-    let back = payer.ok("paycore.send.take_back", execute.clone())?;
+    missing_recall_rpc(&mut payer, execute.clone())?;
+    let back = payer.ok("paycore.invoice.return", execute.clone())?;
     let refund = &back["op"];
+    assert_ne!(refund, op);
+    assert_eq!(back["fee"], quote["fee"]);
+    assert_eq!(back["amount"], quote["amount"]);
     let refund_tx = tx_bytes(&back)?;
     let refund_facts = block_of(&refund_tx)?;
     assert_eq!(refund_facts.inputs, vec![commitment], "return must require the exact original input");
@@ -161,13 +197,19 @@ fn recover(saved_i3: bool, previous_host: Option<&str>) -> TestResult {
     };
     // Losing the return RPC reply cannot create an additional return.
     payer = reopen(payer, &t, "payer", &peer, 102)?;
-    missing_recall_rpc(&mut payer, execute)?;
+    missing_recall_rpc(&mut payer, plan.clone())?;
+    missing_recall_rpc(&mut payer, execute.clone())?;
+    assert_eq!(payer.kind("paycore.invoice.return", plan.clone())?, "refused");
+    assert_eq!(payer.kind("paycore.invoice.return", execute)?, "refused");
+    saved_pair(&mut payer, &paid, refund, &refund_tx)?;
     history(&mut payer, op, refund, "finalized", "finalized")?;
     funds(&mut payer, FREE, FUNDING)?;
     let first = chain.mine(13, first_winner)?;
     wait_for("first winning block", || Ok(payer.tip()? == first && issuer.tip()? == first))?;
     if saved_i3 {
-        history(&mut payer, op, refund, "confirmed", "contested")?;
+        // A confirmed competitor with identical inputs settles the conflict
+        // immediately. An unrelated spend would remain contested.
+        history(&mut payer, op, refund, "confirmed", "dead")?;
         funds(&mut payer, FUNDING + FREE - GRIN - invoice_fee, 0)?;
         funds(&mut issuer, GRIN, 0)?;
         assert_eq!(incoming(&mut issuer, sid)?["amount"], GRIN.to_string());
@@ -182,6 +224,9 @@ fn recover(saved_i3: bool, previous_host: Option<&str>) -> TestResult {
         chain.empty(24)?;
         chain.set("dark", None)?;
         wait_for("both wallets on replacement branch", || Ok(payer.tip()? == 104 && issuer.tip()? == 104))?;
+        history(&mut payer, op, refund, "finalized", "finalized")?;
+        payer = reopen(payer, &t, "payer", &peer, 104)?;
+        saved_pair(&mut payer, &paid, refund, &refund_tx)?;
         history(&mut payer, op, refund, "finalized", "finalized")?;
         funds(&mut payer, FREE, FUNDING)?;
         funds(&mut issuer, 0, 0)?;
@@ -198,7 +243,9 @@ fn recover(saved_i3: bool, previous_host: Option<&str>) -> TestResult {
     } else {
         assert_eq!(issuer.kind("paycore.invoice.finalize", finish)?, "refused");
     }
-    history(&mut payer, op, refund, "contested", "confirmed")?;
+    assert_eq!(payer.kind("paycore.invoice.return", plan)?, "refused");
+    saved_pair(&mut payer, &paid, refund, &refund_tx)?;
+    history(&mut payer, op, refund, "dead", "confirmed")?;
     funds(&mut payer, FREE + FUNDING - fee, 0)?;
     funds(&mut issuer, 0, 0)?;
     incoming(&mut issuer, sid)?;
@@ -303,14 +350,14 @@ fn lost_invoice_final_rpc_reply_replays_and_settles_once() -> TestResult {
 }
 
 #[test]
-#[ignore = "requires the previous host that could sign a return"]
+#[ignore = "requires the 0.5.5 test host and matching host-chain-stub"]
 fn upgrade_tracks_already_signed_return_across_reorg() -> TestResult {
     let previous = std::env::var("FLY_PREVIOUS_TEST_HOST").checked()?;
     recover(true, Some(&previous))
 }
 
 #[test]
-#[ignore = "requires the previous host that could sign a return"]
+#[ignore = "requires the 0.5.5 test host and matching host-chain-stub"]
 fn upgrade_confirms_existing_return_after_issuer_lost_its_session() -> TestResult {
     let previous = std::env::var("FLY_PREVIOUS_TEST_HOST").checked()?;
     recover(false, Some(&previous))

@@ -312,6 +312,9 @@ impl<R: Runtime> SessionManager<R> {
         destination_id: DestinationId,
         public_key: StaticPublicKey,
     ) {
+        if let Some(session) = self.pending.get_mut(&destination_id) {
+            session.refresh_outbound_key(&public_key);
+        }
         self.remote_destinations.insert(destination_id, public_key);
     }
 
@@ -3410,6 +3413,23 @@ mod tests {
         inbound_private_key: StaticPrivateKey,
         outbound_private_key: StaticPrivateKey,
     ) {
+        retry_after_lookup(inbound_private_key, outbound_private_key, None).await
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn new_session_retried_after_destination_restart() {
+        retry_after_lookup(
+            StaticPrivateKey::random(MockRuntime::rng()),
+            StaticPrivateKey::random(MockRuntime::rng()),
+            Some(StaticPrivateKey::random(MockRuntime::rng())),
+        ).await
+    }
+
+    async fn retry_after_lookup(
+        inbound_private_key: StaticPrivateKey,
+        outbound_private_key: StaticPrivateKey,
+        previous: Option<StaticPrivateKey>,
+    ) {
         // create inbound `SessionManager`
         let inbound_public_key = inbound_private_key.public();
         let (inbound_leaseset, inbound_destination_id) = {
@@ -3452,6 +3472,12 @@ mod tests {
             vec![outbound_private_key.public()],
             outbound_leaseset,
         );
+        if let Some(old) = previous {
+            // The previous process never answered. NetDb now returns the
+            // same destination with a fresh encryption key.
+            outbound_session.add_remote_destination(inbound_destination_id.clone(), old.public());
+            let _ = outbound_session.encrypt(&inbound_destination_id, vec![0u8; 4]).unwrap();
+        }
         outbound_session.add_remote_destination(inbound_destination_id.clone(), inbound_public_key);
 
         // send and handle NS message

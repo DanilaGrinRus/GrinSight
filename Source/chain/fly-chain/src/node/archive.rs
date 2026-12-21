@@ -1,5 +1,4 @@
-//! The archive the state is collected at: maturity context, opening the state, cached and GPU archives.
-//! Methods of `Node`, moved out of node.rs unchanged (0.5.3).
+//! Archive selection, coinbase maturity context and state loading.
 
 use super::*;
 

@@ -30,12 +30,10 @@ pub(crate) fn tr(en: &'static str, ru: &'static str) -> &'static str {
 }
 
 #[cfg(test)]
-pub(crate) const PALETTES: [(crate::ui::Tint, &str, &str); 5] = [
-    (crate::ui::Tint::Honey, "honey", "Мёд"),
-    (crate::ui::Tint::Mono, "mono", "Ч/Б"),
-    (crate::ui::Tint::Cyan, "cyan", "Бирюза"),
-    (crate::ui::Tint::Emerald, "emerald", "Изумруд"),
+pub(crate) const PALETTES: [(crate::ui::Tint, &str, &str); 3] = [
     (crate::ui::Tint::Aurora, "aurora", "Сияние"),
+    (crate::ui::Tint::Honey, "honey", "ЧБ и мёд"),
+    (crate::ui::Tint::Emerald, "emerald", "Изумруд и лёд"),
 ];
 
 #[cfg(test)]
@@ -95,7 +93,7 @@ mod tests {
         crate::wire_settings(&app, Some(path.clone()));
         assert!(app.global::<Settings>().get_choose_language());
         assert!(!path.exists());
-        assert_eq!(app.global::<crate::Theme>().get_tint(), crate::ui::Tint::Honey);
+        assert_eq!(app.global::<crate::Theme>().get_tint(), crate::ui::Tint::Aurora);
         for code in CODES {
             let settings = app.global::<Settings>();
             settings.set_choose_language(true);
@@ -115,8 +113,8 @@ mod tests {
         assert_eq!(old.global::<Settings>().get_language().as_str(), "ru");
         assert_eq!(old.global::<crate::Theme>().get_name(), crate::ThemeName::Instrument);
         // 0.4.9A: an older theme comes back as Прибор in its colour
-        for (look, tint) in [("honey", crate::ui::Tint::Honey), ("mono", crate::ui::Tint::Mono),
-            ("emerald", crate::ui::Tint::Emerald), ("ice", crate::ui::Tint::Cyan)] {
+        for (look, tint) in [("honey", crate::ui::Tint::Honey), ("mono", crate::ui::Tint::Honey),
+            ("emerald", crate::ui::Tint::Emerald), ("ice", crate::ui::Tint::Emerald)] {
             std::fs::write(&path, format!("lang=ru\ntheme=ice\nlook={look}\n"))?;
             let picked = App::new()?;
             crate::wire_settings(&picked, Some(path.clone()));
@@ -127,14 +125,23 @@ mod tests {
         std::fs::write(&path, "look=ice\ntint=mono\n")?;
         let upgraded = App::new()?;
         crate::wire_settings(&upgraded, Some(path.clone()));
-        assert_eq!(upgraded.global::<crate::Theme>().get_tint(), crate::ui::Tint::Mono);
+        assert_eq!(upgraded.global::<crate::Theme>().get_tint(), crate::ui::Tint::Honey);
         upgraded.global::<crate::Theme>().set_tint(crate::ui::Tint::Aurora);
         assert!(upgraded.global::<Settings>().invoke_save());
         assert!(std::fs::read_to_string(&path)?.contains("look=instrument"));
         let reopened = App::new()?;
         crate::wire_settings(&reopened, Some(path.clone()));
         assert_eq!(reopened.global::<crate::Theme>().get_tint(), crate::ui::Tint::Aurora);
-        // the colour of Прибор is kept; the ice colour is gone
+        for (legacy, canonical) in [
+            ("mono", "honey"), ("vivid", "honey"), ("cyan", "emerald"), ("ice", "emerald"),
+        ] {
+            let imported = format!("tint={legacy}");
+            assert_eq!(crate::restore_settings(&reopened, &[imported]), 1);
+            assert!(crate::backup_settings(&reopened).contains(&format!("tint={canonical}")));
+            let restored = App::new()?;
+            crate::wire_settings(&restored, Some(path.clone()));
+            assert_eq!(crate::tint_word(restored.global::<crate::Theme>().get_tint()), canonical);
+        }
         std::fs::write(&path, "look=instrument\ntint=emerald\n")?;
         let tinted = App::new()?;
         crate::wire_settings(&tinted, Some(path.clone()));
@@ -143,13 +150,13 @@ mod tests {
         std::fs::write(&path, "look=instrument\ntint=ice\n")?;
         let iced = App::new()?;
         crate::wire_settings(&iced, Some(path.clone()));
-        assert_eq!(iced.global::<crate::Theme>().get_tint(), crate::ui::Tint::Cyan);
+        assert_eq!(iced.global::<crate::Theme>().get_tint(), crate::ui::Tint::Emerald);
         for layout in ["instrument", "flow"] {
             std::fs::write(&path, format!("interface={layout}\n"))?;
             let fresh = App::new()?;
             crate::wire_settings(&fresh, Some(path.clone()));
             let palette = fresh.global::<crate::Theme>();
-            assert_eq!(palette.get_tint(), crate::ui::Tint::Honey);
+            assert_eq!(palette.get_tint(), crate::ui::Tint::Aurora);
             for (tint, name, _) in crate::language::PALETTES {
                 palette.set_tint(tint);
                 assert!(fresh.global::<Settings>().invoke_save());
@@ -158,7 +165,7 @@ mod tests {
                 assert_eq!(again.global::<crate::Theme>().get_tint(), tint);
                 let saved = format!("tint={name}");
                 assert!(crate::backup_settings(&again).contains(&saved));
-                palette.set_tint(if tint == crate::ui::Tint::Honey { crate::ui::Tint::Mono } else { crate::ui::Tint::Honey });
+                palette.set_tint(if tint == crate::ui::Tint::Honey { crate::ui::Tint::Emerald } else { crate::ui::Tint::Honey });
                 assert_eq!(crate::restore_settings(&fresh, &[saved]), 1);
                 assert_eq!(palette.get_tint(), tint);
             }

@@ -1,6 +1,15 @@
 use super::*;
 use grin_core::pow::Difficulty;
 
+#[test]
+fn dns_and_live_survey_exclude_the_same_stale_witnesses() {
+    let tip = request().target.tip;
+    assert!(behind_witness_tip(37, 998, &tip));
+    assert!(!behind_witness_tip(37, 999, &tip));
+    assert!(!behind_witness_tip(38, 998, &tip));
+    assert!(!behind_witness_tip(0, 0, &tip));
+}
+
 pub(super) fn request() -> Request {
     Net::Test.enter();
     let mut tip = grin_core::genesis::genesis_test().header;
@@ -131,8 +140,8 @@ fn renewal_honours_the_original_deadline_and_vetoes_a_changed_tip() -> Result<()
         initial.result.record(Answer::Match, true);
     }
     survey.replace(initial, now);
-    assert!(!survey.due(Some(&target), now, false));
-    assert!(survey.due(Some(&target), renewal, false));
+    assert!(!survey.due(Some(&target), now, false, false));
+    assert!(survey.due(Some(&target), renewal, false, false));
     let mut next = round(renewal);
     next.result.waiting = 1;
     survey.replace(next, renewal);
@@ -176,8 +185,8 @@ fn comparison_is_ephemeral_and_never_selects_a_tip() -> Result<(), &'static str>
     assert_eq!(round.phase(now), "insufficient");
     round.result.record(Answer::Match, true);
     survey.round = Some(round);
-    assert!(!survey.due(Some(&target), now, false));
-    assert!(!survey.due(Some(&target), now, true));
+    assert!(!survey.due(Some(&target), now, false, false));
+    assert!(!survey.due(Some(&target), now, true, false));
     assert_eq!(survey.totals.peers_only, 1);
     assert_eq!(survey.totals.both, 0);
     let status = |s: &Survey, api, now| s.status(Some(&target), api, now);
@@ -226,12 +235,12 @@ fn comparison_is_ephemeral_and_never_selects_a_tip() -> Result<(), &'static str>
             .get("agrees"),
         Some(&Value::Null)
     );
-    assert!(survey.due(Some(&replacement), now, false));
+    assert!(survey.due(Some(&replacement), now, false, false));
     assert_eq!(survey.totals.peers_only, 1);
     assert_eq!(survey.totals.neither, 0);
     assert!(survey.round.is_none());
-    assert!(!survey.due(Some(&target), now, false));
-    assert!(!survey.due(None, now, false));
+    assert!(!survey.due(Some(&target), now, false, false));
+    assert!(!survey.due(None, now, false, false));
     Ok(())
 }
 
@@ -429,21 +438,52 @@ fn empty_survey_retries_soon_but_a_real_attempt_keeps_the_network_gap() {
     let now = Instant::now();
     let mut survey = Survey::default();
     let mut target = request().target;
-    assert!(survey.due(Some(&target), now, false));
+    assert!(survey.due(Some(&target), now, false, false));
     // No eligible addresses and no on-wire request. Avoid a busy loop,
     // but let the next connected peer participate within one second.
-    assert!(!survey.due(Some(&target), now, false));
+    assert!(!survey.due(Some(&target), now, false, false));
     let connected = now + Duration::from_millis(500);
-    assert!(survey.due(Some(&target), connected, false));
+    assert!(survey.due(Some(&target), connected, false, false));
     survey.replace(Round {
         request: Arc::new(request()), pending: Vec::new(), jobs: Vec::new(),
         attempted: 1, started: connected, until: connected + MIN_GAP,
         result: Observations::default(),
     }, connected);
     target.tip.height += 1;
-    assert!(!survey.due(Some(&target), connected + Duration::from_secs(1), false));
+    assert!(!survey.due(Some(&target), connected + Duration::from_secs(1), false, false));
     assert!(survey.round.is_none());
-    assert!(survey.due(Some(&target), connected + MIN_GAP, false));
+    assert!(survey.due(Some(&target), connected + MIN_GAP, false, false));
+}
+
+#[test]
+fn only_a_short_first_round_can_retry_with_enough_connected_networks() {
+    let start = Instant::now();
+    let target = request().target;
+    let addr = |a, b| SocketAddr::from(([a, 1, b, 9], 3414));
+    assert!(!enough_groups(&[addr(8, 1), addr(8, 2), addr(9, 1)]));
+    assert!(enough_groups(&[addr(8, 1), addr(9, 1), addr(11, 1)]));
+    let mut survey = Survey::default();
+    for (attempted, answer, early) in [
+        (1, Answer::Match, true),
+        (2, Answer::Timeout, true),
+        (1, Answer::Conflict, false),
+        (2, Answer::Ahead, false),
+        (PEER_GROUPS_MIN, Answer::Unavailable, false),
+    ] {
+        let mut result = Observations::default();
+        result.record(answer, true);
+        survey.replace(Round {
+            request: Arc::new(request()), pending: Vec::new(), jobs: Vec::new(),
+            attempted, started: start, until: start + RETRY, result,
+        }, start);
+        assert!(!survey.can_retry_connected(start + Duration::from_secs(9)));
+        assert!(!survey.due(Some(&target), start, false, true));
+        assert!(!survey.due(Some(&target), start + MIN_GAP, false, false));
+        assert_eq!(survey.can_retry_connected(start + MIN_GAP), early);
+        assert_eq!(survey.due(Some(&target), start + MIN_GAP, false, true), early);
+        assert!(survey.matched_until(start + MIN_GAP).is_none());
+        assert!(survey.due(Some(&target), start + RETRY, false, false));
+    }
 }
 
 #[test]
@@ -464,12 +504,12 @@ fn completed_rounds_count_once_and_discard_expired_or_replaced_work() {
             attempted: MAX_PEERS, started: now, until: now, result,
         });
         survey.counted = false;
-        assert!(!survey.due(Some(&target), now, selected));
-        assert!(!survey.due(Some(&target), now, !selected));
+        assert!(!survey.due(Some(&target), now, selected, false));
+        assert!(!survey.due(Some(&target), now, !selected, false));
     }
     survey.counted = false;
-    survey.due(Some(&target), now + FRESH, true);
-    survey.due(None, now + FRESH, false);
+    survey.due(Some(&target), now + FRESH, true, false);
+    survey.due(None, now + FRESH, false, false);
     let status = survey.status(None, None, now + FRESH);
     for key in ["both", "peers_only", "policy_only", "neither"] {
         assert_eq!(status[key], 1, "{key}");

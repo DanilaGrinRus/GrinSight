@@ -1,5 +1,4 @@
-//! Blocks after the archive: the body queue, asking for blocks, refusing a body, which peers to ask.
-//! Methods of `Node`, moved out of node.rs unchanged (0.5.3).
+//! Block body requests, peer selection and rejection handling after the archive.
 
 use super::*;
 
@@ -26,7 +25,7 @@ impl Node {
     /// The blocks applied reach the tip of the verified header chain, and
     /// no connected node claims more work than that chain has.
     pub(super) fn at_tip(&self) -> bool {
-        self.gpu_basis_ready() && self.tip_state_current()
+        self.tip_state_current() && self.gpu_basis_ready()
     }
 
     pub(super) fn tip_state_current(&self) -> bool {

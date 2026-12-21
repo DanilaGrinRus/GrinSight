@@ -38,8 +38,8 @@ impl Failure {
                 "Нужны четыре доступных файла с одним именем и разными расширениями. Для импорта пары выберите заголовки и историю ядер.",
             ),
             Self::Rejected => tr(
-                "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain.",
-                "Точка отклонена. Выберите файлы одной точки GSZKR 0.4.6 на выбранной цепи.",
+                "Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868.",
+                "Точка отклонена. Нужны точные копии встроенных файлов Mainnet для блока 4 149 868.",
             ),
             Self::Unavailable => tr("Wallet service is unavailable.", "Служба кошелька недоступна."),
             Self::Unconfirmed => tr(
@@ -136,7 +136,8 @@ impl Candidate {
                         .is_some_and(|e| e.eq_ignore_ascii_case(ext))
                 })
                 .ok_or(Failure::Incomplete)?;
-            if paths[index].replace(file.clone()).is_some() {
+            let slot = paths.get_mut(index).ok_or(Failure::Incomplete)?;
+            if slot.replace(file.clone()).is_some() {
                 return Err(Failure::Incomplete);
             }
         }
@@ -158,13 +159,16 @@ impl Candidate {
     }
 
     fn request(&self) -> Value {
-        let mut request =
-            json!({"file_path":self.headers,"kernel_path":self.history,"expected_kind":"gspair51"});
+        let mut request = serde_json::Map::from_iter([
+            ("file_path".into(), json!(self.headers)),
+            ("kernel_path".into(), json!(self.history)),
+            ("expected_kind".into(), json!("gspair51")),
+        ]);
         if let Some((kernels, ranges)) = &self.extra {
-            request["m5_path"] = json!(kernels);
-            request["range_path"] = json!(ranges);
+            request.insert("m5_path".into(), json!(kernels));
+            request.insert("range_path".into(), json!(ranges));
         }
-        request
+        Value::Object(request)
     }
 }
 
@@ -185,16 +189,16 @@ fn confirmed(reply: Result<Value, CallError>, bundle: bool) -> Result<u64, Failu
         }
         _ => Failure::Unconfirmed,
     })?;
-    if out["imported"].as_bool() != Some(true)
-        || out["kind"].as_str() != Some("gspair51")
-        || out["bundle_imported"].as_bool().unwrap_or(false) != bundle
-        || !out["hash"]
+    if field(&out, "imported").as_bool() != Some(true)
+        || field(&out, "kind").as_str() != Some("gspair51")
+        || field(&out, "bundle_imported").as_bool().unwrap_or(false) != bundle
+        || !field(&out, "hash")
             .as_str()
             .is_some_and(|hash| hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit()))
     {
         return Err(Failure::Unconfirmed);
     }
-    out["height"]
+    field(&out, "height")
         .as_u64()
         .filter(|height| *height > 0)
         .ok_or(Failure::Unconfirmed)
@@ -292,7 +296,7 @@ fn choose(bundle: bool) -> Result<Candidate, Failure> {
         Err(Failure::Picker)
     };
     if bundle {
-        Candidate::bundle(vec![pick("GSZKR 0.4.6")?])
+        Candidate::bundle(vec![pick("GSZKR Mainnet 4 149 868")?])
     } else {
         Candidate::read(vec![pick("gsz")?, pick("gsk51")?])
     }

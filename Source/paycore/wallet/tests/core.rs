@@ -1,7 +1,7 @@
 //! Stages E3-E5 and E7: send, receive with a draft, stateless receive,
 //! statuses. The counterparty in the interoperability tests is the real
 //! `grin_wallet_libwallet` 5.5.1 with its own LMDB backend.
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
 #[path = "support/signing.rs"]
@@ -4025,6 +4025,24 @@ fn crash_while_holding_a_reply() -> TestResult {
 }
 
 // ----- Slatepack text -------------------------------------------------------
+
+#[test]
+fn slatepack_recipient_count_respects_the_wire_limit() {
+    use grin_wallet_libwallet::{slatepack::Slatepack, Error};
+
+    global::set_local_chain_type(ChainTypes::AutomatedTesting);
+    let address = SlatepackAddress::random();
+    let mut pack = Slatepack::default();
+    for _ in 0..u16::MAX {
+        pack.add_recipient(address.clone());
+    }
+    assert!(pack.clone().try_encrypt_payload(vec![address.clone()]).is_ok());
+    pack.add_recipient(address.clone());
+    assert!(matches!(
+        pack.try_encrypt_payload(vec![address]),
+        Err(Error::SlatepackSer)
+    ));
+}
 
 /// Slatepack text made by Grin's own packer for the holder of `secret`.
 fn grin_pack(slate_json: &[u8], encrypt_to: Option<[u8; 32]>) -> TestResult<String> {

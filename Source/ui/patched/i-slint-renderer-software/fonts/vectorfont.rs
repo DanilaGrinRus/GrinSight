@@ -28,13 +28,7 @@ type FontScaleFactor = euclid::Scale<f32, FontUnit, PhysicalPx>;
 /// (instead of snapping the pen to a whole pixel) keeps inter-glyph spacing
 /// even. 4 bins (quarter-pixel) is enough to remove the visible unevenness at
 /// UI text sizes while keeping the glyph cache small.
-///
-/// GrinSight change (0.5.0), was 4: one position, the whole pixel. With four
-/// positions and no grid fitting a stem of semibold text at 13-15 px, about
-/// a pixel and a half wide, falls across two columns - one full, one pale -
-/// and the letters look doubled. Spacing between letters may now be off by
-/// up to half a pixel. See PATCH.md beside Cargo.toml.
-pub(crate) const SUBPIXEL_BIN_COUNT: i32 = 1;
+pub(crate) const SUBPIXEL_BIN_COUNT: i32 = 1; // GrinSight change, was 4
 
 /// Steps per physical pixel that a glyph stroke width is quantized to.
 /// Quantizing keeps an animated `stroke-width` from filling the glyph cache with
@@ -269,9 +263,7 @@ impl VectorFont {
                 let mut scaler = ctx
                     .builder(font_ref)
                     .size(self.pixel_size.get() as f32)
-                    // GrinSight change (0.5.0): outlines are fitted to the pixel grid
-                    // where the font carries hints. See PATCH.md beside Cargo.toml.
-                    .hint(true)
+                    .hint(true) // GrinSight change
                     .normalized_coords(&self.normalized_coords)
                     .build();
                 // Faux italic, for fonts fontique picked as the closest match to an `italic`

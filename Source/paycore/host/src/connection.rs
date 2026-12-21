@@ -109,6 +109,32 @@ impl RouteProfile {
     }
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum ServiceRoute { Off, Tor, Direct }
+
+/// This is the persisted choice. Direct requires the independent, encrypted
+/// witness of this service on this device. Never expose the witness in RPC.
+#[derive(Clone, Copy, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum ServiceChoice { Off, Tor, Direct([u8; 16]) }
+
+impl std::fmt::Debug for ServiceChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self { Self::Off => "Off", Self::Tor => "Tor", Self::Direct(_) => "Direct" })
+    }
+}
+
+impl ServiceChoice {
+    pub(crate) fn effective(self, witness: Option<[u8; 16]>) -> ServiceRoute {
+        match self {
+            Self::Direct(id) if witness == Some(id) => ServiceRoute::Direct,
+            Self::Tor => ServiceRoute::Tor,
+            _ => ServiceRoute::Off,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Route {
@@ -140,6 +166,10 @@ pub(crate) struct Route {
     custom: Option<CustomRoutes>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     services: Option<Services>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) board_choice: Option<ServiceChoice>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) exchange_choice: Option<ServiceChoice>,
     // A legacy AllTor/Custom setting could have suspended an enabled
     // listener. Preserve that choice independently of subsequent presets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -212,7 +242,7 @@ impl Default for Route {
         Self {
             version: VERSION, way: Way::Pending, bridges: String::new(), checked: None, direct_consent: None,
             revision: 0, migration: None, asked: false, declined_automatic: false, verified_relays: None,
-            sync_over_tor: false, nostr_direct_at: None, route_profile: RouteProfile::Custom, custom: None, services: None,
+            sync_over_tor: false, nostr_direct_at: None, route_profile: RouteProfile::Custom, custom: None, services: None, board_choice: None, exchange_choice: None,
             tor_return: None, glaux_hold: None,
         }
     }
@@ -274,17 +304,40 @@ impl Route {
     pub(crate) fn apply_profile(&mut self, profile: RouteProfile) {
         let paused = self.glaux_paused();
         self.route_profile = profile;
+        if profile == RouteProfile::AllTor {
+            for choice in [&mut self.board_choice, &mut self.exchange_choice] {
+                if matches!(choice, Some(ServiceChoice::Direct(_))) { *choice = Some(ServiceChoice::Tor); }
+            }
+        }
         self.keep_glaux_pause(paused);
     }
 
-    pub(crate) fn board_forced_tor(&self) -> bool { self.way.uses_tor() && self.services().board == RouteProfile::AllTor }
-    pub(crate) fn exchange_forced_tor(&self) -> bool { self.way.uses_tor() && self.services().exchange == RouteProfile::AllTor }
+    pub(crate) fn board_forced_tor(&self) -> bool {
+        match self.board_choice {
+            Some(ServiceChoice::Tor) => true,
+            Some(_) => self.route_profile == RouteProfile::AllTor,
+            None => self.way.uses_tor() && self.services().board == RouteProfile::AllTor,
+        }
+    }
+    pub(crate) fn exchange_forced_tor(&self) -> bool {
+        match self.exchange_choice {
+            Some(ServiceChoice::Tor) => true,
+            Some(_) => self.route_profile == RouteProfile::AllTor,
+            None => self.way.uses_tor() && self.services().exchange == RouteProfile::AllTor,
+        }
+    }
 
     pub(crate) fn board_direct(&self) -> bool {
+        if let Some(choice) = self.board_choice {
+            return self.way != Way::Pending && matches!(choice, ServiceChoice::Direct(_)) && !self.board_forced_tor();
+        }
         self.way == Way::Direct || (self.way.uses_tor() && self.services().board == RouteProfile::Address)
     }
 
     pub(crate) fn exchange_direct(&self) -> bool {
+        if let Some(choice) = self.exchange_choice {
+            return self.way != Way::Pending && matches!(choice, ServiceChoice::Direct(_)) && !self.exchange_forced_tor();
+        }
         self.way == Way::Direct || (self.way.uses_tor() && self.services().exchange == RouteProfile::Address)
     }
 
@@ -325,6 +378,8 @@ impl Route {
     pub(crate) fn inherit_profile(&mut self, previous: &Self) {
         self.sync_over_tor = previous.sync_over_tor;
         self.services = previous.services;
+        self.board_choice = previous.board_choice;
+        self.exchange_choice = previous.exchange_choice;
         self.custom = previous.custom.clone();
         let saved = previous.tor_return.unwrap_or(TorReturn {
             profile: previous.route_profile,
@@ -342,6 +397,9 @@ impl Route {
             self.nostr_direct_at = saved.nostr_direct_at;
         } else if previous.way.uses_tor() && previous.route_profile == RouteProfile::Custom {
             self.custom = Some(previous.current_routes());
+        }
+        if self.route_profile == RouteProfile::AllTor {
+            self.apply_profile(RouteProfile::AllTor);
         }
         self.keep_glaux_pause(previous.glaux_paused());
     }

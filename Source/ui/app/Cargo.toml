@@ -15,18 +15,20 @@ name = "fly-ui"
 path = "src/main.rs"
 
 [features]
+# Offline UI scenarios and screenshots, excluded from packaged builds.
+qa-tools = []
+# The Debian 10 package uses Slint software and must not link the newer Skia ABI.
+linux-skia = ["slint/renderer-skia", "dep:skia-bindings"]
 default = ["staged-layout"]
 layout-audit = ["fly-ui-layout/layout-audit"]
 staged-layout = ["fly-ui-layout/staged-layout"]
 
 [dev-dependencies]
-fly-update = { path = "../../update", features = ["testkit"] }
-i-slint-backend-testing = "=1.19.0"
+i-slint-backend-testing = "=1.19.1"
 ring = "=0.17.14"
 
 [dependencies]
 base64 = "=0.23.1"
-image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 # 0.5.2: the local time of a message (already in the build, through Slint)
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 fly-safe-display = { path = "../safe-display" }
@@ -41,10 +43,27 @@ tempfile = "3"
 zeroize = "1"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-slint = { version = "1.19", features = ["renderer-software", "software-renderer-systemfonts"] }
+slint = { version = "=1.19.1", default-features = false, features = [
+    "std", "compat-1-2", "backend-winit", "accessibility", "system-tray",
+    "renderer-software", "software-renderer-systemfonts",
+] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["renderer-skia"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+skia-bindings = { version = "=0.157.0", optional = true, default-features = false, features = ["binary-cache", "no-compile"] }
+
+# If the pinned local binary is missing, stop before Skia's source download.
+[target.'cfg(not(target_os = "linux"))'.dependencies]
+skia-bindings = { version = "=0.157.0", default-features = false, features = ["binary-cache", "no-compile"] }
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "=0.62.2", features = ["Foundation", "System", "Win32_Foundation", "Win32_System_Com", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+clipboard-win = "=5.5.0"
+raw-window-handle = "=0.6.2"
+# Prefer Skia GL on Windows. Skia still tries D3D and raster if GL cannot initialize.
+slint = { version = "=1.19.1", default-features = false, features = ["raw-window-handle-06", "renderer-skia-opengl"] }
+windows = { version = "=0.62.2", features = ["Foundation", "System", "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 
 # 0.5.1: the system's "Save as" window
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -55,52 +74,11 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 rustix = { version = "1.1.6", features = ["fs", "process"] }
 
-[target.'cfg(target_os = "linux")'.dependencies]
-flate2 = "1"
-tar = { version = "0.4", default-features = false }
-
-# Android: the NativeActivity backend and a GPU renderer, as the probe used;
+# Android: NativeActivity uses Skia directly;
 # the software renderer stays for --snapshot and --scenario.
 [target.'cfg(target_os = "android")'.dependencies]
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06", "renderer-femtovg", "renderer-software"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-android-activity-06", "renderer-software"] }
 webbrowser = "=1.2.7"
-# If the pinned local binary is missing, stop before Skia's source download.
-skia-bindings = { version = "=0.157.0", default-features = false, features = ["binary-cache", "no-compile"] }
 
 [build-dependencies]
 rspolib = "0.1.2"
-
-# 0.5.0: the software renderer with two changes of ours (sharper semibold text): see
-# ../patched/i-slint-renderer-software/PATCH.md
-[patch.crates-io]
-i-slint-renderer-software = { path = "../patched/i-slint-renderer-software" }
-
-[workspace]
-
-# Keep source locations for the handwritten code.
-[profile.test.package.fly-ui]
-debug = "line-tables-only"
-
-# One generated module changes as a unit. Cargo can reuse its rlib between
-# builds. Saving rustc's per-item query graph costs several GiB on Windows.
-# The test profile inherits these settings. Slint's layout-audit metadata
-# is independent of rustc's debug symbols.
-[profile.dev.package.fly-ui-layout]
-incremental = false
-debug = 0
-codegen-units = 256
-
-[profile.dev.package.fly-ui-base]
-incremental = false
-debug = 0
-codegen-units = 256
-
-[profile.dev.package.fly-ui-panels]
-incremental = false
-debug = 0
-codegen-units = 256
-
-[profile.dev.package.fly-ui-sheets]
-incremental = false
-debug = 0
-codegen-units = 256

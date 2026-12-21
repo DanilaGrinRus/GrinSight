@@ -15,8 +15,8 @@
 //!   the conversation for good and ends the helper process. The caller then
 //!   answers its own callers with "unknown", never with a guess.
 //!
-//! No third-party code, so both sides of any link can use it whatever their
-//! own pinned dependencies are.
+//! Frame handling uses only std. Android process creation is isolated in
+//! fly-android-spawn so the exec phase has a deadline too.
 #![forbid(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
@@ -30,7 +30,10 @@
 
 use std::io::{self, Read, Write};
 use std::path::Path;
+#[cfg(not(target_os = "android"))]
 use std::process::{Child, Command, Stdio};
+#[cfg(target_os = "android")]
+use fly_android_spawn::Child;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -332,46 +335,61 @@ impl Link {
         start: Duration,
         max_frame: usize,
     ) -> Result<Starting, String> {
-        let mut command = Command::new(program);
-        command
-            .args(args)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .env_clear();
-        // 0.5.3: the debug log's switches, and nothing else, follow the
-        // process when they are set; they hold no secret
-        for name in LOG_PASS_ON {
-            if let Some(value) = std::env::var_os(name) {
-                command.env(name, value);
-            }
-        }
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            // the helper needs these to find the system's libraries and its
-            // temporary folder; nothing else is passed on
-            for name in ["SystemRoot", "SYSTEMROOT", "windir", "TEMP", "TMP"] {
+        #[cfg(target_os = "android")]
+        let (mut child, stdin, stdout, start) = {
+            let began = Instant::now();
+            let Ok((child, stdin, stdout)) =
+                fly_android_spawn::spawn(program, args, &LOG_PASS_ON, start)
+            else {
+                wipe(hello);
+                return Err("the process could not be started".to_string());
+            };
+            (child, stdin, stdout, start.saturating_sub(began.elapsed()))
+        };
+        #[cfg(not(target_os = "android"))]
+        let (mut child, stdin, stdout) = {
+            let mut command = Command::new(program);
+            command
+                .args(args)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .env_clear();
+            // 0.5.3: the debug log's switches, and nothing else, follow the
+            // process when they are set; they hold no secret
+            for name in LOG_PASS_ON {
                 if let Some(value) = std::env::var_os(name) {
                     command.env(name, value);
                 }
             }
-            // CREATE_NO_WINDOW: no console window flashes up
-            command.creation_flags(0x0800_0000);
-        }
-        let spawned = command.spawn();
-        let mut child = match spawned {
-            Ok(child) => child,
-            Err(_) => {
-                wipe(hello);
-                return Err("the process could not be started".to_string());
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                // the helper needs these to find the system's libraries and its
+                // temporary folder; nothing else is passed on
+                for name in ["SystemRoot", "SYSTEMROOT", "windir", "TEMP", "TMP"] {
+                    if let Some(value) = std::env::var_os(name) {
+                        command.env(name, value);
+                    }
+                }
+                // CREATE_NO_WINDOW: no console window flashes up
+                command.creation_flags(0x0800_0000);
             }
-        };
-        let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
-            wipe(hello);
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err("the process has no pipes".to_string());
+            let spawned = command.spawn();
+            let mut child = match spawned {
+                Ok(child) => child,
+                Err(_) => {
+                    wipe(hello);
+                    return Err("the process could not be started".to_string());
+                }
+            };
+            let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+                wipe(hello);
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("the process has no pipes".to_string());
+            };
+            (child, stdin, stdout)
         };
         match Self::connect_begin(stdout, stdin, hello, version, start, max_frame) {
             Ok(mut starting) => {

@@ -1,8 +1,7 @@
-//! 0.5.3B: `nip05 <name> <state> <bridges-file> <seconds>`: the key a Nostr
-//! name (NIP-05, as Goblin's) stands for, asked of its service through a Tor
-//! of its own (through the bridges in the file, when it names any).
-//! Standard output: `key=<hex>`, then `relay=<wss://…>` lines. Exit 0 when a
-//! key came; else the reason on standard error.
+//! `nip05 <name> <state> <bridges-file> <seconds>` resolves a Nostr name
+//! through a dedicated Tor client using the configured bridges.
+//! Print `key=<hex>` followed by `relay=<wss://…>` lines on success.
+//! Report failures on standard error.
 use fly_chain_tips::nip05::{self, Name, Nip05Error};
 use std::io::Read;
 use std::path::Path;

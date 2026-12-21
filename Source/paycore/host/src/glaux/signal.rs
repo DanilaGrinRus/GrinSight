@@ -4,6 +4,7 @@
 //! key travels inside the signed invitation; a signal counts only from the
 //! key a contact's own invitation names.
 
+use super::{decode_hex, hex};
 use crate::glaux_transport::Signal;
 use bip32::secp256k1::{elliptic_curve::sec1::ToSec1Point, SecretKey};
 use fly_paycore_bridge::ports::{Envelope, Mailbox, Published, TransportSpec};
@@ -46,22 +47,6 @@ fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|t| t.as_secs()).unwrap_or_default()
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn unhex<const N: usize>(text: &str) -> Option<[u8; N]> {
-    if text.len() != N.checked_mul(2)? || !text.is_ascii() {
-        return None;
-    }
-    let mut out = [0u8; N];
-    for (i, byte) in out.iter_mut().enumerate() {
-        let at = i.checked_mul(2)?;
-        *byte = u8::from_str_radix(text.get(at..at.checked_add(2)?)?, 16).ok()?;
-    }
-    Some(out)
-}
-
 /// The words of a signal.
 pub(crate) fn encode(signal: &Signal, time: u64) -> String {
     let (kind, session, outside) = match signal {
@@ -84,7 +69,7 @@ pub(crate) fn decode(text: &str, now: u64) -> Option<(bool, [u8; 16], SocketAddr
         "answer" => false,
         _ => return None,
     };
-    let session = unhex::<16>(words.next()?)?;
+    let session = decode_hex::<16>(words.next()?)?;
     let outside: SocketAddr = words.next()?.parse().ok()?;
     let time: u64 = words.next()?.parse().ok()?;
     if words.next().is_some() || time.abs_diff(now) > FRESH {

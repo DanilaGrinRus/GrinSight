@@ -111,7 +111,7 @@ print(f"advisories loaded for {len(adv)} crates; packages checked: {len(data['pa
 order = {'vulnerability': 0, 'unsound': 1, 'unmaintained': 2, 'notice': 3}
 hits.sort(key=lambda h: (order.get(h[0], 9), h[1]['name'], h[2]['id']))
 for kind, p, a in hits:
-    where = sorted({l.split('/')[1] + '/' + l.split('/')[2] for l in p['locks']})
+    where = sorted(set(p['locks']))
     src = 'crates.io' if p['source'].startswith('registry') else ('local' if not p['source'] else p['source'][:30])
     print(f"{kind.upper():13} {a['id']} {p['name']} {p['version']} [{src}] patched: {a['patched'] or 'none'} — {a['title'][:90]}\n              in: {', '.join(where)}")
 json.dump([{'kind': k, 'package': p, 'advisory': a} for k, p, a in hits], open('hits.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

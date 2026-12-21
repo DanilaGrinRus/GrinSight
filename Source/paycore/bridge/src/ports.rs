@@ -194,6 +194,9 @@ pub struct Kept {
 
 /// Local controls for the independent GlauxMail transport.
 pub trait GlauxControl: Mailbox {
+    /// Replace the authenticated map before accepting or sealing envelopes.
+    fn set_person_routes(&mut self, _routes: &crate::PersonRoutes) {}
+
     /// True for I2P-only mail or a listener explicitly allowed alongside Tor.
     fn allowed_beside_tor(&self) -> bool { false }
     /// Replace the Nostr signalling route, keeping direct GlauxMail available.

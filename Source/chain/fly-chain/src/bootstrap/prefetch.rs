@@ -78,9 +78,8 @@ impl Span {
     }
 }
 
-/// The parts of the way from genesis to the built-in point. 0.5.2: the
-/// heights and hashes come from a small file of their own instead of the
-/// sampled proof of history; they still prove nothing.
+/// Heights and hashes from the hint file guide prefetch only.
+/// Every downloaded header still requires verification.
 fn baked_hints(net: Net) -> Option<Vec<Hint>> {
     let start = checkpoint::check(baked_point(net)?.record, net).ok()?;
     let end = Hint {

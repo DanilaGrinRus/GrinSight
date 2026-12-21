@@ -126,6 +126,6 @@ pub(crate) fn take() -> Option<String> {
             .is_some_and(|digits| (1..=19).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit())) {
             return Some(word);
         }
-        matches!(word.as_str(), "saved" | "downloaded" | "cancelled" | "failed" | "selected" | "photo" | "too-large").then_some(word)
+        matches!(word.as_str(), "saved" | "downloaded" | "cancelled" | "failed" | "selected" | "too-large").then_some(word)
     })
 }

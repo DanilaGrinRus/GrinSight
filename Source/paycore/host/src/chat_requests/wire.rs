@@ -26,12 +26,6 @@ pub(super) fn random_id() -> Result<String, HostFail> {
     Ok(hex::encode(id))
 }
 
-fn id_ok(s: &str) -> bool {
-    s.len() == 32
-        && s.bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-}
-
 fn clean(s: &str) -> bool {
     !s.contains("BEGINSLATEPACK.") && !s.chars().any(|c| c.is_control() || crate::board::never_drawn(c))
 }
@@ -78,6 +72,9 @@ pub(super) fn peer_key(npub: &str) -> Result<Key, HostFail> {
 }
 
 impl Packet {
+    pub(super) fn v2(&self) -> bool {
+        self.text.starts_with("GSQ2.") && self.text.chars().count() > 200
+    }
     fn tag(&self, code: &str, from: Key, to: Key) -> String {
         if code.is_empty() {
             return String::new();
@@ -110,6 +107,9 @@ impl Packet {
     }
 
     fn content_ok(&self, net: Network) -> bool {
+        if self.v2() {
+            return self.name == "GrinSight" && self.address.is_empty();
+        }
         valid_name(&self.name)
             && self.text.chars().count() <= 200
             && clean(&self.text)
@@ -123,7 +123,7 @@ impl Packet {
         from: Key,
         to: Key,
     ) -> Result<(), HostFail> {
-        if !(code.is_empty() || id_ok(code)) || !self.content_ok(net) {
+        if !(code.is_empty() || valid_id(code)) || !self.content_ok(net) {
             return Err(bad_params("request"));
         }
         self.tag = self.tag(code, from, to);
@@ -149,11 +149,14 @@ impl Packet {
         }
         let p: Self = serde_json::from_str(text.strip_prefix(INVITATION_PREFIX)?).ok()?;
         if p.network != net.name()
-            || !id_ok(&p.id)
+            || !valid_id(&p.id)
             || p.at > now.saturating_add(300)
             || p.at.saturating_add(TTL) <= now
         {
             return None;
+        }
+        if p.accept && p.v2() && p.work == 0 && p.name.is_empty() && p.address.is_empty() && p.tag.is_empty() {
+            return Some(p);
         }
         if p.accept
             && !(p.work == 0
@@ -178,7 +181,7 @@ impl Packet {
             return self.tag.is_empty().then_some(Admission::Open);
         }
         // An invalid packet never triggers a scan of the separate codes.
-        let matches = |code: &str| id_ok(code) && self.tag == self.tag(code, from, state.owner);
+        let matches = |code: &str| valid_id(code) && self.tag == self.tag(code, from, state.owner);
         state
             .separate
             .iter()

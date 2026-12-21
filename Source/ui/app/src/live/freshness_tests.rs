@@ -202,6 +202,10 @@ fn fresh_and_returning_profiles_show_local_blocks_separately_from_quorum_and_tim
         ] {
             refresh(&app, history, POSITIVE_REPORT, lost);
             assert_window(&app, lost)?;
+            if history == returning {
+                assert!(!app.global::<crate::ui::Gauge>().get_timing(),
+                    "a temporary loss of readiness must not restart the initial progress panel");
+            }
             refresh(&app, history, NEGATIVE_REPORT, Wallet::Confirmed);
             assert_window(&app, Wallet::Confirmed)?;
         }

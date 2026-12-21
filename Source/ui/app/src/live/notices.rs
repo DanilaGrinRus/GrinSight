@@ -4,6 +4,7 @@
 //! Nothing is written to disk; with the notices off, they are still kept in
 //! the journals, only the counters stay at zero.
 use super::*;
+pub(super) mod grouped;
 use crate::ui::{Activity, Marketplace, NoticeRow};
 use std::collections::BTreeMap;
 
@@ -56,11 +57,16 @@ pub(super) fn note(app: &App, kind: usize, text: &str, target: &str) {
             pending.push(end);
             if pending.len() > MOST { pending.remove(0); }
         }
-        let list = &mut n.kinds[kind];
+        let Some(list) = n.kinds.get_mut(kind) else { return };
         list.push(Notice { text: text.to_owned(), at: unix_now(), target: target.to_owned() });
         if list.len() > MOST { list.remove(0); }
-        if !muted && kind != CONTACTS { n.unseen[kind] = n.unseen[kind].saturating_add(1); }
+        if !muted && kind != CONTACTS {
+            if let Some(count) = n.unseen.get_mut(kind) {
+                *count = count.saturating_add(1);
+            }
+        }
     });
+    grouped::note(app, kind, text, target);
     show(app);
 }
 
@@ -73,7 +79,7 @@ fn show(app: &App) {
         let pending: usize = n.pending.values().map(Vec::len).sum();
         activity.set_contacts(i32::try_from(pending).unwrap_or(i32::MAX));
         activity.set_board(i32::try_from(n.unseen[BOARD]).unwrap_or(i32::MAX));
-        let rows: Vec<NoticeRow> = n.kinds[n.shown].iter().rev().map(|notice| NoticeRow {
+        let rows: Vec<NoticeRow> = n.kinds.get(n.shown).into_iter().flatten().rev().map(|notice| NoticeRow {
             category: i32::try_from(n.shown).unwrap_or(0),
             text: notice.text.clone().into(),
             when: chat_time(notice.at, now).into(),
@@ -121,11 +127,13 @@ pub(super) fn displayed(app: &App, key: &str, through: u64, remaining: i32) {
         pending.retain(|&end| end > through);
         before != pending.len()
     });
+    if remaining == 0 { grouped::read_chat(app, key, false); }
     if changed { show(app); }
 }
 
 /// Clear only this contact's previews and reset the notification baseline.
 pub(super) fn cleared(app: &App, key: &str) {
+    grouped::read_chat(app, key, true);
     NOTICES.with(|n| {
         let mut n = n.borrow_mut();
         n.kinds[CONTACTS].retain(|notice| notice.target != key);
@@ -176,6 +184,7 @@ pub(super) fn publication(app: &App) {
 }
 
 pub(super) fn wire(app: &App) {
+    grouped::wire(app);
     let activity = app.global::<Activity>();
     let weak = app.as_weak();
     activity.on_seen(move |kind| {
@@ -184,7 +193,8 @@ pub(super) fn wire(app: &App) {
         if kind > BOARD { return; }
         NOTICES.with(|n| {
             let mut n = n.borrow_mut();
-            n.unseen[kind] = 0;
+            let Some(count) = n.unseen.get_mut(kind) else { return };
+            *count = 0;
             if kind == CONTACTS {
                 n.pending.clear();
             }
@@ -199,7 +209,7 @@ pub(super) fn wire(app: &App) {
         // the journal shows the newest first
         let (kind, notice) = NOTICES.with(|n| {
             let n = n.borrow();
-            (n.shown, n.kinds[n.shown].iter().rev().nth(index).cloned())
+            (n.shown, n.kinds.get(n.shown).and_then(|list| list.iter().rev().nth(index)).cloned())
         });
         let Some(notice) = notice else { return };
         app.global::<Activity>().set_open(-1);
@@ -222,6 +232,7 @@ pub(super) fn wire(app: &App) {
 
 /// A newly opened wallet starts with no notices.
 pub(super) fn forget(app: &App) {
+    grouped::forget(app);
     app.global::<Activity>().set_open(-1);
     NOTICES.with(|n| *n.borrow_mut() = Notices::default());
     show(app);

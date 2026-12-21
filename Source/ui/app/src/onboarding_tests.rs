@@ -31,7 +31,7 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     crate::set_language(&app, "en");
     let wizard = app.global::<Onboarding>();
     let check = app.global::<ConnectionCheck>();
-    assert!(!wizard.get_chain() && check.get_setup_chain_tor());
+    assert!(!wizard.get_chain() && !check.get_setup_chain_tor());
     app.global::<Device>().set_phone(true);
     assert_eq!(wizard.get_mode(), 3);
     assert!(!wizard.get_chain() && !wizard.get_direct() && wizard.get_nostr_tor());
@@ -39,9 +39,10 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     app.show()?;
     window.set_size(PhysicalSize::new(390, 1000));
     let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 1000];
+        let size = window.size();
+        let mut frame = vec![PremultipliedRgbaColor::default(); size.width.saturating_mul(size.height) as usize];
         window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 390); });
+        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
     };
     wizard.set_open(true);
     wizard.set_step(3);
@@ -63,9 +64,33 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     app.set_has_profile(true);
     app.set_page(0);
     check.set_setup_stage(SetupStage::Sync);
+    let direct_notice = |action: &str| format!(
+        "!  {action} · Direct sync and Nostr\nTor · Address payments only\n{}", check.get_ip_notice()
+    );
+    for (phone, width) in [(true, 390), (false, 1100)] {
+        app.global::<Device>().set_phone(phone);
+        window.set_size(PhysicalSize::new(width, 1000));
+        check.set_offer_address_start(false);
+        paint();
+        assert!(shown(&app, "!  Grin nodes see your IP during direct sync, even after the Tor check."));
+        check.set_offer_address_start(true);
+        paint();
+        assert!(shown(&app, &direct_notice("Start now")));
+        press(&app, "Sync the Grin chain through Tor too")?;
+        paint();
+        assert!(check.get_setup_chain_tor());
+        assert!(!shown(&app, &direct_notice("Start now")));
+        press(&app, "Sync the Grin chain through Tor too")?;
+        assert!(!check.get_setup_chain_tor());
+    }
+    check.set_setup_stage(SetupStage::Offline);
+    check.set_can_resume_direct_sync(true);
+    app.set_page(1);
     paint();
-    press(&app, "Sync the Grin chain through Tor too")?;
-    assert!(check.get_setup_chain_tor());
+    assert!(shown(&app, &direct_notice("Sync directly and check Tor")));
+    check.set_offer_address_start(false);
+    paint();
+    assert!(shown(&app, "!  Sync is paused. If you resume it now, Grin nodes will see your IP during the Tor check."));
     app.hide()?;
     let restored = App::new()?;
     restored.global::<Device>().set_phone(true);
@@ -146,7 +171,7 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         check.set_try_webtunnel(false);
         paint();
         assert!(!check.get_try_any());
-        assert!(shown(&app, "Tick at least one way."));
+        assert!(shown(&app, "!  Tick at least one way."));
         check.set_try_obfs4(true);
         assert!(check.get_try_any());
         press(&app, "Tor except GlauxMail")?;
@@ -187,18 +212,14 @@ fn the_new_wallet_asks_the_interface_first_and_switches_it_at_once() -> Result<(
         window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
     };
     let onboarding = app.global::<Onboarding>();
-    let theme = app.global::<crate::ui::Theme>();
     onboarding.set_interface_due(true);
     onboarding.set_ways_due(true);
     app.set_page(1);
     app.set_sheet(0);
     paint();
-    assert!(shown(&app, "Which interface do you prefer?"));
+    assert!(shown(&app, "My contact card"));
     assert!(!shown(&app, "Three ways to pay"));
-    press(&app, "Adaptive")?;
-    assert!(theme.get_flow());
-    press(&app, "Classic")?;
-    assert!(!theme.get_flow());
+    assert!(!shown(&app, "Classic") && !shown(&app, "Adaptive"));
     press(&app, "Done")?;
     paint();
     assert!(!onboarding.get_interface_due());
@@ -387,23 +408,18 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
     let welcome = app.global::<crate::ui::Welcome>();
     app.set_page(1);
     app.set_sheet(0);
-    for flow in [false, true] {
-        app.global::<crate::ui::Theme>().set_flow(flow);
         paint();
         // the setup step by step, at once; in «Лента» it is in the network center
-        if flow {
             press(&app, "Network center")?;
             paint();
-        }
         press(&app, "Setup step by step")?;
-        assert!(welcome.get_open(), "flow {flow}");
+        assert!(welcome.get_open());
         welcome.set_open(false);
         paint();
         // 0.5.3B: «Getting to know Grin» left the header; the setup stays
         assert!(!shown(&app, "Getting to know Grin"));
         // the first start of a device is not opened on the page of the password by it
         assert_eq!(app.get_page(), 1);
-    }
     app.hide()?;
     Ok(())
 }
@@ -413,7 +429,8 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
 #[test]
 fn the_contacts_open_as_an_address_book_in_a_window_of_its_own() {
     // 0.5.3B: with no contact yet as well
-    assert!(crate::APP_SLINT.contains("if n == 14 && !Device.phone { root.address-book(); }"));
+    assert!(crate::APP_SLINT.contains("if n == 914 && !Device.phone { root.address-book(); }"));
+    assert!(include_str!("../ui/people.slint").contains("root.open(914)"));
     let book = include_str!("../ui/address-book.slint");
     assert!(book.contains("export component AddressBookWindow inherits Window"));
     assert!(book.contains("Find.matches(c.name, root.search)"), "searched as in the list");
@@ -441,7 +458,6 @@ fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Bo
         window.request_redraw();
         window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
     };
-    app.global::<crate::ui::Theme>().set_flow(true);
     app.set_page(1);
     app.set_sheet(0);
     for at in [1.0f32, 0.5] {
@@ -639,19 +655,42 @@ fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn
         recorded.borrow_mut().push((id, direct));
     });
     check.set_route_profile(1);
+    check.set_available(true);
+    market.set_board_route("tor".into());
+    market.set_exchange_route("direct".into());
+    let owner = app.as_weak();
+    market.on_network_center(move |id| {
+        if let Some(app) = owner.upgrade() {
+            app.global::<Marketplace>().set_center_service(id);
+            app.global::<ConnectionCheck>().set_center_open(true);
+        }
+    });
     welcome.set_step(3);
     paint();
     assert!(modules.borrow().is_empty());
-    press(&app, "Classifieds · Tor")?;
+    // Route badges navigate without reconfiguring a service. Changes
+    // happen only on the selected row of the main connection map.
+    press(&app, "Network center · Classifieds · via Tor")?;
+    paint();
+    assert!(check.get_center_open() && market.get_center_service() == 5);
+    assert!(modules.borrow().is_empty());
+    press(&app, "Board · Tor")?;
     paint();
     assert!(modules.borrow().is_empty());
-    press(&app, "Apply")?;
+    press(&app, "Board · Direct")?;
     assert_eq!(modules.borrow().as_slice(), &[(5, true)]);
-    check.set_route_profile(2);
-    check.set_exchange_wants_direct(true);
+    check.set_center_open(false);
     paint();
+    assert!(welcome.get_open() && welcome.get_step() == 3);
+    press(&app, "Network center · Exchange · Directly")?;
+    paint();
+    assert!(check.get_center_open() && market.get_center_service() == 2);
+    press(&app, "OrkoSwap · Direct")?;
+    paint();
+    assert_eq!(modules.borrow().as_slice(), &[(5, true)]);
     press(&app, "OrkoSwap · Tor")?;
     assert_eq!(modules.borrow().as_slice(), &[(5, true), (2, false)]);
+    check.set_center_open(false);
     check.set_route_profile(0);
     check.set_exchange_wants_direct(false);
     if let Some(path) = std::env::var_os("GRINSIGHT_ROUTES_SHOT") {

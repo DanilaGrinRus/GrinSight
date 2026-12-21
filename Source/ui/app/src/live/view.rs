@@ -63,6 +63,7 @@ pub(super) struct View {
 
 #[derive(Clone)]
 pub(super) struct ConversationSummary {
+    pub(super) preview: Option<(u64, String)>,
     pub(super) key: String,
     pub(super) count: u64,
     pub(super) last_at: u64,
@@ -76,6 +77,7 @@ impl ConversationSummary {
             key: text(value, "key")?,
             count: value.get("count")?.as_u64()?,
             last_at: value.get("last_at")?.as_u64()?,
+            preview: None,
             received: value.get("received_in_session").and_then(Value::as_u64),
             revision: text(value, "revision"),
         })
@@ -101,7 +103,9 @@ pub(super) fn gather(client: &Client, chat: Option<String>, known: Option<bool>,
     let mut view = gather_from(chat, known, opening, |method, params| client.call(method, params, QUICK));
     // Ask for the local invitation status even on the first unlocked view.
     // A card opened immediately must offer the same opt-in as one opened later.
-    view.chat_requests = client.call("host.chat_requests", json!({"action":"status"}), QUICK).ok();
+    if !opening || view.balance.is_some() {
+        view.chat_requests = client.call("host.chat_requests", json!({"action":"status"}), QUICK).ok();
+    }
     view
 }
 
@@ -223,8 +227,12 @@ pub(super) fn gather_from(
     if let Ok(sum) = call("paycore.messages.summary", json!({})) {
         view.summaries = sum.get("conversations").and_then(Value::as_array)
             .and_then(|rows| rows.iter().map(ConversationSummary::read).collect());
-        if let Some(summaries) = &view.summaries {
-            view.groups = Some(super::groups::gather_from(summaries, &sum["group_choices"], &mut call));
+        // Keep the contact order and unread counters on the first paint.
+        // Opening an uncached conversation list requires one RPC per chat.
+        // read_wallet starts a full refresh as soon as this snapshot is drawn.
+        if let Some(summaries) = view.summaries.as_mut().filter(|_| !opening) {
+            let choices = sum.get("group_choices").unwrap_or(&Value::Null);
+            view.groups = Some(super::groups::gather_from(summaries, choices, &mut call));
         }
     }
     if let Some(key) = chat {
@@ -338,6 +346,10 @@ pub(super) fn gather_from(
             || view.sync.wallet_height != view.sync.selected_height) {
             view.sync.state = Some("behind".into());
         }
+    }
+    // read_wallet discards an opening snapshot without a balance and retries it.
+    if opening && view.balance.is_none() {
+        return view;
     }
     // The chain process answers this one itself, and while it applies its
     // kept blocks at a start it answers nothing. The balance above is the
@@ -572,7 +584,7 @@ fn checkpoint_same_height_reorg_does_not_authorize_a_deferred_signature() {
     assert_eq!(valid.sync.state.as_deref(), Some("at_tip"));
 }
 
-#[cfg(feature = "layout-audit")]
+#[cfg(all(feature = "layout-audit", any(test, feature = "qa-tools")))]
 pub(crate) fn audit_contacts_list_timeout(app: &App) -> bool {
     let Some(client) = client() else { return false };
     let view = gather_from(None, with(|f| f.testnet), false, |method, params| {

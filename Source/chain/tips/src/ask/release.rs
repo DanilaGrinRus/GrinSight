@@ -5,7 +5,6 @@ use std::net::{SocketAddr, TcpStream};
 use rustls::pki_types::ServerName;
 use std::time::{Duration, Instant};
 
-pub mod assets;
 
 /// Fixed peer name for both Tor and direct connections.
 pub const HOST: &str = "github.com";

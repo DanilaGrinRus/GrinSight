@@ -23,6 +23,32 @@ use std::{
 const NOW: u64 = 2_000_000_000;
 const EXPECTED: &str = "d1d605e3ffca871aef18765a47108895a8e1bcdfe8d7f71d71d28078d1ad1207";
 
+impl Candidate {
+    // Test-only replay of a published M6. Admission by the wallet is tested
+    // separately. Always verify the receipt, bitmap, and both header roots.
+    pub(in crate::node) fn verify_reference_range(
+        header: &BlockHeader,
+        raw: &[u8],
+    ) -> Result<Self, &'static str> {
+        let started = Instant::now();
+        let point = grin_rangeproof_verify::open_point(raw).map_err(|_| "m6_invalid")?;
+        let tip = super::super::tip(header);
+        let mut bytes = vec![Net::Main.tag()];
+        bytes.extend(tip.height.to_be_bytes());
+        bytes.extend(tip.hash);
+        bytes.extend(raw);
+        let candidate = Self {
+            verify_ms: started.elapsed().as_millis(),
+            net: Net::Main,
+            tip,
+            point,
+            bytes,
+        };
+        candidate.check_header(Net::Main, header)?;
+        Ok(candidate)
+    }
+}
+
 fn take<T: Readable>(s: &mut &[u8]) -> T {
     let n = u32::from_be_bytes(s[..4].try_into().unwrap()) as usize;
     let (mut raw, rest) = s[4..].split_at(n);
@@ -193,11 +219,21 @@ fn at_archive() {
     {
         let h = r.height;
         let read = |ext| file(&kit.join("points"), h, ext);
-        let p = VerifiedPair::verify_history(&read("gsz"), &read("gsk51"), NOW).unwrap();
-        assert_eq!(bytes(p.header()), bytes(r));
-        assert_eq!(p.export_bytes().1, read("gskpoint"));
+        let (m3, m5, m51) = (read("gsz"), read("gskpoint"), read("gsk51"));
         let raw = read("gsrpoint");
-        let candidate = Candidate::remote(r, &raw).unwrap();
+        let history = VerifiedPair::verify_history(&m3, &m51, NOW);
+        let range = Candidate::remote(r, &raw);
+        let (p, candidate) = if h == gpu_point::CUT_HEIGHT {
+            (history.unwrap(), range.unwrap())
+        } else {
+            let pair = VerifiedPair::verify_reference_history(&m3, &m5, &m51, NOW).unwrap();
+            let candidate = Candidate::verify_reference_range(r, &raw).unwrap();
+            assert!(matches!(history, Err(e) if e.kind() == std::io::ErrorKind::InvalidData));
+            assert!(matches!(range, Err("m6_invalid")));
+            (pair, candidate)
+        };
+        assert_eq!(bytes(p.header()), bytes(r));
+        assert_eq!(p.export_bytes().1, m5);
         assert_eq!(candidate.raw(), raw);
         assert_eq!(candidate.check_header(Net::Main, &a), Err("m6_branch"));
         assert_eq!(
@@ -244,8 +280,12 @@ fn at_archive() {
         }
         if matches!(h, 4149868 | 4149902) {
             let bad = |ext| file(&kit.join("negative"), h, ext);
-            let check = VerifiedPair::verify_history(&bad("gsz"), &bad("gsk51"), NOW);
-            assert!(check.is_err(), "accepted mixed package {h}");
+            let (m3, m5, m51) = (bad("gsz"), bad("gskpoint"), bad("gsk51"));
+            assert!(VerifiedPair::verify_history(&m3, &m51, NOW).is_err());
+            assert!(
+                VerifiedPair::verify_reference_history(&m3, &m5, &m51, NOW).is_err(),
+                "accepted mixed package {h}"
+            );
             println!("Rejected mixed package R={h}");
         }
     }

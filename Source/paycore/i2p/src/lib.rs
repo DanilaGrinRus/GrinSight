@@ -3,7 +3,9 @@
 mod reseed;
 mod runtime;
 
-use emissary_core::{router::Router as Engine, Config, Ntcp2Config, SamConfig};
+pub use reseed::{MAX_BUNDLES, MAX_CATALOG};
+
+use emissary_core::{router::Router as Engine, Config, ExploratoryConfig, Ntcp2Config, SamConfig};
 use std::{
     io,
     net::{Ipv4Addr, TcpListener, TcpStream},
@@ -14,12 +16,18 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-use tokio::sync::{mpsc as inbox, oneshot};
+use tokio::sync::{mpsc as inbox, oneshot, watch};
 
 #[derive(Clone)]
-pub struct Channel(inbox::Sender<TcpStream>);
+pub struct Channel(inbox::Sender<TcpStream>, watch::Receiver<(usize, usize)>);
 
 impl Channel {
+    /// Cumulative builds and failures for this router, across all pools.
+    /// They indicate startup progress only. They cannot confirm a session.
+    pub fn tunnel_counts(&self) -> (usize, usize) {
+        *self.1.borrow()
+    }
+
     // The synchronous mail transport needs std sockets. Make a private pair
     // and check both ends BEFORE handing over any bytes, including HELLO.
     pub fn connect(&self) -> io::Result<TcpStream> {
@@ -42,17 +50,29 @@ impl Channel {
 
 pub struct Router {
     channel: Channel,
+    bootstrap: Bootstrap,
     stop: Option<oneshot::Sender<()>>,
     worker: Option<JoinHandle<()>>,
+}
+
+#[derive(Default)]
+struct Bootstrap {
+    from_cache: bool,
+    downloaded: Vec<Vec<u8>>,
 }
 
 impl Router {
     /// Called by the mail listener, never by the UI or the wallet pump.
     pub fn start(stopped: &AtomicBool) -> io::Result<Self> {
+        Self::start_with_catalog(stopped, Vec::new())
+    }
+
+    pub fn start_with_catalog(stopped: &AtomicBool, catalog: Vec<Vec<u8>>) -> io::Result<Self> {
         if stopped.load(Ordering::Acquire) {
             return Err(io::ErrorKind::Interrupted.into());
         }
         let (tx, rx) = inbox::channel(16);
+        let (progress, counts) = watch::channel((0, 0));
         let (stop, shutdown) = oneshot::channel();
         let (ready, wait) = mpsc::sync_channel(1);
         let worker = thread::Builder::new()
@@ -70,24 +90,34 @@ impl Router {
                     tokio::select! {
                         biased;
                         _=shutdown=>{},
-                        _=run(ready)=>{},
+                        _=run(ready, catalog, progress)=>{},
                     }
                 });
                 rt.shutdown_timeout(Duration::from_millis(200));
             })?;
-        let router = Self {
-            channel: Channel(tx),
+        let mut router = Self {
+            channel: Channel(tx, counts),
+            bootstrap: Bootstrap::default(),
             stop: Some(stop),
             worker: Some(worker),
         };
         while !stopped.load(Ordering::Acquire) {
             match wait.recv_timeout(Duration::from_millis(150)) {
-                Ok(()) => return Ok(router),
+                Ok(bootstrap) => {
+                    router.bootstrap = bootstrap;
+                    return Ok(router);
+                }
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
                 Err(_) => return Err(io::ErrorKind::NotConnected.into()),
             }
         }
         Err(io::ErrorKind::Interrupted.into())
+    }
+    pub fn from_cache(&self) -> bool {
+        self.bootstrap.from_cache
+    }
+    pub fn take_downloaded(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.bootstrap.downloaded)
     }
     pub fn channel(&self) -> Channel {
         self.channel.clone()
@@ -108,8 +138,28 @@ impl Drop for Router {
     }
 }
 
-async fn run(ready: mpsc::SyncSender<()>) {
-    let routers = reseed::reseed().await;
+async fn run(
+    ready: mpsc::SyncSender<Bootstrap>,
+    catalog: Vec<Vec<u8>>,
+    progress: watch::Sender<(usize, usize)>,
+) {
+    #[cfg(feature = "diagnostics")]
+    let started = std::time::Instant::now();
+    let cached = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()
+        .and_then(|now| reseed::restore(&catalog, now.as_secs()));
+    drop(catalog);
+    let from_cache = cached.is_some();
+    let (routers, downloaded) = match cached {
+        Some(routers) => (routers, Vec::new()),
+        None => reseed::reseed().await,
+    };
+    #[cfg(feature = "diagnostics")]
+    eprintln!(
+        "I2P catalog cached={from_cache} ms={}",
+        started.elapsed().as_millis()
+    );
     #[cfg(feature = "diagnostics")]
     eprintln!("I2P signed bootstrap entries={}", routers.len());
     if routers.is_empty() {
@@ -120,6 +170,14 @@ async fn run(ready: mpsc::SyncSender<()>) {
         allow_local: false,
         floodfill: false,
         insecure_tunnels: false,
+        // NetDb needs both directions before a client session can open.
+        // Keep the standard path length and diversify its parallel attempts.
+        exploratory: Some(ExploratoryConfig {
+            inbound_count: Some(4),
+            outbound_count: Some(4),
+            inbound_len: None,
+            outbound_len: None,
+        }),
         transit: None,
         routers,
         ntcp2: Some(Ntcp2Config {
@@ -146,7 +204,13 @@ async fn run(ready: mpsc::SyncSender<()>) {
     else {
         return;
     };
-    if ready.send(()).is_err() {
+    if ready
+        .send(Bootstrap {
+            from_cache,
+            downloaded,
+        })
+        .is_err()
+    {
         return;
     }
     drop(ready);
@@ -161,18 +225,20 @@ async fn run(ready: mpsc::SyncSender<()>) {
         while let Some(event) = events.router_status() {
             let emissary_core::events::Event::RouterStatus {
                 transport,
-                tunnel: _tunnel,
+                tunnel,
                 ..
             } = event
             else {
                 continue;
             };
+            progress.send_replace((tunnel.num_tunnels_built, tunnel.num_tunnel_build_failures));
             #[cfg(feature = "diagnostics")]
             eprintln!(
-                "I2P connected={} tunnels={} failed={}",
+                "I2P connected={} tunnels={} failed={} ms={}",
                 transport.num_connected_routers,
-                _tunnel.num_tunnels_built,
-                _tunnel.num_tunnel_build_failures
+                tunnel.num_tunnels_built,
+                tunnel.num_tunnel_build_failures,
+                started.elapsed().as_millis()
             );
             // Allow a short handover between Wi-Fi and mobile. A dead router
             // must not keep STREAM ACCEPT reporting ready indefinitely.
@@ -206,7 +272,11 @@ mod tests {
         let address = (Ipv4Addr::LOCALHOST, 0).into();
         let mut server = runtime::TokioTcpListener::bind(address).await.unwrap();
         assert!(runtime::TokioTcpListener::bind(address).await.is_none());
-        let channel = Channel(tx);
+        let (progress, counts) = watch::channel((0, 0));
+        let channel = Channel(tx, counts);
+        assert_eq!(channel.tunnel_counts(), (0, 0));
+        progress.send_replace((2, 101));
+        assert_eq!(channel.clone().tunnel_counts(), (2, 101));
         let mut client = channel.connect().unwrap();
         assert!(channel.connect().is_err());
         let (mut socket, peer) = std::future::poll_fn(|cx| server.poll_accept(cx))

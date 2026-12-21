@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.5.6 · Визитки v2, связь и синхронизация / Contact cards v2, connectivity and sync
+
+[Заметки к выпуску](Documents/RELEASE-0.5.6.md#ru) · [Release notes](Documents/RELEASE-0.5.6.md#en) · [v0.5.5 → v0.5.6](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.5...v0.5.6) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.6)
+
+Один адаптивный интерфейс, подписанные визитки, выбор маршрута при оплате, обновлённый поиск пиров и отдельное издание для старых систем Linux. После подтверждённого перехода на визитки v2 профиль больше не откроется в 0.5.5.
+
+One responsive interface, signed contact cards, payment channel selection, updated peer discovery and a separate build for older Linux systems. After you confirm the upgrade to v2 contact cards, the profile can no longer be opened in 0.5.5.
+
 ## 0.5.5 · Перенос профиля и платежи / Profile export and payments
 
 [Заметки к выпуску](Documents/RELEASE-0.5.5.md#ru) · [Release notes](Documents/RELEASE-0.5.5.md#en) · [v0.5.4A → v0.5.5](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4A...v0.5.5) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.5)

@@ -1,7 +1,7 @@
 # Built-in Tor bridges
 
 `pt_config.json` is the file of the same name from the official Tor Expert
-Bundle 16.0.1 (`tor/pluggable_transports/pt_config.json`), unchanged: the
+Bundle 16.0.4 (`tor/pluggable_transports/pt_config.json`), unchanged: the
 bridges Tor Browser itself offers as built-in. The window reads the lists
 `bridges.obfs4` and `bridges.snowflake` from it and nothing else; the line
 `pluggableTransports` is not used (the program for bridges is always the

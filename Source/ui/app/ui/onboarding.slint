@@ -1,3 +1,4 @@
+import { Divider, Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segment, Icon, Icons, IconBtn } from "parts.slint";
 // 0.5.3: the first start, before any wallet exists on the device: the
 // language, a greeting, three cards about Grin for one who does not know it,
 // and one window of choices. The choices wait for the first unlock of the
@@ -6,7 +7,6 @@
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme, Settings, Device } from "theme.slint";
-import { Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segment, Icon, Icons, IconBtn } from "parts.slint";
 import { ConnectionCheck, WaysToCheck } from "connection.slint";
 import { Field } from "flows.slint";
 
@@ -393,7 +393,7 @@ export component OnboardingWindow inherits Rectangle {
                     if Onboarding.step == 0: VerticalLayout {
                         spacing: 18px;
                         Text { text: "Language · Язык"; color: Theme.text; font-size: 30px; font-weight: 700; wrap: word-wrap; accessible-role: none; }
-                        Muted { text: @tr("You can change it later in Settings."); wrap: word-wrap; }
+                        Muted { text: @tr("You can change it later in Settings."); }
                         for row in (root.wide ? [[0, 1, 2], [3, 4, 5], [6]] : [[0, 1], [2, 3], [4, 5], [6]]): HorizontalLayout {
                             spacing: 10px;
                             alignment: stretch;
@@ -530,13 +530,13 @@ export component OnboardingWindow inherits Rectangle {
                         }
                         if !Onboarding.direct && root.advanced: Check {
                             text: @tr("Tor is blocked here: start with bridges");
-                            detail: @tr("otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel");
+                            detail: @tr("otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake");
                             checked: Onboarding.bridges;
                             toggled => { Onboarding.bridges = !Onboarding.bridges; }
                         }
                         // 0.5.3: which ways are checked: all, or those ticked
                         if !Onboarding.direct && (root.advanced || !ConnectionCheck.try-any): WaysToCheck { compact: true; }
-                        Rectangle { height: 1px; background: Theme.line; }
+                        Divider {}
                         if !Onboarding.setup-only: Check {
                             text: @tr("Create a Nostr key: one click");
                             detail: @tr("for messages and payments to contacts; it does not show your wallet address");
@@ -573,7 +573,7 @@ export component OnboardingWindow inherits Rectangle {
                     }
                 }
             }
-            Rectangle { height: 1px; background: Theme.line; }
+            Divider {}
             if Onboarding.step == 3 && !Onboarding.setup-only: HorizontalLayout {
                 padding-left: Device.phone ? 16px : 28px;
                 padding-right: Device.phone ? 16px : 28px;
@@ -743,7 +743,7 @@ export component WaysSheet inherits Rectangle {
                     }
                 }
             }
-            Rectangle { height: 1px; background: Theme.line; }
+            Divider {}
             HorizontalLayout {
                 padding-left: Device.phone ? 16px : 28px;
                 padding-right: Device.phone ? 16px : 28px;
@@ -764,7 +764,7 @@ export component InterfaceSheet inherits Rectangle {
     function done() { Onboarding.interface-due = false; Settings.save(); }
     background: #05060899;
     accessible-role: groupbox;
-    accessible-label: @tr("Which interface do you prefer?");
+    accessible-label: @tr("My contact card");
     TouchArea { }
     Rectangle {
         width: root.wide ? min(720px, root.width - 48px) : root.width;
@@ -778,13 +778,7 @@ export component InterfaceSheet inherits Rectangle {
         card := VerticalLayout {
             padding: 28px;
             spacing: 14px;
-            Heading { text: @tr("Which interface do you prefer?"); font-size: 26px; wrap: word-wrap; }
-            Muted { text: @tr("It changes at once; you can change it later in Settings, Appearance."); wrap: word-wrap; }
-            HorizontalLayout {
-                spacing: 10px;
-                Pick { big: true; title: @tr("Classic"); sub: @tr("classic: everything at hand on one screen"); chosen: !Theme.flow; clicked => { Theme.flow = false; } }
-                Pick { big: true; title: @tr("Adaptive"); sub: @tr("minimal: one stream, commands and search across everything from one line"); chosen: Theme.flow; clicked => { Theme.flow = true; } }
-            }
+            Heading { text: @tr("My contact card"); font-size: 26px; wrap: word-wrap; }
             Field { label: @tr("Your name on the contact card"); text <=> Settings.card-name; }
             HorizontalLayout {
                 alignment: end;

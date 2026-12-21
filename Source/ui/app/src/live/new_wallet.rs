@@ -101,9 +101,9 @@ pub(super) fn wire(app: &App) {
     });
     let weak = app.as_weak();
     window.on_copy_words(move || {
-        let Some(app) = weak.upgrade() else { return };
+        let Some(app) = weak.upgrade() else { return false };
         app.set_words_line(global(&app).get_line());
-        app.invoke_copy_words();
+        app.invoke_copy_words()
     });
     let weak = app.as_weak();
     window.on_make(move |name, first, second, count, allow_short| {

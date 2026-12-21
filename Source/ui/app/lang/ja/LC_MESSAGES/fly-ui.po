@@ -3,12 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: ja\n"
 
-msgid "Swaps"
-msgstr "スワップ"
-
-msgid "No such payments"
-msgstr "該当する支払いはありません"
-
 msgid "With contacts"
 msgstr "連絡先との支払い"
 
@@ -211,8 +205,8 @@ msgstr "この支払いには別の返信がすでに選ばれています"
 msgid "Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."
 msgstr "どの言語の文字、数字、記号、空白でも使えます。大文字と小文字は区別されます。"
 
-msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
-msgstr "このパソコン上のプログラムはクリップボードを読み取れます。1 分後も単語が残っていれば削除しますが、Windows のクリップボード履歴（Win+V）は消去できません。"
+msgid "Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."
+msgstr "ほかのアプリもクリップボードを読み取れます。1 分後も単語が残っていれば、GrinSight が消去します。"
 
 msgid "Ask for GRIN"
 msgstr "GRINを請求"
@@ -302,9 +296,6 @@ msgstr "連絡先別"
 
 msgid "By hand"
 msgstr "手動"
-
-msgid "By hand — I pass the Slatepack text on myself"
-msgstr "手動 — Slatepack テキストを自分で渡す"
 
 msgid "By hand: every payment is a text you pass on yourself."
 msgstr "手動：支払いごとに、テキストを自分で相手に渡します。"
@@ -431,7 +422,7 @@ msgid "Coming in: {} GRIN · waiting for a block"
 msgstr "受取予定：{} GRIN · ブロック待ち"
 
 msgid "Compare the check code"
-msgstr "確認コードを照合"
+msgstr "照合"
 
 #. runtime
 msgid "Confirmation"
@@ -585,9 +576,6 @@ msgstr "名前で検索"
 
 msgid "Font license"
 msgstr "フォントライセンス"
-
-msgid "For a new wallet"
-msgstr "新しいウォレット用"
 
 msgid "From"
 msgstr "送信元"
@@ -762,9 +750,6 @@ msgstr "外観"
 #. runtime
 msgid "Look-alike letters"
 msgstr "見分けにくい文字"
-
-msgid "Mainnet is real GRIN. Testnet is practice coins that are worth nothing."
-msgstr "Mainnet の GRIN には実際の価値があります。Testnet は価値のない練習用のコインです。"
 
 msgid "Mainnet. "
 msgstr "Mainnet。"
@@ -1476,9 +1461,6 @@ msgstr "選択した出力では金額と手数料をまかなえません。出
 msgid "The connection to the wallet at this address was lost"
 msgstr "このアドレスのウォレットとの接続が切断されました"
 
-msgid "The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."
-msgstr "相手は「自分の情報」でメッセージキー（npub1…）を確認できます。アドレスがあると、署名画面に相手の名前が表示されます。"
-
 msgid "The conversation will be here"
 msgstr "ここに会話が表示されます"
 
@@ -1567,9 +1549,6 @@ msgstr "ネットワークに拒否されました。支払い一覧で状態を
 msgid "The network took it. It will show as in a block once it is."
 msgstr "ネットワークが受け付けました。ブロックに入ると表示が変わります。"
 
-msgid "The network was chosen when the wallet was made"
-msgstr "ネットワークはウォレット作成時に選ばれています"
-
 #. runtime
 msgid "The password is changed."
 msgstr "パスワードが変更されました。"
@@ -1630,18 +1609,6 @@ msgstr "この支払いには支払い証明が付きません。"
 #. runtime
 msgid "The point could not be made. Nothing was changed."
 msgstr "チェックポイントを作成できませんでした。変更はありません。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one will make the next opening noticeably faster."
-msgstr "現在のチェックポイントは検証済みの先端より {} ブロック前です。新しく作ると次回の起動が大幅に速くなります。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one would save almost nothing now. It pays off past 20 000 blocks."
-msgstr "現在のチェックポイントは検証済みの先端より {} ブロック前です。今は新しく作ってもほとんど速くなりません。差が 20,000 ブロックを超えると効果があります。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one would save some time at the next opening."
-msgstr "現在のチェックポイントは検証済みの先端より {} ブロック前です。新しく作ると次回の起動が少し速くなります。"
 
 msgid "The recipient gets"
 msgstr "受取人の受取額："
@@ -2013,9 +1980,6 @@ msgstr "宛先"
 msgid "To a file"
 msgstr "ファイルに"
 
-msgid "To a grin1 address — the wallet sends it itself, over Tor"
-msgstr "grin1 アドレスへ — ウォレットが Tor 経由で自動送信"
-
 msgid "To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "GRIN を請求するには、請求書を支払者に送ります。相手の返信を貼り付けて請求を完了するまで、ウォレットをロック解除したままにしてください。"
 
@@ -2330,10 +2294,6 @@ msgid "Your own public nodes: one https:// address a line, up to 4. They are ask
 msgstr "独自の公開ノードは、https:// アドレスを 1 行に 1 件、最大 4 件まで入力できます。既定のノードと同様に照会され、取引は先に送られますが、独立した判断として数えることはありません。"
 
 #. runtime
-msgid "Your own starting point is made: block {}. The wallet starts from it at the next unlock."
-msgstr "独自の開始点をブロック {} に作成しました。次のロック解除時から使用します。"
-
-#. runtime
 msgid "a block reward"
 msgstr "ブロックの報酬"
 
@@ -2364,9 +2324,6 @@ msgstr "誤りのあるアドレス"
 #. runtime
 msgid "after {} blocks"
 msgstr "{}ブロック後"
-
-msgid "amount to ask for, GRIN"
-msgstr "請求額（GRIN）"
 
 #. runtime
 msgid "and {} earlier"
@@ -3783,77 +3740,11 @@ msgstr "ネットワーク時刻の確認を待っています。"
 msgid "Waiting for the search for your older funds to finish."
 msgstr "以前の資金の検索が終わるのを待っています。"
 
-msgid "This release cannot be verified. Download it from GitHub."
-msgstr "このリリースは検証できません。GitHub からダウンロードしてください。"
-
-msgid "Checking the update signature…"
-msgstr "更新の署名を確認しています…"
-
-msgid "Starting download…"
-msgstr "ダウンロードを開始しています…"
-
-msgid "{} of {} MiB downloaded"
-msgstr "{} / {} MiB ダウンロード済み"
-
-msgid "Using a direct connection to GitHub."
-msgstr "GitHub に直接接続しています。"
-
-msgid "Cancelling…"
-msgstr "キャンセルしています…"
-
-msgid "Install the verified update? The wallet will lock first."
-msgstr "検証済みの更新をインストールしますか？先にウォレットをロックします。"
-
-msgid "Payments are waiting for signatures. Locking ends unfinished signing sessions."
-msgstr "署名待ちの支払いがあります。ロックすると未完了の署名セッションが終了します。"
-
-msgid "Install update"
-msgstr "更新をインストール"
-
-msgid "Preparing to install the update…"
-msgstr "更新のインストールを準備しています…"
-
-msgid "Confirm installation in the system window."
-msgstr "システムの画面でインストールを確認してください。"
-
-msgid "The verified update was handed to the system installer."
-msgstr "検証済みの更新をシステムのインストーラーに渡しました。"
-
-msgid "The connection was interrupted."
-msgstr "接続が中断されました。"
-
-msgid "The update files could not be accessed."
-msgstr "更新ファイルにアクセスできませんでした。"
-
-msgid "The downloaded update failed verification."
-msgstr "ダウンロードした更新の検証に失敗しました。"
-
-msgid "Update cancelled."
-msgstr "更新をキャンセルしました。"
-
-msgid "Another update is in progress."
-msgstr "別の更新が進行中です。"
-
-msgid "The wallet could not confirm that it is locked."
-msgstr "ウォレットのロックを確認できませんでした。"
-
-msgid "The update could not restore the previous file automatically."
-msgstr "更新前のファイルを自動で復元できませんでした。"
-
-msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
-msgstr "新しいバージョンは Apple シリコン搭載の Mac（M1 以降）専用です。この Mac は Intel プロセッサです。"
-
 msgid "The installer could not complete the update."
 msgstr "インストーラーが更新を完了できませんでした。"
 
-msgid "Resume download"
-msgstr "ダウンロードを再開"
-
 msgid "Try again"
 msgstr "再試行"
-
-msgid "A direct connection shows your IP address to GitHub."
-msgstr "直接接続すると IP アドレスが GitHub に伝わります。"
 
 msgid "Connect directly"
 msgstr "直接接続"
@@ -4086,9 +3977,6 @@ msgstr "フレーズの照合を利用できません"
 msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
 msgstr "両方のウォレットに Nostr キーと Grin アドレスが必要です。照合する前に、連絡先の両方の情報を保存してください。"
 
-msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
-msgstr "v{} は署名済みで、検証されました。リリースページから APK をダウンロードし、開いて更新してください。"
-
 msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
 msgstr "このバージョンに上書きしてインストールしてください。先に GrinSight をアンインストールすると、この端末のウォレットファイルが削除されます。"
 
@@ -4289,9 +4177,6 @@ msgstr "連絡先"
 msgid "Choose the original contact to send this payment again."
 msgstr "この支払いを送り直すには、元の連絡先を選んでください。"
 
-msgid "Hide other delivery methods"
-msgstr "ほかの配信方法を隠す"
-
 #. runtime
 msgid "In a block"
 msgstr "ブロックに記録済み"
@@ -4303,9 +4188,6 @@ msgstr "{} から返信が来るまでウォレットをロックしないでく
 #. runtime
 msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
 msgstr "未配信：Tor に接続できません。支払いは待機中で、資金は確保されています。"
-
-msgid "Other delivery methods"
-msgstr "ほかの配信方法"
 
 msgid "Pass on as text"
 msgstr "テキストで渡す"
@@ -4363,9 +4245,6 @@ msgstr "以前の支払いは取り消されました。新しい支払いを準
 #. runtime
 msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
 msgstr "返信が支払いと一致しません。署名する前に正しい返信を連絡先に依頼してください。"
-
-msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
-msgstr "ウォレットは {} からの返信を確認し、金額と手数料が一致すれば自動で署名します。"
 
 msgid "Tor bridges ›"
 msgstr "Tor ブリッジ ›"
@@ -4513,9 +4392,6 @@ msgstr "連絡相手に新しい署名済み GlauxMail 招待（glaux3）を依�
 msgid "Asset"
 msgstr "資産"
 
-msgid "Atomic swap GRIN ↔ BTC"
-msgstr "GRIN ↔ BTC アトミックスワップ"
-
 #. runtime
 msgid "Board"
 msgstr "掲示板"
@@ -4541,12 +4417,6 @@ msgstr "掲載一覧"
 
 msgid "Classifieds are offline."
 msgstr "掲示板はオフラインです。"
-
-msgid "Classifieds need separate permission to connect directly."
-msgstr "掲示板の直接接続には別の許可が必要です。"
-
-msgid "Coming soon"
-msgstr "近日対応"
 
 msgid "Communication"
 msgstr "通信"
@@ -4607,9 +4477,6 @@ msgstr "先に受信を有効にして、招待用のアドレスを入力して
 #. runtime
 msgid "Exchange"
 msgstr "交換"
-
-msgid "Exchange in progress"
-msgstr "交換中"
 
 msgid "Exchange password"
 msgstr "取引所のパスワード"
@@ -4755,12 +4622,6 @@ msgstr "GRIN の価格"
 msgid "Publish"
 msgstr "公開"
 
-msgid "Publish this listing directly"
-msgstr "この掲載を直接接続で公開"
-
-msgid "Publish through a direct connection?"
-msgstr "直接接続で公開しますか？"
-
 msgid "Quantity"
 msgstr "数量"
 
@@ -4853,9 +4714,6 @@ msgstr "このビルドではこの操作を利用できません。"
 msgid "Trading"
 msgstr "交換します"
 
-msgid "Turn off direct classifieds"
-msgstr "掲示板の直接接続を無効にする"
-
 msgid "Turning notifications off keeps replies in this listing’s conversation."
 msgstr "通知を無効にしても、返信は掲載のやり取りに残ります。"
 
@@ -4896,9 +4754,6 @@ msgstr "出金可能"
 
 msgid "Without Tor, the relay sees your device's address."
 msgstr "Tor を使わない場合、リレーに端末のアドレスが見えます。"
-
-msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
-msgstr "Tor を使わない場合、リレーが端末のアドレスを掲載と返信に関連付けられます。"
 
 #. runtime
 msgid "You get"
@@ -5040,15 +4895,9 @@ msgstr "ハッシュタグを追加"
 msgid "Any place"
 msgstr "すべての場所"
 
-msgid "Atomic swap"
-msgstr "アトミックスワップ"
-
 #. runtime
 msgid "Bangkok"
 msgstr "バンコク"
-
-msgid "Both transfers go through or funds can return at the refund deadline."
-msgstr "両方の送金が成立します。成立しなければ返金期限に資金を取り戻せます。"
 
 msgid "Can I cancel?"
 msgstr "取り消せますか？"
@@ -5071,12 +4920,6 @@ msgstr "入金にはチェーン上の確認が必要です。注文の成立は
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "約定。部分約定を確認できます。残りは期限に取り消されます。"
 
-msgid "Funds credited to OrkoSwap stay there until withdrawn."
-msgstr "OrkoSwap に入金された資金は出金まで取引所にあります。"
-
-msgid "Funds locked on-chain until swap or refund"
-msgstr "交換または返金までチェーン上でロック"
-
 msgid "How long does it take?"
 msgstr "どのくらい待ちますか？"
 
@@ -5091,9 +4934,6 @@ msgstr "注文"
 
 msgid "Order: choose your limit. There are no market orders."
 msgstr "注文。指値を決めます。成行注文はありません。"
-
-msgid "OrkoSwap → wallet"
-msgstr "OrkoSwap → ウォレット"
 
 msgid "Place (optional)"
 msgstr "場所（任意）"
@@ -5119,9 +4959,6 @@ msgstr "#{} を削除"
 msgid "Russia"
 msgstr "ロシア"
 
-msgid "The exchange is holding the funds now."
-msgstr "現在、取引所が資金を保管しています。"
-
 msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
 msgstr "取引所にはアカウント、メール、金額、オンチェーン出力、出金先アドレスが見えます。"
 
@@ -5136,9 +4973,6 @@ msgstr "未約定分は取り消せます。入金した資金を戻すには出
 
 msgid "Use a listed place or one short tag without spaces."
 msgstr "一覧の場所か、空白を含まない短いタグを使ってください。"
-
-msgid "Wallet → OrkoSwap"
-msgstr "ウォレット → OrkoSwap"
 
 msgid "What are you looking for?"
 msgstr "何をお探しですか？"
@@ -5173,6 +5007,7 @@ msgstr "{} / {} 文字"
 msgid "Exchange service"
 msgstr "取引所"
 
+#. runtime
 msgid "Active"
 msgstr "公開中"
 
@@ -5219,12 +5054,16 @@ msgstr "合計"
 msgid "The search for your money is still running: the amount can grow."
 msgstr "資金の検索はまだ続いています。金額は増える可能性があります。"
 
-msgid "Cyan"
-msgstr "シアン"
+msgid "B/W and Honey"
+msgstr "モノクロとハニー"
+
+msgid "Emerald and Ice"
+msgstr "エメラルドと氷"
 
 msgid "Colour"
 msgstr "色"
 
+#. runtime
 msgid "Contact"
 msgstr "連絡先"
 
@@ -5246,23 +5085,11 @@ msgstr "{} 宛ての請求書を作成します。相手が支払い、その返
 msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "返答を貼り付けて請求書を完了するまで、ウォレットを開いたままにしてください。"
 
-msgid "the recipient gets the amount minus the fee"
-msgstr "受取人は金額から手数料を引いた額を受け取ります"
-
-msgid "lower the amount if the outputs are not enough"
-msgstr "出力が足りなければ金額を減らす"
-
 msgid "Outputs to pay with"
 msgstr "支払いに使う出力"
 
 msgid "the wallet picks them"
 msgstr "ウォレットが選びます"
-
-msgid "mark them in the list below"
-msgstr "下の一覧で選んでください"
-
-msgid "By the wallet"
-msgstr "ウォレットに任せる"
 
 msgid "Choose"
 msgstr "選ぶ"
@@ -5385,15 +5212,6 @@ msgstr "Snowflake：低速"
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor は Snowflake 経由です。低速のため、Nostr への接続に3〜5分かかり、支払いの送信にも時間がかかることがあります。"
 
-msgid "All options"
-msgstr "すべてのオプション"
-
-msgid "The reply is signed automatically"
-msgstr "返答は自動で署名されます"
-
-msgid "You sign the reply yourself"
-msgstr "返答はご自身で署名します"
-
 msgid "Network: Tor and Nostr"
 msgstr "ネットワーク：Tor と Nostr"
 
@@ -5504,9 +5322,6 @@ msgstr "/ 1 GRIN"
 msgid "not connected"
 msgstr "未接続"
 
-msgid "via Tor, connected"
-msgstr "Tor 経由で接続済み"
-
 #. runtime
 msgid "{} d ago"
 msgstr "{} 日前"
@@ -5525,9 +5340,6 @@ msgstr "入金"
 
 msgid "Withdraw funds"
 msgstr "出金"
-
-msgid "Allow without Tor"
-msgstr "Tor なしを許可"
 
 msgid "Cancel the order"
 msgstr "注文を取り消す"
@@ -5574,9 +5386,6 @@ msgstr "注文するにはログインしてください。"
 msgid "Sign in to see your orders."
 msgstr "注文を見るにはログインしてください。"
 
-msgid "Stop reaching the exchange without Tor"
-msgstr "Tor なしでの取引所接続をやめる"
-
 msgid "Taken from the free funds"
 msgstr "利用可能残高から拘束"
 
@@ -5618,9 +5427,6 @@ msgstr "未署名の提案の期限切れを待っています"
 
 msgid "The order was not sent."
 msgstr "注文は送信されませんでした。"
-
-msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
-msgstr "ウォレットは Tor なしで動作しています。取引所も同様に接続するには別途許可が必要です。"
 
 msgid "Traded at once: {} GRIN."
 msgstr "即時約定: {} GRIN。"
@@ -6236,11 +6042,8 @@ msgstr "このセッションではエラーはありません。"
 msgid "Connection and sync"
 msgstr "接続と同期"
 
-msgid "Board, exchange and swaps"
-msgstr "掲示板・取引所・スワップ"
-
-msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
-msgstr "「掲示板と取引所」ボタンで、掲示板・取引所・アトミックスワップがメイン画面とは別に動かせる専用ウィンドウで開きます。掲載は専用の鍵を使い、連絡先を共有するタイミングはあなたが決めます。モジュールは設定でオン・オフできます。"
+msgid "Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."
+msgstr "ホーム画面から掲示板または取引所を開けます。各投稿には専用の鍵があります。連絡先をいつ共有するかは自分で決められます。"
 
 #. runtime
 msgid "Wallet ready in {}"
@@ -6574,6 +6377,7 @@ msgstr "追加した連絡先：{}。既にあった：{}。アーカイブか�
 msgid "I cleared our conversation history on my side."
 msgstr "こちら側の会話履歴を消去しました。"
 
+#. runtime
 msgid "Address book"
 msgstr "アドレス帳"
 
@@ -6734,9 +6538,6 @@ msgstr "コインを探す"
 msgid "Make an OrkoSwap account"
 msgstr "OrkoSwap アカウントを作成"
 
-msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
-msgstr "通常のブラウザでは .onion アドレスは開けません。その後ここに戻ってサインインしてください。"
-
 msgid "A deposit or withdrawal is already in progress."
 msgstr "入金または出金がすでに進行中です。"
 
@@ -6781,12 +6582,6 @@ msgstr "リクエストを取り消す"
 
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "待機中に 2FA コードの有効期限が切れました。新しいコードを入力してください。"
-
-msgid "Reach the exchange via Tor again"
-msgstr "再び Tor 経由で取引所に接続する"
-
-msgid "Reach only the exchange directly, without Tor"
-msgstr "取引所だけに Tor なしで直接接続する"
 
 msgid "Number of words"
 msgstr "単語の数"
@@ -7734,9 +7529,6 @@ msgstr "ウォレットの名前を変更"
 msgid "Wallet menu"
 msgstr "ウォレットのメニュー"
 
-msgid "Getting to know Grin"
-msgstr "Grin を知る"
-
 msgid "Setup step by step"
 msgstr "ステップごとの設定"
 
@@ -7920,8 +7712,8 @@ msgstr "戻したウォレット：{}。"
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "戻したウォレット：{}。戻せなかったもの：{}（空きがないか、フォルダーが使用中）。"
 
-msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
-msgstr "そうでなければ、まず通常の Tor、次に obfs4、Snowflake、WebTunnel を試します"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
+msgstr "そうでなければ、まず通常の Tor、次に WebTunnel、obfs4、Snowflake を試します"
 
 msgid "Groups"
 msgstr "グループ"
@@ -7991,23 +7783,11 @@ msgstr "最初のメッセージを書いてください"
 msgid "The message is too long for a group: shorten it"
 msgstr "グループには長すぎるメッセージです。短くしてください"
 
-msgid "Which interface do you prefer?"
-msgstr "どちらの画面が好みですか？"
-
-msgid "classic: everything at hand on one screen"
-msgstr "クラシック：すべてが一画面で手元に"
-
-msgid "minimal: one stream, commands and search across everything from one line"
-msgstr "ミニマル：ひとつの流れ、一行からコマンドと全体検索"
-
 msgid "Your name on the contact card"
 msgstr "名刺に表示する名前"
 
 msgid "Classic"
 msgstr "クラシック"
-
-msgid "Adaptive"
-msgstr "アダプティブ"
 
 msgid "My contacts"
 msgstr "自分の連絡先"
@@ -8026,9 +7806,6 @@ msgstr "見つけてほしい人は掲示板に連絡先を公開しています
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "名前の裏に誰がいるかは誰も確認しません。支払う前に確認用の単語を照合してください。"
-
-msgid "It changes at once; you can change it later in Settings, Appearance."
-msgstr "すぐに切り替わります。後から設定の「外観」で変更できます。"
 
 msgid "Create my contact"
 msgstr "自分の連絡先を作る"
@@ -8169,8 +7946,8 @@ msgstr "Tor を待っています"
 msgid "the board is off"
 msgstr "掲示板はオフ"
 
-msgid "needs permission to connect directly"
-msgstr "直接接続の許可が必要"
+msgid "Tor unavailable"
+msgstr "Tor は利用できません"
 
 msgid "connecting to Nostr…"
 msgstr "Nostr に接続中…"
@@ -8327,9 +8104,6 @@ msgstr "支払いの受け取り方"
 msgid "Payments arrive by themselves while the wallet is open."
 msgstr "ウォレットを開いている間、支払いは自動で届きます。"
 
-msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
-msgstr "Grin で売り買いする掲示です。掲示や人物は確認しません。掲示板はお金を預からず、取引にも関わりません。"
-
 msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
 msgstr "アドレス宛てや連絡先からの支払いは、ウォレットを開いている間ウォレットが自分で受け取れます。または、1件ずつ待ってあなたが受け取ります。"
 
@@ -8369,6 +8143,7 @@ msgstr "{} がグループの名前かメンバーを変更しました"
 msgid "Notices are off: they are kept in the journals, no counters"
 msgstr "通知はオフ：記録には残り、件数は表示されません"
 
+#. runtime
 msgid "Listings"
 msgstr "掲示"
 
@@ -8770,9 +8545,6 @@ msgstr "Nostr · チャットと連絡先への支払い"
 msgid "Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."
 msgstr "Tor を切るとアドレス宛の支払いが停止し、ノードと Nostr リレーに IP が伝わります。"
 
-msgid "The board connects directly. Nostr contact backups wait for Tor."
-msgstr "掲示板は直接接続します。Nostr の連絡先バックアップは Tor に戻るまで待機します。"
-
 msgid "By service"
 msgstr "サービス別"
 
@@ -8834,8 +8606,8 @@ msgstr "ヘッダー"
 msgid "Height"
 msgstr "高さ"
 
-msgid "Keep connected until a replacement is ready."
-msgstr "代わりのピアが見つかるまで接続を維持します。"
+msgid "The wallet looks for replacements automatically and keeps each peer until a suitable one connects."
+msgstr "ウォレットは代わりのピアを自動的に探し、適切なピアに接続するまで元の接続を維持します。"
 
 msgid "Low download speed"
 msgstr "受信速度が低下"
@@ -8877,6 +8649,7 @@ msgstr "同期"
 msgid "The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."
 msgstr "直近1分間で継続したダウンロードのみ速度を評価します。応答は ping から作業量の報告までの時間の中央値です。"
 
+#. runtime
 msgid "Thresholds"
 msgstr "しきい値"
 
@@ -8897,6 +8670,10 @@ msgstr "常に遅いピアはありません。"
 #. runtime
 msgid "Peer information is unavailable."
 msgstr "ピア情報を取得できません。"
+
+#. runtime
+msgid "We only disconnect a slow peer once a suitable replacement is connected."
+msgstr "代わりとなる適切なピアに接続してから、遅いピアを切断します。"
 
 #. runtime
 msgid "Peers replaced ·"
@@ -9079,6 +8856,18 @@ msgstr "KiB/秒"
 
 msgid "Automatically"
 msgstr "自動"
+
+msgid "Rendering"
+msgstr "画面表示"
+
+msgid "Without GPU"
+msgstr "GPU を使わない"
+
+msgid "Changes take effect when you restart GrinSight."
+msgstr "GrinSight を再起動すると設定が反映されます。"
+
+msgid "After two failed starts, this window is running without the GPU."
+msgstr "起動に 2 回失敗したため、このウィンドウでは GPU を使っていません。"
 
 msgid "Choose manually"
 msgstr "手動で選択"
@@ -9322,9 +9111,6 @@ msgstr "期限切れ"
 msgid "Reply is too long. Shorten the text."
 msgstr "返信が長すぎます。短くしてください。"
 
-msgid "The relay will see your device's address."
-msgstr "リレーに端末のアドレスが伝わります。"
-
 msgid "Send again via Direct"
 msgstr "直接接続で再送"
 
@@ -9561,9 +9347,6 @@ msgid "Could not save the pair. Check available storage."
 msgstr "ペアを保存できません。空き容量を確認してください。"
 
 #. runtime
-msgid "Enter up to 8 public IP or v3 onion addresses with ports 1024–65535."
-msgstr "公開 IP または onion v3 アドレスを最大 8 件、ポートは 1024～65535 で入力してください。"
-
 #. runtime
 msgid "File checksum mismatch."
 msgstr "ファイルのチェックサムが一致しません。"
@@ -9717,9 +9500,6 @@ msgid "Could not save the range proof. Check available storage."
 msgstr "範囲証明を保存できません。空き容量を確認してください。"
 
 #. runtime
-msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
-msgstr "IP:port または dns:host:port 形式で最大 8 件の接続先を入力してください（1024～65535）。"
-
 #. runtime
 msgid "Global sums"
 msgstr "全体の合計"
@@ -9761,8 +9541,8 @@ msgid "Range proof failed verification."
 msgstr "範囲証明の検証に失敗しました。"
 
 #. runtime
-msgid "The range proof predates the archive. Try a newer checkpoint."
-msgstr "範囲証明はアーカイブより古いため、新しいチェックポイントをお試しください。"
+msgid "The range proof predates the archive. Later changes require local verification."
+msgstr "範囲証明はアーカイブより古いため、その後の変更をローカルで検証する必要があります。"
 
 #. runtime
 msgid "Range proof request timed out."
@@ -9813,8 +9593,8 @@ msgid "The output bitmap at the range proof height is unavailable."
 msgstr "範囲証明の高さの出力ビットマップを取得できません。"
 
 #. runtime
-msgid "This checkpoint predates the available sums. Try a newer checkpoint."
-msgstr "このチェックポイントは利用可能な合計の記録より古いため、新しいチェックポイントをお試しください。"
+msgid "This checkpoint predates the available sums. Local verification is required."
+msgstr "このチェックポイントは利用可能な合計値より古いため、ローカル検証が必要です。"
 
 #. runtime
 msgid "Verified at block"
@@ -9933,11 +9713,8 @@ msgstr "先に Tor を確認"
 msgid "Local only"
 msgstr "ローカルのみ"
 
-msgid "Receive only"
-msgstr "受信のみ"
-
-msgid "Receive and share"
-msgstr "受信と共有"
+msgid "Share checkpoints"
+msgstr "共有する"
 
 msgid "GSZKR checkpoints"
 msgstr "GSZKR チェックポイント"
@@ -9957,11 +9734,11 @@ msgstr "利用可能か確認中…"
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "チェックポイントの転送は Mainnet でのみ利用できます。"
 
-msgid "This mode lasts until you leave the session or change routes."
-msgstr "セッションの終了または経路の変更までこのモードが続きます。"
+msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
+msgstr "内蔵のチェックポイントのみ利用できます。セッションを終了するか、経路を変更すると共有が停止します。"
 
-msgid "Tor supports receiving only."
-msgstr "Tor では受信のみ可能です。"
+msgid "Checkpoint sharing is unavailable over Tor."
+msgstr "Tor 経由ではチェックポイントを共有できません。"
 
 msgid "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open."
 msgstr "信頼できるネットワークでお使いください。IPv4 アドレスの先頭 3 組の数字が同じ端末が公開チェックポイントを取得できます。このタブは開いたままにしてください。"
@@ -9969,26 +9746,17 @@ msgstr "信頼できるネットワークでお使いください。IPv4 アド�
 msgid "Enable local network sharing"
 msgstr "ローカルネットワークで共有"
 
-msgid "Choose Receive only on the other device and enter this address. Keep this tab open."
-msgstr "もう一方の端末で「受信のみ」を選び、このアドレスを入力します。このタブは開いたままにしてください。"
-
-msgid "GSZKR sources · up to 8 addresses, one per line"
-msgstr "GSZKR 取得先 · 1 行に 1 件、最大 8 件"
+msgid "Share this address with a compatible client. Keep this tab open."
+msgstr "このアドレスを対応クライアントに伝え、このタブを開いたままにしてください。"
 
 msgid "This device’s IP address and port from 1024 to 65535"
 msgstr "この端末の IP アドレスとポート（1024～65535）"
 
-msgid "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty."
-msgstr "受信用ポートを開き、検証済みの公開ヘッダー証明、カーネル証明、および利用可能な範囲証明を共有します。取得先のリストは空でもかまいません。"
+msgid "This opens a listening port to share verified public checkpoints. Other devices can see your IP address."
+msgstr "検証済みの公開チェックポイントを共有するために待ち受けポートを開きます。他の端末に IP アドレスが表示されます。"
 
 msgid "Enable sharing"
 msgstr "共有を開始"
-
-msgid "Get checkpoints"
-msgstr "チェックポイントを取得"
-
-msgid "Get again"
-msgstr "再取得"
 
 msgid "Proof"
 msgstr "証明"
@@ -10051,95 +9819,17 @@ msgstr "価格は 0 より大きい値で、小数点以下 9 桁まで入力し
 msgid "Photos"
 msgstr "写真"
 
-msgid "Add photo"
-msgstr "写真を追加"
-
 msgid "Camera"
 msgstr "カメラ"
 
-msgid "Remove photo"
-msgstr "写真を外す"
-
 msgid "Cover"
 msgstr "表紙"
-
-msgid "Make cover"
-msgstr "表紙にする"
-
-msgid "Photos are resized and location metadata is removed."
-msgstr "写真のサイズを調整し、撮影場所の情報を削除します。"
-
-msgid "Choose a JPEG, PNG or WebP picture."
-msgstr "JPEG、PNG、WebP のいずれかの画像を選んでください。"
-
-msgid "Could not open the picture. Choose another file."
-msgstr "画像を開けませんでした。別のファイルを選んでください。"
-
-msgid "This photo is already in the listing."
-msgstr "この写真はすでに追加されています。"
-
-msgid "Photo settings"
-msgstr "写真の設定"
-
-msgid "Blossom server"
-msgstr "Blossom サーバー"
-
-msgid "Enter the server domain only, without a path or port."
-msgstr "サーバーのドメインのみ入力してください。パスとポートは不要です。"
-
-msgid "Use a server you trust. Changing it only affects future uploads."
-msgstr "信頼できるサーバーを選んでください。変更は今後のアップロードにのみ適用されます。"
-
-msgid "Load covers via Tor"
-msgstr "Tor 経由で表紙を読み込む"
-
-msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
-msgstr "自動で読み込むのは最初の写真だけです。直接接続では写真ごとにタップが必要です。"
-
-msgid "Publish photos on"
-msgstr "写真の公開先"
-
-msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
-msgstr "写真はアップロードした時点で公開されます。掲載に失敗した場合や掲載を取り下げた場合も、コピーが残ることがあります。"
-
-msgid "The photo server will see your IP address."
-msgstr "写真サーバーに IP アドレスが伝わります。"
-
-msgid "Uploading photo {} of {}"
-msgstr "写真をアップロード中（{} / {}）"
-
-msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
-msgstr "写真をアップロードできず、掲載内容は送信されませんでした。接続を確認するか、サーバーを変更してください。"
-
-msgid "The connection changed. Review the listing again."
-msgstr "接続が変わりました。掲載内容をもう一度確認してください。"
-
-msgid "Open photo"
-msgstr "写真を開く"
 
 msgid "Previous"
 msgstr "前へ"
 
 msgid "Loading…"
 msgstr "読み込み中…"
-
-msgid "Load via Tor"
-msgstr "Tor 経由で読み込む"
-
-msgid "Load directly"
-msgstr "直接読み込む"
-
-msgid "Loading this photo directly reveals your IP to the server."
-msgstr "この写真を直接読み込むと、サーバーに IP アドレスが伝わります。"
-
-msgid "This photo is on a server you have not selected."
-msgstr "この写真は、選択していないサーバーにあります。"
-
-msgid "Photo unavailable. You can still read the listing."
-msgstr "写真を表示できません。掲載内容は引き続き読めます。"
-
-msgid "Please try again."
-msgstr "もう一度お試しください。"
 
 #. runtime
 msgid "photos"
@@ -10247,20 +9937,8 @@ msgstr "条件に合う投稿はありません。"
 msgid "Remove a bookmark to save another listing."
 msgstr "新しく追加するには、先にお気に入りを1件削除してください。"
 
-msgid "Remove extra hashtags to keep every photo."
-msgstr "すべての写真を残すには余分なハッシュタグを削除してください。"
-
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "実際の取引所口座でのアドレス取得は未検証です。OrkoSwap でアドレスとネットワークを確認してください。"
-
-msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
-msgstr "上限は 16 MiB、16,777,216 画素です。写真を縮小し、位置情報を削除します。"
-
-msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
-msgstr "写真が大きすぎます。16 MiB、16,777,216 画素、各辺 8192 ピクセル以内にしてください。"
-
-msgid "Photo picker is busy. Try again shortly."
-msgstr "写真の選択中です。少し待ってから再試行してください。"
 
 msgid "Retry missing copies only"
 msgstr "届いていない分だけ再送する"
@@ -10363,8 +10041,8 @@ msgstr "連絡先をリンク"
 msgid "Reopen the contact and check both addresses."
 msgstr "連絡先を開き直し、両方のアドレスを確認してください。"
 
-msgid "Select one file on desktop or all four on Android."
-msgstr "パソコンでは1ファイル、Android では4ファイルすべてを選択してください。"
+msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
+msgstr "Mainnet のブロック 4 149 868 の内蔵チェックポイントと完全に一致するファイルのみ利用できます。一式を取り込むには、パソコンで 1 ファイル、Android で 4 ファイルすべてを選択してください。"
 
 msgid "Choose a complete checkpoint"
 msgstr "チェックポイント一式を選択"
@@ -10381,16 +10059,16 @@ msgid "Use four readable files with the same name and different extensions. To i
 msgstr "同じ名前で拡張子が異なる、読み取り可能な4ファイルを使用してください。2ファイルだけを取り込むには、ブロックヘッダーとカーネル履歴を選びます。"
 
 #. runtime
-msgid "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain."
-msgstr "チェックポイントが拒否されました。選択したチェーンに合う GSZKR 0.4.6 のファイル一式を使用してください。"
+msgid "Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868."
+msgstr "チェックポイントが拒否されました。Mainnet ブロック 4 149 868 の内蔵ファイルと完全に一致するコピーを使用してください。"
 
 #. runtime
 msgid "Four proofs verified at block {}. Check local state and sync progress separately."
 msgstr "ブロック {} の4つの証明を検証しました。ローカル状態と同期の進捗は別途確認してください。"
 
 #. runtime
-msgid "Import matching .gsz and .gsk51 files from GSZKR 0.4.6."
-msgstr "GSZKR 0.4.6 の対応する .gsz ファイルと .gsk51 ファイルをインポートしてください。"
+msgid "Import exact copies of the built-in .gsz and .gsk51 files."
+msgstr "内蔵の .gsz ファイルと .gsk51 ファイルに完全に一致するコピーをインポートしてください。"
 
 #. runtime
 msgid "Files received. Checking four proofs."
@@ -10413,17 +10091,17 @@ msgid "Active set"
 msgstr "使用中のセット"
 
 #. runtime
-msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
-msgstr "GSZKR 0.4.6 の対応する .gsz ファイルと .gsk51 ファイルでブロック {} を復元してください。"
+msgid "To restore block {}, use exact copies of the built-in .gsz and .gsk51 files."
+msgstr "ブロック {} を復元するには、内蔵の .gsz ファイルと .gsk51 ファイルに完全に一致するコピーを使用してください。"
 
 msgid "Profile transfer file"
 msgstr "プロフィール移行ファイル"
 
-msgid "Save an encrypted copy for GrinSight 0.5.5A"
-msgstr "GrinSight 0.5.5A 用の暗号化されたコピーを保存"
+msgid "Save an encrypted copy"
+msgstr "暗号化されたコピーを保存"
 
-msgid "For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
-msgstr "GrinSight 0.5.5A 用です。連絡先、メッセージ、支払い履歴、設定、通信用の鍵と保存済みの取引所トークンを含みます。復元用の単語は含みません。このファイルは秘密にしてください。"
+msgid "Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
+msgstr "連絡先、メッセージ、支払い履歴、設定、通信用の鍵と保存済みの取引所トークンを含みます。復元用の単語は含みません。このファイルは秘密にしてください。"
 
 msgid "Keep your recovery words. You still need them to recover your coins."
 msgstr "復元用の単語を保管してください。コインを復元する際に必要です。"
@@ -10461,3 +10139,765 @@ msgstr "プロフィールを保存する前に保留中の操作を完了して
 #. runtime
 msgid "Transfer file saved. Keep its password separate."
 msgstr "移行ファイルを保存しました。パスワードは別に保管してください。"
+
+#. runtime
+msgid "Checkpoint proofs verified."
+msgstr "チェックポイントの証明を検証しました。"
+
+msgid "Chat via"
+msgstr "通信方法"
+
+msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
+msgstr "両方の連絡先を保存し、Nostr の連絡先を編集して GlauxMail の連絡先を関連付けてください。"
+
+msgid "Phone"
+msgstr "電話"
+
+msgid "Laptop"
+msgstr "ノートPC"
+
+msgid "Computer"
+msgstr "パソコン"
+
+msgid "Computer parts"
+msgstr "PCパーツ"
+
+msgid "Audio"
+msgstr "オーディオ"
+
+msgid "Games"
+msgstr "ゲーム"
+
+msgid "Television"
+msgstr "テレビ"
+
+msgid "Clothing"
+msgstr "衣類"
+
+msgid "Shoes"
+msgstr "靴"
+
+msgid "Jewelry"
+msgstr "宝飾品"
+
+msgid "Watch"
+msgstr "腕時計"
+
+msgid "Glasses"
+msgstr "眼鏡"
+
+msgid "Bags"
+msgstr "バッグ"
+
+msgid "Furniture"
+msgstr "家具"
+
+msgid "Household goods"
+msgstr "生活用品"
+
+msgid "Tools"
+msgstr "工具"
+
+msgid "Plants"
+msgstr "植物"
+
+msgid "Pets"
+msgstr "ペット"
+
+msgid "Children’s goods"
+msgstr "子供用品"
+
+msgid "Toys"
+msgstr "おもちゃ"
+
+msgid "Books"
+msgstr "本"
+
+msgid "Art"
+msgstr "アート"
+
+msgid "Music"
+msgstr "音楽"
+
+msgid "Sport"
+msgstr "スポーツ"
+
+msgid "Bicycle"
+msgstr "自転車"
+
+msgid "Car"
+msgstr "車"
+
+msgid "Motorcycle"
+msgstr "バイク"
+
+msgid "Vehicle parts"
+msgstr "車両部品"
+
+msgid "Housing"
+msgstr "住まい"
+
+msgid "Food"
+msgstr "食品"
+
+msgid "Gifts"
+msgstr "ギフト"
+
+msgid "Repair"
+msgstr "修理"
+
+msgid "Beauty"
+msgstr "美容"
+
+msgid "Delivery"
+msgstr "配送"
+
+msgid "Code and websites"
+msgstr "開発・サイト制作"
+
+msgid "Lessons"
+msgstr "レッスン"
+
+msgid "Translation"
+msgstr "翻訳"
+
+msgid "Other"
+msgstr "その他"
+
+msgid "Listing icon"
+msgstr "掲載アイコン"
+
+msgid "Remove extra hashtags."
+msgstr "余分なハッシュタグを削除してください。"
+
+msgid "Publish without photos?"
+msgstr "写真なしで掲載しますか？"
+
+msgid "Photos will be removed from this listing. Files already uploaded remain on the server under its retention policy."
+msgstr "この掲載から写真を削除します。アップロード済みのファイルはサーバーの保存方針に従って残ります。"
+
+msgid "I already have an account"
+msgstr "アカウントをお持ちの方"
+
+msgid "If the browser didn’t open, copy this address and open it in your browser."
+msgstr "ブラウザが開かない場合は、このアドレスをコピーしてブラウザで開いてください。"
+
+#. runtime
+msgid "Payment no longer pending"
+msgstr "保留中の支払いではありません"
+
+#. runtime
+msgid "Peer connection lost"
+msgstr "ピアとの接続が切れました"
+
+#. runtime
+msgid "Peer connection restored"
+msgstr "ピアとの接続が復旧しました"
+
+#. runtime
+msgid "Check the exchange status"
+msgstr "取引所の状態を確認"
+
+#. runtime
+msgid "You are now contacts"
+msgstr "連絡先に追加しました"
+
+#. runtime
+msgid "{} (unverified)"
+msgstr "{}（未確認）"
+
+#. runtime
+msgid "Chat request"
+msgstr "チャットリクエスト"
+
+#. runtime
+msgid "New group message"
+msgstr "グループの新着メッセージ"
+
+#. runtime
+msgid "Reply to {}"
+msgstr "{} への返信"
+
+msgid "Payments to review: {}"
+msgstr "要確認の支払い：{} 件"
+
+msgid " · {} more"
+msgstr " · ほか {} 件"
+
+msgid "Dismiss notification"
+msgstr "通知を閉じる"
+
+msgid "Show events"
+msgstr "イベントを表示"
+
+msgid "Compare six words"
+msgstr "6 単語を照合"
+
+msgid "Signature valid"
+msgstr "署名は有効です"
+
+msgid "Identity not verified"
+msgstr "本人確認は未完了です"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "アドレス帳 v2 に保存しました。メッセージは送信していません。別途6単語を照合してください。"
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "対面で互いのQRコードを読み取った場合のみ保存してください。リンクだけでは不十分です。"
+
+msgid "We scanned each other’s QR codes"
+msgstr "互いのQRコードを読み取りました"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "保存するとプロファイルが更新され、元に戻せません。GrinSight 0.5.5 では開けなくなります。キャンセルすると変更されません。"
+
+msgid "I agree to upgrade this profile"
+msgstr "このプロファイルの更新に同意します"
+
+#. runtime
+msgid "The name mixes alphabets. Check the identity carefully."
+msgstr "名前に複数の文字体系が混在しています。本人確認を慎重に行ってください。"
+
+#. runtime
+msgid "This build cannot open signed v2 cards."
+msgstr "このバージョンでは署名付き v2 カードを開けません。"
+
+#. runtime
+msgid "Could not verify this card. Check the full link and the wallet network."
+msgstr "カードを検証できません。リンク全体とウォレットのネットワークを確認してください。"
+
+#. runtime
+msgid "Saving was not confirmed. Check the address book before retrying."
+msgstr "保存を確認できませんでした。再試行の前にアドレス帳を確認してください。"
+
+#. runtime
+msgid "Cannot read signed requests."
+msgstr "署名済みリクエストを読み取れません。"
+
+#. runtime
+msgid "Review reply"
+msgstr "返信を確認"
+
+#. runtime
+msgid "Review request"
+msgstr "リクエストを確認"
+
+#. runtime
+msgid "No signed requests to review."
+msgstr "確認する署名済みリクエストはありません。"
+
+#. runtime
+msgid "Check the 32-character invitation code."
+msgstr "32文字の招待コードを確認してください。"
+
+#. runtime
+msgid "Action not confirmed. Check your requests before retrying."
+msgstr "操作を確認できません。再試行の前にリクエストを確認してください。"
+
+#. runtime
+msgid "Request declined."
+msgstr "リクエストを拒否しました。"
+
+#. runtime
+msgid "Request queued. The contact has not been added yet."
+msgstr "リクエストは送信待ちです。連絡先はまだ追加されていません。"
+
+#. runtime
+msgid "Contact saved. Compare the six words separately."
+msgstr "連絡先を保存しました。6つの単語を別途照合してください。"
+
+msgid "Please wait…"
+msgstr "お待ちください…"
+
+msgid "Decline request"
+msgstr "リクエストを拒否"
+
+msgid "Accept contact"
+msgstr "連絡先を承認"
+
+msgid "Send request via Nostr"
+msgstr "Nostr で送信"
+
+msgid "Hide details"
+msgstr "詳細を隠す"
+
+msgid "Show signed details"
+msgstr "署名済みの情報を表示"
+
+msgid "Mutual QR"
+msgstr "相互QRスキャン"
+
+msgid "Paste my signed v2 card"
+msgstr "自分の署名済み v2 名刺を貼り付け"
+
+msgid "Invitation code (if required)"
+msgstr "招待コード（必要な場合）"
+
+msgid "Discard this request without adding a contact"
+msgstr "連絡先を追加せずに拒否"
+
+msgid "Save this reply as a contact"
+msgstr "返信した人を連絡先に保存"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "表示中の自分の名刺を Nostr でこの人に送信"
+
+msgid "Existing contacts"
+msgstr "既存の連絡先"
+
+msgid "Link these contacts and compare six words again"
+msgstr "連絡先を関連付けて6つの単語を再照合"
+
+msgid "Signed requests via Nostr"
+msgstr "Nostr の署名済みリクエスト"
+
+#. runtime
+msgid "Choose a shorter name without control characters."
+msgstr "制御文字を含まない短い名前を選んでください。"
+
+#. runtime
+msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "名刺を作成できません。パスワード、検証済みの時刻、選択した経路を確認し、名前を短くするかリレーを減らしてください。"
+
+msgid "Create my signed v2 card"
+msgstr "自分の署名済み v2 名刺を作成"
+
+msgid "Sign my contact card"
+msgstr "名刺に署名"
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "先に接続設定で Nostr リレーを選択してください。"
+
+msgid "Include my I2P address"
+msgstr "自分の I2P アドレスを含める"
+
+msgid "Include my GRIN address"
+msgstr "自分の GRIN アドレスを含める"
+
+#. runtime
+msgid "Check the password, identity and signed data."
+msgstr "パスワード、本人情報、署名済みデータを確認してください。"
+
+msgid "Copy ID for verification"
+msgstr "照合用IDをコピー"
+
+msgid "Move identity"
+msgstr "本人情報の移行"
+
+msgid "Contact ID from the signed card"
+msgstr "署名済み名刺の連絡先ID"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "対面または信頼できる通話で照合してください。このチャットには単語を送らないでください。"
+
+msgid "Different"
+msgstr "異なる"
+
+msgid "All match"
+msgstr "すべて一致"
+
+msgid "Verified by six words"
+msgstr "6つの単語で確認済み"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "アドレスが置き換えられた可能性があります。支払わず、別の経路で新しい名刺を求めてください。"
+
+msgid "Show six words"
+msgstr "6つの単語を表示"
+
+msgid "My ID"
+msgstr "自分のID"
+
+msgid "Old wallet"
+msgstr "旧ウォレット"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "新ウォレットから始めます。そのIDを旧ウォレットに渡してください。"
+
+msgid "New wallet ID"
+msgstr "新ウォレットのID"
+
+msgid "New signed card"
+msgstr "新しい署名済み名刺"
+
+msgid "Signed offer"
+msgstr "署名済み提案"
+
+msgid "Both signatures"
+msgstr "両方の署名"
+
+msgid "Old ID"
+msgstr "旧ID"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "旧復元フレーズを持つ人は誰でも移行を申請できます。別途確認してください。確認済み状態は解除されます。"
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "移行するのは本人情報のみです。資金、連絡先、履歴は元に残ります。ここに旧復元フレーズを入力しないでください。"
+
+msgid "I checked both IDs and agree to the move"
+msgstr "両方のIDを確認し移行に同意します"
+
+msgid "Review"
+msgstr "確認"
+
+msgid "Apply move"
+msgstr "移行を適用"
+
+msgid "Sign move"
+msgstr "移行に署名"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "署名済み提案を新ウォレットに渡してください。"
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "両方の署名と新しい署名済み名刺を連絡先に共有してください。"
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "移行しました。支払い前にもう一度6つの単語を照合してください。"
+
+msgid "Copy ID"
+msgstr "IDをコピー"
+
+msgid "Copy offer"
+msgstr "提案をコピー"
+
+msgid "Copy both signatures"
+msgstr "両方の署名をコピー"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "進行中のやり取りを先に完了してください。旧版では送信中のメッセージの配信を保証できません。"
+
+#. runtime
+msgid "Inactive"
+msgstr "無効"
+
+#. runtime
+msgid "No saved v2 contacts."
+msgstr "保存済みの v2 連絡先はありません。"
+
+#. runtime
+msgid "Showing 512 contacts. Enter another ID manually."
+msgstr "512件表示中。他のIDは手入力してください。"
+
+msgid "Saved v2 contacts"
+msgstr "保存済み v2 連絡先"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "連絡先を選ぶか下にIDを入力してください。"
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "既存の連絡先と競合しています。データは上書きされません。"
+
+msgid "Load saved contacts"
+msgstr "保存済み連絡先を読み込む"
+
+msgid "Review contact and channels"
+msgstr "連絡先と経路を確認"
+
+msgid "I checked the name and Nostr key above"
+msgstr "上の名前と Nostr の鍵を確認しました"
+
+msgid "Add Nostr to active contacts"
+msgstr "有効な連絡先に Nostr を追加"
+
+msgid "Saved cards"
+msgstr "保存済み名刺"
+
+#. runtime
+msgid "Identity moved. Verify again."
+msgstr "本人情報が移行されました。再確認してください。"
+
+msgid "Home tiles"
+msgstr "ホームのタイル"
+
+msgid "Move up"
+msgstr "上へ"
+
+msgid "Move down"
+msgstr "下へ"
+
+msgid "Markets"
+msgstr "取引所"
+
+msgid "Add GlauxMail to active contacts"
+msgstr "GlauxMailを連絡先に追加"
+
+msgid "Add only"
+msgstr "追加のみ"
+
+#. runtime
+msgid "Changes saved. Reopen the latest card to see its channels."
+msgstr "変更を保存しました。最新の名刺を開き直すと通信手段を確認できます。"
+
+#. runtime
+msgid "Could not add this channel. Check the password and review the latest card."
+msgstr "通信手段を追加できませんでした。パスワードと最新の名刺を確認してください。"
+
+msgid "For older versions"
+msgstr "旧バージョン用"
+
+msgid "For publication"
+msgstr "公開用"
+
+msgid "I checked the name and GlauxMail key above"
+msgstr "上の名前とGlauxMail鍵を確認しました"
+
+#. runtime
+msgid "Included"
+msgstr "含まれています"
+
+msgid "Included in the link"
+msgstr "リンクに含まれています"
+
+msgid "Invitation"
+msgstr "招待"
+
+msgid "Invitation included in the link."
+msgstr "リンクに招待が含まれています。"
+
+msgid "Key and relays"
+msgstr "鍵とリレー"
+
+msgid "No I2P address or invitation code. Nothing is posted automatically."
+msgstr "I2Pアドレスと招待コードは含みません。自動で公開されることはありません。"
+
+#. runtime
+msgid "Nostr is off. Exchange QR codes in person."
+msgstr "Nostrはオフです。対面でQRコードを交換してください。"
+
+msgid "Not included"
+msgstr "含まれません"
+
+msgid "Public keys"
+msgstr "公開鍵"
+
+msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
+msgstr "スマホのカメラでQRコードを読み取り、GrinSightでリンクを開くか、ここに名刺を貼り付けてください。"
+
+msgid "Show in person"
+msgstr "直接見せる"
+
+msgid "This address can reveal when you are online."
+msgstr "このアドレスからオンラインの時間帯が分かる場合があります。"
+
+msgid "Via I2P"
+msgstr "I2P経由"
+
+msgid "Without a code, the request only reaches people who accept requests from everyone."
+msgstr "コードがないと、全員からのリクエストを許可している相手にしか届きません。"
+
+msgid "You received a card"
+msgstr "名刺が届きました"
+
+msgid "Add contact"
+msgstr "連絡先を追加"
+
+msgid "Ask relays again"
+msgstr "リレーに再照会"
+
+msgid "Blocked"
+msgstr "ブロック中"
+
+msgid "Conversations"
+msgstr "チャット"
+
+msgid "Export book"
+msgstr "アドレス帳を保存"
+
+msgid "From board"
+msgstr "掲示板から"
+
+msgid "GlauxMail only"
+msgstr "GlauxMail のみ"
+
+msgid "Hidden"
+msgstr "非表示"
+
+msgid "IP may be visible"
+msgstr "IP が見える場合があります"
+
+msgid "Import book"
+msgstr "アドレス帳を読み込む"
+
+msgid "My card and keys"
+msgstr "自分の名刺と鍵"
+
+msgid "Nostr only"
+msgstr "Nostr のみ"
+
+msgid "Paused"
+msgstr "一時停止中"
+
+msgid "Requests"
+msgstr "リクエスト"
+
+msgid "Save and restore"
+msgstr "保存と復元"
+
+msgid "Transfer file"
+msgstr "移行ファイル"
+
+msgid "Who can contact me first"
+msgstr "最初に連絡できる人"
+
+msgid "Some direct"
+msgstr "一部直接"
+
+msgid "All via Tor"
+msgstr "すべて Tor 経由"
+
+msgid "Details missing"
+msgstr "未登録"
+
+msgid "Service"
+msgstr "サービス"
+
+msgid "Recommended"
+msgstr "おすすめ"
+
+msgid "How to send GRIN"
+msgstr "GRIN の送信方法"
+
+msgid "Service not confirmed"
+msgstr "サービス未確認"
+
+msgid "Change code"
+msgstr "コードを変更"
+
+msgid "Change setting"
+msgstr "設定を変更"
+
+msgid "Chat requests will not arrive."
+msgstr "チャットのリクエストは届きません。"
+
+#. runtime
+msgid "Could not verify the card. Check your channels and try again."
+msgstr "名刺を確認できませんでした。通信経路を確認してから再試行してください。"
+
+msgid "Details changed. Update your card."
+msgstr "情報が変わりました。名刺を更新してください。"
+
+msgid "If your card is forwarded, a stranger can request a chat. The chat starts only if you agree."
+msgstr "名刺が転送されると、知らない人でもチャットをリクエストできます。承認するまでチャットは始まりません。"
+
+msgid "Invitations revoked. Reopen your card to get a new code."
+msgstr "招待を取り消しました。名刺を開き直すと新しいコードが発行されます。"
+
+msgid "Permanent code"
+msgstr "常設コード"
+
+#. runtime
+msgid "The QR code changed. Review the card and try again."
+msgstr "QR コードが変わりました。名刺を確認してから再試行してください。"
+
+msgid "The old QR code will stop working for new requests. Your other invitations will still work."
+msgstr "古い QR コードでは新しいリクエストを送れなくなります。他の招待は引き続き有効です。"
+
+msgid "The previous QR code no longer works for new requests."
+msgstr "以前の QR コードで新しいリクエストを送ることはできません。"
+
+msgid "Your personal card includes a permanent code when you require an invitation."
+msgstr "招待制の場合、個人用の名刺に常設コードが含まれます。"
+
+msgid "Blocked contacts"
+msgstr "ブロック中の連絡先"
+
+msgid "By phone or in person"
+msgstr "電話または対面で"
+
+msgid "Choose Tor for a single payment when sending."
+msgstr "送金時にその支払いだけ Tor を選べます。"
+
+msgid "Confirmation required"
+msgstr "確認が必要です"
+
+msgid "Delete all contacts"
+msgstr "すべての連絡先を削除"
+
+msgid "File or text"
+msgstr "ファイルまたはテキスト"
+
+msgid "Filters"
+msgstr "フィルター"
+
+msgid "Find and add"
+msgstr "検索して追加"
+
+msgid "Keys and addresses"
+msgstr "鍵とアドレス"
+
+msgid "Messages only. Payments are unaffected."
+msgstr "メッセージのみ。支払いには影響しません。"
+
+msgid "Name, key or address"
+msgstr "名前、鍵、アドレス"
+
+msgid "Published contacts"
+msgstr "公開された連絡先"
+
+msgid "Refresh names"
+msgstr "名前を更新"
+
+msgid "Request"
+msgstr "請求"
+
+msgid "Restore missing contacts"
+msgstr "不足している連絡先を復元"
+
+msgid "Share contact details"
+msgstr "連絡先を共有"
+
+msgid "Transfer profile data"
+msgstr "プロフィールを移行"
+
+msgid "With or without a password"
+msgstr "パスワードの有無を選択"
+
+msgid "Write"
+msgstr "メッセージ"
+
+msgid "alice@service"
+msgstr "alice@service"
+
+msgid "Contact verified"
+msgstr "照合済み"
+
+msgid "Contact not verified"
+msgstr "未照合"
+
+msgid "Partially verified"
+msgstr "一部照合済み"
+
+msgid "Verified contacts"
+msgstr "照合済み"
+
+msgid "Who to show"
+msgstr "表示する相手"
+
+msgid "Except hidden"
+msgstr "非表示の相手を除く"
+
+msgid "Six words match"
+msgstr "6 単語が一致"
+
+msgid "Group conversations"
+msgstr "グループの会話"
+
+msgid "Hidden from the main list"
+msgstr "一覧には表示されません"
+
+msgid "{} of {}"
+msgstr "{} / {}"
+
+msgid "No verified channel ready"
+msgstr "照合済みの経路が利用できません"
+
+msgid "Manual text"
+msgstr "テキストを手動で渡す"
+
+msgid "Payment priority"
+msgstr "支払いの優先順: Nostr → Tor → GlauxMail"
+
+msgid "Open in a separate window"
+msgstr "別ウィンドウで開く"

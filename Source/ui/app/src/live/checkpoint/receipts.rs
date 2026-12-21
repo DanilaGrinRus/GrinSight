@@ -78,21 +78,22 @@ impl Selection {
 
     fn request(self, dir: &Path) -> Value {
         let stem = self.stem();
-        let mut request = json!({
-            "file_path":dir.join(format!("{stem}.gsz")),
-            "expected_height":self.height,
-            "expected_kind":self.format.kind(),
-        });
+        let path = |extension: &str| json!(dir.join(format!("{stem}.{extension}")));
+        let mut request = serde_json::Map::from_iter([
+            ("file_path".into(), path("gsz")),
+            ("expected_height".into(), json!(self.height)),
+            ("expected_kind".into(), json!(self.format.kind())),
+        ]);
         if let Some(extension) = self.format.companion() {
-            request["kernel_path"] = json!(dir.join(format!("{stem}.{extension}")));
+            request.insert("kernel_path".into(), path(extension));
         }
         if self.separate_m5() {
-            request["m5_path"] = json!(dir.join(format!("{stem}.gskpoint")));
+            request.insert("m5_path".into(), path("gskpoint"));
         }
         if self.files & RANGES != 0 {
-            request["range_path"] = json!(dir.join(format!("{stem}.gsrpoint")));
+            request.insert("range_path".into(), path("gsrpoint"));
         }
-        request
+        Value::Object(request)
     }
 
     fn confirmed(self, reply: &Value) -> bool {

@@ -5,12 +5,14 @@ mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
 use std::{fmt, pin::Pin, sync::{Arc, Mutex}, task::{Context, Poll}, time::Duration};
-use async_wsocket::{ConnectionMode, Message};
+use async_wsocket::Message;
 use futures_util::Sink;
 use fly_nostr::nostr::{verified_unwrap::unwrap_from_contact, wrapv3};
-use nostr_sdk::{ClientBuilder, ClientMessage, Event, EventBuilder, JsonUtil, Keys, Kind, RelayMessage, Tag, Url,
-    nostr::util::BoxedFuture, pool::{RelayPoolNotification, transport::{error::TransportError,
-    websocket::{WebSocketSink, WebSocketStream, WebSocketTransport}}}};
+use nostr_sdk::client::{ClientBuilder, ClientNotification};
+use ::nostr::prelude::{FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
+use ::nostr::prelude::{ClientMessage, Event, EventBuilder, Keys, Kind, RelayMessage, Tag, Url};
+use futures_util::future::BoxFuture as BoxedFuture;
+use nostr_sdk::{error::Error as TransportError, transport::websocket::{WebSocketSink, WebSocketStream, WebSocketTransport}};
 use tokio::sync::mpsc::{self, UnboundedSender};
 
 #[derive(Clone, Default)]
@@ -22,10 +24,10 @@ impl Sink<Message> for FakeSink {
     fn poll_ready(self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> { Poll::Ready(Ok(())) }
     fn start_send(self: Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
         if let Message::Text(text) = item {
-            self.0.wire.lock().map_err(|_| TransportError::backend(std::io::Error::other("test relay state poisoned")))?.push(text.clone());
+            self.0.wire.lock().map_err(|_| TransportError::transport(std::io::Error::other("test relay state poisoned")))?.push(text.clone());
             if let Ok(ClientMessage::Event(event)) = ClientMessage::from_json(&text) {
                 let incoming = Message::Text(format!("[\"EVENT\",\"test-subscription\",{}]", event.as_json()));
-                for receiver in self.0.receivers.lock().map_err(|_| TransportError::backend(std::io::Error::other("test relay state poisoned")))?.iter() { let _ = receiver.send(incoming.clone()); }
+                for receiver in self.0.receivers.lock().map_err(|_| TransportError::transport(std::io::Error::other("test relay state poisoned")))?.iter() { let _ = receiver.send(incoming.clone()); }
             }
         }
         Ok(())
@@ -35,12 +37,12 @@ impl Sink<Message> for FakeSink {
 }
 impl WebSocketTransport for FakeRelay {
     fn support_ping(&self) -> bool { false }
-    fn connect<'a>(&'a self, _: &'a Url, _: &'a ConnectionMode, _: Duration)
+    fn connect<'a>(&'a self, _: &'a Url, _: Option<std::net::SocketAddr>)
         -> BoxedFuture<'a, Result<(WebSocketSink, WebSocketStream), TransportError>> {
         Box::pin(async move {
             let (tx, rx) = mpsc::unbounded_channel();
-            self.receivers.lock().map_err(|_| TransportError::backend(std::io::Error::other("test relay state poisoned")))?.push(tx);
-            let sink: WebSocketSink = Box::new(FakeSink(self.clone()));
+            self.receivers.lock().map_err(|_| TransportError::transport(std::io::Error::other("test relay state poisoned")))?.push(tx);
+            let sink: WebSocketSink = Box::pin(FakeSink(self.clone()));
             let stream: WebSocketStream = Box::pin(futures_util::stream::unfold(rx, |mut rx| async {
                 rx.recv().await.map(|msg| (Ok(msg), rx))
             }));
@@ -55,7 +57,7 @@ async fn exercise_delivery(v3: bool) -> TestResult {
     let recipient = ClientBuilder::new().websocket_transport(relay.clone()).build();
     let alice = Keys::generate(); let bob = Keys::generate(); let mallory = Keys::generate();
     let url = "wss://relay.example";
-    let mut notifications = recipient.notifications();
+    let mut notifications = recipient.raw_notifications();
     for client in [&sender, &recipient] {
         client.add_relay(url).await.checked()?;
         client.try_connect_relay(url, Duration::from_secs(3)).await.checked()?;
@@ -65,14 +67,14 @@ async fn exercise_delivery(v3: bool) -> TestResult {
         wrapv3::wrap(&alice, &bob.public_key(), message.to_owned(), vec![]).checked()?
     } else {
         let rumor = EventBuilder::new(Kind::PrivateDirectMessage, message)
-            .tag(Tag::public_key(bob.public_key())).build(alice.public_key());
-        EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, []).await.checked()?
+            .tag(Tag::public_key(bob.public_key())).finalize_unsigned(alice.public_key());
+        GiftWrapBuilder::new(bob.public_key(), rumor).finalize_async(&alice).await.checked()?
     };
-    sender.send_msg_to([url], ClientMessage::event(event)).await.checked()?;
+    sender.send_msg(ClientMessage::event(event)).to([url]).await.checked()?;
     let received: Event = tokio::time::timeout(Duration::from_secs(3), async {
         loop {
-            if let RelayPoolNotification::Message { message: RelayMessage::Event { event, .. }, .. } = notifications.recv().await.checked()? {
-                break TestResult::Ok(event.into_owned());
+            if let ClientNotification::Message { message, .. } = notifications.recv().await.checked()? {
+                if let RelayMessage::Event { event, .. } = *message { break TestResult::Ok(event.into_owned()); }
             }
         }
     }).await.checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "the second SDK must receive the event")))??;

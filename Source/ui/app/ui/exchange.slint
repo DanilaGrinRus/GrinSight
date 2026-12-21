@@ -1,12 +1,12 @@
+import { Divider, Btn, BtnKind, Card, Choice, FilterChip, FilterChips, Segment, Segmented, IconBtn } from "parts.slint";
 // The exchange: a summary on the wallet page and a trading terminal that
 // opens over it. The layout follows what exchanges usually show (an order
 // book, a tape of trades, buy and sell forms, funds); the colours and parts
 // are the wallet's own.
 import { Theme, Device, Settings } from "theme.slint";
 import { ConnectionCheck } from "connection-state.slint";
-import { Btn, BtnKind, Card, Choice, FilterChip, FilterChips, Segment, Segmented, IconBtn } from "parts.slint";
 import { Field, Sheet } from "flows.slint";
-import { Marketplace, FundingRow, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, MarketText, MarketHeading } from "marketplace.slint";
+import { Marketplace, ModuleRoute, FundingRow, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, MarketText, MarketHeading } from "marketplace.slint";
 
 global Deal {
     out property <color> buy: Theme.state-ok;
@@ -46,48 +46,15 @@ component Lamp inherits HorizontalLayout {
         }
     }
     MarketText {
-        text: Marketplace.exchange-ready ? (Marketplace.exchange-route == "direct" ? @tr("directly, without Tor")
-            : Marketplace.exchange-error != "" ? "Tor" : @tr("via Tor, connected"))
+        text: Marketplace.exchange-ready ? @tr("Ready")
             : Marketplace.exchange-phase == "starting" ? @tr("Connecting…") : @tr("not connected");
-        color: Marketplace.exchange-ready && Marketplace.exchange-route == "direct" ? Theme.warn : Theme.muted;
+        color: Theme.muted;
         font-size: 13px;
         vertical-alignment: center;
     }
 }
 
 // The wallet works without Tor and the exchange has not been allowed to.
-component DirectAsk inherits VerticalLayout {
-    spacing: 6px;
-    MarketText {
-        text: @tr("The wallet works without Tor. Reaching the exchange that way needs a separate permission.");
-        color: Theme.warn;
-        font-size: 13px;
-    }
-    Btn {
-        text: @tr("Allow without Tor");
-        enabled: !Marketplace.exchange-busy;
-        clicked => { Marketplace.allow-exchange(true); }
-    }
-}
-
-component DirectStop inherits Btn {
-    size: S;
-    text: @tr("Stop reaching the exchange without Tor");
-    enabled: !Marketplace.exchange-busy;
-    clicked => { Marketplace.allow-exchange(false); }
-}
-
-// When Tor is available this button changes only the exchange route.
-component ExchangeRoute inherits Btn {
-    size: S;
-    kind: Marketplace.exchange-direct-selected ? BtnKind.outline : BtnKind.text;
-    text: Marketplace.exchange-direct-selected ? @tr("Back to Tor") : @tr("Direct connection");
-    accessible-label: Marketplace.exchange-direct-selected ? @tr("Reach the exchange via Tor again")
-        : @tr("Reach only the exchange directly, without Tor");
-    enabled: Marketplace.exchange-enabled && !Marketplace.exchange-busy && !ConnectionCheck.pending;
-    clicked => { ConnectionCheck.choose-module(2, !Marketplace.exchange-direct-selected); }
-}
-
 component MarketChips inherits FilterChips {
     for quote in Marketplace.quotes: FilterChip {
         text: "GRIN / " + quote.asset;
@@ -119,24 +86,6 @@ component ExchangeStages inherits HorizontalLayout {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-    }
-}
-
-export component ExchangeProgressCard inherits Card {
-    min-width: 0px;
-    VerticalLayout {
-        spacing: 6px;
-        padding: 12px;
-        MarketHeading { text: @tr("Exchange in progress"); }
-        if Marketplace.exchange-amount != "": MarketHeading {
-            text: Marketplace.exchange-amount + " GRIN · " + (Marketplace.exchange-direction == "withdrawal"
-                ? @tr("OrkoSwap → wallet") : @tr("Wallet → OrkoSwap"));
-        }
-        ExchangeStages {}
-        MarketText { text: Marketplace.exchange-operation; color: Theme.muted; }
-        if Marketplace.exchange-funds-held: MarketText { text: @tr("The exchange is holding the funds now."); color: Theme.warn; }
-        if !Marketplace.exchange-funds-held: MarketText { text: @tr("Funds credited to OrkoSwap stay there until withdrawn."); color: Theme.muted; }
-        Btn { text: @tr("Details"); clicked => { Marketplace.exchange-at(3); } }
     }
 }
 
@@ -439,7 +388,7 @@ component OrderForm inherits VerticalLayout {
             clicked => { root.quantity = Marketplace.order-part(root.funds, part, root.price, root.buy); }
         }
     }
-    Rectangle { height: 1px; background: Theme.line; }
+    Divider {}
     FundsRow {
         label: root.buy ? @tr("Cost") : @tr("Proceeds");
         quiet: true;
@@ -538,7 +487,7 @@ component ExchangeExplanation inherits Card {
             MarketText { text: "" + (index + 1); color: Theme.accent; min-width: 14px; }
             MarketText { text: step; horizontal-stretch: 1; }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         for answer[index] in [
             @tr("Unfilled orders can be cancelled. Getting deposited funds back requires a withdrawal."),
             @tr("If OrkoSwap disappears, GrinSight cannot return funds held there."),
@@ -564,12 +513,15 @@ export component ExchangeExplanationSheet inherits Sheet {
     ExchangeExplanation {}
 }
 
-// Registration is handled by OrkoSwap. Only its public onion address is
-// copied, never the contents of the sign-in form.
+// The external browser never receives sign-in fields. Keep a copyable
+// address on screen even if the system cannot start the browser.
 component AccountLink inherits Btn {
     text: @tr("Register");
     wrap-label: true;
-    clicked => { Marketplace.register-open = true; }
+    clicked => {
+        Marketplace.register-open = true;
+        if Marketplace.registration-direct { Marketplace.open-registration(); }
+    }
 }
 
 export component ExchangeRegisterSheet inherits Sheet {
@@ -578,25 +530,29 @@ export component ExchangeRegisterSheet inherits Sheet {
     close-icon: true;
     close => { Marketplace.register-open = false; }
     private property <bool> copied;
+    private property <string> site: Marketplace.registration-direct ? Marketplace.exchange-web-site : Marketplace.exchange-site;
+    changed site => { root.copied = false; }
     MarketText {
-        text: @tr("Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA.");
+        text: Marketplace.registration-direct
+            ? @tr("If the browser didn’t open, copy this address and open it in your browser.")
+            : @tr("Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA.");
     }
     Card {
         VerticalLayout {
             padding: 14px;
             spacing: 10px;
             Text {
-                text: Marketplace.exchange-site;
+                text: root.site;
                 color: Theme.text;
                 font-size: 14px;
                 wrap: char-wrap;
                 min-width: 0px;
                 accessible-role: text;
-                accessible-label: Marketplace.exchange-site;
+                accessible-label: root.site;
             }
             copy-site := Btn {
                 text: root.copied ? @tr("Copied") : @tr("Copy address");
-                kind: tonal;
+                kind: primary;
                 clicked => {
                     site-copy.select-all();
                     site-copy.copy();
@@ -606,20 +562,16 @@ export component ExchangeRegisterSheet inherits Sheet {
             }
         }
     }
-    MarketText {
-        text: @tr("An ordinary browser does not open .onion addresses. Then come back and sign in here.");
-        color: Theme.muted;
-        font-size: 13px;
-    }
     register-sign-in := Btn {
-        text: @tr("Sign in");
-        kind: primary;
+        text: @tr("I already have an account");
+        wrap-label: true;
+        kind: outline;
         clicked => {
             Marketplace.register-open = false;
             Marketplace.login-open = true;
         }
     }
-    site-copy := TextInput { text: Marketplace.exchange-site; read-only: true; visible: false; width: 0px; height: 0px; }
+    site-copy := TextInput { text: root.site; read-only: true; visible: false; width: 0px; height: 0px; }
 }
 
 component AssetOption inherits Segment {
@@ -1014,7 +966,7 @@ component FundsCard inherits Card {
         FundingSteps { form: root.form; }
         if root.details: VerticalLayout {
             spacing: 6px;
-            Rectangle { height: 1px; background: Theme.line; }
+            Divider {}
             if Marketplace.signed-in: VerticalLayout {
                 spacing: 4px;
                 MarketHeading { text: @tr("At the exchange"); }
@@ -1112,9 +1064,9 @@ export component ExchangeLoginSheet inherits Sheet {
                 : @tr("OrkoSwap needs Tor. The exchange is unavailable right now.");
         color: Theme.muted;
     }
-    if Marketplace.exchange-reason == "exchange_direct_consent": DirectAsk {}
     if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
     MarketText { text: @tr("Create your exchange account, confirm email and enable 2FA on its website. Withdrawals require 2FA."); color: Theme.muted; font-size: 13px; }
+    if Marketplace.exchange-reason == "exchange_direct_consent": ModuleRoute { service: 2; }
     Field { label: @tr("Exchange username"); text <=> root.user-name; }
     Field { label: @tr("Exchange password"); password-field: true; text <=> root.password; }
     Field { label: @tr("2FA code"); secret: true; text <=> root.otp; }
@@ -1129,8 +1081,8 @@ export component ExchangeLoginSheet inherits Sheet {
             root.otp = "";
         }
     }
-    // Do not show registration over a partially filled credential form.
-    if root.user-name == "" && root.password == "" && root.otp == "": login-account := AccountLink {}
+    // Keep the username in this sheet. Never leave password or 2FA behind the browser.
+    if root.password == "" && root.otp == "": login-account := AccountLink {}
     MarketText {
         text: @tr("OrkoSwap learns your account, email, amounts and on-chain output. If you withdraw to a grin1 address, it also learns that address.");
         color: Theme.muted;
@@ -1182,7 +1134,7 @@ component MarketPane inherits Card {
                 clicked => { Marketplace.tape-folded = !Marketplace.tape-folded; }
             }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         if root.trades: TapeView { shown: Marketplace.tape-folded ? 5 : 30; }
         if !root.trades: BookView {
             shown: Marketplace.book-folded ? 5 : 12;
@@ -1324,7 +1276,7 @@ component OrdersPane inherits Card {
             MarketTab { text: @tr("Transfers"); selected: root.shown == 2; clicked => { root.shown = 2; } }
             if !Device.phone: Rectangle { horizontal-stretch: 1; }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         if root.shown != 2 && !Marketplace.signed-in: MarketText { text: @tr("Sign in to see your orders."); color: Theme.muted; font-size: 13px; }
         if Marketplace.signed-in && root.shown == 0 && !Marketplace.orders-known: MarketText { text: @tr("Reading your orders…"); color: Theme.muted; font-size: 13px; }
         if Marketplace.signed-in && root.shown == 0 && Marketplace.orders-known && Marketplace.orders.length == 0: MarketText { text: @tr("No open orders."); color: Theme.muted; font-size: 13px; }
@@ -1354,7 +1306,7 @@ export component ExchangePanel inherits Card {
         HorizontalLayout {
             spacing: 8px;
             MarketHeading { text: "OrkoSwap"; vertical-alignment: center; }
-            if Marketplace.exchange-enabled: Lamp { horizontal-stretch: 1; }
+            if Marketplace.exchange-enabled: ModuleRoute { service: 2; }
             if Marketplace.exchange-enabled && Marketplace.can-snapshot: IconBtn {
                 sign: Deal.refresh;
                 says: @tr("Refresh exchange data");
@@ -1363,7 +1315,6 @@ export component ExchangePanel inherits Card {
             }
         }
         if !Marketplace.exchange-enabled: MarketText { text: @tr("We have not confirmed an independent audit of OrkoSwap."); color: Theme.muted; }
-        if Marketplace.exchange-reason == "exchange_direct_consent": DirectAsk {}
         if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
         if Marketplace.exchange-enabled && Marketplace.quotes.length > 0: Rectangle {
             border-radius: Theme.corner(10px);
@@ -1403,12 +1354,12 @@ export component ExchangePanel inherits Card {
                 }
             }
         }
-        if !Marketplace.exchange-enabled: Btn {
+        if !Marketplace.exchange-enabled: exchange-center := Btn {
             wrap-label: true;
-            text: @tr("Enable exchange via OrkoSwap") + (Marketplace.exchange-enable-direct ? " · Direct" : "");
+            text: @tr("Network center");
             kind: BtnKind.primary;
             enabled: !Marketplace.exchange-busy;
-            clicked => { Marketplace.set-exchange(true); }
+            clicked => { Marketplace.network-center(2); }
         }
         if Marketplace.exchange-enabled && !Marketplace.signed-in: HorizontalLayout {
             spacing: 8px;
@@ -1507,7 +1458,7 @@ export component ExchangeSheet inherits Sheet {
         spacing: 8px;
         MarketChips { horizontal-stretch: 1; }
         if root.wide: Lamp {}
-        if root.wide && ConnectionCheck.uses-tor: ExchangeRoute {}
+        if root.wide: ModuleRoute { service: 2; }
         if Marketplace.signed-in || Marketplace.remembered-exchange-login: Btn {
             size: S;
             kind: root.details ? BtnKind.tonal : BtnKind.outline;
@@ -1530,16 +1481,11 @@ export component ExchangeSheet inherits Sheet {
     if !root.wide: HorizontalLayout {
         spacing: 8px;
         Lamp { horizontal-stretch: 1; }
-        if ConnectionCheck.uses-tor: ExchangeRoute {}
+        ModuleRoute { service: 2; }
     }
     if ConnectionCheck.failed("exchange_route"): MarketText { text: ConnectionCheck.error; color: Theme.warn; }
     if Marketplace.exchange-error != "": MarketText { text: Marketplace.error-text(Marketplace.exchange-error); color: Theme.warn; }
     if Marketplace.exchange-retry != "": MarketText { text: @tr("Next possible request") + ": " + Marketplace.exchange-retry; color: Theme.warn; }
-    if Marketplace.exchange-reason == "exchange_direct_consent": DirectAsk {}
-    if Marketplace.exchange-route == "direct" && !ConnectionCheck.uses-tor: HorizontalLayout {
-        alignment: start;
-        DirectStop {}
-    }
     FundsCard {
         wide: root.wide;
         wallet: root.wallet;

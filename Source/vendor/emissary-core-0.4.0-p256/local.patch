@@ -19,19 +19,27 @@
 +CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 --- a/emissary-core-0.4.0-p256/Cargo.toml
 +++ b/emissary-core-0.4.0-p256/Cargo.toml
-@@ -151,11 +151,10 @@
- default-features = false
+@@ -137,3 +137,3 @@
+ [dependencies.ml-kem]
+-version = "0.3.0-rc.0"
++version = "0.3.8"
  
+@@ -153,3 +153,3 @@
  [dependencies.p256]
 -version = "0.13.2"
 +version = "=0.14.0"
  features = [
-     "alloc",
+@@ -157,3 +157,2 @@
      "ecdsa",
 -    "ecdsa-core",
  ]
- default-features = false
+@@ -201,6 +200,2 @@
  
+-[dependencies.uint]
+-version = "0.9.5"
+-default-features = false
+-
+ [dependencies.x25519-dalek]
 --- a/emissary-core-0.4.0-p256/src/crypto/mod.rs
 +++ b/emissary-core-0.4.0-p256/src/crypto/mod.rs
 @@ -590,7 +590,7 @@
@@ -57,3 +65,379 @@
          ))
      }
  
+--- a/emissary-core-0.4.0-p256/src/destination/lease_set.rs
++++ b/emissary-core-0.4.0-p256/src/destination/lease_set.rs
+@@ -315,7 +315,7 @@
+     }
+
+     /// Register [`DatabaseStore`] message.
+-    pub fn register_database_store(&mut self, key: Bytes) {
++    pub fn register_database_store(&mut self, key: Bytes, published: Bytes) {
+         if self.key != key {
+             tracing::warn!(
+                 target: LOG_TARGET,
+@@ -323,6 +323,13 @@
+                 key = ?key.to_vec(),
+                 "received DSM for an unknown key",
+             );
++            return;
++        }
++
++        // A restart reuses the destination, but not its tunnels. A reply
++        // for an older signed lease set cannot confirm this publication.
++        // Leave verification and the existing retry timer running.
++        if published != self.lease_set {
+             return;
+         }
+
+@@ -1151,7 +1158,9 @@
+                                 assert_eq!(key.as_ref(), &lookup_key);
+
+                                 // send database store to lease set publisher
+-                                manager.register_database_store(lookup_key);
++                                manager.register_database_store(lookup_key.clone(), Bytes::from_static(b"previous"));
++                                assert!(matches!(manager.state, PublishState::VerifyStorage { .. }));
++                                manager.register_database_store(lookup_key, manager.lease_set.clone());
+                             }
+                             _ => panic!("invalid message type"),
+                         }
+@@ -1333,7 +1342,7 @@
+                                 // send reply only for the last floodfill
+                                 if floodfills.is_empty() {
+                                     // send database store to lease set publisher
+-                                    manager.register_database_store(lookup_key);
++                                    manager.register_database_store(lookup_key, manager.lease_set.clone());
+                                     break;
+                                 }
+                             }
+@@ -1516,7 +1525,7 @@
+
+                                 if lookup_floodfills.is_empty() {
+                                     // send database store to lease set publisher
+-                                    manager.register_database_store(lookup_key);
++                                    manager.register_database_store(lookup_key, manager.lease_set.clone());
+                                     break;
+                                 } else {
+                                     lookup_floodfills.remove(&router_id);
+@@ -2967,7 +2976,7 @@
+                                 assert_eq!(key.as_ref(), &lookup_key);
+
+                                 // send database store to lease set publisher
+-                                manager.register_database_store(lookup_key);
++                                manager.register_database_store(lookup_key, manager.lease_set.clone());
+                                 break;
+                             }
+                             _ => panic!("invalid message type"),
+@@ -3072,7 +3081,7 @@
+                                 assert_eq!(key.as_ref(), &lookup_key);
+
+                                 // send database store to lease set publisher
+-                                manager.register_database_store(lookup_key);
++                                manager.register_database_store(lookup_key, manager.lease_set.clone());
+                                 break;
+                             }
+                             _ => panic!("invalid message type"),
+--- a/emissary-core-0.4.0-p256/src/destination/mod.rs
++++ b/emissary-core-0.4.0-p256/src/destination/mod.rs
+@@ -167,6 +167,9 @@
+
+ /// Context associated with a remote destination.
+ pub struct DestinationContext {
++    /// A failed outbound stream needs a new lookup even before lease expiry.
++    refresh_route: bool,
++
+     /// Lease set.
+     lease_set: LeaseSet2,
+
+@@ -297,7 +300,7 @@
+         }
+
+         if let Some(context) = self.remote_destinations.get(destination_id) {
+-            if !context.lease_set.is_expired::<R>() {
++            if !context.refresh_route && !context.lease_set.is_expired::<R>() {
+                 return LeaseSetStatus::Found;
+             }
+
+@@ -348,6 +351,15 @@
+         });
+
+         LeaseSetStatus::NotFound
++    }
++
++    /// SYN retries exhausted. Preserve existing streams and queued traffic,
++    /// but do not give the failed tunnel set to another outbound stream.
++    pub(crate) fn reject_route(&mut self, destination_id: &DestinationId) {
++        if let Some(context) = self.remote_destinations.get_mut(destination_id) {
++            context.refresh_route = true;
++            self.routing_path_manager.forget_failed_leases(destination_id);
++        }
+     }
+
+     /// Get reference to a [`LeaseSet2`] of the destination identified by `destination_id`.
+@@ -565,7 +577,10 @@
+
+                 match payload {
+                     DatabaseStorePayload::LeaseSet2 { .. } => {
+-                        self.lease_set_manager.register_database_store(key.clone());
++                        self.lease_set_manager.register_database_store(
++                        key,
++                        DatabaseStore::<R>::extract_raw_lease_set(&message.payload),
++                    );
+                         return Ok(Vec::new());
+                     }
+                     DatabaseStorePayload::RouterInfo { .. } => {
+@@ -677,6 +692,7 @@
+
+                             match self.remote_destinations.get_mut(&destination_id) {
+                                 Some(context) => {
++                                    context.refresh_route = false;
+                                     mem::replace(&mut context.lease_set, lease_set)
+                                         .leases
+                                         .into_iter()
+@@ -690,6 +706,7 @@
+                                         DestinationContext {
+                                             lease_set,
+                                             pending_messages: VecDeque::new(),
++                                            refresh_route: false,
+                                             expiring_leases: HashMap::new(),
+                                         },
+                                     );
+@@ -900,7 +917,10 @@
+                         // the lease set caller
+                         match self.remote_destinations.get_mut(&destination_id) {
+                             Some(context) => {
+-                                context.lease_set = lease_set;
++                                context.refresh_route = false;
++                                for lease in mem::replace(&mut context.lease_set, lease_set).leases {
++                                    context.expiring_leases.insert(lease.tunnel_id, lease);
++                                }
+
+                                 mem::take(&mut context.pending_messages).into_iter().for_each(
+                                     |message| {
+@@ -927,6 +947,7 @@
+                                     DestinationContext {
+                                         lease_set,
+                                         pending_messages: VecDeque::new(),
++                                        refresh_route: false,
+                                         expiring_leases: HashMap::new(),
+                                     },
+                                 );
+@@ -1032,12 +1053,19 @@
+             DestinationContext {
+                 lease_set,
+                 pending_messages: VecDeque::new(),
++                refresh_route: false,
+                 expiring_leases: HashMap::new(),
+             },
+         );
+
+         // query lease set and verify it exists
+         assert_eq!(destination.query_lease_set(&remote), LeaseSetStatus::Found);
++        // The first outbound stream exhausted its SYN retries. Unexpired
++        // leases may still point to the recipient's previous process.
++        destination.reject_route(&remote);
++        assert_eq!(destination.query_lease_set(&remote), LeaseSetStatus::NotFound);
++        assert_eq!(destination.query_lease_set(&remote), LeaseSetStatus::Pending);
++        assert!(destination.remote_destinations.contains_key(&remote));
+     }
+
+     #[tokio::test]
+@@ -1068,6 +1096,7 @@
+             DestinationContext {
+                 lease_set,
+                 pending_messages: VecDeque::new(),
++                refresh_route: false,
+                 expiring_leases: HashMap::new(),
+             },
+         );
+@@ -1307,6 +1336,7 @@
+             DestinationContext {
+                 lease_set: expired_lease_set,
+                 pending_messages: VecDeque::new(),
++                refresh_route: false,
+                 expiring_leases: HashMap::new(),
+             },
+         );
+--- a/emissary-core-0.4.0-p256/src/destination/routing_path.rs
++++ b/emissary-core-0.4.0-p256/src/destination/routing_path.rs
+@@ -345,6 +345,12 @@
+                 }
+             })
+         });
++    }
++
++    /// Forget the cached choice for future paths only. Open streams have
++    /// their own handles and keep using their current paths.
++    pub(super) fn forget_failed_leases(&mut self, destination_id: &DestinationId) {
++        self.inbound_tunnels.remove(destination_id);
+     }
+
+     /// Register that a local outbound tunnel has expired.
+--- a/emissary-core-0.4.0-p256/src/sam/session.rs
++++ b/emissary-core-0.4.0-p256/src/sam/session.rs
+@@ -1265,6 +1265,7 @@
+                     }
+                 },
+                 Poll::Ready(Some(StreamManagerEvent::StreamRejected { destination_id })) => {
++                    self.destination.reject_route(&destination_id);
+                     self.pending_outbound.remove(&destination_id);
+                 }
+                 Poll::Ready(Some(StreamManagerEvent::StreamClosed { destination_id })) => {
+--- a/emissary-core-0.4.0-p256/src/destination/session/mod.rs
++++ b/emissary-core-0.4.0-p256/src/destination/session/mod.rs
+@@ -312,6 +312,9 @@
+         destination_id: DestinationId,
+         public_key: StaticPublicKey,
+     ) {
++        if let Some(session) = self.pending.get_mut(&destination_id) {
++            session.refresh_outbound_key(&public_key);
++        }
+         self.remote_destinations.insert(destination_id, public_key);
+     }
+
+@@ -3410,6 +3413,23 @@
+         inbound_private_key: StaticPrivateKey,
+         outbound_private_key: StaticPrivateKey,
+     ) {
++        retry_after_lookup(inbound_private_key, outbound_private_key, None).await
++    }
++
++    #[tokio::test(start_paused = true)]
++    async fn new_session_retried_after_destination_restart() {
++        retry_after_lookup(
++            StaticPrivateKey::random(MockRuntime::rng()),
++            StaticPrivateKey::random(MockRuntime::rng()),
++            Some(StaticPrivateKey::random(MockRuntime::rng())),
++        ).await
++    }
++
++    async fn retry_after_lookup(
++        inbound_private_key: StaticPrivateKey,
++        outbound_private_key: StaticPrivateKey,
++        previous: Option<StaticPrivateKey>,
++    ) {
+         // create inbound `SessionManager`
+         let inbound_public_key = inbound_private_key.public();
+         let (inbound_leaseset, inbound_destination_id) = {
+@@ -3452,6 +3472,12 @@
+             vec![outbound_private_key.public()],
+             outbound_leaseset,
+         );
++        if let Some(old) = previous {
++            // The previous process never answered. NetDb now returns the
++            // same destination with a fresh encryption key.
++            outbound_session.add_remote_destination(inbound_destination_id.clone(), old.public());
++            let _ = outbound_session.encrypt(&inbound_destination_id, vec![0u8; 4]).unwrap();
++        }
+         outbound_session.add_remote_destination(inbound_destination_id.clone(), inbound_public_key);
+
+         // send and handle NS message
+--- a/emissary-core-0.4.0-p256/src/destination/session/session.rs
++++ b/emissary-core-0.4.0-p256/src/destination/session/session.rs
+@@ -204,6 +204,15 @@
+ }
+
+ impl<R: Runtime> PendingSession<R> {
++    /// The destination can survive a restart while its published key changes.
++    /// Only the next outbound attempt uses the refreshed key. Keep previous
++    /// handshakes intact for late replies, and never alter an active session.
++    pub(super) fn refresh_outbound_key(&mut self, key: &StaticPublicKey) {
++        if let PendingSessionState::AwaitingNsr { remote_public_key, .. } = &mut self.state {
++            *remote_public_key = key.clone();
++        }
++    }
++
+     /// Create new [`Session`] from an [`InboundSession`].
+     pub fn new_inbound(
+         local: DestinationId,
+--- a/emissary-core-0.4.0-p256/src/netdb/routing_table.rs
++++ b/emissary-core-0.4.0-p256/src/netdb/routing_table.rs
+@@ -205,3 +205,3 @@
+     fn next_in(&self, i: BucketIndex) -> Option<BucketIndex> {
+-        (0..*i).rev().find_map(|i| self.distance.0.bit(i).then_some(BucketIndex(i)))
++        (0..*i).rev().find_map(|i| self.distance.bit(i).then_some(BucketIndex(i)))
+     }
+@@ -209,3 +209,3 @@
+     fn next_out(&self, i: BucketIndex) -> Option<BucketIndex> {
+-        (*i + 1..NUM_BUCKETS).find_map(|i| (!self.distance.0.bit(i)).then_some(BucketIndex(i)))
++        (*i + 1..NUM_BUCKETS).find_map(|i| (!self.distance.bit(i)).then_some(BucketIndex(i)))
+     }
+@@ -247,3 +247,8 @@
+     use super::*;
+-    use crate::netdb::types::U256;
++
++    fn distance(low: u8) -> Distance {
++        let mut bytes = [0; 32];
++        bytes[31] = low;
++        Distance(bytes)
++    }
+ 
+@@ -285,3 +290,3 @@
+         // Test zooming-in & zooming-out of the iterator using a toy example with set LSB.
+-        let d = Distance(U256::from(0b10011011));
++        let d = distance(0b10011011);
+         let mut iter = ClosestBucketsIter::new(d);
+@@ -306,3 +311,3 @@
+         // Test zooming-in & zooming-out of the iterator using a toy example with unset LSB.
+-        let d = Distance(U256::from(0b01011010));
++        let d = distance(0b01011010);
+         let mut iter = ClosestBucketsIter::new(d);
+--- a/emissary-core-0.4.0-p256/src/netdb/types.rs
++++ b/emissary-core-0.4.0-p256/src/netdb/types.rs
+@@ -26,3 +26,2 @@
+ use sha2::digest::generic_array::{typenum::U32, GenericArray};
+-use uint::construct_uint;
+ 
+@@ -33,7 +32,2 @@
+ };
+-
+-construct_uint! {
+-    /// 256-bit unsigned integer.
+-    pub(super) struct U256(4);
+-}
+ 
+@@ -145,5 +139,4 @@
+     {
+-        let a = U256::from(self.0.as_slice());
+-        let b = U256::from(other.as_ref().0.as_slice());
+-        Distance(a ^ b)
++        let other = other.as_ref();
++        Distance(core::array::from_fn(|i| self.0[i] ^ other.0[i]))
+     }
+@@ -159,3 +152,3 @@
+ #[derive(Copy, Clone, PartialEq, Eq, Default, PartialOrd, Ord, Debug)]
+-pub struct Distance(pub(super) U256);
++pub struct Distance(pub(super) [u8; 32]);
+ 
+@@ -166,3 +159,30 @@
+     pub fn ilog2(&self) -> Option<u32> {
+-        (256 - self.0.leading_zeros()).checked_sub(1)
++        // Big-endian bytes preserve unsigned ordering. Bucket zero is the low bit.
++        self.0.iter().enumerate().find_map(|(index, byte)| {
++            byte.checked_ilog2().map(|bit| (31 - index as u32) * 8 + bit)
++        })
++    }
++
++    pub(super) fn bit(&self, index: usize) -> bool {
++        self.0.iter().rev().nth(index / 8).is_some_and(|byte| byte & (1 << (index % 8)) != 0)
++    }
++}
++
++#[test]
++fn distance_buckets_follow_big_endian_xor_order() {
++    let origin = KeyBytes::new([0xa5; 32]);
++    let mut previous = origin.distance(&origin);
++    assert_eq!(previous.ilog2(), None);
++    for i in 0..256 {
++        let mut bytes = [0xa5; 32];
++        bytes[31 - i / 8] ^= 1 << (i % 8);
++        let other = KeyBytes::new(bytes);
++        let distance = origin.distance(&other);
++        assert_eq!(distance, other.distance(&origin));
++        assert_eq!(distance.ilog2(), Some(i as u32));
++        assert!(distance > previous);
++        for bit in 0..256 {
++            assert_eq!(distance.bit(bit), bit == i);
++        }
++        previous = distance;
+     }

@@ -5,23 +5,18 @@
 #   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\get-tor-bridge-programs.ps1
 # Nothing is run from the archive here. Result: C:\DHW\dist\tor-expert-bundle\<version>\<platform>\
 param(
-    [string]$Version = '16.0.1',
+    [string]$Version,
     [string]$Platform = 'windows-x86_64',
     [string]$Store = 'C:\DHW\dist\tor-expert-bundle',
     [string]$AndroidLyrebirdDirectory
 )
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-# SHA-256 of the archives this project was built with. An archive that differs is refused.
-$pinned = @{
-    'windows-x86_64-16.0.1'  = '9eed3c3ff1fe43df034ce360196c9ec95472560d77ff55614d0cd5120edea27b'
-    'linux-x86_64-16.0.1'    = '7039cb16060ab22e669852e55774d894b55f25ea8bd0ab7194d3478429a58725'
-    'linux-aarch64-16.0.1'   = '67040520d44c87ccaaf5aa7df0dc1ff122eb938dbb600ae7722e8b6b75282a4b'
-    'macos-aarch64-16.0.1'   = '0b7d022017c31e3f972d06465bcd7ac50feb66ac825547419a934914fe4bb156'
-    'macos-x86_64-16.0.1'    = '15464d99adc3bb4de1308260d79878336b04a1ac1aeff83e10f192de7d235946'
-    'android-aarch64-16.0.1' = '0091927b9fd72992a88021d55416b23a8380dc39a70c4b73a2cca9ee6a3dbcec'
-    'android-armv7-16.0.1'   = 'dc41baf7fcd23eca898085fa1833c9cb7fd3c4ce0018972d509e17f588de998f'
-    'android-x86_64-16.0.1'  = 'cdb1b567ffe8f93ed21b5a8ca3cc72571387e8cf16055ce76084bb81ddc56674'
+# Shared pins verified against the Tor Browser developers' signed checksums.
+$pinned = (ConvertFrom-StringData (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'tools-release\tor-bundle.txt') -Raw -ErrorAction Stop))
+if (-not $Version) { $Version = $pinned.version }
+if ($Version -ne $pinned.version -or $pinned[$Platform] -notmatch '^[0-9a-f]{64}$') {
+    throw "Unpinned Tor Expert Bundle $Platform-$Version"
 }
 # The key Tor Browser releases are signed with (torbrowser@torproject.org).
 $signer = 'EF6E286DDA85EA2A4BA7DE684E2C6E8793298290'
@@ -55,14 +50,9 @@ $listed = ($line.Line -split '\s+')[0].ToLower()
 if ($listed -ne $hash) { Say "REFUSED: the checksum differs from the published one ($listed)"; exit 2 }
 Say "checksum: the same as in the published list"
 
-# 2. the checksum this project pinned, once there is one
-$key = "$Platform-$Version"
-if ($pinned.ContainsKey($key)) {
-    if ($pinned[$key] -ne $hash) { Say "REFUSED: the checksum differs from the pinned one"; exit 2 }
-    Say "pinned:   the same as pinned in this script"
-} else {
-    Say "pinned:   nothing pinned yet for $key"
-}
+# 2. require the checksum pinned for this platform and version
+if ($pinned[$Platform] -ne $hash) { Say "REFUSED: the checksum differs from the pinned one"; exit 2 }
+Say "pinned:   the same as in tor-bundle.txt"
 
 # 3. the signature on the list, when gpg is here. Not having gpg is said, not hidden.
 $gpg = $null
@@ -107,13 +97,13 @@ Say "signature of the list: $signature"
 if ($signature -like 'NOT ACCEPTED*') { exit 2 }
 
 if ($AndroidLyrebirdDirectory) {
-    if ($Platform -notin 'android-aarch64','android-x86_64' -or !$pinned.ContainsKey($key)) {
+    if ($Platform -notin 'android-aarch64','android-x86_64' -or !$pinned.ContainsKey($Platform)) {
         throw 'Android packaging requires a pinned Tor archive for this ABI.'
     }
     # Keep the archive read-locked from its digest check through extraction.
     $stream = [IO.File]::Open($archive, 'Open', 'Read', 'Read')
     try {
-        if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $pinned[$key]) {
+        if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $pinned[$Platform]) {
             throw 'Tor archive changed before Android packaging.'
         }
         $fresh = (New-Item -ItemType Directory -Path $AndroidLyrebirdDirectory -ErrorAction Stop).FullName

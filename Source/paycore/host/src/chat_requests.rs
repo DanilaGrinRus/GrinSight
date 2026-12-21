@@ -2,6 +2,8 @@
 #[cfg(test)]
 mod tests;
 mod wire;
+mod v2;
+mod presentation;
 
 use crate::{
     bad_params,
@@ -22,8 +24,8 @@ use std::{
 };
 use wire::{decode_address, encode_address, peer_key, random_id, valid_name, Packet, TTL};
 type Key = [u8; 32];
-// Older snapshots have a fixed ten-use code. Only newly issued codes
-// default to a single use. Unlimited is a distinct, explicit choice.
+// Legacy snapshots used ten requests. Separate codes default to one;
+// a saved v2 card explicitly requests an unlimited code.
 #[derive(Clone, Copy, Serialize, Deserialize)]
 enum CardLimit {
     Count(std::num::NonZeroU32),
@@ -37,14 +39,16 @@ impl Default for CardLimit {
 }
 
 const MAX_SEPARATE: usize = 128;
-// Of the 512 records, the last 64 are never given to a request that came
-// without an invitation code: a full screen of invited people still fits.
+// Reserve 64 of 512 slots for invited contacts.
 const MAX_OPEN_ITEMS: usize = 448;
-// 0.5.4A: when those places or the screen of waiting requests are taken, a new
-// uninvited request takes the place of the uninvited one that waited longest,
-// at most once in this many seconds: a flood cannot turn the screen over at
-// once, and the owner has time to confirm a change of the mode.
+// At capacity, replace the oldest uninvited request at most once a minute.
 const DISPLACE_EVERY: u64 = 60;
+
+pub(crate) fn valid_id(s: &str) -> bool {
+    s.len() == 32
+        && s.bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
 
 #[derive(Clone, Serialize, Deserialize)]
 struct SeparateCard {
@@ -145,6 +149,8 @@ impl Item {
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 struct Saved {
+    #[serde(default)]
+    presentation: presentation::Binding,
     owner: Key,
     mode: Mode,
     // A generation invalidates stale issuance requests. It never admits an incoming packet.
@@ -160,6 +166,10 @@ struct Saved {
     #[serde(default)]
     separate: Vec<SeparateCard>,
     blocked: BTreeSet<Key>,
+    // A previously rejected introduction must not silently suppress ordinary
+    // messages after the owner later adds that person.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    blocked_chat: BTreeSet<Key>,
     items: Vec<Item>,
     since: u64,
     // When a waiting request last gave its place to a new one. Never written.
@@ -172,6 +182,20 @@ fn npub(key: &Key) -> Result<String, HostFail> {
 }
 
 impl Saved {
+    fn set_chat_block(&mut self, key: Key, peer: Option<Key>, blocked: bool) -> Result<(), HostFail> {
+        let keys = std::iter::once(key).chain(peer);
+        if blocked {
+            let extra = keys.clone().filter(|k| !self.blocked_chat.contains(k)).count();
+            if self.blocked_chat.len().saturating_add(extra) > 256 {
+                return Err(bad_params("blocked"));
+            }
+            self.blocked_chat.extend(keys);
+        } else {
+            for k in keys { self.blocked_chat.remove(&k); }
+        }
+        Ok(())
+    }
+
     fn upgrade_cards(&mut self) -> Result<(), HostFail> {
         if self.mode != Mode::Card || !self.epoch.is_empty() {
             return Ok(());
@@ -225,6 +249,9 @@ impl Saved {
             .iter_mut()
             .find(|c| c.code == code)
             .ok_or_else(|| bad_params("code"))?;
+        if self.presentation.handle == card.handle {
+            return Err(bad_params("permanent personal invitation"));
+        }
         card.limit = CardLimit::read(&args["limit"])?;
         Ok(())
     }
@@ -233,6 +260,7 @@ impl Saved {
         let mut incoming = Vec::new();
         let mut outgoing = Vec::new();
         for item in &self.items {
+            if item.packet.v2() { continue; }
             if item.phase == Phase::Incoming {
                 incoming.push(json!({"id":item.handle,"npub":npub(&item.peer)?,"name":item.name,"address":item.address,"text":item.packet.text}));
             } else if item.outbound() {
@@ -256,7 +284,8 @@ impl Saved {
             "mode":self.mode, "epoch":self.epoch, "cards":cards,
             "cards_full":self.separate.len() >= MAX_SEPARATE && self.separate.iter().all(|c| c.limit.remaining(c.used) != Some(0)),
             "incoming":incoming, "outgoing":outgoing,
-            "blocked":blocked, "ready":true
+            "blocked":blocked, "ready":true,
+            "blocked_contacts": self.blocked_chat.iter().map(|k| crate::profile::hex(k)).collect::<Vec<_>>()
         }))
     }
 
@@ -277,13 +306,23 @@ impl Saved {
             return None;
         }
         let p = Packet::read(&text, net, now)?;
+        if p.v2() { p.intro(net, from)?; }
         if p.accept {
             let item = self.items.iter_mut().find(|i| {
                 i.peer == from
                     && i.packet.id == p.id
+                    && i.packet.v2() == p.v2()
                     && i.packet.at == p.at
                     && matches!(i.phase, Phase::Sent | Phase::Queued)
             })?;
+            if p.v2() {
+                let a = item.packet.intro(net,self.owner)?;
+                let b = p.intro(net,from)?;
+                if a.sender().id()!=b.recipient() || a.recipient()!=b.sender().id() {return None;}
+                item.packet=p;
+                item.phase=Phase::Incoming;
+                return Some(());
+            }
             item.phase = Phase::Completing;
             return Some(());
         }
@@ -323,7 +362,11 @@ impl Saved {
             Admission::Open => (),
             Admission::Separate(index) => {
                 let card = self.separate.get_mut(index)?;
-                card.used = card.used.saturating_add(1);
+                if card.handle != self.presentation.handle
+                    || !matches!(card.limit, CardLimit::Unlimited)
+                {
+                    card.used = card.used.saturating_add(1);
+                }
             }
         }
         self.items.push(Item {
@@ -387,6 +430,7 @@ impl Saved {
             tag: String::new(),
             work: 0,
         };
+        if p.v2(){return Err(bad_params("reserved request"));}
         p.prepare(net, field(args, "code"), self.owner, to)?;
         self.items.push(Item {
             peer: to,
@@ -406,6 +450,7 @@ impl Saved {
             .find(|i| i.handle == id && i.phase == Phase::Incoming)
             .ok_or_else(|| bad_params("id"))?;
         match action {
+            "accept" if item.packet.v2() => return Err(bad_params("contact approval required")),
             "accept" => item.phase = Phase::Approving,
             "block" => {
                 let peer = item.peer;
@@ -447,6 +492,7 @@ impl Saved {
         self.since = now;
         self.legacy_code.clear();
         self.separate.clear();
+        self.presentation.clear();
         // Renewing access to the inbox must not discard its contents.
         if rotating {
             return Ok(());
@@ -465,6 +511,8 @@ fn field<'a>(args: &'a Value, key: &str) -> &'a str {
 }
 
 pub(super) struct Service {
+    invitation_guard: Option<ModuleFile>,
+    identity:Option<Key>,
     file: Option<ModuleFile>,
     net: Network,
     saved: Option<Saved>,
@@ -485,6 +533,10 @@ impl Service {
         .ok();
         Self {
             file,
+            invitation_guard: crate::session::guard_path(places, &secrets.instance).ok()
+                .and_then(|dir| ModuleFile::new(dir.join("contact-invitations"), &secrets.root,
+                    b"GrinSight personal invitation witness v2", 512).ok()),
+            identity:crate::contact_v2::Identity::from_profile(secrets).ok().map(|id|id.id()),
             net: secrets.network,
             saved: None,
             last: None,
@@ -504,7 +556,7 @@ impl Service {
             .file
             .as_ref()
             .ok_or_else(|| bad_params("request store"))?;
-        if let Err(error) = file.save(&draft) {
+        if let Err(error) = self.save_guarded(file, &draft) {
             // A directory sync can fail after replacement. Reload before
             // allowing another request against a potentially stale count.
             self.saved = None;
@@ -520,13 +572,7 @@ impl Service {
             return Ok(false);
         };
         if self.saved.is_none() {
-            self.saved = Some(
-                self.file
-                    .as_ref()
-                    .ok_or_else(|| bad_params("request store"))?
-                    .load()
-                    .map_err(profile_io)?,
-            );
+            self.load_guarded(now)?;
         }
         let s = self.state()?;
         if s.owner != id.public {
@@ -534,8 +580,10 @@ impl Service {
                 owner: id.public,
                 mode: s.mode,
                 blocked: s.blocked.clone(),
+                blocked_chat: s.blocked_chat.clone(),
                 ..Saved::default()
             };
+            fresh.presentation.managed = s.presentation.managed;
             fresh.change_mode(fresh.mode, if s.owner == [0; 32] { 0 } else { now })?;
             self.save(fresh)?;
         } else if s.mode == Mode::Card && s.epoch.is_empty() {
@@ -577,18 +625,19 @@ impl Service {
             .iter_mut()
             .filter(|i| matches!(i.phase, Phase::Approving | Phase::Completing))
         {
-            let mut params = json!({"key":hex::encode(i.peer),"name":i.name,"chat_only":true});
+            let mut params = serde_json::Map::new();
+            params.insert("key".into(), hex::encode(i.peer).into());
+            params.insert("name".into(), json!(i.name));
+            params.insert("chat_only".into(), Value::Bool(true));
             if !i.address.is_empty() {
-                params["address"] = hex::encode(
-                    decode_address(self.net, &i.address).ok_or_else(|| bad_params("address"))?,
-                )
-                .into();
+                let address = decode_address(self.net, &i.address).ok_or_else(|| bad_params("address"))?;
+                params.insert("address".into(), hex::encode(address).into());
             }
             let req =
                 json!({"jsonrpc":"2.0","method":"paycore.contacts.add","id":1,"params":params});
             let response: Value = serde_json::from_str(&bridge.call(&req.to_string()))
                 .map_err(|_| bad_params("contact"))?;
-            if !response["result"]["added"].is_boolean() {
+            let Some(was_added) = response.pointer("/result/added").and_then(Value::as_bool) else {
                 // No receipt on failure (e.g. a full address book). Let the
                 // recipient retry or decline instead of losing the item.
                 if i.phase == Phase::Approving {
@@ -597,8 +646,8 @@ impl Service {
                     failed = true;
                 }
                 continue;
-            }
-            if requested == Some(i.handle.as_str()) && response["result"]["added"] == true {
+            };
+            if requested == Some(i.handle.as_str()) && was_added {
                 added = Some(hex::encode(i.peer));
             }
             i.phase = if i.phase == Phase::Approving {
@@ -633,6 +682,7 @@ impl Service {
             }
             return Err(bad_params("identity"));
         }
+        bridge.set_blocked_chat(&self.state()?.blocked_chat);
         if action == "status" {
             return self.state()?.status();
         }
@@ -643,11 +693,25 @@ impl Service {
             "issue" => issued = Some(d.issue(&args)?),
             "limit" => d.set_limit(&args)?,
             "mode" => {
-                let mode =
-                    serde_json::from_value(args["mode"].clone()).map_err(|_| bad_params("mode"))?;
-                d.set_mode(mode, &args["confirmed_incoming"], now)?;
+                let mode = args.get("mode").ok_or_else(|| bad_params("mode"))?;
+                let mode = Mode::deserialize(mode).map_err(|_| bad_params("mode"))?;
+                d.set_mode(mode, args.get("confirmed_incoming").unwrap_or(&Value::Null), now)?;
             }
             "rotate" if d.mode == Mode::Card => d.change_mode(Mode::Card, now)?,
+            "revoke" if d.mode == Mode::Card => d.revoke(field(&args,"id"))?,
+            "block-contact" | "unblock-contact" => {
+                let key: Key = hex::decode(field(&args, "key"))
+                    .ok().and_then(|v| v.try_into().ok()).ok_or_else(|| bad_params("key"))?;
+                let block = action == "block-contact";
+                if block && !bridge.core().contacts().iter().any(|c| c.key == key) {
+                    return Err(bad_params("contact"));
+                }
+                // An unlinked or deleted key can still be unblocked by itself.
+                let peer = bridge.core().contact_linked_key(&key);
+                let expected = peer.map(|p| crate::profile::hex(&p)).unwrap_or_default();
+                if field(&args, "peer") != expected { return Err(bad_params("peer")); }
+                d.set_chat_block(key, peer, block)?;
+            }
             "unblock" => {
                 d.blocked.remove(&peer_key(field(&args, "npub"))?);
             }
@@ -655,6 +719,7 @@ impl Service {
             _ => return Err(bad_params("action")),
         }
         self.save(d)?;
+        bridge.set_blocked_chat(&self.state()?.blocked_chat);
         self.last = None;
         let added = if action == "accept" {
             self.finish(bridge, Some(field(&args, "id")))?
@@ -662,11 +727,12 @@ impl Service {
             None
         };
         let mut status = self.state()?.status()?;
+        let fields = status.as_object_mut().ok_or_else(|| bad_params("status"))?;
         if let Some(key) = added {
-            status["added_key"] = key.into();
+            fields.insert("added_key".into(), key.into());
         }
         if let Some(card) = issued {
-            status["issued"] = card;
+            fields.insert("issued".into(), card);
         }
         Ok(status)
     }
@@ -689,6 +755,7 @@ impl Service {
         if !self.refresh(bridge, now)? {
             return Ok(());
         }
+        bridge.set_blocked_chat(&self.state()?.blocked_chat);
         let _ = self.finish(bridge, None);
         let s = self.state()?;
         let listen = s.mode != Mode::Off
@@ -738,6 +805,7 @@ impl Service {
             changed = true;
         }
         for packet in incoming {
+            if !self.valid_recipient(&packet,now){continue;}
             changed |= d.receive(self.net, packet, now).is_some()
         }
         if changed {

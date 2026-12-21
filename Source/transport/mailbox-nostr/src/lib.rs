@@ -24,7 +24,7 @@ use fly_nostr::nostr::contact_session::{
 };
 use fly_nostr::nostr::protocol;
 use fly_paycore_mailbox::{reserved_invitation, Envelope, Incoming, Mailbox, Published, MAX_MESSAGE_LEN, MESSAGE_PREFIX};
-use nostr_sdk::{Event, EventId, JsonUtil, Keys, PublicKey, Timestamp};
+use ::nostr::prelude::{Event, EventId, Keys, PublicKey, Timestamp};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
@@ -50,8 +50,9 @@ pub const LOOK_BUDGET: Duration = Duration::from_secs(2);
 /// After the first relay took a message, how long the others are still
 /// given to say so.
 pub const AFTER_FIRST: Duration = Duration::from_millis(1500);
-/// Longest wait for a connection to one relay through Tor.
-pub const TOR_CONNECT: Duration = Duration::from_secs(12);
+/// A cold Tor circuit and WSS upgrade can take over 20 s. This only
+/// bounds the background connection. Calls still stop at their own budget.
+pub const TOR_CONNECT: Duration = Duration::from_secs(30);
 /// Longest wait for a connection to one relay without Tor.
 pub const DIRECT_CONNECT: Duration = Duration::from_secs(6);
 /// A connection on its way. It runs in the background, on the mailbox's
@@ -210,7 +211,7 @@ where
     C: Connector,
     F: FnOnce(&tokio::runtime::Runtime) -> Result<C, String>,
 {
-    let secret = nostr_sdk::SecretKey::from_slice(&config.identity_secret)
+    let secret = ::nostr::prelude::SecretKey::from_slice(&config.identity_secret)
         .map_err(|_| "the identity key is not usable".to_string())?;
     let keys = Keys::new(secret);
     if keys.public_key().to_bytes() != config.identity_public {

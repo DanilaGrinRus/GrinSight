@@ -52,26 +52,13 @@ fn plan(saved: Option<Mode>, blocked: bool, bridges_available: bool) -> VecDeque
     if saved == Some(Mode::Own) {
         return [attempt(Mode::Own)].into();
     }
-    if saved == Some(Mode::WebTunnel) {
-        return bridges_available.then(|| attempt(Mode::WebTunnel)).into_iter().collect();
-    }
-    let mut ways = VecDeque::new();
-    if let Some(mode) = saved.filter(|m| *m != Mode::Direct || !blocked) {
-        if mode == Mode::Direct || bridges_available {
-            ways.push_back(attempt(mode));
-        }
-    }
-    // 0.5.3: WebTunnel last: its bridges are asked of the Tor Project's
-    // service through a CDN when none are kept (`fetch_webtunnel`)
-    for way in [attempt(Mode::Direct), attempt(Mode::Obfs4), attempt(Mode::Snowflake), attempt(Mode::WebTunnel)] {
-        if ways.iter().any(|saved| saved.mode == way.mode) {
-            continue;
-        }
-        if (way.mode == Mode::Direct && !blocked) || (way.mode != Mode::Direct && bridges_available) {
-            ways.push_back(way);
-        }
-    }
-    ways
+    // A receipt supplies the exact bridge lines, not the priority. Manual
+    // checks and private bridge files are handled separately in run().
+    [Mode::Direct, Mode::WebTunnel, Mode::Obfs4, Mode::Snowflake]
+        .into_iter()
+        .filter(|mode| if *mode == Mode::Direct { !blocked } else { bridges_available })
+        .map(attempt)
+        .collect()
 }
 
 fn mode_name(mode: Mode) -> &'static str {
@@ -232,7 +219,8 @@ impl HostStatus {
             board_forced_tor: value.get("board_forced_tor").and_then(Value::as_bool) == Some(true),
             exchange_forced_tor: value.get("exchange_forced_tor").and_then(Value::as_bool) == Some(true),
             glaux_paused: value.get("glaux_paused").and_then(Value::as_bool) == Some(true),
-            route_profile: value.get("route_profile").and_then(Value::as_u64).filter(|id| *id <= 2).unwrap_or_default() as i32,
+            route_profile: value.get("route_profile").and_then(Value::as_u64)
+                .filter(|id| *id <= 2).and_then(|id| i32::try_from(id).ok()).unwrap_or_default(),
             nostr_direct: value.get("nostr_direct").and_then(Value::as_bool) == Some(true),
             sync_over_tor: value.get("sync_over_tor").and_then(Value::as_bool) == Some(true),
         })
@@ -243,6 +231,14 @@ impl HostStatus {
     }
 
     pub(super) fn direct(&self) -> bool { self.route == Route::Direct }
+
+    fn address_profile(&self) -> bool {
+        self.route_profile == 2 && !self.sync_over_tor && self.nostr_direct
+    }
+
+    fn probe_relays_over_tor(&self) -> bool {
+        self.nostr && !self.address_profile()
+    }
 
     fn using_builtin_fallback(&self) -> bool {
         self.nostr && matches!(self.route, Route::Tor(_)) && !self.nostr_direct
@@ -377,6 +373,12 @@ impl Drop for Probe {
     }
 }
 
+/// The child gets a timeout in seconds. The parent also budgets time for its receipt.
+struct ProbeBudget {
+    seconds: u64,
+    deadline: Instant,
+}
+
 #[derive(Clone)]
 struct Targets {
     chain: PathBuf,
@@ -393,15 +395,18 @@ struct Targets {
 
 impl Targets {
     fn from_status(app: &App, status: &HostStatus) -> Option<Self> {
+        let nostr = status.probe_relays_over_tor();
         Some(Self {
             chain: helper("--chain")?,
             transport: helper("--transport"),
             scratch: crate::settings_directory(&preference_path()?).to_path_buf(),
             network: if status.network.unwrap_or_else(|| app.get_testnet()) { "test" } else { "main" },
-            relays: status.relays.clone(),
-            quick_relays: status.quick_relays,
+            relays: if nostr { status.relays.clone() } else { Vec::new() },
+            quick_relays: nostr && status.quick_relays,
             peers: status.peers.clone(),
-            nostr: status.nostr,
+            // The node probe checks the transaction broadcast path. A direct
+            // Nostr service is neither a prerequisite nor evidence for Tor.
+            nostr,
             allow_bridge_download: app.global::<ConnectionCheck>().get_allow_bridge_download(),
             webtunnel_route: match status.route {
                 Route::Tor(mode) if app.global::<crate::ui::Lamps>().get_tor_tone() == 1 =>
@@ -411,14 +416,18 @@ impl Targets {
         })
     }
 
-    fn probe(&self, state: &Path, cache: &Path, bridge: &Path, deadline: Instant, seconds: u64, cancelled: &AtomicBool, node_ready: &AtomicBool) -> Result<Evidence, ProbeError> {
+    fn probe(
+        &self, state: &Path, cache: &Path, bridge: &Path, budget: ProbeBudget,
+        cancelled: &AtomicBool, node_ready: &AtomicBool,
+    ) -> Result<Evidence, ProbeError> {
         use std::ffi::OsStr;
+        let ProbeBudget { seconds, deadline } = budget;
         let seconds = seconds.to_string();
         // Tor keeps its directory between checks of the same way, so a repeat
         // check does not download the whole network list again.
         let chain_dir = cache.join("grin");
         let relay_dir = cache.join("nostr");
-        if private_dirs(&chain_dir).is_err() || private_dirs(&relay_dir).is_err() {
+        if private_dirs(&chain_dir).is_err() || (self.nostr && private_dirs(&relay_dir).is_err()) {
             return Err(ProbeStart);
         }
         let node = (|| {
@@ -459,7 +468,7 @@ impl Targets {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CheckKind { Foreground, Setup, Background, Return }
+enum CheckKind { Foreground, Setup, Background, Return, Payments }
 
 struct Check {
     targets: Targets,
@@ -626,6 +635,16 @@ impl State {
             && !self.retry_with_direct_sync()
     }
 
+    // An old pause may offer the saved choice, but is never itself consent.
+    fn can_offer_address_start(&self) -> bool {
+        self.unlocked && self.status.as_ref().is_some_and(|s| {
+            s.route == Route::Pending && s.revision.is_some() && !s.legacy_bridges_unreadable
+                && !s.temporary_sync && !s.sync_over_tor
+                && ((!s.asked && self.setup == Some(SetupStage::Sync) && s.route_profile == 0)
+                    || (s.address_profile() && self.can_resume_direct_sync()))
+        })
+    }
+
     fn retry_with_direct_sync(&self) -> bool {
         self.unlocked && self.setup == Some(SetupStage::Failed) && self.retry_sync_revision.is_some()
             && self.status.as_ref().is_some_and(|s| s.route == Route::Pending && s.asked
@@ -778,8 +797,7 @@ pub(super) fn unlocked(app: &App, status: HostStatus) {
     app.global::<ConnectionCheck>().set_return_after_bridges(false);
     let detached = status.temporary_sync;
     if status.route == Route::Pending {
-        let phone = app.global::<crate::ui::Device>().get_phone();
-        app.global::<ConnectionCheck>().set_setup_chain_tor(!phone || status.sync_over_tor);
+        app.global::<ConnectionCheck>().set_setup_chain_tor(status.sync_over_tor);
     }
     update(app, status);
     STATE.with(|state| {
@@ -789,6 +807,9 @@ pub(super) fn unlocked(app: &App, status: HostStatus) {
         match status.route {
             Route::Pending if !status.asked => state.setup = Some(SetupStage::Automatic),
             Route::Pending => state.setup = Some(SetupStage::Offline),
+            Route::Tor(Mode::Direct) if status.address_profile() && status.checked.is_none() => {
+                state.startup = Some(CheckKind::Payments);
+            }
             Route::Direct if !status.declined => {
                 let (probe, no_ask) = preference_path().as_deref().and_then(|path| count_direct_launch(path).ok()).unwrap_or_default();
                 state.no_ask = no_ask;
@@ -876,7 +897,7 @@ fn cached_text(path: &Path, limit: u64) -> Option<String> {
     let meta = std::fs::symlink_metadata(path).ok()?;
     if !meta.is_file() || meta.len() > limit { return None; }
     let mut text = String::new();
-    std::fs::File::open(path).ok()?.take(limit + 1).read_to_string(&mut text).ok()?;
+    std::fs::File::open(path).ok()?.take(limit.checked_add(1)?).read_to_string(&mut text).ok()?;
     (text.len() as u64 <= limit).then_some(text)
 }
 
@@ -1327,7 +1348,7 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
         let sample = |seconds| {
             let now = Instant::now();
             let deadline = now.checked_add(Duration::from_secs(seconds).saturating_add(RECEIPT_GRACE)).unwrap_or(now);
-            targets.probe(state.path(), &cache, &bridge, deadline, seconds, &worker, &node_seen)
+            targets.probe(state.path(), &cache, &bridge, ProbeBudget { seconds, deadline }, &worker, &node_seen)
         };
         let result = sample(attempt.seconds).and_then(|first| {
             if !first.node || worker.load(Ordering::Acquire) { return Ok(Evidence::default()); }
@@ -1493,7 +1514,7 @@ fn show_failure(app: &App, interrupted: bool, failure: Outcome) {
     show(app);
 }
 
-// Only the visible login question may apply the phone default. A retry
+// Only the visible login question may apply the default. A retry
 // after a failed check (including after restart) keeps the saved choice.
 fn setup_sync_tor(status: &HostStatus, stage: Option<SetupStage>, selected: bool) -> bool {
     if stage == Some(SetupStage::Sync) {
@@ -1505,6 +1526,17 @@ fn setup_sync_tor(status: &HostStatus, stage: Option<SetupStage>, selected: bool
 
 fn submit_decision(app: &App, decision: Decision) {
     submit_with_method(app, decision, None);
+}
+
+fn plain_tor_allowed(app: &App) -> bool {
+    let check = app.global::<ConnectionCheck>();
+    check.get_try_direct() && !check.get_blocked()
+        && bridge_choice().is_none_or(|(mode, _)| mode == Mode::Direct)
+}
+
+fn address_start_params() -> Value {
+    json!({"action":"tor", "route_profile":2, "way":"tor", "bridges":"", "checked":false,
+        "sync_over_tor":false, "nostr_direct":true, "confirmed":true, "consent":true})
 }
 
 fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, String)>) {
@@ -1536,8 +1568,19 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
     // A background retry reuses the saved choice. It cannot grant a new direct route.
     let reviewed = onboarding || STATE.with(|state| state.borrow().setup == Some(SetupStage::Sync));
     let confirmed = reviewed && (nostr_direct == Some(true) || chain == Some(false));
+    // Install the selected route before spawning a probe. Temporary grants
+    // are still used for a one-off exception or a bridge-only setup.
+    let address_start = matches!(decision, Decision::Start(true)) && method.is_none()
+        && way == Route::Pending && revision.is_some() && chain == Some(false)
+        && if onboarding {
+            profile == Some(2) && !wizard.get_bridges() && plain_tor_allowed(app)
+        } else {
+            global.get_offer_address_start() && !global.get_setup_chain_tor()
+                && STATE.with(|state| state.borrow().can_offer_address_start()) && plain_tor_allowed(app)
+        };
     let mut params = match decision {
         Decision::Direct { declined } => json!({"action":"direct","consent":true,"decline_automatic":declined}),
+        Decision::Start(_) if address_start => address_start_params(),
         Decision::Start(now) => json!({"action":"checking","temporary_sync":now,"temporary_only":now && !onboarding,"consent":now,"sync_over_tor":chain,"nostr_direct":nostr_direct,"route_profile":profile,"confirmed":confirmed}),
         Decision::Offline => json!({"action":"offline"}),
         Decision::Revoke { .. } => json!({"action":"stop_temporary_sync"}),
@@ -1554,6 +1597,9 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
         let receipt = result.ok().as_ref().and_then(HostStatus::read);
         let accepted = receipt.as_ref().is_some_and(|status| match decision {
             Decision::Direct { declined } => status.direct() && status.asked && status.declined == declined,
+            Decision::Start(_) if address_start => status.route == Route::Tor(Mode::Direct)
+                && status.asked && status.address_profile() && !status.temporary_sync && status.checked.is_none()
+                && status.revision == revision.and_then(|r| r.checked_add(1)),
             Decision::Start(now) => status.route == Route::Pending && status.asked && status.temporary_sync == now
                 && chain.is_none_or(|on| status.sync_over_tor == on)
                 && profile.is_none_or(|id| id == status.route_profile)
@@ -1573,7 +1619,7 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
         }
         // A first-run choice is applied only after the host has accepted it
         // for this unlocked wallet. A temporary sync or retry is not consent.
-        if matches!(decision, Decision::Direct { .. }) || (onboarding && confirmed) {
+        if matches!(decision, Decision::Direct { .. }) || address_start || (onboarding && confirmed) {
             global.invoke_remember_ip(true);
         }
         if onboarding {
@@ -1585,6 +1631,14 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
         match decision {
             Decision::Direct { .. } => {
                 STATE.with(|state| state.borrow_mut().setup = Some(SetupStage::DirectNotice));
+                global.set_open(false);
+            }
+            Decision::Start(_) if address_start => {
+                STATE.with(|state| {
+                    let mut state = state.borrow_mut();
+                    state.setup = None;
+                    state.startup = Some(CheckKind::Payments);
+                });
                 global.set_open(false);
             }
             Decision::Start(_) => start_setup(app, method),
@@ -1679,6 +1733,8 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         state.suggestion = None;
         state.bridge_draft = choice.as_ref().filter(|(mode, _)| matches!(mode, Mode::Own | Mode::WebTunnel)).cloned();
         let Some(status) = state.status.as_ref() else { return false };
+        if kind == CheckKind::Payments && (!status.address_profile() || status.route != Route::Tor(Mode::Direct)
+            || status.checked.is_some() || state.check.is_some()) { return false; }
         let Some(targets) = Targets::from_status(app, status) else { return false };
         let expected = status.route;
         let revision = status.revision;
@@ -1696,8 +1752,18 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         });
         let keep_partial = saved.as_ref().filter(|_| status.using_builtin_fallback()
             && matches!(kind, CheckKind::Setup | CheckKind::Foreground)).map(|(mode, _)| *mode);
-        let remaining = if let Some((mode, _)) = choice {
-            [Attempt { mode, seconds: budget(mode) }].into()
+        // A private bridge file awaiting its first receipt, or a background
+        // health check of an existing bridge, must not trigger a bare Tor dial.
+        let pinned = choice.as_ref().or(bridge.as_ref()).map(|(mode, _)| *mode)
+            .filter(|mode| choice.is_some() || matches!(mode, Mode::WebTunnel | Mode::Own))
+            .or_else(|| saved.as_ref().map(|(mode, _)| *mode)
+                .filter(|mode| kind == CheckKind::Background && *mode != Mode::Direct));
+        let remaining = if let Some(mode) = pinned {
+            let mut single = VecDeque::new();
+            if choice.is_some() || (ticked(ways, mode) && (mode == Mode::Own || with(|f| f.tor_program))) {
+                single.push_back(Attempt { mode, seconds: budget(mode) });
+            }
+            single
         } else {
             let mut planned = plan(saved.as_ref().map(|(mode, _)| *mode).or_else(|| bridge.as_ref().map(|(mode, _)| *mode)),
                 blocked, with(|f| f.tor_program));
@@ -1933,7 +1999,7 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
                     state.outcome = Some(proof.outcome());
                     if proof.kind == CheckKind::Setup {
                         state.setup = Some(SetupStage::Success);
-                        state.setup_result = Some((proof.mode, proof.relays.len(), proof.relay_total));
+                        state.setup_result = Some((proof.mode, proof.relays.len(), if proof.nostr { proof.relay_total } else { 0 }));
                         state.setup_completed = Some(Instant::now());
                     }
                 } else {
@@ -2054,37 +2120,40 @@ fn resume_glaux(app: &App, confirmed: bool) {
 }
 
 fn set_module_route(app: &App, id: i32, direct: bool, accepted: bool) {
-    let confirmed = !direct || accepted;
-    if !confirmed { return; }
+    if direct && !accepted { return; }
+    select_service(app, id, if direct { "direct" } else { "tor" });
+}
+
+// Only an explicit choice in the connection centre can grant or withdraw access.
+// The host persists the service and route together under the same revision.
+fn select_service(app: &App, id: i32, choice: &'static str) {
     use crate::ui::Marketplace;
     let check = app.global::<ConnectionCheck>();
     let modules = app.global::<Marketplace>();
-    if app.get_page() != 1 || check.get_busy() || check.get_pending() || !check.get_uses_tor() { return; }
-    let (action, grant) = match id {
-        2 if modules.get_exchange_enabled() && !modules.get_exchange_busy() => ("exchange_route", "exchange-direct-only"),
-        5 if modules.get_board_enabled() && !modules.get_board_busy() => ("board_route", "board-direct-only"),
+    if app.get_page() != 1 || check.get_busy() || check.get_pending() { return; }
+    let field = match id {
+        2 if modules.get_exchange_available() && !modules.get_exchange_busy() => "exchange_route",
+        5 if modules.get_board_available() && !modules.get_board_busy() => "board_route",
         _ => return,
     };
-    let Some(revision) = STATE.with(|s| s.borrow().status.as_ref().and_then(|s| s.revision)) else { return };
+    let Some((revision, route)) = STATE.with(|s| {
+        let state = s.borrow();
+        let status = state.status.as_ref()?;
+        Some((status.revision?, status.route))
+    }) else { return };
+    if route == Route::Pending || (choice == "tor" && route == Route::Direct) { return; }
     let Some(host) = client() else { return };
     begin_route_change(app);
-    let params = json!({"action":action, "enabled":direct, "confirmed":confirmed, "expected_revision":revision});
+    let params = json!({"action":"services", (field):choice, "confirmed":true, "expected_revision":revision});
     spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
-        let check = app.global::<ConnectionCheck>();
-        check.set_busy(false);
+        app.global::<ConnectionCheck>().set_busy(false);
         if app.get_page() != 1 { return; }
-        let status = result.ok().as_ref().and_then(HostStatus::read).filter(|s| {
-            let (wants, forced) = if id == 2 { (s.exchange_wants_direct, s.exchange_forced_tor) }
-                else { (s.board_wants_direct, s.board_forced_tor) };
-            matches!(s.route, Route::Tor(_)) && s.revision == revision.checked_add(1)
-                && s.route_profile == 0 && wants == direct && forced != direct
-        });
-        let Some(status) = status else { route_error(app, action); show(app); return };
-        let committed_revision = status.revision;
+        let status = result.ok().filter(|v| v.get(field).and_then(Value::as_str) == Some(choice))
+            .as_ref().and_then(HostStatus::read)
+            .filter(|s| s.route == route && s.revision == revision.checked_add(1));
+        let Some(status) = status else { route_error(app, field); show(app); return };
         update(app, status);
-        if STATE.with(|s| s.borrow().status.as_ref().and_then(|s| s.revision)) == committed_revision {
-            app.global::<Marketplace>().invoke_configure(grant.into(), direct, accepted);
-        }
+        super::refresh(app);
         show(app);
     });
 }
@@ -2297,7 +2366,7 @@ fn tick_at(app: &App, now: Instant) {
             end_setup_without_check(app);
             return;
         }
-        if !matches!(success.mode, Mode::WebTunnel | Mode::Own) {
+        if success.kind != CheckKind::Payments && !matches!(success.mode, Mode::WebTunnel | Mode::Own) {
             refresh_webtunnel(app, success.mode, &success.bridges);
         }
     }
@@ -2305,9 +2374,9 @@ fn tick_at(app: &App, now: Instant) {
         Step::Idle => {}
         Step::Refresh => show(app),
         Step::Failed => fail_setup(app, false),
-        // Keep live helpers when both the route and the confirmed endpoints are unchanged.
+        // An unchecked payment route still needs its first actual receipt.
         Step::Success(success) if success.kind == CheckKind::Foreground && STATE.with(|state| state.borrow().status.as_ref()
-            .is_some_and(|status| success.matches_status(status, app.get_testnet())
+            .is_some_and(|status| status.checked.is_some() && success.matches_status(status, app.get_testnet())
                 && status.route == Route::Tor(success.mode) && status.bridges.as_ref() == success.bridges.as_str()
                 && (!success.nostr || status.verified_relays.as_ref() == Some(&success.relays)))) =>
         {
@@ -2361,6 +2430,7 @@ pub(super) fn show(app: &App) {
         }
         global.set_setup_interrupted(state.setup_interrupted);
         global.set_can_resume_direct_sync(state.can_resume_direct_sync());
+        global.set_offer_address_start(state.can_offer_address_start() && plain_tor_allowed(app));
         if let Some((mode, answered, total)) = state.setup_result {
             global.set_setup_way(mode_name(mode).into());
             global.set_relay_answered(i32::try_from(answered).unwrap_or_default());
@@ -2504,6 +2574,8 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
     check.on_fetch_webtunnel(move || { if let Some(app) = weak.upgrade() { fetch_webtunnel_now(&app); } });
     let weak = app.as_weak();
     check.on_resume_glaux(move |confirmed| { if let Some(app) = weak.upgrade() { resume_glaux(&app, confirmed); } });
+    let weak = app.as_weak();
+    check.on_disable_service(move |id| { if let Some(app) = weak.upgrade() { select_service(&app, id, "off"); } });
     let weak = app.as_weak();
     check.on_set_module_route(move |id, direct, accepted| { if let Some(app) = weak.upgrade() { set_module_route(&app, id, direct, accepted); } });
     let weak = app.as_weak();

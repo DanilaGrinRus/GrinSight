@@ -102,7 +102,7 @@ pub(super) fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<E
 // Allow one minute between public reads plus time for a slow response.
 pub(super) fn fresh_book(detail: &Value, now: u64) -> bool {
     detail.get("checked_at").and_then(Value::as_u64)
-        .is_some_and(|at| at != 0 && at <= now && now - at <= 90)
+        .is_some_and(|at| at != 0 && at <= now && now.saturating_sub(at) <= 90)
 }
 
 /// Fills the tables of the market the owner is looking at: the chosen one,

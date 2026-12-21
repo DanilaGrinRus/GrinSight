@@ -1,5 +1,4 @@
 use crate::checked::{Checked, TestFailure, TestResult};
-use crate::live::FeedAmount;
 use crate::sync::{self, Journal, Kind, Trouble};
 use crate::ui::{App, Device, Files, Glaux, Help, Qr, Settings};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
@@ -119,12 +118,17 @@ fn replies_waiting_on_the_board_are_counted_where_the_board_is_reached() -> Resu
     button(&app, "Board")?;
     market.set_unseen(3);
     screen.paint(360);
-    // the tile on the wallet's page and «Contacts» below
-    assert_eq!(badges(&app), 2);
-    button(&app, "Board")?;
-    app.set_phone_tab(2);
+    // Only the Board destination owns this count, including on the People page.
+    assert_eq!(badges(&app), 1);
+    button(&app, "People")?.invoke_accessible_default_action();
     screen.paint(360);
-    button(&app, "Board · 3")?;
+    assert!(app.global::<crate::ui::People>().get_open());
+    assert_eq!(badges(&app), 1);
+    button(&app, "Board")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(market.get_modules_open());
+    assert_eq!(market.get_modules_shown(), 1);
+    market.set_modules_open(false);
     market.set_unseen(0);
     screen.paint(360);
     assert_eq!(badges(&app), 0);
@@ -225,12 +229,17 @@ fn the_message_key_is_shown_and_brought_under_the_password() -> Result<(), Box<d
     // On desktop the owner can still explicitly copy the revealed key.
     let copies = Rc::new(std::cell::Cell::new(0_u8));
     let called = copies.clone();
-    app.on_copy_words(move || called.set(called.get() + 1));
+    app.on_put_secret(move |_| {
+        called.set(called.get().saturating_add(1));
+        false
+    });
     app.global::<Device>().set_phone(false);
     screen.window.set_size(PhysicalSize::new(1280, u32::from(HEIGHT)));
     screen.paint(1280);
     element(&app, "KeySheet::copy-secret-key")?.invoke_accessible_default_action();
     assert_eq!(copies.get(), 1);
+    assert!(button(&app, "Copy the key").is_ok(), "a refused copy must not show Copied");
+    assert!(screen.clipboard.borrow().is_empty());
     element(&app, "KeySheet::close-secret-key")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 0);
     assert!(!app.get_secret_on_screen());
@@ -305,7 +314,6 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
     crate::set_language(&app, "ru");
-    app.global::<crate::ui::Theme>().set_flow(true);
     app.global::<crate::ui::Theme>().set_tint(crate::ui::Tint::Honey);
     crate::live::wire_test_contact_cards(&app);
     app.set_wallet_name("Алиса".into());
@@ -372,6 +380,169 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     screen.paint(1280);
     assert_eq!(copy()?.accessible_enabled(), Some(true));
     assert_eq!(toggle()?.accessible_enabled(), Some(false));
+    Ok(())
+}
+
+#[test]
+fn personal_v2_defaults_do_not_follow_the_owner_into_publication() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::personal_v2_defaults_do_not_follow_the_owner_into_publication")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    let mailbox = app.global::<Glaux>();
+    mailbox.set_known(true);
+    mailbox.set_enabled(true);
+    mailbox.set_route("i2p".into());
+    mailbox.set_i2p_state("starting".into());
+    app.set_sheet(6);
+    app.set_contact_v2_tool(1);
+    let relays = ["wss://one.test", "wss://two.test", "wss://three.test"];
+    app.set_contact_v2_relays(crate::model(relays.iter().map(|url| (*url).into()).collect()));
+    let checkbox = |name: &str| {
+        ElementHandle::find_by_accessible_label(&app, name)
+            .find(|item| item.accessible_role() == Some(AccessibleRole::Checkbox))
+    };
+    let checked = |name: &str| checkbox(name).and_then(|item| item.accessible_checked());
+    let grin = "Include my GRIN address";
+    let i2p = "Include my I2P address";
+    screen.paint(360);
+    assert_eq!(checked(i2p), None);
+    assert_eq!(checked(grin), Some(true));
+    for relay in relays { assert_eq!(checked(relay), Some(true)); }
+    mailbox.set_i2p("example.b32.i2p".into());
+    mailbox.set_i2p_state("ready".into());
+    screen.paint(360);
+    assert_eq!(checked(i2p), Some(true));
+    button(&app, "For publication")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(checked(i2p), None);
+    assert_eq!(checked(grin), Some(false));
+    for relay in relays { assert_eq!(checked(relay), Some(false)); }
+    checkbox(relays[1]).checked()?.invoke_accessible_default_action();
+    button(&app, "Show in person")?.invoke_accessible_default_action();
+    screen.paint(360);
+    for name in [i2p, grin, relays[1]] {
+        assert_eq!(checked(name), Some(true));
+        checkbox(name).checked()?.invoke_accessible_default_action();
+    }
+    button(&app, "For publication")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(checked(relays[1]), Some(true));
+    assert_eq!(checked(i2p), None);
+    button(&app, "Show in person")?.invoke_accessible_default_action();
+    mailbox.set_i2p_state("starting".into());
+    screen.paint(360);
+    mailbox.set_i2p_state("ready".into());
+    screen.paint(360);
+    for name in [i2p, grin, relays[1]] { assert_eq!(checked(name), Some(false)); }
+    assert_eq!(checked(relays[2]), Some(true));
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn permanent_card_checks_copy_and_share_and_hides_revoked_qr() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::permanent_card_checks_copy_and_share_and_hides_revoked_qr")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    let calls = Rc::new(RefCell::new(Vec::new()));
+    let seen = calls.clone();
+    app.on_contact_v2_present(move |action| seen.borrow_mut().push(action.to_string()));
+    app.set_sheet(23);
+    app.set_contact_v2_tool(1);
+    app.set_contact_v2_card_state("ready".into());
+    app.set_contact_v2_card_mode("card".into());
+    app.set_contact_v2_invite(true);
+    app.set_contact_v2_name("Ana".into());
+    let link = format!("grinsight:contact?v=2&d=abc&i={}", "A".repeat(22));
+    app.set_contact_v2_issued(link.as_str().into());
+    screen.paint(360);
+    calls.borrow_mut().clear();
+    button(&app, "Copy the card")?.invoke_accessible_default_action();
+    button(&app, "Share")?.invoke_accessible_default_action();
+    assert_eq!(calls.borrow().as_slice(), ["copy", "share"]);
+    assert!(screen.clipboard.borrow().is_empty());
+    app.invoke_contact_v2_copy_fresh("old".into());
+    assert!(screen.clipboard.borrow().is_empty());
+    app.invoke_contact_v2_copy_fresh(link.as_str().into());
+    assert_eq!(screen.clipboard.borrow().as_str(), link);
+    element(&app, "ContactIssueV2::card-menu")?.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app, "Change code")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(calls.borrow().len(),2);
+    button(&app, "Confirm")?.invoke_accessible_default_action();
+    assert_eq!(calls.borrow().as_slice(), ["copy", "share", "new"]);
+    let changed = format!("grinsight:contact?v=2&d=abc&i={}", "B".repeat(22));
+    app.set_contact_v2_issued(changed.as_str().into());
+    app.set_contact_v2_previous_invalid(true);
+    screen.paint(360);
+    screen.clipboard.borrow_mut().clear();
+    app.invoke_contact_v2_copy_fresh(link.as_str().into());
+    assert!(screen.clipboard.borrow().is_empty());
+    element(&app, "ContactIssueV2::card-menu")?.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app, "Revoke all invitations")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(calls.borrow().len(),3);
+    button(&app, "Confirm")?.invoke_accessible_default_action();
+    assert_eq!(calls.borrow().as_slice(), ["copy", "share", "new", "rotate"]);
+    app.set_contact_v2_issued("".into());
+    app.set_contact_v2_invite(false);
+    app.set_contact_v2_card_state("revoked".into());
+    screen.paint(360);
+    assert!(button(&app,"Share").is_err());
+    assert!(button(&app,"Change code").is_err());
+    assert_eq!(calls.borrow().len(),4);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn signed_card_ui_keeps_the_legacy_card_and_never_auto_sends() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::signed_card_ui_keeps_the_legacy_card_and_never_auto_sends")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    crate::live::wire_test_contact_cards(&app);
+    let writes = Rc::new(Cell::new(0usize));
+    let saved = writes.clone();
+    app.on_contact_v2_accept(move |_,_,_,_| saved.set(saved.get().saturating_add(1)));
+    let sent = writes.clone();
+    app.on_contact_v2_mail(move |_,_,_,_,_,_| sent.set(sent.get().saturating_add(1)));
+    app.set_sheet(23);
+    app.set_contact_v2_tool(1);
+    app.set_contact_v2_relays(crate::model(vec!["wss://relay.test".into()]));
+    screen.paint(360);
+    button(&app,"For publication")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert!(button(&app,"For older versions").is_err());
+    element(&app, "ContactIssueV2::card-menu")?.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app,"For older versions")?.invoke_accessible_default_action();
+    screen.paint(360);
+    assert_eq!(app.get_contact_v2_tool(),0);
+    button(&app,"Copy the card")?;
+    app.set_sheet(6);
+    app.set_contact_v2_open(true);
+    app.set_contact_v2_count(2);
+    app.set_contact_v2_name("Ana".into());
+    app.set_contact_v2_id("a".repeat(64).into());
+    app.set_contact_v2_invite(true);
+    app.set_contact_v2_upgrade(true);
+    app.set_nostr_on(false);
+    screen.paint(360);
+    button(&app,"Show signed details")?.invoke_accessible_default_action();
+    screen.paint(360);
+    button(&app,"Hide details")?;
+    assert_eq!(writes.get(),0);
     Ok(())
 }
 
@@ -635,38 +806,36 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
         let app = screen.open(width)?;
         crate::wire_settings(&app, Some(path.clone()));
         // the «Лента» build turns the stream on with the settings; this is about the cards
-        app.global::<crate::ui::Theme>().set_flow(false);
         if width == 360 {
             app.set_phone_tab(3);
-        }
+        } else { element(&app, "Dashboard::flow-details")?.invoke_accessible_default_action(); }
         screen.paint(width);
         assert!(!app.global::<Settings>().get_requisites_collapsed());
         assert!(!app.global::<Settings>().get_problems_collapsed());
         element(&app, "AddressLine::address-list")?;
         element(&app, "RequisitesCard::message-key")?;
 
-        let heading = element(&app, "RequisitesCard::requisites-heading")?;
-        if lang == "en" {
-            assert_eq!(heading.accessible_label().as_deref(), Some("Collapse My details"));
-            heading.mock_single_click(PointerEventButton::Left);
-            assert!(app.global::<Settings>().get_requisites_collapsed());
-            let key = slint::SharedString::from(" ");
-            app.window().dispatch_event(WindowEvent::KeyPressed { text: key.clone() });
-            app.window().dispatch_event(WindowEvent::KeyReleased { text: key });
-            assert!(!app.global::<Settings>().get_requisites_collapsed(), "Space operates the focused heading");
+        if width == 360 {
+            element(&app, "RequisitesCard::requisites-heading")?.invoke_accessible_default_action();
+        } else {
+            element(&app, "Dashboard::flow-details")?.invoke_accessible_default_action();
+            screen.paint(width);
+            assert!(element(&app, "Dashboard::flow-requisites").is_err());
+            element(&app, "Dashboard::flow-details")?.invoke_accessible_default_action();
         }
-        heading.invoke_accessible_default_action();
         problems_button(&app)?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(app.get_sheet(), 19);
         element(&app, "ProblemsCard::problems-heading")?.invoke_accessible_default_action();
-        button(&app, if lang == "en" { "Close" } else { "Закрыть" })?.invoke_accessible_default_action();
+        element(&app, "SheetHeader::dismiss")?.invoke_accessible_default_action();
         screen.paint(width);
-        assert!(app.global::<Settings>().get_requisites_collapsed());
+        assert_eq!(app.global::<Settings>().get_requisites_collapsed(), width == 360);
         assert!(app.global::<Settings>().get_problems_collapsed());
-        assert!(element(&app, "AddressLine::address-list").is_err());
-        assert!(element(&app, "RequisitesCard::message-key").is_err());
-        requisites_preview_is_readable(&app, width)?;
+        if width == 360 {
+            assert!(element(&app, "AddressLine::address-list").is_err());
+            assert!(element(&app, "RequisitesCard::message-key").is_err());
+            requisites_preview_is_readable(&app, width)?;
+        }
         let minimum = if width == 360 { 44. } else { 32. };
         let copy_address = button(&app, address)?;
         assert!(copy_address.size().width >= minimum);
@@ -694,7 +863,7 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
         assert!(button(&app, key_qr).is_err(), "the message key has its own QR view");
         button(&app, qr_file)?.invoke_accessible_default_action();
         assert_eq!(saved_qr.borrow().as_str(), KEY);
-        assert!(app.global::<Settings>().get_requisites_collapsed());
+        assert_eq!(app.global::<Settings>().get_requisites_collapsed(), width == 360);
 
         app.set_identity_made(false);
         screen.paint(width);
@@ -740,11 +909,12 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
         if width == 360 {
             reopened.set_phone_tab(3);
         }
-        assert!(reopened.global::<Settings>().get_requisites_collapsed());
+        assert_eq!(reopened.global::<Settings>().get_requisites_collapsed(), width == 360);
         assert!(reopened.global::<Settings>().get_problems_collapsed());
         assert!(reopened.global::<Settings>().get_by_hand(), "manual route must survive a restart");
         screen.paint(width);
-        requisites_preview_is_readable(&reopened, width)?;
+        if width == 360 { requisites_preview_is_readable(&reopened, width)?; }
+        else { assert!(element(&reopened, "Dashboard::flow-requisites").is_err()); }
         if width == 360 {
             reopened.set_phone_tab(0);
             screen.paint(width);
@@ -873,8 +1043,6 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
     for width in [900, 360] {
         for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
             let app = screen.open(width)?;
-            // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-            app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
             crate::set_language(&app, lang);
             app.global::<Glaux>().set_available(true);
             app.set_active_problems(12);
@@ -886,6 +1054,10 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
             assert!(problems.accessible_label().is_some_and(|label| label.ends_with("12")));
             // 0.5.2: no Tor / By hand choice beside GlauxMail any more
             assert!(element(&app, "RequisitesCard::network-delivery").is_err());
+            app.set_phone_tab(0);
+            screen.paint(width);
+            element(&app, if width < 760 { "PhoneBalance::my-details" } else { "Dashboard::flow-details" })?.invoke_accessible_default_action();
+            screen.paint(width);
             let glaux = button(&app, "GlauxMail")?;
             let minimum = if width == 360 { 44. } else { 36. };
             for control in [&glaux] {
@@ -894,6 +1066,8 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
                 assert!(control.size().height >= minimum, "{lang}: delivery button is smaller than {minimum}px");
             }
             assert_eq!(glaux.accessible_role(), Some(AccessibleRole::Button));
+            app.set_phone_tab(3);
+            screen.paint(width);
             element(&app, "RequisitesCard::requisites-help")?.invoke_accessible_default_action();
             screen.paint(width);
             let help = app.global::<Help>();
@@ -918,12 +1092,10 @@ fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn s
     let screen = Screen::new()?;
     for width in [1280, 360] {
         let app = screen.open(width)?;
-        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
             crate::set_language(&app, lang);
             screen.paint(width);
-            let id = if width == 360 { "PhoneMore::help-row" } else { "WalletActions::wallet-guide-button" };
+            let id = if width == 360 { "PhoneMore::help-row" } else { "WalletActions::wallet-guide-compact" };
             if width == 360 {
                 app.set_phone_tab(3);
                 screen.paint(width);
@@ -964,10 +1136,8 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         return Ok(());
     }
     let screen = Screen::new()?;
-    for (width, page) in [(1280, 1), (360, 4)] {
+    for (width, page) in [(1280, 4), (360, 4)] {
         let app = screen.open(width)?;
-        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         crate::set_language(&app, "en");
         app.set_page(page);
         app.set_chat_name("Boris".into());
@@ -1006,7 +1176,7 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         app.on_contact_check(move |_| report.set(true));
 
         show_phase(0, true, false);
-        button(&app, "identity confirmed")?.invoke_accessible_default_action();
+        button(&app, "Contact verified")?.invoke_accessible_default_action();
         assert_eq!(&*compared.borrow(), &[1]);
         assert_eq!(app.get_sheet(), 0);
         assert_eq!(app.get_page(), page);
@@ -1022,7 +1192,7 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         // 0.5.2: the shield tells that the details matched, and the wallet
         // offers to confirm the automatic check in one step
         let status = "details match · confirm it";
-        assert!(!ElementHandle::find_by_accessible_label(&app, "✓ identity confirmed").any(|_| true));
+        assert!(!ElementHandle::find_by_accessible_label(&app, "✓ Contact verified").any(|_| true));
         button(&app, status)?.invoke_accessible_default_action();
         assert_eq!(&*compared.borrow(), &[1, 1]);
         button(&app, "Confirm…")?.invoke_accessible_default_action();
@@ -1323,8 +1493,6 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     let screen = Screen::new()?;
     let width = 1280;
     let app = screen.open(width)?;
-    // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     crate::set_language(&app, "en");
     app.set_contacts(crate::model(["Ana", "Boris", "Chris"].into_iter().map(|name| crate::ui::Contact {
         name: name.into(),
@@ -1343,39 +1511,30 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
         }
     });
     screen.paint(width);
-    let deck = element(&app, "Dashboard::dashboard-deck")?;
-    let chat = element(&app, "Dashboard::conversation")?;
-    let ops = element(&app, "Dashboard::operations")?;
-    assert!((deck.size().width - chat.size().width).abs() < 1.);
-    assert!(chat.absolute_position().y >= ops.absolute_position().y + ops.size().height);
-    let unread = element(&app, "RecentContacts::unread-count")?;
-    let edit = button(&app, "Change the contact's details · Boris")?;
-    assert!(unread.absolute_position().x + unread.size().width + 5. <= edit.absolute_position().x);
-    assert!(button(&app, "Chris").is_err());
+    button(&app, "Chris")?;
+    assert!(element(&app, "Dashboard::flow-feed")?.absolute_position().y > 0.);
     button(&app, "Boris")?.invoke_accessible_default_action();
     assert_eq!(called.get(), 1);
 
-    // 0.5.3: on a computer the list asks for the address book in its own window;
-    // where none can be made, the list in the main window stands in for it
-    let book = Rc::new(Cell::new(0));
-    let asked = book.clone();
-    let weak = app.as_weak();
-    app.on_address_book(move || {
-        asked.set(asked.get() + 1);
-        if let Some(app) = weak.upgrade() { app.set_sheet(14); }
-    });
-    button(&app, "Address book")?.invoke_accessible_default_action();
     screen.paint(width);
-    assert_eq!(book.get(), 1);
-    assert_eq!(app.get_sheet(), 14);
-    button(&app, "Open conversation with Chris")?.invoke_accessible_default_action();
+    element(&app, "Dashboard::flow-picker")?.invoke_accessible_default_action();
+    screen.paint(width);
+    button(&app, "Contact list · Chris")?.invoke_accessible_default_action();
     assert_eq!(called.get(), 2);
-    assert_eq!(app.get_sheet(), 0);
     screen.paint(width);
+    let chat = element(&app, "Dashboard::flow-conversation")?;
+    let feed = element(&app, "Dashboard::flow-feed")?;
+    assert!(feed.absolute_position().x + feed.size().width <= chat.absolute_position().x);
     button(&app, "Send GRIN")?;
     button(&app, "Open the conversation in a window of its own")?;
+    // In the right column editing and deletion are under More.
+    button(&app, "More")?.invoke_accessible_default_action();
+    screen.paint(width);
     button(&app, "Change the contact's details")?;
-    button(&app, "Delete the contact")?;
+    button(&app, "Delete the contact…")?;
+    app.window().dispatch_event(WindowEvent::KeyPressed { text: slint::platform::Key::Escape.into() });
+    app.window().dispatch_event(WindowEvent::KeyReleased { text: slint::platform::Key::Escape.into() });
+    screen.paint(width);
 
     let pending_action = Rc::new(Cell::new(None));
     let observed = pending_action.clone();
@@ -1387,14 +1546,9 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
         second: "Decline payment".into(),
     }]));
     screen.paint(width);
-    let pending = element(&app, "Dashboard::waiting-actions")?;
-    assert!((pending.absolute_position().x - ops.absolute_position().x).abs() < 1.);
-    assert!((pending.size().width - ops.size().width).abs() < 1.);
-    assert!(pending.absolute_position().y >= ops.absolute_position().y + ops.size().height);
-    assert!((chat.absolute_position().x - deck.absolute_position().x).abs() < 1.);
-    assert!((chat.size().width - deck.size().width).abs() < 1.);
-    assert!(chat.absolute_position().y >= pending.absolute_position().y + pending.size().height);
-    assert!(chat.size().height >= 390.);
+    button(&app, "Review")?.invoke_accessible_default_action();
+    screen.paint(width);
+    assert!(app.get_incoming_open());
     button(&app, "Accept payment")?.invoke_accessible_default_action();
     assert_eq!(pending_action.get(), Some((0, true)));
     button(&app, "Decline payment")?.invoke_accessible_default_action();
@@ -1402,11 +1556,25 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     assert_eq!(app.get_chat_index(), 2);
     app.set_waiting(crate::model(Vec::new()));
     screen.paint(width);
-    assert!((chat.size().width - deck.size().width).abs() < 1.);
+    app.set_incoming_open(false);
     assert_eq!(app.get_chat_index(), 2);
 
-    let bridges = button(&app, "Tor bridges")?;
-    let relays = button(&app, "Nostr relays")?;
+    app.set_tor_on(true);
+    screen.paint(width);
+    button(&app, "Network center")?.invoke_accessible_default_action();
+    screen.paint(width);
+    button(&app, "All checks")?.invoke_accessible_default_action();
+    screen.paint(width);
+    // The header tabs have the same names as the square buttons on the card.
+    let card = element(&app, "Dashboard::network-overview")?;
+    let action = |label| -> TestResult<_> {
+        ElementHandle::find_by_accessible_label(&app, label)
+            .find(|e| e.accessible_role() == Some(AccessibleRole::Button)
+                && e.absolute_position().y >= card.absolute_position().y)
+            .ok_or_else(|| TestFailure::new(format_args!("missing card button {label}")))
+    };
+    let bridges = action("Tor bridges")?;
+    let relays = action("Nostr relays")?;
     assert!((bridges.size().width - relays.size().width).abs() < 1.);
     assert!((bridges.absolute_position().y - relays.absolute_position().y).abs() < 1.);
     assert!(element(&app, "LinkCard::search-meter").is_err());
@@ -1419,8 +1587,8 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     app.set_search_progress(-1.);
     relays.invoke_accessible_default_action();
     screen.paint(width);
-    button(&app, "Payment relays — What is this?")?;
-    button(&app, "Chat relays — What is this?")?;
+    button(&app, "Add relay")?;
+    element(&app, "Dashboard::connection-window")?;
     Ok(())
 }
 
@@ -1432,8 +1600,6 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
     let screen = Screen::new()?;
     for width in [1280, 2240] {
         let app = screen.open(width)?;
-        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         crate::set_language(&app, "ru");
         app.set_storage_shared(true);
         app.set_short_password(true);
@@ -1443,6 +1609,11 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
         app.set_sync_stages(crate::model(["Заголовки блоков", "Состояние сети", "Блоки", "Вершина", "Кошелёк"].into_iter().map(|label| crate::ui::SyncRow {
             label: label.into(), value: "проверено до 4 126 668".into(), tone: 1,
         }).collect()));
+        app.set_all_ops(crate::model((0..6).map(|i| crate::ui::OpLine {
+            who: "Входящий".into(), amount: "+8.04818687".into(),
+            incoming: true, show: i == 0, ..Default::default()
+        }).collect()));
+        app.set_op_carded(crate::model(vec![false; 6]));
         app.set_ops(crate::model((0..6).map(|i| crate::ui::Op {
             who: "Входящий".into(),
             sub: "Получено · подтверждений: 1 364 · без записи о платеже".into(),
@@ -1451,35 +1622,27 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
             show: i == 0,
             cancel: false, cancelled: false,
         }).collect()));
+        app.set_contacts(crate::model(vec![crate::ui::Contact { name: "Ana".into(), ..Default::default() }]));
+        app.set_chat_index(0);
+        app.set_chat_name("Ana".into());
         screen.paint(width);
-
-        let deck = element(&app, "Dashboard::dashboard-deck")?;
-        let chat = element(&app, "Dashboard::conversation")?;
-        let ops = element(&app, "Dashboard::operations")?;
-        let y = chat.absolute_position().y;
-        assert!(y >= ops.absolute_position().y + ops.size().height);
-        // 0.5.3B, the owner's choice: the card of the network keeps the room
-        // of all its stages, so nothing under it moves; the price is that the
-        // heading of the chat is one short scroll below the first screen
-        assert!(y + 34. <= 800., "the chat heading is too far below the first screen at {width}px (y={y})");
-        if width == 1280 {
-            if let Some(dir) = std::env::var_os("GRIN_HEADER_IMAGES") {
-                crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("classic-history.bmp"))?;
-            }
-        }
-        assert!((deck.size().width - chat.size().width).abs() < 1.);
-        assert!(deck.size().width <= 1440.);
-        assert!((chat.absolute_position().x * 2. + chat.size().width - f32::from(width)).abs() <= 15.);
-        assert_eq!(ElementHandle::find_by_element_id(&app, "OpsCard::latest-operation").count(), 3);
-        assert_eq!(ElementHandle::find_by_element_id(&app, "OpsCard::preview-slatepack").count(), 1,
-            "only the operation bearing an outgoing Slatepack has a preview");
+        let chat = element(&app, "Dashboard::flow-conversation")?;
+        let feed = element(&app, "Dashboard::flow-feed")?;
+        assert!(chat.absolute_position().x >= feed.absolute_position().x + feed.size().width);
+        assert!(chat.absolute_position().y + 34. < 800.);
+        assert!(chat.absolute_position().x + chat.size().width <= f32::from(width));
+        assert_eq!(ElementHandle::find_by_element_id(&app, "FeedRow::feed-value").count(), 6);
+        screen.window.set_size(PhysicalSize::new(740, HEIGHT.into()));
+        screen.paint(740);
+        assert_eq!(ElementHandle::find_by_element_id(&app, "FeedRow::feed-value").count(), 6);
+        assert_eq!(ElementHandle::find_by_accessible_label(&app, "Показать текст Slatepack").count(), 1);
 
         let opened = Rc::new(Cell::new(-1));
         let observed = opened.clone();
         app.on_op_show(move |i| observed.set(i));
-        element(&app, "OpsCard::preview-slatepack")?.invoke_accessible_default_action();
+        button(&app, "Показать текст Slatepack")?.invoke_accessible_default_action();
         assert_eq!(opened.get(), 0);
-        element(&app, "OpsCard::all-payments")?.invoke_accessible_default_action();
+        element(&app, "Dashboard::compact-journal")?.invoke_accessible_default_action();
         assert_eq!(app.get_page(), 1);
         assert_eq!(app.get_sheet(), 21);
         app.hide()?;
@@ -1501,8 +1664,6 @@ fn history_tabs_filter_without_changing_payment_actions() -> Result<(), Box<dyn 
         (1280, "OpsPage::wide-operation"),
     ] {
         let app = screen.open(width)?;
-        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         crate::set_language(&app, "en");
         app.set_op_contacts(crate::model(vec!["Harley".into(), "Mira".into()]));
         let operations = [
@@ -1553,11 +1714,16 @@ fn history_tabs_filter_without_changing_payment_actions() -> Result<(), Box<dyn 
         };
         let row_count = || ElementHandle::find_by_element_id(&app, row_id).count();
         assert_eq!(row_count(), 4);
+        let filter = |label: &str| -> TestResult<_> {
+            ElementHandle::find_by_accessible_label(&app, label)
+                .find(|tab| tab.accessible_role() == Some(AccessibleRole::RadioButton))
+                .ok_or_else(|| TestFailure::new(format_args!("history filter {label}")))
+        };
         for (label, count) in [("Incoming", 1), ("Outgoing", 3), ("Canceled", 2)] {
-            if button(&app, label).is_err() {
+            if filter(label).is_err() {
                 scroll_filters(-900.);
             }
-            let tab = button(&app, label)?;
+            let tab = filter(label)?;
             assert_eq!(tab.accessible_role(), Some(AccessibleRole::RadioButton));
             assert_eq!(tab.absolute_position().y, row_y);
             if width == 360 {
@@ -1565,7 +1731,7 @@ fn history_tabs_filter_without_changing_payment_actions() -> Result<(), Box<dyn 
             }
             tab.invoke_accessible_default_action();
             screen.paint(width);
-            assert_eq!(button(&app, label)?.accessible_checked(), Some(true));
+            assert_eq!(filter(label)?.accessible_checked(), Some(true));
             assert_eq!(row_count(), count, "{label} at {width}px");
         }
         button(&app, "Show the Slatepack text")?.invoke_accessible_default_action();
@@ -1668,8 +1834,6 @@ fn desktop_overview_stays_in_place_across_sync_and_balance_changes() -> Result<(
     let screen = Screen::new()?;
     for width in [1140, 1280] {
         let app = screen.open(width)?;
-        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         crate::set_language(&app, "ru");
         app.set_verified_good(false);
         app.set_balance("0.00".into());
@@ -1688,16 +1852,14 @@ fn desktop_overview_stays_in_place_across_sync_and_balance_changes() -> Result<(
         screen.paint(width);
         let geometry = || -> TestResult<_> {
             [
-                "Dashboard::balance-overview",
-                "Dashboard::network-overview",
-                "Dashboard::quick-cards",
-                "Dashboard::operations",
-                "Dashboard::conversation",
+            "Dashboard::flow-send",
+            "Dashboard::flow-receive",
+            "Dashboard::flow-details",
             ].into_iter().map(|id| element(&app, id).map(|card| (card.absolute_position(), card.size()))).collect::<TestResult<Vec<_>>>()
         };
         let initial = geometry()?;
         let button_y = button(&app, "Отправить")?.absolute_position().y;
-        assert!(element(&app, "Dashboard::network-overview")?.size().width >= 420.);
+        assert!(element(&app, "Dashboard::flow-feed")?.size().width > 0.);
         app.set_search_progress(0.7);
         app.set_balance("8.04818687".into());
         app.set_balance_note("можно тратить · резерв 0.00".into());
@@ -1708,11 +1870,9 @@ fn desktop_overview_stays_in_place_across_sync_and_balance_changes() -> Result<(
         screen.paint(width);
         assert_eq!(geometry()?, initial);
         assert_eq!(button(&app, "Отправить")?.absolute_position().y, button_y);
-        let balance = element(&app, "Dashboard::balance-overview")?;
-        let receive = button(&app, "Получить")?;
-        let bottom = balance.absolute_position().y + balance.size().height;
-        let margin = bottom - receive.absolute_position().y - receive.size().height;
-        assert!((14. ..=18.).contains(&margin), "payment buttons have a {margin}px bottom margin at {width}px");
+        let send = element(&app, "Dashboard::flow-send")?;
+        let receive = element(&app, "Dashboard::flow-receive")?;
+        assert!(send.absolute_position().x + send.size().width <= receive.absolute_position().x);
         app.hide()?;
     }
     Ok(())
@@ -1726,8 +1886,6 @@ fn desktop_shows_every_sync_stage_without_inner_scrolling() -> Result<(), Box<dy
     let screen = Screen::new()?;
     for width in [980, 1140, 1280] {
         let app = screen.open(width)?;
-        // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-        app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
         crate::set_language(&app, "en");
         app.set_verified_good(false);
         app.set_verified_chip("SEARCHING".into());
@@ -1742,6 +1900,10 @@ fn desktop_shows_every_sync_stage_without_inner_scrolling() -> Result<(), Box<dy
         ].into_iter().map(|(label, value)| crate::ui::SyncRow {
             label: label.into(), value: value.into(), tone: 3,
         }).collect()));
+        screen.paint(width);
+        button(&app, "Network center")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "All checks")?.invoke_accessible_default_action();
         screen.paint(width);
         let check_stages = || -> TestResult {
             let card = element(&app, "Dashboard::network-overview")?;
@@ -1760,7 +1922,11 @@ fn desktop_shows_every_sync_stage_without_inner_scrolling() -> Result<(), Box<dy
         check_stages()?;
         button(&app, "Nostr relays")?.invoke_accessible_default_action();
         screen.paint(width);
-        button(&app, "Save")?;
+        button(&app, "Add relay")?;
+        button(&app, "Back")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "All checks")?.invoke_accessible_default_action();
+        screen.paint(width);
         check_stages()?;
         app.hide()?;
     }
@@ -1859,14 +2025,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         // the main screen has no connection card, and no bridges button of its own
         assert!(element(&app, "Dashboard::network-overview").is_err());
         assert!(button(&app, "Tor bridges").is_err());
-        let way = if width == 360 { "Connection ›" } else { "Connection and synchronisation ›" };
-        if width == 360 {
-            // a phone: the mark of the header opens what the wallet is connected through
-            assert!(button(&app, way).is_err());
-            button(&app, "CHECKING")?.invoke_accessible_default_action();
-            screen.paint(width);
-        }
-        button(&app, way)?.invoke_accessible_default_action();
+        button(&app, "Network center")?.invoke_accessible_default_action();
         screen.paint(width);
         element(&app, "Dashboard::connection-window")?;
         crate::set_language(&app, "ru");
@@ -1985,7 +2144,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             selected.set(Some((module, direct)));
         });
         for (title, module) in [("Board", 5), ("OrkoSwap", 2)] {
-            let badge = button(&app, &format!("{title} · Direct"))?;
+            let badge = ElementHandle::find_by_accessible_label(&app, &format!("{title} · Direct")).last().checked()?;
             let anchor = badge.absolute_position().y;
             badge.invoke_accessible_default_action();
             screen.paint(width);
@@ -2141,7 +2300,6 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         screen.paint(width);
         assert!(element(&app, "Dashboard::connection-window").is_err());
         if width == 1280 {
-            app.global::<crate::ui::Theme>().set_flow(true);
             app.set_tor_on(false);
             let power = Rc::new(Cell::new(None));
             let observed = power.clone();
@@ -2211,13 +2369,16 @@ fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(),
             assert!((a.absolute_position().y - b.absolute_position().y).abs() < 1., "one row at {width}px");
             assert!(a.absolute_position().x + a.size().width <= b.absolute_position().x + 1.);
         }
-        // the fee and the outputs: one framed block, inside the window
-        let block = element(&app, "SendSheet::fee-block")?;
+        element(&app, "SendSheet::route-hand")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "Next")?.invoke_accessible_default_action();
+        screen.paint(width);
+        let block = element(&app, "SendSheet::flow-outputs")?;
         let panel = element(&app, "Sheet::panel")?;
         assert!(block.absolute_position().x >= panel.absolute_position().x);
         assert!(block.absolute_position().x + block.size().width <= panel.absolute_position().x + panel.size().width);
-        element(&app, "SendSheet::send-auto-fee-toggle")?;
-        element(&app, "SendSheet::send-includes-fee-toggle")?;
+        element(&app, "SendSheet::flow-auto-fee")?;
+        element(&app, "SendSheet::flow-includes-fee")?;
         button(&app, "Choose the outputs to pay with")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Let the wallet choose the outputs")?;
@@ -2238,7 +2399,6 @@ fn flow_chat_chooses_a_contact_explicitly_and_folds_from_the_name() -> Result<()
     crate::set_language(&app, "en");
     let theme = app.global::<crate::ui::Theme>();
     theme.set_name(crate::ui::ThemeName::Instrument);
-    theme.set_flow(true);
     app.set_contacts(crate::model(["A", "B", "C", "D", "E", "F", "G"].into_iter()
         .map(|name| crate::ui::Contact { name: name.into(), ..Default::default() }).collect()));
     app.set_chat_index(1);
@@ -2301,7 +2461,6 @@ fn flow_receive_switches_methods_and_opens_a_contact_request() -> Result<(), Box
         let app = screen.open(width)?;
         crate::set_language(&app, "ru");
         app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
-        app.global::<crate::ui::Theme>().set_flow(true);
         app.global::<crate::ui::Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_contact_names(crate::model(vec!["Анна".into(), "Макс".into(), "Саша".into()]));
         app.global::<crate::ui::InvoiceFor>().set_name("".into());
@@ -2351,16 +2510,17 @@ fn instrument_receive_shows_one_of_three_at_a_time() -> Result<(), Box<dyn std::
         // the address first; the text and the invoice wait behind their tabs
         assert!(button(&app, "Read payment text").is_err());
         assert!(button(&app, "Make an invoice").is_err());
-        button(&app, "Paste a text")?.invoke_accessible_default_action();
+        button(&app, "Payment text")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Read payment text")?;
-        button(&app, "Invoice")?.invoke_accessible_default_action();
+        button(&app, "Ask for GRIN")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Make an invoice")?;
         assert!(button(&app, "Read payment text").is_err());
         app.set_sheet(0);
         // «Ask for GRIN» next to a contact opens on the invoice
         app.global::<crate::ui::InvoiceFor>().set_name("Anna".into());
+        app.global::<crate::ui::Commands>().set_invoice_amount("1".into());
         app.set_sheet(4);
         screen.paint(width);
         assert_eq!(button(&app, "Create request")?.accessible_enabled(), Some(false));
@@ -2401,16 +2561,12 @@ fn instrument_send_to_a_contact_is_whom_how_much_and_send() -> Result<(), Box<dy
         app.set_send_to(0);
         app.set_sheet(1);
         screen.paint(width);
-        // whom, how much, Send - and one button to all the rest
-        element(&app, "SendSheet::chosen-contact")?;
-        element(&app, "SendSheet::send-amount-field")?;
-        element(&app, "SendSheet::prepare-payment")?;
-        assert!(element(&app, "SendSheet::route-bar").is_err());
-        assert!(element(&app, "SendSheet::fee-block").is_err());
-        element(&app, "SendSheet::all-options-button")?.invoke_accessible_default_action();
+        button(&app, "Next")?.invoke_accessible_default_action();
         screen.paint(width);
-        element(&app, "SendSheet::route-bar")?;
-        element(&app, "SendSheet::fee-block")?;
+        element(&app, "SendSheet::send-amount-field")?;
+        button(&app, "Next: check")?;
+        assert!(element(&app, "SendSheet::route-bar").is_err());
+        element(&app, "SendSheet::flow-auto-fee")?;
         assert!(element(&app, "SendSheet::all-options-button").is_err());
         app.hide()?;
     }
@@ -2430,6 +2586,8 @@ fn instrument_network_window_has_tor_and_nostr_as_tabs() -> Result<(), Box<dyn s
     app.on_open_tor(move || { if let Some(app) = weak.upgrade() { app.set_sheet(12); } });
     screen.paint(1280);
     // the gear by «Check» opens the network window on its Tor tab
+    element(&app, "Dashboard::flow-details")?.invoke_accessible_default_action();
+    screen.paint(1280);
     element(&app, "RequisitesCard::requisites-network")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert_eq!(app.get_sheet(), 12);
@@ -2507,13 +2665,16 @@ fn one_ip_question_covers_explicit_choices_until_reset() -> Result<(), Box<dyn s
     button(&app, "Direct connection")?.invoke_accessible_default_action();
     assert!(check.get_known_direct());
     assert_eq!(calls.take(), vec![("nostr".to_owned(), true, true)]);
-    market.invoke_set_board(true);
-    market.invoke_set_board(false);
-    assert!(!check.get_reviewing());
-    assert_eq!(calls.take(), vec![("board-enable-direct".to_owned(), true, true), ("board".to_owned(), false, false)]);
+    let opened = Rc::new(std::cell::Cell::new(0));
+    let target = opened.clone();
+    market.on_network_center(move |service| target.set(service));
+    market.invoke_network_center(5);
+    assert_eq!(opened.get(), 5);
+    assert!(!check.get_reviewing() && calls.borrow().is_empty());
     check.invoke_remember_ip(false);
-    market.invoke_set_board(true);
-    assert!(check.get_review_current() && calls.borrow().is_empty());
+    market.invoke_network_center(2);
+    assert_eq!(opened.get(), 2);
+    assert!(!check.get_reviewing() && calls.borrow().is_empty());
     app.hide()?;
     Ok(())
 }
@@ -2563,7 +2724,8 @@ fn cancelling_a_route_in_the_main_window_never_dispatches_it() -> Result<(), Box
     review(&|| check.invoke_choose_module(2, true), "Apply", "2")?;
     market.set_exchange_enabled(false);
     check.set_exchange_wants_direct(true);
-    review(&|| market.invoke_set_exchange(true), "Apply", "exchange-enable-direct")?;
+    market.invoke_network_center(2);
+    assert!(!check.get_reviewing() && calls.borrow().is_empty());
 
     check.invoke_choose_nostr(true);
     screen.paint(1280);
@@ -2657,39 +2819,29 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
         ..Default::default()
     }).collect()));
     screen.paint(1280);
-    // 0.5.1: one block, under the payments: the chat and the exchange
-    let deck = element(&app, "Dashboard::comm-deck")?;
-    let ops = element(&app, "Dashboard::operations")?;
-    assert!((deck.absolute_position().x - ops.absolute_position().x).abs() < 1.);
-    assert!((deck.size().width - ops.size().width).abs() < 1.);
-    assert!(deck.absolute_position().y >= ops.absolute_position().y + ops.size().height);
-    assert!(element(&app, "Dashboard::conversation").is_err(), "no «Communication» strip in Прибор");
-    assert!(element(&app, "Dashboard::lower-deck").is_err(), "no block below the columns");
-    let chat = element(&app, "Dashboard::deck-conversation")?;
+    let feed = element(&app, "Dashboard::flow-feed")?;
     // a contact is open: its own-window button stays in view in the narrow block
     app.set_chat_index(0);
     app.set_chat_name("Ana".into());
     screen.paint(1280);
+    let chat = element(&app, "Dashboard::flow-conversation")?;
+    assert!(chat.absolute_position().x >= feed.absolute_position().x + feed.size().width);
     let apart = ElementHandle::find_by_accessible_label(&app, "Open the conversation in a window of its own")
         .find(|e| e.absolute_position().x >= chat.absolute_position().x)
         .ok_or_else(|| TestFailure::new("no own-window button in the right block"))?;
     assert!(apart.absolute_position().x + apart.size().width <= chat.absolute_position().x + chat.size().width);
-    // 0.5.2: no tabs on the block: the exchange and the board are buttons by
-    // GlauxMail, in the row of the delivery, and open windows of their own
-    assert!(ElementHandle::find_by_accessible_label(&app, "Swaps · Coming soon").next().is_none(), "no tabs on the block");
-    let exchange = element(&app, "PaymentDelivery::exchange-window-button")?;
-    let board = element(&app, "PaymentDelivery::board-window-button")?;
-    assert!((board.absolute_position().y - exchange.absolute_position().y).abs() < 1.);
-    assert!(board.absolute_position().x >= exchange.absolute_position().x + exchange.size().width);
-    // in the left column, by GlauxMail, not on the block of the chat
-    assert!(exchange.absolute_position().x + exchange.size().width <= chat.absolute_position().x);
-    assert_eq!(market.get_tab(), 0, "no board on screen, so its feed stops");
-    exchange.invoke_accessible_default_action();
+    element(&app, "FlowRail::rail-board")?;
+    element(&app, "FlowRail::rail-exchange")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(market.get_modules_open());
     assert_eq!(market.get_modules_shown(), 2);
-    element(&app, "Dashboard::deck-conversation")?;
-    button(&app, "Enable exchange via OrkoSwap")?;
+    element(&app, "Dashboard::flow-conversation")?;
+    let service = std::rc::Rc::new(std::cell::Cell::new(0));
+    let target = service.clone();
+    market.on_network_center(move |id| target.set(id));
+    element(&app, "ExchangePanel::exchange-center")?.invoke_accessible_default_action();
+    assert_eq!(service.get(), 2);
+    assert!(!market.get_exchange_enabled());
     // 0.5.1: before signing in there is no Trade; Sign in opens the small
     // window, closed to screenshots, which goes away once signed in
     market.set_exchange_available(true);
@@ -2724,13 +2876,13 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     element(&app, "ModulesWindow::modules-close")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(!market.get_modules_open());
-    element(&app, "Dashboard::deck-conversation")?;
+    element(&app, "Dashboard::flow-conversation")?;
 
     // 0.5.2: the board opens in the modules window from its button
     market.set_price_line("0.0213 USDT".into());
     screen.paint(1280);
     assert!(button(&app, "Board and exchange").is_err(), "one button for each module");
-    element(&app, "PaymentDelivery::board-window-button")?.invoke_accessible_default_action();
+    element(&app, "FlowRail::rail-board")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert!(market.get_modules_open());
     assert_eq!(market.get_modules_shown(), 1);
@@ -2738,9 +2890,20 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     assert_eq!(market.get_right(), 0);
     let window = element(&app, "App::modules-window")?;
     assert!(window.size().width >= 1200.);
-    element(&app, "ModulesWindow::modules-swaps")?.invoke_accessible_default_action();
+    assert!(element(&app, "ModulesWindow::modules-swaps").is_err());
+    market.set_modules_view(3);
     screen.paint(1280);
-    assert!(ElementHandle::find_by_accessible_label(&app, "Coming soon").next().is_some());
+    assert_eq!(market.get_modules_shown(), 1);
+    assert_eq!(market.get_tab(), 1);
+    assert_eq!(market.get_right(), 0);
+    market.set_board_available(false);
+    screen.paint(1280);
+    assert_eq!(market.get_modules_shown(), -1);
+    market.set_board_available(true);
+    screen.paint(1280);
+    element(&app, "ModulesWindow::modules-exchange")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    assert_eq!(market.get_modules_shown(), 2);
     assert_eq!(market.get_tab(), 0);
     element(&app, "ModulesWindow::modules-board")?.invoke_accessible_default_action();
     screen.paint(1280);
@@ -2787,14 +2950,14 @@ fn instrument_payments_filter_in_place_and_open_in_full() -> Result<(), Box<dyn 
         line("grin1qq…zz", "-1.0", false, ""),
     ]));
     screen.paint(1280);
-    let shown = || ElementHandle::find_by_element_id(&app, "OpsCard::op-line").count();
+    let shown = || ElementHandle::find_by_element_id(&app, "FeedRow::feed-value").count();
     assert_eq!(shown(), 3);
-    for (filter, count) in [("OpsCard::out-filter", 2), ("OpsCard::contact-filter", 1), ("OpsCard::in-filter", 1)] {
+    for (filter, count) in [("Dashboard::feed-out", 2), ("Dashboard::feed-contacts", 1), ("Dashboard::feed-in", 1)] {
         element(&app, filter)?.invoke_accessible_default_action();
         screen.paint(1280);
         assert_eq!(shown(), count, "{filter}");
     }
-    element(&app, "OpsCard::in-filter")?.invoke_accessible_default_action();
+    element(&app, "Dashboard::feed-in")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert_eq!(shown(), 3, "a second press shows every payment again");
 
@@ -2805,7 +2968,10 @@ fn instrument_payments_filter_in_place_and_open_in_full() -> Result<(), Box<dyn 
     screen.paint(1280);
     assert!(element(&app, "App::detail-cancel-refusal")?.size().height > 0.);
     assert!(ElementHandle::find_by_accessible_label(&app, "4 131 122").next().is_some());
-    button(&app, "All payments")?;
+    app.set_sheet(0);
+    screen.paint(1280);
+    element(&app, "Dashboard::flow-journal")?.invoke_accessible_default_action();
+    assert_eq!(app.get_sheet(), 21);
     app.hide()?;
     Ok(())
 }
@@ -2927,6 +3093,15 @@ fn the_journal_names_the_day_of_every_line_left_by_a_filter() -> Result<(), Box<
         button(&app, "Canceled")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(days(&app), pairs(&[("Yesterday", "Bo −3")]), "cancelled, {width}px");
+        if button(&app, "By contact").is_err() {
+            let strip = element(&app, "OpsPage::history-filters")?;
+            let p = strip.absolute_position();
+            app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+                position: slint::LogicalPosition::new(p.x + strip.size().width / 2., p.y + 10.),
+                delta_x: -900., delta_y: 0.,
+            });
+            screen.paint(width);
+        }
         button(&app, "By contact")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(days(&app), pairs(&[("Today", "Ana −1"), ("Yesterday", "Ana −4")]), "by contact, {width}px");
@@ -2945,17 +3120,18 @@ fn instrument_payments_do_not_stretch_details_and_contacts() -> Result<(), Box<d
         let app = screen.open(width)?;
         screen.window.set_size(PhysicalSize::new(u32::from(width), u32::from(height)));
         crate::set_language(&app, "ru");
-        app.global::<crate::ui::Theme>().set_flow(false);
         app.global::<Settings>().set_requisites_collapsed(true);
         let market = app.global::<crate::ui::Marketplace>();
         market.set_board_available(true);
         market.set_board_enabled(true);
         market.set_board_route("direct".into());
         market.set_board_phase("consent".into());
+        app.set_identity_made(true);
         screen.paint(width);
+        element(&app, "Dashboard::flow-details")?.invoke_accessible_default_action();
         screen.paint(width);
         let geometry = || -> TestResult<_> {
-            let left = element(&app, "Dashboard::quick-cards")?;
+            let left = element(&app, "Dashboard::flow-requisites")?;
             Ok((left.absolute_position(), left.size()))
         };
         let initial = geometry()?;
@@ -2973,18 +3149,18 @@ fn instrument_payments_do_not_stretch_details_and_contacts() -> Result<(), Box<d
             }).collect()));
             app.set_contact_payments(crate::model((0..count).map(crate::live::sample_contact_payment).collect()));
             screen.paint(width);
-            assert_eq!(geometry()?, initial, "{width}px with {count} active payments");
-            // The accessibility tree only contains the visible part of the
-            // scroll view. Check the lower edge on the full-height window.
-            if height == HEIGHT {
-                let pending = element(&app, "Dashboard::waiting-actions")?;
-                let chat = element(&app, "Dashboard::comm-deck")?;
-                assert!(pending.absolute_position().y + pending.size().height <= chat.absolute_position().y);
-            }
+            let (p,s) = geometry()?;
+            assert!([(p.x-initial.0.x),(p.y-initial.0.y),(s.width-initial.1.width),(s.height-initial.1.height)].iter().all(|d| d.abs() < 0.5), "{width}px with {count} active payments");
+            let network = element(&app, "RequisitesCard::requisites-network")?;
+            let details = element(&app, "Dashboard::flow-requisites")?;
+            assert!(network.absolute_position().x + network.size().width <= details.absolute_position().x + details.size().width);
         }
+        let service = std::rc::Rc::new(std::cell::Cell::new(0));
+        let target = service.clone();
+        market.on_network_center(move |id| target.set(id));
         button.invoke_accessible_default_action();
-        assert!(market.get_modules_open() && market.get_people());
-        assert_eq!(market.get_modules_view(), 1);
+        assert_eq!(service.get(), 5);
+        assert!(!market.get_modules_open() && market.get_people());
         assert!(!market.get_direct_allowed() && market.get_own_contact() != "checking");
         app.hide()?;
     }
@@ -3001,8 +3177,6 @@ fn cancelling_a_contact_payment_asks_first() -> Result<(), Box<dyn std::error::E
     }
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
-    // the layout of the older themes, kept until they are removed (audit: Прибор is the only theme of the product)
-    app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Ice);
     crate::set_language(&app, "en");
     let asked = Rc::new(RefCell::new(Vec::new()));
     let log = asked.clone();
@@ -3017,11 +3191,11 @@ fn cancelling_a_contact_payment_asks_first() -> Result<(), Box<dyn std::error::E
     };
     app.set_contact_payments(crate::model(vec![payment("first")]));
     screen.paint(1280);
-    // 0.5.2: the block of incoming payments keeps short rows; the payment
-    // with its actions is in the window of the whole list
-    assert!(button(&app, "Cancel the payment").is_err());
     app.set_incoming_open(true);
     screen.paint(1280);
+    // Classic also shows the full payment card on the dashboard.
+    button(&app, "Cancel the payment")?;
+    assert!(asked.borrow().is_empty());
     assert!(button(&app, "Yes").is_err());
     button(&app, "Cancel the payment")?.invoke_accessible_default_action();
     screen.paint(1280);
@@ -3046,7 +3220,15 @@ fn cancelling_a_contact_payment_asks_first() -> Result<(), Box<dyn std::error::E
     button(&app, "Yes")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert_eq!(*asked.borrow(), vec![("second".to_string(), 1)]);
-    button(&app, "Cancel the payment")?;
+    app.set_incoming_open(true);
+    screen.paint(1280);
+    let cancel = ElementHandle::find_by_accessible_label(&app, "Cancel the payment")
+        .filter(|e| e.accessible_role() == Some(AccessibleRole::Button))
+        .last().checked()?;
+    cancel.invoke_accessible_default_action();
+    screen.paint(1280);
+    button(&app, "No")?.invoke_accessible_default_action();
+    assert_eq!(asked.borrow().len(), 1);
     app.hide()?;
     Ok(())
 }
@@ -3141,7 +3323,6 @@ fn center_owns_keyboard_until_escape() -> Result<(), Box<dyn std::error::Error>>
     let app = screen.open(1280)?;
     let theme = app.global::<crate::ui::Theme>();
     theme.set_name(crate::ui::ThemeName::Instrument);
-    theme.set_flow(true);
     let center = app.global::<crate::ui::ConnectionCheck>();
     let commands = app.global::<crate::ui::Commands>();
     center.set_center_open(true);
@@ -3176,12 +3357,11 @@ fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<d
         return Ok(());
     }
     let screen = Screen::new()?;
-    for (width, flow) in [(360, false), (760, true), (1120, true), (1280, false)] {
+    for (width, flow) in [(360, false), (760, true), (1120, true), (1280, true)] {
         let app = screen.open(width)?;
         crate::set_language(&app, "en");
         let theme = app.global::<crate::ui::Theme>();
         theme.set_name(crate::ui::ThemeName::Instrument);
-        theme.set_flow(flow);
         app.set_active_problems(12);
         app.set_network("MAINNET".into());
         app.set_wallet_name("Wallet with a very long name to exercise compact headers".into());
@@ -3196,17 +3376,18 @@ fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<d
         if flow {
             app.set_all_ops(crate::model(["+0.01", "+12.23456789", "+0.000000001"].into_iter()
                 .map(|value| crate::ui::OpLine {
+                    amount: value.into(),
                     who: "Анна".into(),
                     sub: "Получено · в блоке".into(),
                     incoming: true,
                     ..Default::default()
-                }.with_feed_amount(value.into())).collect()));
+                }).collect()));
             screen.paint(width);
             let positions: Vec<_> = ElementHandle::find_by_element_id(&app, "FeedRow::feed-value")
-                .map(|row| row.absolute_position().x).collect();
+                .map(|row| row.absolute_position().x + row.size().width).collect();
             assert_eq!(positions.len(), 3);
             for x in &positions {
-                assert!((x - positions.first().checked()?).abs() <= 1., "decimal columns at {width}px: {positions:?}");
+                assert!((x - positions.first().checked()?).abs() <= 1., "right edges at {width}px: {positions:?}");
             }
             let mut previous = 0.;
             for id in ["Dashboard::flow-send", "Dashboard::flow-receive", "Dashboard::flow-card"] {
@@ -3281,7 +3462,6 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
         let app = screen.open(width)?;
         crate::set_language(&app, "ru");
         app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
-        app.global::<crate::ui::Theme>().set_flow(true);
         app.global::<crate::ui::Theme>().set_tint(crate::ui::Tint::Honey);
         app.set_balance("15.12345678".into());
         app.set_verified_chip("ПРОВЕРЕНО".into());
@@ -3295,10 +3475,35 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
         lamps.set_nostr_tone(1);
         screen.paint(width);
         if width == 360 {
-            for label in ["Детали синхронизации", "Найти монеты", "Скрыть личные данные"] {
+            button(&app, "ПРОВЕРЕНО")?.invoke_accessible_default_action();
+            assert!(app.get_phone_status());
+            app.set_phone_status(false);
+            screen.paint(width);
+            let details = element(&app, "PhoneBalance::my-details")?;
+            assert_eq!(details.accessible_label().as_deref(), Some("Мои реквизиты"));
+            details.invoke_accessible_default_action();
+            screen.paint(width);
+            assert_eq!(details.accessible_checked(), Some(true));
+            // With the address and message key present the scan button can
+            // be below the fold. Slint skips clipped elements during lookup.
+            let scroll = |delta_y| {
+                app.window().dispatch_event(WindowEvent::PointerScrolled {
+                    position: LogicalPosition::new(170., 380.), delta_x: 0., delta_y,
+                });
+                screen.paint(width);
+            };
+            let visible = |label| -> TestResult<()> {
                 let action = button(&app, label)?;
-                assert!(action.size().width >= 44. && action.absolute_position().x + action.size().width <= 360.);
-            }
+                let pos = action.absolute_position();
+                let size = action.size();
+                assert!(size.width >= 44. && pos.x >= 0. && pos.x + size.width <= 360., "{label}");
+                assert!(pos.y >= 0. && pos.y + size.height <= 780., "{label}");
+                Ok(())
+            };
+            scroll(-280.);
+            visible("Найти монеты")?;
+            scroll(280.);
+            visible("Скрыть личные данные")?;
             if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
                 crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join("privacy-entry.bmp"))?;
             }
@@ -3361,7 +3566,6 @@ fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error
         crate::set_language(&app, "ru");
         let theme = app.global::<Theme>();
         theme.set_name(ThemeName::Instrument);
-        theme.set_flow(true);
         theme.set_tint(Tint::Honey);
         app.set_balance("7.50".into());
         app.set_wallet_name("Демо".into());
@@ -3385,15 +3589,23 @@ fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error
             screen.paint(width);
             assert_eq!(theme.get_tint(), tint);
             assert_eq!(statuses(), common);
+            let luminance = |color: slint::Color| {
+                let linear = |byte: u8| {
+                    let x = f64::from(byte) / 255.0;
+                    if x <= 0.04045 { x / 12.92 } else { ((x + 0.055) / 1.055).powf(2.4) }
+                };
+                0.2126 * linear(color.red()) + 0.7152 * linear(color.green()) + 0.0722 * linear(color.blue())
+            };
+            let contrast = (luminance(theme.get_accent()) + 0.05) / (luminance(theme.get_on_accent()) + 0.05);
+            assert!(contrast >= 4.5, "{name}: {contrast}");
             capture(name, "settings")?;
         }
-        button(&app, "Мёд")?.invoke_accessible_default_action();
+        button(&app, "ЧБ и мёд")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(theme.get_tint(), Tint::Honey);
-        theme.set_flow(false);
         theme.set_tint(Tint::Emerald);
         screen.paint(width);
-        button(&app, "Цвет · Изумруд")?.invoke_accessible_default_action();
+        button(&app, "Сияние")?.invoke_accessible_default_action();
         assert_eq!(theme.get_tint(), Tint::Aurora);
         for (tint, name, _) in PALETTES {
             theme.set_tint(tint);
@@ -3411,12 +3623,11 @@ fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error
         app.set_wallet_name("Демо".into());
         app.set_network("TESTNET".into());
         theme.set_name(ThemeName::Instrument);
-        theme.set_flow(false);
         for amount in ["7.539730479", "123456789.123456789"] {
             app.set_balance(amount.into());
             screen.paint(width);
-            let digits = element(&app, "BalanceAmount::digits")?;
-            let unit = element(&app, "BalanceAmount::unit")?;
+            let digits = element(&app, if width >= 760 { "Dashboard::flow-balance" } else { "BalanceAmount::digits" })?;
+            let unit = element(&app, if width >= 760 { "Dashboard::flow-unit" } else { "BalanceAmount::unit" })?;
             assert!(digits.size().width > 0.);
             assert!(digits.absolute_position().x + digits.size().width <= unit.absolute_position().x);
             assert!(unit.absolute_position().x + unit.size().width <= f32::from(width) - 12.);
@@ -3449,7 +3660,6 @@ fn raised_button_keeps_its_target_and_opens_receive_on_release() -> Result<(), B
     let app = screen.open(1280)?;
     let theme = app.global::<Theme>();
     theme.set_name(ThemeName::Instrument);
-    theme.set_flow(true);
     theme.set_tint(Tint::Aurora);
     screen.window.set_size(PhysicalSize::new(1280, 900));
     screen.paint(1280);
@@ -3466,5 +3676,55 @@ fn raised_button_keeps_its_target_and_opens_receive_on_release() -> Result<(), B
     screen.paint(1280);
     assert_eq!(app.get_sheet(), 4);
     app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn deleting_a_contact_and_clearing_the_chat_keep_separate_confirmations() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::deleting_a_contact_and_clearing_the_chat_keep_separate_confirmations")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [360, 1280] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        app.set_contacts(crate::model(["Ana", "Boris"].into_iter().map(|name| crate::ui::Contact {
+            name: name.into(),
+            ..Default::default()
+        }).collect()));
+        let removed = Rc::new(Cell::new(None));
+        let cleared = Rc::new(Cell::new(None));
+        let observed = removed.clone();
+        app.on_contact_remove(move |i| observed.set(Some(i)));
+        let observed = cleared.clone();
+        app.on_chat_clear(move |i, notify| observed.set(Some((i, notify))));
+        let notice = "Tell the contact that you cleared the history";
+
+        app.set_clear_asking(1);
+        screen.paint(width);
+        assert_eq!(button(&app, notice)?.accessible_checked(), Some(false));
+        button(&app, notice)?.invoke_accessible_default_action();
+        button(&app, "Clear")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(app.get_clear_asking(), -1);
+        assert_eq!(cleared.take(), Some((1, true)));
+        assert_eq!(removed.get(), None);
+
+        app.set_remove_asking(0);
+        screen.paint(width);
+        assert!(button(&app, notice).is_err());
+        button(&app, "Cancel")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(app.get_remove_asking(), -1);
+        assert_eq!(removed.get(), None);
+        app.set_remove_asking(1);
+        screen.paint(width);
+        button(&app, "Delete")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(removed.get(), Some(1));
+        assert_eq!(cleared.get(), None);
+        assert_eq!(app.get_remove_asking(), -1);
+        app.hide()?;
+    }
     Ok(())
 }

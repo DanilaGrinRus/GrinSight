@@ -17,6 +17,7 @@ pub(crate) static RELEASE_KERNELS: &[u8] = include_bytes!("GrinSight-Mainnet-414
 pub(super) mod history;
 mod migration;
 mod pair;
+pub(super) mod pins;
 pub(super) use pair::RELEASE_HASH;
 pub(crate) use pair::VerifiedPair;
 #[cfg(test)]
@@ -29,7 +30,6 @@ const USER_M3: &str = "imported-m3";
 pub(super) const HEIGHT: u64 = 4_149_868;
 
 pub(super) enum Companion {
-    Standalone,
     Upgrading(std::path::PathBuf),
     Bound(Box<VerifiedPair>),
 }
@@ -79,6 +79,7 @@ fn install_release_store(
     now: u64,
     mut progress: impl FnMut(u64) -> bool,
 ) -> io::Result<()> {
+    pins::check(RELEASE_RECEIPT, pins::M3)?;
     fs::create_dir_all(dir)?;
     let stage = tempfile::Builder::new()
         .prefix(".zerorisk-install-")
@@ -182,9 +183,14 @@ pub(super) fn previous_bases(root: &Path) -> io::Result<Vec<gpu_point::resume::V
     {
         return Ok(Vec::new());
     }
-    let mut bases = Store::open(root)?.verified_bases()?;
-    bases.retain(pair::legacy);
-    Ok(bases)
+    let store = Store::open(root)?;
+    if !store.receipt_banks()?.iter().any(|b| b == pair::OLD_M3) {
+        return Ok(Vec::new());
+    }
+    pins::previous_profile()?;
+    let base = gpu_point::resume::VerifiedPoint::open(pair::OLD_M3)
+        .map_err(|_| io::Error::other("invalid legacy M3"))?;
+    Ok(vec![base])
 }
 
 fn error_kind(why: &io::Error) -> Option<&'static str> {
@@ -315,6 +321,10 @@ impl GpuPoint {
         let supplied = exists(&input)?;
         let required = dir.join(REQUIRED);
         let enrolled = exists(&required)?;
+        if supplied && !exists(&storage)? {
+            let bytes = history::read(&input, gpu_point::resume::MAX_POINT_BYTES)?;
+            pins::check(&bytes, pins::M3)?;
+        }
         if !supplied && !exists(&storage)? {
             if enrolled {
                 return Err(io::Error::new(
@@ -333,6 +343,7 @@ impl GpuPoint {
             return Err(io::Error::other("ZeroRisk points require Grin Mainnet"));
         }
         Net::Main.enter();
+        pins::check(RELEASE_RECEIPT, pins::M3)?;
         if enrolled {
             Store::check_directory(&required)?;
         }
@@ -354,10 +365,35 @@ impl GpuPoint {
         }
         let store = Store::open(if switched { &migrated } else { &storage })?;
         let source = supplied.then_some(input.as_path());
+        // Filter before choosing between banks. Do not let an unrecognized
+        // .gspoint install itself, even on a first start or a recovery.
         let mut anchor = if mandatory {
             store.resume_pair(source, RELEASE_RECEIPT, now, &mut progress)?
         } else {
-            store.resume_observed(source, now, &mut progress)?
+            let banks = store.receipt_banks()?;
+            if banks.is_empty() && source.is_none() {
+                // Keep the original empty-store diagnosis after a busy lease.
+                // There is no receipt to verify and no recovery input.
+                return Err(io::Error::new(
+                    io::ErrorKind::NotFound,
+                    "no verified GPU point; load a point file",
+                ));
+            }
+            if banks.iter().any(|b| b == RELEASE_RECEIPT) || banks.is_empty() {
+                store.resume_pair(source, RELEASE_RECEIPT, now, &mut progress)?
+            } else if banks.iter().any(|b| b == pair::OLD_M3) {
+                // Only a profile already containing this exact release may
+                // replay it. Never install the legacy file from outside.
+                let old = VerifiedPair::previous_profile(now)?;
+                store.resume_pair(None, old.export_bytes().0, now, &mut progress)?
+            } else {
+                // Recognize a superseded profile, never use its headers for
+                // consensus. Leave both banks and all old journals untouched.
+                if !banks.iter().any(|b| migration::superseded(b)) {
+                    return Err(io::Error::other("no recognized ZeroRisk generation"));
+                }
+                return migration::pinned(dir, now, progress);
+            }
         };
         if !enrolled {
             enroll(&required)?;
@@ -377,10 +413,8 @@ impl GpuPoint {
             return Err(io::Error::other(
                 "required ZeroRisk pair missing; restore the matching receipt",
             ));
-        } else if supplied || exists(&imported)? || !pair::legacy(anchor.base_point()) {
-            // Do not reinterpret a user's explicit .gspoint as a built-in
-            // installation after the one-shot import file goes away.
-            Companion::Standalone
+        } else if !pair::legacy(anchor.base_point()) {
+            return Err(io::Error::other("unexpected ZeroRisk receipt"));
         } else if reaches_release(&anchor)? {
             let (replacement, verified) = migrate(dir, &anchor, now, progress)?;
             anchor = replacement;
@@ -458,7 +492,6 @@ impl GpuPoint {
                 "proof_kind": match companion {
                     Companion::Bound(_) => "m3_m5",
                     Companion::Upgrading(_) => "awaiting_pair_overlap",
-                    Companion::Standalone => "m3_only",
                 },
                 "pair_required": self.pair_required(),
                 "pair_height": self.pair().map(|p| p.header().height),
@@ -508,11 +541,43 @@ pub(super) mod tests {
     use super::*;
     use std::{error::Error, fs};
 
+    fn copy_release_input(dir: &Path) -> Result<(), Box<dyn Error>> {
+        let source = std::env::var_os("GPU_POINT_MODERN_FIXTURE").ok_or("GPU_POINT_MODERN_FIXTURE")?;
+        fs::copy(source, dir.join(INPUT))?;
+        pins::check(&fs::read(dir.join(INPUT))?, pins::M3)?;
+        Ok(())
+    }
+
     #[test]
-    #[ignore = "uses the offline early GPU_POINT_FIXTURE receipt"]
+    #[ignore = "uses the offline GPU_POINT_FIXTURE and GPU_POINT_NEWER receipts"]
+    fn retired_file_choice_rejects_unpinned_gpu_receipts_before_enrollment(
+    ) -> Result<(), Box<dyn Error>> {
+        use gpu_point::resume::VerifiedPoint;
+        Net::Main.enter();
+        for (key, height) in [("GPU_POINT_FIXTURE", 40), ("GPU_POINT_NEWER", 20_480)] {
+            let dir = tempfile::tempdir()?;
+            let input = dir.path().join(INPUT);
+            let bytes = fs::read(std::env::var_os(key).ok_or(key)?)?;
+            // A genuine historical receipt is not an authorized fresh import.
+            let point = VerifiedPoint::open(&bytes).map_err(|e| e.to_string())?;
+            assert_eq!(point.tip().height, height);
+            fs::write(&input, &bytes)?;
+            assert!(matches!(
+                GpuPoint::open(dir.path(), Net::Main, 2_000_000_000),
+                GpuPoint::Blocked(why) if why == "unrecognized ZeroRisk artifact SHA-256"
+            ));
+            assert!(!dir.path().join(STORE).try_exists()?);
+            assert!(!dir.path().join(REQUIRED).try_exists()?);
+            assert!(fs::read(input)? == bytes);
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "uses the offline GPU_POINT_MODERN_FIXTURE receipt"]
     fn clock_correction_reopens_the_same_profile_in_one_start() -> Result<(), Box<dyn Error>> {
         let dir = tempfile::tempdir()?;
-        fs::copy(std::env::var_os("GPU_POINT_FIXTURE").ok_or("GPU_POINT_FIXTURE")?, dir.path().join(INPUT))?;
+        copy_release_input(dir.path())?;
         for enrolled in [false, true] {
             if enrolled {
                 fs::remove_file(dir.path().join(INPUT))?;
@@ -529,26 +594,24 @@ pub(super) mod tests {
                 true
             }).ok_or("startup cancelled")?;
             assert_eq!(waits, 1);
-            assert_eq!(point.anchor().ok_or("missing anchor")?.point().tip().height, 40);
+            assert_eq!(point.anchor().ok_or("missing anchor")?.point().tip().height, HEIGHT);
+            assert_eq!(point.pair().ok_or("missing pair")?.header().height, HEIGHT);
             assert!(dir.path().join(REQUIRED).exists());
         }
         Ok(())
     }
 
     #[test]
-    #[ignore = "uses GPU_POINT_FIXTURE and the offline public header journal"]
+    #[ignore = "requires GRINSIGHT_M3_TAIL covering 4144220..4149869"]
     fn replay_serves_status_and_stops_without_losing_the_suffix() -> Result<(), Box<dyn Error>> {
         use crate::node::{self, Event};
-        use std::{fs::OpenOptions, sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex}, time::{Duration, Instant}};
+        use std::{sync::{atomic::{AtomicBool, Ordering}, mpsc, Arc, Mutex}, time::{Duration, Instant}};
         let dir = tempfile::tempdir()?;
-        fs::copy(std::env::var_os("GPU_POINT_FIXTURE").ok_or("GPU_POINT_FIXTURE")?, dir.path().join(INPUT))?;
+        // Only an existing profile may continue from this old generation.
+        let root = dir.path().join(STORE);
+        Store::open(&root)?.install_at(OLD_M3, 2_000_000_000)?;
         assert!(GpuPoint::open(dir.path(), Net::Main, 2_000_000_000).anchor().is_some());
-        let tail = std::env::var_os("GPU_POINT_PUBLIC_TAIL").ok_or("GPU_POINT_PUBLIC_TAIL")?;
-        let journal = dir.path().join(STORE).join("anchor-a.log");
-        let mut log = OpenOptions::new().append(true).open(&journal)?;
-        io::copy(&mut fs::File::open(tail)?, &mut log)?;
-        log.sync_all()?;
-        drop(log);
+        let journal = migration_tests::append_m3_tail(&root)?;
         let before = fs::read(&journal)?;
         let settings = offline_settings(dir.path());
         let view = Arc::new(Mutex::new(node::View::default()));
@@ -579,21 +642,26 @@ pub(super) mod tests {
         eprintln!("replay progress {first} -> {next} in {:?}; shutdown {:?}", cancel.duration_since(started), cancel.elapsed());
         assert!(cancel.elapsed() < Duration::from_secs(5));
         assert_eq!(before, fs::read(&journal)?);
+        assert!(!root.join(PAIRED).try_exists()?);
         let reopen = Instant::now();
         let anchor = GpuPoint::open(dir.path(), Net::Main, 2_000_000_000);
-        assert_eq!(anchor.anchor().ok_or("no recovered anchor")?.point().tip().height, 20_481);
-        eprintln!("reopened at 20481 in {:?}", reopen.elapsed());
+        let tip = anchor.anchor().ok_or("no recovered anchor")?.point().tip();
+        assert_eq!(tip.height, HEIGHT + 1);
+        assert_eq!(anchor.pair().ok_or("missing upgraded pair")?.header().height, HEIGHT);
+        assert_eq!(before, fs::read(&journal)?);
+        eprintln!("reopened at {} in {:?}", tip.height, reopen.elapsed());
         Ok(())
     }
 
     #[test]
-    #[ignore = "uses the offline GPU_POINT_NEWER receipt"]
+    #[ignore = "uses the offline GPU_POINT_MODERN_FIXTURE receipt"]
     fn retired_file_choice_uses_the_same_gpu_startup_checks_as_release() -> Result<(), Box<dyn Error>> {
         use crate::PointKind;
         let dir = tempfile::tempdir()?;
-        fs::copy(std::env::var_os("GPU_POINT_NEWER").ok_or("GPU_POINT_NEWER")?, dir.path().join(INPUT))?;
+        copy_release_input(dir.path())?;
         let gpu = GpuPoint::open(dir.path(), Net::Main, 2_000_000_000);
         assert!(gpu.anchor().is_some());
+        assert!(!gpu.release_basis(dir.path()));
         let select = |kind, record: Vec<u8>| -> io::Result<_> {
             let mut settings = offline_settings(dir.path());
             settings.record = record;
@@ -601,8 +669,8 @@ pub(super) mod tests {
             let path = super::super::gpu_archive::startup(&mut settings, &gpu)?;
             Ok((path, settings.point))
         };
-        // Both release origins enter GPU eligibility and validate the ordinary record,
-        // even with an early receipt that cannot seed a modern archive.
+        // Both origins must validate the ordinary record. An explicit import
+        // cannot grant the fresh-install exception for the release point.
         for kind in [PointKind::Release, PointKind::ReleaseAfterRetirement] {
             let refusal = select(kind, vec![]).err().ok_or("accepted an empty release record")?;
             assert_eq!(refusal.to_string(), "invalid release header record");
@@ -623,9 +691,7 @@ pub(super) mod tests {
         Ok(())
     }
 
-    /// 0.5.2B: the built-in point is accepted only as it is: a changed byte
-    /// in the result, in the proof or in the context is refused, whoever
-    /// made the file. This is the check itself, not a comparison of files.
+    /// Exercise the verifier on changes to the result, proof and context.
     #[test]
     fn a_changed_byte_anywhere_in_the_built_in_point_is_refused() -> Result<(), Box<dyn Error>> {
         use gpu_point::resume::{PointError, VerifiedPoint};
@@ -678,7 +744,7 @@ pub(super) mod tests {
         let reserve = profile.join(STORE).join("point-b.gspoint");
         assert_eq!(fs::read(&primary)?, RELEASE_RECEIPT);
         assert_eq!(fs::read(&reserve)?, RELEASE_RECEIPT);
-        // 0.5.2: what goes out for comparison is the stored receipt itself
+        // The exported receipt must match the stored bytes exactly.
         let opened = open();
         assert_eq!(opened.anchor().map(|anchor| anchor.stored_point().ok()), Some(Some(RELEASE_RECEIPT.to_vec())));
         drop(opened);
@@ -825,17 +891,22 @@ pub(super) mod tests {
     }
 
     #[test]
-    #[ignore = "uses the offline early GPU_POINT_FIXTURE receipt"]
+    #[ignore = "uses the offline GPU_POINT_MODERN_FIXTURE receipt"]
     fn historic_point_outside_the_retained_headers_never_selects_a_wallet_tip(
     ) -> Result<(), Box<dyn Error>> {
-        let source = std::env::var_os("GPU_POINT_FIXTURE").ok_or("GPU_POINT_FIXTURE")?;
         let dir = tempfile::tempdir()?;
-        fs::copy(source, dir.path().join(INPUT))?;
         let now = 2_000_000_000;
+        Store::open(&dir.path().join(STORE))?.install_at(OLD_M3, now)?;
         let mut point = GpuPoint::open(dir.path(), Net::Main, now);
-        let baked = fly_chain_headers::baked_point(Net::Main).ok_or("missing release point")?;
-        let (chain, _) = HeaderChain::open(dir.path(), Net::Main, baked.record)
-            .map_err(|why| format!("cannot open baked point: {why:?}"))?;
+        assert_eq!(point.anchor().ok_or("missing old anchor")?.point().tip().height, 4_144_219);
+        let modern = tempfile::tempdir()?;
+        copy_release_input(modern.path())?;
+        let record = GpuPoint::open(modern.path(), Net::Main, now)
+            .anchor().ok_or("missing release anchor")?
+            .verified_start_record().ok_or("missing release context")?;
+        let (chain, _) = HeaderChain::open(dir.path(), Net::Main, &record)
+            .map_err(|why| format!("cannot open verified release point: {why:?}"))?;
+        assert_eq!(chain.start().height(), HEIGHT);
         point.advance(&chain, now);
         assert!(!point.ready_for(&chain));
         let status = point.report(&chain);
@@ -849,12 +920,11 @@ pub(super) mod tests {
     }
 
     #[test]
-    #[ignore = "uses the offline GPU_POINT_FIXTURE receipt"]
+    #[ignore = "uses the offline GPU_POINT_MODERN_FIXTURE receipt"]
     fn real_point_survives_restart_with_spare_and_missing_input() -> Result<(), Box<dyn Error>> {
-        let source = std::env::var_os("GPU_POINT_FIXTURE").ok_or("GPU_POINT_FIXTURE")?;
         let dir = tempfile::tempdir()?;
         let input = dir.path().join(INPUT);
-        fs::copy(source, &input)?;
+        copy_release_input(dir.path())?;
         let now = 2_000_000_000;
         let first = GpuPoint::open(dir.path(), Net::Main, now);
         let tip = first

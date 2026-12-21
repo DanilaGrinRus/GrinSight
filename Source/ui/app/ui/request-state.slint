@@ -66,6 +66,7 @@ export global ChatRequests {
     in-out property <[ChatRequestRow]> incoming;
     in-out property <[ChatRequestRow]> outgoing;
     in-out property <[ChatRequestRow]> blocked;
+    in-out property <[string]> blocked-contacts;
     callback act(string, string);
     callback send(string, string, bool);
     callback dismiss();

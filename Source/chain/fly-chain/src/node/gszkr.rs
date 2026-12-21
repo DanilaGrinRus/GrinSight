@@ -53,7 +53,6 @@ pub(super) struct Session {
     listen: Option<SocketAddr>,
     lan: Option<server::Lan>,
     phase: Option<&'static str>,
-    last: Option<Instant>,
     checked: Option<u64>,
     job: Option<client::Job>,
     server: Option<server::Server>,
@@ -839,7 +838,7 @@ impl Node {
         }
     }
 
-    fn point_configure(&mut self, data: &Value, at: Instant) -> Option<&'static str> {
+    fn point_configure(&mut self, data: &Value) -> Option<&'static str> {
         if data.get("mode").is_none() {
             if let Some(addr) = data["keep_lan"].as_str() {
                 if self.points.lan.as_ref().is_some_and(|lan| !lan.renew(addr)) {
@@ -865,55 +864,22 @@ impl Node {
         if !self.gpu_point.public_basis(&self.profile_root) {
             return Some("import");
         }
-        let Some(config) = client::parse(data, &self.route) else {
+        let Some(listen) = client::parse(data, &self.route) else {
             return Some("configuration");
         };
         if self.points.writing.is_some()
             || self.points.mirroring.is_some()
             || self.points.job.is_some()
             || self.points.pending.is_some()
-            || self
-                .points
-                .last
-                .is_some_and(|last| at.saturating_duration_since(last) < Duration::from_secs(5))
         {
             return Some("busy");
         }
-        let Some(pair) = self.active_boundary() else {
+        if self.active_boundary().is_none() {
             return Some("import");
-        };
-        if !config.sources.is_empty() && !self.ranges.accepts_remote() {
-            return Some("configuration");
         }
-        let have_complete = self.public_bundle().is_some();
-        let minimum = boundary(pair);
-        let range_base = self.ranges.accepts_remote().then(|| Box::new(pair.clone()));
         self.points.halt();
-        self.points.mode = Some(if config.listen.is_some() {
-            "share"
-        } else {
-            "receive"
-        });
-        self.points.listen = config.listen;
-        if !config.sources.is_empty() {
-            let sources = config.sources.clone();
-            self.points.last = Some(at);
-            match client::Job::start(client::Source::Remote {
-                sources: config.sources,
-                range_base,
-                have_complete,
-                route: self.route.clone(),
-                minimum,
-                traffic: self.points.traffic.clone(),
-            }) {
-                Ok(job) => {
-                    self.points.edge.replace(sources);
-                    self.points.job = Some(job);
-                    self.points.phase = Some("search");
-                }
-                Err(_) => self.points.phase = Some("network"),
-            }
-        }
+        self.points.mode = Some("share");
+        self.points.listen = Some(listen);
         self.maintain_publisher();
         None
     }
@@ -927,7 +893,7 @@ impl Node {
         if at >= deadline && data["mode"] != "local" {
             return Err(crate::feed::POINT_BUSY.into());
         }
-        let error = self.point_configure(data, at);
+        let error = self.point_configure(data);
         let lan_address = if data["mode"] == "lan" && error.is_none() {
             self.points.lan.as_ref().map(|l| l.addr.to_string())
         } else {

@@ -1,10 +1,10 @@
+import { Divider, Card, Btn, Heading, Muted, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, Segmented, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
 // The conversation with a contact, the list of all payments, and the
 // windows for the password and the words.
+import { NoticeStack, NoticeFeed, NoticeBell } from "notice-popups.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { ContactRoutes, ChatChannels } from "contact-routes.slint";
-import { Theme, Device, Settings, Words, Glaux, Find } from "theme.slint";
-import { WordPad, WordSlot } from "word-pad.slint";
-import { Card, Btn, Choice, Chip, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, MenuItem, BtnKind, Segment, Segmented, FilterChips, FilterChip, Stepper, ContactPeerHint, OpCancelLine } from "parts.slint";
+import { Theme, Device, Settings, Glaux, Find } from "theme.slint";
 import { Field, Sheet, TextBox, PasswordAdvice, NetworkTabs, WalletCheckBox } from "flows.slint";
 import { ConnectionCheck } from "connection.slint";
 import { WalletActions, WalletReleaseLine } from "wallet-header.slint";
@@ -41,9 +41,6 @@ export struct OpLine {
     who: string,
     sub: string,
     amount: string,
-    // In the feed the separator belongs to the fraction column.
-    feed-whole: string,
-    feed-fraction: string,
     tone: int,
     // the payment's text can be shown again
     show: bool,
@@ -73,12 +70,12 @@ export struct OpLine {
     day: string,
     // An earlier row of this day already heads the same direction.
     continues-day: bool,
+    continues-contact-day: bool,
     // 0.5.3B: sent over Tor and not taken there: «retry» and «show the text»
     tor-failed: bool,
     retry-pending: bool,
     retry-note: string,
 }
-
 
 export component PaymentDiagnostics inherits Rectangle {
     in property <PaymentPhase> phase;
@@ -165,6 +162,9 @@ export global ChatRead {
 }
 
 export component ChatBox inherits VerticalLayout {
+    in property <int> channel-index: -1;
+    callback channel(int);
+    callback edit-route();
     in property <string> name;
     in property <string> draft-key: root.name;
     in property <[ChatLine]> lines;
@@ -239,7 +239,11 @@ export component ChatBox inherits VerticalLayout {
     pin-timer := Timer { interval: 600ms; running: root.pin; triggered => { root.pin = false; } }
     changed draft-key => {
         // A new window may receive its draft before the initial key change runs.
-        if root.draft-owner != root.draft-key { root.draft = ""; }
+        if root.draft-owner != root.draft-key {
+            root.draft = Device.phone
+                ? NoticeFeed.switch-draft(root.draft-owner, root.submitted == "" ? root.draft : "", root.draft-key)
+                : "";
+        }
         root.draft-owner = root.draft-key;
         root.submitted = "";
         root.follow();
@@ -399,21 +403,26 @@ export component ChatBox inherits VerticalLayout {
                             spacing: 4px;
                             if !l.mine: Text { text: root.name; color: Theme.accent; font-size: 12px; font-weight: 600; overflow: elide; }
                             Text { text: l.text; color: Theme.text; font-size: 14px; wrap: word-wrap; min-width: 0px; }
-                            if !Device.phone: HorizontalLayout {
-                                spacing: 8px;
-                                alignment: end;
-                                Text { text: l.when; color: Theme.muted; font-size: 12px; }
-                                if l.state != "": Text { text: l.state; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; }
-                            }
-                            if Device.phone: VerticalLayout {
-                                spacing: 2px;
-                                Text { text: l.when; color: Theme.muted; font-size: 12px; horizontal-alignment: l.mine ? right : left; }
+                            GridLayout {
+                                private property <bool> stacked: list.width < 520px;
+                                spacing: self.stacked ? 2px : 8px;
+                                Text {
+                                    row: 0; col: 0;
+                                    text: l.when + (l.mine && ContactRoutes.chat(root.channel-index)
+                                        ? ContactRoutes.rows[root.channel-index].glaux ? " · GlauxMail" : " · Nostr" : "");
+                                    color: Theme.muted;
+                                    font-size: 12px;
+                                    horizontal-alignment: !parent.stacked || l.mine ? right : left;
+                                }
                                 if l.state != "": Text {
+                                    row: parent.stacked ? 1 : 0;
+                                    col: parent.stacked ? 0 : 1;
                                     text: l.state;
                                     color: l.warn ? Theme.warn : Theme.muted;
                                     font-size: 12px;
                                     wrap: word-wrap;
                                     min-width: 0px;
+                                    horizontal-stretch: 0;
                                     horizontal-alignment: l.mine ? right : left;
                                 }
                             }
@@ -428,6 +437,12 @@ export component ChatBox inherits VerticalLayout {
         contact-name: root.name;
         compare => { root.peer-check-compare(); }
         dismiss => { root.peer-check-dismiss(); }
+    }
+    if ContactRoutes.chat(root.channel-index): ChatChannels {
+        current: root.channel-index;
+        busy: root.busy || root.has-draft;
+        choose(i) => { root.channel(i); }
+        edit => { root.edit-route(); }
     }
     if root.can-write: HorizontalLayout {
         spacing: 8px;
@@ -579,13 +594,16 @@ export component ContactCheckAction inherits Rectangle {
     }
     if !root.active-result: IconBtn {
         sign: Icons.shield;
-        says: root.checked ? @tr("identity confirmed") : root.phrase == 2 ? @tr("details match · confirm it") : @tr("Compare the check code");
+        says: root.checked ? @tr("Contact verified") : root.phrase == 2 ? @tr("details match · confirm it") : @tr("Compare the check code");
         ink: root.checked ? Theme.state-ok : root.phrase == 2 ? Theme.accent : transparent;
         clicked => { root.compare(); }
     }
 }
 
 export component ChatPage inherits Rectangle {
+    in property <bool> welcome;
+    private property <bool> arrived;
+    init => { root.arrived = true; }
     in property <int> channel-index: -1;
     callback channel(int);
     out property <bool> has-draft: conversation.has-draft;
@@ -629,9 +647,32 @@ export component ChatPage inherits Rectangle {
         // placed by hand: the page takes its size from what holds it (the
         // main window or a window of its own), not from the messages
         x: 0px;
-        y: 0px;
+        y: Device.phone && root.welcome && !root.arrived ? root.height : 0px;
+        animate y { duration: 180ms; easing: ease-out; }
         width: root.width;
         height: root.height;
+        if Device.phone && !root.apart: Rectangle {
+            height: 20px;
+            Rectangle {
+                width: 42px; height: 4px; border-radius: 2px; background: Theme.muted;
+                x: (parent.width - self.width) / 2; y: 8px;
+            }
+            TouchArea {
+                private property <length> origin;
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down { self.origin = self.mouse-y; }
+                    if event.kind == PointerEventKind.up && self.mouse-y - self.origin > 52px { root.back(); }
+                }
+            }
+        }
+        if root.welcome: HorizontalLayout {
+            padding: 8px; spacing: 6px;
+            Text {
+                text: @tr("You are now contacts");
+                color: Theme.state-ok; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center;
+            }
+            Btn { size: S; kind: tonal; text: @tr("Compare six words"); wrap-label: true; clicked => { root.compare(); } }
+        }
         // O75: the head of the conversation on a ground of its own
         Rectangle {
             height: 64px;
@@ -640,6 +681,7 @@ export component ChatPage inherits Rectangle {
                 padding-left: root.small ? 6px : 14px;
                 padding-right: root.small ? 8px : 14px;
                 spacing: 8px;
+                if !root.apart: VerticalLayout { alignment: center; NoticeBell {} }
                 if !root.apart: VerticalLayout { alignment: center; Btn { text: "‹"; accessible-label: @tr("Back"); clicked => { root.back(); } } }
                 VerticalLayout {
                     alignment: center;
@@ -649,7 +691,7 @@ export component ChatPage inherits Rectangle {
                     Text { text: root.name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
                     if root.show-manual-check && root.mismatch: Text { text: "! " + @tr("check code does not match — check the address"); color: #FF786F; font-size: 12px; overflow: elide; }
                     if root.show-manual-check && root.checked && !root.mismatch: Text {
-                        text: "✓ " + @tr("identity confirmed");
+                        text: "✓ " + @tr("Contact verified");
                         color: Theme.state-ok;
                         font-size: 12px;
                         overflow: elide;
@@ -693,16 +735,11 @@ export component ChatPage inherits Rectangle {
                         if root.phrase >= 0 && root.phrase != 1: MenuItem { sign: Icons.shield; text: @tr("Compare the check code"); clicked => { root.compare(); menu.close(); } }
                         MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { menu.close(); root.edit(); } }
                         if Glaux.available: MenuItem { sign: Icons.relay; text: "GlauxMail…"; clicked => { Glaux.channel-open(); menu.close(); } }
-                        Rectangle { height: 1px; background: Theme.line; }
+                        Divider {}
                         MenuItem { sign: Icons.trash; text: @tr("Delete the contact…"); danger: true; clicked => { menu.close(); root.remove(); } }
                     }
                 }
             }
-        }
-        if ContactRoutes.peer(root.channel-index) >= 0: ChatChannels {
-            current: root.channel-index;
-            busy: root.busy;
-            choose(i) => { root.channel(i); }
         }
         if !root.apart && root.compact: WalletReleaseLine { version: root.app-version; padding-right: 8px; }
         if root.compact: HorizontalLayout {
@@ -734,7 +771,7 @@ export component ChatPage inherits Rectangle {
             padding-bottom: 7px;
             ContactPhraseFeedback { phrase: root.phrase; }
         }
-        Rectangle { height: 1px; background: Theme.line; }
+        Divider {}
         if root.apart && !root.side-contacts && root.picker-open: ChatPeople {
             height: min(174px, root.height * 0.35);
             people: root.people;
@@ -746,6 +783,9 @@ export component ChatPage inherits Rectangle {
             spacing: 12px;
             padding: root.small ? 10px : 16px;
             conversation := ChatBox {
+                channel-index: root.channel-index;
+                channel(i) => { root.channel(i); }
+                edit-route => { root.edit(); }
                 vertical-stretch: 1;
                 horizontal-stretch: 1;
                 min-width: 0px;
@@ -777,6 +817,9 @@ export component ChatPage inherits Rectangle {
 // computer. The same page as in the main window, without the way back;
 // the wallet opens at most three of them and closes them when it locks.
 export component ChatWindow inherits Window {
+    in property <bool> welcome;
+    in property <bool> alerts-paused;
+    in property <int> channel-index: -1;
     in property <bool> private-screen;
     out property <bool> has-draft: page.has-draft;
     public function take-draft(words: string) { page.take-draft(words); }
@@ -816,6 +859,13 @@ export component ChatWindow inherits Window {
         focus-on-tab-navigation: false;
         page := ChatPage {
             apart: true;
+            welcome: root.welcome;
+            channel-index: root.channel-index;
+            channel(i) => {
+                if i >= 0 && i < ContactRoutes.rows.length && ContactRoutes.peer(root.channel-index) == i {
+                    root.choose(ContactRoutes.rows[i].key);
+                }
+            }
             checked: root.checked;
             mismatch: root.mismatch;
             phrase: root.phrase;
@@ -838,6 +888,12 @@ export component ChatWindow inherits Window {
             compare => { root.compare(); }
             choose(key) => { root.choose(key); }
         }
+    }
+    if !root.private-screen && !root.alerts-paused && NoticeFeed.floating.length > 0: NoticeStack {
+        width: min(400px, max(0px, parent.width - 16px));
+        x: parent.width - self.width - 8px;
+        y: 8px;
+        height: self.preferred-height;
     }
     if root.private-screen: PrivacyNotice {}
 }
@@ -1089,7 +1145,7 @@ export component OpsPage inherits Rectangle {
                                 padding-bottom: 4px;
                                 Text { text: op.day; color: Theme.muted; font-size: 11px; font-weight: 700; letter-spacing: 0.6px; }
                             }
-                            if root.seen(op): Rectangle { height: 1px; background: Theme.line; }
+                            if root.seen(op): Divider {}
                             if root.seen(op) && root.wide: Rectangle {
                                 background: op.tor-failed ? Theme.warn.with-alpha(0.06) : transparent;
                                 border-radius: Theme.corner(10px);
@@ -1234,7 +1290,7 @@ export component ProfileTransferSheet inherits Sheet {
     can-close: !root.busy;
     row-spacing: 8px;
     Muted {
-        text: @tr("For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret.");
+        text: @tr("Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret.");
         wrap: word-wrap;
     }
     Muted {
@@ -1313,7 +1369,7 @@ export component SecuritySheet inherits Sheet {
         }
     }
     row-spacing: 6px;
-    close-icon: Theme.flow;
+    close-icon: true;
     HorizontalLayout {
         spacing: 6px;
         password-section := Btn {
@@ -1518,7 +1574,7 @@ export component WordsSheet inherits Sheet {
     // O74: the words as one line, for the clipboard
     in property <string> line;
     property <bool> copied: false;
-    callback copy-words();
+    callback copy-words() -> bool;
     property <int> cols: root.width < 600px ? 2 : 4;
     title: @tr("Your 24 words");
     Muted { text: @tr("Write them on paper in order. Close this window when done."); }
@@ -1538,10 +1594,10 @@ export component WordsSheet inherits Sheet {
         if !Device.phone && root.line != "": Btn {
             text: root.copied ? @tr("Copied") : @tr("Copy the words");
             horizontal-stretch: 1;
-            clicked => { root.copy-words(); root.copied = true; }
+            clicked => { root.copied = root.copy-words(); }
         }
     }
-    if root.copied: Text { text: @tr("Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.copied: Text { text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
 }
 
 // 0.5.0: the secret of the message key, shown for the password; closing the
@@ -1549,7 +1605,7 @@ export component WordsSheet inherits Sheet {
 export component KeySheet inherits Sheet {
     in property <string> key;
     property <bool> copied: false;
-    callback copy-key();
+    callback copy-key() -> bool;
     title: @tr("Your message key");
     Muted { text: @tr("In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."); }
     Text {
@@ -1565,10 +1621,10 @@ export component KeySheet inherits Sheet {
         if !Device.phone && root.key != "": copy-secret-key := Btn {
             text: root.copied ? @tr("Copied") : @tr("Copy the key");
             horizontal-stretch: 1;
-            clicked => { root.copy-key(); root.copied = true; }
+            clicked => { root.copied = root.copy-key(); }
         }
     }
-    if root.copied: Text { text: @tr("Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
+    if root.copied: Text { text: Theme.caution + @tr("Any program on this computer can read the clipboard. In a minute the wallet empties it if the key is still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
 }
 
 // The user's own nodes and own starting point, for the chain process.
@@ -1598,8 +1654,8 @@ export component TorSheet inherits Sheet {
     // 0.4.9A: with the wallet open, the Nostr relays are the second tab
     in property <bool> with-nostr;
     callback to-nostr();
-    title: Theme.instrument && root.with-nostr ? @tr("Network: Tor and Nostr") : @tr("How Tor is reached");
-    if Theme.instrument && root.with-nostr: NetworkTabs { tor: true; pick(tor) => { if !tor { root.to-nostr(); } } }
+    title: root.with-nostr ? @tr("Network: Tor and Nostr") : @tr("How Tor is reached");
+    if root.with-nostr: NetworkTabs { tor: true; pick(tor) => { if !tor { root.to-nostr(); } } }
     // Keep protocol names and the custom bridge button readable on phones.
     private property <bool> split-ways: root.width < 500px;
     help-title: @tr("How Tor is reached");

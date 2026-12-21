@@ -26,9 +26,12 @@
 //! unchanged nostr-sdk path, `0x03` through the `nip44` crate — a v2-only
 //! peer is completely unaffected.
 
-use nostr_sdk::nips::nip59::{self, UnwrappedGift};
-use nostr_sdk::{
-	Event, EventBuilder, JsonUtil, Keys, Kind, PublicKey, Tag, Timestamp, UnsignedEvent,
+use ::nostr::prelude::{FinalizeEvent as _, FinalizeUnsignedEvent as _};
+#[cfg(test)]
+use ::nostr::prelude::{FinalizeEventAsync as _, GiftWrapBuilder};
+use ::nostr::nips::nip59::UnwrappedGift;
+use ::nostr::prelude::{
+	Event, EventBuilder, Keys, Kind, PublicKey, Tag, Timestamp, UnsignedEvent,
 };
 use zeroize::Zeroizing;
 
@@ -58,7 +61,7 @@ pub fn peer_supports_v3(encryption: Option<&str>) -> bool {
 /// public key, bridging nostr-sdk's key types (secp256k1 0.29) to the nip44
 /// crate's (0.31) via their byte serializations.
 fn conversation_key(
-	secret: &nostr_sdk::SecretKey,
+	secret: &::nostr::prelude::SecretKey,
 	public: &PublicKey,
 ) -> Result<Zeroizing<[u8; 32]>, String> {
 	let sk = secp256k1::SecretKey::from_byte_array(secret.to_secret_bytes())
@@ -71,7 +74,7 @@ fn conversation_key(
 }
 
 /// Build a NIP-17 private-message gift wrap encrypted with NIP-44 v3.
-/// Mirrors `EventBuilder::private_msg` (rumor shape, tags, created_at
+/// Mirrors the NIP-17 private message (rumor shape, tags, created_at
 /// fuzzing), with only the two encryption layers switched to v3.
 pub fn wrap(
 	sender: &Keys,
@@ -102,11 +105,11 @@ pub fn wrap_kind(
 	rumor_extra_tags: Vec<Tag>,
 ) -> Result<Event, String> {
 	// Rumor: receiver p-tag first, then the extra tags, the same shape
-	// `EventBuilder::private_msg_rumor` builds. Never signed (NIP-59).
+	// the NIP-17 client builds. Never signed (NIP-59).
 	let mut rumor: UnsignedEvent = EventBuilder::new(rumor_kind, content)
 		.tag(Tag::public_key(*receiver))
 		.tags(rumor_extra_tags)
-		.build(sender.public_key());
+		.finalize_unsigned(sender.public_key());
 	rumor.ensure_id();
 
 	// Seal (kind 13): v3-encrypted rumor JSON, context kind=13/scope "",
@@ -116,8 +119,8 @@ pub fn wrap_kind(
 	let sealed = nip44::encrypt_v3(&ck, rumor.as_json().as_bytes(), SEAL_CTX_KIND, SCOPE)
 		.map_err(|e| format!("v3 seal encrypt failed: {e}"))?;
 	let seal: Event = EventBuilder::new(Kind::Seal, sealed)
-		.custom_created_at(Timestamp::tweaked(nip59::RANGE_RANDOM_TIMESTAMP_TWEAK))
-		.sign_with_keys(sender)
+		.custom_created_at(tweaked_timestamp())
+		.finalize(sender)
 		.map_err(|e| format!("seal signing failed: {e}"))?;
 
 	// Gift wrap (kind 1059): one-time ephemeral key, v3-encrypted seal JSON,
@@ -129,8 +132,8 @@ pub fn wrap_kind(
 		.map_err(|e| format!("v3 wrap encrypt failed: {e}"))?;
 	EventBuilder::new(Kind::GiftWrap, wrapped)
 		.tag(Tag::public_key(*receiver))
-		.custom_created_at(Timestamp::tweaked(nip59::RANGE_RANDOM_TIMESTAMP_TWEAK))
-		.sign_with_keys(&ephemeral)
+		.custom_created_at(tweaked_timestamp())
+		.finalize(&ephemeral)
 		.map_err(|e| format!("wrap signing failed: {e}"))
 }
 
@@ -143,7 +146,7 @@ pub async fn unwrap(keys: &Keys, event: &Event) -> Result<UnwrappedGift, String>
 	}
 	match nip44::payload_version(&event.content) {
 		Ok(3) => unwrap_v3(keys, event),
-		Ok(2) => UnwrappedGift::from_gift_wrap(keys, event)
+		Ok(2) => UnwrappedGift::from_gift_wrap_async(keys, event)
 			.await
 			.map_err(|e| format!("v2 unwrap failed: {e}")),
 		Ok(v) => Err(format!("unsupported NIP-44 payload version {v}")),
@@ -180,6 +183,13 @@ fn unwrap_v3(keys: &Keys, event: &Event) -> Result<UnwrappedGift, String> {
 	})
 }
 
+// NIP-59 randomizes the seal and envelope timestamps independently by up to two days.
+fn tweaked_timestamp() -> Timestamp {
+    use rand::{RngExt, rand_core::UnwrapErr, rngs::SysRng};
+    let offset: u64 = UnwrapErr(SysRng).random_range(0..172800);
+    Timestamp::from_secs(Timestamp::now().as_secs().saturating_sub(offset))
+}
+
 #[cfg(test)]
 mod tests {
     use crate::checked::{Checked, TestResult};
@@ -206,7 +216,7 @@ mod tests {
 		assert_eq!(wrap.kind, Kind::GiftWrap);
 		assert_ne!(wrap.pubkey, alice.public_key());
 		assert!(wrap.verify().is_ok());
-		assert!(wrap.tags.public_keys().any(|pk| *pk == bob.public_key()));
+		assert!(wrap.tags.public_keys().any(|pk| pk == bob.public_key()));
 		let decoded = base64::engine::general_purpose::STANDARD
 			.decode(&wrap.content)
 			.checked()?;
@@ -256,8 +266,8 @@ mod tests {
 		let rumor = EventBuilder::new(Kind::PrivateDirectMessage, content.clone())
 			.tag(Tag::public_key(bob.public_key()))
 			.tags(protocol::build_rumor_tags(None))
-			.build(alice.public_key());
-		let wrap_v2 = EventBuilder::gift_wrap(&alice, &bob.public_key(), rumor, [])
+			.finalize_unsigned(alice.public_key());
+		let wrap_v2 = GiftWrapBuilder::new(bob.public_key(), rumor).finalize_async(&alice)
 			.await
 			.checked()?;
 		let decoded = base64::engine::general_purpose::STANDARD
@@ -279,7 +289,7 @@ mod tests {
 		let make = |content: String| {
 			EventBuilder::new(Kind::GiftWrap, content)
 				.tag(Tag::public_key(bob.public_key()))
-				.sign_with_keys(&Keys::generate())
+				.finalize(&Keys::generate())
 				.checked()
 		};
 		let b64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
@@ -307,7 +317,7 @@ mod tests {
 		assert!(unwrap(&bob, &make(b64(&garbage))?).await.is_err());
 		// Not a gift wrap at all.
 		let not_wrap = EventBuilder::new(Kind::TextNote, "hi")
-			.sign_with_keys(&Keys::generate())
+			.finalize(&Keys::generate())
 			.checked()?;
 		assert!(unwrap(&bob, &not_wrap).await.is_err());
 	    Ok(())

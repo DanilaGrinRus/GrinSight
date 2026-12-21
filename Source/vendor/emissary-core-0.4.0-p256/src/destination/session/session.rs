@@ -204,6 +204,15 @@ pub struct PendingSession<R: Runtime> {
 }
 
 impl<R: Runtime> PendingSession<R> {
+    /// The destination can survive a restart while its published key changes.
+    /// Only the next outbound attempt uses the refreshed key. Keep previous
+    /// handshakes intact for late replies, and never alter an active session.
+    pub(super) fn refresh_outbound_key(&mut self, key: &StaticPublicKey) {
+        if let PendingSessionState::AwaitingNsr { remote_public_key, .. } = &mut self.state {
+            *remote_public_key = key.clone();
+        }
+    }
+
     /// Create new [`Session`] from an [`InboundSession`].
     pub fn new_inbound(
         local: DestinationId,

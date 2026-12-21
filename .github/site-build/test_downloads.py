@@ -1,0 +1,71 @@
+"""Offline coverage of package selection. No release keys, network or Telegram session."""
+import hashlib
+from pathlib import Path
+import runpy
+import unittest
+from unittest.mock import Mock, patch
+
+import build
+
+
+def release_fixture(ver):
+    base = f"{build.BASE}/releases"
+    prefix = f"{base}/download/v{ver}/"
+    names = [f"GrinSight-{ver}-{suffix}" for suffix in build.SUFFIXES] + ["PKGBUILD"]
+    if ver == "0.5.6":
+        names += [f"GrinSight-{ver}-linux-compat-{suffix}"
+                  for suffix in ("amd64.deb", "x86_64.rpm", "x86_64.tar.gz")]
+        names.append("PKGBUILD.compat")
+    files = {name: name.encode() for name in names}
+    files[build.SUMS] = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
+                               for name, data in files.items()).encode()
+    files[build.SIG] = bytes(64)
+    assets = [dict(name=name, size=len(data), state="uploaded", browser_download_url=prefix + name,
+                   digest="sha256:" + hashlib.sha256(data).hexdigest()) for name, data in files.items()]
+    release = dict(tag_name="v" + ver, html_url=f"{base}/tag/v{ver}",
+                   draft=False, prerelease=False, assets=assets)
+    return release, {prefix + name: data for name, data in files.items()}
+
+
+class Downloads(unittest.TestCase):
+    def test_pages(self):
+        for ver, count in [("0.5.5", 8), ("0.5.6", 12)]:
+            release, files = release_fixture(ver)
+            with patch.object(build, "authenticate") as authenticate:
+                _, packages = build.verified(release, lambda url, limit: files[url])
+                authenticate.assert_called_once()
+            self.assertEqual(len(packages), count)
+            for page in ["index.html", "en/index.html"]:
+                source = (build.SITE / page).read_text(encoding="utf-8")
+                html = build.render(source, ver, packages, page == "index.html")
+                self.assertEqual(html.count('class="platform"'), 4)
+                self.assertEqual("glibc 2.28" in html, ver == "0.5.5")
+                self.assertEqual("PKGBUILD.compat" in html, ver == "0.5.6")
+                for name, (digest, _) in packages.items():
+                    self.assertEqual(html.count(f'/download/v{ver}/{name}" data-sha="{digest}"'), 1)
+
+    def test_incomplete_or_mismatched_compat_files(self):
+        for name in ["GrinSight-0.5.6-linux-compat-amd64.deb", "PKGBUILD.compat"]:
+            release, files = release_fixture("0.5.6")
+            asset = next(a for a in release["assets"] if a["name"] == name)
+            asset["digest"] = "sha256:" + "0" * 64
+            with patch.object(build, "authenticate"), self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                build.verified(release, lambda url, limit: files[url])
+            release["assets"].remove(asset)
+            with self.assertRaisesRegex(ValueError, "Missing or invalid asset"):
+                build.verified(release, lambda url, limit: files[url])
+
+    def test_telegram_prefers_standard_deb(self):
+        path = Path(__file__).resolve().parents[1] / "scripts" / "telegram_mirror.py"
+        with patch.dict("sys.modules", {name: Mock() for name in
+                                       ("telethon", "telethon.tl.tlobject", "telethon.sessions")}):
+            select = runpy.run_path(str(path))["album_assets"]
+        standard = {"name": "GrinSight-0.5.6-linux-amd64.deb"}
+        compat = {"name": "GrinSight-0.5.6-linux-compat-amd64.deb"}
+        self.assertEqual(select([compat, standard]), [standard])
+        self.assertEqual(select([standard, compat]), [standard])
+        self.assertEqual(select([compat]), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

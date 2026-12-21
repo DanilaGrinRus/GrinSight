@@ -12,6 +12,8 @@ use std::sync::{
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
+mod catalog;
+
 pub(super) const FIRST: Duration = Duration::from_secs(15);
 pub(super) const FRAME: Duration = Duration::from_secs(45);
 const RETRY: Duration = Duration::from_secs(5);
@@ -60,6 +62,7 @@ impl Router {
         // Each incoming stream being served, and whether a current contact's address opened it.
         let mut serving: Vec<(bool, JoinHandle<()>)> = Vec::new();
         let stop = &shared.closing;
+        let mut first_start = true;
         while !stop.load(Ordering::Acquire) {
             // Verify local storage before DNS, reseed or creating a new identity.
             // A damaged key must never be replaced by a new address.
@@ -69,11 +72,28 @@ impl Router {
             };
             self.set(State::Starting);
             let mut embedded = None;
+            let mut downloaded = None;
+            // A poor first sample can stall a new destination just as long
+            // as a saved one. Never keep retrying with the short deadline.
+            let first_attempt = std::mem::take(&mut first_start) && port == 0;
             let open = || -> io::Result<sam::Session> {
                 let channel = match port {
                     0 => {
-                        embedded = Some(fly_i2p::Router::start(stop)?);
-                        let engine = embedded.as_ref().ok_or(io::ErrorKind::NotConnected)?;
+                        let catalog = if first_attempt && saved.is_some() {
+                            catalog::load(&dir, &shared.me.storage_key).unwrap_or_default()
+                        } else {
+                            Vec::new()
+                        };
+                        // Count bootstrap time against the TTL, including slow
+                        // downloads. A later successful ACCEPT cannot renew it.
+                        let started = std::time::SystemTime::now();
+                        let engine = embedded.insert(fly_i2p::Router::start_with_catalog(stop, catalog)?);
+                        let reused = engine.from_cache();
+                        let bundles = engine.take_downloaded();
+                        if !bundles.is_empty() {
+                            downloaded = Some((started, bundles));
+                        }
+                        fly_debug_log::dlog!(Host, Debug, "GlauxMail I2P catalog: reused={}", reused);
                         sam::Channel::Embedded(engine.channel())
                     }
                     #[cfg(any(test, feature = "test-chain"))]
@@ -81,7 +101,20 @@ impl Router {
                     #[cfg(not(any(test, feature = "test-chain")))]
                     _ => return Err(io::ErrorKind::InvalidInput.into()),
                 };
-                sam::Session::open(channel, saved, &dir, &shared.me.storage_key, stop)
+                #[cfg(any(test, feature = "test-chain"))]
+                let start = Instant::now();
+                let session =
+                    sam::Session::open(channel, saved, &dir, &shared.me.storage_key, stop, first_attempt);
+                #[cfg(any(test, feature = "test-chain"))]
+                if let Some(router) = &embedded {
+                    let (built, failed) = router.channel().tunnel_counts();
+                    eprintln!(
+                        "I2P session initial={first_attempt} ms={} tunnels={built} failed={failed} error={:?}",
+                        start.elapsed().as_millis(),
+                        session.as_ref().err().map(io::Error::kind)
+                    );
+                }
+                session
             };
             match open() {
                 Ok(session) => {
@@ -98,6 +131,11 @@ impl Router {
                         let stream = session.accept(|| {
                             lost_listener = false;
                             self.set(State::Ready(session.clone()));
+                            if let Some((at, bundles)) = downloaded.take() {
+                                // This cache is disposable. It cannot be needed to open the wallet.
+                                let saved = catalog::save(&dir, &shared.me.storage_key, at, bundles);
+                                fly_debug_log::dlog!(Host, Debug, "GlauxMail I2P catalog: saved={}", saved.is_ok());
+                            }
                         });
                         let Ok((stream, caller)) = stream else {
                             // A dropped STREAM ACCEPT is not a lost session.
@@ -160,7 +198,7 @@ impl Router {
             let failed_open = embedded.is_none();
             drop(embedded);
             if !stop.load(Ordering::Acquire) {
-                thread::park_timeout(if port == 0 && failed_open {
+                thread::park_timeout(if port == 0 && failed_open && !first_attempt {
                     Duration::from_secs(30)
                 } else {
                     RETRY

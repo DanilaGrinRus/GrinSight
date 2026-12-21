@@ -566,7 +566,15 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/lib.rs b2/grin-wallet-upstream/l
 diff -ruN a2/grin-wallet-upstream/libwallet/src/slatepack/types.rs b2/grin-wallet-upstream/libwallet/src/slatepack/types.rs
 --- a2/grin-wallet-upstream/libwallet/src/slatepack/types.rs
 +++ b2/grin-wallet-upstream/libwallet/src/slatepack/types.rs
-@@ -159,7 +159,7 @@
+@@ -26,6 +26,7 @@
+ 
+ use super::SlatepackAddress;
+ 
++use std::convert::TryFrom;
+ use std::fmt;
+ use std::io::{Cursor, Read, Write};
+ 
+@@ -159,7 +160,7 @@
  			.into_iter()
  			.map(|addr| {
  				let recp_key: age::x25519::Recipient = addr.to_age_pubkey_str()?.parse()?;
@@ -575,7 +583,7 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/slatepack/types.rs b2/grin-walle
  			})
  			.collect();
  
-@@ -168,7 +168,8 @@
+@@ -168,7 +169,8 @@
  			Err(e) => return Err(e),
  		};
  
@@ -585,7 +593,7 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/slatepack/types.rs b2/grin-walle
  		let mut encrypted = vec![];
  		let mut writer = encryptor.wrap_output(&mut encrypted)?;
  		writer.write_all(&to_encrypt)?;
-@@ -201,7 +202,7 @@
+@@ -201,7 +203,7 @@
  
  		let decryptor = match age::Decryptor::new(&self.payload[..])? {
  			age::Decryptor::Recipients(d) => d,
@@ -594,7 +602,39 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/slatepack/types.rs b2/grin-walle
  		};
  		let mut decrypted = vec![];
  		let mut reader = decryptor.decrypt(std::iter::once(&key as &dyn age::Identity))?;
-@@ -881,8 +882,9 @@
+@@ -549,11 +551,13 @@
+ impl Writeable for SlatepackEncMetadataBin {
+ 	fn write<W: Writer>(&self, writer: &mut W) -> Result<(), ser::Error> {
+ 		let inner = &self.0;
+-		// write entire metadata length
+-		writer.write_u32(inner.encoded_len().map_err(|e| {
++		let recipients =
++			u16::try_from(inner.recipients.len()).map_err(|_| ser::Error::CorruptedData)?;
++		let encoded_len = inner.encoded_len().map_err(|e| {
+ 			error!("Cannot write encrypted metadata length: {}", e);
+ 			ser::Error::CorruptedData
+-		})? as u32)?;
++		})?;
++		writer.write_u32(u32::try_from(encoded_len).map_err(|_| ser::Error::CorruptedData)?)?;
+ 
+ 		// 16 bits of optional content flags (2), most reserved for future use
+ 		let mut opt_flags: u16 = 0;
+@@ -571,13 +575,7 @@
+ 
+ 		// Recipients List
+ 		if !inner.recipients.is_empty() {
+-			let len = inner.recipients.len();
+-			// write number of recipients
+-			if len as u16 > std::u16::MAX {
+-				error!("Too many recipients: {}", len);
+-				return Err(ser::Error::CorruptedData);
+-			}
+-			writer.write_u16(len as u16)?;
++			writer.write_u16(recipients)?;
+ 			for r in inner.recipients.iter() {
+ 				r.write(writer)?;
+ 			}
+@@ -881,8 +879,9 @@
  	plaintext: &[u8],
  ) -> Result<Vec<u8>, Error> {
  	let recp_key: age::x25519::Recipient = recipient.to_age_pubkey_str()?.parse()?;
@@ -617,3 +657,37 @@ diff -ruN a2/grin-wallet-upstream/util/Cargo.toml b2/grin-wallet-upstream/util/C
 +grin_util = { path = "../../grin/util"}
  
  ######
+diff -ruN a2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs b2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs
+--- a2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs
++++ b2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs
+@@ -400,7 +400,7 @@
+ 			.and_then(|bytes: Vec<u8>| {
+ 				let b = <[u8; 64]>::try_from(bytes.as_slice())
+ 					.map_err(|_| Error::custom("invalid signature length"))?;
+-				DalekSignature::try_from(b).map_err(|err| Error::custom(err.to_string()))
++				Ok(DalekSignature::from(b))
+ 			})
+ 	}
+ }
+@@ -436,9 +436,7 @@
+ 				.and_then(|bytes: Vec<u8>| {
+ 					let b = <[u8; 64]>::try_from(bytes.as_slice())
+ 						.map_err(|_| Error::custom("invalid signature length"))?;
+-					DalekSignature::try_from(b)
+-						.map(Some)
+-						.map_err(|err| Error::custom(err.to_string()))
++					Ok(Some(DalekSignature::from(b)))
+ 				}),
+ 			None => Ok(None),
+ 		})
+@@ -475,9 +473,7 @@
+ 				.and_then(|bytes: Vec<u8>| {
+ 					let b = <[u8; 64]>::try_from(bytes.as_slice())
+ 						.map_err(|_| Error::custom("invalid signature length"))?;
+-					DalekSignature::try_from(b)
+-						.map(Some)
+-						.map_err(|err| Error::custom(err.to_string()))
++					Ok(Some(DalekSignature::from(b)))
+ 				}),
+ 			None => Ok(None),
+ 		})

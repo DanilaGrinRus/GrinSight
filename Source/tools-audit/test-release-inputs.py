@@ -7,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -26,14 +27,24 @@ build = load(HERE.parent / "tools-release/build-record.py")
 
 
 class ReleaseInputs(unittest.TestCase):
-    def test_offline_preparation_syncs_the_shipped_chain_lock(self):
+    def test_offline_preparation_uses_the_workspace_that_ships_the_chain(self):
+        manifest = vendor.SOURCE / "Cargo.toml"
+        workspace = tomllib.loads(manifest.read_text(encoding="utf8"))["workspace"]
+        self.assertIn("chain/fly-chain", workspace["members"])
+        lock = tomllib.loads((vendor.SOURCE / "Cargo.lock").read_text(encoding="utf8"))
+        self.assertIn("fly-chain", {p["name"] for p in lock["package"]})
         with tempfile.TemporaryDirectory() as temporary:
             destination = Path(temporary) / "vendor"
             def run(cmd, *, cwd, env, check):
                 self.assertIn("--offline", cmd)
                 self.assertIn("--locked", cmd)
                 self.assertEqual(env["CARGO_NET_OFFLINE"], "true")
-                self.assertIn(str(vendor.SOURCE / "chain/fly-chain/Cargo.toml"), cmd)
+                self.assertEqual(cmd[cmd.index("--manifest-path") + 1], str(manifest))
+                self.assertEqual(
+                    {cmd[i + 1] for i, arg in enumerate(cmd) if arg == "--sync"},
+                    {str(vendor.SOURCE / name / "Cargo.toml")
+                     for name in ("tools-board/board-key", "transport/nostr")},
+                )
                 Path(cmd[-1]).mkdir()
             with patch.object(vendor.subprocess, "run", side_effect=run):
                 vendor.prepare(destination, vendor.GROUPS["vendor-crates"], {}, offline=True)

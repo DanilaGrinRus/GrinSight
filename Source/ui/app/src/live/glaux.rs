@@ -1010,6 +1010,8 @@ mod tests {
             wire(&app);
             app.show()?;
             window.set_size(slint::PhysicalSize::new(width, 800));
+            ElementHandle::find_by_element_id(&app, if phone { "PhoneBalance::my-details" } else { "Dashboard::flow-details" }).next().checked()?.invoke_accessible_default_action();
+            slint::platform::update_timers_and_animations();
             let action = ElementHandle::find_by_accessible_label(&app, "GlauxMail")
                 .find(|e| e.accessible_role() == Some(AccessibleRole::Button)).checked()?;
             action.invoke_accessible_default_action();
@@ -1126,6 +1128,7 @@ mod tests {
         let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
         slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
         let app = App::new()?;
+        crate::set_language(&app, "en");
         let make = |glaux, needs_signed_invite| ContactRec {
             key: "contact".into(),
             npub: String::new(),
@@ -1162,6 +1165,22 @@ mod tests {
         assert!(mailbox.get_can_invite());
         assert!(can_deliver(&app, &peer));
         assert!(!can_deliver(&app, &glaux));
+        for (problem, note) in [
+            ("GlauxMail: could not connect to the contact", "The connection is unavailable."),
+            ("GlauxMail: no authenticated receipt from the contact", "Waiting for delivery confirmation. Check the connection."),
+            ("", ""),
+        ] {
+            let status = Status::read(json!({
+                "enabled":true, "route":"i2p", "i2p_state":"ready",
+                "i2p":format!("{}.b32.i2p", "a".repeat(52)), "problem":problem
+            })).ok_or("valid GlauxMail status")?;
+            show(&app, Some(&status));
+            assert_eq!(mailbox.get_problem_note(), note);
+            assert_eq!(mailbox.get_i2p_status(), if problem.is_empty() { "Listening" } else { "Check status" });
+            assert!(mailbox.get_can_invite());
+            assert!(can_chat(&app, &peer));
+            assert!(can_deliver(&app, &peer));
+        }
         app.global::<ConnectionCheck>().set_glaux_paused(true);
         assert!(!can_deliver(&app, &peer));
         app.global::<ConnectionCheck>().set_glaux_paused(false);

@@ -4,23 +4,19 @@ set -euo pipefail
 app=$1
 shift
 [[ $# -ge 1 ]] || { echo "Expected an app architecture" >&2; exit 2; }
-version=16.0.1
+pins="$(dirname -- "$0")/tor-bundle.txt"
+version=$(awk -F= '$1 == "version" { sub(/\r$/, "", $2); print $2 }' "$pins")
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT
 parts=()
 for arch in "$@"; do
   case "$arch" in
-    arm64)  bundle_arch=aarch64; digest=0b7d022017c31e3f972d06465bcd7ac50feb66ac825547419a934914fe4bb156 ;;
-    x86_64) bundle_arch=x86_64; digest=15464d99adc3bb4de1308260d79878336b04a1ac1aeff83e10f192de7d235946 ;;
+    arm64)  bundle_arch=aarch64; digest=$(awk -F= '$1 == "macos-aarch64" { sub(/\r$/, "", $2); print $2 }' "$pins") ;;
+    x86_64) bundle_arch=x86_64; digest=$(awk -F= '$1 == "macos-x86_64" { sub(/\r$/, "", $2); print $2 }' "$pins") ;;
     *) echo "Unsupported macOS architecture: $arch" >&2; exit 2 ;;
   esac
   archive="tor-expert-bundle-macos-$bundle_arch-$version.tar.gz"
-  if [[ -n "${GRINSIGHT_TOR_BUNDLE_DIR:-}" ]]; then
-    cp "$GRINSIGHT_TOR_BUNDLE_DIR/$archive" "$scratch/$archive"
-  else
-    curl --fail --location --retry 2 --output "$scratch/$archive" \
-      "https://archive.torproject.org/tor-package-archive/torbrowser/$version/$archive"
-  fi
+  cp "${GRINSIGHT_TOR_BUNDLE_DIR:?Missing offline Tor archive directory}/$archive" "$scratch/$archive"
   (cd "$scratch" && printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c -)
   mkdir "$scratch/$arch"
   tar -xzf "$scratch/$archive" -C "$scratch/$arch" tor/pluggable_transports/lyrebird docs/lyrebird.txt

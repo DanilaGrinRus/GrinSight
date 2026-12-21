@@ -326,7 +326,6 @@ pub(super) fn respawn_host(app: &App, latest: crate::LockedNetwork, notes: Notes
         match restarted {
             Ok((host, status, configuration)) => {
                 install_host(host);
-                app.global::<crate::ui::ReleaseNews>().set_update_host_ready(true);
                 if let Some(status) = status { connection::update(app, status); }
                 publish_network(app, configuration);
             }
@@ -344,7 +343,6 @@ pub(super) fn recover_android_host(app: &App, notes: &Notes) -> bool {
         flow.client = None;
         flow.restart_after_lock = false;
     });
-    app.global::<crate::ui::ReleaseNews>().set_update_host_ready(false);
     // Leave clears sensitive UI state and invalidates in-flight callbacks.
     // Restarting does not replay the RPC that lost its connection.
     app.invoke_leave();

@@ -1,7 +1,7 @@
 //! Payments that travel by themselves: two wallets, each behind its bridge,
 //! and a stand-in relay between their mailboxes. Nothing but JSON-RPC drives
 //! the wallets.
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestResult};
 
@@ -2374,6 +2374,28 @@ fn invitations_cannot_be_delivered_as_chat_or_payment_replies() -> TestResult {
     assert_eq!(w.b.decodes.get(), decodes);
     let history = w.b.rpc("paycore.messages.list", json!({"key":hex(&alice)}))?.checked()?;
     assert_eq!(history.get("messages"), Some(&json!([])));
+    Ok(())
+}
+
+#[test]
+fn chat_block_drops_words_but_allows_payments_and_unblock_restores_chat() -> TestResult {
+    let mut w = world(true)?;
+    let (a, b) = (&mut w.a, &mut w.b);
+    let alice = contact(1)?;
+    let bob = hex(&contact(2)?);
+    b.b()?.set_blocked_chat(&std::collections::BTreeSet::from([alice]));
+    a.rpc("paycore.messages.send", json!({"key": bob, "text": "not saved"}))?.checked()?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(b.kinds()?, vec!["dropped"]);
+    assert!(b.rpc("paycore.messages.list", json!({"key":hex(&alice)}))?.checked()?
+        .get("messages").and_then(Value::as_array).checked()?.is_empty());
+    let _ = prepare(a, 2, 2 * GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(b.kinds()?, vec!["payment_answered"]);
+    b.b()?.set_blocked_chat(&Default::default());
+    a.rpc("paycore.messages.send", json!({"key": bob, "text": "after unblock"}))?.checked()?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    assert_eq!(b.kinds()?, vec!["message"]);
     Ok(())
 }
 

@@ -10,6 +10,8 @@
 //! `cargo test --features test-net`.
 #[path = "../../../test-support/checked.rs"]
 mod checked;
+include!("../../../transport/tls_provider.rs");
+
 use checked::{Checked, TestFailure, TestResult};
 
 mod kit;
@@ -518,7 +520,7 @@ impl Public {
         let chain = vec![CertificateDer::from_pem_slice(include_bytes!("../../tips/tests/certs/localhost.pem")).checked()?];
         let key = PrivateKeyDer::from_pem_slice(include_bytes!("../../tips/tests/certs/localhost.key")).checked()?;
         let config = Arc::new(
-            ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+            ServerConfig::builder_with_provider(Arc::new(tls_provider()))
                 .with_safe_default_protocol_versions()
                 .checked()?
                 .with_no_client_auth()

@@ -147,11 +147,20 @@ enum Answer {
     Unavailable,
 }
 
-fn group(ip: IpAddr) -> IpAddr {
+pub(super) fn group(ip: IpAddr) -> IpAddr {
     match ip.to_canonical() {
         IpAddr::V4(v) => IpAddr::V4((u32::from(v) & (u32::MAX << 16)).into()),
         IpAddr::V6(v) => IpAddr::V6((u128::from(v) & (u128::MAX << 96)).into()),
     }
+}
+
+fn behind_witness_tip(height: u64, work: u64, tip: &BlockHeader) -> bool {
+    height > 0 && height <= tip.height.saturating_sub(HISTORY) && work < tip.pow.total_difficulty.to_num()
+}
+
+fn enough_groups(links: &[SocketAddr]) -> bool {
+    links.iter().map(|a| group(a.ip())).collect::<std::collections::HashSet<_>>().len()
+        >= PEER_GROUPS_MIN
 }
 
 // Choose networks first so a subnet with many advertised addresses has
@@ -285,7 +294,7 @@ impl Round {
 
     fn launch(&mut self, now: Instant, route: &crate::net::Route, eligible: &[SocketAddr]) {
         let limit = self.job_limit();
-        if self.jobs.len() >= limit || now >= self.until {
+        if self.jobs.len() >= limit || now >= self.until || self.pending.is_empty() || !route.prepare_peers() {
             return;
         }
         // A pending address may have become busy or been excluded while
@@ -401,7 +410,17 @@ impl Survey {
         self.matched_until(now)
     }
 
-    fn due(&mut self, target: Option<&Target>, now: Instant, selected: bool) -> bool {
+    // Only accelerate a round which could never have reached the threshold.
+    // Leave conflicts, stale answers and normal renewals on their own timers.
+    fn can_retry_connected(&self, now: Instant) -> bool {
+        self.round.as_ref().is_some_and(|r| {
+            let age = now.saturating_duration_since(r.started);
+            (MIN_GAP..RETRY).contains(&age) && r.attempted < PEER_GROUPS_MIN
+                && r.phase(now) == "insufficient"
+        })
+    }
+
+    fn due(&mut self, target: Option<&Target>, now: Instant, selected: bool, connected_retry: bool) -> bool {
         #[cfg(test)]
         self.trial.tick(self.round.as_ref(), target, now);
         if self
@@ -428,7 +447,11 @@ impl Survey {
                 *counter = counter.saturating_add(1);
                 self.counted = true;
             }
-            let delay = if phase == "matched" { REFRESH } else { RETRY };
+            let delay = match phase {
+                "matched" => REFRESH,
+                "insufficient" if connected_retry && round.attempted < PEER_GROUPS_MIN => MIN_GAP,
+                _ => RETRY,
+            };
             #[cfg(test)]
             let delay = if self.trial.active() {
                 Duration::ZERO
@@ -508,6 +531,22 @@ impl Node {
         Some(said)
     }
 
+    /// A busy connection can be reused later. Data-only and stale
+    /// connections cannot replace independent sources for a tip survey.
+    pub(super) fn enough_named_networks(&self, now: Instant) -> bool {
+        let wall = super::unix_now();
+        let tip = self.chain.tip_header();
+        let mut named: Vec<_> = self.control_links()
+            .filter(|l| l.peer.is_connected() && self.book.permitted(l.addr, &self.route)
+                && !l.addr.ip().is_loopback() && !behind_witness_tip(l.height, l.work, tip)
+                && self.candidates.iter().any(|c| c.addr == l.addr && !c.dropped
+                    && c.onion.is_none() && self.book.survey_fresh(c, wall)))
+            .map(|l| l.addr).collect();
+        if enough_groups(&named) { return true; }
+        named.extend(self.survey_candidates(now, POOL));
+        enough_groups(&named)
+    }
+
     fn survey_target(&self) -> Option<Target> {
         let follow = self.follow.as_ref()?;
         if self.file_trouble
@@ -549,7 +588,10 @@ impl Node {
         self.drain_survey(now);
         let target = self.survey_target();
         let selected = !self.accept.peer_selected && self.survey_selection(target.as_ref(), now).is_some();
-        if !self.peer_survey.due(target.as_ref(), now, selected) {
+        let connected_retry = self.peer_survey.can_retry_connected(now) && target.as_ref().is_some_and(|t| {
+            enough_groups(&self.reusable_addresses(&t.tip, now))
+        });
+        if !self.peer_survey.due(target.as_ref(), now, selected, connected_retry) {
             if self.peer_survey.round.as_ref().is_some_and(|r| {
                 !r.pending.is_empty() && r.jobs.len() < r.job_limit()
             }) {
@@ -563,6 +605,11 @@ impl Node {
         let Some(target) = target else {
             return;
         };
+        // Do not reread the header tail or spend the initial reuse grace
+        // until a connection can actually be made. Keep draining live slots.
+        if self.control_links().next().is_none() && !self.route.prepare_peers() {
+            return;
+        }
         let pool = self.survey_candidates(now, POOL);
         let addrs = destinations(&pool, self.peer_survey.offset, target.net, |buf| {
             getrandom::getrandom(buf).is_ok()

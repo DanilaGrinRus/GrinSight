@@ -2,7 +2,7 @@
 // the list of groups, a new group (contacts ticked, a name, the first
 // message) and the conversation of one group. Only text.
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Settings } from "theme.slint";
+import { Theme } from "theme.slint";
 import { Btn, BtnKind, BtnSize, Muted, Icons, Icon, IconBtn } from "parts.slint";
 import { Field, Sheet, WalletCheckBox } from "flows.slint";
 
@@ -34,6 +34,7 @@ export global Groups {
     // 0 the list, 1 a new group, 2 one group, 3 edit members, 4 exchange contacts
     in-out property <int> view;
     in-out property <[GroupRow]> list;
+    in-out property <[string]> previews;
     in-out property <int> unread;
     out property <string> label: root.unread > 0 ? @tr("Unread in groups: {}", root.unread)
         : root.list.length > 0 ? @tr("Groups") + " · " + root.list.length : @tr("Groups");
@@ -66,8 +67,6 @@ export global Groups {
     callback leave();
 }
 
-// 0.5.3B «Лента»: the list with initials, the conversation with bubbles,
-// leaving a group and changing its members and name; the way back in the header
 export component GroupsSheet inherits Sheet {
     property <string> name;
     property <string> first;
@@ -76,7 +75,7 @@ export component GroupsSheet inherits Sheet {
     callback show-card();
     title: Groups.view == 4 ? @tr("Exchange contacts") : Groups.view == 2 ? Groups.title : Groups.view == 1 ? @tr("New group") : Groups.view == 3 ? @tr("Members and name") : @tr("Groups");
     card-width: 560px;
-    close-icon: Theme.flow;
+    close-icon: true;
     back-label: Groups.view == 1 ? @tr("Groups") : Groups.view == 2 ? @tr("Groups") : Groups.view == 3 || Groups.view == 4 ? Groups.title : "";
     back-navigates: Groups.view == 4;
     go-back => {
@@ -89,7 +88,7 @@ export component GroupsSheet inherits Sheet {
         spacing: 8px;
         HorizontalLayout {
             spacing: 10px;
-            Muted { text: @tr("Conversations of several of your contacts at once. Only text: no payments in a group."); font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            Muted { text: @tr("Conversations of several of your contacts at once. Only text: no payments in a group."); font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; }
             VerticalLayout { alignment: center; Btn { kind: BtnKind.primary; size: BtnSize.S; leading-icon: Icons.plus; text: @tr("New group"); clicked => { root.name = ""; root.first = ""; Groups.start-new(); } } }
         }
         if Groups.list.length == 0: Muted { text: @tr("No groups yet"); }
@@ -106,14 +105,14 @@ export component GroupsSheet inherits Sheet {
                 padding-right: 8px;
                 spacing: 12px;
                 VerticalLayout { alignment: center; Rectangle {
-                    width: 36px; height: 36px; border-radius: 18px; background: Theme.soft;
-                    Icon { x: 9px; y: 9px; size: 18px; sign: "M 9 11 C 10.7 11 12 9.7 12 8 C 12 6.3 10.7 5 9 5 C 7.3 5 6 6.3 6 8 C 6 9.7 7.3 11 9 11 Z M 3 19 C 3 16 5.7 14 9 14 C 12.3 14 15 16 15 19 M 16 11 C 17.4 11 18.5 9.9 18.5 8.5 C 18.5 7.1 17.4 6 16 6 M 17 14 C 19.4 14.3 21 16.1 21 19"; tint: Theme.accent; }
+                    width: 36px; height: 36px; border-radius: 18px; background: Theme.text.with-alpha(0.07);
+                    Icon { x: 9px; y: 9px; size: 18px; sign: "M 9 11 C 10.7 11 12 9.7 12 8 C 12 6.3 10.7 5 9 5 C 7.3 5 6 6.3 6 8 C 6 9.7 7.3 11 9 11 Z M 3 19 C 3 16 5.7 14 9 14 C 12.3 14 15 16 15 19 M 16 11 C 17.4 11 18.5 9.9 18.5 8.5 C 18.5 7.1 17.4 6 16 6 M 17 14 C 19.4 14.3 21 16.1 21 19"; tint: Theme.muted; }
                 } }
                 VerticalLayout {
                     alignment: center;
                     horizontal-stretch: 1;
                     min-width: 0px;
-                    Text { text: g.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                    Text { text: g.name; color: Theme.text; font-size: 14px; font-weight: g.unread > 0 ? 700 : 500; overflow: elide; }
                     Text { text: g.members; color: Theme.muted; font-size: 12px; overflow: elide; }
                 }
                 if g.unread > 0: Text { text: "" + g.unread; color: Theme.accent; font-weight: 700; vertical-alignment: center; }
@@ -123,8 +122,8 @@ export component GroupsSheet inherits Sheet {
     }
     if Groups.view == 1 || Groups.view == 3: VerticalLayout {
         spacing: 8px;
-        if Groups.view == 1: Muted { text: @tr("Tick the contacts of the group: at least two."); font-size: 12px; wrap: word-wrap; }
-        if Groups.view == 3 && Groups.review: Muted { text: Groups.note; font-size: 12px; wrap: word-wrap; }
+        if Groups.view == 1: Muted { text: @tr("Tick the contacts of the group: at least two."); font-size: 12px; }
+        if Groups.view == 3 && Groups.review: Muted { text: Groups.note; font-size: 12px; }
         for p[i] in Groups.picks: WalletCheckBox {
             text: p.name;
             enabled: !Groups.busy;
@@ -134,8 +133,8 @@ export component GroupsSheet inherits Sheet {
         if Groups.view == 1: Field { label: @tr("Name of the group (optional)"); enabled: !Groups.busy; text <=> root.name; }
         if Groups.view == 3: Field { label: @tr("Name of the group (optional)"); enabled: !Groups.busy; text <=> Groups.edit-name; }
         if Groups.view == 1: Field { label: @tr("First message"); enabled: !Groups.busy; text <=> root.first; }
-        if Groups.view == 3: Muted { text: @tr("Tick your recipients. Each contact decides separately who receives their messages."); font-size: 12px; wrap: word-wrap; }
-        if Groups.error != "": Text { text: Groups.error; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+        if Groups.view == 3: Muted { text: @tr("Tick your recipients. Each contact decides separately who receives their messages."); font-size: 12px; }
+        if Groups.error != "": Text { text: Groups.error; color: Theme.failure; font-size: 13px; wrap: word-wrap; }
         if Groups.view == 1: Btn {
             kind: BtnKind.primary;
             busy: Groups.busy;
@@ -153,12 +152,12 @@ export component GroupsSheet inherits Sheet {
     }
     if Groups.view == 4: VerticalLayout {
         spacing: 10px;
-        Muted { text: @tr("For two-way delivery, add each other. Check the public key with the person first. Your card is only shared when you choose to share it."); wrap: word-wrap; }
+        Muted { text: @tr("For two-way delivery, add each other. Check the public key with the person first. Your card is only shared when you choose to share it."); }
         if root.can-share: Btn { text: @tr("My contact card"); enabled: !Groups.busy; clicked => { root.show-card(); } }
-        if Groups.unknown.length == 0: Muted { text: @tr("No new members to add."); wrap: word-wrap; }
+        if Groups.unknown.length == 0: Muted { text: @tr("No new members to add."); }
         for key in Groups.unknown: Rectangle {
             border-radius: Theme.corner(12px);
-            background: Theme.soft;
+            background: Theme.text.with-alpha(0.07);
             VerticalLayout {
                 padding: 10px;
                 spacing: 8px;
@@ -181,12 +180,12 @@ export component GroupsSheet inherits Sheet {
             HorizontalLayout {
                 padding: 10px;
                 spacing: 10px;
-                Text { text: @tr("Leave the group? Only members in your contacts can be notified."); color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                Text { text: Theme.caution + @tr("Leave the group? Only members in your contacts can be notified."); color: Theme.warn; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
                 VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; busy: Groups.busy; text: @tr("Leave"); clicked => { root.leaving = false; Groups.leave(); } } }
                 VerticalLayout { alignment: center; Btn { size: BtnSize.S; text: @tr("Cancel"); clicked => { root.leaving = false; } } }
             }
         }
-        if Groups.note != "": Muted { text: Groups.note; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+        if Groups.note != "": Muted { text: Theme.caution + Groups.note; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
         if (!Groups.review || Groups.unknown.length > 0) && !Groups.retry-exit: Btn {
             size: BtnSize.S;
             kind: BtnKind.tonal;
@@ -217,13 +216,13 @@ export component GroupsSheet inherits Sheet {
                     if !line.notice: Rectangle {
                         max-width: 420px;
                         border-radius: 14px;
-                        background: line.mine ? Theme.soft : Theme.card;
+                        background: line.mine ? Theme.text.with-alpha(0.09) : Theme.card;
                         border-width: line.mine ? 0px : 1px;
                         border-color: Theme.line;
                         VerticalLayout {
                             padding: 10px;
                             spacing: 2px;
-                            if line.from != "": Text { text: line.from; color: Theme.accent; font-size: 12px; font-weight: 600; }
+                            if line.from != "": Text { text: line.from; color: Theme.text; font-size: 12px; font-weight: 600; }
                             Text { text: line.text; color: Theme.text; font-size: 14px; wrap: word-wrap; }
                             Text { text: line.state != "" ? line.when + " · " + line.state : line.when; color: Theme.muted; font-size: 11px; }
                         }
@@ -231,7 +230,7 @@ export component GroupsSheet inherits Sheet {
                 }
             }
         }
-        if Groups.error != "": Text { text: Groups.error; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+        if Groups.error != "": Text { text: Groups.error; color: Theme.failure; font-size: 13px; wrap: word-wrap; }
         if !Groups.review && !Groups.retry-exit && Groups.retry-text: Btn {
             text: @tr("Retry missing copies only");
             enabled: !Groups.busy;

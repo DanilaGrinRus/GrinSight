@@ -5,17 +5,16 @@ edition = "2021"
 publish = false
 description = "The payment core's Mailbox port over the Nostr transport"
 
-[workspace]
-
 [dependencies]
 fly-debug-log = { path = "../../debug-log" }
 fly-paycore-mailbox = { path = "../../paycore/mailbox" }
 fly-paycore-mailbox-pipe = { path = "../../paycore/mailbox-pipe" }
 fly-nostr = { path = "../nostr" }
 fly-tor = { path = "../tor" }
-nostr-sdk = { version = "=0.44.1", default-features = false, features = ["nip44", "nip59"] }
+nostr-sdk = { version = "=0.45.7", default-features = false }
+nostr = { version = "=0.45.11", default-features = false, features = ["std", "nip59", "os-rng"] }
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "time"] }
-chacha20poly1305 = "=0.10.1"
+chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc"] }
 sha2 = "=0.10.9"
 hmac = "0.12"
 tempfile = "3.27"
@@ -31,10 +30,3 @@ fly-nostr = { path = "../nostr", features = ["loopback-testing"] }
 tokio = { version = "1", features = ["macros", "rt", "net", "sync", "test-util"] }
 tokio-tungstenite = { version = "=0.26.2", features = ["handshake"] }
 futures-util = { version = "0.3", features = ["sink"] }
-
-[patch.crates-io]
-tor-chanmgr = { path = "../vendor/tor-chanmgr-0.48.0-snowflake" }
-tor-dirmgr = { path = "../vendor/tor-dirmgr-0.48.0-sqlite" }
-nostr-relay-pool = { path = "../vendor/nostr-relay-pool-0.44.3-privacy" }
-nostr-database = { path = "../vendor/nostr-database-0.44.0-lru" }
-nostr-sdk = { path = "../vendor/nostr-sdk-0.44.1-privacy" }

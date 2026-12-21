@@ -1,12 +1,11 @@
 //! Classifieds profile state. Wallet keys never enter the classifieds pipe.
-mod photos;
 mod transfer;
 pub(crate) use transfer::BoardSnapshot;
 
 use crate::board_identity;
 use crate::connection::{Way, DEFAULT_RELAYS};
 use crate::module_file::{ModuleDirectGrant, ModuleFile};
-use crate::profile::Secrets;
+use crate::profile::{hex, Secrets};
 use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
 use fly_paycore_board_pipe::{
@@ -257,7 +256,6 @@ struct Activity {
 }
 
 enum Job {
-    Photo(photos::Work),
     BackupRead(BackupRead),
     // Consume the pending reply without applying it after a change of mind.
     RetiredBackupRead,
@@ -283,7 +281,6 @@ struct Diag {
 
 fn job_name(job: &Job) -> &'static str {
     match job {
-        Job::Photo(_) => "photo",
         Job::Feed { .. } => "feed",
         Job::Edit { .. } => "edit",
         Job::PrepareReply { .. } | Job::DeliverReply { .. } => "reply",
@@ -311,13 +308,13 @@ pub(super) struct Service {
     direct_grant: ModuleDirectGrant,
     direct_address: ModuleDirectGrant,
     direct_only: ModuleDirectGrant,
+    witness: Option<[u8; 16]>,
     saved: Saved,
     damaged: bool,
     process: Process,
     active_config: Option<Config>,
     in_flight: Option<Job>,
     queued: Option<(Job, Request)>,
-    photos: photos::Transfers,
     pending_done: VecDeque<String>,
     activity: Option<Activity>,
     feed: [Vec<Listing>; 2],
@@ -345,7 +342,7 @@ pub(super) struct Service {
 fn renewal_due(own: &BTreeMap<String, Own>, feed: &[Listing], time: u64) -> Option<String> {
     own.iter().find(|(_, entry)| entry.draft.category == fly_paycore_board_pipe::Category::People
         && !entry.archived && !entry.publication_pending && entry.pending_change.is_none() && !entry.view.event_id.is_empty()
-        && entry.view.expires_at > time && entry.view.expires_at - time < RENEW_AHEAD
+        && entry.view.expires_at > time && entry.view.expires_at.saturating_sub(time) < RENEW_AHEAD
         && feed.iter().any(|item| !item.others && item.id == entry.view.id
             && item.author == entry.view.author && item.event_id == entry.view.event_id
             && item.category == Some(fly_paycore_board_pipe::Category::People) && !item.sold))
@@ -376,31 +373,21 @@ pub(super) fn settings(places: &Places, secrets: &Secrets) -> std::io::Result<Mo
     ModuleFile::new(directory(&places.profile, &secrets.instance), &secrets.root, DOMAIN, MAX_STORE)
 }
 
-/// Only a newly committed profile gets this opt-in. Never overwrite an
-/// existing directory. Missing or damaged state on unlock stays off.
+/// A new profile waits for an explicit service choice. Never overwrite
+/// an existing directory or change the saved choice of an older profile.
 /// Direct grants, the publishing key and contact backups remain separate.
 pub(super) fn initialize_new(file: ModuleFile) -> std::io::Result<()> {
     crate::session::create_directory(file.directory(), false)?;
-    file.save(&Saved { enabled: true, ..Saved::default() })
+    file.save(&Saved::default())
 }
 
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_secs())
 }
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 pub(super) fn hash_bytes(text: &str) -> Option<[u8; 32]> {
-    if text.len() != 64 { return None; }
     let mut bytes = [0; 32];
-    for (byte, pair) in bytes.iter_mut().zip(text.as_bytes().chunks_exact(2)) {
-        let [high, low] = pair else { return None; };
-        let high = char::from(*high).to_digit(16)?;
-        let low = char::from(*low).to_digit(16)?;
-        *byte = u8::try_from(high.checked_mul(16)?.checked_add(low)?).ok()?;
-    }
+    ::hex::decode_to_slice(text, &mut bytes).ok()?;
     Some(bytes)
 }
 
@@ -415,6 +402,31 @@ fn flag(p: &Value, name: &str) -> bool {
 }
 
 fn field(p: &Value, name: &str) -> Option<bool> { p.get(name).and_then(Value::as_bool) }
+
+#[derive(Serialize)]
+struct DialogRow<'a> {
+    #[serde(flatten)]
+    listing: &'a Listing,
+    own: bool,
+    unseen: usize,
+    archived: bool,
+}
+
+#[derive(Serialize)]
+struct FeedRow<'a> {
+    #[serde(flatten)]
+    listing: &'a Listing,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bookmarked: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expired: Option<bool>,
+}
+
+fn feed_slot<T>(slots: &mut [T; 2], others: bool) -> &mut T {
+    let [native, external] = slots;
+    if others { external } else { native }
+}
+
 fn page_offset(p: &Value) -> usize {
     p.get("offset").and_then(Value::as_u64).and_then(|n| usize::try_from(n).ok()).unwrap_or_default()
 }
@@ -524,7 +536,12 @@ fn own_reference(bridge: &mut HostBridge, fields: &[&str]) -> Result<bool, HostF
 }
 
 impl Service {
+    #[cfg(test)]
     pub(super) fn new(places: &Places, secrets: &Secrets) -> Self {
+        Self::with_witness(places, secrets, crate::module_file::RouteWitnesses::load(places, secrets).board)
+    }
+
+    pub(super) fn with_witness(places: &Places, secrets: &Secrets, witness: Option<[u8; 16]>) -> Self {
         let file = settings(places, secrets).ok();
         let loaded = file.as_ref().and_then(|file| file.load::<Saved>().ok());
         // Older board readers reject unknown fields. Keep optional labels
@@ -533,18 +550,22 @@ impl Service {
             file.directory().join("hidden-names"), &secrets.root,
             b"GrinSight hidden board authors v1", 1024 * 1024,
         ).ok());
+        let legacy = places.tor.route().filter(|r| {
+            r.board_choice.is_none() && loaded.as_ref().is_some_and(|s| s.enabled)
+                && r.way != Way::Pending && !r.board_forced_tor()
+        });
         let direct_grant = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
             "board-direct", &secrets.root, b"GrinSight board direct grant v1",
-        );
+        ).retain_if(legacy.as_ref().is_some_and(|r| r.way == Way::Direct));
         let direct_address = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
             "board-direct-address", &secrets.root, b"GrinSight board direct address grant v1",
-        );
+        ).retain_if(legacy.as_ref().is_some_and(|r| r.way.uses_tor() && r.board_direct()));
         let direct_only = ModuleDirectGrant::new(
             crate::session::guard_path(places, &secrets.instance),
             "board-direct-only", &secrets.root, b"GrinSight board independent route v1",
-        );
+        ).retain_if(legacy.is_some());
         let damaged = loaded.is_none();
         let time = Instant::now();
         let relays: BTreeSet<String> = match &places.nostr {
@@ -554,9 +575,10 @@ impl Service {
         };
         Self {
             tor: places.tor.clone(), network: secrets.network, program: helper(), profile: places.profile.clone(),
+            witness,
             relays: relays.into_iter().collect(), file, hidden_titles, direct_grant, direct_address, direct_only,
             saved: loaded.unwrap_or_default(), damaged, process: Process::Off, active_config: None,
-            in_flight: None, queued: None, photos: photos::Transfers::default(), pending_done: VecDeque::new(), activity: None,
+            in_flight: None, queued: None, pending_done: VecDeque::new(), activity: None,
             feed: [Vec::new(), Vec::new()], feed_read: [None; 2], next_feed: [time; 2], wanted_feed: [false; 2],
             page: None, selected_scope: false, inbox_cursors: [0; 3], inbox_slot: 0, next_inbox: time,
             last_background_was_inbox: false, diag: Diag::default(), next_renew: time,
@@ -575,8 +597,17 @@ impl Service {
 
     // The existing grant for Tor-off never authorizes the mixed Address
     // profile, including an individual route derived from that profile.
+    fn enabled(&self) -> bool {
+        use crate::connection::ServiceRoute;
+        self.tor.service_choice(|r| r.board_choice)
+            .map_or(self.saved.enabled, |m| m.effective(self.witness) != ServiceRoute::Off)
+    }
+
     fn direct_allowed(&self, route: &crate::connection::Route) -> bool {
         if route.way == Way::Pending || route.board_forced_tor() { return false; }
+        if let Some(choice) = route.board_choice {
+            return !self.damaged && choice.effective(self.witness) == crate::connection::ServiceRoute::Direct;
+        }
         self.direct_only.allowed() || (route.board_direct() && if route.way == Way::Direct {
             self.direct_grant.allowed()
         } else {
@@ -585,12 +616,13 @@ impl Service {
     }
 
     fn config(&self) -> Option<Config> {
-        if self.damaged || !(self.saved.enabled || self.backup_wanted()) || self.program.is_none() { return None; }
+        let enabled = self.enabled();
+        if self.damaged || !(enabled || self.backup_wanted()) || self.program.is_none() { return None; }
         let route = self.tor.route()?;
         let route = match route.way {
             Way::Pending => return None,
-            _ if self.saved.enabled && self.direct_allowed(&route) => Route::Direct,
-            _ if self.saved.enabled && route.board_direct() => return None,
+            _ if enabled && self.direct_allowed(&route) => Route::Direct,
+            _ if enabled && route.board_direct() => return None,
             way if way.uses_tor() => Route::Tor { bridges: route.bridges },
             _ => return None,
         };
@@ -604,14 +636,14 @@ impl Service {
         let data_dir = self.file.as_ref()?.directory().join("network");
         let data_dir = std::path::absolute(data_dir).ok()?.to_str()?.to_owned();
         Some(Config {
-            backup_only: !self.saved.enabled, route, identity: board_identity::identity()?, tor_relays: DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
+            backup_only: !enabled, route, identity: board_identity::identity()?, tor_relays: DEFAULT_RELAYS.lines().map(str::to_owned).collect(),
             chat_relays: chat.into_iter().collect(), direct_relays, data_dir,
         })
     }
 
     pub(super) fn running_direct(&self) -> bool {
         // A disabled board can still have a Tor-only contact backup helper.
-        self.saved.enabled && self.active_config.as_ref().is_some_and(|c| matches!(c.route, Route::Direct))
+        self.enabled() && self.active_config.as_ref().is_some_and(|c| matches!(c.route, Route::Direct))
             && self.tor.route().is_some_and(|route| self.direct_allowed(&route))
     }
 
@@ -640,7 +672,6 @@ impl Service {
             self.backup_failed();
         }
         self.queued = None;
-        self.photos = photos::Transfers::default();
         self.pending_done.clear();
         self.page = None;
         self.feed = [Vec::new(), Vec::new()];
@@ -655,7 +686,6 @@ impl Service {
     fn connection_lost(&mut self) {
         self.stopped("lost");
         // Never retry a public upload after an interruption.
-        self.photos = photos::Transfers::default();
         // Cursors belong to the old fly-board process.
         self.page = None;
         self.next_feed = [Instant::now(); 2];
@@ -708,9 +738,14 @@ impl Service {
         self.advance_connection();
         let (effective_way, allowed) = self.tor.route().map_or((Way::Pending, false), |route| {
             let allowed = self.direct_allowed(&route);
-            (if route.board_direct() || allowed { Way::Direct } else { route.way }, allowed)
+            let effective = if route.board_direct() || allowed {
+                Way::Direct
+            } else if route.way == Way::Direct {
+                Way::Pending
+            } else { route.way };
+            (effective, allowed)
         });
-        let (phase, reason) = match (&self.process, self.saved.enabled) {
+        let (phase, reason) = match (&self.process, self.enabled()) {
             (_, false) if self.damaged => ("unavailable", "board_storage"),
             (_, false) => ("off", ""),
             (Process::Ready(_), _) => ("ready", ""),
@@ -723,9 +758,8 @@ impl Service {
         };
         json!({
             "available":self.program.is_some() && board_identity::identity().is_some() && !self.damaged,
-            "enabled": self.saved.enabled, "direct_allowed":allowed,
-            "photo_host":self.saved.photo_host(), "auto_photos":self.saved.auto_photos,
-            "direct_only": self.direct_only.allowed(),
+            "enabled": self.enabled(), "direct_allowed":allowed,
+            "direct_only":self.tor.service_choice(|r| r.board_choice).is_none() && self.direct_only.allowed(),
             "route": if effective_way == Way::Direct { "direct" } else { route_name(&self.active_config) },
             "phase":phase, "reason":reason, "activity":self.activity,
             "feed_read":self.feed_read.get(usize::from(self.selected_scope)).copied().flatten(), "feed_others":self.selected_scope,
@@ -741,18 +775,20 @@ impl Service {
         })
     }
 
-    fn ready_for_action(&mut self, params: &Value) -> Result<bool, HostFail> {
-        if !self.saved.enabled { return Err(module_error("board_offline")); }
+    fn ready_for_action(&mut self, _params: &Value) -> Result<bool, HostFail> {
+        if !self.enabled() { return Err(module_error("board_offline")); }
         self.advance_connection();
         if !matches!(self.process, Process::Ready(_)) { return Err(module_error("board_offline")); }
         if self.queued.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working") {
             return Err(module_error("board_busy"));
         }
-        let confirmed = flag(params, "direct_confirmed");
-        if matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Direct)) && !confirmed {
+        // A request cannot grant network access. Forward the running,
+        // independently authorised route to the helper, even on retries.
+        let direct = self.running_direct();
+        if !direct && self.active_config.as_ref().is_some_and(|c| c.route == Route::Direct) {
             return Err(module_error("board_direct_consent"));
         }
-        Ok(confirmed)
+        Ok(direct)
     }
 
     fn queue(&mut self, id: String, action: &'static str, job: Job, request: Request) -> Value {
@@ -764,8 +800,12 @@ impl Service {
     }
 
     fn configure(&mut self, params: &Value) -> Result<Value, HostFail> {
+        if self.tor.route().is_some_and(|r| r.board_choice.is_some())
+            && ["enabled", "direct_allowed", "direct_only"].iter().any(|key| params.get(*key).is_some())
+        {
+            return Err(bad_params("use the connection form to change the board route"));
+        }
         let mut saved = self.saved.clone();
-        saved.configure_photos(params)?;
         if let Some(enabled) = field(params, "enabled") {
             if enabled && !flag(params, "confirmed") {
                 return Err(module_error("board_notice_required"));
@@ -842,7 +882,8 @@ impl Service {
     fn hidden_page(&self, offset: usize) -> Value {
         let titles = self.hidden_titles();
         let count = self.saved.hidden.len();
-        let offset = offset.min(count.saturating_sub(1)) / PAGE_SIZE * PAGE_SIZE;
+        let last = offset.min(count.saturating_sub(1));
+        let offset = last.saturating_div(PAGE_SIZE).saturating_mul(PAGE_SIZE);
         let page: Vec<_> = self.saved.hidden.iter().skip(offset).take(PAGE_SIZE).map(|key| {
             let title = titles.get(key).filter(|s| !s.trim().is_empty()).unwrap_or(key);
             json!({"id": key, "title": title})
@@ -895,13 +936,9 @@ impl Service {
             rows.push((last, &item.view, false, unseen(&item.messages), false));
         }
         rows.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
-        let page: Vec<_> = rows.iter().skip(offset).take(PAGE_SIZE).map(|(_, row, own, count, archived)| {
-            let mut item = json!(row);
-            item["own"] = json!(own);
-            item["unseen"] = json!(count);
-            item["archived"] = json!(archived);
-            item
-        }).collect();
+        let page: Vec<_> = rows.iter().skip(offset).take(PAGE_SIZE)
+            .map(|&(_, listing, own, unseen, archived)| DialogRow { listing, own, unseen, archived })
+            .collect();
         let next = offset.saturating_add(page.len());
         json!({"dialogs":page,"next_offset":(next < rows.len()).then_some(next)})
     }
@@ -918,14 +955,15 @@ impl Service {
                 if !people && self.selected_scope != others {
                     self.diag.feed = None;
                     self.selected_scope = others;
-                    self.wanted_feed[usize::from(!others)] = false;
+                    *feed_slot(&mut self.wanted_feed, !others) = false;
                 }
-                if !people || !self.selected_scope || flag(params, "refresh") || Instant::now() >= self.next_feed[index] {
-                    self.wanted_feed[index] = true;
+                let refresh = flag(params, "refresh");
+                let next = feed_slot(&mut self.next_feed, others);
+                if !people || !self.selected_scope || refresh || Instant::now() >= *next {
+                    *feed_slot(&mut self.wanted_feed, others) = true;
                 }
-                // 0.5.3: the owner asks the relays now instead of at the next poll
-                if flag(params, "refresh") {
-                    if let Some(next) = self.next_feed.get_mut(index) { *next = (*next).min(Instant::now()); }
+                if refresh {
+                    *next = (*next).min(Instant::now());
                 }
                 self.advance_connection();
                 self.start_job();
@@ -934,12 +972,10 @@ impl Service {
                     listing.expires_at > time && !self.saved.hidden.contains(&listing.author) && !self.saved.own.contains_key(&listing.id)
                         && (!people || listing.category == Some(fly_paycore_board_pipe::Category::People))
                 }).skip(offset);
-                let page: Vec<_> = found.by_ref().take(PAGE_SIZE).map(|row| {
-                    let mut item = json!(row);
-                    if !people && self.saved.bookmarks.contains_key(&row.id) {
-                        item["bookmarked"] = json!(true);
-                    }
-                    item
+                let page: Vec<_> = found.by_ref().take(PAGE_SIZE).map(|listing| FeedRow {
+                    listing,
+                    bookmarked: (!people && self.saved.bookmarks.contains_key(&listing.id)).then_some(true),
+                    expired: None,
                 }).collect();
                 Ok(json!({"listings":page, "next_offset":found.next().map(|_| offset.saturating_add(page.len()))}))
             }
@@ -951,10 +987,7 @@ impl Service {
                 let page: Vec<_> = found.by_ref().take(PAGE_SIZE).map(|saved| {
                     let row = self.feed.iter().flatten().find(|row| row.id == saved.id
                         && row.author == saved.author && row.created_at >= saved.created_at).unwrap_or(saved);
-                    let mut item = json!(row);
-                    item["bookmarked"] = json!(true);
-                    item["expired"] = json!(row.expires_at <= time);
-                    item
+                    FeedRow { listing: row, bookmarked: Some(true), expired: Some(row.expires_at <= time) }
                 }).collect();
                 Ok(json!({"bookmarks":page,"next_offset":found.next().map(|_| offset.saturating_add(page.len()))}))
             }
@@ -1004,11 +1037,6 @@ impl Service {
             None => true,
         };
         fields.remove("direct_confirmed");
-        let photo_count = if check_only {
-            fields.remove("photo_count").map(|n| n.as_u64().and_then(|n| usize::try_from(n).ok())
-                .filter(|n| *n <= fly_paycore_board_pipe::MAX_PHOTOS)
-                .ok_or_else(|| bad_params("photo_count"))).transpose()?.unwrap_or(0)
-        } else { 0 };
         let token = fields.remove("publication_token").map(|v| v.as_str()
             .filter(|s| !s.is_empty() && s.len() <= 80 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
             .map(str::to_owned).ok_or_else(|| bad_params("publication_token"))).transpose()?;
@@ -1017,32 +1045,28 @@ impl Service {
         let mut reference = vec![draft.title.as_str(), draft.text.as_str()];
         reference.extend(draft.tags.iter().map(String::as_str));
         reference.extend(draft.location.as_deref());
-        reference.extend(draft.photos.iter().map(|photo| photo.host.as_str()));
+        if !draft.photos.is_empty() { return Err(bad_params("listing")); }
+        if draft.category != fly_paycore_board_pipe::Category::People {
+            draft.icon = fly_paycore_board_pipe::board_icon(&draft.icon).to_owned();
+        } else if !draft.icon.is_empty() { return Err(bad_params("icon")); }
         if own_reference(bridge, &reference)? { return Err(module_error("board_private_reference")); }
         let limit = fly_paycore_board_pipe::hashtag_limit(draft.price.is_some(), draft.location.is_some(),
-            draft.category == fly_paycore_board_pipe::Category::People, photo_count.max(draft.photos.len()));
+            draft.category == fly_paycore_board_pipe::Category::People,
+            usize::from(!draft.icon.is_empty()));
         if draft.title.chars().count() > 120 || draft.text.chars().count() > listing_body_limit(&locale) || draft.tags.len() > limit {
             return Err(bad_params("listing"));
         }
-        // Run the same wallet-reference and capacity checks *before* the
-        // first public photo PUT. No listing is created or reserved here.
         if check_only {
-            if !draft.photos.is_empty() || draft.category == fly_paycore_board_pipe::Category::People
-                || !photos::fits_event(&draft, &locale, photo_count, self.saved.photo_host())
-            {
-                return Err(bad_params("listing"));
-            }
             if self.saved.own.values().filter(|entry| !entry.archived).count() >= MAX_ACTIVE {
                 return Err(module_error("board_listings_full"));
             }
-            return Ok(json!({"photo_host":self.saved.photo_host()}));
+            return Ok(json!({}));
         }
         self.publish_draft(draft, locale, token, notifications, direct_confirmed)
     }
 
     fn publish_draft(&mut self, draft: Draft, locale: String, token: Option<String>,
         notifications: bool, direct_confirmed: bool) -> Result<Value, HostFail> {
-        self.saved.validate_photos(&draft)?;
         if let Some((id, entry)) = self.saved.own.iter().find(|(_, entry)| {
             if token.is_some() && entry.publication_token == token { return true; }
             entry.retryable_publication(now()) && entry.draft == draft && entry.locale == locale
@@ -1067,7 +1091,7 @@ impl Service {
             id:id.clone(), event_id:String::new(), author, identifier:identifier.clone(),
             title:tag_room(&draft.title), text:tag_room(&draft.text), category:Some(draft.category),
             price:draft.price.clone(), location:draft.location.clone(), tags:draft.tags.clone(),
-            photos:draft.photos.clone(),
+            photos: Vec::new(), icon: draft.icon.clone(),
             created_at, expires_at:created_at.saturating_add(fly_paycore_board_pipe::LISTING_SECS),
             others:false,sold:false,
         };
@@ -1234,7 +1258,7 @@ impl Service {
         if method == "glaux_offer" {
             let status = through_bridge(bridge, "host.glaux.status", json!({}))?;
             let expected = params.get("expected_route").and_then(Value::as_str);
-            if expected.is_some_and(|route| status["route"] != route)
+            if expected.is_some_and(|route| status.get("route").and_then(Value::as_str) != Some(route))
                 || (expected != Some("i2p") && !flag(params, "ip_confirmed"))
             {
                 return Err(module_error("board_glaux_consent"));
@@ -1412,19 +1436,13 @@ impl Service {
         match method {
             "status" => Ok(self.status()),
             "configure" => self.configure(&params),
-            "feed" if self.saved.enabled => self.feed(&params),
-            "bookmark" if self.saved.enabled => self.bookmark(&params),
-            "thread" if self.saved.enabled => self.thread(&params),
-            "admit_thread" if self.saved.enabled => self.admit_thread(&params),
-            "seen" if self.saved.enabled => self.seen(&params),
+            "feed" if self.enabled() => self.feed(&params),
+            "bookmark" if self.enabled() => self.bookmark(&params),
+            "thread" if self.enabled() => self.thread(&params),
+            "admit_thread" if self.enabled() => self.admit_thread(&params),
+            "seen" if self.enabled() => self.seen(&params),
             "check_listing" => self.prepare_listing(bridge, &params, true),
             "publish" => self.prepare_listing(bridge, &params, false),
-            "photo_upload" | "photo_download" => self.start_photo(method, params),
-            "photo_result" => Ok(self.photo_result(text(&params, "ticket")?)),
-            "photo_cancel" => {
-                self.cancel_photo(text(&params, "ticket")?);
-                Ok(json!({}))
-            }
             "cancel" => {
                 let requested = params.get("id").and_then(Value::as_str);
                 if self.activity.as_ref().is_some_and(|work| work.state == "working" && requested.is_none_or(|id| id == work.id)) {
@@ -1434,15 +1452,15 @@ impl Service {
             }
             "extend" | "withdraw" | "retry" => self.edit(method, &params),
             "reply" | "contact_card" | "glaux_offer" => self.reply(bridge, method, &params),
-            "accept_card" | "accept_glaux" | "done" if self.saved.enabled => self.review(bridge, method, &params),
-            "hide" if self.saved.enabled => self.hide(&params),
+            "accept_card" | "accept_glaux" | "done" if self.enabled() => self.review(bridge, method, &params),
+            "hide" if self.enabled() => self.hide(&params),
             "hidden" => Ok(self.hidden_page(page_offset(&params))),
             "unhide" => self.unhide(&params),
-            "forget" if self.saved.enabled => self.forget(&params),
-            "contact_updates" if self.saved.enabled => self.contact_updates(bridge),
+            "forget" if self.enabled() => self.forget(&params),
+            "contact_updates" if self.enabled() => self.contact_updates(bridge),
             "backup" => self.backup_call(bridge, &params),
-            "contact_update" if self.saved.enabled => self.contact_update(bridge, &params),
-            "notifications" if self.saved.enabled => {
+            "contact_update" if self.enabled() => self.contact_update(bridge, &params),
+            "notifications" if self.enabled() => {
                 let mut saved = self.saved.clone();
                 let own = saved.own.get_mut(text(&params, "id")?).ok_or_else(|| bad_params("listing"))?;
                 own.notifications = field(&params, "enabled").ok_or_else(|| bad_params("enabled"))?;
@@ -1454,9 +1472,8 @@ impl Service {
     }
 
     fn next_job(&mut self) -> Option<(Job, Request)> {
-        if self.saved.enabled {
+        if self.enabled() {
             if let Some(user) = self.queued.take() { return Some(user); }
-            if let Some(photo) = self.next_photo() { return Some(photo); }
         }
         if self.backup_queued.as_ref().is_some_and(|(job, _)| !self.saved.backup.wants_job(job)) {
             self.backup_queued = None;
@@ -1466,7 +1483,7 @@ impl Service {
             self.backup.queued_at = None;
             return self.backup_queued.take();
         }
-        if !self.saved.enabled { return None; }
+        if !self.enabled() { return None; }
         if let Some(id) = self.pending_done.pop_front() { return Some((Job::Done, Request::Done { id })); }
         let time = Instant::now();
         // A slow or multi-page feed and an overdue inbox each get a turn.
@@ -1483,11 +1500,12 @@ impl Service {
         // A book request during an external feed gets its own turn. Keep
         // a single page sequence, since the helper has one paging cursor.
         for others in [self.selected_scope, false] {
-            let index = usize::from(others);
-            if self.wanted_feed[index] && time >= self.next_feed[index] {
+            let wanted = feed_slot(&mut self.wanted_feed, others);
+            let next = feed_slot(&mut self.next_feed, others);
+            if *wanted && time >= *next {
                 self.last_background_was_inbox = false;
-                if others != self.selected_scope { self.wanted_feed[index] = false; }
-                self.next_feed[index] = time.checked_add(FEED_POLL).unwrap_or(time);
+                if others != self.selected_scope { *wanted = false; }
+                *next = time.checked_add(FEED_POLL).unwrap_or(time);
                 return Some((Job::Feed { others, first:true }, Request::Feed { others,offset:None }));
             }
         }
@@ -1544,11 +1562,14 @@ impl Service {
         let mut saved = self.saved.clone();
         let Some(own) = saved.own.get_mut(id) else { self.finish("unknown"); return; };
         if listing.id != id || listing.author != own.view.author || listing.identifier != own.view.identifier
-            || (edit != Edit::Withdraw && listing.photos != own.draft.photos)
-            || (edit == Edit::Withdraw && !listing.photos.is_empty()) {
+            || !listing.photos.is_empty()
+            || (edit != Edit::Withdraw && own.draft.category != fly_paycore_board_pipe::Category::People
+                && listing.icon != fly_paycore_board_pipe::board_icon(&own.draft.icon)) {
             self.finish("unknown");
             return;
         }
+        own.draft.photos.clear();
+        own.draft.icon = listing.icon.clone();
         own.view = listing;
         let accepted = status == Delivery::Accepted && (edit != Edit::Withdraw || deletion == Some(Delivery::Accepted));
         own.publication_pending = !accepted;
@@ -1620,7 +1641,6 @@ impl Service {
 
     fn response(&mut self, job: Job, response: Response) -> Option<String> {
         match (job, response) {
-            (Job::Photo(work), answer) => self.complete_photo(work, answer),
             (Job::BackupRead(purpose), Response::Backups { copies }) => self.backup_read(purpose, &copies),
             (Job::BackupWrite { seq, created, hash, forget }, Response::BackupWritten { status }) =>
                 self.backup_written(seq, created, hash, forget, status),
@@ -1722,7 +1742,7 @@ impl Service {
         // In public previews only an explicit owner action can publish it.
         if cfg!(feature = "preview-public-board") { return; }
         let time = Instant::now();
-        if !self.saved.enabled || time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
+        if !self.enabled() || time < self.next_renew || !matches!(self.process, Process::Ready(_)) || self.queued.is_some()
             || self.in_flight.is_some() || self.activity.as_ref().is_some_and(|work| work.state == "working")
             || !matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Tor { .. })) {
             return;
@@ -1798,7 +1818,7 @@ impl Service {
                     }
                 }
             }
-            BackupRead::Merge { .. } if !self.saved.backup.wants_write(false) => return,
+            BackupRead::Merge { .. } if !self.saved.backup.wants_write(false) => {}
             BackupRead::Merge { cards, hash } => {
                 // write only over what was read: a copy that does not open, a
                 // missing copy where one was written or seen, or an older one
@@ -2019,7 +2039,6 @@ impl Service {
 
     pub(super) fn poll(&mut self) -> Vec<String> {
         self.advance_connection();
-        self.photos.expire();
         self.renew_contact();
         self.backup_step();
         let result = match (&mut self.process, &self.in_flight) {

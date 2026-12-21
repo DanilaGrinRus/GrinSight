@@ -12,8 +12,8 @@ import zipfile
 def build(sdk, out):
     here = Path(__file__).resolve().parent
     source = here.parents[1] / "java"
-    tools = sdk / "build-tools/36.0.0"
-    jar = sdk / "platforms/android-36/android.jar"
+    tools = sdk / "build-tools/37.0.0"
+    jar = sdk / "platforms/android-37.2/android.jar"
     out.mkdir(parents=True, exist_ok=True)
 
     def run(*args, env=None):

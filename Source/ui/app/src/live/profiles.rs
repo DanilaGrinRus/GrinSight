@@ -1,7 +1,7 @@
 //! Discover and move desktop wallets while the password screen is open.
 
 use super::{checkpoint, end_session, spawn, start_latest_network, with, Notes, HOST};
-use crate::app_layout::{GuardRoots, ProfileSearch, ProfileStatus};
+use crate::app_layout::{profile_collection::ProfileStatus, GuardRoots, ProfileSearch};
 use crate::ui::{App, ProfileSearchRow};
 use crate::{model, tr};
 use slint::ComponentHandle;

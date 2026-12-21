@@ -136,6 +136,21 @@ internal static class PortableLauncher
         return OwnedDataRoot(preferred) ? preferred : DirectoryUnder(local, "GrinSightLight");
     }
 
+    // Keep logs and other service files. Never follow a link while checking
+    // for uncatalogued libraries, including nested copies.
+    private static void CheckCacheFiles(string directory, HashSet<string> libraries)
+    {
+        foreach (string path in Directory.EnumerateFileSystemEntries(directory))
+        {
+            RejectLink(path);
+            if (Directory.Exists(path))
+                CheckCacheFiles(path, libraries);
+            else if (String.Equals(Path.GetExtension(path), ".dll", StringComparison.OrdinalIgnoreCase)
+                && !libraries.Contains(path))
+                throw new IOException("Unexpected DLL in the application cache.");
+        }
+    }
+
     private static string Prepare(out bool bundledOnion)
     {
         bundledOnion = false;
@@ -152,6 +167,7 @@ internal static class PortableLauncher
             using (var zip = new ZipArchive(payload, ZipArchiveMode.Read))
             {
                 DirectoryUnder(runtime, "bin");
+                var libraries = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 string line;
                 while ((line = manifest.ReadLine()) != null)
                 {
@@ -159,10 +175,13 @@ internal static class PortableLauncher
                     if (fields[0] == @"bin\grinsight-onion.exe") bundledOnion = true;
                     // The build generates paths only from its fixed package allowlist.
                     string target = Path.Combine(runtime, fields[0]);
+                    if (String.Equals(Path.GetExtension(target), ".dll", StringComparison.OrdinalIgnoreCase))
+                        libraries.Add(target);
                     long length = Int64.Parse(fields[2], System.Globalization.CultureInfo.InvariantCulture);
                     if (!Matches(target, fields[1], length))
                         Restore(zip.GetEntry(fields[3]), target, fields[1], length);
                 }
+                CheckCacheFiles(runtime, libraries);
             }
             return runtime;
         }
@@ -186,22 +205,19 @@ internal static class PortableLauncher
     private static string[] WindowArgs(string[] args, string runtime, bool bundledOnion)
     {
         var result = new List<string>(args);
-        if (result.Contains("--snapshot") || result.Contains("--host")) return args;
+        if (result.Contains("--host") || (args.Length == 1 && args[0] == "--check-install")) return args;
         string bin = Path.Combine(runtime, "bin");
         result.AddRange(new[] { "--host", Path.Combine(bin, "grinsight-host.exe") });
         if (!result.Contains("--profile") && !result.Contains("--wallet-root"))
             result.AddRange(new[] { "--wallet-root", Path.Combine(Path.GetDirectoryName(Self.Location), "data", "profile") });
-        if (!result.Contains("--scenario"))
-        {
-            if (!result.Contains("--chain"))
-                result.AddRange(new[] { "--chain", Path.Combine(bin, "grinsight-chain.exe") });
-            if (bundledOnion && !result.Contains("--onion"))
-                result.AddRange(new[] { "--onion", Path.Combine(bin, "grinsight-onion.exe") });
-            if (!result.Contains("--transport"))
-                result.AddRange(new[] { "--transport", Path.Combine(bin, "grinsight-mailbox.exe") });
-            if (!result.Contains("--relay"))
-                result.AddRange(new[] { "--relay", "wss://relay.floonet.dev" });
-        }
+        if (!result.Contains("--chain"))
+            result.AddRange(new[] { "--chain", Path.Combine(bin, "grinsight-chain.exe") });
+        if (bundledOnion && !result.Contains("--onion"))
+            result.AddRange(new[] { "--onion", Path.Combine(bin, "grinsight-onion.exe") });
+        if (!result.Contains("--transport"))
+            result.AddRange(new[] { "--transport", Path.Combine(bin, "grinsight-mailbox.exe") });
+        if (!result.Contains("--relay"))
+            result.AddRange(new[] { "--relay", "wss://relay.floonet.dev" });
         return result.ToArray();
     }
 

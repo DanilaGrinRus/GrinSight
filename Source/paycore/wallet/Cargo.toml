@@ -28,9 +28,6 @@ chacha20 = "0.9.1"
 serde = "1"
 fly-paycore-store = { path = "../store", features = ["sim"] }
 
-[patch.crates-io]
-scrypt = { path = "../../vendor/scrypt-0.9-research" }
-
 [profile.release]
 overflow-checks = true
 

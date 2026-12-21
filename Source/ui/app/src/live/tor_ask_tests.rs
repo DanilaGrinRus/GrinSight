@@ -1,3 +1,4 @@
+use super::tor_status::{tor_outcome, TorOutcome};
 use super::*;
 
 /// A payment that waits at the wallet's address is told from one the

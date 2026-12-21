@@ -1,25 +1,16 @@
+import { Divider, Card, Btn, Heading, Muted, FlipLogo, Ground, Ask, Icons, Icon, BtnKind, Segmented, Segment } from "parts.slint";
 // Login: relays and their route, storage, choosing a wallet, the network, output scan.
 // Moved out of app.slint unchanged (0.5.3).
 
 import { Switch } from "setting-rows.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, WaitStep, WaitSteps } from "theme.slint";
-import { Card, Btn, Chip, Heading, Muted, FlipLogo, Ground, Ask, Explained, OutLine, Icons, Icon, IconBtn, MenuItem, GrinSign, BtnKind, Segmented, Segment, ToggleChip, OpCancelLine, CountBadge, Choice, StepBar } from "parts.slint";
-import { ChatPage, ChatBox, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WalletPaths, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, OperationGlyph, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
-import { NetworkTabs, AddressLine, CreatePage, RestorePage, SendSheet, SlateSheet, SignSheet, ReceiveSheet, IncomingSheet, InvoiceSheet, ReleaseSheet, ContactSheet, OutputsSheet, StandardKeys, Sheet, TextBox, Field, QrView, WalletCheckBox } from "flows.slint";
-import { ReleaseNews, ReleaseFlag, UpdatePhase, UpdateSheet, WalletActions, WalletReleaseLine } from "wallet-header.slint";
-import { WalletGuide, WalletGuideData } from "wallet-guide.slint";
-import { ConnectionCheck, ConnectionCheckSheet, ConnectionStage, SetupStage, ConnectionReturnOffer, ConnectionSetupCard, LoginConnectionQuestion } from "connection.slint";
-import { MyContactCard } from "contact-card.slint";
-import { ModulesWindow, ModulesApart } from "modules.slint";
-import { Welcome, WelcomeSheet } from "welcome.slint";
-import { Commands, CommandHit, CommandPanel, FlowRail, CommandLine, WaitTile, WayTile, FeedRow, NoteRow, FilterPill } from "flow.slint";
-import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
-import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, CommunicationTabs, CommDeck, SwapsPanel, ModuleSettings, BoardPanel, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, GlauxOfferConfirmation, PeopleOffer } from "marketplace.slint";
-import { ExchangePanel, ExchangeSheet, ExchangeLoginSheet, ExchangeExplanationSheet, FundingSheet } from "exchange.slint";
-import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
-import { WalletStatusChip, SyncSheet, ReleaseOption, SettingsAction, LanguageButton, SettingsSection, AppearanceOption, SettingsEntry, SettingsSaveError, SettingsCategory, SettingsSheet } from "app-settings.slint";
+import { Theme, Device, Settings, Session, Wallets } from "theme.slint";
+import { PathLine } from "pages.slint";
+import { Sheet, Field, WalletCheckBox } from "flows.slint";
+import { ReleaseNews, ReleaseFlag } from "wallet-header.slint";
+import { ConnectionCheck, LoginConnectionQuestion } from "connection.slint";
+import { ProfileSearchRow, StorageAccessRow, Problem } from "app-types.slint";
+import { SettingsSaveError } from "app-settings.slint";
 
 // The title and arrow are one keyboard target and both can be clicked (O85).
 export component FoldHeading inherits Rectangle {
@@ -208,9 +199,11 @@ export component RelayOptions inherits VerticalLayout {
             hint: "wss://relay.floonet.dev, wss://relay.damus.io, wss://nos.lol";
             text <=> root.chat-relays;
         }
-        Rectangle { height: 1px; background: Theme.line; }
-        if ConnectionCheck.managed: Muted { text: ConnectionCheck.status; wrap: word-wrap; }
-        if !ConnectionCheck.managed: Muted { text: @tr("Relay connection"); font-size: 13px; font-weight: 700; }
+        Divider {}
+        Muted {
+            text: ConnectionCheck.managed ? ConnectionCheck.status : @tr("Relay connection");
+            font-weight: ConnectionCheck.managed ? 400 : 700;
+        }
         if !ConnectionCheck.managed: Segmented {
             for item[i] in [
                 { label: "Tor", route: RelayRoute.tor },
@@ -241,7 +234,7 @@ export component RelayOptions inherits VerticalLayout {
             text: @tr("Saving this changes the relay connection for all Nostr chats. To deliver pending Nostr payments directly, also enable payments without Tor.");
             wrap: word-wrap;
         }
-        if !ConnectionCheck.managed && root.route == RelayRoute.proxy: Muted { text: @tr("The proxy resolves relay names and sees your IP."); wrap: word-wrap; }
+        if !ConnectionCheck.managed && root.route == RelayRoute.proxy: Muted { text: @tr("The proxy resolves relay names and sees your IP."); }
         if !ConnectionCheck.managed && root.route != RelayRoute.tor: HorizontalLayout {
             spacing: 8px;
             Text { text: @tr("Send and receive contact payments over Nostr without Tor"); color: Theme.text; wrap: word-wrap; horizontal-stretch: 1; }
@@ -250,7 +243,7 @@ export component RelayOptions inherits VerticalLayout {
                 Toggle { enabled: root.enabled; label: @tr("Send and receive contact payments over Nostr without Tor"); on: root.payment-choice; toggled(v) => { root.payment-choice = v; } }
             }
         }
-        if !ConnectionCheck.managed && root.route != RelayRoute.tor: Muted { text: @tr("This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."); wrap: word-wrap; }
+        if !ConnectionCheck.managed && root.route != RelayRoute.tor: Muted { text: @tr("This also delivers pending Slatepack messages. It does not change how transactions reach the Grin network."); }
         if Settings.relay-error != "": Text { text: Settings.relay-error; color: Theme.warn; wrap: word-wrap; }
         HorizontalLayout {
             spacing: 8px;
@@ -271,25 +264,6 @@ export component RelayOptions inherits VerticalLayout {
             }
             Btn { enabled: root.enabled; text: @tr("Cancel"); clicked => { root.editing = false; root.dismissed(); } }
         }
-    }
-}
-
-export enum StartPanel { network, updates }
-
-export component StartTabs inherits Segmented {
-    in-out property <StartPanel> selected: network;
-    in property <bool> enabled: true;
-    for tab[i] in [
-        { label: @tr("Network"), panel: StartPanel.network },
-        { label: @tr("Updates"), panel: StartPanel.updates },
-    ]: Segment {
-        enabled: root.enabled;
-        row: 0;
-        col: i;
-        text: tab.label;
-        selected: root.selected == tab.panel;
-        horizontal-stretch: 1;
-        clicked => { root.selected = tab.panel; }
     }
 }
 
@@ -400,22 +374,6 @@ export component StorageAccessSheet inherits Sheet {
     }
 }
 
-export component LoginNetworkMode inherits Segmented {
-    in-out property <bool> testnet;
-    in property <bool> enabled: true;
-    Segment { row: 0; col: 0; enabled: root.enabled; text: "Mainnet"; selected: !root.testnet; horizontal-stretch: 1; clicked => { root.testnet = false; } }
-    Segment { row: 0; col: 1; enabled: root.enabled; text: "Testnet"; selected: root.testnet; horizontal-stretch: 1; clicked => { root.testnet = true; } }
-}
-
-export component LoginNetworkDescription inherits OptionRow {
-    in property <bool> fixed-network;
-    title: @tr("Network");
-    why: @tr("Mainnet is real GRIN. Testnet is practice coins that are worth nothing.");
-    note: root.fixed-network ? @tr("The network was chosen when the wallet was made") : @tr("For a new wallet");
-}
-
-// 0.5.2B-ref: one row of the chooser: the number in a square (filled for the
-// wallet this page opens), the name with the network under it, and a mark.
 export component WalletRow inherits Rectangle {
     in property <string> label;
     in property <string> name;
@@ -526,7 +484,7 @@ export component WalletChooser inherits VerticalLayout {
                 clicked => { root.before-switch(); Wallets.add(); }
             }
             if Wallets.failed: Text { text: @tr("The other wallet could not be opened."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-            Muted { text: @tr("Each wallet has its own password and its own words. The others stay on this device, locked."); font-size: 12px; wrap: word-wrap; }
+            Muted { text: @tr("Each wallet has its own password and its own words. The others stay on this device, locked."); font-size: 12px; }
         }
     }
     if Wallets.archived.length > 0: Card {
@@ -547,13 +505,12 @@ export component WalletChooser inherits VerticalLayout {
                 Btn { kind: BtnKind.primary; enabled: root.enabled; text: @tr("Bring back the ticked"); clicked => { Wallets.bring-back(false); } }
                 Btn { enabled: root.enabled; text: @tr("Bring back all"); clicked => { Wallets.bring-back(true); } }
             }
-            if Wallets.archive-note != "": Muted { text: Wallets.archive-note; font-size: 12px; wrap: word-wrap; }
+            if Wallets.archive-note != "": Muted { text: Wallets.archive-note; font-size: 12px; }
         }
     }
 }
 
-// 0.5.2B-ref: another wallet chosen in the feed: its password is asked here,
-// over the feed, instead of sending the owner to the page of the password.
+// Switching wallets must leave the current feed behind the password prompt.
 export component WalletSwitchSheet inherits Sheet {
     in property <int> number;
     in property <bool> busy;
@@ -562,7 +519,7 @@ export component WalletSwitchSheet inherits Sheet {
     callback go(string);
     title: Wallets.title(root.number);
     card-width: 440px;
-    Muted { text: @tr("The open wallet locks first. Then this one opens with its password."); wrap: word-wrap; }
+    Muted { text: @tr("The open wallet locks first. Then this one opens with its password."); }
     Field {
         label: @tr("Password");
         password-field: true;
@@ -613,11 +570,26 @@ export component Login inherits Rectangle {
     callback find-profiles();
     callback move-profile(int);
     callback select-profile(int);
-    // 0.4.9A: a light runs along the slogan, left to right and back, fading
-    // in and out at its ends; it rests while the wallet is being opened
-    property <float> sweep: -0.25;
-    animate sweep { duration: 2600ms; easing: ease-in-out; }
-    init => { sweep = 1.25; Wallets.refresh(); }
+    // The slogan is the only moving part of an idle login. Sample its glow at
+    // 25 Hz instead of redrawing the whole window at the display refresh rate.
+    private property <duration> sweep-time: 0ms;
+    private property <bool> reverse-sweep: false;
+    private property <float> progress: root.sweep-time / 2600ms;
+    private property <float> eased: root.progress * root.progress * (3 - 2 * root.progress);
+    private property <float> sweep: -0.25 + 1.5 * (root.reverse-sweep ? 1 - root.eased : root.eased);
+    Timer {
+        interval: root.sweep-time >= 2600ms ? 800ms : 40ms;
+        running: !root.busy && !root.short-options;
+        triggered => {
+            if root.sweep-time >= 2600ms {
+                root.reverse-sweep = !root.reverse-sweep;
+                root.sweep-time = 0ms;
+            } else {
+                root.sweep-time += 40ms;
+            }
+        }
+    }
+    init => { Wallets.refresh(); }
 
     private property <bool> bear-awake: false;
     Timer {
@@ -690,11 +662,6 @@ export component Login inherits Rectangle {
                 alignment: center;
                 Text { text: "Grin"; color: Theme.text; font-size: 34px; font-weight: 700; }
                 Text { text: "Sight"; color: #F5B800; font-size: 34px; font-weight: 700; }
-            }
-            shimmer-timer := Timer {
-                interval: 3400ms;
-                running: !root.busy;
-                triggered => { root.sweep = root.sweep > 0.5 ? -0.25 : 1.25; }
             }
             // Leave the first-run connection and node controls visible in short windows.
             if !root.short-options: HorizontalLayout {
@@ -916,7 +883,7 @@ export component OutputScanSheet inherits Sheet {
         text: @tr("Search the archive for outputs belonging to this wallet, including older proof formats. It keeps the current chain checkpoint. The scan can download hundreds of MB or more. Keep the wallet unlocked and follow progress in Details.");
         wrap: word-wrap;
     }
-    if root.submitting: Muted { text: @tr("Requesting the full output scan…"); wrap: word-wrap; }
+    if root.submitting: Muted { text: @tr("Requesting the full output scan…"); }
     if root.feedback != "": Text { text: root.feedback; color: Theme.warn; wrap: word-wrap; }
     if root.active: HorizontalLayout {
         spacing: 8px;

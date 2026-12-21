@@ -3,7 +3,6 @@ import { Btn, BtnSize, Muted, Icon, Icons, IconBtn, ToggleChip } from "parts.sli
 import { Sheet } from "flows.slint";
 import { WalletGuideData } from "wallet-guide.slint";
 
-export enum UpdatePhase { idle, unavailable, checking, ready, downloading, confirm, installing, system-pending, done, failed }
 
 export global ReleaseNews {
     in property <bool> available;
@@ -17,29 +16,10 @@ export global ReleaseNews {
     in property <bool> opening-link;
     in-out property <bool> link-error;
     in-out property <bool> menu-open;
-    in property <UpdatePhase> update-phase;
-    in property <bool> update-capable;
-    in property <bool> update-manual;
-    in property <bool> update-host-ready;
-    in property <bool> update-offer-direct;
-    in property <bool> update-direct-selected;
-    in property <bool> update-pending-signing;
-    in property <bool> update-cancelling;
-    in property <bool> update-retry-download;
-    in property <int> update-error;
-    in property <int> update-percent;
-    in property <string> update-received;
-    in property <string> update-total;
+    in property <bool> previous-install-failed;
     callback enable(bool);
     callback dismiss();
     callback open-link(int);
-    callback update-inspect();
-    callback update-direct();
-    callback update-download();
-    callback update-retry();
-    callback update-cancel();
-    callback update-install();
-    callback update-lock-result(bool);
 }
 
 component ReleaseMenu inherits Btn {
@@ -83,7 +63,6 @@ export component WalletActions inherits HorizontalLayout {
     in property <bool> show-problems;
     in property <bool> show-help;
     in property <bool> help-caption;
-    // 0.5.3B: Прибор shows the version and the updates in its strip below
     in property <bool> show-version: true;
     // the phone's «More»: the version and its news alone; the rest are lines of the list
     in property <bool> version-only;
@@ -101,7 +80,7 @@ export component WalletActions inherits HorizontalLayout {
         && (ReleaseNews.available || ReleaseNews.version != ""): ReleaseMenu {
         text: root.version;
         leading-icon: "";
-        ink: ReleaseNews.version != "" ? Theme.state-ok : Theme.muted;
+        ink: ReleaseNews.version != "" ? Theme.accent : Theme.muted;
         inset: 5px;
         min-width: self.preferred-width;
         accessible-label: @tr("Updates") + " · " + root.version;
@@ -114,19 +93,19 @@ export component WalletActions inherits HorizontalLayout {
         accessible-label: @tr("Problems") + self.count;
         ink: root.active-problems > 0 ? Theme.warn : Theme.text;
         border-color: root.active-problems > 0 ? Theme.warn : Theme.line;
-        // Прибор: a small button like the others, with the warning sign when there is something
-        size: Theme.instrument ? BtnSize.S : BtnSize.M;
-        leading-icon: root.compact || (Theme.instrument && root.active-problems > 0) ? "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2" : "";
+        size: BtnSize.S;
+        leading-icon: root.compact || root.active-problems > 0 ? Icons.caution : "";
         inset: root.compact ? 6px : 12px;
-        min-width: root.compact ? max(44px, self.preferred-width) : Theme.instrument ? self.preferred-width : 126px;
+        min-width: root.compact ? max(44px, self.preferred-width) : self.preferred-width;
         horizontal-stretch: 0;
         clicked => { root.problems(); }
     }
     if root.show-problems && Device.phone: phone-problems-button := IconBtn {
-        sign: "M 12 4 L 22 20 L 2 20 Z M 12 10 L 12 14 M 12 17 L 12 17.2";
+        sign: Icons.caution;
+        ink: root.active-problems > 0 ? Theme.warn : Theme.text;
         says: @tr("Problems") + (root.active-problems > 0 ? " · " + root.active-problems : "");
-        background: self.hover || root.active-problems > 0 ? Theme.warn-soft : transparent;
-        border-color: self.hover ? Theme.warn : transparent;
+        background: root.active-problems > 0 || self.hover ? Theme.card : transparent;
+        border-color: self.hover ? Theme.line-strong : transparent;
         clicked => { root.problems(); }
         if root.active-problems > 0: Rectangle {
             x: parent.width - self.width - 2px;
@@ -134,10 +113,10 @@ export component WalletActions inherits HorizontalLayout {
             width: 20px;
             height: 16px;
             border-radius: Theme.corner(8px);
-            background: Theme.warn;
+            background: Theme.accent;
             Text {
                 text: root.active-problems > 99 ? "99+" : "" + root.active-problems;
-                color: Theme.bg;
+                color: Theme.on-accent;
                 font-size: 10px;
                 font-weight: 700;
                 horizontal-alignment: center;
@@ -161,7 +140,7 @@ export component WalletActions inherits HorizontalLayout {
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Settings"); clicked => { root.settings(); } }
     if !root.compact && !Device.phone: Btn { size: S; text: @tr("Lock"); clicked => { root.lock(); } }
     if root.compact && !Device.phone: CompactAction { sign: Icons.settings; accessible-label: @tr("Settings"); clicked => { root.settings(); } }
-    if root.compact && !Device.phone: CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
+    if root.compact && !Device.phone: lock-action := CompactAction { sign: Icons.lock; accessible-label: @tr("Lock"); clicked => { root.lock(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } }
     if Device.phone && !root.version-only: IconBtn { sign: Icons.lock; says: @tr("Lock the wallet"); clicked => { root.lock(); } }
 }
@@ -209,7 +188,7 @@ export component ReleaseOption inherits HorizontalLayout {
         horizontal-stretch: 1;
         Text { text: @tr("Check for new versions after sync"); color: Theme.text; font-size: 14px; wrap: word-wrap; }
         Muted { text: @tr("Asks GitHub at most once a day, over the connection chosen for the wallet: Tor or direct. Only a notice is shown; nothing is downloaded."); wrap: word-wrap; }
-        if ReleaseNews.save-error: Text { text: @tr("This choice could not be saved."); color: Theme.warn; wrap: word-wrap; }
+        if ReleaseNews.save-error: Text { text: @tr("This choice could not be saved."); color: Theme.failure; wrap: word-wrap; }
     }
     VerticalLayout {
         alignment: center;
@@ -247,24 +226,16 @@ component ReleaseLink inherits HorizontalLayout {
 
 export component UpdateSheet inherits Sheet {
     in property <string> current;
-    in property <bool> wallet-busy;
-    private property <UpdatePhase> phase: ReleaseNews.update-phase;
-    private property <bool> downloading: root.phase == UpdatePhase.downloading;
-    private property <bool> checking: root.phase == UpdatePhase.checking;
     private property <bool> available: ReleaseNews.version != "";
-    private property <bool> retryable: root.available && ReleaseNews.update-capable && root.phase == UpdatePhase.failed
-        && ReleaseNews.update-error != 0 && ReleaseNews.update-error != 3 && ReleaseNews.update-error != 8
-        && ReleaseNews.update-error != 9;
     title: @tr("Updates");
     card-width: 456px;
-    init => { ReleaseNews.update-inspect(); }
     Text {
         text: ReleaseNews.version == "" ? @tr("Installed {}", root.current)
             : @tr("Installed {}, available v{}", root.current, ReleaseNews.version);
         color: Theme.text;
         wrap: word-wrap;
     }
-    Muted { text: @tr("Links open in the system browser and use its network settings."); wrap: word-wrap; }
+    Muted { text: @tr("Links open in the system browser and use its network settings."); }
     ReleaseLink { destination: 0; label: @tr("Telegram: GrinSight group"); url: ReleaseNews.telegram-url; }
     ReleaseLink {
         destination: 1;
@@ -272,50 +243,23 @@ export component UpdateSheet inherits Sheet {
         url: ReleaseNews.github-url;
     }
     ReleaseLink { destination: 2; label: @tr("Website"); url: Settings.language == "en" ? ReleaseNews.site-en-url : ReleaseNews.site-url; }
-    if ReleaseNews.link-error: Text { text: @tr("Could not open the browser. Copy the link instead."); color: Theme.warn; wrap: word-wrap; }
+    if ReleaseNews.link-error: Text { text: @tr("Could not open the browser. Copy the link instead."); color: Theme.failure; wrap: word-wrap; }
     if ReleaseNews.available: ReleaseOption { }
-    if !ReleaseNews.update-manual && root.available && root.phase == UpdatePhase.ready: Btn {
-        kind: primary;
-        size: L;
-        text: @tr("Update");
-        clicked => { ReleaseNews.update-download(); }
-    }
-    if ReleaseNews.update-capable && !ReleaseNews.update-manual && root.available && (root.phase == UpdatePhase.idle || root.phase == UpdatePhase.unavailable || root.checking
-        || (root.phase == UpdatePhase.failed && ReleaseNews.update-error == 0)): Btn {
-        text: @tr("Update");
-        kind: primary;
-        size: L;
-        enabled: false;
-    }
-    if ReleaseNews.update-manual && root.available && root.phase == UpdatePhase.ready: VerticalLayout {
-        spacing: 8px;
-        Muted {
-            text: @tr("Version v{} is signed and verified. Download the APK from the release page and open it to update.", ReleaseNews.version);
-            wrap: word-wrap;
-        }
-        Text {
-            text: @tr("Install it over this version. Removing GrinSight first deletes the wallet files on this phone.");
-            color: Theme.warn;
-            wrap: word-wrap;
-        }
-        Btn {
-            kind: primary;
-            size: L;
-            text: @tr("Open release page");
-            enabled: !ReleaseNews.opening-link;
-            clicked => { if !ReleaseNews.opening-link { ReleaseNews.link-error = false; ReleaseNews.open-link(1); } }
-        }
+    if ReleaseNews.previous-install-failed: Muted {
+        text: @tr("The installer could not complete the update.");
+        color: Theme.failure;
+        wrap: word-wrap;
     }
     // 0.4.9A: the program does not update itself: the new version is taken
     // from the release page, by hand
-    if root.available && !ReleaseNews.update-capable: VerticalLayout {
+    if root.available: VerticalLayout {
         spacing: 8px;
         Muted {
             text: @tr("Download v{} from the release page and install it over this version.", ReleaseNews.version);
             wrap: word-wrap;
         }
         if Device.phone: Text {
-            text: @tr("Install it over this version. Removing GrinSight first deletes the wallet files on this phone.");
+            text: Theme.caution + @tr("Install it over this version. Removing GrinSight first deletes the wallet files on this phone.");
             color: Theme.warn;
             wrap: word-wrap;
         }
@@ -327,101 +271,7 @@ export component UpdateSheet inherits Sheet {
             clicked => { if !ReleaseNews.opening-link { ReleaseNews.link-error = false; ReleaseNews.open-link(1); } }
         }
     }
-    if root.available && ReleaseNews.update-capable && (root.phase == UpdatePhase.unavailable
-        || (root.phase == UpdatePhase.failed && ReleaseNews.update-error == 0)): Muted {
-        text: @tr("This release cannot be verified. Download it from GitHub.");
-        wrap: word-wrap;
-    }
-    if root.checking: Muted {
-        text: @tr("Checking the update signature…");
-        wrap: word-wrap;
-    }
-    if root.downloading && ReleaseNews.update-total == "": Muted {
-        text: @tr("Starting download…");
-        wrap: word-wrap;
-    }
-    if root.downloading && ReleaseNews.update-total != "": VerticalLayout {
-        spacing: 6px;
-        Muted {
-            text: @tr("{} of {} MiB downloaded", ReleaseNews.update-received, ReleaseNews.update-total);
-            wrap: word-wrap;
-        }
-        Rectangle {
-            min-height: 4px;
-            border-radius: Theme.corner(2px);
-            background: Theme.soft;
-            Rectangle { width: parent.width * ReleaseNews.update-percent / 100; border-radius: Theme.corner(2px); background: Theme.state-ok; }
-        }
-    }
-    if ReleaseNews.update-direct-selected && (root.checking || root.phase == UpdatePhase.ready || root.downloading): Muted {
-        text: @tr("Using a direct connection to GitHub.");
-        wrap: word-wrap;
-    }
-    if root.checking || root.downloading || root.phase == UpdatePhase.confirm: Btn {
-        busy: ReleaseNews.update-cancelling;
-        busy-text: @tr("Cancelling…");
-        text: @tr("Cancel");
-        enabled: !ReleaseNews.update-cancelling;
-        clicked => { if !ReleaseNews.update-cancelling { ReleaseNews.update-cancel(); } }
-    }
-    if !ReleaseNews.update-manual && root.phase == UpdatePhase.confirm: VerticalLayout {
-        spacing: 6px;
-        Muted {
-            text: @tr("Install the verified update? The wallet will lock first.");
-            wrap: word-wrap;
-        }
-        if ReleaseNews.update-pending-signing: Text {
-            text: @tr("Payments are waiting for signatures. Locking ends unfinished signing sessions.");
-            color: Theme.warn;
-            wrap: word-wrap;
-        }
-        Btn {
-            kind: primary;
-            size: L;
-            text: @tr("Install update");
-            enabled: ReleaseNews.update-host-ready && !root.wallet-busy;
-            clicked => { if ReleaseNews.update-host-ready && !root.wallet-busy { ReleaseNews.update-install(); } }
-        }
-    }
-    if root.phase == UpdatePhase.installing: Muted {
-        text: @tr("Preparing to install the update…");
-        wrap: word-wrap;
-    }
-    if root.phase == UpdatePhase.system-pending: Muted {
-        text: @tr("Confirm installation in the system window.");
-        wrap: word-wrap;
-    }
-    if root.phase == UpdatePhase.done: Muted {
-        text: @tr("The verified update was handed to the system installer.");
-        wrap: word-wrap;
-    }
-    if root.phase == UpdatePhase.failed && ReleaseNews.update-error != 0: Text {
-        text: ReleaseNews.update-error == 1 ? @tr("The connection was interrupted.")
-            : ReleaseNews.update-error == 2 ? @tr("The update files could not be accessed.")
-            : ReleaseNews.update-error == 3 ? @tr("The downloaded update failed verification.")
-            : ReleaseNews.update-error == 4 ? @tr("Update cancelled.")
-            : ReleaseNews.update-error == 5 ? @tr("Another update is in progress.")
-            : ReleaseNews.update-error == 7 ? @tr("The wallet could not confirm that it is locked.")
-            : ReleaseNews.update-error == 8 ? @tr("The update could not restore the previous file automatically.")
-            : ReleaseNews.update-error == 9 ? @tr("New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor.")
-            : @tr("The installer could not complete the update.");
-        color: Theme.warn;
-        wrap: word-wrap;
-    }
-    if root.retryable: Btn {
-        text: ReleaseNews.update-retry-download && ReleaseNews.update-error == 1 ? @tr("Resume download") : @tr("Try again");
-        clicked => { ReleaseNews.update-retry(); }
-    }
-    if root.available && ReleaseNews.update-offer-direct: VerticalLayout {
-        spacing: 6px;
-        Muted { text: @tr("A direct connection shows your IP address to GitHub."); wrap: word-wrap; }
-        Btn {
-            text: @tr("Connect directly");
-            clicked => { ReleaseNews.update-direct(); }
-        }
-    }
-    if root.available && !root.checking && !root.downloading && root.phase != UpdatePhase.confirm
-        && root.phase != UpdatePhase.installing && root.phase != UpdatePhase.system-pending: Btn {
+    if root.available: Btn {
         size: S;
         text: @tr("Hide until the next version");
         clicked => { ReleaseNews.dismiss(); ReleaseNews.menu-open = false; }

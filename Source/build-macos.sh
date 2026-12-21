@@ -2,13 +2,12 @@
 # GrinSight for macOS: builds the wallet and its selected helpers for the
 # architectures supported by this release, makes GrinSight.app and a .dmg in
 # dist-macos/, and runs the interface scenario against the built programs.
-# Runs on any Mac with Rust (rustup) and Xcode's command line tools, and on
-# GitHub's macOS machines (.github/workflows/build-macos.yml). The bundle is
+# Requires pre-staged inputs, Rust and Xcode's command line tools. The bundle is
 # ad-hoc signed and verified locally. Developer ID and notarization are separate.
 set -euo pipefail
-ROOT=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$(dirname "$0")" && pwd -P)
 cd "$ROOT"
-TOOLCHAIN=${TOOLCHAIN:-1.99.1}
+TOOLCHAIN=${TOOLCHAIN:-1.100.1}
 OUT="$ROOT/dist-macos"
 STAMP=$(date +%Y%m%d-%H%M)
 VER=$(awk -v field=display -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
@@ -34,46 +33,30 @@ if (("${#host_features[@]}")); then host_flags+=(--features "$(IFS=,; printf '%s
 [[ $(uname -s) == Darwin ]] || { echo "Requires macOS, Xcode command line tools, codesign and hdiutil."; exit 2; }
 say() { echo "$(date +%H:%M:%S) $*"; }
 if [[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]]; then
-  python3 "$ROOT/tools-release/build-record.py" begin --allow-registry
+  python3 "$ROOT/tools-release/build-record.py" begin
 fi
 
-rustup toolchain install "$TOOLCHAIN" --profile minimal >/dev/null
-for t in "${targets[@]}"; do rustup target add --toolchain "$TOOLCHAIN" "$t" >/dev/null; done
-export RUSTUP_TOOLCHAIN=$TOOLCHAIN
-
-# The offline sets are used where they are in the tree; a configuration whose
-# set is missing (a checkout without the vendored crates) is moved aside for
-# this build only, and the crates come from crates.io at the versions of the
-# lock files.
-disabled_cfgs=()
-restore_configs() {
-  ((${#disabled_cfgs[@]})) || return 0
-  for cfg in "${disabled_cfgs[@]}"; do mv "$cfg.offline-set-missing" "$cfg"; done
-}
-trap restore_configs EXIT
-for cfg in .cargo/config.toml ui/.cargo/config.toml transport/*/.cargo/config.toml transport/.cargo/config.toml; do
-  [ -f "$cfg" ] || continue
-  # Transport children enable offline mode but inherit their directory.
-  # Inspect all children before moving the shared file.
-  source_cfg=$cfg
-  if [[ "$cfg" == transport/*/.cargo/config.toml ]] && grep -q '^replace-with *= *"nostr-vendored-sources"' "$cfg"; then
-    source_cfg=transport/.cargo/config.toml
-  fi
-  dir=$(sed -n 's/^directory *= *"\(.*\)"/\1/p' "$source_cfg" | head -1)
-  base=$(dirname "$(dirname "$source_cfg")")
-  if [ -n "$dir" ] && [ ! -d "$base/$dir" ]; then
-    [ ! -e "$cfg.offline-set-missing" ] || { say "leftover backup at $cfg.offline-set-missing"; exit 1; }
-    say "no $base/$dir: $cfg set aside for this build"
-    mv "$cfg" "$cfg.offline-set-missing"
-    disabled_cfgs+=("$cfg")
-  fi
-done
-
+export RUSTUP_TOOLCHAIN=$TOOLCHAIN RUSTUP_AUTO_INSTALL=0 CARGO_NET_OFFLINE=true
+export MACOSX_DEPLOYMENT_TARGET=11.0
+[[ -d vendor-crates ]] || { say "Prepare the locked Cargo registry first"; exit 1; }
 export CARGO_TARGET_DIR="$ROOT/target-macos"
+unset FORCE_SKIA_BUILD FORCE_SKIA_BINARIES_DOWNLOAD DOCS_RS SKIA_DEBUG \
+  SKIA_USE_SYSTEM_LIBRARIES SKIA_BUILD_DEFINES SKIA_GN_ARGS \
+  SKIA_SOURCE_DIR SKIA_LIBRARY_SEARCH_PATH SKIA_BINARIES_URL
+stage_skia=(python3 "$ROOT/tools-release/stage-skia.py"
+  --cache "${GRINSIGHT_SKIA_CACHE:-$HOME/.cache/grinsight/skia}"
+  --stage "$CARGO_TARGET_DIR/skia" "${targets[@]}")
+SKIA_BINARIES_URL=$("${stage_skia[@]}")
+export SKIA_BINARIES_URL
+export GRINSIGHT_TOR_BUNDLE_DIR="${GRINSIGHT_TOR_BUNDLE_DIR:-$HOME/.cache/grinsight/tor}"
+[[ -d $GRINSIGHT_TOR_BUNDLE_DIR ]] || { say "Missing Tor Expert Bundle cache"; exit 1; }
 path_check="$ROOT/tools-release/build-paths.py"
 CARGO_ENCODED_RUSTFLAGS=$(python3 "$path_check" encoded "$CARGO_TARGET_DIR")
 export CARGO_ENCODED_RUSTFLAGS
-build() { local what=$1 dir=$2 t=$3; shift 3; local s=$SECONDS; (cd "$dir" && cargo build --release --locked -q --target "$t" "$@"); say "$what $t built in $((SECONDS - s)) s"; }
+build() { local what=$1 dir=$2 t=$3; shift 3; local s=$SECONDS kind=core jobs
+  if [[ $what == ui ]]; then kind=ui; fi
+  jobs=$(python3 "$ROOT/tools-release/build-jobs.py" "$kind")
+  (cd "$dir" && cargo build --offline --jobs "$jobs" --timings --release --locked -q --target "$t" "$@"); say "$what $t built in $((SECONDS - s)) s"; }
 for t in "${targets[@]}"; do
   build host paycore/host "$t" --bin fly-paycore-host "${host_flags[@]}"
   build chain chain/fly-chain "$t"
@@ -81,11 +64,15 @@ for t in "${targets[@]}"; do
   build board transport/board-nostr "$t" --bin fly-board
   if [[ "$with_exchange" == 1 ]]; then build exchange transport/exchange-orkoswap "$t" --bin fly-exchange; fi
   build onion onion "$t" --bin fly-onion
-  build ui ui/app "$t" --jobs 1 --bin fly-ui
+  build ui ui/app "$t" --features qa-tools --bin fly-ui
+  cp "$CARGO_TARGET_DIR/$t/release/fly-ui" "$CARGO_TARGET_DIR/$t/release/qa-ui"
+  build ui ui/app "$t" --bin fly-ui
   python3 "$ROOT/ui/app/layout/stages/check.py" --dep-info "$CARGO_TARGET_DIR/$t/release/fly-ui.d"
 done
 
 rm -rf "$OUT" && mkdir -p "$OUT"
+"${stage_skia[@]}" --receipt "$OUT/SKIA-INPUTS.txt" >/dev/null
+cat "$OUT/SKIA-INPUTS.txt"
 APP="$OUT/GrinSight.app"
 mkdir -p "$APP/Contents/MacOS/bin" "$APP/Contents/Resources"
 universal() { # name, destination
@@ -111,8 +98,8 @@ bash "$ROOT/tools-release/macos-lyrebird.sh" "$APP" "${archs[@]}"
 ICONSET="$OUT/icon.iconset"
 mkdir -p "$ICONSET"
 for s in 16 32 64 128 256 512; do
-  sips -z $s $s "$ROOT/ui/app/images/icon.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
-  d=$((s * 2)); sips -z $d $d "$ROOT/ui/app/images/icon.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+  sips -z $s $s "$ROOT/dist-files/grinsight-icon-source.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+  d=$((s * 2)); sips -z $d $d "$ROOT/dist-files/grinsight-icon-source.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/GrinSight.icns"
 rm -rf "$ICONSET"
@@ -139,6 +126,7 @@ PLIST
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist") == "$bundle_version" ]]
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist") == "$numeric_version" ]]
 cp "$ROOT/dist-files/LICENSE-GPL-3.0.txt" "$APP/Contents/Resources/"
+cp "$ROOT/dist-files/SKIA-LICENSE.txt" "$APP/Contents/Resources/"
 for font in Onest Inter DejaVu WalletCJK; do
   cp "$ROOT/ui/app/fonts/LICENSE-$font.txt" "$APP/Contents/Resources/"
 done
@@ -152,7 +140,10 @@ lipo -info "$MACOS/grinsight"
 
 say "scenario against the packed programs"
 T=$(mktemp -d)
-if "$MACOS/grinsight" --scenario "$T/out" --host "$MACOS/bin/grinsight-host" --profile "$T/p" --guard-dir "$T/g"; then
+"$MACOS/grinsight" --check-install
+universal qa-ui "$T/qa-ui"
+codesign --force -s - "$T/qa-ui"
+if "$T/qa-ui" --scenario "$T/out" --host "$MACOS/bin/grinsight-host" --profile "$T/p" --guard-dir "$T/g"; then
   say "scenario: passed"
 else
   say "scenario: FAILED"; tail -5 "$T/out/scenario.log" 2>/dev/null || true; exit 1
@@ -184,8 +175,6 @@ hdiutil detach "$mountpoint"
 rmdir "$mountpoint"
 (cd "$OUT" && shasum -a 256 "$(basename "$DMG")" > SHA256SUMS.txt && cat SHA256SUMS.txt)
 if [[ -n "${GRINSIGHT_RELEASE_SOURCE_TREE:-}" ]]; then
-  restore_configs
-  disabled_cfgs=()
   python3 "$ROOT/tools-release/build-record.py" record "$VER" "$mac_target" "$DMG"
 fi
 say "done: $DMG"

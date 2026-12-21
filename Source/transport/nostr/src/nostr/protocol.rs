@@ -19,7 +19,7 @@
 //! `subject` tag; a `goblin` tag marks the protocol version. Classification
 //! NEVER trusts tags — only the parsed slate.
 
-use nostr_sdk::{Tag, TagKind, Tags};
+use ::nostr::prelude::{Tag, Tags};
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -82,11 +82,11 @@ pub fn build_payment_content(slatepack: &str) -> String {
 /// Build rumor tags: protocol marker plus optional subject note.
 pub fn build_rumor_tags(note: Option<&str>) -> Vec<Tag> {
 	let mut tags = vec![Tag::custom(
-		TagKind::custom(GOBLIN_TAG),
+		GOBLIN_TAG,
 		[PROTOCOL_VERSION.to_string()],
 	)];
 	if let Some(note) = note.and_then(sanitize_note) {
-		tags.push(Tag::custom(TagKind::custom("subject"), [note]));
+		tags.push(Tag::custom("subject", [note]));
 	}
 	tags
 }
@@ -101,9 +101,9 @@ pub fn build_control_content() -> String {
 /// slate id the control refers to.
 pub fn build_control_tags(slate_id: &str) -> Vec<Tag> {
 	vec![
-		Tag::custom(TagKind::custom(GOBLIN_TAG), [PROTOCOL_VERSION.to_string()]),
+		Tag::custom(GOBLIN_TAG, [PROTOCOL_VERSION.to_string()]),
 		Tag::custom(
-			TagKind::custom(GOBLIN_ACTION_TAG),
+			GOBLIN_ACTION_TAG,
 			[ACTION_VOID.to_string(), slate_id.to_string()],
 		),
 	]

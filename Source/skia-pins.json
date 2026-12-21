@@ -1,0 +1,35 @@
+{
+  "tag": "0.157.0",
+  "archives": {
+    "aarch64-apple-darwin": {
+      "name": "skia-binaries-30669978c3f39a73e8a7-aarch64-apple-darwin-ganesh-gl-jpegd-jpege-metal-pdf.tar.gz",
+      "size": 4966886,
+      "sha256": "808235933b0d522b1e6cc9c2a1899d040c276bda6a7c1d9d9e5ba2c6b79d1c44"
+    },
+    "x86_64-apple-darwin": {
+      "name": "skia-binaries-30669978c3f39a73e8a7-x86_64-apple-darwin-ganesh-gl-jpegd-jpege-metal-pdf.tar.gz",
+      "size": 5446232,
+      "sha256": "ba2ce54f1b7db0a17f5f8f1c77fe6665287e7585d549974c84e98776d5d3058f"
+    },
+    "x86_64-pc-windows-msvc": {
+      "name": "skia-binaries-30669978c3f39a73e8a7-x86_64-pc-windows-msvc-d3d-ganesh-gl-jpegd-jpege-pdf.tar.gz",
+      "size": 10163094,
+      "sha256": "5428b8b4b9eadf5fa583d1d583d07e137e239500248531d5366857ee065576d5"
+    },
+    "x86_64-unknown-linux-gnu": {
+      "name": "skia-binaries-30669978c3f39a73e8a7-x86_64-unknown-linux-gnu-ganesh-gl-jpegd-jpege-pdf-vulkan.tar.gz",
+      "size": 6806962,
+      "sha256": "6e3dbc01dd725d31598513f24a3eb4cdd161eaf7530d355839f4447f01f94fbc"
+    },
+    "aarch64-linux-android": {
+      "name": "skia-binaries-30669978c3f39a73e8a7-aarch64-linux-android-ganesh-gl-jpegd-jpege-pdf-vulkan.tar.gz",
+      "size": 6984561,
+      "sha256": "f86e79e3ac9763db5ccefc376a426bc57ba12780f40b7c754f93a72ead3e9b89"
+    },
+    "x86_64-linux-android": {
+      "name": "skia-binaries-30669978c3f39a73e8a7-x86_64-linux-android-ganesh-gl-jpegd-jpege-pdf-vulkan.tar.gz",
+      "size": 7191791,
+      "sha256": "cd3b7ed413dbae1a3accbfed264f4d9594a5d18282bd7bf98f49cacc248db93b"
+    }
+  }
+}

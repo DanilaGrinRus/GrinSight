@@ -105,12 +105,12 @@ pub(super) fn apply(app: &App, status: Value) {
     ui.set_ready(field(&status, "ready").as_bool().unwrap_or_default());
     ui.set_mode(mode.into());
     let epoch = string(&status, "epoch");
-    let valid = ui.get_ready() && mode == "card" && token(epoch) && status["cards"].is_array();
+    let valid = ui.get_ready() && mode == "card" && token(epoch) && field(&status, "cards").is_array();
     if !valid || epoch != ui.get_epoch().as_str() {
         ui.invoke_reset_card();
     }
     ui.set_epoch(if valid { epoch.into() } else { SharedString::new() });
-    ui.set_cards_full(status["cards_full"].as_bool().unwrap_or(false));
+    ui.set_cards_full(field(&status, "cards_full").as_bool() == Some(true));
     let id = ui.get_card_id();
     if !id.is_empty() {
         let card = list(&status, "cards").find(|c| string(c, "id") == id.as_str());
@@ -122,12 +122,24 @@ pub(super) fn apply(app: &App, status: Value) {
     }
     // Preserve focus and in-progress clicks across unchanged periodic polls.
     let arrivals: Vec<_> = list(&status, "incoming").filter_map(incoming).collect();
+    let sent: Vec<_> = list(&status, "outgoing").filter_map(outgoing).collect();
+    super::notices::grouped::requests(app, &arrivals, &sent);
     if !ui.get_incoming().iter().eq(arrivals.iter().cloned()) {
         ui.set_incoming(model(arrivals));
     }
-    let sent: Vec<_> = list(&status, "outgoing").filter_map(outgoing).collect();
     if !ui.get_outgoing().iter().eq(sent.iter().cloned()) {
         ui.set_outgoing(model(sent));
+    }
+    let contacts: Vec<SharedString> = list(&status, "blocked_contacts")
+        .filter_map(Value::as_str)
+        .filter(|key| key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit()))
+        .map(SharedString::from).collect();
+    if !ui.get_blocked_contacts().iter().eq(contacts.iter().cloned()) {
+        let routes = app.global::<crate::ui::ContactRoutes>();
+        let mut rows: Vec<_> = routes.get_rows().iter().collect();
+        for row in &mut rows { row.blocked = contacts.contains(&row.key); }
+        routes.set_rows(model(rows));
+        ui.set_blocked_contacts(model(contacts));
     }
     let blocked: Vec<_> = list(&status, "blocked")
         .filter_map(|s| row(s.as_str()?))
@@ -218,6 +230,7 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
     };
     ui.set_busy(true);
     ui.set_failed(false);
+    let accepting = string(&params, "action") == "accept";
     spawn(
         app,
         move || match code {
@@ -230,6 +243,7 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
             match result {
                 Ok(status) => {
                     if let Some(key) = status.get("added_key").and_then(Value::as_str) {
+                        if accepting { super::notices::grouped::accepted(key); }
                         super::contact_phrase::after_add(app, key.to_owned());
                     }
                     let saved = !ui.get_editing_limit() || select_card(app, &status);
@@ -355,16 +369,22 @@ pub(super) fn wire(app: &App) {
             return;
         }
         let params = match action.as_str() {
-            "mode" | "confirm-mode" => {
-                let mut p = json!({"action":"mode","mode":value.as_str()});
-                if action == "confirm-mode" {
-                    let incoming = app.global::<ChatRequests>().get_incoming();
-                    p["confirmed_incoming"] = Value::Array(incoming.iter().map(|row| json!(row.token.as_str())).collect());
-                }
-                p
+            "mode" => json!({"action":"mode","mode":value.as_str()}),
+            "confirm-mode" => {
+                let incoming = app.global::<ChatRequests>().get_incoming();
+                let tokens: Vec<_> = incoming.iter().map(|row| json!(row.token.as_str())).collect();
+                json!({"action":"mode","mode":value.as_str(),"confirmed_incoming":tokens})
             }
             "rotate" => json!({"action":"rotate"}),
             "accept" | "decline" | "block" => json!({"action":action.as_str(),"id":value.as_str()}),
+            "block-contact" | "unblock-contact" => {
+                let rows = app.global::<crate::ui::ContactRoutes>().get_rows();
+                let peer = rows.iter().find(|r| r.key == value)
+                    .and_then(|r| usize::try_from(r.peer).ok())
+                    .and_then(|i| rows.row_data(i))
+                    .map(|r| r.key.to_string()).unwrap_or_default();
+                json!({"action": action.as_str(), "key": value.as_str(), "peer":peer})
+            }
             "unblock" => json!({"action":"unblock","npub":value.as_str()}),
             _ => return,
         };

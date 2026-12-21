@@ -13,7 +13,7 @@ staged-layout = ["dep:fly-ui-sheets"]
 [dependencies]
 fly-ui-sheets = { path = "stages/sheets", optional = true }
 # The application selects the renderer and the platform backend.
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 
 [build-dependencies]
-slint-build = "1.19"
+slint-build = "=1.19.1"

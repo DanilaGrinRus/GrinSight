@@ -1,4 +1,4 @@
-//! User-requested peer review. Measurements belong to a single connection,
+//! Automatic and user-requested peer review. Measurements belong to a single connection,
 //! never to an IP across reconnections. Optional onion peers are scoped to this chain process.
 use super::*;
 use super::donors::Request;
@@ -9,7 +9,7 @@ const WINDOW: Duration = Duration::from_secs(60);
 
 pub(super) struct Meter {
     pub(super) since: Instant,
-    pub(super) ping: Option<Instant>,
+    ping: Option<Instant>,
     pub(super) headers: crate::schedule::quality::Quality,
     responses: VecDeque<(Instant, u64)>,
     active: VecDeque<Instant>,
@@ -30,12 +30,14 @@ impl Meter {
 
     // Grin reports both ping and pong via peer_difficulty. Measure time to
     // the first work report after our ping, not a network-only RTT.
-    pub(super) fn reply(&mut self, now: Instant) {
-        if let Some(sent) = self.ping.take() {
-            let elapsed = now.saturating_duration_since(sent);
-            if elapsed <= PING_EVERY {
-                self.responses.push_back((now, u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)));
-            }
+    pub(super) fn reply(&mut self, received: Instant) {
+        // An event queued before the latest ping cannot answer that ping.
+        let Some(elapsed) = self.ping.and_then(|sent| received.checked_duration_since(sent)) else {
+            return;
+        };
+        self.ping = None;
+        if elapsed <= PING_EVERY {
+            self.responses.push_back((received, u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)));
         }
     }
 
@@ -65,12 +67,17 @@ impl Meter {
         {
             return "sampling";
         }
+        // Keep the panel and manual review in agreement. Latency is
+        // still shown in its own column during a productive download.
+        if downloading && rate >= limits.kib.saturating_mul(1024) {
+            return "active";
+        }
         if self.responses.len() >= 4 && self.delay().is_some_and(|ms| ms > limits.delay) {
             return "delay";
         }
         // Require sustained demand, not just low traffic. Discovery, header
         // probes, quiet tip followers and local disk waits are not downloads.
-        if downloading && self.active.len() >= 40 && rate < limits.kib.saturating_mul(1024) {
+        if downloading && self.active.len() >= 40 {
             return "rate";
         }
         if downloading {
@@ -79,18 +86,96 @@ impl Meter {
             "idle"
         }
     }
+
+    fn needs_replacement(&self, now: Instant, downloading: bool, rate: u64, limits: Limits) -> bool {
+        matches!(self.reason(now, downloading, rate, limits), "rate" | "delay")
+    }
+
+    fn automatic_target(&self, now: Instant, downloading: bool, rate: u64, limits: Limits) -> bool {
+        // A disk read or a short gap between batches can temporarily clear
+        // demand on a productive link. Keep the whole measurement window.
+        rate < limits.kib.saturating_mul(1024) && self.needs_replacement(now, downloading, rate, limits)
+    }
 }
 
-#[derive(Default, Clone, Copy)]
+#[derive(Clone, Copy)]
 struct Limits {
     kib: u64,
     delay: u64,
 }
 
+impl Default for Limits {
+    fn default() -> Self {
+        Self { kib: 32, delay: 350 }
+    }
+}
+
+// Keep the number of distinct control networks available for tip surveys.
+fn preserves_networks(old: SocketAddr, new: SocketAddr, others: impl Iterator<Item = SocketAddr>) -> bool {
+    let (old, new) = (peer_survey::group(old.ip()), peer_survey::group(new.ip()));
+    if old == new { return true; }
+    let mut duplicate = false;
+    for other in others {
+        let group = peer_survey::group(other.ip());
+        if group == old { return true; }
+        duplicate |= group == new;
+    }
+    !duplicate
+}
+
 impl Swap {
+    fn review_due(&mut self, now: Instant) -> bool {
+        if self.expires.is_some_and(|end| now >= end) {
+            self.waiting.clear();
+        }
+        self.pending.is_none() && self.waiting.is_empty() && self.review_at.is_none_or(|at| now >= at)
+    }
+
+    fn start(&mut self, now: Instant, waiting: VecDeque<(SocketAddr, Instant)>, automatic: bool, idle: bool) {
+        self.recent.retain(|&(_, until)| now < until);
+        self.review_at = Some(later(now, if idle { WINDOW.saturating_mul(5) } else { WINDOW.saturating_mul(2) }));
+        self.automatic = automatic;
+        self.single = automatic && idle;
+        self.next_dial = None;
+        self.requested = waiting.len();
+        self.retired.clear();
+        self.expires = Some(later(now, WINDOW));
+        self.waiting = waiting;
+    }
+
     // Only a category and a cause, never an address or a payment.
     pub(super) fn recovered(&mut self, work: &'static str, reason: &'static str) {
         self.recovery = Some((work, reason));
+    }
+
+    // The handshake alone is not a successful replacement. A peer may
+    // lack the required service or be behind the current data source.
+    pub(super) fn retry(&mut self, now: Instant) {
+        if let Some((old, since, _)) = self.pending.take() {
+            if self.expires.is_some_and(|end| now < end) {
+                self.waiting.push_back((old, since));
+            }
+        }
+    }
+
+    pub(super) fn swapped(&mut self, old: SocketAddr, now: Instant) {
+        self.pending = None;
+        self.retired.push(old);
+        if self.single { self.waiting.clear(); }
+        if self.recent.len() >= 64 { self.recent.pop_front(); }
+        self.recent.push_back((old, later(now, WINDOW.saturating_mul(5))));
+    }
+
+    fn candidate(&self, pool: &[Candidate], bulk: bool, now: Instant, suitable: impl Fn(SocketAddr) -> bool) -> Option<SocketAddr> {
+        pool.iter()
+            .filter(|c| c.state == Try::Idle && !c.dropped && c.next_try <= now
+                && c.onion.is_none() && c.bulk_only == bulk && !self.retired.contains(&c.addr)
+                && (!self.automatic || !self.recent.iter().any(|&(addr, until)| c.addr == addr && now < until))
+                && suitable(c.addr))
+            // Prefer an untried alternative over an earlier failed handshake
+            // even if its cooldown elapsed while other slots were reviewed.
+            .min_by_key(|c| c.next_try)
+            .map(|c| c.addr)
     }
 }
 
@@ -101,11 +186,30 @@ pub(super) struct Swap {
     expires: Option<Instant>,
     pending: Option<(SocketAddr, Instant, SocketAddr)>,
     limits: Limits,
+    automatic: bool,
+    single: bool,
+    review_at: Option<Instant>,
+    next_dial: Option<Instant>,
+    // Only restrict proactive replacement. Emergency reconnection is independent.
+    recent: VecDeque<(SocketAddr, Instant)>,
     requested: usize,
-    pub(super) done: usize,
+    // Only for this bounded review. Normal recovery can still use any
+    // non-rejected address if the remaining connections fail.
+    retired: Vec<SocketAddr>,
 }
 
 impl Link {
+    pub(super) fn send_measured_ping(&mut self, work: Difficulty, height: u64) -> bool {
+        // Housekeeping can spend seconds on local data before sending.
+        let sent = Instant::now();
+        if self.peer.send_ping(work, height).is_err() {
+            return false;
+        }
+        self.last_ping = sent;
+        self.meter.ping = Some(sent);
+        true
+    }
+
     pub(super) fn rates(&self, now: Instant) -> (u64, u64, u64, u64, u64) {
         let secs = now
             .saturating_duration_since(self.meter.since)
@@ -192,11 +296,42 @@ impl Node {
             .is_some_and(|q| q.outstanding(addr) > 0)
             || self.fetch.as_ref().is_some_and(|f| f.outstanding(addr) > 0)
             || self.old.outstanding(addr) > 0
+            || self.ranges.local.outstanding(addr) > 0
             || self.history_kernels.outstanding(addr) > 0
             || self
                 .rolling
                 .as_ref()
                 .is_some_and(|r| r.outstanding(addr) > 0)
+    }
+
+    fn swap_allowed(&self, link: &Link) -> bool {
+        !self.file_trouble && !self.chain.switch_pending() && self.fork_probe.is_none()
+            && self.transfer_run.is_none()
+            && !self.outbox.waiting()
+            && !self.requested_headers(link.addr)
+            && !self.peer_survey.busy(link.addr)
+            && link.peer.is_connected()
+            && self.control_links().any(|l| l.addr != link.addr && l.peer.is_connected())
+    }
+
+    fn suitable_network(&self, link: &Link, new: SocketAddr) -> bool {
+        if link.bulk_only { return true; }
+        let wall = unix_now();
+        let eligible = |addr| self.book.permitted(addr, &self.route)
+            && self.candidates.iter().any(|c| c.addr == addr && self.book.survey_fresh(c, wall));
+        eligible(new) && preserves_networks(link.addr, new, self.control_links()
+            .filter(|other| other.addr != link.addr && other.peer.is_connected() && eligible(other.addr))
+            .map(|other| other.addr))
+    }
+
+    fn still_slow(&self, link: &Link, now: Instant, automatic: bool) -> bool {
+        let active = self.downloading(link.addr);
+        let rate = link.rates(now).0;
+        if automatic {
+            link.meter.automatic_target(now, active, rate, self.peer_swap.limits)
+        } else {
+            link.meter.needs_replacement(now, active, rate, self.peer_swap.limits)
+        }
     }
 
     pub(super) fn observe_peers(&mut self, now: Instant) {
@@ -207,10 +342,6 @@ impl Node {
                 link.meter.observe(now, active);
             }
         }
-        if self.peer_swap.expires.is_some_and(|end| now >= end) {
-            self.peer_swap.waiting.clear();
-            if self.peer_swap.pending.is_none() { return; }
-        }
         if let Some((_, _, addr)) = self.peer_swap.pending {
             if self
                 .candidates
@@ -219,12 +350,23 @@ impl Node {
             {
                 return;
             }
-            if let Some((old, since, _)) = self.peer_swap.pending.take() {
-                if !self.peer_swap.expires.is_some_and(|end| now >= end) {
-                    self.peer_swap.waiting.push_back((old, since));
-                }
+            self.peer_swap.retry(now);
+        }
+        if self.peer_swap.review_due(now) && self.book.automatic() {
+            self.peer_swap.review_at = Some(later(now, PING_EVERY));
+            let waiting: VecDeque<_> = self.links.iter()
+                .filter(|link| self.onion(link.addr).is_none() && self.still_slow(link, now, true)
+                    && self.swap_allowed(link))
+                .map(|link| (link.addr, link.meter.since))
+                .collect();
+            if !waiting.is_empty() {
+                // Avoid churning a whole pool of functioning, high-latency
+                // connections (notably on Tor) while following a quiet tip.
+                let idle = self.at_tip() && !self.segment_work(now);
+                self.peer_swap.start(now, waiting, true, idle);
             }
         }
+        if self.peer_swap.next_dial.is_some_and(|at| now < at) { return; }
         let Some((old, since)) = self.peer_swap.waiting.pop_front() else {
             return;
         };
@@ -235,23 +377,23 @@ impl Node {
         else {
             return;
         };
+        if !self.still_slow(link, now, self.peer_swap.automatic) {
+            return;
+        }
         // One extra handshake at a time. Use the same candidate pool,
         // origin, transport, eligibility and retry times as normal dialing.
-        let Some(addr) = self
-            .candidates
-            .iter()
-            .find(|c| {
-                c.state == Try::Idle
-                    && !c.dropped
-                    && c.next_try <= now
-                    && c.onion.is_none() && c.bulk_only == link.bulk_only
-            })
-            .map(|c| c.addr)
+        let Some(addr) = self.peer_swap.candidate(&self.candidates, link.bulk_only, now,
+            |new| self.suitable_network(link, new))
+            .filter(|_| self.swap_allowed(link) && self.route.prepare_peers())
         else {
             self.peer_swap.waiting.push_back((old, since));
+            self.peer_swap.next_dial = Some(later(now, Duration::from_secs(1)));
             return;
         };
         self.peer_swap.pending = Some((old, since, addr));
+        if self.peer_swap.automatic {
+            self.peer_swap.next_dial = Some(later(now, PING_EVERY));
+        }
         self.connect(addr);
     }
 
@@ -262,7 +404,7 @@ impl Node {
     }
 
     pub(super) fn checked_swap(
-        &mut self,
+        &self,
         new: SocketAddr,
         work: u64,
         caps: Capabilities,
@@ -273,7 +415,6 @@ impl Node {
         if new != expected {
             return None;
         }
-        self.peer_swap.pending = None;
         if self.peer_swap.expires.is_some_and(|end| now >= end) { return None; }
         let link = self
             .links
@@ -281,25 +422,15 @@ impl Node {
             .find(|l| l.addr == old && l.meter.since == since)?;
         let request = self.bulk_request(now);
         if bulk != link.bulk_only
+            || !self.suitable_network(link, new)
             || !request.preserves(link.peer.info.capabilities, caps)
             || work < link.work
             || work < self.our_work()
-            || self.fork_probe.is_some()
-            || self.transfer_run.is_some()
-            || self.outbox.waiting()
-            || !self
-                .control_links()
-                .any(|l| l.addr != old && l.peer.is_connected())
+            || !self.swap_allowed(link)
         {
             return None;
         }
-        let reason = link.meter.reason(
-            now,
-            self.downloading(old),
-            link.rates(now).0,
-            self.peer_swap.limits,
-        );
-        matches!(reason, "rate" | "delay").then_some(old)
+        self.still_slow(link, now, self.peer_swap.automatic).then_some(old)
     }
 
     pub(super) fn peer_panel(&mut self, data: &Value, deadline: Instant) -> Result<String, String> {
@@ -317,6 +448,14 @@ impl Node {
         let reveal = data["reveal"].as_bool().unwrap_or(false);
         let now = Instant::now();
         let editing = data.get("onions");
+        let apply_limits = match data.get("apply_limits") {
+            Some(Value::Bool(apply)) => *apply,
+            None => false,
+            _ => return Err("invalid threshold action".into()),
+        };
+        if apply_limits && (replace || editing.is_some() || reveal) {
+            return Err("invalid combination of peer actions".into());
+        }
         if let Some(input) = editing {
             if replace { return Err("invalid combination of peer actions".into()); }
             if Instant::now() >= deadline { return Err(crate::feed::POINT_BUSY.into()); }
@@ -386,20 +525,19 @@ impl Node {
             _ => Request::Segments.eligible(l),
         }).count();
         let swap = &mut self.peer_swap;
-        if replace && swap.waiting.is_empty() && swap.pending.is_none() {
-            *swap = Swap {
-                recovery: swap.recovery,
-                requested: waiting.len(),
-                expires: Some(later(now, Duration::from_secs(60))),
-                waiting,
-                limits,
-                ..Default::default()
-            };
+        if apply_limits || replace {
+            swap.limits = limits;
+            if swap.automatic && apply_limits {
+                swap.review_at = Some(later(now, PING_EVERY));
+            }
+        }
+        if replace && (swap.automatic || swap.waiting.is_empty()) && swap.pending.is_none() {
+            swap.start(now, waiting, false, false);
         }
         let (recovery, reason) = swap.recovery.unwrap_or(("none", "none"));
         Ok(
             json!({"work":work,"eligible":eligible,"recovery":recovery,"reason":reason,"rows":rows,"peer_discovery":discovery,"tor":self.route.is_tor(),"stem":stem,"fluff":fluff,
-            "onions":configured,"onion_live":connected,"onion_rejected":rejected,"requested":swap.requested,"done":swap.done,
+            "onions":configured,"onion_live":connected,"onion_rejected":rejected,"requested":swap.requested,"done":swap.retired.len(),
             "pending":swap.waiting.len().saturating_add(usize::from(swap.pending.is_some()))})
             .to_string(),
         )
@@ -427,6 +565,150 @@ mod tests {
     };
 
     #[test]
+    fn automatic_review_runs_without_a_panel_and_revisits_partial_results() {
+        let now = Instant::now();
+        let addr = |p| SocketAddr::from(([127, 0, 0, 1], p));
+        let mut swap = Swap::default();
+        assert_eq!((swap.limits.kib, swap.limits.delay), (32, 350));
+        assert!(swap.review_due(now));
+        swap.start(now, (1..=5).map(|p| (addr(p), now)).collect(), true, false);
+        assert_eq!(swap.requested, 5);
+        swap.waiting.pop_front();
+        swap.swapped(addr(1), now);
+        assert!(!swap.review_due(now + WINDOW));
+        assert!(swap.waiting.is_empty());
+        assert_eq!((swap.retired.len(), swap.requested), (1, 5));
+        let later = now + WINDOW * 2;
+        assert!(swap.review_due(later));
+        swap.start(later, [(addr(3), now)].into(), true, false);
+        assert_eq!(swap.waiting.len(), 1);
+        assert!(swap.candidate(&[Candidate::new(addr(1), true, now)], true, later, |_| true).is_none());
+        assert!(!swap.review_due(later));
+    }
+
+    #[test]
+    fn active_handshake_cannot_be_overwritten_by_a_new_review() {
+        let now = Instant::now();
+        let addr = |p| SocketAddr::from(([127, 0, 0, 1], p));
+        let mut swap = Swap::default();
+        swap.start(now, [(addr(1), now)].into(), true, false);
+        swap.waiting.clear();
+        swap.pending = Some((addr(1), now, addr(2)));
+        assert!(!swap.review_due(now + WINDOW * 2));
+        swap.retry(now + WINDOW * 2);
+        assert!(swap.waiting.is_empty());
+        assert!(swap.review_due(now + WINDOW * 2));
+    }
+
+    #[test]
+    fn automatic_replacement_preserves_distinct_control_networks() {
+        let addr = |group, host| SocketAddr::from(([192, group, host, 1], 3414));
+        let old = addr(1, 1);
+        let others = [addr(2, 1), addr(3, 1)];
+        assert!(!preserves_networks(old, addr(2, 3), others.into_iter()));
+        assert!(preserves_networks(old, addr(1, 4), others.into_iter()));
+        assert!(preserves_networks(old, addr(4, 4), others.into_iter()));
+        assert!(preserves_networks(old, addr(2, 3), [addr(1, 2), addr(2, 1)].into_iter()));
+        let v6 = |group, host| SocketAddr::from(([0x2001_u16, group, host, 0, 0, 0, 0, 1], 3414));
+        assert!(!preserves_networks(v6(1, 1), v6(2, 3), [v6(2, 1), v6(3, 1)].into_iter()));
+        assert!(preserves_networks(v6(1, 1), v6(4, 3), [v6(2, 1), v6(3, 1)].into_iter()));
+    }
+
+    #[test]
+    fn quiet_tip_limits_success_not_the_choice_of_target() {
+        let now = Instant::now();
+        let addr = |p| SocketAddr::from(([127, 0, 0, 1], p));
+        let mut swap = Swap::default();
+        swap.start(now, [(addr(1), now), (addr(2), now)].into(), true, true);
+        assert_eq!(swap.waiting.len(), 2);
+        swap.swapped(addr(2), now);
+        assert!(swap.waiting.is_empty());
+        assert!(!swap.review_due(now + WINDOW * 2));
+        assert!(swap.review_due(now + WINDOW * 5));
+    }
+
+    #[test]
+    fn long_response_does_not_cut_off_a_productive_download() {
+        let start = Instant::now();
+        let mut meter = Meter::new(start);
+        for i in 1..=5 {
+            let sent = start + PING_EVERY * i;
+            meter.ping = Some(sent);
+            meter.reply(sent + Duration::from_millis(800));
+        }
+        let now = start + WINDOW;
+        meter.observe(now, true);
+        assert_eq!(meter.reason(now, true, 32 * 1024, LIMITS), "active");
+        assert_eq!(meter.delay(), Some(800));
+        assert_eq!(meter.reason(now, false, 0, LIMITS), "delay");
+        assert!(!meter.needs_replacement(now, true, 32 * 1024, LIMITS));
+        assert!(meter.needs_replacement(now, true, 250, LIMITS));
+        assert!(meter.needs_replacement(now, false, 0, LIMITS));
+        assert!(!meter.automatic_target(now, false, 32 * 1024, LIMITS));
+        assert!(meter.automatic_target(now, false, 0, LIMITS));
+        meter.observe(now + WINDOW, false);
+        assert!(!meter.needs_replacement(now + WINDOW, false, 0, LIMITS));
+    }
+
+    #[test]
+    fn queued_announcement_cannot_consume_a_later_ping() {
+        let start = Instant::now();
+        let mut meter = Meter::new(start);
+        let sent = start + Duration::from_secs(1);
+        meter.ping = Some(sent);
+        meter.reply(start);
+        assert_eq!(meter.ping, Some(sent));
+        assert_eq!(meter.delay(), None);
+        meter.reply(sent + Duration::from_millis(75));
+        assert_eq!(meter.delay(), Some(75));
+    }
+
+    #[test]
+    fn unsuitable_handshake_keeps_the_target_and_tries_another_source() {
+        let now = Instant::now();
+        let addr = |port| SocketAddr::from(([127, 0, 0, 1], port));
+        let (old, wrong, good) = (addr(1), addr(2), addr(3));
+        let mut swap = Swap {
+            pending: Some((old, now, wrong)),
+            expires: Some(now + WINDOW),
+            ..Swap::default()
+        };
+        swap.retry(now);
+        assert_eq!(swap.waiting.pop_front(), Some((old, now)));
+        assert!(swap.pending.is_none());
+        let mut first = Candidate::new(wrong, true, now);
+        first.next_try = now + RETRY_FIRST;
+        let mut rejected = Candidate::new(addr(4), true, now);
+        rejected.dropped = true;
+        let pool = [
+            Candidate::new(addr(5), false, now),
+            rejected,
+            first,
+            Candidate::new(good, true, now),
+        ];
+        assert_eq!(swap.candidate(&pool, true, now + RETRY_FIRST, |_| true), Some(good));
+        swap.pending = Some((old, now, good));
+        swap.swapped(old, now);
+        assert_eq!(swap.candidate(&[Candidate::new(old, true, now)], true, now + RETRY_FIRST, |_| true), None);
+        assert!(swap.pending.is_none());
+        assert!(swap.waiting.is_empty());
+    }
+
+    #[test]
+    fn expired_swap_does_not_start_a_new_handshake() {
+        let now = Instant::now();
+        let old = SocketAddr::from(([127, 0, 0, 1], 1));
+        let mut swap = Swap {
+            pending: Some((old, now, SocketAddr::from(([127, 0, 0, 1], 2)))),
+            expires: Some(now + WINDOW),
+            ..Swap::default()
+        };
+        swap.retry(now + WINDOW);
+        assert!(swap.pending.is_none());
+        assert!(swap.waiting.is_empty());
+    }
+
+    #[test]
     fn require_a_full_window_and_persistent_download_demand() {
         let start = Instant::now();
         let mut meter = Meter::new(start);
@@ -442,6 +724,7 @@ mod tests {
         let then = now + Duration::from_secs(1);
         meter.observe(then, true);
         assert_eq!(meter.reason(then, true, 0, LIMITS), "rate");
+        assert!(meter.needs_replacement(then, true, 0, LIMITS));
         assert_eq!(meter.reason(then, true, 32 * 1024, LIMITS), "active");
         assert_eq!(meter.reason(then, false, 0, LIMITS), "idle");
         assert_eq!(meter.reason(then + WINDOW, true, 0, LIMITS), "sampling");

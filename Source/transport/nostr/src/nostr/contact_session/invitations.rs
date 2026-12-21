@@ -2,7 +2,7 @@
 //! a bounded request and its authenticated author, never a payment or contact.
 
 use super::{
-    not_expired, seal_rumor, valid_timeout, ContactSession, PublicKey, RelayMessage, RelayPoolNotification,
+    not_expired, seal_rumor, valid_timeout, ContactSession, PublicKey, RelayMessage, ensure_active, relay_message,
     SessionError, Timestamp, MAX_DELIVERY_TTL,
 };
 use crate::nostr::verified_unwrap::unwrap_verified_sender;
@@ -75,8 +75,9 @@ impl InvitationSession {
         if sealed.expires_at <= Timestamp::now().as_secs() {
             return Err(SessionError::Expired);
         }
-        let sent = tokio::time::timeout(timeout, s.client.send_event_to([s.relay.clone()], &sealed.event)).await;
-        Ok(matches!(sent, Ok(Ok(output)) if output.success.len() == 1))
+        let sent = tokio::time::timeout(timeout, s.client.send_event(&sealed.event).to([s.relay.as_str()])).await;
+        Ok(matches!(sent, Ok(Ok(output)) if output.value == sealed.event.id
+            && output.success.len() == 1 && output.success.values().all(|status| status.is_ack())))
     }
 
     /// Examine only events already available. Limit decryption work even
@@ -87,18 +88,13 @@ impl InvitationSession {
             let event = if let Some(event) = s.pending.pop_front() {
                 event
             } else {
-                match s.incoming.try_recv() {
-                    Ok(RelayPoolNotification::Message {
-                        message: RelayMessage::Event { subscription_id, event },
-                        ..
-                    }) if subscription_id.as_ref() == &s.subscription => event.into_owned(),
-                    Ok(RelayPoolNotification::Message {
-                        message: RelayMessage::Closed { subscription_id, .. },
-                        ..
-                    }) if subscription_id.as_ref() == &s.subscription => {
+                ensure_active(&s.relay_state)?;
+                match s.incoming.try_recv().map(relay_message) {
+                    Ok(Ok(Some(RelayMessage::Event { subscription_id, event }))) if subscription_id.as_ref() == &s.subscription => event.into_owned(),
+                    Ok(Ok(Some(RelayMessage::Closed { subscription_id, .. }))) if subscription_id.as_ref() == &s.subscription => {
                         return Err(SessionError::SubscriptionFailed)
                     }
-                    Ok(RelayPoolNotification::Shutdown) | Err(TryRecvError::Closed | TryRecvError::Lagged(_)) => {
+                    Ok(Err(_)) | Err(TryRecvError::Closed | TryRecvError::Lagged(_)) => {
                         return Err(SessionError::Closed);
                     }
                     Err(TryRecvError::Empty) => break,
@@ -120,7 +116,7 @@ impl InvitationSession {
             let created = rumor.created_at.as_secs();
             if opened.sender != s.keys.public_key()
                 && rumor.tags.len() == 2
-                && rumor.tags.public_keys().next() == Some(&s.keys.public_key())
+                && rumor.tags.public_keys().next() == Some(s.keys.public_key())
                 && deadline > now
                 && deadline > created
                 && deadline <= created.saturating_add(MAX_DELIVERY_TTL)

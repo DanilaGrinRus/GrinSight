@@ -1,6 +1,6 @@
 //! The OS-keyed guard with a stand-in for the platform, and with DPAPI on
 //! Windows.
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 
 use checked::{Checked, CheckedError, TestResult};

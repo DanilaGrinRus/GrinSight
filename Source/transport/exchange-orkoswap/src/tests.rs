@@ -169,25 +169,25 @@ fn price_requires_fresh_trade_or_proven_empty_window() -> io::Result<()> {
         r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"sell","time":99999}]}"#,
         Some(now),
     );
-    let recent = model::price(&trade, now).map_err(|_| io::Error::other("recent"))?;
-    assert_eq!(recent.0, PriceStatus::Recent);
-    assert_eq!(recent.1, Some(99_999));
+    let recent = model::market_trades(&trade, now).map_err(|_| io::Error::other("recent"))?;
+    assert_eq!(recent.status, PriceStatus::Recent);
+    assert_eq!(recent.traded_at, Some(99_999));
     let empty = reply(r#"{"trades":[]}"#, Some(now));
     assert_eq!(
-        model::price(&empty, now),
+        model::market_trades(&empty, now).map(|r| (r.status, r.traded_at, r.price)),
         Ok((PriceStatus::Unknown, None, None))
     );
     let stale = reply(
         r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"sell","time":9999}]}"#,
         Some(now),
     );
-    let older = model::price(&stale, now).map_err(|_| io::Error::other("old"))?;
-    assert_eq!(older.0, PriceStatus::NoRecentTrades);
+    let older = model::market_trades(&stale, now).map_err(|_| io::Error::other("old"))?;
+    assert_eq!(older.status, PriceStatus::NoRecentTrades);
     let bad = reply(
         r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"???","time":99999}]}"#,
         Some(now),
     );
-    assert_eq!(model::price(&bad, now), Err(Failure::InvalidResponse));
+    assert!(matches!(model::market_trades(&bad, now), Err(Failure::InvalidResponse)));
     Ok(())
 }
 
@@ -197,11 +197,28 @@ fn future_trade_cannot_hide_a_valid_trade_or_prove_an_empty_day() -> io::Result<
     let valid = serde_json::json!({"id":8,"price":"0.2","qty":"1","side":"sell","time":99999});
     let page = |rows| reply(&serde_json::json!({"trades":rows, "complete_since":0}).to_string(), Some(100_000));
     let mixed = page(vec![future.clone(), valid]);
-    assert!(matches!(model::price(&mixed, 100_000), Ok((PriceStatus::Recent, Some(99_999), _))));
-    let shown = model::recent_trades(&mixed).map_err(|_| io::Error::other("trades"))?;
-    assert_eq!(shown.len(), 1);
-    assert_eq!(shown.first().map(|row| row.time), Some(99_999));
-    assert_eq!(model::price(&page(vec![future]), 100_000), Ok((PriceStatus::Unknown, None, None)));
+    let result = model::market_trades(&mixed, 100_000).map_err(|_| io::Error::other("trades"))?;
+    assert_eq!(result.status, PriceStatus::Recent);
+    assert_eq!(result.traded_at, Some(99_999));
+    assert_eq!(result.recent.len(), 1);
+    assert_eq!(result.recent.first().map(|row| row.time), Some(99_999));
+    assert_eq!(
+        model::market_trades(&page(vec![future]), 100_000).map(|r| (r.status, r.traded_at, r.price)),
+        Ok((PriceStatus::Unknown, None, None))
+    );
+    Ok(())
+}
+
+#[test]
+fn sorting_the_feed_cannot_create_evidence_of_an_empty_day() -> io::Result<()> {
+    let rows = r#"{"trades":[{"id":1,"price":"1","qty":"1","side":"sell","time":50},{"id":2,"price":"2","qty":"1","side":"buy","time":80}]}"#;
+    for (date, expected) in [(Some(100_000), 2), (None, 2), (Some(60), 1)] {
+        let result = model::market_trades(&reply(rows, date), 100_000)
+            .map_err(|_| io::Error::other("trades"))?;
+        assert_eq!(result.status, PriceStatus::Unknown);
+        assert_eq!((result.traded_at, result.price), (None, None));
+        assert_eq!(result.recent.len(), expected);
+    }
     Ok(())
 }
 
@@ -211,8 +228,8 @@ fn recent_trades_come_newest_first_with_their_side() -> io::Result<()> {
         r#"{"trades":[{"id":3,"price":"0.2","qty":"1","side":"sell","time":50},{"id":5,"price":"0.3","qty":"2.5","side":"buy","time":70},{"id":4,"price":"0.25","qty":"4","side":"buy","time":70}]}"#,
         Some(100),
     );
-    let shown = model::recent_trades(&list).map_err(|_| io::Error::other("trades"))?;
-    let order: Vec<_> = shown
+    let shown = model::market_trades(&list, 100).map_err(|_| io::Error::other("trades"))?;
+    let order: Vec<_> = shown.recent
         .iter()
         .map(|trade| (trade.time, trade.side, trade.price.to_string(), trade.qty.to_string()))
         .collect();

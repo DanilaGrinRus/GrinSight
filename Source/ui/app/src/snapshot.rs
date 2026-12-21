@@ -1,4 +1,7 @@
 use super::*;
+use super::sample::{fill_sample_sheets, sample_facts, sample_journal};
+use fly_safe_display::amount;
+use ui::{ChatLine, Op};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
 use slint::{Model, PhysicalSize};
@@ -296,7 +299,6 @@ fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Re
     live::wire_composer_helpers(app);
     live::wire_commands(app);
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    app.global::<Theme>().set_flow(true);
     app.global::<Theme>().set_tint(ui::Tint::Mono);
     app.global::<Device>().set_phone(false);
     let market = app.global::<ui::Marketplace>();
@@ -371,7 +373,6 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
     // 0.5.2: the wallet draws only Прибор now, in its tints
     app.global::<Theme>().set_name(ThemeName::Instrument);
     // 0.5.2A «Лента»: this build draws the stream, in black and white
-    app.global::<Theme>().set_flow(true);
     app.global::<Theme>().set_tint(ui::Tint::Mono);
     let market = app.global::<ui::Marketplace>();
     let id = SharedString::from("01".repeat(32));
@@ -427,7 +428,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 place: tr("Moscow", "Москва").into(),
                 place_tag: "moscow".into(),
                 search: "office lamp".into(),
-                photos: Default::default(), photo_count: 0,
+                icon: "other".into(), legacy_photos: false,
                 bookmarked: false, created: Default::default(),
                 own: false,
                 archived: false,
@@ -609,8 +610,6 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             shot("modules-thread")?;
             market.invoke_close_thread();
             market.set_tab(1);
-            market.set_modules_view(3);
-            shot("modules-swaps")?;
             market.set_modules_open(false);
             shot("price-tile")?;
             // 0.5.1G: before signing in: Sign in, Have a look and Make an
@@ -805,6 +804,10 @@ fn sample_market(market: &ui::Marketplace<'_>) {
 
 pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    if let Some(name) = &args.snapshot_renderer {
+        return desktop::capture(dir, name).map_err(|err| err.to_string());
+    }
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     slint::platform::set_platform(Box::new(Headless(window.clone()))).map_err(|e| e.to_string())?;
     let app = App::new().map_err(|e| e.to_string())?;
@@ -854,7 +857,6 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
     window.set_size(PhysicalSize::new(WIDTH.saturating_mul(scale()), height().saturating_mul(scale())));
     app.show().map_err(|e| e.to_string())?;
     // 0.4.9A: Прибор is the only theme; its colours are drawn below
-    let themes = [(ThemeName::Instrument, "instrument")];
     let tag = if args.host.is_some() { "live-" } else { "" };
     if args.host.is_none() {
         fill_sample_sheets(&app);
@@ -950,15 +952,6 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("phone-login-options.bmp"))?;
         app.set_options_open(false);
-        for (theme, name) in themes.into_iter().filter(|(theme, _)| *theme != ThemeName::Instrument) {
-            app.global::<Theme>().set_name(theme);
-            app.set_page(1);
-            for (sheet, what) in [(0, "main"), (3, "sign")] {
-                app.set_sheet(sheet);
-                slint::platform::update_timers_and_animations();
-                draw(&window, &dir.join(format!("phone-{what}-{name}.bmp")))?;
-            }
-        }
         app.global::<Theme>().set_name(ThemeName::Instrument);
         let news = app.global::<ui::ReleaseNews>();
         let available = news.get_available();
@@ -971,16 +964,10 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         news.set_site_url("https://danilagrinrus.github.io/GrinSight/".into());
         news.set_site_en_url("https://danilagrinrus.github.io/GrinSight/en/".into());
         // 0.4.9A: the program does not update itself: the release page by hand
-        news.set_update_manual(true);
-        news.set_update_capable(false);
-        news.set_update_phase(ui::UpdatePhase::Unavailable);
         news.set_menu_open(true);
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("phone-update-manual.bmp"))?;
         news.set_menu_open(false);
-        news.set_update_phase(ui::UpdatePhase::Idle);
-        news.set_update_capable(false);
-        news.set_update_manual(false);
         news.set_version(SharedString::new());
         news.set_available(available);
         app.set_sheet(0);
@@ -992,11 +979,9 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         fill_sample(&app);
         fill_sample_sheets(&app);
         window.set_size(PhysicalSize::new(WIDTH.saturating_mul(scale()), height().saturating_mul(scale())));
-        // what stands under "Details", with a point just made (O38)
+        // Sync details
         app.set_page(1);
         app.set_sheet(15);
-        app.set_point_good(true);
-        app.set_point_note(fill(tr("Your own starting point is made: block {}. The wallet starts from it at the next unlock.", "Своя стартовая точка сделана: блок {}. Кошелёк начнёт с неё со следующего входа."), &["4 115 760"]).into());
         std::thread::sleep(std::time::Duration::from_millis(50));
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("main-details.bmp"))?;
@@ -1016,7 +1001,6 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         draw(&window, &dir.join("wallet-guide.bmp"))?;
         wallet_guide.set_open(false);
         app.set_sheet(0);
-        app.set_point_note(SharedString::new());
         // with Tor switched off by the owner (O42): the main screen and the options
         let off = sync::Facts { tor_off: true, transport: sync::Part::default(), onion: sync::Part::default(), ..sample_facts() };
         show_sync(&app, &off, &sample_journal());
@@ -1028,18 +1012,15 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         }
         show_sync(&app, &sample_facts(), &sample_journal());
     }
-    for (theme, name) in themes {
-        app.global::<Theme>().set_name(theme);
-        for (page, what) in [(0, "login"), (1, "main")] {
-            app.set_page(page);
-            std::thread::sleep(std::time::Duration::from_millis(50));
-            slint::platform::update_timers_and_animations();
-            draw(&window, &dir.join(format!("{tag}{what}-{name}.bmp")))?;
-        }
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    for (page, what) in [(0, "login"), (1, "main")] {
+        app.set_page(page);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        slint::platform::update_timers_and_animations();
+        draw(&window, &dir.join(format!("{tag}{what}-instrument.bmp")))?;
     }
     // Прибор in its other colours
-    app.global::<Theme>().set_name(ThemeName::Instrument);
-    for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Mono, "mono"), (ui::Tint::Emerald, "emerald")] {
+    for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Aurora, "aurora"), (ui::Tint::Emerald, "emerald")] {
         app.global::<Theme>().set_tint(tint);
         for (page, sheet, what) in [(0, 0, "login"), (1, 0, "main"), (1, 1, "send"), (1, 16, "settings")] {
             app.set_page(page);
@@ -1050,7 +1031,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         }
     }
     app.set_sheet(0);
-    app.global::<Theme>().set_tint(ui::Tint::Cyan);
+    app.global::<Theme>().set_tint(ui::Tint::Emerald);
     // «Ask for GRIN» next to a contact, and «Send GRIN» with a contact chosen
     app.set_page(1);
     app.global::<ui::InvoiceFor>().set_name(tr("Anna", "Аня").into());
@@ -1197,6 +1178,9 @@ pub fn draw(window: &Rc<MinimalSoftwareWindow>, path: &Path) -> Result<(), Strin
     write_bmp(path, w, h, &pixels)
 }
 
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod desktop;
+
 /// 24-bit BMP, rows bottom up, each padded to four bytes.
 fn write_bmp(path: &Path, w: usize, h: usize, pixels: &[PremultipliedRgbaColor]) -> Result<(), String> {
     let row = (w.saturating_mul(3).saturating_add(3) / 4).saturating_mul(4);
@@ -1292,4 +1276,252 @@ mod tests {
         assert!(!app.get_login_note().is_empty());
         Ok(())
     }
+}
+
+/// Review the recovery stages in the actual sheets with synthetic data only.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.show()?;
+    let mark = |ms: u64| serde_json::json!({"elapsed_ms":ms,"p2p_payload_bytes":0,"peers":8});
+    let phases = serde_json::json!({"peer":mark(600), "headers":mark(7400), "state":mark(44000),
+        "blocks":mark(159900), "quorum":mark(160800), "wallet":null, "now_ms":274000});
+    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        app.set_page(1);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.global::<Theme>().set_name(ThemeName::Instrument);
+        app.global::<Theme>().set_tint(ui::Tint::Aurora);
+        let mut facts = sample_facts();
+        facts.sync_steps = sync::phase_steps(&phases);
+        facts.sync_phases = sync::phase_summary(&phases);
+        facts.search = Some(sync::Search { state: "reading".into(), next: Some(2384), pieces: 4616, ..Default::default() });
+        crate::show_sync(&app, &facts, &sync::Journal::default());
+        app.global::<ui::Money>().set_searching(true);
+        app.global::<ui::Gauge>().set_timing(true);
+        app.global::<ui::Gauge>().set_clock(crate::live::span_words(274).into());
+        app.global::<ui::Gauge>().set_elapsed(crate::live::span_words(274).into());
+        app.global::<ui::Gauge>().set_stage(tr("Search for old money", "Поиск старых монет").into());
+        app.set_verified_good(false);
+        app.set_verified_chip(tr("SEARCHING", "ИДЁТ ПОИСК").into());
+        for (width, height) in [(360, 800), (1000, 760)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            for (name, sheet) in [("home", 0), ("details", 15)] {
+                app.set_sheet(sheet);
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-{width}-{name}.bmp")))?;
+            }
+            app.set_sheet(0);
+            app.set_verified_good(true);
+            app.set_verified_chip(tr("VERIFIED", "ПРОВЕРЕНО").into());
+            app.global::<ui::Money>().set_searching(false);
+            app.global::<ui::Gauge>().set_timing(false);
+            app.global::<ui::Gauge>().set_at_tip(true);
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            draw(&window, &dir.join(format!("{lang}-{width}-ready.bmp")))?;
+            app.set_verified_good(false);
+            app.set_verified_chip(tr("SEARCHING", "ИДЁТ ПОИСК").into());
+            app.global::<ui::Money>().set_searching(true);
+            app.global::<ui::Gauge>().set_timing(true);
+            app.global::<ui::Gauge>().set_at_tip(false);
+        }
+    }
+    Ok(())
+}
+
+/// Opt-in review of the actual wallet layout with synthetic data and no host.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let market = app.global::<ui::Marketplace>();
+    let people = app.global::<ui::People>();
+    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        app.set_page(1);
+        app.set_sheet(0);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        app.set_address_full(crate::SAMPLE_ADDRESS.into());
+        app.set_tor_address(true);
+        app.set_nostr_on(true);
+        let glaux = app.global::<ui::Glaux>();
+        glaux.set_available(true);
+        glaux.set_enabled(true);
+        glaux.set_known(true);
+        glaux.set_route("i2p".into());
+        glaux.set_i2p_state("ready".into());
+        glaux.set_i2p("test-contact.b32.i2p".into());
+        app.global::<ui::Lamps>().set_nostr(tr("Connected", "Подключено").into());
+        app.global::<ui::Lamps>().set_tor(tr("Connected", "Подключено").into());
+        let routes = app.global::<ui::ContactRoutes>();
+        let mut contacts: Vec<_> = app.get_contacts().iter().collect();
+        if let Some(first) = contacts.first_mut() {
+            first.checked = true;
+            first.time = "16:42".into();
+            first.unread = 2;
+        }
+        app.set_contacts(model(contacts));
+        app.set_addr_good(true);
+        app.global::<ui::Lamps>().set_tor_tone(1);
+        app.global::<ui::Lamps>().set_nostr_tone(1);
+        app.global::<ui::Lamps>().set_nostr_route("direct".into());
+        routes.set_count(3);
+        crate::people_filter::wire(&app);
+        app.global::<ui::Groups>().set_list(model(vec![ui::GroupRow {
+            name: tr("Hike", "Поход").into(), members: "3".into(), ..Default::default()
+        }]));
+        let mut endpoints = vec![
+            ui::ContactEndpoint { key: "anna".into(), preview: tr("See you!", "До встречи!").into(),
+                route: "direct".into(), short_address: "tgrin1…x9".into(), verified: true, address_verified: true, peer: 3, nostr: true, available: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+            ui::ContactEndpoint { key: "paul".into(), preview: tr("Thank you!", "Спасибо!").into(), peer: -1, verified: true, nostr: true, available: true, pay_ready: true, ..Default::default() },
+            ui::ContactEndpoint { key: "coffee".into(), peer: -1, hidden: true, glaux: true, available: false, i2p: true, ..Default::default() },
+            ui::ContactEndpoint { key: "anna-mail".into(), peer: 0, glaux: true, available: true, i2p: true, pay_ready: true, tor_ready: true, address: crate::SAMPLE_ADDRESS.into(), ..Default::default() },
+        ];
+        crate::people_filter::coverage(&mut endpoints);
+        routes.set_rows(model(endpoints));
+        app.set_verified_good(true);
+        app.set_verified_chip(tr("Synced", "Синхронизирован").into());
+        app.set_waiting(model(vec![ui::Waiting {
+            who: tr("Anna", "Аня").into(), what: "5 GRIN".into(),
+            action: tr("Review", "Проверить").into(), second: "".into(),
+        }]));
+        market.set_board_available(true);
+        market.set_exchange_available(true);
+        market.set_board_enabled(true);
+        market.set_exchange_enabled(true);
+        market.set_board_phase("ready".into());
+        market.set_exchange_phase("ready".into());
+        market.set_board_route("tor".into());
+        market.set_exchange_route("tor".into());
+        app.set_all_ops(model([("Boris", "Борис", "+12.00"), ("Anna", "Аня", "−1.50"), ("Vera", "Вера", "+0.75")].into_iter().map(|(en,ru,amount)| ui::OpLine {
+            who: tr(en,ru).into(), sub: tr("In a block","В блоке").into(),
+            amount: amount.into(), incoming: amount.starts_with('+'), day: tr("Today","Сегодня").into(),
+            ..Default::default()
+        }).collect()));
+        for (scheme,tint) in [("aurora",ui::Tint::Aurora), ("honey",ui::Tint::Honey), ("ice",ui::Tint::Emerald)] {
+            theme.set_tint(tint);
+            for (width,height) in [(360,800),(600,850),(760,850),(1000,850),(1440,900)] {
+                app.global::<Device>().set_phone(width == 360);
+                window.set_size(PhysicalSize::new(width,height));
+                let shot = |page: &str| {
+                    for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                    draw(&window,&dir.join(format!("{lang}-{scheme}-{width}-{page}.bmp")))
+                };
+                let close_sheet = || {
+                    app.set_sheet(0);
+                    for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                    assert_eq!(app.get_sheet(), 0, "{lang} {scheme} {width} sheet back stack");
+                };
+                assert_eq!(app.get_sheet(), 0);
+                shot("wallet")?;
+                if width >= 760 {
+                    let lock = i_slint_backend_testing::ElementHandle::find_by_element_id(
+                        &app, "WalletActions::lock-action"
+                    ).next().ok_or("wallet lock missing")?;
+                    let right = lock.absolute_position().x + lock.size().width;
+                    assert!(right <= width as f32, "{lang}/{scheme}/{width}: lock ends at {right}");
+                }
+                {
+                    let activate = |id: &str| -> Result<(), String> {
+                        i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id)
+                            .next().ok_or_else(|| format!("{lang} {width}: {id}"))?
+                            .invoke_accessible_default_action();
+                        Ok(())
+                    };
+                    let details = if width < 760 { "PhoneBalance::my-details" } else { "Dashboard::flow-details" };
+                    activate(details)?;
+                    shot("details")?;
+                    for id in ["BalanceTools::coins", "BalanceTools::scan"] {
+                        assert!(i_slint_backend_testing::ElementHandle::find_by_element_id(&app, id).next().is_some(), "{lang} {width}: {id}");
+                    }
+                    activate(details)?;
+                    slint::platform::update_timers_and_animations();
+                    people.set_tab(0);
+                    people.set_open(true);
+                    shot("chats")?;
+                    people.set_tab(1);
+                    slint::platform::update_timers_and_animations();
+                    let compact = i_slint_backend_testing::ElementHandle::find_by_element_id(&app, "PeoplePage::people-add").next().is_some();
+                    activate("PeoplePage::people-filters")?;
+                    shot("filters")?;
+                    let filters: Vec<_> = i_slint_backend_testing::ElementHandle::find_by_element_id(&app,"PeoplePage::filter-option").collect();
+                    assert_eq!(filters.len(), 4);
+                    filters[1].invoke_accessible_default_action();
+                    shot("filtered")?;
+                    activate("PeoplePage::clear-filter")?;
+                    slint::platform::update_timers_and_animations();
+                    activate("PeoplePage::people-book")?;
+                    shot("book")?;
+                    if compact { activate("PeoplePage::book-back")?; }
+                    shot("people")?;
+                    activate("PeoplePage::contact-entry")?;
+                    shot("contact")?;
+                    let mut right = 0.;
+                    for id in ["PeoplePage::write-contact","PeoplePage::payment-methods","PeoplePage::request-contact"] {
+                        let mut actions = i_slint_backend_testing::ElementHandle::find_by_element_id(&app,id);
+                        let action = actions.next().ok_or_else(|| format!("{lang} {width}: missing {id}"))?;
+                        let left = action.absolute_position().x;
+                        assert!(actions.next().is_none() && left >= right, "{lang} {width} {id} duplicate or overlaps");
+                        right = left + action.size().width;
+                        assert!(right <= width as f32 + 1., "{lang} {width} {id} clipped at {right}");
+                    }
+                    activate("PeoplePage::channel-choice")?;
+                    shot("channel")?;
+                    activate("PeoplePage::close-popover-button")?;
+                    activate("PeoplePage::contact-more")?;
+                    shot("more")?;
+                    activate("PeoplePage::close-popover-button")?;
+                    activate("PeoplePage::payment-methods")?;
+                    assert_eq!(app.get_sheet(), 115);
+                    shot("methods")?;
+                    close_sheet();
+                    people.set_open(false);
+                }
+                {
+                    app.set_contact_v2_available(true);
+                    app.set_sheet(23);
+                    app.set_contact_v2_tool(1);
+                    app.set_contact_v2_relays(model(vec!["wss://relay.test".into()]));
+                    app.set_contact_v2_name("Alice".into());
+                    app.set_contact_v2_card_state("ready".into());
+                    app.set_contact_v2_card_mode("card".into());
+                    // Synthetic fixture for layout only. No live invitation or wallet.
+                    app.set_contact_v2_issued(format!("grinsight:contact?v=2&d={}&i={}", "A".repeat(555), "B".repeat(22)).into());
+                    app.set_contact_v2_invite(true);
+                    app.set_contact_v2_count(1);
+                    app.set_contact_v2_i2p(true);
+                    app.set_contact_v2_grin("Included".into());
+                    shot("card")?;
+                    app.set_contact_v2_issued("".into());
+                    app.set_contact_v2_invite(false);
+                    app.set_contact_v2_card_state("".into());
+                    app.set_contact_v2_tool(0);
+                    close_sheet();
+                }
+            }
+        }
+    }
+    Ok(())
 }

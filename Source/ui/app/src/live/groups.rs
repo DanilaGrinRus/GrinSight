@@ -64,7 +64,7 @@ pub(crate) fn new_id(bytes: usize) -> String {
 impl Wire {
     pub(crate) fn text(&self) -> Option<String> {
         let mut body = json!({ "g": self.group, "n": self.name, "m": self.members, "i": self.id, "t": self.text });
-        if !self.kind.is_empty() { body["k"] = json!(self.kind); }
+        if !self.kind.is_empty() { body.as_object_mut()?.insert("k".into(), json!(self.kind)); }
         Some(format!("{MARK}{}", serde_json::to_string(&body).ok()?))
     }
 
@@ -138,7 +138,8 @@ fn gather_with_choices(conversations: &[(String, Vec<super::Said>)], choices: &V
     // what names a group and its members: the owner's newest message, or,
     // before the owner wrote, the first one that came; a later message of a
     // member does not change who is in it
-    let mut groups: BTreeMap<String, (Group, Option<(bool, u64, bool)>)> = BTreeMap::new();
+    type NameSource = (bool, u64, bool); // outgoing, timestamp, explicit edit
+    let mut groups: BTreeMap<String, (Group, Option<NameSource>)> = BTreeMap::new();
     // A normal text (including one sent before a delayed notice arrived)
     // cannot undo a departure. Only a deliberate local edit can do that.
     let mut departures: BTreeMap<(String, String), u64> = BTreeMap::new();
@@ -301,7 +302,24 @@ impl Picks {
 
 /// The messages of each conversation as last read, by contact, with what the
 /// summary said then, so that a conversation is read again only when it changed.
+fn preview(lines: &[super::Said]) -> Option<(u64, String)> {
+    // The group reader already has these messages. Do not make extra calls
+    // per contact or leak structured payment requests into conversation rows.
+    lines.iter().rev().find_map(|(_, at, words, _)| {
+        if is_group(words) || super::payment_request::read_answer(words).is_some() {
+            return None;
+        }
+        let line = if super::payment_request::read_ask(words).is_some() {
+            tr("Payment request", "Запрос платежа").to_owned()
+        } else {
+            foreign_line(words, 100).text
+        };
+        Some((*at, line))
+    })
+}
+
 struct Cached {
+    preview: Option<(u64, String)>,
     revision: Option<String>,
     lines: Vec<super::Said>,
     arrivals: Vec<(String, String)>,
@@ -310,23 +328,25 @@ static READ: std::sync::Mutex<BTreeMap<String, Cached>> = std::sync::Mutex::new(
 
 /// In the background refresh: the conversations that changed read again,
 /// and the groups gathered from all of them.
-pub(super) fn gather_from(summaries: &[super::view::ConversationSummary], choices: &Value, call: &mut dyn FnMut(&str, Value) -> Result<Value, CallError>) -> Vec<Group> {
+pub(super) fn gather_from(summaries: &mut [super::view::ConversationSummary], choices: &Value, call: &mut dyn FnMut(&str, Value) -> Result<Value, CallError>) -> Vec<Group> {
     let Ok(mut read) = READ.lock() else { return Vec::new() };
     read.retain(|key, _| summaries.iter().any(|s| s.key == *key));
     for summary in summaries {
-        if summary.revision.is_some() && read.get(&summary.key).is_some_and(|c| c.revision == summary.revision) {
+        if let Some(previous) = read.get(&summary.key).filter(|c| summary.revision.is_some() && c.revision == summary.revision) {
+            summary.preview = previous.preview.clone();
             continue;
         }
         let Ok(response) = call("paycore.messages.list", json!({ "key": summary.key })) else { continue };
         let Some(list) = apart::MessageList::read(&response) else { continue };
-        let arrivals = response["messages"].as_array().into_iter().flatten().filter_map(|m| {
-            if m["group_arrival"] != true || m["dir"] != "in" { return None; }
-            let w = Wire::read(m["text"].as_str()?)?;
+        let arrivals = field(&response, "messages").as_array().into_iter().flatten().filter_map(|m| {
+            if !m.get("group_arrival")?.as_bool()? || m.get("dir")?.as_str()? != "in" { return None; }
+            let w = Wire::read(m.get("text")?.as_str()?)?;
             if !w.members.contains(&summary.key) { return None; }
             Some((w.group.clone(), format!("{}:{}:{}", w.group, summary.key, w.id)))
         }).collect();
+        summary.preview = preview(&list.lines);
         let lines: Vec<super::Said> = list.lines.into_iter().filter(|(_, _, words, _)| is_group(words)).collect();
-        read.insert(summary.key.clone(), Cached { revision: summary.revision.clone(), lines, arrivals });
+        read.insert(summary.key.clone(), Cached { preview: summary.preview.clone(), revision: summary.revision.clone(), lines, arrivals });
     }
     let all: Vec<_> = read.iter().map(|(key, cached)| (key.clone(), cached.lines.clone())).collect();
     let mut groups = gather_with_choices(&all, choices);
@@ -353,6 +373,7 @@ pub(super) fn forget(app: &App) {
     w.set_picked(0);
     w.set_unread(0);
     w.set_list(model(Vec::new()));
+    w.set_previews(Default::default());
     w.set_picks(model(Vec::new()));
     w.set_lines(model(Vec::new()));
     w.set_title(SharedString::new());
@@ -414,8 +435,16 @@ pub(super) fn show(app: &App, groups: Vec<Group>) {
     }).collect();
     let window = app.global::<crate::ui::Groups>();
     window.set_unread(rows.iter().map(|r| r.unread).fold(0, i32::saturating_add));
-    window.set_list(model(rows));
     let open = OPEN.with(|o| o.borrow().clone());
+    for (group, row) in groups.iter().zip(&rows) {
+        let reading = window.get_open() && window.get_view() == 2 && open.as_ref() == Some(&group.id)
+            && crate::mobile_visibility::reading_window(app.window()) && !app.get_private_screen();
+        super::notices::grouped::group(app, &group.id, &row.name, group.arrivals.len(), reading);
+    }
+    window.set_previews(model(groups.iter().map(|g| {
+        g.said.last().map(|line| foreign_line(&line.text, 100).text.into()).unwrap_or_default()
+    }).collect()));
+    window.set_list(model(rows));
     if let Some(group) = open.as_ref().and_then(|id| groups.iter().find(|g| &g.id == id)) {
         show_group(app, group, &contacts, &own);
     } else if open.is_some() && !window.get_busy() {
@@ -586,7 +615,7 @@ fn send_kind(app: &App, group: &Group, post: Post<'_>, done: impl FnOnce(&App) +
         if let Some(key) = archive {
             let saved = client.call("paycore.messages.archive", json!({ "key": key, "local_exit": true, "items": [
                 { "dir": "out", "id": new_id(32), "at": unix_now(), "text": words }
-            ] }), QUICK).is_ok_and(|reply| reply["added"].as_u64() == Some(1));
+            ] }), QUICK).is_ok_and(|reply| field(&reply, "added").as_u64() == Some(1));
             return (usize::from(!saved), 0, Vec::new());
         }
         let mut sent = Vec::new();
@@ -596,7 +625,7 @@ fn send_kind(app: &App, group: &Group, post: Post<'_>, done: impl FnOnce(&App) +
                 sent.push(key.clone());
             }
         }
-        (to.len() - sent.len(), to.len(), sent)
+        (to.len().saturating_sub(sent.len()), to.len(), sent)
     }, move |app, (failed, all, sent)| {
         let window = app.global::<crate::ui::Groups>();
         window.set_busy(false);
@@ -657,6 +686,16 @@ fn send_kind(app: &App, group: &Group, post: Post<'_>, done: impl FnOnce(&App) +
         }
         super::refresh(app);
     });
+}
+
+pub(super) fn open_notice(app: &App, key: &str) {
+    let ui = app.global::<crate::ui::Groups>();
+    if !ui.get_draft().is_empty() || ui.get_busy() { return; }
+    let at = GROUPS.with_borrow(|list| list.iter().position(|group| group.id == key));
+    if let Some(at) = at.and_then(|i| i32::try_from(i).ok()) {
+        ui.set_open(true);
+        ui.invoke_open_group(at);
+    }
 }
 
 pub(super) fn wire(app: &App) {
@@ -1033,9 +1072,9 @@ mod tests {
         let outgoing = line(true, 1, "", &[1, 2]).2;
         let read = |state: &str| {
             let summary = super::super::view::ConversationSummary {
-                key: key(2), count: 2, last_at: 1, received: Some(0), revision: Some(state.to_owned()),
+                key: key(2), count: 2, last_at: 1, preview: None, received: Some(0), revision: Some(state.to_owned()),
             };
-            gather_from(&[summary], &Value::Null, &mut |_, _| Ok(json!({"messages":[
+            gather_from(&mut [summary], &Value::Null, &mut |_, _| Ok(json!({"messages":[
                 {"dir":"in","at":1,"text":incoming,"state":"received","group_arrival":true},
                 {"dir":"out","at":1,"text":outgoing,"state":state}
             ]}))).remove(0)
@@ -1113,6 +1152,12 @@ mod tests {
         let wire = Wire { group: new_id(16), name: "Друзья".into(), members: members.clone(), id: new_id(16), text: "привет".into(), kind: String::new() };
         let text = wire.text().unwrap_or_default();
         assert!(is_group(&text));
+        let messages = vec![
+            (false, 1, "private".to_owned(), String::new()),
+            (true, 2, text.clone(), String::new()),
+        ];
+        assert_eq!(preview(&messages), Some((1, "private".to_owned())));
+        assert!(preview(&messages[1..]).is_none());
         assert_eq!(Wire::read(&text).as_ref(), Some(&Wire { members: members.clone(), ..wire.clone() }));
         // the owner's copy to each member is one message; a contact's reply is another
         let reply = Wire { id: new_id(16), text: "и тебе".into(), ..wire.clone() }.text().unwrap_or_default();

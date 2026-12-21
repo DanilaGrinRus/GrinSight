@@ -1,5 +1,4 @@
-//! What the program reports: discovery, history, acceptance, problems and the views the wallet reads.
-//! Methods of `Node`, moved out of node.rs unchanged (0.5.3).
+//! Peer discovery, chain selection and the wallet's view of verified progress.
 
 use super::*;
 
@@ -27,6 +26,21 @@ fn guard_header_change(shared: &SharedView, waypoint: bool) -> Option<std::sync:
     Some(slot)
 }
 
+// Only P2P seeds already present in MAIN_SEEDS. An API hostname is
+// not necessarily a Grin peer and must not be used as one.
+fn operator_seed(name: &str) -> bool {
+    matches!(name, "grincoin.org" | "mainnet.grinffindor.org" | "mainnet.grin-coffee.com"
+        | "main-seed.grin.money" | "main.seed.grin.raubritter.org")
+}
+
+#[test]
+fn operator_hints_are_a_subset_of_the_normal_mainnet_seeds() {
+    assert_eq!(MAIN_SEEDS.iter().filter(|name| operator_seed(name)).count(), 5);
+    assert!(!operator_seed("api.grin.money"));
+    assert!(!operator_seed("main.grin.raubritter.org"));
+    assert!(!TEST_SEEDS.iter().any(|name| operator_seed(name)));
+}
+
 impl Node {
     pub(super) fn update_headers(&mut self, apply: impl FnOnce(&mut Self)) {
         let shared = Arc::clone(&self.published);
@@ -52,14 +66,25 @@ impl Node {
         self.published.lock().unwrap_or_else(|e| e.into_inner()).withdraw_basis();
     }
 
+    fn automatic_direct_discovery(&self) -> bool {
+        self.book.automatic() && matches!(self.route, crate::net::Route::Native)
+    }
+
     pub(super) fn discover(&mut self, now: Instant) {
-        let events = &self.events;
-        let route = &self.route;
         let goal = self.discovery.names.iter()
             .filter(|name| !crate::net::is_onion(name)).take(TARGET_PEERS).count();
-        if goal == 0 { return; }
-        let named_connected = self.control_links().take(goal).count() >= goal;
-        self.discovery.lookup_if_needed(now, named_connected, |names, port, origin| {
+        if goal == 0 || !self.route.prepare_peers() { return; }
+        let mut sufficient = self.control_links().take(goal).count() >= goal;
+        // A full set of links on one network can lack independent witnesses.
+        // Rate-limit the spare-pool sort during housekeeping.
+        if sufficient && self.automatic_direct_discovery() && !self.discovery.refresh_due {
+            if now < self.discovery.retry_at || now < self.discovery.check_networks_at { return; }
+            self.discovery.check_networks_at = later(now, RETRY_FIRST);
+            sufficient = self.enough_named_networks(now);
+        }
+        let events = &self.events;
+        let route = &self.route;
+        self.discovery.lookup_if_needed(now, sufficient, |names, port, origin| {
             let events = events.clone();
             let route = route.clone();
             let round = Arc::downgrade(&origin);
@@ -68,12 +93,29 @@ impl Node {
                 // Use the same route for every seed, including retries.
                 let addrs = route.lookup(text, port);
                 let Some(origin) = round.upgrade() else { return false };
-                events.send(Event::Resolved { origin, addrs }).is_ok()
+                events.send(Event::Resolved { origin, addrs, operator: operator_seed(text) }).is_ok()
             })
         });
     }
 
-    /// What the asking is told about this moment.
+    pub(super) fn resolved(&mut self, origin: &Arc<()>, addrs: Vec<SocketAddr>, operator: bool) {
+        // A late answer must not update the address book or seed the next round.
+        if !Arc::ptr_eq(&self.discovery.dns_origin, origin) { return; }
+        let addrs = self.book.filter_resolved(addrs, &self.route);
+        for &addr in &addrs { self.book.named(addr); }
+        if operator && self.automatic_direct_discovery() && !self.discovery.early_list_sent
+            && self.accept.api_enabled()
+        {
+            let hints = &mut self.discovery.operator_answers;
+            for &addr in &addrs {
+                if hints.len() >= MAX_CANDIDATES { break; }
+                if !hints.contains(&addr) { hints.push(addr); }
+            }
+        }
+        self.discovery.answered(origin, addrs, &mut self.candidates, Instant::now());
+    }
+
+    /// Refresh the history used to check tip claims against our current chain.
     pub(super) fn refresh_history(&mut self) {
         let chain = &self.chain;
         self.history.refresh(
@@ -107,12 +149,14 @@ impl Node {
             if self.accept.clock_evidence().is_some() && self.accept.confirmed_time(now,wall).is_none() {
                 self.independent.reset();
             }
-            if let Some(stamps) = self.independent.poll(&self.route, now) {
-                let source = match (self.independent.nts_count, self.independent.web_count) {
-                    (0, _) => "https", (_, 0) => "nts", _ => "nts+https",
-                };
-                if self.accept.observe_clock(&stamps, source, now, wall) {
-                    self.independent.confirmed(now);
+            if self.route.prepare_peers() {
+                if let Some(stamps) = self.independent.poll(&self.route, now) {
+                    let source = match (self.independent.nts_count, self.independent.web_count) {
+                        (0, _) => "https", (_, 0) => "nts", _ => "nts+https",
+                    };
+                    if self.accept.observe_clock(&stamps, source, now, wall) {
+                        self.independent.confirmed(now);
+                    }
                 }
             }
             self.accept.tried_clock = self.independent.tried;
@@ -233,6 +277,9 @@ impl Node {
             if let Some((remark, _)) = &self.remark {
                 return Some(format!("{remark}; no other node is connected"));
             }
+            if let Some(reason) = self.route.peer_wait() {
+                return Some(reason.into());
+            }
             if self.discovery.pending > 0 && self.candidates.is_empty() {
                 return Some("looking up nodes".to_string());
             }
@@ -269,7 +316,7 @@ impl Node {
         self.state_note.clone()
     }
 
-    pub(super) fn blocks_view(&self) -> Option<BlocksView> {
+    fn blocks_view(&self, gpu_basis_ready: bool) -> Option<BlocksView> {
         let follow = self.follow.as_ref()?;
         let reopened = follow.reopened();
         Some(BlocksView {
@@ -280,7 +327,7 @@ impl Node {
             kept: reopened.kept,
             cut_bytes: reopened.cut_bytes,
             file_bytes: follow.file_len(),
-            at_tip: self.at_tip(),
+            at_tip: gpu_basis_ready && self.tip_state_current(),
         })
     }
 
@@ -337,7 +384,7 @@ impl Node {
             sync_payload_bytes: self.tip.sync_bytes.load(Ordering::Relaxed),
             stage_lines: self.stages.lines(),
             state: self.state_view(),
-            blocks: self.blocks_view(),
+            blocks: self.blocks_view(gpu_basis_ready),
             maturity_unknown_refusals: u64::from(self.maturity_failure.is_some()),
             selected: gpu_basis_ready && self.accept.selected().is_some_and(|said| said.height == tip.height && said.hash == tip.hash),
             peer_deadline: self.selection_deadline(Instant::now()),

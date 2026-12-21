@@ -67,8 +67,22 @@ struct Document {
 
 #[cfg(feature = "exchange-orkoswap")]
 type Exchange = crate::exchange::ExchangeSnapshot;
-#[cfg(not(feature = "exchange-orkoswap"))]
+#[cfg(all(not(test), not(feature = "exchange-orkoswap")))]
 type Exchange = ();
+
+// The 0.5.5 desktop fixture includes an empty exchange object even when
+// no account was used. The offline reference reader in a no-exchange test
+// build may decode only that shape. No credentials or history are accepted.
+#[cfg(all(test, not(feature = "exchange-orkoswap")))]
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Exchange {
+    enabled: bool,
+    token: (),
+    remembered_owner: (),
+    history: [(); 0],
+    movement: (),
+}
 
 fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
     d: D,
@@ -110,7 +124,7 @@ impl Document {
 
 enum State {
     Requested(Zeroizing<[u8; 32]>, PathBuf),
-    Done(Result<Snapshot, String>),
+    Done(Result<Box<Snapshot>, String>),
 }
 
 #[derive(Clone, Default)]
@@ -125,7 +139,7 @@ impl Slot {
         let Some(State::Requested(root, dir)) = state.take() else {
             return Err(invalid());
         };
-        *state = Some(State::Done(snapshot(&root, &dir)));
+        *state = Some(State::Done(snapshot(&root, &dir).map(Box::new)));
         Ok(Value::Null)
     }
 
@@ -134,7 +148,7 @@ impl Slot {
         root: Zeroizing<[u8; 32]>,
         dir: PathBuf,
         call: impl FnOnce() -> Result<String, crate::RunnerError>,
-    ) -> Result<Snapshot, HostFail> {
+    ) -> Result<Box<Snapshot>, HostFail> {
         *self.0.lock().map_err(|_| invalid())? = Some(State::Requested(root, dir));
         let result = call();
         let state = self.0.lock().map_err(|_| invalid())?.take();
@@ -208,7 +222,7 @@ pub(super) fn export(host: &Host, line: &str) -> Result<Value, HostFail> {
             network: network.name().to_owned(),
             created,
         },
-        snapshot,
+        snapshot: *snapshot,
         settings,
     };
     document.validate(network).map_err(refusal)?;

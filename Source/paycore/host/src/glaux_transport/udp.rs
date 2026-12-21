@@ -18,10 +18,6 @@ use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-#[cfg(test)]
-#[path = "../../../../test-support/checked.rs"]
-mod checked;
-
 const MAGIC: &[u8; 4] = b"GXU1";
 const HEADER: usize = 26;
 const CHUNK: usize = 1100;
@@ -81,7 +77,7 @@ impl LookupPermit {
     fn acquire() -> Option<Self> {
         let mut n = RESOLVING.load(Ordering::Acquire);
         while n < 2 {
-            match RESOLVING.compare_exchange_weak(n, n + 1, Ordering::AcqRel, Ordering::Acquire) {
+            match RESOLVING.compare_exchange_weak(n, n.checked_add(1)?, Ordering::AcqRel, Ordering::Acquire) {
                 Ok(_) => return Some(Self),
                 Err(current) => n = current,
             }
@@ -500,10 +496,8 @@ impl Session {
                     out.done = true;
                 }
             }
-            NEED => {
-                if self.out.as_ref().is_some_and(|out| out.number == p.number) {
-                    self.resend(Some(p.payload));
-                }
+            NEED if self.out.as_ref().is_some_and(|out| out.number == p.number) => {
+                self.resend(Some(p.payload));
             }
             _ => {}
         }
@@ -586,7 +580,7 @@ pub(crate) fn usable_outside(address: SocketAddr) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::checked::{Checked, TestResult};
+    use crate::checked::{Checked, TestResult};
     use super::*;
 
     fn loopback_pair() -> TestResult<(Hub, Hub, SocketAddr, SocketAddr)> {

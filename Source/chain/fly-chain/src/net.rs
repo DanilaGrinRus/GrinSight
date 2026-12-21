@@ -37,6 +37,40 @@ impl Route {
         matches!(self, Self::Tor(_))
     }
 
+    /// A validated archive reply shows that an established circuit is
+    /// working. Timeouts on newly dialled peers must not tear it down.
+    pub(crate) fn archive_progress(&self) {
+        let Self::Tor(route) = self else { return };
+        let Ok(mut state) = route.state.try_lock() else { return };
+        if let TorState::Ready { last_piece, failures, .. } = &mut *state {
+            *last_piece = Some(Instant::now());
+            *failures = 0;
+        }
+    }
+
+    /// Start the shared route without waiting on the chain event loop.
+    /// DNS and peer deadlines measure a usable route, not Tor bootstrap.
+    pub(crate) fn prepare_peers(&self) -> bool {
+        let Self::Tor(route) = self else { return true };
+        let Ok(mut state) = route.state.try_lock() else { return false };
+        matches!(state.prepare(|| route.start()), Ok(Some(_)))
+    }
+
+    /// Reporting (including offline inspection) never starts a client.
+    pub(crate) fn peer_wait(&self) -> Option<&'static str> {
+        let Self::Tor(route) = self else { return None };
+        if route.bridges.is_none() {
+            return Some("no node is connected (invalid Tor bridge settings)");
+        }
+        let waiting = "no node is connected yet (waiting for Tor)";
+        let Ok(state) = route.state.try_lock() else { return Some(waiting) };
+        match &*state {
+            TorState::Ready { .. } | TorState::Probe(_) => None,
+            TorState::Idle | TorState::Starting => Some(waiting),
+            TorState::Failed(..) => Some("no node is connected (Tor route unavailable)"),
+        }
+    }
+
     pub(crate) fn tor(directory: PathBuf, bridges: String, bootstrap_within: Duration) -> Self {
         Self::tor_state(directory, fly_chain_tor::TorBridges::parse(&bridges).ok(), bootstrap_within, TorState::Idle)
     }
@@ -176,11 +210,27 @@ impl Route {
 enum TorState {
     Idle,
     Starting,
-    Ready { tor: Arc<fly_chain_tor::Tor>, failures: u8 },
+    Ready { tor: Arc<fly_chain_tor::Tor>, failures: u8, last_piece: Option<Instant> },
     // One short-lived probe shares its bootstrapped client between candidates.
     // An endpoint timeout must not restart Tor underneath another candidate.
     Probe(Arc<fly_chain_tor::Tor>),
     Failed(Instant, fly_chain_tor::TorError),
+}
+
+impl TorState {
+    /// Called under the route lock by both the scheduler and blocking clients.
+    fn prepare(&mut self, start: impl FnOnce() -> io::Result<()>) -> io::Result<Option<&Arc<fly_chain_tor::Tor>>> {
+        match self {
+            Self::Ready { tor, .. } | Self::Probe(tor) => return Ok(Some(tor)),
+            Self::Failed(at, error) if at.elapsed() < TOR_RESTART_DELAY => return Err(io::Error::other(*error)),
+            Self::Idle | Self::Failed(..) => {
+                start()?;
+                *self = Self::Starting;
+            }
+            Self::Starting => {}
+        }
+        Ok(None)
+    }
 }
 
 pub(crate) struct TorRoute {
@@ -210,6 +260,14 @@ pub(crate) fn restart_error(failures: &mut u8, error: Option<fly_chain_tor::TorE
     None
 }
 
+fn sync_restart_error(failures: &mut u8, error: Option<fly_chain_tor::TorError>, last_piece: Option<Instant>, now: Instant) -> Option<fly_chain_tor::TorError> {
+    if last_piece.is_some_and(|at| now.saturating_duration_since(at) < TOR_RESTART_DELAY) {
+        *failures = 0;
+        return None;
+    }
+    restart_error(failures, error)
+}
+
 impl TorRoute {
     fn stream(self: &Arc<Self>, host: &str, port: u16, within: Duration, cancelled: Option<&dyn Fn() -> bool>) -> io::Result<TcpStream> {
         fly_chain_tor::destination(host, port).map_err(io::Error::other)?;
@@ -237,9 +295,9 @@ impl TorRoute {
 
     fn record_result(&self, used: &Arc<fly_chain_tor::Tor>, error: Option<fly_chain_tor::TorError>) {
         let Ok(mut state) = self.state.lock() else { return };
-        if let TorState::Ready { tor, failures } = &mut *state {
+        if let TorState::Ready { tor, failures, last_piece } = &mut *state {
             if !Arc::ptr_eq(used, tor) { return; }
-            if let Some(error) = restart_error(failures, error) {
+            if let Some(error) = sync_restart_error(failures, error, *last_piece, Instant::now()) {
                 *state = TorState::Failed(Instant::now(), error);
             }
         }
@@ -250,17 +308,8 @@ impl TorRoute {
         let mut state = self.state.lock().map_err(bad)?;
         loop {
             if cancelled.is_some_and(|check| check()) { return Err(io::ErrorKind::Interrupted.into()); }
-            match &*state {
-                TorState::Ready { tor, .. } | TorState::Probe(tor) => return Ok(tor.clone()),
-                TorState::Failed(at, error) if at.elapsed() < TOR_RESTART_DELAY => return Err(io::Error::other(*error)),
-                TorState::Idle | TorState::Failed(..) => {
-                    if self.bridges.is_none() {
-                        return Err(io::Error::other("invalid Tor bridge settings"));
-                    }
-                    self.start()?;
-                    *state = TorState::Starting;
-                }
-                TorState::Starting => {}
+            if let Some(tor) = state.prepare(|| self.start())? {
+                return Ok(tor.clone());
             }
             let wait = remaining(deadline)?;
             let wait = if cancelled.is_some() { wait.min(Duration::from_millis(25)) } else { wait };
@@ -270,6 +319,9 @@ impl TorRoute {
     }
 
     fn start(self: &Arc<Self>) -> io::Result<()> {
+        if self.bridges.is_none() {
+            return Err(io::Error::other("invalid Tor bridge settings"));
+        }
         let route = self.clone();
         std::thread::Builder::new().name("fly-chain-route-tor".into()).spawn(move || {
             let tor = route.bridges.as_ref().ok_or(fly_chain_tor::TorError::Bridges).and_then(|bridges| {
@@ -277,7 +329,7 @@ impl TorRoute {
             });
             if let Ok(mut state) = route.state.lock() {
                 *state = match tor {
-                    Ok(tor) => TorState::Ready { tor: Arc::new(tor), failures: 0 },
+                    Ok(tor) => TorState::Ready { tor: Arc::new(tor), failures: 0, last_piece: None },
                     Err(error) => TorState::Failed(Instant::now(), error),
                 };
                 route.changed.notify_all();
@@ -377,6 +429,54 @@ mod tests {
     }
 
     #[test]
+    fn peer_scheduling_waits_for_one_bootstrap_and_respects_the_restart_delay() -> io::Result<()> {
+        let mut state = TorState::Idle;
+        let mut starts = 0usize;
+        for _ in 0..600 {
+            assert!(state.prepare(|| {
+                starts = starts.saturating_add(1);
+                Ok(())
+            })?.is_none());
+        }
+        assert_eq!(starts, 1);
+        assert!(matches!(state, TorState::Starting));
+
+        let now = Instant::now();
+        state = TorState::Failed(now, fly_chain_tor::TorError::Bootstrap);
+        assert!(state.prepare(|| unreachable!()).is_err());
+        let old = now.checked_sub(TOR_RESTART_DELAY).ok_or_else(|| io::Error::other("test clock"))?;
+        state = TorState::Failed(old, fly_chain_tor::TorError::Bootstrap);
+        assert!(state.prepare(|| Ok(()))?.is_none());
+        assert!(matches!(state, TorState::Starting));
+        Ok(())
+    }
+
+    #[test]
+    fn peer_bootstrap_never_waits_on_the_event_loop_or_changes_route() -> Result<(), Box<dyn std::error::Error>> {
+        assert!(Route::Native.prepare_peers());
+        assert!(Route::Native.peer_wait().is_none());
+        #[cfg(feature = "test-net")]
+        assert!(Route::Loopback.prepare_peers());
+
+        let root = tempfile::tempdir()?;
+        let selected = Route::tor_state(root.path().into(), Some(Default::default()),
+            Duration::from_secs(180), TorState::Starting);
+        let Route::Tor(route) = &selected else { return Err("expected Tor".into()) };
+        let guard = route.state.lock().map_err(|_| "Tor state poisoned")?;
+        assert!(!selected.prepare_peers());
+        assert!(selected.peer_wait().is_some());
+        drop(guard);
+        assert!(!selected.prepare_peers());
+        assert_eq!(selected.peer_wait(), Some("no node is connected yet (waiting for Tor)"));
+
+        let invalid = Route::tor_state(root.path().into(), None, Duration::from_secs(180), TorState::Idle);
+        assert!(!invalid.prepare_peers());
+        assert_eq!(invalid.peer_wait(), Some("no node is connected (invalid Tor bridge settings)"));
+        assert!(!root.path().join(fly_chain_tor::DIR).exists());
+        Ok(())
+    }
+
+    #[test]
     fn sender_shutdown_cancels_wait_for_shared_tor_bootstrap_without_resetting_it() -> Result<(), Box<dyn std::error::Error>> {
         use std::sync::atomic::{AtomicBool, Ordering};
         let root = tempfile::tempdir()?;
@@ -400,6 +500,20 @@ mod tests {
         handle.join().map_err(|_| "worker panicked")?;
         assert!(matches!(*route.state.lock().map_err(|_| "Tor state poisoned")?, TorState::Starting));
         Ok(())
+    }
+
+    #[test]
+    fn failed_new_dials_preserve_active_pibd_but_not_a_stalled_route() {
+        let mut failures = 2;
+        let now = Instant::now();
+        let late = Some(fly_chain_tor::TorError::Late);
+        for _ in 0..5 {
+            assert_eq!(sync_restart_error(&mut failures, late, Some(now), now), None);
+        }
+        let stalled = now + TOR_RESTART_DELAY;
+        for expected in [None, None, late] {
+            assert_eq!(sync_restart_error(&mut failures, late, Some(now), stalled), expected);
+        }
     }
 
     #[test]

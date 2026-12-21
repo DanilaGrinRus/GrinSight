@@ -211,17 +211,16 @@ pub(super) fn prepare(
     let request = nano(quote.amount)
         .ok_or_else(|| bad_params("amount"))?
         .to_string();
-    let mut params = if quote.all {
+    let params = if quote.all {
         json!({
-            "amount":quote.debit.to_string(), "amount_includes_fee":true,
+            "intent_id":intent, "amount":quote.debit.to_string(), "amount_includes_fee":true,
             "expected_amount":request, "expected_fee":quote.fee.to_string(),
         })
     } else {
         json!({
-            "amount":request, "expected_amount":request, "expected_fee":quote.fee.to_string(),
+            "intent_id":intent, "amount":request, "expected_amount":request, "expected_fee":quote.fee.to_string(),
         })
     };
-    params["intent_id"] = json!(intent);
     let reply = through_bridge(bridge, "paycore.send.prepare", params)?;
     let op = reply
         .get("op")

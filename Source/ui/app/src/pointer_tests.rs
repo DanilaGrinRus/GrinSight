@@ -1,6 +1,6 @@
 //! Pointer regression tests. Accessibility actions alone cannot detect a covered target.
 use crate::checked::{TestFailure, TestResult};
-use crate::ui::{App, ConnectionCheck, Device, Theme};
+use crate::ui::{App, ConnectionCheck, Device};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{PointerEventButton, WindowEvent};
@@ -66,7 +66,7 @@ fn click(app: &App, name: &str) -> TestResult<()> {
 }
 
 fn dismiss(app: &App, parent: i32) -> TestResult<()> {
-    let close = ElementHandle::find_by_element_id(app, "Sheet::dismiss")
+    let close = ElementHandle::find_by_element_id(app, "SheetHeader::dismiss")
         .next()
         .ok_or_else(|| TestFailure::new("missing close button"))?;
     tap(app, close);
@@ -97,10 +97,11 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     app.show()?;
     window.set_size(PhysicalSize::new(360, 800));
     for (name, sheet) in [("Send", 1), ("Receive", 4), ("Find coins", 22)] {
+        if sheet == 22 { click(&app, "My details")?; }
         click(&app, name)?;
         assert_eq!(app.get_sheet(), sheet, "{name}");
         if sheet == 4 {
-            for method in ["Invoice", "Paste a text", "My address"] {
+            for method in ["Ask for GRIN", "Payment text", "My address"] {
                 click(&app, method)?;
                 assert_eq!(
                     control(&app, method)?.accessible_checked(),
@@ -111,8 +112,14 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
         }
         dismiss(&app, 0)?;
     }
+    if control(&app, "My details")?.accessible_checked() == Some(true) {
+        click(&app, "My details")?;
+    }
+    app.set_verified_chip("In sync".into());
     for (action, sheet) in [("Manage coins", 13), ("Rescan old wallet outputs", 22)] {
-        click(&app, "Sync details")?;
+        click(&app, "In sync")?;
+        assert!(app.get_phone_status());
+        click(&app, "Details")?;
         assert_eq!(app.get_sheet(), 15);
         click(&app, action)?;
         assert_eq!(app.get_sheet(), sheet);
@@ -123,7 +130,9 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     assert_eq!(app.get_sheet(), 21);
     tap(&app, by_id(&app, "OpsPage::history-close")?);
     assert_eq!(app.get_sheet(), 0);
-    for (name, tab) in [("Contacts", 2), ("Wallet", 0), ("More", 3)] {
+    click(&app, "People")?;
+    assert!(app.global::<crate::ui::People>().get_open());
+    for (name, tab) in [("Wallet", 0), ("More", 3)] {
         click(&app, name)?;
         assert_eq!(app.get_phone_tab(), tab, "{name}");
     }
@@ -166,7 +175,6 @@ fn network_submenus_by_pointer() -> UiResult {
         let app = App::new()?;
         crate::set_language(&app, "en");
         app.global::<Device>().set_phone(phone);
-        app.global::<Theme>().set_flow(!phone);
         app.set_page(1);
         app.set_testnet(true);
         app.set_live(true);
@@ -229,6 +237,8 @@ fn narrow_amount_shortcuts_only_fill_the_input() -> UiResult {
     crate::live::wire_test_send_amounts(&app);
     app.show()?;
     window.set_size(PhysicalSize::new(320, 640));
+    by_id(&app, "SendSheet::send-next")?.invoke_accessible_default_action();
+    slint::platform::update_timers_and_animations();
     for lang in ["ru", "en", "de", "fr", "ja", "ko", "zh"] {
         crate::set_language(&app, lang);
         let field = by_id(&app, "SendSheet::send-share-field")?;
@@ -268,7 +278,6 @@ fn wallet_and_chat_popups_hand_off_to_one_dialog() -> UiResult {
     app.set_live(true);
     app.set_page(1);
     app.set_wallet_name("Test wallet".into());
-    app.global::<Theme>().set_flow(true);
     app.show()?;
     window.set_size(PhysicalSize::new(1024, 720));
     let owner = control(&app, "Test wallet")?;
@@ -389,11 +398,19 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     app.set_page(1);
     app.set_live(true);
     app.set_testnet(true);
-    app.global::<Theme>().set_flow(true);
     let market = app.global::<crate::ui::Marketplace>();
     market.set_board_available(true);
     market.set_exchange_available(true);
+    market.set_board_enabled(true);
+    market.set_exchange_enabled(true);
+    let people = app.global::<crate::ui::People>();
     let groups = app.global::<crate::ui::Groups>();
+    let weak = app.as_weak();
+    groups.on_start_new(move || {
+        if let Some(app) = weak.upgrade() {
+            app.global::<crate::ui::Groups>().set_view(1);
+        }
+    });
     let book = Rc::new(std::cell::Cell::new(0u32));
     let count = book.clone();
     app.on_address_book(move || count.set(count.get().saturating_add(1)));
@@ -409,25 +426,40 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
         assert_eq!(app.get_sheet(), sheet);
         dismiss(&app, 0)?;
     }
-    tap(&app, by_id(&app, "FlowRail::rail-groups")?);
-    assert!(groups.get_open());
-    control(&app, "New group")?;
-    dismiss(&app, 0)?;
-    assert!(!groups.get_open());
     click(&app, "Address book")?;
-    assert_eq!(book.get(), 1);
+    assert!(people.get_open());
+    assert_eq!(people.get_tab(), 1);
+    assert!(control(&app, "Back").is_err());
+    click(&app, "Wallet")?;
+    assert_eq!(book.get(), 0);
+    tap(&app, by_id(&app, "FlowRail::rail-people")?);
+    assert!(people.get_open());
+    assert_eq!(people.get_tab(), 0);
+    click(&app, "New group")?;
+    assert!(groups.get_open());
+    assert!(people.get_creating());
+    click(&app, "Cancel")?;
+    assert!(!groups.get_open());
+    click(&app, "All contacts")?;
+    assert_eq!(people.get_tab(), 1);
+    assert!(control(&app, "Back").is_err());
+    click(&app, "Wallet")?;
+    assert!(!people.get_open());
+    tap(&app, by_id(&app, "FlowRail::rail-settings")?);
+    assert_eq!(app.get_sheet(), 16);
+    dismiss(&app, 0)?;
     for (id, initial) in [("rail-board", 1), ("rail-exchange", 2)] {
         tap(&app, by_id(&app, &format!("FlowRail::{id}"))?);
         assert!(market.get_modules_open());
         assert_eq!(market.get_modules_shown(), initial);
-        for (tab, view) in [("swaps", 3), ("exchange", 2), ("board", 1)] {
+        for (tab, view) in [("exchange", 2), ("board", 1)] {
             tap(&app, by_id(&app, &format!("ModulesWindow::modules-{tab}"))?);
             assert_eq!(market.get_modules_shown(), view);
         }
         tap(&app, by_id(&app, "ModulesWindow::modules-close")?);
         assert!(!market.get_modules_open());
     }
-    assert_eq!(book.get(), 1);
+    assert_eq!(book.get(), 0);
     app.hide()?;
     Ok(())
 }

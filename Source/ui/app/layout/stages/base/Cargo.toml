@@ -14,11 +14,11 @@ path = "../lib.rs"
 layout-audit = []
 
 [dependencies]
-slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
 
 [build-dependencies]
-slint-build = "1.19"
-i-slint-compiler = { version = "=1.19.0", default-features = false, features = ["rust"] }
+slint-build = "=1.19.1"
+i-slint-compiler = { version = "=1.19.1", default-features = false, features = ["rust"] }
 proc-macro2 = "1"
 quote = "1"
 syn = { version = "2", features = ["full"] }

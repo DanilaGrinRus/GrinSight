@@ -99,6 +99,8 @@ fn decode(bytes: Vec<u8>) -> io::Result<Candidate> {
         hash: hash.try_into().map_err(|_| invalid())?,
     };
     let started = std::time::Instant::now();
+    use crate::node::zerorisk::pins;
+    pins::check(point, pins::M6)?;
     let point = open_point(point).map_err(|_| invalid())?;
     Ok(Candidate {
         verify_ms: started.elapsed().as_millis(),
@@ -210,6 +212,12 @@ mod tests {
         fs::write(root.join(PENDING), b"GRINRPT1")?;
         assert!(pending(root).is_err());
         fs::write(root.join(PENDING), super::super::SAMPLE)?;
+        // The synthetic proof is well formed but outside the release pin.
+        assert!(pending(root).is_err());
+        fs::write(
+            root.join(PENDING),
+            include_bytes!("../GrinSight-Mainnet-4149868.gsrpoint"),
+        )?;
         let first = pending(root)?.ok_or_else(invalid)?;
         install(root, &first, None)?;
         fs::write(root.join(CONTEXT), format!("testnet 9 {}", "66".repeat(32)))?;

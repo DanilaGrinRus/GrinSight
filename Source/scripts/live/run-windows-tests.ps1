@@ -94,7 +94,10 @@ $summary += "chain/fly-chain proofs exit=$probeCode expected=2 deferred=$probeOf
 foreach ($crate in 'onion', 'tor-bridges', 'ui/safe-display', 'ui/host-link') {
     Invoke-GrinSightSuite $crate
 }
-Invoke-GrinSightSuite 'ui/app' '--lib'
+. (Join-Path $root 'tools-release\windows-skia.ps1')
+$savedSkia = Set-GrinSightWindowsSkia -StageDirectory (Join-Path $env:CARGO_TARGET_DIR 'skia')
+try { Invoke-GrinSightSuite 'ui/app' '--lib' }
+finally { Restore-GrinSightWindowsSkia $savedSkia }
 $results = Select-String -Path $log -Pattern '^test result:' | Where-Object { $_.Line -notmatch ' 0 passed; 0 failed' } | ForEach-Object { $_.Line }
 $failed = Select-String -Path $log -Pattern '^test .* FAILED$' | ForEach-Object { $_.Line }
 $errors = Select-String -Path $log -Pattern '^error' | Select-Object -First 20 | ForEach-Object { $_.Line }

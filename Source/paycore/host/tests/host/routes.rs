@@ -177,6 +177,36 @@ fn route_profiles_restore_after_restart_and_preserve_independent_exceptions() ->
 }
 
 #[test]
+fn service_form_is_revision_checked_and_persists_only_confirmed_choices() -> TestResult {
+    let tmp = Temp::new("service-form")?;
+    let open = || Proc::start(HOST, &tmp.0, "p", None);
+    let mut host = open()?;
+    let password = "local-route-form-fixture";
+    host.ok("host.profile.create", json!({"network":"test","password":password}))?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let tor = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":"","checked":true}))?;
+    assert_eq!(host.ok("host.board.status", json!({}))?.get_or_null("enabled"), false);
+    let mut form = json!({"action":"services","expected_revision":tor.get_or_null("revision"),
+        "board_route":"tor","exchange_route":"off","sync_over_tor":true,"nostr_direct":false});
+    assert!(host.call("host.connection", form.clone())?.is_err());
+    form["confirmed"] = json!(true);
+    let saved = host.ok("host.connection", form.clone())?;
+    assert!(host.call("host.connection", form)?.is_err());
+    assert_eq!(saved.get_or_null("board_route"), "tor");
+    assert_eq!(saved.get_or_null("exchange_route"), "off");
+    assert_eq!(saved.get_or_null("sync_over_tor"), true);
+    assert_eq!(host.end()?.0, 0);
+    let mut host = open()?;
+    host.ok("host.unlock", json!({"password":password}))?;
+    let state = host.ok("host.connection", json!({"action":"status"}))?;
+    assert_eq!(state.get_or_null("board_route"), "tor");
+    assert_eq!(state.get_or_null("exchange_route"), "off");
+    assert_eq!(host.ok("host.board.status", json!({}))?.get_or_null("enabled"), true);
+    assert_eq!(host.end()?.0, 0);
+    Ok(())
+}
+
+#[test]
 fn individual_route_actions_are_scoped_revision_checked_and_persistent() -> TestResult {
     let tmp = Temp::new("individual-routes")?;
     let mut host = Proc::start(HOST, &tmp.0, "p", None)?;

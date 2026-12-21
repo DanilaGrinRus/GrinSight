@@ -659,8 +659,8 @@ impl<A: Api> Client<A> {
         let depth = model::depth(&self.fetch(Endpoint::Depth(market.clone())).await?)?;
         let trades = self.fetch(Endpoint::Trades(market.clone())).await?;
         let now = now_unix()?;
-        let (status, traded_at, price) = model::price(&trades, now)?;
-        let trades = model::recent_trades(&trades)?;
+        let model::MarketTrades { status, traded_at, price, recent } =
+            model::market_trades(&trades, now)?;
         Ok(Response::Market {
             market,
             checked_at: now,
@@ -669,7 +669,7 @@ impl<A: Api> Client<A> {
             price,
             bids: depth.bids,
             asks: depth.asks,
-            trades,
+            trades: recent,
         })
     }
 }

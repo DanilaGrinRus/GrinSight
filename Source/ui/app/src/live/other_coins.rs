@@ -284,15 +284,17 @@ mod tests {
         slint::platform::update_timers_and_animations();
         let button = |label: &str| {
             ElementHandle::find_by_accessible_label(&app, label)
-                .find(|item| {
+                .filter(|item| {
                     matches!(
                         item.accessible_role(),
                         Some(AccessibleRole::Button | AccessibleRole::RadioButton)
                     )
                 })
+                .last()
                 .ok_or_else(|| TestFailure::new(format_args!("missing control {label:?}")))
         };
         button("Payments")?.invoke_accessible_default_action();
+        slint::platform::update_timers_and_animations();
         assert!(!settings.get_other_coins_enabled());
         assert!(button("Receive other coins").is_err());
         // 0.5.3B: the choices of Settings are rows with a switch

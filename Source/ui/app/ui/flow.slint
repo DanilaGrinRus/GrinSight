@@ -1,12 +1,10 @@
-// 0.5.2A «Лента»: the main screen as one stream. A narrow rail of places
-// with the wallets of this computer, a line that takes plain commands, the
-// money with Send and Receive, what waits for the owner, one feed of
-// everything that happened, and the people with the conversation.
-import { Theme, Settings, Wallets, WalletSlot, WaitStep } from "theme.slint";
-import { Btn, BtnKind, BtnSize, Icon, Icons, IconBtn, FlipLogo, Muted, StepBar } from "parts.slint";
+// Desktop navigation, command search and wallet feed.
+import { NoticeBell } from "notice-popups.slint";
+import { Theme, Wallets } from "theme.slint";
+import { Btn, Icon, Icons, IconBtn, FlipLogo, StepBar } from "parts.slint";
 import { OpLine, OperationGlyph } from "pages.slint";
 import { ContactPayment } from "contact-payment.slint";
-import { Groups } from "groups.slint";
+import { ScrollView } from "std-widgets.slint";
 
 // The plain commands: Rust reads the words and says what it understood;
 // running one opens the window that checks it, nothing goes by itself.
@@ -70,15 +68,21 @@ export component RailButton inherits Rectangle {
     in property <bool> current;
     in property <bool> news;
     callback clicked;
-    width: 48px;
-    height: 48px;
+    width: 80px;
+    height: 62px;
     border-radius: 12px;
     background: root.current ? Theme.card : touch.has-hover ? Theme.card : transparent;
     accessible-role: button;
     accessible-label: root.says;
     accessible-action-default => { root.clicked(); }
-    Icon { x: 14px; y: 14px; size: 20px; sign: root.sign; tint: root.current ? Theme.text : Theme.muted; }
-    if root.news: Rectangle { x: 31px; y: 9px; width: 8px; height: 8px; border-radius: 4px; background: Theme.warn; }
+    Icon { x: 29px; y: 8px; size: 22px; sign: root.sign; tint: root.current ? Theme.accent : Theme.muted; }
+    Text {
+        x: 2px; y: 31px; width: 76px; height: 29px;
+        text: root.says; color: root.current ? Theme.accent : Theme.text;
+        horizontal-alignment: center; vertical-alignment: center;
+        font-size: 11px; overflow: elide; wrap: word-wrap;
+    }
+    if root.news: Rectangle { x: 54px; y: 9px; width: 8px; height: 8px; border-radius: 4px; background: Theme.accent; }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
@@ -114,35 +118,34 @@ component WalletSquare inherits Rectangle {
 export component FlowRail inherits Rectangle {
     in property <bool> board-news;
     in property <bool> people-shown;
+    in property <bool> has-board;
+    in property <bool> has-exchange;
     callback wallet();
+    callback people();
     callback board();
     callback exchange();
     callback settings();
     callback lock();
-    width: 76px;
+    width: 100px;
     background: Theme.rail;
     Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
-    VerticalLayout {
-        padding-top: 18px;
-        padding-bottom: 18px;
-        spacing: 8px;
-        alignment: start;
-        HorizontalLayout {
-            alignment: center;
-            // 0.5.2B-ref: the program's own mark instead of the placeholder letter.
-            FlipLogo { width: 36px; height: 36px; }
-        }
-        Rectangle { height: 14px; }
+    // A short desktop window and several profiles share one scroll range.
+    rail-scroll := ScrollView {
+        horizontal-scrollbar-policy: always-off; content-width: self.visible-width;
+        content-height: max(self.visible-height, rail-stack.preferred-height);
+        rail-stack := VerticalLayout {
+            width: rail-scroll.visible-width; height: rail-scroll.content-height;
+            padding-top: 12px;
+            padding-bottom: 16px;
+            spacing: 5px;
+        HorizontalLayout { alignment: center; FlipLogo { width: 36px; height: 36px; } }
         HorizontalLayout { alignment: center; RailButton { sign: FlowSigns.wallet; says: @tr("Wallet"); current: !root.people-shown; clicked => { root.wallet(); } } }
-        // 0.5.3B: the group conversations, beside the address book
-        HorizontalLayout { alignment: center; rail-groups := RailButton { sign: FlowSigns.groups; says: @tr("Groups"); clicked => { Groups.view = 0; Groups.open = true; } } }
-        HorizontalLayout { alignment: center; rail-board := RailButton { sign: FlowSigns.board; says: @tr("Board"); news: root.board-news; clicked => { root.board(); } } }
-        HorizontalLayout { alignment: center; rail-exchange := RailButton { sign: FlowSigns.exchange; says: @tr("Exchange service"); clicked => { root.exchange(); } } }
-    }
-    VerticalLayout {
-        padding-bottom: 18px;
-        spacing: 8px;
-        alignment: end;
+        HorizontalLayout { alignment: center; rail-people := RailButton { sign: FlowSigns.people; says: @tr("People"); current: root.people-shown; clicked => { root.people(); } } }
+        if root.has-board: HorizontalLayout { alignment: center; rail-board := RailButton { sign: FlowSigns.board; says: @tr("Board"); news: root.board-news; clicked => { root.board(); } } }
+        if root.has-exchange: HorizontalLayout { alignment: center; rail-exchange := RailButton { sign: FlowSigns.exchange; says: @tr("Markets"); clicked => { root.exchange(); } } }
+        HorizontalLayout { alignment: center; rail-settings := RailButton { sign: Icons.settings; says: @tr("Settings"); clicked => { root.settings(); } } }
+        Rectangle { min-height: 8px; vertical-stretch: 1; }
+        HorizontalLayout { alignment: center; NoticeBell {} }
         // the wallets of this computer: the open one light; another locks this one
         if Wallets.available: VerticalLayout {
             spacing: 6px;
@@ -163,13 +166,13 @@ export component FlowRail inherits Rectangle {
                 rail-add-wallet := WalletSquare { label: "+"; says: @tr("Another wallet"); clicked => { Commands.switch-wallet(0); } }
             }
         }
-        // 0.5.3B: the lock and the settings are in the header only; the
-        // address book opens from the people, by the groups
+        }
     }
 }
 
 // The line of commands at the top: it says what it understood before anything opens
 export component CommandLine inherits HorizontalLayout {
+    in property <bool> compact;
     private property <int> ask: Commands.focus-ask;
     changed ask => { field.focus(); field.set-selection-offsets(1000000, 1000000); Commands.open = true; }
     spacing: 14px;
@@ -192,7 +195,7 @@ export component CommandLine inherits HorizontalLayout {
             Rectangle {
                 horizontal-stretch: 1;
                 if Commands.text == "": Text {
-                    text: @tr("Find or do: pay Anna 1.5, Tor, relays, theme…");
+                    text: root.compact ? @tr("Find or do") : @tr("Find or do: pay Anna 1.5, Tor, relays, theme…");
                     color: Theme.muted;
                     font-size: 15px;
                     vertical-alignment: center;
@@ -240,7 +243,7 @@ export component CommandLine inherits HorizontalLayout {
                     }
                 }
             }
-            VerticalLayout {
+            if !root.compact: VerticalLayout {
                 alignment: center;
                 Rectangle {
                     border-radius: 6px;
@@ -274,8 +277,6 @@ export component CommandPanel inherits Rectangle {
     border-radius: 14px;
     border-width: 1px;
     border-color: Theme.line-strong;
-    drop-shadow-blur: 28px;
-    drop-shadow-color: #00000099;
     height: column.preferred-height;
     // a press on the panel itself stays here
     TouchArea { }
@@ -377,35 +378,6 @@ component FilterPill inherits IconBtn {
     clicked => { root.selection = root.active ? 0 : root.kind; }
 }
 
-// "Waits for you": a payment that needs the owner's word, light-edged
-export component WaitTile inherits Rectangle {
-    in property <string> who;
-    in property <string> what;
-    in property <string> action;
-    in property <string> second;
-    in property <WaitStep> at;
-    callback act(bool);
-    border-radius: 14px;
-    background: Theme.card;
-    border-width: 1px;
-    border-color: Theme.warn;
-    min-height: tile.preferred-height;
-    tile := VerticalLayout {
-        padding: 16px;
-        spacing: 12px;
-        Text { text: root.who; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
-        Text { text: root.what; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
-        if root.at.step > 0: StepBar { step: root.at.step; broken: root.at.broken; thick: 3px; gap: 4px; }
-        HorizontalLayout {
-            spacing: 8px;
-            alignment: start;
-            // 0.5.2B-ref: the owner's move, at full size
-            Btn { kind: primary; size: M; min-width: 120px; text: root.action; clicked => { root.act(true); } }
-            if root.second != "": Btn { size: M; min-width: 120px; text: root.second; clicked => { root.act(false); } }
-        }
-    }
-}
-
 // A payment of a contact on its way: four steps as four bars
 export component WayTile inherits Rectangle {
     in property <ContactPayment> payment;
@@ -413,7 +385,7 @@ export component WayTile inherits Rectangle {
     border-radius: 14px;
     background: Theme.card;
     border-width: 1px;
-    border-color: root.payment.warning != "" ? Theme.warn : Theme.line;
+    border-color: Theme.line;
     min-height: tile.preferred-height;
     accessible-role: button;
     accessible-label: root.payment.who + " · " + root.payment.status;
@@ -436,7 +408,7 @@ export component WayTile inherits Rectangle {
             thick: 3px;
             gap: 4px;
         }
-        Text { text: root.payment.warning != "" ? root.payment.warning : root.payment.status; color: root.payment.warning != "" ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; }
+        Text { text: root.payment.warning != "" ? Theme.caution + root.payment.warning : root.payment.status; color: root.payment.warning != "" ? Theme.warn : Theme.muted; font-size: 13px; wrap: word-wrap; }
     }
 }
 
@@ -444,7 +416,6 @@ export component WayTile inherits Rectangle {
 export component FeedRow inherits Rectangle {
     in property <OpLine> line;
     callback open();
-    fraction-size := Text { visible: false; accessible-role: none; text: ".000000000"; font-size: feed-value.font-size; }
     // 0.5.3B: a payment Tor did not take: again over Tor, or its text by hand
     callback retry();
     callback show-text();
@@ -466,41 +437,28 @@ export component FeedRow inherits Rectangle {
             min-width: 0px;
             spacing: 2px;
             Text { text: root.line.who; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
-            Text { text: root.line.retry-pending ? @tr("Sending…") : root.line.retry-note != "" ? root.line.retry-note : root.line.sub; color: root.line.tor-failed ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; }
+            Text { text: root.line.retry-pending ? @tr("Sending…") : (root.line.tor-failed ? Theme.caution : "") + (root.line.retry-note != "" ? root.line.retry-note : root.line.sub); color: root.line.tor-failed && !root.line.retry-pending ? Theme.warn : Theme.muted; font-size: 13px; overflow: elide; }
         }
-        // A fixed fractional column avoids cumulative rounding of glyph
-        // widths. Keep every digit visible without adding trailing zeroes.
-        HorizontalLayout {
-            spacing: 0px;
+        feed-value := Text {
+            text: root.line.amount;
+            color: Theme.text;
+            font-size: 14px;
             horizontal-stretch: 0;
-            Text {
-                text: root.line.feed-fraction == "" ? root.line.amount : root.line.feed-whole;
-                color: feed-value.color;
-                font-size: feed-value.font-size;
-                horizontal-alignment: right;
-                vertical-alignment: center;
-            }
-            feed-value := Text {
-                width: fraction-size.preferred-width + 2px;
-                text: root.line.feed-fraction;
-                color: root.line.tor-failed ? Theme.warn : Theme.text;
-                font-size: 14px;
-                horizontal-alignment: left;
-                vertical-alignment: center;
-            }
+            horizontal-alignment: right;
+            vertical-alignment: center;
         }
-        if root.line.tor-failed: Rectangle { width: 86px; }
+        if root.line.tor-failed || root.line.show: Rectangle { width: root.line.tor-failed ? 86px : 44px; }
     }
     touch := TouchArea { mouse-cursor: pointer; clicked => { root.open(); } }
     // over the row's touch, so that a press on them is theirs
-    if root.line.tor-failed: HorizontalLayout {
-        x: parent.width - 88px;
+    if root.line.tor-failed || root.line.show: HorizontalLayout {
+        x: parent.width - self.width - 6px;
         y: 0px;
         height: parent.height;
-        width: 82px;
+        width: root.line.tor-failed ? 82px : 40px;
         spacing: 6px;
         alignment: end;
-        VerticalLayout { alignment: center; IconBtn { sign: Icons.retry; says: @tr("Send over Tor again"); enabled: !root.line.retry-pending; clicked => { root.retry(); } } }
+        if root.line.tor-failed: VerticalLayout { alignment: center; IconBtn { sign: Icons.retry; says: @tr("Send over Tor again"); enabled: !root.line.retry-pending; clicked => { root.retry(); } } }
         VerticalLayout { alignment: center; IconBtn { sign: Icons.file-text; says: @tr("Show the Slatepack text"); clicked => { root.show-text(); } } }
     }
 }
@@ -524,8 +482,8 @@ export component NoteRow inherits Rectangle {
                 width: 30px;
                 height: 30px;
                 border-radius: 8px;
-                background: (root.attention ? Theme.warn : Theme.text).with-alpha(0.14);
-                Icon { x: 6.5px; y: 6.5px; size: 17px; sign: FlowSigns.board; tint: root.attention ? Theme.warn : Theme.text; }
+                background: Theme.text.with-alpha(0.08);
+                Icon { x: 6.5px; y: 6.5px; size: 17px; sign: FlowSigns.board; tint: Theme.text; }
             }
         }
         VerticalLayout {
@@ -533,10 +491,10 @@ export component NoteRow inherits Rectangle {
             horizontal-stretch: 1;
             min-width: 0px;
             spacing: 2px;
-            Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+            Text { text: root.title; color: Theme.text; font-size: 14px; font-weight: root.attention ? 700 : 500; overflow: elide; }
             Text { text: root.sub; color: Theme.muted; font-size: 13px; overflow: elide; }
         }
-        if root.action != "": VerticalLayout { alignment: center; Btn { size: S; kind: tonal; text: root.action; clicked => { root.clicked(); } } }
+        if root.action != "": VerticalLayout { alignment: center; Btn { size: S; kind: text; text: root.action; clicked => { root.clicked(); } } }
     }
 }
 

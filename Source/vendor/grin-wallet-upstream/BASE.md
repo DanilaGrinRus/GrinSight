@@ -9,7 +9,7 @@ the workspace `Cargo.toml`) are a copy of
 with the local changes in `local.patch` applied. Every upstream file of these
 three crates is kept; nothing is omitted.
 
-- `local.patch` — every difference from the base: 13 files.
+- `local.patch` — every difference from the base: 14 files.
   - Manifests (`Cargo.toml`, `config/Cargo.toml`, `libwallet/Cargo.toml`,
     `util/Cargo.toml`): paths to the pinned Grin crates in `../grin` and a
     small workspace root. The wallet and the host use age 0.10.1.
@@ -19,7 +19,10 @@ three crates is kept; nothing is omitted.
     rebased onto `staging` (PR #845, `15d5539`), so it is not byte-identical
     to the current form of that pull request.
   - `libwallet/src/slatepack/types.rs` validates encrypted metadata lengths,
-    returns errors for unsupported envelopes and uses the age 0.10 API.
+    checks the recipient count before writing a 16-bit field, returns errors
+    for unsupported envelopes and uses the age 0.10 API.
+  - In slate_versions/ser.rs the conversion of exactly 64 bytes to a Dalek
+    signature is infallible. Length checks still run before conversion.
 - `README-FLY.md` exists only here.
 
 Check, with a checkout of upstream at hand:

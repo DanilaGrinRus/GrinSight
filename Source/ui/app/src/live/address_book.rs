@@ -180,7 +180,8 @@ fn lookup(w: &AddressBookWindow, name: String,
     w.set_goblin_busy(true);
     let back = w.as_weak();
     let cancelled = ask.token();
-    let deliver = super::scoped_callback(move |(w, name, answer): (AddressBookWindow, String, Result<(String, Vec<String>), String>)| {
+    type LookupResult = Result<(String, Vec<String>), String>;
+    let deliver = super::scoped_callback(move |(w, name, answer): (AddressBookWindow, String, LookupResult)| {
         if !current(&w) { return; }
         w.set_goblin_busy(false);
         if cancelled.load(std::sync::atomic::Ordering::Acquire) { return; }
@@ -459,12 +460,21 @@ fn sync_look(app: &App, book: &AddressBookWindow) {
     let ours = book.global::<Theme>();
     ours.set_name(theme.get_name());
     ours.set_tint(theme.get_tint());
-    ours.set_flow(theme.get_flow());
     book.global::<Settings>().set_language(app.global::<Settings>().get_language());
 }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Child { Sheet, Board, Chat }
+
+pub(crate) fn open_goblin(app: &App) {
+    if open(app) {
+        if let Some(book) = visible_book() {
+            book.set_section(1);
+        }
+    } else {
+        app.set_sheet(6);
+    }
+}
 
 fn visible_book() -> Option<AddressBookWindow> {
     OPEN.with_borrow(|o| o.as_ref().filter(|w| w.window().is_visible()).map(ComponentHandle::clone_strong))
@@ -645,7 +655,6 @@ mod tests {
         app.on_sheet_changed(move || {
             if let Some(app) = weak.upgrade() { sheet_changed(&app); }
         });
-        app.global::<Theme>().set_flow(true);
         app.global::<Theme>().set_tint(crate::ui::Tint::Honey);
         assert!(open(&app));
         let book = OPEN.with(|o| o.borrow().as_ref().map(|w| w.clone_strong())).ok_or("book")?;
@@ -822,7 +831,6 @@ mod tests {
         book.set_section(0);
         paint();
         // in the Лента, in Russian, narrow and wide
-        book.global::<Theme>().set_flow(true);
         book.global::<Settings>().set_language("ru".into());
         let _ = slint::select_bundled_translation("ru");
         for (w, h) in [(300u32, 360u32), (440, 640), (900, 900)] {

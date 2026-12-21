@@ -1,7 +1,7 @@
 //! Key derivation, frame encryption and hashing.
 use crate::format::Identity;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
-use chacha20poly1305::{Key, XChaCha20Poly1305, XNonce};
+use chacha20poly1305::XChaCha20Poly1305;
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
@@ -102,9 +102,9 @@ fn seal(
     let mut nonce = [0u8; NONCE_LEN];
     // Operating system generator only; a failure is an error, never a fallback.
     getrandom::getrandom(&mut nonce).map_err(|_| CryptoError)?;
-    let cipher = XChaCha20Poly1305::new(Key::from_slice(key.as_ref()));
+    let cipher = XChaCha20Poly1305::new((&**key).into());
     let ct = cipher
-        .encrypt(XNonce::from_slice(&nonce), Payload { msg: body, aad })
+        .encrypt((&nonce).into(), Payload { msg: body, aad })
         .map_err(|_| CryptoError)?;
     Ok((nonce, ct))
 }
@@ -115,9 +115,9 @@ fn open(
     aad: &[u8],
     ct: &[u8],
 ) -> Result<Zeroizing<Vec<u8>>, CryptoError> {
-    let cipher = XChaCha20Poly1305::new(Key::from_slice(key.as_ref()));
+    let cipher = XChaCha20Poly1305::new((&**key).into());
     cipher
-        .decrypt(XNonce::from_slice(nonce), Payload { msg: ct, aad })
+        .decrypt(nonce.into(), Payload { msg: ct, aad })
         .map(Zeroizing::new)
         .map_err(|_| CryptoError)
 }

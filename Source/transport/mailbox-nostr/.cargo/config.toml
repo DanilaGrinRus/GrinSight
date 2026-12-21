@@ -1,7 +1,3 @@
-# Resolve the vendor directory once in transport/.cargo/config.toml.
-[source.crates-io]
-replace-with = "nostr-vendored-sources"
-
 [net]
 offline = true
 

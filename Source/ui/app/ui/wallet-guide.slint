@@ -3,8 +3,8 @@
 // Nothing here is a picture of the screen, so it does not go out of date
 // when the screen changes, and every word is translated like the rest.
 import { ScrollView } from "std-widgets.slint";
-import { Settings, Theme, Device, Glaux } from "theme.slint";
-import { Btn, BtnKind, Card, Heading, Muted } from "parts.slint";
+import { Theme, Device, Glaux } from "theme.slint";
+import { Btn, BtnKind, Card, Heading } from "parts.slint";
 import { Marketplace } from "marketplace.slint";
 
 export struct GuideTopic {
@@ -62,8 +62,8 @@ export global WalletGuideData {
             action: @tr("All payments"), go: 21, shown: true,
         },
         {
-            title: @tr("Board, exchange and swaps"),
-            answer: @tr("The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."),
+            title: @tr("Board and exchange"),
+            answer: @tr("Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."),
             action: @tr("Board and exchange"), go: -1, shown: Marketplace.board-available || Marketplace.exchange-available,
         },
         {
@@ -90,7 +90,7 @@ export global WalletGuideData {
         {
             title: @tr("Where is the first window?"),
             answer: @tr("Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."),
-            action: @tr("Getting started"), go: -4, shown: Theme.flow,
+            action: @tr("Getting started"), go: -4, shown: true,
         }
 
     ];

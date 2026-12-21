@@ -2,8 +2,6 @@
 use serde::{Deserialize, Serialize};
 
 pub const MAX_PHOTOS: usize = 5;
-pub const MAX_PHOTO_BYTES: usize = 112 * 1024;
-pub const PHOTO_HOSTS: [&str; 2] = ["blossom.nostr.build", "blossom.primal.net"];
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -88,7 +86,7 @@ mod tests {
     #[test]
     fn canonical_urls_only_and_no_duplicate_photos() {
         let photo = Photo {
-            host: PHOTO_HOSTS[0].into(),
+            host: "images.example.org".into(),
             sha256: "12".repeat(32),
         };
         assert_eq!(Photo::parse(&photo.url()), Some(photo.clone()));

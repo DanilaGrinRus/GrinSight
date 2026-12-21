@@ -65,6 +65,10 @@ pub enum Event {
     DataReply {
         /// Queue space held until delivery or cancellation.
         slot: PeerSlot,
+        /// Physical connection, even when reconnecting to the same address.
+        ticket: Option<Arc<AtomicBool>>,
+        /// Monotonic time at the adapter, before the chain event queue.
+        received: std::time::Instant,
         /// Peer whose ping was answered.
         from: SocketAddr,
     },
@@ -74,6 +78,8 @@ pub enum Event {
         slot: PeerSlot,
         /// Ignore announcements from a previous connection at the same address.
         ticket: Option<Arc<AtomicBool>>,
+        /// Monotonic time at the adapter, before the chain event queue.
+        received: std::time::Instant,
         /// The peer.
         from: SocketAddr,
         /// Total work it claims.
@@ -235,6 +241,8 @@ pub enum Event {
     Resolved {
         /// Identifies the discovery worker's chain generation.
         origin: Arc<()>,
+        /// Answer from a built-in seed of a public node operator.
+        operator: bool,
         /// The addresses found; empty if none.
         addrs: Vec<SocketAddr>,
     },
@@ -687,6 +695,7 @@ impl NetAdapter for Adapter {
         }
     }
     fn peer_difficulty(&self, addr: PeerAddr, work: Difficulty, height: u64) {
+        let received = std::time::Instant::now();
         self.hear();
         let Some(slot) = self.backlog.take(Lane::Notice, self.bulk_only) else {
             if !self.bulk_only {
@@ -694,13 +703,15 @@ impl NetAdapter for Adapter {
             }
             return;
         };
+        let ticket = self.connection.as_ref().map(|c| Arc::clone(&c.1));
         if self.bulk_only {
-            self.tell(Event::DataReply { slot, from: addr.0 });
+            self.tell(Event::DataReply { slot, ticket, received, from: addr.0 });
             return;
         }
         if self.events.try_send(Event::Seen {
             slot,
-            ticket: self.connection.as_ref().map(|c| c.1.clone()),
+            ticket,
+            received,
             from: addr.0,
             work: work.to_num(),
             height,
@@ -721,6 +732,29 @@ mod tests {
     use grin_p2p::types::{Direction, PeerLiveInfo};
     use grin_util::RwLock;
     use std::sync::mpsc;
+
+    #[test]
+    fn latency_uses_arrival_on_the_current_connection_before_queueing() -> Result<(), &'static str> {
+        Net::Automated.enter();
+        let (events, inbox) = mpsc::sync_channel(2);
+        let base = Adapter::new(Net::Automated, events, Arc::default(), Arc::default(), Arc::default());
+        let addr = test_peer(9).addr.0;
+        for bulk in [false, true] {
+            let id = Arc::new(AtomicBool::new(false));
+            let link = base.connection(addr, Arc::clone(&id), bulk, true);
+            let start = std::time::Instant::now();
+            link.peer_difficulty(PeerAddr(addr), Difficulty::min_dma(), 1);
+            let queued = std::time::Instant::now();
+            let (ticket, received) = match inbox.try_recv().unwrap() {
+                Event::Seen { ticket, received, .. } if !bulk => (ticket, received),
+                Event::DataReply { ticket, received, .. } if bulk => (ticket, received),
+                _ => return Err("wrong peer role"),
+            };
+            assert!(ticket.is_some_and(|actual| Arc::ptr_eq(&actual, &id)));
+            assert!((start..=queued).contains(&received));
+        }
+        Ok(())
+    }
 
     #[test]
     fn only_one_solicited_address_list_from_a_named_connection_is_forwarded() {

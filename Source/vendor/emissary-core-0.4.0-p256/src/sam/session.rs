@@ -1265,6 +1265,7 @@ impl<R: Runtime> Future for SamSession<R> {
                     }
                 },
                 Poll::Ready(Some(StreamManagerEvent::StreamRejected { destination_id })) => {
+                    self.destination.reject_route(&destination_id);
                     self.pending_outbound.remove(&destination_id);
                 }
                 Poll::Ready(Some(StreamManagerEvent::StreamClosed { destination_id })) => {

@@ -1,5 +1,4 @@
-//! The rounds of the program: earlier outputs, posting, the watch, the state and housekeeping.
-//! Methods of `Node`, moved out of node.rs unchanged (0.5.3).
+//! Periodic work for historical outputs, transaction relay and state sync.
 
 use super::*;
 
@@ -408,12 +407,10 @@ impl Node {
         self.tip.height.store(tip.height, Ordering::Relaxed);
         let mut failed = Vec::new();
         for link in &mut self.links {
-            if now.saturating_duration_since(link.last_ping) >= PING_EVERY {
-                link.last_ping = now;
-                link.meter.ping = Some(now);
-                if link.peer.send_ping(Difficulty::from_num(tip.total_work.max(1)), tip.height).is_err() {
-                    failed.push(link.addr);
-                }
+            if now.saturating_duration_since(link.last_ping) >= PING_EVERY
+                && !link.send_measured_ping(Difficulty::from_num(tip.total_work.max(1)), tip.height)
+            {
+                failed.push(link.addr);
             }
         }
         for addr in failed {
@@ -449,8 +446,10 @@ impl Node {
             self.tend_history_transfer(now);
         }
         self.tend_post(now);
-        self.tend_peer_survey(now);
-        self.tend_accept(now);
+        // State verification can outlast a request. Give new witnesses
+        // their full deadline and compare clock answers at polling time.
+        self.tend_peer_survey(Instant::now());
+        self.tend_accept(Instant::now());
         if self.remark.as_ref().is_some_and(|(_, at)| now.saturating_duration_since(*at) > REMARK_FOR) {
             self.remark = None;
         }

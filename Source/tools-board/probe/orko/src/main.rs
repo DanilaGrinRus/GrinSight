@@ -1,5 +1,7 @@
 #![forbid(unsafe_code)]
 
+include!("../../../../transport/tls_provider.rs");
+
 use fly_tor::SharedTor;
 use rustls::{pki_types::ServerName, ClientConfig, RootCertStore};
 use serde_json::{json, Value};
@@ -526,7 +528,7 @@ async fn main() -> Outcome<()> {
     }
     let roots = RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     let mut config =
-        ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+        ClientConfig::builder_with_provider(Arc::new(tls_provider()))
             .with_safe_default_protocol_versions()?
             .with_root_certificates(roots)
             .with_no_client_auth();

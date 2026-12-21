@@ -7,7 +7,9 @@ struct Preview {
     height: u64,
     hash: String,
     samples: u64,
-    id: String,
+    // Required in the worker response, omitted from the public summary.
+    #[serde(rename = "id")]
+    _id: String,
 }
 
 // Transport limits only. The chain worker parses and checks the actual
@@ -234,10 +236,11 @@ fn import_request(p: &HostParams) -> Result<(Value, PairFiles), HostFail> {
             m5: digest(m5, MAX_M5).ok_or_else(invalid)?,
             m6: digest(m6, MAX_RANGE).ok_or_else(invalid)?,
         };
-        request["m5_path"] = json!(m5);
-        request["range_path"] = json!(m6);
-        request["m5_sha256"] = json!(bundle.m5.1);
-        request["m6_sha256"] = json!(bundle.m6.1);
+        let fields = request.as_object_mut().ok_or_else(invalid)?;
+        fields.insert("m5_path".into(), json!(m5));
+        fields.insert("range_path".into(), json!(m6));
+        fields.insert("m5_sha256".into(), json!(bundle.m5.1));
+        fields.insert("m6_sha256".into(), json!(bundle.m6.1));
         files.bundle = Some(bundle);
     }
     Ok((request, files))
@@ -252,9 +255,10 @@ fn import_reply(reply: &Value, files: &PairFiles) -> Result<Value, HostFail> {
     let hash = reply.get("hash").and_then(Value::as_str).filter(|h| hex_digest(h)).ok_or_else(refused)?;
     let mut result = json!({"imported":true,"kind":"gspair51","height":height,"hash":hash});
     if let Some(bundle) = &files.bundle {
-        result["bundle_imported"] = json!(true);
-        result["m5_bytes"] = json!(bundle.m5.0);
-        result["range_bytes"] = json!(bundle.m6.0);
+        let fields = result.as_object_mut().ok_or_else(refused)?;
+        fields.insert("bundle_imported".into(), json!(true));
+        fields.insert("m5_bytes".into(), json!(bundle.m5.0));
+        fields.insert("range_bytes".into(), json!(bundle.m6.0));
     }
     Ok(result)
 }
@@ -435,27 +439,28 @@ impl Host {
         ) {
             return Err(fail(-32033, "checkpoint_export_unavailable", ""));
         }
+        let refused = || fail(-32033, "checkpoint_export_refused", "");
         let mut request = json!({"action":"export","file_path":file});
         if let (Some(height), Some(receipt)) = (p.expected_height, receipt) {
             if !receipt.offered(&offered, height) {
                 return Err(fail(-32033, "checkpoint_export_unavailable", ""));
             }
-            request["expected_height"] = json!(height);
-            request["expected_kind"] = json!(receipt.kind());
+            let fields = request.as_object_mut().ok_or_else(refused)?;
+            fields.insert("expected_height".into(), json!(height));
+            fields.insert("expected_kind".into(), json!(receipt.kind()));
             if let Some(kernel) = &p.kernel_path {
-                request["kernel_path"] = json!(kernel);
+                fields.insert("kernel_path".into(), json!(kernel));
             }
             if let Some(m5) = &p.m5_path {
-                request["m5_path"] = json!(m5);
+                fields.insert("m5_path".into(), json!(m5));
             }
             if let Some(range) = &p.range_path {
                 if !receipt.range_offered(&offered, height) {
                     return Err(fail(-32033, "checkpoint_export_unavailable", ""));
                 }
-                request["range_path"] = json!(range);
+                fields.insert("range_path".into(), json!(range));
             }
         }
-        let refused = || fail(-32033, "checkpoint_export_refused", "");
         let out = self
             .checkpoint_live(request)
             .map_err(|_| refused())?;
@@ -491,7 +496,7 @@ impl Host {
                 return Err(refused());
             }
         }
-        // 0.5.2: a ZeroRisk point is a receipt, not a sample: it has no count
+        // ZeroRisk receipts have no sample count.
         let samples = match kind {
             "gspoint" | "gspair" | "gspair51" => 0,
             _ => out
@@ -502,12 +507,13 @@ impl Host {
         };
         let mut result = json!({"exported":true,"height":height,"hash":hash,"samples":samples,"kind":kind});
         if matches!(kind, "gspoint" | "gspair" | "gspair51") {
-            result["m3_only"] = json!(kind == "gspoint");
+            let fields = result.as_object_mut().ok_or_else(refused)?;
+            fields.insert("m3_only".into(), json!(kind == "gspoint"));
             if p.m5_path.is_some() {
-                result["m5_exported"] = json!(true);
+                fields.insert("m5_exported".into(), json!(true));
             }
             if p.range_path.is_some() {
-                result["range_exported"] = json!(true);
+                fields.insert("range_exported".into(), json!(true));
             }
         }
         Ok(result)

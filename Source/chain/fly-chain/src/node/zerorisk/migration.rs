@@ -14,9 +14,9 @@ use std::{
 };
 
 pub(super) const CURRENT: &str = "paired-4149868-046";
+const PINNED: &str = "paired-4149868-pinned";
 const PENDING: &str = "recover-m3-046";
 const OLD_M3: &str = "e64fd45c86da3bf25ab91ac3fc85d8ce04f5f67cced5c778cd6b29d703188430";
-const OLD_IMAGE: &str = "8a6b7979c2d26e891a41c7fed254e5785f6421e21c406496266e7b4e7c277cf7";
 
 fn invalid() -> io::Error {
     io::Error::new(
@@ -49,17 +49,46 @@ fn context(raw: &[u8]) -> Option<&[u8]> {
         .filter(|s| s.starts_with(b"GRINCTX1"))
 }
 
+// Recognize an existing profile without feeding unapproved bytes into the
+// verifier. This permits only a fresh start on the embedded, pinned pair.
+pub(super) fn superseded(raw: &[u8]) -> bool {
+    raw != RELEASE_RECEIPT
+        && endpoint(raw).is_some()
+        && context(raw).is_some()
+        && !previous_release(raw)
+}
+
+// Prefer either intact release bank over a broken spare. A committed pair
+// cannot be recovered from a single unrelated, older unpaired receipt.
+fn replace_pair(banks: &[Vec<u8>], saved: Option<&[u8; 112]>) -> bool {
+    !banks.iter().any(|b| b == RELEASE_RECEIPT || previous_release(b))
+        && banks.iter().any(|b| {
+            superseded(b)
+                && endpoint(b).is_some_and(|end| match saved {
+                    Some(expected) => end == expected,
+                    None => height(end) >= HEIGHT,
+                })
+        })
+}
+
+// receipt_banks deduplicates matching copies and skips unreadable slots.
+// Require both physical banks to match before replacing an older paired
+// generation with no saved boundary. Only the embedded pair is installed.
+fn matching_older_pair(storage: &Path, banks: &[Vec<u8>]) -> bool {
+    let [raw] = banks else { return false };
+    raw.as_slice() != super::pair::OLD_M3
+        && endpoint(raw).is_some_and(|end| height(end) < HEIGHT)
+        && superseded(raw)
+        && ["point-a.gspoint", "point-b.gspoint"].iter().all(|name| {
+            history::read(&storage.join(name), raw.len())
+                .is_ok_and(|copy| copy.as_slice() == raw.as_slice())
+        })
+}
+
 pub(super) fn previous_release(raw: &[u8]) -> bool {
     format!("{:x}", Sha256::digest(raw)) == OLD_M3
         && endpoint(raw).is_some_and(|e| Some(e) == endpoint(RELEASE_RECEIPT))
         && context(raw).is_some_and(|c| Some(c) == context(RELEASE_RECEIPT))
-}
-
-fn retired(raw: &[u8]) -> bool {
-    endpoint(raw).is_some_and(|e| height(e) >= HEIGHT)
-        && raw.get(28..60).is_some_and(|id| {
-            id.iter().map(|b| format!("{b:02x}")).collect::<String>() == OLD_IMAGE
-        })
 }
 
 pub(super) fn public_generation(dir: &Path) -> io::Result<bool> {
@@ -69,7 +98,7 @@ pub(super) fn public_generation(dir: &Path) -> io::Result<bool> {
 pub(super) fn pending(dir: &Path) -> io::Result<Option<[u8; 112]>> {
     let required = dir.join(REQUIRED);
     let path = required.join(PENDING);
-    if !exists(&path)? || exists(&required.join(CURRENT))? {
+    if !exists(&path)? || exists(&required.join(CURRENT))? || exists(&required.join(PINNED))? {
         return Ok(None);
     }
     Store::check_directory(&required)?;
@@ -120,6 +149,47 @@ fn open_generation(
     })
 }
 
+// The old reissue protocol could have restored a private boundary above
+// the release. A fresh generation must not copy its journals or relax its
+// privacy policy. Commit the marker only after reopening both proofs.
+pub(super) fn pinned(
+    dir: &Path,
+    now: u64,
+    mut progress: impl FnMut(u64) -> bool,
+) -> io::Result<GpuPoint> {
+    let root = dir.join(STORE);
+    let required = dir.join(REQUIRED);
+    let storage = root.join(PINNED);
+    let committed = required.join(PINNED);
+    if !exists(&required)? {
+        enroll(&required)?;
+    }
+    let private = required.join(USER_M3);
+    if !exists(&private)? {
+        enroll(&private)?;
+    }
+    Store::check_directory(&private)?;
+    if !exists(&storage)? {
+        if exists(&committed)? {
+            return Err(invalid());
+        }
+        super::install_release_store(&root, &storage, None, now, &mut progress)?;
+    }
+    Store::check_directory(&storage)?;
+    let anchor = Store::open(&storage)?.resume_pair(None, RELEASE_RECEIPT, now, progress)?;
+    let pair = history::release_pair(anchor.base_point(), now)?;
+    if !exists(&committed)? {
+        enroll(&committed)?;
+    }
+    Store::check_directory(&committed)?;
+    Ok(GpuPoint::Active {
+        anchor: Box::new(anchor),
+        companion: Companion::Bound(Box::new(pair)),
+        phase: "checking",
+        error: None,
+    })
+}
+
 pub(super) fn open(
     dir: &Path,
     now: u64,
@@ -129,6 +199,10 @@ pub(super) fn open(
     let required = dir.join(REQUIRED);
     let active = root.join(CURRENT);
     let switched = required.join(CURRENT);
+    if exists(&root.join(PINNED))? || exists(&required.join(PINNED))? {
+        Store::check_directory(&required.join(USER_M3))?;
+        return pinned(dir, now, progress).map(Some);
+    }
     if exists(&active)? {
         if !exists(&required)? {
             return Err(invalid());
@@ -137,6 +211,19 @@ pub(super) fn open(
         let source = exists(&input)?.then_some(input.as_path());
         if source.is_some() && !exists(&required.join(USER_M3))? {
             enroll(&required.join(USER_M3))?;
+        }
+        let saved = if public_generation(dir)? {
+            None
+        } else {
+            Store::check_directory(&required.join(USER_M3))?;
+            let bytes = history::read(&required.join(PENDING), 112)?;
+            Some(<[u8; 112]>::try_from(bytes).map_err(|_| invalid())?)
+        };
+        if replace_pair(&Store::open(&active)?.receipt_banks()?, saved.as_ref()) {
+            return pinned(dir, now, progress).map(Some);
+        }
+        if saved.as_ref().is_some_and(|end| height(end) != HEIGHT) {
+            return Err(invalid());
         }
         let point = open_generation(&active, source, now, &mut progress)?;
         let pair = point.pair().ok_or_else(invalid)?;
@@ -169,24 +256,32 @@ pub(super) fn open(
     }
     let nested = root.join(PAIRED);
     let paired = exists(&nested)?;
-    let previous = Store::open(if paired { &nested } else { &root })?;
+    let storage = if paired { &nested } else { &root };
+    let previous = Store::open(storage)?;
     let banks = previous.receipt_banks()?;
-    let private = exists(&required.join(USER_M3))?
-        || exists(&dir.join(INPUT))?
-        || !exists(&required)?
-        || !(paired || exists(&required.join(PAIRED))?)
-        || pending(dir)?.is_some();
-    let old = banks
-        .iter()
-        .filter(|b| retired(b) && (private || previous_release(b)))
-        .max_by_key(|b| endpoint(b).map(height));
-    let Some(old) = old else {
-        return if pending(dir)?.is_some() {
+    let saved = pending(dir)?;
+    if saved.is_none() && banks.iter().any(|b| b == RELEASE_RECEIPT) {
+        return Ok(None);
+    }
+    let Some(old) = banks.iter().find(|b| previous_release(b)) else {
+        if replace_pair(&banks, saved.as_ref())
+            || (saved.is_none()
+                && (paired || exists(&required.join(PAIRED))?)
+                && matching_older_pair(storage, &banks))
+        {
+            return pinned(dir, now, progress).map(Some);
+        }
+        return if saved.is_some() {
             Err(invalid())
         } else {
             Ok(None)
         };
     };
+    let private = exists(&required.join(USER_M3))?
+        || exists(&dir.join(INPUT))?
+        || !exists(&required)?
+        || !(paired || exists(&required.join(PAIRED))?)
+        || saved.is_some();
     let end = endpoint(old).ok_or_else(invalid)?;
     let pair = if private {
         require_import(dir, end)?;
@@ -194,7 +289,7 @@ pub(super) fn open(
             Some(p) if endpoint(p.export_bytes().0) == Some(end) => p,
             // A user-selected release may also require a later history.
             // An explicit repair of that later boundary authenticates H.
-            Some(p) if previous_release(old) && p.header().height > HEIGHT => {
+            Some(p) if p.header().height > HEIGHT => {
                 history::embedded(now)?
             }
             _ => {

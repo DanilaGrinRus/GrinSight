@@ -132,8 +132,7 @@ fn the_text_is_offered_again_only_where_there_is_one() -> Result<(), Box<dyn std
 
 /// O67: a starting point more than 30 000 blocks below the checked
 /// chain is offered anew under "Waiting for you" - and no longer once
-/// one was made in this opening; a nearer one is only spoken of next to
-/// the button. Nothing is made without the owner.
+/// one was made in this opening. Nothing is made without the owner.
 #[test]
 fn an_old_starting_point_is_offered_anew() -> Result<(), Box<dyn std::error::Error>> {
     use slint::Model;
@@ -147,20 +146,18 @@ fn an_old_starting_point_is_offered_anew() -> Result<(), Box<dyn std::error::Err
     let offered = |app: &App| app.get_waiting().iter().filter(|w| w.who == "Starting point").map(|w| (w.what.to_string(), w.action.to_string())).collect::<Vec<_>>();
     apply(&app, View { sync: says("headers verified to 4150000 from a release starting point (4115520)"), ..View::default() });
     assert_eq!(offered(&app), [("is 34 480 blocks below the checked chain — with a new one the wallet opens faster next time".to_string(), "Make a new point".to_string())]);
-    assert!(app.get_point_hint().contains("noticeably faster"));
     assert_eq!(with(|f| f.waits.iter().filter(|w| matches!(w, Wait::Point(34_480))).count()), 1);
-    // nearer than that: spoken of, not offered
+    // Exactly 30,000 blocks behind must not trigger the offer.
+    apply(&app, View { sync: says("headers verified to 4145520 from a release starting point (4115520)"), ..View::default() });
+    assert!(offered(&app).is_empty());
     apply(&app, View { sync: says("headers verified to 4140000 from a release starting point (4115520)"), ..View::default() });
-    assert!(offered(&app).is_empty() && app.get_point_hint().contains("some time"));
+    assert!(offered(&app).is_empty());
     apply(&app, View { sync: says("headers verified to 4120000 from a release starting point (4115520)"), ..View::default() });
-    assert!(offered(&app).is_empty() && app.get_point_hint().contains("almost nothing"));
+    assert!(offered(&app).is_empty());
     // made in this opening: not offered again, though the chain process still counts from the old one
-    with(|f| f.point_made = Some("4 147 200".into()));
+    with(|f| f.point_made = true);
     apply(&app, View { sync: says("headers verified to 4150000 from a release starting point (4115520)"), ..View::default() });
     assert!(offered(&app).is_empty());
-    app.set_point_good(true);
-    say_again(&app);
-    assert_eq!(app.get_point_note(), "Your own starting point is made: block 4 147 200. The wallet starts from it at the next unlock.");
     Ok(())
 }
 
@@ -200,7 +197,9 @@ fn the_answer_to_an_invoice_is_checked_before_the_wallet_is_asked() {
 fn a_list_of_contacts_is_read_line_to_line() {
     let address = address_of_key(&[7; 32], false);
     let address = address.as_str();
-    let list = contact_list("npub1aa\n\n  npub1bb  \nnpub1cc", &format!("\n\n{address}\n"), false);
+    assert_eq!(contact_address_key(address, false), Ok("07".repeat(32)));
+    assert_eq!(contact_address_key(address, true), Err("An address of the other network"));
+    let list = contact_list("npub1aa\n\n  npub1bb  \nnpub1cc", &format!("\nunused\n{address}\n"), false);
     assert!(list.is_ok(), "{list:?}");
     let list = list.unwrap_or_default();
     let seen: Vec<(String, bool)> = list.iter().map(|p| (text(p, "npub").unwrap_or_default(), p.get("address").is_some())).collect();
@@ -219,7 +218,16 @@ fn a_list_of_contacts_is_read_line_to_line() {
 /// unfolds below the fold; the state stands above the money.
 #[test]
 fn help_and_details_open_in_windows_of_their_own() {
-    let files = [crate::APP_SLINT, include_str!("../../ui/flows.slint"), include_str!("../../ui/pages.slint"), include_str!("../../ui/parts.slint")];
+    let files = [
+        crate::APP_SLINT,
+        include_str!("../../ui/flows.slint"),
+        include_str!("../../ui/pages.slint"),
+        include_str!("../../ui/parts.slint"),
+        include_str!("../../ui/send.slint"),
+        include_str!("../../ui/outputs.slint"),
+        include_str!("../../ui/receive.slint"),
+        include_str!("../../ui/contact-forms.slint"),
+    ];
     for text in files {
         for (at, _) in text.match_indices("Ask {") {
             let rest = text.get(at..).unwrap_or_default();
@@ -391,14 +399,18 @@ fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn
     app.set_op_detail(0);
     with(|f| {
         f.switch_to = Some((0, OpenMode::Restore));
-        f.point_made = Some("123".into());
+        f.point_made = true;
         f.auto_pending = true;
         f.replies.insert("s".into(), "old reply".into());
         f.issued = Some("invoice".into());
     });
     assert!(matches!(begin_lock(Some(&app)), Some((0, OpenMode::Restore))));
-    assert!(with(|f| f.point_made.is_none() && !f.auto_pending && f.replies.is_empty()));
-    assert!(!update_has_pending_signing());
+    assert!(with(|f| !f.point_made && !f.auto_pending && f.replies.is_empty()));
+    assert!(with(|f| {
+        f.send.is_none() && f.issued.is_none() && f.invoice_pending.is_none()
+            && !f.contact_cards.iter().any(|card| card.can_cancel)
+            && !f.waits.iter().any(|wait| matches!(wait, Wait::Sign(_) | Wait::Reply(_) | Wait::Sent(_)))
+    }));
     // Even without a receipt, the next attempt is a plain lock.
     assert!(begin_lock(Some(&app)).is_none());
     assert!(!commands.get_open());
@@ -483,6 +495,7 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
         summaries, chat: Some(("Alice".into(), Vec::new())), ..View::default()
     };
     let summary = |key: &str, count, last_at, received| ConversationSummary {
+        preview: None,
         key: key.into(), count, last_at, received: Some(received), revision: None,
     };
     with(|f| f.chat = Some("Alice".into()));
@@ -1199,6 +1212,22 @@ fn balance_and_verified_status_belong_to_one_wallet_state() {
          || matches!(seen, Some((0, ref s)) if s == "at_tip"), "{seen:?}");
 }
 
+#[test]
+fn only_an_unusable_opening_snapshot_skips_the_rest_of_the_read() {
+    for opening in [true, false] {
+        let mut asked = Vec::new();
+        let view = gather_from(None, None, opening, |method, _| {
+            asked.push(method.to_owned());
+            Ok(Value::Null)
+        });
+        assert!(view.balance.is_none());
+        assert!(asked.iter().any(|method| method == "paycore.wallet.chain_status"));
+        for method in ["paycore.history", "paycore.search.status"] {
+            assert_eq!(asked.iter().any(|name| name == method), !opening, "{asked:?}");
+        }
+    }
+}
+
 /// 0.4.9B: the wallet's own record of the balance is read before the
 /// question the chain process answers itself, and the first read of an
 /// opening does not ask that question at all. A chain process busy
@@ -1214,9 +1243,17 @@ fn an_opening_reads_the_balance_without_asking_the_chain_process() {
                     "balance":{"spendable":"7","reserved":"0","immature":"0","incomplete":false}})),
                 // the chain process does not answer
                 "paycore.chain.checkpoint_control" => Err(CallError::Gone),
+                "paycore.messages.summary" => Ok(json!({"conversations": [
+                    {"key":"a","count":3,"last_at":20,"received_in_session":1},
+                    {"key":"b","count":1,"last_at":10,"received_in_session":0}
+                ]})),
                 _ => Ok(Value::Null),
             }
         });
+        assert_eq!(view.summaries.as_ref().map(Vec::len), Some(2));
+        assert_eq!(view.groups.is_none(), opening);
+        assert_eq!(asked.iter().filter(|m| m.as_str() == "paycore.messages.list").count(),
+            if opening { 0 } else { 2 });
         (view.balance.map(|balance| balance.0), view.sync.state, asked)
     };
     let (balance, state, asked) = read(true);

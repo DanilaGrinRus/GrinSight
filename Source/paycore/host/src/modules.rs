@@ -9,6 +9,7 @@ use serde::Deserialize;
 use serde_json::{value::RawValue, Value};
 
 pub(super) struct Modules {
+    contact_slot: crate::contact_v2::Slot,
     transfer: crate::transfer::Slot,
     requests: crate::chat_requests::Service,
     board: crate::board::Service,
@@ -28,15 +29,19 @@ struct Request<'a> {
 }
 
 impl Modules {
-    pub(super) fn new(places: &Places, secrets: &Secrets, transfer: crate::transfer::Slot) -> Self {
+    pub(super) fn new(
+        places: &Places, secrets: &Secrets, transfer: crate::transfer::Slot, witnesses: crate::module_file::RouteWitnesses,
+        contact_slot: crate::contact_v2::Slot,
+    ) -> Self {
         Self {
+            contact_slot,
             transfer,
             requests: crate::chat_requests::Service::new(places, secrets),
-            board: crate::board::Service::new(places, secrets),
+            board: crate::board::Service::with_witness(places, secrets, witnesses.board),
             senders: crate::senders::Service::new(places, secrets),
             history: history::Snapshots::default(),
             #[cfg(feature = "exchange-orkoswap")]
-            exchange: crate::exchange::Service::new(places, secrets),
+            exchange: crate::exchange::Service::with_witness(places, secrets, witnesses.exchange),
         }
     }
 }
@@ -61,6 +66,18 @@ impl ProfileServices<HostBridge> for Modules {
                         glaux: crate::glaux::transfer_snapshot(root, dir)?,
                     })
                 })
+            } else if request.method == "host.contact_commit" {
+                self.contact_slot.run(bridge).map_err(crate::bad_params).map(|_| Value::Null)
+            } else if request.method == "host.contact_legacy" {
+                let records: Vec<_> = bridge.core().contacts().into_iter().map(|c|
+                    serde_json::json!({"key":hex::encode(c.key),"name":c.name,"invite":c.glaux_invite})
+                ).collect();
+                Ok(Value::Array(records))
+            } else if request.method == "host.contact_mail" {
+                // Not a public host method. Only the authenticated contact
+                // workflow in the outer host can submit this worker command.
+                serde_json::from_str(params).map_err(|_| crate::bad_params("params"))
+                    .and_then(|params| self.requests.contact_mail(bridge, params, now()))
             } else if request.method == "host.chat_requests" {
                 serde_json::from_str(params)
                     .map_err(|_| crate::bad_params("params"))

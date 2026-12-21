@@ -2,8 +2,8 @@
 use super::{invalid, Document, HostFail, Network, LIMIT};
 use crate::fail;
 use chacha20poly1305::{
-    aead::{AeadInPlace, KeyInit},
-    XChaCha20Poly1305, XNonce,
+    aead::{AeadInOut, KeyInit},
+    XChaCha20Poly1305,
 };
 use std::{
     fs,
@@ -218,7 +218,7 @@ fn encrypt(
         return Err(invalid());
     }
     let tag = XChaCha20Poly1305::new((&*key).into())
-        .encrypt_in_place_detached(XNonce::from_slice(&nonce), header, body)
+        .encrypt_inout_detached((&nonce).into(), header, body.into())
         .map_err(|_| invalid())?;
     file.extend_from_slice(&tag);
     Ok(file)

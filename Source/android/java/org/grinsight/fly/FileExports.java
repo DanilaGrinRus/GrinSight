@@ -60,25 +60,8 @@ final class FileExports {
     private byte[] pending;
     private long transferSize;
     private Path importFolder;
-    private Path photoFolder;
-    private Uri captureUri;
     private int request;
     // One private slot per app. Only the main looper changes its owner.
-    // Documents are cancelled on recreation. Only an active camera gets
-    // handed to the new activity, without retaining an activity or bytes.
-    private static final class Camera {
-        final int request;
-        final Path folder;
-        final Uri uri;
-
-        Camera(int request, Path folder, Uri uri) {
-            this.request = request;
-            this.folder = folder;
-            this.uri = uri;
-        }
-    }
-    private static Camera detachedCamera;
-    private boolean savedCamera;
     private static int nextRequest = 4711;
     private static int activePicker;
     private static boolean writing;
@@ -106,7 +89,6 @@ final class FileExports {
         state.putInt(NEXT, nextRequest);
         if (pending != null && request == activePicker) {
             state.putInt(PICKER, request);
-            savedCamera = captureUri != null;
         }
         if (writing) state.putBoolean(DOWNLOAD, true);
     }
@@ -114,26 +96,8 @@ final class FileExports {
     void start(Bundle state) {
         boolean firstWindow = !initialized;
         initialized = true;
-        if (firstWindow) PhotoSource.discardInterrupted(files.toPath());
         if (state != null) nextRequest = Math.max(nextRequest, state.getInt(NEXT));
         if (writing) return;
-        Camera camera = detachedCamera;
-        if (camera != null && activePicker == camera.request) {
-            detachedCamera = null;
-            if (state != null && state.getInt(PICKER) == camera.request
-                    && Files.exists(slot(CONTENT)) && !Files.exists(slot(RESULT))
-                    && Files.isDirectory(camera.folder, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-                request = camera.request;
-                photoFolder = camera.folder;
-                captureUri = camera.uri;
-                pending = new byte[0];
-                return;
-            }
-            BoardPhotoCapture.end(activity, camera.uri);
-            activePicker = 0;
-            if (Files.exists(slot(CONTENT)) && !Files.exists(slot(RESULT))) finish("failed");
-            return;
-        }
         if (state == null) {
             if (activePicker != 0) return;
             discard(ASK);
@@ -157,14 +121,6 @@ final class FileExports {
 
     void destroy() {
         if (pending == null) return;
-        if (savedCamera && captureUri != null && request == activePicker && !activity.isFinishing()) {
-            detachedCamera = new Camera(request, photoFolder, captureUri);
-            pending = null;
-            captureUri = null;
-            photoFolder = null;
-            return;
-        }
-        clearPhoto();
         Arrays.fill(pending, (byte) 0);
         pending = null;
         transferSize = 0;
@@ -221,12 +177,6 @@ final class FileExports {
         boolean importing = lines.size() == 2
                 && lines.get(0).matches("(m51|gs46)-[A-Za-z0-9]{12}")
                 && lines.get(1).equals("application/x-grinsight-m51");
-        if (lines.size() == 2 && PhotoSource.validDirectory(lines.get(0))
-                && (lines.get(1).equals("application/x-grinsight-image")
-                || lines.get(1).equals("application/x-grinsight-camera"))) {
-            choosePhoto(slot(lines.get(0)), lines.get(1).equals("application/x-grinsight-camera"));
-            return;
-        }
         boolean receipt = lines.size() == 2
                 && lines.get(0).matches("GrinSight-(Mainnet|Testnet)-[1-9][0-9]{0,19}\\.(gsz|gskpoint|gsk51|gsrpoint)")
                 && lines.get(1).equals("application/octet-stream");
@@ -299,69 +249,6 @@ final class FileExports {
         }
     }
 
-    private void choosePhoto(Path folder, boolean camera) {
-        savedCamera = false;
-        if (!Files.isDirectory(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
-            finish("failed");
-            return;
-        }
-        try {
-            Intent intent = new Intent(camera ? MediaStore.ACTION_IMAGE_CAPTURE : Intent.ACTION_OPEN_DOCUMENT);
-            if (camera) {
-                captureUri = BoardPhotoCapture.begin(activity, folder);
-                intent.putExtra(MediaStore.EXTRA_OUTPUT, captureUri);
-                intent.setClipData(ClipData.newRawUri("GrinSight", captureUri));
-                intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } else {
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType("image/*");
-                intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/jpeg", "image/png", "image/webp"});
-                intent.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
-                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            }
-            List<ResolveInfo> pickers = activity.getPackageManager().queryIntentActivities(
-                    intent, PackageManager.MATCH_DEFAULT_ONLY | PackageManager.MATCH_SYSTEM_ONLY);
-            if (pickers.isEmpty() || pickers.get(0).activityInfo == null) {
-                clearPhoto();
-                finish("failed");
-                return;
-            }
-            ResolveInfo picker = pickers.get(0);
-            intent.setComponent(new ComponentName(picker.activityInfo.packageName, picker.activityInfo.name));
-            photoFolder = folder;
-            pending = new byte[0];
-            request = activePicker = nextRequest++;
-            activity.startActivityForResult(intent, request);
-        } catch (RuntimeException unavailable) {
-            activePicker = 0;
-            pending = null;
-            clearPhoto();
-            finish("failed");
-        }
-    }
-
-    private void clearPhoto() {
-        BoardPhotoCapture.end(activity, captureUri);
-        captureUri = null;
-        photoFolder = null;
-    }
-
-    private String readPhoto(Path folder, boolean camera, Intent data) throws IOException {
-        if (camera) {
-            Path file = folder.resolve("capture.jpg");
-            if (!Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return "failed";
-            if (Files.size(file) > PhotoSource.MAX) return "too-large";
-            try (InputStream source = Files.newInputStream(file)) {
-                return PhotoSource.copy(source, folder);
-            }
-        }
-        int read = Intent.FLAG_GRANT_READ_URI_PERMISSION;
-        if (data == null || (data.getFlags() & read) == 0 || !mayAccess(data.getData(), read)) return "failed";
-        try (InputStream source = activity.getContentResolver().openInputStream(data.getData())) {
-            return PhotoSource.copy(source, folder);
-        }
-    }
-
     private static long receiptLimit(String name) {
         if (name.endsWith(".gsz")) return MAX_GSZ;
         if (name.endsWith(".gskpoint")) return MAX_GSKPOINT;
@@ -412,17 +299,6 @@ final class FileExports {
         pending = null;
         long size = transferSize;
         transferSize = 0;
-        if (photoFolder != null) {
-            Path folder = photoFolder;
-            boolean camera = captureUri != null;
-            clearPhoto();
-            if (code != Activity.RESULT_OK) {
-                finish("cancelled");
-            } else {
-                writeAsync(bytes, () -> readPhoto(folder, camera, data));
-            }
-            return;
-        }
         if (importFolder != null) {
             Path folder = importFolder;
             importFolder = null;

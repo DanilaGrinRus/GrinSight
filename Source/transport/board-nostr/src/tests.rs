@@ -1,6 +1,5 @@
 use super::*;
 use fly_paycore_board_pipe::{BoardIdentity, Category, Draft, LISTING_SECS};
-use nostr_sdk::pool::RelayPoolNotification;
 use std::net::SocketAddr;
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::{accept_async, tungstenite::Message as Frame};
@@ -22,7 +21,7 @@ async fn escaped_reply_is_checked_before_wrapping() {
 
 #[test]
 fn photo_overflow_preserves_signed_text() -> Result<(), Box<dyn std::error::Error>> {
-    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS, PROOF_BITS};
+    use fly_paycore_board_pipe::{MAX_PHOTOS, PROOF_BITS};
     let key = Keys::generate();
     let mut tags = vec![
         Tag::parse(["d","overflow"] )?, Tag::parse(["title","Six photos"])?,
@@ -30,35 +29,34 @@ fn photo_overflow_preserves_signed_text() -> Result<(), Box<dyn std::error::Erro
         Tag::parse(["expiration", &(NOW + LISTING_SECS).to_string()])?,
     ];
     for i in 0..=MAX_PHOTOS {
-        let photo = Photo { host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}") };
-        tags.push(Tag::parse(["image", &photo.url()])?);
+        tags.push(Tag::parse(["image", &format!("https://example.invalid/{i}.jpg")])?);
     }
     let event = EventBuilder::new(listing::KIND, "Keep this text").tags(tags)
-        .custom_created_at(Timestamp::from_secs(NOW)).pow(u8::try_from(PROOF_BITS)?).sign_with_keys(&key)?;
+        .custom_created_at(Timestamp::from_secs(NOW)).finalize_unsigned(key.public_key())
+        .mine(&SingleThreadPow, std::num::NonZeroU8::try_from(u8::try_from(PROOF_BITS)?)?)?.finalize(&key)?;
     let item = listing::read(&event, BOARD, NOW).ok_or_else(err)?;
     assert_eq!(item.text, "Keep this text");
-    assert_eq!(item.photos.len(), MAX_PHOTOS);
+    assert!(item.photos.is_empty());
+    assert_eq!(item.icon, "other");
     Ok(())
 }
 
 #[test]
-fn photo_listing_fits_previous_tag_limit() -> Result<(), Box<dyn std::error::Error>> {
-    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS};
+fn icon_listing_fits_previous_tag_limit() -> Result<(), Box<dyn std::error::Error>> {
     let key = Keys::generate();
     let mut ad = draft();
-    ad.photos = (0..MAX_PHOTOS).map(|i| Photo {
-        host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}"),
-    }).collect();
+    ad.icon = "camera".into();
+    ad.tags = (0..5).map(|i| format!("topic{i}")).collect();
     let build = |draft: &Draft| listing::build(listing::Publication {
         key: &key, identifier: "compat", coordinate: BOARD, draft, locale: "ru",
         created_at: NOW, published_at: NOW, sold: false,
     }, &AtomicBool::new(false));
-    assert_eq!(fly_paycore_board_pipe::hashtag_limit(true, true, false, MAX_PHOTOS), 0);
+    assert_eq!(fly_paycore_board_pipe::hashtag_limit(true, true, false, 1), 4);
     assert!(build(&ad).is_none());
-    ad.tags.clear();
+    ad.tags.pop();
     let event = build(&ad).ok_or_else(err)?;
     assert_eq!(event.tags.len(), 16);
-    assert_eq!(listing::read(&event, BOARD, NOW).ok_or_else(err)?.photos, ad.photos);
+    assert_eq!(listing::read(&event, BOARD, NOW).ok_or_else(err)?.icon, ad.icon);
     Ok(())
 }
 
@@ -95,7 +93,7 @@ async fn local_board() -> Result<Board, std::io::Error> {
     drop(reserved);
     let key = Keys::generate();
     let record = EventBuilder::new(RECORD_KIND, r#"{"name":"Local","rules":"Synthetic","relays":[]}"#)
-        .tag(Tag::identifier("grinsight-board-test")).sign_with_keys(&key).map_err(|_| err())?;
+        .tag(Tag::identifier("grinsight-board-test")).finalize(&key).map_err(|_| err())?;
     let config = Config {
         backup_only: false, route: Route::Direct,
         data_dir: std::env::temp_dir().to_string_lossy().into_owned(),
@@ -198,8 +196,7 @@ async fn silent_and_refusing_relays_keep_a_bounded_retry() -> Result<(), Box<dyn
             if !refuse { tokio::time::sleep(Duration::from_secs(2)).await; }
             Ok::<_, Box<dyn std::error::Error + Send + Sync>>(attempts)
         });
-        board.interact.connect().await;
-        board.interact.wait_for_connection(LOOK_BUDGET).await;
+        board.interact.connect().and_wait(LOOK_BUDGET).await;
         let event = read_listing(&Keys::generate(), "retry", Timestamp::now().as_secs(), false)?;
         let budget = if refuse { Duration::from_secs(11) } else { Duration::from_millis(500) };
         let result = tokio::time::timeout(budget + Duration::from_secs(1),
@@ -219,7 +216,7 @@ fn draft() -> Draft {
     Draft {
         title: "Synthetic listing".into(), text: "Test text".into(), category: Category::Sell,
         price: Some("0.35".into()), location: Some("Берлин".into()),
-        tags: vec!["furniture".into()], photos: Vec::new(),
+        tags: vec!["furniture".into()], photos: Vec::new(), icon: String::new(),
     }
 }
 
@@ -231,29 +228,39 @@ fn read_listing(keys: &Keys, d: &str, created_at: u64, sold: bool) -> Result<Eve
 }
 
 #[test]
-fn photos_keep_cover_and_disappear_on_withdrawal() -> Result<(), Box<dyn std::error::Error>> {
-    use fly_paycore_board_pipe::{Photo, MAX_PHOTOS, PHOTO_HOSTS};
+fn merged_page_is_bounded_deduplicated_and_newest_first() -> Result<(), Box<dyn std::error::Error>> {
+    let keys = Keys::generate();
+    let event = |at| EventBuilder::new(Kind::TextNote, "page")
+        .custom_created_at(Timestamp::from_secs(at)).finalize(&keys);
+    let recent = event(NOW)?;
+    let middle = event(NOW - 1)?;
+    let mut page = BTreeSet::new();
+    let filter = Filter::new().limit(2);
+    for e in [middle.clone(), recent.clone(), event(NOW - 2)?, recent.clone()] {
+        insert_recent(&mut page, e, &filter);
+    }
+    assert_eq!(page.into_iter().collect::<Vec<_>>(), [recent, middle]);
+    Ok(())
+}
+
+#[test]
+fn unknown_icon_falls_back_and_disappears_on_withdrawal() -> Result<(), Box<dyn std::error::Error>> {
     let key = Keys::generate();
     let mut ad = draft();
     ad.tags.clear();
-    ad.photos = (0..MAX_PHOTOS).rev().map(|i| Photo {
-        host: PHOTO_HOSTS[0].into(), sha256: format!("{i:064x}"),
-    }).collect();
+    ad.icon = "unknown".into();
     let build = |d: &Draft, sold: bool| listing::build(listing::Publication {
         key: &key, identifier: "gallery", coordinate: BOARD, draft: d, locale: "ru",
         created_at: NOW, published_at: NOW, sold,
     }, &AtomicBool::new(false));
     let event = build(&ad, false).ok_or_else(err)?;
-    assert_eq!(event.tags.len(), 16);
+    assert_eq!(event.tags.len(), 12);
     assert!(event.tags.len() <= usize::from(super::listing_tag_limit()));
     let view = listing::read(&event, BOARD, NOW).ok_or_else(err)?;
-    assert_eq!(view.photos, ad.photos);
+    assert_eq!(view.icon, "other");
     let sold = build(&ad, true).ok_or_else(err)?;
-    assert!(listing::read(&sold, BOARD, NOW).ok_or_else(err)?.photos.is_empty());
+    assert!(listing::read(&sold, BOARD, NOW).ok_or_else(err)?.icon.is_empty());
     ad.category = Category::People;
-    assert!(build(&ad, false).is_none());
-    ad.category = Category::Sell;
-    ad.photos.push(Photo { host: PHOTO_HOSTS[1].into(), sha256: "ff".repeat(32) });
     assert!(build(&ad, false).is_none());
     Ok(())
 }
@@ -303,7 +310,7 @@ fn proof_binds_content_and_wallet_requisites_are_refused() -> Result<(), Box<dyn
 fn expired_or_unbound_record_does_not_augment_fixed_relay_list() -> Result<(), Box<dyn std::error::Error>> {
     let keys = Keys::generate();
     let record = EventBuilder::new(RECORD_KIND,r#"{"name":"Example","rules":"Synthetic","relays":["wss://untrusted.invalid"]}"#)
-        .tag(Tag::identifier("grinsight-board-test")).sign_with_keys(&keys)?;
+        .tag(Tag::identifier("grinsight-board-test")).finalize(&keys)?;
     let mut config = Config {
         backup_only:false, route:Route::Direct, data_dir: String::new(),
         identity:BoardIdentity { public_key:keys.public_key().to_hex(), record:record.as_json(), revoked:vec![],
@@ -316,7 +323,7 @@ fn expired_or_unbound_record_does_not_augment_fixed_relay_list() -> Result<(), B
     config.identity.revoked.push(keys.public_key().to_hex());
     assert!(check_record(&config,&record).is_none());
     let wrong = EventBuilder::new(RECORD_KIND,record.content).tag(Tag::identifier("foreign"))
-        .sign_with_keys(&keys)?;
+        .finalize(&keys)?;
     config.identity.revoked.clear();
     assert!(check_record(&config,&wrong).is_none());
     Ok(())
@@ -363,10 +370,9 @@ async fn open() -> Result<(tokio::net::TcpListener, SocketAddr, Client), std::io
 async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_write() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let (listener,_,reader) = open().await?;
     let reading = tokio::spawn(handshake(listener,None));
-    reader.connect().await;
-    reader.wait_for_connection(LOOK_BUDGET).await;
+    reader.connect().and_wait(LOOK_BUDGET).await;
     // Exercise the actual SDK on a relay that challenges for authentication.
-    let mut notices = reader.notifications();
+    let mut notices = reader.raw_notifications();
     let query = feed_filter(&Route::Direct,BOARD,false,NOW);
     let relay = reader.relays().await.into_values().next().ok_or_else(err)?;
     let page = read_relay_feed(relay, query, LOOK_BUDGET).await.ok_or_else(err)?;
@@ -377,13 +383,12 @@ async fn direct_reader_writes_no_auth_or_tags_and_positive_ok_is_needed_for_writ
     assert_eq!(filter.len(),3);
     assert!(filter.contains_key("kinds") && filter.contains_key("since") && filter.contains_key("limit"));
     while let Ok(notice) = notices.try_recv() {
-        assert!(!matches!(notice, RelayPoolNotification::Event { .. }));
+        assert!(!matches!(notice, ClientNotification::Event { .. }));
     }
     let (listener,_,writer) = open().await?;
     let event = read_listing(&Keys::generate(),"write",Timestamp::now().as_secs(),false)?;
     let writes = tokio::spawn(handshake(listener,Some(event.id.to_hex())));
-    writer.connect().await;
-    writer.wait_for_connection(LOOK_BUDGET).await;
+    writer.connect().and_wait(LOOK_BUDGET).await;
     assert!(send(&writer,&event).await == Delivery::Accepted);
     let sent = writes.await??;
     assert_eq!(sent.get(0).and_then(serde_json::Value::as_str),Some("EVENT"));
@@ -420,12 +425,10 @@ async fn lost_relay_ack_and_retry_store_one_listing_and_one_sealed_reply() -> Re
     let new_writer = || async {
         let writer = client(None);
         writer.add_relay(format!("ws://{address}")).await?;
-        writer.connect().await;
-        writer.wait_for_connection(LOOK_BUDGET).await;
+        writer.connect().and_wait(LOOK_BUDGET).await;
         Ok::<_, Box<dyn std::error::Error + Send + Sync>>(writer)
     };
-    first_writer.connect().await;
-    first_writer.wait_for_connection(LOOK_BUDGET).await;
+    first_writer.connect().and_wait(LOOK_BUDGET).await;
     let author = Keys::generate();
     let at = Timestamp::now().as_secs();
     let publication = || listing::build(listing::Publication {
@@ -475,8 +478,8 @@ async fn reply_wrap_exposes_only_recipient_and_binds_thread_and_sender() -> Resu
         version:1,listing:"a".repeat(64),
         message:Message { kind:MessageKind::Text,text:"synthetic reply".into() },
     })?;
-    let rumor = EventBuilder::private_msg_rumor(recipient.public_key(),body).build(sender.public_key());
-    let wrap = EventBuilder::gift_wrap(&sender,&recipient.public_key(),rumor,[]).await?;
+    let rumor = EventBuilder::new(Kind::PrivateDirectMessage, body).tag(Tag::public_key(recipient.public_key())).finalize_unsigned(sender.public_key());
+    let wrap = GiftWrapBuilder::new(recipient.public_key(), rumor).finalize_async(&sender).await?;
     assert_eq!(wrap.tags.len(),1);
     assert_ne!(wrap.pubkey,sender.public_key());
     let opened = unwrap_verified_sender(&recipient,&wrap).await?;
@@ -492,7 +495,7 @@ fn a_published_contact_carries_grinsight_and_its_own_tags() -> Result<(), Box<dy
     let key = Keys::generate();
     let person = Draft {
         title: "Anna".into(), text: "Synthetic person".into(), category: Category::People,
-        price: None, location: Some("Berlin".into()), tags: vec!["design".into(), "tea".into()], photos: Vec::new(),
+        price: None, location: Some("Berlin".into()), tags: vec!["design".into(), "tea".into()], photos: Vec::new(), icon: String::new(),
     };
     let event = listing::build(listing::Publication {
         key:&key,identifier:"person",coordinate:BOARD,draft:&person,locale:"en",
@@ -524,7 +527,7 @@ fn a_copy_of_the_book_is_ours_only_with_its_author_and_d() -> Result<(), Box<dyn
     let other = Keys::generate();
     let d = "0123456789abcdef0123456789abcdef";
     let event = |by: &Keys, tags: Vec<Tag>, at: u64| EventBuilder::new(RECORD_KIND, "AQ==").tags(tags)
-        .custom_created_at(Timestamp::from_secs(at)).sign_with_keys(by);
+        .custom_created_at(Timestamp::from_secs(at)).finalize(by);
     let good = event(&keys, vec![Tag::parse(["d", d])?], NOW)?;
     assert!(backup_event(&good, &keys.public_key(), d, NOW));
     assert!(!backup_event(&event(&other, vec![Tag::parse(["d", d])?], NOW)?, &keys.public_key(), d, NOW));

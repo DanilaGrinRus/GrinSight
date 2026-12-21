@@ -12,7 +12,7 @@
 # a one-use test certificate. A later XT build requires a fresh test install.
 # Add -M51Acceptance only to that local prototype to start with the M5.1 pair.
 # The default (also -StagedLayout for old callers) builds four UI stages
-# using one Cargo job. -MonolithicLayout is only for local comparisons.
+# with a memory-based job limit. -MonolithicLayout is only for local comparisons.
 # -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
 # probe-debug.keystore, the Android targets and out; C:\DHW\ui-probe by default.
 param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX86_64, [switch]$UnsignedCandidate,
@@ -80,8 +80,8 @@ if (!$NoBuild -and !$CoreOnly) {
     if ([string]::IsNullOrWhiteSpace($SkiaCacheDirectory)) {
         $SkiaCacheDirectory = 'C:\DHW\.toolchain\android-skia'
     }
-    if (!(Test-Path -LiteralPath "$core\ui\vendor-crates" -PathType Container)) {
-        throw 'The Android UI build requires ui\vendor-crates for offline dependency resolution.'
+    if (!(Test-Path -LiteralPath "$core\vendor-crates" -PathType Container)) {
+        throw 'The Android UI build requires vendor-crates for offline dependency resolution.'
     }
     # Remove-Item, not SetEnvironmentVariable(name, $null): PowerShell 7.5+ leaves an empty variable behind that way,
     # and an empty DOCS_RS makes skia-bindings take its docs.rs bindings, whose symbols the Skia library does not have.
@@ -94,12 +94,16 @@ if (!$NoBuild -and !$CoreOnly) {
 }
 
 $sdk = 'C:\DHW\.toolchain\android-sdk'
-$ndk = Get-ChildItem (Join-Path $sdk 'ndk') -Directory | Sort-Object { [version]$_.Name } | Select-Object -Last 1 | ForEach-Object FullName
-$bt = Join-Path $sdk 'build-tools\36.0.0'
-$jar = Join-Path $sdk 'platforms\android-36\android.jar'
+$ndk = Join-Path $sdk 'ndk\30.0.16248370'
+$bt = Join-Path $sdk 'build-tools\37.0.0'
+$jar = Join-Path $sdk 'platforms\android-37.2\android.jar'
 $adb = Join-Path $sdk 'platform-tools\adb.exe'
 $emu = Join-Path $sdk 'emulator\emulator.exe'
 $llvm = Join-Path $ndk 'toolchains\llvm\prebuilt\windows-x86_64\bin'
+foreach ($required in $jar, "$bt\aapt2.exe", "$bt\d8.bat", "$bt\apksigner.bat", "$bt\zipalign.exe", "$llvm\llvm-ar.exe") {
+    if (-not (Test-Path -LiteralPath $required -PathType Leaf)) { throw "Missing Android SDK component: $required" }
+}
+# Update the compiler independently of Android runtime behaviour and device support.
 $api = 26
 # Pin the ABI and filename spelling for each build.
 $targets = @(@{ triple = 'aarch64-linux-android'; abi = 'arm64-v8a'; label = 'arm64' })
@@ -123,7 +127,7 @@ $env:ANDROID_NDK_HOME = $ndk; $env:ANDROID_NDK_ROOT = $ndk; $env:ANDROID_NDK = $
 Say "NDK $ndk"
 
 $coreTarget = Join-Path $root 'target-android-core'
-$uiTarget = Join-Path $root 'target-android-ui'
+$uiTarget = $coreTarget
 # XT, comparison builds and direct Cargo runs can all replace the same .so.
 # Invalidate before building. Only allow reuse of the verified default UI.
 foreach ($t in $targets) {
@@ -164,29 +168,33 @@ if (-not $NoBuild) {
     $env:CARGO_ENCODED_RUSTFLAGS = ($releaseFlags + @('-L', "native=$stub")) -join [char]31
     foreach ($t in $targets) {
         $triple = $t.triple
+        $workers = & py -3 "$core\tools-release\build-jobs.py" core
+        if ($LASTEXITCODE -ne 0 -or $workers -notmatch '^[1-8]$') { throw 'Invalid build job count.' }
         foreach ($job in $coreJobs) {
             $name, $dir, $extra = $job.name, $job.dir, $job.flags
             $env:CARGO_TARGET_DIR = $coreTarget
             $started = Get-Date
             $part = Join-Path $out "build-$name-$triple.log"
             Push-Location $dir
-            cmd /c "cargo build --release --locked --offline --target $triple $extra 2>&1" | Out-File -FilePath $part -Encoding utf8
+            cmd /c "cargo build --release --locked --offline --jobs $workers --timings --target $triple $extra 2>&1" | Out-File -FilePath $part -Encoding utf8
             $code = $LASTEXITCODE
             Pop-Location
-            Say "$name $triple build exit=$code seconds=$([int]((Get-Date) - $started).TotalSeconds)"
+            Say "$name $triple build exit=$code jobs=$workers seconds=$([int]((Get-Date) - $started).TotalSeconds)"
             if ($code -ne 0) { Select-String -Path $part -Pattern 'error' | Select-Object -First 15 | ForEach-Object { Say ("   " + $_.Line) }; exit 1 }
         }
         if ($CoreOnly) { continue }
         # Both Cargo and the pinned Skia binary input are offline.
+        $workers = & py -3 "$core\tools-release\build-jobs.py" ui
+        if ($LASTEXITCODE -ne 0 -or $workers -notmatch '^[1-8]$') { throw 'Invalid UI job count.' }
         $env:CARGO_TARGET_DIR = $uiTarget
         $started = Get-Date
         $part = Join-Path $out "build-ui-$triple.log"
         Push-Location "$core\ui\app"
         $uiFlags = if ($MonolithicLayout) { '--no-default-features' } else { '' }
-        cmd /c "cargo build --release --locked --offline --jobs 1 --lib --target $triple $uiFlags 2>&1" | Out-File -FilePath $part -Encoding utf8
+        cmd /c "cargo build --release --locked --offline --jobs $workers --timings --lib --target $triple $uiFlags 2>&1" | Out-File -FilePath $part -Encoding utf8
         $code = $LASTEXITCODE
         Pop-Location
-        Say "ui $triple build exit=$code seconds=$([int]((Get-Date) - $started).TotalSeconds)"
+        Say "ui $triple build exit=$code jobs=$workers seconds=$([int]((Get-Date) - $started).TotalSeconds)"
         if ($code -ne 0) { Select-String -Path $part -Pattern 'error' | Select-Object -First 15 | ForEach-Object { Say ("   " + $_.Line) }; exit 1 }
         if (!$MonolithicLayout) {
             & py -3 "$core\ui\app\layout\stages\check.py" --dep-info "$uiTarget\$triple\release\libfly_ui.d"
@@ -254,10 +262,9 @@ $res = Join-Path $out 'res'
 New-Item -ItemType Directory -Force -Path "$res\drawable-nodpi" | Out-Null
 Copy-Item -Path "$core\android\res\*" -Destination $res -Recurse
 # The window's 1254 px picture scaled to 768 px: the largest the launcher and the splash screen
-# draw it is 668 px (xxxhdpi). Remake dist-files\grinsight-icon-768.png when images\icon.png changes.
+# draw it is 668 px (xxxhdpi). Remake dist-files\grinsight-icon-768.png when dist-files\grinsight-icon-source.png changes.
 Copy-Item "$core\dist-files\grinsight-icon-768.png" "$res\drawable-nodpi\grinsight_mark.png"
 # ---- Java: the window's activity and the core service (core-v0.2\android\java)
-$bt36 = $bt
 $obj = Join-Path $out 'obj'; $dex = Join-Path $out 'dex'
 foreach ($d in $obj, $dex) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
 $java = Get-ChildItem "$core\android\java" -Recurse -Filter *.java | ForEach-Object FullName
@@ -275,7 +282,7 @@ foreach ($t in $tests) {
     if ($c -ne 0) { exit 1 }
 }
 $classes = Get-ChildItem $obj -Recurse -Filter *.class | ForEach-Object FullName
-$c = Tool (Join-Path $bt36 'd8.bat') (@('--release', '--min-api', "$api", '--lib', $jar, '--output', $dex) + $classes)
+$c = Tool (Join-Path $bt 'd8.bat') (@('--release', '--min-api', "$api", '--lib', $jar, '--output', $dex) + $classes)
 if ($c -ne 0) { Say "d8 failed"; exit 1 }
 $manifest = Join-Path $out 'AndroidManifest.xml'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
@@ -303,9 +310,6 @@ $manifestText = @'
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <queries>
         <intent>
-            <action android:name="android.media.action.IMAGE_CAPTURE" />
-        </intent>
-        <intent>
             <action android:name="android.intent.action.CREATE_DOCUMENT" />
             <category android:name="android.intent.category.OPENABLE" />
             <data android:mimeType="*/*" />
@@ -323,11 +327,6 @@ $manifestText = @'
         android:hasCode="true"
         android:extractNativeLibs="true"
         android:allowBackup="false">
-        <provider
-            android:name="org.grinsight.fly.BoardPhotoCapture"
-            android:authorities="org.grinsight.fly.boardcamera"
-            android:exported="false"
-            android:grantUriPermissions="true" />
         <service
             android:name=".CoreService"
             android:process=":core"
@@ -374,7 +373,6 @@ if ($LocalXT) {
     $xtManifest.DocumentElement.SetAttribute('package', $xtPackage)
     $app = $xtManifest.SelectSingleNode('/manifest/application')
     [void]$app.SetAttribute('label', $androidNs, 'GrinSight XT')
-    [void]$app.SelectSingleNode('provider').SetAttribute('authorities', $androidNs, "$xtPackage.boardcamera")
     foreach ($component in $app.SelectNodes('activity|service')) {
         $class = $component.GetAttribute('name', $androidNs)
         if ($class.StartsWith('.')) { [void]$component.SetAttribute('name', $androidNs, "org.grinsight.fly$class") }
@@ -399,6 +397,7 @@ $noticeZip = [System.IO.Compression.ZipFile]::Open($base, 'Update')
 try {
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, (Join-Path $dex 'classes.dex'), 'classes.dex')
     [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\dist-files\LICENSE-GPL-3.0.txt", 'assets/licenses/LICENSE-GPL-3.0.txt')
+    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\dist-files\SKIA-LICENSE.txt", 'assets/licenses/LICENSE-Skia.txt')
     foreach ($font in 'Onest','Inter','DejaVu','WalletCJK') {
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($noticeZip, "$core\ui\app\fonts\LICENSE-$font.txt", "assets/licenses/LICENSE-$font.txt")
     }
@@ -418,6 +417,12 @@ function Assert-ApkLyrebird([string]$unsigned, [string[]]$abis, [object[]]$libra
             } finally { $reader.Dispose() }
         }
     } finally { $archive.Dispose() }
+}
+function Test-ApkSignerField([string[]]$Lines, [string]$Field, [string]$Expected) {
+    # Build Tools 37 labels the signing scheme instead of numbering the signer.
+    $rows = @($Lines -cmatch ([regex]::Escape(" certificate ${Field}: ")))
+    if ($rows.Count -ne 1) { return $false }
+    return $rows[0] -cmatch ('^(?:Signer #1|V3\.0 Signer:)' + [regex]::Escape(" certificate ${Field}: $Expected") + '$')
 }
 function Sign-ReleaseApk([string]$unsigned, [string]$signedPath, [string[]]$abis) {
     if ($LocalXT) { throw 'XT cannot use release signing.' }
@@ -454,7 +459,7 @@ function Sign-ReleaseApk([string]$unsigned, [string]$signedPath, [string[]]$abis
     }
     if ($result -ne 0 -or !(Test-Path -LiteralPath $signedPath -PathType Leaf)) { throw 'APK signing failed.' }
     $certificate = & $signer verify --print-certs $signedPath
-    if ($LASTEXITCODE -ne 0 -or $certificate -notcontains 'Signer #1 certificate SHA-256 digest: 891600203fa03bc1d3f5e2a8e2c3b6bd60d73bd1246b368984d003d54f54ba0a') {
+    if ($LASTEXITCODE -ne 0 -or !(Test-ApkSignerField $certificate 'SHA-256 digest' '891600203fa03bc1d3f5e2a8e2c3b6bd60d73bd1246b368984d003d54f54ba0a')) {
         throw 'Android signing certificate differs from the published 0.4.6 APK.'
     }
 }
@@ -502,7 +507,7 @@ foreach ($t in $targets) {
             '--key-pass','env:GRINSIGHT_XT_TEMP_PASS','--out',$apk,$aligned)
         if ($c -ne 0) { throw 'XT test signing failed.' }
         $certificate = & $signer verify --print-certs $apk
-        if ($LASTEXITCODE -ne 0 -or $certificate -cnotcontains 'Signer #1 certificate DN: CN=GrinSight XT Local') {
+        if ($LASTEXITCODE -ne 0 -or !(Test-ApkSignerField $certificate 'DN' 'CN=GrinSight XT Local')) {
             throw 'XT test signature verification failed.'
         }
     } else {
@@ -513,7 +518,7 @@ foreach ($t in $targets) {
         $expected = @($selected | ForEach-Object { "lib/$abi/$($_.name)" })
         $actual = @($packed.Entries | Where-Object { $_.FullName.StartsWith('lib/') } | ForEach-Object FullName)
         if (Compare-Object -CaseSensitive $expected $actual) { throw "Unexpected native programs in the $abi APK." }
-        foreach ($notice in 'GPL-3.0','Onest','Inter','DejaVu','WalletCJK') {
+        foreach ($notice in 'GPL-3.0','Onest','Inter','DejaVu','WalletCJK','Skia') {
             $entry = $packed.GetEntry("assets/licenses/LICENSE-$notice.txt")
             if (!$entry -or !$entry.Length) { throw "Missing license for the $abi APK: $notice" }
         }

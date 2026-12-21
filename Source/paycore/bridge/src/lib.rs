@@ -42,6 +42,8 @@ pub use onion::{OnionFactory, ONION_HOLD, ONION_MAX_ASKS, ONION_MIN_AMOUNT, ONIO
 pub mod runner;
 // 0.5.3: the methods of `Bridge`, by what they do; each file holds one `impl Bridge`.
 mod setup;
+mod person;
+pub use person::{ContactChannel, PersonRoutes, PERSON_I2P};
 mod call;
 mod dispatch;
 mod tx_observation;
@@ -461,6 +463,8 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     /// The owner approved automatic finalization of these specific sends.
     /// It lives as long as the signing contexts, in this unlocked session.
     auto_finalize: BTreeMap<[u8; 16], Instant>,
+    // Local policy for authenticated incoming text only. Not part of the ledger.
+    blocked_chat: BTreeSet<[u8; 32]>,
     /// Pasted or claimed replies wait for the owner for this signing session.
     manual_finalize: BTreeSet<[u8; 16]>,
     /// The mailbox authenticates the envelope ID and sender. Bind each

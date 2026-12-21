@@ -259,7 +259,7 @@ fn receiver_can_cancel_without_opening_a_listener() -> io::Result<()> {
     let root = tempfile::tempdir()?;
     let mut session = Session::new(root.path(), Net::Main);
     assert!(session.mode.is_none() && session.listen.is_none() && session.job.is_none());
-    let old = VerifiedPair::verify_candidate(OLD_M3, OLD_M5, NOW)?;
+    let old = VerifiedPair::open(OLD_M3, OLD_M5, NOW)?;
     let current = VerifiedPair::verify_history(RELEASE_RECEIPT, RELEASE_HISTORY, NOW)?;
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let addr = listener.local_addr()?;

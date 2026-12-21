@@ -19,19 +19,19 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
+. (Join-Path $PSScriptRoot 'tools-release\windows-crt.ps1')
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
 $mark = Get-GrinSightPackageMark
 $name = "GrinSight-$version$mark-windows-x64-portable"
 # The program for Tor bridges is not built here: it is the lyrebird of the official Tor Expert
 # Bundle, fetched and checked by get-tor-bridge-programs.ps1 (the archive's SHA-256 is pinned
-# there). The two files taken from it are pinned here as well: they are the very bytes every
-# Windows package has carried since 0.4.6. Change these together with the archive's pin.
-$torVersion = '16.0.1'
+# in tools-release/tor-bundle.txt). Change the two file pins together with the archive's pin.
+$torVersion = (ConvertFrom-StringData (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'tools-release\tor-bundle.txt') -Raw -ErrorAction Stop)).version
 $torPlatform = 'windows-x86_64'
 $torParts = @(
     @{ from = 'tor\pluggable_transports\lyrebird.exe'; to = 'bin\lyrebird.exe'
-       sha256 = '9339fb4b7a41fab806e6a7961dc15afed29b8931291c4d2b756db74c471438ac' },
+       sha256 = 'a4db7e0d98079297231b804dee9f530face815bc1127b19636a158eef77a417c' },
     @{ from = 'docs\lyrebird.txt'; to = 'LICENSE-lyrebird.txt'
        sha256 = '93cc0affdffdaed8abca7e19b74fe31c3268d8117ddc45506872a300f77d166b' })
 $torReport = @(& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'get-tor-bridge-programs.ps1') `
@@ -61,7 +61,10 @@ $licenses = foreach ($font in 'Onest','Inter','DejaVu','WalletCJK') {
     $font + [Environment]::NewLine + [IO.File]::ReadAllText((Join-Path $PSScriptRoot "ui\app\fonts\LICENSE-$font.txt"))
 }
 [IO.File]::WriteAllText((Join-Path $tree 'FONT-LICENSES.txt'), ($licenses -join ([Environment]::NewLine * 2)))
-$allowed += 'FONT-LICENSES.txt'
+[IO.File]::Copy((Join-Path $PSScriptRoot 'dist-files\SKIA-LICENSE.txt'), (Join-Path $tree 'SKIA-LICENSE.txt'), $false)
+$allowed += @('FONT-LICENSES.txt','SKIA-LICENSE.txt')
+Copy-GrinSightCrt -Destination $tree
+$allowed += @((Get-GrinSightCrtPins).Keys)
 Copy-Item -LiteralPath $WindowExe -Destination (Join-Path $tree 'GrinSight.exe')
 Copy-Item -LiteralPath $ChainExe -Destination (Join-Path $tree 'bin\grinsight-chain.exe')
 Copy-Item -LiteralPath $HostExe -Destination (Join-Path $tree 'bin\grinsight-host.exe')
@@ -86,6 +89,7 @@ $portableReadme = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'dist-files\RE
     "Chain freshness and payment confirmation are checked separately." + [Environment]::NewLine +
     "When sending a payment or issuing an invoice, keep the wallet open and unlocked until the exchange finishes. After a restart, check unfinished payments before starting a new exchange. A saved final transaction can be sent again." + [Environment]::NewLine +
     [Environment]::NewLine + $portableReadme))
+Assert-GrinSightCrt -Directory $tree
 $catalog = foreach ($rel in ($allowed | Sort-Object)) {
     if ($rel -ne 'SHA256SUMS.txt') {
         (Get-FileHash -LiteralPath (Join-Path $tree $rel)).Hash.ToLowerInvariant() + '  ' + $rel.Replace('\','/')

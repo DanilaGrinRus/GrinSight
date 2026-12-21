@@ -2,8 +2,8 @@
 //! on the writer, live profile, endpoints, or dispatch. No production RPC.
 use super::{Document, Network};
 use chacha20poly1305::{
-    aead::{AeadInPlace, KeyInit},
-    XChaCha20Poly1305, XNonce,
+    aead::{AeadInOut, KeyInit},
+    XChaCha20Poly1305,
 };
 use std::io::{self, Read, Write};
 use zeroize::Zeroizing;
@@ -47,10 +47,10 @@ pub(super) fn read(
     )
     .map_err(|_| ())?;
     XChaCha20Poly1305::new((&*key).into())
-        .decrypt_in_place_detached(
-            XNonce::from_slice(header.get(34..58).ok_or(())?),
+        .decrypt_inout_detached(
+            header.get(34..58).ok_or(())?.try_into().map_err(|_| ())?,
             &header,
-            &mut body,
+            body.as_mut_slice().into(),
             (&mac).into(),
         )
         .map_err(|_| ())?;
@@ -58,15 +58,15 @@ pub(super) fn read(
 }
 
 pub(super) fn parse(body: &[u8], network: Network) -> Result<Document, ()> {
-    let doc: Document = serde_json::from_slice(body).map_err(|_| ())?;
+    let doc: Document = serde_json::from_slice(body).map_err(|e| eprintln!("transfer fixture schema at {}:{}", e.line(), e.column()))?;
     // Named fields in v1 always have the documented order. This also catches
     // arrays supplied for structs, missing nulls and duplicate map keys.
     let mut check = Exact(body);
-    serde_json::to_writer(&mut check, &doc).map_err(|_| ())?;
+    serde_json::to_writer(&mut check, &doc).map_err(|_| eprintln!("transfer fixture noncanonical at byte {}", body.len().saturating_sub(check.0.len())))?;
     if !check.0.is_empty() {
         return Err(());
     }
-    doc.validate(network).map_err(|_| ())?;
+    doc.validate(network).map_err(|_| eprintln!("transfer fixture validation"))?;
     Ok(doc)
 }
 

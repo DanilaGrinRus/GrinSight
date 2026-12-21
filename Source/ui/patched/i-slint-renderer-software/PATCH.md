@@ -1,10 +1,10 @@
-# GrinSight's copy of `i-slint-renderer-software` 1.19.0
+# GrinSight's copy of `i-slint-renderer-software` 1.19.1
 
-This folder is the crate `i-slint-renderer-software` 1.19.0 as published on
-crates.io (Slint commit `e436f546f71481d786cbc2a74316b1be1ef678c1`, path
+This folder is the crate `i-slint-renderer-software` 1.19.1 as published on
+crates.io (Slint commit `5d235f5fbf237c74d18c1c6af4dd1821fe46acd0`, path
 `internal/renderers/software`), with two changes. The interface is built with
-this copy instead of the one in `ui/vendor-crates`
-(`[patch.crates-io]` in `ui/app/Cargo.toml`). The crate stays under its own
+this copy instead of the one in `Source/vendor-crates`
+(`[patch.crates-io]` in `Source/Cargo.toml`). The crate stays under its own
 licence; GrinSight uses it under GPL-3.0-only (`LICENSES/`).
 
 ## What is changed, and why
@@ -15,13 +15,25 @@ Both changes are in `fonts/vectorfont.rs` and are marked `GrinSight change`.
 2. The glyph scaler is built with `.hint(true)`: outlines are fitted to the
    pixel grid where the font carries hints.
 
-The software renderer draws the wallet's window on Windows, Linux and macOS.
-As published it places every glyph at a quarter of a pixel and fits nothing
-to the grid. A stem of semibold text at 13-15 px is about a pixel and a half
-wide; it then falls across two columns, one full and one pale, and the
-letters look doubled (buttons, the names in the list of payments). With the
-two changes the stems are sharper. The price: spacing between letters may be
-off by up to half a pixel. Lines keep their width: layout is not touched.
+The software renderer draws the headless snapshots and software-rendered
+windows. The Windows build includes Skia and this software renderer.
+Only the software path uses these font adjustments.
+
+At 13–15 px, a semibold stem can straddle two pixel columns. Whole-pixel
+placement and hinting sharpen those stems. Glyph spacing can shift by up
+to half a pixel while line layout stays unchanged.
+
+## Windows rendering check
+
+Inspect a live Windows window with Skia and repeat with the software
+renderer. The software-only `--snapshot` output cannot exercise Skia.
+
+At each of 100%, 125%, 150% and 200% display scale, inspect the baseline
+in all three button sizes, including “Отправить”, “Получить” and
+“Новая группа”, and in payment feed rows. Repeat at several adjacent
+physical window widths one pixel apart. Record the renderer, scale,
+widths and observed result. A pass requires consistent letter alignment
+throughout a line, including when the width changes by one pixel.
 
 The comparison that was shown to the owner on 03.12.2026 (now / whole pixel /
 whole pixel and hints) was made with the same two changes.
@@ -30,7 +42,7 @@ whole pixel and hints) was made with the same two changes.
 
 Take the new version of the crate from the vendored set, make the same two
 changes, keep this file, and update the version here, in
-`ui/app/Cargo.toml` and in `ui/app/Cargo.lock` (the package has no `source`
+`Source/Cargo.toml` and in `Source/Cargo.lock` (the package has no `source`
 and no `checksum` there: it is a path). Then draw the screens again
 (`fly-ui --snapshot`) and look at the semibold text.
 

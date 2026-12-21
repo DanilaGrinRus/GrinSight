@@ -1,6 +1,5 @@
-//! 0.5.3: `moat-webtunnel` — WebTunnel bridges from the Tor Project's
-//! service, printed one a line for the window, which keeps them and tries
-//! them.
+//! `moat-webtunnel` fetches WebTunnel bridges from the Tor Project and
+//! prints one bridge per line for the UI.
 //!
 //! `moat-webtunnel cdn <state> <seconds>`: through the domain-fronted CDN,
 //! by the meek transport of the bridge program next to this one; the

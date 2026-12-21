@@ -1,4 +1,4 @@
-// 0.5.1: the modules over the page: the board, the exchange and swaps, chosen
+// 0.5.1: the modules over the page: the board and the exchange, chosen
 // by tabs, where the wallet cannot make a window of its own. 0.5.2: a window
 // of its own on a computer is the board alone; it opens from the board's tab
 // beside the chat and from anything that opens the board (a listing, a reply).
@@ -6,7 +6,7 @@ import { ConnectionCheck } from "connection-state.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { Btn, Card, Segment, Muted } from "parts.slint";
-import { Marketplace, BoardPanel, SwapsPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, BoardPhotos, HiddenAuthors } from "marketplace.slint";
+import { Marketplace, BoardPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, HiddenAuthors } from "marketplace.slint";
 import { ExchangePanel } from "exchange.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -49,7 +49,6 @@ export component ModulesWindow inherits Rectangle {
     }
     // 0.5.2: in a window of its own only the board, in a column of a readable
     // width; the exchange opens from its tab beside the chat
-    // 0.5.2B «Лента»: the exchange, when it was opened into this window
     if root.apart && Marketplace.apart-exchange: VerticalLayout {
         x: 0px;
         y: 0px;
@@ -73,7 +72,7 @@ export component ModulesWindow inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
             BoardPanel {
                 // The window width controls the toolbar. The theme only controls the card columns.
-                max-width: Theme.flow ? 1400px : 1000px;
+                max-width: 1400px;
                 horizontal-stretch: 1000;
                 vertical-stretch: 1;
                 scrolls: true;
@@ -92,7 +91,7 @@ export component ModulesWindow inherits Rectangle {
         height: root.height;
         padding: 24px;
         alignment: center;
-        Muted { text: @tr("The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."); wrap: word-wrap; horizontal-alignment: center; }
+        Muted { text: @tr("The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."); horizontal-alignment: center; }
     }
     if !root.apart: TouchArea { clicked => { Marketplace.modules-open = false; } }
     if !root.apart: modules-card := Card {
@@ -117,11 +116,6 @@ export component ModulesWindow inherits Rectangle {
                     selected: Marketplace.modules-shown == 2;
                     clicked => { root.choose(2); }
                 }
-                if Marketplace.exchange-available: modules-swaps := Segment {
-                    text: @tr("Swaps");
-                    selected: Marketplace.modules-shown == 3;
-                    clicked => { root.choose(3); }
-                }
                 Rectangle { horizontal-stretch: 1; }
                 modules-close := Btn {
                     text: @tr("Close");
@@ -133,7 +127,7 @@ export component ModulesWindow inherits Rectangle {
             if Marketplace.modules-shown < 1: VerticalLayout {
                 vertical-stretch: 1;
                 alignment: center;
-                Muted { text: @tr("The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."); wrap: word-wrap; horizontal-alignment: center; }
+                Muted { text: @tr("The board is not reachable yet: it needs the message service (Nostr). It opens here by itself once that is connected."); horizontal-alignment: center; }
             }
             if Marketplace.modules-shown == 1: BoardPanel {
                 vertical-stretch: 1;
@@ -142,7 +136,6 @@ export component ModulesWindow inherits Rectangle {
                 personal: Marketplace.tab == 2;
             }
             if Marketplace.modules-shown == 2: ExchangeOverview { wallet: Marketplace.wallet-balance; }
-            if Marketplace.modules-shown == 3: SwapsPanel { vertical-stretch: 1; }
         }
     }
 }
@@ -152,7 +145,7 @@ export component ModulesWindow inherits Rectangle {
 // window's: the wallet copies it both ways and passes every action on.
 export component ModulesApart inherits Window {
     in property <bool> private-screen;
-    title: (Theme.flow && Marketplace.modules-view == 2 ? @tr("Exchange service") : @tr("Board")) + " · GrinSight";
+    title: (Marketplace.modules-view == 2 ? @tr("Exchange service") : @tr("Board")) + " · GrinSight";
     icon: @image-url("../images/icon.png");
     preferred-width: 1100px;
     preferred-height: 780px;
@@ -184,7 +177,6 @@ export component ModulesApart inherits Window {
         }
         if !Marketplace.apart-exchange && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
         if !Marketplace.apart-exchange && Marketplace.pending-action != "": BoardActionConfirmation {}
-        if !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.photo-panel != "": BoardPhotos {}
         if !Marketplace.apart-exchange && Marketplace.hidden-open: HiddenAuthors {}
         if ConnectionCheck.reviewing: RouteConfirmation {}
     }

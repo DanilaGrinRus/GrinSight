@@ -29,12 +29,13 @@
 )]
 
 #[cfg(test)]
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 
 pub mod chain;
 pub mod onion;
 pub mod profile;
+pub mod contact_v2;
 mod session;
 mod checkpoints;
 mod own_point;
@@ -43,6 +44,7 @@ mod transfer;
 pub mod transport;
 mod relay_preferences;
 mod connection;
+#[cfg_attr(not(test), path = "host_layout.rs")]
 mod app_layout;
 
 pub use session::{HostBridge, HostCore};
@@ -247,6 +249,8 @@ struct HostParams {
     setup_pending: Option<bool>,
     sync_over_tor: Option<bool>,
     nostr_direct: Option<bool>,
+    board_route: Option<connection::ServiceRoute>,
+    exchange_route: Option<connection::ServiceRoute>,
     route_profile: Option<u8>,
     verified_relays: Option<Vec<String>>,
     #[serde(default)]
@@ -581,17 +585,7 @@ fn device_key_line(line: &[u8]) -> Result<Option<Zeroizing<[u8; 32]>>, &'static 
     if digits.len() != 64 {
         return Err(wrong);
     }
-    for (byte, pair) in key.iter_mut().zip(digits.chunks_exact(2)) {
-        let nibble = |c: &u8| match c {
-            b'0'..=b'9' => c.checked_sub(b'0'),
-            b'a'..=b'f' => c.checked_sub(b'a').and_then(|v| v.checked_add(10)),
-            _ => None,
-        };
-        let (Some(high), Some(low)) = (pair.first().and_then(nibble), pair.get(1).and_then(nibble)) else {
-            return Err(wrong);
-        };
-        *byte = high.checked_mul(16).and_then(|h| h.checked_add(low)).ok_or(wrong)?;
-    }
+    profile::decode_lower_hex(digits, &mut *key).ok_or(wrong)?;
     Ok(Some(key))
 }
 
@@ -740,6 +734,9 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
 }
 
 struct OpenWallet {
+    contact_display: Mutex<Option<contact_v2::Display>>,
+    witnesses: module_file::RouteWitnesses,
+    contact_slot: contact_v2::Slot,
     runner: Runner,
     transfer: transfer::Slot,
     lease: Arc<profile::Lease>,
@@ -910,7 +907,8 @@ pub(crate) fn words_match(seed: &[u8], said: &str, count: usize) -> Result<bool,
 
 fn complete_backup(places: &Places, setup: &Setup, lease: &profile::Lease, p: &HostParams) -> Result<(), HostFail> {
     let pass = password(&p.password, "password")?;
-    let mut secrets = profile::open(&places.profile, &pass, setup.kdf_min_log_n)?;
+    let mut opened = profile::open_profile(&places.profile, &pass, setup.kdf_min_log_n)?;
+    let secrets = &mut opened.secrets;
     if !secrets.backup_pending {
         // Retrying after a lost reply is harmless and requires the same password.
         return Ok(());
@@ -922,8 +920,7 @@ fn complete_backup(places: &Places, setup: &Setup, lease: &profile::Lease, p: &H
         return Err(fail(-32051, "wrong_words", ""));
     }
     secrets.backup_pending = false;
-    let text = Zeroizing::new(profile::seal(&secrets, &pass, setup.kdf_log_n)?);
-    lease.replace(&text)?;
+    lease.reseal(&opened, &pass, setup.kdf_log_n)?;
     Ok(())
 }
 
@@ -1046,6 +1043,9 @@ impl Host {
         let nostr = self.places.nostr.as_ref();
         let mut view = route.view();
         if let Some(fields) = view.as_object_mut() {
+            let witnesses = self.runner.as_ref().map(|w| w.witnesses).unwrap_or_default();
+            fields.insert("board_route".into(), json!(route.board_choice.map(|m| m.effective(witnesses.board))));
+            fields.insert("exchange_route".into(), json!(route.exchange_choice.map(|m| m.effective(witnesses.exchange))));
             let checked = route.checked.as_ref().filter(|check| {
                 network.is_none_or(|name| check.network == name)
                     && check.endpoints == self.connection_endpoints(&check.network)
@@ -1123,6 +1123,11 @@ impl Host {
         self.reload_locked_connection(None);
         let current = self.places.tor.route().ok_or_else(|| bad_params("unified connection is not available"))?;
         let action = p.action.as_deref().unwrap_or("status");
+        if (p.board_route.is_some() || p.exchange_route.is_some())
+            && !matches!(action, "services" | "direct" | "tor" | "checking" | "route_profile")
+        {
+            return Err(bad_params("unexpected service route"));
+        }
         if action == "status" {
             return Ok(self.connection_status());
         }
@@ -1143,7 +1148,7 @@ impl Host {
         if temporary_sync && p.sync_over_tor.unwrap_or(current.sync_over_tor) && p.temporary_only != Some(true) {
             return Err(bad_params("direct startup is not allowed with Tor-only sync"));
         }
-        if p.nostr_direct.is_some() && !matches!(action, "checking" | "nostr_route") {
+        if p.nostr_direct.is_some() && !matches!(action, "checking" | "tor" | "nostr_route" | "services") {
             return Err(bad_params("unexpected Nostr route"));
         }
         let profile = Self::requested_route_profile(p, action)?;
@@ -1151,6 +1156,10 @@ impl Host {
             return self.select_route_profile(p, &current, profile, revision);
         }
         let nostr_direct_at = Self::requested_nostr_direct(p, &current)?;
+        if action == "services" {
+            let next = Self::service_routes(current, p, revision, nostr_direct_at)?;
+            return self.install_choices(p, next, revision, false);
+        }
         let explicit = current.way.uses_tor() && p.expected_revision.is_some() && p.confirmed == Some(true);
         if matches!(action, "checking" | "tor") && current.sync_over_tor && p.sync_over_tor == Some(false)
             && (p.expected_revision.is_none() || p.confirmed != Some(true))
@@ -1185,7 +1194,67 @@ impl Host {
             }
         }
         let next = Self::settle_route_profile(next, profile, revision)?;
+        self.install_choices(p, next, revision, temporary_sync)
+    }
+
+    fn service_routes(
+        current: connection::Route, p: &HostParams, revision: u64, nostr_direct_at: Option<u64>,
+    ) -> Result<connection::Route, HostFail> {
+        if current.way == connection::Way::Pending || p.expected_revision.is_none() || p.confirmed != Some(true) {
+            return Err(bad_params("service choices require confirmation of a current route"));
+        }
+        let mut next = current;
+        if p.sync_over_tor.is_some() || p.nostr_direct.is_some() {
+            if !next.way.uses_tor() {
+                return Err(bad_params("choose a Tor connection before editing sync and Nostr"));
+            }
+            next.sync_over_tor = p.sync_over_tor.unwrap_or(next.sync_over_tor);
+            next.nostr_direct_at = nostr_direct_at;
+        }
+        let modes = [p.board_route, p.exchange_route];
+        let breaks_preset = match next.route_profile {
+            connection::RouteProfile::AllTor => modes.contains(&Some(connection::ServiceRoute::Direct)),
+            connection::RouteProfile::Address => modes.contains(&Some(connection::ServiceRoute::Tor)),
+            connection::RouteProfile::Custom => false,
+        };
+        if !next.profile_matches() || breaks_preset {
+            next = next.individual(revision);
+        }
+        next.revision = revision;
+        Ok(next)
+    }
+
+    /// Persist the entire form in the same atomic write and generation change as the route.
+    fn install_choices(
+        &mut self, p: &HostParams, mut next: connection::Route, revision: u64, temporary_sync: bool,
+    ) -> Result<Value, HostFail> {
+        let witnesses = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?.witnesses;
+        Self::apply_choices(&mut next, p, witnesses)?;
         self.install_connection(next, revision, temporary_sync)
+    }
+
+    fn apply_choices(
+        next: &mut connection::Route, p: &HostParams, witnesses: module_file::RouteWitnesses,
+    ) -> Result<(), HostFail> {
+        use connection::{RouteProfile, ServiceChoice, ServiceRoute, Way};
+        for (selected, witness, slot) in [
+            (p.board_route, witnesses.board, &mut next.board_choice),
+            (p.exchange_route, witnesses.exchange, &mut next.exchange_choice),
+        ] {
+            let Some(mode) = selected else { continue };
+            if p.expected_revision.is_none() || p.confirmed != Some(true) {
+                return Err(bad_params("confirm the service routes and their current revision"));
+            }
+            *slot = Some(match mode {
+                ServiceRoute::Off => ServiceChoice::Off,
+                ServiceRoute::Tor if next.way != Way::Direct => ServiceChoice::Tor,
+                ServiceRoute::Direct if next.route_profile != RouteProfile::AllTor => ServiceChoice::Direct(
+                    witness.ok_or_else(|| fail(-32049, "connection_io", "service consent cannot be saved on this device"))?,
+                ),
+                _ => return Err(bad_params("service route conflicts with the selected profile")),
+            });
+        }
+        Ok(())
     }
 
     /// The clock a connection change is stamped with.
@@ -1233,9 +1302,20 @@ impl Host {
     }
 
     fn requested_route_profile(p: &HostParams, action: &str) -> Result<Option<connection::RouteProfile>, HostFail> {
+        use connection::{RouteProfile, Way};
         match p.route_profile {
             Some(id) if matches!(action, "checking" | "route_profile") && p.expected_revision.is_some() =>
-                Ok(Some(connection::RouteProfile::from_id(id).ok_or_else(|| bad_params("unknown route profile"))?)),
+                Ok(Some(RouteProfile::from_id(id).ok_or_else(|| bad_params("unknown route profile"))?)),
+            // Start direct sync and plain Tor in one write, without claiming a successful
+            // probe or granting other services access. require_unchanged_connection has
+            // matched the pending way and revision. Route::tor checks the bridge text.
+            Some(id) if action == "tor" && id == RouteProfile::Address as u8
+                && p.expected_way == Some(Way::Pending) && p.expected_revision.is_some()
+                && p.way == Some(Way::Tor) && p.checked == Some(false)
+                && p.sync_over_tor == Some(false) && p.nostr_direct == Some(true)
+                && p.consent == Some(true) && p.confirmed == Some(true)
+                && p.temporary_only != Some(true) && p.board_route.is_none() && p.exchange_route.is_none() =>
+                Ok(Some(RouteProfile::Address)),
             Some(_) => Err(bad_params("unexpected route profile")),
             None => Ok(None),
         }
@@ -1248,7 +1328,7 @@ impl Host {
             .ok_or_else(|| bad_params("route profile needs confirmation"))?;
         let next = current.select_profile(selected, revision, Self::connection_clock()?)
             .ok_or_else(|| bad_params("choose a Tor route before setting a profile"))?;
-        self.install_connection(next, revision, false)
+        self.install_choices(p, next, revision, false)
     }
 
     /// When the direct Nostr exception was granted: now, never, or as saved.
@@ -1273,6 +1353,11 @@ impl Host {
     fn set_module_route(
         &mut self, p: &HostParams, action: &str, current: connection::Route, explicit: bool, revision: u64,
     ) -> Result<Value, HostFail> {
+        if (action == "board_route" && current.board_choice.is_some())
+            || (action == "exchange_route" && current.exchange_choice.is_some())
+        {
+            return Err(bad_params("use the connection form to change the route"));
+        }
         let direct = p.enabled.filter(|_| explicit).ok_or_else(|| bad_params("choose a current module route"))?;
         let next = current.with_module_route(revision, action == "board_route", direct);
         self.install_connection(next, revision, false)
@@ -1451,7 +1536,7 @@ impl Host {
     }
 
     fn check_profile_replacement(&self) -> Result<(), HostFail> {
-        if app_layout::ProfileSearch::is_collection_anchor(&self.places.profile) {
+        if app_layout::is_collection_anchor(&self.places.profile) {
             return Err(fail(-32049, "collection_anchor", "wallet 1 identifies the collected folder"));
         }
         Ok(())
@@ -1514,13 +1599,23 @@ impl Host {
         Ok(())
     }
 
+    fn unlock_secrets(&self, lease: &profile::Lease, pass: &[u8]) -> Result<(Secrets, fly_paycore_bridge::PersonRoutes, Option<contact_v2::Display>), HostFail> {
+        let opened = self.opened_for_session(pass)?;
+        let (routes, display) = contact_v2::check_active(lease, &opened).map_err(ProfileError::Damaged)?;
+        Ok((opened.secrets, routes, display))
+    }
+
     fn unlock(&mut self, p: &HostParams) -> Result<Value, HostFail> {
         if self.window_suspended && self.runner.is_some() {
             let pass = password(&p.password, "password")?;
-            let secrets = self.profile_for_session(&pass)?;
+            let lease = self.lease()?;
+            let (secrets, _, display) = self.unlock_secrets(&lease, &pass)?;
             if p.setup_pending == Some(true) || p.reset_guard == Some(true) {
                 // A setup or guard reset needs an ordinary, fully closed session.
                 return Err(fail(-32045, "already_unlocked", ""));
+            }
+            if let Some(wallet) = &self.runner {
+                *wallet.contact_display.lock().map_err(|_| bad_params("display unavailable"))? = display;
             }
             self.window_suspended = false;
             return Ok(json!({"resumed": true, "word_count": word_count(&secrets.seed)}));
@@ -1530,8 +1625,8 @@ impl Host {
         }
         let pass = password(&p.password, "password")?;
         let lease = self.lease()?;
+        let (secrets, routes, display) = self.unlock_secrets(&lease, &pass)?;
         self.reload_locked_connection(Some(&lease));
-        let secrets = profile::open(&self.places.profile, &pass, self.setup.kdf_min_log_n)?;
         if secrets.network == Network::Automated && !self.setup.allow_automated {
             return Err(ProfileError::Damaged("network").into());
         }
@@ -1562,10 +1657,13 @@ impl Host {
         let told = slot.clone();
         let transfer = transfer::Slot::default();
         let worker_slot = transfer.clone();
+        let contact_slot = contact_v2::Slot::default();
+        let contact_worker = contact_slot.clone();
         let started = Runner::start_with_services(
             move || {
-                let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report) {
-                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot))), Ok(opened)),
+                let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report, routes) {
+                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
+                        contact_worker))), Ok(opened)),
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1585,8 +1683,11 @@ impl Host {
                     }
                 }
                 self.runner = Some(OpenWallet {
+                    contact_display: Mutex::new(display),
+                    contact_slot,
                     transfer,
                     runner, lease, network, instance, short_password: short_password(&p.password),
+                    witnesses: opened.witnesses,
                     own_point: opened.own_point,
                     other_addresses,
                 });
@@ -1650,6 +1751,9 @@ impl Host {
     }
 
     fn host_call(&mut self, method: &str, id: &Value, line: &str) -> Zeroizing<String> {
+        if let Some(op) = method.strip_prefix("host.contact_v2.") {
+            return answer(id, contact_v2::rpc::call(self, op, line));
+        }
         if method == "host.profile.export_transfer" {
             return answer(id, transfer::export(self, line));
         }
@@ -1662,6 +1766,9 @@ impl Host {
             #[cfg(any(target_os = "android", feature = "test-chain"))]
             "host.window.suspend" => {
                 self.window_suspended = self.runner.is_some();
+                if let Some(wallet) = &self.runner {
+                    wallet.contact_display.lock().unwrap_or_else(|e| e.into_inner()).take();
+                }
                 self.stop_temporary_sync().map(|()| self.status())
             }
             "host.status" => {
@@ -1780,27 +1887,32 @@ impl Host {
     }
 
     fn profile_for_session(&self, pass: &[u8]) -> Result<Secrets, HostFail> {
-        let secrets = profile::open(&self.places.profile, pass, self.setup.kdf_min_log_n)?;
+        Ok(self.opened_for_session(pass)?.secrets)
+    }
+
+    fn opened_for_session(&self, pass: &[u8]) -> Result<profile::OpenProfile, HostFail> {
+        let opened = profile::open_profile(&self.places.profile, pass, self.setup.kdf_min_log_n)?;
+        let secrets = &opened.secrets;
         if self.runner.as_ref().is_some_and(|wallet|
             wallet.instance != secrets.instance || wallet.network != secrets.network
         ) {
             return Err(fail(-32049, "profile_io", "the open wallet and the profile file differ"));
         }
-        Ok(secrets)
+        Ok(opened)
     }
 
     fn change_password(&mut self, p: &HostParams) -> Result<(), HostFail> {
         let lease = self.lease()?;
         let old = password(&p.password, "password")?;
-        let secrets = self.profile_for_session(&old)?;
+        let opened = self.opened_for_session(&old)?;
+        let secrets = &opened.secrets;
         let _journal_lock = if self.runner.is_none() {
             Some(session::lock_existing_journal(&self.places, &secrets.instance)?)
         } else {
             None
         };
         let new = new_password(&p.new_password, "new_password", &self.setup)?;
-        let text = Zeroizing::new(profile::seal(&secrets, &new, self.setup.kdf_log_n)?);
-        lease.replace(&text)?;
+        lease.reseal(&opened, &new, self.setup.kdf_log_n)?;
         if let Some(wallet) = &mut self.runner {
             wallet.short_password = short_password(&p.new_password);
         }
@@ -2162,8 +2274,8 @@ fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
 /// - the GlauxMail listener: [`same_glaux_policy`], as before.
 fn kept_helpers(old: &connection::Route, new: &connection::Route, chain: bool) -> Kept {
     let tor = old.way == new.way && old.bridges == new.bridges;
-    let same_board = old.board_direct() == new.board_direct() && old.board_forced_tor() == new.board_forced_tor();
-    let same_exchange = old.exchange_direct() == new.exchange_direct()
+    let same_board = old.board_choice == new.board_choice && old.board_direct() == new.board_direct() && old.board_forced_tor() == new.board_forced_tor();
+    let same_exchange = old.exchange_choice == new.exchange_choice && old.exchange_direct() == new.exchange_direct()
         && old.exchange_forced_tor() == new.exchange_forced_tor();
     Kept {
         chain,
@@ -2189,6 +2301,45 @@ mod kept_helpers_tests {
 
     fn some<T>(value: Option<T>) -> std::io::Result<T> {
         value.ok_or_else(|| std::io::Error::other("test route"))
+    }
+
+    #[test]
+    fn service_form_requires_current_consent_and_keeps_independent_routes() -> std::io::Result<()> {
+        use super::{Host, HostParams, module_file::RouteWitnesses};
+        use connection::{ServiceChoice, ServiceRoute};
+        let tor = some(Route::tor(Way::Tor, String::new(), 1, None))?;
+        let mut p = HostParams {
+            board_route: Some(ServiceRoute::Direct),
+            exchange_route: Some(ServiceRoute::Off),
+            ..HostParams::default()
+        };
+        let witnesses = RouteWitnesses { board: Some([1; 16]), exchange: Some([2; 16]) };
+        assert!(Host::apply_choices(&mut tor.clone(), &p, witnesses).is_err());
+        p.confirmed = Some(true);
+        assert!(Host::apply_choices(&mut tor.clone(), &p, witnesses).is_err());
+        p.expected_revision = Some(1);
+        assert!(Host::apply_choices(&mut tor.clone(), &p, RouteWitnesses::default()).is_err());
+        let mut next = some(Host::service_routes(tor.clone(), &p, 2, None).ok())?;
+        some(Host::apply_choices(&mut next, &p, witnesses).ok())?;
+        assert_eq!(next.revision, 2);
+        assert!(next.board_direct() && !next.exchange_direct());
+        assert_eq!(next.exchange_choice, Some(ServiceChoice::Off));
+        assert_eq!(some(next.board_choice)?.effective(witnesses.exchange), ServiceRoute::Off);
+        assert_eq!(some(next.board_choice)?.effective(None), ServiceRoute::Off);
+        assert_eq!(some(next.board_choice)?.effective(witnesses.board), ServiceRoute::Direct);
+        assert!(!kept(&tor, &next).board && !kept(&tor, &next).exchange);
+        let private = some(next.select_profile(RouteProfile::AllTor, 3, 10))?;
+        assert_eq!(private.board_choice, Some(ServiceChoice::Tor));
+        assert_eq!(private.exchange_choice, Some(ServiceChoice::Off));
+        assert!(Host::apply_choices(&mut private.clone(), &p, witnesses).is_err());
+        assert!(Host::service_routes(Route::pending(4), &p, 5, None).is_err());
+        let mut offline = Route::pending_answered(5);
+        offline.inherit_profile(&private);
+        let mut direct = some(Route::direct(6, 11, false))?;
+        direct.inherit_profile(&offline);
+        assert!(!direct.board_direct() && !direct.exchange_direct());
+        assert!(serde_json::from_str::<HostParams>(r#"{"board_route":"automatic"}"#).is_err());
+        Ok(())
     }
 
     fn edited(route: &Route, edit: impl FnOnce(&mut Route)) -> Route {

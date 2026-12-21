@@ -1,6 +1,6 @@
 //! Stage E1 acceptance tests: crash at every operation, corruption of every
 //! byte, truncation at every length, the tail-guard table, locking.
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
 

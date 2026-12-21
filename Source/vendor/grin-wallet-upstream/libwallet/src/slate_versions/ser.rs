@@ -400,7 +400,7 @@ pub mod dalek_sig_serde {
 			.and_then(|bytes: Vec<u8>| {
 				let b = <[u8; 64]>::try_from(bytes.as_slice())
 					.map_err(|_| Error::custom("invalid signature length"))?;
-				DalekSignature::try_from(b).map_err(|err| Error::custom(err.to_string()))
+				Ok(DalekSignature::from(b))
 			})
 	}
 }
@@ -436,9 +436,7 @@ pub mod option_dalek_sig_serde {
 				.and_then(|bytes: Vec<u8>| {
 					let b = <[u8; 64]>::try_from(bytes.as_slice())
 						.map_err(|_| Error::custom("invalid signature length"))?;
-					DalekSignature::try_from(b)
-						.map(Some)
-						.map_err(|err| Error::custom(err.to_string()))
+					Ok(Some(DalekSignature::from(b)))
 				}),
 			None => Ok(None),
 		})
@@ -475,9 +473,7 @@ pub mod option_dalek_sig_base64 {
 				.and_then(|bytes: Vec<u8>| {
 					let b = <[u8; 64]>::try_from(bytes.as_slice())
 						.map_err(|_| Error::custom("invalid signature length"))?;
-					DalekSignature::try_from(b)
-						.map(Some)
-						.map_err(|err| Error::custom(err.to_string()))
+					Ok(Some(DalekSignature::from(b)))
 				}),
 			None => Ok(None),
 		})

@@ -1,7 +1,7 @@
 //! Explicit collection of known single-profile desktop folders.
 
 use super::{
-    claim, directory, invalid_path, legacy_host_running, link, lock, metadata, occupied_path,
+    claim, directory, id, invalid_path, legacy_host_running, link, lock, metadata, occupied_path,
     ownership, protect_profile, rename_absent, GuardRoots, Ownership, Pair,
 };
 use serde_json::Value;
@@ -53,79 +53,32 @@ pub(crate) struct ProfileSearch {
 
 impl Locations {
     fn from_environment(os: &str) -> io::Result<Self> {
-        let var = |name| {
-            std::env::var_os(name)
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
-        };
-        if os == "windows" {
-            return Ok(Self::windows(
-                &var("LOCALAPPDATA").ok_or_else(invalid_path)?,
-            ));
-        }
-        let home = var("HOME");
-        let child = |path: &str| home.as_ref().map(|home| home.join(path));
-        let state = var("XDG_STATE_HOME")
-            .or_else(|| child(".local/state"))
-            .ok_or_else(invalid_path)?;
-        let guard_owner = Pair::branded(&state, "grinsight-light", "grinsight");
-        let data = match os {
-            "macos" => Pair::branded(
-                &child("Library/Application Support").ok_or_else(invalid_path)?,
-                "GrinSightLight",
-                "GrinSight",
-            ),
-            "linux" => {
-                let share = var("XDG_DATA_HOME")
-                    .or_else(|| child(".local/share"))
-                    .ok_or_else(invalid_path)?;
-                Pair::branded(&share, "grinsight-light", "grinsight")
-            }
-            _ => return Err(invalid_path()),
+        Self::from_plan(super::collection_plan(os)?)
+    }
+
+    fn from_plan(plan: super::Plan) -> io::Result<Self> {
+        let data = plan.installed_data()?;
+        let data_owner = if plan.installed_windows {
+            plan.guard_owner.new.clone()
+        } else {
+            data.new.clone()
         };
         Ok(Self {
-            data_owner: data.new.clone(),
+            data_owner,
             data,
-            guard: guard_owner.child("guard"),
-            guard_owner: guard_owner.new,
+            guard: plan.guard_owner.child("guard"),
+            guard_owner: plan.guard_owner.new,
         })
     }
 
-    fn windows(local: &Path) -> Self {
-        let owner = Pair::branded(local, "GrinSightLight", "GrinSight");
-        Self {
-            data_owner: owner.new.clone(),
-            data: owner.child("data"),
-            guard: owner.child("guard"),
-            guard_owner: owner.new,
-        }
+    #[cfg(test)]
+    fn windows(local: &Path) -> io::Result<Self> {
+        Self::from_plan(super::windows_plan(local, true))
     }
 
     fn managed(&self) -> PathBuf {
-        self.data.new.join("profiles")
+        self.data.managed()
     }
-
-    // The folder name binds this collection to the journal of wallet 1.
-    // Check the reserved location even if its vault is already missing.
-    fn is_collection_anchor(&self, profile: &Path) -> bool {
-        let Some(data) = profile.parent() else { return false };
-        if !profile.file_name().is_some_and(|name| name == "profile")
-            || !data.file_name().and_then(|name| name.to_str()).is_some_and(id)
-        {
-            return false;
-        }
-        let Some(parent) = data.parent() else { return false };
-        let managed = self.managed();
-        parent == managed || matches!((parent.canonicalize(), managed.canonicalize()),
-            (Ok(actual), Ok(expected)) if actual == expected)
-    }
-}
-
-fn id(value: &str) -> bool {
-    value.len() == 32
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
 }
 
 fn bounded(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
@@ -278,9 +231,7 @@ fn guard_directory_present(dir: &Path) -> io::Result<bool> {
 
 impl ProfileSearch {
     pub(crate) fn is_collection_anchor(profile: &Path) -> bool {
-        Locations::from_environment(std::env::consts::OS)
-            .is_ok_and(|locations| locations.is_collection_anchor(profile)
-                || profile.canonicalize().is_ok_and(|path| locations.is_collection_anchor(&path)))
+        super::is_collection_anchor(profile)
     }
 
     // Installed launches alone use this choice. Never use a path from
@@ -633,24 +584,25 @@ mod tests {
     #[test]
     fn only_the_first_wallet_of_a_collected_directory_is_reserved() -> io::Result<()> {
         let tmp = tempfile::tempdir()?;
-        let l = Locations::windows(tmp.path());
+        let l = Locations::windows(tmp.path())?;
         let root = l.managed().join(PORTABLE);
         let anchor = root.join("profile");
         // Recreating wallet 1 with a new journal id would break selection too.
-        assert!(l.is_collection_anchor(&anchor));
+        assert!(l.data.is_collection_anchor(&anchor));
         profile(&root, PORTABLE, &PORTABLE_BYTES)?;
-        assert!(l.is_collection_anchor(&anchor));
-        assert!(!l.is_collection_anchor(&root.join("profile-2")));
-        assert!(!l.is_collection_anchor(&l.data.new.join("profile")));
-        assert!(!l.is_collection_anchor(&l.managed().join("misc/profile")));
-        assert!(!l.is_collection_anchor(&tmp.path().join("portable/profiles").join(PORTABLE).join("profile")));
+        assert!(l.data.is_collection_anchor(&anchor));
+        assert!(!l.data.is_collection_anchor(&root.join("profile-2")));
+        assert!(!ProfileSearch::is_collection_anchor(&root.join("profile-2")));
+        assert!(!l.data.is_collection_anchor(&l.data.new.join("profile")));
+        assert!(!l.data.is_collection_anchor(&l.managed().join("misc/profile")));
+        assert!(!l.data.is_collection_anchor(&tmp.path().join("portable/profiles").join(PORTABLE).join("profile")));
         Ok(())
     }
 
     #[test]
     fn a_scan_refuses_an_unrecognized_profile_without_destination_writes() -> io::Result<()> {
         let tmp = tempfile::tempdir()?;
-        let l = Locations::windows(tmp.path());
+        let l = Locations::windows(tmp.path())?;
         profile(&l.data.old, INSTALLED, &INSTALLED_BYTES)?;
         guard(&l.guard.old, INSTALLED)?;
         fs::create_dir(&l.data_owner)?;
@@ -668,6 +620,7 @@ mod tests {
             search.candidates.first().map(|item| item.status),
             Some(ProfileStatus::Unavailable)
         );
+        assert!(search.collect(0).is_err());
         assert_eq!(fs::read_dir(l.data_owner)?.count(), 1);
         assert!(!tmp.path().join("grinsight-layout.lock").exists());
         Ok(())
@@ -676,7 +629,7 @@ mod tests {
     #[test]
     fn collects_whole_profiles_one_at_a_time_and_resumes_after_the_guard_move() -> io::Result<()> {
         let tmp = tempfile::tempdir()?;
-        let l = Locations::windows(tmp.path());
+        let l = Locations::windows(tmp.path())?;
         let portable = tmp.path().join("portable/data");
         profile(&l.data.old, INSTALLED, &INSTALLED_BYTES)?;
         profile(&portable, PORTABLE, &PORTABLE_BYTES)?;
@@ -745,7 +698,7 @@ mod tests {
     #[test]
     fn current_installed_directory_is_not_a_portable_move_candidate() -> io::Result<()> {
         let tmp = tempfile::tempdir()?;
-        let l = Locations::windows(tmp.path());
+        let l = Locations::windows(tmp.path())?;
         claim(&l.data_owner)?;
         profile(&l.data.new, INSTALLED, &INSTALLED_BYTES)?;
         guard(&l.guard.new, INSTALLED)?;
@@ -760,7 +713,7 @@ mod tests {
     #[test]
     fn occupied_slot_and_active_journal_never_move_the_guard() -> io::Result<()> {
         let tmp = tempfile::tempdir()?;
-        let l = Locations::windows(tmp.path());
+        let l = Locations::windows(tmp.path())?;
         profile(&l.data.old, INSTALLED, &INSTALLED_BYTES)?;
         let original_guard = guard(&l.guard.old, INSTALLED)?;
         let active = lock(
@@ -795,7 +748,7 @@ mod tests {
     #[test]
     fn two_folders_naming_the_same_wallet_are_not_offered_for_collection() -> io::Result<()> {
         let tmp = tempfile::tempdir()?;
-        let l = Locations::windows(tmp.path());
+        let l = Locations::windows(tmp.path())?;
         let portable = tmp.path().join("portable/data");
         profile(&l.data.old, INSTALLED, &INSTALLED_BYTES)?;
         profile(&portable, INSTALLED, &INSTALLED_BYTES)?;
@@ -815,7 +768,7 @@ mod tests {
     #[test]
     fn a_collected_profile_must_still_match_its_journal_and_guard_on_selection() -> io::Result<()> {
         let tmp = tempfile::tempdir()?;
-        let l = Locations::windows(tmp.path());
+        let l = Locations::windows(tmp.path())?;
         claim(&l.data_owner)?;
         profile(&l.data.new, INSTALLED, &INSTALLED_BYTES)?;
         let key = guard(&l.guard.old, INSTALLED)?.join("guard.key");

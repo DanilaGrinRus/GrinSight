@@ -1,7 +1,7 @@
 //! An encrypted, bounded snapshot inside an already leased open profile.
 use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
-    XChaCha20Poly1305, XNonce,
+    XChaCha20Poly1305,
 };
 use serde::{de::DeserializeOwned, Serialize};
 use std::{
@@ -27,6 +27,32 @@ pub(super) struct ModuleDirectGrant {
     allowed: bool,
 }
 
+/// Independent local witnesses. Creating an identifier grants no access.
+/// Only an explicit choice writes the matching identifier to the route file.
+/// A missing, damaged or foreign guard therefore cannot authorize a copy.
+#[derive(Clone, Copy, Default)]
+pub(super) struct RouteWitnesses {
+    pub board: Option<[u8; 16]>,
+    pub exchange: Option<[u8; 16]>,
+}
+
+impl RouteWitnesses {
+    pub(super) fn load(places: &crate::Places, secrets: &crate::Secrets) -> Self {
+        let read = |name: &str, domain: &'static [u8]| {
+            let dir = crate::session::guard_path(places, &secrets.instance).ok()?.join(name);
+            let file = ModuleFile::new(dir, &secrets.root, domain, 128).ok()?;
+            if let Some(id) = file.load::<Option<[u8; 16]>>().ok()? { return Some(id); }
+            let id = *crate::random::<16>().ok()?;
+            file.save(&Some(id)).ok()?;
+            Some(id)
+        };
+        Self {
+            board: read("board-route", b"GrinSight board route v1"),
+            exchange: read("exchange-route", b"GrinSight exchange route v1"),
+        }
+    }
+}
+
 impl ModuleDirectGrant {
     pub(super) fn new(
         guard: io::Result<PathBuf>,
@@ -37,6 +63,14 @@ impl ModuleDirectGrant {
         let file = guard.ok().and_then(|guard| ModuleFile::new(guard.join(name), root, domain, 128).ok());
         let allowed = file.as_ref().and_then(|file| file.load::<bool>().ok()).unwrap_or(false);
         Self { file, allowed }
+    }
+
+    /// A legacy grant was scoped to a particular route. Discard dormant
+    /// grants on migration, including when the old route cannot be read.
+    /// set(false) also blocks the current session on a failed write.
+    pub(super) fn retain_if(mut self, applicable: bool) -> Self {
+        if self.allowed && !applicable { let _ = self.set(false); }
+        self
     }
 
     pub(super) fn allowed(&self) -> bool {
@@ -118,7 +152,7 @@ impl ModuleFile {
         let plain = Zeroizing::new(
             cipher
                 .decrypt(
-                    XNonce::from_slice(nonce),
+                    nonce.into(),
                     Payload {
                         msg: encrypted,
                         aad,
@@ -143,7 +177,7 @@ impl ModuleFile {
         let cipher = XChaCha20Poly1305::new((&*self.key).into());
         let encrypted = cipher
             .encrypt(
-                XNonce::from_slice(&nonce),
+                (&nonce).into(),
                 Payload {
                     msg: &plain,
                     aad,

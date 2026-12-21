@@ -24,18 +24,12 @@
 use crate::primitives::RouterId;
 
 use sha2::digest::generic_array::{typenum::U32, GenericArray};
-use uint::construct_uint;
 
 use alloc::vec::Vec;
 use core::{
     borrow::Borrow,
     hash::{Hash, Hasher},
 };
-
-construct_uint! {
-    /// 256-bit unsigned integer.
-    pub(super) struct U256(4);
-}
 
 /// A `Key` in the DHT keyspace with preserved preimage.
 ///
@@ -143,9 +137,8 @@ impl KeyBytes {
     where
         U: AsRef<KeyBytes>,
     {
-        let a = U256::from(self.0.as_slice());
-        let b = U256::from(other.as_ref().0.as_slice());
-        Distance(a ^ b)
+        let other = other.as_ref();
+        Distance(core::array::from_fn(|i| self.0[i] ^ other.0[i]))
     }
 }
 
@@ -157,14 +150,41 @@ impl AsRef<KeyBytes> for KeyBytes {
 
 /// A distance between two keys in the DHT keyspace.
 #[derive(Copy, Clone, PartialEq, Eq, Default, PartialOrd, Ord, Debug)]
-pub struct Distance(pub(super) U256);
+pub struct Distance(pub(super) [u8; 32]);
 
 impl Distance {
     /// Returns the integer part of the base 2 logarithm of the [`Distance`].
     ///
     /// Returns `None` if the distance is zero.
     pub fn ilog2(&self) -> Option<u32> {
-        (256 - self.0.leading_zeros()).checked_sub(1)
+        // Big-endian bytes preserve unsigned ordering. Bucket zero is the low bit.
+        self.0.iter().enumerate().find_map(|(index, byte)| {
+            byte.checked_ilog2().map(|bit| (31 - index as u32) * 8 + bit)
+        })
+    }
+
+    pub(super) fn bit(&self, index: usize) -> bool {
+        self.0.iter().rev().nth(index / 8).is_some_and(|byte| byte & (1 << (index % 8)) != 0)
+    }
+}
+
+#[test]
+fn distance_buckets_follow_big_endian_xor_order() {
+    let origin = KeyBytes::new([0xa5; 32]);
+    let mut previous = origin.distance(&origin);
+    assert_eq!(previous.ilog2(), None);
+    for i in 0..256 {
+        let mut bytes = [0xa5; 32];
+        bytes[31 - i / 8] ^= 1 << (i % 8);
+        let other = KeyBytes::new(bytes);
+        let distance = origin.distance(&other);
+        assert_eq!(distance, other.distance(&origin));
+        assert_eq!(distance.ilog2(), Some(i as u32));
+        assert!(distance > previous);
+        for bit in 0..256 {
+            assert_eq!(distance.bit(bit), bit == i);
+        }
+        previous = distance;
     }
 }
 

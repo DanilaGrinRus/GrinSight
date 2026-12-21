@@ -26,13 +26,11 @@ fn inspect(dir: &Path, sites: &mut usize) -> TestResult {
 #[test]
 fn pinned_sdk_forks_have_no_upstream_tracing_calls() -> TestResult {
     let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().checked()?;
-    for (dir, expected) in [("nostr-relay-pool-0.44.3-privacy", 49), ("nostr-sdk-0.44.1-privacy", 10)] {
-        let root = repo.join("vendor").join(dir).join("src");
-        let lib = fs::read_to_string(root.join("lib.rs")).checked()?;
-        assert!(lib.contains("macro_rules! fly_private_log { ($($arg:tt)*) => {{}}; }"));
-        let mut sites = 0;
-        inspect(&root, &mut sites)?;
-        assert_eq!(sites, expected, "SDK fork changed; review privacy boundary");
-    }
+    let root = repo.join("vendor/nostr-sdk-0.45.7-privacy/src");
+    let lib = fs::read_to_string(root.join("lib.rs")).checked()?;
+    assert!(lib.contains("macro_rules! fly_private_log { ($($arg:tt)*) => {{}}; }"));
+    let mut sites = 0;
+    inspect(&root, &mut sites)?;
+    assert_eq!(sites, 83, "SDK fork changed; review privacy boundary");
     Ok(())
 }

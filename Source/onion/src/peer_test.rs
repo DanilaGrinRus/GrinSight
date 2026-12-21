@@ -8,7 +8,7 @@ use tokio::time::timeout;
 #[test]
 #[ignore = "paired test streams for peer_catchup only"]
 fn paired_streams() -> TestResult {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = tls_provider().install_default();
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(4)
         .enable_all()

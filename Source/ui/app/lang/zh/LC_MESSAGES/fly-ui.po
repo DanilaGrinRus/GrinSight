@@ -3,12 +3,6 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Language: zh\n"
 
-msgid "Swaps"
-msgstr "兑换"
-
-msgid "No such payments"
-msgstr "没有此类付款"
-
 msgid "With contacts"
 msgstr "与联系人"
 
@@ -211,8 +205,8 @@ msgstr "这笔付款已选定另一份回复"
 msgid "Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."
 msgstr "可使用任意语言的文字、数字、符号和空格。区分大小写。"
 
-msgid "Any program on this computer can read the clipboard. In a minute the wallet empties it if the words are still there; the clipboard history of Windows (Win+V) it cannot empty."
-msgstr "此电脑上的任何程序都能读取剪贴板。若恢复词一分钟后仍在，钱包会清空剪贴板，但无法清除 Windows 剪贴板历史记录（Win+V）。"
+msgid "Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."
+msgstr "其他应用可以读取剪贴板。一分钟后，如果恢复词仍在剪贴板中，GrinSight 会清空剪贴板。"
 
 msgid "Ask for GRIN"
 msgstr "请求 GRIN"
@@ -302,9 +296,6 @@ msgstr "按联系人"
 
 msgid "By hand"
 msgstr "手动"
-
-msgid "By hand — I pass the Slatepack text on myself"
-msgstr "手动 — 自己转交 Slatepack 文本"
 
 msgid "By hand: every payment is a text you pass on yourself."
 msgstr "手动：每笔付款都是一段需要您自己转交的文本。"
@@ -431,7 +422,7 @@ msgid "Coming in: {} GRIN · waiting for a block"
 msgstr "即将到账：{} GRIN · 等待区块"
 
 msgid "Compare the check code"
-msgstr "核对校验码"
+msgstr "核对"
 
 #. runtime
 msgid "Confirmation"
@@ -585,9 +576,6 @@ msgstr "按名称查找"
 
 msgid "Font license"
 msgstr "字体许可证"
-
-msgid "For a new wallet"
-msgstr "用于新钱包"
 
 msgid "From"
 msgstr "来自"
@@ -762,9 +750,6 @@ msgstr "外观"
 #. runtime
 msgid "Look-alike letters"
 msgstr "形似字符"
-
-msgid "Mainnet is real GRIN. Testnet is practice coins that are worth nothing."
-msgstr "Mainnet 使用真实的 GRIN。Testnet 的代币仅用于练习，没有价值。"
 
 msgid "Mainnet. "
 msgstr "Mainnet。"
@@ -1476,9 +1461,6 @@ msgstr "所选输出不足以支付金额和手续费。请选择更多输出，
 msgid "The connection to the wallet at this address was lost"
 msgstr "与该地址钱包的连接已断开"
 
-msgid "The contact finds their message key (npub1…) under “My details”. The address lets the signing window name them."
-msgstr "对方可以在“我的收款信息”中找到自己的消息密钥（npub1…）。有了地址，签名窗口就能显示对方的名字。"
-
 msgid "The conversation will be here"
 msgstr "对话将显示在这里"
 
@@ -1567,9 +1549,6 @@ msgstr "网络拒绝了付款。请在付款列表中查看状态。"
 msgid "The network took it. It will show as in a block once it is."
 msgstr "网络已接收。付款纳入区块后会显示相应状态。"
 
-msgid "The network was chosen when the wallet was made"
-msgstr "网络在创建钱包时已选定"
-
 #. runtime
 msgid "The password is changed."
 msgstr "密码已更改。"
@@ -1630,18 +1609,6 @@ msgstr "这笔付款将没有付款证明。"
 #. runtime
 msgid "The point could not be made. Nothing was changed."
 msgstr "无法创建检查点。没有任何更改。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one will make the next opening noticeably faster."
-msgstr "当前检查点比已验证的链尖早 {} 个区块。创建新检查点会明显加快下次打开的速度。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one would save almost nothing now. It pays off past 20 000 blocks."
-msgstr "当前检查点比已验证的链尖早 {} 个区块。现在创建新的几乎无法节省时间，差距超过 20,000 个区块时才有明显收益。"
-
-#. runtime
-msgid "The present point is {} blocks below the checked chain: a new one would save some time at the next opening."
-msgstr "当前检查点比已验证的链尖早 {} 个区块。创建新检查点可略微加快下次打开的速度。"
 
 msgid "The recipient gets"
 msgstr "收款人收到："
@@ -2013,9 +1980,6 @@ msgstr "收款人"
 msgid "To a file"
 msgstr "保存到文件"
 
-msgid "To a grin1 address — the wallet sends it itself, over Tor"
-msgstr "发到 grin1 地址 — 钱包通过 Tor 自动发送"
-
 msgid "To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "要请求 GRIN，请把发票发给付款人。在粘贴对方回复并完成发票之前，请保持钱包解锁。"
 
@@ -2330,10 +2294,6 @@ msgid "Your own public nodes: one https:// address a line, up to 4. They are ask
 msgstr "您自行添加的公共节点，每行一个 https:// 地址，最多四个。钱包会像其他列表节点一样向其查询，并优先向它们发送交易，但绝不会将它们计为独立意见。"
 
 #. runtime
-msgid "Your own starting point is made: block {}. The wallet starts from it at the next unlock."
-msgstr "已在区块 {} 创建您的起点。下次解锁时，钱包将从此处开始。"
-
-#. runtime
 msgid "a block reward"
 msgstr "一笔区块奖励"
 
@@ -2364,9 +2324,6 @@ msgstr "地址有误"
 #. runtime
 msgid "after {} blocks"
 msgstr "{} 个区块后"
-
-msgid "amount to ask for, GRIN"
-msgstr "请求金额，GRIN"
 
 #. runtime
 msgid "and {} earlier"
@@ -3783,77 +3740,11 @@ msgstr "正在等待网络时间得到确认。"
 msgid "Waiting for the search for your older funds to finish."
 msgstr "正在等待查找旧资金的过程完成。"
 
-msgid "This release cannot be verified. Download it from GitHub."
-msgstr "无法验证此版本。请从 GitHub 下载。"
-
-msgid "Checking the update signature…"
-msgstr "正在验证更新签名…"
-
-msgid "Starting download…"
-msgstr "正在开始下载…"
-
-msgid "{} of {} MiB downloaded"
-msgstr "已下载 {} / {} MiB"
-
-msgid "Using a direct connection to GitHub."
-msgstr "正在直接连接 GitHub。"
-
-msgid "Cancelling…"
-msgstr "正在取消…"
-
-msgid "Install the verified update? The wallet will lock first."
-msgstr "要安装已验证的更新吗？钱包会先锁定。"
-
-msgid "Payments are waiting for signatures. Locking ends unfinished signing sessions."
-msgstr "有付款正在等待签名。锁定钱包将结束未完成的签名会话。"
-
-msgid "Install update"
-msgstr "安装更新"
-
-msgid "Preparing to install the update…"
-msgstr "正在准备安装更新…"
-
-msgid "Confirm installation in the system window."
-msgstr "请在系统窗口中确认安装。"
-
-msgid "The verified update was handed to the system installer."
-msgstr "已将验证过的更新交给系统安装程序。"
-
-msgid "The connection was interrupted."
-msgstr "连接已中断。"
-
-msgid "The update files could not be accessed."
-msgstr "无法访问更新文件。"
-
-msgid "The downloaded update failed verification."
-msgstr "下载的更新未通过验证。"
-
-msgid "Update cancelled."
-msgstr "更新已取消。"
-
-msgid "Another update is in progress."
-msgstr "正在进行另一项更新。"
-
-msgid "The wallet could not confirm that it is locked."
-msgstr "钱包无法确认已锁定。"
-
-msgid "The update could not restore the previous file automatically."
-msgstr "无法自动恢复原来的程序文件。"
-
-msgid "New versions are built only for Macs with Apple silicon (M1 and later). This Mac has an Intel processor."
-msgstr "新版本仅为搭载 Apple 芯片（M1 及更新机型）的 Mac 构建。这台 Mac 使用 Intel 处理器。"
-
 msgid "The installer could not complete the update."
 msgstr "安装程序未能完成更新。"
 
-msgid "Resume download"
-msgstr "继续下载"
-
 msgid "Try again"
 msgstr "重试"
-
-msgid "A direct connection shows your IP address to GitHub."
-msgstr "直接连接会向 GitHub 暴露您的 IP 地址。"
 
 msgid "Connect directly"
 msgstr "直接连接"
@@ -4086,9 +3977,6 @@ msgstr "暂时无法核对短语"
 msgid "Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking."
 msgstr "两个钱包都需要 Nostr 密钥和 Grin 地址。请先保存联系人的这两项信息，再进行核对。"
 
-msgid "Version v{} is signed and verified. Download the APK from the release page and open it to update."
-msgstr "v{} 版本已签名并通过验证。请在版本页面下载 APK 并打开以完成更新。"
-
 msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
 msgstr "请直接覆盖安装当前版本。如果先卸载 GrinSight，此手机上的钱包文件会被删除。"
 
@@ -4289,9 +4177,6 @@ msgstr "联系人"
 msgid "Choose the original contact to send this payment again."
 msgstr "请选择原联系人以重新发送付款。"
 
-msgid "Hide other delivery methods"
-msgstr "隐藏其他发送方式"
-
 #. runtime
 msgid "In a block"
 msgstr "已进区块"
@@ -4303,9 +4188,6 @@ msgstr "请在 {} 回复前保持钱包解锁。必须在本会话中签署回�
 #. runtime
 msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
 msgstr "未送达：Tor 无法连接。正在等待发送，款项已保留。"
-
-msgid "Other delivery methods"
-msgstr "其他发送方式"
 
 msgid "Pass on as text"
 msgstr "以文本发送"
@@ -4363,9 +4245,6 @@ msgstr "原付款已取消。无法准备新付款：{}"
 #. runtime
 msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
 msgstr "回复与此付款不匹配。签名前请向联系人索取正确回复。"
-
-msgid "The wallet checks {}'s reply and signs it without you if the amount and fee are the same."
-msgstr "钱包将核查 {} 的回复。如果金额和手续费一致，钱包将自动签名。"
 
 msgid "Tor bridges ›"
 msgstr "Tor 网桥 ›"
@@ -4513,9 +4392,6 @@ msgstr "请向联系人索取新的已签名 GlauxMail 邀请（glaux3）。"
 msgid "Asset"
 msgstr "资产"
 
-msgid "Atomic swap GRIN ↔ BTC"
-msgstr "GRIN ↔ BTC 原子交换"
-
 #. runtime
 msgid "Board"
 msgstr "公告板"
@@ -4541,12 +4417,6 @@ msgstr "分类公告"
 
 msgid "Classifieds are offline."
 msgstr "分类公告板已离线。"
-
-msgid "Classifieds need separate permission to connect directly."
-msgstr "公告板直连需要单独授权。"
-
-msgid "Coming soon"
-msgstr "即将推出"
 
 msgid "Communication"
 msgstr "通信"
@@ -4607,9 +4477,6 @@ msgstr "请先启用监听并输入邀请地址。"
 #. runtime
 msgid "Exchange"
 msgstr "兑换"
-
-msgid "Exchange in progress"
-msgstr "正在兑换"
 
 msgid "Exchange password"
 msgstr "交易所密码"
@@ -4755,12 +4622,6 @@ msgstr "GRIN 价格"
 msgid "Publish"
 msgstr "发布"
 
-msgid "Publish this listing directly"
-msgstr "直接发布此公告"
-
-msgid "Publish through a direct connection?"
-msgstr "通过直连发布？"
-
 msgid "Quantity"
 msgstr "数量"
 
@@ -4853,9 +4714,6 @@ msgstr "此构建版本不支持该操作。"
 msgid "Trading"
 msgstr "交换"
 
-msgid "Turn off direct classifieds"
-msgstr "关闭公告板直连"
-
 msgid "Turning notifications off keeps replies in this listing’s conversation."
 msgstr "关闭通知后，回复仍会保留在此公告的对话中。"
 
@@ -4896,9 +4754,6 @@ msgstr "提现已开放"
 
 msgid "Without Tor, the relay sees your device's address."
 msgstr "不使用 Tor 时，中继可看到设备地址。"
-
-msgid "Without Tor, the relay will see your device's address next to the listing and its replies."
-msgstr "不使用 Tor 时，中继可将设备地址与公告及其回复关联。"
 
 #. runtime
 msgid "You get"
@@ -5040,15 +4895,9 @@ msgstr "添加话题标签"
 msgid "Any place"
 msgstr "任意地点"
 
-msgid "Atomic swap"
-msgstr "原子交换"
-
 #. runtime
 msgid "Bangkok"
 msgstr "曼谷"
-
-msgid "Both transfers go through or funds can return at the refund deadline."
-msgstr "两笔转账同时完成，否则可在退款期限取回资金。"
 
 msgid "Can I cancel?"
 msgstr "可以取消吗？"
@@ -5071,12 +4920,6 @@ msgstr "充值需要链上确认。成交时间取决于是否有匹配的订单
 msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
 msgstr "成交。可查看部分成交情况，未成交部分到期取消。"
 
-msgid "Funds credited to OrkoSwap stay there until withdrawn."
-msgstr "存入 OrkoSwap 的资金会留在交易所，直至提现。"
-
-msgid "Funds locked on-chain until swap or refund"
-msgstr "资金在链上锁定，直至交换或退款"
-
 msgid "How long does it take?"
 msgstr "需要等多久？"
 
@@ -5091,9 +4934,6 @@ msgstr "订单"
 
 msgid "Order: choose your limit. There are no market orders."
 msgstr "订单。设置限价。不支持市价单。"
-
-msgid "OrkoSwap → wallet"
-msgstr "OrkoSwap → 钱包"
 
 msgid "Place (optional)"
 msgstr "地点（可选）"
@@ -5119,9 +4959,6 @@ msgstr "删除 #{}"
 msgid "Russia"
 msgstr "俄罗斯"
 
-msgid "The exchange is holding the funds now."
-msgstr "资金目前由交易所保管。"
-
 msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
 msgstr "交易所可看到您的账户、电子邮箱、金额、链上输出和提现地址。"
 
@@ -5136,9 +4973,6 @@ msgstr "未成交的订单可以取消。已充值的资金需通过提现取回
 
 msgid "Use a listed place or one short tag without spaces."
 msgstr "请从列表中选择地点，或输入不带空格的简短标签。"
-
-msgid "Wallet → OrkoSwap"
-msgstr "钱包 → OrkoSwap"
 
 msgid "What are you looking for?"
 msgstr "您在找什么？"
@@ -5173,6 +5007,7 @@ msgstr "{} / {} 字符"
 msgid "Exchange service"
 msgstr "交易所"
 
+#. runtime
 msgid "Active"
 msgstr "有效"
 
@@ -5219,12 +5054,16 @@ msgstr "总计"
 msgid "The search for your money is still running: the amount can grow."
 msgstr "仍在查找您的资金：金额可能增加。"
 
-msgid "Cyan"
-msgstr "青色"
+msgid "B/W and Honey"
+msgstr "黑白与蜂蜜"
+
+msgid "Emerald and Ice"
+msgstr "翡翠与冰"
 
 msgid "Colour"
 msgstr "颜色"
 
+#. runtime
 msgid "Contact"
 msgstr "联系人"
 
@@ -5246,23 +5085,11 @@ msgstr "为 {} 开具账单：对方付款后，把对方的回复粘贴到这�
 msgid "Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "在粘贴对方回复并完成账单之前，请保持钱包解锁。"
 
-msgid "the recipient gets the amount minus the fee"
-msgstr "收款人收到金额减去手续费"
-
-msgid "lower the amount if the outputs are not enough"
-msgstr "输出不足时减少金额"
-
 msgid "Outputs to pay with"
 msgstr "用于支付的输出"
 
 msgid "the wallet picks them"
 msgstr "由钱包选择"
-
-msgid "mark them in the list below"
-msgstr "在下方列表中勾选"
-
-msgid "By the wallet"
-msgstr "由钱包"
 
 msgid "Choose"
 msgstr "选择"
@@ -5385,15 +5212,6 @@ msgstr "Snowflake：较慢"
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor 经 Snowflake 连接，速度较慢：连接 Nostr 可能需要 3 到 5 分钟，付款发出也可能更久。"
 
-msgid "All options"
-msgstr "全部选项"
-
-msgid "The reply is signed automatically"
-msgstr "回复将自动签名"
-
-msgid "You sign the reply yourself"
-msgstr "回复由您自己签名"
-
 msgid "Network: Tor and Nostr"
 msgstr "网络：Tor 和 Nostr"
 
@@ -5504,9 +5322,6 @@ msgstr "/ 1 GRIN"
 msgid "not connected"
 msgstr "未连接"
 
-msgid "via Tor, connected"
-msgstr "通过 Tor 已连接"
-
 #. runtime
 msgid "{} d ago"
 msgstr "{} 天前"
@@ -5525,9 +5340,6 @@ msgstr "充值"
 
 msgid "Withdraw funds"
 msgstr "提现"
-
-msgid "Allow without Tor"
-msgstr "允许不经 Tor"
 
 msgid "Cancel the order"
 msgstr "撤销委托"
@@ -5574,9 +5386,6 @@ msgstr "登录后才能下委托。"
 msgid "Sign in to see your orders."
 msgstr "登录后才能查看您的委托。"
 
-msgid "Stop reaching the exchange without Tor"
-msgstr "停止不经 Tor 访问交易所"
-
 msgid "Taken from the free funds"
 msgstr "将占用可用资金"
 
@@ -5618,9 +5427,6 @@ msgstr "等待未签名的报价到期"
 
 msgid "The order was not sent."
 msgstr "委托未发送。"
-
-msgid "The wallet works without Tor. Reaching the exchange that way needs a separate permission."
-msgstr "钱包不经 Tor 工作。交易所以同样方式连接需要单独许可。"
 
 msgid "Traded at once: {} GRIN."
 msgstr "立即成交：{} GRIN。"
@@ -6236,11 +6042,8 @@ msgstr "本次会话没有错误。"
 msgid "Connection and sync"
 msgstr "连接与同步"
 
-msgid "Board, exchange and swaps"
-msgstr "公告板、交易所和兑换"
-
-msgid "The Board and exchange button opens the board of listings, the exchange and atomic swaps in a window of their own, which moves apart from the main window. A listing uses its own keys, and you decide when to share your contact. Modules are switched on and off in Settings."
-msgstr "“公告板和交易所”按钮会在一个可独立于主窗口移动的单独窗口中打开公告板、交易所和原子兑换。帖子使用自己的密钥，何时分享联系方式由你决定。模块可在设置中开关。"
+msgid "Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."
+msgstr "在主屏幕上打开公告板或交易所。每条公告都有独立的密钥。您可以自行决定何时分享联系方式。"
 
 #. runtime
 msgid "Wallet ready in {}"
@@ -6574,6 +6377,7 @@ msgstr "已添加联系人：{}。钱包中已有：{}。来自存档的消息�
 msgid "I cleared our conversation history on my side."
 msgstr "我已清空我这边的对话记录。"
 
+#. runtime
 msgid "Address book"
 msgstr "通讯录"
 
@@ -6734,9 +6538,6 @@ msgstr "查找币"
 msgid "Make an OrkoSwap account"
 msgstr "创建 OrkoSwap 账户"
 
-msgid "An ordinary browser does not open .onion addresses. Then come back and sign in here."
-msgstr "普通浏览器打不开 .onion 地址。之后回到这里登录。"
-
 msgid "A deposit or withdrawal is already in progress."
 msgstr "已有充值或提现在进行中。"
 
@@ -6781,12 +6582,6 @@ msgstr "取消请求"
 
 msgid "The 2FA code grew too old while waiting. Enter a fresh one."
 msgstr "等待期间 2FA 验证码已过期，请输入新的验证码。"
-
-msgid "Reach the exchange via Tor again"
-msgstr "重新通过 Tor 连接交易所"
-
-msgid "Reach only the exchange directly, without Tor"
-msgstr "仅交易所不经 Tor 直接连接"
 
 msgid "Number of words"
 msgstr "单词数量"
@@ -7734,9 +7529,6 @@ msgstr "重命名钱包"
 msgid "Wallet menu"
 msgstr "钱包菜单"
 
-msgid "Getting to know Grin"
-msgstr "了解 Grin"
-
 msgid "Setup step by step"
 msgstr "分步设置"
 
@@ -7920,8 +7712,8 @@ msgstr "已恢复钱包：{}。"
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "已恢复钱包：{}。未能恢复：{}（没有空位或文件夹正被占用）。"
 
-msgid "otherwise plain Tor is tried first, then obfs4, Snowflake and WebTunnel"
-msgstr "否则先尝试普通 Tor，然后是 obfs4、Snowflake 和 WebTunnel"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
+msgstr "否则先尝试普通 Tor，然后是 WebTunnel、obfs4 和 Snowflake"
 
 msgid "Groups"
 msgstr "群组"
@@ -7991,23 +7783,11 @@ msgstr "请写第一条消息"
 msgid "The message is too long for a group: shorten it"
 msgstr "消息对群组来说太长，请缩短"
 
-msgid "Which interface do you prefer?"
-msgstr "您更喜欢哪种界面？"
-
-msgid "classic: everything at hand on one screen"
-msgstr "经典：所有功能都在一个屏幕上"
-
-msgid "minimal: one stream, commands and search across everything from one line"
-msgstr "极简：一条信息流，一行命令即可搜索全部内容"
-
 msgid "Your name on the contact card"
 msgstr "名片上的名字"
 
 msgid "Classic"
 msgstr "经典"
-
-msgid "Adaptive"
-msgstr "自适应"
 
 msgid "My contacts"
 msgstr "我的联系人"
@@ -8026,9 +7806,6 @@ msgstr "想被找到的人会在看板上发布联系方式。开启看板即可
 
 msgid "No one checks who is behind a name: compare the check words before you pay."
 msgstr "没有人核实名字背后是谁：付款前请核对校验词。"
-
-msgid "It changes at once; you can change it later in Settings, Appearance."
-msgstr "立即切换；之后可在设置的“外观”中更改。"
 
 msgid "Create my contact"
 msgstr "创建我的联系人"
@@ -8169,8 +7946,8 @@ msgstr "等待 Tor"
 msgid "the board is off"
 msgstr "公告板已关闭"
 
-msgid "needs permission to connect directly"
-msgstr "需要允许直接连接"
+msgid "Tor unavailable"
+msgstr "Tor 不可用"
 
 msgid "connecting to Nostr…"
 msgstr "正在连接 Nostr…"
@@ -8327,9 +8104,6 @@ msgstr "如何接收付款"
 msgid "Payments arrive by themselves while the wallet is open."
 msgstr "钱包打开期间，付款会自动到账。"
 
-msgid "Listings to buy and sell for Grin. We don't check listings or people; the board holds no money and takes no part in the deal."
-msgstr "用 Grin 买卖的分类信息。我们不审核信息或用户；公告板不持有资金，也不参与交易。"
-
 msgid "A payment to your address or from a contact can be taken in by the wallet itself while it is open. Or each one waits for you, and you accept it yourself."
 msgstr "发到您地址或来自联系人的付款，可以在钱包打开时由钱包自动接收；也可以每笔都等您亲自接受。"
 
@@ -8369,6 +8143,7 @@ msgstr "{} 更改了群组名称或成员"
 msgid "Notices are off: they are kept in the journals, no counters"
 msgstr "通知已关闭：仍保存在日志中，不显示计数"
 
+#. runtime
 msgid "Listings"
 msgstr "分类信息"
 
@@ -8770,9 +8545,6 @@ msgstr "Nostr · 聊天和联系人付款"
 msgid "Turning off Tor stops address payments. Nodes and Nostr relays will see your IP."
 msgstr "关闭 Tor 将停用地址付款。节点和 Nostr 中继会看到您的 IP。"
 
-msgid "The board connects directly. Nostr contact backups wait for Tor."
-msgstr "公告板直连。Nostr 联系人备份将等待切回 Tor。"
-
 msgid "By service"
 msgstr "按服务"
 
@@ -8834,8 +8606,8 @@ msgstr "区块头"
 msgid "Height"
 msgstr "高度"
 
-msgid "Keep connected until a replacement is ready."
-msgstr "找到可用的替代节点之前保持连接。"
+msgid "The wallet looks for replacements automatically and keeps each peer until a suitable one connects."
+msgstr "钱包会自动寻找替代节点，连接到合适的节点后才会断开原来的连接。"
 
 msgid "Low download speed"
 msgstr "接收缓慢"
@@ -8877,6 +8649,7 @@ msgstr "同步"
 msgid "The last minute counts. Speed is checked only during sustained downloads. Response is the median time to a work report after a ping."
 msgstr "仅在过去一分钟持续下载时评估速度。响应时间为发送 ping 后收到工作量报告的时间中位数。"
 
+#. runtime
 msgid "Thresholds"
 msgstr "阈值"
 
@@ -8897,6 +8670,10 @@ msgstr "没有持续缓慢的节点。"
 #. runtime
 msgid "Peer information is unavailable."
 msgstr "无法获取节点信息。"
+
+#. runtime
+msgid "We only disconnect a slow peer once a suitable replacement is connected."
+msgstr "连接到合适的替代节点后，才会断开慢速节点。"
 
 #. runtime
 msgid "Peers replaced ·"
@@ -9079,6 +8856,18 @@ msgstr "KiB/秒"
 
 msgid "Automatically"
 msgstr "自动"
+
+msgid "Rendering"
+msgstr "显示方式"
+
+msgid "Without GPU"
+msgstr "不使用 GPU"
+
+msgid "Changes take effect when you restart GrinSight."
+msgstr "重启 GrinSight 后生效。"
+
+msgid "After two failed starts, this window is running without the GPU."
+msgstr "连续两次启动失败，当前窗口未使用 GPU。"
 
 msgid "Choose manually"
 msgstr "手动选择"
@@ -9322,9 +9111,6 @@ msgstr "已过期"
 msgid "Reply is too long. Shorten the text."
 msgstr "回复过长，请缩短文字。"
 
-msgid "The relay will see your device's address."
-msgstr "中继将看到你的设备地址。"
-
 msgid "Send again via Direct"
 msgstr "通过直连重新发送"
 
@@ -9561,9 +9347,6 @@ msgid "Could not save the pair. Check available storage."
 msgstr "无法保存证明对。请检查可用空间。"
 
 #. runtime
-msgid "Enter up to 8 public IP or v3 onion addresses with ports 1024–65535."
-msgstr "最多可输入 8 个公网 IP 或 onion v3 地址，端口范围为 1024–65535。"
-
 #. runtime
 msgid "File checksum mismatch."
 msgstr "文件校验和不匹配。"
@@ -9717,9 +9500,6 @@ msgid "Could not save the range proof. Check available storage."
 msgstr "无法保存范围证明。请检查剩余存储空间。"
 
 #. runtime
-msgid "Enter up to 8 IP:port or dns:host:port sources (1024–65535)."
-msgstr "最多输入 8 个来源，格式为 IP:port 或 dns:host:port（1024–65535）。"
-
 #. runtime
 msgid "Global sums"
 msgstr "全局总和"
@@ -9761,8 +9541,8 @@ msgid "Range proof failed verification."
 msgstr "范围证明验证失败。"
 
 #. runtime
-msgid "The range proof predates the archive. Try a newer checkpoint."
-msgstr "范围证明早于存档。请尝试较新的检查点。"
+msgid "The range proof predates the archive. Later changes require local verification."
+msgstr "范围证明早于归档，需要在本地验证之后的变更。"
 
 #. runtime
 msgid "Range proof request timed out."
@@ -9813,8 +9593,8 @@ msgid "The output bitmap at the range proof height is unavailable."
 msgstr "无法获取范围证明 高度的输出位图。"
 
 #. runtime
-msgid "This checkpoint predates the available sums. Try a newer checkpoint."
-msgstr "此检查点早于可用的总和记录。请尝试较新的检查点。"
+msgid "This checkpoint predates the available sums. Local verification is required."
+msgstr "此检查点早于可用的总和数据。需要在本地验证。"
 
 #. runtime
 msgid "Verified at block"
@@ -9933,11 +9713,8 @@ msgstr "先检查 Tor"
 msgid "Local only"
 msgstr "仅本地"
 
-msgid "Receive only"
-msgstr "仅接收"
-
-msgid "Receive and share"
-msgstr "接收并共享"
+msgid "Share checkpoints"
+msgstr "共享检查点"
 
 msgid "GSZKR checkpoints"
 msgstr "GSZKR 检查点"
@@ -9957,11 +9734,11 @@ msgstr "正在检查可用性…"
 msgid "Checkpoint transfers are available on Mainnet only."
 msgstr "只能在 Mainnet 上传输检查点。"
 
-msgid "This mode lasts until you leave the session or change routes."
-msgstr "此模式持续到会话结束或连接路径更改。"
+msgid "Only built-in checkpoints are accepted. Sharing stops when you leave the session or change routes."
+msgstr "仅接受内置检查点。结束会话或切换线路时将停止共享。"
 
-msgid "Tor supports receiving only."
-msgstr "通过 Tor 只能接收。"
+msgid "Checkpoint sharing is unavailable over Tor."
+msgstr "无法通过 Tor 共享检查点。"
 
 msgid "Use a trusted network. Devices matching the first three IPv4 numbers can fetch public checkpoints. Keep this tab open."
 msgstr "请使用可信网络。IPv4 地址前三段相同的设备可以获取公开检查点。请保持此选项卡打开。"
@@ -9969,26 +9746,17 @@ msgstr "请使用可信网络。IPv4 地址前三段相同的设备可以获取�
 msgid "Enable local network sharing"
 msgstr "开启局域网共享"
 
-msgid "Choose Receive only on the other device and enter this address. Keep this tab open."
-msgstr "在另一台设备上选择“仅接收”并输入此地址。请保持此选项卡打开。"
-
-msgid "GSZKR sources · up to 8 addresses, one per line"
-msgstr "GSZKR 来源 · 最多 8 个地址，每行一个"
+msgid "Share this address with a compatible client. Keep this tab open."
+msgstr "将此地址提供给兼容的客户端。请保持此标签页打开。"
 
 msgid "This device’s IP address and port from 1024 to 65535"
 msgstr "本设备的 IP 地址和端口（1024 至 65535）"
 
-msgid "This opens a listening port for verified public proofs of headers, kernels and, when available, ranges. The source list can be empty."
-msgstr "将打开入站端口，以共享已验证的公开区块头证明、内核证明和可用的范围证明。来源列表可以留空。"
+msgid "This opens a listening port to share verified public checkpoints. Other devices can see your IP address."
+msgstr "将打开监听端口以共享已验证的公开检查点。其他设备可以看到你的 IP 地址。"
 
 msgid "Enable sharing"
 msgstr "开启共享"
-
-msgid "Get checkpoints"
-msgstr "获取检查点"
-
-msgid "Get again"
-msgstr "重新获取"
 
 msgid "Proof"
 msgstr "证明"
@@ -10051,95 +9819,17 @@ msgstr "请输入大于零的价格，最多保留九位小数。"
 msgid "Photos"
 msgstr "照片"
 
-msgid "Add photo"
-msgstr "添加照片"
-
 msgid "Camera"
 msgstr "相机"
 
-msgid "Remove photo"
-msgstr "移除照片"
-
 msgid "Cover"
 msgstr "封面"
-
-msgid "Make cover"
-msgstr "设为封面"
-
-msgid "Photos are resized and location metadata is removed."
-msgstr "系统会调整照片大小并移除拍摄位置数据。"
-
-msgid "Choose a JPEG, PNG or WebP picture."
-msgstr "请选择 JPEG、PNG 或 WebP 图片。"
-
-msgid "Could not open the picture. Choose another file."
-msgstr "无法打开图片。请选择其他文件。"
-
-msgid "This photo is already in the listing."
-msgstr "这张照片已添加到公告中。"
-
-msgid "Photo settings"
-msgstr "照片设置"
-
-msgid "Blossom server"
-msgstr "Blossom 服务器"
-
-msgid "Enter the server domain only, without a path or port."
-msgstr "只需输入服务器域名，不含路径和端口。"
-
-msgid "Use a server you trust. Changing it only affects future uploads."
-msgstr "请选择可信的服务器。更改仅影响今后的上传。"
-
-msgid "Load covers via Tor"
-msgstr "通过 Tor 加载封面"
-
-msgid "Only the first photo is loaded automatically. Direct connections always require a tap."
-msgstr "仅自动加载第一张照片。直连时，每张照片都需要手动点开。"
-
-msgid "Publish photos on"
-msgstr "照片发布至"
-
-msgid "Photos become public when uploaded. Copies can remain even if the listing fails or is removed."
-msgstr "照片上传后即公开。即使公告发布失败或已删除，照片副本仍可能保留。"
-
-msgid "The photo server will see your IP address."
-msgstr "照片服务器将看到你的 IP 地址。"
-
-msgid "Uploading photo {} of {}"
-msgstr "正在上传照片（{} / {}）"
-
-msgid "Photo upload failed. The listing was not sent. Check your connection or change the server."
-msgstr "照片上传失败，公告未发送。请检查连接或更换服务器。"
-
-msgid "The connection changed. Review the listing again."
-msgstr "连接已更改。请重新检查公告。"
-
-msgid "Open photo"
-msgstr "打开照片"
 
 msgid "Previous"
 msgstr "上一张"
 
 msgid "Loading…"
 msgstr "加载中…"
-
-msgid "Load via Tor"
-msgstr "通过 Tor 加载"
-
-msgid "Load directly"
-msgstr "直接加载"
-
-msgid "Loading this photo directly reveals your IP to the server."
-msgstr "直接加载这张照片会向服务器透露你的 IP 地址。"
-
-msgid "This photo is on a server you have not selected."
-msgstr "这张照片位于你未选择的服务器上。"
-
-msgid "Photo unavailable. You can still read the listing."
-msgstr "照片不可用。你仍可阅读公告内容。"
-
-msgid "Please try again."
-msgstr "请重试。"
 
 #. runtime
 msgid "photos"
@@ -10247,20 +9937,8 @@ msgstr "没有符合筛选条件的公告。"
 msgid "Remove a bookmark to save another listing."
 msgstr "请先移除一条收藏再添加。"
 
-msgid "Remove extra hashtags to keep every photo."
-msgstr "请移除多余的话题标签以保留所有照片。"
-
 msgid "Address retrieval has not been tested with a live exchange account. Check the address and network in OrkoSwap."
 msgstr "尚未使用真实交易所账户验证地址获取功能。请在 OrkoSwap 核对地址和网络。"
-
-msgid "Up to 16 MiB and 16,777,216 pixels. Photos are resized and location metadata is removed."
-msgstr "最大 16 MiB 和 16,777,216 像素。将缩小照片并删除位置信息。"
-
-msgid "Photo too large. Use up to 16 MiB, 16,777,216 pixels and 8192 px per side."
-msgstr "照片过大。最大 16 MiB 和 16,777,216 像素，每边最多 8192 像素。"
-
-msgid "Photo picker is busy. Try again shortly."
-msgstr "照片选择器正忙，请稍后重试。"
 
 msgid "Retry missing copies only"
 msgstr "仅重发缺失的副本"
@@ -10363,8 +10041,8 @@ msgstr "关联联系人"
 msgid "Reopen the contact and check both addresses."
 msgstr "请重新打开联系人并核对两个地址。"
 
-msgid "Select one file on desktop or all four on Android."
-msgstr "在电脑上选择一个文件，在 Android 上需选择全部四个文件。"
+msgid "Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android."
+msgstr "仅接受与内置 Mainnet 第 4 149 868 区块检查点完全一致的副本。导入整套文件时，电脑上选择一个文件，Android 上选择全部四个文件。"
 
 msgid "Choose a complete checkpoint"
 msgstr "选择完整检查点"
@@ -10381,16 +10059,16 @@ msgid "Use four readable files with the same name and different extensions. To i
 msgstr "请选择四个名称相同、扩展名不同且可读取的文件。如只导入两个文件，请选区块头和内核历史。"
 
 #. runtime
-msgid "Checkpoint rejected. Use matching GSZKR 0.4.6 files on the selected chain."
-msgstr "检查点已被拒绝。请选择与所选链匹配的同一组 GSZKR 0.4.6 文件。"
+msgid "Checkpoint rejected. Use exact copies of the built-in files for Mainnet block 4 149 868."
+msgstr "检查点被拒绝。请使用与内置 Mainnet 第 4 149 868 区块文件完全一致的副本。"
 
 #. runtime
 msgid "Four proofs verified at block {}. Check local state and sync progress separately."
 msgstr "已验证区块 {} 的四项证明。请另行检查本地状态和同步进度。"
 
 #. runtime
-msgid "Import matching .gsz and .gsk51 files from GSZKR 0.4.6."
-msgstr "请导入 GSZKR 0.4.6 中匹配的 .gsz 和 .gsk51 文件。"
+msgid "Import exact copies of the built-in .gsz and .gsk51 files."
+msgstr "请导入与内置 .gsz 和 .gsk51 文件完全一致的副本。"
 
 #. runtime
 msgid "Files received. Checking four proofs."
@@ -10413,17 +10091,17 @@ msgid "Active set"
 msgstr "当前文件集"
 
 #. runtime
-msgid "Restore block {} with the matching .gsz and .gsk51 files from GSZKR 0.4.6."
-msgstr "请使用 GSZKR 0.4.6 中匹配的 .gsz 和 .gsk51 文件恢复区块 {}。"
+msgid "To restore block {}, use exact copies of the built-in .gsz and .gsk51 files."
+msgstr "要恢复第 {} 区块，请使用与内置 .gsz 和 .gsk51 文件完全一致的副本。"
 
 msgid "Profile transfer file"
 msgstr "个人资料迁移文件"
 
-msgid "Save an encrypted copy for GrinSight 0.5.5A"
-msgstr "为 GrinSight 0.5.5A 保存加密副本"
+msgid "Save an encrypted copy"
+msgstr "保存加密副本"
 
-msgid "For GrinSight 0.5.5A. Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
-msgstr "供 GrinSight 0.5.5A 使用。包含联系人、消息、付款记录、设置、通信密钥和已保存的交易所令牌。不含助记词。请妥善保密。"
+msgid "Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
+msgstr "包含联系人、消息、付款记录、设置、通信密钥和已保存的交易所令牌。不含助记词。请妥善保密。"
 
 msgid "Keep your recovery words. You still need them to recover your coins."
 msgstr "请妥善保管助记词。恢复资金时仍然需要这些词。"
@@ -10461,3 +10139,765 @@ msgstr "保存个人资料前，请先处理待完成的操作。"
 #. runtime
 msgid "Transfer file saved. Keep its password separate."
 msgstr "迁移文件已保存。请单独保管密码。"
+
+#. runtime
+msgid "Checkpoint proofs verified."
+msgstr "检查点证明已验证。"
+
+msgid "Chat via"
+msgstr "聊天渠道"
+
+msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
+msgstr "保存两个联系人，然后编辑 Nostr 联系人并关联 GlauxMail 联系人。"
+
+msgid "Phone"
+msgstr "手机"
+
+msgid "Laptop"
+msgstr "笔记本电脑"
+
+msgid "Computer"
+msgstr "电脑"
+
+msgid "Computer parts"
+msgstr "电脑配件"
+
+msgid "Audio"
+msgstr "音响"
+
+msgid "Games"
+msgstr "游戏"
+
+msgid "Television"
+msgstr "电视"
+
+msgid "Clothing"
+msgstr "服装"
+
+msgid "Shoes"
+msgstr "鞋"
+
+msgid "Jewelry"
+msgstr "珠宝"
+
+msgid "Watch"
+msgstr "手表"
+
+msgid "Glasses"
+msgstr "眼镜"
+
+msgid "Bags"
+msgstr "箱包"
+
+msgid "Furniture"
+msgstr "家具"
+
+msgid "Household goods"
+msgstr "家居用品"
+
+msgid "Tools"
+msgstr "工具"
+
+msgid "Plants"
+msgstr "植物"
+
+msgid "Pets"
+msgstr "宠物"
+
+msgid "Children’s goods"
+msgstr "儿童用品"
+
+msgid "Toys"
+msgstr "玩具"
+
+msgid "Books"
+msgstr "图书"
+
+msgid "Art"
+msgstr "艺术"
+
+msgid "Music"
+msgstr "音乐"
+
+msgid "Sport"
+msgstr "运动"
+
+msgid "Bicycle"
+msgstr "自行车"
+
+msgid "Car"
+msgstr "汽车"
+
+msgid "Motorcycle"
+msgstr "摩托车"
+
+msgid "Vehicle parts"
+msgstr "车辆配件"
+
+msgid "Housing"
+msgstr "住房"
+
+msgid "Food"
+msgstr "食品"
+
+msgid "Gifts"
+msgstr "礼物"
+
+msgid "Repair"
+msgstr "维修"
+
+msgid "Beauty"
+msgstr "美容"
+
+msgid "Delivery"
+msgstr "配送"
+
+msgid "Code and websites"
+msgstr "编程和网站"
+
+msgid "Lessons"
+msgstr "课程"
+
+msgid "Translation"
+msgstr "翻译"
+
+msgid "Other"
+msgstr "其他"
+
+msgid "Listing icon"
+msgstr "广告图标"
+
+msgid "Remove extra hashtags."
+msgstr "请移除多余的标签。"
+
+msgid "Publish without photos?"
+msgstr "不带照片发布？"
+
+msgid "Photos will be removed from this listing. Files already uploaded remain on the server under its retention policy."
+msgstr "此广告中的照片将被移除。已上传的文件将按服务器的保留政策继续保存。"
+
+msgid "I already have an account"
+msgstr "已有账户"
+
+msgid "If the browser didn’t open, copy this address and open it in your browser."
+msgstr "如果浏览器未打开，请复制此地址并在浏览器中打开。"
+
+#. runtime
+msgid "Payment no longer pending"
+msgstr "付款已无需处理"
+
+#. runtime
+msgid "Peer connection lost"
+msgstr "节点连接已断开"
+
+#. runtime
+msgid "Peer connection restored"
+msgstr "节点连接已恢复"
+
+#. runtime
+msgid "Check the exchange status"
+msgstr "检查交易所状态"
+
+#. runtime
+msgid "You are now contacts"
+msgstr "你们已成为联系人"
+
+#. runtime
+msgid "{} (unverified)"
+msgstr "{}（未核实）"
+
+#. runtime
+msgid "Chat request"
+msgstr "聊天请求"
+
+#. runtime
+msgid "New group message"
+msgstr "新群消息"
+
+#. runtime
+msgid "Reply to {}"
+msgstr "回复 {}"
+
+msgid "Payments to review: {}"
+msgstr "待审核付款：{}"
+
+msgid " · {} more"
+msgstr " · 另有 {} 条"
+
+msgid "Dismiss notification"
+msgstr "关闭通知"
+
+msgid "Show events"
+msgstr "查看事件"
+
+msgid "Compare six words"
+msgstr "核对六个词"
+
+msgid "Signature valid"
+msgstr "签名有效"
+
+msgid "Identity not verified"
+msgstr "身份未核实"
+
+msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
+msgstr "已保存到新版通讯录。没有发送消息。请另行核对六个词。"
+
+msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
+msgstr "仅在当面互扫二维码后保存。只有链接还不够。"
+
+msgid "We scanned each other’s QR codes"
+msgstr "我们已互扫二维码"
+
+msgid "Saving this card permanently upgrades your profile. GrinSight 0.5.5 will no longer open it. Cancel to leave it unchanged."
+msgstr "保存名片会永久升级此配置。GrinSight 0.5.5 将无法再打开它。取消即可保持原样。"
+
+msgid "I agree to upgrade this profile"
+msgstr "我同意升级此配置"
+
+#. runtime
+msgid "The name mixes alphabets. Check the identity carefully."
+msgstr "名称混用了不同文字。请仔细核实身份。"
+
+#. runtime
+msgid "This build cannot open signed v2 cards."
+msgstr "此版本无法打开已签名的 v2 名片。"
+
+#. runtime
+msgid "Could not verify this card. Check the full link and the wallet network."
+msgstr "无法验证名片。请检查完整链接和钱包网络。"
+
+#. runtime
+msgid "Saving was not confirmed. Check the address book before retrying."
+msgstr "尚未确认保存成功。重试前请先检查通讯录。"
+
+#. runtime
+msgid "Cannot read signed requests."
+msgstr "无法读取已签名的请求。"
+
+#. runtime
+msgid "Review reply"
+msgstr "核对回复"
+
+#. runtime
+msgid "Review request"
+msgstr "核对请求"
+
+#. runtime
+msgid "No signed requests to review."
+msgstr "没有待核对的签名请求。"
+
+#. runtime
+msgid "Check the 32-character invitation code."
+msgstr "请检查 32 位邀请码。"
+
+#. runtime
+msgid "Action not confirmed. Check your requests before retrying."
+msgstr "操作尚未确认。请先查看请求，再重试。"
+
+#. runtime
+msgid "Request declined."
+msgstr "已拒绝请求。"
+
+#. runtime
+msgid "Request queued. The contact has not been added yet."
+msgstr "请求已排队，尚未添加联系人。"
+
+#. runtime
+msgid "Contact saved. Compare the six words separately."
+msgstr "联系人已保存。请另行核对六个词。"
+
+msgid "Please wait…"
+msgstr "请稍候…"
+
+msgid "Decline request"
+msgstr "拒绝请求"
+
+msgid "Accept contact"
+msgstr "接受联系人"
+
+msgid "Send request via Nostr"
+msgstr "通过 Nostr 发送请求"
+
+msgid "Hide details"
+msgstr "隐藏详情"
+
+msgid "Show signed details"
+msgstr "显示签名信息"
+
+msgid "Mutual QR"
+msgstr "互扫二维码"
+
+msgid "Paste my signed v2 card"
+msgstr "粘贴我的 v2 签名名片"
+
+msgid "Invitation code (if required)"
+msgstr "邀请码（如需要）"
+
+msgid "Discard this request without adding a contact"
+msgstr "拒绝此请求且不添加联系人"
+
+msgid "Save this reply as a contact"
+msgstr "将回复者保存为联系人"
+
+msgid "Send my displayed card to this person via Nostr"
+msgstr "通过 Nostr 向此人发送上方显示的名片"
+
+msgid "Existing contacts"
+msgstr "已有联系人"
+
+msgid "Link these contacts and compare six words again"
+msgstr "关联这些联系人并重新核对六个词"
+
+msgid "Signed requests via Nostr"
+msgstr "通过 Nostr 收到的签名请求"
+
+#. runtime
+msgid "Choose a shorter name without control characters."
+msgstr "请使用不含控制字符的较短名称。"
+
+#. runtime
+msgid "Could not issue the card. Check the password, verified time and selected channels. Try a shorter name or fewer relays."
+msgstr "无法创建名片。请检查密码、已验证的时间和所选渠道。请缩短名称或减少中继数量。"
+
+msgid "Create my signed v2 card"
+msgstr "创建我的 v2 签名名片"
+
+msgid "Sign my contact card"
+msgstr "签署我的名片"
+
+msgid "Choose Nostr relays in the connection settings first."
+msgstr "请先在连接设置中选择 Nostr 中继。"
+
+msgid "Include my I2P address"
+msgstr "包含我的 I2P 地址"
+
+msgid "Include my GRIN address"
+msgstr "包含我的 GRIN 地址"
+
+#. runtime
+msgid "Check the password, identity and signed data."
+msgstr "请检查密码、身份和签名数据。"
+
+msgid "Copy ID for verification"
+msgstr "复制 ID 以核对"
+
+msgid "Move identity"
+msgstr "迁移身份"
+
+msgid "Contact ID from the signed card"
+msgstr "签名名片中的联系人 ID"
+
+msgid "Compare in person or by a trusted call. Do not send the words in this chat."
+msgstr "请当面或通过可信通话核对。不要在本聊天中发送这些词。"
+
+msgid "Different"
+msgstr "不同"
+
+msgid "All match"
+msgstr "全部一致"
+
+msgid "Verified by six words"
+msgstr "已核对六个词"
+
+msgid "Possible address substitution. Do not pay. Ask for a fresh card another way."
+msgstr "地址可能被替换。请勿付款。请通过其他渠道索取新名片。"
+
+msgid "Show six words"
+msgstr "显示六个词"
+
+msgid "My ID"
+msgstr "我的 ID"
+
+msgid "Old wallet"
+msgstr "旧钱包"
+
+msgid "Start in the new wallet. Take its ID to the old wallet."
+msgstr "从新钱包开始。将其 ID 带到旧钱包。"
+
+msgid "New wallet ID"
+msgstr "新钱包 ID"
+
+msgid "New signed card"
+msgstr "新签名名片"
+
+msgid "Signed offer"
+msgstr "已签名的提议"
+
+msgid "Both signatures"
+msgstr "双方签名"
+
+msgid "Old ID"
+msgstr "旧 ID"
+
+msgid "Anyone with the old recovery words can claim a move. Check independently. Verification will be reset."
+msgstr "持有旧助记词的任何人都能发起迁移。请独立核实。验证状态将被重置。"
+
+msgid "Only the identity moves. Coins, contacts and history stay behind. Never enter old recovery words here."
+msgstr "仅迁移身份。资金、联系人和历史记录保留在原处。切勿在此输入旧助记词。"
+
+msgid "I checked both IDs and agree to the move"
+msgstr "已核对两个 ID 并同意迁移"
+
+msgid "Review"
+msgstr "核对"
+
+msgid "Apply move"
+msgstr "应用迁移"
+
+msgid "Sign move"
+msgstr "签署迁移"
+
+msgid "Take the signed offer to the new wallet."
+msgstr "将已签名的提议带到新钱包。"
+
+msgid "Share both signatures and your new signed card with your contacts."
+msgstr "将双方签名和新签名名片分享给联系人。"
+
+msgid "Identity moved. Compare six words again before paying."
+msgstr "身份已迁移。付款前请重新核对六个词。"
+
+msgid "Copy ID"
+msgstr "复制 ID"
+
+msgid "Copy offer"
+msgstr "复制提议"
+
+msgid "Copy both signatures"
+msgstr "复制双方签名"
+
+msgid "Finish pending exchanges first. Older clients cannot guarantee delivery of messages in transit."
+msgstr "请先完成未结束的交换。旧版本无法保证正在传输的消息送达。"
+
+#. runtime
+msgid "Inactive"
+msgstr "未启用"
+
+#. runtime
+msgid "No saved v2 contacts."
+msgstr "没有保存的 v2 联系人。"
+
+#. runtime
+msgid "Showing 512 contacts. Enter another ID manually."
+msgstr "已显示 512 位联系人。可手动输入其他 ID。"
+
+msgid "Saved v2 contacts"
+msgstr "已保存的 v2 联系人"
+
+msgid "Choose a contact or enter an ID below."
+msgstr "选择联系人或在下方输入 ID。"
+
+msgid "An existing contact conflicts with this card. Nothing will be overwritten."
+msgstr "此名片与已有联系人冲突。不会覆盖任何数据。"
+
+msgid "Load saved contacts"
+msgstr "加载已保存的联系人"
+
+msgid "Review contact and channels"
+msgstr "查看联系人和渠道"
+
+msgid "I checked the name and Nostr key above"
+msgstr "已核对上方的名称和 Nostr 密钥"
+
+msgid "Add Nostr to active contacts"
+msgstr "将 Nostr 添加到活跃联系人"
+
+msgid "Saved cards"
+msgstr "已保存的名片"
+
+#. runtime
+msgid "Identity moved. Verify again."
+msgstr "身份已迁移。请重新核对。"
+
+msgid "Home tiles"
+msgstr "首页卡片"
+
+msgid "Move up"
+msgstr "上移"
+
+msgid "Move down"
+msgstr "下移"
+
+msgid "Markets"
+msgstr "交易所"
+
+msgid "Add GlauxMail to active contacts"
+msgstr "将 GlauxMail 添加到联系人"
+
+msgid "Add only"
+msgstr "仅添加"
+
+#. runtime
+msgid "Changes saved. Reopen the latest card to see its channels."
+msgstr "更改已保存。重新打开最新名片即可查看联系渠道。"
+
+#. runtime
+msgid "Could not add this channel. Check the password and review the latest card."
+msgstr "无法添加此渠道。请检查密码和最新名片。"
+
+msgid "For older versions"
+msgstr "适用于旧版本"
+
+msgid "For publication"
+msgstr "公开使用"
+
+msgid "I checked the name and GlauxMail key above"
+msgstr "我已核对以上姓名和 GlauxMail 密钥"
+
+#. runtime
+msgid "Included"
+msgstr "已包含"
+
+msgid "Included in the link"
+msgstr "链接中已包含"
+
+msgid "Invitation"
+msgstr "邀请"
+
+msgid "Invitation included in the link."
+msgstr "链接中已包含邀请。"
+
+msgid "Key and relays"
+msgstr "密钥和中继"
+
+msgid "No I2P address or invitation code. Nothing is posted automatically."
+msgstr "不含 I2P 地址或邀请码。不会自动发布。"
+
+#. runtime
+msgid "Nostr is off. Exchange QR codes in person."
+msgstr "Nostr 已关闭。请当面互扫二维码。"
+
+msgid "Not included"
+msgstr "未包含"
+
+msgid "Public keys"
+msgstr "公钥"
+
+msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
+msgstr "用手机相机扫描二维码并在 GrinSight 中打开链接，或在此粘贴名片。"
+
+msgid "Show in person"
+msgstr "当面出示"
+
+msgid "This address can reveal when you are online."
+msgstr "此地址可能会透露您何时在线。"
+
+msgid "Via I2P"
+msgstr "通过 I2P"
+
+msgid "Without a code, the request only reaches people who accept requests from everyone."
+msgstr "没有邀请码时，只有允许所有人发送请求的用户才能收到。"
+
+msgid "You received a card"
+msgstr "收到名片"
+
+msgid "Add contact"
+msgstr "添加联系人"
+
+msgid "Ask relays again"
+msgstr "重新查询中继"
+
+msgid "Blocked"
+msgstr "已屏蔽"
+
+msgid "Conversations"
+msgstr "会话"
+
+msgid "Export book"
+msgstr "导出通讯录"
+
+msgid "From board"
+msgstr "来自公告板"
+
+msgid "GlauxMail only"
+msgstr "仅 GlauxMail"
+
+msgid "Hidden"
+msgstr "已隐藏"
+
+msgid "IP may be visible"
+msgstr "IP 可能可见"
+
+msgid "Import book"
+msgstr "导入通讯录"
+
+msgid "My card and keys"
+msgstr "我的名片和密钥"
+
+msgid "Nostr only"
+msgstr "仅 Nostr"
+
+msgid "Paused"
+msgstr "已暂停"
+
+msgid "Requests"
+msgstr "请求"
+
+msgid "Save and restore"
+msgstr "保存与恢复"
+
+msgid "Transfer file"
+msgstr "迁移文件"
+
+msgid "Who can contact me first"
+msgstr "谁可以主动联系我"
+
+msgid "Some direct"
+msgstr "部分直连"
+
+msgid "All via Tor"
+msgstr "全部通过 Tor"
+
+msgid "Details missing"
+msgstr "缺少信息"
+
+msgid "Service"
+msgstr "服务"
+
+msgid "Recommended"
+msgstr "推荐"
+
+msgid "How to send GRIN"
+msgstr "选择 GRIN 发送方式"
+
+msgid "Service not confirmed"
+msgstr "服务状态未确认"
+
+msgid "Change code"
+msgstr "更换邀请码"
+
+msgid "Change setting"
+msgstr "更改设置"
+
+msgid "Chat requests will not arrive."
+msgstr "你将收不到聊天请求。"
+
+#. runtime
+msgid "Could not verify the card. Check your channels and try again."
+msgstr "无法验证名片。请检查通信渠道后重试。"
+
+msgid "Details changed. Update your card."
+msgstr "信息已变更，请更新名片。"
+
+msgid "If your card is forwarded, a stranger can request a chat. The chat starts only if you agree."
+msgstr "名片被转发后，陌生人也能发送聊天请求。只有你同意后才能开始聊天。"
+
+msgid "Invitations revoked. Reopen your card to get a new code."
+msgstr "邀请已撤销。重新打开名片即可获取新邀请码。"
+
+msgid "Permanent code"
+msgstr "固定邀请码"
+
+#. runtime
+msgid "The QR code changed. Review the card and try again."
+msgstr "二维码已变更。请核对名片后重试。"
+
+msgid "The old QR code will stop working for new requests. Your other invitations will still work."
+msgstr "旧二维码将不能再用于发送新请求。其他邀请仍然有效。"
+
+msgid "The previous QR code no longer works for new requests."
+msgstr "旧二维码已不能用于发送新请求。"
+
+msgid "Your personal card includes a permanent code when you require an invitation."
+msgstr "启用邀请制后，个人名片会包含固定邀请码。"
+
+msgid "Blocked contacts"
+msgstr "已屏蔽的联系人"
+
+msgid "By phone or in person"
+msgstr "通过电话或当面"
+
+msgid "Choose Tor for a single payment when sending."
+msgstr "发送时可为单笔付款选择 Tor。"
+
+msgid "Confirmation required"
+msgstr "需确认"
+
+msgid "Delete all contacts"
+msgstr "删除所有联系人"
+
+msgid "File or text"
+msgstr "文件或文本"
+
+msgid "Filters"
+msgstr "筛选"
+
+msgid "Find and add"
+msgstr "查找并添加"
+
+msgid "Keys and addresses"
+msgstr "密钥和地址"
+
+msgid "Messages only. Payments are unaffected."
+msgstr "仅屏蔽消息，不影响付款。"
+
+msgid "Name, key or address"
+msgstr "姓名、密钥或地址"
+
+msgid "Published contacts"
+msgstr "已发布的联系人"
+
+msgid "Refresh names"
+msgstr "刷新名称"
+
+msgid "Request"
+msgstr "请求"
+
+msgid "Restore missing contacts"
+msgstr "恢复缺失的联系人"
+
+msgid "Share contact details"
+msgstr "分享联系信息"
+
+msgid "Transfer profile data"
+msgstr "迁移个人资料"
+
+msgid "With or without a password"
+msgstr "可选密码"
+
+msgid "Write"
+msgstr "发消息"
+
+msgid "alice@service"
+msgstr "alice@service"
+
+msgid "Contact verified"
+msgstr "已核对"
+
+msgid "Contact not verified"
+msgstr "未核对"
+
+msgid "Partially verified"
+msgstr "部分核对"
+
+msgid "Verified contacts"
+msgstr "已核对"
+
+msgid "Who to show"
+msgstr "显示哪些人"
+
+msgid "Except hidden"
+msgstr "隐藏的除外"
+
+msgid "Six words match"
+msgstr "六个词一致"
+
+msgid "Group conversations"
+msgstr "群聊"
+
+msgid "Hidden from the main list"
+msgstr "不显示在主列表中"
+
+msgid "{} of {}"
+msgstr "{} / {}"
+
+msgid "No verified channel ready"
+msgstr "没有可用的已核对渠道"
+
+msgid "Manual text"
+msgstr "手动传递文本"
+
+msgid "Payment priority"
+msgstr "付款顺序：Nostr → Tor → GlauxMail"
+
+msgid "Open in a separate window"
+msgstr "在单独的窗口中打开"

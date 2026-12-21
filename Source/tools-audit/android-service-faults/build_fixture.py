@@ -11,8 +11,8 @@ import zipfile
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parents[1]
 SDK = Path(r"C:\DHW\.toolchain\android-sdk")
-BT = SDK / "build-tools/36.0.0"
-JAR = SDK / "platforms/android-36/android.jar"
+BT = SDK / "build-tools/37.0.0"
+JAR = SDK / "platforms/android-37.2/android.jar"
 TARGET = Path(r"C:\DHW\ui-probe")
 ANDROID = TARGET / "target-android-core/x86_64-linux-android/release"
 UI = TARGET / "target-android-ui/x86_64-linux-android/release/libfly_ui.so"

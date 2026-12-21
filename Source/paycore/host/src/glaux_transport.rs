@@ -19,6 +19,7 @@ mod tests;
 pub(crate) use crypto::GlauxIdentity;
 pub(crate) use punch::{Punch, Signal};
 pub(crate) use udp::DEFAULT_STUN;
+use crate::profile::hex;
 use crypto::{destination, hash, Contact, Contacts, MAX_FRAME};
 use fly_paycore_bridge::ports::{Envelope, Incoming, Mailbox, Published};
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,7 +28,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
-    Arc, Mutex, RwLock,
+    Arc, Mutex, MutexGuard, RwLock,
 };
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -65,9 +66,6 @@ fn now() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|v| format!("{v:02x}")).collect()
-}
 
 fn checked_contact(identity: &GlauxIdentity, peer: &GlauxPeer) -> Result<Contact, String> {
     let verify = ed25519_dalek::VerifyingKey::from_bytes(&peer.key)
@@ -82,7 +80,7 @@ fn checked_contact(identity: &GlauxIdentity, peer: &GlauxPeer) -> Result<Contact
         .ok()
         .and_then(|bytes| bytes.try_into().ok())
         .ok_or("invalid GlauxMail age recipient")?;
-    // age 0.8 assumes contributory public keys when wrapping.
+    // Reject non-contributory recipients before wrapping a message.
     if x25519_dalek::x25519([0x42; 32], point) == [0; 32] {
         return Err("invalid GlauxMail age recipient".into());
     }
@@ -162,7 +160,11 @@ enum Via {
     I2p(String),
 }
 type PaymentDial = JoinHandle<io::Result<Dialed>>;
-type ReceiptWorker = (Instant, JoinHandle<io::Result<()>>);
+enum DeliveryFailure {
+    Connect,
+    Unconfirmed,
+}
+type ReceiptWorker = (Instant, JoinHandle<Result<(), DeliveryFailure>>);
 impl Connection {
     fn left(&self) -> io::Result<Duration> {
         self.deadline
@@ -253,10 +255,18 @@ struct Shared {
     closing: Arc<AtomicBool>,
     router: Option<i2p::Router>,
     direct: bool,
-    /// Contacts heard in the local network, with when they were heard.
+    /// Last address and observation time for each nearby contact.
     nearby: Mutex<lan::Nearby>,
 }
 impl Shared {
+    fn inbox(&self) -> io::Result<MutexGuard<'_, Store>> {
+        self.store.lock().map_err(|_| bad())
+    }
+
+    fn can_dial_direct(&self, contact: &Contact) -> bool {
+        self.direct && contact.endpoint.is_some()
+    }
+
     /// Whether a connection to this address may carry a frame for `to`.
     fn may_use(&self, to: &[u8; 32], contact: &Contact, endpoint: SocketAddr) -> bool {
         contact.endpoint == Some(endpoint)
@@ -265,7 +275,7 @@ impl Shared {
     }
     /// Every route to a contact: where it was heard nearby, then its invitation.
     fn routes(&self, to: &[u8; 32], contact: &Contact) -> Vec<SocketAddr> {
-        if !self.direct || contact.endpoint.is_none() { return Vec::new(); }
+        if !self.can_dial_direct(contact) { return Vec::new(); }
         let mut routes = Vec::new();
         if let Ok(nearby) = self.nearby.lock() {
             if let Some((at, heard)) = nearby.get(to) {
@@ -351,10 +361,7 @@ impl Shared {
             std::str::from_utf8(&message.body).map_err(|_| bad())?;
             authenticated(message.from)?;
             let id = hash(frame);
-            self.store
-                .lock()
-                .map_err(|_| bad())?
-                .accept(&id, message.deadline, frame)?;
+            self.inbox()?.accept(&id, message.deadline, frame)?;
             self.me.ack(peer, &id, message.deadline)?
         };
         socket.send(&ack)
@@ -530,17 +537,13 @@ impl GlauxMailbox {
     }
 
     pub(crate) fn inbox_status(&self) -> (bool, Option<&'static str>) {
-        let Ok(store) = self.shared.store.lock() else {
+        let Ok(store) = self.shared.inbox() else {
             return (false, Some("inbox_read_retry"));
         };
         store.inbox_status(self.inbox_scan_failed)
     }
     pub(crate) fn archive_damaged(&self) -> io::Result<usize> {
-        self.shared
-            .store
-            .lock()
-            .map_err(|_| bad())?
-            .archive_damaged()
+        self.shared.inbox()?.archive_damaged()
     }
     pub(crate) fn offline_inbox(
         dir: &Path,
@@ -555,7 +558,7 @@ impl GlauxMailbox {
         Ok((count, store.inbox_status(false)))
     }
     pub(crate) fn confirmed_time(&self, time: u64) {
-        if let Ok(mut store) = self.shared.store.lock() {
+        if let Ok(mut store) = self.shared.inbox() {
             store.note_time(time);
         }
     }
@@ -718,8 +721,8 @@ impl GlauxMailbox {
                 || ready.revoked.load(Ordering::Acquire)
                 || !current.get(to).is_some_and(|p| {
                     p.encrypt.to_string() == ready.recipient && match &ready.via {
-                        Via::Tcp(addr) => shared.direct && p.endpoint.is_some() && shared.may_use(to, p, *addr),
-                        Via::Punched => shared.direct && p.endpoint.is_some(),
+                        Via::Tcp(addr) => shared.can_dial_direct(p) && shared.may_use(to, p, *addr),
+                        Via::Punched => shared.can_dial_direct(p),
                         Via::I2p(addr) => shared.router.is_some() && p.i2p.as_ref() == Some(addr),
                     }
                 })
@@ -728,9 +731,7 @@ impl GlauxMailbox {
             }
             // A slow dial can cross the expiry boundary, including for S2
             // and chat. Never hold the inbox mutex during network I/O.
-            if e.expires_at <= now()
-                || shared.store.lock().map_err(|_| bad())?.terminal_expiry(e.expires_at)?
-            {
+            if e.expires_at <= now() || shared.inbox()?.terminal_expiry(e.expires_at)? {
                 return Err(io::ErrorKind::TimedOut.into());
             }
             ready.connection.send(cipher)?;
@@ -757,18 +758,9 @@ impl GlauxMailbox {
         Ok(())
     }
     fn get_incoming(&mut self) -> io::Result<Option<Incoming>> {
-        self.shared
-            .store
-            .lock()
-            .map_err(|_| bad())?
-            .retry_quarantine();
+        self.shared.inbox()?.retry_quarantine();
         for _ in 0..8 {
-            let next = self
-                .shared
-                .store
-                .lock()
-                .map_err(|_| bad())?
-                .next(self.cursor.as_ref())?;
+            let next = self.shared.inbox()?.next(self.cursor.as_ref())?;
             let Some((id, entry)) = next else {
                 self.cursor = None;
                 return Ok(None);
@@ -787,12 +779,7 @@ impl GlauxMailbox {
         Ok(None)
     }
     fn delivery_window(&mut self, expires: u64, local: u64) -> Option<Published> {
-        let terminal = self
-            .shared
-            .store
-            .lock()
-            .map_err(|_| bad())
-            .and_then(|s| s.terminal_expiry(expires));
+        let terminal = self.shared.inbox().and_then(|s| s.terminal_expiry(expires));
         match terminal {
             Ok(true) => {
                 self.problem = Some(
@@ -813,7 +800,7 @@ impl GlauxMailbox {
     }
     fn store_reply(&self, id: &[u8; 32], text: &str) -> io::Result<Envelope> {
         let peers = self.peers()?;
-        let store = self.shared.store.lock().map_err(|_| bad())?;
+        let store = self.shared.inbox()?;
         let frame = store.pending(id)?;
         if &hash(&frame) != id {
             return Err(bad());
@@ -833,13 +820,19 @@ impl GlauxMailbox {
             return Some(Published::Busy);
         }
         let (_, worker) = self.sending.remove(event)?;
-        Some(if matches!(worker.join(), Ok(Ok(()))) {
-            self.problem = None;
-            Published::Accepted
-        } else {
-            self.problem = Some("GlauxMail: no authenticated receipt from the contact".into());
-            Published::Unknown
-        })
+        match worker.join() {
+            Ok(Ok(())) => {
+                self.problem = None;
+                Some(Published::Accepted)
+            }
+            failed => {
+                self.problem = Some(match failed {
+                    Ok(Err(DeliveryFailure::Connect)) => "GlauxMail: could not connect to the contact",
+                    _ => "GlauxMail: no authenticated receipt from the contact",
+                }.into());
+                Some(Published::Unknown)
+            }
+        }
     }
     fn dispatch(&mut self, e: &Envelope, wallet_payment: bool) -> Published {
         if let Some(result) = self.poll_receipt(&e.event_id) {
@@ -882,7 +875,7 @@ impl GlauxMailbox {
                 let Ok((to, _)) = destination(e) else { return Published::Unknown };
                 let Ok(peers) = self.peers() else { return Published::Unknown };
                 let Some(peer) = peers.get(to) else { return Published::Unknown };
-                if peer.i2p.is_some() && !(self.shared.direct && peer.endpoint.is_some()) {
+                if peer.i2p.is_some() && !self.shared.can_dial_direct(peer) {
                     return Published::Busy;
                 }
             }
@@ -949,16 +942,15 @@ impl GlauxMailbox {
                 let connection = match sent {
                     Some(connection) => connection,
                     None => {
-                        let plan = Self::peer_route(&shared, &envelope)?;
-                        Self::write_frame(
-                            &shared,
-                            &envelope,
-                            Self::connect(punch, plan)?,
-                            false,
-                        )?
+                        let dialed = Self::peer_route(&shared, &envelope)
+                            .and_then(|plan| Self::connect(punch, plan))
+                            .map_err(|_| DeliveryFailure::Connect)?;
+                        Self::write_frame(&shared, &envelope, dialed, false)
+                            .map_err(|_| DeliveryFailure::Unconfirmed)?
                     }
                 };
                 Self::read_receipt(&shared, &envelope, connection)
+                    .map_err(|_| DeliveryFailure::Unconfirmed)
             }) {
             Ok(worker) => {
                 self.sending.insert(e.event_id, (Instant::now(), worker));
@@ -974,8 +966,8 @@ impl Mailbox for GlauxMailbox {
     fn seal(&mut self, to: &[u8; 32], text: &str) -> Result<Envelope, String> {
         let peers = self.peers().map_err(|_| "GlauxMail contacts unavailable")?;
         let peer = peers.get(to).ok_or("GlauxMail contact unavailable")?;
-        if !(self.shared.direct && peer.endpoint.is_some())
-            && !(peer.i2p.is_some() && self.shared.router.as_ref().and_then(i2p::Router::session).is_some())
+        if !self.shared.can_dial_direct(peer)
+            && (peer.i2p.is_none() || self.shared.router.as_ref().and_then(i2p::Router::session).is_none())
         {
             return Err("GlauxMail has no available route for this contact".into());
         }
@@ -995,44 +987,31 @@ impl Mailbox for GlauxMailbox {
     }
     fn owns_incoming(&mut self, id: &[u8; 32]) -> Result<bool, String> {
         self.shared
-            .store
-            .lock()
-            .map_err(|_| "GlauxMail inbox unavailable".to_string())?
-            .owns(id)
-            .map_err(|_| "GlauxMail inbox unavailable".to_string())
+            .inbox()
+            .and_then(|store| store.owns(id))
+            .map_err(|_| "GlauxMail inbox unavailable".into())
     }
     fn incoming_info(&mut self, id: &[u8; 32]) -> Result<(bool, Option<u64>), String> {
-        self.shared.store.lock().map_err(|_| "GlauxMail inbox unavailable")?
-            .reply(id).map(|reply| (reply.is_some(), None))
+        self.shared
+            .inbox()
+            .and_then(|store| store.reply(id))
+            .map(|reply| (reply.is_some(), None))
             .map_err(|_| "GlauxMail inbox unavailable".into())
     }
     fn finish_incoming(&mut self, id: &[u8; 32]) -> Result<(), String> {
         self.shared
-            .store
-            .lock()
-            .map_err(|_| "GlauxMail inbox unavailable".to_string())?
+            .inbox()
+            .map_err(|_| "GlauxMail inbox unavailable")?
             .done(id)
             .map_err(|_| "GlauxMail inbox update failed".to_string())
     }
     fn done(&mut self, id: &[u8; 32]) {
-        if self
-            .shared
-            .store
-            .lock()
-            .map_err(|_| bad())
-            .and_then(|s| s.done(id))
-            .is_err()
-        {
+        if self.finish_incoming(id).is_err() {
             self.problem = Some("GlauxMail inbox update failed".into());
         }
     }
     fn resend_reply(&mut self, id: &[u8; 32]) -> Option<Published> {
-        let stored = self
-            .shared
-            .store
-            .lock()
-            .map_err(|_| bad())
-            .and_then(|s| s.reply(id));
+        let stored = self.shared.inbox().and_then(|s| s.reply(id));
         match stored {
             Ok(Some(e)) => Some(self.dispatch(&e, false)),
             Ok(None) => None,

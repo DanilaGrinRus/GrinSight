@@ -68,6 +68,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let (key, address, code) = mailbox.inspect_invite(invite)
             .map_err(|why| fail(-32035, "glaux_refused", &why))?;
         let previous = self.core.contacts().into_iter().find(|contact| contact.key == key);
+        if previous.as_ref().and_then(|c| c.glaux_invite.as_deref()) == Some(crate::PERSON_I2P) {
+            return Err(fail(-32035, "glaux_refused", "Update this route with a signed personal card"));
+        }
         let stored = match (expected, previous.as_ref()) {
             (Some(expected), Some(contact)) if expected == key && contact.glaux_invite.is_some() => {
                 contact.glaux_invite.as_deref()

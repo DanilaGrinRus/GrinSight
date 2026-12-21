@@ -4,10 +4,11 @@
 //! With `--host <fly-paycore-host> --profile <folder> [host options]` it
 //! starts the wallet process and shows the real wallet: the password goes to
 //! the host, the screens are filled from `paycore.*` answers. Without
-//! `--host` it shows the screens on sample data. Text from others, amounts
+//! `--host` a packaged app resolves its bundled host. Text from others, amounts
 //! and addresses go through `fly-safe-display` before they reach a screen.
 //! The interface holds no keys.
 //!
+//! Only builds with `--features qa-tools` support `--snapshot` and `--scenario`.
 //! `fly-ui --snapshot <folder> [...]` draws every screen in every theme
 //! without a window (software renderer) and writes BMP files: for checking
 //! the screens on a machine without a display. With `--host` it creates a
@@ -26,9 +27,8 @@
 use fly_ui_layout as ui;
 
 #[cfg(test)]
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
-mod board_photo;
 mod contact_card;
 #[cfg(target_os = "android")]
 mod contact_card_android;
@@ -39,6 +39,8 @@ mod export_android;
 mod files;
 mod mobile_visibility;
 mod screen_guard;
+#[cfg(any(windows, test))]
+mod secret_clipboard;
 mod wallets;
 mod profile_settings;
 mod words;
@@ -64,8 +66,13 @@ mod marketplace_layout_tests;
 mod language;
 #[cfg(windows)]
 mod alt_codes;
+#[cfg(windows)]
+mod window_bounds;
 mod last_ui_failure;
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+mod desktop_renderer;
 mod live;
+mod people_filter;
 mod qr;
 mod release_news;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
@@ -91,92 +98,11 @@ pub(crate) const APP_SLINT: &str = concat!(
     include_str!("../ui/app-dashboard.slint"),
 );
 
-use fly_safe_display::{address, amount, foreign_line, NAME_CHARS, NANO};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use fly_safe_display::{foreign_line, NAME_CHARS};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use ui::{App, ChatLine, Contact, Device, Op, OpLine, Problem, Settings, SyncRow, Theme, ThemeName, Waiting};
-
-/// Sample words for drawing the creation screen. Not a wallet: made-up
-/// words in the shape of a phrase.
-const SAMPLE_WORDS: [&str; 24] = [
-    "sample", "not", "a", "wallet", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
-    "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
-    "twenty1", "twenty2", "twenty3", "twenty4",
-];
-
-/// Fills the windows over the main screen with sample values, for snapshots.
-fn fill_sample_sheets(app: &App) {
-    app.set_contact_names(model(vec![name(tr("Anna", "Аня")), name(tr("Paul", "Павел")), name(tr("“Coffee shop”", "«Кофейня»"))]));
-    app.set_address_full(SAMPLE_ADDRESS.into());
-    app.set_out_title(tr("Hand it to the recipient", "Передайте получателю").into());
-    app.set_out_note(tr("Send this text to the recipient any way you like. They paste it into their wallet and send a reply back — paste the reply below.", "Отправьте этот текст получателю любым способом. Он вставит его в свой кошелёк и пришлёт ответ — вставьте ответ ниже.").into());
-    app.set_out_text("BEGINSLATEPACK. 4H1qx1wHe668tFW yC2gfL8PPd8kSgv pcXQhyRkHbyKHZg GN75o7uWoT3dkib R2tj1fFGN2FoRLY GWmtgsneoXf7N4D uVWuyZSamPhfF1u AHRaYWvhF7jQvKx wNJAc7qmVm9JVcm NJLEw4k5BU7jY6S eb. ENDSLATEPACK.".into());
-    app.set_out_wants_reply(true);
-    app.set_sign_amount(amount(NANO / 2).into());
-    app.set_sign_fee(amount(23_500_000).into());
-    app.set_sign_total(amount((NANO / 2).saturating_add(23_500_000)).into());
-    app.set_sign_who(name(tr("Anna", "Аня")));
-    app.set_sign_who_note("".into());
-    let groups: Vec<SharedString> = match address(SAMPLE_ADDRESS) {
-        Ok(a) => a.groups.into_iter().map(SharedString::from).collect(),
-        Err(_) => Vec::new(),
-    };
-    app.set_sign_who_groups(model(groups.clone()));
-    app.set_sign_can_cancel(true);
-    app.set_rel_note(tr("A payment of 0.50 GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve.", "Платёж на 0.50 GRIN был подготовлен до того, как этот кошелёк восстановили из более старой копии. Кошелёк больше не знает, подписывали ли его после той копии, поэтому не подпишет его и держит деньги в резерве.").into());
-    app.set_inv_amount(amount(NANO.saturating_mul(3) / 2).into());
-    app.set_inv_fee(amount(23_500_000).into());
-    app.set_inv_total(amount((NANO.saturating_mul(3) / 2).saturating_add(23_500_000)).into());
-    app.set_inv_until(tr("The invoice can be paid before block 4117000.", "Счёт можно оплатить до блока 4117000.").into());
-    app.set_in_amount(amount(NANO).into());
-    app.set_in_from(tr("An address that is not in your contacts", "Адрес не из ваших контактов").into());
-    app.set_in_from_note(tr("Check the address with the sender some other way.", "Сверьте адрес с отправителем по другому каналу.").into());
-    app.set_in_from_groups(model(groups));
-    app.set_words(model(SAMPLE_WORDS.iter().map(|w| SharedString::from(*w)).collect()));
-    app.set_words_line(SAMPLE_WORDS.join(" ").into());
-    app.set_chat_name(name(tr("Anna", "Аня")));
-    app.set_chat_picked_at_start(0);
-    app.set_chat_can_write(true);
-    let line = |mine: bool, text: &str, when: &str, state: &str, warn: bool| ChatLine {
-        mine,
-        text: fly_safe_display::foreign_text(text, fly_safe_display::MESSAGE_CHARS).text.into(),
-        when: when.into(),
-        state: state.into(),
-        warn,
-        kind: 0, link: Default::default(),
-    };
-    let mark = |kind: i32, text: &str, state: &str| ChatLine { mine: true, text: text.into(), when: SharedString::new(), state: state.into(), warn: false, kind, link: Default::default() };
-    app.set_chat_lines(model(vec![
-        mark(2, tr("Today", "Сегодня"), ""),
-        line(false, tr("Hi! Can you send 0.5 for lunch?\nhttps://example.com — a link is shown as text only", "Привет! Скинешь 0.5 за обед?\nhttps://example.com — ссылка только текстом"), tr("2 h ago", "2 ч назад"), "", false),
-        line(true, tr("Sure, sending now", "Да, сейчас отправлю"), tr("2 h ago", "2 ч назад"), tr("Relay accepted the message", "Релей принял сообщение"), false),
-        mark(1, &fill(tr("You sent {} GRIN", "Вы отправили {} GRIN"), &[&amount(NANO / 2)]), tr("in a block · confirmations: 10", "в блоке · подтверждений: 10")),
-        line(false, tr("Got it, thanks 🙂", "Пришло, спасибо 🙂"), tr("1 h ago", "1 ч назад"), "", false),
-        line(true, tr("Great", "Отлично"), tr("just now", "только что"), tr("waiting to be delivered", "ждёт доставки"), false),
-        line(true, tr("This went out while the network was down", "Это ушло, когда сеть лежала"), "21.11.2026", tr("not sent: the delivery window closed", "не отправлено: окно доставки закрылось"), true),
-    ]));
-    app.set_all_ops(model(vec![
-        OpLine { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancel: false, cancelled: false, block: "—".into(), incoming: false, contact: name(tr("Anna", "Аня")), ..Default::default() },
-        OpLine { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: format!("+{}", amount(2 * NANO)).into(), tone: 1, show: false, cancel: false, cancelled: false, block: "4 118 590".into(), incoming: true, contact: SharedString::new(), ..Default::default() },
-    ]));
-    app.set_op_contacts(model(vec![name(tr("Anna", "Аня"))]));
-    let out = |value: u64, block: &str, state: &str, free: bool, kept: bool, account: i32| ui::OutLine {
-        amount: amount(value).into(), block: block.into(), state: state.into(), free, kept, picked: false, account, held: !free,
-        // 0.5.2B-ref: a standard key shows its number
-        key: if account == 1 { "7".into() } else { SharedString::new() },
-    };
-    app.set_outs(model(vec![
-        out(20 * NANO, "4 117 902", "", true, true, 1),
-        out(4 * NANO + 137_000_000, "4 118 590", "", true, false, 2),
-        out(NANO / 2, "4 118 611", tr("held by a payment under way", "занят платежом в пути"), false, false, 0),
-    ]));
-    // 0.5.2B-ref: one output of the sample is seen only by GrinSight
-    app.global::<ui::StandardKeys>().set_hidden(1);
-    app.global::<ui::StandardKeys>().set_ready(true);
-    app.set_identity_made(true);
-    app.set_ask(model(vec![3, 11, 20]));
-}
+use ui::{App, Device, Problem, Settings, SyncRow, Theme, ThemeName};
 
 pub(crate) use language::tr;
 
@@ -332,6 +258,7 @@ fn set_language(app: &App, code: &str) {
         "\nWallet CJK\n", include_str!("../fonts/LICENSE-WalletCJK.txt"),
         "\nInter\n", include_str!("../fonts/LICENSE-Inter.txt"),
         "\nDejaVu Sans Mono\n", include_str!("../fonts/LICENSE-DejaVu.txt"),
+        "\nTabler Icons · https://github.com/tabler/tabler-icons\n", include_str!("../LICENSE-Tabler.txt"),
     ).into());
     let _ = slint::select_bundled_translation(if code == "en" { "" } else { code });
 }
@@ -346,21 +273,25 @@ fn settings_path(args: &Args) -> Option<PathBuf> {
 
 fn theme_word(name: ThemeName) -> &'static str {
     match name {
-        ThemeName::Emerald => "emerald",
-        ThemeName::Ice => "ice",
-        ThemeName::Honey => "honey",
-        ThemeName::Mono => "mono",
         ThemeName::Instrument => "instrument",
+    }
+}
+
+// Keep old preference and backup spellings readable. Save the three
+// canonical values, all of which are understood by earlier clients.
+fn saved_tint(word: &str) -> Option<ui::Tint> {
+    match word {
+        "cyan" | "ice" | "emerald" => Some(ui::Tint::Emerald),
+        "honey" | "vivid" | "mono" => Some(ui::Tint::Honey),
+        "aurora" => Some(ui::Tint::Aurora),
+        _ => None,
     }
 }
 
 fn tint_word(tint: ui::Tint) -> &'static str {
     match tint {
-        ui::Tint::Cyan => "cyan",
-        // 0.5.3B: «Яркая» is now called «Мёд», and the old «Мёд» is gone
-        ui::Tint::Honey | ui::Tint::Vivid => "honey",
-        ui::Tint::Mono => "mono",
-        ui::Tint::Emerald => "emerald",
+        ui::Tint::Cyan | ui::Tint::Emerald => "emerald",
+        ui::Tint::Honey | ui::Tint::Vivid | ui::Tint::Mono => "honey",
         ui::Tint::Aurora => "aurora",
     }
 }
@@ -397,22 +328,40 @@ fn save_settings(path: &Path, text: &str) -> std::io::Result<()> {
 
 type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 
+const DEFAULT_TILES: [i32; 6] = [1, 2, 3, 4, -5, -6];
+
+fn tile_order(s: &str) -> Option<[i32; 6]> {
+    let mut values = [0; 6];
+    let mut keys = s.split(',');
+    for i in 0..values.len() {
+        let value = keys.next()?.parse::<i32>().ok()?;
+        let id = value.checked_abs()?;
+        if !(1..=6).contains(&id) || values.iter().any(|v: &i32| v.abs() == id) {
+            return None;
+        }
+        *values.get_mut(i)? = value;
+    }
+    keys.next().is_none().then_some(values)
+}
+
+#[test]
+fn tile_order_rejects_missing_duplicate_or_unrecognized_ids() {
+    assert_eq!(tile_order("-6,3,2,-1,4,5"), Some([-6,3,2,-1,4,5]));
+    for invalid in ["1,2", "1,2,3,4,5,6,7", "1,2,3,-2,5,6", "-2147483648,2,3,4,5,6", "0,2,3,4,5,6"] {
+        assert!(tile_order(invalid).is_none());
+    }
+}
+
 const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden", "ip-notice",
     "gather", "requisites", "problems", "tor_blocked", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
-    "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
+    "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
 ];
 
-/// 0.5.3: the answers of the first-start window that still wait for the new
-/// wallet, as one word: the way to go online (0 Tor, 1 directly, 2 by
-/// service), then a 1 or 0 each for Nostr over Tor, the chain over Tor,
-/// bridges first, the Nostr key, the contact, blocks during the check, the
-/// questions of the first unlock still to answer, the key still to make and
-/// the three ways still to show; 0.5.3B adds the interface still to ask and
-/// the choices made again for a wallet that exists. Four Tor method bits
-/// and the target slot follow. Nothing while nothing waits.
+/// Persist incomplete setup as the mode, ordered flags and wallet slot.
+/// The flag order is part of the on-disk format. Keep it in sync with read_first_start.
 fn first_start_word(app: &App) -> Option<String> {
     let onboarding = app.global::<ui::Onboarding>();
     let check = app.global::<ui::ConnectionCheck>();
@@ -443,18 +392,25 @@ fn read_first_start(app: &App, word: &str) {
         None if matches!(word.len(), 10 | 12) => (word, 1),
         None => return,
     };
-    let chars: Vec<char> = word.chars().collect();
-    // ten signs before 0.5.3B, twelve since
-    if !matches!(chars.len(), 10 | 12 | 16) || !matches!(chars[0], '0'..='2') && !(chars.len() == 16 && chars[0] == '3') || chars[1..].iter().any(|c| !matches!(c, '0' | '1')) {
+    // Older profiles store 10 or 12 digits. Only the 16-digit format supports mode 3.
+    let bytes = word.as_bytes();
+    let Some((&mode, flags)) = bytes.split_first() else { return };
+    let current = bytes.len() == 16;
+    if !matches!(bytes.len(), 10 | 12 | 16) || !flags.iter().all(|c| matches!(c, b'0' | b'1')) {
         return;
     }
-    let on = |i: usize| chars[i] == '1';
+    let on = |i: usize| bytes.get(i) == Some(&b'1');
+    let mode = match mode {
+        // A legacy direct payment choice meant the whole wallet was direct.
+        b'2' if !current && !on(1) => 1,
+        b'0'..=b'2' => i32::from(mode.saturating_sub(b'0')),
+        b'3' if current => 3,
+        _ => return,
+    };
     onboarding.set_for_wallet(slot);
-    onboarding.set_mode(i32::from(chars[0] as u8 - b'0'));
-    // A legacy direct payment choice meant the whole wallet was direct.
-    if chars.len() < 16 && chars[0] == '2' && !on(1) { onboarding.set_mode(1); }
-    onboarding.set_nostr_tor(chars.len() < 16 || on(1));
-    if chars.len() == 16 {
+    onboarding.set_mode(mode);
+    onboarding.set_nostr_tor(!current || on(1));
+    if current {
         let check = app.global::<ui::ConnectionCheck>();
         check.set_try_direct(on(12));
         check.set_try_obfs4(on(13));
@@ -465,12 +421,12 @@ fn read_first_start(app: &App, word: &str) {
     onboarding.set_bridges(on(3));
     onboarding.set_nostr(on(4));
     onboarding.set_publish(on(5));
-    onboarding.set_sync_now(chars.len() == 16 && !onboarding.get_chain() && on(6));
+    onboarding.set_sync_now(current && !onboarding.get_chain() && on(6));
     onboarding.set_pending(on(7));
     onboarding.set_key_due(on(8));
     onboarding.set_ways_due(on(9));
-    onboarding.set_interface_due(chars.len() >= 12 && on(10));
-    onboarding.set_redo(chars.len() >= 12 && on(11));
+    onboarding.set_interface_due(on(10));
+    onboarding.set_redo(on(11));
     onboarding.set_key_quiet(on(8) && !on(5));
     onboarding.set_answered(true);
 }
@@ -510,15 +466,13 @@ fn replace_ui_preferences(path: &Path, values: UiPreferences) -> std::io::Result
     replace_settings(path, &text)
 }
 
-/// 0.5.3B: the settings a backup carries: how the wallet looks and behaves,
-/// nothing of a first start or of what was hidden on this device.
+/// Backups exclude onboarding progress and device-local visibility choices.
 const BACKUP_SETTINGS: &[&str] = &[
     "lang", "tint", "interface", "delivery", "auto-finalize-contacts", "requisites",
     "received", "gather", "problems", "other-coins", "card-name", "card-name-ask",
 ];
 
-/// 0.5.3B: one `name=value` of a backup: a name of [`BACKUP_SETTINGS`], a
-/// short value on one line.
+/// Reject unknown keys, control characters and out-of-range values before import.
 pub(crate) fn backup_setting_ok(line: &str) -> bool {
     line.split_once('=').is_some_and(|(name, value)| BACKUP_SETTINGS.contains(&name)
         && value.chars().count() <= 64 && !value.chars().any(char::is_control)
@@ -532,7 +486,6 @@ pub(crate) fn backup_setting_ok(line: &str) -> bool {
         })
 }
 
-/// 0.5.3B: the settings of this window as lines of a backup.
 pub(crate) fn backup_settings(app: &App) -> Vec<String> {
     ui_preferences(app).into_iter().filter(|(name, _)| BACKUP_SETTINGS.contains(name))
         .map(|(name, value)| format!("{name}={value}")).filter(|line| backup_setting_ok(line)).collect()
@@ -558,19 +511,10 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
         let Some((name, value)) = line.split_once('=').filter(|_| backup_setting_ok(line)) else { continue };
         let done = match (name, value) {
             ("lang", code) => language::known(code).map(|code| set_language(app, code)).is_some(),
-            ("tint", word) => match word {
-                "cyan" | "ice" => Some(ui::Tint::Cyan),
-                "honey" | "vivid" => Some(ui::Tint::Honey),
-                "mono" => Some(ui::Tint::Mono),
-                "emerald" => Some(ui::Tint::Emerald),
-                "aurora" => Some(ui::Tint::Aurora),
-                _ => None,
-            }.map(|tint| app.global::<Theme>().set_tint(tint)).is_some(),
-            ("interface", "flow") if cfg!(target_os = "android") => false,
-            ("interface", word) => {
-                app.global::<Theme>().set_flow(word == "flow");
-                true
-            }
+            ("tint", word) => saved_tint(word)
+                .map(|tint| app.global::<Theme>().set_tint(tint))
+                .is_some(),
+            ("interface", "instrument" | "flow") => true,
             ("delivery", word) => { settings.set_by_hand(word == "hand"); true }
             ("auto-finalize-contacts", word) => { settings.set_auto_finalize_contacts(word != "off"); true }
             ("requisites", word) => { settings.set_requisites_collapsed(word == "collapsed"); true }
@@ -608,13 +552,12 @@ fn ui_preferences(app: &App) -> UiPreferences {
     let settings = app.global::<Settings>();
     let mut values = UiPreferences::from([
         ("lang", settings.get_language().to_string()),
-        // 0.4.9A: the theme is kept under `look`; the `theme` of earlier
-        // versions is left as it was and no longer read, so that everyone
-        // starts once on Прибор and may pick an old theme again
+        // Leave the legacy theme key untouched for older clients.
         ("look", theme_word(app.global::<Theme>().get_name()).into()),
+        ("home-tiles", settings.get_home_tiles().iter().map(|n| n.to_string()).collect::<Vec<_>>().join(",")),
         ("tint", tint_word(app.global::<Theme>().get_tint()).into()),
-        // The two wallet layouts: Прибор and Лента.
-        ("interface", if app.global::<Theme>().get_flow() { "flow" } else { "instrument" }.into()),
+        // Retain the established preference value for older profiles.
+        ("interface", "flow".into()),
         ("delivery", if settings.get_by_hand() { "hand" } else { "tor" }.into()),
         ("auto-finalize-contacts", if settings.get_auto_finalize_contacts() { "on" } else { "off" }.into()),
         ("requisites", if settings.get_requisites_collapsed() { "collapsed" } else { "expanded" }.into()),
@@ -669,13 +612,7 @@ fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPrefere
     }
     // Convert legacy palettes without overriding a newer choice on disk.
     if desired.contains_key("look") {
-        let palette = match latest.get("look").map(String::as_str) {
-            Some("ice") => Some("cyan"),
-            Some("mono") => Some("mono"),
-            Some("emerald") => Some("emerald"),
-            Some("honey") => Some("honey"),
-            _ => None,
-        };
+        let palette = latest.get("look").and_then(|word| saved_tint(word)).map(tint_word);
         if let Some(palette) = palette {
             latest.entry("tint").or_insert_with(|| palette.into());
             latest.insert("look", "instrument".into());
@@ -689,7 +626,6 @@ fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPrefere
     Ok(())
 }
 
-/// 0.5.3 (D1): only a name a card can carry is kept in the settings file.
 #[test]
 fn only_a_good_card_name_is_kept() {
     assert_eq!(card_name_kept("  Даня "), Some("Даня"));
@@ -719,8 +655,6 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     let path = dir.path().join("ui.txt");
     let app = App::new()?;
     wire_settings(&app, Some(path.clone()));
-    assert_eq!(app.global::<Theme>().get_flow(), cfg!(any(target_os = "windows", target_os = "linux")));
-    app.global::<Theme>().set_flow(false);
     let onboarding = app.global::<ui::Onboarding>();
     onboarding.set_mode(2);
     onboarding.set_for_wallet(2);
@@ -734,9 +668,12 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     onboarding.set_ways_due(true);
     assert!(app.global::<Settings>().invoke_save());
     assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110111000111:2"));
+    let saved = std::fs::read_to_string(&path)?;
+    std::fs::write(&path, format!("{saved}\ninterface=instrument\n"))?;
     let again = App::new()?;
     wire_settings(&again, Some(path.clone()));
-    assert!(!again.global::<Theme>().get_flow(), "keep the saved Classic interface");
+    assert!(again.global::<Settings>().invoke_save());
+    assert_eq!(ui_preferences(&again).get("interface").map(String::as_str), Some("flow"));
     let restored = again.global::<ui::Onboarding>();
     assert!(restored.get_pending() && restored.get_key_due() && restored.get_ways_due() && restored.get_answered());
     assert!(restored.get_chain() && !restored.get_direct() && restored.get_bridges() && !restored.get_sync_now());
@@ -753,7 +690,21 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     let odd = App::new()?;
     std::fs::write(&path, "lang=en\nfirst-start=9x\n")?;
     wire_settings(&odd, Some(path));
-    assert!(!odd.global::<ui::Onboarding>().get_pending());
+    let prefs = odd.global::<ui::Onboarding>();
+    assert!(!prefs.get_pending());
+    for invalid in ["3000000000", "00000000000000é:1", "1000000000000000", "200000000x:1"] {
+        read_first_start(&odd, invalid);
+        assert!(!prefs.get_answered());
+    }
+    read_first_start(&odd, "2000000000");
+    assert_eq!(prefs.get_mode(), 1);
+    assert!(prefs.get_nostr_tor() && !prefs.get_redo());
+    read_first_start(&odd, "210000000011");
+    assert_eq!(prefs.get_mode(), 2);
+    assert!(prefs.get_interface_due() && prefs.get_redo());
+    read_first_start(&odd, "3000000000000000:2");
+    assert_eq!(prefs.get_mode(), 3);
+    assert_eq!(prefs.get_for_wallet(), 2);
     Ok(())
 }
 
@@ -941,12 +892,11 @@ fn a_settings_file_that_is_not_text_is_refused_and_named() -> std::io::Result<()
 fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let network = NetworkSettings { path: path.clone(), relay_directory: None };
     let mut language = None;
-    // 0.4.9A: Прибор is the only theme; an older theme comes back as its colour
+    let mut tiles = DEFAULT_TILES;
     let mut look_tint: Option<ui::Tint> = None;
     let mut tint: Option<ui::Tint> = None;
     let mut network_policy = NetworkPolicy::default();
     let mut screenshots: Option<&'static str> = None;
-    let mut flow = cfg!(any(target_os = "windows", target_os = "linux"));
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
         for line in text.lines().take(UI_FIELDS.len()) {
@@ -965,8 +915,9 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
                 "welcome=done" => app.global::<Settings>().set_welcome_done(true),
-                "interface=flow" => flow = true,
-                "interface=instrument" => flow = false,
+                word if word.starts_with("home-tiles=") => {
+                    tiles = tile_order(&word["home-tiles=".len()..]).unwrap_or(DEFAULT_TILES);
+                }
                 word if word.starts_with("first-start=") => {
                     read_first_start(app, &word["first-start=".len()..]);
                 }
@@ -975,29 +926,38 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "requisites=collapsed" => app.global::<Settings>().set_requisites_collapsed(true),
                 "requisites=expanded" => app.global::<Settings>().set_requisites_collapsed(false),
                 "problems=collapsed" => app.global::<Settings>().set_problems_collapsed(true),
-                "look=emerald" => look_tint = Some(ui::Tint::Emerald),
-                "look=ice" => look_tint = Some(ui::Tint::Cyan),
-                "look=honey" => look_tint = Some(ui::Tint::Honey),
-                "look=mono" => look_tint = Some(ui::Tint::Mono),
-                "look=instrument" => look_tint = None,
-                "tint=cyan" | "tint=ice" => tint = Some(ui::Tint::Cyan),
-                "tint=honey" | "tint=vivid" => tint = Some(ui::Tint::Honey),
-                "tint=mono" => tint = Some(ui::Tint::Mono),
-                "tint=emerald" => tint = Some(ui::Tint::Emerald),
-                "tint=aurora" => tint = Some(ui::Tint::Aurora),
+                word if word.starts_with("look=") => look_tint = saved_tint(&word["look=".len()..]),
+                word if word.starts_with("tint=") => tint = saved_tint(&word["tint=".len()..]),
                 _ => {}
             }
         }
     }
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    // An explicit choice overrides the desktop default. Android keeps its own layout.
-    app.global::<Theme>().set_flow(flow && !cfg!(target_os = "android"));
     // The initial palette is independent of the selected layout and platform.
-    app.global::<Theme>().set_tint(tint.or(look_tint).unwrap_or(ui::Tint::Honey));
-    // 0.4.9C: screenshots are allowed on a phone unless the owner switched
-    // them off; a mark left by an earlier run does not decide it. The pages
-    // of the password and of the words stay closed either way.
+    app.global::<Theme>().set_tint(tint.or(look_tint).unwrap_or(ui::Tint::Aurora));
+    // The screenshot setting never applies to passwords or recovery words.
     let settings = app.global::<Settings>();
+    settings.set_home_tiles(model(tiles.to_vec()));
+    let weak = app.as_weak();
+    settings.on_adjust_tile(move |index, delta| {
+        let Some(app) = weak.upgrade() else { return };
+        let prefs = app.global::<Settings>();
+        let mut list: Vec<_> = prefs.get_home_tiles().iter().collect();
+        let Ok(from) = usize::try_from(index) else { return };
+        if from >= list.len() { return; }
+        if delta == 0 {
+            let Some(tile) = list.get_mut(from) else { return };
+            let Some(toggled) = tile.checked_neg() else { return };
+            *tile = toggled;
+        } else {
+            let Some(to) = index.checked_add(delta).and_then(|x| usize::try_from(x).ok()) else { return };
+            if to >= list.len() { return; }
+            let entry = list.remove(from);
+            list.insert(to, entry);
+        }
+        prefs.set_home_tiles(model(list));
+        prefs.invoke_save();
+    });
     settings.set_screenshots_allowed(screenshots_choice(screenshots, cfg!(target_os = "android")));
     settings.set_screenshots_switch(cfg!(target_os = "android"));
     words::wire(app);
@@ -1024,9 +984,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut initial = profile_settings::shared(ui_preferences(app));
     if language.is_none() { initial.remove("lang"); }
     let saved = std::cell::RefCell::new(initial);
-    // 0.5.3B: a contact card is never nameless: «#0000123» until the owner
-    // names it (on the first-start window or on the card); kept with the
-    // next save of the settings
+    // Keep a stable placeholder until the owner chooses a card name.
     if card_name_kept(app.global::<Settings>().get_card_name().as_str()).is_none() {
         app.global::<Settings>().set_card_name(random_card_name().into());
     }
@@ -1077,17 +1035,19 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.5";
+pub const APP_VERSION: &str = "0.5.6";
 
-/// 0.5.3: a number like "4 143 734" is not broken at the end of a line:
-/// the spaces between its groups of digits do not break.
+/// Prevent line breaks within grouped numbers such as "4 143 734".
 pub(crate) fn whole_numbers(text: &str) -> String {
-    let chars: Vec<char> = text.chars().collect();
-    chars.iter().enumerate().map(|(i, &c)| {
-        let between_digits = c == ' ' && i > 0 && chars[i - 1].is_ascii_digit()
-            && chars.get(i + 1).is_some_and(char::is_ascii_digit);
-        if between_digits { '\u{a0}' } else { c }
-    }).collect()
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    let mut after_digit = false;
+    while let Some(c) = chars.next() {
+        let grouped = c == ' ' && after_digit && chars.peek().is_some_and(char::is_ascii_digit);
+        out.push(if grouped { '\u{a0}' } else { c });
+        after_digit = c.is_ascii_digit();
+    }
+    out
 }
 
 #[cfg(test)]
@@ -1098,8 +1058,20 @@ fn numbers_stay_whole_and_words_still_break() {
 
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
-    let rows: Vec<SyncRow> = sync::rows(facts).into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect();
-    app.set_sync_rows(model(rows));
+    let (rows, timeline) = sync::detail_rows(facts);
+    app.set_sync_timeline_length(i32::try_from(timeline).unwrap_or_default());
+    let rows: Vec<SyncRow> = rows.into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect();
+    use slint::Model;
+    let previous = app.get_sync_rows();
+    if previous.row_count() != rows.len() {
+        app.set_sync_rows(model(rows));
+    } else {
+        for (i, row) in rows.into_iter().enumerate() {
+            if previous.row_data(i).as_ref() != Some(&row) {
+                previous.set_row_data(i, row);
+            }
+        }
+    }
     app.set_search_active(facts.search.as_ref().is_some_and(|s| s.state == "reading"));
     app.set_search_progress(facts.search.as_ref().and_then(sync::Search::fraction).unwrap_or(-1.));
     // the stages of following the network, each as it stands, and what else the chain process says
@@ -1113,11 +1085,8 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     app.set_tor_line(messages.0.into());
     app.set_tx_line(transactions.0.into());
     app.set_tx_good(transactions.1);
-    // 0.4.9A: the two lamps of the main screen
     let lamps = app.global::<ui::Lamps>();
     let (tone, words, hint) = sync::tor_lamp(facts);
-    // 0.5.3: while Tor is still coming up, the board says it waits for Tor
-    // rather than that no relay answered
     app.global::<ui::Marketplace>().set_tor_waiting(tone == 3);
     lamps.set_tor_tone(tone);
     lamps.set_tor(words.into());
@@ -1127,6 +1096,8 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     // In particular, an omitted proxy address does not mean Tor.
     let route = facts.configured_nostr_route();
     lamps.set_nostr_configured(route.into());
+    lamps.set_nostr_fault(if tone == 2 && !route.is_empty() && facts.transport.phase == "ready"
+        && !facts.transport.problem.is_empty() { facts.problem_channel.as_str() } else { "" }.into());
     lamps.set_nostr_route(if tone == 1 { route } else { "" }.into());
     lamps.set_chain_running(facts.answered && facts.chain.configured && facts.chain.phase == "ready");
     lamps.set_chain_verified(facts.verified_sync());
@@ -1159,7 +1130,6 @@ fn show_problems(app: &App, journal: &sync::Journal) {
             detail: entry.trouble.detail.clone().into(),
             help: help.into(),
             open: entry.open,
-            // O66: offered only while the trouble is there
             restart: entry.open && sync::restart_offered(entry.trouble.kind),
             retry_connection: entry.open && entry.trouble.kind == sync::Kind::OfflineConnection,
         }
@@ -1232,67 +1202,14 @@ fn show_problem_report(app: &App, journal: &sync::Journal) {
     }
 }
 
-/// Made-up facts for the sample screens only.
-fn sample_facts() -> sync::Facts {
-    let part = |phase: &str| sync::Part { configured: true, phase: phase.into(), starts: 1, ..sync::Part::default() };
-    sync::Facts {
-        peer_discovery: None,
-        sync_phases: None,
-        sync_steps: None,
-        genesis: Default::default(),
-        maturity: Default::default(),
-        answered: true,
-        history_read: Some(true),
-        contacts_read: Some(true),
-        wallet_info_answered: true,
-        branch_budget_exceeded: false,
-        keys_used_elsewhere: false,
-        chain: sync::Part { problem: "headers verified to 4118626 from a release starting point: public nodes of two operators named it when it was made (4115520); blocks applied to the tip, 4118626; the tip is confirmed by public nodes".into(), ..part("ready") },
-        checkpoint: Default::default(),
-        transport: part("ready"),
-        problem_channel: String::new(),
-        auto_receive_error: String::new(),
-        onion: part("listening"),
-        onion_failed: Vec::new(),
-        state: Some("at_tip".into()),
-        wallet_height: Some(4_118_626),
-        selected_height: Some(4_118_626),
-        status_answered: true,
-        confirmed_time: Some(1_795_480_000),
-        k_conf: Some(10),
-        search: Some(sync::Search { state: "done".into(), next: None, pieces: 310, found: 3, gone: 1 }),
-        tor_off: false,
-        nostr_off: false,
-        direct_chat: false,
-        socks_chat: false,
-        payments_without_tor: false,
-        legacy_bridges_unreadable: false,
-    }
-}
-
-fn sample_journal() -> sync::Journal {
-    let mut journal = sync::Journal::default();
-    let trouble = sync::Trouble { kind: sync::Kind::DeliveryProblem, detail: "relay wss://relay.floonet.dev: no answer".into() };
-    let now = live::unix_now();
-    journal.note(now.saturating_sub(1500), std::slice::from_ref(&trouble));
-    journal.note(now.saturating_sub(900), &[]);
-    journal
-}
-
-/// A made-up address of the right form, for the sample screens only.
-pub(crate) const SAMPLE_ADDRESS: &str = "grin16ftxnj66xzq76xgk2958h5jy0qjgmwafcchw2ujts6thug24msxj6pathw";
-
-/// 0.5.3 (D1): a name for the contact card as it may be kept in the
-/// settings file: 1 to 40 characters, no line breaks or other control
-/// characters, nothing around it; anything else is not kept.
+/// Trim card names before applying the length and control-character checks.
 fn card_name_kept(name: &str) -> Option<&str> {
     let name = name.trim();
     let count = name.chars().count();
     ((1..=40).contains(&count) && !name.chars().any(char::is_control)).then_some(name)
 }
 
-/// 0.5.3B: a name for a contact card nobody named yet: `#` and seven
-/// digits, from the process's own random hash keys.
+/// Default contact card name, a hash sign followed by seven digits.
 fn random_card_name() -> String {
     use std::hash::{BuildHasher, Hasher};
     let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
@@ -1336,69 +1253,14 @@ pub(crate) fn fill_common(app: &App) {
     app.set_own_nodes(tr("None · up to 4, they get transactions first", "Не заданы · до 4, получат транзакции первыми").into());
 }
 
-fn fill_sample(app: &App) {
-    fill_common(app);
-    // The sample screens offer every delivery route.
-    app.global::<crate::ui::Glaux>().set_available(true);
-    app.set_tor_address(true);
-    app.set_send_to(-2);
-    app.set_wallet_name(name("55555"));
-    app.set_network("MAINNET".into());
-    app.set_balance(amount(24_137_000_000).into());
-    app.set_balance_note(fill(tr("can be spent · in reserve {} · in all {}", "можно тратить · в резерве {} · всего {}"), &[&amount(NANO / 2), &amount(24_697_000_000)]).into());
-    app.set_incoming(fill(tr("Coming in: {} GRIN · waiting for a block", "Входит {} GRIN · ждёт блока"), &[&amount(60_000_000)]).into());
-    app.set_verified(tr("to the tip, 4 118 626 · confirmed by Grincoin.org and Grin.money", "до вершины 4 118 626 · её подтвердили Grincoin.org и Grin.money").into());
-    live::show_gauge(app, Some(live::gauge(4_090_000, 4_118_626, 4_118_626)), true);
-    live::show_money(app, Some((24_137_000_000, NANO / 2, 0, 0, false)));
-    let groups: Vec<SharedString> = match address(SAMPLE_ADDRESS) {
-        Ok(a) => a.groups.into_iter().map(SharedString::from).collect(),
-        Err(_) => vec![tr("address with a mistake", "адрес с ошибкой").into()],
-    };
-    app.set_address_groups(model(groups));
-    app.set_phrase_label(tr("Message key", "Ключ Nostr").into());
-    app.set_phrase("npub1…".into());
-
-    app.set_waiting(model(vec![
-        Waiting { who: name(tr("Anna", "Аня")), what: fill(tr("replied to the payment of {} GRIN — your signature is needed", "ответила на платёж {} GRIN — нужна ваша подпись"), &[&amount(NANO / 2)]).into(), action: tr("Sign", "Подписать").into(), second: "".into() },
-        Waiting { who: tr("Incoming", "Входящий").into(), what: fill(tr("{} GRIN from grin18z5…9h2ykv — accept?", "{} GRIN от grin18z5…9h2ykv — принять?"), &[&amount(NANO)]).into(), action: tr("Accept", "Принять").into(), second: tr("Decline", "Отклонить").into() },
-    ]));
-    app.set_contacts(model(vec![
-        Contact { initial: tr("A", "А").into(), name: name(tr("Anna", "Аня")), last: tr("waiting for a signature", "ждёт подписи").into(), attention: true, traded: false, checked: false, mismatch: false, phrase: 0, peer_check_hint: false, time: tr("2 h ago", "2 ч назад").into(), unread: 0 },
-        Contact { initial: tr("P", "П").into(), name: name(tr("Paul", "Павел")), last: tr("Thanks, it arrived", "Спасибо, дошло").into(), attention: false, traded: true, checked: true, mismatch: false, phrase: 0, peer_check_hint: false, time: tr("1 h ago", "1 ч назад").into(), unread: 2 },
-        Contact { initial: tr("C", "К").into(), name: name(tr("“Coffee shop”", "«Кофейня»")), last: tr("invoice paid", "счёт оплачен").into(), attention: false, traded: false, checked: false, mismatch: false, phrase: 0, peer_check_hint: false, time: "21.11.2026".into(), unread: 0 },
-    ]));
-    app.set_recent_contacts(model(vec![1, 0, 2]));
-    app.set_ops(model(vec![
-        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: format!("−{}", amount(NANO / 2)).into(), tone: 2, show: true, cancel: false, cancelled: false },
-        Op { who: tr("Incoming", "Входящий").into(), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: format!("+{}", amount(60_000_000)).into(), tone: 2, show: false, cancel: false, cancelled: false },
-        Op { who: name(tr("Paul", "Павел")), sub: tr("in block 4 118 590 · proof", "в блоке 4 118 590 · доказательство").into(), amount: format!("+{}", amount(2_000_000_000)).into(), tone: 1, show: false, cancel: false, cancelled: false },
-        Op { who: name(tr("“Coffee shop”", "«Кофейня»")), sub: tr("invoice paid · in block 4 118 402", "счёт оплачен · в блоке 4 118 402").into(), amount: format!("−{}", amount(120_000_000)).into(), tone: 0, show: false, cancel: false, cancelled: false },
-    ]));
-    app.set_files_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\data", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\data").into());
-    app.set_guard_path(tr("C:\\Users\\you\\AppData\\Local\\GrinSight\\guard", "C:\\Users\\вы\\AppData\\Local\\GrinSight\\guard").into());
-    app.set_tor_line(tr("Tor is connected · messages and transactions go through it", "Tor подключён · сообщения и транзакции идут через него").into());
-    show_sync(app, &sample_facts(), &sample_journal());
-    app.set_auto_known(true);
-    app.set_auto_on(true);
-    app.set_auto_receive(tr("Verified Nostr contacts are accepted automatically. Direct Tor payments require your approval.", "Платежи от подтверждённых контактов Nostr принимаются автоматически. Входящие напрямую по Tor требуют вашего согласия.").into());
-    let weak = app.as_weak();
-    app.on_enter(move |_| {
-        if let Some(app) = weak.upgrade() {
-            app.set_page(1);
-        }
-    });
-    let weak = app.as_weak();
-    app.on_leave(move || {
-        if let Some(app) = weak.upgrade() {
-            app.set_page(0);
-        }
-    });
-}
-
 /// What the command line asked for.
 #[derive(Default)]
 pub struct Args {
+    #[cfg(any(test, feature = "qa-tools"))]
     snapshot: Option<PathBuf>,
+    #[cfg(all(any(test, feature = "qa-tools"), any(windows, target_os = "linux", target_os = "macos")))]
+    snapshot_renderer: Option<String>,
+    #[cfg(any(test, feature = "qa-tools"))]
     scenario: Option<PathBuf>,
     host: Option<PathBuf>,
     /// Passed to the host as they are (none of them secret).
@@ -1421,7 +1283,11 @@ fn parse_args() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
+            #[cfg(any(test, feature = "qa-tools"))]
             "--snapshot" => args.snapshot = Some(it.next().ok_or("--snapshot needs a folder")?.into()),
+            #[cfg(all(any(test, feature = "qa-tools"), any(windows, target_os = "linux", target_os = "macos")))]
+            "--renderer" => args.snapshot_renderer = Some(it.next().ok_or("--renderer needs a name")?),
+            #[cfg(any(test, feature = "qa-tools"))]
             "--scenario" => args.scenario = Some(it.next().ok_or("--scenario needs a folder")?.into()),
             "--host" => args.host = Some(it.next().ok_or("--host needs a program")?.into()),
             "--wallet-root" => {
@@ -1441,6 +1307,14 @@ fn parse_args() -> Result<Args, String> {
             }
             "--chain-direct-post" => args.host_args.push(arg),
             other => return Err(format!("unknown argument {other}")),
+        }
+    }
+    #[cfg(all(any(test, feature = "qa-tools"), any(windows, target_os = "linux", target_os = "macos")))]
+    if let Some(name) = &args.snapshot_renderer {
+        if args.snapshot.is_none() || args.scenario.is_some() || args.host.is_some()
+            || !matches!(name.as_str(), "skia" | "software")
+        {
+            return Err("--renderer requires a synthetic desktop --snapshot".into());
         }
     }
     if args.host.is_some() && !args.host_args.iter().any(|a| a == "--profile") {
@@ -1493,6 +1367,7 @@ fn guard_args(args: &mut Args, roots: app_layout::GuardRoots) {
 /// before reading any preferences or starting the wallet process.
 #[cfg(not(target_os = "android"))]
 fn portable(args: &mut Args) {
+    #[cfg(any(test, feature = "qa-tools"))]
     if args.snapshot.is_some() || args.scenario.is_some() {
         return;
     }
@@ -1577,7 +1452,8 @@ fn portable(args: &mut Args) {
             // Keep search usable, but do not start another wallet, read its
             // preferences or mark it as already selected.
             if let Some(at) = args.host_args.iter().position(|a| a == "--profile") {
-                args.host_args.drain(at..at + 2);
+                let end = at.saturating_add(2).min(args.host_args.len());
+                args.host_args.drain(at..end);
             }
             args.layout_error = true;
             return;
@@ -1634,6 +1510,16 @@ fn keep_failures() {
 }
 
 pub fn desktop_main() {
+    // A final package must load its own UI without reading a profile,
+    // contacting the network or allowing a test driver into the package.
+    #[cfg(not(any(test, feature = "qa-tools", target_os = "android")))]
+    if std::env::args_os().skip(1).eq([std::ffi::OsString::from("--check-install")]) {
+        if let Err(err) = check_install() {
+            eprintln!("GrinSight: {err}");
+            std::process::exit(1);
+        }
+        return;
+    }
     keep_failures();
     let mut args = match parse_args() {
         Ok(args) => args,
@@ -1664,10 +1550,7 @@ pub fn desktop_main() {
     }
     #[cfg(windows)]
     alt_codes::watch_crashes();
-    // several wallets side by side: open the one chosen last; drawn pictures and scenarios keep their own folder
-    if args.snapshot.is_none() && args.scenario.is_none() {
-        wallets::apply(&mut args.host_args, saved_wallet);
-    }
+    #[cfg(any(test, feature = "qa-tools"))]
     if let Some(dir) = &args.scenario {
         match scenario::run(dir, &args) {
             Ok(true) => return,
@@ -1678,6 +1561,7 @@ pub fn desktop_main() {
             }
         }
     }
+    #[cfg(any(test, feature = "qa-tools"))]
     if let Some(dir) = &args.snapshot {
         if let Err(err) = snapshot::run(dir, &args) {
             eprintln!("snapshot: {err}");
@@ -1685,7 +1569,60 @@ pub fn desktop_main() {
         }
         return;
     }
+    wallets::apply(&mut args.host_args, saved_wallet);
     run_window(&args);
+}
+
+#[cfg(not(any(test, feature = "qa-tools", target_os = "android")))]
+fn check_install() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    #[cfg(windows)]
+    check_ui_runtime()?;
+    #[cfg(target_os = "linux")]
+    update_install::check_portable_startup()?;
+    struct Offline;
+    impl slint::platform::Platform for Offline {
+        fn create_window_adapter(&self) -> Result<Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
+            Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+        }
+    }
+    slint::platform::set_platform(Box::new(Offline))?;
+    let app = App::new()?;
+    fill_common(&app);
+    app.window().set_size(slint::PhysicalSize::new(640, 480));
+    app.show()?;
+    app.hide()?;
+    Ok(())
+}
+
+// Only the installed/portable self-test checks the Windows loader. A system
+// Redistributable on the build machine must not mask a packaging mistake.
+#[cfg(all(windows, not(any(test, feature = "qa-tools"))))]
+#[allow(unsafe_code)]
+fn check_ui_runtime() -> Result<(), Box<dyn std::error::Error>> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::core::w;
+    use windows::Win32::System::LibraryLoader::{GetModuleFileNameW, GetModuleHandleW};
+
+    let exe = std::env::current_exe()?.canonicalize()?;
+    let mut buffer = vec![0u16; 32768];
+    for name in [w!("msvcp140.dll"), w!("vcruntime140.dll"), w!("vcruntime140_1.dll")] {
+        // SAFETY: the names are NUL-terminated literals. These are process
+        // imports, so the module stays loaded and the handle is borrowed.
+        let length = unsafe {
+            let module = GetModuleHandleW(name)?;
+            GetModuleFileNameW(Some(module), &mut buffer)
+        };
+        let n = usize::try_from(length)?;
+        if n == 0 || n >= buffer.len() {
+            return Err("Cannot locate Windows UI runtime".into());
+        }
+        let path = std::ffi::OsString::from_wide(buffer.get(..n).ok_or("Invalid module path")?);
+        if std::fs::canonicalize(path)?.parent() != exe.parent() {
+            return Err("Windows UI runtime loaded from outside the application".into());
+        }
+    }
+    Ok(())
 }
 
 fn missing_host(app: &App) {
@@ -1740,23 +1677,32 @@ fn run_window(args: &Args) {
         _ => None,
     });
     let run = last_ui_failure::WindowRun(profile);
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    let renderer = desktop_renderer::Renderer::start(settings_path(args)).unwrap_or_else(|_| {
+        run.failed();
+        eprintln!("GrinSight: could not initialize the window backend");
+        std::process::exit(1);
+    });
     let Ok(app) = App::new() else {
         run.failed();
         eprintln!("GrinSight: the window cannot be made");
         std::process::exit(1);
     };
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
-    // 0.5.2A: on the desktop too, so the keys of the line always reach it
+    #[cfg(windows)]
+    secret_clipboard::wire(&app);
     let _back_focus = Some(keep_back_focus(&app));
     #[cfg(not(target_os = "android"))]
     crate::sync::set_layout_notice(args.layout_notice);
     let network_settings = wire_settings(&app, settings_path(args));
-    // 0.5.2B-ref: the first window is armed by the creation or the restoring of
-    // a wallet (live.rs), not by the start of the program
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    renderer.wire(&app);
     let _release_watch = release_news::install(&app, args);
-    let _update_watch = updates::wire(&app, args);
+    updates::clean_legacy(args);
     if args.update_failed {
-        updates::show_install_failure(&app);
+        let news = app.global::<crate::ui::ReleaseNews>();
+        news.set_previous_install_failed(true);
+        news.set_menu_open(true);
     }
     app.set_direct_post(direct());
     app.set_tor_on(!tor_off());
@@ -1800,33 +1746,32 @@ fn run_window(args: &Args) {
     if let Some(host) = &args.host {
         live::profiles::wire(&app, host, &args.host_args, args.installed_layout);
     }
-    // O56: a closed window means an ended program. Whatever is still at
-    // work then - a thread, a child that will not go - gets a few seconds,
-    // and the process ends all the same: a program left behind unseen
-    // would keep the wallet's files to itself. Ending like this is, for
-    // the wallet's file, a power cut, which its journal is made to survive.
+    // An invisible process can keep the profile locked. Give workers a short
+    // shutdown window, then rely on normal journal recovery if a child hangs.
     let weak = app.as_weak();
     app.window().on_close_requested(move || {
         if let Some(app) = weak.upgrade() {
             main_window_closing(&app);
         }
-        // O70: the conversations in windows of their own go with the main one
         live::apart::close_all();
         end_within(CLOSE_GRACE);
         slint::CloseRequestResponse::HideWindow
     });
     let shown = app.show();
     let ran = shown.and_then(|()| {
+        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+        renderer.shown(&app);
+        #[cfg(windows)]
+        window_bounds::fit_on_open(app.window());
         // Backups belong to a previous release. Keep them until the new
         // window and host have started successfully.
         if _live.is_some() {
             update_install::finish_startup(args);
         }
-        // 0.5.3 (D7): signs typed with Alt and the number pad
+        // Handle Windows Alt+numpad input.
         #[cfg(windows)]
         alt_codes::start();
         let result = slint::run_event_loop();
-        // O74: however the program ends, what it copied does not stay behind
         app.invoke_clear_copied_words();
         app.hide()?;
         result
@@ -1836,12 +1781,12 @@ fn run_window(args: &Args) {
         run.failed();
         std::process::exit(1);
     }
+    #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
+    renderer.closed();
 }
 
 /// What the main window lets go of when it is closed.
 pub(crate) fn main_window_closing(app: &ui::App) {
-    app.global::<crate::ui::ReleaseNews>().invoke_update_cancel();
-    // O74: words or a message key copied and still on the clipboard do not outlive the window
     app.invoke_clear_copied_words();
 }
 
@@ -1909,6 +1854,11 @@ fn native_lib_dir() -> Option<PathBuf> {
         .and_then(|path| Path::new(path).parent().map(Path::to_path_buf))
 }
 
+#[cfg(any(test, feature = "qa-tools"))]
+mod sample;
+#[cfg(any(test, feature = "qa-tools"))]
+use sample::{fill_sample, SAMPLE_ADDRESS};
+#[cfg(any(test, feature = "qa-tools"))]
 mod snapshot;
 
 /// `fly-ui --scenario <folder> --host <fly-paycore-host> --profile <folder>
@@ -1918,6 +1868,7 @@ mod snapshot;
 /// profile and guard folders (`a`, `b`), which must not exist yet. The
 /// words of the throwaway wallet stay in memory: never written to the log
 /// or drawn.
+#[cfg(any(test, feature = "qa-tools"))]
 mod scenario;
 
 #[cfg(test)]

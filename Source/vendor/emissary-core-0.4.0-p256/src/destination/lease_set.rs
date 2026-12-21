@@ -315,7 +315,7 @@ impl<R: Runtime> LeaseSetManager<R> {
     }
 
     /// Register [`DatabaseStore`] message.
-    pub fn register_database_store(&mut self, key: Bytes) {
+    pub fn register_database_store(&mut self, key: Bytes, published: Bytes) {
         if self.key != key {
             tracing::warn!(
                 target: LOG_TARGET,
@@ -323,6 +323,13 @@ impl<R: Runtime> LeaseSetManager<R> {
                 key = ?key.to_vec(),
                 "received DSM for an unknown key",
             );
+            return;
+        }
+
+        // A restart reuses the destination, but not its tunnels. A reply
+        // for an older signed lease set cannot confirm this publication.
+        // Leave verification and the existing retry timer running.
+        if published != self.lease_set {
             return;
         }
 
@@ -1151,7 +1158,9 @@ mod tests {
                                 assert_eq!(key.as_ref(), &lookup_key);
 
                                 // send database store to lease set publisher
-                                manager.register_database_store(lookup_key);
+                                manager.register_database_store(lookup_key.clone(), Bytes::from_static(b"previous"));
+                                assert!(matches!(manager.state, PublishState::VerifyStorage { .. }));
+                                manager.register_database_store(lookup_key, manager.lease_set.clone());
                             }
                             _ => panic!("invalid message type"),
                         }
@@ -1333,7 +1342,7 @@ mod tests {
                                 // send reply only for the last floodfill
                                 if floodfills.is_empty() {
                                     // send database store to lease set publisher
-                                    manager.register_database_store(lookup_key);
+                                    manager.register_database_store(lookup_key, manager.lease_set.clone());
                                     break;
                                 }
                             }
@@ -1516,7 +1525,7 @@ mod tests {
 
                                 if lookup_floodfills.is_empty() {
                                     // send database store to lease set publisher
-                                    manager.register_database_store(lookup_key);
+                                    manager.register_database_store(lookup_key, manager.lease_set.clone());
                                     break;
                                 } else {
                                     lookup_floodfills.remove(&router_id);
@@ -2967,7 +2976,7 @@ mod tests {
                                 assert_eq!(key.as_ref(), &lookup_key);
 
                                 // send database store to lease set publisher
-                                manager.register_database_store(lookup_key);
+                                manager.register_database_store(lookup_key, manager.lease_set.clone());
                                 break;
                             }
                             _ => panic!("invalid message type"),
@@ -3072,7 +3081,7 @@ mod tests {
                                 assert_eq!(key.as_ref(), &lookup_key);
 
                                 // send database store to lease set publisher
-                                manager.register_database_store(lookup_key);
+                                manager.register_database_store(lookup_key, manager.lease_set.clone());
                                 break;
                             }
                             _ => panic!("invalid message type"),

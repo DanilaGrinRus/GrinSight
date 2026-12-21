@@ -123,8 +123,11 @@ pub(crate) fn grid(text: &str) -> Option<Grid> {
         return None;
     }
     // the bytes as they are: a reader gives back exactly this text
-    let code = QrCode::encode_binary(text.as_bytes(), QrCodeEcc::Low).ok()?;
+    let signed = text.starts_with("grinsight:contact?v=2&d=");
+    let ecc = if signed { QrCodeEcc::Medium } else { QrCodeEcc::Low };
+    let code = QrCode::encode_binary(text.as_bytes(), ecc).ok()?;
     let inner = usize::try_from(code.size()).ok()?;
+    if signed && inner > 93 { return None; }
     let side = inner.checked_add(QUIET.checked_mul(2)?)?;
     let mut dark = Vec::with_capacity(side.checked_mul(side)?);
     for y in 0..side {
@@ -153,6 +156,18 @@ mod tests {
                 g.dark(left.saturating_add(dx), top.saturating_add(dy)) == (frame || middle)
             })
         })
+    }
+
+    #[test]
+    fn signed_contact_qr_uses_medium_correction_and_four_module_border() -> Result<(), String> {
+        let link = format!("grinsight:contact?v=2&d={}&i={}", "A".repeat(555), "B".repeat(22));
+        let g = grid(&link).ok_or("missing signed QR")?;
+        let code = QrCode::encode_binary(link.as_bytes(), QrCodeEcc::Medium).map_err(|_| "medium QR")?;
+        assert!(code.size() <= 93);
+        assert_eq!(g.side(), usize::try_from(code.size()).map_err(|_| "size")? + 8);
+        assert!(mark_at(&g, 4, 4));
+        assert!(grid(&format!("{link}{}", "C".repeat(300))).is_none());
+        Ok(())
     }
 
     /// O61: the saved picture is a PNG any viewer opens: the signature,

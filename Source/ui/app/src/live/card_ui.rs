@@ -23,15 +23,21 @@ pub(super) fn wire_owner(app: &App) {
     }
 }
 
+mod signed;
+pub(super) use signed::{check_v2, clear_v2, Pending, Person, Routes};
+
 pub(super) fn wire_import(app: &App) {
+    signed::wire(app);
     let weak = app.as_weak();
     app.on_contact_paste_card(move |text| {
         let Some(app) = weak.upgrade() else { return };
-        if app.get_sheet() == 6 && !app.get_contact_editing() && !app.get_sheet_busy() {
+        if app.get_sheet() == 6 && !app.get_contact_editing() && !app.get_sheet_busy() && !app.get_contact_v2_open() && app.get_contact_v2_tool() == 0 {
             let Some(testnet) = with(|f| f.testnet) else {
                 return sheet_error(&app, tr("Wallet network unavailable", "Сеть кошелька недоступна"));
             };
-            fill_editor(&app, contact_card::paste(&text, testnet));
+            if !signed::preview(&app, &text, testnet) {
+                fill_editor(&app, contact_card::paste(&text, testnet));
+            }
         }
     });
 }
@@ -45,7 +51,9 @@ pub(super) fn poll_android(app: &App) {
     if let Some(link) = crate::contact_card_android::take() {
         reset(app);
         app.set_sheet(6);
-        fill_editor(app, contact_card::app_link(&link, testnet));
+        if !signed::preview(app, &link, testnet) {
+            fill_editor(app, contact_card::app_link(&link, testnet));
+        }
     }
 }
 
@@ -93,6 +101,7 @@ fn invalid(app: &App) {
 }
 
 pub(super) fn reset(app: &App) {
+    clear_v2(app);
     chat_requests::forget_card(app);
     with(|f| f.edit_key = None);
     app.set_contact_editing(false);
@@ -121,6 +130,7 @@ pub(super) enum Save {
 /// Re-check the latest contact list before an explicit save from a card.
 /// When replacing the address, keep the current saved name.
 pub(super) fn review_save(app: &App, npub: &str, new_address: &str) -> Option<Save> {
+    if app.get_contact_v2_open() || app.get_contact_v2_tool() != 0 { return None; }
     if !app.get_contact_card_filled() || app.get_contact_editing() {
         return Some(Save::Ordinary);
     }

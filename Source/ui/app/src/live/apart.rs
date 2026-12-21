@@ -20,7 +20,6 @@ fn sync_theme(app: &App, window: &ChatWindow) {
     let dst = window.global::<Theme>();
     dst.set_name(src.get_name());
     dst.set_tint(src.get_tint());
-    dst.set_flow(src.get_flow());
 }
 
 /// How many conversations may be open in windows of their own.
@@ -89,6 +88,14 @@ fn people() -> Vec<ChatPeer> {
 
 fn show_contact(app: &App, window: &ChatWindow, c: &super::ContactRec) {
     let ready = super::glaux::can_chat(app, c);
+    // Each detached window owns its globals. Resolve the current row by key
+    // on every refresh, including when linking changes the visible order.
+    use slint::Model;
+    let rows = app.global::<crate::ui::ContactRoutes>().get_rows();
+    let index = rows.iter().position(|row| row.key.as_str() == c.key)
+        .and_then(|i| i32::try_from(i).ok()).unwrap_or(-1);
+    window.global::<crate::ui::ContactRoutes>().set_rows(rows);
+    window.set_channel_index(index);
     window.set_peer_key(c.key.clone().into());
     let linked = with(|f| f.links.contains_key(&c.key));
     window.set_name(if linked {
@@ -128,7 +135,48 @@ pub(super) fn cover(hidden: bool) {
 }
 
 /// Opens the conversation with the contact at `index` in a window of its own.
+pub(super) fn reading(key: &str) -> bool {
+    OPEN.with_borrow(|list| list.iter().any(|entry| entry.key == key && !entry.window.get_private_screen()
+        && crate::mobile_visibility::reading_window(entry.window.window())))
+}
+
+pub(super) fn mirror_notices(app: &App) {
+    let feed = app.global::<crate::ui::NoticeFeed>();
+    let windows: Vec<_> = OPEN.with_borrow(|list| list.iter().map(|e| e.window.clone_strong()).collect());
+    for window in windows {
+        window.set_alerts_paused(feed.get_paused());
+        window.global::<crate::ui::NoticeFeed>().set_floating(feed.get_floating());
+    }
+}
+
+fn connect_notices(app: &App, window: &ChatWindow) {
+    let feed = window.global::<crate::ui::NoticeFeed>();
+    let weak = app.as_weak();
+    feed.on_navigate(move |token| {
+        if let Some(app) = weak.upgrade() { app.global::<crate::ui::NoticeFeed>().invoke_navigate(token); }
+    });
+    let weak = app.as_weak();
+    feed.on_history(move |token| {
+        if let Some(app) = weak.upgrade() { app.global::<crate::ui::NoticeFeed>().invoke_history(token); }
+    });
+    let weak = app.as_weak();
+    feed.on_dismiss(move |token, read| {
+        if let Some(app) = weak.upgrade() { app.global::<crate::ui::NoticeFeed>().invoke_dismiss(token, read); }
+    });
+    let source = app.global::<crate::ui::NoticeFeed>();
+    window.set_alerts_paused(source.get_paused());
+    feed.set_floating(source.get_floating());
+}
+
+pub(super) fn welcome(app: &App, index: i32) -> bool {
+    matches!(open_with(app, index, true), Opened::Already | Opened::New)
+}
+
 pub(crate) fn open(app: &App, index: i32) -> Opened {
+    open_with(app, index, false)
+}
+
+fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
     if app.get_private_screen() { return Opened::No; }
     let Some(c) = usize::try_from(index).ok().and_then(|i| with(|f| f.contacts.get(i).cloned())) else { return Opened::No };
     match room(&keys(), &c.key) {
@@ -136,6 +184,7 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
             let existing = OPEN.with(|o| o.borrow().iter().find(|w| w.key == c.key)
                 .map(|w| w.window.clone_strong()));
             if let Some(window) = existing {
+                if welcome { window.set_welcome(true); return Opened::Already; }
                 if window.show().is_ok() {
                     hand_off(app, &c.key, &window);
                 }
@@ -147,6 +196,16 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     }
     let Ok(window) = ChatWindow::new() else { return Opened::No };
     sync_theme(app, &window);
+    connect_notices(app, &window);
+    let owner = app.as_weak();
+    let chat = window.as_weak();
+    window.global::<crate::ui::ContactRoutes>().on_prefer(move |key, mode| {
+        let (Some(app), Some(window)) = (owner.upgrade(), chat.upgrade()) else { return };
+        let routes = app.global::<crate::ui::ContactRoutes>();
+        routes.invoke_prefer(key, mode);
+        window.global::<crate::ui::ContactRoutes>().set_rows(routes.get_rows());
+    });
+    window.set_welcome(welcome);
     show_contact(app, &window, &c);
     window.set_people(model(people()));
     let id = Arc::new(());
@@ -191,7 +250,10 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     let main = app.as_weak();
     window.on_pay(move || {
         let (Some(app), Some(index)) = (main.upgrade(), contact_index(&payer)) else { return };
-        app.invoke_contact_pay(index);
+        if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() {
+            app.invoke_choose_payment(index);
+            if matches!(app.get_sheet(), 1 | 115) { let _ = app.show(); }
+        }
     });
     let main = app.as_weak();
     let asker = id.clone();
@@ -256,7 +318,18 @@ pub(crate) fn open(app: &App, index: i32) -> Opened {
     if window.show().is_err() {
         return Opened::No;
     }
-    hand_off(app, &c.key, &window);
+    if welcome {
+        let size = app.window().size();
+        let pos = app.window().position();
+        let child = window.window().size();
+        let dx = i32::try_from(size.width.saturating_sub(child.width).saturating_sub(12)).unwrap_or(0);
+        let dy = i32::try_from(size.height.saturating_sub(child.height).saturating_sub(12)).unwrap_or(0);
+        window.window().set_position(slint::PhysicalPosition::new(
+            pos.x.saturating_add(dx), pos.y.saturating_add(dy),
+        ));
+    } else {
+        hand_off(app, &c.key, &window);
+    }
     OPEN.with(|o| o.borrow_mut().push(Open { id, key: c.key, window, issued_read: 0, applied_read: 0 }));
     read(app);
     Opened::New
@@ -293,6 +366,7 @@ fn choose(app: &App, id: &Arc<()>, key: &str) {
         true
     });
     if !changed { return; }
+    window.set_welcome(false);
     window.global::<crate::ui::ChatRead>().set_watermark(SharedString::new());
     window.set_lines(model(Vec::new()));
     window.set_error(SharedString::new());
@@ -533,7 +607,6 @@ mod tests {
         slint::platform::set_platform(Box::new(crate::keys_tests::Plain(surface.clone())))?;
         let chat = ChatWindow::new()?;
         chat.global::<Theme>().set_tint(crate::ui::Tint::Aurora);
-        chat.global::<Theme>().set_flow(true);
         chat.set_name("A long contact name that should not displace the payment button".into());
         let paid = std::rc::Rc::new(std::cell::Cell::new(false));
         let pressed = paid.clone();
@@ -584,16 +657,41 @@ mod tests {
     }
 
     #[test]
+    fn detached_channel_follows_endpoint_after_reorder_and_removal() -> Result<(), Box<dyn std::error::Error>> {
+        use crate::ui::{ContactEndpoint, ContactRoutes};
+        use slint::Model;
+        let app = test_app()?;
+        let chat = ChatWindow::new()?;
+        let contact = contacts().remove(0);
+        let routes = app.global::<ContactRoutes>();
+        for i in [1, 0] {
+            let mut rows = vec![ContactEndpoint::default(); 2];
+            rows[i].key = contact.key.clone().into();
+            rows[i].nostr = true;
+            rows[i].peer = (1 - i) as i32;
+            rows[1 - i].glaux = true;
+            rows[1 - i].key = "mail".into();
+            routes.set_rows(model(rows));
+            show_contact(&app, &chat, &contact);
+            assert_eq!(chat.get_channel_index(), i as i32);
+            let view = chat.global::<ContactRoutes>().get_rows();
+            assert_eq!(view.row_data(1 - i).unwrap().key.as_str(), "mail");
+        }
+        routes.set_rows(Default::default());
+        show_contact(&app, &chat, &contact);
+        assert_eq!(chat.get_channel_index(), -1);
+        Ok(())
+    }
+
+    #[test]
     fn detached_chat_follows_the_main_palette() -> Result<(), Box<dyn std::error::Error>> {
         // Each window needs a separate adapter for a theme hand-off.
         let app = test_app()?;
         let chat = ChatWindow::new()?;
-        for (tint, flow) in [(crate::ui::Tint::Aurora, true), (crate::ui::Tint::Honey, false)] {
+        for tint in [crate::ui::Tint::Aurora, crate::ui::Tint::Honey] {
             app.global::<Theme>().set_tint(tint);
-            app.global::<Theme>().set_flow(flow);
             sync_theme(&app, &chat);
             assert_eq!(chat.global::<Theme>().get_tint(), tint);
-            assert_eq!(chat.global::<Theme>().get_flow(), flow);
         }
         Ok(())
     }
@@ -697,6 +795,7 @@ mod tests {
             contacts_known: true,
             contacts: contacts(),
             summaries: Some(vec![ConversationSummary {
+                preview: None,
                 key: "Alice".into(), count: received, last_at: 123, received: Some(received), revision: None,
             }]),
             ..Default::default()

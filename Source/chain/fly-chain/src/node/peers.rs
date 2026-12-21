@@ -1,5 +1,4 @@
-//! Links to nodes: who is asked what, forks looked into, switching and connecting.
-//! Methods of `Node`, moved out of node.rs unchanged (0.5.3).
+//! Peer connections, request routing and fork probes.
 
 use super::*;
 

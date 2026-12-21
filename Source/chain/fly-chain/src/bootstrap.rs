@@ -1158,7 +1158,7 @@ pub(crate) fn prepare(
 }
 
 #[cfg(test)]
-#[path = "../../../test-support/checked.rs"]
+#[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 
 #[cfg(test)]

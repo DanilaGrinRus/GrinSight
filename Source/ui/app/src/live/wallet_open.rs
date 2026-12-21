@@ -318,27 +318,12 @@ pub(super) fn wire_options(app: &App, notes: Notes) {
         }
         let Some(client) = client() else { return };
         app.set_point_busy(true);
-        app.set_point_note(SharedString::new());
         spawn(&app, move || client.call("host.make_own_point", json!({}), QUICK), |app, out| {
             app.set_point_busy(false);
-            let kept = match out {
-                Ok(answer) => saved_point_height(&answer).ok_or_else(|| {
-                    tr("Could not confirm that the wallet saved its starting point. Check Details and try again.",
-                        "Сохранение своей точки не подтверждено. Проверьте «Подробнее» и повторите.").to_string()
-                }),
-                Err(err) => Err(say(&err)),
-            };
-            app.set_point_good(kept.is_ok());
-            match kept {
-                Ok(height) => {
-                    own_notes(app);
-                    let block = crate::sync::spaced(height);
-                    app.set_point_note(point_made_words(&block).into());
-                    // kept for the offer under "Waiting for you" and for another language
-                    with(|f| f.point_made = Some(block));
-                    refresh(app);
-                }
-                Err(why) => app.set_point_note(why.into()),
+            if out.as_ref().ok().and_then(saved_point_height).is_some() {
+                own_notes(app);
+                with(|f| f.point_made = true);
+                refresh(app);
             }
         });
     });
