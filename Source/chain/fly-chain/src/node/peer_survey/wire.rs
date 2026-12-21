@@ -40,7 +40,7 @@ pub(super) struct Job {
 }
 
 impl Job {
-    #[cfg(test)]
+    #[cfg(all(test, feature = "test-net"))]
     pub(super) fn start(
         route: Route,
         addr: SocketAddr,
