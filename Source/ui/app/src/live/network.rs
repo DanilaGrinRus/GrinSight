@@ -109,7 +109,6 @@ pub(super) fn saved_point_height(reply: &Value) -> Option<u64> {
 pub(super) enum NetworkChange {
     Tor(bool),
     Nostr(bool),
-    Direct(bool),
 }
 
 impl NetworkChange {
@@ -117,7 +116,6 @@ impl NetworkChange {
         let (name, on) = match self {
             Self::Tor(on) => ("tor", on),
             Self::Nostr(on) => ("nostr", on),
-            Self::Direct(on) => ("direct", on),
         };
         (name, if on { "on" } else { "off" })
     }

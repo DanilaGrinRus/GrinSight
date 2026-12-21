@@ -576,8 +576,6 @@ fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
     m.set_signed_in(true);
     m.set_can_deposit(true);
     m.set_can_withdraw(true);
-    m.set_deposit_open(true);
-    m.set_withdraw_open(true);
     sample_book(&m);
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
@@ -684,8 +682,6 @@ fn wide_terminal_folds_the_book_and_the_trades() -> Result<(), Box<dyn std::erro
     m.set_signed_in(true);
     m.set_can_deposit(true);
     m.set_can_withdraw(true);
-    m.set_deposit_open(true);
-    m.set_withdraw_open(true);
     sample_book(&m);
     app.show()?;
     window.set_size(PhysicalSize::new(1360, 900));

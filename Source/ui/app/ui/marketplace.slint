@@ -361,11 +361,8 @@ export global Marketplace {
     out property <bool> exchange-busy: exchange-requesting || exchange-worker-busy;
     in-out property <string> exchange-error;
     in-out property <string> exchange-operation;
-    in-out property <string> exchange-direction;
-    in-out property <string> exchange-amount;
     in-out property <int> exchange-progress;
     in-out property <bool> exchange-deposit-confirmed;
-    in-out property <bool> exchange-funds-held;
     in-out property <bool> signed-in;
     in-out property <bool> remembered-exchange-login;
     in-out property <string> exchange-logout-status;
@@ -377,11 +374,8 @@ export global Marketplace {
     in-out property <bool> can-confirm-deposit;
     in-out property <bool> can-cancel-deposit;
     in-out property <bool> can-withdraw;
-    // 0.5.2: a deposit or a withdrawal can be opened (a request of a moment
-    // does not close it), and why not: "operation", "offline", "test_network",
+    // Why funding is unavailable: "operation", "offline", "test_network",
     // "no_snapshot", "closed", "deposit_closed", "withdrawal_closed"
-    in-out property <bool> deposit-open;
-    in-out property <bool> withdraw-open;
     in-out property <string> funding-reason;
     // 0.5.2: the wallet's own payments to OrkoSwap and from it, newest first
     in-out property <[FundingRow]> funding-ops;
@@ -407,7 +401,6 @@ export global Marketplace {
     in-out property <string> withdraw-fee-expected;
     in-out property <string> withdraw-fee-offered;
     in-out property <bool> withdraw-fee-cancelled;
-    in-out property <string> order-review;
     in-out property <bool> can-confirm-order;
     in-out property <bool> can-confirm-withdraw;
     in-out property <bool> can-cancel-withdraw;
@@ -465,7 +458,6 @@ export global Marketplace {
     callback thread-action(string, string, bool);
     callback glaux-settings();
     callback exchange-refresh();
-    callback exchange-market(string);
     pure callback listing-quote(string, ExchangeQuote) -> string;
     callback exchange-pick(string);
     // price, quantity, quote asset -> what the order costs or brings

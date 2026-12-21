@@ -296,19 +296,9 @@ pub(super) fn wire_options(app: &App, notes: Notes) {
         }
     });
     let weak = app.as_weak();
-    let for_nostr = notes.clone();
     app.on_switch_nostr(move |on| {
         let Some(app) = weak.upgrade() else { return };
-        change_network(&app, &for_nostr, NetworkChange::Nostr(on));
-    });
-    let weak = app.as_weak();
-    app.on_direct_changed(move |on| {
-        let Some(app) = weak.upgrade() else { return };
-        if connection::managed() {
-            if on { connection::request_direct(&app); } else { connection::back_to_tor(&app); }
-        } else {
-            change_network(&app, &notes, NetworkChange::Direct(on));
-        }
+        change_network(&app, &notes, NetworkChange::Nostr(on));
     });
     let weak = app.as_weak();
     app.on_make_point(move || {

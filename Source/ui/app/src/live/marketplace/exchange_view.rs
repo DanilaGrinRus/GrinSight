@@ -350,11 +350,7 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
     );
     m.set_can_cancel_deposit(reviewed && field(operation, "kind") == "deposit" && flag(actions, "cancel_deposit"));
     m.set_can_withdraw(signed_in && flag(actions, "withdraw"));
-    // 0.5.2: the buttons that open a deposit or a withdrawal stay on the
-    // screen; they follow what does not change from one second to the next
     let funding = value.get("funding").unwrap_or(&Value::Null);
-    m.set_deposit_open(signed_in && flag(funding, "deposit"));
-    m.set_withdraw_open(signed_in && flag(funding, "withdraw"));
     m.set_funding_reason(
         match field(funding, "reason") {
             reason @ ("operation" | "offline" | "test_network" | "no_snapshot" | "closed" | "deposit_closed"
@@ -388,11 +384,6 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
     m.set_withdraw_fee_expected(expected.unwrap_or_default().into());
     m.set_withdraw_fee_offered(offered.unwrap_or_default().into());
     m.set_withdraw_fee_cancelled(fee_change.is_some_and(|change| flag(change, "cancelled")));
-    m.set_order_review(
-        safe_decimal(field(value, "receive_minimum"))
-            .unwrap_or_default()
-            .into(),
-    );
     m.set_exchange_review(model(review.unwrap_or_default()));
     let stage = field(operation, "stage");
     let pending = matches!(stage, "unknown" | "starting" | "offered" | "awaiting_chain" | "submitted");
@@ -415,10 +406,6 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
         _ => "",
     };
     let order_active = m.get_has_draft() || m.get_placed_state() == "unknown";
-    m.set_exchange_direction(direction.into());
-    m.set_exchange_amount(
-        if direction.is_empty() { "" } else { safe_decimal(field(operation, "amount")).unwrap_or_default() }.into(),
-    );
     m.set_exchange_progress(match direction {
         "deposit" if pending || reviewed => 1,
         "withdrawal" if pending || reviewed => 3,
@@ -426,7 +413,6 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
         _ => 0,
     });
     m.set_exchange_deposit_confirmed(direction == "deposit" && stage == "confirmed");
-    m.set_exchange_funds_held(direction == "withdrawal" && reviewed);
     let retry = value
         .get("retry_after_secs")
         .and_then(Value::as_u64)

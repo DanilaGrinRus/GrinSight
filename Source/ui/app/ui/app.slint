@@ -626,7 +626,6 @@ export component App inherits Window {
         words-timer.running = false;
     }
     in-out property <string> own-nodes-text;
-    callback direct-changed(bool);
     callback open-own();
     callback save-own(string);
     in property <string> tor-way;
@@ -660,7 +659,6 @@ export component App inherits Window {
     in property <string> tor-line;
     in property <bool> link-good: true;
     in property <string> tx-line;
-    in property <bool> tx-good: true;
     in property <string> addr-line;
     in property <bool> addr-good;
     in property <bool> out-can-tor;
@@ -1137,7 +1135,6 @@ export component App inherits Window {
             op-carded: root.op-carded;
             tor-line: root.tor-line;
             tx-line: root.tx-line;
-            tx-good: root.tx-good;
             addr-line: root.addr-line;
             addr-good: root.addr-good;
             link-good: root.link-good;
@@ -2381,7 +2378,6 @@ export component App inherits Window {
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation { visible: !ConnectionCheck.center-open;}
         if root.page == 1 && !Marketplace.apart-open && Marketplace.hidden-open: HiddenAuthors { visible: !ConnectionCheck.center-open;}
         if root.page == 1 && WalletGuideData.open: WalletGuide {
-            nostr-available: root.nostr-on;
             // 0.5.1: a topic of Help takes the owner to its place
             show(n) => {
                 if n == -1 { Marketplace.modules-open = true; }

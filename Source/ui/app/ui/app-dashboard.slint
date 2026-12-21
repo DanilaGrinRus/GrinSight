@@ -270,7 +270,6 @@ export component Dashboard inherits Rectangle {
     in property <string> tor-line;
     in property <bool> link-good;
     in property <string> tx-line;
-    in property <bool> tx-good;
     in property <string> addr-line;
     in property <bool> addr-good;
     in property <string> auto-receive;
@@ -729,10 +728,6 @@ export component Dashboard inherits Rectangle {
                                 phrase: root.phrase;
                                 phrase-label: root.phrase-label;
                                 identity-made: root.identity-made;
-                                tor-on: root.tor-on;
-                                nostr-on: root.nostr-on;
-                                link-good: root.link-good;
-                                addr-good: root.addr-good;
                                 auto-receive: root.auto-receive;
                                 auto-on: root.auto-on;
                                 auto-known: root.auto-known;
@@ -954,10 +949,7 @@ export component Dashboard inherits Rectangle {
         PhoneTop {
             wallet-name: root.shown-name == "" ? "GrinSight" : root.shown-name;
             network: root.network;
-            verified-chip: root.verified-chip;
-            verified-good: root.verified-good;
             active-problems: root.active-problems;
-            status => { root.phone-status = true; }
             problems => { root.open(19); }
             lock => { root.leave(); }
         }
@@ -1101,10 +1093,6 @@ export component Dashboard inherits Rectangle {
                     phrase: root.phrase;
                     phrase-label: root.phrase-label;
                     identity-made: root.identity-made;
-                    tor-on: root.tor-on;
-                    nostr-on: root.nostr-on;
-                    link-good: root.link-good;
-                    addr-good: root.addr-good;
                     auto-receive: root.auto-receive;
                     auto-on: root.auto-on;
                     auto-known: root.auto-known;
@@ -1165,14 +1153,6 @@ export component Dashboard inherits Rectangle {
         if Gauge.shown: ChainGauge { clicked => { root.phone-status = false; root.open(15); } }
         StatusStrip {
             compact: true;
-            tor-tone: root.tor-tone;
-            tor-line: root.tor-line;
-            tx-tone: root.tx-tone;
-            tx-line: root.tx-line;
-            addr-tone: root.addr-tone;
-            addr-line: root.addr-line;
-            tor-on: root.tor-on;
-            nostr-on: root.nostr-on;
             verified-chip: root.verified-chip;
             verified-good: root.verified-good;
             connection => { root.phone-status = false; root.link-open = true; }

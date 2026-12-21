@@ -183,7 +183,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     run.check("node preferences are saved without installing a trust point", saved == "https://node.example.org:3413\n" && !own_dir.join("own-point.json").exists() && app.get_sheet_error().is_empty(), &app.get_security_note());
     app.set_sheet(0);
     let connection = app.global::<ui::ConnectionCheck>();
-    app.invoke_direct_changed(true);
+    connection.invoke_ask_direct();
     run.check("the offline managed host does not offer or enable a direct connection",
         connection.get_managed() && !connection.get_available() && !connection.get_open()
             && !direct() && !app.get_direct_post() && live::answers(), "");

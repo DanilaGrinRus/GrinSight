@@ -1028,7 +1028,7 @@ pub(crate) fn tor_doubt(f: &Facts) -> Option<&'static str> {
 /// process) and the one that carries transactions to the network (the
 /// chain process starts it with the first payment). `direct` is the
 /// owner's consent to send a transaction without Tor when Tor fails.
-pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bool)) {
+pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), String) {
     let messages = if f.nostr_off {
         (tr("Messages (Nostr): switched off — payments to contacts go by hand", "Сообщения (Nostr): выключены — платежи контактам передаются вручную"), false)
     } else if (f.direct_chat || f.socks_chat) && f.answered {
@@ -1058,17 +1058,17 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bo
         }
     };
     let transactions = if !f.answered || !f.chain.configured {
-        (tr("Tor for transactions: the network check is missing", "Tor для транзакций: нет проверки сети"), false)
+        tr("Tor for transactions: the network check is missing", "Tor для транзакций: нет проверки сети")
     } else if f.tor_off {
-        (tr("Tor is switched off: transactions go to the network directly, the node sees your address", "Tor выключен: транзакции идут в сеть напрямую, нода видит ваш адрес"), false)
+        tr("Tor is switched off: transactions go to the network directly, the node sees your address", "Tor выключен: транзакции идут в сеть напрямую, нода видит ваш адрес")
     } else if not_sent(f).is_some() {
-        (tr("Tor for transactions: the last sending failed, trying again — see Problems", "Tor для транзакций: последняя отправка не прошла, идут повторы — см. «Неполадки»"), false)
+        tr("Tor for transactions: the last sending failed, trying again — see Problems", "Tor для транзакций: последняя отправка не прошла, идут повторы — см. «Неполадки»")
     } else if direct {
-        (tr("Tor for transactions: connects when you send; directly only if Tor fails — you allowed it", "Tor для транзакций: подключается при отправке; напрямую — только если Tor не сработал, вы это разрешили"), true)
+        tr("Tor for transactions: connects when you send; directly only if Tor fails — you allowed it", "Tor для транзакций: подключается при отправке; напрямую — только если Tor не сработал, вы это разрешили")
     } else {
-        (tr("Tor for transactions: connects when you send; never directly", "Tor для транзакций: подключается при отправке; напрямую — никогда"), true)
+        tr("Tor for transactions: connects when you send; never directly", "Tor для транзакций: подключается при отправке; напрямую — никогда")
     };
-    ((messages.0.to_string(), messages.1), (transactions.0.to_string(), transactions.1))
+    ((messages.0.to_string(), messages.1), transactions.to_string())
 }
 
 /// How each of the three Tors stands, for its mark beside the line: 0 not

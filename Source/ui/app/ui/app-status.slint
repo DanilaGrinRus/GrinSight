@@ -104,14 +104,6 @@ export component StatusCell inherits Rectangle {
 }
 
 export component StatusStrip inherits Rectangle {
-    in property <int> tor-tone;
-    in property <string> tor-line;
-    in property <int> tx-tone;
-    in property <string> tx-line;
-    in property <int> addr-tone;
-    in property <string> addr-line;
-    in property <bool> tor-on;
-    in property <bool> nostr-on;
     in property <string> verified-chip;
     in property <bool> verified-good;
     in property <string> version;
@@ -280,10 +272,7 @@ export component PhoneStatus inherits Rectangle {
 export component PhoneTop inherits HorizontalLayout {
     in property <string> wallet-name;
     in property <string> network;
-    in property <string> verified-chip;
-    in property <bool> verified-good;
     in property <int> active-problems;
-    callback status();
     callback problems();
     callback lock();
     height: 48px;

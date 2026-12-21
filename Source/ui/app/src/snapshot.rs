@@ -500,8 +500,6 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_can_snapshot(true);
             market.set_can_deposit(true);
             market.set_can_withdraw(true);
-            market.set_deposit_open(true);
-            market.set_withdraw_open(true);
             market.set_can_trade(true);
             market.set_can_order(true);
             market.set_can_orders(true);
@@ -724,11 +722,8 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             app.global::<Theme>().set_name(ThemeName::Instrument);
             market.set_tab(0);
             market.set_exchange_operation(tr("Checking order outcome", "Проверяем исход заявки").into());
-            market.set_exchange_direction("deposit".into());
-            market.set_exchange_amount("20.00".into());
             market.set_exchange_progress(2);
             market.set_exchange_deposit_confirmed(true);
-            market.set_exchange_funds_held(true);
             slint::platform::update_timers_and_animations();
             app.window().dispatch_event(WindowEvent::PointerScrolled {
                 position: LogicalPosition::new(160., 640.),
@@ -738,9 +733,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             shot("exchange-progress")?;
             market.set_exchange_operation("".into());
             market.set_exchange_progress(0);
-            market.set_exchange_amount("".into());
             market.set_exchange_deposit_confirmed(false);
-            market.set_exchange_funds_held(false);
         }
     }
     Ok(())

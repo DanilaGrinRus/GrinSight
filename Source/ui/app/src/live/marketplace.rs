@@ -2129,26 +2129,6 @@ fn wire_exchange(app: &App) {
             refresh_exchange(&app, true);
         }
     });
-    let weak = app.as_weak();
-    m.on_exchange_market(move |market| {
-        let Some(app) = weak.upgrade() else { return };
-        let m = app.global::<Marketplace>();
-        if !m.get_exchange_open()
-            || !m.get_exchange_ready()
-            || !m.get_can_market()
-            || !m.get_exchange_retry().is_empty()
-            || market_name(&market).is_none()
-        {
-            return;
-        }
-        STATE.with_borrow_mut(|state| state.exchange_loaded_at = unix_now());
-        exchange_call(
-            &app,
-            "host.exchange.market",
-            json!({ "market": market.as_str(), "foreground": true }),
-            false,
-        );
-    });
     m.on_listing_quote(|price, quote| listing_quote(&price, &quote).unwrap_or_default().into());
     m.on_order_total(|price, quantity, asset| {
         view::order_total(&price, &quantity, &asset).into()

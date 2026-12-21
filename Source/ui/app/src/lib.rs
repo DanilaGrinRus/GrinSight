@@ -1083,8 +1083,7 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     app.set_tor_on(!facts.tor_off);
     app.set_nostr_on(!facts.nostr_off);
     app.set_tor_line(messages.0.into());
-    app.set_tx_line(transactions.0.into());
-    app.set_tx_good(transactions.1);
+    app.set_tx_line(transactions.into());
     let lamps = app.global::<ui::Lamps>();
     let (tone, words, hint) = sync::tor_lamp(facts);
     app.global::<ui::Marketplace>().set_tor_waiting(tone == 3);

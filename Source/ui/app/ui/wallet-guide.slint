@@ -149,8 +149,6 @@ component TopicAnswer inherits VerticalLayout {
 }
 
 export component WalletGuide inherits Rectangle {
-    // kept for the main window, which passes it
-    in property <bool> nostr-available;
     // a sheet of the main window, or one of the places named in GuideTopic
     callback show(int);
     private property <bool> wide: root.width >= 720px;

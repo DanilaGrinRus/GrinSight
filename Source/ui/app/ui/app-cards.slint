@@ -97,10 +97,6 @@ export component RequisitesCard inherits Card {
     in property <string> phrase;
     in property <string> phrase-label;
     in property <bool> identity-made;
-    in property <bool> tor-on;
-    in property <bool> nostr-on;
-    in property <bool> link-good;
-    in property <bool> addr-good;
     in property <bool> auto-known;
     in property <bool> auto-on;
     in property <string> auto-receive;
@@ -121,8 +117,6 @@ export component RequisitesCard inherits Card {
     in property <bool> embedded;
     callback dismiss();
     property <bool> collapsed: !root.public-only && !root.embedded && Settings.requisites-collapsed;
-    property <bool> contact-route: Settings.contact-route(root.tor-on, root.nostr-on);
-    property <bool> non-tor-route: (Settings.direct-chat || Settings.chat-proxy != "") && root.contact-route;
     // On a computer the two network statuses share a full row.
     property <bool> auto-beside: !root.narrow;
     VerticalLayout {
@@ -1305,7 +1299,6 @@ export component LinkCard inherits Card {
     // what the chain process says that is not a stage, as it said it
     in property <[string]> rest;
     in-out property <bool> details;
-    property <bool> asked: false;
     // the two parts that can be switched off, and the one being asked about: 0 none, 1 Tor, 2 Nostr (O42)
     in property <bool> tor-on: true;
     in property <bool> nostr-on: true;

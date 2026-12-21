@@ -142,11 +142,8 @@ shared_fields!(Exchange {
     exchange_worker_busy: bool => get_exchange_worker_busy, set_exchange_worker_busy;
     exchange_error: SharedString => get_exchange_error, set_exchange_error;
     exchange_operation: SharedString => get_exchange_operation, set_exchange_operation;
-    exchange_direction: SharedString => get_exchange_direction, set_exchange_direction;
-    exchange_amount: SharedString => get_exchange_amount, set_exchange_amount;
     exchange_progress: i32 => get_exchange_progress, set_exchange_progress;
     exchange_deposit_confirmed: bool => get_exchange_deposit_confirmed, set_exchange_deposit_confirmed;
-    exchange_funds_held: bool => get_exchange_funds_held, set_exchange_funds_held;
     signed_in: bool => get_signed_in, set_signed_in;
     remembered_exchange_login: bool => get_remembered_exchange_login, set_remembered_exchange_login;
     exchange_logout_status: SharedString => get_exchange_logout_status, set_exchange_logout_status;
@@ -159,8 +156,6 @@ shared_fields!(Exchange {
     can_confirm_deposit: bool => get_can_confirm_deposit, set_can_confirm_deposit;
     can_cancel_deposit: bool => get_can_cancel_deposit, set_can_cancel_deposit;
     can_withdraw: bool => get_can_withdraw, set_can_withdraw;
-    deposit_open: bool => get_deposit_open, set_deposit_open;
-    withdraw_open: bool => get_withdraw_open, set_withdraw_open;
     funding_reason: SharedString => get_funding_reason, set_funding_reason;
     funding_form: i32 => get_funding_form, set_funding_form;
     funding_pending: SharedString => get_funding_pending, set_funding_pending;
@@ -173,7 +168,6 @@ shared_fields!(Review {
     withdraw_fee_expected: SharedString => get_withdraw_fee_expected, set_withdraw_fee_expected;
     withdraw_fee_offered: SharedString => get_withdraw_fee_offered, set_withdraw_fee_offered;
     withdraw_fee_cancelled: bool => get_withdraw_fee_cancelled, set_withdraw_fee_cancelled;
-    order_review: SharedString => get_order_review, set_order_review;
     can_confirm_order: bool => get_can_confirm_order, set_can_confirm_order;
     can_confirm_withdraw: bool => get_can_confirm_withdraw, set_can_confirm_withdraw;
     can_cancel_withdraw: bool => get_can_cancel_withdraw, set_can_cancel_withdraw;
@@ -401,7 +395,6 @@ fn forward(window: &ModulesApart) {
     view.on_glaux_settings(|| dispatch(|m| m.invoke_glaux_settings()));
 
     view.on_exchange_refresh(|| dispatch(|m| m.invoke_exchange_refresh()));
-    view.on_exchange_market(|market| dispatch(|m| m.invoke_exchange_market(market)));
     view.on_listing_quote(|price, quote| with_main(|m| m.invoke_listing_quote(price, quote)));
     view.on_exchange_pick(|market| dispatch(|m| m.invoke_exchange_pick(market)));
     view.on_funding_share(|kind, typed| with_main(|m| m.invoke_funding_share(kind, typed)));
