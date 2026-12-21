@@ -21,6 +21,8 @@ SUFFIXES = (
     "linux-amd64.deb", "linux-x86_64.rpm", "linux-x86_64.tar.gz",
     "android-arm64.apk",
 )
+LINUX_COMPAT_FROM = (0, 5, 6, "")
+LINUX_COMPAT_SUFFIXES = ("linux-compat-amd64.deb", "linux-compat-x86_64.rpm", "linux-compat-x86_64.tar.gz")
 
 
 def require(condition, message):
@@ -70,6 +72,9 @@ def verified(release, read=download):
             and release["html_url"] == f"{BASE}/releases/tag/{tag}", "Unexpected release")
     prefix = f"{BASE}/releases/download/{tag}/"
     names = {f"GrinSight-{ver}-{suffix}" for suffix in SUFFIXES} | {"PKGBUILD"}
+    if version(ver) >= LINUX_COMPAT_FROM:
+        names.update(f"GrinSight-{ver}-{suffix}" for suffix in LINUX_COMPAT_SUFFIXES)
+        names.add("PKGBUILD.compat")
     files = {}
     for asset in release["assets"]:
         name = asset["name"]
@@ -106,9 +111,24 @@ def size_label(size, ru):
     return number.replace(".", ",") + " МБ" if ru else number + " MB"
 
 
+def linux_variants(html):
+    # Reuse the localized package rows. Both sets still pass through the signed
+    # manifest lookup below, including the separate digest of each Arch recipe.
+    match = re.search(r'(<div class="platform" id="os-2">)<h3>[^<]+</h3>'
+                      r'(.*?)<template id="linux-variants">(.*?)</template>', html, re.S)
+    require(match, "Missing Linux download template")
+    platform, standard, layout = match.groups()
+    compat = (standard.replace("-linux-", "-linux-compat-")
+              .replace('/PKGBUILD"', '/PKGBUILD.compat"').replace(">PKGBUILD<", ">PKGBUILD.compat<"))
+    layout = layout.replace("<!--standard-->", standard).replace("<!--compat-->", compat)
+    return html[:match.start()] + platform + layout + html[match.end():]
+
+
 def render(html, ver, packages, ru):
     old = re.search(r'<meta name="gs-version" content="([^"]+)">', html)[1]
     require(version(ver) >= version(old), "Latest release is older than the site")
+    if version(old) < LINUX_COMPAT_FROM <= version(ver):
+        html = linux_variants(html)
     tag_url = f"{BASE}/releases/tag/v{ver}"
     before = f"{BASE}/releases/download/v{old}/"
     after = f"{BASE}/releases/download/v{ver}/"

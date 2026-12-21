@@ -1,6 +1,12 @@
 # GrinSight releases
 
-[0.5.5](RELEASE-0.5.5.md#en) · [Compare source](../CHANGELOG.md) · [0.5.5 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+[0.5.6](RELEASE-0.5.6.md#en) · [Compare source](../CHANGELOG.md) · [0.5.6 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+
+## GrinSight 0.5.6
+
+**Switching to v2 contact cards is permanent.** Back up your profile before switching. Opening 0.5.6 alone does not upgrade your cards. Once you confirm the switch, version 0.5.5 can no longer open that profile.
+
+The wallet now has one responsive interface, signed contact cards, channel selection and revised peer scheduling. Linux users can choose between two editions. [Changes, limitations and checks](RELEASE-0.5.6.md#en).
 
 ## GrinSight 0.5.5
 

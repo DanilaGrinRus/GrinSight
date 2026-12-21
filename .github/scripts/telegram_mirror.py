@@ -22,7 +22,7 @@ BRIDGE = "https://grinsight-release-bot.nurlinec.workers.dev/mirror/v1"
 ALBUM_PATTERNS = (
     r"android.*\.apk$",
     r"windows.*setup.*\.exe$",
-    r"linux.*\.deb$",
+    r"linux(?!-compat-).*\.deb$",
     r"(?:macos|mac).*\.dmg$",
 )
 
