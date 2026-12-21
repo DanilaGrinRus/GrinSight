@@ -317,9 +317,7 @@ mod tests {
         Ok(())
     }
 
-    fn hex(bytes: &[u8]) -> String {
-        bytes.iter().map(|b| format!("{b:02x}")).collect()
-    }
+    use grin_util::ToHex;
 
     #[test]
     fn mainnet_pair_matches_independent_report() -> io::Result<()> {
@@ -328,27 +326,27 @@ mod tests {
         assert_eq!(RELEASE_RECEIPT.len(), 250_350);
         assert_eq!(RELEASE_KERNELS.len(), 224_349);
         assert_eq!(
-            hex(&gpu_point::IMAGE_ID),
+            gpu_point::IMAGE_ID.to_hex(),
             "1c99e2d29577e11b24d5b95379068a39bbbeed7d6b5c0c9fb9013e3d54cd1da7"
         );
         assert_eq!(
-            hex(&grin_kernel_verify::JOIN_IMAGE),
+            grin_kernel_verify::JOIN_IMAGE.to_hex(),
             "c3f405d060510ae6edef2f804c67393a397aff24cdad36c5365749ab4a26a956"
         );
         assert_eq!(pair.header().height, 4_149_868);
         assert_eq!(
-            hex(&hash_bytes(pair.header())),
+            hash_bytes(pair.header()).to_hex(),
             "0002ffdfdaa5798397117efe944ec90325cbe38b6ef62806868ccf02bea6ec1f"
         );
         assert_eq!(pair.kernels(), 6_487_074);
         assert_eq!(pair.header().kernel_mmr_size, 12_974_137);
         assert_eq!(pair.peaks().len(), 11);
         assert_eq!(
-            hex(pair.header().kernel_root.as_bytes()),
+            pair.header().kernel_root.to_hex(),
             "04ac9f955977c75d008989164033fb6e237a0052118fd6df36f3b5bd0bed9c5a"
         );
         assert_eq!(
-            hex(&pair.excess()),
+            pair.excess().to_hex(),
             "02f2df158715447c25749847e2088b7ae9b32abed786d323c3fa12f2e6baddbad6"
         );
         let restored = Builder::from_peaks(12_974_137, pair.peaks()).unwrap();

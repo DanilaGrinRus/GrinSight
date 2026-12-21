@@ -47,6 +47,7 @@ use fly_chain_headers::Net;
 use fly_paycore_chain_pipe::{serve, Config};
 #[cfg(feature = "qa-tools")]
 use fly_paycore_chain_port::ChainFeed;
+use grin_util::ToHex;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -54,10 +55,6 @@ use std::sync::Arc;
 use std::time::Duration;
 #[cfg(feature = "qa-tools")]
 use std::time::Instant;
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
 
 /// Started by the wallet process.
 fn pipe() -> ExitCode {
@@ -268,7 +265,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
         if !now.ready {
             let line = describe(&now);
             if began.elapsed() >= limit {
-                println!("timeout: height={} hash={} ({line})", now.height, hex(&now.hash));
+                println!("timeout: height={} hash={} ({line})", now.height, now.hash.to_hex());
                 break 1;
             }
             if line != last && (last.is_empty() || last_shown.elapsed() >= Duration::from_secs(2)) {
@@ -286,7 +283,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!(
                 "state: height={} hash={} segments={} kept={} cut_bytes={}",
                 found.height,
-                hex(&found.hash),
+                found.hash.to_hex(),
                 found.segments,
                 found.kept,
                 found.cut_bytes
@@ -329,7 +326,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!(
                 "synced: height={} hash={} work={} headers={} seconds={:.1}",
                 now.height,
-                hex(&now.hash),
+                now.hash.to_hex(),
                 now.work,
                 now.height.saturating_sub(now.start),
                 began.elapsed().as_secs_f32()
@@ -342,7 +339,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!(
                 "collected: height={} hash={} unspent={} segments={} file_bytes={} seconds={:.1} check_ms={} take_ms={}",
                 done.height,
-                hex(&done.hash),
+                done.hash.to_hex(),
                 done.unspent,
                 done.segments,
                 done.file_bytes,
@@ -403,7 +400,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!(
                 "applied: height={} hash={} base={} blocks={} unspent={} file_bytes={} maturity_unknown_refusals={} seconds={:.1}",
                 done.height,
-                hex(&done.hash),
+                done.hash.to_hex(),
                 done.base,
                 done.height.saturating_sub(done.base),
                 done.unspent,
@@ -418,7 +415,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!(
                 "selected: height={} hash={} confirmed_time={} seconds={:.1}",
                 now.height,
-                hex(&now.hash),
+                now.hash.to_hex(),
                 confirmed_time.map_or("none".to_string(), |time| time.to_string()),
                 began.elapsed().as_secs_f32()
             );
@@ -426,7 +423,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             break 0;
         }
         if began.elapsed() > limit {
-            println!("timeout: height={} hash={} ({})", now.height, hex(&now.hash), describe(&now));
+            println!("timeout: height={} hash={} ({})", now.height, now.hash.to_hex(), describe(&now));
             break 1;
         }
     };
@@ -498,7 +495,7 @@ fn run_proofs(args: &[String]) -> ExitCode {
         }
     }
     let hf4 = low;
-    println!("anchor: height={} hash={}; this program has verified {}..={}; headers of version 5 from {hf4}", anchor.height, hex(anchor.hash().as_bytes()), start, tip.height);
+    println!("anchor: height={} hash={}; this program has verified {}..={}; headers of version 5 from {hf4}", anchor.height, anchor.hash().to_hex(), start, tip.height);
     let mut kinds: Vec<Kind> = Vec::new();
     let mut add = |name: &'static str, tops: Vec<u64>| {
         if let Some(heights) = with_predecessors(&tops) {
@@ -958,7 +955,7 @@ fn run_point(args: &[String]) -> ExitCode {
         hash: fly_chain_headers::hash_bytes(&header),
         work: header.total_difficulty().to_num(),
     };
-    println!("point: height={at} hash={} work={} tip={}", hex(&asked.hash), asked.work, tip.height);
+    println!("point: height={at} hash={} work={} tip={}", asked.hash.to_hex(), asked.work, tip.height);
     let setup = fly_chain::accept::Setup::of(trial.net, &trial.data);
     let Some(asker) = setup.asker else {
         println!("failed: the secure channel to public nodes cannot be set up");
@@ -968,7 +965,7 @@ fn run_point(args: &[String]) -> ExitCode {
     for (source, voice) in setup.sources.iter().zip(&voices) {
         let said = match voice {
             Voice::Same => "the same header".to_string(),
-            Voice::Other(other) => format!("ANOTHER header: hash={} work={}", hex(&other.hash), other.total_difficulty),
+            Voice::Other(other) => format!("ANOTHER header: hash={} work={}", other.hash.to_hex(), other.total_difficulty),
             Voice::Silent(why) => format!("no answer: {why}"),
         };
         println!("said: {} ({}): {said}", source.host, source.group);
@@ -1036,7 +1033,7 @@ fn run_point(args: &[String]) -> ExitCode {
     let operators: Vec<&str> = origin.confirmed.iter().map(|c| c.group.as_str()).collect();
     println!(
         "made: height={at} hash={} kind=release confirmed_by={}",
-        hex(&asked.hash),
+        asked.hash.to_hex(),
         operators.join(",")
     );
     ExitCode::SUCCESS
@@ -1302,7 +1299,7 @@ fn main() -> ExitCode {
             match fly_chain::check_exported_pair(net, std::path::Path::new(directory)) {
                 Ok(pass) => {
                     println!("GSHP1 sample verified: height={} hash={} samples={} kind={}; tip freshness unknown",
-                        pass.height, hex(&pass.hash), pass.points, pass.kind.name());
+                        pass.height, pass.hash.to_hex(), pass.points, pass.kind.name());
                     ExitCode::SUCCESS
                 }
                 Err(e) => { eprintln!("checkpoint verification failed: {e}"); ExitCode::FAILURE }

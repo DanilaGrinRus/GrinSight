@@ -2,6 +2,7 @@
 //! a manifest and a bounded stream of canonical parts per connection.
 //! No path, peer list, wallet history or user data is accepted on the wire.
 use crate::net::Route;
+use crate::node::invalid_data as invalid;
 use fly_chain_headers::{write_header, Net};
 use fly_chain_state::compact::MAX_BYTES;
 use grin_core::core::BlockHeader;
@@ -19,10 +20,6 @@ const SLICE: usize = 16 * 1024;
 const MAX_UPLOAD: usize = 128 * 1024 * 1024;
 const ATTEMPT: Duration = Duration::from_secs(90);
 const WAIT: Duration = Duration::from_secs(4);
-
-fn invalid() -> io::Error {
-    io::ErrorKind::InvalidData.into()
-}
 
 fn check(stop: &AtomicBool, start: Instant) -> io::Result<()> {
     if stop.load(Ordering::Acquire) || start.elapsed() >= ATTEMPT {

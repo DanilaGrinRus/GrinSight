@@ -4,6 +4,7 @@ use fly_chain_headers::{checkpoint, proof, write_header, Net};
 #[cfg(test)]
 use fly_chain_headers::{read_header, MAX_HEADER_LEN};
 use grin_core::{core::hash::HashWriter, ser::Writer};
+use grin_util::ToHex;
 #[cfg(test)]
 use std::cell::RefCell;
 use std::fs::{self, File};
@@ -77,18 +78,14 @@ pub struct CheckpointInfo {
 impl CheckpointInfo {
     /// Printable identifier understood by the checked apply command.
     pub fn identifier(&self) -> String {
-        hex(&self.id)
+        self.id.to_hex()
     }
 
     /// Receipt fields shared by the live process and standalone CLI.
     pub fn as_json(&self) -> serde_json::Value {
-        serde_json::json!({"kind":self.kind.name(),"height":self.height,"hash":hex(&self.hash),
+        serde_json::json!({"kind":self.kind.name(),"height":self.height,"hash":self.hash.to_hex(),
                            "samples":self.points,"id":self.identifier()})
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 fn pair_id(point: &[u8], history: &[u8]) -> io::Result<[u8; 32]> {

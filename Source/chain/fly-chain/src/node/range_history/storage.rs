@@ -1,6 +1,7 @@
 //! Profile policy and bounded local import. The slots are untrusted on every
 //! restart. The staging descriptor selects a header to check, never a program.
 use super::{Candidate, Net, Policy, Tip};
+use crate::node::invalid_data as invalid;
 use fly_chain_headers::chain::sync_directory;
 use grin_rangeproof_verify::{open_point, MAX_POINT_BYTES};
 use std::{
@@ -15,10 +16,6 @@ const PENDING: &str = "range-pending-v1.gsrpoint";
 const CONTEXT: &str = "range-pending-v1.txt";
 const SLOTS: [&str; 2] = ["range-current-v1.bin", "range-previous-v1.bin"];
 pub(super) const PREFIX: usize = 41;
-
-fn invalid() -> io::Error {
-    io::Error::from(io::ErrorKind::InvalidData)
-}
 
 fn read(root: &Path, file: &str, limit: usize) -> io::Result<Option<Vec<u8>>> {
     let path = root.join(file);

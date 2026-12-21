@@ -395,27 +395,25 @@ impl Node {
     // Optional, read-only snapshot from the owner thread. No wallet data,
     // peer addresses or paths. These fields never participate in selection.
     fn acceptance_status(&self, view: &View, reference: Option<u64>) -> Value {
-        fn hex(bytes: &[u8]) -> String {
-            bytes.iter().map(|b| format!("{b:02x}")).collect()
-        }
+        use grin_util::ToHex;
         fn header(h: &grin_core::core::BlockHeader) -> Value {
             json!({
-                "height":h.height, "hash":hex(&fly_chain_headers::hash_bytes(h)),
-                "work":h.pow.total_difficulty.to_num(), "prev":hex(h.prev_hash.as_bytes()),
-                "prev_root":hex(h.prev_root.as_bytes()), "output_root":hex(h.output_root.as_bytes()),
-                "rangeproof_root":hex(h.range_proof_root.as_bytes()), "kernel_root":hex(h.kernel_root.as_bytes()),
+                "height":h.height, "hash":fly_chain_headers::hash_bytes(h).to_hex(),
+                "work":h.pow.total_difficulty.to_num(), "prev":h.prev_hash.to_hex(),
+                "prev_root":h.prev_root.to_hex(), "output_root":h.output_root.to_hex(),
+                "rangeproof_root":h.range_proof_root.to_hex(), "kernel_root":h.kernel_root.to_hex(),
                 "output_size":h.output_mmr_size, "kernel_size":h.kernel_mmr_size,
-                "kernel_offset":hex(h.total_kernel_offset.as_ref()),
+                "kernel_offset":h.total_kernel_offset.as_ref().to_hex(),
             })
         }
         let archive = view.state.as_ref().map(|s| json!({
-            "height":s.height, "hash":hex(&s.hash), "kept":s.kept,
+            "height":s.height, "hash":s.hash.to_hex(), "kept":s.kept,
             "segments":s.segments, "done":s.done, "complete":s.complete,
             "work_ms":s.work_ms, "again_from":s.again_from, "cut_bytes":s.cut_bytes,
             "header":self.fetch.as_ref().map(|f| header(f.header())),
         }));
         let blocks = view.blocks.as_ref().map(|b| json!({
-            "height":b.height, "hash":hex(&b.hash), "base":b.base, "at_tip":b.at_tip,
+            "height":b.height, "hash":b.hash.to_hex(), "base":b.base, "at_tip":b.at_tip,
             "kept":b.kept, "cut_bytes":b.cut_bytes, "unspent":b.unspent,
         }));
         let previous = reference.filter(|h| *h <= view.height)

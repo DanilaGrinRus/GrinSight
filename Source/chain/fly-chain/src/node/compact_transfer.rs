@@ -1,6 +1,6 @@
 //! Explicit desktop opt-in. Dedicated compact endpoints never share a Grin
 //! or a GSZKR socket. Ordinary PIBD remains available on any failure.
-use super::Node;
+use super::{invalid_data as invalid, Node};
 use crate::net::Route;
 use fly_chain_headers::{chain::sync_directory, hash_bytes, Net};
 use fly_chain_state::{archive::State, compact};
@@ -19,10 +19,6 @@ use std::{
 mod wire;
 
 const CACHE: &str = "compact-v1.bin";
-
-fn invalid() -> io::Error {
-    io::ErrorKind::InvalidData.into()
-}
 
 fn local(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
     let meta = fs::symlink_metadata(path)?;

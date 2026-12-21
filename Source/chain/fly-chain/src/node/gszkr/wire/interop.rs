@@ -11,9 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
+use grin_util::ToHex;
 
 struct Case {
     data: Value,
@@ -38,7 +36,7 @@ impl Case {
             assert!(size > 0 && size <= FILE_LIMIT as u64);
             *out = fs::read(path)?;
             assert_eq!(
-                hex(&Sha256::digest(&out)),
+                Sha256::digest(&out).to_hex(),
                 expected["sha256"].as_str().unwrap()
             );
         }
@@ -48,13 +46,13 @@ impl Case {
     fn check_catalog(&self, offer: Offer) {
         let suffix = offer.version as u8;
         assert_eq!(
-            hex(&offer.catalog()),
+            offer.catalog().to_hex(),
             self.data[format!("catalog_v{suffix}_hex")]
                 .as_str()
                 .unwrap()
         );
         assert_eq!(
-            hex(&offer.id),
+            offer.id.to_hex(),
             self.data[format!("pair_id_v{suffix}")].as_str().unwrap()
         );
     }
@@ -79,7 +77,7 @@ impl Case {
         let header = pair.header();
         let expected = &self.data["check"];
         assert_eq!(expected["height"], header.height);
-        assert_eq!(expected["hash"], hex(&fly_chain_headers::hash_bytes(header)));
+        assert_eq!(expected["hash"], fly_chain_headers::hash_bytes(header).to_hex());
         assert_eq!(expected["work"], header.pow.total_difficulty.to_num());
         assert_eq!(expected["kernels"], pair.kernels());
         assert_eq!(expected["leaves"], header.output_mmr_count());
@@ -142,7 +140,7 @@ impl Case {
                 "GSZKR H={} v{} catalog={} all four parts match",
                 offer.height,
                 version as u8,
-                hex(&offer.id)
+                offer.id.to_hex()
             );
         }
         Ok(())
@@ -340,7 +338,7 @@ fn both_directions(fixture: &Fixture) -> io::Result<()> {
     assert!(exe.is_absolute());
     let mut hash = Sha256::new();
     io::copy(&mut fs::File::open(&exe)?, &mut hash)?;
-    assert_eq!(hex(&hash.finalize()), fixture.sha256);
+    assert_eq!(hash.finalize().to_hex(), fixture.sha256);
     each_case(fixture, |case| {
         let (pair, range) = case.verified()?;
         reference_server(&exe, &case, &pair)?;

@@ -62,6 +62,10 @@ mod parallel_dns;
 mod report;
 pub(crate) use checkpoints::WaypointState;
 
+fn invalid_data() -> std::io::Error {
+    std::io::ErrorKind::InvalidData.into()
+}
+
 /// Peers kept connected.
 pub const TARGET_PEERS: usize = 3;
 /// Peers kept connected while there is much to fetch: the state, a long

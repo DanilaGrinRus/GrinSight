@@ -32,7 +32,7 @@ pub mod old;
 pub mod post;
 pub mod probe;
 mod route_probe;
-pub use route_probe::{probe_node, probe_node_checked};
+pub use route_probe::probe_node_checked;
 pub mod schedule;
 pub mod send;
 pub mod state;
