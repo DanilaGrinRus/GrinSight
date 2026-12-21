@@ -76,4 +76,7 @@ jobs:
           (cd Source/paycore/wallet && cargo test --offline --locked --test v1)
           (cd Source/paycore/host && cargo test --offline --locked --features test-chain --lib receipt_tests)
           (cd Source/chain/fly-chain && cargo test --offline --locked --features test-net --lib)
+          (cd Source/chain/fly-chain && cargo build --offline --locked --features test-net --bin fly-chain)
+          export FLY_TEST_CHAIN_EXEC="$CARGO_TARGET_DIR/debug/fly-chain"
+          (cd Source/paycore/host && cargo test --offline --locked --lib chain::process_tests:: -- --ignored --test-threads=1)
           git diff --exit-code -- Source

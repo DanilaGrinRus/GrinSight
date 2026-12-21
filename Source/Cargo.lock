@@ -3814,6 +3814,7 @@ dependencies = [
  "data-encoding",
  "ed25519-dalek 2.2.0",
  "ed25519-dalek-bip32",
+ "fly-chain-headers",
  "fly-debug-log",
  "fly-i2p",
  "fly-paycore-board-pipe",

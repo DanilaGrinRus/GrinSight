@@ -865,6 +865,9 @@ impl ChainView for Link {
 
 
 #[cfg(test)]
+mod process_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::checked::{Checked, TestResult};
