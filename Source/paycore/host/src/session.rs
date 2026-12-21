@@ -574,7 +574,6 @@ pub(crate) fn open(
                 .ok_or_else(|| other("the profile path is not text"))?
                 .to_string();
             let launcher = crate::chain::ChainLauncher {
-                inside: given.inside,
                 program: given.program.clone(),
                 peers: given.peers.clone(),
                 data_dir,

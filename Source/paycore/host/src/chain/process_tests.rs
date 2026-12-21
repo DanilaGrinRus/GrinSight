@@ -22,7 +22,6 @@ fn start(folder: &Path, route: &TorSwitch) -> TestResult<Link> {
     std::fs::write(folder.join("start.json"), record).checked()?;
     std::fs::write(folder.join("start.origin"), origin.write().checked()?).checked()?;
     let launcher = ChainLauncher {
-        inside: None,
         program,
         peers: Vec::new(),
         data_dir: folder.to_str().checked()?.into(),

@@ -708,7 +708,6 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
     let direct_post = setup.allow_automated && args.direct_post;
     let tor_off = tor.clone();
     let chain = args.chain.map(|(program, peers)| chain::ChainProgram {
-        inside: None,
         program,
         peers,
         retry: setup.transport_retry,
@@ -1716,7 +1715,6 @@ impl Host {
     fn checkpoint_tool(&self, operation: &str, unavailable: &'static str) -> Result<Command, HostFail> {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
         let program = self.places.chain.as_ref()
-            .filter(|c| c.inside.is_none())
             .ok_or_else(|| fail(-32033, unavailable, ""))?;
         let mut command = Command::new(&program.program);
         command.arg(operation).arg(wallet.network.name())
