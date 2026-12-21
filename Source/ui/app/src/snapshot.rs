@@ -1,7 +1,7 @@
 use super::*;
 use super::sample::{fill_sample_sheets, sample_facts, sample_journal};
 use fly_safe_display::amount;
-use ui::{ChatLine, Op, Waiting};
+use ui::{ChatLine, Op};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::{Platform, WindowAdapter};
 use slint::{Model, PhysicalSize};
@@ -1396,7 +1396,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
         routes.set_rows(model(endpoints));
         app.set_verified_good(true);
         app.set_verified_chip(tr("Synced", "Синхронизирован").into());
-        app.set_waiting(model(vec![Waiting {
+        app.set_waiting(model(vec![ui::Waiting {
             who: tr("Anna", "Аня").into(), what: "5 GRIN".into(),
             action: tr("Review", "Проверить").into(), second: "".into(),
         }]));
