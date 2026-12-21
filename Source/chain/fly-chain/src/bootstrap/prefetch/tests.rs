@@ -512,8 +512,7 @@ fn a_peer_with_a_different_branch_cannot_supply_the_hinted_span() -> TestResult 
     let root = tempfile::tempdir().checked()?;
     let stop = AtomicBool::new(false);
     let mut stage = open(root.path(), &nodes, first, vec![end], 1, MAX_AHEAD)?;
-    // 0.5.4A: the span is asked again of another node. What is given is the
-    // hinted chain, never the other branch.
+    // The retry on another peer must return the hinted branch.
     let got = stage.next_batch(first, &stop).checked()?;
     assert_eq!(got.as_slice(), headers.get(1..).checked()?);
     stage.pause();

@@ -321,7 +321,7 @@ impl Node {
                 reason,
             )
         } else if let Some((height, created)) = self.receipt_point() {
-            // 0.5.2: the point for comparison is the ZeroRisk receipt itself
+            // Compare the ZeroRisk receipt itself when no local point takes precedence.
             (Some(height), created, "gspoint", (!selected).then_some("unconfirmed"))
         } else {
             let reason = if !bootstrap::extension_proof_available(

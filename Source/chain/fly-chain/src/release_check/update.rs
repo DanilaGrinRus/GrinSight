@@ -25,7 +25,7 @@ enum Problem {
     Version,
     Signature,
     Asset,
-    /// 0.5.0: the release has the package, but not for this machine's processor.
+    /// The package is available only for a different CPU architecture.
     OtherMachine,
     Size,
     Storage,

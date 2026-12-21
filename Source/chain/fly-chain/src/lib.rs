@@ -1,18 +1,9 @@
-//! The chain process of GrinSight.
+//! GrinSight's chain process.
 //!
-//! So far it does two things. It follows the *header* chain: it connects to
-//! Grin nodes with the node's own network code, verifies every header from
-//! a starting point compiled into the program, keeps the verified chain in
-//! a file and follows the branch with the most work among those it is
-//! shown. And it collects the *state* at the header where nodes give their
-//! state out - the unspent outputs and the ends of the three trees a
-//! header commits to - checking every piece against that verified header.
-//!
-//! Then it follows the chain with *blocks*: every block from that header to
-//! the tip is applied to the state under its verified header, and the
-//! wallet process is answered from what has been applied. It names no
-//! selected tip and cannot broadcast yet; what it has reached it reports in
-//! words.
+//! Verify headers from the starting point and follow the branch with the
+//! most verified work. Check PIBD segments against the archive header, then
+//! apply each subsequent block under its verified header. Report applied
+//! state and tip selection separately to the wallet.
 #![forbid(unsafe_code)]
 #![deny(
     clippy::unwrap_used,
@@ -55,18 +46,15 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-/// 0.5.2B: the program's version, as the node names itself through Tor:
-/// "MW/Grin 5.5.2 GrinSight/0.5.2B". Kept equal to the window's version by a
-/// test of the window.
+/// Version advertised to peers over Tor. Must match the UI version.
 pub const GRINSIGHT_VERSION: &str = "0.5.6";
 
-/// 0.5.2B: the name the node gives through Tor; a direct connection gives the
-/// plain Grin name, so that an address is not tied to a GrinSight wallet.
+/// Only proxied handshakes identify GrinSight to avoid linking a direct IP to a wallet.
 pub fn tor_agent() -> String {
     format!("{} GrinSight/{GRINSIGHT_VERSION}", grin_p2p::msg::user_agent())
 }
 
-/// 0.5.2B: the handshake of this program: GrinSight through Tor, Grin directly.
+/// Use the standard Grin agent on direct connections.
 pub fn handshake(genesis: grin_core::core::hash::Hash) -> grin_p2p::handshake::Handshake {
     grin_p2p::handshake::Handshake::new(genesis, grin_p2p::types::P2PConfig::default()).with_proxied_agent(tor_agent())
 }
@@ -139,15 +127,10 @@ pub struct Point {
     pub kind: PointKind,
 }
 
-/// The starting point this program uses for `net`.
-///
-/// A starting point from the verified chain, far enough before the current
-/// archive to collect its state and check coinbase maturity (K188, K233).
-/// The record must pass the startup check at that height. Refusals give
-/// the reason in words for the user.
+/// Export a verified starting point with enough history before the archive
+/// to check coinbase maturity. The record must pass the startup check.
 pub fn point_from(chain: &fly_chain_headers::chain::HeaderChain, made: u64) -> Result<Vec<u8>, String> {
-    // K202: a point is made only of a chain that does not lose the proof
-    // of the program's point, and has to carry that proof itself
+    // Reject a chain whose starting point conflicts with the embedded proof.
     if refused(chain.start()) {
         return Err("no starting point of your own is made from this chain: it began at a point the proof in this program does not reach; clear your own point first".to_string());
     }
@@ -169,8 +152,7 @@ pub fn point_from(chain: &fly_chain_headers::chain::HeaderChain, made: u64) -> R
     }
 }
 
-/// Whether the proof of history this program carries for the network of
-/// `start` does not reach it; `false` when it carries none (K202).
+/// A missing proof is distinct from a proof that rejects this start.
 #[cfg(feature = "history-proof")]
 fn refused(start: &fly_chain_headers::checkpoint::Start) -> bool {
     matches!(fly_chain_headers::proof::history_of(start), fly_chain_headers::proof::History::Refused(_))
@@ -555,8 +537,6 @@ mod startup_tests {
 
 #[cfg(test)]
 mod agent_tests {
-    /// 0.5.2B: through Tor the node names itself GrinSight; directly it gives
-    /// the plain Grin name and nothing else.
     #[test]
     fn the_node_names_itself_grinsight_only_through_tor() {
         let plain = grin_p2p::msg::user_agent();

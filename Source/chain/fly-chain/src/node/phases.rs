@@ -72,8 +72,7 @@ impl Phases {
     }
 
     pub(super) fn report(&self) -> Value {
-        // 0.5.3: how long this run has gone on, so the window can count the
-        // time to a step not reached yet
+        // The UI uses now_ms for stages still in progress.
         json!({"peer":self.first_peer,"headers":self.headers,"state":self.state,"blocks":self.blocks,
             "quorum":self.quorum,"wallet":self.wallet,
             "now_ms":u64::try_from(self.start.elapsed().as_millis()).unwrap_or(u64::MAX)})

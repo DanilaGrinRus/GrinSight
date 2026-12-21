@@ -1,12 +1,8 @@
-//! The one thread that owns the header chain and decides what to ask of
-//! whom.
+//! A single thread owns the header chain and schedules peer requests.
 //!
-//! Peers are a source of headers, of claims and of pieces of the state. Headers are verified before
-//! they count for anything; claims ("my chain has this much work") decide
-//! only whom to ask next. A peer that sends a header no valid chain can
-//! contain is dropped for the rest of the run, and so is a peer that sends
-//! a piece of state that does not fit the verified header. Nothing a peer
-//! says is passed on as a fact.
+//! Claimed work guides requests. Only verified headers count towards chain
+//! work. Invalid headers or state inconsistent with a verified header
+//! disqualify the peer for this run.
 use crate::accept::{Accept, Block, Facts, History, Surveyed};
 use crate::adapter::{Adapter, Event, OurTip, Watch};
 use fly_chain_tips::Said;
@@ -54,7 +50,6 @@ mod gpu_archive;
 mod cursor_history;
 mod rolling;
 mod zerorisk;
-// 0.5.3: the methods of `Node`, by what they do; each file holds one `impl Node`.
 mod peers;
 mod peer_panel;
 mod peer_survey;
@@ -234,7 +229,7 @@ pub struct View {
     pub(crate) bootstrap_power_active: bool,
     pub(crate) genesis_metrics: Option<Arc<crate::bootstrap::metrics::Metrics>>,
     pub(crate) sync_payload_bytes: u64,
-    /// 0.5.2: the lines of the measured stages so far, for the journal.
+    /// Measured sync stages for the session log.
     pub stage_lines: Arc<Vec<String>>,
     /// The state being collected, once it is known at which header.
     pub state: Option<StateView>,
@@ -457,7 +452,7 @@ impl Names {
                 // established or pending data-only connection.
                 if known.dropped { continue; }
                 known.last_named = now;
-                    known.named_unix = unix_now();
+                known.named_unix = unix_now();
                 if !known.bulk_only || known.state != Try::Idle { continue; }
             }
             if candidates.iter().filter(|c| !c.bulk_only).count() >= MAX_CANDIDATES {

@@ -1,5 +1,4 @@
-//! What the program does with each message a node sends.
-//! Methods of `Node`, moved out of node.rs unchanged (0.5.3).
+//! Dispatch discovery results, connection changes and peer messages.
 
 use super::*;
 
@@ -12,22 +11,7 @@ impl Node {
 
     pub(super) fn handle(&mut self, event: Event) {
         match event {
-            Event::Resolved { origin, addrs, operator } => {
-                let addrs = self.book.filter_resolved(addrs, &self.route);
-                if Arc::ptr_eq(&self.discovery.dns_origin, &origin) {
-                    for &addr in &addrs { self.book.named(addr); }
-                    if operator && self.book.automatic() && !self.discovery.early_list_sent
-                        && self.accept.api_enabled() && matches!(self.route, crate::net::Route::Native)
-                    {
-                        let hints = &mut self.discovery.operator_answers;
-                        for &addr in &addrs {
-                            if hints.len() >= MAX_CANDIDATES { break; }
-                            if !hints.contains(&addr) { hints.push(addr); }
-                        }
-                    }
-                }
-                self.discovery.answered(&origin, addrs, &mut self.candidates, Instant::now());
-            }
+            Event::Resolved { origin, addrs, operator } => self.resolved(&origin, addrs, operator),
             Event::Connected { origin, addr, peer, ticket, heard, header_gap } => {
                 if !Arc::ptr_eq(&origin, &self.discovery.origin)
                     || !self.candidates.iter().any(|c| c.addr == addr && c.state == Try::Pending && !c.dropped)

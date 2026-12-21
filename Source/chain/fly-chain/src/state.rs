@@ -1,23 +1,9 @@
-//! Collecting the state at the archive header from peers.
+//! Collect PIBD state at a verified archive header.
 //!
-//! Nodes give their state out at one header at a time, the archive header,
-//! in segments. This module asks for the segments, hands each one to the
-//! collector - which checks it against the header from the verified header
-//! chain - and keeps what was collected in a file. A peer whose segment
-//! does not pass that check sent something that is not the state; it is
-//! named to the caller, who leaves it.
-//!
-//! The collector takes segments in order. Segments of the output MMR are
-//! asked for a few ahead; one that arrives before its turn is checked
-//! against the header at once - that check does not depend on the order -
-//! and waits for its turn.
-//!
-//! Nodes cut the output MMR into segments of 2048 leaves for one another
-//! and give larger ones when asked. The output MMR is asked for in the
-//! largest of those, sixteen times fewer requests for the same tree,
-//! checked against the same root. A node is not bound to give them: when
-//! the first that are asked for go unanswered, the small ones are asked
-//! for instead, which every node gives.
+//! Output segments can arrive out of order. Validate them on arrival,
+//! buffer only within the request window and commit in MMR order.
+//! Large segments reduce request count. Falling back to smaller segments
+//! keeps the same header and root checks.
 use crate::schedule::{Piece, Schedule, SEGMENT_TIMEOUT};
 use fly_chain_state::archive::{Refused, State, Wanted, LARGE_OUTPUT_HEIGHT, SMALL_OUTPUT_HEIGHT};
 use fly_chain_state::store::{AddError, Opened, Store, StoreError, ARCHIVE_ATTEMPTS};
@@ -31,13 +17,9 @@ use std::net::SocketAddr;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-/// Segments of the output MMR asked for ahead of the one whose turn it is.
+/// Output request window, including the first missing segment.
 pub const WINDOW: u64 = 24;
-/// The same of the large segments: one is sixteen small ones, and those
-/// that wait for their turn wait in memory - some forty megabytes if
-/// every one of them is as large as a node's message may be. Wide enough
-/// that the peers that answer fast are not held up by the one that is
-/// slow with the segment whose turn it is.
+/// Bound memory held by large segments waiting for an earlier gap.
 pub const WINDOW_LARGE: u64 = 16;
 
 pub(crate) const STORAGE_RETRY: Duration = Duration::from_secs(2);
@@ -487,26 +469,23 @@ impl Fetch {
             return Vec::new();
         }
         let wanted = self.wanted();
-        // Keep the original donor/recovery rules for failed assemblies,
-        // individual retries, the bitmap and both tails.
+        // Only output segments use performance pools. Failed assemblies
+        // must retain their donor exclusions.
         let pool = if matches!(wanted.first(), Some(Piece::Output(_)))
             && self.store.as_ref().is_some_and(|s| s.assembly_failures().is_empty())
-            && !wanted.iter().any(|piece| self.schedule.retrying(*piece))
         {
-            self.schedule.output_pool(now, peers)
+            self.schedule.output_pool_for(now, &wanted, peers)
         } else {
             None
         };
-        // Race only the missing head. Later pieces can be buffered and
-        // must not multiply traffic. Keep both requests valid until one
-        // passes the archive check. The normal quota includes the backup.
+        // Only the first gap may race. The first verified copy wins.
         let mut plan = Vec::new();
         if let Some((head, rest)) = wanted.split_first() {
-            if self.hedged_head != Some(*head) || !self.schedule.pending(*head) {
+            let pending = self.schedule.pending(*head);
+            if self.hedged_head != Some(*head) || !pending {
                 self.hedged_head = None;
             }
-            if self.hedged_head.is_none() && self.schedule.pending(*head) {
-                // A bitmap, small output or tail can also block the archive.
+            if self.hedged_head.is_none() && pending {
                 let after = if large(*head) {
                     self.output_wait.limits().0
                 } else {
@@ -516,12 +495,12 @@ impl Fetch {
                 // give proven donors an earlier chance to unblock storage.
                 let early = pool.as_ref()
                     .filter(|_| matches!(head, Piece::Output(id) if (self.ahead.len() as u64) >= window(id.height) / 2))
-                    .and_then(|p| self.schedule.hedge(now, *head, p.rescue.min(after), &p.primary));
-                let alternatives: Vec<_> = peers.iter().copied().filter(|addr| {
-                    self.store.as_ref().is_some_and(|s| !s.assembly_failures().iter()
-                        .any(|attempt| attempt.contains(addr)))
-                }).collect();
-                if let Some(addr) = early.or_else(|| self.schedule.hedge(now, *head, after, &alternatives)) {
+                    .and_then(|p| p.early_backup(&mut self.schedule, now, *head, after));
+                let backup = early.or_else(|| {
+                    let alternatives = self.alternative_peers(peers);
+                    self.schedule.hedge(now, *head, after, &alternatives)
+                });
+                if let Some(addr) = backup {
                     self.hedged_head = Some(*head);
                     plan.push((addr, *head));
                 }
@@ -542,18 +521,21 @@ impl Fetch {
         plan
     }
 
+    fn alternative_peers(&self, peers: &[SocketAddr]) -> Vec<SocketAddr> {
+        let Some(store) = &self.store else { return Vec::new() };
+        let failed = store.assembly_failures();
+        peers.iter().copied()
+            .filter(|peer| !failed.iter().any(|attempt| attempt.contains(peer)))
+            .collect()
+    }
+
     fn plan_archive(&mut self, now: Instant, wanted: &[Piece], peers: &[SocketAddr]) -> Vec<(SocketAddr, Piece)> {
-        if let Some(store) = &self.store {
-            let failed = store.assembly_failures();
-            if !failed.is_empty() {
-                let others: Vec<_> = peers.iter().copied()
-                    .filter(|peer| !failed.iter().any(|attempt| attempt.contains(peer)))
-                    .collect();
-                if !others.is_empty() {
-                    let preferred = self.schedule.plan(now, wanted, &others);
-                    if !preferred.is_empty() || now.saturating_duration_since(self.last_gain) <= SEGMENT_TIMEOUT {
-                        return preferred;
-                    }
+        if self.store.as_ref().is_some_and(|s| !s.assembly_failures().is_empty()) {
+            let others = self.alternative_peers(peers);
+            if !others.is_empty() {
+                let preferred = self.schedule.plan(now, wanted, &others);
+                if !preferred.is_empty() || now.saturating_duration_since(self.last_gain) <= SEGMENT_TIMEOUT {
+                    return preferred;
                 }
             }
         }

@@ -1,32 +1,13 @@
-//! The outputs that are older than the blocks.
+//! Recover outputs created before the archive header.
 //!
-//! The blocks begin at the archive header where the state was collected. A
-//! wallet restored from its seed has outputs from before that, and it can
-//! find them only by trying its keys on the range proofs of everything
-//! unspent. The state that was collected does not hold range proofs; they
-//! are fetched here on demand and cached until the wallet records completion.
+//! A seed restoration needs range proofs for every live output in that
+//! history. Check each segment against the verified archive header and
+//! its bitmap, then deliver only outputs still unspent at the applied tip.
+//! Cache proofs until the wallet commits the last piece.
 //!
-//! The range proofs are asked for the way the state was: in segments of the
-//! rangeproof MMR at the archive header the nodes serve now, each put
-//! through the node's check against the root in the verified header, with
-//! the bitmap of unspent outputs at that header - the collected state,
-//! carried there by the blocks. A segment is a piece for the wallet: of its
-//! outputs, those still unspent after the last block applied here, each
-//! with the proof the header commits to.
-//!
-//! A wallet that followed the chain and then missed blocks knew every
-//! output of its own up to the block it stood at. In a stretch of the
-//! output MMR that was full by that block it has nothing to find; it
-//! only needs to learn which of its outputs are still unspent, and that
-//! is in the state held here. Such a piece is given at once, without
-//! range proofs, and nobody is asked for anything: all a node can see is
-//! that the range proofs of the newest stretches are read.
-//!
-//! 0.5.2: a stretch where nothing that was there by the archive header is
-//! unspent now has nothing to find either: the state held here says so,
-//! and the piece is given at once, empty, without asking anybody. What is
-//! asked for is only where something can be found; which stretches those
-//! are follows from the public state, not from the wallet.
+//! Empty stretches follow from public chain state. A returning wallet
+//! can also skip proofs for complete pieces it already scanned on this
+//! branch. In both cases the local state supplies the unspent positions.
 pub(crate) mod cache;
 #[cfg(test)]
 #[path = "../../../paycore/wallet/tests/support/v1_archive.rs"]
@@ -51,28 +32,28 @@ pub const WINDOW: u64 = 32;
 /// How long after the wallet's last question pieces are still fetched and
 /// held. A wallet that reads asks every few seconds.
 pub const ASKED_WITHIN: Duration = Duration::from_secs(if cfg!(feature = "test-net") { 5 } else { 60 });
-/// Height of a segment of the rangeproof MMR, as the nodes cut it.
+/// Wallet cursors always count single pieces, even when a peer sends a pair.
 const SEGMENT_HEIGHT: u8 = 11;
+const DOUBLE_HEIGHT: u8 = 12;
 
-/// How long the piece the wallet waits for may stay unanswered before it
-/// is asked of a second node as well. A piece holds two thousand range
-/// proofs, over a megabyte: a node that is merely slow is given time.
+/// The network and disk cache use the same two IDs for a wallet piece.
+fn proof_segments(piece: u64) -> [SegmentIdentifier; 2] {
+    [
+        SegmentIdentifier { height: SEGMENT_HEIGHT, idx: piece },
+        SegmentIdentifier { height: DOUBLE_HEIGHT, idx: piece / 2 },
+    ]
+}
+
+/// Default delay before requesting a second copy of the blocking proof.
 pub const HEDGE_AFTER: Duration = Duration::from_secs(if cfg!(feature = "test-net") { 1 } else { 10 });
 
-/// The requests to send now: the piece the wallet waits for, `first`, once
-/// more of a second peer. A responsive pair can rescue a blocked scan
-/// earlier. Keep [`HEDGE_AFTER`] as the fallback for any other source.
+/// Reserve a backup for the blocking piece before assigning the rest.
 fn asks<K: Copy + PartialEq>(schedule: &mut Schedule<K>, now: Instant, first: Option<K>, wanted: &[K], peers: &[SocketAddr]) -> Vec<(SocketAddr, K)> {
     let mut asks = Vec::new();
-    let pool = if wanted.is_empty() || wanted.iter().any(|id| schedule.retrying(*id)) {
-        None
-    } else {
-        schedule.output_pool(now, peers)
-    };
-    // When the original timed out, let the one surviving hedge finish
-    // or expire. Alternating copies must not defer fallback indefinitely.
+    let pool = schedule.output_pool_for(now, wanted, peers);
+    // A surviving copy must finish or expire before a fresh attempt.
     if let Some(first) = first.filter(|id| !schedule.has_hedged(*id)) {
-        let early = pool.as_ref().and_then(|p| schedule.hedge(now, first, p.rescue.min(HEDGE_AFTER), &p.primary));
+        let early = pool.as_ref().and_then(|p| p.early_backup(schedule, now, first, HEDGE_AFTER));
         if let Some(addr) = early.or_else(|| schedule.hedge(now, first, HEDGE_AFTER, peers)) {
             asks.push((addr, first));
         }
@@ -214,13 +195,9 @@ pub struct Old {
     answered: Vec<SocketAddr>,
 }
 
-/// How many leaves the output MMR had after the block `since`, which a
-/// wallet names as the one it knew its outputs up to. Only for a block of
-/// the chain followed here - `on_chain` is the hash that chain has at
-/// that height - that is not above the last block applied, `applied`;
-/// `header` reads the chain's header at that height. A block this
-/// program does not have, or one of another branch, gets no answer:
-/// nothing is assumed about what a wallet that stood there has seen.
+/// Return the previous output count only if the wallet's cursor matches
+/// both the applied chain and the header read at that height. Otherwise
+/// require a full scan, including after a reorganisation.
 pub fn leaves_after(since: Tip, on_chain: Option<[u8; 32]>, applied: u64, header: impl FnOnce() -> Option<BlockHeader>) -> Option<u64> {
     if on_chain? != since.hash || applied < since.height {
         return None;
@@ -239,17 +216,12 @@ pub fn full_pieces(leaves: u64) -> u64 {
     leaves >> SEGMENT_HEIGHT
 }
 
-/// The pieces to have asked for when the wallet asked for `piece` last, of
-/// `pieces`: that one and the next [`WINDOW`], less those that are held.
-/// 0.5.2: pieces that `skip` says need no asking (empty ones) are passed
-/// over and do not take a place in the window.
+/// Missing pieces in the current window. Held pieces occupy a slot.
+/// Empty pieces extend the window without consuming a slot.
 fn ask_ahead(piece: u64, pieces: u64, held: impl Fn(u64) -> bool, skip: impl Fn(u64) -> bool) -> Vec<u64> {
-    let end = piece.saturating_add(WINDOW).saturating_add(1).min(pieces);
+    let mut limit = piece.saturating_add(WINDOW).saturating_add(1).min(pieces);
     let mut out = Vec::new();
     let mut idx = piece;
-    // the window is counted in pieces that are fetched, never past `end`
-    // plus the empty ones passed over on the way
-    let mut limit = end;
     while idx < limit.min(pieces) {
         if skip(idx) {
             limit = limit.saturating_add(1);
@@ -379,21 +351,17 @@ impl Old {
         let (Some(at), Some((piece, _))) = (&self.at, self.asked) else {
             return Vec::new();
         };
-        // what the wallet gets without range proofs is not fetched
         let start = piece.max(self.bare);
         let hash = at.hash;
         let mut wanted = Vec::new();
         for idx in ask_ahead(start, at.pieces, |idx| self.held.contains_key(&idx), |idx| !at.needs(idx)) {
-            let single = SegmentIdentifier {
-                height: SEGMENT_HEIGHT,
-                idx,
-            };
-            let double = SegmentIdentifier { height: 12, idx: idx / 2 };
+            let [single, double] = proof_segments(idx);
             if idx != start && self.cache.as_ref().is_some_and(|c| c.has(single) || c.has(double)) {
                 continue;
             }
             let first = idx & !1;
-            let id = if self.large && first >= start && first.saturating_add(1) < at.pieces && at.needs(first) && at.needs(first.saturating_add(1)) {
+            let second = first.saturating_add(1);
+            let id = if self.large && first >= start && second < at.pieces && at.needs(first) && at.needs(second) {
                 double
             } else {
                 single
@@ -402,21 +370,18 @@ impl Old {
                 wanted.push(id);
             }
         }
-        // The first request at an archive header makes a node build its
-        // state there, and that can take longer than an answer is waited
-        // for. Until a node has answered at this header it is asked one
-        // thing at a time: one unanswered request is not held against it,
-        // several at once would be.
+        // A peer may need to build the archive on first use. Limit it to
+        // one request until it delivers a valid segment at this header.
         let ready: Vec<SocketAddr> = peers
             .iter()
             .filter(|addr| self.answered.contains(addr) || self.schedule.out_to(**addr) == 0)
             .copied()
             .collect();
-        // the piece the wallet waits for, if it is not here yet
+        // Only a segment covering the current cursor can block the wallet.
         let first = wanted
             .first()
             .copied()
-            .filter(|id| !self.held.contains_key(&start) && (if id.height == 12 { start / 2 } else { start }) == id.idx);
+            .filter(|id| !self.held.contains_key(&start) && proof_segments(start).contains(id));
         asks(&mut self.schedule, now, first, &wanted, &ready)
             .into_iter()
             .map(|(addr, id)| (addr, hash, id))
@@ -427,21 +392,24 @@ impl Old {
         self.schedule.restart_waits(now);
     }
 
+    fn fall_back_to_single_pieces(&mut self) {
+        self.large = false;
+        self.schedule.withdraw(|id| id.height == DOUBLE_HEIGHT);
+    }
+
     /// Give up on requests that have waited too long. Returns the peers
     /// that have left too many unanswered.
     pub fn expire(&mut self, now: Instant) -> Vec<SocketAddr> {
-        if self.large && self.schedule.overdue(now, |id| id.height == 12) {
-            self.large = false;
-            self.schedule.withdraw(|id| id.height == 12);
+        if self.large && self.schedule.overdue(now, |id| id.height == DOUBLE_HEIGHT) {
+            self.fall_back_to_single_pieces();
         }
         self.schedule.expire(now)
     }
 
     /// A peer is gone.
     pub fn forget(&mut self, addr: SocketAddr) {
-        if self.large && self.schedule.needed_from(addr, |id| id.height == 12) {
-            self.large = false;
-            self.schedule.withdraw(|id| id.height == 12);
+        if self.large && self.schedule.needed_from(addr, |id| id.height == DOUBLE_HEIGHT) {
+            self.fall_back_to_single_pieces();
         }
         self.schedule.forget(addr);
         self.answered.retain(|known| *known != addr);
@@ -468,7 +436,7 @@ impl Old {
             return Came::Unasked;
         };
         let id = segment.id();
-        if !matches!(id.height, 11 | 12) {
+        if !matches!(id.height, SEGMENT_HEIGHT | DOUBLE_HEIGHT) {
             return Came::Unasked;
         }
         let Some(sent) = self.schedule.take_reply(from, id) else { return Came::Unasked };
@@ -505,8 +473,7 @@ impl Old {
         let pieces = at.pieces;
         let size = at.header.output_mmr_size;
         let before = at.header.height;
-        // 0.5.2: the unspent outputs in MMR order, worked out once for each
-        // block applied rather than once for each segment that comes
+        // Reuse the sorted UTXO snapshot until the applied tip changes.
         let unspent = self.sorted_unspent(live).between(first, last);
         if !proofs.iter().zip(proofs.iter().skip(1)).all(|(a, b)| a.0 < b.0) {
             return Came::Invalid;
@@ -529,8 +496,7 @@ impl Old {
             };
             outputs.push(Kept { pos, commit, coinbase, proof: bytes.to_vec() });
         }
-        let first_piece = if id.height == 12 { id.idx.saturating_mul(2) } else { id.idx };
-        let count = if id.height == 12 { 2 } else { 1 };
+        let (first_piece, count) = if id.height == DOUBLE_HEIGHT { (id.idx.saturating_mul(2), 2) } else { (id.idx, 1) };
         let mut outputs = outputs.into_iter().peekable();
         for piece in (first_piece..first_piece.saturating_add(count)).take_while(|p| *p < pieces) {
             let single = SegmentIdentifier {
@@ -592,13 +558,7 @@ impl Old {
         }
         if !self.held.contains_key(&piece) {
             let hash = self.at.as_ref().ok_or(Unknown)?.hash;
-            for id in [
-                SegmentIdentifier { height: 11, idx: piece },
-                SegmentIdentifier {
-                    height: 12,
-                    idx: piece / 2,
-                },
-            ] {
+            for id in proof_segments(piece) {
                 if !self.cache.as_ref().is_some_and(|c| c.has(id)) {
                     continue;
                 }
@@ -902,7 +862,6 @@ mod tests {
         assert_eq!(ask_ahead(u64::MAX, u64::MAX, none, none), Vec::<u64>::new());
         let held = |idx: u64| idx % 2 == 1;
         assert_eq!(ask_ahead(10, 1000, held, none), (10..=10 + WINDOW).filter(|idx| idx % 2 == 0).collect::<Vec<u64>>());
-        // 0.5.2: empty pieces are passed over and the window reaches further
         let empty = |idx: u64| idx % 2 == 1;
         let asked = ask_ahead(10, 1000, none, empty);
         assert_eq!(asked.len() as u64, WINDOW + 1, "the window counts fetched pieces: {asked:?}");
@@ -935,8 +894,7 @@ mod tests {
         assert!(!asks(&mut schedule, later, None, &[5], &[a, b]).iter().any(|(_, idx)| *idx == 5));
     }
 
-    /// 0.5.2: a piece is fetched only where an output that was there by the
-    /// archive header is unspent; one born after it is not a reason.
+    /// Outputs created after the archive cannot trigger a proof request.
     #[test]
     fn only_pieces_with_old_unspent_outputs_are_needed() {
         grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);

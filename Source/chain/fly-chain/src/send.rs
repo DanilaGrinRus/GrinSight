@@ -221,9 +221,8 @@ impl Dial {
         Dial::Tor { dir, tor: None, bridges, failures: 0, failed_at: None }
     }
 
-    /// A connection that leads to `host` at `port`: through Tor a stream
-    /// already paired to this process (0.5.3: no listener on this computer
-    /// that another program could reach first).
+    /// Connect to `host` at `port`. Tor returns a paired stream so another
+    /// process cannot claim the local endpoint.
     fn open(&mut self, host: &str, port: u16, stop: &Stop) -> Result<(TcpStream, SocketAddr), String> {
         stop.check()?;
         match self {

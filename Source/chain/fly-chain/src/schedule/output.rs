@@ -1,22 +1,31 @@
-//! Bound head-of-line blocking in the output MMR without widening the
-//! archive window or changing the shared per-connection request limits.
+//! Schedule output and recovery proof segments within the caller's window.
+//! All assignments go through the same peer quotas, including tail probes.
 use super::{Schedule, Use};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 pub(crate) struct OutputPool {
-    pub(crate) primary: Vec<SocketAddr>,
+    pub(super) primary: Vec<SocketAddr>,
     reserve: Vec<SocketAddr>,
     head_only: Vec<SocketAddr>,
-    pub(crate) rescue: Duration,
+    pub(super) rescue: Duration,
 }
 
 const FRESH: Duration = Duration::from_secs(6);
+const PROTECTED_GAPS: usize = 4;
 
 impl<K: Copy + PartialEq> Schedule<K> {
+    /// A retry needs the full donor set so it can avoid the failed source.
+    pub(crate) fn output_pool_for(&self, now: Instant, wanted: &[K], peers: &[SocketAddr]) -> Option<OutputPool> {
+        if wanted.is_empty() || wanted.iter().any(|id| self.retrying(*id)) {
+            return None;
+        }
+        self.output_pool(now, peers)
+    }
+
     // Consider verified replies from *all* connected donors. The caller's
     // list omits connections temporarily busy with blocks or in cooldown.
-    pub(crate) fn output_pool(&self, now: Instant, available: &[SocketAddr]) -> Option<OutputPool> {
+    pub(super) fn output_pool(&self, now: Instant, available: &[SocketAddr]) -> Option<OutputPool> {
         let recent = |peer: &Use| {
             peer.responses.len() >= 3
                 && peer
@@ -73,6 +82,16 @@ impl<K: Copy + PartialEq> Schedule<K> {
 }
 
 impl OutputPool {
+    pub(crate) fn early_backup<K: Copy + PartialEq>(
+        &self,
+        schedule: &mut Schedule<K>,
+        now: Instant,
+        head: K,
+        deadline: Duration,
+    ) -> Option<SocketAddr> {
+        schedule.hedge(now, head, self.rescue.min(deadline), &self.primary)
+    }
+
     pub(crate) fn plan<K: Copy + PartialEq>(
         &self,
         schedule: &mut Schedule<K>,
@@ -80,24 +99,21 @@ impl OutputPool {
         wanted: &[K],
     ) -> Vec<(SocketAddr, K)> {
         let mut plan = schedule.plan(now, wanted, &self.primary);
-        // Fast donors may all be busy with blocks. Never leave an idle
-        // collector waiting just because the final window is too short
-        // for a probe. The normal gap and quota still apply.
+        // Reserve peers can fill an unassigned head even in the last window.
         if plan.is_empty() {
             if let Some(head) = wanted.first().filter(|head| !schedule.pending(**head)) {
-                plan.extend(schedule.plan(now, std::slice::from_ref(head), &self.reserve));
+                let head = std::slice::from_ref(head);
+                plan.extend(schedule.plan(now, head, &self.reserve));
                 if plan.is_empty() && !self.head_only.is_empty() {
-                    plan.extend(schedule.plan(now, std::slice::from_ref(head), &self.head_only));
+                    plan.extend(schedule.plan(now, head, &self.head_only));
                 }
             }
         }
-        // Leave at least the first four gaps for the proven donors.
-        // A probe is a real segment, never a duplicate or extra allocation
-        // in the set of responses waiting for their turn.
-        if self.reserve.is_empty() || wanted.len() <= 4 {
+        // Probe from the far end to keep the next gaps for proven donors.
+        if self.reserve.is_empty() || wanted.len() <= PROTECTED_GAPS {
             return plan;
         }
-        let tail: Vec<_> = wanted.iter().skip(4).rev().copied().collect();
+        let tail: Vec<_> = wanted.iter().skip(PROTECTED_GAPS).rev().copied().collect();
         plan.extend(schedule.plan(now, &tail, &self.reserve));
         plan
     }

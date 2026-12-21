@@ -656,9 +656,7 @@ pub(super) mod tests {
         Ok(())
     }
 
-    /// 0.5.2B: the built-in point is accepted only as it is: a changed byte
-    /// in the result, in the proof or in the context is refused, whoever
-    /// made the file. This is the check itself, not a comparison of files.
+    /// Exercise the verifier on changes to the result, proof and context.
     #[test]
     fn a_changed_byte_anywhere_in_the_built_in_point_is_refused() -> Result<(), Box<dyn Error>> {
         use gpu_point::resume::{PointError, VerifiedPoint};
@@ -711,7 +709,7 @@ pub(super) mod tests {
         let reserve = profile.join(STORE).join("point-b.gspoint");
         assert_eq!(fs::read(&primary)?, RELEASE_RECEIPT);
         assert_eq!(fs::read(&reserve)?, RELEASE_RECEIPT);
-        // 0.5.2: what goes out for comparison is the stored receipt itself
+        // The exported receipt must match the stored bytes exactly.
         let opened = open();
         assert_eq!(opened.anchor().map(|anchor| anchor.stored_point().ok()), Some(Some(RELEASE_RECEIPT.to_vec())));
         drop(opened);

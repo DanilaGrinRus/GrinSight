@@ -1,5 +1,4 @@
-//! Blocks after the archive: the body queue, asking for blocks, refusing a body, which peers to ask.
-//! Methods of `Node`, moved out of node.rs unchanged (0.5.3).
+//! Block body requests, peer selection and rejection handling after the archive.
 
 use super::*;
 

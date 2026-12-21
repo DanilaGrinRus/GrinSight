@@ -1,5 +1,4 @@
-//! The rounds of the program: earlier outputs, posting, the watch, the state and housekeeping.
-//! Methods of `Node`, moved out of node.rs unchanged (0.5.3).
+//! Periodic work for historical outputs, transaction relay and state sync.
 
 use super::*;
 

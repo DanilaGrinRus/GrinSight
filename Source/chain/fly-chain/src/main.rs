@@ -97,8 +97,7 @@ struct Trial {
     /// How many nodes to try segments of other heights on.
     nodes: usize,
     traffic: bool,
-    /// 0.5.2, for measurements: start the way the wallet's process does
-    /// (the ZeroRisk receipt, the wallet's choice of the starting point).
+    /// Measure startup using the wallet's ZeroRisk receipt and starting point selection.
     wallet: bool,
     /// And fetch headers, state and blocks through Tor, as a wallet set so.
     tor: bool,
@@ -244,7 +243,6 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!("traffic: seconds={:.3} genesis_rx={rx} genesis_tx={tx} verified_header_bytes={verified} sync_payload_rx={sync} staged={staged}", began.elapsed().as_secs_f64());
             last_traffic = Some(Instant::now());
         }
-        // 0.5.2: the measured stages, each line once
         for line in now.stage_lines.iter().skip(stage_lines_shown) {
             println!("{line}");
         }
@@ -1209,9 +1207,7 @@ fn main() -> ExitCode {
             }
         }
         Some("verify-update") => release_check::update::verify_local(&args),
-        // 0.5.3: WebTunnel bridges from the Tor Project's service
         Some("moat-webtunnel") => moat_fetch::run(&args),
-        // 0.5.3B: the key of a Nostr name (Goblin's names)
         Some("nip05") => nip05_fetch::run(&args),
         Some("latest-stable-release") => {
             let Some((state, bridges, direct)) = release_check::chosen_route(&args) else { return ExitCode::from(2) };

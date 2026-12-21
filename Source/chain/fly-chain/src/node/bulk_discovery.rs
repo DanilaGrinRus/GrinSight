@@ -1,14 +1,13 @@
 //! Background data source discovery and bounded header recovery without DNS.
 use super::{donors::Request, Candidate, Node, Try, BLOCK_PEERS, TARGET_PEERS};
 
-/// Addresses nodes advertised that are remembered for bulk data. 0.5.2: on
-/// a computer there is room for the twelve peers of the blocks and for
-/// those that do not answer.
-const REMEMBERED: usize = if cfg!(target_os = "android") { crate::bulk_peers::LIMIT } else { 48 };
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+// Bound data-only referrals independently of named control peers.
+const REMEMBERED: usize = if cfg!(target_os = "android") { crate::bulk_peers::LIMIT } else { 48 };
 
 // Give known PIBD sources the first requests. On a long transfer an empty
 // or silent answer delays the next source by only one interval.
@@ -30,8 +29,9 @@ fn replaceable(c: &Candidate) -> bool {
 }
 
 fn room(pool: &[Candidate]) -> bool {
-    pool.iter().filter(|c| c.onion.is_none() && c.bulk_only && !c.dropped).count() < REMEMBERED
-        && pool.iter().filter(|c| c.onion.is_none() && c.bulk_only).count() < REMEMBERED + super::MAX_CANDIDATES
+    let referrals = pool.iter().filter(|c| c.onion.is_none() && c.bulk_only);
+    referrals.clone().filter(|c| !c.dropped).count() < REMEMBERED
+        && referrals.count() < REMEMBERED + super::MAX_CANDIDATES
 }
 
 // A long catch-up can leave eleven data-only links when the last named

@@ -1,10 +1,6 @@
-//! Whom to ask for which piece of the state, and when to stop waiting.
-//!
-//! A node answers a request for a segment or it does not answer at all:
-//! there is no "I do not have it". So every request has a time limit, and a
-//! piece that was not answered is asked of somebody else. A node also
-//! counts what it is sent and drops a peer it finds too talkative; requests
-//! to one node are therefore spaced out and few at a time.
+//! Per-peer request scheduling for blocks, archive segments and recovery proofs.
+//! Grin peers can silently omit unavailable data. Every request has a deadline,
+//! and every copy, including a backup, consumes the same peer quota.
 use grin_core::core::SegmentIdentifier;
 use std::collections::HashMap;
 use std::net::SocketAddr;
@@ -17,10 +13,7 @@ mod output;
 pub(crate) use quality::payload_bytes;
 use quality::{Outcome, Quality};
 
-/// 0.5.2: what the requests of one kind of work came to, for the measurements
-/// of the stages of synchronisation: how many were repeated to a second peer
-/// and which peers answered. Retain at most HISTORY_LIMIT recent senders
-/// even when discovery replaces the entire pool over and over.
+/// Per-stage backup count and bounded history of responding peers.
 pub struct Stats {
     hedged: AtomicU64,
     answered: Mutex<Vec<(SocketAddr, Instant)>>,
@@ -124,8 +117,7 @@ struct Use {
     stray: u32,
 }
 
-/// The requests that are out and what each peer has been asked. `K` names
-/// what is asked for: a piece of the state, or a block by its height.
+/// Outstanding requests and retry state keyed by segment or block height.
 pub struct Schedule<K> {
     out: Vec<Out<K>>,
     // A timed-out reply may arrive after the backup has already won.
@@ -145,9 +137,7 @@ pub struct Schedule<K> {
     stats: Option<&'static Stats>,
 }
 
-/// A gap this long between two looks means this program did not run (the
-/// computer slept, the phone froze the process): nobody was silent then.
-/// The looks come every fraction of a second while requests are out.
+/// Restart deadlines after a local suspension without penalizing peers.
 pub(crate) const PAUSE: Duration = Duration::from_secs(if cfg!(feature = "test-net") { 6 } else { 40 });
 
 /// After this many unreadable copies of one piece, from whatever sources,
@@ -199,9 +189,18 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.out.iter().any(|o| o.piece == piece && o.hedged)
     }
 
+    // A disconnect and a timeout use the same fallback rule. A surviving
+    // request keeps the piece alive. Copies of accepted pieces only count
+    // towards the peer quota.
+    fn lost_piece(&self, which: impl Fn(&K) -> bool, lost: impl Fn(&Out<K>) -> bool) -> bool {
+        self.out.iter().any(|o| {
+            !o.redundant && which(&o.piece) && lost(o)
+                && !self.out.iter().any(|other| !other.redundant && other.piece == o.piece && !lost(other))
+        })
+    }
+
     pub(crate) fn needed_from(&self, peer: SocketAddr, which: impl Fn(&K) -> bool) -> bool {
-        self.out.iter().any(|o| !o.redundant && o.addr == peer && which(&o.piece)
-            && !self.out.iter().any(|other| !other.redundant && other.piece == o.piece && other.addr != peer))
+        self.lost_piece(which, |o| o.addr == peer)
     }
 
     pub(crate) fn retrying(&self, piece: K) -> bool {
@@ -213,11 +212,14 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.out.iter().any(|request| request.addr == from && request.piece == piece)
     }
 
-    /// The requests to send now. Of the `wanted` pieces, in their order,
-    /// each one not already asked for goes to a peer that has room, has not
-    /// been asked anything for [`ASK_GAP`] and gets nothing else in this
-    /// round - the one with the fewest requests out, and not the one that
-    /// last left this piece unanswered if there is another peer at all.
+    fn track_request(&mut self, addr: SocketAddr, piece: K, now: Instant, hedged: bool) {
+        self.out.push(Out { redundant: false, hedged, piece, addr, at: now });
+        self.peers.entry(addr).or_default().last = Some(now);
+    }
+
+    /// Assign missing pieces in caller order, at most one per peer per round.
+    /// Prefer an alternative to the last failed source. Rank eligible peers
+    /// by failure penalty, outstanding requests and service time, in that order.
     pub fn plan(&mut self, now: Instant, wanted: &[K], peers: &[SocketAddr]) -> Vec<(SocketAddr, K)> {
         let mut plan: Vec<(SocketAddr, K)> = Vec::new();
         let ready: Vec<_> = peers.iter().copied()
@@ -240,15 +242,8 @@ impl<K: Copy + PartialEq> Schedule<K> {
             };
             plan.push((addr, *piece));
         }
-        for (addr, piece) in &plan {
-            self.out.push(Out {
-                redundant: false,
-                hedged: false,
-                piece: *piece,
-                addr: *addr,
-                at: now,
-            });
-            self.peers.entry(*addr).or_default().last = Some(now);
+        for &(addr, piece) in &plan {
+            self.track_request(addr, piece, now, false);
         }
         plan
     }
@@ -335,11 +330,8 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.unreadable.retain(|(p, _)| *p != piece);
     }
 
-    /// Ask a second peer for `piece` when the one asked has not answered
-    /// it for `after`: for what everything else waits on, so that one slow
-    /// or silent peer holds nothing up until its time is out. Only one
-    /// second peer, with room, not asked anything for [`ASK_GAP`]; the
-    /// first request stays out and is answered or expires as before.
+    /// Request one backup from a different peer after `after` has elapsed.
+    /// Preserve the original deadline and mark both copies as hedged.
     pub fn hedge(&mut self, now: Instant, piece: K, after: Duration, peers: &[SocketAddr]) -> Option<SocketAddr> {
         let mut asked = self.out.iter().enumerate().filter(|(_, o)| o.piece == piece);
         let (index, first) = asked.next()?;
@@ -354,15 +346,8 @@ impl<K: Copy + PartialEq> Schedule<K> {
             .filter_map(|addr| self.rank(*addr, now).map(|rank| (*addr, rank)))
             .min_by_key(|(_, rank)| *rank)
             .map(|(addr, _)| addr)?;
-        self.out[index].hedged = true;
-        self.out.push(Out {
-            redundant: false,
-            hedged: true,
-            piece,
-            addr: choice,
-            at: now,
-        });
-        self.peers.entry(choice).or_default().last = Some(now);
+        self.out.get_mut(index)?.hedged = true;
+        self.track_request(choice, piece, now, true);
         if let Some(stats) = self.stats {
             stats.hedged.fetch_add(1, Ordering::Relaxed);
         }
@@ -494,10 +479,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
     /// Whether all active copies of any needed piece have timed out.
     pub fn overdue(&mut self, now: Instant, which: impl Fn(&K) -> bool) -> bool {
         self.observe_clock(now);
-        self.out.iter().any(|o| !o.redundant && which(&o.piece)
-            && now.saturating_duration_since(o.at) > SEGMENT_TIMEOUT
-            && !self.out.iter().any(|other| !other.redundant && other.piece == o.piece
-                && now.saturating_duration_since(other.at) <= SEGMENT_TIMEOUT))
+        self.lost_piece(which, |o| now.saturating_duration_since(o.at) > SEGMENT_TIMEOUT)
     }
 
     /// Do not abandon a segment size while a backup for the head still has time.
@@ -514,10 +496,8 @@ impl<K: Copy + PartialEq> Schedule<K> {
         self.looked = Some(now);
     }
 
-    /// Take back the requests for the pieces `which` names: they are
-    /// waited for no longer, and nobody is held to have left them
-    /// unanswered. When each was asked stays counted, so a peer is asked
-    /// no faster for it.
+    /// Cancel matching requests and their timeout penalties. Preserve the
+    /// last send time so a size change cannot bypass [`ASK_GAP`].
     pub fn withdraw(&mut self, which: impl Fn(&K) -> bool) {
         self.out.retain(|o| !which(&o.piece));
         self.failed.retain(|(piece, addr, failure)| {
