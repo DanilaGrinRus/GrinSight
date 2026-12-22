@@ -6,6 +6,8 @@ use super::*;
 /// What the screens show, gathered off the window's thread.
 #[derive(Default)]
 pub(super) struct View {
+    /// Local read time for display only. Never substitute it for confirmed_time.
+    pub(super) local_read_at: Option<u64>,
     pub(super) chat_requests: Option<Value>,
     pub(super) history_loaded: bool,
     pub(super) history_at_tip: Option<bool>,
@@ -44,6 +46,7 @@ pub(super) struct View {
     pub(super) history_tip: Option<u64>,
     pub(super) contacts: Vec<ContactRec>,
     pub(super) links: contact_routes::Links,
+    pub(super) reach: HashMap<String, channel_health::Reach>,
     pub(super) contacts_known: bool,
     pub(super) auto_on: Option<bool>,
     /// Payments that arrived at the wallet's address through Tor and wait
@@ -99,8 +102,18 @@ pub(super) fn view_address(key: Option<[u8; 32]>, testnet: Option<bool>) -> Opti
 /// `known`: the network this session already learned from the host, kept
 /// when one status answer is missing (a timeout must not blank or flip the
 /// addresses); a status answer that names the network always wins.
-pub(super) fn gather(client: &Client, chat: Option<String>, known: Option<bool>, opening: bool) -> View {
-    let mut view = gather_from(chat, known, opening, |method, params| client.call(method, params, QUICK));
+pub(super) fn gather(client: &Client, chat: Option<String>, known: Option<bool>, opening: bool,
+                     mut receipt: Option<Value>) -> View {
+    let mut view = gather_from(chat, known, opening, |method, params| {
+        // Login just read this host's storage permissions and configuration.
+        // Consume that exact answer once. Retries and full reads ask again.
+        if opening && method == "host.status" {
+            if let Some(status) = receipt.take() {
+                return Ok(status);
+            }
+        }
+        client.call(method, params, QUICK)
+    });
     // Ask for the local invitation status even on the first unlocked view.
     // A card opened immediately must offer the same opt-in as one opened later.
     if !opening || view.balance.is_some() {
@@ -462,7 +475,10 @@ pub(super) fn gather_from(
                 receipt: Receipt::read(got),
             });
         }
-        if let Ok(o) = call("paycore.outputs.list", json!({})) {
+        // The first view cannot sign. Coin selection needs the full check
+        // and its output list, which follow immediately in the second read.
+        let outputs = if opening { None } else { call("paycore.outputs.list", json!({})).ok() };
+        if let Some(o) = outputs {
             view.standard_ready = o.get("standard_ready").and_then(Value::as_bool) == Some(true);
             for out in o.get("outputs").and_then(Value::as_array).into_iter().flatten() {
                 view.outputs.push(OutRow {
@@ -513,16 +529,28 @@ pub(super) fn gather_from(
                 continue;
             };
             let raw_name = text(contact, "name").unwrap_or_default();
-            if let (Some(key), Some(other)) = (text(contact, "key"), text(contact, "linked_key")) {
-                view.links.insert(key, other);
+            let key = text(contact, "key").unwrap_or_default();
+            if !key.is_empty() {
+                if let Some(other) = text(contact, "linked_key") {
+                    view.links.insert(key.clone(), other);
+                }
+                if let Some(samples) = channel_health::Reach::read(contact, glaux) {
+                    view.reach.insert(key.clone(), samples);
+                }
             }
             view.contacts.push(ContactRec {
-                key: text(contact, "key").unwrap_or_default(),
+                key,
                 npub: text(contact, "npub").map(|key| foreign_line(&key, 80).text).unwrap_or_default(),
                 shown: foreign_line(&raw_name, NAME_CHARS).text,
                 raw_name,
                 glaux,
                 glaux_route,
+                // Legacy records predate v2 permissions. A v2 endpoint needs
+                // an explicit positive decision from the current profile.
+                channel_active: match contact.get("channel_active") {
+                    None => contact.get("person_id").is_none(),
+                    Some(active) => active.as_bool() == Some(true),
+                },
                 needs_signed_invite: glaux && contact.get("needs_signed_invite").and_then(Value::as_bool) != Some(false),
                 address: view_address(text(contact, "address").as_deref().and_then(hex32), view.testnet),
                 checked: contact.get("checked").and_then(Value::as_bool) == Some(true),
@@ -531,6 +559,9 @@ pub(super) fn gather_from(
         }
     }
     contact_routes::arrange(&mut view);
+    if opening && view.balance.is_some() && view.history_loaded && view.sync.wallet_height.is_some() {
+        view.local_read_at = Some(chat::unix_now()).filter(|&time| time != 0);
+    }
     // The first, nonblocking read can show local history, never a current
     // selection without the matching chain reply. Legacy pairs lack both fields.
     let coherent = match (cursor, chain_cursor) {
@@ -542,7 +573,7 @@ pub(super) fn gather_from(
         }
         _ => false,
     };
-    if !coherent || !view.sync.checkpoint.kernels_cover(view.sync.selected_height) {
+    if opening || !coherent || !view.sync.checkpoint.kernels_cover(view.sync.selected_height) {
         if view.sync.state.as_deref() == Some("at_tip") {
             view.sync.state = Some("behind".into());
         }
@@ -552,6 +583,36 @@ pub(super) fn gather_from(
         view.standard_ready = false;
     }
     view
+}
+
+#[test]
+fn opening_without_legacy_cursors_displays_history_but_cannot_authorize_a_signature() {
+    for opening in [true, false] {
+        let mut outputs = 0;
+        let view = gather_from(None, Some(true), opening, |method, _| Ok(match method {
+            "paycore.wallet.chain_status" => json!({
+                "state":"at_tip", "tip_height":42, "selected_height":42, "confirmed_time":1,
+                "signing_wait":null,
+                "balance":{"spendable":"7","reserved":"5","immature":"0","incomplete":false}
+            }),
+            "paycore.history" => json!({"sends":[], "tip_height":42}),
+            "paycore.contacts.list" => json!({"contacts":[]}),
+            "paycore.outputs.list" => {
+                outputs += 1;
+                json!({"standard_ready":true, "outputs":[]})
+            }
+            _ => Value::Null,
+        }));
+        assert!(view.history_loaded && view.contacts_known);
+        assert_eq!(view.local_read_at.is_some(), opening);
+        assert_eq!(view.balance, Some((7, 5, 0, false)));
+        assert_eq!(outputs, i32::from(!opening));
+        assert_eq!(view.standard_ready, !opening);
+        if opening {
+            assert!(!view.sync.verified_sync());
+            assert!(view.signing_wait == SigningWait::CatchUp);
+        }
+    }
 }
 
 #[test]

@@ -24,7 +24,7 @@ fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(),
         contacts_known: true,
         contacts: vec![ContactRec {
             key: "alice".into(), npub: npub.into(), shown: "Alice".into(), raw_name: "Alice".into(),
-            glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: Some(crate::SAMPLE_ADDRESS.into()),
+            glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(), address: Some(crate::SAMPLE_ADDRESS.into()),
             checked: false, phrase: contact_phrase::Phrase::Idle,
         }],
         ..Default::default()
@@ -93,7 +93,7 @@ fn a_new_contact_waits_until_the_accepting_dialog_has_closed() -> Result<(), Box
     let npub = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
     with(|flow| flow.contacts = vec![ContactRec {
         key: "alice".into(), npub: npub.into(), shown: "Alice".into(), raw_name: "Alice".into(),
-        glaux: false, needs_signed_invite: false, glaux_route: Default::default(),
+        glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(),
         address: Some(crate::SAMPLE_ADDRESS.into()), checked: false, phrase: contact_phrase::Phrase::Idle,
     }]);
     settings.set_compare_new(false);

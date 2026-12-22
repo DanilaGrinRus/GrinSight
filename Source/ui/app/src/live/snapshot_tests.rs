@@ -486,7 +486,7 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
     app.set_sheet(14);
     let contact = |key: &str| ContactRec {
         key: key.into(), npub: String::new(), shown: key.into(), raw_name: key.into(),
-        glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
+        glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
         phrase: contact_phrase::Phrase::Unavailable,
     };
     let view = |summaries| View {
@@ -583,7 +583,7 @@ fn contact_confirmations_and_invoice_target_do_not_cross_refresh_or_lock() -> Re
         contacts_known: true,
         contacts: vec![ContactRec {
             key: key.into(), npub: String::new(), shown: "Same name".into(), raw_name: "Same name".into(),
-            glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: None,
+            glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(), address: None,
             checked: false, phrase: contact_phrase::Phrase::Unavailable,
         }],
         ..View::default()
@@ -662,7 +662,7 @@ fn glaux_inserted_before_an_open_nostr_chat_does_not_redirect_payment() -> Resul
     app.set_page(1);
     let nostr = ContactRec {
         key: "nostr-key".into(), npub: "npub1contact".into(), shown: "DB".into(), raw_name: "DB".into(),
-        glaux: false, needs_signed_invite: false, glaux_route: Default::default(),
+        glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(),
         address: Some(crate::SAMPLE_ADDRESS.into()), checked: true, phrase: contact_phrase::Phrase::Idle,
     };
     let mail = ContactRec {
@@ -709,7 +709,7 @@ fn a_changed_proof_address_invalidates_the_contact_payment() -> Result<(), Box<d
         contacts_known: true,
         contacts: vec![ContactRec {
             key: "Alice".into(), npub: String::new(), shown: "Alice".into(), raw_name: "Alice".into(),
-            glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: Some(address.into()), checked: false,
+            glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(), address: Some(address.into()), checked: false,
             phrase: contact_phrase::Phrase::Unavailable,
         }],
         ..View::default()
@@ -747,7 +747,7 @@ fn embedded_chat_shows_confirmed_payment_on_the_same_refresh() -> Result<(), Box
             contacts_known: true,
             contacts: vec![ContactRec {
                 key: key.into(), npub: String::new(), shown: key.into(), raw_name: key.into(),
-                glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
+                glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
                 phrase: contact_phrase::Phrase::Unavailable,
             }],
             chat: Some((key.into(), Vec::new())),
@@ -1300,6 +1300,10 @@ fn an_opening_reads_the_balance_without_asking_the_chain_process() {
     let (balance, state, asked) = read(true);
     assert_eq!((balance, state.as_deref()), (Some(7), Some("unknown")));
     assert!(!asked.iter().any(|method| method == "paycore.chain.checkpoint_control"), "{asked:?}");
+    assert!(!asked.iter().any(|method| method == "paycore.outputs.list"));
+    for method in ["paycore.history", "paycore.contacts.list", "paycore.search.status"] {
+        assert!(asked.iter().any(|m| m == method), "{asked:?}");
+    }
     let (balance, _, asked) = read(false);
     assert_eq!(balance, Some(7));
     let at = |name: &str| asked.iter().position(|method| method == name);

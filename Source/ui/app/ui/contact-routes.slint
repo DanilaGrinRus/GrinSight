@@ -5,6 +5,8 @@ export struct ContactEndpoint {
     preview: string, short-address: string, npub: string, hidden: bool, blocked: bool,
     verified: bool, address-verified: bool, fully-verified: bool, partial: bool,
     pay-ready: bool, tor-ready: bool,
+    pay-stats: string, tor-stats: string, chat-stats: string,
+    pay-cooling: bool, tor-cooling: bool, chat-cooling: bool,
     mode: int, available: bool, i2p: bool, route: string, reason: string,
     key: string, glaux: bool, nostr: bool, chat-down: bool, peer: int, address: string, unread: int,
 }
@@ -48,10 +50,25 @@ export global ContactRoutes {
         let g = self.endpoint(i, true);
         let n = self.endpoint(i, false);
         // A pending probe alone is not a reason to change transports.
+        if self.chat-ready(n) && !self.rows[n].chat-cooling { return n; }
+        if self.chat-ready(g) && !self.rows[g].chat-cooling { return g; }
         if self.chat-ready(n) { return n; }
         if self.chat-ready(g) { return g; }
         // Keep history readable. An open conversation is not proof of connectivity.
         return self.chat(i) ? i : -1;
+    }
+    // These candidates already passed the service, consent and contact checks.
+    // If every candidate recently failed, keep the normal priority for a retry.
+    public pure function payment-choice(i: int, nostr: bool, tor: bool, glaux: bool) -> string {
+        let n = self.endpoint(i, false);
+        let g = self.endpoint(i, true);
+        let has-n = nostr && n >= 0;
+        let has-t = tor && self.address(i) != "";
+        let has-g = glaux && g >= 0;
+        if has-n && !self.rows[n].pay-cooling { return "Nostr"; }
+        if has-t && !self.rows[i].tor-cooling { return "Tor"; }
+        if has-g && !self.rows[g].pay-cooling { return "GlauxMail"; }
+        return has-n ? "Nostr" : has-t ? "Tor" : has-g ? "GlauxMail" : "";
     }
     public pure function preferred(i: int) -> int {
         if self.peer(i) < 0 { return i; }
@@ -148,7 +165,8 @@ export component ChatChannels inherits VerticalLayout {
                     + (!ContactRoutes.rows[i].available ? ""
                     : ContactRoutes.rows[i].i2p ? " · I2P"
                     : parent.route == "tor" ? " · " + @tr("via Tor")
-                    : parent.route == "socks5" ? " · SOCKS5" : self.direct-risk ? " · " + @tr("IP may be visible") : "");
+                    : parent.route == "socks5" ? " · SOCKS5" : self.direct-risk ? " · " + @tr("IP may be visible") : "")
+                    + (ContactRoutes.rows[i].chat-stats == "" ? "" : "\n" + ContactRoutes.rows[i].chat-stats);
                 wrap: word-wrap;
             }
         }

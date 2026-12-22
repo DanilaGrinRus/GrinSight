@@ -40,8 +40,8 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
     if let Ok(index) = usize::try_from(app.get_send_to()) {
         // A refresh must not silently change the proof address or
         // turn a reviewed contact payment into a manual payment.
-        fn destination(c: &ContactRec) -> (&str, Option<&str>, bool, bool, glaux::Route) {
-            (&c.key, c.address.as_deref(), c.glaux, c.needs_signed_invite, c.glaux_route)
+        fn destination(c: &ContactRec) -> (&str, Option<&str>, bool, bool, bool, glaux::Route) {
+            (&c.key, c.address.as_deref(), c.glaux, c.channel_active, c.needs_signed_invite, c.glaux_route)
         }
         let previous = f.contacts.get(index);
         let current = view.contacts.get(index);
@@ -74,6 +74,7 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
     }
     f.contacts = view.contacts.clone();
     f.links.clone_from(&view.links);
+    f.reach.clone_from(&view.reach);
     if app.get_sheet() == 6 {
         let stored = app.get_contact_stored_address();
         let editing = f.contacts.iter().find(|c| f.edit_key.as_deref() == Some(c.key.as_str())

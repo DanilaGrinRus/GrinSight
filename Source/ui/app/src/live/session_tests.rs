@@ -247,7 +247,7 @@ mod sec_probe {
     fn rec(name: &str, glaux: bool) -> ContactRec {
         ContactRec {
             key: name.into(), npub: String::new(), shown: name.into(), raw_name: name.into(),
-            glaux, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
+            glaux, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
             phrase: contact_phrase::Phrase::Unavailable,
         }
     }

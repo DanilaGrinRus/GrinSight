@@ -651,7 +651,7 @@ mod tests {
         use super::super::{ContactRec, contact_phrase};
         ["Alice","Bob"].into_iter().map(|name| ContactRec {
             key: name.into(), npub: String::new(), shown: name.into(), raw_name: name.into(),
-            glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
+            glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
             phrase: contact_phrase::Phrase::Unavailable,
         }).collect()
     }

@@ -1,5 +1,6 @@
 import { FormError, Divider, Card, Btn, Choice, Heading, Muted, Ask, Explained, OutLine, Icons, Icon, BtnKind, Segmented, Segment, ToggleChip } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
+import { PaymentMethods } from "people.slint";
 import { Theme, Device, Settings, Glaux, Find } from "theme.slint";
 import { Field, Sheet } from "flows.slint";
 
@@ -112,6 +113,25 @@ export component SendSheet inherits Sheet {
     callback prepare(string, int, string, bool);
     callback pick-contact();
     in property <bool> picker-open;
+    in property <bool> address-up;
+    private property <int> method-index: -1;
+    private property <string> method-key;
+    private property <bool> valid-method: root.method-index >= 0 && root.method-index < root.contacts.length
+        && root.method-index < ContactRoutes.rows.length && root.method-key != ""
+        && ContactRoutes.rows[root.method-index].key == root.method-key;
+    changed picker-open => { if !root.picker-open { root.method-index = -1; root.method-key = ""; } }
+    // A person is not a transport. Keep the draft in this sheet while picking
+    // a route, and leave an explicit channel switch or retry alone.
+    function pick-person(i: int) {
+        if root.busy || root.retrying || root.by-hand || i < 0 || i >= root.contacts.length { return; }
+        if i >= ContactRoutes.rows.length || ContactRoutes.rows[i].key == "" {
+            root.choose-contact(i);
+            return;
+        }
+        if !root.picker-open { root.pick-contact(); }
+        root.method-index = i;
+        root.method-key = ContactRoutes.rows[i].key;
+    }
     in-out property <string> picker-query;
     callback close-picker();
     callback choose-contact(int);
@@ -254,9 +274,9 @@ export component SendSheet inherits Sheet {
                 accessible-role: button;
                 accessible-label: name;
                 accessible-checked: root.to == i;
-                accessible-action-default => { root.choose-contact(i); }
+                accessible-action-default => { root.pick-person(i); }
                 pill := Text { text: name; color: root.to == i ? Theme.bg : Theme.text; font-size: 14px; horizontal-alignment: center; vertical-alignment: center; overflow: elide; }
-                TouchArea { mouse-cursor: pointer; enabled: !root.busy; clicked => { root.choose-contact(i); } }
+                TouchArea { mouse-cursor: pointer; enabled: !root.busy; clicked => { root.pick-person(i); } }
             }
         }
     }
@@ -327,7 +347,32 @@ export component SendSheet inherits Sheet {
                 Btn { size: S; kind: text; link-arrow: false; text: @tr("Allow delivery to contacts"); clicked => { Settings.by-hand = false; Settings.save(); } }
             }
         }
-        if root.picker-open && !root.by-hand && !root.busy: SendContactPicker {
+        if root.picker-open && !root.by-hand && !root.busy && root.method-index >= 0: VerticalLayout {
+            spacing: 6px;
+            Heading { text: @tr("How to send GRIN"); }
+            if root.valid-method: Muted { text: root.contacts[root.method-index]; wrap: word-wrap; }
+            if root.valid-method: PaymentMethods {
+                contact: root.method-index;
+                address-up: root.address-up;
+                manual => {
+                    if root.valid-method && !root.busy && !root.retrying {
+                        root.close-picker();
+                        root.to = -1;
+                    }
+                }
+                choose(key, tor) => {
+                    if !root.valid-method || root.busy || root.retrying || root.by-hand { return; }
+                    let other = ContactRoutes.peer(root.method-index);
+                    let i = key == root.method-key ? root.method-index : other;
+                    if i < 0 || i >= root.contacts.length || ContactRoutes.rows[i].key != key { return; }
+                    root.opening-key = tor ? key : "";
+                    root.choose-contact(i);
+                    root.over-tor = tor;
+                }
+            }
+            Btn { text: @tr("Back"); clicked => { root.method-index = -1; root.method-key = ""; } }
+        }
+        if root.picker-open && !root.by-hand && !root.busy && root.method-index < 0: SendContactPicker {
             contacts: root.contacts;
             glaux-contacts: root.glaux-contacts;
             needs-signed-invite: root.needs-signed-invite;
@@ -337,7 +382,7 @@ export component SendSheet inherits Sheet {
             bare: root.stepped;
             query <=> root.picker-query;
             close => { root.close-picker(); }
-            choose(i) => { root.choose-contact(i); }
+            choose(i) => { root.pick-person(i); }
             add-contact => { root.close-picker(); root.add-contact(); }
         }
         if root.contact-chosen && !root.by-hand && !root.retrying && !root.picker-open

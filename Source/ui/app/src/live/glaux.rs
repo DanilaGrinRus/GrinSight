@@ -268,6 +268,7 @@ pub(super) fn clear(app: &App) {
 }
 
 pub(super) fn can_deliver(app: &App, c: &ContactRec) -> bool {
+    if !c.channel_active { return false; }
     if c.glaux {
         can_chat(app, c) && !app.global::<Settings>().get_by_hand()
     } else {
@@ -281,6 +282,7 @@ fn paused(app: &App) -> bool {
 }
 
 pub(super) fn can_chat(app: &App, c: &ContactRec) -> bool {
+    if !c.channel_active { return false; }
     if c.glaux {
         let g = app.global::<Glaux>();
         !c.needs_signed_invite && g.get_enabled() && !paused(app)
@@ -1137,7 +1139,7 @@ mod tests {
             address: None,
             checked: false, phrase: super::super::contact_phrase::Phrase::Idle,
             glaux,
-            needs_signed_invite,
+            channel_active: true, needs_signed_invite,
             glaux_route: Default::default(),
         };
         let nostr = make(false, false);

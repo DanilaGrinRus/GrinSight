@@ -116,6 +116,53 @@ fn contact_entry_recommends_only_a_ready_verified_endpoint() -> Result<(), Box<d
 }
 
 #[test]
+fn picking_a_person_inside_send_uses_the_same_recommendation_without_sending() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{ContactEndpoint, ContactRoutes, Lamps};
+    let screen = Screen::new()?;
+    for (phone, w, h) in [(true, 360, 810), (false, 1280, 960)] {
+        let app = screen.show(phone, w, h)?;
+        crate::set_language(&app, "en");
+        app.set_nostr_on(true);
+        app.set_tor_address(true);
+        app.set_addr_good(true);
+        app.set_send_amount("1.25".into());
+        let lamps = app.global::<Lamps>();
+        lamps.set_nostr_tone(1);
+        lamps.set_nostr_route("tor".into());
+        lamps.set_tor_tone(1);
+        let routes = app.global::<ContactRoutes>();
+        let row = ContactEndpoint {
+            key: "a".into(), peer: -1, nostr: true, verified: true, address_verified: true,
+            pay_ready: true, tor_ready: true, pay_cooling: true, pay_stats: "1/2".into(),
+            address: crate::SAMPLE_ADDRESS.into(), ..Default::default()
+        };
+        routes.set_rows(crate::model(vec![row.clone()]));
+        let sent = Rc::new(std::cell::Cell::new(false));
+        let flag = sent.clone();
+        app.on_send_prepare(move |_,_,_,_| flag.set(true));
+        screen.draw(w, h);
+        labelled(&app, "Alicia")?.invoke_accessible_default_action();
+        screen.draw(w, h);
+        let automatic = || ElementHandle::find_by_element_id(&app, "PaymentMethods::method-choice")
+            .find(|e| e.accessible_label().is_some_and(|s| s.starts_with("Auto · Tor")));
+        assert!(automatic().is_some());
+        routes.set_rows(crate::model(vec![ContactEndpoint { key: "changed".into(), ..row.clone() }]));
+        screen.draw(w, h);
+        assert!(automatic().is_none());
+        routes.set_rows(crate::model(vec![row]));
+        screen.draw(w, h);
+        automatic().ok_or("missing recommended payment route")?.invoke_accessible_default_action();
+        screen.draw(w, h);
+        assert_eq!(app.get_send_to(), 0);
+        assert_eq!(app.get_send_amount(), "1.25");
+        assert!(element(&app, "SendSheet::chosen-contact")?.accessible_label().is_some_and(|s| s.contains("grin1 over Tor")));
+        assert!(!sent.get());
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
 fn linked_contact_selects_one_explicit_payment_channel_even_with_a_neighbour_off() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::{ContactEndpoint, ContactRoutes};
     let screen = Screen::new()?;

@@ -5892,3 +5892,6 @@ msgstr "Приоритет оплаты: Nostr → Tor → GlauxMail"
 
 msgid "Open in a separate window"
 msgstr "Открыть в отдельном окне"
+
+msgid "Recent failure"
+msgstr "Недавний сбой"

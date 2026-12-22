@@ -10783,3 +10783,27 @@ msgstr "付款顺序：Nostr → Tor → GlauxMail"
 
 msgid "Open in a separate window"
 msgstr "在单独的窗口中打开"
+
+#. runtime
+msgid "Checking · read at {}"
+msgstr "核对中 · 读取于 {}"
+
+#. runtime
+msgid "Messages accepted by the relay: {}"
+msgstr "中继已接受的消息数：{}"
+
+#. runtime
+msgid "Replies: {} of {}"
+msgstr "应答 {} / {}"
+
+#. runtime
+msgid "Last reply in {}"
+msgstr "上次应答用时 {}"
+
+#. runtime
+msgid "Recent failure"
+msgstr "近期失败"
+
+#. runtime
+msgid "{} ms"
+msgstr "{} 毫秒"

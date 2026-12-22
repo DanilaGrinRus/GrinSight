@@ -138,7 +138,13 @@ pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searchin
     gauge_ui.set_clock(clock.into());
     gauge_ui.set_timing(timing);
     gauge_ui.set_at_tip(good);
-    gauge_ui.set_stage(if good { "" } else { balance_stage(&view.sync, searching, coming, chip) }.into());
+    let stage = match view.local_read_at {
+        _ if good => SharedString::new(),
+        Some(at) if !searching && view.sync.chain.configured =>
+            fill(tr("Checking · read at {}", "Сверяется · прочитано в {}"), &[&crate::sync::clock(at)]).into(),
+        _ => balance_stage(&view.sync, searching, coming, chip).into(),
+    };
+    gauge_ui.set_stage(stage);
     gauge_ui.set_elapsed(elapsed.into());
     app.set_verified_chip(chip.into());
     let scale = chain.and_then(|(state, wallet, selected)| {

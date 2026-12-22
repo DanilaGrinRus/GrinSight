@@ -10783,3 +10783,27 @@ msgstr "支払いの優先順: Nostr → Tor → GlauxMail"
 
 msgid "Open in a separate window"
 msgstr "別ウィンドウで開く"
+
+#. runtime
+msgid "Checking · read at {}"
+msgstr "照合中 · 読み込み {}"
+
+#. runtime
+msgid "Messages accepted by the relay: {}"
+msgstr "リレーが受け付けたメッセージ数: {}"
+
+#. runtime
+msgid "Replies: {} of {}"
+msgstr "応答 {} / {}"
+
+#. runtime
+msgid "Last reply in {}"
+msgstr "前回の応答時間 {}"
+
+#. runtime
+msgid "Recent failure"
+msgstr "直近の失敗"
+
+#. runtime
+msgid "{} ms"
+msgstr "{} ミリ秒"

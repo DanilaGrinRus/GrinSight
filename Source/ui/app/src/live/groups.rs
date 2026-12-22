@@ -976,7 +976,7 @@ mod tests {
     fn contact(n: u8) -> ContactRec {
         ContactRec {
             key: key(n), npub: "contact".into(), shown: n.to_string(), raw_name: n.to_string(),
-            glaux: false, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false, phrase: Default::default(),
+            glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false, phrase: Default::default(),
         }
     }
 

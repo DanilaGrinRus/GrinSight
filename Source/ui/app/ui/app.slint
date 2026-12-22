@@ -1401,6 +1401,7 @@ export component App inherits Window {
             contact-delivery: root.contact-delivery;
             nostr-on: root.nostr-on;
             picker-open: root.send-contact-picker;
+            address-up: root.addr-good;
             picker-query <=> root.send-contact-query;
             close-picker => { root.send-contact-picker = false; }
             // 0.5.3B: nobody to pay yet: the new contact, then back to Send is up to the owner

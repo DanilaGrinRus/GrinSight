@@ -425,7 +425,7 @@ pub(crate) fn spaced(n: u64) -> String {
 }
 
 /// Hours and minutes of a Unix time, UTC.
-fn clock(at: u64) -> String {
+pub(crate) fn clock(at: u64) -> String {
     let day = at.checked_rem(86_400).unwrap_or(0);
     let hours = day.checked_div(3600).unwrap_or(0);
     let minutes = day.checked_rem(3600).unwrap_or(0).checked_div(60).unwrap_or(0);

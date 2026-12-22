@@ -112,8 +112,14 @@ export component PaymentMethods inherits VerticalLayout {
         return channel != "" && root.ready(channel) && root.checked(channel);
     }
     // A chat override never changes the priority of a one-off automatic payment.
-    private property <string> best: root.eligible("Nostr") ? "Nostr"
-        : root.eligible("Tor") ? "Tor" : root.eligible("GlauxMail") ? "GlauxMail" : "";
+    private property <string> best: ContactRoutes.payment-choice(root.contact,
+        root.eligible("Nostr"), root.eligible("Tor"), root.eligible("GlauxMail"));
+    pure function stats(channel: string) -> string {
+        let i = root.endpoint(channel);
+        if i < 0 || i >= ContactRoutes.rows.length { return ""; }
+        let sample = channel == "Tor" ? ContactRoutes.rows[i].tor-stats : ContactRoutes.rows[i].pay-stats;
+        return sample == "" ? "" : "\n" + sample;
+    }
     pure function status(channel: string) -> string {
         let idx = root.endpoint(channel);
         if idx < 0 || (channel == "Tor" && ContactRoutes.address(idx) == "") { return @tr("Details missing"); }
@@ -131,6 +137,9 @@ export component PaymentMethods inherits VerticalLayout {
     pure function automatic-status(direct: bool) -> string {
         if root.best == "" { return @tr("No verified channel ready"); }
         let selected = root.best + " · " + (direct ? @tr("IP may be visible") : @tr("Recommended"));
+        if (root.best != "Nostr" && root.eligible("Nostr")) || (root.best == "GlauxMail" && root.eligible("Tor")) {
+            return selected + "\n" + (root.eligible("Nostr") ? "Nostr" : "Tor") + " · " + @tr("Recent failure");
+        }
         if root.chat == "" || root.chat == root.best { return selected; }
         return selected + "\n" + (root.eligible(root.chat) ? @tr("Payment priority") :
             root.chat + " — " + (!root.checked(root.chat) ? @tr("Contact not verified") : @tr("Unavailable")));
@@ -148,7 +157,8 @@ export component PaymentMethods inherits VerticalLayout {
         chosen: i == 0 && self.usable;
         suffix: self.chosen ? "✓" : "";
         detail: (i == 4 ? "Slatepack" : i == 0 ? root.automatic-status(self.direct) : root.status(self.channel))
-            + (i != 0 && self.direct ? " · " + @tr("IP may be visible") : "");
+            + (i != 0 && self.direct ? " · " + @tr("IP may be visible") : "")
+            + (i > 0 && i < 4 ? root.stats(self.channel) : "");
         pick => {
             if i == 4 { root.manual(); }
             else if self.usable && (i != 0 || root.eligible(self.channel)) {
@@ -241,12 +251,13 @@ export component PeoplePage inherits Rectangle {
         if !ContactRoutes.chat(i) { return @tr("Details missing"); }
         let r = ContactRoutes.rows[i];
         let label = (r.glaux ? "GlauxMail" : "Nostr") + " · " + (r.verified ? @tr("Contact verified") : @tr("Contact not verified"));
+        let stats = r.chat-stats == "" ? "" : "\n" + r.chat-stats;
         if !r.available || r.chat-down || (!r.glaux && r.route == "") {
             let status = r.reason != "" ? r.reason : (!r.available || r.chat-down) ? @tr("Unavailable") : @tr("Service not confirmed");
-            return label + " · " + status + (ContactRoutes.direct-risk(i) ? " · " + @tr("IP may be visible") : "");
+            return label + " · " + status + (ContactRoutes.direct-risk(i) ? " · " + @tr("IP may be visible") : "") + stats;
         }
         return label + " · " + (r.glaux ? r.i2p ? "I2P" : @tr("IP may be visible")
-            : r.route == "tor" ? @tr("via Tor") : r.route == "socks5" ? "SOCKS5" : ContactRoutes.direct-risk(i) ? @tr("IP may be visible") : @tr("Service not confirmed"));
+            : r.route == "tor" ? @tr("via Tor") : r.route == "socks5" ? "SOCKS5" : ContactRoutes.direct-risk(i) ? @tr("IP may be visible") : @tr("Service not confirmed")) + stats;
     }
     function new-group() {
         root.adding = false; root.group-name = ""; root.first = "";

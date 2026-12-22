@@ -10783,3 +10783,27 @@ msgstr "결제 우선순위: Nostr → Tor → GlauxMail"
 
 msgid "Open in a separate window"
 msgstr "별도 창에서 열기"
+
+#. runtime
+msgid "Checking · read at {}"
+msgstr "확인 중 · 읽은 시각 {}"
+
+#. runtime
+msgid "Messages accepted by the relay: {}"
+msgstr "릴레이가 수락한 메시지: {}개"
+
+#. runtime
+msgid "Replies: {} of {}"
+msgstr "응답 {} / {}"
+
+#. runtime
+msgid "Last reply in {}"
+msgstr "최근 응답 시간 {}"
+
+#. runtime
+msgid "Recent failure"
+msgstr "최근 실패"
+
+#. runtime
+msgid "{} ms"
+msgstr "{}밀리초"

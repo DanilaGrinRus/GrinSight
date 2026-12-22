@@ -52,6 +52,7 @@ mod card_ui;
 mod book;
 mod contact_phrase;
 mod contact_routes;
+mod channel_health;
 #[cfg(target_os = "android")]
 mod payment_notice;
 pub(crate) mod checkpoint;
@@ -185,6 +186,7 @@ struct ContactRec {
     raw_name: String,
     /// This contact uses a pinned GlauxMail transport (I2P, direct, or both).
     glaux: bool,
+    channel_active: bool,
     needs_signed_invite: bool,
     glaux_route: glaux::Route,
     /// The contact's wallet address (`grin1…`), when one is stored.
@@ -692,6 +694,7 @@ struct Flow {
     ask: [usize; 3],
     contacts: Vec<ContactRec>,
     links: contact_routes::Links,
+    reach: HashMap<String, channel_health::Reach>,
     // Saved by stable key, resolved against the latest list only after other dialogs close.
     pending_comparisons: VecDeque<String>,
     waits: Vec<Wait>,
@@ -2132,13 +2135,13 @@ fn finish_opening(app: &App) {
     app.set_opening_loading(false);
 }
 
-fn open_after_refresh(app: &App, receipt: Option<&Value>) {
-    let Some(status) = receipt.and_then(|v| v.get("connection")).and_then(connection::HostStatus::read) else {
+fn open_after_refresh(app: &App, receipt: Option<Value>) {
+    let Some(status) = receipt.as_ref().and_then(|v| v.get("connection")).and_then(connection::HostStatus::read) else {
         app.invoke_leave();
         app.set_login_error(tr("The connection check could not start.", "Не удалось запустить проверку подключения.").into());
         return;
     };
-    if let Some(receipt) = receipt {
+    if let Some(receipt) = receipt.as_ref() {
         let profile = with(|f| f.profile.clone());
         crate::profile_settings::open(app, profile.as_deref(), receipt);
     }
@@ -2152,7 +2155,7 @@ fn open_after_refresh(app: &App, receipt: Option<&Value>) {
     show_opening_elapsed(app);
     app.set_opening_loading(true);
     connection::unlocked(app, status);
-    refresh(app);
+    read_with_receipt(app, true, receipt);
 }
 
 fn finish_open_if_ready(app: &App) {
@@ -2170,6 +2173,10 @@ fn finish_open_if_ready(app: &App) {
 }
 
 fn read_wallet(app: &App, after_action: bool) {
+    read_with_receipt(app, after_action, None);
+}
+
+fn read_with_receipt(app: &App, after_action: bool, receipt: Option<Value>) {
     let Some(client) = client() else {
         if app.get_opening_loading() {
             app.invoke_leave();
@@ -2182,7 +2189,7 @@ fn read_wallet(app: &App, after_action: bool) {
     }
     // the read an opening waits for asks only what the window needs to appear
     let first = with(|f| f.open_after_refresh && !f.open_view_ready);
-    spawn(app, chat_work(move |chat, network| gather(&client, chat, network, first)), move |app, view| {
+    spawn(app, chat_work(move |chat, network| gather(&client, chat, network, first, receipt)), move |app, view| {
         if !with(|f| f.refresh.finish()) {
             // An action completed during this read. Read its result before drawing.
             refresh(app);
@@ -2283,7 +2290,7 @@ pub(crate) fn add_test_contact_for_card(npub: &str, address: &str) -> Option<()>
         shown: "Saved contact".into(),
         raw_name: "Saved contact".into(),
         glaux: false,
-        needs_signed_invite: false,
+        channel_active: true, needs_signed_invite: false,
         glaux_route: Default::default(),
         address: Some(address.into()),
         checked: true,
@@ -2467,7 +2474,7 @@ impl Live {
                             password_change::unlocked();
                             with(|f| f.lock_unconfirmed = false);
                             app.set_login_note(SharedString::new());
-                            open_after_refresh(app, status.as_ref());
+                            open_after_refresh(app, status);
                         }
                         Ok(LoginOutcome::ShowBackup(words, password)) => {
                             with(|f| f.lock_unconfirmed = false);
@@ -2654,7 +2661,7 @@ impl Live {
             if cfg!(target_os = "android") {
                 app.invoke_leave();
             } else if confirmed {
-                open_after_refresh(app, Some(&status));
+                open_after_refresh(app, Some(status));
             } else {
                 with(|f| f.restart_after_lock = true);
                 app.invoke_leave();
@@ -2686,7 +2693,7 @@ pub fn snapshot_fill(app: &App, program: &Path, args: &[String]) -> Result<Host,
     client.call_secret("host.unlock", json!(null), "password", THROWAWAY, SLOW).map_err(|e| format!("host.unlock: {}", say(&e)))?;
     with(|f| f.client = Some(client.clone()));
     app.set_wallet_name(name(tr("test", "проба")));
-    apply(app, gather(&client, with(|f| f.chat.clone()), with(|f| f.testnet), false));
+    apply(app, gather(&client, with(|f| f.chat.clone()), with(|f| f.testnet), false, None));
     Ok(host)
 }
 
