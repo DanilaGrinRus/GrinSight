@@ -810,6 +810,10 @@ fn payments_through_json_only() -> TestResult {
     let again = rpc(&mut a, "paycore.invoice.review", json!({"slate": (*inv.get("slate").checked()?)}))?.checked()?;
     assert_eq!((again.get("paid_op").checked()?, again.get("fee").checked()?, again.get("amount").checked()?), (paid.get("op").checked()?, review.get("fee").checked()?, review.get("amount").checked()?));
     let before = a.b.core().journal_tail();
+    // Reopening an I1 only needs read access to the stored I2.
+    let saved = rpc(&mut a, "paycore.send.result", json!({"op": again["paid_op"]}))?.checked()?;
+    assert!(saved["slate"] == paid["slate"]);
+    assert_eq!(a.b.core().journal_tail(), before);
     for args in [json!({"op": paid["op"], "plan": true}), json!({"op": paid["op"], "quote": {}})] {
         let error = rpc(&mut a, "paycore.send.take_back", args)?.checked_error()?;
         assert_eq!((error["code"].as_i64(), kind(&error)?), (Some(-32601), "method_not_found"));

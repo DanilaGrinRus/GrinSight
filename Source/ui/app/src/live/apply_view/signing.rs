@@ -33,7 +33,7 @@ pub(super) fn step(app: &App, view: &View) -> bool {
                         sign_payment(app, flow, direct);
                     }
                 }
-                Deferred::Pay(flow) => pay_invoice(app, flow, false),
+                Deferred::Pay(flow) => pay_invoice(app, flow),
             }
         } else if !app.get_signing_soon() {
             // it is more than a block, or another reason: the window says what the wallet waits for

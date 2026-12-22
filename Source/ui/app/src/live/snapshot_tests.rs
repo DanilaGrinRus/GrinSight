@@ -1030,7 +1030,7 @@ fn a_balance_under_search_says_it_is_not_final() -> Result<(), Box<dyn std::erro
 #[test]
 fn an_invoice_is_shown_whole_or_not_at_all() {
     let whole = json!({ "slate_id": "aa", "amount": "2000000000", "fee": "23500000", "ttl_cutoff_height": 0, "paid_op": null });
-    assert_eq!(invoice_numbers(&whole), Some(InvoiceNumbers { amount: 2_000_000_000, fee: 23_500_000, total: 2_023_500_000, cutoff: 0, paid: false }));
+    assert_eq!(invoice_numbers(&whole), Some(InvoiceNumbers { amount: 2_000_000_000, fee: 23_500_000, total: 2_023_500_000, cutoff: 0, paid_op: None }));
     let with_field = |key: &str, value: Value| {
         let mut changed = whole.clone();
         if let Some(fields) = changed.as_object_mut() {
@@ -1042,7 +1042,7 @@ fn an_invoice_is_shown_whole_or_not_at_all() {
     if let Some(fields) = paid.as_object_mut() {
         fields.insert("ttl_cutoff_height".to_string(), json!(1234));
     }
-    assert_eq!(invoice_numbers(&paid).map(|n| (n.paid, n.cutoff)), Some((true, 1234)));
+    assert_eq!(invoice_numbers(&paid).map(|n| (n.paid_op, n.cutoff)), Some((Some("00112233445566778899aabbccddeeff".into()), 1234)));
     for (key, bad) in [
         ("amount", json!(null)),
         ("amount", json!("0")),
@@ -1055,6 +1055,8 @@ fn an_invoice_is_shown_whole_or_not_at_all() {
         ("ttl_cutoff_height", json!("12")),
         ("paid_op", json!(true)),
         ("paid_op", json!("")),
+        ("paid_op", json!("abc")),
+        ("paid_op", json!("00112233445566778899aabbccddeefz")),
     ] {
         assert_eq!(invoice_numbers(&with_field(key, bad.clone())), None, "{key} = {bad}");
     }

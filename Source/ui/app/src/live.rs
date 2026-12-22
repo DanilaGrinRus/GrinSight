@@ -1674,8 +1674,7 @@ fn install_rest(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         let Some(flow) = with(|f| f.invoice.clone()) else { return };
         if app.get_sheet() != 10 || app.get_sheet_busy() { return; }
-        let replay = flow.existing_op.is_some();
-        pay_invoice(&app, flow, replay);
+        pay_invoice(&app, flow);
     });
 
     let weak = app.as_weak();

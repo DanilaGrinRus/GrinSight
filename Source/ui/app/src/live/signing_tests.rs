@@ -156,7 +156,7 @@ fn a_signature_asked_while_a_block_comes_in_is_made_when_the_block_is_in() -> Re
     app.set_sheet_busy(false);
     with(|f| { f.send = None; f.invoice = Some(invoice("one", 100)); });
     said(&app, SigningWait::CatchUp, chain("behind", 115, 116));
-    pay_invoice(&app, invoice("one", 100), false);
+    pay_invoice(&app, invoice("one", 100));
     assert!(matches!(pending(), Some(Deferred::Pay(_))));
     assert!(app.get_sheet_busy());
     // another invoice in the window, or the same text with other numbers
@@ -168,7 +168,7 @@ fn a_signature_asked_while_a_block_comes_in_is_made_when_the_block_is_in() -> Re
         app.set_sheet_busy(false);
         with(|f| f.invoice = Some(invoice("one", 100)));
         said(&app, SigningWait::CatchUp, chain("behind", 116, 117));
-        pay_invoice(&app, invoice("one", 100), false);
+        pay_invoice(&app, invoice("one", 100));
         assert!(pending().is_some());
     }
     said(&app, SigningWait::Ready, chain("at_tip", 117, 117));
@@ -177,7 +177,7 @@ fn a_signature_asked_while_a_block_comes_in_is_made_when_the_block_is_in() -> Re
     // a window that is left takes its agreement with it, whatever way it is left
     said(&app, SigningWait::CatchUp, chain("behind", 117, 118));
     app.set_sheet_busy(false);
-    pay_invoice(&app, invoice("one", 100), false);
+    pay_invoice(&app, invoice("one", 100));
     assert!(pending().is_some());
     close_sheet(&app);
     assert!(pending().is_none());

@@ -310,6 +310,14 @@ fn lost_invoice_final_rpc_reply_replays_and_settles_once() -> TestResult {
     let pay = json!({"slate":i1["slate"],"max_amount":GRIN.to_string(),"max_fee":review["fee"]});
     let paid = payer.ok("paycore.invoice.pay", pay.clone())?;
     let i2 = json!({"slate_id":i1["slate_id"],"slate":paid["slate"]});
+    let read_saved = |payer: &mut Proc| -> TestResult {
+        let reopened = payer.ok("paycore.invoice.review", json!({"slate":i1["slate"]}))?;
+        assert_eq!(reopened["paid_op"], paid["op"]);
+        let result = payer.ok("paycore.send.result", json!({"op":reopened["paid_op"]}))?;
+        assert!(result["slate"] == paid["slate"]);
+        Ok(())
+    };
+    read_saved(&mut payer)?;
     funds(&mut payer, 0, FUNDING)?;
 
     // The successful stdout frame follows the durable InvoiceFinal. The
@@ -334,6 +342,7 @@ fn lost_invoice_final_rpc_reply_replays_and_settles_once() -> TestResult {
     wait_for("recovered transaction settled in both wallets", || Ok(payer.tip()? == h && issuer.tip()? == h))?;
     payer = reopen(payer, &t, "payer", &peer, h)?;
     issuer = reopen(issuer, &t, "issuer", &peer, h)?;
+    read_saved(&mut payer)?;
     assert_eq!(incoming(&mut issuer, &i1["slate_id"])?["kernel_height"], h);
     let history = payer.ok("paycore.history", json!({}))?;
     let sends = history["sends"].as_array().checked()?;

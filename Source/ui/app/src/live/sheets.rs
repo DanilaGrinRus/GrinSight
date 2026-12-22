@@ -209,6 +209,38 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
     );
 }
 
+enum InvoiceRead {
+    Request(Value),
+    New(InvoiceNumbers),
+    Saved(Value),
+    Malformed,
+}
+
+// The core has matched the complete I1. A missing saved I2 must never
+// turn this read into an instruction to pay.
+fn read_slate_invoice(review: &Value, saved: impl FnOnce(&str) -> Result<Value, CallError>) -> Result<InvoiceRead, CallError> {
+    let Some(numbers) = invoice_numbers(review) else { return Ok(InvoiceRead::Malformed) };
+    match numbers.paid_op.as_deref() {
+        Some(op) => saved(op).map(InvoiceRead::Saved),
+        None => Ok(InvoiceRead::New(numbers)),
+    }
+}
+
+#[test]
+fn paid_slate_invoice_only_reads_its_recorded_reply() {
+    let op = "00112233445566778899aabbccddeeff";
+    let numbers = |paid_op: Value| json!({"amount":"100", "fee":"2", "ttl_cutoff_height":0, "paid_op":paid_op});
+    let review = numbers(json!(op));
+    let saved = read_slate_invoice(&review, |id| {
+        assert_eq!(id, op);
+        Ok(json!({"slate":"saved"}))
+    });
+    assert!(matches!(saved, Ok(InvoiceRead::Saved(v)) if v.get("slate").and_then(Value::as_str) == Some("saved")));
+    assert!(matches!(read_slate_invoice(&review, |_| Err(CallError::Gone)), Err(CallError::Gone)));
+    assert!(matches!(read_slate_invoice(&numbers(json!("")), |_| Err(CallError::Gone)), Ok(InvoiceRead::Malformed)));
+    assert!(matches!(read_slate_invoice(&numbers(Value::Null), |_| Err(CallError::Gone)), Ok(InvoiceRead::New(_))));
+}
+
 /// Asks the wallet what paying the invoice takes and opens the window that
 /// shows it. The numbers are the wallet's own, not read from the text here.
 pub(super) fn open_invoice(app: &App, slate: String) {
@@ -225,9 +257,10 @@ pub(super) fn open_invoice(app: &App, slate: String) {
         app,
         move || {
             let review = if request {
-                client.call("paycore.request.review", json!({ "request": asked }), QUICK)
+                client.call("paycore.request.review", json!({ "request": asked }), QUICK).map(InvoiceRead::Request)
             } else {
                 client.call("paycore.invoice.review", json!({ "slate": asked }), QUICK)
+                    .and_then(|v| read_slate_invoice(&v, |op| client.call("paycore.send.result", json!({ "op": op }), QUICK)))
             };
             let wait = client.call("paycore.wallet.chain_status", json!({}), QUICK)
                 .as_ref().map(SigningWait::read).unwrap_or_default();
@@ -255,16 +288,13 @@ pub(super) fn open_invoice(app: &App, slate: String) {
                     return sheet_error(app, if request { payment_request::error(&e) } else { say_invoice(&e) });
                 }
             };
-            if request { return payment_request::reviewed(app, slate, &review); }
-            let Some(shown) = invoice_numbers(&review) else {
-                return sheet_error(app, tr("Cannot verify the invoice's details", "Не удалось проверить данные счёта"));
+            let shown = match review {
+                InvoiceRead::Request(v) => return payment_request::reviewed(app, slate, &v),
+                InvoiceRead::Saved(v) => return show_invoice_reply(app, &v, true),
+                InvoiceRead::Malformed => return sheet_error(app, tr("Cannot verify the invoice's details", "Не удалось проверить данные счёта")),
+                InvoiceRead::New(numbers) => numbers,
             };
             let flow = InvoiceFlow { request_id: None, existing_op: None, slate, amount: shown.amount, fee: shown.fee };
-            if shown.paid {
-                // paid by this wallet already: nothing to agree to, the
-                // wallet gives the stored reply and signs nothing
-                return pay_invoice(app, flow, true);
-            }
             app.set_inv_amount(amount(shown.amount).into());
             app.set_inv_fee(amount(shown.fee).into());
             app.set_inv_total(amount(shown.total).into());
@@ -299,7 +329,7 @@ pub(super) struct InvoiceNumbers {
     pub(super) fee: u64,
     pub(super) total: u64,
     pub(super) cutoff: u64,
-    pub(super) paid: bool,
+    pub(super) paid_op: Option<String>,
 }
 
 pub(super) fn invoice_numbers(review: &Value) -> Option<InvoiceNumbers> {
@@ -311,9 +341,9 @@ pub(super) fn invoice_numbers(review: &Value) -> Option<InvoiceNumbers> {
         fee,
         total: amount.checked_add(fee)?,
         cutoff: review.get("ttl_cutoff_height")?.as_u64()?,
-        paid: match review.get("paid_op")? {
-            Value::Null => false,
-            Value::String(op) if !op.is_empty() => true,
+        paid_op: match review.get("paid_op")? {
+            Value::Null => None,
+            Value::String(op) if op.len() == 32 && op.bytes().all(|b| b.is_ascii_hexdigit()) => Some(op.clone()),
             _ => return None,
         },
     })
@@ -339,10 +369,10 @@ pub(super) fn invoice_reply_title(again: bool) -> &'static str {
     }
 }
 
-/// Prepares the payer's reply or returns its previously saved bytes.
-pub(super) fn pay_invoice(app: &App, flow: InvoiceFlow, again: bool) {
-    if !again && (app.get_sheet() != 10 || app.get_sheet_busy()) { return; }
-    if !again && !app.get_signing_wait().is_empty() {
+/// Only reached after the payer agrees to the displayed numbers.
+pub(super) fn pay_invoice(app: &App, flow: InvoiceFlow) {
+    if app.get_sheet() != 10 || app.get_sheet_busy() { return; }
+    if flow.existing_op.is_none() && !app.get_signing_wait().is_empty() {
         // a new block is coming in: the agreement is taken now and kept until the block is in
         // only the wait the window called short: any other reason keeps the button closed
         if app.get_signing_soon() {
@@ -366,21 +396,24 @@ pub(super) fn pay_invoice(app: &App, flow: InvoiceFlow, again: bool) {
         },
         move |app, paid| {
             refresh(app);
-            let reply = match paid {
-                Ok(paid) if flow.request_id.is_some() => return payment_request::paid(app, &flow, &paid),
-                Ok(paid) => text(&paid, "slate").filter(|reply| !reply.is_empty()),
-                Err(e) if signing_wait_error(&e) => return wait_for_signing_chain(app),
-                Err(e) if flow.request_id.is_some() => return sheet_error(app, payment_request::error(&e)),
-                Err(e) => return sheet_error(app, say_invoice(&e)),
-            };
-            let Some(reply) = reply else {
-                return sheet_error(app, tr("The wallet gave no reply to pass on. Read the invoice again", "Кошелёк не выдал ответ для передачи. Прочитайте счёт ещё раз"));
-            };
-            with(|f| f.invoice = None);
-            let note = tr("Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice.", "Отправьте этот текст тому, кто выставил счёт. Он завершит платёж и отправит его в сеть; до тех пор деньги остаются в резерве. Если текст потерян, прочитайте тот же счёт ещё раз: кошелёк выдаст этот ответ снова и дважды не заплатит.");
-            show_out(app, invoice_reply_title(again), note, &reply, false);
+            match paid {
+                Ok(paid) if flow.request_id.is_some() => payment_request::paid(app, &flow, &paid),
+                Ok(paid) => show_invoice_reply(app, &paid, false),
+                Err(e) if signing_wait_error(&e) => wait_for_signing_chain(app),
+                Err(e) if flow.request_id.is_some() => sheet_error(app, payment_request::error(&e)),
+                Err(e) => sheet_error(app, say_invoice(&e)),
+            }
         },
     );
+}
+
+fn show_invoice_reply(app: &App, paid: &Value, again: bool) {
+    let Some(reply) = text(paid, "slate").filter(|reply| !reply.is_empty()) else {
+        return sheet_error(app, tr("The wallet gave no reply to pass on. Read the invoice again", "Кошелёк не выдал ответ для передачи. Прочитайте счёт ещё раз"));
+    };
+    with(|f| f.invoice = None);
+    let note = tr("Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice.", "Отправьте этот текст тому, кто выставил счёт. Он завершит платёж и отправит его в сеть; до тех пор деньги остаются в резерве. Если текст потерян, прочитайте тот же счёт ещё раз: кошелёк выдаст этот ответ снова и дважды не заплатит.");
+    show_out(app, invoice_reply_title(again), note, &reply, false);
 }
 
 pub(super) fn close_sheet(app: &App) {
