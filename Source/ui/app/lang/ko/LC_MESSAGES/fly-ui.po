@@ -11255,3 +11255,6 @@ msgstr "결제가 블록에 들어가면 돈이 들어옵니다."
 #. runtime
 msgid "The payment is in a block and becomes final after its confirmations."
 msgstr "결제가 블록에 들어갔으며 확인이 끝나면 확정됩니다."
+
+msgid "Paid recently"
+msgstr "최근에 보낸 사람"

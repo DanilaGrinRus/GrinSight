@@ -5988,3 +5988,6 @@ msgstr "Другой способ доставки"
 
 msgid "Hide the ways of delivery"
 msgstr "Скрыть способы доставки"
+
+msgid "Paid recently"
+msgstr "Недавно платили"

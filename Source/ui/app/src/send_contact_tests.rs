@@ -244,6 +244,35 @@ fn explicit_tor_from_a_contact_is_consumed_once_and_never_follows_a_new_recipien
     Ok(())
 }
 
+/// 0.6.0: before a name is typed, Send offers the contacts paid last, newest
+/// first; where nobody was paid yet, the first five of the list as before.
+#[test]
+fn send_offers_first_the_contacts_paid_last() -> Result<(), Box<dyn std::error::Error>> {
+    let screen = Screen::new()?;
+    for (phone, width, height) in [(false, 1280, 960), (true, 360, 720)] {
+        let app = screen.show(phone, width, height)?;
+        slint::select_bundled_translation("")?;
+        app.set_contact_names(crate::model(["Ada", "Bo", "Cy", "Di", "Ed", "Flo", "Gus"].map(SharedString::from).to_vec()));
+        app.set_send_ways_open(false);
+        app.set_send_to(-1);
+        screen.draw(width, height);
+        labelled(&app, "To")?;
+        labelled(&app, "Ed")?;
+        assert!(labelled(&app, "Flo").is_err() && labelled(&app, "Paid recently").is_err(), "the first five at width {width}");
+        app.set_send_recent(crate::model(vec![6, 2]));
+        screen.draw(width, height);
+        labelled(&app, "Paid recently")?;
+        let (gus, cy) = (labelled(&app, "Gus")?, labelled(&app, "Cy")?);
+        assert!(gus.absolute_position().x < cy.absolute_position().x, "the newest comes first at width {width}");
+        assert!(labelled(&app, "Ada").is_err(), "only those paid are offered at width {width}");
+        // a place that is no contact any more is passed by
+        app.set_send_recent(crate::model(vec![9, 1]));
+        screen.draw(width, height);
+        labelled(&app, "Bo")?;
+    }
+    Ok(())
+}
+
 fn element(app: &App, id: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_element_id(app, id)
         .next()

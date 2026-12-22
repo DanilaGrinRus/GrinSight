@@ -97,6 +97,9 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     ));
     app.set_needs_signed_invite(model(f.contacts.iter().map(|c| c.needs_signed_invite).collect()));
     app.set_contact_names(model(f.contacts.iter().map(|c| SharedString::from(c.shown.as_str())).collect()));
+    // 0.6.0: Send offers first the contacts the owner paid last
+    let keys: Vec<&str> = f.contacts.iter().map(|c| c.key.as_str()).collect();
+    app.set_send_recent(model(recent_payees(&view.sends, &keys)));
     // O63: the contacts a payment to whom is in a block
     let paid: std::collections::BTreeSet<String> = view.sends.iter().filter(|row| row.state == "confirmed").filter_map(|row| row.to.clone()).collect();
     f.plaques = payments;
@@ -183,4 +186,43 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
         .unwrap_or(-1);
     app.set_chat_index(chat_index);
     fresh_unread
+}
+
+/// How many contacts Send offers before the owner types a name.
+const RECENT_PAYEES: usize = 5;
+
+/// The places in the contact list of those the owner paid last, newest
+/// first. A payment counts from its preparation, whatever became of it: the
+/// owner meant to pay this contact. Payees that are no contacts are left out.
+fn recent_payees(sends: &[SendRow], keys: &[&str]) -> Vec<i32> {
+    let mut paid: Vec<(u64, usize)> = Vec::new();
+    for row in sends {
+        let Some(place) = row.to.as_deref().and_then(|key| keys.iter().position(|known| *known == key)) else { continue };
+        let at = row.made.unwrap_or_default();
+        match paid.iter_mut().find(|(_, known)| *known == place) {
+            Some((latest, _)) => *latest = (*latest).max(at),
+            None => paid.push((at, place)),
+        }
+    }
+    paid.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    paid.into_iter().take(RECENT_PAYEES).filter_map(|(_, place)| i32::try_from(place).ok()).collect()
+}
+
+#[cfg(test)]
+mod recent_tests {
+    use super::*;
+
+    #[test]
+    fn send_offers_the_contacts_paid_last_newest_first() {
+        let pay = |to: Option<&str>, made: Option<u64>| SendRow { to: to.map(str::to_string), made, ..SendRow::default() };
+        let keys = ["anna", "paul", "shop", "mira", "nina", "max", "ilya"];
+        assert!(recent_payees(&[], &keys).is_empty(), "nobody was paid: the list keeps its own order");
+        let sends = [
+            pay(Some("shop"), Some(100)), pay(Some("anna"), Some(300)), pay(Some("shop"), Some(250)),
+            pay(None, Some(400)), pay(Some("gone"), Some(500)), pay(Some("paul"), None),
+        ];
+        assert_eq!(recent_payees(&sends, &keys), [0, 2, 1], "the latest payment to each, no payment by hand, no stranger");
+        let many: Vec<SendRow> = keys.iter().zip(1_u64..).map(|(key, at)| pay(Some(key), Some(at))).collect();
+        assert_eq!(recent_payees(&many, &keys), [6, 5, 4, 3, 2]);
+    }
 }

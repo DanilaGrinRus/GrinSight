@@ -11255,3 +11255,6 @@ msgstr "付款进入区块后，资金到账。"
 #. runtime
 msgid "The payment is in a block and becomes final after its confirmations."
 msgstr "付款已在区块中，确认完成后即为最终结果。"
+
+msgid "Paid recently"
+msgstr "最近付款"

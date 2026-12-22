@@ -454,6 +454,7 @@ export component App inherits Window {
     in-out property <int> transfer-mode;
     // 0.6.0: the three ways of delivery by name are shown in "Send"; folded again when it closes
     in-out property <bool> send-ways-open;
+    in property <[int]> send-recent;
     in property <[string]> transfer-found;
     // 0.5.9: what is known of the last checked copy of this wallet
     in property <string> transfer-last;
@@ -1444,6 +1445,7 @@ export component App inherits Window {
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 1: SendSheet {
             ways-open <=> root.send-ways-open;
+            recent: root.send-recent;
             can-close: !root.sheet-busy;
             contacts: root.contact-names;
             glaux-contacts: root.glaux-contacts;

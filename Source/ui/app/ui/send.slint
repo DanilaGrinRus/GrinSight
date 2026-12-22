@@ -243,6 +243,9 @@ export component SendSheet inherits Sheet {
     // behind "Another way of delivery"
     private property <string> whom-line;
     in-out property <bool> ways-open: false;
+    /// 0.6.0: the contacts paid last, newest first; empty where nobody was paid yet.
+    in property <[int]> recent;
+    private property <[int]> first-shown: root.recent.length > 0 ? root.recent : [0, 1, 2, 3, 4];
     private property <bool> one-field: root.stepped && !root.by-hand;
     changed whom-line => {
         if Pasted.kind(root.whom-line) == 1 {
@@ -294,12 +297,13 @@ export component SendSheet inherits Sheet {
     }
     if root.on1 && (!root.by-hand && !root.retrying && root.contacts.length > 0): VerticalLayout {
         spacing: 8px;
-        Text { text: @tr("To"); color: Theme.muted; font-size: 13px; font-weight: 600; }
+        Text { text: root.recent.length > 0 ? @tr("Paid recently") : @tr("To"); color: Theme.muted; font-size: 13px; font-weight: 600; }
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
-            for name[i] in root.contacts: Rectangle {
-                visible: i < min(5, ContactRoutes.size(root.contacts.length));
+            for i in root.first-shown: Rectangle {
+                private property <string> name: i >= 0 && i < root.contacts.length ? root.contacts[i] : "";
+                visible: i >= 0 && i < min(root.contacts.length, ContactRoutes.size(root.contacts.length));
                 width: self.visible ? pill.preferred-width + 30px : 0px;
                 height: 40px;
                 border-radius: 20px;

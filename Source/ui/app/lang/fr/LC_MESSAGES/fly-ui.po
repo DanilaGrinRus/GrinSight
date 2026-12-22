@@ -11255,3 +11255,6 @@ msgstr "L’argent arrive quand le paiement est dans un bloc."
 #. runtime
 msgid "The payment is in a block and becomes final after its confirmations."
 msgstr "Le paiement est dans un bloc et devient définitif après ses confirmations."
+
+msgid "Paid recently"
+msgstr "Payés récemment"
