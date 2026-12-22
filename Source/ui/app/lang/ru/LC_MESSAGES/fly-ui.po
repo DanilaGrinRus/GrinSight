@@ -5910,3 +5910,12 @@ msgstr "Проверить файл"
 
 msgid "Save an encrypted copy or check one"
 msgstr "Сохранить зашифрованную копию или проверить её"
+
+msgid "Everything works"
+msgstr "Всё работает"
+
+msgid "Works, but not everything"
+msgstr "Работает, но не всё"
+
+msgid "There are problems"
+msgstr "Есть неполадки"

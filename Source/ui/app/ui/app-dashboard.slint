@@ -324,6 +324,13 @@ export component Dashboard inherits Rectangle {
     private property <bool> choosing-chat;
     changed chat-key => { root.choosing-chat = false; }
     property <bool> narrow: root.width < 760px;
+    // 0.6.0: one word for the whole state on a phone. "Everything works" is
+    // said only when the check is done and nothing is listed in Problems;
+    // while the check runs, its own words stay.
+    private property <bool> one-good: root.active-problems == 0 && root.verified-good;
+    private property <string> one-word: root.active-problems > 0
+        ? (root.verified-good ? @tr("Works, but not everything") : @tr("There are problems"))
+        : root.verified-good ? @tr("Everything works") : root.verified-chip;
     private property <bool> compact-nav: root.narrow;
     // The phone shows one of four parts at a time; the bar at the bottom picks it.
     in-out property <int> phone-tab: 0;
@@ -956,14 +963,18 @@ export component Dashboard inherits Rectangle {
         if !Device.phone: WalletReleaseLine { version: root.app-version; }
         HorizontalLayout {
             spacing: 8px;
-            Btn { kind: tonal; size: S; leading-icon: GuideSigns.network; text: @tr("Network center"); clicked => { root.link-open = true; } }
             PhoneStatus {
-                limit: max(90px, root.width - 222px);
-                text: root.verified-chip;
-                good: root.verified-good;
+                limit: max(90px, root.width - 84px);
+                text: root.one-word;
+                good: root.one-good;
                 clicked => { root.phone-status = true; }
             }
             Rectangle { horizontal-stretch: 1; }
+            Btn {
+                kind: tonal; size: S; leading-icon: GuideSigns.network; text: "";
+                accessible-label: @tr("Network center");
+                clicked => { root.link-open = true; }
+            }
         }
         if root.profile-notice: ProfileNotices {
             retired-point-path: root.retired-point-path;
@@ -995,7 +1006,11 @@ export component Dashboard inherits Rectangle {
                             details-shown: root.phone-details;
                             details => { root.phone-details = !root.phone-details; }
                         }
+                        // 0.6.0: a finished check is said once, by the word above the card
                         phone-sync-place := BalanceSync {
+                            // the row stays one element, so it comes back in place when the check starts again
+                            height: root.verified-good && !Money.searching ? 0px : 32px;
+                            visible: !root.verified-good || Money.searching;
                             search-progress: root.search-progress;
                             verified: root.verified-good;
                             status: root.sync-readiness;

@@ -11066,3 +11066,12 @@ msgstr "Zuletzt geprüfte Kopie: erstellt {}, heute."
 #. runtime
 msgid "Last checked copy: made {}, {} days ago."
 msgstr "Zuletzt geprüfte Kopie: erstellt {}, vor {} Tagen."
+
+msgid "Everything works"
+msgstr "Alles funktioniert"
+
+msgid "Works, but not everything"
+msgstr "Läuft, aber nicht alles"
+
+msgid "There are problems"
+msgstr "Es gibt Probleme"

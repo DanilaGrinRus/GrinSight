@@ -924,6 +924,8 @@ mod tests {
             refresh(&facts, false);
             let row = ElementHandle::find_by_element_id(&app, id).next().ok_or("balance status row")?;
             let height = row.size().height;
+            // 0.6.0: on a phone a finished check is said by the word above the card, and the row gives its place up
+            let done_height = if width == 360 { 0. } else { height };
             assert!(height > 0. && !gauge.get_elapsed().is_empty());
             assert_eq!(gauge.get_stage(), "Сбор состояния сети");
             facts.state = Some("at_tip".into());
@@ -940,7 +942,7 @@ mod tests {
             assert!(!app.get_verified_good());
             refresh(&facts, false);
             assert!(app.get_verified_good() && gauge.get_elapsed().is_empty());
-            assert_eq!(row.size().height, height);
+            assert_eq!(row.size().height, done_height);
             facts.state = Some("behind".into());
             facts.selected_height = Some(13);
             refresh(&facts, false);

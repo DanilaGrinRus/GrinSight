@@ -736,7 +736,8 @@ fn the_phone_wallet_shares_both_public_details_from_the_balance() -> Result<(), 
     app.set_phrase(KEY.into());
     app.set_identity_made(true);
     app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
-    screen.window.set_size(PhysicalSize::new(360, 640));
+    // 0.6.0: the shortcut sits under the amount, so the details open one row lower
+    screen.window.set_size(PhysicalSize::new(360, 700));
     screen.paint(360);
     assert_eq!(app.get_phone_tab(), 0);
     let shortcut = element(&app, "PhoneBalance::my-details")?;
@@ -744,7 +745,7 @@ fn the_phone_wallet_shares_both_public_details_from_the_balance() -> Result<(), 
     let position = shortcut.absolute_position();
     let size = shortcut.size();
     assert!(position.x >= 0. && position.x + size.width <= 360.);
-    assert!(position.y >= 0. && position.y + size.height <= 640.);
+    assert!(position.y >= 0. && position.y + size.height <= 700.);
     let shots = std::env::var_os("GRINSIGHT_TEST_PHONE_DETAILS_SHOTS").map(std::path::PathBuf::from);
     if let Some(dir) = &shots { crate::snapshot::draw(&screen.window, &dir.join("wallet.bmp"))?; }
     shortcut.mock_single_click(PointerEventButton::Left);
@@ -3475,7 +3476,8 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
         lamps.set_nostr_tone(1);
         screen.paint(width);
         if width == 360 {
-            button(&app, "ПРОВЕРЕНО")?.invoke_accessible_default_action();
+            // 0.6.0: a finished check with nothing in Problems is one word on a phone
+            button(&app, "Всё работает")?.invoke_accessible_default_action();
             assert!(app.get_phone_status());
             app.set_phone_status(false);
             screen.paint(width);

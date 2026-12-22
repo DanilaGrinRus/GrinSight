@@ -366,20 +366,6 @@ export component PhoneBalance inherits VerticalLayout {
         spacing: 4px;
         Muted { text: @tr("Available"); min-width: 0px; wrap: no-wrap; overflow: elide; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
         BalanceEye { }
-        PrivacyButton { clicked => { root.privacy(); } }
-        my-details := Btn {
-            kind: root.details-shown ? tonal : outline;
-            size: S;
-            min-height: 44px;
-            inset: 8px;
-            leading-icon: root.width >= 334px || root.width < 290px ? Icons.contact-card : "";
-            text: root.width < 290px ? "" : @tr("My details");
-            accessible-label: @tr("My details");
-            horizontal-stretch: 0;
-            accessible-checkable: true;
-            accessible-checked: root.details-shown;
-            clicked => { root.details(); }
-        }
     }
     BalanceAmount { amount: Money.display(root.balance); maximum: 44px; }
     if !Money.concealed && Money.known && (Money.has-reserved || Money.has-maturing): HorizontalLayout {
@@ -395,6 +381,26 @@ export component PhoneBalance inherits VerticalLayout {
     }
     if Money.known && Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.muted; }
     if !Money.concealed && !Money.known && root.balance-note != "": Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
+    // 0.6.0: the address, the card and the coins are one quiet step away,
+    // not buttons beside the amount
+    HorizontalLayout {
+        spacing: 8px;
+        if root.details-shown: PrivacyButton { clicked => { root.privacy(); } }
+        Rectangle { horizontal-stretch: 1; }
+        my-details := Btn {
+            kind: root.details-shown ? tonal : text;
+            size: S;
+            min-height: 44px;
+            inset: 8px;
+            leading-icon: Icons.contact-card;
+            text: @tr("My details");
+            accessible-label: @tr("My details");
+            horizontal-stretch: 0;
+            accessible-checkable: true;
+            accessible-checked: root.details-shown;
+            clicked => { root.details(); }
+        }
+    }
 }
 
 export component PhoneNavItem inherits Rectangle {

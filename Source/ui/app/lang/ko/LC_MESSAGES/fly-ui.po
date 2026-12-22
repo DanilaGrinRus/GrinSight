@@ -11066,3 +11066,12 @@ msgstr "마지막으로 확인한 사본: {}에 만듦, 오늘."
 #. runtime
 msgid "Last checked copy: made {}, {} days ago."
 msgstr "마지막으로 확인한 사본: {}에 만듦, {}일 전."
+
+msgid "Everything works"
+msgstr "모두 정상"
+
+msgid "Works, but not everything"
+msgstr "작동하지만 일부만"
+
+msgid "There are problems"
+msgstr "문제가 있습니다"

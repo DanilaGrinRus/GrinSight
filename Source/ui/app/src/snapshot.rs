@@ -1331,6 +1331,65 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// 0.6.0: the main screen on a phone says the whole state in one word.
+/// Pictures of the three states, with synthetic data and no host.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_home() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    let theme = app.global::<Theme>();
+    for lang in ["ru", "en"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        app.set_all_ops(model([("Boris", "Борис", "+12.00"), ("Anna", "Аня", "−1.50"), ("Vera", "Вера", "+0.75")].into_iter().map(|(en, ru, amount)| ui::OpLine {
+            who: tr(en, ru).into(), sub: tr("In a block", "В блоке").into(),
+            amount: amount.into(), incoming: amount.starts_with('+'), day: tr("Today", "Сегодня").into(),
+            ..Default::default()
+        }).collect()));
+        app.set_page(1);
+        app.set_sheet(0);
+        for (width, height) in [(360, 800), (600, 850)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            let shot = |name: &str| {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))
+            };
+            let label = |text: &str| i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, text).next().is_some();
+            app.set_verified_good(true);
+            app.set_verified_chip(tr("Synced", "Синхронизирован").into());
+            app.set_active_problems(0);
+            shot("home-good")?;
+            assert!(label(tr("Everything works", "Всё работает")) && label(tr("Network center", "Центр связи")), "{lang} {width}");
+            app.set_active_problems(1);
+            shot("home-partly")?;
+            assert!(label(tr("Works, but not everything", "Работает, но не всё")), "{lang} {width}");
+            app.set_verified_good(false);
+            shot("home-problems")?;
+            assert!(label(tr("There are problems", "Есть неполадки")), "{lang} {width}");
+            // while the check runs and nothing is wrong, its own words stay
+            app.set_active_problems(0);
+            app.set_verified_chip(tr("Checking the chain", "Сверяется с сетью").into());
+            shot("home-checking")?;
+            assert!(label(tr("Checking the chain", "Сверяется с сетью")) && !label(tr("Everything works", "Всё работает")), "{lang} {width}");
+        }
+    }
+    Ok(())
+}
+
 /// 0.5.9: the transfer file window saves a copy or checks one. Pictures of
 /// both modes and of what a check shows, with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]

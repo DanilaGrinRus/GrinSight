@@ -11066,3 +11066,12 @@ msgstr "最後に確認したコピー: {} 作成、今日。"
 #. runtime
 msgid "Last checked copy: made {}, {} days ago."
 msgstr "最後に確認したコピー: {} 作成、{} 日前。"
+
+msgid "Everything works"
+msgstr "すべて正常"
+
+msgid "Works, but not everything"
+msgstr "動作中、一部に問題"
+
+msgid "There are problems"
+msgstr "問題があります"

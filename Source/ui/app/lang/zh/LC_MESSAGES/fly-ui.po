@@ -11066,3 +11066,12 @@ msgstr "上次检查的副本：创建于 {}，今天。"
 #. runtime
 msgid "Last checked copy: made {}, {} days ago."
 msgstr "上次检查的副本：创建于 {}，{} 天前。"
+
+msgid "Everything works"
+msgstr "一切正常"
+
+msgid "Works, but not everything"
+msgstr "可用，但不完整"
+
+msgid "There are problems"
+msgstr "存在问题"

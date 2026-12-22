@@ -1396,7 +1396,8 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     };
     paint();
     // Payments is a feed action, People and More are in the bottom bar.
-    for name in ["VERIFIED", "Lock the wallet", "Send", "Receive", "Wallet", "Payments", "People", "More"] {
+    // 0.6.0: a finished check with nothing in Problems reads "Everything works" on a phone
+    for name in ["Everything works", "Network center", "Lock the wallet", "Send", "Receive", "Wallet", "Payments", "People", "More"] {
         let control = button(&app, name)?;
         assert!(inside(&control), "{name} leaves the screen");
         assert!(control.size().height >= 36., "{name} is too small to press");
@@ -1437,7 +1438,7 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     paint();
     assert!(!app.global::<crate::ui::People>().get_open());
     // the mark of the header, opened
-    button(&app, "VERIFIED")?.invoke_accessible_default_action();
+    button(&app, "Everything works")?.invoke_accessible_default_action();
     paint();
     assert!(app.get_phone_status());
     button(&app, "Details")?.invoke_accessible_default_action();
