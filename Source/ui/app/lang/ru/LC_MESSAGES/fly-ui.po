@@ -5895,3 +5895,18 @@ msgstr "Открыть в отдельном окне"
 
 msgid "Recent failure"
 msgstr "Недавний сбой"
+
+msgid "Save a copy"
+msgstr "Сохранить копию"
+
+msgid "Check a copy"
+msgstr "Проверить копию"
+
+msgid "The file is opened with its password and read. Nothing is written and this wallet is not changed."
+msgstr "Файл открывается своим паролем и читается. Ничего не записывается, этот кошелёк не меняется."
+
+msgid "Transfer file (.gst)"
+msgstr "Файл переноса (.gst)"
+
+msgid "Check the file"
+msgstr "Проверить файл"

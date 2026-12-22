@@ -1331,6 +1331,74 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// 0.5.9: the transfer file window saves a copy or checks one. Pictures of
+/// both modes and of what a check shows, with synthetic data and no host.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let lines = |words: &[&str]| model(words.iter().map(|line| slint::SharedString::from(*line)).collect::<Vec<_>>());
+    for lang in ["ru", "en"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            let shot = |name: &str| {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))
+            };
+            app.set_page(1);
+            app.set_transfer_system_picker(false);
+            app.set_transfer_mode(0);
+            app.set_transfer_found(lines(&[]));
+            app.set_transfer_found_other(false);
+            app.set_transfer_path("".into());
+            app.set_sheet_error("".into());
+            app.set_security_note("".into());
+            app.set_sheet(28);
+            shot("copy-save")?;
+            app.set_transfer_mode(1);
+            app.set_transfer_path(r"C:\Users\anna\Documents\grinsight-profile.gst".into());
+            app.set_security_note(tr("Transfer file saved. Keep its password separate. Enter the file password once more to check that the copy can be read.",
+                "Файл переноса сохранён. Храните пароль отдельно. Введите пароль файла ещё раз, чтобы проверить, что копия читается.").into());
+            shot("copy-saved")?;
+            app.set_security_note("".into());
+            let made = crate::fill(tr("Made {}", "Создана {}"), &[&crate::report_time(1_797_950_000)]);
+            let counts = crate::fill(tr("Contacts: {} · messages: {} · payments: {} · groups: {}", "Контактов: {} · сообщений: {} · платежей: {} · групп: {}"), &["3", "12", "5", "1"]);
+            let coins = tr("Coins are not in the file: they are restored from the recovery words.", "Монет в файле нет: они восстанавливаются по словам восстановления.");
+            app.set_transfer_found(lines(&[tr("The copy can be read. It is of this wallet.", "Копия читается. Она от этого кошелька."), &made, &counts, coins]));
+            shot("copy-own")?;
+            app.set_transfer_found(lines(&[tr("The copy can be read, but it is of another wallet.", "Копия читается, но она от другого кошелька."), &made, &counts, coins]));
+            app.set_transfer_found_other(true);
+            shot("copy-other")?;
+            app.set_transfer_found(lines(&[]));
+            app.set_transfer_found_other(false);
+            app.set_sheet_error(tr("The file did not open: the password is wrong or the file was changed. The two cannot be told apart.",
+                "Файл не открылся: неверный пароль или файл изменён. Отличить одно от другого нельзя.").into());
+            shot("copy-refused")?;
+            // closing the window leaves nothing for the next opening
+            app.set_sheet(0);
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            assert_eq!((app.get_transfer_mode(), app.get_transfer_path().is_empty()), (0, true), "{lang} {width}");
+        }
+    }
+    Ok(())
+}
+
 /// 0.5.9: a text pasted into the command line is named in one row, and
 /// picking the row opens the window that reads it. Pictures for review and
 /// the checks of what opens, with synthetic data and no host.

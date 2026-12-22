@@ -1284,14 +1284,37 @@ export component ProfileTransferSheet inherits Sheet {
     in property <string> error;
     in property <string> done-note;
     in-out property <string> path;
+    // 0.5.9: 0 saves a new file, 1 checks one that is there
+    in-out property <int> mode;
+    // what the check found: the lines to show, and whether the file is of another wallet
+    in property <[string]> found;
+    in property <bool> found-other;
     callback choose();
     callback save(string, string, string, string);
+    callback choose-existing();
+    callback check(string, string);
+    callback mode-changed();
+    // the passwords, held here: a field that is not shown has no name to ask
+    private property <string> wallet-password;
+    private property <string> file-password;
+    private property <string> file-password-again;
     title: @tr("Profile transfer file");
     title-icon: Icons.file-text;
     can-close: !root.busy;
     row-spacing: 8px;
-    Muted {
+    // the system's window of places on a phone hands over no file to read yet
+    if !root.system-picker: Segmented {
+        Row {
+            Segment { text: @tr("Save a copy"); enabled: !root.busy; selected: root.mode == 0; clicked => { root.mode = 0; root.wallet-password = ""; root.file-password = ""; root.file-password-again = ""; root.mode-changed(); } }
+            Segment { text: @tr("Check a copy"); enabled: !root.busy; selected: root.mode == 1; clicked => { root.mode = 1; root.wallet-password = ""; root.file-password = ""; root.file-password-again = ""; root.mode-changed(); } }
+        }
+    }
+    if root.mode == 0: Muted {
         text: @tr("Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret.");
+        wrap: word-wrap;
+    }
+    if root.mode == 1: Muted {
+        text: @tr("The file is opened with its password and read. Nothing is written and this wallet is not changed.");
         wrap: word-wrap;
     }
     Muted {
@@ -1300,32 +1323,59 @@ export component ProfileTransferSheet inherits Sheet {
     }
     if !root.system-picker: HorizontalLayout {
         spacing: 8px;
-        Field { hint: @tr("New local file (.gst)"); text <=> root.path; enabled: !root.busy; input-height: 42px; horizontal-stretch: 1; }
-        Btn { text: @tr("Choose"); enabled: !root.busy; clicked => { root.choose(); } }
+        Field {
+            hint: root.mode == 1 ? @tr("Transfer file (.gst)") : @tr("New local file (.gst)");
+            text <=> root.path; enabled: !root.busy; input-height: 42px; horizontal-stretch: 1;
+        }
+        Btn { text: @tr("Choose"); enabled: !root.busy; clicked => { if (root.mode == 1) { root.choose-existing(); } else { root.choose(); } } }
     }
-    wallet := Field {
+    if root.mode == 0: Field {
         label: @tr("Wallet password"); password-field: true; enabled: !root.busy; input-height: 42px;
-        accepted => { first.focus-it(); }
+        text <=> root.wallet-password;
     }
-    first := Field {
+    Field {
         label: @tr("File password"); password-field: true; enabled: !root.busy; input-height: 42px;
-        accepted => { second.focus-it(); }
+        text <=> root.file-password;
     }
-    second := Field { label: @tr("Once more"); password-field: true; enabled: !root.busy; input-height: 42px; }
-    Muted {
+    if root.mode == 0: Field {
+        label: @tr("Once more"); password-field: true; enabled: !root.busy; input-height: 42px;
+        text <=> root.file-password-again;
+    }
+    if root.mode == 0: Muted {
         text: @tr("Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8.");
         wrap: word-wrap;
     }
     if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: char-wrap; }
     if root.done-note != "": Muted { text: root.done-note; color: Theme.state-ok; wrap: word-wrap; }
-    Btn {
+    if root.mode == 1 && root.found.length > 0: Card {
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            for line[i] in root.found: Text {
+                text: line;
+                color: i == 0 ? (root.found-other ? Theme.warn : Theme.state-ok) : Theme.text;
+                font-size: 14px;
+                font-weight: i == 0 ? 600 : 400;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if root.mode == 0: Btn {
         kind: primary; busy: root.busy; busy-text: @tr("Saving…"); text: @tr("Save to a file");
-        enabled: !root.busy && (root.system-picker || root.path != "") && wallet.text != "" && first.text != "" && second.text != "";
+        enabled: !root.busy && (root.system-picker || root.path != "") && root.wallet-password != "" && root.file-password != "" && root.file-password-again != "";
         clicked => {
-            root.save(wallet.text, first.text, second.text, root.path);
-            wallet.clear();
-            first.clear();
-            second.clear();
+            root.save(root.wallet-password, root.file-password, root.file-password-again, root.path);
+            root.wallet-password = "";
+            root.file-password = "";
+            root.file-password-again = "";
+        }
+    }
+    if root.mode == 1: Btn {
+        kind: primary; busy: root.busy; busy-text: @tr("Checking…"); text: @tr("Check the file");
+        enabled: !root.busy && root.path != "" && root.file-password != "";
+        clicked => {
+            root.check(root.file-password, root.path);
+            root.file-password = "";
         }
     }
 }

@@ -179,9 +179,88 @@ fn save(client: &Client, folder_or_file: PathBuf, wallet: &str, first: &str, sec
 }
 
 fn success(app: &App) {
-    app.set_transfer_path(SharedString::new());
-    app.set_security_note(tr("Transfer file saved. Keep its password separate.",
-                             "Файл переноса сохранён. Храните пароль отдельно.").into());
+    // On a computer the path stays: the copy just made is the one to check.
+    if cfg!(target_os = "android") {
+        app.set_transfer_path(SharedString::new());
+        app.set_security_note(tr("Transfer file saved. Keep its password separate.",
+                                 "Файл переноса сохранён. Храните пароль отдельно.").into());
+        return;
+    }
+    clear_found(app);
+    app.set_transfer_mode(1);
+    app.set_security_note(tr("Transfer file saved. Keep its password separate. Enter the file password once more to check that the copy can be read.",
+                             "Файл переноса сохранён. Храните пароль отдельно. Введите пароль файла ещё раз, чтобы проверить, что копия читается.").into());
+}
+
+fn clear_found(app: &App) {
+    app.set_transfer_found(model(Vec::<SharedString>::new()));
+    app.set_transfer_found_other(false);
+}
+
+/// What the host's check of a file came to, in the window's words. Nothing
+/// of the host's own text is shown: a code this window does not know is the
+/// plain "could not be checked".
+fn check_refusal(err: &CallError) -> String {
+    let CallError::Rpc { name, .. } = err else { return say(err) };
+    match name.as_str() {
+        "transfer_path" => tr("Choose a local .gst file.", "Выберите локальный файл .gst."),
+        "transfer_read" => tr("The file could not be read.", "Файл не удалось прочитать."),
+        "transfer_not_a_file" => tr("This is not a GrinSight transfer file.", "Это не файл переноса GrinSight."),
+        "transfer_format" => tr("This transfer file has a format this version does not read.", "Этот файл переноса в формате, который эта версия не читает."),
+        "transfer_other_network" => tr("This transfer file is of another network (Mainnet or Testnet).", "Этот файл переноса от другой сети (Mainnet или Testnet)."),
+        "transfer_password" => tr("A file password has at least 12 characters.", "В пароле файла не меньше 12 символов."),
+        "transfer_damaged" => tr("The file is damaged: its length does not fit. It may be cut off or joined with something else.", "Файл повреждён: длина не сходится. Возможно, он оборван или склеен с чем-то ещё."),
+        "transfer_password_or_damaged" => tr("The file did not open: the password is wrong or the file was changed. The two cannot be told apart.", "Файл не открылся: неверный пароль или файл изменён. Отличить одно от другого нельзя."),
+        "transfer_contents" => tr("The file opened, but its contents do not pass the check of this version.", "Файл открылся, но его содержимое не проходит проверку этой версии."),
+        "locked" => tr("Unlock the wallet first.", "Сначала откройте кошелёк."),
+        _ => tr("The file could not be checked.", "Файл не удалось проверить."),
+    }.to_string()
+}
+
+/// The lines of a good check: whose copy it is first, then what is in it.
+/// `own` is this wallet's address; without it the owner is not named.
+fn found_lines(reply: &Value, own: &str) -> Option<(Vec<String>, bool)> {
+    let count = |key: &str| reply.get(key).and_then(Value::as_u64);
+    let created = count("created").filter(|at| *at > 0)?;
+    let address = reply.get("address").and_then(Value::as_str).filter(|a| !a.is_empty())?;
+    let (contacts, messages, payments, groups) = (count("contacts")?, count("messages")?, count("payments")?, count("groups")?);
+    let other = !own.is_empty() && own != address;
+    let whose = if own.is_empty() {
+        tr("The copy can be read.", "Копия читается.")
+    } else if other {
+        tr("The copy can be read, but it is of another wallet.", "Копия читается, но она от другого кошелька.")
+    } else {
+        tr("The copy can be read. It is of this wallet.", "Копия читается. Она от этого кошелька.")
+    };
+    let number = |n: u64| n.to_string();
+    Some((vec![
+        whose.to_string(),
+        fill(tr("Made {}", "Создана {}"), &[&crate::report_time(created)]),
+        fill(tr("Contacts: {} · messages: {} · payments: {} · groups: {}", "Контактов: {} · сообщений: {} · платежей: {} · групп: {}"),
+            &[&number(contacts), &number(messages), &number(payments), &number(groups)]),
+        tr("Coins are not in the file: they are restored from the recovery words.", "Монет в файле нет: они восстанавливаются по словам восстановления.").to_string(),
+    ], other))
+}
+
+fn verify(client: &Client, path: &str, password: &str) -> Result<Value, String> {
+    client.call_secrets("host.profile.verify_transfer", json!({"path":path}), &[("transfer_password", password)], SLOW)
+        .map_err(|err| check_refusal(&err))
+}
+
+#[cfg(not(target_os = "android"))]
+fn source_chosen(app: &App, choice: crate::export::Choice) {
+    use crate::export::Choice;
+    if !open(app) { return; }
+    app.set_sheet_busy(false);
+    match choice {
+        Choice::Cancelled => {}
+        Choice::Path(path) => match path.to_str() {
+            Some(text) => app.set_transfer_path(text.into()),
+            None => app.set_sheet_error(tr("Choose a local .gst file.", "Выберите локальный файл .gst.").into()),
+        },
+        // no window of files here: the path is typed or pasted
+        Choice::Unavailable => app.set_sheet_error(tr("Type or paste the path of the .gst file.", "Впишите или вставьте путь к файлу .gst.").into()),
+    }
 }
 
 #[cfg(target_os = "android")]
@@ -216,6 +295,53 @@ pub(super) fn wire(app: &App) {
             }
         });
     }
+    let weak = app.as_weak();
+    app.on_transfer_mode_changed(move || {
+        if let Some(app) = weak.upgrade() { clear_found(&app); }
+    });
+    #[cfg(not(target_os = "android"))]
+    {
+        let weak = app.as_weak();
+        app.on_choose_transfer_source(move || {
+            let Some(app) = weak.upgrade() else { return };
+            if !open(&app) || app.get_sheet_busy() { return; }
+            app.set_sheet_error(SharedString::new());
+            app.set_security_note(SharedString::new());
+            clear_found(&app);
+            if let Some(dir) = crate::export::fixed_folder() {
+                return source_chosen(&app, crate::export::Choice::Path(dir.join(NAME)));
+            }
+            if crate::export::ON_MAIN_THREAD {
+                return source_chosen(&app, crate::export::Choice::Unavailable);
+            }
+            app.set_sheet_busy(true);
+            spawn(&app, || crate::export::choose_existing("gst", "GrinSight"), source_chosen);
+        });
+    }
+    let weak = app.as_weak();
+    app.on_check_transfer_file(move |password, path| {
+        let Some(app) = weak.upgrade() else { return };
+        if !open(&app) || app.get_sheet_busy() { return; }
+        app.set_security_note(SharedString::new());
+        app.set_sheet_error(SharedString::new());
+        clear_found(&app);
+        let Some(client) = client() else { return app.set_sheet_error(say(&CallError::Gone).into()) };
+        let password = Zeroizing::new(password.to_string());
+        let path = path.trim().trim_matches('"').to_string();
+        let own = app.get_address_full().to_string();
+        app.set_sheet_busy(true);
+        spawn(&app, move || verify(&client, &path, &password), move |app, result| {
+            if !open(app) { return; }
+            app.set_sheet_busy(false);
+            match result.and_then(|reply| found_lines(&reply, &own).ok_or_else(|| check_refusal(&CallError::Gone))) {
+                Ok((lines, other)) => {
+                    app.set_transfer_found(model(lines.into_iter().map(SharedString::from).collect::<Vec<_>>()));
+                    app.set_transfer_found_other(other);
+                }
+                Err(note) => app.set_sheet_error(note.into()),
+            }
+        });
+    });
     let weak = app.as_weak();
     app.on_save_transfer_file(move |old, first, second, path| {
         let Some(app) = weak.upgrade() else { return };
@@ -259,6 +385,36 @@ pub(super) fn wire(app: &App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0.5.9: a good check says whose copy it is and what is in it; a reply
+    /// without its numbers is not shown as a good one; refusals are the
+    /// window's own words, never the host's.
+    #[test]
+    fn a_checked_copy_is_told_in_the_windows_words() {
+        let reply = json!({"bytes": 5000, "version": "0.5.5", "network": "test", "created": 1_800_000_000u64,
+            "address": "tgrin1own", "messenger": true, "contacts": 3, "messages": 12, "groups": 1, "payments": 5, "kept": 0, "automatic": 0});
+        let (own, other) = (found_lines(&reply, "tgrin1own").unwrap_or_default(), found_lines(&reply, "tgrin1else").unwrap_or_default());
+        assert_eq!((own.0.len(), own.1, other.1), (4, false, true));
+        assert!(own.0.first().is_some_and(|line| line.contains("this wallet")) && other.0.first().is_some_and(|line| line.contains("another wallet")));
+        assert!(own.0.get(2).is_some_and(|line| line == "Contacts: 3 · messages: 12 · payments: 5 · groups: 1"));
+        assert!(own.0.iter().all(|line| !line.contains("tgrin1")), "the address is compared, not shown");
+        // without this wallet's address the owner is not named
+        assert_eq!(found_lines(&reply, "").map(|found| found.1), Some(false));
+        for missing in ["created", "address", "contacts", "payments"] {
+            let mut cut = reply.clone();
+            if let Some(fields) = cut.as_object_mut() { fields.remove(missing); }
+            assert!(found_lines(&cut, "tgrin1own").is_none(), "{missing}");
+        }
+        let said = |name: &str| check_refusal(&CallError::Rpc { code: -32056, name: name.into(), message: "C:\\secret\\path do-not-echo".into() });
+        let known = ["transfer_path", "transfer_read", "transfer_not_a_file", "transfer_format", "transfer_other_network",
+            "transfer_password", "transfer_damaged", "transfer_password_or_damaged", "transfer_contents", "locked"];
+        let mut words: Vec<String> = known.iter().map(|name| said(name)).collect();
+        assert!(words.iter().all(|line| !line.contains("do-not-echo") && line.ends_with('.')));
+        words.sort();
+        words.dedup();
+        assert_eq!(words.len(), known.len(), "every refusal has words of its own");
+        assert_eq!(said("something_new"), "The file could not be checked.");
+    }
 
     #[test]
     #[cfg(not(target_os = "android"))]

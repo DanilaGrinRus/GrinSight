@@ -9,7 +9,7 @@
 #[cfg(not(target_os = "android"))]
 mod desktop;
 #[cfg(not(target_os = "android"))]
-pub(crate) use desktop::{choose, downloads, fixed_folder, run, Choice, ON_MAIN_THREAD};
+pub(crate) use desktop::{choose, choose_existing, downloads, fixed_folder, run, Choice, ON_MAIN_THREAD};
 #[cfg(all(not(target_os = "android"), any(test, feature = "qa-tools")))]
 pub(crate) use desktop::use_folder;
 

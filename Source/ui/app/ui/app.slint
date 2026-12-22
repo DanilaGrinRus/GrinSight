@@ -451,6 +451,12 @@ export component App inherits Window {
     in property <bool> transfer-system-picker;
     callback choose-transfer-path();
     callback save-transfer-file(string, string, string, string);
+    in-out property <int> transfer-mode;
+    in property <[string]> transfer-found;
+    in property <bool> transfer-found-other;
+    callback choose-transfer-source();
+    callback check-transfer-file(string, string);
+    callback transfer-mode-changed();
     in-out property <int> send-to: -1;
     in property <bool> send-contact-retry;
     in property <bool> contact-tor-wait;
@@ -473,6 +479,8 @@ export component App inherits Window {
     private property <int> sheet-back;
     changed sheet => {
         if root.sheet-was == 28 {
+            root.transfer-mode = 0;
+            root.transfer-mode-changed();
             root.transfer-path = "";
             root.security-note = "";
             root.sheet-error = "";
@@ -1820,6 +1828,12 @@ export component App inherits Window {
             done-note: root.security-note;
             choose => { root.choose-transfer-path(); }
             save(a, b, c, p) => { root.save-transfer-file(a, b, c, p); }
+            mode <=> root.transfer-mode;
+            found: root.transfer-found;
+            found-other: root.transfer-found-other;
+            choose-existing => { root.choose-transfer-source(); }
+            check(password, p) => { root.check-transfer-file(password, p); }
+            mode-changed => { root.sheet-error = ""; root.security-note = ""; root.transfer-mode-changed(); }
             close => { if !root.sheet-busy { root.sheet-closed(28); root.sheet = 0; } }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 7: SecuritySheet {

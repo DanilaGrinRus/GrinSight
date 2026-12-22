@@ -10963,3 +10963,94 @@ msgstr "グループのメッセージ"
 #. runtime
 msgid "it is read in the conversation of the group"
 msgstr "グループの会話の中で読み取られます"
+
+msgid "Save a copy"
+msgstr "コピーを保存"
+
+msgid "Check a copy"
+msgstr "コピーを確認"
+
+msgid "The file is opened with its password and read. Nothing is written and this wallet is not changed."
+msgstr "ファイルはそのパスワードで開いて読み取ります。何も書き込まれず、このウォレットは変更されません。"
+
+msgid "Transfer file (.gst)"
+msgstr "移行ファイル (.gst)"
+
+msgid "Check the file"
+msgstr "ファイルを確認"
+
+#. runtime
+msgid "Transfer file saved. Keep its password separate. Enter the file password once more to check that the copy can be read."
+msgstr "移行ファイルを保存しました。パスワードは別に保管してください。コピーが読めることを確認するため、ファイルのパスワードをもう一度入力してください。"
+
+#. runtime
+msgid "Choose a local .gst file."
+msgstr "ローカルの .gst ファイルを選んでください。"
+
+#. runtime
+msgid "The file could not be read."
+msgstr "ファイルを読み取れませんでした。"
+
+#. runtime
+msgid "This is not a GrinSight transfer file."
+msgstr "これは GrinSight の移行ファイルではありません。"
+
+#. runtime
+msgid "This transfer file has a format this version does not read."
+msgstr "この移行ファイルは、このバージョンでは読めない形式です。"
+
+#. runtime
+msgid "This transfer file is of another network (Mainnet or Testnet)."
+msgstr "この移行ファイルは別のネットワーク（Mainnet または Testnet）のものです。"
+
+#. runtime
+msgid "A file password has at least 12 characters."
+msgstr "ファイルのパスワードは12文字以上です。"
+
+#. runtime
+msgid "The file is damaged: its length does not fit. It may be cut off or joined with something else."
+msgstr "ファイルが壊れています。長さが合いません。途中で切れているか、別のものと連結されている可能性があります。"
+
+#. runtime
+msgid "The file did not open: the password is wrong or the file was changed. The two cannot be told apart."
+msgstr "ファイルを開けませんでした。パスワードが違うか、ファイルが変更されています。どちらかは区別できません。"
+
+#. runtime
+msgid "The file opened, but its contents do not pass the check of this version."
+msgstr "ファイルは開けましたが、内容がこのバージョンの検査に通りません。"
+
+#. runtime
+msgid "Unlock the wallet first."
+msgstr "先にウォレットのロックを解除してください。"
+
+#. runtime
+msgid "The file could not be checked."
+msgstr "ファイルを確認できませんでした。"
+
+#. runtime
+msgid "The copy can be read."
+msgstr "コピーは読み取れます。"
+
+#. runtime
+msgid "The copy can be read, but it is of another wallet."
+msgstr "コピーは読み取れますが、別のウォレットのものです。"
+
+#. runtime
+msgid "The copy can be read. It is of this wallet."
+msgstr "コピーは読み取れます。このウォレットのものです。"
+
+#. runtime
+msgid "Made {}"
+msgstr "作成 {}"
+
+#. runtime
+msgid "Contacts: {} · messages: {} · payments: {} · groups: {}"
+msgstr "連絡先: {} · メッセージ: {} · 支払い: {} · グループ: {}"
+
+#. runtime
+msgid "Coins are not in the file: they are restored from the recovery words."
+msgstr "コインはファイルに含まれません。復元用の単語から復元します。"
+
+#. runtime
+msgid "Type or paste the path of the .gst file."
+msgstr ".gst ファイルのパスを入力するか貼り付けてください。"

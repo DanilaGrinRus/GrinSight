@@ -10963,3 +10963,94 @@ msgstr "群组消息"
 #. runtime
 msgid "it is read in the conversation of the group"
 msgstr "它在群组对话中读取"
+
+msgid "Save a copy"
+msgstr "保存副本"
+
+msgid "Check a copy"
+msgstr "检查副本"
+
+msgid "The file is opened with its password and read. Nothing is written and this wallet is not changed."
+msgstr "文件会用它的密码打开并读取。不会写入任何内容，此钱包不会被更改。"
+
+msgid "Transfer file (.gst)"
+msgstr "转移文件 (.gst)"
+
+msgid "Check the file"
+msgstr "检查文件"
+
+#. runtime
+msgid "Transfer file saved. Keep its password separate. Enter the file password once more to check that the copy can be read."
+msgstr "转移文件已保存。请将其密码分开保管。请再次输入文件密码，以检查副本能否读取。"
+
+#. runtime
+msgid "Choose a local .gst file."
+msgstr "请选择本地 .gst 文件。"
+
+#. runtime
+msgid "The file could not be read."
+msgstr "无法读取文件。"
+
+#. runtime
+msgid "This is not a GrinSight transfer file."
+msgstr "这不是 GrinSight 转移文件。"
+
+#. runtime
+msgid "This transfer file has a format this version does not read."
+msgstr "此转移文件的格式当前版本无法读取。"
+
+#. runtime
+msgid "This transfer file is of another network (Mainnet or Testnet)."
+msgstr "此转移文件属于另一个网络（Mainnet 或 Testnet）。"
+
+#. runtime
+msgid "A file password has at least 12 characters."
+msgstr "文件密码至少有 12 个字符。"
+
+#. runtime
+msgid "The file is damaged: its length does not fit. It may be cut off or joined with something else."
+msgstr "文件已损坏：长度不符。它可能被截断或与其他内容拼接。"
+
+#. runtime
+msgid "The file did not open: the password is wrong or the file was changed. The two cannot be told apart."
+msgstr "文件未能打开：密码错误或文件已被更改。两者无法区分。"
+
+#. runtime
+msgid "The file opened, but its contents do not pass the check of this version."
+msgstr "文件已打开，但其内容未通过当前版本的检查。"
+
+#. runtime
+msgid "Unlock the wallet first."
+msgstr "请先解锁钱包。"
+
+#. runtime
+msgid "The file could not be checked."
+msgstr "无法检查文件。"
+
+#. runtime
+msgid "The copy can be read."
+msgstr "副本可以读取。"
+
+#. runtime
+msgid "The copy can be read, but it is of another wallet."
+msgstr "副本可以读取，但它属于另一个钱包。"
+
+#. runtime
+msgid "The copy can be read. It is of this wallet."
+msgstr "副本可以读取。它属于此钱包。"
+
+#. runtime
+msgid "Made {}"
+msgstr "创建于 {}"
+
+#. runtime
+msgid "Contacts: {} · messages: {} · payments: {} · groups: {}"
+msgstr "联系人：{} · 消息：{} · 付款：{} · 群组：{}"
+
+#. runtime
+msgid "Coins are not in the file: they are restored from the recovery words."
+msgstr "文件中没有币：它们通过恢复助记词恢复。"
+
+#. runtime
+msgid "Type or paste the path of the .gst file."
+msgstr "请输入或粘贴 .gst 文件的路径。"

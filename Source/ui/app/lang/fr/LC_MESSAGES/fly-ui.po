@@ -10963,3 +10963,94 @@ msgstr "Un message de groupe"
 #. runtime
 msgid "it is read in the conversation of the group"
 msgstr "il se lit dans la conversation du groupe"
+
+msgid "Save a copy"
+msgstr "Enregistrer une copie"
+
+msgid "Check a copy"
+msgstr "Vérifier une copie"
+
+msgid "The file is opened with its password and read. Nothing is written and this wallet is not changed."
+msgstr "Le fichier est ouvert avec son mot de passe et lu. Rien n’est écrit et ce portefeuille n’est pas modifié."
+
+msgid "Transfer file (.gst)"
+msgstr "Fichier de transfert (.gst)"
+
+msgid "Check the file"
+msgstr "Vérifier le fichier"
+
+#. runtime
+msgid "Transfer file saved. Keep its password separate. Enter the file password once more to check that the copy can be read."
+msgstr "Fichier de transfert enregistré. Conservez son mot de passe séparément. Saisissez encore une fois le mot de passe du fichier pour vérifier que la copie est lisible."
+
+#. runtime
+msgid "Choose a local .gst file."
+msgstr "Choisissez un fichier .gst local."
+
+#. runtime
+msgid "The file could not be read."
+msgstr "Le fichier n’a pas pu être lu."
+
+#. runtime
+msgid "This is not a GrinSight transfer file."
+msgstr "Ce n’est pas un fichier de transfert GrinSight."
+
+#. runtime
+msgid "This transfer file has a format this version does not read."
+msgstr "Ce fichier de transfert a un format que cette version ne lit pas."
+
+#. runtime
+msgid "This transfer file is of another network (Mainnet or Testnet)."
+msgstr "Ce fichier de transfert appartient à un autre réseau (Mainnet ou Testnet)."
+
+#. runtime
+msgid "A file password has at least 12 characters."
+msgstr "Un mot de passe de fichier compte au moins 12 caractères."
+
+#. runtime
+msgid "The file is damaged: its length does not fit. It may be cut off or joined with something else."
+msgstr "Le fichier est endommagé : sa longueur ne correspond pas. Il est peut-être tronqué ou accolé à autre chose."
+
+#. runtime
+msgid "The file did not open: the password is wrong or the file was changed. The two cannot be told apart."
+msgstr "Le fichier ne s’est pas ouvert : le mot de passe est incorrect ou le fichier a été modifié. Impossible de distinguer les deux."
+
+#. runtime
+msgid "The file opened, but its contents do not pass the check of this version."
+msgstr "Le fichier s’est ouvert, mais son contenu ne passe pas la vérification de cette version."
+
+#. runtime
+msgid "Unlock the wallet first."
+msgstr "Déverrouillez d’abord le portefeuille."
+
+#. runtime
+msgid "The file could not be checked."
+msgstr "Le fichier n’a pas pu être vérifié."
+
+#. runtime
+msgid "The copy can be read."
+msgstr "La copie est lisible."
+
+#. runtime
+msgid "The copy can be read, but it is of another wallet."
+msgstr "La copie est lisible, mais elle provient d’un autre portefeuille."
+
+#. runtime
+msgid "The copy can be read. It is of this wallet."
+msgstr "La copie est lisible. Elle provient de ce portefeuille."
+
+#. runtime
+msgid "Made {}"
+msgstr "Créée {}"
+
+#. runtime
+msgid "Contacts: {} · messages: {} · payments: {} · groups: {}"
+msgstr "Contacts : {} · messages : {} · paiements : {} · groupes : {}"
+
+#. runtime
+msgid "Coins are not in the file: they are restored from the recovery words."
+msgstr "Les pièces ne sont pas dans le fichier : elles se restaurent à partir des mots de récupération."
+
+#. runtime
+msgid "Type or paste the path of the .gst file."
+msgstr "Saisissez ou collez le chemin du fichier .gst."

@@ -10963,3 +10963,94 @@ msgstr "그룹 메시지"
 #. runtime
 msgid "it is read in the conversation of the group"
 msgstr "그룹 대화에서 읽힙니다"
+
+msgid "Save a copy"
+msgstr "사본 저장"
+
+msgid "Check a copy"
+msgstr "사본 확인"
+
+msgid "The file is opened with its password and read. Nothing is written and this wallet is not changed."
+msgstr "파일을 해당 비밀번호로 열어 읽습니다. 아무것도 기록하지 않으며 이 지갑은 바뀌지 않습니다."
+
+msgid "Transfer file (.gst)"
+msgstr "이전 파일 (.gst)"
+
+msgid "Check the file"
+msgstr "파일 확인"
+
+#. runtime
+msgid "Transfer file saved. Keep its password separate. Enter the file password once more to check that the copy can be read."
+msgstr "이전 파일을 저장했습니다. 비밀번호는 따로 보관하세요. 사본을 읽을 수 있는지 확인하려면 파일 비밀번호를 한 번 더 입력하세요."
+
+#. runtime
+msgid "Choose a local .gst file."
+msgstr "로컬 .gst 파일을 선택하세요."
+
+#. runtime
+msgid "The file could not be read."
+msgstr "파일을 읽을 수 없습니다."
+
+#. runtime
+msgid "This is not a GrinSight transfer file."
+msgstr "GrinSight 이전 파일이 아닙니다."
+
+#. runtime
+msgid "This transfer file has a format this version does not read."
+msgstr "이 이전 파일은 이 버전이 읽지 못하는 형식입니다."
+
+#. runtime
+msgid "This transfer file is of another network (Mainnet or Testnet)."
+msgstr "이 이전 파일은 다른 네트워크(Mainnet 또는 Testnet)의 것입니다."
+
+#. runtime
+msgid "A file password has at least 12 characters."
+msgstr "파일 비밀번호는 12자 이상입니다."
+
+#. runtime
+msgid "The file is damaged: its length does not fit. It may be cut off or joined with something else."
+msgstr "파일이 손상되었습니다. 길이가 맞지 않습니다. 잘렸거나 다른 것과 이어 붙여졌을 수 있습니다."
+
+#. runtime
+msgid "The file did not open: the password is wrong or the file was changed. The two cannot be told apart."
+msgstr "파일이 열리지 않았습니다. 비밀번호가 틀렸거나 파일이 변경되었습니다. 둘을 구별할 수 없습니다."
+
+#. runtime
+msgid "The file opened, but its contents do not pass the check of this version."
+msgstr "파일은 열렸지만 내용이 이 버전의 검사를 통과하지 못했습니다."
+
+#. runtime
+msgid "Unlock the wallet first."
+msgstr "먼저 지갑을 잠금 해제하세요."
+
+#. runtime
+msgid "The file could not be checked."
+msgstr "파일을 확인할 수 없습니다."
+
+#. runtime
+msgid "The copy can be read."
+msgstr "사본을 읽을 수 있습니다."
+
+#. runtime
+msgid "The copy can be read, but it is of another wallet."
+msgstr "사본을 읽을 수 있지만 다른 지갑의 것입니다."
+
+#. runtime
+msgid "The copy can be read. It is of this wallet."
+msgstr "사본을 읽을 수 있습니다. 이 지갑의 것입니다."
+
+#. runtime
+msgid "Made {}"
+msgstr "만든 시각 {}"
+
+#. runtime
+msgid "Contacts: {} · messages: {} · payments: {} · groups: {}"
+msgstr "연락처: {} · 메시지: {} · 결제: {} · 그룹: {}"
+
+#. runtime
+msgid "Coins are not in the file: they are restored from the recovery words."
+msgstr "코인은 파일에 없습니다. 복구 단어로 복원합니다."
+
+#. runtime
+msgid "Type or paste the path of the .gst file."
+msgstr ".gst 파일의 경로를 입력하거나 붙여 넣으세요."

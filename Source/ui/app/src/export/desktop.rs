@@ -44,6 +44,21 @@ pub(crate) fn choose(export: &Export) -> Choice {
     }
 }
 
+/// Ask for a file that is already there, by its ending. Blocks until the
+/// user answers. Where there is no such window (macOS for now) the caller
+/// lets the path be typed.
+pub(crate) fn choose_existing(ending: &'static str, kind_words: &'static str) -> Choice {
+    #[cfg(windows)]
+    return windows_dialog::open(ending, kind_words);
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    return linux_dialog::open(ending);
+    #[allow(unreachable_code)]
+    {
+        let _ = (ending, kind_words);
+        Choice::Unavailable
+    }
+}
+
 /// The user's Downloads folder, if there is one.
 pub(crate) fn downloads() -> Option<PathBuf> {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
@@ -109,7 +124,10 @@ mod windows_dialog {
         CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
     };
     use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
-    use windows::Win32::UI::Shell::{FileSaveDialog, IFileSaveDialog, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, SIGDN_FILESYSPATH};
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT,
+        SIGDN_FILESYSPATH,
+    };
 
     /// HRESULT_FROM_WIN32(ERROR_CANCELLED)
     const CANCELLED: u32 = 0x8007_04C7;
@@ -124,6 +142,46 @@ mod windows_dialog {
             unsafe { CoUninitialize() };
         }
         choice
+    }
+
+    pub(super) fn open(ending: &str, kind_words: &str) -> Choice {
+        // SAFETY: as in `choose`: COM for this window only, on this thread.
+        let started = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+        let choice = show_open(ending, kind_words);
+        if started {
+            // SAFETY: matches the successful start above, on the same thread
+            unsafe { CoUninitialize() };
+        }
+        choice
+    }
+
+    fn show_open(ending: &str, kind_words: &str) -> Choice {
+        // SAFETY: the strings handed to the window outlive the calls that
+        // read them; the path the window returns is freed once, after reading.
+        unsafe {
+        let Ok(dialog) = CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) else {
+            return Choice::Unavailable;
+        };
+        let words = HSTRING::from(kind_words);
+        let pattern = HSTRING::from(format!("*.{ending}"));
+        let types = [COMDLG_FILTERSPEC { pszName: PCWSTR(words.as_ptr()), pszSpec: PCWSTR(pattern.as_ptr()) }];
+        let Ok(options) = dialog.GetOptions() else { return Choice::Unavailable };
+        let set = dialog.SetFileTypes(&types).is_ok()
+            && dialog.SetOptions(options | FOS_FILEMUSTEXIST | FOS_FORCEFILESYSTEM).is_ok();
+        if !set {
+            return Choice::Unavailable;
+        }
+        match dialog.Show(None) {
+            Ok(()) => {}
+            Err(e) if u32::from_ne_bytes(e.code().0.to_ne_bytes()) == CANCELLED => return Choice::Cancelled,
+            Err(_) => return Choice::Unavailable,
+        }
+        let Ok(item) = dialog.GetResult() else { return Choice::Unavailable };
+        let Ok(path) = item.GetDisplayName(SIGDN_FILESYSPATH) else { return Choice::Unavailable };
+        let text = path.to_string();
+        CoTaskMemFree(Some(path.0 as *const core::ffi::c_void));
+        text.map_or(Choice::Unavailable, |text| Choice::Path(PathBuf::from(text)))
+        }
     }
 
     fn show(export: &Export) -> Choice {
@@ -188,6 +246,26 @@ mod linux_dialog {
     use super::{Choice, Export};
     use std::path::PathBuf;
     use std::process::Command;
+
+    /// The same two programs, asked for a file that is there.
+    pub(super) fn open(ending: &str) -> Choice {
+        let start = super::downloads().unwrap_or_default();
+        let start = format!("{}/", start.to_string_lossy());
+        let filter = format!("*.{ending}");
+        let tries: [(&str, Vec<String>); 2] = [
+            ("zenity", vec!["--file-selection".into(), format!("--filename={start}"), format!("--file-filter={filter}")]),
+            ("kdialog", vec!["--getopenfilename".into(), start.clone(), filter.clone()]),
+        ];
+        for (program, args) in tries {
+            let Ok(out) = Command::new(program).args(&args).output() else { continue };
+            if out.status.success() {
+                let path = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
+                return if path.is_absolute() { Choice::Path(path) } else { Choice::Unavailable };
+            }
+            return if out.status.code() == Some(1) { Choice::Cancelled } else { Choice::Unavailable };
+        }
+        Choice::Unavailable
+    }
 
     /// zenity (GNOME and most others), then kdialog (KDE). Exit 1 is a
     /// cancel; a program that is not there is tried no further.
