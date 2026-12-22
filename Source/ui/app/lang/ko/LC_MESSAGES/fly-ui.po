@@ -6937,8 +6937,8 @@ msgid "The request goes into your conversation with {}. They see the amount and 
 msgstr "요청은 {}님과의 대화로 갑니다. 상대는 금액을 보고 결제하거나 거절합니다. 결제되기 전까지 요청을 취소할 수 있습니다."
 
 #. runtime
-msgid "paid"
-msgstr "결제됨"
+msgid "Matching transfer confirmed"
+msgstr "같은 금액의 이체가 확인됨"
 
 #. runtime
 msgid "declined"

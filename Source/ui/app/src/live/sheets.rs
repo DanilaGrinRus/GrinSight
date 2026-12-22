@@ -218,7 +218,7 @@ pub(super) fn open_invoice(app: &App, slate: String) {
     let asked = slate.clone();
     let request = payment_request::is_request(&asked);
     app.set_inv_address(SharedString::new());
-    app.set_inv_finished(false);
+    app.set_inv_recorded_op(SharedString::new());
     app.set_inv_resume(false);
     app.set_inv_request(request);
     spawn(

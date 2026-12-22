@@ -151,7 +151,11 @@ pub(super) fn reviewed(app: &App, request: String, review: &Value) {
     app.set_inv_address(view.recipient.full.into());
     app.set_inv_groups(model(view.recipient.groups.into_iter().map(Into::into).collect()));
     app.set_inv_resume(!view.finished && view.existing_op.is_some());
-    app.set_inv_finished(view.finished);
+    app.set_inv_recorded_op(if view.finished {
+        view.existing_op.as_deref().unwrap_or_default().into()
+    } else {
+        SharedString::new()
+    });
     app.set_inv_amount(amount(view.value).into());
     app.set_inv_fee(amount(view.fee).into());
     app.set_inv_total(amount(view.total).into());
@@ -218,6 +222,58 @@ mod tests {
     }
 
     #[test]
+    fn reopening_a_request_follows_the_exact_outgoing_payment_in_the_current_history() -> Result<(), Box<dyn std::error::Error>> {
+        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        wire_asks(&app);
+        app.set_live(true);
+        with(|f| f.testnet = Some(true));
+        let request = json!({"address":address_of_key(&[7; 32], true), "amount":"100", "fee":"2",
+            "request_id":"second", "paid_op":"right", "state":"confirmed"});
+        let outgoing = |op: &str| OpLine { operation_id: op.into(), amount: "100".into(), ..Default::default() };
+        let right = outgoing("right");
+        let wrong = outgoing("wrong");
+        let incoming = OpLine { incoming: true, ..right.clone() };
+        let flush = || slint::platform::update_timers_and_animations();
+        for page in [1, 4] {
+            app.set_page(page);
+            app.set_all_ops(model(vec![right.clone(), wrong.clone()]));
+            flush();
+            reviewed(&app, "signed".into(), &request);
+            flush();
+            assert!(with(|f| f.invoice.is_none()));
+            assert_eq!(app.get_sheet(), 10);
+            app.set_all_ops(model(vec![wrong.clone(), incoming.clone(), right.clone()]));
+            app.set_sheet(21);
+            flush();
+            assert_eq!(app.get_page(), page);
+            assert_eq!(app.get_op_detail(), 2, "opened from page {page}");
+            app.set_sheet(0);
+            flush();
+            for hidden in [false, true] {
+                reviewed(&app, "signed".into(), &request);
+                flush();
+                assert_eq!(app.get_sheet(), 10);
+                app.set_history_stale(!hidden);
+                app.invoke_cover(hidden);
+                app.set_sheet(21);
+                flush();
+                assert_eq!(app.get_op_detail(), -1);
+                app.set_sheet(0);
+                app.invoke_cover(false);
+                app.set_history_stale(false);
+                flush();
+            }
+        }
+        for rows in [vec![wrong], vec![incoming], vec![right.clone(), right]] {
+            app.set_all_ops(model(rows));
+            assert_eq!(app.invoke_invoice_detail_index("right".into()), -1);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn saved_payment_text_is_presented_only_for_the_reviewed_request_and_op() -> Result<(), Box<dyn std::error::Error>> {
         let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
         slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
@@ -250,11 +306,8 @@ mod tests {
 
 
 
-// 0.5.2B: asking a contact for GRIN in the conversation. The request is a
-// message of its own form; the payer sees a card with the amount and pays it
-// from the ordinary send window, or declines; the one who asked can cancel
-// it until it is paid. A payment of the same amount from the payer after the
-// request marks it paid. Older wallets show the request as a line of text.
+// A chat request opens the ordinary send form. Its ID ties replies to the
+// card; the resulting transfer carries no request ID.
 const ASK: &str = "grinsight:ask?v=1&";
 const ANSWER: &str = "grinsight:ask-answer?v=1&";
 
@@ -362,6 +415,18 @@ pub(super) fn pay(app: &App, key: &str, link: &str) {
 
 pub(super) fn wire_asks(app: &App) {
     let weak = app.as_weak();
+    app.on_invoice_detail_index(move |op| {
+        let Some(app) = weak.upgrade() else { return -1 };
+        if op.is_empty() { return -1; }
+        let rows = app.get_all_ops();
+        let mut found = rows.iter().enumerate()
+            .filter(|(_, row)| !row.incoming && row.operation_id == op);
+        match (found.next(), found.next()) {
+            (Some((index, _)), None) => i32::try_from(index).unwrap_or(-1),
+            _ => -1,
+        }
+    });
+    let weak = app.as_weak();
     app.global::<crate::ui::PayRequest>().on_pay(move |link| {
         let Some(app) = weak.upgrade() else { return };
         let Some(key) = with(|f| f.chat.clone()) else { return };
@@ -415,7 +480,7 @@ mod ask_tests {
         let paid = Plaque { id: "test".into(), at: 200, confirmed: true, incoming: true, value: 100_000_000, ..Default::default() };
         let view = chat_view(&lines, &[paid], 1_000, false);
         let cards: Vec<(i32, String)> = view.iter().filter(|l| l.kind >= 4).map(|l| (l.kind, l.state.to_string())).collect();
-        assert_eq!(cards, vec![(5, "paid".into()), (5, "declined".into()), (4, String::new()), (4, "waiting for payment".into())]);
+        assert_eq!(cards, vec![(5, "Review payment".into()), (5, "declined".into()), (4, String::new()), (5, "Review payment".into())]);
         assert!(!view.iter().any(|l| l.text.contains("ask-answer")), "answers are not lines of their own");
     }
 
@@ -426,7 +491,30 @@ mod ask_tests {
     }
 
     #[test]
-    fn only_chain_evidence_marks_an_ask_paid_and_reorg_does_not_offer_a_repeat() {
+    fn two_equal_asks_cannot_claim_a_payment_by_their_order() {
+        let first = (false, 1000, ask_link("aaaaaaaaaaaaaaaa", 100), String::new());
+        let second = (false, 1001, ask_link("bbbbbbbbbbbbbbbb", 100), String::new());
+        let payment = Plaque { at: 1010, value: 100, confirmed: true, ..Default::default() };
+        for lines in [[first.clone(), second.clone()], [second, first]] {
+            let states = request_states(&lines, std::slice::from_ref(&payment));
+            assert_eq!(states, vec![(5, "Review payment".into(), true); 2]);
+        }
+    }
+
+    #[test]
+    fn conflicting_asks_and_multiple_candidates_require_review() {
+        let line = |value| (false, 1_000, ask_link("aaaaaaaaaaaaaaaa", value), String::new());
+        let review = [(5, "Review payment".to_string(), true)];
+        assert_eq!(request_states(&[line(100), line(200)], &[]), review);
+        assert_eq!(request_states(&[line(200), line(100)], &[]), review);
+        let transfer = |at| Plaque { at, value: 100, confirmed: true, ..Default::default() };
+        assert_eq!(request_states(&[line(100)], &[transfer(1001), transfer(1002)]), review);
+        // An older transfer outside the time tolerance cannot block a fresh request.
+        assert_eq!(request_states(&[line(100)], &[transfer(399)]), [(4, String::new(), false)]);
+    }
+
+    #[test]
+    fn only_chain_evidence_confirms_a_matching_transfer_and_reorg_does_not_offer_a_repeat() {
         let id = "aaaaaaaaaaaaaaaa";
         let request = (false, 1_000, ask_link(id, 100), String::new());
         let lines = [request.clone(), request]; // a repeated request has only one card
@@ -441,7 +529,7 @@ mod ask_tests {
             let map = plaques(std::slice::from_ref(&send), Some(100), 2_000);
             let cards = request_states(&lines, map.get("peer").map(Vec::as_slice).unwrap_or_default());
             if state == "confirmed" {
-                assert_eq!(cards, [(5, "paid".to_string(), false)]);
+                assert_eq!(cards, [(5, "Matching transfer confirmed".to_string(), false)]);
             } else {
                 assert_eq!(cards, review, "{state}");
             }
@@ -474,7 +562,7 @@ mod ask_tests {
         assert_eq!(status(std::slice::from_ref(&row), false), review);
         row.status = "confirmed".into();
         assert_eq!(status(std::slice::from_ref(&row), true), review);
-        assert_eq!(status(std::slice::from_ref(&row), false), [(5, "paid".to_string(), false)]);
+        assert_eq!(status(std::slice::from_ref(&row), false), [(5, "Matching transfer confirmed".to_string(), false)]);
         // Even an identical draft cannot certify an unrelated automatic reply.
         for receipt in [Receipt::Unknown, Receipt::Waiting, Receipt::Expired,
             Receipt::Observed { height: 99, by_search: false }]
@@ -483,7 +571,7 @@ mod ask_tests {
         }
         let observed = Receipt::Observed { height: 90, by_search: false };
         assert_eq!(receipt_status(observed, &[], true), review);
-        assert_eq!(receipt_status(observed, &[], false), [(5, "paid".to_string(), false)]);
+        assert_eq!(receipt_status(observed, &[], false), [(5, "Matching transfer confirmed".to_string(), false)]);
         row.kernel_height = None;
         row.abandoned = false;
         assert_eq!(status(&[row], false), review);

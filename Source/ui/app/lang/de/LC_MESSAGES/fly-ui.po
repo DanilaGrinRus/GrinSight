@@ -6937,8 +6937,8 @@ msgid "The request goes into your conversation with {}. They see the amount and 
 msgstr "Die Anfrage geht in Ihr Gespräch mit {}. Der Kontakt sieht den Betrag und bezahlt oder lehnt ab; Sie können die Anfrage zurückziehen, bis sie bezahlt ist."
 
 #. runtime
-msgid "paid"
-msgstr "bezahlt"
+msgid "Matching transfer confirmed"
+msgstr "Passende Überweisung bestätigt"
 
 #. runtime
 msgid "declined"

@@ -6937,8 +6937,8 @@ msgid "The request goes into your conversation with {}. They see the amount and 
 msgstr "リクエストは {} との会話に届きます。相手は金額を見て支払うか断ります。支払われるまではリクエストを取り消せます。"
 
 #. runtime
-msgid "paid"
-msgstr "支払い済み"
+msgid "Matching transfer confirmed"
+msgstr "同額の送金を確認しました"
 
 #. runtime
 msgid "declined"

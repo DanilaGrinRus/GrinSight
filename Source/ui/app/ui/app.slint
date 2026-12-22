@@ -241,7 +241,8 @@ export component App inherits Window {
     in property <[string]> inv-groups;
     in property <bool> inv-resume;
     in property <bool> inv-request;
-    in property <bool> inv-finished;
+    in property <string> inv-recorded-op;
+    callback invoice-detail-index(string) -> int;
     callback invoice-pay();
     in property <string> rel-note;
     callback release-payment();
@@ -393,7 +394,9 @@ export component App inherits Window {
     callback return-payment(string, bool);
     callback close-signing(string, bool);
     changed op-detail => { OpCancel.error = ""; root.return-amount = ""; }
-    private property <bool> details-open: (root.page == 1 || root.page == 5) && (root.sheet == 0 || root.sheet == 21)
+    private property <bool> history-overlay: (root.page == 1 || root.page == 4) && root.sheet == 21;
+    private property <bool> details-open: (root.history-overlay || ((root.page == 1 || root.page == 5)
+        && (root.sheet == 0 || root.sheet == 21)))
         && root.op-detail >= 0 && root.op-detail < root.all-ops.length;
     // Only signed, outgoing payments awaiting a block have a local report.
     out property <string> observation-kernel: root.details-open && root.live && !root.history-stale
@@ -474,6 +477,10 @@ export component App inherits Window {
             root.security-note = "";
             root.sheet-error = "";
         }
+        // Resolve the operation when the list opens. Rows can move while the request is visible.
+        root.op-detail = root.sheet == 21 && root.sheet-was == 10 && root.inv-recorded-op != ""
+            && !root.private-screen && !root.history-stale
+            ? root.invoice-detail-index(root.inv-recorded-op) : -1;
         if root.sheet-was == 23 || root.sheet-was == 27 { ChatRequests.close-card(); }
         if root.sheet != 0 && root.sheet-was != 0 && root.sheet != root.sheet-was {
             // 0.5.3B: the text of a payment (2), its signing (3) and an incoming
@@ -491,7 +498,6 @@ export component App inherits Window {
             root.sheet-was = root.sheet;
         }
         OpCancel.error = "";
-        root.op-detail = -1;
         if (root.sheet != 1) {
             root.send-form-left();
             root.send-amount = "";
@@ -880,9 +886,9 @@ export component App inherits Window {
             Back.go += 1;
             return;
         }
-        if root.page == 5 || (root.page == 1 && root.sheet == 21) {
+        if root.page == 5 || root.history-overlay {
             root.sheet = 0;
-            root.page = 1;
+            if root.page == 5 { root.page = 1; }
             return;
         }
         if root.page == 4 {
@@ -1217,12 +1223,12 @@ export component App inherits Window {
             peer-check-dismiss => { root.dismiss-peer-check-hint(root.chat-index); }
             peer-check-compare => { root.open-peer-check-code(root.chat-index); }
         }
-        if root.page == 5 || (root.page == 1 && root.sheet == 21): Rectangle {
-            background: root.page == 1 ? #000000a0 : transparent;
+        if root.page == 5 || root.history-overlay: Rectangle {
+            background: root.history-overlay ? #000000a0 : transparent;
             TouchArea { }
             OpsPage {
                 cancel-error: OpCancel.error;
-                embedded: root.page == 1;
+                embedded: root.history-overlay;
                 width: self.embedded ? min(parent.width - 24px, 1100px) : parent.width;
                 height: self.embedded ? min(parent.height - 24px, 740px) : parent.height;
                 x: (parent.width - self.width) / 2;
@@ -1240,7 +1246,7 @@ export component App inherits Window {
                 unhide => { root.show-history(); }
                 confirmations: root.confirmations;
                 set-confirmations(n) => { root.set-confirmations(n); }
-                back => { root.sheet = 0; root.page = 1; }
+                back => { root.sheet = 0; if root.page == 5 { root.page = 1; } }
                 show(i) => { root.op-show(i); }
                 retry(i) => { root.op-tor-retry(i); }
                 heads-day(i, filter, who, query) => { root.op-heads-day(i, filter, who, query) }
@@ -1781,7 +1787,8 @@ export component App inherits Window {
             groups: root.inv-groups;
             resume: root.inv-resume;
             request: root.inv-request;
-            finished: root.inv-finished;
+            finished: root.inv-recorded-op != "";
+            details => { root.sheet = 21; }
             chain-wait: root.signing-wait;
             chain-soon: root.signing-soon;
             busy: root.sheet-busy;

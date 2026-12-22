@@ -252,6 +252,7 @@ export component InvoiceSheet inherits Sheet {
     in property <bool> resume;
     in property <string> address;
     in property <bool> finished;
+    callback details();
     in property <string> amount;
     in property <string> fee;
     in property <string> total;
@@ -288,16 +289,17 @@ export component InvoiceSheet inherits Sheet {
     if root.finished: Muted { text: @tr("This request already has a payment. Check its status in Payments."); }
     if !root.request: Muted { text: @tr("Once signed, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."); font-size: 13px; }
     if root.until != "": Muted { text: root.until; font-size: 13px; }
-    if root.chain-wait != "" && !root.chain-soon: Text { text: root.chain-wait; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
-    if root.chain-wait != "" && root.chain-soon: Muted { text: @tr("A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."); font-size: 13px; wrap: word-wrap; }
+    if !root.finished && root.chain-wait != "" && !root.chain-soon: Text { text: root.chain-wait; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
+    if !root.finished && root.chain-wait != "" && root.chain-soon: Muted { text: @tr("A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."); font-size: 13px; wrap: word-wrap; }
     if root.error != "": FormError { text: root.error; }
-    if root.width >= 520px: HorizontalLayout {
+    if root.finished: Btn { size: L; text: @tr("All payments"); enabled: !root.busy; clicked => { root.details(); } }
+    if !root.finished && root.width >= 520px: HorizontalLayout {
         spacing: 10px;
         Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Signing…"); text: root.resume ? @tr("Show saved payment text") : root.request ? @tr("Prepare payment") : @tr("Sign the payment"); horizontal-stretch: 2; enabled: root.can-pay; clicked => { if (root.can-pay) { root.pay(); } } }
         Btn { text: @tr("Do not pay"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.close(); } } }
     }
     // a phone: one under the other
-    if root.width < 520px: VerticalLayout {
+    if !root.finished && root.width < 520px: VerticalLayout {
         spacing: 8px;
         Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Signing…"); text: root.resume ? @tr("Show saved payment text") : root.request ? @tr("Prepare payment") : @tr("Sign the payment"); enabled: root.can-pay; clicked => { if (root.can-pay) { root.pay(); } } }
         Btn { text: @tr("Do not pay"); clicked => { if (!root.busy) { root.close(); } } }

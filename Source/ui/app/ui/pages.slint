@@ -381,7 +381,7 @@ export component ChatBox inherits VerticalLayout {
                                 if l.kind == 4 && !l.mine: Btn { size: S; kind: primary; text: @tr("Pay…"); clicked => { PayRequest.pay(l.link); } }
                                 if l.kind == 4 && !l.mine: Btn { size: S; text: @tr("Decline"); clicked => { PayRequest.decline(l.link); } }
                                 if l.kind == 4 && l.mine: Btn { size: S; text: @tr("Cancel the request"); clicked => { PayRequest.cancel(l.link); } }
-                                VerticalLayout { alignment: center; Text { text: l.state != "" ? l.when + " · " + l.state : l.when; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; } }
+                                VerticalLayout { alignment: center; Text { text: l.state != "" ? l.when + " · " + l.state : l.when; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; } }
                             }
                         }
                     }

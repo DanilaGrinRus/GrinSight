@@ -6937,8 +6937,8 @@ msgid "The request goes into your conversation with {}. They see the amount and 
 msgstr "请求会发到你与 {} 的对话中。对方看到金额后支付或拒绝；在支付之前你可以取消请求。"
 
 #. runtime
-msgid "paid"
-msgstr "已支付"
+msgid "Matching transfer confirmed"
+msgstr "已确认同额转账"
 
 #. runtime
 msgid "declined"

@@ -343,8 +343,9 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
     // of the request says them. Only the payer declines, only the asker cancels.
     let answers: Vec<(bool, String, &str)> = lines.iter()
         .filter_map(|(out, _, words, _)| payment_request::read_answer(words).map(|(id, said)| (*out, id, said))).collect();
-    let mut used = vec![false; pays.len()];
-    let mut requests = std::collections::BTreeSet::new();
+    let mut requests = std::collections::BTreeMap::new();
+    let mut matches = std::collections::BTreeMap::new();
+    let mut review = std::collections::BTreeSet::new();
     let mut events: Vec<(u64, ChatLine)> = Vec::with_capacity(lines.len());
     for (out, at, words, state) in lines {
         if payment_request::read_answer(words).is_some() { continue; }
@@ -355,20 +356,29 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
             continue;
         };
         // A replay must not add another Pay button for the same request.
-        if !requests.insert((*out, ask.id.clone())) { continue; }
+        match requests.entry((*out, ask.id.clone())) {
+            std::collections::btree_map::Entry::Vacant(slot) => { slot.insert((ask.value, events.len())); }
+            std::collections::btree_map::Entry::Occupied(slot) => {
+                let &(value, index) = slot.get();
+                if value != ask.value { review.insert(index); }
+                continue;
+            }
+        }
         let answered = |said: &str| answers.iter().any(|(by, id, s)| *id == ask.id && *s == said && (*by == *out) == (said == "cancelled"));
-        // The chat format carries no transaction ID. Approximate times up to
-        // ten minutes early still block a repeat, but never prove payment.
+        // Chat requests have no transaction ID. A matching transfer is a
+        // reason to check history, never a receipt for a specific request.
+        let mut possible = pays.iter().filter(|p| {
+            p.value == ask.value && p.incoming == *out && p.at.saturating_add(600) >= *at
+        });
         let (kind, said, warn) = if answered("cancelled") {
             (5, tr("cancelled", "отменён"), false)
         } else if answered("declined") {
             (5, tr("declined", "отклонён"), false)
-        } else if let Some((taken, payment)) = used.iter_mut().zip(pays).find(|(used, p)| {
-            !**used && p.value == ask.value && p.incoming == *out && p.at.saturating_add(600) >= *at
-        }) {
-            *taken = true;
-            if payment.confirmed && payment.at >= *at {
-                (5, tr("paid", "оплачен"), false)
+        } else if let Some(payment) = possible.next() {
+            let previous = matches.insert((*out, ask.value), events.len());
+            if let Some(index) = previous { review.insert(index); }
+            if previous.is_none() && possible.next().is_none() && payment.confirmed && payment.at >= *at {
+                (5, tr("Matching transfer confirmed", "Перевод на эту сумму подтверждён"), false)
             } else {
                 (5, tr("Review payment", "Проверить платёж"), true)
             }
@@ -378,6 +388,14 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
         let text = if *out { fill(tr("You asked for {} GRIN", "Вы попросили {} GRIN"), &[&amount(ask.value)]) }
             else { fill(tr("Asks you for {} GRIN", "Просит у вас {} GRIN"), &[&amount(ask.value)]) };
         events.push((*at, ChatLine { mine: *out, text: text.into(), when: chat_time(*at, now).into(), state: said.into(), warn, kind, link: words.trim().into() }));
+    }
+    // A later request can make an earlier match ambiguous in either delivery order.
+    for index in review {
+        if let Some((_, row)) = events.get_mut(index) {
+            row.kind = 5;
+            row.state = tr("Review payment", "Проверить платёж").into();
+            row.warn = true;
+        }
     }
     for p in pays {
         events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: chat_time(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1, link: Default::default() }));
