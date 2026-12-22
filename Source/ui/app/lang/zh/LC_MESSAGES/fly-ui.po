@@ -11258,3 +11258,6 @@ msgstr "付款已在区块中，确认完成后即为最终结果。"
 
 msgid "Paid recently"
 msgstr "最近付款"
+
+msgid "Review and sign"
+msgstr "检查并签名"

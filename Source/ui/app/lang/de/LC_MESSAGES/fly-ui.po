@@ -11258,3 +11258,6 @@ msgstr "Die Zahlung ist in einem Block und wird nach ihren Bestätigungen endgü
 
 msgid "Paid recently"
 msgstr "Zuletzt bezahlt"
+
+msgid "Review and sign"
+msgstr "Prüfen und signieren"

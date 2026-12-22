@@ -11258,3 +11258,6 @@ msgstr "결제가 블록에 들어갔으며 확인이 끝나면 확정됩니다.
 
 msgid "Paid recently"
 msgstr "최근에 보낸 사람"
+
+msgid "Review and sign"
+msgstr "확인하고 서명"

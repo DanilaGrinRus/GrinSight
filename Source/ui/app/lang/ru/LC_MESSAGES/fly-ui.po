@@ -5991,3 +5991,6 @@ msgstr "Скрыть способы доставки"
 
 msgid "Paid recently"
 msgstr "Недавно платили"
+
+msgid "Review and sign"
+msgstr "Проверить и подписать"

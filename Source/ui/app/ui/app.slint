@@ -531,6 +531,8 @@ export component App inherits Window {
     callback op-show(int);
     // 0.5.3B: a payment Tor did not take, sent over Tor again
     callback op-tor-retry(int);
+    /// 0.6.0: the review before signing, opened from the steps of a payment.
+    callback op-sign(int);
     callback open-chat(int);
     // O63: on a wide window a chosen contact's conversation stays on the main screen
     out property <bool> chat-inline: root.width >= 760px || (People.open && !Device.phone);
@@ -1321,6 +1323,18 @@ export component App inherits Window {
                         font-weight: step.state == 2 || step.state == 3 ? 700 : 400;
                         color: step.state == 0 ? Theme.muted : step.state == 4 ? Theme.warn : Theme.text;
                     }
+                    }
+                }
+                // the owner's move: the same review before signing that «Waiting for you» opens
+                if op-details.line.step-3.state == 2 && op-details.line.operation-id != "": HorizontalLayout {
+                    padding-top: 8px;
+                    alignment: start;
+                    Btn {
+                        kind: primary;
+                        size: S;
+                        text: @tr("Review and sign");
+                        enabled: !root.sheet-busy;
+                        clicked => { root.op-sign(root.op-detail); }
                     }
                 }
                 if !Money.concealed && op-details.line.steps-note != "": VerticalLayout {

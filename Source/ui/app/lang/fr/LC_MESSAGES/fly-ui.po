@@ -11258,3 +11258,6 @@ msgstr "Le paiement est dans un bloc et devient définitif après ses confirmati
 
 msgid "Paid recently"
 msgstr "Payés récemment"
+
+msgid "Review and sign"
+msgstr "Vérifier et signer"

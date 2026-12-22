@@ -11258,3 +11258,6 @@ msgstr "支払いはブロックに入っており、承認が済むと確定し
 
 msgid "Paid recently"
 msgstr "最近の送金先"
+
+msgid "Review and sign"
+msgstr "確認して署名"

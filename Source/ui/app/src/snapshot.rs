@@ -1359,7 +1359,7 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
             ui::OpLine {
                 who: tr("Anna", "Аня").into(), sub: sub.into(), amount: "−1.512".into(), tone: 2,
                 day: tr("Under way", "В пути").into(), block: "—".into(), reserved: reserved.into(), cancel,
-                has_steps: true, step_1, step_2, step_3, step_4, step_5, steps_note: note.into(),
+                has_steps: true, step_1, step_2, step_3, step_4, step_5, steps_note: note.into(), operation_id: "op".into(),
                 ..Default::default()
             }
         };
@@ -1426,6 +1426,8 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
                 draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))?;
                 let shown = |text: &str| i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, text).next().is_some();
                 assert!(shown(row.step_3.text.as_str()) && shown(row.steps_note.as_str()), "{lang} {width} {name}");
+                // the review before signing is offered only where the move is the owner's
+                assert_eq!(shown(tr("Review and sign", "Проверить и подписать")), *name == "steps-yours", "{lang} {width} {name}");
             }
             app.set_op_detail(-1);
         }
