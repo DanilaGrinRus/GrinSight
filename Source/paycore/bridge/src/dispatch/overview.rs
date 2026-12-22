@@ -109,9 +109,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(super) fn rpc_history(&mut self) -> Result<Value, Fail> {
         let basis = self.wallet_basis();
         let history_is_current = self.history_is_current(basis.state);
-        let sends: Vec<Value> = self
-            .core
-            .sends_with_reservations()
+        let outgoing = self.core.sends_with_reservations();
+        let replacements = self.core.active_replacements();
+        let sends: Vec<Value> = outgoing
             .into_iter()
             .map(|(op, st, amount, fee, reserved)| {
                 let observed = self.core.send_kernel_height(&op);
@@ -155,7 +155,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "broadcast_accepted": accepted > 0,
                     "broadcast_pending": unknown > 0 && rejected == 0,
                     "replaces": self.core.send_replaces(&op).map(|id| hex(&id)),
-                    "replaced_by": self.core.send_replaced_by(&op).map(|id| hex(&id)),
+                    "replaced_by": replacements.get(&op).map(|id| hex(id)),
                     "made_height": self.core.send_made_height(&op),
                     "signed": excess.is_some(),
                 });
@@ -165,6 +165,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 row
             })
             .collect();
+        drop(replacements);
         let drafts = self.core.incomings();
         let incoming: Vec<Value> = drafts.into_iter()
             .map(|(id, value, abandoned)| {

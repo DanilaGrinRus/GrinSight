@@ -2020,6 +2020,10 @@ fn paid_invoice_return_keeps_the_reserve_until_one_kernel_wins() -> TestResult {
         let returned = rpc(&mut payer, "paycore.invoice.return", json!({"op": paid["op"], "quote": quote}))?.checked()?;
         let replacement = json!({"op": returned["op"]});
         assert_eq!(history_reserves(&mut payer)?, [0, 8 * GRIN]);
+        let history = rpc(&mut payer, "paycore.history", json!({}))?.checked()?;
+        let rows = history["sends"].as_array().checked()?;
+        assert_eq!(rows.iter().find(|s| s["op"] == paid["op"]).checked()?["replaced_by"], returned["op"]);
+        assert_eq!(rows.iter().find(|s| s["op"] == returned["op"]).checked()?["replaces"], paid["op"]);
         assert!(rpc(&mut payer, "paycore.invoice.return", request.clone())?.is_err());
         assert_eq!(status(&mut payer, &original)?["reserve"], true);
         let tx = if invoice_wins {

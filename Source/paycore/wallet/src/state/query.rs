@@ -297,6 +297,17 @@ impl State {
         self.sends.values().find(|x| Self::in_flight(x) && x.replaces == Some(*op)).map(|x| x.op)
     }
 
+    /// Bulk equivalent of replaced_by, including its first-match ordering.
+    pub(crate) fn active_replacements(&self) -> BTreeMap<OpId, OpId> {
+        let mut result = BTreeMap::new();
+        for s in self.sends.values().filter(|s| Self::in_flight(s)) {
+            if let Some(original) = s.replaces {
+                result.entry(original).or_insert(s.op);
+            }
+        }
+        result
+    }
+
     pub(crate) fn open_drafts(&self) -> usize {
         self.drafts
             .values()

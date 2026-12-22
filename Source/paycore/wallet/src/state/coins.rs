@@ -14,10 +14,18 @@ impl State {
         }
     }
 
+    /// Borrow commitments for one read. Rebuilding after a cancellation or
+    /// reorg needs no cache invalidation. Individual spends still use reserved_by.
+    fn input_index(&self, include: fn(&SendRec) -> bool) -> BTreeSet<&Vec<u8>> {
+        self.sends.values().filter(|s| include(s))
+            .flat_map(|s| &s.inputs).collect()
+    }
+
     pub(crate) fn balance(&self, maturity: u64) -> Balance {
+        let held = self.input_index(Self::in_flight);
         let mut b = Balance::default();
         for o in self.outputs.values().filter(|o| o.spent.is_none()) {
-            let slot = if self.reserved_by(&o.commit).is_some() {
+            let slot = if held.contains(&o.commit) {
                 &mut b.reserved
             } else if self.is_kept(&o.commit) {
                 // K195: marked "not to be spent" - the owner's, and not on offer
@@ -138,12 +146,14 @@ impl State {
     /// K195: the wallet's unspent outputs, the largest first: each with
     /// what holds it back from being spent, if anything.
     pub(crate) fn unspent_outputs(&self, maturity: u64) -> Vec<(&OutputRec, bool, bool, bool)> {
+        let held = self.input_index(Self::in_flight);
         let mut list: Vec<(&OutputRec, bool, bool, bool)> = self
             .outputs
             .values()
             .filter(|o| o.spent.is_none())
-            .map(|o| (o, self.reserved_by(&o.commit).is_some(), !self.mature(o, maturity), self.is_kept(&o.commit)))
+            .map(|o| (o, held.contains(&o.commit), !self.mature(o, maturity), self.is_kept(&o.commit)))
             .collect();
+        drop(held);
         list.sort_by(|a, b| b.0.value.cmp(&a.0.value).then(a.0.commit.cmp(&b.0.commit)));
         list
     }
@@ -391,11 +401,13 @@ impl State {
     /// decides is the record itself, not the chain evidence that binds an
     /// output to it, which a gap in the blocks takes away.
     pub(crate) fn unrecorded(&self) -> Vec<&OutputRec> {
-        let of_record = |commit: &Vec<u8>| {
-            self.sends.values().any(|s| s.change.as_ref().is_some_and(|(_, _, change)| change == commit))
-                || self.drafts.values().any(|d| d.commit == *commit)
-        };
-        let mut found: Vec<&OutputRec> = self.outputs.values().filter(|o| !of_record(&o.commit)).collect();
+        let recorded: BTreeSet<&Vec<u8>> = self.sends.values()
+            .filter_map(|s| s.change.as_ref().map(|(_, _, change)| change))
+            .chain(self.drafts.values().map(|d| &d.commit))
+            .collect();
+        let mut found: Vec<&OutputRec> = self.outputs.values()
+            .filter(|o| !recorded.contains(&o.commit)).collect();
+        drop(recorded);
         found.sort_by(|a, b| b.height.cmp(&a.height).then(a.commit.cmp(&b.commit)));
         found
     }
@@ -412,17 +424,21 @@ impl State {
         let spent_by = |s: &SendRec| {
             s.kernel_height.is_some() || (s.fin.is_some() && !s.cancelled && !s.dead && s.conflict_height.is_none())
         };
-        let ours = |commit: &Vec<u8>| self.sends.values().any(|s| spent_by(s) && s.inputs.iter().any(|i| i == commit));
+        if !self.outputs.values().any(|o| o.spent.is_some()) {
+            return Vec::new();
+        }
+        let ours = self.input_index(spent_by);
         let mut by_block: BTreeMap<u64, (u64, u64)> = BTreeMap::new();
         for o in self.outputs.values() {
             if let Some(height) = o.spent {
-                if !ours(&o.commit) {
+                if !ours.contains(&o.commit) {
                     let at = by_block.entry(height).or_insert((0, 0));
                     at.0 = at.0.saturating_add(o.value);
                     at.1 = at.1.saturating_add(1);
                 }
             }
         }
+        drop(ours);
         by_block.into_iter().rev().map(|(h, (v, n))| (h, v, n)).collect()
     }
 

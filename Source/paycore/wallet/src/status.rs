@@ -56,6 +56,11 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }).collect()
     }
 
+    /// Active replacement per original operation in this history snapshot.
+    pub fn active_replacements(&self) -> BTreeMap<OpId, OpId> {
+        self.st.active_replacements()
+    }
+
     /// Borrow only publishable transactions. Rebuild from current evidence after
     /// reorgs, without cloning old results or scanning the history once per send.
     pub fn pending_transactions(&self) -> BTreeMap<OpId, &[u8]> {
