@@ -158,6 +158,33 @@ pub(crate) fn confirmations() -> u64 {
     CONFIRMATIONS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// 0.5.9: when the last copy of this wallet that the owner checked was made
+/// (the time in the transfer file); 0: none was checked. Kept per wallet by
+/// the window; the wallet's file and the transfer file know nothing of it.
+static COPY_CHECKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn set_copy_checked(made: u64) {
+    COPY_CHECKED.store(made, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn copy_checked() -> u64 {
+    COPY_CHECKED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What the window says of the last checked copy. `now` and `made` are
+/// seconds; a time ahead of the clock is told as today's.
+pub(crate) fn copy_note(made: u64, now: u64) -> String {
+    if made == 0 {
+        return tr("No copy of this wallet has been checked yet.", "Проверенной копии этого кошелька ещё нет.").to_string();
+    }
+    let days = now.saturating_sub(made).checked_div(86_400).unwrap_or(0);
+    let date = live::civil_date(made);
+    match days {
+        0 => fill(tr("Last checked copy: made {}, today.", "Последняя проверенная копия создана {}, сегодня."), &[&date]),
+        _ => fill(tr("Last checked copy: made {}, {} days ago.", "Последняя проверенная копия создана {}, дней назад: {}."), &[&date, &days.to_string()]),
+    }
+}
+
 /// The block up to which the owner hid the history in the window (O50);
 /// 0: nothing is hidden. The wallet's file knows nothing of it.
 static HISTORY_HIDDEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -359,6 +386,7 @@ const UI_FIELDS: &[&str] = &[
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
+    "copy-checked",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -565,6 +593,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     ]);
     if confirmations() != 0 { values.insert("received", confirmations().to_string()); }
     if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
+    if copy_checked() != 0 { values.insert("copy-checked", copy_checked().to_string()); }
     if app.global::<ui::ConnectionCheck>().get_ip_acknowledged() {
         values.insert("ip-notice", "accepted-v1".into());
     }

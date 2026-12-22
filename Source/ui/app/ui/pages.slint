@@ -1289,6 +1289,7 @@ export component ProfileTransferSheet inherits Sheet {
     // what the check found: the lines to show, and whether the file is of another wallet
     in property <[string]> found;
     in property <bool> found-other;
+    in property <string> last-note;
     callback choose();
     callback save(string, string, string, string);
     callback choose-existing();
@@ -1321,6 +1322,7 @@ export component ProfileTransferSheet inherits Sheet {
         text: @tr("Keep your recovery words. You still need them to recover your coins.");
         color: Theme.warn; wrap: word-wrap;
     }
+    if root.last-note != "": Muted { text: root.last-note; wrap: word-wrap; }
     if !root.system-picker: HorizontalLayout {
         spacing: 8px;
         Field {

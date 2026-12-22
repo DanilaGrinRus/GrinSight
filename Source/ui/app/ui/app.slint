@@ -453,6 +453,8 @@ export component App inherits Window {
     callback save-transfer-file(string, string, string, string);
     in-out property <int> transfer-mode;
     in property <[string]> transfer-found;
+    // 0.5.9: what is known of the last checked copy of this wallet
+    in property <string> transfer-last;
     in property <bool> transfer-found-other;
     callback choose-transfer-source();
     callback check-transfer-file(string, string);
@@ -1830,6 +1832,7 @@ export component App inherits Window {
             save(a, b, c, p) => { root.save-transfer-file(a, b, c, p); }
             mode <=> root.transfer-mode;
             found: root.transfer-found;
+            last-note: root.transfer-last;
             found-other: root.transfer-found-other;
             choose-existing => { root.choose-transfer-source(); }
             check(password, p) => { root.check-transfer-file(password, p); }
@@ -1937,6 +1940,7 @@ export component App inherits Window {
             visible: !ConnectionCheck.center-open;
             modules-available: root.page == 1;
             wallet-page: root.page == 1 || root.page == 4;
+            copy-note: root.transfer-last;
             tor-on: root.tor-on;
             nostr-on: root.nostr-on;
             switch-tor(v) => { root.switch-tor(v); }

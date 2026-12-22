@@ -9990,9 +9990,6 @@ msgstr "要恢复第 {} 区块，请使用与内置 .gsz 和 .gsk51 文件完全
 msgid "Profile transfer file"
 msgstr "个人资料迁移文件"
 
-msgid "Save an encrypted copy"
-msgstr "保存加密副本"
-
 msgid "Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
 msgstr "包含联系人、消息、付款记录、设置、通信密钥和已保存的交易所令牌。不含助记词。请妥善保密。"
 
@@ -11054,3 +11051,18 @@ msgstr "文件中没有币：它们通过恢复助记词恢复。"
 #. runtime
 msgid "Type or paste the path of the .gst file."
 msgstr "请输入或粘贴 .gst 文件的路径。"
+
+msgid "Save an encrypted copy or check one"
+msgstr "保存加密副本或检查副本"
+
+#. runtime
+msgid "No copy of this wallet has been checked yet."
+msgstr "尚未检查过此钱包的副本。"
+
+#. runtime
+msgid "Last checked copy: made {}, today."
+msgstr "上次检查的副本：创建于 {}，今天。"
+
+#. runtime
+msgid "Last checked copy: made {}, {} days ago."
+msgstr "上次检查的副本：创建于 {}，{} 天前。"

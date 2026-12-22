@@ -9990,9 +9990,6 @@ msgstr "Pour restaurer le bloc {}, utilisez des copies exactes des fichiers .gsz
 msgid "Profile transfer file"
 msgstr "Fichier de transfert du profil"
 
-msgid "Save an encrypted copy"
-msgstr "Enregistrer une copie chiffrée"
-
 msgid "Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
 msgstr "Contient les contacts, messages, paiements, réglages, clés de communication et le jeton de la plateforme d’échange si enregistré. Aucun mot de récupération. Gardez ce fichier secret."
 
@@ -11054,3 +11051,18 @@ msgstr "Les pièces ne sont pas dans le fichier : elles se restaurent à partir 
 #. runtime
 msgid "Type or paste the path of the .gst file."
 msgstr "Saisissez ou collez le chemin du fichier .gst."
+
+msgid "Save an encrypted copy or check one"
+msgstr "Enregistrer une copie chiffrée ou en vérifier une"
+
+#. runtime
+msgid "No copy of this wallet has been checked yet."
+msgstr "Aucune copie de ce portefeuille n’a encore été vérifiée."
+
+#. runtime
+msgid "Last checked copy: made {}, today."
+msgstr "Dernière copie vérifiée : créée le {}, aujourd’hui."
+
+#. runtime
+msgid "Last checked copy: made {}, {} days ago."
+msgstr "Dernière copie vérifiée : créée le {}, il y a {} jours."

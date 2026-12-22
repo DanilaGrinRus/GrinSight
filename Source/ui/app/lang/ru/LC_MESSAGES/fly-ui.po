@@ -5249,9 +5249,6 @@ msgstr "Выбраны четыре файла. После импорта это
 msgid "Profile transfer file"
 msgstr "Файл переноса"
 
-msgid "Save an encrypted copy"
-msgstr "Сохранить зашифрованную копию"
-
 msgid "Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
 msgstr "В файле будут контакты, переписка, история платежей, настройки, ключи связи и сохранённый токен биржи. Слов восстановления в нём нет. Храните файл в секрете."
 
@@ -5910,3 +5907,6 @@ msgstr "Файл переноса (.gst)"
 
 msgid "Check the file"
 msgstr "Проверить файл"
+
+msgid "Save an encrypted copy or check one"
+msgstr "Сохранить зашифрованную копию или проверить её"

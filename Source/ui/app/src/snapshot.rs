@@ -1369,8 +1369,10 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             app.set_transfer_path("".into());
             app.set_sheet_error("".into());
             app.set_security_note("".into());
+            app.set_transfer_last(crate::copy_note(0, 1_798_000_000).into());
             app.set_sheet(28);
             shot("copy-save")?;
+            app.set_transfer_last(crate::copy_note(1_797_950_000, 1_798_986_800).into());
             app.set_transfer_mode(1);
             app.set_transfer_path(r"C:\Users\anna\Documents\grinsight-profile.gst".into());
             app.set_security_note(tr("Transfer file saved. Keep its password separate. Enter the file password once more to check that the copy can be read.",

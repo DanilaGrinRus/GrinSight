@@ -343,6 +343,8 @@ export component SettingsSheet inherits Sheet {
     // message key and the contact book
     in property <bool> has-key;
     in property <bool> book-busy;
+    // 0.5.9: what is known of the last checked copy of this wallet
+    in property <string> copy-note;
     in property <string> book-note;
     in property <bool> book-good;
     callback save-book();
@@ -735,7 +737,7 @@ export component SettingsSheet inherits Sheet {
                     LinkRow {
                         sign: RowSigns.folder;
                         title: @tr("Profile transfer file");
-                        detail: @tr("Save an encrypted copy");
+                        detail: root.copy-note != "" ? @tr("Save an encrypted copy or check one") + " · " + root.copy-note : @tr("Save an encrypted copy or check one");
                         clicked => { if !root.book-busy { root.open(28); } }
                     }
                     RowLine { }

@@ -333,10 +333,19 @@ pub(super) fn wire(app: &App) {
         spawn(&app, move || verify(&client, &path, &password), move |app, result| {
             if !open(app) { return; }
             app.set_sheet_busy(false);
-            match result.and_then(|reply| found_lines(&reply, &own).ok_or_else(|| check_refusal(&CallError::Gone))) {
-                Ok((lines, other)) => {
+            let found = result.and_then(|reply| {
+                let (lines, other) = found_lines(&reply, &own).ok_or_else(|| check_refusal(&CallError::Gone))?;
+                // only a copy known to be of this wallet counts as its checked copy
+                let made = reply.get("created").and_then(Value::as_u64).filter(|_| !other && !own.is_empty());
+                Ok::<_, String>((lines, other, made))
+            });
+            match found {
+                Ok((lines, other, made)) => {
                     app.set_transfer_found(model(lines.into_iter().map(SharedString::from).collect::<Vec<_>>()));
                     app.set_transfer_found_other(other);
+                    if let Some(made) = made {
+                        crate::profile_settings::copy_checked_now(app, made);
+                    }
                 }
                 Err(note) => app.set_sheet_error(note.into()),
             }
@@ -414,6 +423,17 @@ mod tests {
         words.dedup();
         assert_eq!(words.len(), known.len(), "every refusal has words of its own");
         assert_eq!(said("something_new"), "The file could not be checked.");
+    }
+
+    /// 0.5.9: the line about the last checked copy.
+    #[test]
+    fn the_last_checked_copy_is_told_with_its_age() {
+        let made: u64 = 1_800_000_000;
+        assert!(crate::copy_note(0, made).contains("No copy"));
+        assert!(crate::copy_note(made, made.saturating_add(3600)).ends_with("today."));
+        assert!(crate::copy_note(made, made.saturating_add(3_456_000)).ends_with("40 days ago."));
+        // a clock behind the copy does not make a negative age
+        assert!(crate::copy_note(made, made.saturating_sub(5)).ends_with("today."));
     }
 
     #[test]

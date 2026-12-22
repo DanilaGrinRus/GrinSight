@@ -3,7 +3,7 @@ use super::*;
 use std::cell::RefCell;
 use std::io::{self, ErrorKind};
 
-const PERSONAL: &[&str] = &["card-name", "card-name-ask", "history-hidden", "ip-notice"];
+const PERSONAL: &[&str] = &["card-name", "card-name-ask", "history-hidden", "ip-notice", "copy-checked"];
 struct Active {
     path: PathBuf,
     previous: UiPreferences,
@@ -24,7 +24,9 @@ pub(super) fn clear(app: Option<&App>) {
     ACTIVE.with_borrow_mut(|active| *active = None);
     UNAVAILABLE.set(false);
     set_history_hidden(0);
+    set_copy_checked(0);
     if let Some(app) = app {
+        app.set_transfer_last(SharedString::new());
         app.global::<ui::ConnectionCheck>().set_ip_acknowledged(false);
         let settings = app.global::<Settings>();
         settings.set_card_name(SharedString::new());
@@ -86,6 +88,8 @@ pub(super) fn open(app: &App, profile: Option<&Path>, receipt: &serde_json::Valu
     app.global::<ui::ConnectionCheck>().set_ip_acknowledged(
         previous.get("ip-notice").is_some_and(|v| v == "accepted-v1"));
     set_history_hidden(previous.get("history-hidden").and_then(|v| v.parse().ok()).unwrap_or(0));
+    set_copy_checked(previous.get("copy-checked").and_then(|v| v.parse().ok()).unwrap_or(0));
+    app.set_transfer_last(copy_note(copy_checked(), live::unix_now()).into());
     UNAVAILABLE.set(false);
     ACTIVE.with_borrow_mut(|active| *active = Some(Active { path: file, previous }));
     if let Some(shared) = profile.and_then(Path::parent).map(|p| p.join("ui.txt")) {
@@ -117,6 +121,19 @@ pub(super) fn save(values: &UiPreferences) -> io::Result<()> {
         }
         Ok(())
     })
+}
+
+/// 0.5.9: a copy of this wallet was checked: remember when it was made. An
+/// older copy checked later does not move the date back.
+pub(super) fn copy_checked_now(app: &App, made: u64) {
+    if !bound() || made <= copy_checked() { return; }
+    let before = copy_checked();
+    set_copy_checked(made);
+    if save(&ui_preferences(app)).is_err() {
+        set_copy_checked(before);
+        app.global::<Settings>().set_save_failed(true);
+    }
+    app.set_transfer_last(copy_note(copy_checked(), live::unix_now()).into());
 }
 
 pub(super) fn bound() -> bool {
