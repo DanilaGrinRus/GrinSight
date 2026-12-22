@@ -10895,3 +10895,7 @@ msgstr "部分投递服务器没有响应"
 #. runtime
 msgid "Messages and payments go through the servers that work. If a server stays silent for long, replace it in the connection settings."
 msgstr "消息和付款会通过正常工作的服务器传送。如果某个服务器长时间没有响应，请在连接设置中更换它。"
+
+#. runtime
+msgid "Services at the last check"
+msgstr "上次检查时的服务状态"

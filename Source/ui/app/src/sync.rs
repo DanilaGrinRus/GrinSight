@@ -1562,10 +1562,40 @@ pub(crate) struct ReportEntry {
     instances: usize,
 }
 
+/// The helper processes in one line for the error report. Nothing a process
+/// or another wallet wrote goes into it: a phase is one of the known words
+/// or "other", the rest are counts. Only what changes rarely is in it,
+/// so the report does not move under a reader.
+pub(crate) fn services_line(f: &Facts) -> String {
+    fn phase(word: &str) -> &'static str {
+        match word {
+            "none" => "none",
+            "starting" => "starting",
+            "ready" => "ready",
+            "down" => "down",
+            "up" => "up",
+            "listening" => "listening",
+            "failed" => "failed",
+            "" => "unknown",
+            _ => "other",
+        }
+    }
+    let part = |p: &Part| if p.configured {
+        format!("{}, starts {}, failures {}", phase(&p.phase), p.starts, p.failures)
+    } else {
+        "not set up".to_string()
+    };
+    let tor = if f.tor_off { "off" } else if f.onion.configured { phase(&f.onion.phase) } else { "not set up" };
+    format!("chain {}; delivery {}; Tor {tor}", part(&f.chain), part(&f.transport))
+}
+
 /// The troubles of this session, oldest first, no more than `KEPT`.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Journal {
     pub(crate) last_ui_failure: Option<u64>,
+    /// The state of the helper processes at the last answer of the host,
+    /// for the error report: fixed words and counts only.
+    pub(crate) services: String,
     entries: Vec<Entry>,
     // At most one record per enum variant, regardless of session duration.
     report: Vec<ReportEntry>,
@@ -1589,6 +1619,9 @@ impl Journal {
     /// Silence from a failed RPC supplies no evidence that its previous
     /// problem cleared. The two connection choices come from local UI state.
     pub(crate) fn note_observed(&mut self, now: u64, current: &[Trouble], facts: &Facts) {
+        if facts.answered {
+            self.services = services_line(facts);
+        }
         self.record(now, current, |kind| match kind {
             Kind::NoAnswer | Kind::OfflineConnection | Kind::RelayProbeFallback => true,
             Kind::HistoryRead => facts.history_read.is_some(),

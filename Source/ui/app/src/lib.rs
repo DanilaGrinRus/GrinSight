@@ -1193,6 +1193,12 @@ fn show_problem_report(app: &App, journal: &sync::Journal) {
         lines.push(format!("{title} — {timing}"));
         rows.push(ui::ProblemReportRow { title: title.into(), timing: timing.into(), advice: "".into(), active: false });
     }
+    if !lines.is_empty() && !journal.services.is_empty() {
+        // shown as a row too: what is copied is what the owner has read
+        let title = tr("Services at the last check", "Службы при последней проверке");
+        lines.push(format!("{title} — {}", journal.services));
+        rows.push(ui::ProblemReportRow { title: title.into(), timing: journal.services.clone().into(), advice: "".into(), active: false });
+    }
     let text = if lines.is_empty() { String::new() } else { format!("GrinSight {APP_VERSION}\n{}", lines.join("\n")) };
     // Polling the same failures must not replace the rows under a reader or clear Copy feedback.
     if app.get_problem_report_text().as_str() != text {

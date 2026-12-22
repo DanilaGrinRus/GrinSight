@@ -10895,3 +10895,7 @@ msgstr "一部の配信サーバーが応答しません"
 #. runtime
 msgid "Messages and payments go through the servers that work. If a server stays silent for long, replace it in the connection settings."
 msgstr "メッセージと支払いは動作中のサーバーを通じて送られます。サーバーが長く応答しない場合は、接続設定で別のサーバーに替えてください。"
+
+#. runtime
+msgid "Services at the last check"
+msgstr "最後の確認時のサービス状態"

@@ -10895,3 +10895,7 @@ msgstr "일부 전달 서버가 응답하지 않음"
 #. runtime
 msgid "Messages and payments go through the servers that work. If a server stays silent for long, replace it in the connection settings."
 msgstr "메시지와 결제는 작동 중인 서버를 통해 전달됩니다. 서버가 오래 응답하지 않으면 연결 설정에서 교체하세요."
+
+#. runtime
+msgid "Services at the last check"
+msgstr "마지막 확인 시 서비스 상태"

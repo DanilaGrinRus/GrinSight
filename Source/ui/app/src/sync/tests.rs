@@ -530,6 +530,31 @@ fn too_many_key_branches_are_a_trouble() {
     assert!(words(Kind::KeysElsewhere).1.contains("same words"));
 }
 
+/// The line of services in the error report holds fixed words and counts:
+/// what a process or another wallet wrote cannot get into it.
+#[test]
+fn the_services_line_of_the_report_takes_no_foreign_words() {
+    let mut f = Facts {
+        answered: true,
+        chain: Part { configured: true, phase: "ready".into(), starts: 2, failures: 1, error: "C:\\Users\\someone\\wallet".into(), problem: "peer 203.0.113.7 said hello".into() },
+        transport: Part { configured: true, phase: "wss://relay.example".into(), starts: 5, failures: 3, error: "npub1secret".into(), problem: "relay.example refused".into() },
+        onion: Part { configured: true, phase: "listening".into(), problem: "abcdefabcdefabcd.onion".into(), ..Part::default() },
+        ..Facts::default()
+    };
+    f.transport_notice = "1 of 2 relays: relay.example".into();
+    let line = services_line(&f);
+    assert_eq!(line, "chain ready, starts 2, failures 1; delivery other, starts 5, failures 3; Tor listening");
+    f.tor_off = true;
+    f.transport.configured = false;
+    assert_eq!(services_line(&f), "chain ready, starts 2, failures 1; delivery not set up; Tor off");
+    let mut journal = Journal::default();
+    journal.note_observed(1, &[], &f);
+    assert_eq!(journal.services, services_line(&f));
+    // silence of the host keeps the last known line
+    journal.note_observed(2, &[], &Facts::default());
+    assert_eq!(journal.services, services_line(&f));
+}
+
 /// Every trouble has a name and a line of help, in both languages.
 #[test]
 fn every_trouble_has_help() {

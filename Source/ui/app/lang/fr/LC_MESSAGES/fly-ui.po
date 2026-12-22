@@ -10895,3 +10895,7 @@ msgstr "Certains serveurs d’acheminement ne répondent pas"
 #. runtime
 msgid "Messages and payments go through the servers that work. If a server stays silent for long, replace it in the connection settings."
 msgstr "Les messages et les paiements passent par les serveurs qui fonctionnent. Si un serveur reste muet longtemps, remplacez-le dans les paramètres de connexion."
+
+#. runtime
+msgid "Services at the last check"
+msgstr "Services lors de la dernière vérification"
