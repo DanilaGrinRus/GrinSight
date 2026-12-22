@@ -10815,3 +10815,43 @@ msgstr "Kürzlich fehlgeschlagen"
 #. runtime
 msgid "{} ms"
 msgstr "{} ms"
+
+#. runtime
+msgid "since {}"
+msgstr "seit {}"
+
+#. runtime
+msgid "last progress at {}"
+msgstr "letzter Fortschritt um {}"
+
+#. runtime
+msgid "No Grin node is connected"
+msgstr "Kein Grin-Knoten ist verbunden"
+
+#. runtime
+msgid "The wallet keeps looking for nodes by itself. Check the internet connection. If Tor is closed on this network, try Tor bridges or another connection method in the connection settings."
+msgstr "Die Wallet sucht selbst weiter nach Knoten. Prüfen Sie die Internetverbindung. Wenn Tor in diesem Netz gesperrt ist, versuchen Sie Tor-Brücken oder eine andere Verbindungsart in den Verbindungseinstellungen."
+
+#. runtime
+msgid "The chain check has not moved for a while"
+msgstr "Die Prüfung der Kette kommt seit Längerem nicht voran"
+
+#. runtime
+msgid "Nodes are connected, but nothing new has been checked for 15 minutes. The wallet keeps trying by itself and no saved data is lost. Check the internet connection; the synchronisation block shows the details."
+msgstr "Knoten sind verbunden, aber seit 15 Minuten wurde nichts Neues geprüft. Die Wallet versucht es selbst weiter, gespeicherte Daten gehen nicht verloren. Prüfen Sie die Internetverbindung; Einzelheiten stehen im Synchronisationsblock."
+
+#. runtime
+msgid "Not enough free disk space"
+msgstr "Zu wenig freier Speicherplatz"
+
+#. runtime
+msgid "The chain check is paused and goes on by itself once space is freed. The wallet deletes nothing."
+msgstr "Die Prüfung der Kette ist angehalten und läuft von selbst weiter, sobald Speicherplatz frei wird. Die Wallet löscht nichts."
+
+#. runtime
+msgid "The clock of this device looks wrong"
+msgstr "Die Uhr dieses Geräts scheint falsch zu gehen"
+
+#. runtime
+msgid "Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip."
+msgstr "Stellen Sie Datum, Uhrzeit und Zeitzone ein oder aktivieren Sie die automatische Zeit. Bis dahin kann die Wallet die Spitze der Kette nicht bestätigen."

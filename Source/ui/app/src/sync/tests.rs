@@ -161,6 +161,8 @@ fn genesis_details_show_disk_shortfall_and_progress_without_a_paused_eta() {
     assert_eq!(disk.value, "Need about 0.82 GB, 0.11 GB free");
     assert_eq!(disk.tone, 2);
     assert_eq!(value(&stages(&facts), "Paused for disk space"), disk);
+    // the pause needs the owner: it is a trouble too, with the same numbers
+    assert_eq!(troubles(&facts), vec![Trouble { kind: Kind::DiskSpace, detail: disk.value.clone() }]);
     assert_eq!(value(&rows(&facts), "Block headers").value, "Verified 300 of about 2 000 headers");
 
     facts.genesis = GenesisDetails::read(&state("migrating"));
@@ -911,6 +913,9 @@ fn trouble_is_marked_and_what_is_not_a_stage_is_kept_as_said() {
     assert_eq!(stage(&f, "Tip"), ("public node node.example names more work than is verified here".into(), 2));
     let f = chain_says("headers verified to 5 from a point (1); blocks applied to 3; this computer's clock is far from the time of public nodes: check the clock");
     assert_eq!(stage(&f, "Tip").1, 2);
+    // a wrong clock is the owner's to set right: named as a trouble
+    assert_eq!(troubles(&f), vec![Trouble { kind: Kind::ClockFar, detail: String::new() }]);
+    assert!(troubles(&Facts { chain: Part { phase: "down".into(), ..f.chain.clone() }, ..f.clone() }).iter().all(|t| t.kind != Kind::ClockFar));
     // not a stage: kept as it was said, and no stage is made of it
     let mut f = chain_says("the transaction was not sent: no node took it; headers verified to 5 from a point (1); blocks applied to the tip, 5; the tip is confirmed by public nodes; signs: one, two");
     f.selected_height = Some(5);

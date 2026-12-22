@@ -742,6 +742,8 @@ struct Flow {
     replies: HashMap<String, String>,
     /// The troubles seen since the wallet was opened.
     journal: crate::sync::Journal,
+    /// What the chain check was last seen to move, to name a stall.
+    watch: crate::sync::Watch,
     /// A change of auto-receive was asked and not answered yet.
     auto_pending: bool,
     /// The wallet has a Tor process for payments to an address.

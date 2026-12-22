@@ -7,7 +7,9 @@
 //! a number the wallet did not give is shown as a dash, not as zero.
 
 mod timeline;
+mod watch;
 pub(crate) use timeline::{phase_steps, phase_summary, Steps};
+pub(crate) use watch::Watch;
 
 use crate::{fill, tr};
 #[cfg(not(target_os = "android"))]
@@ -1256,6 +1258,14 @@ pub(crate) enum Kind {
     ContactsRead,
     PaymentCommand,
     MessageSend,
+    /// The chain process is up and no Grin node has been connected for a while.
+    NoPeers,
+    /// Nodes are connected and the check has not moved for a while.
+    SyncStalled,
+    /// The chain process paused for lack of free disk space.
+    DiskSpace,
+    /// This device's clock is far from the time of public nodes.
+    ClockFar,
 }
 
 impl Kind {
@@ -1288,6 +1298,14 @@ pub(crate) fn point_gap(f: &Facts) -> Option<u64> {
 
 /// Offer a new starting point beyond this distance in blocks.
 pub(crate) const POINT_OLD: u64 = 30_000;
+
+/// How the chain process says that this device's clock is wrong (`fly-chain`, `node/report.rs`).
+const CLOCK_FAR: &str = "this computer's clock is far from the time of public nodes";
+
+/// The chain process is up and says that the clock of this device is wrong.
+pub(crate) fn clock_far(f: &Facts) -> bool {
+    f.chain.configured && f.chain.phase == "ready" && f.chain.problem.contains(CLOCK_FAR)
+}
 
 /// How the chain process says that another one has its files (`fly-chain`, `node.rs`).
 const CHAIN_HELD: &str = "another chain process has the header file open";
@@ -1331,6 +1349,14 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
     }
     // The rest of what a working chain process says is its state, not a
     // trouble: it is shown whole in the synchronisation block (`chain_words`).
+    // Two of its pauses need the owner and are named: no free space, and a
+    // wrong clock. Stalls that take time to tell are the `Watch`'s.
+    if let Some(space) = f.genesis.space_row() {
+        out.push(one(Kind::DiskSpace, &space.value));
+    }
+    if clock_far(f) {
+        out.push(one(Kind::ClockFar, ""));
+    }
     if f.transport.configured && !f.nostr_off {
         if f.transport.phase == "down" {
             out.push(one(Kind::DeliveryDown, &f.transport.error));
@@ -1442,6 +1468,22 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
             tr("Tor for your address does not work", "Tor для вашего адреса не работает"),
             tr("The wallet starts it again by itself. Meanwhile payments to an address go by hand: the Slatepack text. Check the internet connection if this stays.", "Кошелёк запускает его снова сам. Пока платежи на адрес передаются вручную — текстом Slatepack. Если не проходит — проверьте интернет."),
         ),
+        Kind::NoPeers => (
+            tr("No Grin node is connected", "Нет связи ни с одной нодой Grin"),
+            tr("The wallet keeps looking for nodes by itself. Check the internet connection. If Tor is closed on this network, try Tor bridges or another connection method in the connection settings.", "Кошелёк сам продолжает искать ноды. Проверьте интернет. Если Tor в этой сети закрыт, попробуйте мосты Tor или другой способ в настройках соединения."),
+        ),
+        Kind::SyncStalled => (
+            tr("The chain check has not moved for a while", "Проверка цепи давно не продвигается"),
+            tr("Nodes are connected, but nothing new has been checked for 15 minutes. The wallet keeps trying by itself and no saved data is lost. Check the internet connection; the synchronisation block shows the details.", "Ноды подключены, но за 15 минут не проверено ничего нового. Кошелёк продолжает попытки сам, сохранённые данные не теряются. Проверьте интернет; подробности — в блоке синхронизации."),
+        ),
+        Kind::DiskSpace => (
+            tr("Not enough free disk space", "Не хватает свободного места на диске"),
+            tr("The chain check is paused and goes on by itself once space is freed. The wallet deletes nothing.", "Проверка цепи на паузе и продолжится сама, когда место освободится. Кошелёк ничего не удаляет."),
+        ),
+        Kind::ClockFar => (
+            tr("The clock of this device looks wrong", "Часы этого устройства показывают неверное время"),
+            tr("Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip.", "Установите дату, время и часовой пояс или включите автоматическое время. До этого кошелёк не может подтвердить вершину цепи."),
+        ),
         Kind::TorSend => (
             tr("A payment did not reach the address over Tor", "Платёж не дошёл до адреса через Tor"),
             tr("The money stays reserved. Open “All payments”, show the payment's text and send it over Tor again or pass it by hand; or cancel the payment under “Waiting for you”.", "Деньги остаются в резерве. Откройте «Все операции», покажите текст платежа и отправьте его через Tor ещё раз или передайте вручную; либо отмените платёж в «Ждут вас»."),
@@ -1512,6 +1554,7 @@ impl Journal {
             Kind::AddressTor | Kind::TorSend => facts.answered
                 && (!facts.onion.configured || !facts.onion.phase.is_empty()),
             Kind::PaymentCommand | Kind::MessageSend => false,
+            Kind::NoPeers | Kind::SyncStalled => Watch::observed(facts),
             _ => facts.answered,
         });
     }

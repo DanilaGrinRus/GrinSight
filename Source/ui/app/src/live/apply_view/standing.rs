@@ -176,7 +176,9 @@ pub(super) fn show_connection(app: &App, view: &View) {
             && !view.sync.direct_chat && !view.sync.socks_chat && view.sync.transport.phase == "starting"
             && !matches!(view.sync.onion.phase.as_str(), "up" | "listening")));
     let mut troubles = crate::sync::troubles(&view.sync);
-    if connection::explicitly_offline() {
+    let offline = connection::explicitly_offline();
+    troubles.extend(with(|f| f.watch.observe(unix_now(), &view.sync, offline)));
+    if offline {
         troubles.push(crate::sync::Trouble { kind: crate::sync::Kind::OfflineConnection, detail: String::new() });
     }
     if connection::relay_fallback() {
