@@ -247,3 +247,46 @@ fn transfer_changes_name_what_an_earlier_copy_does_not_have() -> TestResult {
     assert_eq!(core.transfer_changes(&next), Some(Changes { removed: 1, ..Changes::default() }));
     Ok(())
 }
+
+#[test]
+fn transfer_restores_only_an_empty_wallet_of_the_same_words() -> TestResult {
+    let Setup { mut core, mut chain, .. } = funded(1, &[4 * GRIN])?;
+    let mut peer = funded(2, &[])?.core;
+    core.identity_create(false).checked()?;
+    core.contact_set(CONTACT, "Bob", None).checked()?;
+    let waiting = core
+        .message_send(CONTACT, "not sent yet", 120, &mut |s| Sealing::new(5).seal(s.as_bytes()))
+        .checked()?;
+    // this wallet is paid, so that its copy holds an incoming payment
+    let request = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let reply = peer.receive_draft(&request.s1, Some(123)).checked()?;
+    let fin = core.send_finalize(&request.op, &reply).checked()?;
+    chain.mine(&mut [&mut core, &mut peer], &fin.tx)?;
+    let copy = snapshot(&core)?;
+    let paid = snapshot(&peer)?;
+
+    // neither a wallet in use nor one of other words takes it
+    let tail = core.journal_tail();
+    assert!(core.transfer_restore(&copy).is_err() && tail == core.journal_tail());
+    let (first, second) = (Sim::new(), Sim::new());
+    let mut empty = create(&first, 2)?;
+    let tail = empty.journal_tail();
+    assert!(empty.transfer_restore(&copy).is_err() && tail == empty.journal_tail());
+    assert!(snapshot(&empty)?.contacts.is_empty());
+
+    // a payment already received is not received again
+    let taken = empty.transfer_restore(&paid).checked()?;
+    assert_eq!((taken.payments, empty.past_payments().len()), (1, 1));
+    assert!(matches!(empty.delivery_request(&request.s1), Err(CoreError::Conflict)));
+    assert_eq!(empty.transfer_changes(&paid), Some(Changes::default()));
+
+    // what was waiting is kept and has nothing left to send
+    let mut back = create(&second, 1)?;
+    let taken = back.transfer_restore(&copy).checked()?;
+    assert_eq!((taken.contacts, taken.messages, taken.unsent), (1, 1, 1));
+    let again = snapshot(&back)?;
+    let message = again.messages.first().checked()?;
+    assert!(message.id == hex(&waiting) && message.state == MessageState::Archived);
+    assert!(back.transfer_restore(&copy).is_err(), "a second copy into the same wallet");
+    Ok(())
+}

@@ -71,7 +71,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             (draft.kernel_height.is_some() || !draft.abandoned)
                 && !paid.contains(&(true, hex(&draft.slate_id).as_str()))
         });
-        found.payments = sent.count().saturating_add(received.count());
+        let past = self.st.past_payments.iter()
+            .filter(|p| !paid.contains(&(p.incoming, p.slate_id.as_str())));
+        found.payments = sent.count().saturating_add(received.count()).saturating_add(past.count());
 
         let groups: BTreeMap<(&str, &str), _> = copy
             .groups

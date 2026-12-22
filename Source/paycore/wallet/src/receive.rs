@@ -9,6 +9,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn delivery_request(&self, s1: &[u8]) -> Result<([u8; 32], bool), CoreError> {
         let id = slates::slate_id_of(s1)?;
         let fingerprint = sha(s1);
+        if self.received_before_restore(&id) {
+            return Err(CoreError::Conflict);
+        }
         let Some(draft) = self.st.drafts.get(&state::hex(&id)) else {
             return Ok((fingerprint, false));
         };
@@ -45,6 +48,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     pub(crate) fn receive_parsed_draft(&mut self, s1: &[u8], parsed: slates::ParsedS1, confirmed_time: Option<u64>, request_id: Option<[u8; 32]>) -> Result<Vec<u8>, CoreError> {
         let key = state::hex(&parsed.slate_id);
+        if self.received_before_restore(&parsed.slate_id) {
+            return Err(CoreError::Conflict);
+        }
         if let Some(id) = request_id {
             if self.st.drafts.values().any(|d| d.request_id == Some(id) && d.slate_id != parsed.slate_id) {
                 return Err(CoreError::Conflict);

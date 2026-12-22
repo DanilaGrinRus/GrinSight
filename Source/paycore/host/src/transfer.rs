@@ -207,6 +207,28 @@ impl Slot {
     }
 }
 
+/// Restore from the words and add what a copy of the same wallet holds. Only
+/// where no profile is yet; a refusal or a crash leaves none behind.
+pub(super) fn restore(host: &mut Host, p: &crate::HostParams) -> Result<Value, HostFail> {
+    if crate::profile::exists(&host.places.profile) {
+        return Err(crate::ProfileError::Exists.into());
+    }
+    let (Some(Secret(password)), Some(path)) = (&p.transfer_password, &p.transfer_path) else {
+        return Err(bad_params("transfer_password or transfer_path: missing"));
+    };
+    let bytes = file::source(path)?;
+    let document = reader::read(bytes.as_slice(), host.network(p)?, password)
+        .map_err(|why| fail(-32056, why.kind(), ""))?;
+    let automatic = document.snapshot.automatic.len();
+    let taken = host.restore(p, Some(document.snapshot.wallet))?.ok_or_else(invalid)?;
+    let mut found = json!(taken);
+    if let Some(fields) = found.as_object_mut() {
+        // told, because these are in the file and not in the new profile
+        fields.insert("automatic_left".into(), json!(automatic));
+    }
+    Ok(found)
+}
+
 fn invalid() -> HostFail {
     fail(-32056, "transfer_invalid", "")
 }

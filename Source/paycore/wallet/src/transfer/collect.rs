@@ -46,6 +46,14 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             return Err(format!("payment:{}", open.join(",")));
         }
 
+        let live: std::collections::BTreeSet<_> =
+            payments.iter().map(|p| (p.incoming, p.slate_id.clone())).collect();
+        payments.extend(
+            self.st.past_payments.iter()
+                .filter(|p| !live.contains(&(p.incoming, p.slate_id.clone())))
+                .cloned(),
+        );
+
         let mut contacts = Vec::new();
         for (key, c) in &self.st.contacts {
             if *key != hex(&c.key) {

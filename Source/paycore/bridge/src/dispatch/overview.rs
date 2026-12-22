@@ -225,11 +225,34 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .into_iter()
             .map(|(height, value, outputs)| json!({ "height": height, "amount": value.to_string(), "outputs": outputs }))
             .collect();
+        // payments of a copy this profile was restored from: shown, not counted
+        let past: Vec<Value> = self
+            .core
+            .past_payments()
+            .iter()
+            .map(|p| {
+                json!({
+                    "op": p.op,
+                    "slate_id": p.slate_id,
+                    "incoming": p.incoming,
+                    "invoice": p.invoice,
+                    "amount": p.amount.to_string(),
+                    "fee": p.fee.map(|fee| fee.to_string()),
+                    "at": p.at,
+                    "contact": p.contact,
+                    "recipient": p.recipient,
+                    "excess": p.excess,
+                    "height": p.height,
+                    "height_bound": p.height_bound,
+                    "proof": p.proof.is_some(),
+                })
+            })
+            .collect();
         let k_conf = basis.k_conf;
         // Time for sender notes must describe this exact, fully scanned snapshot.
         let receipt_time = if basis.signing_tip().is_some() && !self.core.old_search_running()
             && (self.feed.is_none() || self.at_tip) { basis.confirmed_time } else { None };
-        Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "spent_elsewhere": spent_elsewhere,
+        Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "spent_elsewhere": spent_elsewhere, "past": past,
             "at_tip": basis.state == fly_paycore_wallet::ChainState::AtTip, "receipt_time": receipt_time,
             "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
     }

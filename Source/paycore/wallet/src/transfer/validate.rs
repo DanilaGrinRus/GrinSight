@@ -34,7 +34,7 @@ fn decode(text: &str, bytes: &mut [u8]) -> Result<(), String> {
     Ok(())
 }
 
-fn binary<const N: usize>(text: &str) -> Result<[u8; N], String> {
+pub(super) fn binary<const N: usize>(text: &str) -> Result<[u8; N], String> {
     let mut result = [0; N];
     decode(text, &mut result)?;
     Ok(result)

@@ -54,6 +54,7 @@ use fly_paycore_bridge::runner::{Runner, RunnerError};
 use fly_paycore_bridge::MAX_REQUEST_LEN;
 use fly_paycore_guard_os::Origin;
 use fly_paycore_store::GuardCheck;
+use fly_paycore_wallet::transfer::{Restored, WalletSnapshot};
 use fly_paycore_wallet::{Broadcast, ChainState};
 use grin_keychain::ExtKeychain;
 use profile::{Network, ProfileError, Secrets};
@@ -253,6 +254,9 @@ struct HostParams {
     exchange_route: Option<connection::ServiceRoute>,
     route_profile: Option<u8>,
     verified_relays: Option<Vec<String>>,
+    /// `host.profile.restore_transfer`: the copy and the password of that file.
+    transfer_password: Option<Secret>,
+    transfer_path: Option<PathBuf>,
     #[serde(default)]
     test: Option<Value>,
 }
@@ -330,6 +334,7 @@ impl From<Fail> for HostFail {
             Fail::GuardDamaged => fail(-32044, "guard", "damaged"),
             Fail::NoJournal => fail(-32047, "no_journal", ""),
             Fail::BusyOtherCopy => fail(-32054, "busy_other_copy", ""),
+            Fail::OtherWallet => fail(-32056, "transfer_other_wallet", ""),
             Fail::Other(why) => fail(-32049, "profile_io", &why),
         }
     }
@@ -1546,8 +1551,10 @@ impl Host {
 
     /// Make the journal and then the profile file of a new profile around
     /// `seed`. The profile stays locked. `restored`: the seed was brought
-    /// by the user and may have a history.
-    fn make_profile(&mut self, p: &HostParams, seed: Zeroizing<Vec<u8>>, restored: bool) -> Result<(), HostFail> {
+    /// by the user and may have a history. `copy`: what a transfer file adds.
+    fn make_profile(&mut self, p: &HostParams, seed: Zeroizing<Vec<u8>>, restored: bool, copy: Option<WalletSnapshot>)
+        -> Result<Option<Restored>, HostFail>
+    {
         self.check_profile_replacement()?;
         let lease = self.lease()?;
         if profile::exists(&self.places.profile) {
@@ -1579,13 +1586,13 @@ impl Host {
         let made = thread::Builder::new()
             .name("paycore-create".into())
             .spawn(move || {
-                session::create(&secrets, &places, &setup, &extra, restored, pending)
-                    .map(|profile| (profile, extra))
+                session::create(&secrets, &places, &setup, &extra, restored, copy.as_ref(), pending)
+                    .map(|(profile, taken)| (profile, taken, extra))
             })
             .map_err(|_| fail(-32049, "profile_io", "no thread"))?
             .join()
             .map_err(|_| fail(-32049, "profile_io", "creation failed"))?;
-        let (unpublished, extra) = made?;
+        let (unpublished, taken, extra) = made?;
         session::creation::checkpoint(&extra, "before_vault");
         if self.connection_on_disk.is_some() {
             connection::initialize_new(&self.places.profile, &lease).map_err(profile_io)?;
@@ -1598,7 +1605,7 @@ impl Host {
         }
         session::creation::checkpoint(&extra, "after_vault");
         unpublished.published();
-        Ok(())
+        Ok(taken)
     }
 
     fn unlock_secrets(&self, lease: &profile::Lease, pass: &[u8]) -> Result<(Secrets, fly_paycore_bridge::PersonRoutes, Option<contact_v2::Display>), HostFail> {
@@ -1788,15 +1795,16 @@ impl Host {
             )),
             "host.profile.create" => match new_seed(p.word_count) {
                 Ok(seed) => {
-                    let made = self.make_profile(&p, seed.clone(), false);
-                    match made.and_then(|()| phrase_answer(id, &seed)) {
+                    let made = self.make_profile(&p, seed.clone(), false, None);
+                    match made.and_then(|_| phrase_answer(id, &seed)) {
                         Ok(line) => return line,
                         Err(e) => Err(e),
                     }
                 }
                 Err(e) => Err(e),
             },
-            "host.profile.restore" => self.restore(&p).map(|()| json!({})),
+            "host.profile.restore" => self.restore(&p, None).map(|_| json!({})),
+            "host.profile.restore_transfer" => transfer::restore(self, &p),
             "host.profile.complete_backup" => self.lease()
                 .and_then(|lease| complete_backup(&self.places, &self.setup, &lease, &p))
                 .map(|()| json!({})),
@@ -1879,7 +1887,7 @@ impl Host {
         answer(id, result)
     }
 
-    fn restore(&mut self, p: &HostParams) -> Result<(), HostFail> {
+    fn restore(&mut self, p: &HostParams, copy: Option<WalletSnapshot>) -> Result<Option<Restored>, HostFail> {
         let Some(Secret(phrase)) = &p.mnemonic else {
             return Err(bad_params("mnemonic: missing"));
         };
@@ -1890,7 +1898,7 @@ impl Host {
         let seed = Zeroizing::new(
             grin_keychain::mnemonic::to_entropy(&words).map_err(|_| fail(-32046, "bad_mnemonic", ""))?,
         );
-        self.make_profile(p, seed, true)
+        self.make_profile(p, seed, true, copy)
     }
 
     fn profile_for_session(&self, pass: &[u8]) -> Result<Secrets, HostFail> {

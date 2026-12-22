@@ -721,6 +721,9 @@ pub(crate) struct State {
     pub conversations: Conversations,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub group_choices: BTreeMap<String, groups::Choice>,
+    /// Payments a restored profile took from a copy: shown, never counted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub past_payments: Vec<crate::transfer::Payment>,
 }
 
 /// One text message of a conversation.

@@ -8,6 +8,7 @@ use fly_paycore_bridge::runner::NostrFactory;
 use fly_paycore_bridge::Bridge;
 use fly_paycore_guard_os::{OpenError as GuardError, Origin, OsGuard};
 use fly_paycore_store::{FsDir, GuardCheck, Identity, LockedDir, RootKey};
+use fly_paycore_wallet::transfer::{Restored, WalletSnapshot};
 use fly_paycore_wallet::Core;
 use grin_core::core::hash::Hashed;
 use grin_core::global::{self, ChainTypes};
@@ -166,6 +167,8 @@ pub(crate) enum Fail {
     NoJournal,
     /// A different copy already holds the legacy journal lock.
     BusyOtherCopy,
+    /// The copy brought to a restore is of another wallet.
+    OtherWallet,
     /// Anything else; the text names the step, never a secret.
     Other(String),
 }
@@ -508,8 +511,9 @@ pub(crate) fn create(
     setup: &Setup,
     extra: &Value,
     restored: bool,
+    copy: Option<&WalletSnapshot>,
     mut unpublished: creation::UnpublishedProfile,
-) -> Result<creation::UnpublishedProfile, Fail> {
+) -> Result<(creation::UnpublishedProfile, Option<Restored>), Fail> {
     let (identity, maturity) = chain(secrets);
     let keychain = keychain(secrets)?;
     let journal = journal_dir(&places.profile, &secrets.instance);
@@ -523,6 +527,14 @@ pub(crate) fn create(
     let root = RootKey::new(*secrets.root);
     let mut core = Core::create_locked(locked, guard, &root, identity, keychain.clone(), secrets.account, maturity)
         .map_err(|_| other("the journal could not be created"))?;
+    let taken = copy.map(|copy| {
+        let own = core.receive_address().map_err(|_| other("the address could not be made"))?;
+        if hex(&own) != copy.address {
+            return Err(Fail::OtherWallet);
+        }
+        core.transfer_restore(copy).map_err(|_| other("the copy could not be written"))
+    }).transpose()?;
+    creation::checkpoint(extra, "after_transfer");
     if restored {
         core.old_search_start().map_err(|_| other("the journal could not be written"))?;
     } else {
@@ -534,7 +546,7 @@ pub(crate) fn create(
     if let Some(after_create) = setup.after_create {
         after_create(&mut core, &keychain, extra).map_err(Fail::Other)?;
     }
-    Ok(unpublished)
+    Ok((unpublished, taken))
 }
 
 /// Open the journal of an existing profile and put the bridge around it.

@@ -4,6 +4,7 @@
 
 mod changes;
 mod collect;
+mod restore;
 mod validate;
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -45,6 +46,17 @@ pub struct Changes {
     pub removed: usize,
     /// The messaging key is another one than in the copy.
     pub messenger: bool,
+}
+
+/// What a new profile took from a copy. Counts only.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Restored {
+    pub contacts: usize,
+    pub messages: usize,
+    pub payments: usize,
+    pub groups: usize,
+    /// Own messages the copy still had to send: kept, never sent again.
+    pub unsent: usize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -118,7 +130,7 @@ pub struct Group {
     pub id: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Payment {
     pub slate_id: String,
@@ -145,7 +157,7 @@ pub struct Payment {
     pub proof: Option<Proof>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Proof {
     pub sender: String,

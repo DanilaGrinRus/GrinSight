@@ -30,6 +30,7 @@ impl State {
             old: None,
             conversations: Conversations::default(),
             group_choices: BTreeMap::new(),
+            past_payments: Vec::new(),
         }
     }
 
@@ -81,7 +82,7 @@ impl State {
     /// of 1 to `MAX_MESSAGE_LEN` bytes, an id seen once; when there are more
     /// than `MAX_MESSAGES_PER_CONTACT` besides own messages still waiting for
     /// a relay, the oldest of the others goes (K122).
-    pub(super) fn message_push(&mut self, contact: &[u8], m: MessageRec) -> Result<(), CoreError> {
+    pub(crate) fn message_push(&mut self, contact: &[u8], m: MessageRec) -> Result<(), CoreError> {
         let k = hex(contact);
         if contact.len() != 32 || !self.contacts.contains_key(&k) {
             return Err(CoreError::Refused("not a contact"));
