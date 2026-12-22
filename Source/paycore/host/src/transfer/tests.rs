@@ -658,6 +658,8 @@ fn a_copy_restores_a_new_profile_whole_and_never_touches_an_existing_one() -> Te
     let mut h = host(&old)?;
     h.setup.after_create = Some(fixture::seed);
     let phrase = opened(&mut h)?;
+    fs::write(old.join("ui.txt"), "lang=ru\ntint=aurora\nunknown=do-not-echo\n")?;
+    fs::write(old.join("own-nodes.txt"), "https://node.invalid\n")?;
     ok(&mut h, EXPORT, args(&path))?;
     let data = fs::read(&path)?;
     let first = reader::read(data.as_slice(), Network::Automated, PASSWORD).map_err(|_| "copy")?;
@@ -703,8 +705,12 @@ fn a_copy_restores_a_new_profile_whole_and_never_touches_an_existing_one() -> Te
     }
 
     let taken = ok(&mut h, RESTORE, request(&phrase, &path, PASSWORD))?;
-    assert_eq!(taken, json!({"contacts":2,"messages":2,"payments":3,"groups":1,"unsent":0,"automatic_left":0}));
+    assert_eq!(taken, json!({"contacts":2,"messages":2,"payments":3,"groups":1,"unsent":0,"automatic_left":0,"window":["lang=ru","tint=aurora"]}));
     assert_eq!(fs::read(&path)?, data);
+    // the window's lines are handed over, nothing of the network is written
+    for name in ["ui.txt", "own-nodes.txt"] {
+        assert!(!new.join(name).exists(), "{name}");
+    }
     ok(&mut h, "host.unlock", json!({"password":OWNER}))?;
     let history = ok(&mut h, "paycore.history", json!({"paged":true}))?;
     assert_eq!(history.get("past").and_then(Value::as_array).map(Vec::len), Some(3));

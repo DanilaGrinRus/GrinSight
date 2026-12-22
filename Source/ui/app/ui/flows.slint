@@ -1376,7 +1376,7 @@ export component RestorePage inherits Rectangle {
                 checked <=> CopyIn.open;
             }
             if CopyIn.available && CopyIn.open: Muted {
-                text: @tr("Contacts, messages, groups and past payments come from the file. Settings, the board, the exchange and the GlauxMail key do not. Coins come from the words.");
+                text: @tr("Contacts, messages, groups and past payments come from the file. Network settings, the board, the exchange and the GlauxMail key do not. Coins come from the words.");
                 wrap: word-wrap;
             }
             if CopyIn.available && CopyIn.open: HorizontalLayout {
@@ -1387,6 +1387,12 @@ export component RestorePage inherits Rectangle {
             if CopyIn.available && CopyIn.open: Field {
                 label: @tr("File password"); password-field: true; enabled: !root.busy;
                 text <=> CopyIn.password;
+            }
+            if CopyIn.available && CopyIn.open: WalletCheckBox {
+                text: @tr("Bring the settings of the window too");
+                detail: @tr("Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name.");
+                enabled: !root.busy;
+                checked <=> CopyIn.settings;
             }
             if CopyIn.available && CopyIn.open: Muted {
                 text: Theme.caution + @tr("Do not go on using the old device with the same words: the two wallets do not know of each other's payments.");

@@ -13,6 +13,21 @@ thread_local! {
     // One live wallet per UI event loop. Detached windows never own this state.
     static UNAVAILABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static ACTIVE: RefCell<Option<Active>> = const { RefCell::new(None) };
+    // 0.5.9: settings from a transfer file, for the wallet restored with it
+    static WAITING: RefCell<Option<(PathBuf, Vec<String>)>> = const { RefCell::new(None) };
+}
+
+pub(super) fn keep_for(profile: PathBuf, lines: Vec<String>) {
+    WAITING.with_borrow_mut(|waiting| *waiting = Some((profile, lines)));
+}
+
+fn take_waiting(app: &App, profile: Option<&Path>) {
+    let lines = WAITING.with_borrow_mut(|waiting| waiting
+        .take_if(|(whose, _)| Some(whose.as_path()) == profile).map(|(_, lines)| lines));
+    if let Some(lines) = lines {
+        // a failed save is told by the settings themselves
+        restore_settings(app, &lines);
+    }
 }
 
 pub(super) fn shared(mut values: UiPreferences) -> UiPreferences {
@@ -102,7 +117,9 @@ pub(super) fn open(app: &App, profile: Option<&Path>, receipt: &serde_json::Valu
     // Persist the generated alias before the first card can be sent.
     if save(&ui_preferences(app)).is_err() {
         settings.set_save_failed(true);
+        return;
     }
+    take_waiting(app, profile);
 }
 
 pub(super) fn save(values: &UiPreferences) -> io::Result<()> {
@@ -257,6 +274,22 @@ fn alias_history_and_backup_are_bound_to_the_open_wallet() -> Result<(), Box<dyn
     assert!(settings.get_previous_card_name().is_empty());
     let second_name = settings.get_card_name();
     assert_ne!(second_name, "Earlier");
+    // 0.5.9: what a transfer file brought waits for its own wallet, once
+    keep_for(first.clone(), vec!["card-name=Moved".into(), "requisites=collapsed".into(), "tor=off".into()]);
+    settings.set_requisites_collapsed(false);
+    open(&app, Some(&second), &b);
+    assert_eq!(settings.get_card_name(), second_name);
+    assert!(!settings.get_requisites_collapsed());
+    open(&app, Some(&first), &receipt("test", "d"));
+    assert_eq!(settings.get_card_name(), "Moved");
+    assert!(settings.get_requisites_collapsed());
+    let kept = path(&first, &receipt("test", "d")).ok_or("restored settings path")?;
+    assert_eq!(read_ui_preferences(&kept)?.get("card-name").map(String::as_str), Some("Moved"));
+    settings.set_card_name("Changed".into());
+    assert!(settings.invoke_save());
+    open(&app, Some(&first), &receipt("test", "d"));
+    assert_eq!(settings.get_card_name(), "Changed", "taken once");
+    open(&app, Some(&second), &b);
     let toggles = |on: bool| {
         set_gather(on);
         settings.set_other_coins_enabled(on);

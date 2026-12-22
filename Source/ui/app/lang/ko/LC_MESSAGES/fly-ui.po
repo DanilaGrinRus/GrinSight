@@ -11358,8 +11358,8 @@ msgstr "같은 발행 번호에 내용이 다른 명함이 이미 저장되어 �
 msgid "I also have a transfer file (.gst)"
 msgstr "전송 파일(.gst)도 있습니다"
 
-msgid "Contacts, messages, groups and past payments come from the file. Settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
-msgstr "연락처, 메시지, 그룹, 지난 결제는 파일에서 가져옵니다. 설정, 게시판, 거래소, GlauxMail 키는 가져오지 않습니다. 코인은 단어로 복원됩니다."
+msgid "Contacts, messages, groups and past payments come from the file. Network settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
+msgstr "연락처, 메시지, 그룹, 지난 결제는 파일에서 가져옵니다. 네트워크 설정, 게시판, 거래소, GlauxMail 키는 가져오지 않습니다. 코인은 단어로 복원됩니다."
 
 msgid "Do not go on using the old device with the same words: the two wallets do not know of each other's payments."
 msgstr "같은 단어로 이전 기기를 계속 사용하지 마세요. 두 지갑은 서로의 결제를 알지 못합니다."
@@ -11382,3 +11382,13 @@ msgstr "지갑을 복원했습니다. 사본에서: 연락처 {} · 메시지 {}
 #. runtime
 msgid "Messages that had not been sent: {}. They are kept and will not be sent."
 msgstr "전송되지 않은 메시지: {}. 보관되지만 전송되지 않습니다."
+
+msgid "Bring the settings of the window too"
+msgstr "창 설정도 가져오기"
+
+msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
+msgstr "언어, 모양, 연락처 자동 서명과 같은 결제 규칙, 명함의 이름. 이름을 제외하고 이 기기의 모든 지갑이 함께 사용합니다."
+
+#. runtime
+msgid "The settings are put in place when it opens."
+msgstr "설정은 지갑을 열 때 적용됩니다."

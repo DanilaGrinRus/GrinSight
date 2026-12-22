@@ -109,6 +109,12 @@ mod route {
 }
 
 impl Settings {
+    /// The window's own lines. The window decides which of them it takes;
+    /// the route, relays, nodes and point stay in the file.
+    pub(super) fn into_window(self) -> Vec<String> {
+        self.window
+    }
+
     pub(super) fn validate(&self) -> Result<(), String> {
         let mut seen = HashSet::new();
         let invalid = "invalid:settings";

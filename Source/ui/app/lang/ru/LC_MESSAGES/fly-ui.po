@@ -5998,11 +5998,17 @@ msgstr "Проверить и подписать"
 msgid "I also have a transfer file (.gst)"
 msgstr "У меня есть и файл переноса (.gst)"
 
-msgid "Contacts, messages, groups and past payments come from the file. Settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
-msgstr "Из файла придут контакты, сообщения, группы и прошлые платежи. Настройки, доска, биржа и ключ GlauxMail не переносятся. Монеты восстанавливаются по словам."
+msgid "Contacts, messages, groups and past payments come from the file. Network settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
+msgstr "Из файла придут контакты, сообщения, группы и прошлые платежи. Сетевые настройки, доска, биржа и ключ GlauxMail не переносятся. Монеты восстанавливаются по словам."
 
 msgid "Do not go on using the old device with the same words: the two wallets do not know of each other's payments."
 msgstr "Не продолжайте пользоваться старым устройством с теми же словами: два кошелька не знают о платежах друг друга."
 
 msgid "A record from the transfer file. It does not change the balance; the coins are found in the chain."
 msgstr "Запись из файла переноса. На баланс она не влияет: монеты кошелёк находит в цепи."
+
+msgid "Bring the settings of the window too"
+msgstr "Перенести и настройки окна"
+
+msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
+msgstr "Язык, вид, правила платежей, в том числе автоматическая подпись для контактов, и имя на визитке. Они общие для всех кошельков на этом устройстве, кроме имени."

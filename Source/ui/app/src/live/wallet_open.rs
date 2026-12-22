@@ -634,6 +634,7 @@ pub(super) fn wire_create(app: &App) {
             return;
         }
         // 0.5.9: a transfer file goes in together with the words
+        let with_settings = app.global::<crate::ui::CopyIn>().get_settings();
         let copy = {
             let copy = app.global::<crate::ui::CopyIn>();
             let given = (copy.get_available() && copy.get_open()).then(|| (
@@ -673,7 +674,13 @@ pub(super) fn wire_create(app: &App) {
                         app.set_login_error(SharedString::new());
                         transfer_file::forget_copy(app);
                         note(app, "Wallet restored. Unlock it with the password — it then finds its money in the chain.", "Кошелёк восстановлен. Войдите паролем — после входа он найдёт свои деньги в цепи.");
-                        if let Some(line) = transfer_file::restored_line(&reply) { app.set_login_note(line.into()); }
+                        if let Some(mut line) = transfer_file::restored_line(&reply) {
+                            if with_settings && transfer_file::keep_settings(&reply, with(|f| f.profile.clone())) {
+                                line.push(' ');
+                                line.push_str(tr("The settings are put in place when it opens.", "Настройки встанут на место при входе."));
+                            }
+                            app.set_login_note(line.into());
+                        }
                         // 0.5.2B-ref: the restored wallet shows the first window when it is opened
                         app.global::<crate::ui::Welcome>().set_armed(true);
                         app.set_page(0);

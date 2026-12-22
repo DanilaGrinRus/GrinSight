@@ -11358,8 +11358,8 @@ msgstr "同じ版番号で内容の異なる名刺がすでに保存されてい
 msgid "I also have a transfer file (.gst)"
 msgstr "移行ファイル（.gst）もあります"
 
-msgid "Contacts, messages, groups and past payments come from the file. Settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
-msgstr "連絡先、メッセージ、グループ、過去の支払いはファイルから取り込みます。設定、掲示板、取引所、GlauxMail の鍵は取り込みません。コインは単語から復元します。"
+msgid "Contacts, messages, groups and past payments come from the file. Network settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
+msgstr "連絡先、メッセージ、グループ、過去の支払いはファイルから取り込みます。ネットワーク設定、掲示板、取引所、GlauxMail の鍵は取り込みません。コインは単語から復元します。"
 
 msgid "Do not go on using the old device with the same words: the two wallets do not know of each other's payments."
 msgstr "同じ単語で古い端末を使い続けないでください。2つのウォレットは互いの支払いを把握できません。"
@@ -11382,3 +11382,13 @@ msgstr "ウォレットを復元しました。コピーから: 連絡先 {} · 
 #. runtime
 msgid "Messages that had not been sent: {}. They are kept and will not be sent."
 msgstr "未送信のメッセージ: {}。保存されますが、送信されません。"
+
+msgid "Bring the settings of the window too"
+msgstr "ウィンドウの設定も取り込む"
+
+msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
+msgstr "言語、外観、連絡先への自動署名などの支払いルール、名刺の名前。名前以外は、この端末のすべてのウォレットで共有されます。"
+
+#. runtime
+msgid "The settings are put in place when it opens."
+msgstr "設定はウォレットを開いたときに反映されます。"

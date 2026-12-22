@@ -220,11 +220,13 @@ pub(super) fn restore(host: &mut Host, p: &crate::HostParams) -> Result<Value, H
     let document = reader::read(bytes.as_slice(), host.network(p)?, password)
         .map_err(|why| fail(-32056, why.kind(), ""))?;
     let automatic = document.snapshot.automatic.len();
+    let window = document.settings.into_window();
     let taken = host.restore(p, Some(document.snapshot.wallet))?.ok_or_else(invalid)?;
     let mut found = json!(taken);
     if let Some(fields) = found.as_object_mut() {
         // told, because these are in the file and not in the new profile
         fields.insert("automatic_left".into(), json!(automatic));
+        fields.insert("window".into(), json!(window));
     }
     Ok(found)
 }

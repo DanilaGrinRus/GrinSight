@@ -11358,8 +11358,8 @@ msgstr "已保存一张版本号相同但内容不同的名片。钱包不会接
 msgid "I also have a transfer file (.gst)"
 msgstr "我还有转移文件（.gst）"
 
-msgid "Contacts, messages, groups and past payments come from the file. Settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
-msgstr "联系人、消息、群组和过往付款来自文件。设置、公告板、交易所和 GlauxMail 密钥不会转移。币通过助记词恢复。"
+msgid "Contacts, messages, groups and past payments come from the file. Network settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
+msgstr "联系人、消息、群组和过往付款来自文件。网络设置、公告板、交易所和 GlauxMail 密钥不会转移。币通过助记词恢复。"
 
 msgid "Do not go on using the old device with the same words: the two wallets do not know of each other's payments."
 msgstr "请勿继续在旧设备上使用相同的助记词：两个钱包不知道彼此的付款。"
@@ -11382,3 +11382,13 @@ msgstr "钱包已恢复。来自副本：联系人 {} · 消息 {} · 付款 {} 
 #. runtime
 msgid "Messages that had not been sent: {}. They are kept and will not be sent."
 msgstr "未发送的消息：{}。它们会保留，但不会发送。"
+
+msgid "Bring the settings of the window too"
+msgstr "同时转移窗口设置"
+
+msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
+msgstr "语言、外观、付款规则（例如对联系人自动签名）和名片上的名称。除名称外，本设备上的所有钱包共用这些设置。"
+
+#. runtime
+msgid "The settings are put in place when it opens."
+msgstr "设置将在打开钱包时生效。"

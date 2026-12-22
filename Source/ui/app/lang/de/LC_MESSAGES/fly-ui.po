@@ -11358,8 +11358,8 @@ msgstr "Eine Karte mit derselben Ausgabenummer und anderem Inhalt ist bereits ge
 msgid "I also have a transfer file (.gst)"
 msgstr "Ich habe auch eine Übertragungsdatei (.gst)"
 
-msgid "Contacts, messages, groups and past payments come from the file. Settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
-msgstr "Kontakte, Nachrichten, Gruppen und frühere Zahlungen kommen aus der Datei. Einstellungen, Board, Börse und der GlauxMail-Schlüssel nicht. Coins kommen aus den Wörtern."
+msgid "Contacts, messages, groups and past payments come from the file. Network settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
+msgstr "Kontakte, Nachrichten, Gruppen und frühere Zahlungen kommen aus der Datei. Netzwerkeinstellungen, Board, Börse und der GlauxMail-Schlüssel nicht. Coins kommen aus den Wörtern."
 
 msgid "Do not go on using the old device with the same words: the two wallets do not know of each other's payments."
 msgstr "Verwenden Sie das alte Gerät mit denselben Wörtern nicht weiter: Die beiden Wallets kennen die Zahlungen der jeweils anderen nicht."
@@ -11382,3 +11382,13 @@ msgstr "Wallet wiederhergestellt. Aus der Kopie: Kontakte {} · Nachrichten {} �
 #. runtime
 msgid "Messages that had not been sent: {}. They are kept and will not be sent."
 msgstr "Nicht gesendete Nachrichten: {}. Sie bleiben erhalten und werden nicht gesendet."
+
+msgid "Bring the settings of the window too"
+msgstr "Auch die Fenstereinstellungen übernehmen"
+
+msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
+msgstr "Sprache, Aussehen, Zahlungsregeln wie die automatische Signatur für Kontakte und der Name auf Ihrer Karte. Alle Wallets auf diesem Gerät teilen sie, außer dem Namen."
+
+#. runtime
+msgid "The settings are put in place when it opens."
+msgstr "Die Einstellungen werden beim Öffnen übernommen."

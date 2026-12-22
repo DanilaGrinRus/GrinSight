@@ -206,6 +206,18 @@ pub(super) fn forget_copy(app: &App) {
     copy.set_open(false);
     copy.set_path(SharedString::new());
     copy.set_password(SharedString::new());
+    // another wallet here already has its look: it is changed only on request
+    copy.set_settings(app.global::<crate::ui::Wallets>().get_list().row_count() == 0);
+}
+
+/// Keep the settings of the copy for the first opening of the new wallet:
+/// its own ones have no place before that. False: there is nothing to keep.
+pub(super) fn keep_settings(reply: &Value, profile: Option<PathBuf>) -> bool {
+    let lines: Vec<String> = reply.get("window").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(Value::as_str).filter(|line| crate::backup_setting_ok(line)).map(str::to_owned).collect();
+    let Some(profile) = profile.filter(|_| !lines.is_empty()) else { return false };
+    crate::profile_settings::keep_for(profile, lines);
+    true
 }
 
 /// Why the words and a transfer file made no wallet.
@@ -553,6 +565,9 @@ mod tests {
         if let Some(fields) = reply.as_object_mut() { fields.insert("unsent".into(), json!(4)); }
         assert!(restored_line(&reply).is_some_and(|line| line.contains("not been sent: 4")));
         assert!(restored_line(&json!({})).is_none());
+        assert!(!keep_settings(&json!({"window":["tor=off","direct=on","welcome=x"]}), Some(PathBuf::from("p"))), "nothing of the network");
+        assert!(!keep_settings(&json!({"window":["lang=ru"]}), None) && !keep_settings(&json!({}), Some(PathBuf::from("p"))));
+        assert!(keep_settings(&json!({"window":["tor=off","lang=ru"]}), Some(PathBuf::from("p"))));
     }
 
     /// 0.5.9: the line about the last checked copy.

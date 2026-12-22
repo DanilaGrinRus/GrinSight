@@ -11358,8 +11358,8 @@ msgstr "Une carte portant le même numéro d’édition et un autre contenu est 
 msgid "I also have a transfer file (.gst)"
 msgstr "J’ai aussi un fichier de transfert (.gst)"
 
-msgid "Contacts, messages, groups and past payments come from the file. Settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
-msgstr "Les contacts, messages, groupes et paiements passés viennent du fichier. Les réglages, le tableau, la plateforme d’échange et la clé GlauxMail n’en viennent pas. Les pièces viennent des mots."
+msgid "Contacts, messages, groups and past payments come from the file. Network settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
+msgstr "Les contacts, messages, groupes et paiements passés viennent du fichier. Les réglages réseau, le tableau, la plateforme d’échange et la clé GlauxMail n’en viennent pas. Les pièces viennent des mots."
 
 msgid "Do not go on using the old device with the same words: the two wallets do not know of each other's payments."
 msgstr "Ne continuez pas à utiliser l’ancien appareil avec les mêmes mots : les deux portefeuilles ignorent les paiements l’un de l’autre."
@@ -11382,3 +11382,13 @@ msgstr "Portefeuille restauré. De la copie : contacts {} · messages {} · paie
 #. runtime
 msgid "Messages that had not been sent: {}. They are kept and will not be sent."
 msgstr "Messages non envoyés : {}. Ils sont conservés et ne seront pas envoyés."
+
+msgid "Bring the settings of the window too"
+msgstr "Reprendre aussi les réglages de la fenêtre"
+
+msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
+msgstr "Langue, apparence, règles de paiement comme la signature automatique pour les contacts, et nom sur votre carte. Tous les portefeuilles de cet appareil les partagent, sauf le nom."
+
+#. runtime
+msgid "The settings are put in place when it opens."
+msgstr "Les réglages seront appliqués à l’ouverture."
