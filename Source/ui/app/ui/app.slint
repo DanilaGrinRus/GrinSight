@@ -2,7 +2,7 @@ import { Divider, Card, Btn, Chip, Heading, Muted, BearMark, OutLine, Icons, Ico
 import { People, PaymentMethods } from "people.slint";
 export { People, PeopleFilter } from "people.slint";
 import { PrivacyView } from "privacy.slint";
-import { ProfileTransferSheet, ChatPage, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentDiagnostics, OperationGlyph } from "pages.slint";
+import { ProfileTransferSheet, ChatPage, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentStep, PaymentDiagnostics, OperationGlyph } from "pages.slint";
 import { ContactRoutes, ContactEndpoint, LinkChoice } from "contact-routes.slint";
 export { ContactRoutes, ContactEndpoint, LinkChoice }
 import { BearJournal, ModuleHealth } from "bear-center.slint";
@@ -52,7 +52,7 @@ import "../fonts/WalletCJK.otf";
 import "../fonts/Inter-Regular.otf";
 import "../fonts/DejaVuSansMono.ttf";
 
-export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, WalletGuideData }
+export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, PaymentStep, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, WalletGuideData }
 import { BearTransport, BearRelay } from "bear-transport.slint";
 export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
@@ -1293,7 +1293,32 @@ export component App inherits Window {
             OpFact { label: @tr("Who"); value: op-details.line.who; }
             if op-details.line.contact != "" && op-details.line.contact != op-details.line.who: OpFact { label: @tr("Contact"); value: op-details.line.contact; }
             OpFact { label: @tr("State"); value: op-details.line.sub; prose: true; }
-            if !root.history-stale && !Money.concealed && op-details.line.reserved != "": OpFact {
+            // 0.6.0: the way of the payment, step by step
+            if !root.history-stale && op-details.line.has-steps: VerticalLayout {
+                spacing: 6px;
+                Muted { text: @tr("Progress"); font-size: 12px; }
+                for step in [op-details.line.step-1, op-details.line.step-2, op-details.line.step-3, op-details.line.step-4, op-details.line.step-5]: HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        width: 16px;
+                        text: step.state == 1 ? "✓" : step.state == 2 || step.state == 3 ? "●" : step.state == 4 ? "×" : "○";
+                        color: step.state == 1 ? Theme.state-ok : step.state == 2 ? Theme.accent : step.state == 4 ? Theme.warn : Theme.muted;
+                        font-size: 14px;
+                    }
+                    Text {
+                        text: step.text;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        wrap: word-wrap;
+                        font-size: 14px;
+                        font-weight: step.state == 2 || step.state == 3 ? 700 : 400;
+                        color: step.state == 0 ? Theme.muted : step.state == 4 ? Theme.warn : Theme.text;
+                    }
+                }
+                if !Money.concealed && op-details.line.steps-note != "": Muted { text: op-details.line.steps-note; wrap: word-wrap; }
+            }
+            // the line under the steps already says what is in reserve
+            if !root.history-stale && !Money.concealed && op-details.line.reserved != "" && !op-details.line.has-steps: OpFact {
                 label: @tr("in reserve"); value: op-details.line.reserved + " GRIN";
             }
             if op-details.line.retry-pending || op-details.line.retry-note != "": Muted {

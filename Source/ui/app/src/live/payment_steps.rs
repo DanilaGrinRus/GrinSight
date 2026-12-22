@@ -1,0 +1,228 @@
+//! 0.6.0: the way of one outgoing payment as steps: what is done, what is
+//! happening now and whose move it is. Worked out anew from the wallet's own
+//! record at every refresh; nothing here is stored and nothing is decided on
+//! it. Where the record cannot say a step is done, the step is not shown as
+//! done; where the usual words already say "check this payment", no steps
+//! are shown at all.
+use super::*;
+
+/// A step still ahead.
+pub(super) const AHEAD: i32 = 0;
+/// A step that is done.
+pub(super) const DONE: i32 = 1;
+/// The step under way, and the move is the owner's.
+pub(super) const YOURS: i32 = 2;
+/// The step under way, and the wallet, the recipient or the network is waited for.
+pub(super) const WAITING: i32 = 3;
+/// The step the payment stopped at.
+pub(super) const STOPPED: i32 = 4;
+
+/// The steps of a payment and one line about its money.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Way {
+    pub steps: Vec<(String, i32)>,
+    pub note: String,
+}
+
+/// The steps of an ordinary outgoing payment. `None` for payments whose way
+/// is another one (an invoice paid, a payment to an exchange) and for those
+/// whose state needs the owner's check: there the usual words say it.
+pub(super) fn outgoing(row: &SendRow, now: u64) -> Option<Way> {
+    if row.invoice || row.orkoswap || row.locked || row.session_expired || row.replaced_by.is_some() || row.replaces.is_some()
+        || row.kernel_history_uncovered || row.kernel_history_reading || row.kernel_height_bound || row.can_close_signing
+    {
+        return None;
+    }
+    if !matches!(row.state.as_str(), "prepared" | "awaiting_chain" | "finalized" | "confirmed") {
+        return None;
+    }
+    let confirmed = row.state == "confirmed";
+    let in_network = row.broadcast_accepted || confirmed;
+    let signed = row.signed || in_network || row.state == "finalized";
+    let replied = row.held || signed || row.state == "awaiting_chain";
+    let delivery = row.delivery.as_deref().unwrap_or_default();
+    let handed = replied || delivery == "relay_accepted";
+    let expired = !replied && (delivery == "expired" || row.delivery_until.is_some_and(|until| until <= now));
+    let until = row.delivery_until.map(|until| chat::chat_time(until, now));
+
+    let mut steps = Vec::with_capacity(5);
+    // 1: the request on its way to the recipient
+    steps.push(if handed {
+        (tr("Sent to the recipient", "Отправлено получателю").to_string(), DONE)
+    } else if expired {
+        (tr("The request did not reach the recipient in time", "Запрос не дошёл до получателя в срок").to_string(), STOPPED)
+    } else if row.to.is_some() {
+        (tr("Being sent to the recipient", "Отправляется получателю").to_string(), WAITING)
+    } else {
+        (tr("The payment text is on its way to the recipient", "Текст платежа передаётся получателю").to_string(), WAITING)
+    });
+    // 2: the recipient's reply
+    steps.push(if replied {
+        (tr("The recipient replied", "Получатель ответил").to_string(), DONE)
+    } else if expired && handed {
+        (match &until {
+            Some(until) => fill(tr("The recipient did not reply by {}", "Получатель не ответил до {}"), &[until]),
+            None => tr("The recipient did not reply in time", "Получатель не ответил в срок").to_string(),
+        }, STOPPED)
+    } else if handed {
+        (match &until {
+            Some(until) => fill(tr("Waiting for the recipient's reply until {}", "Ждём ответ получателя до {}"), &[until]),
+            None => tr("Waiting for the recipient's reply", "Ждём ответ получателя").to_string(),
+        }, WAITING)
+    } else {
+        (tr("The recipient's reply", "Ответ получателя").to_string(), AHEAD)
+    });
+    // 3: the owner's signature
+    steps.push(if signed {
+        (tr("Signed", "Подписано").to_string(), DONE)
+    } else if !replied {
+        (tr("Your signature", "Ваша подпись").to_string(), AHEAD)
+    } else if row.state == "awaiting_chain" {
+        (tr("Waiting for the verified chain to sign", "Ждём проверенную цепь, чтобы подписать").to_string(), WAITING)
+    } else if row.manual_reply {
+        (tr("Your signature is needed", "Нужна ваша подпись").to_string(), YOURS)
+    } else {
+        (tr("The wallet signs the reply itself", "Кошелёк подпишет ответ сам").to_string(), WAITING)
+    });
+    // 4: the Grin network
+    steps.push(if in_network {
+        (tr("Handed to the Grin network", "Передано в сеть Grin").to_string(), DONE)
+    } else if signed {
+        (tr("Going to the Grin network", "Уходит в сеть Grin").to_string(), WAITING)
+    } else {
+        (tr("The Grin network", "Сеть Grin").to_string(), AHEAD)
+    });
+    // 5: a block
+    steps.push(if confirmed {
+        (match row.exact_kernel_height() {
+            Some(height) => fill(tr("In block {}", "В блоке {}"), &[&crate::sync::spaced(height)]),
+            None => tr("In a block", "В блоке").to_string(),
+        }, DONE)
+    } else if in_network {
+        (tr("Waiting for a block", "Ждём блок").to_string(), WAITING)
+    } else {
+        (tr("In a block", "В блоке").to_string(), AHEAD)
+    });
+
+    let reserved = row.reserved.filter(|held| *held > 0);
+    let can_cancel = row.state == "prepared" && !signed;
+    let note = match (reserved, can_cancel) {
+        (Some(held), true) => fill(tr("{} GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве {} GRIN. Пока платёж не подписан, его можно отменить."), &[&amount(held)]),
+        (Some(held), false) => fill(tr("{} GRIN is in reserve until the payment is in a block.", "В резерве {} GRIN, пока платёж не попадёт в блок."), &[&amount(held)]),
+        (None, true) => tr("Until the payment is signed, you can cancel it.", "Пока платёж не подписан, его можно отменить.").to_string(),
+        (None, false) if signed && !confirmed => tr("A signed payment cannot be cancelled.", "Подписанный платёж отменить нельзя.").to_string(),
+        (None, false) => String::new(),
+    };
+    Some(Way { steps, note })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn states(way: &Way) -> Vec<i32> {
+        way.steps.iter().map(|(_, state)| *state).collect()
+    }
+
+    fn row(state: &str) -> SendRow {
+        SendRow { state: state.into(), amount: 1_500_000_000, fee: 12_000_000, to: Some("anna".into()), reserved: Some(2_000_000_000), ..SendRow::default() }
+    }
+
+    #[test]
+    fn the_steps_follow_the_payment_from_the_request_to_the_block() -> Result<(), Box<dyn std::error::Error>> {
+        let now: u64 = 1_800_000_000;
+        let mut pay = row("prepared");
+        pay.delivery = Some("queued".into());
+        pay.delivery_until = Some(now.saturating_add(86_400));
+        let way = outgoing(&pay, now).ok_or("queued")?;
+        assert_eq!(states(&way), [WAITING, AHEAD, AHEAD, AHEAD, AHEAD]);
+        assert!(way.note.contains("you can cancel it") && way.note.contains("2"));
+
+        pay.delivery = Some("relay_accepted".into());
+        let way = outgoing(&pay, now).ok_or("accepted")?;
+        assert_eq!(states(&way), [DONE, WAITING, AHEAD, AHEAD, AHEAD]);
+        assert!(way.steps.get(1).is_some_and(|(text, _)| text.starts_with("Waiting for the recipient's reply until ")));
+
+        // the reply is held: the wallet signs by itself, or the owner is asked
+        pay.held = true;
+        assert_eq!(states(&outgoing(&pay, now).ok_or("held")?), [DONE, DONE, WAITING, AHEAD, AHEAD]);
+        pay.manual_reply = true;
+        let way = outgoing(&pay, now).ok_or("manual")?;
+        assert_eq!(states(&way), [DONE, DONE, YOURS, AHEAD, AHEAD]);
+        assert!(way.note.contains("you can cancel it"), "a held reply that is not signed can still be cancelled");
+
+        let mut waiting = pay.clone();
+        waiting.state = "awaiting_chain".into();
+        let way = outgoing(&waiting, now).ok_or("chain")?;
+        assert_eq!(states(&way), [DONE, DONE, WAITING, AHEAD, AHEAD]);
+        assert!(!way.note.contains("cancel it"));
+
+        pay.state = "finalized".into();
+        pay.signed = true;
+        let way = outgoing(&pay, now).ok_or("signed")?;
+        assert_eq!(states(&way), [DONE, DONE, DONE, WAITING, AHEAD]);
+        assert!(way.note.contains("until the payment is in a block"));
+        pay.broadcast_accepted = true;
+        assert_eq!(states(&outgoing(&pay, now).ok_or("sent")?), [DONE, DONE, DONE, DONE, WAITING]);
+
+        pay.state = "confirmed".into();
+        pay.kernel_height = Some(4_134_300);
+        pay.reserved = Some(0);
+        let way = outgoing(&pay, now).ok_or("confirmed")?;
+        assert_eq!(states(&way), [DONE; 5]);
+        assert!(way.steps.last().is_some_and(|(text, _)| text == "In block 4 134 300") && way.note.is_empty());
+        // a reorganisation takes the block back: the steps are worked out anew
+        pay.state = "finalized".into();
+        pay.kernel_height = None;
+        assert_eq!(states(&outgoing(&pay, now).ok_or("reorg")?), [DONE, DONE, DONE, DONE, WAITING]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_request_past_its_time_stops_and_a_late_reply_starts_it_again() -> Result<(), Box<dyn std::error::Error>> {
+        let now: u64 = 1_800_000_000;
+        let mut pay = row("prepared");
+        pay.delivery = Some("relay_accepted".into());
+        pay.delivery_until = Some(now.saturating_sub(60));
+        let way = outgoing(&pay, now).ok_or("expired")?;
+        assert_eq!(states(&way), [DONE, STOPPED, AHEAD, AHEAD, AHEAD]);
+        assert!(way.note.contains("you can cancel it"));
+        let mut unsent = pay.clone();
+        unsent.delivery = Some("expired".into());
+        assert_eq!(states(&outgoing(&unsent, now).ok_or("unsent")?), [STOPPED, AHEAD, AHEAD, AHEAD, AHEAD]);
+        // the recipient took the request before its time and replies after it
+        pay.held = true;
+        assert_eq!(states(&outgoing(&pay, now).ok_or("late")?), [DONE, DONE, WAITING, AHEAD, AHEAD]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_payment_by_hand_claims_nothing_until_the_reply_is_here() -> Result<(), Box<dyn std::error::Error>> {
+        let mut pay = row("prepared");
+        pay.to = None;
+        let way = outgoing(&pay, 1).ok_or("by hand")?;
+        assert_eq!(states(&way), [WAITING, AHEAD, AHEAD, AHEAD, AHEAD]);
+        assert!(way.steps.first().is_some_and(|(text, _)| text.contains("on its way")));
+        pay.held = true;
+        pay.manual_reply = true;
+        assert_eq!(states(&outgoing(&pay, 1).ok_or("replied")?), [DONE, DONE, YOURS, AHEAD, AHEAD]);
+        Ok(())
+    }
+
+    #[test]
+    fn payments_that_need_a_check_or_go_another_way_show_no_steps() {
+        for state in ["cancelled", "dead", "released", "contested", "unknown", "something_new"] {
+            assert!(outgoing(&row(state), 1).is_none(), "{state}");
+        }
+        let changed: [fn(&mut SendRow); 8] = [
+            |r| r.invoice = true, |r| r.orkoswap = true, |r| r.locked = true, |r| r.session_expired = true,
+            |r| r.replaced_by = Some("x".into()), |r| r.replaces = Some("x".into()),
+            |r| r.kernel_history_uncovered = true, |r| r.can_close_signing = true,
+        ];
+        for change in changed {
+            let mut pay = row("prepared");
+            change(&mut pay);
+            assert!(outgoing(&pay, 1).is_none());
+        }
+    }
+}

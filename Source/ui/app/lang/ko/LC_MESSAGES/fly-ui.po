@@ -11075,3 +11075,98 @@ msgstr "작동하지만 일부만"
 
 msgid "There are problems"
 msgstr "문제가 있습니다"
+
+msgid "Progress"
+msgstr "진행 상황"
+
+#. runtime
+msgid "Sent to the recipient"
+msgstr "받는 사람에게 보냄"
+
+#. runtime
+msgid "The request did not reach the recipient in time"
+msgstr "요청이 제때 받는 사람에게 도착하지 않았습니다"
+
+#. runtime
+msgid "Being sent to the recipient"
+msgstr "받는 사람에게 보내는 중"
+
+#. runtime
+msgid "The payment text is on its way to the recipient"
+msgstr "결제 텍스트를 받는 사람에게 전달하는 중"
+
+#. runtime
+msgid "The recipient replied"
+msgstr "받는 사람이 답했습니다"
+
+#. runtime
+msgid "The recipient did not reply by {}"
+msgstr "받는 사람이 {}까지 답하지 않았습니다"
+
+#. runtime
+msgid "The recipient did not reply in time"
+msgstr "받는 사람이 제때 답하지 않았습니다"
+
+#. runtime
+msgid "Waiting for the recipient's reply until {}"
+msgstr "{}까지 받는 사람의 답을 기다립니다"
+
+#. runtime
+msgid "Waiting for the recipient's reply"
+msgstr "받는 사람의 답을 기다리는 중"
+
+#. runtime
+msgid "Signed"
+msgstr "서명됨"
+
+#. runtime
+msgid "Your signature"
+msgstr "내 서명"
+
+#. runtime
+msgid "Waiting for the verified chain to sign"
+msgstr "서명하려면 검증된 체인을 기다리는 중"
+
+#. runtime
+msgid "Your signature is needed"
+msgstr "내 서명이 필요합니다"
+
+#. runtime
+msgid "The wallet signs the reply itself"
+msgstr "지갑이 답장에 직접 서명합니다"
+
+#. runtime
+msgid "Handed to the Grin network"
+msgstr "Grin 네트워크에 전달됨"
+
+#. runtime
+msgid "Going to the Grin network"
+msgstr "Grin 네트워크로 보내는 중"
+
+#. runtime
+msgid "The Grin network"
+msgstr "Grin 네트워크"
+
+#. runtime
+msgid "In block {}"
+msgstr "블록 {}에 포함"
+
+#. runtime
+msgid "Waiting for a block"
+msgstr "블록을 기다리는 중"
+
+#. runtime
+msgid "{} GRIN is in reserve. Until the payment is signed, you can cancel it."
+msgstr "{} GRIN이 예약되어 있습니다. 결제에 서명하기 전까지는 취소할 수 있습니다."
+
+#. runtime
+msgid "{} GRIN is in reserve until the payment is in a block."
+msgstr "결제가 블록에 포함될 때까지 {} GRIN이 예약됩니다."
+
+#. runtime
+msgid "Until the payment is signed, you can cancel it."
+msgstr "결제에 서명하기 전까지는 취소할 수 있습니다."
+
+#. runtime
+msgid "A signed payment cannot be cancelled."
+msgstr "서명한 결제는 취소할 수 없습니다."

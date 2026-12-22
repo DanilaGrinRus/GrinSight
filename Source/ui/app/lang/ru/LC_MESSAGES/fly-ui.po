@@ -5919,3 +5919,6 @@ msgstr "Работает, но не всё"
 
 msgid "There are problems"
 msgstr "Есть неполадки"
+
+msgid "Progress"
+msgstr "Ход платежа"

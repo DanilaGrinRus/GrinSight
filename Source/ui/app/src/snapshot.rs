@@ -1331,6 +1331,97 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// 0.6.0: the payment details window shows the way of the payment in steps.
+/// Pictures of three moments, with synthetic data and no host.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let step = |text: &str, state: i32| ui::PaymentStep { text: text.into(), state };
+    for lang in ["ru", "en"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        let line = |sub: &str, steps: [ui::PaymentStep; 5], note: &str, cancel: bool, reserved: &str| {
+            let [step_1, step_2, step_3, step_4, step_5] = steps;
+            ui::OpLine {
+                who: tr("Anna", "Аня").into(), sub: sub.into(), amount: "−1.512".into(), tone: 2,
+                day: tr("Under way", "В пути").into(), block: "—".into(), reserved: reserved.into(), cancel,
+                has_steps: true, step_1, step_2, step_3, step_4, step_5, steps_note: note.into(),
+                ..Default::default()
+            }
+        };
+        let moments = [
+            ("steps-waiting", line(
+                tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
+                [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
+                 step(tr("Waiting for the recipient's reply until 29.12 14:30", "Ждём ответ получателя до 29.12 14:30"), 3),
+                 step(tr("Your signature", "Ваша подпись"), 0),
+                 step(tr("The Grin network", "Сеть Grin"), 0),
+                 step(tr("In a block", "В блоке"), 0)],
+                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                true, "2.00")),
+            ("steps-yours", line(
+                tr("waiting for your signature", "ждёт вашей подписи"),
+                [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
+                 step(tr("The recipient replied", "Получатель ответил"), 1),
+                 step(tr("Your signature is needed", "Нужна ваша подпись"), 2),
+                 step(tr("The Grin network", "Сеть Grin"), 0),
+                 step(tr("In a block", "В блоке"), 0)],
+                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                true, "2.00")),
+            ("steps-network", line(
+                tr("Signed · in the network", "Подписано · в сети"),
+                [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
+                 step(tr("The recipient replied", "Получатель ответил"), 1),
+                 step(tr("Signed", "Подписано"), 1),
+                 step(tr("Handed to the Grin network", "Передано в сеть Grin"), 1),
+                 step(tr("Waiting for a block", "Ждём блок"), 3)],
+                tr("2.00 GRIN is in reserve until the payment is in a block.", "В резерве 2.00 GRIN, пока платёж не попадёт в блок."),
+                false, "2.00")),
+            ("steps-expired", line(
+                tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
+                [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
+                 step(tr("The recipient did not reply by 29.12 14:30", "Получатель не ответил до 29.12 14:30"), 4),
+                 step(tr("Your signature", "Ваша подпись"), 0),
+                 step(tr("The Grin network", "Сеть Grin"), 0),
+                 step(tr("In a block", "В блоке"), 0)],
+                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                true, "2.00")),
+        ];
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            app.set_sheet(0);
+            // a change of the window under way closes the open payment: let it pass first
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            for (name, row) in &moments {
+                app.set_all_ops(model(vec![row.clone()]));
+                app.set_op_detail(0);
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))?;
+                let shown = |text: &str| i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, text).next().is_some();
+                assert!(shown(row.step_3.text.as_str()) && shown(row.steps_note.as_str()), "{lang} {width} {name}");
+            }
+            app.set_op_detail(-1);
+        }
+    }
+    Ok(())
+}
+
 /// 0.6.0: the main screen on a phone says the whole state in one word.
 /// Pictures of the three states, with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]

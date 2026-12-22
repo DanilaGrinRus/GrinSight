@@ -11075,3 +11075,98 @@ msgstr "動作中、一部に問題"
 
 msgid "There are problems"
 msgstr "問題があります"
+
+msgid "Progress"
+msgstr "進行状況"
+
+#. runtime
+msgid "Sent to the recipient"
+msgstr "受取人に送信済み"
+
+#. runtime
+msgid "The request did not reach the recipient in time"
+msgstr "依頼は期限内に受取人へ届きませんでした"
+
+#. runtime
+msgid "Being sent to the recipient"
+msgstr "受取人へ送信中"
+
+#. runtime
+msgid "The payment text is on its way to the recipient"
+msgstr "支払いテキストを受取人に渡しています"
+
+#. runtime
+msgid "The recipient replied"
+msgstr "受取人が返信しました"
+
+#. runtime
+msgid "The recipient did not reply by {}"
+msgstr "受取人は {} までに返信しませんでした"
+
+#. runtime
+msgid "The recipient did not reply in time"
+msgstr "受取人は期限内に返信しませんでした"
+
+#. runtime
+msgid "Waiting for the recipient's reply until {}"
+msgstr "{} まで受取人の返信を待っています"
+
+#. runtime
+msgid "Waiting for the recipient's reply"
+msgstr "受取人の返信を待っています"
+
+#. runtime
+msgid "Signed"
+msgstr "署名済み"
+
+#. runtime
+msgid "Your signature"
+msgstr "あなたの署名"
+
+#. runtime
+msgid "Waiting for the verified chain to sign"
+msgstr "署名のため、検証済みチェーンを待っています"
+
+#. runtime
+msgid "Your signature is needed"
+msgstr "あなたの署名が必要です"
+
+#. runtime
+msgid "The wallet signs the reply itself"
+msgstr "ウォレットが返信に自動で署名します"
+
+#. runtime
+msgid "Handed to the Grin network"
+msgstr "Grin ネットワークに渡しました"
+
+#. runtime
+msgid "Going to the Grin network"
+msgstr "Grin ネットワークへ送信中"
+
+#. runtime
+msgid "The Grin network"
+msgstr "Grin ネットワーク"
+
+#. runtime
+msgid "In block {}"
+msgstr "ブロック {} に入りました"
+
+#. runtime
+msgid "Waiting for a block"
+msgstr "ブロックを待っています"
+
+#. runtime
+msgid "{} GRIN is in reserve. Until the payment is signed, you can cancel it."
+msgstr "{} GRIN を確保しています。署名するまでは支払いを取り消せます。"
+
+#. runtime
+msgid "{} GRIN is in reserve until the payment is in a block."
+msgstr "支払いがブロックに入るまで {} GRIN を確保します。"
+
+#. runtime
+msgid "Until the payment is signed, you can cancel it."
+msgstr "署名するまでは支払いを取り消せます。"
+
+#. runtime
+msgid "A signed payment cannot be cancelled."
+msgstr "署名済みの支払いは取り消せません。"

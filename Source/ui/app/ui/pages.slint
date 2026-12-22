@@ -36,8 +36,23 @@ export global PayRequest {
 
 export enum PaymentPhase { none, cancelled, syncing, recorded, review, sign, signing, tor-failed, relayed, queued, reply, issuer, accepted, broadcast, confirming, abandoned, invoice, reply-saved, pending, found, external }
 
+// 0.6.0: one step of a payment's way. state: 0 ahead, 1 done, 2 under way
+// and the owner's move, 3 under way and somebody else is waited for, 4 the
+// step the payment stopped at.
+export struct PaymentStep { text: string, state: int }
+
 export struct OpLine {
     phase: PaymentPhase,
+    // the way of an ordinary outgoing payment, when it has one: always five
+    // steps. Plain fields, not a list: two rows with the same way are equal.
+    has-steps: bool,
+    step-1: PaymentStep,
+    step-2: PaymentStep,
+    step-3: PaymentStep,
+    step-4: PaymentStep,
+    step-5: PaymentStep,
+    // what is with the money of this payment and whether it can be cancelled
+    steps-note: string,
     who: string,
     sub: string,
     amount: string,

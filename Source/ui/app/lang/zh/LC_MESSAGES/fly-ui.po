@@ -11075,3 +11075,98 @@ msgstr "可用，但不完整"
 
 msgid "There are problems"
 msgstr "存在问题"
+
+msgid "Progress"
+msgstr "进度"
+
+#. runtime
+msgid "Sent to the recipient"
+msgstr "已发送给收款人"
+
+#. runtime
+msgid "The request did not reach the recipient in time"
+msgstr "请求未能及时送达收款人"
+
+#. runtime
+msgid "Being sent to the recipient"
+msgstr "正在发送给收款人"
+
+#. runtime
+msgid "The payment text is on its way to the recipient"
+msgstr "付款文本正在传给收款人"
+
+#. runtime
+msgid "The recipient replied"
+msgstr "收款人已回复"
+
+#. runtime
+msgid "The recipient did not reply by {}"
+msgstr "收款人未在 {} 前回复"
+
+#. runtime
+msgid "The recipient did not reply in time"
+msgstr "收款人未及时回复"
+
+#. runtime
+msgid "Waiting for the recipient's reply until {}"
+msgstr "等待收款人回复，截止 {}"
+
+#. runtime
+msgid "Waiting for the recipient's reply"
+msgstr "等待收款人回复"
+
+#. runtime
+msgid "Signed"
+msgstr "已签名"
+
+#. runtime
+msgid "Your signature"
+msgstr "您的签名"
+
+#. runtime
+msgid "Waiting for the verified chain to sign"
+msgstr "等待已验证的链以便签名"
+
+#. runtime
+msgid "Your signature is needed"
+msgstr "需要您的签名"
+
+#. runtime
+msgid "The wallet signs the reply itself"
+msgstr "钱包会自行签署回复"
+
+#. runtime
+msgid "Handed to the Grin network"
+msgstr "已交给 Grin 网络"
+
+#. runtime
+msgid "Going to the Grin network"
+msgstr "正在发往 Grin 网络"
+
+#. runtime
+msgid "The Grin network"
+msgstr "Grin 网络"
+
+#. runtime
+msgid "In block {}"
+msgstr "在区块 {} 中"
+
+#. runtime
+msgid "Waiting for a block"
+msgstr "等待区块"
+
+#. runtime
+msgid "{} GRIN is in reserve. Until the payment is signed, you can cancel it."
+msgstr "{} GRIN 已保留。付款签名之前，您可以取消它。"
+
+#. runtime
+msgid "{} GRIN is in reserve until the payment is in a block."
+msgstr "{} GRIN 将保留到付款进入区块为止。"
+
+#. runtime
+msgid "Until the payment is signed, you can cancel it."
+msgstr "付款签名之前，您可以取消它。"
+
+#. runtime
+msgid "A signed payment cannot be cancelled."
+msgstr "已签名的付款无法取消。"

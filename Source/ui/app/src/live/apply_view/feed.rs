@@ -99,6 +99,9 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             && view.onion_sends.iter().any(|(sent, failed, _)| sent == &row.op && *failed);
         let sub = if tor_failed { format!("{} · {sub}", tr("Did not get through Tor", "Не дошёл через Tor")) } else { sub };
         let pending_post = matches!(action, OpRef::Signed { waiting: true, .. });
+        // A payment to itself has no recipient to wait for, and one that did not get through Tor waits for a retry.
+        let way = if own_one || tor_failed || history_catching_up { None } else { payment_steps::outgoing(row, now) };
+        let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
         let time = op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested"));
         add(time, action, OpLine {
             who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
@@ -118,6 +121,9 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             fee: amount(row.fee).into(),
             tor_failed,
             phase: payment_diagnostics::outgoing(row, tor_failed, history_catching_up, view.signing_wait),
+            has_steps: way.is_some(),
+            step_1: step(0), step_2: step(1), step_3: step(2), step_4: step(3), step_5: step(4),
+            steps_note: way.as_ref().map(|way| way.note.clone()).unwrap_or_default().into(),
             ..Default::default()
         });
         let card = shown_as_card(&row.op);

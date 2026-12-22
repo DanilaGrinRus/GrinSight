@@ -11075,3 +11075,98 @@ msgstr "Läuft, aber nicht alles"
 
 msgid "There are problems"
 msgstr "Es gibt Probleme"
+
+msgid "Progress"
+msgstr "Verlauf"
+
+#. runtime
+msgid "Sent to the recipient"
+msgstr "An den Empfänger gesendet"
+
+#. runtime
+msgid "The request did not reach the recipient in time"
+msgstr "Die Anfrage hat den Empfänger nicht rechtzeitig erreicht"
+
+#. runtime
+msgid "Being sent to the recipient"
+msgstr "Wird an den Empfänger gesendet"
+
+#. runtime
+msgid "The payment text is on its way to the recipient"
+msgstr "Der Zahlungstext ist auf dem Weg zum Empfänger"
+
+#. runtime
+msgid "The recipient replied"
+msgstr "Der Empfänger hat geantwortet"
+
+#. runtime
+msgid "The recipient did not reply by {}"
+msgstr "Der Empfänger hat bis {} nicht geantwortet"
+
+#. runtime
+msgid "The recipient did not reply in time"
+msgstr "Der Empfänger hat nicht rechtzeitig geantwortet"
+
+#. runtime
+msgid "Waiting for the recipient's reply until {}"
+msgstr "Warten auf die Antwort des Empfängers bis {}"
+
+#. runtime
+msgid "Waiting for the recipient's reply"
+msgstr "Warten auf die Antwort des Empfängers"
+
+#. runtime
+msgid "Signed"
+msgstr "Signiert"
+
+#. runtime
+msgid "Your signature"
+msgstr "Ihre Signatur"
+
+#. runtime
+msgid "Waiting for the verified chain to sign"
+msgstr "Warten auf die geprüfte Kette, um zu signieren"
+
+#. runtime
+msgid "Your signature is needed"
+msgstr "Ihre Signatur wird benötigt"
+
+#. runtime
+msgid "The wallet signs the reply itself"
+msgstr "Das Wallet signiert die Antwort selbst"
+
+#. runtime
+msgid "Handed to the Grin network"
+msgstr "An das Grin-Netzwerk übergeben"
+
+#. runtime
+msgid "Going to the Grin network"
+msgstr "Geht an das Grin-Netzwerk"
+
+#. runtime
+msgid "The Grin network"
+msgstr "Grin-Netzwerk"
+
+#. runtime
+msgid "In block {}"
+msgstr "In Block {}"
+
+#. runtime
+msgid "Waiting for a block"
+msgstr "Warten auf einen Block"
+
+#. runtime
+msgid "{} GRIN is in reserve. Until the payment is signed, you can cancel it."
+msgstr "{} GRIN sind reserviert. Bis die Zahlung signiert ist, können Sie sie abbrechen."
+
+#. runtime
+msgid "{} GRIN is in reserve until the payment is in a block."
+msgstr "{} GRIN sind reserviert, bis die Zahlung in einem Block ist."
+
+#. runtime
+msgid "Until the payment is signed, you can cancel it."
+msgstr "Bis die Zahlung signiert ist, können Sie sie abbrechen."
+
+#. runtime
+msgid "A signed payment cannot be cancelled."
+msgstr "Eine signierte Zahlung kann nicht abgebrochen werden."

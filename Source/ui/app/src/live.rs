@@ -36,6 +36,7 @@ mod glaux;
 mod marketplace;
 mod modules_apart;
 mod payment_diagnostics;
+mod payment_steps;
 mod tx_observation;
 mod file_actions;
 use file_actions::wire_files;
