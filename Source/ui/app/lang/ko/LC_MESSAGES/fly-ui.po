@@ -11041,6 +11041,26 @@ msgid "Made {}"
 msgstr "만든 시각 {}"
 
 #. runtime
+msgid "New since the copy: contacts {} · messages {} · payments {} · groups {}"
+msgstr "사본 이후 새 항목: 연락처 {} · 메시지 {} · 결제 {} · 그룹 {}"
+
+#. runtime
+msgid "Since the copy: edited {} · removed {}"
+msgstr "사본 이후: 수정 {} · 삭제 {}"
+
+#. runtime
+msgid "The messaging key in this wallet is not the one in the copy."
+msgstr "이 지갑의 메시지 키는 사본에 있는 키와 다릅니다."
+
+#. runtime
+msgid "Contacts, messages, payments and groups have not changed since the copy."
+msgstr "사본 이후 연락처, 메시지, 결제, 그룹은 바뀌지 않았습니다."
+
+#. runtime
+msgid "These changes are not in the file. Save a new copy to keep them."
+msgstr "이 변경 사항은 파일에 없습니다. 보관하려면 새 사본을 저장하세요."
+
+#. runtime
 msgid "Contacts: {} · messages: {} · payments: {} · groups: {}"
 msgstr "연락처: {} · 메시지: {} · 결제: {} · 그룹: {}"
 

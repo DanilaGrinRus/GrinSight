@@ -1583,6 +1583,12 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             let coins = tr("Coins are not in the file: they are restored from the recovery words.", "Монет в файле нет: они восстанавливаются по словам восстановления.");
             app.set_transfer_found(lines(&[tr("The copy can be read. It is of this wallet.", "Копия читается. Она от этого кошелька."), &made, &counts, coins]));
             shot("copy-own")?;
+            let grown = crate::fill(tr("New since the copy: contacts {} · messages {} · payments {} · groups {}", "Новое после копии: контактов {} · сообщений {} · платежей {} · групп {}"), &["1", "4", "1", "0"]);
+            let edits = crate::fill(tr("Since the copy: edited {} · removed {}", "После копии: изменено {} · удалено {}"), &["2", "1"]);
+            app.set_transfer_found(lines(&[tr("The copy can be read. It is of this wallet.", "Копия читается. Она от этого кошелька."), &made, &counts, &grown, &edits,
+                tr("The messaging key in this wallet is not the one in the copy.", "Ключ для сообщений в этом кошельке не тот, что в копии."),
+                tr("These changes are not in the file. Save a new copy to keep them.", "Этих изменений в файле нет. Чтобы сохранить их, сделайте новую копию."), coins]));
+            shot("copy-grown")?;
             app.set_transfer_found(lines(&[tr("The copy can be read, but it is of another wallet.", "Копия читается, но она от другого кошелька."), &made, &counts, coins]));
             app.set_transfer_found_other(true);
             shot("copy-other")?;

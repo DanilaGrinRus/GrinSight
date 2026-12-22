@@ -11041,6 +11041,26 @@ msgid "Made {}"
 msgstr "创建于 {}"
 
 #. runtime
+msgid "New since the copy: contacts {} · messages {} · payments {} · groups {}"
+msgstr "副本之后新增：联系人 {} · 消息 {} · 付款 {} · 群组 {}"
+
+#. runtime
+msgid "Since the copy: edited {} · removed {}"
+msgstr "副本之后：已修改 {} · 已删除 {}"
+
+#. runtime
+msgid "The messaging key in this wallet is not the one in the copy."
+msgstr "此钱包的消息密钥与副本中的不同。"
+
+#. runtime
+msgid "Contacts, messages, payments and groups have not changed since the copy."
+msgstr "自副本创建以来，联系人、消息、付款和群组没有变化。"
+
+#. runtime
+msgid "These changes are not in the file. Save a new copy to keep them."
+msgstr "这些更改不在文件中。要保留它们，请保存新的副本。"
+
+#. runtime
 msgid "Contacts: {} · messages: {} · payments: {} · groups: {}"
 msgstr "联系人：{} · 消息：{} · 付款：{} · 群组：{}"
 

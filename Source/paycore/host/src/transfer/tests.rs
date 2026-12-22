@@ -279,7 +279,9 @@ fn a_transfer_file_is_checked_without_a_write_and_every_refusal_is_told_apart() 
     assert_eq!((&found["version"], &found["network"]), (&json!("0.5.5"), &json!("automated")));
     assert!(found["created"].as_u64().is_some_and(|at| at > 0) && found["address"].as_str().is_some_and(|a| !a.is_empty()));
     assert_eq!((&found["contacts"], &found["messages"], &found["payments"], &found["messenger"]), (&json!(1), &json!(0), &json!(0), &json!(true)));
-    assert_eq!(found.as_object().map(serde_json::Map::len), Some(12), "nothing but the listed fields");
+    assert_eq!(found.as_object().map(serde_json::Map::len), Some(13), "nothing but the listed fields");
+    let same = json!({"contacts":0,"messages":0,"payments":0,"groups":0,"edited":0,"removed":0,"messenger":false});
+    assert_eq!(found["since"], same);
 
     let other = |name: &str, bytes: &[u8]| -> Result<PathBuf, std::io::Error> {
         let file = dir.join(name);
@@ -317,6 +319,21 @@ fn a_transfer_file_is_checked_without_a_write_and_every_refusal_is_told_apart() 
     // nothing changed: the file, the profile's contacts, and the file can still not be overwritten
     assert_eq!(fs::read(&path)?, data);
     assert_eq!(ok(&mut h, "paycore.contacts.list", json!({}))?, before);
+
+    // a contact and a message after the copy: the check of the same file tells both
+    ok(&mut h, "paycore.contacts.set", json!({"key":"c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5", "name":"Ива вторая"}))?;
+    ok(&mut h, "paycore.messages.archive", json!({"key":peer, "items":[{"id":"07".repeat(32), "dir":"in", "at":1_800_000_000u64, "text":"Ива пишет"}]}))?;
+    let later = check(&mut h, &path, PASSWORD)?;
+    let mut grown = same;
+    if let Some(fields) = grown.as_object_mut() {
+        fields.insert("contacts".into(), json!(1));
+        fields.insert("messages".into(), json!(1));
+    }
+    assert_eq!(later.pointer("/result/since"), Some(&grown));
+    assert_eq!(later.pointer("/result/contacts"), Some(&json!(1)), "the file itself is as it was");
+    // the comparison is no method of its own
+    assert!(call(&mut h, "host.transfer.changes", json!({}))?.get("error").is_some());
+    assert_eq!(fs::read(&path)?, data);
     h.window_suspended = true;
     assert_eq!(refused(&check(&mut h, &path, PASSWORD)?).as_deref(), Some("locked"));
     Ok(())

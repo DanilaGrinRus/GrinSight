@@ -11041,6 +11041,26 @@ msgid "Made {}"
 msgstr "Erstellt {}"
 
 #. runtime
+msgid "New since the copy: contacts {} · messages {} · payments {} · groups {}"
+msgstr "Neu seit der Kopie: Kontakte {} · Nachrichten {} · Zahlungen {} · Gruppen {}"
+
+#. runtime
+msgid "Since the copy: edited {} · removed {}"
+msgstr "Seit der Kopie: geändert {} · entfernt {}"
+
+#. runtime
+msgid "The messaging key in this wallet is not the one in the copy."
+msgstr "Der Nachrichtenschlüssel dieser Wallet ist nicht der aus der Kopie."
+
+#. runtime
+msgid "Contacts, messages, payments and groups have not changed since the copy."
+msgstr "Kontakte, Nachrichten, Zahlungen und Gruppen sind seit der Kopie unverändert."
+
+#. runtime
+msgid "These changes are not in the file. Save a new copy to keep them."
+msgstr "Diese Änderungen sind nicht in der Datei. Speichern Sie eine neue Kopie, um sie zu behalten."
+
+#. runtime
 msgid "Contacts: {} · messages: {} · payments: {} · groups: {}"
 msgstr "Kontakte: {} · Nachrichten: {} · Zahlungen: {} · Gruppen: {}"
 

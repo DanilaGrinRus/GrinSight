@@ -7,7 +7,7 @@ mod settings;
 mod tests;
 
 use crate::{bad_params, fail, Host, HostFail, Network, Secret};
-use fly_paycore_wallet::transfer::WalletSnapshot;
+use fly_paycore_wallet::transfer::{Changes, WalletSnapshot};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -16,6 +16,7 @@ use zeroize::Zeroizing;
 
 const VERSION: &str = "0.5.5";
 const LIMIT: usize = 64 * 1024 * 1024;
+const CHANGES: &str = r#"{"jsonrpc":"2.0","id":0,"method":"host.transfer.changes"}"#;
 const CAPTURE: &str = r#"{"jsonrpc":"2.0","id":0,"method":"host.transfer.capture"}"#;
 
 #[derive(Deserialize)]
@@ -137,6 +138,9 @@ impl Document {
 enum State {
     Requested(Zeroizing<[u8; 32]>, PathBuf),
     Done(Result<Box<Snapshot>, String>),
+    /// A checked copy waiting to be compared, then what came of it.
+    Compare(Box<WalletSnapshot>),
+    Compared(Option<Changes>),
 }
 
 #[derive(Clone, Default)]
@@ -168,6 +172,37 @@ impl Slot {
         match state {
             Some(State::Done(result)) => result.map_err(refusal),
             _ => Err(invalid()),
+        }
+    }
+}
+
+impl Slot {
+    /// The worker's half of `changes`: only a copy put here by the check is compared.
+    pub(super) fn compare(
+        &self,
+        changes: impl FnOnce(&WalletSnapshot) -> Option<Changes>,
+    ) -> Result<Value, HostFail> {
+        let mut state = self.0.lock().map_err(|_| invalid())?;
+        let Some(State::Compare(copy)) = state.take() else {
+            return Err(invalid());
+        };
+        *state = Some(State::Compared(changes(&copy)));
+        Ok(Value::Null)
+    }
+
+    /// What the open wallet has and this copy does not. Nothing when the copy
+    /// is of another wallet or the wallet did not answer: the check of the
+    /// file itself does not depend on it.
+    fn changes(
+        &self,
+        copy: WalletSnapshot,
+        call: impl FnOnce() -> Result<String, crate::RunnerError>,
+    ) -> Option<Changes> {
+        *self.0.lock().ok()? = Some(State::Compare(Box::new(copy)));
+        let answered = call().is_ok();
+        match self.0.lock().ok()?.take() {
+            Some(State::Compared(found)) if answered => found,
+            _ => None,
         }
     }
 }
@@ -246,6 +281,7 @@ pub(super) fn export(host: &Host, line: &str) -> Result<Value, HostFail> {
 /// Read a transfer file with its password and say what is in it. Nothing is
 /// written anywhere and the open profile is not touched: the answer holds
 /// the header, the wallet's address and counts, never names, messages or keys.
+/// `since` counts what this wallet got after the copy; null for another wallet.
 pub(super) fn verify(host: &Host, line: &str) -> Result<Value, HostFail> {
     let wallet = host
         .runner
@@ -256,9 +292,9 @@ pub(super) fn verify(host: &Host, line: &str) -> Result<Value, HostFail> {
     let bytes = file::source(&params.path)?;
     let document = reader::read(bytes.as_slice(), wallet.network, &params.transfer_password.0)
         .map_err(|why| fail(-32056, why.kind(), ""))?;
-    let Document { header, snapshot, settings: _ } = &document;
+    let Document { header, snapshot, settings: _ } = document;
     let w = &snapshot.wallet;
-    Ok(json!({
+    let mut found = json!({
         "bytes": bytes.len(),
         "version": header.version,
         "network": header.network,
@@ -271,5 +307,11 @@ pub(super) fn verify(host: &Host, line: &str) -> Result<Value, HostFail> {
         "payments": w.payments.len(),
         "kept": w.kept.len(),
         "automatic": snapshot.automatic.len(),
-    }))
+        "since": null,
+    });
+    let since = wallet.transfer.changes(snapshot.wallet, || wallet.runner.call(CHANGES));
+    if let Some(place) = found.get_mut("since") {
+        *place = json!(since);
+    }
+    Ok(found)
 }

@@ -233,13 +233,45 @@ fn found_lines(reply: &Value, own: &str) -> Option<(Vec<String>, bool)> {
         tr("The copy can be read. It is of this wallet.", "Копия читается. Она от этого кошелька.")
     };
     let number = |n: u64| n.to_string();
-    Some((vec![
+    let mut lines = vec![
         whose.to_string(),
         fill(tr("Made {}", "Создана {}"), &[&crate::report_time(created)]),
         fill(tr("Contacts: {} · messages: {} · payments: {} · groups: {}", "Контактов: {} · сообщений: {} · платежей: {} · групп: {}"),
             &[&number(contacts), &number(messages), &number(payments), &number(groups)]),
-        tr("Coins are not in the file: they are restored from the recovery words.", "Монет в файле нет: они восстанавливаются по словам восстановления.").to_string(),
-    ], other))
+    ];
+    if !other {
+        lines.extend(since_lines(reply.get("since")));
+    }
+    lines.push(tr("Coins are not in the file: they are restored from the recovery words.", "Монет в файле нет: они восстанавливаются по словам восстановления.").to_string());
+    Some((lines, other))
+}
+
+/// What this wallet got after the copy. An older host, another wallet or a
+/// busy one gives no counts, and then nothing is claimed.
+fn since_lines(since: Option<&Value>) -> Vec<String> {
+    let Some(since) = since.filter(|v| v.is_object()) else { return Vec::new() };
+    let count = |key: &str| since.get(key).and_then(Value::as_u64);
+    let (Some(contacts), Some(messages), Some(payments), Some(groups), Some(edited), Some(removed), Some(messenger)) =
+        (count("contacts"), count("messages"), count("payments"), count("groups"), count("edited"), count("removed"),
+            since.get("messenger").and_then(Value::as_bool))
+    else { return Vec::new() };
+    let mut lines = Vec::new();
+    if [contacts, messages, payments, groups].iter().any(|n| *n > 0) {
+        lines.push(fill(tr("New since the copy: contacts {} · messages {} · payments {} · groups {}", "Новое после копии: контактов {} · сообщений {} · платежей {} · групп {}"),
+            &[&contacts.to_string(), &messages.to_string(), &payments.to_string(), &groups.to_string()]));
+    }
+    if edited > 0 || removed > 0 {
+        lines.push(fill(tr("Since the copy: edited {} · removed {}", "После копии: изменено {} · удалено {}"), &[&edited.to_string(), &removed.to_string()]));
+    }
+    if messenger {
+        lines.push(tr("The messaging key in this wallet is not the one in the copy.", "Ключ для сообщений в этом кошельке не тот, что в копии.").to_string());
+    }
+    lines.push(if lines.is_empty() {
+        tr("Contacts, messages, payments and groups have not changed since the copy.", "Контакты, сообщения, платежи и группы после копии не менялись.")
+    } else {
+        tr("These changes are not in the file. Save a new copy to keep them.", "Этих изменений в файле нет. Чтобы сохранить их, сделайте новую копию.")
+    }.to_string());
+    lines
 }
 
 fn verify(client: &Client, path: &str, password: &str) -> Result<Value, String> {
@@ -407,6 +439,23 @@ mod tests {
         assert!(own.0.first().is_some_and(|line| line.contains("this wallet")) && other.0.first().is_some_and(|line| line.contains("another wallet")));
         assert!(own.0.get(2).is_some_and(|line| line == "Contacts: 3 · messages: 12 · payments: 5 · groups: 1"));
         assert!(own.0.iter().all(|line| !line.contains("tgrin1")), "the address is compared, not shown");
+        // what changed since: nothing is claimed without the counts, or for another wallet
+        let with = |since: Value, own: &str| {
+            let mut full = reply.clone();
+            if let Some(fields) = full.as_object_mut() { fields.insert("since".into(), since); }
+            found_lines(&full, own).unwrap_or_default().0
+        };
+        let same = json!({"contacts":0,"messages":0,"payments":0,"groups":0,"edited":0,"removed":0,"messenger":false});
+        assert!(with(same.clone(), "tgrin1own").get(3).is_some_and(|line| line.contains("have not changed")));
+        let mut grown = same.clone();
+        if let Some(fields) = grown.as_object_mut() { fields.insert("contacts".into(), json!(1)); fields.insert("messages".into(), json!(2)); }
+        let told = with(grown.clone(), "tgrin1own");
+        assert!(told.get(3).is_some_and(|line| line == "New since the copy: contacts 1 · messages 2 · payments 0 · groups 0"));
+        assert!(told.len() == 6 && told.get(4).is_some_and(|line| line.contains("Save a new copy")));
+        assert_eq!((with(grown, "tgrin1else").len(), with(Value::Null, "tgrin1own").len(), with(json!({"contacts":1}), "tgrin1own").len()), (4, 4, 4));
+        let mut key = same;
+        if let Some(fields) = key.as_object_mut() { fields.insert("messenger".into(), json!(true)); fields.insert("removed".into(), json!(1)); }
+        assert_eq!(with(key, "tgrin1own").len(), 7);
         // without this wallet's address the owner is not named
         assert_eq!(found_lines(&reply, "").map(|found| found.1), Some(false));
         for missing in ["created", "address", "contacts", "payments"] {

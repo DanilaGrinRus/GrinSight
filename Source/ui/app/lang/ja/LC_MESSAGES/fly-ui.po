@@ -11041,6 +11041,26 @@ msgid "Made {}"
 msgstr "作成 {}"
 
 #. runtime
+msgid "New since the copy: contacts {} · messages {} · payments {} · groups {}"
+msgstr "コピー後の新規: 連絡先 {} · メッセージ {} · 支払い {} · グループ {}"
+
+#. runtime
+msgid "Since the copy: edited {} · removed {}"
+msgstr "コピー後: 変更 {} · 削除 {}"
+
+#. runtime
+msgid "The messaging key in this wallet is not the one in the copy."
+msgstr "このウォレットのメッセージ鍵はコピー内のものと異なります。"
+
+#. runtime
+msgid "Contacts, messages, payments and groups have not changed since the copy."
+msgstr "コピー以降、連絡先、メッセージ、支払い、グループに変更はありません。"
+
+#. runtime
+msgid "These changes are not in the file. Save a new copy to keep them."
+msgstr "これらの変更はファイルに含まれていません。残すには新しいコピーを保存してください。"
+
+#. runtime
 msgid "Contacts: {} · messages: {} · payments: {} · groups: {}"
 msgstr "連絡先: {} · メッセージ: {} · 支払い: {} · グループ: {}"
 

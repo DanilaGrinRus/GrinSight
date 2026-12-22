@@ -70,6 +70,8 @@ impl ProfileServices<HostBridge> for Modules {
                         glaux: crate::glaux::transfer_snapshot(root, dir)?,
                     })
                 })
+            } else if request.method == "host.transfer.changes" {
+                self.transfer.compare(|copy| bridge.core().transfer_changes(copy))
             } else if request.method == "host.contact_commit" {
                 self.contact_slot.run(bridge).map_err(crate::bad_params).map(|_| Value::Null)
             } else if request.method == "host.contact_legacy" {

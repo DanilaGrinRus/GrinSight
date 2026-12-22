@@ -2,6 +2,7 @@
 //! from this representation. Neither signed transactions nor delivery envelopes
 //! or wallet key material are serialized by it.
 
+mod changes;
 mod collect;
 mod validate;
 
@@ -28,6 +29,22 @@ pub struct WalletSnapshot {
     pub payments: Vec<Payment>,
     pub unrecorded: Vec<FoundOutput>,
     pub kept: Vec<String>,
+}
+
+/// What the open wallet holds and an earlier copy of it does not. Counts only.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Changes {
+    /// Contacts, messages, payments and groups the copy does not have.
+    pub contacts: usize,
+    pub messages: usize,
+    pub payments: usize,
+    pub groups: usize,
+    /// Contacts and groups the copy has with other details.
+    pub edited: usize,
+    /// Contacts and messages of the copy that are no longer in the wallet.
+    pub removed: usize,
+    /// The messaging key is another one than in the copy.
+    pub messenger: bool,
 }
 
 #[derive(Serialize, Deserialize)]
