@@ -250,6 +250,8 @@ pub(crate) struct Facts {
     pub chain: Part,
     pub checkpoint: crate::live::checkpoint::Summary,
     pub transport: Part,
+    /// What the delivery process says of relays that do not answer while others do.
+    pub transport_notice: String,
     /// Empty and unknown values use the legacy joint health indication.
     pub problem_channel: String,
     /// A failed write when trying to enable unattended receive by default.
@@ -1251,6 +1253,8 @@ pub(crate) enum Kind {
     /// The delivery process failed several times in a row.
     DeliveryFailing,
     DeliveryProblem,
+    /// Some relays do not answer; delivery goes through the others.
+    RelaysPartly,
     AutoReceiveSetup,
     /// More key branches than the risk budget (100) were opened.
     BranchBudget,
@@ -1384,6 +1388,8 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
             out.push(one(kind, &f.transport.error));
         } else if !f.transport.problem.is_empty() {
             out.push(one(Kind::DeliveryProblem, &f.transport.problem));
+        } else if f.transport.phase == "ready" && !f.transport_notice.is_empty() {
+            out.push(one(Kind::RelaysPartly, &f.transport_notice));
         }
     }
     if !f.auto_receive_error.is_empty() {
@@ -1481,6 +1487,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         Kind::DeliveryFailing => (
             tr("Message delivery does not start", "Доставка сообщений не запускается"),
             tr("It failed several times in a row. The wallet keeps trying, now with pauses of up to two minutes. Payments still go by hand (Slatepack). Check the internet connection; Tor may be blocked on this network — then choose another connection in the network settings. If it does not help, send the error report.", "Она не запустилась несколько раз подряд. Кошелёк продолжает попытки, теперь с паузами до двух минут. Платежи по-прежнему можно передать вручную (Slatepack). Проверьте подключение к интернету; возможно, в этой сети закрыт Tor — тогда выберите другое подключение в настройках сети. Если не помогло — отправьте отчёт об ошибке."),
+        ),
+        Kind::RelaysPartly => (
+            tr("Some delivery servers do not answer", "Часть серверов доставки не отвечает"),
+            tr("Messages and payments go through the servers that work. If a server stays silent for long, replace it in the connection settings.", "Сообщения и платежи идут через работающие серверы. Если сервер молчит долго, замените его в настройках связи."),
         ),
         Kind::DeliveryProblem => (
             tr("Message delivery is hindered", "Доставке сообщений что-то мешает"),
@@ -1587,7 +1597,7 @@ impl Journal {
             Kind::ContactsRead => facts.contacts_read.is_some(),
             Kind::AutoReceiveSetup | Kind::BranchBudget | Kind::KeysElsewhere => facts.answered && facts.wallet_info_answered,
             Kind::NotSent => facts.answered && facts.chain.phase == "ready",
-            Kind::DeliveryProblem => facts.answered && (facts.nostr_off || !facts.transport.configured
+            Kind::DeliveryProblem | Kind::RelaysPartly => facts.answered && (facts.nostr_off || !facts.transport.configured
                 || facts.transport.phase == "ready"),
             Kind::AddressTor | Kind::AddressQuiet | Kind::TorSend => facts.answered
                 && (!facts.onion.configured || !facts.onion.phase.is_empty()),

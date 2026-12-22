@@ -1120,6 +1120,7 @@ fn a_message_goes_to_every_relay_and_arrives_once() -> TestResult {
     let payment = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
     assert_eq!(a.publish(&payment), Published::Accepted);
     assert_eq!((r1.stored()?.len(), r2.stored()?.len()), (2, 1));
+    assert_eq!(a.notice(), None, "every relay works: nothing to note");
     // one relay silent: still taken, and nothing to say
     r1.set(DOWN);
     let second = a.seal(&bob.public_key().to_bytes(), "GSTEXT1\nsecond").checked()?;
@@ -1131,12 +1132,21 @@ fn a_message_goes_to_every_relay_and_arrives_once() -> TestResult {
     assert_eq!(a.publish_chat(&third), Published::Unknown);
     let said = a.problem().checked()?;
     assert!(said.starts_with("relay "), "{said}");
+    assert_eq!(a.notice(), None, "a role without a relay is the problem's to say");
     // a relay where nobody listens next to a working one
     let dc = Temp::new("mc")?;
     r2.set(UP);
     // (not NOBODY: its knocks are counted by another test)
     let mut c = mailbox_at(&alice, &[&bob], &["ws://127.0.0.1:2", r2.url.as_str()], wait, &dc, timing())?;
     assert_eq!(c.publish_chat(&third), Published::Accepted);
+    assert_eq!(c.problem(), None);
+    // the relay that refused the connection is noted apart, and delivery is not called hindered
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(5)).checked()?;
+    while c.notice().is_none() && std::time::Instant::now() < until {
+        let _ = c.next_incoming();
+    }
+    let noted = c.notice().checked()?;
+    assert!(noted.starts_with("1 of 2 relays: relay "), "{noted}");
     assert_eq!(c.problem(), None);
     Ok(())
 }
@@ -1492,6 +1502,7 @@ fn chat_and_payments_use_only_their_configured_relays() -> TestResult {
     let second = a.seal(&to, S1).checked()?;
     assert_eq!(a.publish(&second), Published::Unknown);
     assert!(a.problem().checked()?.starts_with("Payments: "));
+    assert_eq!(a.notice(), None, "the pipe carries the note, and a failed role is not a note");
     chat.set(REFUSING);
     let other = a.seal(&to, &format!("{MESSAGE_PREFIX}other")).checked()?;
     assert_eq!(a.publish_chat(&other), Published::Unknown);

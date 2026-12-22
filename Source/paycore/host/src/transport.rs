@@ -82,6 +82,9 @@ pub struct Report {
     /// What the running transport says is in its way (the relay cannot be
     /// reached, the relay refused and why), if anything. Words to show.
     pub problem: Option<String>,
+    /// What hinders a transport that still gets through: some of its relays
+    /// do not answer. Words to show; nothing is decided on them.
+    pub notice: Option<String>,
     /// Failures in a row: the process did not start, did not become ready,
     /// or stopped by itself before it had worked for five minutes.
     pub failures: u32,
@@ -190,6 +193,7 @@ impl HostMailbox {
             r.phase = Phase::Down;
             r.error = Some(reason.to_string());
             r.problem = None;
+            r.notice = None;
             r.failures = 0;
         });
     }
@@ -220,6 +224,7 @@ impl HostMailbox {
                     r.phase = Phase::Starting;
                     r.error = None;
                     r.problem = None;
+                    r.notice = None;
                     r.starts = r.starts.saturating_add(1);
                 });
             }
@@ -245,6 +250,7 @@ impl HostMailbox {
             r.phase = Phase::Down;
             r.error = Some(why.chars().take(200).collect());
             r.problem = None;
+            r.notice = None;
         });
     }
 
@@ -343,12 +349,16 @@ impl HostMailbox {
         let Some(mailbox) = self.live() else { return Published::Busy };
         let result = send(mailbox);
         let problem = mailbox.problem();
-        self.tell(problem);
+        let notice = if problem.is_none() { mailbox.notice() } else { None };
+        self.tell(problem, notice);
         result
     }
 
-    fn tell(&mut self, problem: Option<String>) {
-        update(&self.report, |r| r.problem = problem);
+    fn tell(&mut self, problem: Option<String>, notice: Option<String>) {
+        update(&self.report, |r| {
+            r.problem = problem;
+            r.notice = notice;
+        });
     }
 }
 
@@ -445,7 +455,8 @@ impl Mailbox for HostMailbox {
         }
         if incoming.is_none() {
             let problem = mailbox.problem();
-            self.tell(problem);
+            let notice = if problem.is_none() { mailbox.notice() } else { None };
+            self.tell(problem, notice);
         }
         incoming
     }

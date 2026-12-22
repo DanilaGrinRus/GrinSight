@@ -1033,6 +1033,7 @@ impl Host {
                 else { "both" }
             }),
             "problem": report.problem,
+            "notice": report.notice,
             "starts": report.starts,
             "failures": report.failures,
         })

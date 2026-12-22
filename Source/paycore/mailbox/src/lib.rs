@@ -174,6 +174,13 @@ pub trait Mailbox {
     fn problem(&mut self) -> Option<String> {
         None
     }
+    /// What hinders a transport that still gets through, in words for the
+    /// user: some of its relays do not answer while others do. `None` when
+    /// there is nothing of the kind or `problem` already says more. Like
+    /// `problem`, it is a description to show and decides nothing.
+    fn notice(&mut self) -> Option<String> {
+        None
+    }
 }
 
 /// Longest text a transport may report as its problem.

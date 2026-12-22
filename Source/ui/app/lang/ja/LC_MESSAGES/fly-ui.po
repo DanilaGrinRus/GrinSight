@@ -10887,3 +10887,11 @@ msgstr "ネットワークチェックが応答しなくなりました"
 #. runtime
 msgid "It did not answer in time, so the wallet stopped it and starts it again by itself. This happens when the device is very busy or the disk is slow. The balance and history shown are the last checked ones. If this repeats, close other heavy programs, check the free disk space and send the error report."
 msgstr "時間内に応答がなかったため、ウォレットはこれを停止し、自動で再起動します。デバイスの負荷が高いときやディスクが遅いときに起こります。表示されている残高と履歴は最後に確認されたものです。繰り返す場合は、他の重いプログラムを閉じ、ディスクの空き容量を確認して、エラーレポートを送信してください。"
+
+#. runtime
+msgid "Some delivery servers do not answer"
+msgstr "一部の配信サーバーが応答しません"
+
+#. runtime
+msgid "Messages and payments go through the servers that work. If a server stays silent for long, replace it in the connection settings."
+msgstr "メッセージと支払いは動作中のサーバーを通じて送られます。サーバーが長く応答しない場合は、接続設定で別のサーバーに替えてください。"

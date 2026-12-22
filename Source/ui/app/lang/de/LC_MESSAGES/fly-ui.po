@@ -10887,3 +10887,11 @@ msgstr "Die Netzwerkprüfung antwortet nicht mehr"
 #. runtime
 msgid "It did not answer in time, so the wallet stopped it and starts it again by itself. This happens when the device is very busy or the disk is slow. The balance and history shown are the last checked ones. If this repeats, close other heavy programs, check the free disk space and send the error report."
 msgstr "Sie hat nicht rechtzeitig geantwortet, daher hat das Wallet sie beendet und startet sie von selbst neu. Das passiert, wenn das Gerät stark ausgelastet oder der Datenträger langsam ist. Guthaben und Verlauf zeigen den zuletzt geprüften Stand. Wenn es sich wiederholt, schließen Sie andere rechenintensive Programme, prüfen Sie den freien Speicherplatz und senden Sie den Fehlerbericht."
+
+#. runtime
+msgid "Some delivery servers do not answer"
+msgstr "Einige Zustellserver antworten nicht"
+
+#. runtime
+msgid "Messages and payments go through the servers that work. If a server stays silent for long, replace it in the connection settings."
+msgstr "Nachrichten und Zahlungen laufen über die funktionierenden Server. Wenn ein Server lange stumm bleibt, ersetzen Sie ihn in den Verbindungseinstellungen."

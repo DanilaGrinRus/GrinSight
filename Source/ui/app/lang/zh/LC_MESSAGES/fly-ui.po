@@ -10887,3 +10887,11 @@ msgstr "网络检查已停止响应"
 #. runtime
 msgid "It did not answer in time, so the wallet stopped it and starts it again by itself. This happens when the device is very busy or the disk is slow. The balance and history shown are the last checked ones. If this repeats, close other heavy programs, check the free disk space and send the error report."
 msgstr "它没有及时响应，因此钱包已将其停止并会自行重新启动。设备负载很高或磁盘较慢时会出现这种情况。显示的余额和历史记录是最近一次检查的结果。如果反复出现，请关闭其他占用资源的程序，检查可用磁盘空间，并发送错误报告。"
+
+#. runtime
+msgid "Some delivery servers do not answer"
+msgstr "部分投递服务器没有响应"
+
+#. runtime
+msgid "Messages and payments go through the servers that work. If a server stays silent for long, replace it in the connection settings."
+msgstr "消息和付款会通过正常工作的服务器传送。如果某个服务器长时间没有响应，请在连接设置中更换它。"

@@ -101,6 +101,7 @@ pub(super) fn sample_facts() -> sync::Facts {
         chain: sync::Part { problem: "headers verified to 4118626 from a release starting point: public nodes of two operators named it when it was made (4115520); blocks applied to the tip, 4118626; the tip is confirmed by public nodes".into(), ..part("ready") },
         checkpoint: Default::default(),
         transport: part("ready"),
+        transport_notice: String::new(),
         problem_channel: String::new(),
         auto_receive_error: String::new(),
         onion: part("listening"),

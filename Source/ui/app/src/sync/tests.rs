@@ -375,6 +375,13 @@ fn a_doubt_about_tor_is_said_before_signing() {
     let named = |failures| troubles(&Facts { transport: Part { failures, ..part("down") }, ..well.clone() }).iter().map(|t| t.kind).collect::<Vec<_>>();
     assert_eq!((named(2), named(3)), (vec![Kind::DeliveryDown], vec![Kind::DeliveryFailing]));
     assert!(!restart_offered(Kind::DeliveryFailing) && words(Kind::DeliveryFailing).1.contains("Slatepack"));
+    // relays that do not answer while others do are a notice, not a hindrance, and only of a working process
+    let partly = Facts { transport_notice: "1 of 2 relays: relay.example: the relay did not answer in time".into(), ..well.clone() };
+    assert_eq!(troubles(&partly), vec![Trouble { kind: Kind::RelaysPartly, detail: partly.transport_notice.clone() }]);
+    assert_eq!(tor_doubt(&partly), None);
+    let hindered = Facts { transport: Part { problem: "the relay did not answer in time".into(), ..part("ready") }, ..partly.clone() };
+    assert_eq!(troubles(&hindered).iter().map(|t| t.kind).collect::<Vec<_>>(), vec![Kind::DeliveryProblem]);
+    assert!(troubles(&Facts { transport: part("down"), ..partly.clone() }).iter().all(|t| t.kind != Kind::RelaysPartly));
     let failed = Facts { onion: part("failed"), ..well.clone() };
     assert_eq!((tor_doubt(&down), tor_doubt(&failed)), (Some("Tor is not working on this device now"), Some("Tor is not working on this device now")));
     // a part that is not set up says nothing of Tor

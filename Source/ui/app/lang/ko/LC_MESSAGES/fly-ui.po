@@ -10887,3 +10887,11 @@ msgstr "네트워크 검사가 응답하지 않음"
 #. runtime
 msgid "It did not answer in time, so the wallet stopped it and starts it again by itself. This happens when the device is very busy or the disk is slow. The balance and history shown are the last checked ones. If this repeats, close other heavy programs, check the free disk space and send the error report."
 msgstr "제때 응답하지 않아 지갑이 검사를 중지했으며 스스로 다시 시작합니다. 기기가 매우 바쁘거나 디스크가 느릴 때 발생합니다. 표시된 잔액과 내역은 마지막으로 확인된 것입니다. 반복되면 다른 무거운 프로그램을 닫고 디스크 여유 공간을 확인한 뒤 오류 보고서를 보내세요."
+
+#. runtime
+msgid "Some delivery servers do not answer"
+msgstr "일부 전달 서버가 응답하지 않음"
+
+#. runtime
+msgid "Messages and payments go through the servers that work. If a server stays silent for long, replace it in the connection settings."
+msgstr "메시지와 결제는 작동 중인 서버를 통해 전달됩니다. 서버가 오래 응답하지 않으면 연결 설정에서 교체하세요."

@@ -281,6 +281,7 @@ pub(super) fn gather_from(
         // the chain process describes its whole state: room for all of it
         view.sync.chain.problem = status.get("chain").and_then(|c| c.get("problem")).and_then(Value::as_str).map(|s| foreign_line(s, 700).text).unwrap_or_default();
         view.sync.transport = part("transport");
+        view.sync.transport_notice = status.pointer("/transport/notice").and_then(Value::as_str).map(|s| foreign_line(s, 160).text).unwrap_or_default();
         view.sync.problem_channel = match status.pointer("/transport/problem_channel").and_then(Value::as_str) {
             Some(role @ ("payments" | "chat")) => role.into(),
             _ => String::new(),

@@ -1145,6 +1145,30 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
         };
         Some(fly_paycore_mailbox::plain_problem(&text))
     }
+
+    /// Some relays do not answer while every role still has one that does.
+    /// A role with no relay left is `problem`'s to say.
+    fn notice(&mut self) -> Option<String> {
+        if self.problem().is_some() {
+            return None;
+        }
+        let mut used: Vec<usize> = self.chat_relays.clone();
+        if !self.chat_only {
+            used.extend(self.payment_relays.iter().copied());
+        }
+        used.sort_unstable();
+        used.dedup();
+        let down: Vec<usize> = used.iter().copied().filter(|r| self.trouble.get(*r).is_some_and(Option::is_some)).collect();
+        if down.is_empty() {
+            return None;
+        }
+        let words = self.last_trouble.filter(|r| down.contains(r))
+            .or_else(|| down.first().copied())
+            .and_then(|r| self.trouble.get(r)?.clone())
+            .unwrap_or_default();
+        let text = format!("{} of {} relays: {words}", down.len(), used.len());
+        Some(fly_paycore_mailbox::plain_problem(&text))
+    }
 }
 
 impl<C: Connector> Drop for NostrMailbox<C> {

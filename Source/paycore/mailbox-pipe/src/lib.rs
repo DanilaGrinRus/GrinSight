@@ -412,6 +412,18 @@ impl Mailbox for PipeMailbox {
             Some(_) => self.confused(None),
         }
     }
+
+    fn notice(&mut self) -> Option<String> {
+        match self.ask(wire::NOTICE, &[]) {
+            Some((wire::TEXT, body)) => match std::str::from_utf8(&body) {
+                Ok(text) if !text.is_empty() => Some(fly_paycore_mailbox::plain_problem(text)),
+                Ok(_) => self.confused(None),
+                Err(_) => self.confused(None),
+            },
+            Some((wire::NOTHING, _)) | None => None,
+            Some(_) => self.confused(None),
+        }
+    }
 }
 
 /// The transport's end: read the start-up message, build the mailbox with
@@ -568,6 +580,15 @@ where
                     return Err(bad());
                 }
                 match mailbox.problem().map(|p| fly_paycore_mailbox::plain_problem(&p)) {
+                    Some(text) if !text.is_empty() => write_frame(writer, wire::TEXT, text.as_bytes(), MAX_FRAME)?,
+                    _ => write_frame(writer, wire::NOTHING, &[], MAX_FRAME)?,
+                }
+            }
+            wire::NOTICE => {
+                if !c.done() {
+                    return Err(bad());
+                }
+                match mailbox.notice().map(|p| fly_paycore_mailbox::plain_problem(&p)) {
                     Some(text) if !text.is_empty() => write_frame(writer, wire::TEXT, text.as_bytes(), MAX_FRAME)?,
                     _ => write_frame(writer, wire::NOTHING, &[], MAX_FRAME)?,
                 }
