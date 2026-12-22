@@ -246,20 +246,27 @@ impl BranchState {
         if self.branches.len() >= MAX_BRANCHES {
             return Err(LedgerError::TooManyBranches);
         }
-        let mut taken = self.branches.clone();
-        taken.extend_from_slice(seen);
-        random_branch(&taken, fill)
+        random_branch(&self.branches, seen, fill)
     }
 
     /// Record that a branch was opened (for a layer that embeds the ledger
     /// in its own frames).
     pub fn note_branch(&mut self, branch: u32) -> Result<(), LedgerError> {
-        self.open_branch(branch)
+        if self.branches.contains(&branch) || self.branches.len() >= MAX_BRANCHES {
+            return Err(LedgerError::Corrupt);
+        }
+        self.branches.push(branch);
+        self.next_index = 0;
+        Ok(())
     }
 
     /// Record that `(branch, index)` was handed out.
     pub fn note_issued(&mut self, branch: u32, index: u32) -> Result<(), LedgerError> {
-        self.issued(branch, index)
+        if self.current() != Some(branch) || index != self.next_index {
+            return Err(LedgerError::Corrupt);
+        }
+        self.next_index = index.checked_add(1).ok_or(LedgerError::Corrupt)?;
+        Ok(())
     }
 
     /// Record that the standard path `m/a/0/index` was handed out: only the
@@ -290,23 +297,6 @@ impl BranchState {
         self.legacy_next = None;
     }
 
-    fn open_branch(&mut self, branch: u32) -> Result<(), LedgerError> {
-        if self.branches.contains(&branch) || self.branches.len() >= MAX_BRANCHES {
-            return Err(LedgerError::Corrupt);
-        }
-        self.branches.push(branch);
-        self.next_index = 0;
-        Ok(())
-    }
-
-    fn issued(&mut self, branch: u32, index: u32) -> Result<(), LedgerError> {
-        if self.current() != Some(branch) || index != self.next_index {
-            return Err(LedgerError::Corrupt);
-        }
-        self.next_index = index.checked_add(1).ok_or(LedgerError::Corrupt)?;
-        Ok(())
-    }
-
     /// Apply one journal frame. Frames of kinds the ledger does not own are
     /// reported as `Ok(false)` and left to the caller.
     pub fn apply(&mut self, frame: &Frame) -> Result<bool, LedgerError> {
@@ -317,7 +307,7 @@ impl BranchState {
                 if !r.is_empty() {
                     return Err(LedgerError::Corrupt);
                 }
-                self.open_branch(branch)?;
+                self.note_branch(branch)?;
                 if frame.kind == KIND_RECOVERY {
                     self.legacy_forget();
                 }
@@ -347,7 +337,7 @@ impl BranchState {
                 if r.len() > MAX_TAG_LEN {
                     return Err(LedgerError::Corrupt);
                 }
-                self.issued(branch, index)?;
+                self.note_issued(branch, index)?;
                 Ok(true)
             }
             _ => Ok(false),
@@ -386,7 +376,7 @@ impl BranchState {
         }
         let mut s = BranchState::default();
         for _ in 0..n {
-            s.open_branch(r.u32().ok_or(LedgerError::Corrupt)?)?;
+            s.note_branch(r.u32().ok_or(LedgerError::Corrupt)?)?;
         }
         s.next_index = r.u32().ok_or(LedgerError::Corrupt)?;
         if !r.is_empty() {
@@ -444,7 +434,8 @@ fn os_random(b: &mut [u8; 4]) -> Result<(), LedgerError> {
 }
 
 fn random_branch(
-    taken: &[u32],
+    opened: &[u32],
+    seen: &[u32],
     mut fill: impl FnMut(&mut [u8; 4]) -> Result<(), LedgerError>,
 ) -> Result<u32, LedgerError> {
     // 31 bits from the operating system; a value this journal already used,
@@ -457,7 +448,7 @@ fn random_branch(
         // other index of the path, and k branches drawn for one seed meet
         // with probability about k^2 / 2^32 (birthday bound over 2^31).
         let v = u32::from_le_bytes(b) & BRANCH_MASK;
-        if v >= LEGACY_RESERVED && !taken.contains(&v) {
+        if v >= LEGACY_RESERVED && !opened.contains(&v) && !seen.contains(&v) {
             return Ok(v);
         }
     }
@@ -524,7 +515,7 @@ impl<D: Dir, G: Guard> PathLedger<D, G> {
         } else {
             self.store.commit_sealed(KIND_BRANCH_OPEN, &body)?;
         }
-        self.state.open_branch(branch)?;
+        self.state.note_branch(branch)?;
         if recovery {
             // as replaying the recovery frame does
             self.state.legacy_forget();
@@ -550,7 +541,7 @@ impl<D: Dir, G: Guard> PathLedger<D, G> {
         body.extend_from_slice(&account.to_le_bytes());
         body.extend_from_slice(tag);
         let sealed = self.store.commit_sealed(KIND_PATH_ISSUED, &body)?;
-        self.state.issued(branch, index)?;
+        self.state.note_issued(branch, index)?;
         Ok(Issued {
             path: KeyPath::Branch {
                 account,

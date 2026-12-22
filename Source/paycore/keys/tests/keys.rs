@@ -638,14 +638,15 @@ fn a_failing_generator_is_refused_without_a_fallback() -> TestResult {
     // the same value, not taken, is accepted as drawn
     assert_eq!(st.fresh_branch_with(&[], stuck(seen)).checked()?, seen);
     // a value that cannot be used first, a good one next: the good one, not a counter
-    let mut draws = [7u32, open, seen].into_iter();
+    let fresh = seen + 1;
+    let mut draws = [7u32, open, seen, fresh].into_iter();
     let next = st
-        .fresh_branch_with(&[], |b| {
+        .fresh_branch_with(&[seen], |b| {
             *b = draws.next().ok_or(LedgerError::Rng)?.to_le_bytes();
             Ok(())
         })
         .checked()?;
-    assert_eq!(next, seen);
+    assert_eq!(next, fresh);
     Ok(())
 }
 
