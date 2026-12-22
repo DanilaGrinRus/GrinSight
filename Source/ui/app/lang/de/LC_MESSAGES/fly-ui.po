@@ -187,9 +187,6 @@ msgstr "Eine frühere Zahlung wird angefochten: Beschließen Sie dies zuerst unt
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
 msgstr "Auf einer Rechnung steht nicht, wer sie ausgestellt hat. Bezahlen Sie nur eine Rechnung, die Sie erwartet haben."
 
-msgid "An invoice is paid from “Receive”: paste its text there."
-msgstr "Eine Rechnung wird von „Empfangen“ aus bezahlt: Fügen Sie ihren Text dort ein."
-
 #. runtime
 msgid "Anna"
 msgstr "Anna"
@@ -232,9 +229,6 @@ msgstr "Verfügbar"
 
 msgid "Available "
 msgstr "Verfügbar "
-
-msgid "B/W"
-msgstr "S/W"
 
 msgid "Back"
 msgstr "Zurück"
@@ -346,9 +340,6 @@ msgstr "Achtung: Die Zahlung nennt eine andere Adresse als die, die Sie mit dies
 #. runtime
 msgid "Chain options could not be applied"
 msgstr "Kettenoptionen konnten nicht angewendet werden"
-
-msgid "Chain starting point"
-msgstr "Ketten-Ausgangspunkt"
 
 msgid "Change the contact"
 msgstr "Kontakt ändern"
@@ -552,9 +543,6 @@ msgstr "Fertig"
 msgid "Each line is one address starting with https://"
 msgstr "Jede Zeile ist eine Adresse, die mit https:// beginnt"
 
-msgid "Emerald"
-msgstr "Smaragd"
-
 #. runtime
 msgid "Enter a password"
 msgstr "Passwort eingeben"
@@ -643,12 +631,6 @@ msgstr "Ausblenden, was das Programm meldet"
 msgid "History before the starting point"
 msgstr "Verlauf vor dem Ausgangspunkt"
 
-msgid "Instrument"
-msgstr "Instrument"
-
-msgid "Honey"
-msgstr "Honig"
-
 msgid "How Tor is reached"
 msgstr "Wie Tor erreicht wird"
 
@@ -657,9 +639,6 @@ msgstr "Fortschritt der Netzwerkprüfung und Status der Programmkomponenten"
 
 msgid "I wrote the words down"
 msgstr "Ich habe die Wörter aufgeschrieben"
-
-msgid "Ice"
-msgstr "Eis"
 
 msgid "If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."
 msgstr "Wenn die Zahlung schon signiert wurde, kann jeder, der sie besitzt, sie auch nach Freigabe der Reserve an das Netzwerk senden. Das Geld wird dann ausgegeben. Geben Sie die Reserve nur frei, wenn Sie sicher sind, dass nie signiert wurde, oder nach Rücksprache mit dem Empfänger."
@@ -810,9 +789,6 @@ msgstr "Nachrichtenschlüssel (npub1…)"
 
 msgid "Message keys one a line; wallet addresses one a line, each on the line of its key (a line may be left empty). The contacts get the names “Contact 1”, “Contact 2”…"
 msgstr "Geben Sie die Nachrichtenschlüssel zeilenweise ein. Geben Sie die Wallet-Adresse jeweils in der entsprechenden Zeile des Adressfelds ein. Diese Zeile darf leer bleiben. Die Kontakte heißen zunächst „Kontakt 1“, „Kontakt 2“ usw."
-
-msgid "Messages (Nostr)"
-msgstr "Nachrichten (Nostr)"
 
 #. runtime
 msgid "Messages (Nostr): do not work without Tor — payments go by hand"
@@ -1035,9 +1011,6 @@ msgstr "Öffnen der Konversation in einem eigenen Fenster"
 msgid "Options"
 msgstr "Optionen"
 
-msgid "Outputs"
-msgstr "Ausgänge"
-
 msgid "Over Tor — to a grin1 address"
 msgstr "Über Tor an eine grin1-Adresse"
 
@@ -1153,9 +1126,6 @@ msgstr "Empfangen"
 msgid "Received after"
 msgstr "Als empfangen nach"
 
-msgid "Recent payments"
-msgstr "Letzte Zahlungen"
-
 #. runtime
 msgid "Recipient"
 msgstr "Empfänger"
@@ -1270,17 +1240,8 @@ msgstr "GRIN senden"
 msgid "Send GRIN to the contact"
 msgstr "GRIN an den Kontakt senden"
 
-msgid "Send directly"
-msgstr "Direkt senden"
-
-msgid "Send directly if Tor fails"
-msgstr "Direkt senden, wenn Tor ausfällt"
-
 msgid "Send it directly"
 msgstr "Direkt senden"
-
-msgid "Send over Tor"
-msgstr "Senden über Tor"
 
 msgid "Send over Tor to the address"
 msgstr "Über Tor an die Adresse senden"
@@ -1808,9 +1769,6 @@ msgstr "Die Wörter stimmen nicht mit denen dieser Wallet überein. Es wurde nic
 #. runtime
 msgid "The words failed the check: check each word and their order"
 msgstr "Die Wiederherstellungswörter sind ungültig. Prüfen Sie die Schreibweise und die Reihenfolge."
-
-msgid "Theme"
-msgstr "Design"
 
 msgid "Theme: "
 msgstr "Design: "
@@ -2372,9 +2330,6 @@ msgstr "abgebrochen"
 msgid "cannot be spent now"
 msgstr "kann jetzt nicht ausgegeben werden"
 
-msgid "check code not compared"
-msgstr "Prüfcode nicht verglichen"
-
 #. runtime
 msgid "checked by sampling its work up to the program's point; from there checked by the wallet that made your point"
 msgstr "Bis zum Startpunkt des Programms anhand von Arbeitsstichproben geprüft. Ab dort hat die Wallet geprüft, die Ihren eigenen Startpunkt erstellte."
@@ -2708,9 +2663,6 @@ msgstr "keine Antwort"
 #. runtime
 msgid "since opening: {}"
 msgstr "seit dem Öffnen: {}"
-
-msgid "soon"
-msgstr "demnächst"
 
 #. runtime
 msgid "spendable · reserved {} · maturing {}"
@@ -3746,9 +3698,6 @@ msgstr "Das Installationsprogramm konnte das Update nicht abschließen."
 msgid "Try again"
 msgstr "Erneut versuchen"
 
-msgid "Connect directly"
-msgstr "Direkt verbinden"
-
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Die Nostr-Einstellungen wurden in einem anderen Fenster geändert. Öffnen Sie den Editor erneut und versuchen Sie es noch einmal."
@@ -4107,9 +4056,6 @@ msgstr "Bereits in den Kontakten: {}"
 
 msgid "Confirm address update"
 msgstr "Adressänderung bestätigen"
-
-msgid "Copy link"
-msgstr "Link kopieren"
 
 msgid "Copy the card"
 msgstr "Karte kopieren"
@@ -4537,9 +4483,6 @@ msgstr "Anzeigen und Antworten verwenden jeweils eigene Schlüssel. Sie entschei
 msgid "Manual invitation"
 msgstr "Manuelle Einladung"
 
-msgid "Market"
-msgstr "Markt"
-
 msgid "Minimum deposit"
 msgstr "Mindesteinzahlung"
 
@@ -4905,9 +4848,6 @@ msgstr "Kann ich abbrechen?"
 msgid "Cancellation could not be confirmed"
 msgstr "Stornierung konnte nicht bestätigt werden"
 
-msgid "Category"
-msgstr "Kategorie"
-
 msgid "Deposit"
 msgstr "Einzahlung"
 
@@ -5035,9 +4975,6 @@ msgstr "Kette geprüft"
 
 msgid "Sending"
 msgstr "Senden"
-
-msgid "Address"
-msgstr "Adresse"
 
 msgid "in reserve"
 msgstr "reserviert"
@@ -5262,9 +5199,6 @@ msgstr "Einklappen"
 msgid "Expand"
 msgstr "Ausklappen"
 
-msgid "Funds"
-msgstr "Guthaben"
-
 msgid "How it works"
 msgstr "So funktioniert es"
 
@@ -5273,9 +5207,6 @@ msgstr "Im Wallet"
 
 msgid "Last price"
 msgstr "Letzter Preis"
-
-msgid "Last trade"
-msgstr "Letzter Handel"
 
 msgid "Last trade at {}"
 msgstr "Letzter Handel um {}"
@@ -5436,9 +5367,6 @@ msgstr "Im Orderbuch: {} GRIN."
 
 msgid "Without Tor, OrkoSwap and your internet provider see your device's address."
 msgstr "Ohne Tor sehen OrkoSwap und Ihr Internetanbieter die Adresse Ihres Geräts."
-
-msgid "directly, without Tor"
-msgstr "direkt, ohne Tor"
 
 msgid "Press Back again to leave the wallet"
 msgstr "Erneut „Zurück“ drücken, um das Wallet zu verlassen"
@@ -6020,9 +5948,6 @@ msgstr "Wörter leeren"
 msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
 msgstr "Öffnen Sie diese Adresse im Tor Browser, legen Sie dort das Konto an, bestätigen Sie die E-Mail und schalten Sie 2FA ein."
 
-msgid "Have a look"
-msgstr "Ansehen"
-
 msgid "Look at the market"
 msgstr "Markt ansehen"
 
@@ -6108,9 +6033,6 @@ msgstr "Eingebauter Prüfpunkt. Der Zero-Knowledge-Beweis deckt die Geschichte b
 #. runtime
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "Die Wallet behält ihren bisherigen Ordner: Andere Wallet-Profile nutzen ihn mit. Nichts zu tun."
-
-msgid "identity confirmed"
-msgstr "Identität bestätigt"
 
 msgid "details match · confirm it"
 msgstr "Angaben stimmen überein · bestätigen"
@@ -6559,9 +6481,6 @@ msgstr "OrkoSwap hat GRIN-Einzahlungen vorübergehend geschlossen."
 msgid "OrkoSwap has closed GRIN withdrawals for now."
 msgstr "OrkoSwap hat GRIN-Auszahlungen vorübergehend geschlossen."
 
-msgid "Deposits and withdrawals"
-msgstr "Ein- und Auszahlungen"
-
 msgid "No deposits or withdrawals from this wallet yet."
 msgstr "Von dieser Wallet gab es noch keine Ein- oder Auszahlungen."
 
@@ -6671,9 +6590,6 @@ msgstr "Board wird geprüft…"
 msgid "Show my contact"
 msgstr "Meinen Kontakt zeigen"
 
-msgid "Incoming payments"
-msgstr "Eingehende Zahlungen"
-
 msgid "All ({})"
 msgstr "Alle ({})"
 
@@ -6688,12 +6604,6 @@ msgstr "Achten Sie darauf, dass niemand den Bildschirm sieht"
 
 msgid "Open wallet {}"
 msgstr "Wallet {} öffnen"
-
-msgid "Command"
-msgstr "Befehl"
-
-msgid "Everything"
-msgstr "Alles"
 
 msgid "No operations yet"
 msgstr "Noch keine Vorgänge"
@@ -6957,9 +6867,6 @@ msgstr "Zurückholen"
 msgid "Look for a copy on Nostr"
 msgstr "Kopie auf Nostr suchen"
 
-msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
-msgstr "Nach einer Wiederherstellung aus den Wörtern: Die Wallet fragt die Relays über Tor nach der Kopie und bietet an, was im Buch fehlt."
-
 #. runtime
 msgid "The copy was last written {}."
 msgstr "Die Kopie wurde zuletzt {} geschrieben."
@@ -7058,9 +6965,6 @@ msgstr "Keine Benachrichtigungen. Hier erscheinen Zahlungen von Kontakten und ih
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "Die Rechnung, wie Sie sie ausgestellt haben. Geben Sie sie dem Zahler und fügen Sie seine Antwort unten ein; oder stornieren Sie sie in den Zahlungen, solange sie nicht bezahlt ist."
-
-msgid "Interface"
-msgstr "Oberfläche"
 
 #. runtime
 msgid "Under way"
@@ -7223,9 +7127,6 @@ msgstr "Überspringen"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "„Erste Schritte“ öffnet sich einmal von selbst, wenn eine neue oder wiederhergestellte Wallet zum ersten Mal geöffnet wird. Es führt durch Verbindung, Nachrichten, Brett und Börse. Hier können Sie es wieder öffnen."
-
-msgid "other wallets"
-msgstr "andere Wallets"
 
 msgid "Name of this wallet"
 msgstr "Name dieser Wallet"
@@ -8043,9 +7944,6 @@ msgstr "Von Hand · Slatepack"
 msgid "Did not get through Tor"
 msgstr "Nicht über Tor durchgekommen"
 
-msgid "Vivid"
-msgstr "Lebhaft"
-
 msgid "Network center"
 msgstr "Netzwerkzentrale"
 
@@ -8156,9 +8054,6 @@ msgstr "Nicht veröffentlicht"
 msgid "Journal: contacts"
 msgstr "Journal: Kontakte"
 
-msgid "Classifieds are off"
-msgstr "Anzeigenbrett ist aus"
-
 msgid "Nothing yet in this session."
 msgstr "In dieser Sitzung noch nichts."
 
@@ -8204,9 +8099,6 @@ msgstr "Hinweise"
 
 msgid "Other networks"
 msgstr "Andere Netzwerke"
-
-msgid "Activity"
-msgstr "Aktivität"
 
 msgid "Contacts and notices"
 msgstr "Kontakte und Hinweise"
@@ -9758,9 +9650,6 @@ msgstr "Zur Freigabe geprüfter öffentlicher Prüfpunkte wird ein Port für ein
 msgid "Enable sharing"
 msgstr "Freigabe aktivieren"
 
-msgid "Proof"
-msgstr "Nachweis"
-
 msgid "Active headers and kernels"
 msgstr "Aktive Header und Kernel"
 
@@ -9816,17 +9705,8 @@ msgstr "Bearbeiten"
 msgid "Enter a positive price with up to nine decimal places."
 msgstr "Geben Sie einen Preis über null mit höchstens neun Nachkommastellen ein."
 
-msgid "Photos"
-msgstr "Fotos"
-
 msgid "Camera"
 msgstr "Kamera"
-
-msgid "Cover"
-msgstr "Titelbild"
-
-msgid "Previous"
-msgstr "Zurück"
 
 msgid "Loading…"
 msgstr "Wird geladen…"
@@ -10749,9 +10629,6 @@ msgstr "Alles über Tor"
 
 msgid "Details missing"
 msgstr "Daten fehlen"
-
-msgid "Service"
-msgstr "Dienst"
 
 msgid "Recommended"
 msgstr "Empfohlen"

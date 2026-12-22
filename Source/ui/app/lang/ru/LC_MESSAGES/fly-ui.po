@@ -135,9 +135,6 @@ msgstr "Задать"
 msgid "Close"
 msgstr "Закрыть"
 
-msgid "Emerald"
-msgstr "Изумруд"
-
 msgid "Name"
 msgstr "Имя"
 
@@ -155,9 +152,6 @@ msgstr "Кому"
 
 msgid "No contacts yet"
 msgstr "Контактов пока нет"
-
-msgid "Ice"
-msgstr "Лёд"
 
 msgid "Bear crafts"
 msgstr "Медвежьи поделки"
@@ -179,12 +173,6 @@ msgstr "Архивировать повреждённые сообщения"
 
 msgid "My details"
 msgstr "Мои реквизиты"
-
-msgid "Instrument"
-msgstr "Прибор"
-
-msgid "Honey"
-msgstr "Мёд"
 
 msgid "Back"
 msgstr "Назад"
@@ -222,12 +210,6 @@ msgstr "Отменить платёж"
 msgid "Send"
 msgstr "Отправить"
 
-msgid "Send directly"
-msgstr "Отправлять напрямую"
-
-msgid "Send directly if Tor fails"
-msgstr "Отправлять напрямую, если Tor не дошёл"
-
 msgid "VERIFIED"
 msgstr "ПРОВЕРЕНО"
 
@@ -263,9 +245,6 @@ msgstr "Получить"
 
 msgid "After unlocking, the wallet finds its money in the chain by itself — this can take a while."
 msgstr "После входа кошелёк сам найдёт свои деньги в цепи — это может занять время."
-
-msgid "Recent payments"
-msgstr "Последние операции"
 
 msgid "Choose a password"
 msgstr "Придумайте пароль"
@@ -330,23 +309,14 @@ msgstr "Сохраняю…"
 msgid "Total to be spent"
 msgstr "Спишется всего"
 
-msgid "Chain starting point"
-msgstr "Стартовая точка цепи"
-
 msgid "Amount, GRIN"
 msgstr "Сумма, GRIN"
-
-msgid "Theme"
-msgstr "Тема"
 
 msgid "Theme: "
 msgstr "Тема: "
 
 msgid "Phrase to find you in Nostr"
 msgstr "Фраза для поиска в Nostr"
-
-msgid "B/W"
-msgstr "Ч/Б"
 
 msgid "Reading…"
 msgstr "Читаю…"
@@ -426,9 +396,6 @@ msgstr "После подписи платёж отменить нельзя. О
 msgid "Do not pay"
 msgstr "Не платить"
 
-msgid "An invoice is paid from “Receive”: paste its text there."
-msgstr "Счёт оплачивается из окна «Получить»: вставьте туда его текст."
-
 msgid "Review the payment reserve"
 msgstr "Проверка резерва платежа"
 
@@ -455,9 +422,6 @@ msgstr "Неполадки"
 
 msgid "Nothing went wrong since the wallet was opened."
 msgstr "С открытия кошелька неполадок не было."
-
-msgid "soon"
-msgstr "скоро"
 
 msgid "By hand: every payment is a text you pass on yourself."
 msgstr "Вручную: каждый платёж — текст, который вы передаёте сами."
@@ -500,9 +464,6 @@ msgstr "Платёж уйдёт через Tor прямо кошельку по 
 
 msgid "You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."
 msgstr "Текст вы передаёте сами и вставляете ответ. Счёт оплачивается из «Получить»: вставьте его текст там."
-
-msgid "Send over Tor"
-msgstr "Отправить через Tor"
 
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "Ваш адрес. Платёж, отправленный на него через Tor, придёт сам, пока кошелёк открыт; отправитель может указать его и для подтверждения платежа."
@@ -612,9 +573,6 @@ msgstr "Бледное кольцо — не начато. Кольцо — ид
 msgid "Which characters a password may have"
 msgstr "Какие символы подходят для пароля"
 
-msgid "Messages (Nostr)"
-msgstr "Сообщения (Nostr)"
-
 msgid "Switch off"
 msgstr "Выключить"
 
@@ -692,9 +650,6 @@ msgstr "Состояние"
 
 msgid "Everything is hidden"
 msgstr "Всё скрыто"
-
-msgid "Outputs"
-msgstr "Выходы"
 
 msgid "Let the wallet choose the outputs"
 msgstr "Пусть выходы выберет кошелёк"
@@ -878,9 +833,6 @@ msgstr "Действия с контактом"
 
 msgid "you have paid them · check code not compared"
 msgstr "вы ему платили · код не сверен"
-
-msgid "check code not compared"
-msgstr "код не сверен"
 
 msgid "Find a contact"
 msgstr "Найти контакт"
@@ -1284,9 +1236,6 @@ msgstr "Установщик не смог завершить обновлени
 msgid "Try again"
 msgstr "Повторить"
 
-msgid "Connect directly"
-msgstr "Подключиться напрямую"
-
 msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
 msgstr "Устанавливайте поверх этой версии. Если сначала удалить GrinSight, файлы кошельков на этом телефоне удалятся."
 
@@ -1584,9 +1533,6 @@ msgstr "Там, где Tor блокируют, попытка подключен
 msgid "Confirm address update"
 msgstr "Подтвердить смену адреса"
 
-msgid "Copy link"
-msgstr "Скопировать ссылку"
-
 msgid "Copy the card"
 msgstr "Скопировать визитку"
 
@@ -1857,9 +1803,6 @@ msgstr "Заголовок объявления"
 msgid "Listings and replies use their own keys. You decide when to share your contact details."
 msgstr "Объявления и отклики используют свои ключи. Вы сами решаете, когда делиться контактами."
 
-msgid "Market"
-msgstr "Рынок"
-
 msgid "Minimum deposit"
 msgstr "Минимум для ввода"
 
@@ -2121,9 +2064,6 @@ msgstr "Можно ли отменить?"
 msgid "Cancellation could not be confirmed"
 msgstr "Отмену не удалось подтвердить"
 
-msgid "Category"
-msgstr "Категория"
-
 msgid "Deposit"
 msgstr "Ввод"
 
@@ -2253,9 +2193,6 @@ msgstr "Цепь проверена"
 msgid "Sending"
 msgstr "Отправка"
 
-msgid "Address"
-msgstr "Адрес"
-
 msgid "in reserve"
 msgstr "в резерве"
 
@@ -2382,9 +2319,6 @@ msgstr "Свернуть"
 msgid "Expand"
 msgstr "Развернуть"
 
-msgid "Funds"
-msgstr "Средства"
-
 msgid "How it works"
 msgstr "Как это устроено"
 
@@ -2393,9 +2327,6 @@ msgstr "В кошельке"
 
 msgid "Last price"
 msgstr "Последняя цена"
-
-msgid "Last trade"
-msgstr "Последняя сделка"
 
 msgid "Last trade at {}"
 msgstr "Последняя сделка в {}"
@@ -2552,9 +2483,6 @@ msgstr "Стоит в стакане: {} GRIN."
 
 msgid "Without Tor, OrkoSwap and your internet provider see your device's address."
 msgstr "Без Tor биржа OrkoSwap и ваш провайдер видят адрес вашего устройства."
-
-msgid "directly, without Tor"
-msgstr "напрямую, без Tor"
 
 msgid "Press Back again to leave the wallet"
 msgstr "Нажмите «Назад» ещё раз, чтобы выйти из кошелька"
@@ -2871,9 +2799,6 @@ msgstr "Очистить слова"
 msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
 msgstr "Откройте этот адрес в Tor Browser, создайте там аккаунт, подтвердите почту и включите 2FA."
 
-msgid "Have a look"
-msgstr "Посмотреть"
-
 msgid "Look at the market"
 msgstr "Посмотреть рынок"
 
@@ -2891,9 +2816,6 @@ msgstr "В этом сеансе ошибок нет."
 
 msgid "Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."
 msgstr "Откройте доску объявлений или биржу с главного экрана. У каждого объявления свои ключи. Вы сами решаете, когда делиться своими контактами."
-
-msgid "identity confirmed"
-msgstr "личность подтверждена"
 
 msgid "details match · confirm it"
 msgstr "реквизиты совпали · подтвердите"
@@ -3171,9 +3093,6 @@ msgstr "OrkoSwap временно закрыл пополнение GRIN."
 msgid "OrkoSwap has closed GRIN withdrawals for now."
 msgstr "OrkoSwap временно закрыл вывод GRIN."
 
-msgid "Deposits and withdrawals"
-msgstr "Пополнения и выводы"
-
 msgid "No deposits or withdrawals from this wallet yet."
 msgstr "С этого кошелька ещё не было пополнений и выводов."
 
@@ -3279,9 +3198,6 @@ msgstr "Проверяем доску…"
 msgid "Show my contact"
 msgstr "Показать мой контакт"
 
-msgid "Incoming payments"
-msgstr "Входящие"
-
 msgid "All ({})"
 msgstr "Все ({})"
 
@@ -3296,12 +3212,6 @@ msgstr "Убедитесь, что экран никто не видит"
 
 msgid "Open wallet {}"
 msgstr "Открыть кошелёк {}"
-
-msgid "Command"
-msgstr "Команда"
-
-msgid "Everything"
-msgstr "Всё"
 
 msgid "No operations yet"
 msgstr "Операций пока нет"
@@ -3408,9 +3318,6 @@ msgstr "Вернуть их"
 msgid "Look for a copy on Nostr"
 msgstr "Найти копию в Nostr"
 
-msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
-msgstr "После восстановления по словам: кошелёк спрашивает копию у релеев через Tor и предлагает то, чего нет в книге."
-
 msgid "Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."
 msgstr "Выключение заменит копию на релеях пустой и попросит их её удалить. Книга на этом устройстве останется как есть."
 
@@ -3437,9 +3344,6 @@ msgstr "Уведомления"
 
 msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
 msgstr "Уведомлений нет. Здесь появятся платежи от контактов и их этапы, запросы платежа и отклики на объявления."
-
-msgid "Interface"
-msgstr "Интерфейс"
 
 msgid "The open wallet locks first. Then this one opens with its password."
 msgstr "Сначала запирается открытый кошелёк. Затем этот открывается своим паролем."
@@ -3530,9 +3434,6 @@ msgstr "Пропустить"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "«Начало работы» открывается само один раз — при первом входе в новый или восстановленный кошелёк. Там подключение, сообщения, доска и биржа. Открыть его снова можно здесь."
-
-msgid "other wallets"
-msgstr "другие кошельки"
 
 msgid "Name of this wallet"
 msgstr "Имя этого кошелька"
@@ -4194,9 +4095,6 @@ msgstr "сумма, GRIN"
 msgid "By hand · Slatepack"
 msgstr "Вручную · Slatepack"
 
-msgid "Vivid"
-msgstr "Яркая"
-
 msgid "Relays"
 msgstr "Релеи"
 
@@ -4281,9 +4179,6 @@ msgstr "Не опубликовано"
 msgid "Journal: contacts"
 msgstr "Журнал: контакты"
 
-msgid "Classifieds are off"
-msgstr "Доска объявлений выключена"
-
 msgid "Nothing yet in this session."
 msgstr "В этом сеансе пока ничего."
 
@@ -4301,9 +4196,6 @@ msgstr "Уведомления"
 
 msgid "Other networks"
 msgstr "Другие сети"
-
-msgid "Activity"
-msgstr "Активность"
 
 msgid "Contacts and notices"
 msgstr "Контакты и уведомления"
@@ -5125,9 +5017,6 @@ msgstr "Для раздачи проверенных публичных точе
 msgid "Enable sharing"
 msgstr "Включить раздачу"
 
-msgid "Proof"
-msgstr "Доказательство"
-
 msgid "Archive"
 msgstr "Архив"
 
@@ -5197,17 +5086,8 @@ msgstr "Изменить"
 msgid "Enter a positive price with up to nine decimal places."
 msgstr "Укажите цену больше нуля, до девяти знаков после запятой."
 
-msgid "Photos"
-msgstr "Фотографии"
-
 msgid "Camera"
 msgstr "Камера"
-
-msgid "Cover"
-msgstr "Обложка"
-
-msgid "Previous"
-msgstr "Назад"
 
 msgid "Loading…"
 msgstr "Загружаем…"
@@ -5871,9 +5751,6 @@ msgstr "Всё через Tor"
 
 msgid "Details missing"
 msgstr "Нет реквизитов"
-
-msgid "Service"
-msgstr "Служба"
 
 msgid "Recommended"
 msgstr "Рекомендуем"

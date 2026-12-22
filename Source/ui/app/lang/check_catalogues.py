@@ -137,7 +137,7 @@ def prune(unused):
         path.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode("utf8"))
 
 
-def catalogue_check(static_keys, dynamic_keys, *, strict, write):
+def catalogue_check(static_keys, dynamic_keys, *, write):
     # Explicit translation calls always win, even in code whose surrounding
     # quotes a generic literal scanner cannot parse.
     unused = unused_messages() - static_keys - dynamic_keys
@@ -145,15 +145,6 @@ def catalogue_check(static_keys, dynamic_keys, *, strict, write):
         prune(unused)
         print(f"pruned {len(unused)} unused messages")
         unused = set()
-    elif unused and not strict:
-        # Keep the existing CI gate during catalogue review. An orphan with a
-        # substring match needs review too, but pruning is always explicit.
-        text = "\n".join(product_text(path) for path in
-                         [*(APP / "ui").glob("*.slint"), *product_sources()])
-        partial = {key for key in unused if key in text or json.dumps(key, ensure_ascii=False)[1:-1] in text}
-        if partial:
-            print(f"{len(partial)} substring-only candidates for review (--check-unused)")
-        unused -= partial
     reference = None
     # English is the source. Russian uses a PO only for Slint and keeps its
     # runtime text next to the English text in Rust.
@@ -188,7 +179,7 @@ def catalogue_check(static_keys, dynamic_keys, *, strict, write):
 def main():
     static_keys = keys(STATIC, (APP / "ui").glob("*.slint"))
     dynamic_keys = keys(DYNAMIC, product_sources())
-    catalogue_check(static_keys, dynamic_keys, strict="--check-unused" in sys.argv, write="--prune" in sys.argv)
+    catalogue_check(static_keys, dynamic_keys, write="--prune" in sys.argv)
 
 
 if __name__ == "__main__":

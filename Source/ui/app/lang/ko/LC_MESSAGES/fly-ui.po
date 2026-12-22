@@ -187,9 +187,6 @@ msgstr "이전 결제에 불일치가 있습니다: 먼저 ‘처리 대기’�
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
 msgstr "청구서로는 발행자를 확인할 수 없습니다. 받기로 한 청구서만 결제하세요."
 
-msgid "An invoice is paid from “Receive”: paste its text there."
-msgstr "청구서는 \"받기\"에서 지불됩니다 : 거기에 텍스트를 붙여 넣습니다."
-
 #. runtime
 msgid "Anna"
 msgstr "안나"
@@ -232,9 +229,6 @@ msgstr "사용 가능 잔액"
 
 msgid "Available "
 msgstr "사용 가능 잔액 "
-
-msgid "B/W"
-msgstr "흑백"
 
 msgid "Back"
 msgstr "뒤로"
@@ -346,9 +340,6 @@ msgstr "주의: 결제에 적힌 주소가 이 연락처와 확인한 주소와 
 #. runtime
 msgid "Chain options could not be applied"
 msgstr "체인 옵션을 적용할 수 없습니다"
-
-msgid "Chain starting point"
-msgstr "체인 시작점"
 
 msgid "Change the contact"
 msgstr "연락처 변경"
@@ -552,9 +543,6 @@ msgstr "완료"
 msgid "Each line is one address starting with https://"
 msgstr "https://로 시작하는 주소를 한 줄에 하나씩 입력하세요."
 
-msgid "Emerald"
-msgstr "에메랄드"
-
 #. runtime
 msgid "Enter a password"
 msgstr "비밀번호 입력"
@@ -643,12 +631,6 @@ msgstr "프로그램이 보고한 내용 숨기기"
 msgid "History before the starting point"
 msgstr "시작점 이전의 기록"
 
-msgid "Instrument"
-msgstr "계기"
-
-msgid "Honey"
-msgstr "꿀"
-
 msgid "How Tor is reached"
 msgstr "Tor 연결 방식"
 
@@ -657,9 +639,6 @@ msgstr "지갑의 네트워크 검증 진행 상황과 각 프로그램의 상�
 
 msgid "I wrote the words down"
 msgstr "단어를 적었습니다"
-
-msgid "Ice"
-msgstr "아이스"
 
 msgid "If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."
 msgstr "결제가 이미 서명되었다면 예약을 해제해도 서명된 결제를 가진 사람이 네트워크로 보낼 수 있어 자금이 빠져나갑니다. 서명하지 않은 것이 확실하거나, 받는 사람에게 확인한 뒤에만 예약을 해제하세요."
@@ -810,9 +789,6 @@ msgstr "메시지 키 (npub1…)"
 
 msgid "Message keys one a line; wallet addresses one a line, each on the line of its key (a line may be left empty). The contacts get the names “Contact 1”, “Contact 2”…"
 msgstr "메시지 키와 지갑 주소를 각각 한 줄에 하나씩 입력하세요. 각 주소는 해당 키와 같은 줄 번호에 입력하고, 주소 줄은 비워 둘 수 있습니다. 연락처 이름은 ‘연락처 1’, ‘연락처 2’ 등으로 지정됩니다."
-
-msgid "Messages (Nostr)"
-msgstr "메시지(Nostr)"
 
 #. runtime
 msgid "Messages (Nostr): do not work without Tor — payments go by hand"
@@ -1035,9 +1011,6 @@ msgstr "대화를 별도 창에서 열기"
 msgid "Options"
 msgstr "옵션"
 
-msgid "Outputs"
-msgstr "출력"
-
 msgid "Over Tor — to a grin1 address"
 msgstr "Tor를 통해 grin1 주소로 보내기"
 
@@ -1153,9 +1126,6 @@ msgstr "받기"
 msgid "Received after"
 msgstr "수신 완료 기준:"
 
-msgid "Recent payments"
-msgstr "최근 결제"
-
 #. runtime
 msgid "Recipient"
 msgstr "받는 사람"
@@ -1270,17 +1240,8 @@ msgstr "GRIN 보내기"
 msgid "Send GRIN to the contact"
 msgstr "연락처로 GRIN 보내기"
 
-msgid "Send directly"
-msgstr "직접 보내기"
-
-msgid "Send directly if Tor fails"
-msgstr "Tor 실패 시 직접 보내기"
-
 msgid "Send it directly"
 msgstr "직접 보내기"
-
-msgid "Send over Tor"
-msgstr "전송 Tor"
 
 msgid "Send over Tor to the address"
 msgstr "Tor로 주소에 보내기"
@@ -1808,9 +1769,6 @@ msgstr "단어가 이 지갑과 일치하지 않습니다. 삭제된 내용은 �
 #. runtime
 msgid "The words failed the check: check each word and their order"
 msgstr "단어 검증에 실패했습니다. 각 단어와 순서를 확인하세요."
-
-msgid "Theme"
-msgstr "테마"
 
 msgid "Theme: "
 msgstr "테마: "
@@ -2372,9 +2330,6 @@ msgstr "취소됨"
 msgid "cannot be spent now"
 msgstr "현재 사용할 수 없음"
 
-msgid "check code not compared"
-msgstr "확인 코드 대조 안 함"
-
 #. runtime
 msgid "checked by sampling its work up to the program's point; from there checked by the wallet that made your point"
 msgstr "프로그램의 시작점까지는 작업량을 표본으로 검증했고, 그 이후는 자체 시작점을 만든 지갑이 검증했습니다"
@@ -2708,9 +2663,6 @@ msgstr "응답 없음"
 #. runtime
 msgid "since opening: {}"
 msgstr "연 후로: {}"
-
-msgid "soon"
-msgstr "출시 예정"
 
 #. runtime
 msgid "spendable · reserved {} · maturing {}"
@@ -3746,9 +3698,6 @@ msgstr "설치 프로그램이 업데이트를 완료하지 못했습니다."
 msgid "Try again"
 msgstr "다시 시도"
 
-msgid "Connect directly"
-msgstr "직접 연결"
-
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "다른 창에서 Nostr 설정이 변경되었습니다. 편집기를 다시 열고 다시 시도하세요."
@@ -4107,9 +4056,6 @@ msgstr "이미 연락처에 있음: {}"
 
 msgid "Confirm address update"
 msgstr "주소 변경 확인"
-
-msgid "Copy link"
-msgstr "링크 복사"
 
 msgid "Copy the card"
 msgstr "카드 복사"
@@ -4537,9 +4483,6 @@ msgstr "게시글과 답글은 각각 전용 키를 사용합니다. 연락처 �
 msgid "Manual invitation"
 msgstr "수동 초대"
 
-msgid "Market"
-msgstr "시장"
-
 msgid "Minimum deposit"
 msgstr "최소 입금액"
 
@@ -4905,9 +4848,6 @@ msgstr "취소할 수 있나요?"
 msgid "Cancellation could not be confirmed"
 msgstr "취소를 확인하지 못했습니다"
 
-msgid "Category"
-msgstr "분류"
-
 msgid "Deposit"
 msgstr "입금"
 
@@ -5035,9 +4975,6 @@ msgstr "체인 확인됨"
 
 msgid "Sending"
 msgstr "보내기"
-
-msgid "Address"
-msgstr "주소"
 
 msgid "in reserve"
 msgstr "예약됨"
@@ -5262,9 +5199,6 @@ msgstr "접기"
 msgid "Expand"
 msgstr "펼치기"
 
-msgid "Funds"
-msgstr "자금"
-
 msgid "How it works"
 msgstr "이용 방법"
 
@@ -5273,9 +5207,6 @@ msgstr "지갑 보유"
 
 msgid "Last price"
 msgstr "최근 가격"
-
-msgid "Last trade"
-msgstr "최근 체결"
 
 msgid "Last trade at {}"
 msgstr "최근 체결 {}"
@@ -5436,9 +5367,6 @@ msgstr "호가창 대기: {} GRIN."
 
 msgid "Without Tor, OrkoSwap and your internet provider see your device's address."
 msgstr "Tor 없이는 OrkoSwap과 인터넷 사업자가 기기의 주소를 볼 수 있습니다."
-
-msgid "directly, without Tor"
-msgstr "직접 연결, Tor 없음"
 
 msgid "Press Back again to leave the wallet"
 msgstr "뒤로를 한 번 더 누르면 지갑을 나갑니다"
@@ -6020,9 +5948,6 @@ msgstr "단어 지우기"
 msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
 msgstr "이 주소를 Tor Browser에서 열어 계정을 만들고 이메일을 확인한 뒤 2FA를 켜세요."
 
-msgid "Have a look"
-msgstr "보기"
-
 msgid "Look at the market"
 msgstr "시장 보기"
 
@@ -6108,9 +6033,6 @@ msgstr "내장 체크포인트. 그 지점까지의 기록은 영지식 증명�
 #. runtime
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "지갑은 이전 폴더를 계속 사용합니다. 다른 지갑 프로필도 함께 사용합니다. 할 일은 없습니다."
-
-msgid "identity confirmed"
-msgstr "신원 확인됨"
 
 msgid "details match · confirm it"
 msgstr "정보 일치 · 확인해 주세요"
@@ -6559,9 +6481,6 @@ msgstr "OrkoSwap이 GRIN 입금을 일시적으로 닫았습니다."
 msgid "OrkoSwap has closed GRIN withdrawals for now."
 msgstr "OrkoSwap이 GRIN 출금을 일시적으로 닫았습니다."
 
-msgid "Deposits and withdrawals"
-msgstr "입금 및 출금"
-
 msgid "No deposits or withdrawals from this wallet yet."
 msgstr "이 지갑에서 아직 입출금이 없습니다."
 
@@ -6671,9 +6590,6 @@ msgstr "게시판 확인 중…"
 msgid "Show my contact"
 msgstr "내 연락처 보기"
 
-msgid "Incoming payments"
-msgstr "받는 결제"
-
 msgid "All ({})"
 msgstr "전체 ({})"
 
@@ -6688,12 +6604,6 @@ msgstr "아무도 화면을 보고 있지 않은지 확인하세요"
 
 msgid "Open wallet {}"
 msgstr "지갑 {} 열기"
-
-msgid "Command"
-msgstr "명령"
-
-msgid "Everything"
-msgstr "전체"
 
 msgid "No operations yet"
 msgstr "아직 거래가 없습니다"
@@ -6957,9 +6867,6 @@ msgstr "되돌리기"
 msgid "Look for a copy on Nostr"
 msgstr "Nostr에서 사본 찾기"
 
-msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
-msgstr "단어로 복원한 뒤: 지갑이 Tor를 통해 릴레이에 사본을 요청하고 목록에 없는 것을 제안합니다."
-
 #. runtime
 msgid "The copy was last written {}."
 msgstr "사본 마지막 저장: {}."
@@ -7058,9 +6965,6 @@ msgstr "알림이 없습니다. 연락처의 결제와 그 단계, 결제 요청
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "발행한 그대로의 청구서입니다. 지불하는 사람에게 전달하고 답장을 아래에 붙여 넣으세요. 결제되기 전에는 결제 목록에서 취소할 수 있습니다."
-
-msgid "Interface"
-msgstr "인터페이스"
 
 #. runtime
 msgid "Under way"
@@ -7223,9 +7127,6 @@ msgstr "건너뛰기"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "“시작하기”는 새로 만들거나 복구한 지갑을 처음 열 때 한 번만 자동으로 열립니다. 연결, 메시지, 게시판, 거래소를 안내합니다. 여기에서 다시 열 수 있습니다."
-
-msgid "other wallets"
-msgstr "다른 지갑"
 
 msgid "Name of this wallet"
 msgstr "이 지갑의 이름"
@@ -8043,9 +7944,6 @@ msgstr "수동 · Slatepack"
 msgid "Did not get through Tor"
 msgstr "Tor로 전달 실패"
 
-msgid "Vivid"
-msgstr "선명"
-
 msgid "Network center"
 msgstr "네트워크 센터"
 
@@ -8156,9 +8054,6 @@ msgstr "게시되지 않음"
 msgid "Journal: contacts"
 msgstr "기록: 연락처"
 
-msgid "Classifieds are off"
-msgstr "게시판이 꺼져 있습니다"
-
 msgid "Nothing yet in this session."
 msgstr "이번 세션에는 아직 없습니다."
 
@@ -8204,9 +8099,6 @@ msgstr "알림"
 
 msgid "Other networks"
 msgstr "다른 네트워크"
-
-msgid "Activity"
-msgstr "활동"
 
 msgid "Contacts and notices"
 msgstr "연락처와 알림"
@@ -9758,9 +9650,6 @@ msgstr "검증된 공개 체크포인트를 공유하기 위해 수신 포트가
 msgid "Enable sharing"
 msgstr "공유 켜기"
 
-msgid "Proof"
-msgstr "증명"
-
 msgid "Active headers and kernels"
 msgstr "적용된 헤더 및 커널"
 
@@ -9816,17 +9705,8 @@ msgstr "수정"
 msgid "Enter a positive price with up to nine decimal places."
 msgstr "0보다 큰 가격을 소수점 이하 9자리까지 입력하세요."
 
-msgid "Photos"
-msgstr "사진"
-
 msgid "Camera"
 msgstr "카메라"
-
-msgid "Cover"
-msgstr "대표 사진"
-
-msgid "Previous"
-msgstr "이전"
 
 msgid "Loading…"
 msgstr "불러오는 중…"
@@ -10749,9 +10629,6 @@ msgstr "모두 Tor 경유"
 
 msgid "Details missing"
 msgstr "정보 없음"
-
-msgid "Service"
-msgstr "서비스"
 
 msgid "Recommended"
 msgstr "추천"

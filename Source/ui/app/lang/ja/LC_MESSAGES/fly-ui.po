@@ -187,9 +187,6 @@ msgstr "以前の支払いに食い違いがあります：先に「あなたの
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
 msgstr "請求書には発行者が記載されません。受け取る予定のあった請求書だけに支払ってください。"
 
-msgid "An invoice is paid from “Receive”: paste its text there."
-msgstr "請求書は「受取」から支払われ，そのテキストをそこに貼り付ける。"
-
 #. runtime
 msgid "Anna"
 msgstr "アンナ"
@@ -232,9 +229,6 @@ msgstr "利用可能残高"
 
 msgid "Available "
 msgstr "利用可能残高 "
-
-msgid "B/W"
-msgstr "白黒"
 
 msgid "Back"
 msgstr "戻る"
@@ -346,9 +340,6 @@ msgstr "注意：支払いに記載されたアドレスが、この連絡先と
 #. runtime
 msgid "Chain options could not be applied"
 msgstr "チェーンオプションを適用できませんでした"
-
-msgid "Chain starting point"
-msgstr "チェーンスタートポイント"
 
 msgid "Change the contact"
 msgstr "連絡先を変更"
@@ -552,9 +543,6 @@ msgstr "完了"
 msgid "Each line is one address starting with https://"
 msgstr "https:// で始まるアドレスを 1 行に 1 件入力してください。"
 
-msgid "Emerald"
-msgstr "エメラルド"
-
 #. runtime
 msgid "Enter a password"
 msgstr "パスワードを入力"
@@ -643,12 +631,6 @@ msgstr "プログラムが報告する内容を隠す"
 msgid "History before the starting point"
 msgstr "開始点より前の履歴"
 
-msgid "Instrument"
-msgstr "計器"
-
-msgid "Honey"
-msgstr "ハニー"
-
 msgid "How Tor is reached"
 msgstr "Tor へのアクセス方法"
 
@@ -657,9 +639,6 @@ msgstr "ウォレットがネットワークをどこまで検証したかと、
 
 msgid "I wrote the words down"
 msgstr "単語を書き留めました"
-
-msgid "Ice"
-msgstr "アイス"
 
 msgid "If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."
 msgstr "確保を解除しても、支払いがすでに署名されていれば、それを持っている人はネットワークに送信でき、資金は支払われます。署名していないと分かっている場合か、受取人に確認した後でのみ確保を解除してください。"
@@ -810,9 +789,6 @@ msgstr "メッセージキー（npub1…）"
 
 msgid "Message keys one a line; wallet addresses one a line, each on the line of its key (a line may be left empty). The contacts get the names “Contact 1”, “Contact 2”…"
 msgstr "メッセージキーとウォレットアドレスをそれぞれ 1 行に 1 件入力します。対応するキーとアドレスは同じ行番号にします。アドレスの行は空欄にできます。連絡先には「連絡先 1」「連絡先 2」…の名前が付きます。"
-
-msgid "Messages (Nostr)"
-msgstr "メッセージ（Nostr）"
 
 #. runtime
 msgid "Messages (Nostr): do not work without Tor — payments go by hand"
@@ -1035,9 +1011,6 @@ msgstr "会話を別のウィンドウで開く"
 msgid "Options"
 msgstr "オプション"
 
-msgid "Outputs"
-msgstr "出力"
-
 msgid "Over Tor — to a grin1 address"
 msgstr "Tor経由でgrin1アドレスへ"
 
@@ -1153,9 +1126,6 @@ msgstr "受け取る"
 msgid "Received after"
 msgstr "受取済みの基準："
 
-msgid "Recent payments"
-msgstr "最近の支払い"
-
 #. runtime
 msgid "Recipient"
 msgstr "受取人"
@@ -1270,17 +1240,8 @@ msgstr "GRINを送る"
 msgid "Send GRIN to the contact"
 msgstr "連絡先に GRIN を送信"
 
-msgid "Send directly"
-msgstr "直接送信"
-
-msgid "Send directly if Tor fails"
-msgstr "Tor が使えないときは直接送信"
-
 msgid "Send it directly"
 msgstr "直接送る"
-
-msgid "Send over Tor"
-msgstr "Tor 上で送信"
 
 msgid "Send over Tor to the address"
 msgstr "Tor 経由でアドレスに送信"
@@ -1808,9 +1769,6 @@ msgstr "単語がこのウォレットのものと一致しません。何も削
 #. runtime
 msgid "The words failed the check: check each word and their order"
 msgstr "単語を検証できませんでした。それぞれの単語と順番を確認してください。"
-
-msgid "Theme"
-msgstr "テーマ"
 
 msgid "Theme: "
 msgstr "テーマ："
@@ -2372,9 +2330,6 @@ msgstr "取消済み"
 msgid "cannot be spent now"
 msgstr "今は使えません"
 
-msgid "check code not compared"
-msgstr "確認コードは未照合"
-
 #. runtime
 msgid "checked by sampling its work up to the program's point; from there checked by the wallet that made your point"
 msgstr "プログラムの開始点までは作業量を抽出して検証し、それ以降は独自の開始点を作ったウォレットが検証しました"
@@ -2708,9 +2663,6 @@ msgstr "応答なし"
 #. runtime
 msgid "since opening: {}"
 msgstr "起動から：{}"
-
-msgid "soon"
-msgstr "近日公開"
 
 #. runtime
 msgid "spendable · reserved {} · maturing {}"
@@ -3746,9 +3698,6 @@ msgstr "インストーラーが更新を完了できませんでした。"
 msgid "Try again"
 msgstr "再試行"
 
-msgid "Connect directly"
-msgstr "直接接続"
-
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "別のウィンドウで Nostr の設定が変更されました。編集画面を開き直して、もう一度お試しください。"
@@ -4107,9 +4056,6 @@ msgstr "すでに連絡先に登録済み：{}"
 
 msgid "Confirm address update"
 msgstr "アドレス変更を確定"
-
-msgid "Copy link"
-msgstr "リンクをコピー"
 
 msgid "Copy the card"
 msgstr "カードをコピー"
@@ -4537,9 +4483,6 @@ msgstr "掲載と返信はそれぞれ専用の鍵を使用します。連絡先
 msgid "Manual invitation"
 msgstr "手動で作成した招待"
 
-msgid "Market"
-msgstr "市場"
-
 msgid "Minimum deposit"
 msgstr "最低入金額"
 
@@ -4905,9 +4848,6 @@ msgstr "取り消せますか？"
 msgid "Cancellation could not be confirmed"
 msgstr "取り消しを確認できませんでした"
 
-msgid "Category"
-msgstr "カテゴリ"
-
 msgid "Deposit"
 msgstr "入金"
 
@@ -5035,9 +4975,6 @@ msgstr "チェーン検証済み"
 
 msgid "Sending"
 msgstr "送金"
-
-msgid "Address"
-msgstr "アドレス"
 
 msgid "in reserve"
 msgstr "予約中"
@@ -5262,9 +5199,6 @@ msgstr "折りたたむ"
 msgid "Expand"
 msgstr "展開"
 
-msgid "Funds"
-msgstr "資金"
-
 msgid "How it works"
 msgstr "仕組み"
 
@@ -5273,9 +5207,6 @@ msgstr "ウォレット内"
 
 msgid "Last price"
 msgstr "直近価格"
-
-msgid "Last trade"
-msgstr "直近の約定"
 
 msgid "Last trade at {}"
 msgstr "直近の約定 {}"
@@ -5436,9 +5367,6 @@ msgstr "板で待機中: {} GRIN。"
 
 msgid "Without Tor, OrkoSwap and your internet provider see your device's address."
 msgstr "Tor なしでは、OrkoSwap とプロバイダーに端末のアドレスが見えます。"
-
-msgid "directly, without Tor"
-msgstr "直接接続、Tor なし"
 
 msgid "Press Back again to leave the wallet"
 msgstr "もう一度「戻る」を押すとウォレットを終了します"
@@ -6020,9 +5948,6 @@ msgstr "単語を消去"
 msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
 msgstr "このアドレスを Tor Browser で開き、アカウントを作成してメールを確認し、2FA を有効にしてください。"
 
-msgid "Have a look"
-msgstr "見る"
-
 msgid "Look at the market"
 msgstr "市場を見る"
 
@@ -6108,9 +6033,6 @@ msgstr "内蔵チェックポイント。そこまでの履歴はゼロ知識証
 #. runtime
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "ウォレットは以前のフォルダーを使い続けます。他のウォレットプロファイルも共有しています。操作は不要です。"
-
-msgid "identity confirmed"
-msgstr "本人確認済み"
 
 msgid "details match · confirm it"
 msgstr "情報が一致 · 確認してください"
@@ -6559,9 +6481,6 @@ msgstr "OrkoSwap は現在 GRIN の入金を停止しています。"
 msgid "OrkoSwap has closed GRIN withdrawals for now."
 msgstr "OrkoSwap は現在 GRIN の出金を停止しています。"
 
-msgid "Deposits and withdrawals"
-msgstr "入金と出金"
-
 msgid "No deposits or withdrawals from this wallet yet."
 msgstr "このウォレットからの入出金はまだありません。"
 
@@ -6671,9 +6590,6 @@ msgstr "掲示板を確認中…"
 msgid "Show my contact"
 msgstr "自分の連絡先を表示"
 
-msgid "Incoming payments"
-msgstr "受信中の支払い"
-
 msgid "All ({})"
 msgstr "すべて ({})"
 
@@ -6688,12 +6604,6 @@ msgstr "画面を誰にも見られていないことを確認してください
 
 msgid "Open wallet {}"
 msgstr "ウォレット {} を開く"
-
-msgid "Command"
-msgstr "コマンド"
-
-msgid "Everything"
-msgstr "すべて"
 
 msgid "No operations yet"
 msgstr "まだ取引はありません"
@@ -6957,9 +6867,6 @@ msgstr "戻す"
 msgid "Look for a copy on Nostr"
 msgstr "Nostr でコピーを探す"
 
-msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
-msgstr "単語から復元した後に: ウォレットが Tor 経由でリレーにコピーを問い合わせ、連絡先帳にないものを提案します。"
-
 #. runtime
 msgid "The copy was last written {}."
 msgstr "コピーの最終書き込み: {}。"
@@ -7058,9 +6965,6 @@ msgstr "通知はありません。連絡先からの支払いとその段階、
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "発行したままの請求書です。支払う人に渡し、その返答を下に貼り付けてください。支払われるまでは支払い一覧で取り消せます。"
-
-msgid "Interface"
-msgstr "インターフェース"
 
 #. runtime
 msgid "Under way"
@@ -7223,9 +7127,6 @@ msgstr "スキップ"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "「はじめに」は、新しく作成または復元したウォレットを初めて開いたときに一度だけ自動で開きます。接続、メッセージ、掲示板、取引所を案内します。ここからもう一度開けます。"
-
-msgid "other wallets"
-msgstr "ほかのウォレット"
 
 msgid "Name of this wallet"
 msgstr "このウォレットの名前"
@@ -8043,9 +7944,6 @@ msgstr "手動 · Slatepack"
 msgid "Did not get through Tor"
 msgstr "Tor で届かなかった"
 
-msgid "Vivid"
-msgstr "鮮やか"
-
 msgid "Network center"
 msgstr "ネットワークセンター"
 
@@ -8156,9 +8054,6 @@ msgstr "公開されていません"
 msgid "Journal: contacts"
 msgstr "記録：連絡先"
 
-msgid "Classifieds are off"
-msgstr "掲示板はオフです"
-
 msgid "Nothing yet in this session."
 msgstr "このセッションではまだありません。"
 
@@ -8204,9 +8099,6 @@ msgstr "通知"
 
 msgid "Other networks"
 msgstr "他のネットワーク"
-
-msgid "Activity"
-msgstr "アクティビティ"
 
 msgid "Contacts and notices"
 msgstr "連絡先と通知"
@@ -9758,9 +9650,6 @@ msgstr "検証済みの公開チェックポイントを共有するために待
 msgid "Enable sharing"
 msgstr "共有を開始"
 
-msgid "Proof"
-msgstr "証明"
-
 msgid "Active headers and kernels"
 msgstr "使用中のヘッダーとカーネル"
 
@@ -9816,17 +9705,8 @@ msgstr "編集"
 msgid "Enter a positive price with up to nine decimal places."
 msgstr "価格は 0 より大きい値で、小数点以下 9 桁まで入力してください。"
 
-msgid "Photos"
-msgstr "写真"
-
 msgid "Camera"
 msgstr "カメラ"
-
-msgid "Cover"
-msgstr "表紙"
-
-msgid "Previous"
-msgstr "前へ"
 
 msgid "Loading…"
 msgstr "読み込み中…"
@@ -10749,9 +10629,6 @@ msgstr "すべて Tor 経由"
 
 msgid "Details missing"
 msgstr "未登録"
-
-msgid "Service"
-msgstr "サービス"
 
 msgid "Recommended"
 msgstr "おすすめ"

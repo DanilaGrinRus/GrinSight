@@ -187,9 +187,6 @@ msgstr "之前的一笔付款有争议：请先在“待您处理”中作出决
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
 msgstr "账单未注明发出人。请只支付您预期收到的账单。"
 
-msgid "An invoice is paid from “Receive”: paste its text there."
-msgstr "发票是从“收款”支付:粘贴它的文本在那里。"
-
 #. runtime
 msgid "Anna"
 msgstr "安娜"
@@ -232,9 +229,6 @@ msgstr "可用余额"
 
 msgid "Available "
 msgstr "可用余额 "
-
-msgid "B/W"
-msgstr "黑白"
 
 msgid "Back"
 msgstr "返回"
@@ -346,9 +340,6 @@ msgstr "注意：付款中的地址与您和此联系人核对过的地址不同
 #. runtime
 msgid "Chain options could not be applied"
 msgstr "链选项无法应用"
-
-msgid "Chain starting point"
-msgstr "链开始点"
 
 msgid "Change the contact"
 msgstr "更改联系人"
@@ -552,9 +543,6 @@ msgstr "完成"
 msgid "Each line is one address starting with https://"
 msgstr "每行输入一个以 https:// 开头的地址。"
 
-msgid "Emerald"
-msgstr "翡翠"
-
 #. runtime
 msgid "Enter a password"
 msgstr "请输入密码"
@@ -643,12 +631,6 @@ msgstr "隐藏程序报告的内容"
 msgid "History before the starting point"
 msgstr "起点之前的历史记录"
 
-msgid "Instrument"
-msgstr "仪表"
-
-msgid "Honey"
-msgstr "蜂蜜"
-
 msgid "How Tor is reached"
 msgstr "如何连接 Tor"
 
@@ -657,9 +639,6 @@ msgstr "钱包的网络验证进度和各组件状态"
 
 msgid "I wrote the words down"
 msgstr "我已写下这些词"
-
-msgid "Ice"
-msgstr "冰蓝"
 
 msgid "If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."
 msgstr "若付款已签名，解除预留后，持有该付款的人仍能将其发送到网络，资金依然会转出。只有确认从未签名，或向收款人核实后，才解除预留。"
@@ -810,9 +789,6 @@ msgstr "消息密钥（npub1…）"
 
 msgid "Message keys one a line; wallet addresses one a line, each on the line of its key (a line may be left empty). The contacts get the names “Contact 1”, “Contact 2”…"
 msgstr "每行输入一个消息密钥，地址列表中同一行对应同一个密钥，地址行可留空。联系人将依次命名为“联系人 1”“联系人 2”等。"
-
-msgid "Messages (Nostr)"
-msgstr "消息（Nostr）"
 
 #. runtime
 msgid "Messages (Nostr): do not work without Tor — payments go by hand"
@@ -1035,9 +1011,6 @@ msgstr "在独立窗口中打开对话"
 msgid "Options"
 msgstr "选项"
 
-msgid "Outputs"
-msgstr "输出"
-
 msgid "Over Tor — to a grin1 address"
 msgstr "通过 Tor 发送到 grin1 地址"
 
@@ -1153,9 +1126,6 @@ msgstr "收款"
 msgid "Received after"
 msgstr "到账标准："
 
-msgid "Recent payments"
-msgstr "最近的交易"
-
 #. runtime
 msgid "Recipient"
 msgstr "收款人"
@@ -1270,17 +1240,8 @@ msgstr "发送 GRIN"
 msgid "Send GRIN to the contact"
 msgstr "向联系人发送 GRIN"
 
-msgid "Send directly"
-msgstr "直接发送"
-
-msgid "Send directly if Tor fails"
-msgstr "Tor 失败时直接发送"
-
 msgid "Send it directly"
 msgstr "直接发送"
-
-msgid "Send over Tor"
-msgstr "送过来 Tor"
 
 msgid "Send over Tor to the address"
 msgstr "通过 Tor 发送到地址"
@@ -1808,9 +1769,6 @@ msgstr "恢复词与此钱包不匹配。没有删除任何内容。"
 #. runtime
 msgid "The words failed the check: check each word and their order"
 msgstr "恢复词验证失败，请逐一核对词语及顺序。"
-
-msgid "Theme"
-msgstr "主题"
 
 msgid "Theme: "
 msgstr "主题："
@@ -2372,9 +2330,6 @@ msgstr "已取消"
 msgid "cannot be spent now"
 msgstr "暂时无法使用"
 
-msgid "check code not compared"
-msgstr "未核对校验码"
-
 #. runtime
 msgid "checked by sampling its work up to the program's point; from there checked by the wallet that made your point"
 msgstr "程序起点之前的历史通过工作量抽样验证，之后的部分由创建您起点的钱包验证"
@@ -2708,9 +2663,6 @@ msgstr "无响应"
 #. runtime
 msgid "since opening: {}"
 msgstr "自打开以来：{}"
-
-msgid "soon"
-msgstr "即将推出"
 
 #. runtime
 msgid "spendable · reserved {} · maturing {}"
@@ -3746,9 +3698,6 @@ msgstr "安装程序未能完成更新。"
 msgid "Try again"
 msgstr "重试"
 
-msgid "Connect directly"
-msgstr "直接连接"
-
 #. runtime
 msgid "Nostr settings changed in another window. Reopen the editor and try again."
 msgstr "Nostr 设置已在另一个窗口更改。请重新打开编辑器后再试。"
@@ -4107,9 +4056,6 @@ msgstr "已在联系人中：{}"
 
 msgid "Confirm address update"
 msgstr "确认更改地址"
-
-msgid "Copy link"
-msgstr "复制链接"
 
 msgid "Copy the card"
 msgstr "复制名片"
@@ -4537,9 +4483,6 @@ msgstr "公告和回复使用独立的密钥。您自行决定何时分享联系
 msgid "Manual invitation"
 msgstr "手动邀请"
 
-msgid "Market"
-msgstr "市场"
-
 msgid "Minimum deposit"
 msgstr "最低充值额"
 
@@ -4905,9 +4848,6 @@ msgstr "可以取消吗？"
 msgid "Cancellation could not be confirmed"
 msgstr "无法确认已取消"
 
-msgid "Category"
-msgstr "类别"
-
 msgid "Deposit"
 msgstr "充值"
 
@@ -5035,9 +4975,6 @@ msgstr "链已验证"
 
 msgid "Sending"
 msgstr "发送"
-
-msgid "Address"
-msgstr "地址"
 
 msgid "in reserve"
 msgstr "预留"
@@ -5262,9 +5199,6 @@ msgstr "收起"
 msgid "Expand"
 msgstr "展开"
 
-msgid "Funds"
-msgstr "资金"
-
 msgid "How it works"
 msgstr "如何运作"
 
@@ -5273,9 +5207,6 @@ msgstr "钱包中"
 
 msgid "Last price"
 msgstr "最新价"
-
-msgid "Last trade"
-msgstr "最近成交"
 
 msgid "Last trade at {}"
 msgstr "最近成交于 {}"
@@ -5436,9 +5367,6 @@ msgstr "订单簿中等待：{} GRIN。"
 
 msgid "Without Tor, OrkoSwap and your internet provider see your device's address."
 msgstr "不经 Tor 时，OrkoSwap 和您的网络运营商能看到您设备的地址。"
-
-msgid "directly, without Tor"
-msgstr "直连，不经 Tor"
 
 msgid "Press Back again to leave the wallet"
 msgstr "再按一次返回键退出钱包"
@@ -6020,9 +5948,6 @@ msgstr "清空单词"
 msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
 msgstr "请在 Tor Browser 中打开此地址，在那里创建账户、确认邮箱并开启 2FA。"
 
-msgid "Have a look"
-msgstr "查看"
-
 msgid "Look at the market"
 msgstr "查看市场"
 
@@ -6108,9 +6033,6 @@ msgstr "内置检查点。其之前的历史由零知识证明覆盖。"
 #. runtime
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "钱包继续使用原来的文件夹：其他钱包配置文件也在使用它。无需任何操作。"
-
-msgid "identity confirmed"
-msgstr "身份已确认"
 
 msgid "details match · confirm it"
 msgstr "信息一致 · 请确认"
@@ -6559,9 +6481,6 @@ msgstr "OrkoSwap 暂时关闭了 GRIN 充值。"
 msgid "OrkoSwap has closed GRIN withdrawals for now."
 msgstr "OrkoSwap 暂时关闭了 GRIN 提现。"
 
-msgid "Deposits and withdrawals"
-msgstr "充值与提现"
-
 msgid "No deposits or withdrawals from this wallet yet."
 msgstr "此钱包尚无充值或提现。"
 
@@ -6671,9 +6590,6 @@ msgstr "正在检查公告板…"
 msgid "Show my contact"
 msgstr "查看我的联系方式"
 
-msgid "Incoming payments"
-msgstr "收款"
-
 msgid "All ({})"
 msgstr "全部 ({})"
 
@@ -6688,12 +6604,6 @@ msgstr "请确认没有人能看到屏幕"
 
 msgid "Open wallet {}"
 msgstr "打开钱包 {}"
-
-msgid "Command"
-msgstr "命令"
-
-msgid "Everything"
-msgstr "全部"
 
 msgid "No operations yet"
 msgstr "暂无交易"
@@ -6957,9 +6867,6 @@ msgstr "恢复它们"
 msgid "Look for a copy on Nostr"
 msgstr "在 Nostr 上查找副本"
 
-msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
-msgstr "用助记词恢复后：钱包经由 Tor 向中继请求副本，并提供通讯录中缺少的联系人。"
-
 #. runtime
 msgid "The copy was last written {}."
 msgstr "副本最近一次写入：{}。"
@@ -7058,9 +6965,6 @@ msgstr "没有通知。联系人的付款及其步骤、付款请求和对广告
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "这是你开出的账单原文。把它交给付款人，并在下方粘贴对方的回复；在支付之前也可以在交易记录中取消。"
-
-msgid "Interface"
-msgstr "界面"
 
 #. runtime
 msgid "Under way"
@@ -7223,9 +7127,6 @@ msgstr "跳过"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "“开始使用”会在新建或恢复的钱包首次打开时自动出现一次，介绍连接、消息、公告板和交易所。可以在这里再次打开。"
-
-msgid "other wallets"
-msgstr "其他钱包"
 
 msgid "Name of this wallet"
 msgstr "此钱包的名称"
@@ -8043,9 +7944,6 @@ msgstr "手动 · Slatepack"
 msgid "Did not get through Tor"
 msgstr "未能通过 Tor"
 
-msgid "Vivid"
-msgstr "鲜艳"
-
 msgid "Network center"
 msgstr "网络中心"
 
@@ -8156,9 +8054,6 @@ msgstr "未发布"
 msgid "Journal: contacts"
 msgstr "日志：联系人"
 
-msgid "Classifieds are off"
-msgstr "分类信息已关闭"
-
 msgid "Nothing yet in this session."
 msgstr "本次会话中还没有内容。"
 
@@ -8204,9 +8099,6 @@ msgstr "通知"
 
 msgid "Other networks"
 msgstr "其他网络"
-
-msgid "Activity"
-msgstr "动态"
 
 msgid "Contacts and notices"
 msgstr "联系人和通知"
@@ -9758,9 +9650,6 @@ msgstr "将打开监听端口以共享已验证的公开检查点。其他设备
 msgid "Enable sharing"
 msgstr "开启共享"
 
-msgid "Proof"
-msgstr "证明"
-
 msgid "Active headers and kernels"
 msgstr "当前区块头和内核"
 
@@ -9816,17 +9705,8 @@ msgstr "修改"
 msgid "Enter a positive price with up to nine decimal places."
 msgstr "请输入大于零的价格，最多保留九位小数。"
 
-msgid "Photos"
-msgstr "照片"
-
 msgid "Camera"
 msgstr "相机"
-
-msgid "Cover"
-msgstr "封面"
-
-msgid "Previous"
-msgstr "上一张"
 
 msgid "Loading…"
 msgstr "加载中…"
@@ -10749,9 +10629,6 @@ msgstr "全部通过 Tor"
 
 msgid "Details missing"
 msgstr "缺少信息"
-
-msgid "Service"
-msgstr "服务"
 
 msgid "Recommended"
 msgstr "推荐"

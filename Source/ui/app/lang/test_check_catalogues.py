@@ -69,11 +69,11 @@ class CatalogueTests(unittest.TestCase):
         self.write("ui/app/ui/page.slint", '@tr("Cards");')
         err = io.StringIO()
         with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
-            check.catalogue_check({"Cards", "Static"}, {"Dynamic"}, strict=True, write=False)
+            check.catalogue_check({"Cards", "Static"}, {"Dynamic"}, write=False)
         self.assertIn("unused 'Card'", err.getvalue())
         self.assertIn("Card", check.entries("ru")[0])
         with contextlib.redirect_stdout(io.StringIO()):
-            check.catalogue_check({"Cards", "Static"}, {"Dynamic"}, strict=True, write=True)
+            check.catalogue_check({"Cards", "Static"}, {"Dynamic"}, write=True)
         self.assertEqual(set(check.entries("ru")[0]), {"Cards", "Static", "Dynamic"})
         self.assertEqual(set(check.entries("de")[0]), {"Cards", "Static", "Dynamic"})
 
