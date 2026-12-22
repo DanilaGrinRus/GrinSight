@@ -7,6 +7,8 @@ use checked::{Checked, CheckedError, TestResult};
 
 #[path = "support/glaux_payment_dial.rs"]
 mod glaux_payment_dial;
+#[path = "support/delivery_storm.rs"]
+mod storm;
 use fly_paycore_bridge::ports::{
     Broadcaster, ChainView, Clock, Envelope, Incoming, Mailbox, PaymentBasis, Ports, Published,
     SigningWait, SlateCodec,

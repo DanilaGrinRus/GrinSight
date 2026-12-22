@@ -397,6 +397,32 @@ fn a_message_crosses_and_the_reply_comes_back() -> TestResult {
     Ok(())
 }
 
+/// A payment may wait for the whole configured window. Chat keeps its own
+/// short one: a conversation tells a repeated message apart only among the
+/// messages it still keeps, so a relay must not return a week of them.
+#[test]
+fn a_week_for_payments_does_not_lengthen_chat() -> TestResult {
+    let relay = Relay::start()?;
+    let (a, b) = (Keys::generate(), Keys::generate());
+    let (first, second) = (Temp::new("week-a")?, Temp::new("week-b")?);
+    let week = Duration::from_secs(7 * 24 * 60 * 60);
+    let mut sender = mailbox(&a, &[&b], &relay.url, &first, Timing { delivery_window: week, ..timing() })?;
+    let to = b.public_key().to_bytes();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_secs();
+    let payment = sender.seal(&to, S1).checked()?;
+    let chat = sender.seal(&to, &format!("{}hello", fly_paycore_mailbox::MESSAGE_PREFIX)).checked()?;
+    let near = |deadline: u64, window: Duration| {
+        let end = now.saturating_add(window.as_secs());
+        (end.saturating_sub(2)..=end.saturating_add(5)).contains(&deadline)
+    };
+    assert!(near(payment.expires_at, week), "a payment waits a week");
+    assert!(near(chat.expires_at, fly_mailbox_nostr::CHAT_WINDOW), "chat keeps its short window");
+    // one second over the protocol's limit is refused when the mailbox is made
+    let over = Timing { delivery_window: week.saturating_add(Duration::from_secs(1)), ..timing() };
+    assert!(mailbox(&a, &[&b], &relay.url, &second, over).is_err());
+    Ok(())
+}
+
 #[test]
 fn chat_text_is_private_and_slatepack_quoted_in_chat_stays_text() -> TestResult {
     let relay = Relay::start()?;

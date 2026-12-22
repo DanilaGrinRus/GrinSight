@@ -8,8 +8,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// How long a sealed message may wait at relays, in seconds.
-const DELIVERY_WINDOW_SECS: u32 = 15 * 60;
+/// How long a sealed payment message (a request or its reply) may wait at
+/// relays, in seconds: the longest the protocol allows. Chat keeps its own
+/// short window in the transport. The signing rules do not depend on this:
+/// a payment whose sender locked the wallet still cannot be signed.
+const DELIVERY_WINDOW_SECS: u32 = 7 * 24 * 60 * 60;
 /// Longest wait for a relay to acknowledge, in milliseconds.
 const PUBLISH_TIMEOUT_MS: u32 = 20_000;
 /// How long one contact is polled for a message, in milliseconds.

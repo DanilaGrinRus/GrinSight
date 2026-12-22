@@ -83,7 +83,8 @@ pub trait Connector {
 /// Timing of a mailbox.
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
-    /// How long a sealed message may wait at relays (whole seconds).
+    /// How long a sealed payment message may wait at relays (whole
+    /// seconds). Chat waits no longer than [`CHAT_WINDOW`].
     pub delivery_window: Duration,
     /// Longest wait for a relay to acknowledge a publication.
     pub publish_timeout: Duration,
@@ -138,6 +139,12 @@ impl Opening {
         self.result.as_ref().ok_or(SessionError::ConnectionFailed)?.as_ref().map_err(|e| *e)
     }
 }
+
+/// How long a sealed chat message may wait at relays, whatever the payment
+/// window is. A conversation recognises a repeated message only among the
+/// messages it still keeps, so a relay must not hand back older ones after
+/// every restart.
+pub const CHAT_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 /// Ids of messages that were marked done, kept so that the same message
 /// coming from another relay is let go there too.
@@ -947,7 +954,7 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
             if body.is_empty() || body.len() > MAX_MESSAGE_LEN {
                 return Err("the chat message is not usable".into());
             }
-            self.rt.block_on(seal_chat(&self.keys, contact, text, self.timing.delivery_window))
+            self.rt.block_on(seal_chat(&self.keys, contact, text, self.timing.delivery_window.min(CHAT_WINDOW)))
         } else if self.chat_only {
             return Err("this route carries chat only".into());
         } else {
