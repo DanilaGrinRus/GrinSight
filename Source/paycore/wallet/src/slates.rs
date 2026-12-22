@@ -2,7 +2,7 @@
 //! `grin_wallet_libwallet` 5.5.1 (`init_send_tx`, `receive_tx`,
 //! `finalize_tx`) so that the result is interchangeable with it; only the
 //! storage around them is ours.
-use crate::state::{OutputRec, Picked};
+use crate::state::{hex, OutputRec, Picked};
 use crate::{CoreError, Finalized, SlateId, MAX_SLATE_LEN};
 use byteorder::{BigEndian, WriteBytesExt};
 use ed25519_dalek::{Signer, SigningKey};
@@ -275,10 +275,6 @@ pub(crate) fn slate_id_of(slate: &[u8]) -> Result<SlateId, CoreError> {
 
 pub(crate) fn s1_ttl(s1: &[u8]) -> Result<u64, CoreError> {
     Ok(from_json(s1)?.ttl_cutoff_height)
-}
-
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{:02x}", x)).collect()
 }
 
 fn proof_message(amount: u64, excess: &[u8; 33], sender: &[u8; 32]) -> Result<Vec<u8>, CoreError> {
