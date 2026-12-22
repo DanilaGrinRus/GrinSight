@@ -65,3 +65,14 @@
 ./p2p/tests/peer_addr.rs
 ./p2p/tests/peer_handshake.rs
 ./p2p/tests/ser_deser.rs
+./core/fuzz/.gitignore
+./core/fuzz/Cargo.lock
+./core/fuzz/Cargo.toml
+./core/fuzz/README.md
+./core/fuzz/fuzz_targets/block_read_v1.rs
+./core/fuzz/fuzz_targets/block_read_v2.rs
+./core/fuzz/fuzz_targets/compact_block_read_v1.rs
+./core/fuzz/fuzz_targets/compact_block_read_v2.rs
+./core/fuzz/fuzz_targets/transaction_read_v1.rs
+./core/fuzz/fuzz_targets/transaction_read_v2.rs
+./core/fuzz/src/main.rs

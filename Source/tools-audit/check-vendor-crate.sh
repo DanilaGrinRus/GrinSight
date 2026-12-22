@@ -1,8 +1,8 @@
 #!/bin/sh
 # Verifies: crates.io archive (by SHA-256) + vendor/<dir>/local.patch == vendor/<dir>.
 # Usage: tools-audit/check-vendor-crate.sh <dir under vendor/> <the .crate file from crates.io>
-#   ring-0.17.14-page      ring-0.17.14.crate
-#   lmdb-master-sys-0.2.6  lmdb-master-sys-0.2.6.crate
+#   tor-hsservice-0.49.0-publication  tor-hsservice-0.49.0.crate
+#   emissary-core-0.4.0-p256         emissary-core-0.4.0.crate
 #   scrypt-0.9-research    scrypt-0.9.0.crate
 # The archives: https://static.crates.io/crates/<name>/<name>-<version>.crate
 set -eu
@@ -11,8 +11,6 @@ CRATE=${2:?usage: check-vendor-crate.sh <dir> <crate file>}
 case "$DIR" in
   tor-hsservice-0.49.0-publication) NAME=tor-hsservice-0.49.0; SHA=0cfbd1aa7939e12a7dc56b6eefc1e44444de1f0bdf1a5fbd2eb897e4286733c9; EXTRA="BASE.md" ;;
   emissary-core-0.4.0-p256) NAME=emissary-core-0.4.0; SHA=e692804ee14aabec450229057249c72e05c99c078fbaac36c611e583bad83312; EXTRA="BASE.md" ;;
-  ring-0.17.14-page) NAME=ring-0.17.14; SHA=a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7; EXTRA=".cargo-ok" ;;
-  lmdb-master-sys-0.2.6) NAME=lmdb-master-sys-0.2.6; SHA=aaeb9bd22e73bd1babffff614994b341e9b2008de7bb73bf1f7e9154f1978f8b; EXTRA=".cargo-checksum.json" ;;
   scrypt-0.9-research) NAME=scrypt-0.9.0; SHA=ba0aaf3911fff0d942c10a49779de7754699810fc7dbe3df515613b2ecc8195a; EXTRA="FLY_RESEARCH_ORIGIN.md" ;;
   *) echo "unknown folder $DIR" >&2; exit 2 ;;
 esac

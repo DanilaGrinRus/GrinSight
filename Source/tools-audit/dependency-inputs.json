@@ -37,8 +37,5 @@
   "Source/ui/host-link/Cargo.lock": "006b1c618f433eb06f7d56f6feac7c1cfd70ed411bb3b6715b7a3559af415fd2",
   "Source/ui/safe-display/Cargo.lock": "f28f804e1b32421d18865532c0e69948c59925cee8d9e0b1f5bc4f605d932b94",
   "Source/update/Cargo.lock": "7c00c76af9dff8ac7836eebc0fbcef0f1a5019957bc3167bdaf57ac7cbacfdda",
-  "Source/vendor": "8d930717bbdf704de8d6810da69b0d3e6343aae1fff2150cea0dc0302f343fea",
-  "Source/vendor/grin/core/fuzz/Cargo.lock": "9eecb7a0068202f13a13d0a0c74e34d60d2b592c3f6eefa48e2735517f2cc1e8",
-  "Source/vendor/lmdb-master-sys-0.2.6/Cargo.lock": "0d2aa8435aadaa502ab0286ae635b5bf01fc2a8f4656244f550384d30b1b2f83",
-  "Source/vendor/ring-0.17.14-page/Cargo.lock": "04cb4d37c89afc375a41b990813dd1bc2f89dd6ffb4509f02894245160ac2d23"
+  "Source/vendor": "4d8691e37937dd85c9d4b67e4c8a344fb34dad3ba667d1a4cca872b4e9f944f4"
 }
