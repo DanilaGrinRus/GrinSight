@@ -1670,7 +1670,16 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet(0);
             app.global::<ui::Commands>().set_settings_pane(3);
             app.set_sheet(16);
+            app.set_live(true);
             draw(&window, &dir.join(format!("{lang}-aurora-1440-settings-till-{on}.bmp")))?;
+            let name = tr("Turn on till mode", "Включить режим кассы");
+            let switch = || ElementHandle::find_by_accessible_label(&app, name).find(|item| item.accessible_checkable() == Some(true));
+            assert_eq!(switch().ok_or("the switch of the till")?.accessible_checked(), Some(on), "{lang}");
+            assert_eq!(seen(tr("Open the till", "Открыть кассу")), on, "{lang}: the way to the till");
+            switch().ok_or("the switch of the till")?.invoke_accessible_default_action();
+            assert_eq!(settings.get_till_enabled(), !on, "{lang}: a press changes it");
+            settings.set_till_enabled(on);
+            app.set_live(false);
             app.set_sheet(0);
         }
         app.global::<ui::Commands>().set_invoice_amount("".into());
