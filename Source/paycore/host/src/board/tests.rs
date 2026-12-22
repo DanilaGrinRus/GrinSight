@@ -815,6 +815,25 @@ fn an_unconfirmed_withdrawal_is_kept_until_both_writes_are_accepted() -> TestRes
 }
 
 #[test]
+fn failures_of_the_board_process_in_a_row_lengthen_its_pause_and_a_pause_clears_them() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    service.connection_lost();
+    service.connection_lost();
+    assert_eq!(service.diag.failures, 2);
+    assert_eq!(
+        [0, 1, 2, 3, 4, 5, 40].map(|n| crate::chain::pause(RESTART, n, LONGEST_RESTART).as_secs()), [10, 10, 20, 40, 80, 120, 120],
+    );
+    // a process that worked for five minutes before it stopped did not fail to start
+    service.diag.ready_since = Instant::now().checked_sub(crate::chain::STEADY);
+    service.connection_lost();
+    assert_eq!(service.diag.failures, 1);
+    service.pause();
+    assert_eq!(service.diag.failures, 0);
+    Ok(())
+}
+
+#[test]
 fn a_replaced_board_process_releases_its_request_without_repeating_an_ambiguous_write() -> TestResult {
     let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     let mut service = Service::new(&places, &secrets);

@@ -38,6 +38,8 @@ const INBOX_POLL: Duration = Duration::from_secs(8);
 const FEED_POLL: Duration = Duration::from_secs(45);
 const FEED_RETRY: Duration = Duration::from_secs(10);
 const RESTART: Duration = Duration::from_secs(10);
+/// The longest pause before a failed board process is started again.
+const LONGEST_RESTART: Duration = Duration::from_secs(120);
 const DOMAIN: &[u8] = b"GrinSight classifieds v1";
 /// 0.5.2B: an own contact is renewed when it has less than this left.
 const RENEW_AHEAD: u64 = 3 * 24 * 3600;
@@ -273,6 +275,10 @@ enum Job {
 #[derive(Default)]
 struct Diag {
     restarts: u32,
+    /// Failures in a row: the process did not start, did not become ready,
+    /// or stopped by itself before it had worked for five minutes.
+    failures: u32,
+    ready_since: Option<Instant>,
     pauses: u32,
     last_pause: &'static str,
     job_since: Option<Instant>,
@@ -663,6 +669,9 @@ impl Service {
         self.stopped(reason);
         self.diag.feed = None;
         self.diag.job_since = None;
+        // A pause by the settings or the owner is not a failure of the process.
+        self.diag.failures = 0;
+        self.diag.ready_since = None;
         self.process = Process::Off;
         if self.in_flight.take().is_some_and(|job| self.saved.backup.wants_job(&job)) {
             self.backup_failed();
@@ -689,7 +698,7 @@ impl Service {
             self.diag.feed = Some((Instant::now(), "lost".to_owned()));
         }
         self.diag.job_since = None;
-        self.process = Process::Failed(Instant::now());
+        self.failed();
         self.feed_read = [Some(false); 2];
         // The replacement process cannot answer a request sent to its predecessor.
         // Preserve jobs still in the queue. An interrupted write may have reached the relay.
@@ -698,6 +707,15 @@ impl Service {
             Some(job) if self.saved.backup.wants_job(&job) => self.backup_failed(),
             _ => {}
         }
+    }
+
+    /// The process did not start, or stopped by itself.
+    fn failed(&mut self) {
+        if self.diag.ready_since.take().is_some_and(|since| since.elapsed() >= crate::chain::STEADY) {
+            self.diag.failures = 0;
+        }
+        self.diag.failures = self.diag.failures.saturating_add(1);
+        self.process = Process::Failed(Instant::now());
     }
 
     fn advance_connection(&mut self) {
@@ -712,19 +730,28 @@ impl Service {
                 self.connection_lost();
             }
             Process::Starting(starting) => match starting.poll() {
-                Some(Ok(link)) => self.process = Process::Ready(link),
+                Some(Ok(link)) => {
+                    self.process = Process::Ready(link);
+                    self.diag.ready_since = Some(Instant::now());
+                }
                 Some(Err(_)) => self.connection_lost(),
                 None => {}
             },
             Process::Off | Process::Failed(_) => {
-                if matches!(self.process, Process::Failed(at) if at.elapsed() < RESTART) { return; }
-                self.process = if crate::private_dir(Path::new(&config.data_dir)).is_ok() {
-                    PipeBoard::spawn_begin(program, config).map(Process::Starting)
-                        .unwrap_or_else(|_| Process::Failed(Instant::now()))
+                let wait = crate::chain::pause(RESTART, self.diag.failures, LONGEST_RESTART);
+                if matches!(self.process, Process::Failed(at) if at.elapsed() < wait) { return; }
+                let started = if crate::private_dir(Path::new(&config.data_dir)).is_ok() {
+                    PipeBoard::spawn_begin(program, config).ok()
                 } else {
-                    Process::Failed(Instant::now())
+                    None
                 };
-                if matches!(self.process, Process::Starting(_)) { self.diag.restarts = self.diag.restarts.saturating_add(1); }
+                match started {
+                    Some(starting) => {
+                        self.process = Process::Starting(starting);
+                        self.diag.restarts = self.diag.restarts.saturating_add(1);
+                    }
+                    None => self.failed(),
+                }
             }
             Process::Ready(_) => {}
         }
@@ -761,7 +788,7 @@ impl Service {
             "feed_read":self.feed_read.get(usize::from(self.selected_scope)).copied().flatten(), "feed_others":self.selected_scope,
             "unseen": self.saved.unseen(),
             "diag": {
-                "restarts": self.diag.restarts, "pauses": self.diag.pauses, "last_pause": self.diag.last_pause,
+                "restarts": self.diag.restarts, "failures": self.diag.failures, "pauses": self.diag.pauses, "last_pause": self.diag.last_pause,
                 "wanted": self.wanted_feed.get(usize::from(self.selected_scope)).copied().unwrap_or(false),
                 "job": self.in_flight.as_ref().map(job_name),
                 "job_secs": self.diag.job_since.map(|since| since.elapsed().as_secs()),
