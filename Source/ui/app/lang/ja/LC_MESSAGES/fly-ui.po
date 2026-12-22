@@ -11392,3 +11392,34 @@ msgstr "言語、外観、連絡先への自動署名などの支払いルール
 #. runtime
 msgid "The settings are put in place when it opens."
 msgstr "設定はウォレットを開いたときに反映されます。"
+
+msgid "QR code from a picture"
+msgstr "画像から QR コードを読む"
+
+#. runtime
+msgid "Pictures"
+msgstr "画像"
+
+#. runtime
+msgid "The code was read, but it is not an address, a card or a payment of Grin."
+msgstr "コードは読み取れましたが、Grin のアドレス、名刺、支払いではありません。"
+
+#. runtime
+msgid "The picture could not be opened."
+msgstr "画像を開けませんでした。"
+
+#. runtime
+msgid "This is not a PNG or JPEG picture, or it is damaged."
+msgstr "PNG または JPEG の画像ではないか、破損しています。"
+
+#. runtime
+msgid "The picture is too large. Cut out the part with the code."
+msgstr "画像が大きすぎます。コードの部分を切り抜いてください。"
+
+#. runtime
+msgid "No QR code was read in the picture. Try a sharper one, with a light border around the code."
+msgstr "画像から QR コードを読み取れませんでした。コードの周囲に明るい余白がある、より鮮明な画像をお試しください。"
+
+#. runtime
+msgid "There are several different codes in the picture. Leave one of them."
+msgstr "画像に異なるコードが複数あります。1つだけ残してください。"

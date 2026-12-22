@@ -47,14 +47,14 @@ pub(crate) fn choose(export: &Export) -> Choice {
 /// Ask for a file that is already there, by its ending. Blocks until the
 /// user answers. Where there is no such window (macOS for now) the caller
 /// lets the path be typed.
-pub(crate) fn choose_existing(ending: &'static str, kind_words: &'static str) -> Choice {
+pub(crate) fn choose_existing(endings: &[&str], kind_words: &str) -> Choice {
     #[cfg(windows)]
-    return windows_dialog::open(ending, kind_words);
+    return windows_dialog::open(endings, kind_words);
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-    return linux_dialog::open(ending);
+    return linux_dialog::open(endings);
     #[allow(unreachable_code)]
     {
-        let _ = (ending, kind_words);
+        let _ = (endings, kind_words);
         Choice::Unavailable
     }
 }
@@ -144,10 +144,10 @@ mod windows_dialog {
         choice
     }
 
-    pub(super) fn open(ending: &str, kind_words: &str) -> Choice {
+    pub(super) fn open(endings: &[&str], kind_words: &str) -> Choice {
         // SAFETY: as in `choose`: COM for this window only, on this thread.
         let started = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
-        let choice = show_open(ending, kind_words);
+        let choice = show_open(endings, kind_words);
         if started {
             // SAFETY: matches the successful start above, on the same thread
             unsafe { CoUninitialize() };
@@ -155,7 +155,7 @@ mod windows_dialog {
         choice
     }
 
-    fn show_open(ending: &str, kind_words: &str) -> Choice {
+    fn show_open(endings: &[&str], kind_words: &str) -> Choice {
         // SAFETY: the strings handed to the window outlive the calls that
         // read them; the path the window returns is freed once, after reading.
         unsafe {
@@ -163,7 +163,7 @@ mod windows_dialog {
             return Choice::Unavailable;
         };
         let words = HSTRING::from(kind_words);
-        let pattern = HSTRING::from(format!("*.{ending}"));
+        let pattern = HSTRING::from(endings.iter().map(|ending| format!("*.{ending}")).collect::<Vec<_>>().join(";"));
         let types = [COMDLG_FILTERSPEC { pszName: PCWSTR(words.as_ptr()), pszSpec: PCWSTR(pattern.as_ptr()) }];
         let Ok(options) = dialog.GetOptions() else { return Choice::Unavailable };
         let set = dialog.SetFileTypes(&types).is_ok()
@@ -248,10 +248,10 @@ mod linux_dialog {
     use std::process::Command;
 
     /// The same two programs, asked for a file that is there.
-    pub(super) fn open(ending: &str) -> Choice {
+    pub(super) fn open(endings: &[&str]) -> Choice {
         let start = super::downloads().unwrap_or_default();
         let start = format!("{}/", start.to_string_lossy());
-        let filter = format!("*.{ending}");
+        let filter = endings.iter().map(|ending| format!("*.{ending}")).collect::<Vec<_>>().join(" ");
         let tries: [(&str, Vec<String>); 2] = [
             ("zenity", vec!["--file-selection".into(), format!("--filename={start}"), format!("--file-filter={filter}")]),
             ("kdialog", vec!["--getopenfilename".into(), start.clone(), filter.clone()]),

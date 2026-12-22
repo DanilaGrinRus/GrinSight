@@ -11392,3 +11392,34 @@ msgstr "언어, 모양, 연락처 자동 서명과 같은 결제 규칙, 명함�
 #. runtime
 msgid "The settings are put in place when it opens."
 msgstr "설정은 지갑을 열 때 적용됩니다."
+
+msgid "QR code from a picture"
+msgstr "사진에서 QR 코드 읽기"
+
+#. runtime
+msgid "Pictures"
+msgstr "사진"
+
+#. runtime
+msgid "The code was read, but it is not an address, a card or a payment of Grin."
+msgstr "코드를 읽었지만 Grin 주소, 명함 또는 결제가 아닙니다."
+
+#. runtime
+msgid "The picture could not be opened."
+msgstr "사진을 열 수 없습니다."
+
+#. runtime
+msgid "This is not a PNG or JPEG picture, or it is damaged."
+msgstr "PNG 또는 JPEG 사진이 아니거나 손상되었습니다."
+
+#. runtime
+msgid "The picture is too large. Cut out the part with the code."
+msgstr "사진이 너무 큽니다. 코드가 있는 부분만 잘라 내세요."
+
+#. runtime
+msgid "No QR code was read in the picture. Try a sharper one, with a light border around the code."
+msgstr "사진에서 QR 코드를 읽지 못했습니다. 코드 주위에 밝은 여백이 있는 더 선명한 사진을 사용해 보세요."
+
+#. runtime
+msgid "There are several different codes in the picture. Leave one of them."
+msgstr "사진에 서로 다른 코드가 여러 개 있습니다. 하나만 남기세요."

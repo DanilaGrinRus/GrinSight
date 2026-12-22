@@ -36,12 +36,19 @@ export global Commands {
     in-out property <int> selected;
     // a part of the settings the line asked for: Settings opens on it
     in-out property <int> settings-pane: -1;
+    // 0.5.9: a QR code from a picture of this computer. What it holds is put
+    // into the line and named there; what is no text of Grin is only told.
+    in property <bool> can-picture;
+    in property <bool> picture-busy;
+    in-out property <string> picture-note;
+    callback picture();
     // a key that types a sign: the line takes it while nothing else is written
     pure callback printable(string) -> bool;
     // 0.5.3B: the window that teaches what the line can do
     in-out property <bool> guide;
     public function try(words: string) {
         root.guide = false;
+        root.picture-note = "";
         root.text = words;
         root.selected = 0;
         root.open = true;
@@ -173,6 +180,8 @@ export component FlowRail inherits Rectangle {
 export component CommandLine inherits HorizontalLayout {
     in property <bool> compact;
     private property <int> ask: Commands.focus-ask;
+    private property <bool> listed: Commands.open;
+    changed listed => { if !root.listed { Commands.picture-note = ""; } }
     changed ask => { field.focus(); field.set-selection-offsets(1000000, 1000000); Commands.open = true; }
     spacing: 14px;
     Rectangle {
@@ -193,6 +202,10 @@ export component CommandLine inherits HorizontalLayout {
             VerticalLayout { alignment: center; Icon { sign: FlowSigns.find; size: 18px; tint: Theme.muted; } }
             Rectangle {
                 horizontal-stretch: 1;
+                // a long pasted text stays inside the line and leaves the buttons their place
+                min-width: 0px;
+                preferred-width: 0px;
+                clip: true;
                 if Commands.text == "": Text {
                     text: root.compact ? @tr("Find or do") : @tr("Find or do: pay Anna 1.5, Tor, relays, theme…");
                     color: Theme.muted;
@@ -237,7 +250,7 @@ export component CommandLine inherits HorizontalLayout {
                         single-line: true;
                         accessible-role: text-input;
                         accessible-label: @tr("Find or do");
-                        edited => { Commands.open = true; Commands.selected = 0; }
+                        edited => { Commands.open = true; Commands.selected = 0; Commands.picture-note = ""; }
                         accepted => { Commands.enter(); }
                     }
                 }
@@ -251,6 +264,16 @@ export component CommandLine inherits HorizontalLayout {
                     width: key-hint.preferred-width + 14px;
                     height: 24px;
                     key-hint := Text { text: "Ctrl F"; color: Theme.muted; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+                }
+            }
+            if Commands.can-picture: VerticalLayout {
+                alignment: center;
+                IconBtn {
+                    width: 34px;
+                    sign: Icons.qr;
+                    says: @tr("QR code from a picture");
+                    enabled: !Commands.picture-busy;
+                    clicked => { Commands.picture(); }
                 }
             }
             VerticalLayout {
@@ -282,6 +305,15 @@ export component CommandPanel inherits Rectangle {
     column := VerticalLayout {
         padding: 10px;
         spacing: 2px;
+        if Commands.picture-note != "": Text {
+            text: Commands.picture-note;
+            color: Theme.warn;
+            font-size: 14px;
+            wrap: word-wrap;
+            height: self.preferred-height + 16px;
+            vertical-alignment: center;
+            horizontal-alignment: center;
+        }
         if Commands.text == "": VerticalLayout {
             padding: 8px;
             spacing: 10px;

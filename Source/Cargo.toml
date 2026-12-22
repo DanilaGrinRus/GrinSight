@@ -61,6 +61,11 @@ i-slint-renderer-software = { path = "ui/patched/i-slint-renderer-software" }
 
 # The password key derivation is the one hot loop of this program: without
 # this a debug build takes many seconds to open a profile.
+# reading a code from a picture is millions of small steps
+[profile.dev.package.rqrr]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
 [profile.dev.package.scrypt]
 opt-level = 3
 [profile.dev.package.salsa20]

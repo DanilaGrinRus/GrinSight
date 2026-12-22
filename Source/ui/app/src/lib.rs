@@ -75,6 +75,8 @@ mod desktop_renderer;
 mod live;
 mod people_filter;
 mod qr;
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
+mod qr_read;
 mod release_news;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
@@ -1535,6 +1537,8 @@ fn failure_does_not_include_a_path_or_untrusted_text() {
 
 fn keep_failures() {
     std::panic::set_hook(Box::new(|info| {
+        #[cfg(not(any(target_os = "android", target_os = "macos")))]
+        if qr_read::reading() { return; }
         static WRITTEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if WRITTEN.swap(true, std::sync::atomic::Ordering::Relaxed) { return; }
         // Neither the panic payload nor the default hook (which prints it to stderr).

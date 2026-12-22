@@ -11,6 +11,7 @@ pub(super) fn clear_session(app: &App) {
     commands.set_switch_ask(0);
     commands.set_settings_pane(-1);
     commands.set_invoice_amount(SharedString::new());
+    commands.set_picture_note(SharedString::new());
     let pasted = app.global::<crate::ui::Pasted>();
     pasted.set_address(SharedString::new());
     pasted.set_payment(SharedString::new());
@@ -72,6 +73,61 @@ fn open_pasted(app: &App, text: &str) {
         }
         What::Ask | What::AskAnswer | What::GroupMessage | What::Nothing => {}
     }
+}
+
+/// 0.5.9: what a picture held. Only a text this wallet knows by its shape
+/// goes into the line: a code can hold any words, and words are commands.
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
+fn picture_read(app: &App, read: Result<String, crate::qr_read::Why>) {
+    use crate::qr_read::Why;
+    let commands = app.global::<crate::ui::Commands>();
+    commands.set_picture_busy(false);
+    if app.get_page() != 1 || app.get_sheet() != 0 { return; }
+    let note = match read {
+        Ok(text) if crate::recognise::what(&text) != crate::recognise::What::Nothing => {
+            commands.set_picture_note(SharedString::new());
+            commands.set_text(text.trim().into());
+            commands.set_selected(0);
+            commands.set_open(true);
+            return;
+        }
+        Ok(_) => tr("The code was read, but it is not an address, a card or a payment of Grin.", "Код прочитан, но это не адрес, не визитка и не платёж Grin."),
+        Err(Why::File) => tr("The picture could not be opened.", "Картинку не удалось открыть."),
+        Err(Why::Picture) => tr("This is not a PNG or JPEG picture, or it is damaged.", "Это не картинка PNG или JPEG, либо она повреждена."),
+        Err(Why::Large) => tr("The picture is too large. Cut out the part with the code.", "Картинка слишком большая. Вырежьте часть с кодом."),
+        Err(Why::NoCode) => tr("No QR code was read in the picture. Try a sharper one, with a light border around the code.", "QR-код на картинке не прочитан. Попробуйте более чёткую, со светлой рамкой вокруг кода."),
+        Err(Why::Several) => tr("There are several different codes in the picture. Leave one of them.", "На картинке несколько разных кодов. Оставьте один."),
+    };
+    commands.set_text(SharedString::new());
+    commands.set_picture_note(note.into());
+    commands.set_open(true);
+}
+
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
+fn wire_picture(app: &App) {
+    use crate::export::Choice;
+    let commands = app.global::<crate::ui::Commands>();
+    commands.set_can_picture(true);
+    let weak = app.as_weak();
+    commands.on_picture(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let commands = app.global::<crate::ui::Commands>();
+        if app.get_page() != 1 || app.get_sheet() != 0 || commands.get_picture_busy() { return; }
+        commands.set_picture_note(SharedString::new());
+        commands.set_picture_busy(true);
+        let kind = tr("Pictures", "Картинки");
+        if let Some(dir) = crate::export::fixed_folder() {
+            return picture_read(&app, crate::qr_read::file(&dir.join("qr.png")));
+        }
+        spawn(&app, move || match crate::export::choose_existing(&["png", "jpg", "jpeg"], kind) {
+            Choice::Path(path) => Some(crate::qr_read::file(&path)),
+            Choice::Cancelled => None,
+            Choice::Unavailable => Some(Err(crate::qr_read::Why::File)),
+        }, |app, read| match read {
+            Some(read) => picture_read(app, read),
+            None => app.global::<crate::ui::Commands>().set_picture_busy(false),
+        });
+    });
 }
 
 /// Contact names in display order, excluding the trailing link entries.
@@ -195,6 +251,8 @@ pub(crate) fn wire_commands(app: &App) {
     let commands = app.global::<crate::ui::Commands>();
     commands.on_printable(|text| crate::commands::printable(&text));
     commands.on_search(|text| model(command_hits(&text)));
+    #[cfg(not(any(target_os = "android", target_os = "macos")))]
+    wire_picture(app);
     app.global::<crate::ui::Pasted>().on_kind(|text| match crate::recognise::what(&text) {
         crate::recognise::What::Address => 1,
         crate::recognise::What::PaymentText | crate::recognise::What::RequestReply => 2,

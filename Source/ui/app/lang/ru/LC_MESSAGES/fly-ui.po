@@ -6012,3 +6012,6 @@ msgstr "Перенести и настройки окна"
 
 msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
 msgstr "Язык, вид, правила платежей, в том числе автоматическая подпись для контактов, и имя на визитке. Они общие для всех кошельков на этом устройстве, кроме имени."
+
+msgid "QR code from a picture"
+msgstr "QR-код из картинки"

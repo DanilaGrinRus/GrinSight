@@ -387,7 +387,7 @@ pub(super) fn wire(app: &App) {
                 return copy_chosen(&app, crate::export::Choice::Unavailable);
             }
             copy.set_choosing(true);
-            spawn(&app, || crate::export::choose_existing("gst", "GrinSight"), copy_chosen);
+            spawn(&app, || crate::export::choose_existing(&["gst"], "GrinSight"), copy_chosen);
         });
     }
     #[cfg(not(target_os = "android"))]
@@ -426,7 +426,7 @@ pub(super) fn wire(app: &App) {
                 return source_chosen(&app, crate::export::Choice::Unavailable);
             }
             app.set_sheet_busy(true);
-            spawn(&app, || crate::export::choose_existing("gst", "GrinSight"), source_chosen);
+            spawn(&app, || crate::export::choose_existing(&["gst"], "GrinSight"), source_chosen);
         });
     }
     let weak = app.as_weak();

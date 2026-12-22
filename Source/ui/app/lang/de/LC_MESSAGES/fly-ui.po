@@ -11392,3 +11392,34 @@ msgstr "Sprache, Aussehen, Zahlungsregeln wie die automatische Signatur für Kon
 #. runtime
 msgid "The settings are put in place when it opens."
 msgstr "Die Einstellungen werden beim Öffnen übernommen."
+
+msgid "QR code from a picture"
+msgstr "QR-Code aus einem Bild"
+
+#. runtime
+msgid "Pictures"
+msgstr "Bilder"
+
+#. runtime
+msgid "The code was read, but it is not an address, a card or a payment of Grin."
+msgstr "Der Code wurde gelesen, ist aber keine Adresse, Karte oder Zahlung von Grin."
+
+#. runtime
+msgid "The picture could not be opened."
+msgstr "Das Bild konnte nicht geöffnet werden."
+
+#. runtime
+msgid "This is not a PNG or JPEG picture, or it is damaged."
+msgstr "Das ist kein PNG- oder JPEG-Bild, oder es ist beschädigt."
+
+#. runtime
+msgid "The picture is too large. Cut out the part with the code."
+msgstr "Das Bild ist zu groß. Schneiden Sie den Teil mit dem Code aus."
+
+#. runtime
+msgid "No QR code was read in the picture. Try a sharper one, with a light border around the code."
+msgstr "Im Bild wurde kein QR-Code gelesen. Versuchen Sie ein schärferes mit hellem Rand um den Code."
+
+#. runtime
+msgid "There are several different codes in the picture. Leave one of them."
+msgstr "Das Bild enthält mehrere verschiedene Codes. Lassen Sie einen davon übrig."

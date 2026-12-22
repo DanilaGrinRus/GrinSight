@@ -1683,6 +1683,33 @@ fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
             settle();
             assert_eq!(app.get_sheet(), 0);
             assert!(!commands.get_text().is_empty());
+            // 0.5.9: a code from a picture. What the wallet knows is in the line, not opened;
+            // words that would be a command, and what is no code, are only told
+            #[cfg(not(any(target_os = "android", target_os = "macos")))]
+            {
+                let folder = tempfile::tempdir()?;
+                crate::export::use_folder(folder.path().to_path_buf());
+                let card = format!("grinsight:contact?v=2&d={}", "A1b2C3d4".repeat(40));
+                for (name, held, taken) in [("qr-address", Some(crate::SAMPLE_ADDRESS), true), ("qr-card", Some(card.as_str()), true),
+                    ("qr-words", Some("pay Anna 5"), false), ("qr-none", None, false)] {
+                    let png = match held {
+                        Some(text) => crate::qr::grid(text).and_then(|g| g.png(6)).ok_or("code")?,
+                        None => b"no picture".to_vec(),
+                    };
+                    std::fs::write(folder.path().join("qr.png"), png)?;
+                    commands.set_text("".into());
+                    commands.set_open(false);
+                    settle();
+                    commands.invoke_picture();
+                    assert!(!commands.get_picture_busy());
+                    assert_eq!(commands.get_text().as_str(), if taken { held.unwrap_or_default() } else { "" }, "{lang} {width} {name}");
+                    assert_eq!((commands.get_picture_note().is_empty(), app.get_sheet(), commands.get_open()), (taken, 0, true), "{lang} {width} {name}");
+                    shot(name)?;
+                    let button = i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, tr("What the line can do", "Что умеет строка")).next().ok_or("the line's button")?;
+                    let right = button.absolute_position().x + button.size().width;
+                    assert!(right <= width as f32 && (width == 360 || right <= 920.), "{lang} {width} {name}: the text pushed the buttons to {right}");
+                }
+            }
             // an address: "Send" opens with it, the line is emptied, and the hand-over is used once
             commands.set_text(crate::SAMPLE_ADDRESS.into());
             commands.invoke_pick("paste".into());
