@@ -301,6 +301,9 @@ struct SendRow {
     /// K198: the owner agreed to the direct way for this payment.
     direct: bool,
     delivery: Option<String>,
+    /// When the request sent to the contact stops waiting (Unix seconds).
+    /// Older hosts omit it.
+    delivery_until: Option<u64>,
     manual_reply: bool,
     broadcast_accepted: bool,
     broadcast_pending: bool,

@@ -2415,8 +2415,16 @@ msgid "handed to the wallet"
 msgstr "Remis au portefeuille"
 
 #. runtime
+msgid "has not replied to the payment of {} GRIN — the request expired on {}, the money stays reserved; cancel the payment to free it"
+msgstr "n’a pas répondu au paiement de {} GRIN — la demande a expiré le {}, l’argent reste réservé ; annulez le paiement pour le libérer"
+
+#. runtime
 msgid "has not replied to the payment of {} GRIN yet — the money is reserved"
 msgstr "n’a pas encore répondu au paiement de {} GRIN — l’argent est réservé"
+
+#. runtime
+msgid "has not replied to the payment of {} GRIN yet — the request waits until {}, the money is reserved"
+msgstr "n’a pas encore répondu au paiement de {} GRIN — la demande attend jusqu’au {}, l’argent est réservé"
 
 #. runtime
 msgid "held by a payment under way"

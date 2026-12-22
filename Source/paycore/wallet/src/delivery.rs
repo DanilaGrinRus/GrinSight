@@ -277,6 +277,14 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok(())
     }
 
+    /// When the sealed request of an operation stops waiting for its
+    /// recipient (Unix seconds), if it has automatic delivery. A reply to a
+    /// request the recipient already took may still come after it.
+    pub fn delivery_deadline(&self, op: &OpId) -> Option<u64> {
+        let d = self.st.sends.get(&state::hex(op))?.delivery.as_ref()?;
+        (d.expires_at != 0).then_some(d.expires_at)
+    }
+
     /// The contact an operation's S1 was sent to, if it has automatic
     /// delivery.
     pub fn delivery_contact(&self, op: &OpId) -> Option<[u8; 32]> {

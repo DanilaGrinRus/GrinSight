@@ -2415,8 +2415,16 @@ msgid "handed to the wallet"
 msgstr "An die Wallet übergeben"
 
 #. runtime
+msgid "has not replied to the payment of {} GRIN — the request expired on {}, the money stays reserved; cancel the payment to free it"
+msgstr "hat auf die Zahlung von {} GRIN nicht geantwortet — die Anfrage ist am {} abgelaufen, das Geld bleibt reserviert; brechen Sie die Zahlung ab, um es freizugeben"
+
+#. runtime
 msgid "has not replied to the payment of {} GRIN yet — the money is reserved"
 msgstr "hat auf die Zahlung von {} GRIN noch nicht geantwortet — das Geld ist reserviert"
+
+#. runtime
+msgid "has not replied to the payment of {} GRIN yet — the request waits until {}, the money is reserved"
+msgstr "hat auf die Zahlung von {} GRIN noch nicht geantwortet — die Anfrage wartet bis {}, das Geld ist reserviert"
 
 #. runtime
 msgid "held by a payment under way"

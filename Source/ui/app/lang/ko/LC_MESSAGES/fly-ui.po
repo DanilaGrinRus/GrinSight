@@ -2415,8 +2415,16 @@ msgid "handed to the wallet"
 msgstr "지갑에 전달"
 
 #. runtime
+msgid "has not replied to the payment of {} GRIN — the request expired on {}, the money stays reserved; cancel the payment to free it"
+msgstr "— {} GRIN 결제에 답장이 없습니다. 요청은 {}에 만료되었고 돈은 계속 예약되어 있습니다. 결제를 취소하면 풀립니다"
+
+#. runtime
 msgid "has not replied to the payment of {} GRIN yet — the money is reserved"
 msgstr "— {} GRIN 결제에 아직 답장이 없습니다. 돈은 예약되어 있습니다"
+
+#. runtime
+msgid "has not replied to the payment of {} GRIN yet — the request waits until {}, the money is reserved"
+msgstr "— {} GRIN 결제에 아직 답장이 없습니다. 요청은 {}까지 대기하며 돈은 예약되어 있습니다"
 
 #. runtime
 msgid "held by a payment under way"

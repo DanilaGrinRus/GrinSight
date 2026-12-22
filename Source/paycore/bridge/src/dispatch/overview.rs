@@ -129,6 +129,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "amount": amount.to_string(),
                     "fee": fee.to_string(),
                     "delivery": self.core.delivery_status(&op).map(delivery_name),
+                    "delivery_expires_at": self.core.delivery_deadline(&op),
                     "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
                     "reply_needs_signature": self.reply_needs_signature(&op),
                     "auto_finalizing_seconds": historical.is_none().then(|| self.auto_finalizing_seconds(&op, st)).flatten(),

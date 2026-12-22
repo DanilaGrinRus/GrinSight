@@ -628,6 +628,8 @@ fn payment_travels_by_itself_and_waits_for_the_user() -> TestResult {
     let hist = a.rpc("paycore.history", json!({}))?.checked()?;
     assert_eq!((*(*(*hist.get("sends").checked()?).get(0).checked()?).get("reply_held").checked()?), true);
     assert_eq!((*(*(*hist.get("sends").checked()?).get(0).checked()?).get("delivery").checked()?), "relay_accepted");
+    // the window shows until when the request waits for its recipient
+    assert_eq!((*(*(*hist.get("sends").checked()?).get(0).checked()?).get("delivery_expires_at").checked()?), json!(WINDOW_END));
 
     let fin = a
         .rpc("paycore.send.finalize_held", json!({"op": (*p.get("op").checked()?)}))?

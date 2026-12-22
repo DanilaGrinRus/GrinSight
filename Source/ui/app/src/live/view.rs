@@ -433,6 +433,7 @@ pub(super) fn gather_from(
                 replaced_by: text(send, "replaced_by"),
                 direct: send.get("direct").and_then(Value::as_bool) == Some(true),
                 delivery: text(send, "delivery"),
+                delivery_until: send.get("delivery_expires_at").and_then(Value::as_u64),
                 manual_reply: send.get("reply_needs_signature").and_then(Value::as_bool) == Some(true),
                 broadcast_accepted: send.get("broadcast_accepted").and_then(Value::as_bool) == Some(true),
                 broadcast_pending: send.get("broadcast_pending").and_then(Value::as_bool) == Some(true),
