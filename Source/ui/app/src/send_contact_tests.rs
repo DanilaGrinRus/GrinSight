@@ -297,6 +297,8 @@ impl Screen {
         app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
         app.set_page(4);
         app.set_sheet(1);
+        // 0.6.0: these tests are of the ways of delivery by name, which are one press away
+        app.set_send_ways_open(true);
         app.set_tor_on(true);
         app.set_nostr_on(false);
         app.global::<Device>().set_phone(phone);
@@ -453,6 +455,66 @@ fn contact_search_accepts_text_from_the_picker_field() -> Result<(), Box<dyn std
     Ok(())
 }
 
+/// 0.6.0: the first step asks whom in one field. A name opens the list of
+/// contacts filtered by it, an address is taken as the address, and the ways
+/// of delivery by name stay folded until asked for.
+#[test]
+fn the_whom_field_takes_a_name_or_an_address_and_keeps_the_ways_folded() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::PointerEventButton;
+    let screen = Screen::new()?;
+    for (phone, width, height) in [(false, 1280, 960), (true, 360, 720)] {
+        for (typed, address) in [("mira", false), (crate::SAMPLE_ADDRESS, true)] {
+            let app = screen.show(phone, width, height)?;
+            slint::select_bundled_translation("")?;
+            crate::live::wire_commands(&app);
+            app.set_send_ways_open(false);
+            app.set_tor_address(true);
+            app.set_send_to(-2);
+            screen.draw(width, height);
+            assert!(element(&app, CONTACT_OPTION).is_err(), "the ways are folded at width {width}");
+            labelled(&app, "Another way of delivery")?;
+            assert!(labelled(&app, "Recipient's address").is_err(), "one field, not two, at width {width}");
+            let whom = ElementHandle::find_by_accessible_label(&app, "Whom")
+                .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
+                .ok_or_else(|| TestFailure::new(format_args!("expected the whom field")))?;
+            let top_left = whom.absolute_position();
+            let size = whom.size();
+            let position = LogicalPosition::new(size.width.mul_add(0.5, top_left.x), size.height.mul_add(0.5, top_left.y));
+            let view = screen.window.window();
+            let button = PointerEventButton::Left;
+            view.dispatch_event(WindowEvent::PointerMoved { position });
+            view.dispatch_event(WindowEvent::PointerPressed { position, button });
+            view.dispatch_event(WindowEvent::PointerReleased { position, button });
+            for letter in typed.chars() {
+                let text: SharedString = letter.to_string().into();
+                view.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+                view.dispatch_event(WindowEvent::KeyReleased { text });
+            }
+            screen.draw(width, height);
+            if address {
+                // the address is taken whole: the field of the address shows it, and nobody is asked to pick a way
+                assert_eq!(app.get_send_to(), -2, "width {width}");
+                labelled(&app, "Recipient's address")?;
+                assert!(ElementHandle::find_by_accessible_label(&app, "Whom")
+                    .all(|field| field.accessible_role() != Some(AccessibleRole::TextInput)), "width {width}");
+                assert!(element(&app, PICKER).is_err());
+            } else {
+                assert_eq!(app.get_send_contact_query().as_str(), "mira", "width {width}");
+                element(&app, PICKER)?;
+                labelled(&app, "Mira · GlauxMail")?;
+                assert!(labelled(&app, "Alicia · Nostr · Tor").is_err());
+            }
+            assert!(element(&app, CONTACT_OPTION).is_err(), "typing opens no ways at width {width}");
+            // asked for, the ways are there as before
+            app.set_send_ways_open(true);
+            screen.draw(width, height);
+            element(&app, CONTACT_OPTION)?;
+            app.hide()?;
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn contact_picker_and_its_controls_fit_a_phone_in_seven_languages() -> Result<(), Box<dyn std::error::Error>> {
     let screen = Screen::new()?;
@@ -474,6 +536,8 @@ fn contact_picker_and_its_controls_fit_a_phone_in_seven_languages() -> Result<()
         app.set_sheet(0);
         screen.draw(width, height);
         app.set_sheet(1);
+        // the ways fold again when the window closes
+        app.set_send_ways_open(true);
     }
     Ok(())
 }

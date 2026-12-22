@@ -11209,3 +11209,21 @@ msgstr "部分连接为直连"
 
 msgid "everything through Tor"
 msgstr "全部通过 Tor"
+
+msgid "Name or grin1 address…"
+msgstr "姓名或 grin1 地址…"
+
+msgid "This is a payment text. It is read in “Receive”: paste it there."
+msgstr "这是付款文本。它在“接收”中读取：请粘贴到那里。"
+
+msgid "How it goes: to the address, over Tor. The wallet there must be open."
+msgstr "送达方式：通过 Tor 发往该地址。对方钱包必须处于打开状态。"
+
+msgid "How it goes: by hand. You pass the payment text to the recipient yourself."
+msgstr "送达方式：手动。您需要自己把付款文本交给收款人。"
+
+msgid "Another way of delivery"
+msgstr "其他送达方式"
+
+msgid "Hide the ways of delivery"
+msgstr "隐藏送达方式"

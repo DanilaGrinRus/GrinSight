@@ -11209,3 +11209,21 @@ msgstr "一部の接続は直接"
 
 msgid "everything through Tor"
 msgstr "すべて Tor 経由"
+
+msgid "Name or grin1 address…"
+msgstr "名前または grin1 アドレス…"
+
+msgid "This is a payment text. It is read in “Receive”: paste it there."
+msgstr "これは支払いテキストです。「受け取る」で読み取ります。そこに貼り付けてください。"
+
+msgid "How it goes: to the address, over Tor. The wallet there must be open."
+msgstr "届け方: Tor 経由でアドレスへ。相手のウォレットが開いている必要があります。"
+
+msgid "How it goes: by hand. You pass the payment text to the recipient yourself."
+msgstr "届け方: 手動。支払いテキストを自分で受取人に渡します。"
+
+msgid "Another way of delivery"
+msgstr "別の届け方"
+
+msgid "Hide the ways of delivery"
+msgstr "届け方を隠す"

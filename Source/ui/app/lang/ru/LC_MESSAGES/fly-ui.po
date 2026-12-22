@@ -5970,3 +5970,21 @@ msgstr "часть соединений напрямую"
 
 msgid "everything through Tor"
 msgstr "всё через Tor"
+
+msgid "Name or grin1 address…"
+msgstr "Имя или адрес grin1…"
+
+msgid "This is a payment text. It is read in “Receive”: paste it there."
+msgstr "Это текст платежа. Он читается в «Получить»: вставьте его там."
+
+msgid "How it goes: to the address, over Tor. The wallet there must be open."
+msgstr "Как дойдёт: на адрес, через Tor. Кошелёк по этому адресу должен быть открыт."
+
+msgid "How it goes: by hand. You pass the payment text to the recipient yourself."
+msgstr "Как дойдёт: вручную. Вы сами передадите текст платежа получателю."
+
+msgid "Another way of delivery"
+msgstr "Другой способ доставки"
+
+msgid "Hide the ways of delivery"
+msgstr "Скрыть способы доставки"

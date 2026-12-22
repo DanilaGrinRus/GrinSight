@@ -174,6 +174,7 @@ export component SendSheet inherits Sheet {
         }
         root.sign-automatically = Settings.auto-finalize-contacts;
         if root.stepped { root.step = 1; }
+        if root.to >= 0 { root.whom-line = ""; }
     }
     in property <bool> retrying;
     in property <bool> contact-tor-wait;
@@ -237,6 +238,23 @@ export component SendSheet inherits Sheet {
     // Retries keep the original single-page form.
     private property <bool> stepped: !root.retrying;
     in-out property <int> step: 1;
+    // 0.6.0: the first step asks whom, in one field; the ways of delivery
+    // are chosen by the wallet and shown, and the three of them by name are
+    // behind "Another way of delivery"
+    private property <string> whom-line;
+    in-out property <bool> ways-open: false;
+    private property <bool> one-field: root.stepped && !root.by-hand;
+    changed whom-line => {
+        if Pasted.kind(root.whom-line) == 1 {
+            root.close-picker();
+            root.to = root.tor-address ? -2 : -1;
+            root.address = root.whom-line;
+            root.whom-line = "";
+        } else if root.whom-line != "" && Pasted.kind(root.whom-line) == 0 && root.contacts.length > 0 {
+            root.picker-query = root.whom-line;
+            if !root.picker-open { root.pick-contact(); }
+        }
+    }
     private property <bool> on1: !root.stepped || root.step == 1;
     private property <bool> on2: !root.stepped || root.step == 2;
     private property <bool> whom-ready: (root.contact-chosen && !root.by-hand && root.contact-reason == "") || (root.to == -2 && root.address != "") || root.to == -1;
@@ -259,6 +277,19 @@ export component SendSheet inherits Sheet {
                 background: i + 1 < root.step ? Theme.muted : i + 1 == root.step ? Theme.accent : Theme.line;
             }
             Text { text: "\{i + 1} · \{name}"; color: i + 1 == root.step ? Theme.accent : Theme.muted; font-size: 12px; font-weight: i + 1 == root.step ? 700 : 500; wrap: word-wrap; }
+        }
+    }
+    if root.on1 && root.one-field && !root.ways-open && !root.contact-chosen && root.address == "": VerticalLayout {
+        spacing: 6px;
+        whom-field := Field {
+            label: @tr("Whom");
+            hint: @tr("Name or grin1 address…");
+            plain: true; with-paste: true; read-only: root.busy;
+            text <=> root.whom-line;
+        }
+        if Pasted.kind(root.whom-line) == 2: Muted {
+            text: Theme.caution + @tr("This is a payment text. It is read in “Receive”: paste it there.");
+            color: Theme.warn; wrap: word-wrap;
         }
     }
     if root.on1 && (!root.by-hand && !root.retrying && root.contacts.length > 0): VerticalLayout {
@@ -284,7 +315,7 @@ export component SendSheet inherits Sheet {
             }
         }
     }
-    if root.on1 && !root.retrying: route-bar := Segmented {
+    if root.on1 && !root.retrying && (root.ways-open || !root.one-field): route-bar := Segmented {
         route-contact := Segment {
             row: 0;
             col: 0;
@@ -427,12 +458,18 @@ export component SendSheet inherits Sheet {
             }
         }
     }
-    if root.on1 && (root.to == -2) && !root.listing: Field {
+    // how it goes, said in a line while the ways are folded
+    if root.on1 && root.one-field && !root.ways-open && !root.contact-chosen && !root.listing: Muted {
+        text: root.to == -2 ? @tr("How it goes: to the address, over Tor. The wallet there must be open.")
+            : @tr("How it goes: by hand. You pass the payment text to the recipient yourself.");
+        wrap: word-wrap;
+    }
+    if root.on1 && (root.to == -2) && !root.listing && !(root.one-field && !root.ways-open && root.address == ""): Field {
         label: @tr("Recipient's address");
         help: @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies.");
         hint: @tr("grin1… — the wallet there must be open"); plain: true; read-only: root.busy; text <=> root.address;
     }
-    if root.on1 && (root.to == -1) && !root.listing: Field {
+    if root.on1 && (root.to == -1) && !root.listing && !(root.one-field && !root.ways-open && root.address == ""): Field {
         label: @tr("Recipient's address (optional)");
         help: @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there.");
         hint: @tr("grin1… — for a payment proof"); plain: true; read-only: root.busy; text <=> root.address;
@@ -724,6 +761,15 @@ export component SendSheet inherits Sheet {
         text: @tr("Next");
         enabled: root.whom-ready && !root.busy && !root.picker-open;
         clicked => { root.step = 2; }
+    }
+    if root.stepped && root.step == 1 && root.one-field: HorizontalLayout {
+        alignment: center;
+        ways-link := Btn {
+            size: S; kind: BtnKind.text; link-arrow: false;
+            text: root.ways-open ? @tr("Hide the ways of delivery") : @tr("Another way of delivery");
+            enabled: !root.busy;
+            clicked => { root.ways-open = !root.ways-open; }
+        }
     }
     if root.stepped && root.step == 2: HorizontalLayout {
         spacing: 10px;

@@ -452,6 +452,8 @@ export component App inherits Window {
     callback choose-transfer-path();
     callback save-transfer-file(string, string, string, string);
     in-out property <int> transfer-mode;
+    // 0.6.0: the three ways of delivery by name are shown in "Send"; folded again when it closes
+    in-out property <bool> send-ways-open;
     in property <[string]> transfer-found;
     // 0.5.9: what is known of the last checked copy of this wallet
     in property <string> transfer-last;
@@ -480,6 +482,7 @@ export component App inherits Window {
     private property <int> sheet-was;
     private property <int> sheet-back;
     changed sheet => {
+        if root.sheet-was == 1 && root.sheet != 1 { root.send-ways-open = false; }
         if root.sheet-was == 28 {
             root.transfer-mode = 0;
             root.transfer-mode-changed();
@@ -1433,6 +1436,7 @@ export component App inherits Window {
             Btn { text: @tr("Cancel"); clicked => { root.sheet = 0; } }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 1: SendSheet {
+            ways-open <=> root.send-ways-open;
             can-close: !root.sheet-busy;
             contacts: root.contact-names;
             glaux-contacts: root.glaux-contacts;

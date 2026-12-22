@@ -195,6 +195,11 @@ pub(crate) fn wire_commands(app: &App) {
     let commands = app.global::<crate::ui::Commands>();
     commands.on_printable(|text| crate::commands::printable(&text));
     commands.on_search(|text| model(command_hits(&text)));
+    app.global::<crate::ui::Pasted>().on_kind(|text| match crate::recognise::what(&text) {
+        crate::recognise::What::Address => 1,
+        crate::recognise::What::PaymentText | crate::recognise::What::RequestReply => 2,
+        _ => 0,
+    });
     let weak = app.as_weak();
     commands.on_pick(move |id| {
         if let Some(app) = weak.upgrade() {

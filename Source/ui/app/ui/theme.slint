@@ -196,6 +196,8 @@ export global Pasted {
     in-out property <string> address;
     in-out property <string> payment;
     in-out property <string> invite;
+    // what a text is by its shape: 0 nothing known, 1 a wallet address, 2 a payment text
+    pure callback kind(string) -> int;
 }
 
 // 0.4.9A: whom «Ask for GRIN» was pressed for: the invoice window names

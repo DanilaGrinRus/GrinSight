@@ -1650,6 +1650,8 @@ fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
             // opened the usual way afterwards, both windows start empty
             app.set_sheet(1);
             shot("send-after")?;
+            app.set_send_ways_open(true);
+            shot("send-ways")?;
             app.set_sheet(0);
             commands.set_open(false);
             commands.set_text("".into());

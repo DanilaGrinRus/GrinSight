@@ -2363,6 +2363,8 @@ fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(),
         app.set_tor_address(true);
         app.set_send_to(-1);
         app.set_sheet(1);
+        // 0.6.0: the row of ways is one press away; this test is of that row
+        app.set_send_ways_open(true);
         screen.paint(width);
         let row: Vec<_> = ["SendSheet::route-contact", "SendSheet::route-address", "SendSheet::route-hand"].into_iter().map(|id| element(&app, id)).collect::<TestResult<_>>()?;
         for pair in row.windows(2) {

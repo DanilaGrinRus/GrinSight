@@ -11209,3 +11209,21 @@ msgstr "certaines connexions sont directes"
 
 msgid "everything through Tor"
 msgstr "tout passe par Tor"
+
+msgid "Name or grin1 address…"
+msgstr "Nom ou adresse grin1…"
+
+msgid "This is a payment text. It is read in “Receive”: paste it there."
+msgstr "Ceci est un texte de paiement. Il se lit dans « Recevoir » : collez-le là."
+
+msgid "How it goes: to the address, over Tor. The wallet there must be open."
+msgstr "Acheminement : vers l’adresse, via Tor. Le portefeuille à cette adresse doit être ouvert."
+
+msgid "How it goes: by hand. You pass the payment text to the recipient yourself."
+msgstr "Acheminement : à la main. Vous transmettez vous-même le texte du paiement au destinataire."
+
+msgid "Another way of delivery"
+msgstr "Autre mode d’acheminement"
+
+msgid "Hide the ways of delivery"
+msgstr "Masquer les modes d’acheminement"

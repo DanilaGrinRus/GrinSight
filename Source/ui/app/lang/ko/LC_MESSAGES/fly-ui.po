@@ -11209,3 +11209,21 @@ msgstr "일부 연결은 직접"
 
 msgid "everything through Tor"
 msgstr "모두 Tor 경유"
+
+msgid "Name or grin1 address…"
+msgstr "이름 또는 grin1 주소…"
+
+msgid "This is a payment text. It is read in “Receive”: paste it there."
+msgstr "결제 텍스트입니다. ‘받기’에서 읽습니다. 그곳에 붙여 넣으세요."
+
+msgid "How it goes: to the address, over Tor. The wallet there must be open."
+msgstr "전달 방식: Tor를 통해 주소로. 그 주소의 지갑이 열려 있어야 합니다."
+
+msgid "How it goes: by hand. You pass the payment text to the recipient yourself."
+msgstr "전달 방식: 수동. 결제 텍스트를 받는 사람에게 직접 전달합니다."
+
+msgid "Another way of delivery"
+msgstr "다른 전달 방식"
+
+msgid "Hide the ways of delivery"
+msgstr "전달 방식 숨기기"
