@@ -1647,12 +1647,12 @@ impl Host {
         }
         let network = secrets.network;
         let instance = secrets.instance;
-        let other_addresses = other_coins::at_unlock(&secrets.seed);
         let words = word_count(&secrets.seed);
         let reset = p.reset_guard.unwrap_or(false);
         let (places, setup, report, out) = (self.places.clone(), self.setup, self.report.clone(), self.out.clone());
         let chain_report = self.chain_report.clone();
-        let slot: Arc<Mutex<Option<Result<Opened, Fail>>>> = Arc::new(Mutex::new(None));
+        type Opening = Result<(Opened, Option<other_coins::Addresses>), Fail>;
+        let slot: Arc<Mutex<Option<Opening>>> = Arc::new(Mutex::new(None));
         let told = slot.clone();
         let transfer = transfer::Slot::default();
         let worker_slot = transfer.clone();
@@ -1660,9 +1660,12 @@ impl Host {
         let contact_worker = contact_slot.clone();
         let started = Runner::start_with_services(
             move || {
-                let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report, routes) {
+                let (session, addresses) = other_coins::alongside_open(&secrets.seed, || {
+                    session::open(&secrets, &places, &setup, reset, &report, &chain_report, routes)
+                });
+                let (bridge, outcome) = match session {
                     Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
-                        contact_worker))), Ok(opened)),
+                        contact_worker))), Ok((opened, addresses))),
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1675,7 +1678,7 @@ impl Host {
         );
         let outcome = slot.lock().ok().and_then(|mut s| s.take());
         match (started, outcome) {
-            (Ok(runner), Some(Ok(opened))) => {
+            (Ok(runner), Some(Ok((opened, other_addresses)))) => {
                 if opened.nostr_settings_changed {
                     if let Some(nostr) = self.places.nostr.as_mut() {
                         nostr.enabled = false;

@@ -20,6 +20,16 @@ fn the_z7_words_derive_the_two_fixed_public_addresses() -> Result<(), &'static s
     assert_eq!(addresses.tron, TRON);
     assert_eq!(addresses.solana, SOLANA);
     assert!(at_unlock(&[0; 16]).is_none());
+    let (opened, parallel) = alongside_open(&ENTROPY, || Some(42));
+    assert_eq!(opened, Some(42));
+    let parallel = parallel.ok_or("missing parallel addresses")?;
+    assert_eq!(parallel.tron, addresses.tron);
+    assert_eq!(parallel.solana, addresses.solana);
+    for size in [16, 24] {
+        let (result, short) = alongside_open(&ENTROPY[..size], || Err::<(), _>("guard"));
+        assert_eq!(result, Err("guard"));
+        assert!(short.is_none());
+    }
     Ok(())
 }
 
