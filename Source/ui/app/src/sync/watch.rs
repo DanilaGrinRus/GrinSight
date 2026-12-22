@@ -12,6 +12,9 @@ pub(crate) const NO_PEERS_AFTER_TOR: u64 = 5 * 60;
 /// Connected and behind the tip, with nothing in the report changing for
 /// this long.
 pub(crate) const STALLED_AFTER: u64 = 15 * 60;
+/// Tor for the wallet's address that has neither announced it nor failed
+/// for this long.
+pub(crate) const ADDRESS_AFTER: u64 = 10 * 60;
 
 /// Everything in the report that changes while the check moves.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,6 +46,7 @@ impl Mark {
 pub(crate) struct Watch {
     seen: Option<(Mark, u64)>,
     peerless_since: Option<u64>,
+    unannounced_since: Option<u64>,
 }
 
 impl Watch {
@@ -55,11 +59,12 @@ impl Watch {
     /// The stalls of this refresh. `offline`: the owner chose to stay
     /// offline, which is said by its own trouble.
     pub(crate) fn observe(&mut self, now: u64, f: &Facts, offline: bool) -> Vec<Trouble> {
+        let mut out = self.address(now, f, offline);
         if !Self::observed(f) || offline {
-            *self = Self::default();
-            return Vec::new();
+            self.seen = None;
+            self.peerless_since = None;
+            return out;
         }
-        let mut out = Vec::new();
         let peerless = f.peer_discovery.as_ref().filter(|peers| peers.connected == 0);
         match peerless {
             Some(peers) => {
@@ -88,6 +93,34 @@ impl Watch {
             });
         }
         out
+    }
+}
+
+impl Watch {
+    /// Tor for the wallet's address that stays between "started" and
+    /// "announced". A failure is another trouble, named at once.
+    fn address(&mut self, now: u64, f: &Facts, offline: bool) -> Vec<Trouble> {
+        if offline || f.tor_off || (f.answered && !f.onion.configured) {
+            self.unannounced_since = None;
+            return Vec::new();
+        }
+        if !f.answered {
+            // silence neither confirms the wait nor ends it
+            return Vec::new();
+        }
+        match f.onion.phase.as_str() {
+            // "none" is a wallet without a Tor process, a locked one for example
+            "starting" | "up" => {
+                let since = *self.unannounced_since.get_or_insert(now);
+                if now.saturating_sub(since) >= ADDRESS_AFTER {
+                    return vec![Trouble { kind: Kind::AddressQuiet, detail: fill(tr("since {}", "с {}"), &[&clock(since)]) }];
+                }
+            }
+            // the status of the Tor process was not read this time
+            "" => {}
+            _ => self.unannounced_since = None,
+        }
+        Vec::new()
     }
 }
 
@@ -170,6 +203,36 @@ mod tests {
         f.peer_discovery = peers(0, false);
         assert!(alone.observe(start, &f, false).is_empty());
         assert_eq!(kinds(&alone.observe(late, &f, false)), vec![Kind::NoPeers]);
+    }
+
+    #[test]
+    fn an_address_that_stays_unannounced_is_a_trouble_until_tor_listens_or_fails() {
+        let start: u64 = 1_800_000_000;
+        let late = start.saturating_add(ADDRESS_AFTER);
+        let tor = |phase: &str| Facts { answered: true, onion: Part { configured: true, phase: phase.into(), ..Part::default() }, ..Facts::default() };
+        let mut watch = Watch::default();
+        assert!(watch.observe(start, &tor("starting"), false).is_empty());
+        assert!(watch.observe(late.saturating_sub(1), &tor("up"), false).is_empty());
+        // the chain process is not asked: this wait is the Tor process's own
+        let quiet = watch.observe(late, &tor("up"), false);
+        assert_eq!(kinds(&quiet), vec![Kind::AddressQuiet]);
+        assert_eq!(quiet, watch.observe(late.saturating_add(600), &tor("starting"), false), "one wait keeps its words");
+        // silence and an unread status neither end the wait nor repeat it
+        assert!(watch.observe(late.saturating_add(601), &Facts::default(), false).is_empty());
+        assert!(watch.observe(late.saturating_add(602), &tor(""), false).is_empty());
+        assert_eq!(kinds(&watch.observe(late.saturating_add(603), &tor("up"), false)), vec![Kind::AddressQuiet]);
+        // an announced address ends it; a failure is the other trouble's
+        assert!(watch.observe(late.saturating_add(604), &tor("listening"), false).is_empty());
+        assert!(watch.observe(late.saturating_add(605), &tor("up"), false).is_empty(), "the count starts again");
+        for ended in [tor("failed"), Facts { tor_off: true, ..tor("up") }, Facts { answered: true, ..Facts::default() }] {
+            let mut watch = Watch::default();
+            assert!(watch.observe(start, &tor("up"), false).is_empty());
+            assert!(watch.observe(late, &ended, false).is_empty());
+            assert!(watch.observe(late.saturating_add(1), &tor("up"), false).is_empty());
+        }
+        let mut offline = Watch::default();
+        assert!(offline.observe(start, &tor("up"), true).is_empty());
+        assert!(offline.observe(late, &tor("up"), true).is_empty());
     }
 
     #[test]

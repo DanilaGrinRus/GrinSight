@@ -10871,3 +10871,11 @@ msgstr "メッセージの配信が開始されません"
 #. runtime
 msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to two minutes. Payments still go by hand (Slatepack). Check the internet connection; Tor may be blocked on this network — then choose another connection in the network settings. If it does not help, send the error report."
 msgstr "連続して数回失敗しました。ウォレットは最大2分の間隔を空けて再試行を続けます。支払いは引き続き手動（Slatepack）で渡せます。インターネット接続を確認してください。このネットワークでは Tor が遮断されている可能性があります。その場合はネットワーク設定で別の接続を選んでください。解決しない場合はエラーレポートを送信してください。"
+
+#. runtime
+msgid "Your address has not been announced through Tor"
+msgstr "あなたのアドレスはまだ Tor で公開されていません"
+
+#. runtime
+msgid "Tor has been connecting or announcing your address for more than ten minutes. Until it is announced, payments to your address cannot arrive; a payment can go by hand (Slatepack). The wallet keeps trying by itself. Check the internet connection; if Tor is blocked on this network, add bridges or choose another connection in the network settings."
+msgstr "Tor の接続またはアドレスの公開に10分以上かかっています。公開されるまで、あなたのアドレス宛ての支払いは届きません。支払いは手動（Slatepack）で渡せます。ウォレットは自動で再試行を続けます。インターネット接続を確認してください。このネットワークで Tor が遮断されている場合は、ブリッジを追加するか、ネットワーク設定で別の接続を選んでください。"

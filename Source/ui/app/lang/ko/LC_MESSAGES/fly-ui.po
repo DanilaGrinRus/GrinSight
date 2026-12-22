@@ -10871,3 +10871,11 @@ msgstr "메시지 전달이 시작되지 않음"
 #. runtime
 msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to two minutes. Payments still go by hand (Slatepack). Check the internet connection; Tor may be blocked on this network — then choose another connection in the network settings. If it does not help, send the error report."
 msgstr "여러 번 연속으로 실패했습니다. 지갑은 계속 시도하며, 이제 최대 2분 간격으로 시도합니다. 결제는 여전히 수동(Slatepack)으로 전달할 수 있습니다. 인터넷 연결을 확인하세요. 이 네트워크에서 Tor가 차단되었을 수 있습니다. 그런 경우 네트워크 설정에서 다른 연결을 선택하세요. 도움이 되지 않으면 오류 보고서를 보내세요."
+
+#. runtime
+msgid "Your address has not been announced through Tor"
+msgstr "내 주소가 아직 Tor에 공지되지 않음"
+
+#. runtime
+msgid "Tor has been connecting or announcing your address for more than ten minutes. Until it is announced, payments to your address cannot arrive; a payment can go by hand (Slatepack). The wallet keeps trying by itself. Check the internet connection; if Tor is blocked on this network, add bridges or choose another connection in the network settings."
+msgstr "Tor가 10분 넘게 연결 중이거나 주소를 공지하는 중입니다. 주소가 공지될 때까지 내 주소로 보내는 결제는 도착할 수 없습니다. 결제는 수동(Slatepack)으로 전달할 수 있습니다. 지갑은 스스로 계속 시도합니다. 인터넷 연결을 확인하세요. 이 네트워크에서 Tor가 차단되었다면 브리지를 추가하거나 네트워크 설정에서 다른 연결을 선택하세요."

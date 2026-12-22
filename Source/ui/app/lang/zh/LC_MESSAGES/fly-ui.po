@@ -10871,3 +10871,11 @@ msgstr "消息投递无法启动"
 #. runtime
 msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to two minutes. Payments still go by hand (Slatepack). Check the internet connection; Tor may be blocked on this network — then choose another connection in the network settings. If it does not help, send the error report."
 msgstr "它已连续多次失败。钱包会继续尝试，现在每次间隔最长两分钟。付款仍可手动交付（Slatepack）。请检查互联网连接；当前网络可能封锁了 Tor——此时请在网络设置中选择其他连接。如果仍无效，请发送错误报告。"
+
+#. runtime
+msgid "Your address has not been announced through Tor"
+msgstr "您的地址仍未通过 Tor 公布"
+
+#. runtime
+msgid "Tor has been connecting or announcing your address for more than ten minutes. Until it is announced, payments to your address cannot arrive; a payment can go by hand (Slatepack). The wallet keeps trying by itself. Check the internet connection; if Tor is blocked on this network, add bridges or choose another connection in the network settings."
+msgstr "Tor 连接或公布您的地址已超过十分钟。在地址公布之前，发往您地址的付款无法到达；付款可以手动交付（Slatepack）。钱包会自行继续尝试。请检查互联网连接；如果当前网络封锁了 Tor，请添加网桥或在网络设置中选择其他连接。"

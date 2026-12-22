@@ -1256,6 +1256,8 @@ pub(crate) enum Kind {
     KeysElsewhere,
     /// Tor for the wallet's address does not work.
     AddressTor,
+    /// Tor for the wallet's address has not announced it for a while.
+    AddressQuiet,
     /// A payment sent to an address through Tor did not get through.
     TorSend,
     HistoryRead,
@@ -1483,6 +1485,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
             tr("Automatic receive could not be enabled", "Не удалось включить автоприём"),
             tr("The wallet could not save the setting. Check access to the wallet files. Incoming payments can still be approved manually.", "Кошелёк не смог сохранить настройку. Проверьте доступ к файлам кошелька. Входящие платежи можно принять вручную."),
         ),
+        Kind::AddressQuiet => (
+            tr("Your address has not been announced through Tor", "Ваш адрес всё ещё не объявлен в Tor"),
+            tr("Tor has been connecting or announcing your address for more than ten minutes. Until it is announced, payments to your address cannot arrive; a payment can go by hand (Slatepack). The wallet keeps trying by itself. Check the internet connection; if Tor is blocked on this network, add bridges or choose another connection in the network settings.", "Tor подключается или объявляет ваш адрес дольше десяти минут. Пока адрес не объявлен, платежи на него прийти не могут; платёж можно передать вручную (Slatepack). Кошелёк продолжает попытки сам. Проверьте подключение к интернету; если в этой сети закрыт Tor, добавьте мосты или выберите другое подключение в настройках сети."),
+        ),
         Kind::AddressTor => (
             tr("Tor for your address does not work", "Tor для вашего адреса не работает"),
             tr("The wallet starts it again by itself. Meanwhile payments to an address go by hand: the Slatepack text. Check the internet connection if this stays.", "Кошелёк запускает его снова сам. Пока платежи на адрес передаются вручную — текстом Slatepack. Если не проходит — проверьте интернет."),
@@ -1570,7 +1576,7 @@ impl Journal {
             Kind::NotSent => facts.answered && facts.chain.phase == "ready",
             Kind::DeliveryProblem => facts.answered && (facts.nostr_off || !facts.transport.configured
                 || facts.transport.phase == "ready"),
-            Kind::AddressTor | Kind::TorSend => facts.answered
+            Kind::AddressTor | Kind::AddressQuiet | Kind::TorSend => facts.answered
                 && (!facts.onion.configured || !facts.onion.phase.is_empty()),
             Kind::PaymentCommand | Kind::MessageSend => false,
             Kind::NoPeers | Kind::SyncStalled => Watch::observed(facts),
