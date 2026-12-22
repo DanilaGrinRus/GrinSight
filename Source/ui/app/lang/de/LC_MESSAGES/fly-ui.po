@@ -11261,3 +11261,75 @@ msgstr "Zuletzt bezahlt"
 
 msgid "Review and sign"
 msgstr "Prüfen und signieren"
+
+#. runtime
+msgid "the name"
+msgstr "den Namen"
+
+#. runtime
+msgid "the Nostr key"
+msgstr "den Nostr-Schlüssel"
+
+#. runtime
+msgid "the delivery servers"
+msgstr "die Zustellserver"
+
+#. runtime
+msgid "the GlauxMail keys"
+msgstr "die GlauxMail-Schlüssel"
+
+#. runtime
+msgid "the I2P address"
+msgstr "die I2P-Adresse"
+
+#. runtime
+msgid "no I2P address in this card"
+msgstr "in dieser Karte fehlt die I2P-Adresse"
+
+#. runtime
+msgid "the Grin address"
+msgstr "die Grin-Adresse"
+
+#. runtime
+msgid "no Grin address in this card"
+msgstr "in dieser Karte fehlt die Grin-Adresse"
+
+#. runtime
+msgid "An update of a saved contact: issue #{} replaces #{}."
+msgstr "Aktualisierung eines gespeicherten Kontakts: Ausgabe Nr. {} ersetzt Nr. {}."
+
+#. runtime
+msgid "It is signed by the same identity as the saved card."
+msgstr "Signiert von derselben Identität wie die gespeicherte Karte."
+
+#. runtime
+msgid "The details are the same."
+msgstr "Die Angaben sind dieselben."
+
+#. runtime
+msgid "What differs: {}."
+msgstr "Was sich unterscheidet: {}."
+
+#. runtime
+msgid "A channel whose key changed is confirmed anew before it is used by itself."
+msgstr "Ein Kanal mit geändertem Schlüssel wird neu bestätigt, bevor er selbstständig arbeitet."
+
+#. runtime
+msgid "The six-word check of this contact stays."
+msgstr "Der Sechs-Wörter-Abgleich mit diesem Kontakt bleibt bestehen."
+
+#. runtime
+msgid "The identity of this contact is not compared yet."
+msgstr "Die Identität dieses Kontakts ist noch nicht abgeglichen."
+
+#. runtime
+msgid "This card is already saved."
+msgstr "Diese Karte ist bereits gespeichert."
+
+#. runtime
+msgid "This card is older than the saved one: issue #{} against #{}. The wallet will not accept it."
+msgstr "Diese Karte ist älter als die gespeicherte: Ausgabe Nr. {} gegenüber Nr. {}. Die Wallet nimmt sie nicht an."
+
+#. runtime
+msgid "A card with the same issue number and other contents is already saved. The wallet will not accept this one."
+msgstr "Eine Karte mit derselben Ausgabenummer und anderem Inhalt ist bereits gespeichert. Die Wallet nimmt diese nicht an."

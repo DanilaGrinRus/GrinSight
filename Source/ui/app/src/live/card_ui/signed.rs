@@ -4,6 +4,7 @@ use super::*;
 mod mail;
 mod issue;
 mod actions;
+mod update;
 pub(crate) use actions::{Pending, Person, Routes};
 pub(crate) use mail::check_v2;
 
@@ -102,6 +103,11 @@ fn read(value: &Value, testnet: bool) -> Option<Preview> {
     if label.mixed_scripts {
         details.push('\n');
         details.push_str(tr("The name mixes alphabets. Check the identity carefully.", "В имени смешаны алфавиты. Внимательно сверьте личность."));
+    }
+    // 0.5.8: a card of a saved contact says first what it would change
+    let update = update::words(value.get("saved"), serial)?;
+    if !update.is_empty() {
+        details = format!("{update}\n\n{details}");
     }
     let mut legacy = Vec::new();
     if let Some(rows) = value.get("legacy") {
@@ -296,6 +302,11 @@ mod tests {
             "verified":false, "upgrade_required":true,
         });
         assert!(read(&valid, false).is_some_and(|p| p.upgrade && p.name == "Ana"));
+        let mut update = valid.clone();
+        update["saved"] = json!({"serial":"7","order":"newer","checked":true,"changed":["relays"]});
+        assert!(read(&update, false).is_some_and(|p| p.details.starts_with("An update of a saved contact")));
+        update["saved"]["order"] = json!("sideways");
+        assert!(read(&update, false).is_none(), "an answer about the saved contact that is not known is not shown");
         assert!(read(&valid, true).is_none());
         let mut matching = valid.clone();
         matching["legacy"] = json!([{"name":"Ana","transport":"glaux"}]);

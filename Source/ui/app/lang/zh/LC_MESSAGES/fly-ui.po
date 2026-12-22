@@ -11261,3 +11261,75 @@ msgstr "最近付款"
 
 msgid "Review and sign"
 msgstr "检查并签名"
+
+#. runtime
+msgid "the name"
+msgstr "名称"
+
+#. runtime
+msgid "the Nostr key"
+msgstr "Nostr 密钥"
+
+#. runtime
+msgid "the delivery servers"
+msgstr "投递服务器"
+
+#. runtime
+msgid "the GlauxMail keys"
+msgstr "GlauxMail 密钥"
+
+#. runtime
+msgid "the I2P address"
+msgstr "I2P 地址"
+
+#. runtime
+msgid "no I2P address in this card"
+msgstr "此名片中没有 I2P 地址"
+
+#. runtime
+msgid "the Grin address"
+msgstr "Grin 地址"
+
+#. runtime
+msgid "no Grin address in this card"
+msgstr "此名片中没有 Grin 地址"
+
+#. runtime
+msgid "An update of a saved contact: issue #{} replaces #{}."
+msgstr "已保存联系人的更新：第 {} 版将替换第 {} 版。"
+
+#. runtime
+msgid "It is signed by the same identity as the saved card."
+msgstr "由与已保存名片相同的身份签名。"
+
+#. runtime
+msgid "The details are the same."
+msgstr "信息没有变化。"
+
+#. runtime
+msgid "What differs: {}."
+msgstr "不同之处：{}。"
+
+#. runtime
+msgid "A channel whose key changed is confirmed anew before it is used by itself."
+msgstr "密钥已更改的通道需重新确认后才会自动工作。"
+
+#. runtime
+msgid "The six-word check of this contact stays."
+msgstr "与此联系人的六词核对保持有效。"
+
+#. runtime
+msgid "The identity of this contact is not compared yet."
+msgstr "此联系人的身份尚未核对。"
+
+#. runtime
+msgid "This card is already saved."
+msgstr "此名片已保存。"
+
+#. runtime
+msgid "This card is older than the saved one: issue #{} against #{}. The wallet will not accept it."
+msgstr "此名片比已保存的旧：第 {} 版对第 {} 版。钱包不会接受它。"
+
+#. runtime
+msgid "A card with the same issue number and other contents is already saved. The wallet will not accept this one."
+msgstr "已保存一张版本号相同但内容不同的名片。钱包不会接受这一张。"

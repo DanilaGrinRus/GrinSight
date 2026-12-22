@@ -10,6 +10,8 @@ mod legacy;
 mod mail;
 #[path = "rpc_routes.rs"]
 mod routes;
+#[path = "rpc_saved.rs"]
+mod saved;
 use super::*;
 use crate::{bad_params, fail, glaux_transport::GlauxIdentity, Host, HostFail, OpenWallet, Secret};
 use bech32::{FromBase32, ToBase32, Variant};
@@ -382,6 +384,9 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
             let (card, mut response) = preview(input, wallet.network).map_err(bad_params)?;
             legacy::preview(wallet, &card, &mut response).map_err(bad_params)?;
             let upgrade = crate::profile::contact_upgrade_required(&host.places.profile)?;
+            if !upgrade {
+                saved::preview(wallet, &card, &mut response).map_err(bad_params)?;
+            }
             response
                 .as_object_mut()
                 .ok_or_else(|| bad_params("preview"))?

@@ -11261,3 +11261,75 @@ msgstr "최근에 보낸 사람"
 
 msgid "Review and sign"
 msgstr "확인하고 서명"
+
+#. runtime
+msgid "the name"
+msgstr "이름"
+
+#. runtime
+msgid "the Nostr key"
+msgstr "Nostr 키"
+
+#. runtime
+msgid "the delivery servers"
+msgstr "전달 서버"
+
+#. runtime
+msgid "the GlauxMail keys"
+msgstr "GlauxMail 키"
+
+#. runtime
+msgid "the I2P address"
+msgstr "I2P 주소"
+
+#. runtime
+msgid "no I2P address in this card"
+msgstr "이 명함에는 I2P 주소가 없음"
+
+#. runtime
+msgid "the Grin address"
+msgstr "Grin 주소"
+
+#. runtime
+msgid "no Grin address in this card"
+msgstr "이 명함에는 Grin 주소가 없음"
+
+#. runtime
+msgid "An update of a saved contact: issue #{} replaces #{}."
+msgstr "저장된 연락처의 업데이트: {}번 발행이 {}번을 대체합니다."
+
+#. runtime
+msgid "It is signed by the same identity as the saved card."
+msgstr "저장된 명함과 같은 신원이 서명했습니다."
+
+#. runtime
+msgid "The details are the same."
+msgstr "정보는 같습니다."
+
+#. runtime
+msgid "What differs: {}."
+msgstr "달라지는 것: {}."
+
+#. runtime
+msgid "A channel whose key changed is confirmed anew before it is used by itself."
+msgstr "키가 바뀐 채널은 스스로 동작하기 전에 다시 확인됩니다."
+
+#. runtime
+msgid "The six-word check of this contact stays."
+msgstr "이 연락처와의 여섯 단어 확인은 유지됩니다."
+
+#. runtime
+msgid "The identity of this contact is not compared yet."
+msgstr "이 연락처의 신원은 아직 확인되지 않았습니다."
+
+#. runtime
+msgid "This card is already saved."
+msgstr "이 명함은 이미 저장되어 있습니다."
+
+#. runtime
+msgid "This card is older than the saved one: issue #{} against #{}. The wallet will not accept it."
+msgstr "이 명함은 저장된 것보다 오래되었습니다: {}번 대 {}번. 지갑은 받아들이지 않습니다."
+
+#. runtime
+msgid "A card with the same issue number and other contents is already saved. The wallet will not accept this one."
+msgstr "같은 발행 번호에 내용이 다른 명함이 이미 저장되어 있습니다. 지갑은 이 명함을 받아들이지 않습니다."
