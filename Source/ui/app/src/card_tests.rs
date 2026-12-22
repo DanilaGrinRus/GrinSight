@@ -3402,7 +3402,8 @@ fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<d
                 previous = right;
             }
             let mut previous = 0.;
-            for label in ["Network center", "Waiting for the public nodes", "Hide personal data", "Lock"] {
+            // 0.6.0: with problems listed the header says so in one word
+            for label in ["Network center", "There are problems", "Hide personal data", "Lock"] {
                 let action = button(&app, label)?;
                 let left = action.absolute_position().x;
                 let right = left + action.size().width;

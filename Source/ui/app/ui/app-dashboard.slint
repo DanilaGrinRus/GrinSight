@@ -346,7 +346,7 @@ export component Dashboard inherits Rectangle {
     private property <bool> choosing-chat;
     changed chat-key => { root.choosing-chat = false; }
     property <bool> narrow: root.width < 760px;
-    // 0.6.0: one word for the whole state on a phone. "Everything works" is
+    // 0.6.0: one word for the whole state. "Everything works" is
     // said only when the check is done and nothing is listed in Problems;
     // while the check runs, its own words stay.
     private property <bool> one-good: root.active-problems == 0 && root.verified-good;
@@ -459,8 +459,10 @@ export component Dashboard inherits Rectangle {
                                 border-color: Theme.accent;
                                 background: flow-status-area.has-hover ? Theme.soft : transparent;
                                 accessible-role: button;
-                                private property <string> status: Gauge.at-tip && root.verified-good && Gauge.clock != ""
-                                    ? @tr("Synced in {}", Gauge.clock) : root.verified-chip;
+                                // 0.6.0: the same one word as on a phone; how long the check took is
+                                // said only while nothing is wrong
+                                private property <string> status: root.active-problems == 0 && Gauge.at-tip && root.verified-good && Gauge.clock != ""
+                                    ? @tr("Synced in {}", Gauge.clock) : root.one-word;
                                 accessible-label: self.status;
                                 accessible-action-default => { root.open(15); }
                                 HorizontalLayout {
@@ -472,11 +474,11 @@ export component Dashboard inherits Rectangle {
                                         width: 8px;
                                         height: 8px;
                                         border-radius: 4px;
-                                        background: root.verified-good ? Theme.state-ok : Theme.muted;
+                                        background: root.one-good ? Theme.state-ok : root.active-problems > 0 ? Theme.warn : Theme.muted;
                                     } }
                                     Text {
-                                        text: root.width < 980px && root.verified-good && !Gauge.timing ? @tr("Ready") : flow-status.status;
-                                        color: root.verified-good ? Theme.text : Theme.muted;
+                                        text: root.width < 980px && root.one-good && !Gauge.timing ? @tr("Ready") : flow-status.status;
+                                        color: root.one-good || root.active-problems > 0 ? Theme.text : Theme.muted;
                                         font-size: root.width < 980px ? 12px : 13px;
                                         vertical-alignment: center;
                                         min-width: 0px;
@@ -598,7 +600,10 @@ export component Dashboard inherits Rectangle {
                                 color: Theme.muted;
                                 font-size: 13px;
                             }
+                            // 0.6.0: once the check is done the word in the header says so. The
+                            // row keeps its place: finishing the check must not move the buttons.
                             flow-sync-place := BalanceSync {
+                                visible: !root.verified-good || Money.searching;
                                 search-progress: root.search-progress;
                                 verified: root.verified-good;
                                 status: root.sync-readiness;

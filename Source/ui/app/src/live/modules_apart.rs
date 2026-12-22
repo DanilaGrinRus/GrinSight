@@ -924,7 +924,8 @@ mod tests {
             refresh(&facts, false);
             let row = ElementHandle::find_by_element_id(&app, id).next().ok_or("balance status row")?;
             let height = row.size().height;
-            // 0.6.0: on a phone a finished check is said by the word above the card, and the row gives its place up
+            // 0.6.0: on a phone a finished check is said by the word above the card, and the row gives its place up;
+            // on a desktop the row is emptied and keeps its place, so that the buttons do not move
             let done_height = if width == 360 { 0. } else { height };
             assert!(height > 0. && !gauge.get_elapsed().is_empty());
             assert_eq!(gauge.get_stage(), "Сбор состояния сети");
@@ -1023,7 +1024,8 @@ mod tests {
         };
         crate::live::show_money(&app, Some((7_500_000_000, 0, 0, 0, false)));
         frames(3);
-        assert!(has("Синхронизировано за 7 с") && has("Неполадки · 2"));
+        // 0.6.0: with problems listed the header says so instead of the time the check took
+        assert!(has("Работает, но не всё") && has("Неполадки · 2"));
         assert!(!has("в резерве 0.00") && !has("созревает 0.00"));
         assert!(!has("Переписка · 3"));
         capture("quiet.bmp")?;

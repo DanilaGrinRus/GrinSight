@@ -1508,6 +1508,22 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
             shot("home-checking")?;
             assert!(label(tr("Checking the chain", "Сверяется с сетью")) && !label(tr("Everything works", "Всё работает")), "{lang} {width}");
         }
+        // 0.6.0: the same word in the header of a wide window
+        app.global::<Device>().set_phone(false);
+        window.set_size(PhysicalSize::new(1440, 900));
+        for (name, good, problems, word) in [
+            ("home-good", true, 0, tr("Everything works", "Всё работает")),
+            ("home-partly", true, 1, tr("Works, but not everything", "Работает, но не всё")),
+            ("home-problems", false, 2, tr("There are problems", "Есть неполадки")),
+            ("home-checking", false, 0, tr("Checking the chain", "Сверяется с сетью")),
+        ] {
+            app.set_verified_good(good);
+            app.set_verified_chip(if good { tr("Synced", "Синхронизирован") } else { tr("Checking the chain", "Сверяется с сетью") }.into());
+            app.set_active_problems(problems);
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            draw(&window, &dir.join(format!("{lang}-aurora-1440-{name}.bmp")))?;
+            assert!(i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, word).next().is_some(), "{lang} 1440 {name}");
+        }
     }
     Ok(())
 }
