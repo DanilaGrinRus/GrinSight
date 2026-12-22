@@ -107,7 +107,7 @@ export component PaymentMethods inherits VerticalLayout {
             && ContactRoutes.rows[root.endpoint(channel)].i2p;
     }
     private property <int> chat-index: ContactRoutes.preferred(root.contact);
-    private property <string> chat: !ContactRoutes.chat(root.chat-index) ? "" : ContactRoutes.rows[root.chat-index].glaux ? "GlauxMail" : "Nostr";
+    private property <string> chat: !ContactRoutes.chat-ready(root.chat-index) ? "" : ContactRoutes.rows[root.chat-index].glaux ? "GlauxMail" : "Nostr";
     pure function eligible(channel: string) -> bool {
         return channel != "" && root.ready(channel) && root.checked(channel);
     }
@@ -229,21 +229,24 @@ export component PeoplePage inherits Rectangle {
     private property <bool> full-address;
     private property <int> target: root.valid ? ContactRoutes.preferred(root.selected) : -1;
     private property <int> mode: root.valid ? ContactRoutes.rows[root.selected].mode : 0;
-    private property <bool> write-ready: ContactRoutes.chat(root.target) && ContactRoutes.rows[root.target].available;
+    private property <bool> write-ready: ContactRoutes.chat(root.target) && ContactRoutes.rows[root.target].available
+        && (root.mode != 0 || ContactRoutes.peer(root.target) < 0 || ContactRoutes.chat-ready(root.target));
     pure function route-warning(i: int) -> bool {
         if !ContactRoutes.chat(i) { return false; }
         let r = ContactRoutes.rows[i];
         if r.glaux { return Glaux.enabled && (Glaux.problem != "" || (r.available && !r.i2p) || (r.i2p && Glaux.i2p-failed)); }
-        return r.nostr-down || (r.available && r.route != "" && r.route != "tor" && r.route != "socks5");
+        return r.chat-down || ContactRoutes.direct-risk(i);
     }
     pure function route-info(i: int) -> string {
         if !ContactRoutes.chat(i) { return @tr("Details missing"); }
         let r = ContactRoutes.rows[i];
         let label = (r.glaux ? "GlauxMail" : "Nostr") + " · " + (r.verified ? @tr("Contact verified") : @tr("Contact not verified"));
-        if !r.available { return label + " · " + (r.reason == "" ? @tr("Unavailable") : r.reason); }
+        if !r.available || r.chat-down || (!r.glaux && r.route == "") {
+            let status = r.reason != "" ? r.reason : (!r.available || r.chat-down) ? @tr("Unavailable") : @tr("Service not confirmed");
+            return label + " · " + status + (ContactRoutes.direct-risk(i) ? " · " + @tr("IP may be visible") : "");
+        }
         return label + " · " + (r.glaux ? r.i2p ? "I2P" : @tr("IP may be visible")
-            : r.route == "" ? (Lamps.nostr == "" ? @tr("Service not confirmed") : Lamps.nostr)
-            : r.route == "tor" ? @tr("via Tor") : r.route == "socks5" ? "SOCKS5" : @tr("IP may be visible"));
+            : r.route == "tor" ? @tr("via Tor") : r.route == "socks5" ? "SOCKS5" : ContactRoutes.direct-risk(i) ? @tr("IP may be visible") : @tr("Service not confirmed"));
     }
     function new-group() {
         root.adding = false; root.group-name = ""; root.first = "";

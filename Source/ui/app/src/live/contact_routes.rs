@@ -96,6 +96,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
     let nostr_route = if only_payments_down { lamps.get_nostr_configured() } else { lamps.get_nostr_route() };
     let glaux_ui = app.global::<crate::ui::Glaux>();
     let glaux_route = glaux_ui.get_route();
+    let glaux_down = !glaux_ui.get_known() || !glaux_ui.get_problem().is_empty();
     let mut endpoints = Vec::with_capacity(rows.len());
     let count = rows.len().saturating_sub(f.links.len() / 2);
     for (c, row) in f.contacts.iter().zip(rows.iter_mut()) {
@@ -136,11 +137,11 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             key: c.key.clone().into(),
             glaux: c.glaux,
             nostr: !c.glaux && !c.npub.is_empty(),
-            nostr_down: !c.glaux && nostr_down,
+            chat_down: if c.glaux { glaux_down } else { nostr_down },
             available,
             verified: c.checked && !row.mismatch,
             fully_verified: false, partial: false,
-            // A linked transport does not inherit its neighbour's verification.
+            // Only the owner of the stored address can supply the check to coverage().
             address_verified: c.checked && !row.mismatch && c.address.is_some(),
             pay_ready: can_pay(app, c),
             tor_ready,
@@ -149,6 +150,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
                 if c.needs_signed_invite { glaux::renew_note().into() }
                 else if !glaux_ui.get_enabled() { tr("Off", "Выключено").into() }
                 else if !available { glaux_ui.get_i2p_status() }
+                else if glaux_down { tr("Check status", "Проверить статус").into() }
                 else { Default::default() }
             } else { lamps.get_nostr() },
             i2p: c.glaux && (c.glaux_route == glaux::Route::I2p
@@ -398,6 +400,76 @@ mod tests {
         view.links.remove(&nostr.key);
         arrange(&mut view);
         assert!(view.links.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn automatic_chat_uses_a_healthy_fallback_and_keeps_manual_selection() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        let routes = app.global::<ContactRoutes>();
+        let update = |n_down, g_down, mode, via: &str| routes.set_rows(crate::model(vec![
+            ContactEndpoint { key: "n".into(), peer: 1, mode, nostr: true, available: true, chat_down: n_down, route: via.into(), ..Default::default() },
+            ContactEndpoint { key: "g".into(), peer: 0, mode, glaux: true, available: true, chat_down: g_down, i2p: true, ..Default::default() },
+        ]));
+        update(false, false, 0, "tor");
+        assert_eq!(routes.invoke_preferred(1), 0);
+        assert!(!routes.invoke_direct_risk(0));
+        update(true, false, 0, "");
+        assert_eq!(routes.invoke_preferred(0), 1);
+        assert!(!routes.invoke_direct_risk(0));
+        let lamps = app.global::<crate::ui::Lamps>();
+        lamps.set_nostr_configured("direct".into());
+        assert!(routes.invoke_direct_risk(0));
+        assert!(!routes.invoke_chat_ready(0));
+        assert_eq!(routes.invoke_preferred(0), 1);
+        update(false, false, 0, "");
+        assert!(routes.invoke_direct_risk(0));
+        lamps.set_nostr_configured("tor".into());
+        assert!(!routes.invoke_direct_risk(0));
+        lamps.set_nostr_configured("socks5".into());
+        assert!(!routes.invoke_direct_risk(0));
+        lamps.set_nostr_configured("".into());
+        update(true, true, 0, "");
+        for i in [0, 1] {
+            assert_eq!(routes.invoke_preferred(i), i);
+            assert!(!routes.invoke_chat_ready(i));
+        }
+        update(false, false, 1, "direct");
+        assert_eq!(routes.invoke_preferred(0), 1);
+        assert!(routes.invoke_direct_risk(0));
+        assert!(!routes.invoke_direct_risk(1));
+        update(false, false, 0, "socks5");
+        assert_eq!(routes.invoke_preferred(1), 0);
+        assert!(!routes.invoke_direct_risk(0));
+        Ok(())
+    }
+
+    #[test]
+    fn tor_uses_the_address_checked_on_the_second_endpoint_only() -> Result<(), Box<dyn std::error::Error>> {
+        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        let mut view = pair();
+        arrange(&mut view);
+        let [n, g] = view.contacts.as_mut_slice() else { return Err("expected a pair".into()) };
+        g.address = n.address.take();
+        g.checked = true;
+        n.checked = false;
+        let f = Flow { contacts: view.contacts, links: view.links, ..Flow::default() };
+        let mut rows = [Contact::default(), Contact::default()];
+        show(&app, &f, &mut rows);
+        let endpoints = app.global::<ContactRoutes>().get_rows();
+        assert_eq!(endpoints.row_count(), 2);
+        assert!(endpoints.iter().all(|r| r.address == crate::SAMPLE_ADDRESS && r.address_verified && r.partial));
+        assert!(!endpoints.row_data(0).ok_or("Nostr")?.verified);
+        assert!(endpoints.row_data(1).ok_or("GlauxMail")?.verified);
+        rows[1].mismatch = true;
+        show(&app, &f, &mut rows);
+        assert!(app.global::<ContactRoutes>().get_rows().iter().all(|r| !r.address_verified));
         Ok(())
     }
 
