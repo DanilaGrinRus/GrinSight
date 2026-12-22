@@ -135,7 +135,7 @@ fn a_payment_is_followed_on_the_chain() -> TestResult {
     let mut a = Proc::with_chain(HOST_TEST, &t.0, "a", Some(&relay), &peer)?;
     let mut b = Proc::with_chain(HOST_TEST, &t.0, "b", Some(&relay), &peer)?;
     let st = a.status()?;
-    assert_eq!((*st.get_or_null("chain")), json!({"configured": true, "phase": "none", "error": null, "problem": null, "starts": 0}));
+    assert_eq!((*st.get_or_null("chain")), json!({"configured": true, "phase": "none", "error": null, "problem": null, "starts": 0, "failures": 0}));
     assert!(chain.processes()?.is_empty(), "no profile is open, no chain process runs");
     // The test host gives a new profile a position of its own before any
     // chain is there; put on the chain it has missed blocks and searches.

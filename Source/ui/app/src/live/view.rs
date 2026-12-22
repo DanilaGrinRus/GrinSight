@@ -270,6 +270,7 @@ pub(super) fn gather_from(
                 error: word("error"),
                 problem: word("problem"),
                 starts: p.and_then(|p| p.get("starts")).and_then(Value::as_u64).unwrap_or(0),
+                failures: p.and_then(|p| p.get("failures")).and_then(Value::as_u64).unwrap_or(0),
             }
         };
         view.sync.answered = true;

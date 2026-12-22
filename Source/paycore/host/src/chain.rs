@@ -278,6 +278,21 @@ pub struct ChainReport {
     pub problem: Option<String>,
     /// How many times a process has been started for this profile session.
     pub starts: u32,
+    /// How many times in a row the process failed to start or stopped early.
+    pub failures: u32,
+}
+
+/// The longest pause before a failed chain process is started again.
+const LONGEST_PAUSE: Duration = Duration::from_secs(300);
+/// A process that worked this long before it stopped did not fail to start.
+const STEADY: Duration = Duration::from_secs(300);
+
+/// The pause before the next start: the set one after the first failure,
+/// doubled with every further one in a row, and no longer than five minutes
+/// unless the set pause itself is longer.
+fn pause(retry: Duration, failures: u32) -> Duration {
+    let doublings = failures.saturating_sub(1).min(16);
+    retry.saturating_mul(2u32.saturating_pow(doublings)).min(LONGEST_PAUSE.max(retry))
 }
 
 /// Shared between the worker, which writes it, and the interface's thread.
@@ -293,7 +308,7 @@ fn update(report: &SharedChainReport, change: impl FnOnce(&mut ChainReport)) {
 
 enum Stage {
     Starting(Starting),
-    Ready(PipeChain),
+    Ready(PipeChain, Instant),
     Down(Instant),
 }
 
@@ -307,6 +322,8 @@ pub struct HostChain {
     /// The change of the bridges the running process was started under (K201).
     turn: u64,
     problem_due: bool,
+    /// Failures in a row; they lengthen the pause before the next start.
+    failures: u32,
 }
 
 impl HostChain {
@@ -320,6 +337,7 @@ impl HostChain {
             told_off: false,
             turn: 0,
             problem_due: false,
+            failures: 0,
         };
         chain.launch();
         chain
@@ -367,8 +385,19 @@ impl HostChain {
                     r.starts = r.starts.saturating_add(1);
                 });
             }
-            Err(why) => self.down(why),
+            Err(why) => self.fail(why, None),
         }
+    }
+
+    /// The process did not start, or stopped by itself after `lived`.
+    fn fail(&mut self, why: String, lived: Option<Duration>) {
+        if lived.is_some_and(|lived| lived >= STEADY) {
+            self.failures = 0;
+        }
+        self.failures = self.failures.saturating_add(1);
+        let failures = self.failures;
+        self.down(why);
+        update(&self.report, |r| r.failures = failures);
     }
 
     fn down(&mut self, why: String) {
@@ -403,18 +432,19 @@ impl HostChain {
             Stage::Starting(starting) => match starting.poll() {
                 None => {}
                 Some(Ok(chain)) => {
-                    self.stage = Stage::Ready(chain);
+                    self.stage = Stage::Ready(chain, Instant::now());
                     update(&self.report, |r| r.phase = Phase::Ready);
                 }
-                Some(Err(why)) => self.down(why),
+                Some(Err(why)) => self.fail(why, None),
             },
-            Stage::Ready(chain) => {
+            Stage::Ready(chain, since) => {
                 if !chain.alive() {
-                    self.down("the chain process stopped".to_string());
+                    let lived = since.elapsed();
+                    self.fail("the chain process stopped".to_string(), Some(lived));
                 }
             }
             Stage::Down(since) => {
-                if since.elapsed() >= self.launcher.retry {
+                if since.elapsed() >= pause(self.launcher.retry, self.failures) {
                     self.launch();
                 }
             }
@@ -422,13 +452,13 @@ impl HostChain {
         // K193: the switch moved while the process runs - it is told, and
         // told again at the next call if it did not take it up
         let want = tor_is_off(&self.launcher.tor_off);
-        if let Stage::Ready(chain) = &mut self.stage {
+        if let Stage::Ready(chain, _) = &mut self.stage {
             if self.launcher.tor_off.way().is_none() && want != self.told_off && chain.set_tor(want) {
                 self.told_off = want;
             }
         }
         match &mut self.stage {
-            Stage::Ready(chain) => Some(chain),
+            Stage::Ready(chain, _) => Some(chain),
             _ => None,
         }
     }
@@ -569,7 +599,7 @@ impl ChainFeed for HostChain {
             if route.payments_allowed() && route.chain_turn() == self.turn
                 && (route.way().is_some() || tor_is_off(route) == self.told_off)
             {
-                if let Stage::Ready(chain) = &mut self.stage {
+                if let Stage::Ready(chain, _) = &mut self.stage {
                     return chain.checkpoint_control(request);
                 }
             }
@@ -822,6 +852,13 @@ mod tests {
         let mut link = Link::start(launcher, report.clone());
         let seen = |r: &SharedChainReport| r.lock().map(|report| report.clone()).checked();
         assert_eq!((seen(&report)?.phase, seen(&report)?.starts), (Phase::Down, 0));
+        assert_eq!(seen(&report)?.failures, 1, "a program that cannot be started is a failure");
+        let half = Duration::from_secs(30);
+        assert_eq!(
+            [1, 2, 3, 4, 5, 40].map(|n| pause(half, n).as_secs()), [30, 60, 120, 240, 300, 300],
+            "each failure in a row doubles the pause, up to five minutes",
+        );
+        assert_eq!(pause(Duration::from_secs(3600), 3).as_secs(), 3600, "a longer set pause is kept");
         assert_eq!(seen(&report)?.error.as_deref(), Some("the chain process could not be started"));
         assert!(link.status().is_none());
         assert!(matches!(link.next(None), Err(Unknown)));

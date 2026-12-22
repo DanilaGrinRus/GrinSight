@@ -10855,3 +10855,11 @@ msgstr "このデバイスの時計が正しくないようです"
 #. runtime
 msgid "Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip."
 msgstr "日付、時刻、タイムゾーンを設定するか、自動時刻をオンにしてください。それまでウォレットはチェーンの先端を確認できません。"
+
+#. runtime
+msgid "The network check does not start"
+msgstr "ネットワークチェックが開始されません"
+
+#. runtime
+msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to five minutes. The balance and history shown are the last checked ones; payments wait. Check the free disk space and the antivirus, then press “Restart the wallet”. If it does not help, send the error report."
+msgstr "連続して数回失敗しました。ウォレットは試行を続けますが、間隔は最大5分になります。表示されている残高と履歴は最後に確認されたもので、支払いは待機します。ディスクの空き容量とウイルス対策ソフトを確認してから「ウォレットを再起動」を押してください。解決しない場合はエラーレポートを送信してください。"

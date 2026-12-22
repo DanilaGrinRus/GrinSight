@@ -61,6 +61,8 @@ pub(crate) struct Part {
     /// its whole state, hindered or not.
     pub problem: String,
     pub starts: u64,
+    /// Failures of the process in a row, as the host counts them.
+    pub failures: u64,
 }
 
 /// The search for outputs older than the wallet's blocks.
@@ -1238,6 +1240,8 @@ pub(crate) enum Kind {
     LegacyBridgesUnreadable,
     NoChain,
     ChainDown,
+    /// The chain process failed several times in a row.
+    ChainFailing,
     /// Another process holds the chain files.
     ChainHeld,
     NotSent,
@@ -1299,6 +1303,9 @@ pub(crate) fn point_gap(f: &Facts) -> Option<u64> {
 /// Offer a new starting point beyond this distance in blocks.
 pub(crate) const POINT_OLD: u64 = 30_000;
 
+/// So many failures of the chain process in a row are no longer "it restarts by itself".
+const FAILING_AFTER: u64 = 3;
+
 /// How the chain process says that this device's clock is wrong (`fly-chain`, `node/report.rs`).
 const CLOCK_FAR: &str = "this computer's clock is far from the time of public nodes";
 
@@ -1312,7 +1319,7 @@ const CHAIN_HELD: &str = "another chain process has the header file open";
 
 /// Only offer a restart when it could release a stale lock or recover an unresponsive service.
 pub(crate) fn restart_offered(kind: Kind) -> bool {
-    matches!(kind, Kind::NoAnswer | Kind::ChainHeld)
+    matches!(kind, Kind::NoAnswer | Kind::ChainHeld | Kind::ChainFailing)
 }
 
 /// What is wrong right now.
@@ -1343,7 +1350,8 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
         // the chain process stays up and says so; it does not try again by itself
         out.push(one(Kind::ChainHeld, ""));
     } else if f.chain.phase == "down" {
-        out.push(one(Kind::ChainDown, &f.chain.error));
+        let kind = if f.chain.failures >= FAILING_AFTER { Kind::ChainFailing } else { Kind::ChainDown };
+        out.push(one(kind, &f.chain.error));
     } else if let Some(why) = not_sent(f) {
         out.push(one(Kind::NotSent, &why));
     }
@@ -1435,6 +1443,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         Kind::ChainDown => (
             tr("The network check stopped", "Проверка сети остановилась"),
             tr("The wallet starts it again by itself. If this repeats, check the internet connection and free disk space.", "Кошелёк запускает её снова сам. Если повторяется — проверьте интернет и свободное место на диске."),
+        ),
+        Kind::ChainFailing => (
+            tr("The network check does not start", "Проверка сети не запускается"),
+            tr("It failed several times in a row. The wallet keeps trying, now with pauses of up to five minutes. The balance and history shown are the last checked ones; payments wait. Check the free disk space and the antivirus, then press “Restart the wallet”. If it does not help, send the error report.", "Она не запустилась несколько раз подряд. Кошелёк продолжает попытки, теперь с паузами до пяти минут. Баланс и история показаны последние проверенные, платежи ждут. Проверьте свободное место на диске и антивирус, затем нажмите «Перезапустить кошелёк». Если не помогло — отправьте отчёт об ошибке."),
         ),
         Kind::ChainHeld => (
             tr("Another GrinSight process holds the files of the network check", "Файлы проверки сети держит другой процесс GrinSight"),

@@ -999,6 +999,7 @@ impl Host {
                 "error": chain.error,
                 "problem": chain.problem,
                 "starts": chain.starts,
+                "failures": chain.failures,
             },
         })
     }

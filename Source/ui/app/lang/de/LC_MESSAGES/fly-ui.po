@@ -10855,3 +10855,11 @@ msgstr "Die Uhr dieses Geräts scheint falsch zu gehen"
 #. runtime
 msgid "Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip."
 msgstr "Stellen Sie Datum, Uhrzeit und Zeitzone ein oder aktivieren Sie die automatische Zeit. Bis dahin kann die Wallet die Spitze der Kette nicht bestätigen."
+
+#. runtime
+msgid "The network check does not start"
+msgstr "Die Netzwerkprüfung startet nicht"
+
+#. runtime
+msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to five minutes. The balance and history shown are the last checked ones; payments wait. Check the free disk space and the antivirus, then press “Restart the wallet”. If it does not help, send the error report."
+msgstr "Sie ist mehrmals hintereinander fehlgeschlagen. Das Wallet versucht es weiter, jetzt mit Pausen von bis zu fünf Minuten. Guthaben und Verlauf zeigen den zuletzt geprüften Stand; Zahlungen warten. Prüfen Sie den freien Speicherplatz und das Antivirenprogramm und drücken Sie dann „Wallet neu starten“. Wenn das nicht hilft, senden Sie den Fehlerbericht."

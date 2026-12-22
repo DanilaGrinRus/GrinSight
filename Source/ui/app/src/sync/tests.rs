@@ -337,6 +337,11 @@ fn held_chain_files_are_a_trouble_of_their_own() {
     assert_eq!(troubles(&held), vec![Trouble { kind: Kind::ChainHeld, detail: String::new() }]);
     let other = Facts { answered: true, chain: part("down", "no disk space"), ..Facts::default() };
     assert_eq!(troubles(&other), vec![Trouble { kind: Kind::ChainDown, detail: "no disk space".into() }]);
+    let mut failing = other.clone();
+    failing.chain.failures = 2;
+    assert_eq!(troubles(&failing).first().map(|t| t.kind), Some(Kind::ChainDown), "two failures are still a restart");
+    failing.chain.failures = 3;
+    assert_eq!(troubles(&failing), vec![Trouble { kind: Kind::ChainFailing, detail: "no disk space".into() }]);
     // the chain process itself stays up and says it as its state: the same trouble
     let up = Facts { answered: true, chain: Part { configured: true, phase: "ready".into(), problem: "another chain process has the header file open".into(), ..Part::default() }, ..Facts::default() };
     assert_eq!(troubles(&up), vec![Trouble { kind: Kind::ChainHeld, detail: String::new() }]);
@@ -344,6 +349,7 @@ fn held_chain_files_are_a_trouble_of_their_own() {
     let unset = Facts { answered: true, chain: Part { problem: "another chain process has the header file open".into(), ..Part::default() }, ..Facts::default() };
     assert_eq!(troubles(&unset), vec![Trouble { kind: Kind::NoChain, detail: String::new() }]);
     assert!(words(Kind::ChainHeld).1.contains("Restart the wallet"));
+    assert!(restart_offered(Kind::ChainFailing) && words(Kind::ChainFailing).1.contains("Restart the wallet"));
     let offered: Vec<bool> = [Kind::NoAnswer, Kind::ChainHeld, Kind::ChainDown, Kind::NoChain, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AddressTor, Kind::TorSend].into_iter().map(restart_offered).collect();
     assert_eq!(offered, [true, true, false, false, false, false, false, false, false]);
 }

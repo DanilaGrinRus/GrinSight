@@ -10855,3 +10855,11 @@ msgstr "此设备的时钟似乎不正确"
 #. runtime
 msgid "Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip."
 msgstr "请设置日期、时间和时区，或开启自动时间。在此之前，钱包无法确认链的顶端。"
+
+#. runtime
+msgid "The network check does not start"
+msgstr "网络检查无法启动"
+
+#. runtime
+msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to five minutes. The balance and history shown are the last checked ones; payments wait. Check the free disk space and the antivirus, then press “Restart the wallet”. If it does not help, send the error report."
+msgstr "它已连续多次失败。钱包会继续尝试，现在每次间隔最长五分钟。显示的余额和历史是最后一次检查的结果；付款将等待。请检查磁盘可用空间和杀毒软件，然后按“重新启动钱包”。如果仍无效，请发送错误报告。"

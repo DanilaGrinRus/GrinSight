@@ -47,7 +47,7 @@ fn ready(link: &mut Link) -> TestResult {
         assert!(began.elapsed() < Duration::from_secs(20), "{state:?}");
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(matches!(&link.0.borrow().stage, Stage::Ready(pipe) if pipe.process_id().is_some()));
+    assert!(matches!(&link.0.borrow().stage, Stage::Ready(pipe, _) if pipe.process_id().is_some()));
     Ok(())
 }
 
