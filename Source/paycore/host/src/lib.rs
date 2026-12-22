@@ -1761,6 +1761,9 @@ impl Host {
         if method == "host.profile.export_transfer" {
             return answer(id, transfer::export(self, line));
         }
+        if method == "host.profile.verify_transfer" {
+            return answer(id, transfer::verify(self, line));
+        }
         let request: HostRequest = match serde_json::from_str(line) {
             Ok(r) => r,
             Err(error) => return answer(id, Err(unread_params(&error))),

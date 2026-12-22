@@ -1,7 +1,6 @@
 //! Profile migration is deliberately separate from book, backup and identity RPCs.
 //! The runner returns only an acknowledgement. The one-use slot is never serialized.
 mod file;
-#[cfg(test)]
 mod reader;
 mod settings;
 #[cfg(test)]
@@ -47,6 +46,19 @@ impl Params {
         }
         Ok(())
     }
+}
+
+#[derive(Deserialize)]
+struct CheckRequest {
+    params: CheckParams,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckParams {
+    /// The password of the file, not of the profile.
+    transfer_password: Secret,
+    path: PathBuf,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -229,4 +241,35 @@ pub(super) fn export(host: &Host, line: &str) -> Result<Value, HostFail> {
     let sealed = file::seal(&document, network, params.new_password.0.as_bytes())?;
     file::publish(&path, |f| std::io::Write::write_all(f, &sealed))?;
     Ok(json!({"bytes": sealed.len()}))
+}
+
+/// Read a transfer file with its password and say what is in it. Nothing is
+/// written anywhere and the open profile is not touched: the answer holds
+/// the header, the wallet's address and counts, never names, messages or keys.
+pub(super) fn verify(host: &Host, line: &str) -> Result<Value, HostFail> {
+    let wallet = host
+        .runner
+        .as_ref()
+        .filter(|_| !host.window_suspended)
+        .ok_or_else(|| fail(-32040, "locked", ""))?;
+    let CheckRequest { params } = serde_json::from_str(line).map_err(|_| bad_params("transfer"))?;
+    let bytes = file::source(&params.path)?;
+    let document = reader::read(bytes.as_slice(), wallet.network, &params.transfer_password.0)
+        .map_err(|why| fail(-32056, why.kind(), ""))?;
+    let Document { header, snapshot, settings: _ } = &document;
+    let w = &snapshot.wallet;
+    Ok(json!({
+        "bytes": bytes.len(),
+        "version": header.version,
+        "network": header.network,
+        "created": header.created,
+        "address": w.address,
+        "messenger": w.nostr.is_some(),
+        "contacts": w.contacts.len(),
+        "messages": w.messages.len(),
+        "groups": w.groups.len(),
+        "payments": w.payments.len(),
+        "kept": w.kept.len(),
+        "automatic": snapshot.automatic.len(),
+    }))
 }

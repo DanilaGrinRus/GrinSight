@@ -245,6 +245,83 @@ fn transfer_no_partial_file_or_clobber() -> Test {
     Ok(())
 }
 
+/// 0.5.9: a transfer file is checked with its password without a write: the
+/// answer holds the header, the address and counts, each refusal has a code
+/// of its own, and neither the file nor the open profile changes.
+#[test]
+fn a_transfer_file_is_checked_without_a_write_and_every_refusal_is_told_apart() -> Test {
+    const VERIFY: &str = "host.profile.verify_transfer";
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let path = dir.join("move.gst");
+    let mut h = host(dir)?;
+    let check = |h: &mut Host, file: &Path, password: &str| -> Result<Value, String> {
+        let reply = call(h, VERIFY, json!({"transfer_password":password,"path":file}))?;
+        let text = reply.to_string();
+        if [OWNER, PASSWORD, "Ива", "wrong test passphrase"].iter().any(|s| text.contains(s)) {
+            return Err("the check returned confidential input".into());
+        }
+        Ok(reply)
+    };
+    let refused = |reply: &Value| reply.pointer("/error/message").and_then(Value::as_str).map(str::to_owned);
+    assert_eq!(refused(&check(&mut h, &path, PASSWORD)?).as_deref(), Some("locked"));
+    opened(&mut h)?;
+    ok(&mut h, "paycore.identity.create", json!({}))?;
+    let peer = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+    ok(&mut h, "paycore.contacts.set", json!({"key":peer, "name":"Ива"}))?;
+    ok(&mut h, EXPORT, args(&path))?;
+    let data = fs::read(&path)?;
+    let before = ok(&mut h, "paycore.contacts.list", json!({}))?;
+
+    let found = check(&mut h, &path, PASSWORD)?;
+    let found = found.get("result").ok_or("the check refused its own file")?;
+    assert_eq!(found["bytes"], json!(data.len()));
+    assert_eq!((&found["version"], &found["network"]), (&json!("0.5.5"), &json!("automated")));
+    assert!(found["created"].as_u64().is_some_and(|at| at > 0) && found["address"].as_str().is_some_and(|a| !a.is_empty()));
+    assert_eq!((&found["contacts"], &found["messages"], &found["payments"], &found["messenger"]), (&json!(1), &json!(0), &json!(0), &json!(true)));
+    assert_eq!(found.as_object().map(serde_json::Map::len), Some(12), "nothing but the listed fields");
+
+    let other = |name: &str, bytes: &[u8]| -> Result<PathBuf, std::io::Error> {
+        let file = dir.join(name);
+        fs::write(&file, bytes)?;
+        Ok(file)
+    };
+    let mut flipped = data.clone();
+    if let Some(byte) = flipped.get_mut(100) { *byte ^= 1; }
+    let mut network = data.clone();
+    if let Some(byte) = network.get_mut(17) { *byte = 1; }
+    let mut format = data.clone();
+    if let Some(byte) = format.get_mut(16) { *byte = 2; }
+    let mut joined = data.clone();
+    joined.push(0);
+    for (name, bytes, password, code) in [
+        ("wrong.gst", data.as_slice(), "wrong test passphrase", "transfer_password_or_damaged"),
+        ("short-word.gst", data.as_slice(), "short", "transfer_password"),
+        ("flipped.gst", flipped.as_slice(), PASSWORD, "transfer_password_or_damaged"),
+        ("network.gst", network.as_slice(), PASSWORD, "transfer_other_network"),
+        ("format.gst", format.as_slice(), PASSWORD, "transfer_format"),
+        ("cut.gst", data.get(..data.len().saturating_sub(5)).ok_or("fixture")?, PASSWORD, "transfer_damaged"),
+        ("joined.gst", joined.as_slice(), PASSWORD, "transfer_damaged"),
+        ("text.gst", b"this is not a transfer file, only as long as its header would be!".as_slice(), PASSWORD, "transfer_not_a_file"),
+        ("empty.gst", b"".as_slice(), PASSWORD, "transfer_not_a_file"),
+    ] {
+        let file = other(name, bytes)?;
+        assert_eq!(refused(&check(&mut h, &file, password)?).as_deref(), Some(code), "{name}");
+    }
+    assert_eq!(refused(&check(&mut h, &dir.join("absent.gst"), PASSWORD)?).as_deref(), Some("transfer_read"));
+    assert_eq!(refused(&check(&mut h, &other("name.txt", &data)?, PASSWORD)?).as_deref(), Some("transfer_path"));
+    assert_eq!(refused(&check(&mut h, dir, PASSWORD)?).as_deref(), Some("transfer_path"));
+    assert_eq!(refused(&check(&mut h, Path::new("move.gst"), PASSWORD)?).as_deref(), Some("transfer_path"));
+    assert!(call(&mut h, VERIFY, json!({"transfer_password":PASSWORD,"path":path,"extra":1}))?.get("error").is_some());
+
+    // nothing changed: the file, the profile's contacts, and the file can still not be overwritten
+    assert_eq!(fs::read(&path)?, data);
+    assert_eq!(ok(&mut h, "paycore.contacts.list", json!({}))?, before);
+    h.window_suspended = true;
+    assert_eq!(refused(&check(&mut h, &path, PASSWORD)?).as_deref(), Some("locked"));
+    Ok(())
+}
+
 #[test]
 fn vector_real_host_restart_and_independent_reader() -> Test {
     let tmp = tempfile::tempdir()?;
