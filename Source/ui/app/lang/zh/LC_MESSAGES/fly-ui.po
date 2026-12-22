@@ -11227,3 +11227,31 @@ msgstr "其他送达方式"
 
 msgid "Hide the ways of delivery"
 msgstr "隐藏送达方式"
+
+#. runtime
+msgid "You replied to the payment"
+msgstr "您已回复这笔付款"
+
+#. runtime
+msgid "Waiting for the sender to sign the payment and hand it to the network"
+msgstr "等待付款方签名并将付款提交到网络"
+
+#. runtime
+msgid "The sender signed the payment"
+msgstr "付款方已签名"
+
+#. runtime
+msgid "In block {}, gaining confirmations"
+msgstr "在区块 {} 中，正在累积确认"
+
+#. runtime
+msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
+msgstr "如果付款方还没有收到您的回复，请把回复文本交给对方。付款进入区块后，资金到账。"
+
+#. runtime
+msgid "The money arrives when the payment is in a block."
+msgstr "付款进入区块后，资金到账。"
+
+#. runtime
+msgid "The payment is in a block and becomes final after its confirmations."
+msgstr "付款已在区块中，确认完成后即为最终结果。"

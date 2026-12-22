@@ -165,6 +165,8 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
                 &[&amount(fee)],
             ))
         } else { label };
+        let way = payment_steps::incoming(row, history_catching_up);
+        let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
         add(op_time(row.kernel_height, row.made, !row.abandoned), action, OpLine {
             who: if row.orkoswap { "OrkoSwap".into() } else if sender.is_empty() { tr("Incoming", "Входящий").into() } else { sender.clone() },
             sub: sub.into(),
@@ -179,6 +181,9 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             can_close_signing: row.can_close_signing && row.signature_unknown && row.kernel_height.is_none(),
             fee: row.fee.map(amount).unwrap_or_default().into(),
             phase: payment_diagnostics::incoming(row, history_catching_up),
+            has_steps: way.is_some(),
+            step_1: step(0), step_2: step(1), step_3: step(2),
+            steps_note: way.as_ref().map(|way| way.note.as_str()).unwrap_or_default().into(),
             ..Default::default()
         });
     }

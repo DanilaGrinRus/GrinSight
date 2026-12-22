@@ -1298,9 +1298,12 @@ export component App inherits Window {
             OpFact { label: @tr("State"); value: op-details.line.sub; prose: true; }
             // 0.6.0: the way of the payment, step by step
             if !root.history-stale && op-details.line.has-steps: VerticalLayout {
-                spacing: 6px;
+                spacing: 0px;
                 Muted { text: @tr("Progress"); font-size: 12px; }
-                for step in [op-details.line.step-1, op-details.line.step-2, op-details.line.step-3, op-details.line.step-4, op-details.line.step-5]: HorizontalLayout {
+                // an incoming payment has three steps: a step with no words is not drawn
+                for step in [op-details.line.step-1, op-details.line.step-2, op-details.line.step-3, op-details.line.step-4, op-details.line.step-5]: VerticalLayout {
+                    padding-top: step.text != "" ? 6px : 0px;
+                    if step.text != "": HorizontalLayout {
                     spacing: 8px;
                     Text {
                         width: 16px;
@@ -1317,8 +1320,12 @@ export component App inherits Window {
                         font-weight: step.state == 2 || step.state == 3 ? 700 : 400;
                         color: step.state == 0 ? Theme.muted : step.state == 4 ? Theme.warn : Theme.text;
                     }
+                    }
                 }
-                if !Money.concealed && op-details.line.steps-note != "": Muted { text: op-details.line.steps-note; wrap: word-wrap; }
+                if !Money.concealed && op-details.line.steps-note != "": VerticalLayout {
+                    padding-top: 6px;
+                    Muted { text: op-details.line.steps-note; wrap: word-wrap; }
+                }
             }
             // the line under the steps already says what is in reserve
             if !root.history-stale && !Money.concealed && op-details.line.reserved != "" && !op-details.line.has-steps: OpFact {

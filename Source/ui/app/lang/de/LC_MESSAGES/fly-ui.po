@@ -11227,3 +11227,31 @@ msgstr "Anderer Zustellweg"
 
 msgid "Hide the ways of delivery"
 msgstr "Zustellwege ausblenden"
+
+#. runtime
+msgid "You replied to the payment"
+msgstr "Sie haben auf die Zahlung geantwortet"
+
+#. runtime
+msgid "Waiting for the sender to sign the payment and hand it to the network"
+msgstr "Warten, bis der Absender die Zahlung signiert und an das Netzwerk übergibt"
+
+#. runtime
+msgid "The sender signed the payment"
+msgstr "Der Absender hat die Zahlung signiert"
+
+#. runtime
+msgid "In block {}, gaining confirmations"
+msgstr "In Block {}, Bestätigungen laufen"
+
+#. runtime
+msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
+msgstr "Falls der Absender Ihre Antwort noch nicht hat, geben Sie ihm deren Text. Das Geld kommt an, sobald die Zahlung in einem Block ist."
+
+#. runtime
+msgid "The money arrives when the payment is in a block."
+msgstr "Das Geld kommt an, sobald die Zahlung in einem Block ist."
+
+#. runtime
+msgid "The payment is in a block and becomes final after its confirmations."
+msgstr "Die Zahlung ist in einem Block und wird nach ihren Bestätigungen endgültig."

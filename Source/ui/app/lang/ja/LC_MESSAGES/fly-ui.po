@@ -11227,3 +11227,31 @@ msgstr "別の届け方"
 
 msgid "Hide the ways of delivery"
 msgstr "届け方を隠す"
+
+#. runtime
+msgid "You replied to the payment"
+msgstr "支払いに返信しました"
+
+#. runtime
+msgid "Waiting for the sender to sign the payment and hand it to the network"
+msgstr "送金者が支払いに署名してネットワークに送るのを待っています"
+
+#. runtime
+msgid "The sender signed the payment"
+msgstr "送金者が支払いに署名しました"
+
+#. runtime
+msgid "In block {}, gaining confirmations"
+msgstr "ブロック {} に入りました。承認を重ねています"
+
+#. runtime
+msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
+msgstr "送金者がまだ返信を受け取っていない場合は、返信テキストを渡してください。支払いがブロックに入ると入金されます。"
+
+#. runtime
+msgid "The money arrives when the payment is in a block."
+msgstr "支払いがブロックに入ると入金されます。"
+
+#. runtime
+msgid "The payment is in a block and becomes final after its confirmations."
+msgstr "支払いはブロックに入っており、承認が済むと確定します。"

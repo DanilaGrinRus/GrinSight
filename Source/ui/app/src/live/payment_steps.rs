@@ -1,4 +1,4 @@
-//! 0.6.0: the way of one outgoing payment as steps: what is done, what is
+//! 0.6.0: the way of one payment as steps: what is done, what is
 //! happening now and whose move it is. Worked out anew from the wallet's own
 //! record at every refresh; nothing here is stored and nothing is decided on
 //! it. Where the record cannot say a step is done, the step is not shown as
@@ -116,6 +116,45 @@ pub(super) fn outgoing(row: &SendRow, now: u64) -> Option<Way> {
     Some(Way { steps, note })
 }
 
+/// The steps of an ordinary incoming payment: the reply is made, the sender
+/// signs, a block takes it. `None` for invoices, for payments to an exchange
+/// and wherever the usual words ask for a check. The wallet cannot know
+/// whether a reply handed over by hand has reached the sender, so no step
+/// claims it.
+pub(super) fn incoming(row: &IncomingRow, catching_up: bool) -> Option<Way> {
+    if catching_up || row.invoice || row.orkoswap || row.abandoned || row.key_reused || row.rechecking
+        || row.session_expired || row.signature_unknown || row.can_close_signing
+    {
+        return None;
+    }
+    let confirmed = row.status == "confirmed";
+    if row.kernel_height.is_some() && !confirmed && row.status != "preliminary" {
+        return None;
+    }
+    let mut steps = Vec::with_capacity(3);
+    steps.push((tr("You replied to the payment", "Вы ответили на платёж").to_string(), DONE));
+    steps.push(if row.kernel_height.is_some() {
+        (tr("The sender signed the payment", "Отправитель подписал платёж").to_string(), DONE)
+    } else {
+        (tr("Waiting for the sender to sign the payment and hand it to the network", "Ждём, пока отправитель подпишет платёж и передаст его в сеть").to_string(), WAITING)
+    });
+    steps.push(match row.kernel_height {
+        Some(height) if confirmed => (fill(tr("In block {}", "В блоке {}"), &[&crate::sync::spaced(height)]), DONE),
+        Some(height) => (fill(tr("In block {}, gaining confirmations", "В блоке {}, набирает подтверждения"), &[&crate::sync::spaced(height)]), WAITING),
+        None => (tr("In a block", "В блоке").to_string(), AHEAD),
+    });
+    let note = match row.kernel_height {
+        None if row.reply_kept && row.from.is_none() => tr(
+            "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block.",
+            "Если отправитель ещё не получил ваш ответ, передайте ему текст ответа. Деньги придут, когда платёж попадёт в блок.",
+        ).to_string(),
+        None => tr("The money arrives when the payment is in a block.", "Деньги придут, когда платёж попадёт в блок.").to_string(),
+        Some(_) if !confirmed => tr("The payment is in a block and becomes final after its confirmations.", "Платёж уже в блоке и станет окончательным после подтверждений.").to_string(),
+        Some(_) => String::new(),
+    };
+    Some(Way { steps, note })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -206,6 +245,42 @@ mod tests {
         pay.held = true;
         pay.manual_reply = true;
         assert_eq!(states(&outgoing(&pay, 1).ok_or("replied")?), [DONE, DONE, YOURS, AHEAD, AHEAD]);
+        Ok(())
+    }
+
+    #[test]
+    fn an_incoming_payment_goes_from_the_reply_to_the_block() -> Result<(), Box<dyn std::error::Error>> {
+        let mut pay = IncomingRow { value: 1_500_000_000, slate_id: "s".into(), reply_kept: true, ..IncomingRow::default() };
+        let way = incoming(&pay, false).ok_or("replied")?;
+        assert_eq!(states(&way), [DONE, WAITING, AHEAD]);
+        assert!(way.note.starts_with("If the sender does not have your reply yet"), "a reply by hand may still lie with the owner");
+        // a contact's delivery carried the reply: nothing is left to hand over
+        pay.from = Some("anna".into());
+        let way = incoming(&pay, false).ok_or("delivered")?;
+        assert_eq!(way.note, "The money arrives when the payment is in a block.");
+        pay.kernel_height = Some(4_134_300);
+        pay.status = "preliminary".into();
+        let way = incoming(&pay, false).ok_or("in a block")?;
+        assert_eq!(states(&way), [DONE, DONE, WAITING]);
+        assert!(way.steps.last().is_some_and(|(text, _)| text == "In block 4 134 300, gaining confirmations") && way.note.contains("final after"));
+        pay.status = "confirmed".into();
+        let way = incoming(&pay, false).ok_or("confirmed")?;
+        assert_eq!(states(&way), [DONE; 3]);
+        assert!(way.note.is_empty());
+        // a state of a block the window does not know says nothing in steps
+        pay.status = "something_new".into();
+        assert!(incoming(&pay, false).is_none());
+        pay.status = "confirmed".into();
+        assert!(incoming(&pay, true).is_none(), "the wallet is catching up: the usual words say so");
+        let changed: [fn(&mut IncomingRow); 8] = [
+            |r| r.invoice = true, |r| r.orkoswap = true, |r| r.abandoned = true, |r| r.key_reused = true,
+            |r| r.rechecking = true, |r| r.session_expired = true, |r| r.signature_unknown = true, |r| r.can_close_signing = true,
+        ];
+        for change in changed {
+            let mut other = IncomingRow { slate_id: "s".into(), ..IncomingRow::default() };
+            change(&mut other);
+            assert!(incoming(&other, false).is_none());
+        }
         Ok(())
     }
 

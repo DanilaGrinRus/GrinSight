@@ -11227,3 +11227,31 @@ msgstr "다른 전달 방식"
 
 msgid "Hide the ways of delivery"
 msgstr "전달 방식 숨기기"
+
+#. runtime
+msgid "You replied to the payment"
+msgstr "결제에 응답했습니다"
+
+#. runtime
+msgid "Waiting for the sender to sign the payment and hand it to the network"
+msgstr "보낸 사람이 결제에 서명하고 네트워크로 보내기를 기다리는 중"
+
+#. runtime
+msgid "The sender signed the payment"
+msgstr "보낸 사람이 결제에 서명했습니다"
+
+#. runtime
+msgid "In block {}, gaining confirmations"
+msgstr "블록 {}에 포함됨, 확인을 쌓는 중"
+
+#. runtime
+msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
+msgstr "보낸 사람이 아직 응답을 받지 못했다면 응답 텍스트를 전달하세요. 결제가 블록에 들어가면 돈이 들어옵니다."
+
+#. runtime
+msgid "The money arrives when the payment is in a block."
+msgstr "결제가 블록에 들어가면 돈이 들어옵니다."
+
+#. runtime
+msgid "The payment is in a block and becomes final after its confirmations."
+msgstr "결제가 블록에 들어갔으며 확인이 끝나면 확정됩니다."

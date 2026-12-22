@@ -1400,6 +1400,17 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
                  step(tr("In a block", "В блоке"), 0)],
                 tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
                 true, "2.00")),
+            ("steps-incoming", ui::OpLine {
+                incoming: true, amount: "+1.50".into(), cancel: false,
+                ..line(
+                    tr("not in a block yet", "ещё не в блоке"),
+                    [step(tr("You replied to the payment", "Вы ответили на платёж"), 1),
+                     step(tr("Waiting for the sender to sign the payment and hand it to the network", "Ждём, пока отправитель подпишет платёж и передаст его в сеть"), 3),
+                     step(tr("In a block", "В блоке"), 0),
+                     ui::PaymentStep::default(), ui::PaymentStep::default()],
+                    tr("The money arrives when the payment is in a block.", "Деньги придут, когда платёж попадёт в блок."),
+                    false, "")
+            }),
         ];
         for (width, height) in [(360, 800), (1440, 900)] {
             app.global::<Device>().set_phone(width == 360);
