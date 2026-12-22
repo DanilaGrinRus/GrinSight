@@ -6,14 +6,20 @@ use std::collections::VecDeque;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::thread;
 
-const MAX_LANES: usize = if cfg!(any(target_os = "android", target_os = "ios")) {
-    2
-} else {
-    4
-};
+const MAX_LANES: usize = if cfg!(target_os = "ios") { 2 } else { 4 };
 // At most one record per lane, including completed results. Larger records
 // run alone on the owner, up to the existing MAX_RECORD limit.
 const LANE_BYTES: u32 = 128 * 1024;
+
+// Split the original two-record Android budget between the actual workers.
+// A large block still drains the whole queue before it is read.
+fn lane_limit(workers: usize, android: bool) -> u32 {
+    if android && workers > 2 {
+        (2 * LANE_BYTES).checked_div(u32::try_from(workers).unwrap_or(u32::MAX)).unwrap_or(0)
+    } else {
+        LANE_BYTES
+    }
+}
 
 pub(super) fn lanes() -> usize {
     thread::available_parallelism().map_or(1, |n| n.get().min(MAX_LANES))
@@ -107,6 +113,7 @@ impl Blocks {
         mut free: Vec<Lane>,
     ) -> Result<(), BlocksError> {
         let mut pending = VecDeque::<Lane>::new();
+        let limit = lane_limit(free.len(), cfg!(target_os = "android"));
         let mut previous = self.live.header().clone();
         loop {
             let mut head = [0u8; 4];
@@ -117,7 +124,7 @@ impl Blocks {
             let Some(size) = usize::try_from(length).ok().filter(|_| length <= MAX_RECORD) else {
                 break;
             };
-            while free.is_empty() || length > LANE_BYTES {
+            while free.is_empty() || length > limit {
                 let Some(lane) = pending.pop_front() else { break };
                 if !self.apply_checked(lane.result.recv().map_err(|_| worker_lost())?, &verified)? {
                     return Ok(());
@@ -140,7 +147,7 @@ impl Blocks {
                 header,
             };
             previous = job.header.clone();
-            let lane = if length <= LANE_BYTES { free.pop() } else { None };
+            let lane = if length <= limit { free.pop() } else { None };
             if let Some(lane) = lane {
                 lane.input.send(job).map_err(|_| worker_lost())?;
                 pending.push_back(lane);
@@ -216,6 +223,18 @@ mod tests {
     }
 
     #[test]
+    fn android_replay_keeps_the_two_record_byte_budget() {
+        for n in 0..=4 {
+            assert_eq!(lane_limit(n, false), LANE_BYTES);
+            let per_worker = lane_limit(n, true);
+            assert!(per_worker <= LANE_BYTES);
+            assert!(n.saturating_mul(per_worker as usize) <= 256 * 1024);
+        }
+        assert_eq!(lane_limit(2, true), 128 * 1024);
+        assert_eq!(lane_limit(4, true), 64 * 1024);
+    }
+
+    #[test]
     fn replay_preserves_order_prefix_and_read_errors() -> Result<(), Box<dyn std::error::Error>> {
         let source = Source::thin(40);
         let dir = Temp::new("parallel-replay");
@@ -256,7 +275,7 @@ mod tests {
             .get_mut(start.saturating_add(4)..end)
             .ok_or("body")?
             .copy_from_slice(&bytes);
-        for count in [1, 2, MAX_LANES] {
+        for count in [1, 2, 3, MAX_LANES] {
             for (data, expected) in [(&full, 12usize), (&damaged, 5usize)] {
                 // Replay directly from a new journal so the test can force
                 // worker counts even on a single-core runner.
