@@ -862,6 +862,22 @@ mod tests {
         poll();
         frames(2);
         assert!(ElementHandle::find_by_accessible_label(&app, "Kernel ID is unavailable for this record.").next().is_some());
+        // 0.5.9: payments from a transfer file are lines of the past only
+        app.set_op_detail(-1);
+        crate::live::apply_view::apply_with_history_cutoff(&app, crate::live::View {
+            history_loaded: true, history_tip: Some(120),
+            past: vec![
+                crate::live::PastRow { op: "a".into(), incoming: true, value: 1_000_000_000, height: Some(100), ..Default::default() },
+                crate::live::PastRow { op: "b".into(), value: 2_000_000_000, fee: Some(500_000_000), height: Some(110), height_bound: true, ..Default::default() },
+            ],
+            ..Default::default()
+        }, 0);
+        frames(2);
+        let lines: Vec<_> = slint::Model::iter(&app.get_all_ops()).collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines.iter().all(|line| line.sub.starts_with("From the copy") && line.phase == crate::ui::PaymentPhase::Copied && !line.has_steps));
+        assert!(lines.first().is_some_and(|line| line.amount.starts_with("−2.5") && line.block == "—" && line.seen_by == "110"));
+        assert!(lines.get(1).is_some_and(|line| line.amount.starts_with("+1") && line.block == "100"));
         if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
             app.set_op_detail(-1);
             frames(2);

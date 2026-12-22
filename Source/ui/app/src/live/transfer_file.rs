@@ -200,6 +200,54 @@ fn clear_found(app: &App) {
 /// What the host's check of a file came to, in the window's words. Nothing
 /// of the host's own text is shown: a code this window does not know is the
 /// plain "could not be checked".
+/// Forget the file and its password: the page of the words is left or sent.
+pub(super) fn forget_copy(app: &App) {
+    let copy = app.global::<crate::ui::CopyIn>();
+    copy.set_open(false);
+    copy.set_path(SharedString::new());
+    copy.set_password(SharedString::new());
+}
+
+/// Why the words and a transfer file made no wallet.
+pub(super) fn restore_refusal(err: &CallError) -> String {
+    match err {
+        CallError::Rpc { name, .. } if name == "transfer_other_wallet" => tr(
+            "This copy is of another wallet: it does not fit these words. No wallet was made.",
+            "Это копия другого кошелька: она не подходит к этим словам. Кошелёк не создан.").to_string(),
+        CallError::Rpc { name, .. } if name.starts_with("transfer_") => check_refusal(err),
+        _ => say(err),
+    }
+}
+
+/// What came from the file, for the page of the password.
+pub(super) fn restored_line(reply: &Value) -> Option<String> {
+    let count = |key: &str| reply.get(key).and_then(Value::as_u64);
+    let mut line = fill(tr("Wallet restored. From the copy: contacts {} · messages {} · payments {} · groups {}. Unlock it with the password.",
+        "Кошелёк восстановлен. Из копии: контактов {} · сообщений {} · платежей {} · групп {}. Войдите паролем."),
+        &[&count("contacts")?.to_string(), &count("messages")?.to_string(), &count("payments")?.to_string(), &count("groups")?.to_string()]);
+    if let Some(unsent) = count("unsent").filter(|n| *n > 0) {
+        line.push(' ');
+        line.push_str(&fill(tr("Messages that had not been sent: {}. They are kept and will not be sent.",
+            "Не отправлено до копии сообщений: {}. Они сохранены, но отправляться не будут."), &[&unsent.to_string()]));
+    }
+    Some(line)
+}
+
+fn copy_chosen(app: &App, choice: crate::export::Choice) {
+    use crate::export::Choice;
+    let copy = app.global::<crate::ui::CopyIn>();
+    copy.set_choosing(false);
+    if app.get_page() != 3 { return; }
+    match choice {
+        Choice::Cancelled => {}
+        Choice::Path(path) => match path.to_str() {
+            Some(text) => copy.set_path(text.into()),
+            None => app.set_flow_error(tr("Choose a local .gst file.", "Выберите локальный файл .gst.").into()),
+        },
+        Choice::Unavailable => app.set_flow_error(tr("Type or paste the path of the .gst file.", "Впишите или вставьте путь к файлу .gst.").into()),
+    }
+}
+
 fn check_refusal(err: &CallError) -> String {
     let CallError::Rpc { name, .. } = err else { return say(err) };
     match name.as_str() {
@@ -311,6 +359,25 @@ pub(super) fn picked(app: &App, word: &str) -> bool {
 
 pub(super) fn wire(app: &App) {
     app.set_transfer_system_picker(cfg!(target_os = "android"));
+    app.global::<crate::ui::CopyIn>().set_available(!cfg!(target_os = "android"));
+    #[cfg(not(target_os = "android"))]
+    {
+        let weak = app.as_weak();
+        app.global::<crate::ui::CopyIn>().on_choose(move || {
+            let Some(app) = weak.upgrade() else { return };
+            let copy = app.global::<crate::ui::CopyIn>();
+            if app.get_page() != 3 || app.get_busy() || copy.get_choosing() { return; }
+            app.set_flow_error(SharedString::new());
+            if let Some(dir) = crate::export::fixed_folder() {
+                return copy_chosen(&app, crate::export::Choice::Path(dir.join(NAME)));
+            }
+            if crate::export::ON_MAIN_THREAD {
+                return copy_chosen(&app, crate::export::Choice::Unavailable);
+            }
+            copy.set_choosing(true);
+            spawn(&app, || crate::export::choose_existing("gst", "GrinSight"), copy_chosen);
+        });
+    }
     #[cfg(not(target_os = "android"))]
     {
         let weak = app.as_weak();
@@ -472,6 +539,20 @@ mod tests {
         words.dedup();
         assert_eq!(words.len(), known.len(), "every refusal has words of its own");
         assert_eq!(said("something_new"), "The file could not be checked.");
+    }
+
+    /// 0.5.9: what a restore from the words and a file says.
+    #[test]
+    fn a_restore_from_a_copy_is_told_in_the_windows_words() {
+        let error = |name: &str| CallError::Rpc { code: -32056, name: name.into(), message: "C:\\secret do-not-echo".into() };
+        assert!(restore_refusal(&error("transfer_other_wallet")).contains("another wallet"));
+        assert_eq!(restore_refusal(&error("transfer_damaged")), check_refusal(&error("transfer_damaged")));
+        assert_eq!(restore_refusal(&error("profile_exists")), say(&error("profile_exists")));
+        let mut reply = json!({"contacts":2,"messages":5,"payments":3,"groups":1,"unsent":0,"automatic_left":0});
+        assert!(restored_line(&reply).is_some_and(|line| line.contains("contacts 2 · messages 5 · payments 3 · groups 1") && !line.contains("not been sent")));
+        if let Some(fields) = reply.as_object_mut() { fields.insert("unsent".into(), json!(4)); }
+        assert!(restored_line(&reply).is_some_and(|line| line.contains("not been sent: 4")));
+        assert!(restored_line(&json!({})).is_none());
     }
 
     /// 0.5.9: the line about the last checked copy.

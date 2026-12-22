@@ -500,6 +500,7 @@ pub(super) fn wire_create(app: &App) {
     app.on_go_restore(move || {
         if let Some(app) = weak.upgrade() {
             app.set_flow_error(SharedString::new());
+            transfer_file::forget_copy(&app);
             app.set_page(3);
         }
     });
@@ -513,6 +514,7 @@ pub(super) fn wire_create(app: &App) {
             return;
         }
         wipe_words(&app);
+        transfer_file::forget_copy(&app);
         app.set_page(0);
     });
 
@@ -631,18 +633,34 @@ pub(super) fn wire_create(app: &App) {
             app.set_flow_error(problem.into());
             return;
         }
+        // 0.5.9: a transfer file goes in together with the words
+        let copy = {
+            let copy = app.global::<crate::ui::CopyIn>();
+            let given = (copy.get_available() && copy.get_open()).then(|| (
+                copy.get_path().trim().trim_matches('"').to_string(),
+                Zeroizing::new(copy.get_password().to_string()),
+            ));
+            copy.set_password(SharedString::new());
+            given
+        };
         let Some(client) = client() else { return };
         let network = if app.get_testnet() { "test" } else { "main" };
         app.set_busy(true);
         spawn(
             &app,
             move || {
-                let done = client.call_secrets(
-                    "host.profile.restore",
-                    json!({ "network": network, "allow_short_password": allow_short }),
-                    &[("password", &first), ("mnemonic", &words)],
-                    SLOW,
-                );
+                let mut params = json!({ "network": network, "allow_short_password": allow_short });
+                let done = match &copy {
+                    None => client.call_secrets("host.profile.restore", params,
+                        &[("password", &first), ("mnemonic", &words)], SLOW),
+                    Some((path, password)) => {
+                        if let Some(fields) = params.as_object_mut() {
+                            fields.insert("transfer_path".into(), json!(path));
+                        }
+                        client.call_secrets("host.profile.restore_transfer", params,
+                            &[("password", &first), ("mnemonic", &words), ("transfer_password", password)], SLOW)
+                    }
+                };
                 first.zeroize();
                 words.zeroize();
                 done
@@ -650,15 +668,17 @@ pub(super) fn wire_create(app: &App) {
             move |app, out| {
                 app.set_busy(false);
                 match out {
-                    Ok(_) => {
+                    Ok(reply) => {
                         app.set_has_profile(true);
                         app.set_login_error(SharedString::new());
+                        transfer_file::forget_copy(app);
                         note(app, "Wallet restored. Unlock it with the password — it then finds its money in the chain.", "Кошелёк восстановлен. Войдите паролем — после входа он найдёт свои деньги в цепи.");
+                        if let Some(line) = transfer_file::restored_line(&reply) { app.set_login_note(line.into()); }
                         // 0.5.2B-ref: the restored wallet shows the first window when it is opened
                         app.global::<crate::ui::Welcome>().set_armed(true);
                         app.set_page(0);
                     }
-                    Err(e) => app.set_flow_error(say(&e).into()),
+                    Err(e) => app.set_flow_error(transfer_file::restore_refusal(&e).into()),
                 }
             },
         );

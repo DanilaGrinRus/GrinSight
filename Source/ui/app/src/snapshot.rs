@@ -1601,6 +1601,24 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet(0);
             for _ in 0..3 { slint::platform::update_timers_and_animations(); }
             assert_eq!((app.get_transfer_mode(), app.get_transfer_path().is_empty()), (0, true), "{lang} {width}");
+            // 0.5.9: the file goes in on the page of the words
+            let copy = app.global::<ui::CopyIn>();
+            app.set_page(3);
+            shot("restore-words")?;
+            copy.set_open(true);
+            copy.set_path(r"C:\Users\anna\Documents\grinsight-profile.gst".into());
+            copy.set_password("a file passphrase".into());
+            app.set_flow_error(tr("This copy is of another wallet: it does not fit these words. No wallet was made.",
+                "Это копия другого кошелька: она не подходит к этим словам. Кошелёк не создан.").into());
+            shot("restore-copy")?;
+            app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+                position: slint::LogicalPosition::new(width as f32 / 2., height as f32 / 2.), delta_x: 0., delta_y: -4000.,
+            });
+            shot("restore-copy-end")?;
+            assert!(i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, tr("File password", "Пароль файла")).next().is_some(), "{lang} {width}");
+            copy.set_open(false);
+            app.set_flow_error("".into());
+            app.set_page(1);
         }
     }
     Ok(())

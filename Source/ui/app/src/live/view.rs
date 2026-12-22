@@ -35,6 +35,8 @@ pub(super) struct View {
     pub(super) found: Vec<FoundRow>,
     /// 0.5.2B-ref: money of these words spent elsewhere: (block, value, outputs).
     pub(super) spent_elsewhere: Vec<(u64, u64, u64)>,
+    /// 0.5.9: payments brought in from a transfer file.
+    pub(super) past: Vec<PastRow>,
     /// The wallet's unspent outputs (K195), and what is marked "not to be spent".
     pub(super) outputs: Vec<OutRow>,
     /// 0.5.2B-ref: new outputs take the standard keys m/0/0/n now.
@@ -149,6 +151,10 @@ pub(super) fn read_history(call: &mut impl FnMut(&str, Value) -> Result<Value, C
             let more = next.get_mut(key).and_then(Value::as_array_mut).ok_or(CallError::Gone)?;
             list.append(more);
         }
+        // only a wallet restored from a transfer file has these
+        if let Some(more) = next.get_mut("past").and_then(Value::as_array_mut) {
+            full.get_mut("past").and_then(Value::as_array_mut).ok_or(CallError::Gone)?.append(more);
+        }
         *full.get_mut("next_cursor").ok_or(CallError::Gone)? = next.get_mut("next_cursor").ok_or(CallError::Gone)?.take();
     }
     Ok(full)
@@ -163,6 +169,16 @@ pub(super) fn a_failed_history_continuation_does_not_look_like_an_empty_snapshot
     assert!(result.is_err());
     let malformed = json!({"sends":[{"op":"first"}],"next_cursor":5});
     assert!(read_history(&mut |_, _| Ok(malformed.clone())).is_err());
+    // a page may lack the past payments altogether; what is there is joined
+    let page = |past: Option<&str>, cursor: Value| {
+        let mut page = json!({"sends":[],"incoming":[],"found":[],"received_from":[],"next_cursor":cursor});
+        if let (Some(op), Some(fields)) = (past, page.as_object_mut()) { fields.insert("past".into(), json!([{"op":op}])); }
+        page
+    };
+    let joined = read_history(&mut |_, args| Ok(if args.get("cursor").is_some() { page(Some("b"), Value::Null) } else { page(Some("a"), json!("cursor")) }));
+    assert_eq!(joined.ok().and_then(|h| h.get("past").and_then(Value::as_array).map(Vec::len)), Some(2));
+    let none = read_history(&mut |_, args| Ok(if args.get("cursor").is_some() { page(None, Value::Null) } else { page(None, json!("cursor")) }));
+    assert!(none.is_ok_and(|h| h.get("past").is_none()));
     let mut cache = None;
     let mut previous = View { history_loaded:true, ..View::default() };
     previous.sends.push(SendRow { op:"first".into(), ..SendRow::default() });
@@ -183,6 +199,7 @@ pub(super) struct HistoryCache {
     pub(super) received: Vec<ReceivedRow>,
     pub(super) found: Vec<FoundRow>,
     pub(super) spent_elsewhere: Vec<(u64, u64, u64)>,
+    pub(super) past: Vec<PastRow>,
     pub(super) tip: Option<u64>,
     pub(super) confirmations: u64,
 }
@@ -191,7 +208,7 @@ impl HistoryCache {
     pub(super) fn update(cache: &mut Option<Self>, view: &mut View) {
         if view.history_loaded {
             *cache = Some(Self { sends: view.sends.clone(), incoming: view.incoming.clone(),
-                received: view.received.clone(), found: view.found.clone(), spent_elsewhere: view.spent_elsewhere.clone(),
+                received: view.received.clone(), found: view.found.clone(), spent_elsewhere: view.spent_elsewhere.clone(), past: view.past.clone(),
                 tip: view.history_tip, confirmations: view.k_conf });
         } else if let Some(saved) = cache {
             view.sends.clone_from(&saved.sends);
@@ -199,6 +216,7 @@ impl HistoryCache {
             view.received.clone_from(&saved.received);
             view.found.clone_from(&saved.found);
             view.spent_elsewhere.clone_from(&saved.spent_elsewhere);
+            view.past.clone_from(&saved.past);
             view.history_tip = saved.tip;
             view.history_at_tip = Some(false);
             view.k_conf = saved.confirmations;
@@ -502,6 +520,20 @@ pub(super) fn gather_from(
                 height: found.get("height").and_then(Value::as_u64).unwrap_or(0),
                 by_search: found.get("by_search").and_then(Value::as_bool) == Some(true),
                 coinbase: found.get("coinbase").and_then(Value::as_bool) == Some(true),
+            });
+        }
+        for past in h.get("past").and_then(Value::as_array).into_iter().flatten() {
+            view.past.push(PastRow {
+                op: text(past, "op").unwrap_or_default(),
+                slate_id: text(past, "slate_id").unwrap_or_default(),
+                incoming: past.get("incoming").and_then(Value::as_bool) == Some(true),
+                invoice: past.get("invoice").and_then(Value::as_bool) == Some(true),
+                value: nano(field(past, "amount")),
+                fee: past.get("fee").filter(|fee| !fee.is_null()).map(nano),
+                contact: text(past, "contact"),
+                excess: text(past, "excess"),
+                height: past.get("height").and_then(Value::as_u64),
+                height_bound: past.get("height_bound").and_then(Value::as_bool) == Some(true),
             });
         }
         for spent in h.get("spent_elsewhere").and_then(Value::as_array).into_iter().flatten() {

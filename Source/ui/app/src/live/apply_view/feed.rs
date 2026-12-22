@@ -52,7 +52,8 @@ struct Rows {
 
 fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: bool) -> Rows {
     let count = view.sends.len().saturating_add(view.incoming.len())
-        .saturating_add(view.found.len()).saturating_add(view.spent_elsewhere.len());
+        .saturating_add(view.found.len()).saturating_add(view.spent_elsewhere.len())
+        .saturating_add(view.past.len());
     let mut order = Vec::with_capacity(count);
     let mut details = Vec::with_capacity(count);
     let mut add = |time, action, line| {
@@ -213,6 +214,37 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             external_spend_key: format!("{height}:{value}:{outputs}").into(),
             phase: payment_diagnostics::Phase::External,
             incoming: false,
+            ..Default::default()
+        });
+    }
+    // 0.5.9: what a transfer file brought. A record of the past: it waits for
+    // nothing, changes no balance and has no action.
+    for row in &view.past {
+        let sender = row.contact.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default();
+        let who = if !sender.is_empty() { sender.clone() }
+            else if row.incoming { tr("Incoming", "Входящий").to_string() }
+            else if row.invoice { tr("Invoice payment", "Оплата счёта").to_string() }
+            else { tr("Outgoing", "Исходящий").to_string() };
+        let mark = tr("From the copy", "Из копии");
+        let (sub, value) = if row.incoming { (mark.to_string(), row.value) } else {
+            let fee = row.fee.unwrap_or_default();
+            (format!("{mark} · {}", recipient_and_fee(row.value, fee)), row.value.saturating_add(fee))
+        };
+        let exact = row.height.filter(|_| !row.height_bound);
+        add(op_time(row.height, None, false), OpRef::None, OpLine {
+            who: who.into(),
+            sub: sub.into(),
+            amount: format!("{}{}", if row.incoming { "+" } else { "−" }, amount(value)).into(),
+            tone: 1,
+            block: exact.map_or_else(|| "—".to_string(), crate::sync::spaced).into(),
+            seen_by: row.height.filter(|_| row.height_bound).map(crate::sync::spaced).unwrap_or_default().into(),
+            contact: sender.into(),
+            kernel_excess: row.excess.as_deref().unwrap_or_default().into(),
+            operation_id: row.op.as_str().into(),
+            slate_id: row.slate_id.as_str().into(),
+            fee: row.fee.map(amount).unwrap_or_default().into(),
+            phase: payment_diagnostics::Phase::Copied,
+            incoming: row.incoming,
             ..Default::default()
         });
     }

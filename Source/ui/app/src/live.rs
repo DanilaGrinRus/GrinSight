@@ -439,6 +439,22 @@ struct FoundRow {
     coinbase: bool,
 }
 
+/// 0.5.9: a payment brought in from a transfer file. It is a record only.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct PastRow {
+    op: String,
+    slate_id: String,
+    incoming: bool,
+    invoice: bool,
+    value: u64,
+    fee: Option<u64>,
+    contact: Option<String>,
+    excess: Option<String>,
+    height: Option<u64>,
+    /// The block is only one by which the payment was there.
+    height_bound: bool,
+}
+
 /// One unspent output of the wallet, as the wallet lists it (K195).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct OutRow {

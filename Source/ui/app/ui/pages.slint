@@ -34,7 +34,7 @@ export global PayRequest {
     callback cancel(string);
 }
 
-export enum PaymentPhase { none, cancelled, syncing, recorded, review, sign, signing, tor-failed, relayed, queued, reply, issuer, accepted, broadcast, confirming, abandoned, invoice, reply-saved, pending, found, external }
+export enum PaymentPhase { none, cancelled, syncing, recorded, review, sign, signing, tor-failed, relayed, queued, reply, issuer, accepted, broadcast, confirming, abandoned, invoice, reply-saved, pending, found, external, copied }
 
 // 0.6.0: one step of a payment's way. state: 0 ahead, 1 done, 2 under way
 // and the owner's move, 3 under way and somebody else is waited for, 4 the
@@ -133,6 +133,7 @@ export component PaymentDiagnostics inherits Rectangle {
                 root.phase == PaymentPhase.pending ? @tr("No block yet. Check with the sender if the payment is delayed.") :
                 root.phase == PaymentPhase.found ? @tr("Output found on chain. No matching payment record in this wallet.") :
                 root.phase == PaymentPhase.external ? @tr("Total spent in this block. Check the wallet that made the payment for details.") :
+                root.phase == PaymentPhase.copied ? @tr("A record from the transfer file. It does not change the balance; the coins are found in the chain.") :
                 "";
         }
         if root.hint != "": Muted { text: root.hint; font-size: 13px; wrap: word-wrap; }

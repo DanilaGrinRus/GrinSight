@@ -299,6 +299,18 @@ export global Words {
     pure callback listed(string) -> int;
 }
 
+// 0.5.9: a transfer file brought in together with the recovery words. Its
+// password lives here only while the page is open.
+export global CopyIn {
+    // a phone's window of places hands over no file to read yet
+    in property <bool> available: true;
+    in property <bool> choosing;
+    in-out property <bool> open;
+    in-out property <string> path;
+    in-out property <string> password;
+    callback choose();
+}
+
 // 0.4.9C: a payment that is not finished is stopped from its own line in
 // the lists of payments. The line asks first: a button in view is easy to
 // hit by accident. One question at a time.

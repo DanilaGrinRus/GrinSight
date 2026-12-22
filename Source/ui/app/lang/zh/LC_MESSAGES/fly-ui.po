@@ -3853,6 +3853,7 @@ msgstr "连接耗时较长"
 msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
 msgstr "使用“自动”尝试 Tor 网桥。打开“详情”查看同步正在等待什么。"
 
+#. runtime
 msgid "Outgoing"
 msgstr "付款"
 
@@ -11353,3 +11354,31 @@ msgstr "此名片比已保存的旧：第 {} 版对第 {} 版。钱包不会接�
 #. runtime
 msgid "A card with the same issue number and other contents is already saved. The wallet will not accept this one."
 msgstr "已保存一张版本号相同但内容不同的名片。钱包不会接受这一张。"
+
+msgid "I also have a transfer file (.gst)"
+msgstr "我还有转移文件（.gst）"
+
+msgid "Contacts, messages, groups and past payments come from the file. Settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
+msgstr "联系人、消息、群组和过往付款来自文件。设置、公告板、交易所和 GlauxMail 密钥不会转移。币通过助记词恢复。"
+
+msgid "Do not go on using the old device with the same words: the two wallets do not know of each other's payments."
+msgstr "请勿继续在旧设备上使用相同的助记词：两个钱包不知道彼此的付款。"
+
+msgid "A record from the transfer file. It does not change the balance; the coins are found in the chain."
+msgstr "来自转移文件的记录。它不影响余额；币会在链上找到。"
+
+#. runtime
+msgid "From the copy"
+msgstr "来自副本"
+
+#. runtime
+msgid "This copy is of another wallet: it does not fit these words. No wallet was made."
+msgstr "此副本属于另一个钱包：与这些助记词不符。未创建钱包。"
+
+#. runtime
+msgid "Wallet restored. From the copy: contacts {} · messages {} · payments {} · groups {}. Unlock it with the password."
+msgstr "钱包已恢复。来自副本：联系人 {} · 消息 {} · 付款 {} · 群组 {}。请用密码解锁。"
+
+#. runtime
+msgid "Messages that had not been sent: {}. They are kept and will not be sent."
+msgstr "未发送的消息：{}。它们会保留，但不会发送。"

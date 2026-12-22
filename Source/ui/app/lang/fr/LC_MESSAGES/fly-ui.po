@@ -3853,6 +3853,7 @@ msgstr "La connexion prend du temps"
 msgid "Use Auto to try Tor bridges. Open Details to see what synchronisation is waiting for."
 msgstr "Utilisez le mode Auto pour essayer les ponts Tor. Ouvrez les détails pour savoir ce qui retarde la synchronisation."
 
+#. runtime
 msgid "Outgoing"
 msgstr "Envoi"
 
@@ -11353,3 +11354,31 @@ msgstr "Cette carte est plus ancienne que celle enregistrée : édition n° {} c
 #. runtime
 msgid "A card with the same issue number and other contents is already saved. The wallet will not accept this one."
 msgstr "Une carte portant le même numéro d’édition et un autre contenu est déjà enregistrée. Le portefeuille n’acceptera pas celle-ci."
+
+msgid "I also have a transfer file (.gst)"
+msgstr "J’ai aussi un fichier de transfert (.gst)"
+
+msgid "Contacts, messages, groups and past payments come from the file. Settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
+msgstr "Les contacts, messages, groupes et paiements passés viennent du fichier. Les réglages, le tableau, la plateforme d’échange et la clé GlauxMail n’en viennent pas. Les pièces viennent des mots."
+
+msgid "Do not go on using the old device with the same words: the two wallets do not know of each other's payments."
+msgstr "Ne continuez pas à utiliser l’ancien appareil avec les mêmes mots : les deux portefeuilles ignorent les paiements l’un de l’autre."
+
+msgid "A record from the transfer file. It does not change the balance; the coins are found in the chain."
+msgstr "Une entrée du fichier de transfert. Elle ne change pas le solde ; les pièces sont trouvées dans la chaîne."
+
+#. runtime
+msgid "From the copy"
+msgstr "De la copie"
+
+#. runtime
+msgid "This copy is of another wallet: it does not fit these words. No wallet was made."
+msgstr "Cette copie est celle d’un autre portefeuille : elle ne correspond pas à ces mots. Aucun portefeuille n’a été créé."
+
+#. runtime
+msgid "Wallet restored. From the copy: contacts {} · messages {} · payments {} · groups {}. Unlock it with the password."
+msgstr "Portefeuille restauré. De la copie : contacts {} · messages {} · paiements {} · groupes {}. Déverrouillez-le avec le mot de passe."
+
+#. runtime
+msgid "Messages that had not been sent: {}. They are kept and will not be sent."
+msgstr "Messages non envoyés : {}. Ils sont conservés et ne seront pas envoyés."
