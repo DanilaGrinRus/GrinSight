@@ -365,6 +365,10 @@ fn a_doubt_about_tor_is_said_before_signing() {
     let waiting = Facts { chain: Part { problem: format!("{NOT_SENT}Tor did not start; headers verified to 5"), ..part("ready") }, ..well.clone() };
     assert_eq!(tor_doubt(&waiting), Some("An earlier payment could not be sent through Tor and is still waiting"));
     let down = Facts { transport: part("down"), ..well.clone() };
+    // a delivery process that only restarts keeps its old name; from three failures in a row it is named
+    let named = |failures| troubles(&Facts { transport: Part { failures, ..part("down") }, ..well.clone() }).iter().map(|t| t.kind).collect::<Vec<_>>();
+    assert_eq!((named(2), named(3)), (vec![Kind::DeliveryDown], vec![Kind::DeliveryFailing]));
+    assert!(!restart_offered(Kind::DeliveryFailing) && words(Kind::DeliveryFailing).1.contains("Slatepack"));
     let failed = Facts { onion: part("failed"), ..well.clone() };
     assert_eq!((tor_doubt(&down), tor_doubt(&failed)), (Some("Tor is not working on this device now"), Some("Tor is not working on this device now")));
     // a part that is not set up says nothing of Tor

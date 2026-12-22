@@ -10863,3 +10863,11 @@ msgstr "La vérification du réseau ne démarre pas"
 #. runtime
 msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to five minutes. The balance and history shown are the last checked ones; payments wait. Check the free disk space and the antivirus, then press “Restart the wallet”. If it does not help, send the error report."
 msgstr "Elle a échoué plusieurs fois de suite. Le portefeuille continue d'essayer, désormais avec des pauses allant jusqu'à cinq minutes. Le solde et l'historique affichés sont les derniers vérifiés ; les paiements attendent. Vérifiez l'espace disque libre et l'antivirus, puis appuyez sur « Redémarrer le portefeuille ». Si cela ne suffit pas, envoyez le rapport d'erreur."
+
+#. runtime
+msgid "Message delivery does not start"
+msgstr "L’acheminement des messages ne démarre pas"
+
+#. runtime
+msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to two minutes. Payments still go by hand (Slatepack). Check the internet connection; Tor may be blocked on this network — then choose another connection in the network settings. If it does not help, send the error report."
+msgstr "Il a échoué plusieurs fois de suite. Le portefeuille continue d’essayer, désormais avec des pauses allant jusqu’à deux minutes. Les paiements se transmettent toujours à la main (Slatepack). Vérifiez la connexion Internet ; Tor est peut-être bloqué sur ce réseau — choisissez alors une autre connexion dans les paramètres réseau. Si cela ne suffit pas, envoyez le rapport d’erreur."

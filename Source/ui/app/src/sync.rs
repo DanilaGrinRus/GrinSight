@@ -1246,6 +1246,8 @@ pub(crate) enum Kind {
     ChainHeld,
     NotSent,
     DeliveryDown,
+    /// The delivery process failed several times in a row.
+    DeliveryFailing,
     DeliveryProblem,
     AutoReceiveSetup,
     /// More key branches than the risk budget (100) were opened.
@@ -1303,7 +1305,7 @@ pub(crate) fn point_gap(f: &Facts) -> Option<u64> {
 /// Offer a new starting point beyond this distance in blocks.
 pub(crate) const POINT_OLD: u64 = 30_000;
 
-/// So many failures of the chain process in a row are no longer "it restarts by itself".
+/// So many failures of a helper process in a row are no longer "it restarts by itself".
 const FAILING_AFTER: u64 = 3;
 
 /// How the chain process says that this device's clock is wrong (`fly-chain`, `node/report.rs`).
@@ -1367,7 +1369,8 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
     }
     if f.transport.configured && !f.nostr_off {
         if f.transport.phase == "down" {
-            out.push(one(Kind::DeliveryDown, &f.transport.error));
+            let kind = if f.transport.failures >= FAILING_AFTER { Kind::DeliveryFailing } else { Kind::DeliveryDown };
+            out.push(one(kind, &f.transport.error));
         } else if !f.transport.problem.is_empty() {
             out.push(one(Kind::DeliveryProblem, &f.transport.problem));
         }
@@ -1459,6 +1462,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         Kind::DeliveryDown => (
             tr("Message delivery stopped", "Доставка сообщений остановилась"),
             tr("Payments still go by hand (Slatepack). It is started again by itself; Tor may be blocked on this network.", "Платежи по-прежнему можно передать вручную (Slatepack). Она запускается снова сама; возможно, в этой сети закрыт Tor."),
+        ),
+        Kind::DeliveryFailing => (
+            tr("Message delivery does not start", "Доставка сообщений не запускается"),
+            tr("It failed several times in a row. The wallet keeps trying, now with pauses of up to two minutes. Payments still go by hand (Slatepack). Check the internet connection; Tor may be blocked on this network — then choose another connection in the network settings. If it does not help, send the error report.", "Она не запустилась несколько раз подряд. Кошелёк продолжает попытки, теперь с паузами до двух минут. Платежи по-прежнему можно передать вручную (Slatepack). Проверьте подключение к интернету; возможно, в этой сети закрыт Tor — тогда выберите другое подключение в настройках сети. Если не помогло — отправьте отчёт об ошибке."),
         ),
         Kind::DeliveryProblem => (
             tr("Message delivery is hindered", "Доставке сообщений что-то мешает"),

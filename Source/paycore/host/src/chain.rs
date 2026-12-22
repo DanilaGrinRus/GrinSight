@@ -285,14 +285,14 @@ pub struct ChainReport {
 /// The longest pause before a failed chain process is started again.
 const LONGEST_PAUSE: Duration = Duration::from_secs(300);
 /// A process that worked this long before it stopped did not fail to start.
-const STEADY: Duration = Duration::from_secs(300);
+pub(crate) const STEADY: Duration = Duration::from_secs(300);
 
 /// The pause before the next start: the set one after the first failure,
-/// doubled with every further one in a row, and no longer than five minutes
+/// doubled with every further one in a row, and no longer than `longest`
 /// unless the set pause itself is longer.
-fn pause(retry: Duration, failures: u32) -> Duration {
+pub(crate) fn pause(retry: Duration, failures: u32, longest: Duration) -> Duration {
     let doublings = failures.saturating_sub(1).min(16);
-    retry.saturating_mul(2u32.saturating_pow(doublings)).min(LONGEST_PAUSE.max(retry))
+    retry.saturating_mul(2u32.saturating_pow(doublings)).min(longest.max(retry))
 }
 
 /// Shared between the worker, which writes it, and the interface's thread.
@@ -444,7 +444,7 @@ impl HostChain {
                 }
             }
             Stage::Down(since) => {
-                if since.elapsed() >= pause(self.launcher.retry, self.failures) {
+                if since.elapsed() >= pause(self.launcher.retry, self.failures, LONGEST_PAUSE) {
                     self.launch();
                 }
             }
@@ -855,10 +855,10 @@ mod tests {
         assert_eq!(seen(&report)?.failures, 1, "a program that cannot be started is a failure");
         let half = Duration::from_secs(30);
         assert_eq!(
-            [1, 2, 3, 4, 5, 40].map(|n| pause(half, n).as_secs()), [30, 60, 120, 240, 300, 300],
+            [1, 2, 3, 4, 5, 40].map(|n| pause(half, n, LONGEST_PAUSE).as_secs()), [30, 60, 120, 240, 300, 300],
             "each failure in a row doubles the pause, up to five minutes",
         );
-        assert_eq!(pause(Duration::from_secs(3600), 3).as_secs(), 3600, "a longer set pause is kept");
+        assert_eq!(pause(Duration::from_secs(3600), 3, LONGEST_PAUSE).as_secs(), 3600, "a longer set pause is kept");
         assert_eq!(seen(&report)?.error.as_deref(), Some("the chain process could not be started"));
         assert!(link.status().is_none());
         assert!(matches!(link.next(None), Err(Unknown)));

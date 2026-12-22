@@ -104,7 +104,7 @@ fn a_profile_opens_only_with_its_password() -> TestResult {
     let mut h = Proc::start(HOST_TEST, &t.0, "p", None)?;
     let st = h.status()?;
     assert_eq!((&(*st.get_or_null("profile")), &(*st.get_or_null("network"))), (&json!("none"), &Value::Null));
-    assert_eq!((*st.get_or_null("transport")), json!({"available": false, "configured": false, "route_settings": null, "direct_chat": false, "socks_chat": false, "payments_without_tor": false, "relay_count": 0, "chat_relay_count": 0, "phase": "none", "error": null, "problem": null, "problem_channel": null, "starts": 0}));
+    assert_eq!((*st.get_or_null("transport")), json!({"available": false, "configured": false, "route_settings": null, "direct_chat": false, "socks_chat": false, "payments_without_tor": false, "relay_count": 0, "chat_relay_count": 0, "phase": "none", "error": null, "problem": null, "problem_channel": null, "starts": 0, "failures": 0}));
     assert_eq!(h.kind("paycore.balance", json!({}))?, "locked");
     assert_eq!(h.kind("host.unlock", json!({"password": "pw one"}))?, "no_profile");
     assert_eq!(h.kind("host.profile.create", json!({"password": "", "network": "automated"}))?, "invalid_params");

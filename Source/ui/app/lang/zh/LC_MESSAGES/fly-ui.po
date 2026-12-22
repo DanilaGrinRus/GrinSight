@@ -10863,3 +10863,11 @@ msgstr "网络检查无法启动"
 #. runtime
 msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to five minutes. The balance and history shown are the last checked ones; payments wait. Check the free disk space and the antivirus, then press “Restart the wallet”. If it does not help, send the error report."
 msgstr "它已连续多次失败。钱包会继续尝试，现在每次间隔最长五分钟。显示的余额和历史是最后一次检查的结果；付款将等待。请检查磁盘可用空间和杀毒软件，然后按“重新启动钱包”。如果仍无效，请发送错误报告。"
+
+#. runtime
+msgid "Message delivery does not start"
+msgstr "消息投递无法启动"
+
+#. runtime
+msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to two minutes. Payments still go by hand (Slatepack). Check the internet connection; Tor may be blocked on this network — then choose another connection in the network settings. If it does not help, send the error report."
+msgstr "它已连续多次失败。钱包会继续尝试，现在每次间隔最长两分钟。付款仍可手动交付（Slatepack）。请检查互联网连接；当前网络可能封锁了 Tor——此时请在网络设置中选择其他连接。如果仍无效，请发送错误报告。"

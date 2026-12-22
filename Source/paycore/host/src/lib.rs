@@ -1034,6 +1034,7 @@ impl Host {
             }),
             "problem": report.problem,
             "starts": report.starts,
+            "failures": report.failures,
         })
     }
 

@@ -10863,3 +10863,11 @@ msgstr "네트워크 검사가 시작되지 않음"
 #. runtime
 msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to five minutes. The balance and history shown are the last checked ones; payments wait. Check the free disk space and the antivirus, then press “Restart the wallet”. If it does not help, send the error report."
 msgstr "여러 번 연속으로 실패했습니다. 지갑은 계속 시도하며, 이제 최대 5분 간격으로 시도합니다. 표시된 잔액과 내역은 마지막으로 검사된 것이며 결제는 대기합니다. 디스크 여유 공간과 백신 프로그램을 확인한 다음 “지갑 다시 시작하기”를 누르세요. 해결되지 않으면 오류 보고서를 보내 주세요."
+
+#. runtime
+msgid "Message delivery does not start"
+msgstr "메시지 전달이 시작되지 않음"
+
+#. runtime
+msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to two minutes. Payments still go by hand (Slatepack). Check the internet connection; Tor may be blocked on this network — then choose another connection in the network settings. If it does not help, send the error report."
+msgstr "여러 번 연속으로 실패했습니다. 지갑은 계속 시도하며, 이제 최대 2분 간격으로 시도합니다. 결제는 여전히 수동(Slatepack)으로 전달할 수 있습니다. 인터넷 연결을 확인하세요. 이 네트워크에서 Tor가 차단되었을 수 있습니다. 그런 경우 네트워크 설정에서 다른 연결을 선택하세요. 도움이 되지 않으면 오류 보고서를 보내세요."

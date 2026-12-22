@@ -10863,3 +10863,11 @@ msgstr "Die Netzwerkprüfung startet nicht"
 #. runtime
 msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to five minutes. The balance and history shown are the last checked ones; payments wait. Check the free disk space and the antivirus, then press “Restart the wallet”. If it does not help, send the error report."
 msgstr "Sie ist mehrmals hintereinander fehlgeschlagen. Das Wallet versucht es weiter, jetzt mit Pausen von bis zu fünf Minuten. Guthaben und Verlauf zeigen den zuletzt geprüften Stand; Zahlungen warten. Prüfen Sie den freien Speicherplatz und das Antivirenprogramm und drücken Sie dann „Wallet neu starten“. Wenn das nicht hilft, senden Sie den Fehlerbericht."
+
+#. runtime
+msgid "Message delivery does not start"
+msgstr "Die Nachrichtenzustellung startet nicht"
+
+#. runtime
+msgid "It failed several times in a row. The wallet keeps trying, now with pauses of up to two minutes. Payments still go by hand (Slatepack). Check the internet connection; Tor may be blocked on this network — then choose another connection in the network settings. If it does not help, send the error report."
+msgstr "Sie ist mehrmals hintereinander fehlgeschlagen. Das Wallet versucht es weiter, jetzt mit Pausen von bis zu zwei Minuten. Zahlungen gehen weiterhin manuell per Slatepack. Prüfen Sie die Internetverbindung; möglicherweise ist Tor in diesem Netzwerk blockiert — wählen Sie dann in den Netzwerkeinstellungen eine andere Verbindung. Wenn das nicht hilft, senden Sie den Fehlerbericht."
