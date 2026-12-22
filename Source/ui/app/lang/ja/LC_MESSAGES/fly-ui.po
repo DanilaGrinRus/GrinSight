@@ -256,6 +256,7 @@ msgstr "一部の受信ファイルを検証できませんでした。アーカ
 msgid "Archive damaged messages"
 msgstr "破損したメッセージをアーカイブ"
 
+#. runtime
 msgid "Block"
 msgstr "ブロック"
 
@@ -1359,6 +1360,7 @@ msgstr "最初のブロックからヘッダーを自分で検証した後、こ
 msgid "Starting point"
 msgstr "開始点"
 
+#. runtime
 msgid "State"
 msgstr "状態"
 
@@ -11423,3 +11425,163 @@ msgstr "画像から QR コードを読み取れませんでした。コード�
 #. runtime
 msgid "There are several different codes in the picture. Leave one of them."
 msgstr "画像に異なるコードが複数あります。1つだけ残してください。"
+
+#. runtime
+msgid "Till"
+msgstr "レジ"
+
+msgid "Current order"
+msgstr "現在の注文"
+
+msgid "Order {}"
+msgstr "注文 {}"
+
+msgid "Sales"
+msgstr "売上"
+
+msgid "Next order"
+msgstr "次の注文"
+
+msgid "No orders yet."
+msgstr "注文はまだありません。"
+
+#. runtime
+msgid "Sum, GRIN"
+msgstr "金額、GRIN"
+
+msgid "What for (the buyer sees it)"
+msgstr "内容（購入者に表示されます）"
+
+msgid "Show to the buyer"
+msgstr "購入者に見せる"
+
+msgid "Open the till"
+msgstr "レジを開く"
+
+msgid "Close with no payment"
+msgstr "支払いなしで閉じる"
+
+msgid "Sound when a payment comes"
+msgstr "支払いが届いたら音を鳴らす"
+
+msgid "Save the sales to a file"
+msgstr "売上をファイルに保存"
+
+msgid "Earlier orders: {}. They are in the file."
+msgstr "以前の注文: {}。ファイルに含まれます。"
+
+msgid "The file holds the orders and their payments. Your balance, keys and messages are not in it."
+msgstr "ファイルには注文とその支払いが含まれます。残高、鍵、メッセージは含まれません。"
+
+msgid "Your address is not reachable over Tor yet: a buyer's payment will not arrive."
+msgstr "アドレスにはまだ Tor 経由で接続できません。購入者の支払いは届きません。"
+
+msgid "Send exactly this sum to this address from a Grin wallet with Tor. The code holds the address only: the sum is typed by hand."
+msgstr "Tor 対応の Grin ウォレットから、このアドレスへ正確にこの金額を送ってください。コードにはアドレスのみが含まれ、金額は手入力です。"
+
+msgid "A tiny part is added to the sum: another open order asks for the same one."
+msgstr "金額にごくわずかな端数を加えました。同じ金額の別の注文が開いています。"
+
+msgid "Payment arrived: accept {} GRIN"
+msgstr "支払いが届きました: {} GRIN を受け取る"
+
+msgid "A payment of another sum has come to your address. It is not of this order: look at it on the main screen."
+msgstr "別の金額の支払いがアドレスに届きました。この注文のものではありません。メイン画面で確認してください。"
+
+#. runtime
+msgid "take payments for orders"
+msgstr "注文の支払いを受け取る"
+
+#. runtime
+msgid "Closed with no payment"
+msgstr "支払いなしで終了"
+
+#. runtime
+msgid "Waiting for the payment"
+msgstr "支払い待ち"
+
+#. runtime
+msgid "The payment is being taken"
+msgstr "支払いを受け取り中"
+
+#. runtime
+msgid "The payment did not come through. Make a new order."
+msgstr "支払いは成立しませんでした。新しい注文を作成してください。"
+
+#. runtime
+msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
+msgstr "受け付けました。購入者のウォレットの署名と送信を待っています"
+
+#. runtime
+msgid "Paid · block {}"
+msgstr "支払い済み · ブロック {}"
+
+#. runtime
+msgid "In a block · confirmations: {} of {}"
+msgstr "ブロックに記録 · 承認: {} / {}"
+
+#. runtime
+msgid "In a block, being checked"
+msgstr "ブロックに記録、確認中"
+
+#. runtime
+msgid "The orders could not be read. The wallet itself works."
+msgstr "注文を読み取れませんでした。ウォレット自体は動作しています。"
+
+#. runtime
+msgid "The order could not be saved. Nothing was accepted."
+msgstr "注文を保存できませんでした。何も受け取っていません。"
+
+#. runtime
+msgid "The till holds 5,000 orders and takes no more."
+msgstr "レジの注文が 5,000 件に達したため、これ以上追加できません。"
+
+#. runtime
+msgid "Too many open orders of this sum. Close some of them."
+msgstr "この金額の未完了の注文が多すぎます。いくつか閉じてください。"
+
+#. runtime
+msgid "The buyer's wallet no longer waits. Ask them to send the payment again."
+msgstr "購入者のウォレットはもう待機していません。もう一度送ってもらってください。"
+
+#. runtime
+msgid "The sum of this payment is not the sum of the order."
+msgstr "この支払いの金額は注文の金額と一致しません。"
+
+#. runtime
+msgid "This order already has its payment or is closed."
+msgstr "この注文は支払い済みか、すでに終了しています。"
+
+#. runtime
+msgid "The payment was not accepted. Ask the buyer to send it again."
+msgstr "支払いは受け取れませんでした。購入者にもう一度送ってもらってください。"
+
+#. runtime
+msgid "The note is longer than 200 characters."
+msgstr "コメントが 200 文字を超えています。"
+
+#. runtime
+msgid "The reply is saved, but Tor did not take it. Give it to the buyer from “All payments”."
+msgstr "返信は保存されましたが、Tor が受け付けませんでした。「すべての支払い」から購入者に渡してください。"
+
+#. runtime
+msgid "Order No."
+msgstr "注文番号"
+
+#. runtime
+msgid "Made (UTC)"
+msgstr "作成 (UTC)"
+
+#. runtime
+msgid "What for"
+msgstr "内容"
+
+#. runtime
+msgid "Payment ID"
+msgstr "支払い ID"
+
+msgid "For sellers"
+msgstr "販売者向け"
+
+msgid "Turn on till mode"
+msgstr "レジモードを有効にする"

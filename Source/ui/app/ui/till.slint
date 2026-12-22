@@ -1,0 +1,175 @@
+// 0.6.1: the till. A page of its own over the whole window: a buyer may see
+// it, so the balance, the contacts and the history are not on it.
+import { Field, QrView, AddressLine, Sheet, WalletCheckBox } from "flows.slint";
+import { Btn, FormError, Heading, Icons, Muted, Segmented, Segment } from "parts.slint";
+import { Theme, Device } from "theme.slint";
+
+export struct TillOrder {
+    id: string,
+    number: int,
+    amount: string,
+    comment: string,
+    made: string,
+    // 0 waits for a payment, 1 taken and not in a block, 2 gains
+    // confirmations, 3 paid, 4 closed with no payment, 5 the payment did not come through
+    state: int,
+    words: string,
+    // the sum differs from the typed one, to keep two open orders apart
+    moved: bool,
+}
+
+export global Till {
+    // 0 a new order, 1 the order shown to the buyer, 2 the sales
+    in-out property <int> view;
+    in-out property <string> amount;
+    in-out property <string> comment;
+    in-out property <TillOrder> current;
+    in-out property <[TillOrder]> orders;
+    in-out property <int> more;
+    // a payment of exactly this sum waits at the address now
+    in-out property <bool> arrived;
+    // another payment waits, of a sum no shown order has
+    in-out property <bool> other;
+    in-out property <bool> busy;
+    in-out property <string> error;
+    in-out property <string> note;
+    in property <bool> can-sound;
+    in-out property <bool> sound: true;
+    callback load();
+    callback make(string, string);
+    callback accept();
+    callback cancel();
+    callback show(string);
+    callback save();
+    public pure function tone(state: int) -> color {
+        return state == 3 ? Theme.state-ok : state == 4 ? Theme.muted : state == 5 ? Theme.failure : state == 0 ? Theme.text : Theme.warn;
+    }
+}
+
+component SaleRow inherits Rectangle {
+    in property <TillOrder> order;
+    min-height: max(56px, row.preferred-height);
+    border-radius: Theme.corner(10px);
+    background: touch.has-hover ? Theme.soft : transparent;
+    accessible-role: button;
+    accessible-label: @tr("Order {}", root.order.number) + ", " + root.order.amount + " GRIN, " + root.order.words;
+    accessible-action-default => { Till.show(root.order.id); }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { Till.show(root.order.id); } }
+    row := HorizontalLayout {
+        padding: 8px;
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text { text: @tr("Order {}", root.order.number) + (root.order.comment != "" ? " · " + root.order.comment : ""); color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; min-width: 0px; }
+            Text { text: root.order.words; color: Till.tone(root.order.state); font-size: 12px; overflow: elide; min-width: 0px; }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text { text: root.order.amount; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-alignment: right; }
+            Text { text: root.order.made; color: Theme.muted; font-size: 12px; horizontal-alignment: right; }
+        }
+    }
+}
+
+export component TillSheet inherits Sheet {
+    in property <[string]> groups;
+    in property <string> address;
+    in property <bool> reachable;
+    init => { Till.load(); }
+    title: @tr("Till");
+    title-icon: Icons.incoming-payment;
+    full-page: true;
+    close-icon: true;
+    can-close: !Till.busy;
+    card-width: 620px;
+    row-spacing: 14px;
+    Segmented {
+        Row {
+            Segment { text: @tr("Current order"); enabled: !Till.busy; selected: Till.view != 2; clicked => { Till.error = ""; Till.view = Till.current.id != "" ? 1 : 0; } }
+            Segment { text: @tr("Sales"); enabled: !Till.busy; selected: Till.view == 2; clicked => { Till.error = ""; Till.view = 2; } }
+        }
+    }
+    if Till.view != 2 && !root.reachable: Muted {
+        text: Theme.caution + @tr("Your address is not reachable over Tor yet: a buyer's payment will not arrive.");
+        color: Theme.warn;
+    }
+    if Till.view == 0: Field {
+        label: @tr("Sum, GRIN"); plain: true; text <=> Till.amount; enabled: !Till.busy;
+        input-height: 60px; input-font-size: 26px;
+        accepted => { Till.make(Till.amount, Till.comment); }
+    }
+    if Till.view == 0: Field {
+        label: @tr("What for (the buyer sees it)"); text <=> Till.comment; enabled: !Till.busy;
+        accepted => { Till.make(Till.amount, Till.comment); }
+    }
+    if Till.view == 0: Btn {
+        kind: primary; size: L; busy: Till.busy; enabled: Till.amount != "" && root.address != "";
+        text: @tr("Show to the buyer");
+        clicked => { Till.make(Till.amount, Till.comment); }
+    }
+    if Till.view == 1: Muted {
+        text: @tr("Order {}", Till.current.number) + (Till.current.comment != "" ? " · " + Till.current.comment : "");
+        font-size: 15px; horizontal-alignment: center;
+    }
+    if Till.view == 1: HorizontalLayout {
+        alignment: center;
+        spacing: 10px;
+        Text { text: Till.current.amount; color: Theme.text; font-size: Till.current.amount.character-count > 9 ? 36px : 48px; font-weight: 700; vertical-alignment: center; }
+        Text { text: "GRIN"; color: Theme.muted; font-size: 18px; vertical-alignment: center; }
+    }
+    // Right under the sum: the buyer's wallet waits for less than a minute.
+    if Till.view == 1 && !(Till.current.state == 0 && Till.arrived): Text {
+        text: Till.current.words;
+        color: Till.tone(Till.current.state);
+        font-size: Till.current.state == 3 ? 22px : 16px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        wrap: word-wrap;
+    }
+    if Till.view == 1 && Till.current.state == 0 && Till.arrived: Btn {
+        kind: primary; size: L; busy: Till.busy; busy-text: @tr("Accepting…");
+        text: @tr("Payment arrived: accept {} GRIN", Till.current.amount);
+        clicked => { Till.accept(); }
+    }
+    if Till.view == 1 && Till.current.state == 0 && !Till.arrived: HorizontalLayout {
+        alignment: center;
+        QrView { width: Device.phone ? 260px : 300px; max-side: self.width; text: root.address; allow-save: false; }
+    }
+    if Till.view == 1 && Till.current.state == 0 && !Till.arrived: Muted {
+        text: @tr("Send exactly this sum to this address from a Grin wallet with Tor. The code holds the address only: the sum is typed by hand.");
+        horizontal-alignment: center;
+    }
+    if Till.view == 1 && Till.current.state == 0 && !Till.arrived && Till.current.moved: Muted {
+        text: @tr("A tiny part is added to the sum: another open order asks for the same one.");
+        horizontal-alignment: center;
+    }
+    if Till.view == 1 && Till.current.state == 0 && !Till.arrived: AddressLine { groups: root.groups; full: root.address; per-row: Device.phone ? 5 : 8; }
+    if Till.view == 1 && Till.current.state == 0 && Till.other && !Till.arrived: Muted {
+        text: @tr("A payment of another sum has come to your address. It is not of this order: look at it on the main screen.");
+        color: Theme.warn; horizontal-alignment: center;
+    }
+    if Till.note != "" && Till.view != 2: Muted { text: Till.note; horizontal-alignment: center; }
+    if Till.view == 1: HorizontalLayout {
+        spacing: 10px;
+        if Till.current.state == 0: Btn { text: @tr("Close with no payment"); enabled: !Till.busy; horizontal-stretch: 1; clicked => { Till.cancel(); } }
+        Btn {
+            kind: Till.current.state == 3 ? primary : outline;
+            text: @tr("Next order"); enabled: !Till.busy; horizontal-stretch: 1;
+            clicked => { Till.error = ""; Till.note = ""; Till.amount = ""; Till.comment = ""; Till.view = 0; }
+        }
+    }
+    if Till.view != 2 && Till.can-sound: WalletCheckBox { text: @tr("Sound when a payment comes"); checked <=> Till.sound; }
+    if Till.view == 2 && Till.orders.length == 0: Muted { text: @tr("No orders yet."); }
+    if Till.view == 2: VerticalLayout {
+        spacing: 2px;
+        for order in Till.orders: SaleRow { order: order; }
+    }
+    if Till.view == 2 && Till.more > 0: Muted { text: @tr("Earlier orders: {}. They are in the file.", Till.more); }
+    if Till.view == 2 && Till.orders.length > 0: Btn { text: @tr("Save the sales to a file"); enabled: !Till.busy; clicked => { Till.save(); } }
+    if Till.view == 2 && Till.orders.length > 0: Muted { text: @tr("The file holds the orders and their payments. Your balance, keys and messages are not in it."); }
+    if Till.note != "" && Till.view == 2: Muted { text: Till.note; }
+    if Till.error != "": FormError { text: Till.error; }
+}

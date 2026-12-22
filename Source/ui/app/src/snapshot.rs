@@ -1624,6 +1624,97 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// 0.6.1: the page of the till in each of its states, with made-up orders.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_till() -> Result<(), Box<dyn std::error::Error>> {
+    use i_slint_backend_testing::ElementHandle;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let till = app.global::<ui::Till>();
+    for lang in ["ru", "en"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_address_full(crate::SAMPLE_ADDRESS.into());
+        app.set_addr_good(true);
+        // an option for sellers: without it the wallet shows nothing of the till
+        let settings = app.global::<ui::Settings>();
+        live::wire_commands(&app);
+        let found = || app.global::<ui::Commands>().invoke_search(tr("till", "касса").into()).iter().any(|hit| hit.id == "till");
+        let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+        app.global::<Device>().set_phone(false);
+        window.set_size(PhysicalSize::new(1440, 900));
+        app.set_page(1);
+        app.global::<ui::InvoiceFor>().set_name("".into());
+        for on in [false, true] {
+            settings.set_till_enabled(on);
+            till.set_view(0);
+            app.global::<ui::Commands>().set_invoice_amount("1".into());
+            app.set_sheet(4);
+            draw(&window, &dir.join(format!("{lang}-aurora-1440-receive-till-{on}.bmp")))?;
+            assert_eq!((found(), seen(tr("Open the till", "Открыть кассу"))), (on, on), "{lang}");
+            app.set_sheet(29);
+            draw(&window, &dir.join("till-gate.bmp"))?;
+            assert_eq!(seen(tr("Show to the buyer", "Показать покупателю")), on, "{lang}");
+            app.set_sheet(0);
+            app.global::<ui::Commands>().set_settings_pane(3);
+            app.set_sheet(16);
+            draw(&window, &dir.join(format!("{lang}-aurora-1440-settings-till-{on}.bmp")))?;
+            app.set_sheet(0);
+        }
+        app.global::<ui::Commands>().set_invoice_amount("".into());
+        let order = |n: u32, amount: u64, comment: &str, slate: Option<&str>, cancelled: bool| serde_json::json!({
+            "id": format!("o{n}"), "number": n, "amount": amount.to_string(), "asked": "2500000000", "comment": comment,
+            "at": 1_797_950_000u64, "slate_id": slate, "cancelled": cancelled});
+        let coffee = tr("Coffee and a bun", "Кофе и булочка");
+        let orders = serde_json::json!([order(12, 2_500_001_000, coffee, None, false), order(11, 2_500_000_000, coffee, None, false),
+            order(10, 12_000_000_000, tr("Book", "Книга"), Some("s10"), false), order(9, 2_500_000_000, coffee, Some("s9"), false),
+            order(8, 700_000_000, "", Some("s8"), false), order(7, 1_000_000_000, tr("Tea", "Чай"), None, true)]);
+        let incoming = serde_json::json!([{"slate_id": "s10", "status": "waiting"}, {"slate_id": "s9", "status": "preliminary", "height": 4_150_127u64},
+            {"slate_id": "s8", "status": "confirmed", "height": 4_150_100u64}]);
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            app.set_sheet(29);
+            for (name, view, current, waiting, shown) in [
+                ("till-new", 0, "", serde_json::json!([]), tr("Show to the buyer", "Показать покупателю")),
+                ("till-order", 1, "o12", serde_json::json!([]), tr("Waiting for the payment", "Ждём платёж")),
+                ("till-other", 1, "o12", serde_json::json!([[3, 9_000_000_000u64]]), tr("Waiting for the payment", "Ждём платёж")),
+                ("till-arrived", 1, "o12", serde_json::json!([[3, 2_500_001_000u64]]), tr("Payment arrived: accept 2.500001 GRIN", "Платёж пришёл: принять 2.500001 GRIN")),
+                ("till-accepted", 1, "o10", serde_json::json!([]), tr("Next order", "Следующий заказ")),
+                ("till-paid", 1, "o8", serde_json::json!([]), tr("Next order", "Следующий заказ")),
+                ("till-sales", 2, "o8", serde_json::json!([]), tr("Save the sales to a file", "Сохранить продажи в файл")),
+            ] {
+                live::till::sample(&app, &orders, serde_json::json!({"incoming": incoming, "current": current, "waiting": waiting}));
+                till.set_can_sound(true);
+                till.set_amount(if view == 0 { "2.5".into() } else { "".into() });
+                till.set_comment(if view == 0 { coffee.into() } else { "".into() });
+                till.set_view(view);
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))?;
+                assert!(ElementHandle::find_by_accessible_label(&app, shown).next().is_some(), "{lang} {width} {name}: {shown}");
+                // a buyer looks at this page: the balance is not on it
+                assert_eq!(till.get_arrived(), name == "till-arrived", "{lang} {width} {name}");
+                assert_eq!(till.get_other(), name == "till-other", "{lang} {width} {name}");
+            }
+            app.set_sheet(0);
+        }
+    }
+    Ok(())
+}
+
 /// 0.5.9: a text pasted into the command line is named in one row, and
 /// picking the row opens the window that reads it. Pictures for review and
 /// the checks of what opens, with synthetic data and no host.

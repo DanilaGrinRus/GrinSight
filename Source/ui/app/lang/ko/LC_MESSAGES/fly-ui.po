@@ -256,6 +256,7 @@ msgstr "일부 받은 파일을 검증하지 못했습니다. 보관하면 배�
 msgid "Archive damaged messages"
 msgstr "손상된 메시지 보관"
 
+#. runtime
 msgid "Block"
 msgstr "블록"
 
@@ -1359,6 +1360,7 @@ msgstr "첫 블록부터 헤더를 자체 검증한 뒤 이 지갑의 작은 체
 msgid "Starting point"
 msgstr "시작점"
 
+#. runtime
 msgid "State"
 msgstr "상태"
 
@@ -11423,3 +11425,163 @@ msgstr "사진에서 QR 코드를 읽지 못했습니다. 코드 주위에 밝�
 #. runtime
 msgid "There are several different codes in the picture. Leave one of them."
 msgstr "사진에 서로 다른 코드가 여러 개 있습니다. 하나만 남기세요."
+
+#. runtime
+msgid "Till"
+msgstr "계산대"
+
+msgid "Current order"
+msgstr "현재 주문"
+
+msgid "Order {}"
+msgstr "주문 {}"
+
+msgid "Sales"
+msgstr "판매"
+
+msgid "Next order"
+msgstr "다음 주문"
+
+msgid "No orders yet."
+msgstr "아직 주문이 없습니다."
+
+#. runtime
+msgid "Sum, GRIN"
+msgstr "금액, GRIN"
+
+msgid "What for (the buyer sees it)"
+msgstr "내용 (구매자에게 보임)"
+
+msgid "Show to the buyer"
+msgstr "구매자에게 보여주기"
+
+msgid "Open the till"
+msgstr "계산대 열기"
+
+msgid "Close with no payment"
+msgstr "결제 없이 닫기"
+
+msgid "Sound when a payment comes"
+msgstr "결제가 오면 소리 내기"
+
+msgid "Save the sales to a file"
+msgstr "판매를 파일로 저장"
+
+msgid "Earlier orders: {}. They are in the file."
+msgstr "이전 주문: {}. 파일에 포함됩니다."
+
+msgid "The file holds the orders and their payments. Your balance, keys and messages are not in it."
+msgstr "파일에는 주문과 결제가 들어 있습니다. 잔액, 키, 메시지는 들어 있지 않습니다."
+
+msgid "Your address is not reachable over Tor yet: a buyer's payment will not arrive."
+msgstr "주소에 아직 Tor로 연결할 수 없습니다. 구매자의 결제가 도착하지 않습니다."
+
+msgid "Send exactly this sum to this address from a Grin wallet with Tor. The code holds the address only: the sum is typed by hand."
+msgstr "Tor를 지원하는 Grin 지갑에서 이 주소로 정확히 이 금액을 보내세요. 코드에는 주소만 있으므로 금액은 직접 입력해야 합니다."
+
+msgid "A tiny part is added to the sum: another open order asks for the same one."
+msgstr "금액에 아주 작은 값이 더해졌습니다. 같은 금액의 다른 주문이 열려 있습니다."
+
+msgid "Payment arrived: accept {} GRIN"
+msgstr "결제 도착: {} GRIN 받기"
+
+msgid "A payment of another sum has come to your address. It is not of this order: look at it on the main screen."
+msgstr "주소로 다른 금액의 결제가 왔습니다. 이 주문의 것이 아니므로 기본 화면에서 확인하세요."
+
+#. runtime
+msgid "take payments for orders"
+msgstr "주문 결제 받기"
+
+#. runtime
+msgid "Closed with no payment"
+msgstr "결제 없이 닫힘"
+
+#. runtime
+msgid "Waiting for the payment"
+msgstr "결제 대기 중"
+
+#. runtime
+msgid "The payment is being taken"
+msgstr "결제를 받는 중"
+
+#. runtime
+msgid "The payment did not come through. Make a new order."
+msgstr "결제가 완료되지 않았습니다. 새 주문을 만드세요."
+
+#. runtime
+msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
+msgstr "수락됨. 구매자의 지갑이 서명하고 전송하기를 기다리는 중"
+
+#. runtime
+msgid "Paid · block {}"
+msgstr "결제됨 · 블록 {}"
+
+#. runtime
+msgid "In a block · confirmations: {} of {}"
+msgstr "블록에 포함 · 확인: {} / {}"
+
+#. runtime
+msgid "In a block, being checked"
+msgstr "블록에 포함, 확인 중"
+
+#. runtime
+msgid "The orders could not be read. The wallet itself works."
+msgstr "주문을 읽을 수 없습니다. 지갑 자체는 정상입니다."
+
+#. runtime
+msgid "The order could not be saved. Nothing was accepted."
+msgstr "주문을 저장할 수 없습니다. 아무것도 받지 않았습니다."
+
+#. runtime
+msgid "The till holds 5,000 orders and takes no more."
+msgstr "계산대에 주문이 5,000개 있어 더 받을 수 없습니다."
+
+#. runtime
+msgid "Too many open orders of this sum. Close some of them."
+msgstr "이 금액의 열린 주문이 너무 많습니다. 일부를 닫으세요."
+
+#. runtime
+msgid "The buyer's wallet no longer waits. Ask them to send the payment again."
+msgstr "구매자의 지갑이 더 이상 기다리지 않습니다. 다시 보내 달라고 요청하세요."
+
+#. runtime
+msgid "The sum of this payment is not the sum of the order."
+msgstr "이 결제 금액이 주문 금액과 다릅니다."
+
+#. runtime
+msgid "This order already has its payment or is closed."
+msgstr "이 주문은 이미 결제되었거나 닫혔습니다."
+
+#. runtime
+msgid "The payment was not accepted. Ask the buyer to send it again."
+msgstr "결제를 받지 못했습니다. 구매자에게 다시 보내 달라고 요청하세요."
+
+#. runtime
+msgid "The note is longer than 200 characters."
+msgstr "메모가 200자를 넘습니다."
+
+#. runtime
+msgid "The reply is saved, but Tor did not take it. Give it to the buyer from “All payments”."
+msgstr "답장은 저장되었지만 Tor가 받지 않았습니다. “모든 결제”에서 구매자에게 전달하세요."
+
+#. runtime
+msgid "Order No."
+msgstr "주문 번호"
+
+#. runtime
+msgid "Made (UTC)"
+msgstr "생성 (UTC)"
+
+#. runtime
+msgid "What for"
+msgstr "내용"
+
+#. runtime
+msgid "Payment ID"
+msgstr "결제 ID"
+
+msgid "For sellers"
+msgstr "판매자용"
+
+msgid "Turn on till mode"
+msgstr "계산대 모드 켜기"

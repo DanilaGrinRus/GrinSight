@@ -1,6 +1,6 @@
 import { FormError, Divider, Btn, Muted, Icons, Segmented, Segment, FilterChips, FilterChip } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
-import { Theme, Device, InvoiceFor, Pasted } from "theme.slint";
+import { Theme, Device, Settings, InvoiceFor, Pasted } from "theme.slint";
 import { Field, QrView, TextBox, AddressLine, Sheet } from "flows.slint";
 
 // A Slatepack text to pass on, and — when an answer is expected — a place
@@ -95,6 +95,7 @@ export component ReceiveSheet inherits Sheet {
     callback read(string);
     callback invoice(string);
     callback add-contact();
+    callback till();
     property <string> text;
     property <string> asked: root.preset;
     property <bool> standard: false;
@@ -201,6 +202,10 @@ export component ReceiveSheet inherits Sheet {
             text: root.request && InvoiceFor.by-chat ? @tr("Send the request") : root.request ? @tr("Create request") : @tr("Make an invoice");
             enabled: !root.busy && root.asked != "" && (!root.request || InvoiceFor.by-chat || InvoiceFor.address != "");
             clicked => { root.create(); }
+        }
+        if Settings.till-enabled && InvoiceFor.name == "": Btn {
+            text: @tr("Open the till"); enabled: !root.busy;
+            clicked => { root.till(); }
         }
     }
     if root.tab == 1: VerticalLayout {

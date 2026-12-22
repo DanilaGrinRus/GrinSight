@@ -6015,3 +6015,69 @@ msgstr "Язык, вид, правила платежей, в том числе 
 
 msgid "QR code from a picture"
 msgstr "QR-код из картинки"
+
+msgid "Till"
+msgstr "Касса"
+
+msgid "Current order"
+msgstr "Текущий заказ"
+
+msgid "Order {}"
+msgstr "Заказ {}"
+
+msgid "Sales"
+msgstr "Продажи"
+
+msgid "Next order"
+msgstr "Следующий заказ"
+
+msgid "No orders yet."
+msgstr "Заказов пока нет."
+
+msgid "Sum, GRIN"
+msgstr "Сумма, GRIN"
+
+msgid "What for (the buyer sees it)"
+msgstr "За что (покупатель это видит)"
+
+msgid "Show to the buyer"
+msgstr "Показать покупателю"
+
+msgid "Open the till"
+msgstr "Открыть кассу"
+
+msgid "Close with no payment"
+msgstr "Закрыть без оплаты"
+
+msgid "Sound when a payment comes"
+msgstr "Звук, когда приходит платёж"
+
+msgid "Save the sales to a file"
+msgstr "Сохранить продажи в файл"
+
+msgid "Earlier orders: {}. They are in the file."
+msgstr "Более ранних заказов: {}. Они есть в файле."
+
+msgid "The file holds the orders and their payments. Your balance, keys and messages are not in it."
+msgstr "В файле заказы и их платежи. Баланса, ключей и переписки в нём нет."
+
+msgid "Your address is not reachable over Tor yet: a buyer's payment will not arrive."
+msgstr "Ваш адрес пока недоступен через Tor: платёж покупателя не дойдёт."
+
+msgid "Send exactly this sum to this address from a Grin wallet with Tor. The code holds the address only: the sum is typed by hand."
+msgstr "Отправьте ровно эту сумму на этот адрес из кошелька Grin с Tor. В коде только адрес: сумму нужно ввести вручную."
+
+msgid "A tiny part is added to the sum: another open order asks for the same one."
+msgstr "К сумме добавлена крошечная часть: на такую же сумму открыт другой заказ."
+
+msgid "Payment arrived: accept {} GRIN"
+msgstr "Платёж пришёл: принять {} GRIN"
+
+msgid "A payment of another sum has come to your address. It is not of this order: look at it on the main screen."
+msgstr "На ваш адрес пришёл платёж на другую сумму. Он не от этого заказа: посмотрите его на главном экране."
+
+msgid "For sellers"
+msgstr "Для продавцов"
+
+msgid "Turn on till mode"
+msgstr "Включить режим кассы"

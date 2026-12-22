@@ -170,6 +170,15 @@ pub(super) fn command_hits(text: &str) -> Vec<crate::ui::CommandHit> {
     hits
 }
 
+/// What this wallet's line finds: the till is a place only where it is switched on.
+fn hits_here(app: &App, text: &str) -> Vec<crate::ui::CommandHit> {
+    let mut hits = command_hits(text);
+    if !app.global::<crate::ui::Settings>().get_till_enabled() {
+        hits.retain(|hit| hit.id != "till");
+    }
+    hits
+}
+
 /// 0.5.2A: one of the line's finds, picked: the window it names opens, or
 /// the part of the settings; a command opens its window to check it.
 pub(super) fn pick_place(app: &App, id: &str) {
@@ -221,6 +230,7 @@ pub(super) fn pick_place(app: &App, id: &str) {
             commands.set_invoice_amount(SharedString::new());
             app.set_sheet(4);
         }
+        "till" if app.global::<crate::ui::Settings>().get_till_enabled() => app.set_sheet(29),
         "contacts" => app.invoke_address_book(),
         "my-contact" => app.set_sheet(23),
         "message-key" => app.set_sheet(26),
@@ -250,7 +260,8 @@ pub(super) fn pick_place(app: &App, id: &str) {
 pub(crate) fn wire_commands(app: &App) {
     let commands = app.global::<crate::ui::Commands>();
     commands.on_printable(|text| crate::commands::printable(&text));
-    commands.on_search(|text| model(command_hits(&text)));
+    let weak = app.as_weak();
+    commands.on_search(move |text| model(weak.upgrade().map(|app| hits_here(&app, &text)).unwrap_or_default()));
     #[cfg(not(any(target_os = "android", target_os = "macos")))]
     wire_picture(app);
     app.global::<crate::ui::Pasted>().on_kind(|text| match crate::recognise::what(&text) {
@@ -268,7 +279,7 @@ pub(crate) fn wire_commands(app: &App) {
     commands.on_enter(move || {
         let Some(app) = weak.upgrade() else { return };
         let commands = app.global::<crate::ui::Commands>();
-        let hits = command_hits(&commands.get_text());
+        let hits = hits_here(&app, &commands.get_text());
         let chosen = usize::try_from(commands.get_selected()).unwrap_or(0).min(hits.len().saturating_sub(1));
         if let Some(hit) = hits.get(chosen) {
             pick_place(&app, &hit.id);

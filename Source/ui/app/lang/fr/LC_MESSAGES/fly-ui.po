@@ -256,6 +256,7 @@ msgstr "Certains fichiers de la boîte de réception n’ont pas pu être vérif
 msgid "Archive damaged messages"
 msgstr "Archiver les messages endommagés"
 
+#. runtime
 msgid "Block"
 msgstr "Bloc"
 
@@ -1359,6 +1360,7 @@ msgstr "Le portefeuille a démarré depuis son point de contrôle compact après
 msgid "Starting point"
 msgstr "Point de départ"
 
+#. runtime
 msgid "State"
 msgstr "État"
 
@@ -11423,3 +11425,163 @@ msgstr "Aucun code QR n’a été lu dans l’image. Essayez-en une plus nette, 
 #. runtime
 msgid "There are several different codes in the picture. Leave one of them."
 msgstr "L’image contient plusieurs codes différents. N’en laissez qu’un."
+
+#. runtime
+msgid "Till"
+msgstr "Caisse"
+
+msgid "Current order"
+msgstr "Commande en cours"
+
+msgid "Order {}"
+msgstr "Commande {}"
+
+msgid "Sales"
+msgstr "Ventes"
+
+msgid "Next order"
+msgstr "Commande suivante"
+
+msgid "No orders yet."
+msgstr "Pas encore de commandes."
+
+#. runtime
+msgid "Sum, GRIN"
+msgstr "Montant, GRIN"
+
+msgid "What for (the buyer sees it)"
+msgstr "Objet (visible par l’acheteur)"
+
+msgid "Show to the buyer"
+msgstr "Montrer à l’acheteur"
+
+msgid "Open the till"
+msgstr "Ouvrir la caisse"
+
+msgid "Close with no payment"
+msgstr "Fermer sans paiement"
+
+msgid "Sound when a payment comes"
+msgstr "Son à l’arrivée d’un paiement"
+
+msgid "Save the sales to a file"
+msgstr "Enregistrer les ventes dans un fichier"
+
+msgid "Earlier orders: {}. They are in the file."
+msgstr "Commandes antérieures : {}. Elles figurent dans le fichier."
+
+msgid "The file holds the orders and their payments. Your balance, keys and messages are not in it."
+msgstr "Le fichier contient les commandes et leurs paiements. Votre solde, vos clés et vos messages n’y sont pas."
+
+msgid "Your address is not reachable over Tor yet: a buyer's payment will not arrive."
+msgstr "Votre adresse n’est pas encore joignable via Tor : le paiement d’un acheteur n’arrivera pas."
+
+msgid "Send exactly this sum to this address from a Grin wallet with Tor. The code holds the address only: the sum is typed by hand."
+msgstr "Envoyez exactement ce montant à cette adresse depuis un portefeuille Grin avec Tor. Le code ne contient que l’adresse : le montant se saisit à la main."
+
+msgid "A tiny part is added to the sum: another open order asks for the same one."
+msgstr "Une part infime est ajoutée au montant : une autre commande ouverte demande le même."
+
+msgid "Payment arrived: accept {} GRIN"
+msgstr "Paiement arrivé : accepter {} GRIN"
+
+msgid "A payment of another sum has come to your address. It is not of this order: look at it on the main screen."
+msgstr "Un paiement d’un autre montant est arrivé à votre adresse. Il n’est pas de cette commande : consultez-le sur l’écran principal."
+
+#. runtime
+msgid "take payments for orders"
+msgstr "encaisser des commandes"
+
+#. runtime
+msgid "Closed with no payment"
+msgstr "Fermée sans paiement"
+
+#. runtime
+msgid "Waiting for the payment"
+msgstr "En attente du paiement"
+
+#. runtime
+msgid "The payment is being taken"
+msgstr "Le paiement est en cours d’acceptation"
+
+#. runtime
+msgid "The payment did not come through. Make a new order."
+msgstr "Le paiement n’a pas abouti. Créez une nouvelle commande."
+
+#. runtime
+msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
+msgstr "Accepté. En attente de la signature et de l’envoi par le portefeuille de l’acheteur"
+
+#. runtime
+msgid "Paid · block {}"
+msgstr "Payée · bloc {}"
+
+#. runtime
+msgid "In a block · confirmations: {} of {}"
+msgstr "Dans un bloc · confirmations : {} sur {}"
+
+#. runtime
+msgid "In a block, being checked"
+msgstr "Dans un bloc, en vérification"
+
+#. runtime
+msgid "The orders could not be read. The wallet itself works."
+msgstr "Les commandes n’ont pas pu être lues. Le portefeuille lui-même fonctionne."
+
+#. runtime
+msgid "The order could not be saved. Nothing was accepted."
+msgstr "La commande n’a pas pu être enregistrée. Rien n’a été accepté."
+
+#. runtime
+msgid "The till holds 5,000 orders and takes no more."
+msgstr "La caisse contient 5 000 commandes et n’en accepte plus."
+
+#. runtime
+msgid "Too many open orders of this sum. Close some of them."
+msgstr "Trop de commandes ouvertes de ce montant. Fermez-en quelques-unes."
+
+#. runtime
+msgid "The buyer's wallet no longer waits. Ask them to send the payment again."
+msgstr "Le portefeuille de l’acheteur n’attend plus. Demandez-lui de renvoyer le paiement."
+
+#. runtime
+msgid "The sum of this payment is not the sum of the order."
+msgstr "Le montant de ce paiement n’est pas celui de la commande."
+
+#. runtime
+msgid "This order already has its payment or is closed."
+msgstr "Cette commande a déjà son paiement ou est fermée."
+
+#. runtime
+msgid "The payment was not accepted. Ask the buyer to send it again."
+msgstr "Le paiement n’a pas été accepté. Demandez à l’acheteur de le renvoyer."
+
+#. runtime
+msgid "The note is longer than 200 characters."
+msgstr "Le commentaire dépasse 200 caractères."
+
+#. runtime
+msgid "The reply is saved, but Tor did not take it. Give it to the buyer from “All payments”."
+msgstr "La réponse est enregistrée, mais Tor ne l’a pas prise. Donnez-la à l’acheteur depuis « Tous les paiements »."
+
+#. runtime
+msgid "Order No."
+msgstr "Commande n°"
+
+#. runtime
+msgid "Made (UTC)"
+msgstr "Créée (UTC)"
+
+#. runtime
+msgid "What for"
+msgstr "Objet"
+
+#. runtime
+msgid "Payment ID"
+msgstr "ID du paiement"
+
+msgid "For sellers"
+msgstr "Pour les vendeurs"
+
+msgid "Turn on till mode"
+msgstr "Activer le mode caisse"

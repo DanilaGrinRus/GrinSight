@@ -34,6 +34,7 @@ import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
+import { Till, TillOrder, TillSheet } from "till.slint";
 import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer, HiddenAuthors } from "marketplace.slint";
 import { ExchangeSheet, ExchangeLoginSheet, ExchangeRegisterSheet, ExchangeExplanationSheet, FundingSheet, DepositAddressSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
@@ -65,6 +66,7 @@ export { Activity, NoticeRow } from "activity.slint";
 export { StandardKeys }
 export { Commands, CommandHit, Welcome, Onboarding, Pasted }
 export { OtherCoins, OtherCoinsError }
+export { Till, TillOrder }
 export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft }
 export { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow }
 
@@ -1836,6 +1838,13 @@ export component App inherits Window {
             close => { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.finish-sheet(); }
             read(t) => { root.receive-read(t); }
             invoice(a) => { root.invoice-make(a); }
+            till => { if !root.sheet-busy { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.sheet-closed(root.sheet); root.sheet-error = ""; root.sheet = 29; } }
+        }
+        if Settings.till-enabled && (root.page == 1 || root.page == 4) && root.sheet == 29: TillSheet {
+            groups: root.address-groups;
+            address: root.address-full;
+            reachable: root.addr-good;
+            close => { root.finish-sheet(); }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 5: IncomingSheet {
             amount: root.in-amount;

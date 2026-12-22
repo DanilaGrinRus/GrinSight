@@ -256,6 +256,7 @@ msgstr "部分收件文件无法验证。归档会在投递队列之外保留副
 msgid "Archive damaged messages"
 msgstr "归档损坏的消息"
 
+#. runtime
 msgid "Block"
 msgstr "区块"
 
@@ -1359,6 +1360,7 @@ msgstr "已从此钱包自行验证创世块以来的区块头后创建的精简
 msgid "Starting point"
 msgstr "起始点"
 
+#. runtime
 msgid "State"
 msgstr "状态"
 
@@ -11423,3 +11425,163 @@ msgstr "未能在图片中读取二维码。请换一张更清晰、二维码四
 #. runtime
 msgid "There are several different codes in the picture. Leave one of them."
 msgstr "图片中有多个不同的二维码。请只保留一个。"
+
+#. runtime
+msgid "Till"
+msgstr "收银台"
+
+msgid "Current order"
+msgstr "当前订单"
+
+msgid "Order {}"
+msgstr "订单 {}"
+
+msgid "Sales"
+msgstr "销售"
+
+msgid "Next order"
+msgstr "下一个订单"
+
+msgid "No orders yet."
+msgstr "还没有订单。"
+
+#. runtime
+msgid "Sum, GRIN"
+msgstr "金额，GRIN"
+
+msgid "What for (the buyer sees it)"
+msgstr "用途（买家可见）"
+
+msgid "Show to the buyer"
+msgstr "向买家展示"
+
+msgid "Open the till"
+msgstr "打开收银台"
+
+msgid "Close with no payment"
+msgstr "不收款并关闭"
+
+msgid "Sound when a payment comes"
+msgstr "收到付款时播放声音"
+
+msgid "Save the sales to a file"
+msgstr "将销售保存到文件"
+
+msgid "Earlier orders: {}. They are in the file."
+msgstr "更早的订单：{}。它们在文件中。"
+
+msgid "The file holds the orders and their payments. Your balance, keys and messages are not in it."
+msgstr "文件包含订单及其付款，不含余额、密钥和消息。"
+
+msgid "Your address is not reachable over Tor yet: a buyer's payment will not arrive."
+msgstr "您的地址尚无法通过 Tor 访问：买家的付款无法送达。"
+
+msgid "Send exactly this sum to this address from a Grin wallet with Tor. The code holds the address only: the sum is typed by hand."
+msgstr "请使用支持 Tor 的 Grin 钱包向此地址发送与此完全一致的金额。二维码只含地址：金额需手动输入。"
+
+msgid "A tiny part is added to the sum: another open order asks for the same one."
+msgstr "金额中增加了极小的部分：另一个未完成订单的金额相同。"
+
+msgid "Payment arrived: accept {} GRIN"
+msgstr "付款已到达：接受 {} GRIN"
+
+msgid "A payment of another sum has come to your address. It is not of this order: look at it on the main screen."
+msgstr "您的地址收到另一金额的付款。它不属于此订单：请在主屏幕查看。"
+
+#. runtime
+msgid "take payments for orders"
+msgstr "收取订单付款"
+
+#. runtime
+msgid "Closed with no payment"
+msgstr "已关闭，未付款"
+
+#. runtime
+msgid "Waiting for the payment"
+msgstr "等待付款"
+
+#. runtime
+msgid "The payment is being taken"
+msgstr "正在接受付款"
+
+#. runtime
+msgid "The payment did not come through. Make a new order."
+msgstr "付款未成功。请创建新订单。"
+
+#. runtime
+msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
+msgstr "已接受。等待买家的钱包签名并发送"
+
+#. runtime
+msgid "Paid · block {}"
+msgstr "已付款 · 区块 {}"
+
+#. runtime
+msgid "In a block · confirmations: {} of {}"
+msgstr "已入块 · 确认数：{} / {}"
+
+#. runtime
+msgid "In a block, being checked"
+msgstr "已入块，正在检查"
+
+#. runtime
+msgid "The orders could not be read. The wallet itself works."
+msgstr "无法读取订单。钱包本身正常。"
+
+#. runtime
+msgid "The order could not be saved. Nothing was accepted."
+msgstr "无法保存订单。未接受任何付款。"
+
+#. runtime
+msgid "The till holds 5,000 orders and takes no more."
+msgstr "收银台已有 5,000 个订单，无法再添加。"
+
+#. runtime
+msgid "Too many open orders of this sum. Close some of them."
+msgstr "此金额的未完成订单过多。请关闭一些。"
+
+#. runtime
+msgid "The buyer's wallet no longer waits. Ask them to send the payment again."
+msgstr "买家的钱包已不再等待。请让买家重新发送付款。"
+
+#. runtime
+msgid "The sum of this payment is not the sum of the order."
+msgstr "此付款金额与订单金额不符。"
+
+#. runtime
+msgid "This order already has its payment or is closed."
+msgstr "此订单已有付款或已关闭。"
+
+#. runtime
+msgid "The payment was not accepted. Ask the buyer to send it again."
+msgstr "付款未被接受。请让买家重新发送。"
+
+#. runtime
+msgid "The note is longer than 200 characters."
+msgstr "备注超过 200 个字符。"
+
+#. runtime
+msgid "The reply is saved, but Tor did not take it. Give it to the buyer from “All payments”."
+msgstr "回复已保存，但 Tor 未接收。请从“所有付款”中将其交给买家。"
+
+#. runtime
+msgid "Order No."
+msgstr "订单号"
+
+#. runtime
+msgid "Made (UTC)"
+msgstr "创建时间（UTC）"
+
+#. runtime
+msgid "What for"
+msgstr "用途"
+
+#. runtime
+msgid "Payment ID"
+msgstr "付款编号"
+
+msgid "For sellers"
+msgstr "面向卖家"
+
+msgid "Turn on till mode"
+msgstr "开启收银台模式"

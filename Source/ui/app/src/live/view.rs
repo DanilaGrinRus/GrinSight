@@ -54,6 +54,8 @@ pub(super) struct View {
     /// Payments that arrived at the wallet's address through Tor and wait
     /// for a yes or a no: the name the window gives each, and its text.
     pub(super) onion_asks: Vec<(String, String)>,
+    /// 0.6.1: the same payments by their number and sum, for the till.
+    pub(super) onion_sums: Vec<(u64, u64)>,
     /// Payments sent to an address over Tor whose outcome is not a held
     /// reply: the operation, whether it failed, and why.
     pub(super) onion_sends: Vec<(String, bool, String)>,
@@ -345,6 +347,9 @@ pub(super) fn gather_from(
             for ask in onion.get("asks").and_then(Value::as_array).into_iter().flatten() {
                 if let (Some(id), Some(slate)) = (ask.get("id").and_then(Value::as_u64), text(ask, "slate")) {
                     view.onion_asks.push((format!("{TOR_ASK}{id}"), slate));
+                    if let Some(sum) = ask.get("amount").and_then(Value::as_str).and_then(|sum| sum.parse().ok()) {
+                        view.onion_sums.push((id, sum));
+                    }
                 }
             }
         }

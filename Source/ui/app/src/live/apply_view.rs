@@ -106,6 +106,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         let now = waiting::show(app, f, &view, waits);
         people::show_list(app, f, &mut view, payments, now)
     });
+    super::till::show(app, &view);
     // Refresh the second window only after releasing the wallet state.
     address_book::refresh(app);
     if let Some(seen) = fresh_unread {
