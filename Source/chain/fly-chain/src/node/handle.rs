@@ -12,7 +12,7 @@ impl Node {
     pub(super) fn handle(&mut self, event: Event) {
         match event {
             Event::Resolved { origin, addrs, operator } => self.resolved(&origin, addrs, operator),
-            Event::Connected { origin, addr, peer, ticket, heard, header_gap } => {
+            Event::Connected { origin, addr, peer, ticket, heard, header_gap, finished } => {
                 if !Arc::ptr_eq(&origin, &self.discovery.origin)
                     || !self.candidates.iter().any(|c| c.addr == addr && c.state == Try::Pending && !c.dropped)
                 {
@@ -88,6 +88,9 @@ impl Node {
                         self.last_failed_addr = None;
                         if self.onion(addr).is_none() {
                             self.book.connected(addr, bulk_only, named_unix, now);
+                        }
+                        if peer.is_connected() && !header_gap.load(Ordering::Acquire) {
+                            self.stages.handshake(finished);
                         }
                         self.links.push(Link {
                             survey_lane: Default::default(),

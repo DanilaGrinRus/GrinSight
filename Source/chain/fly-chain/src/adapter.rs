@@ -89,6 +89,8 @@ pub enum Event {
     },
     /// A connection attempt ended.
     Connected {
+        /// Completion on the dial thread, before waiting in the event queue.
+        finished: std::time::Instant,
         /// Only the chain generation that requested this connection may accept it.
         origin: Arc<()>,
         /// The address tried.

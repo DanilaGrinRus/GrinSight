@@ -71,6 +71,9 @@ const OLD: usize = 5;
 pub(super) struct Stages {
     origin: Instant,
     list: [Stage; 6],
+    archive_open: Option<Duration>,
+    journal_open: Option<Duration>,
+    first_handshake: Option<Instant>,
     /// The lines for the journal, in the order they happened.
     lines: Arc<Vec<String>>,
 }
@@ -80,6 +83,9 @@ impl Stages {
     pub(super) fn new(origin: Instant) -> Self {
         let mut stages = Self {
             origin,
+            archive_open: None,
+            journal_open: None,
+            first_handshake: None,
             list: [
                 Stage::new("point", None),
                 Stage::new("headers", None),
@@ -221,20 +227,32 @@ impl Stages {
         self.lines.clone()
     }
 
+    pub(super) fn local_replay(&mut self, start: Instant, archive: Instant, journal: Instant) {
+        self.archive_open = Some(archive.saturating_duration_since(start));
+        self.journal_open = Some(journal.saturating_duration_since(archive));
+    }
+
+    /// Diagnostic only. The ordinary peer phase records admission by the node.
+    pub(super) fn handshake(&mut self, finished: Instant) {
+        self.first_handshake = Some(self.first_handshake.map_or(finished, |old| old.min(finished)));
+    }
+
     pub(super) fn report(&self) -> Value {
-        Value::Object(
-            self.list
-                .iter()
-                .map(|stage| {
-                    let state = match (&stage.done, &stage.run) {
-                        (Some(done), _) => done.clone(),
-                        (None, Some(run)) => json!({"began_ms": millis(run.started.saturating_duration_since(self.origin)), "running": true}),
-                        (None, None) => Value::Null,
-                    };
-                    (stage.name.to_owned(), state)
-                })
-                .collect(),
-        )
+        let mut report = serde_json::Map::new();
+        for stage in &self.list {
+            let state = match (&stage.done, &stage.run) {
+                (Some(done), _) => done.clone(),
+                (None, Some(run)) => json!({"began_ms": millis(run.started.saturating_duration_since(self.origin)), "running": true}),
+                (None, None) => Value::Null,
+            };
+            report.insert(stage.name.to_owned(), state);
+        }
+        report.insert("startup".into(), json!({
+            "archive_ms": self.archive_open.map(millis),
+            "journal_ms": self.journal_open.map(millis),
+            "handshake_ms": self.first_handshake.map(|at| millis(at.saturating_duration_since(self.origin))),
+        }));
+        Value::Object(report)
     }
 }
 
@@ -242,6 +260,20 @@ impl Stages {
 mod tests {
     use super::*;
     use crate::node::{BlocksView, StateView};
+
+    #[test]
+    fn handshake_and_local_work_have_independent_clocks() {
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut stages = Stages::new(start);
+        assert_eq!(stages.report().pointer("/startup/handshake_ms"), Some(&Value::Null));
+        stages.local_replay(at(30), at(40), at(65));
+        stages.handshake(at(50));
+        stages.handshake(at(35));
+        stages.handshake(at(66));
+        assert_eq!(stages.report().get("startup"),
+            Some(&json!({"archive_ms": 10, "journal_ms": 25, "handshake_ms": 35})));
+    }
 
     fn look(now: Instant, bytes: u64, archive: Option<usize>) -> Look {
         Look { now, bytes, peers: 3, archive, blocks: None, old: None }

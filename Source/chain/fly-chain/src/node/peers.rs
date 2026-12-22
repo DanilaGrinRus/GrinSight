@@ -551,7 +551,8 @@ impl Node {
                         .map(Arc::new)
                         .map_err(|e| handshake_error(&e).to_string())
                 });
-            let _ = events.send(Event::Connected { origin, addr, peer, ticket, heard, header_gap });
+            let finished = Instant::now();
+            let _ = events.send(Event::Connected { origin, addr, peer, ticket, heard, header_gap, finished });
         });
         if let Some(c) = self.candidate(addr) {
             c.dialing_since = spawned.is_ok().then(Instant::now);
