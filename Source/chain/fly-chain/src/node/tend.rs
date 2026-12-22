@@ -237,9 +237,9 @@ impl Node {
     }
 
     /// Collect the state: decide at which header, ask for what is wanted.
-    pub(super) fn tend_state(&mut self, now: Instant) {
+    pub(super) fn tend_state(&mut self, now: Instant, replay: Option<&mut startup::Replay<'_>>) {
         self.drop_noncanonical_archive();
-        if !self.tend_cached_archive(now) {
+        if !self.tend_cached_archive(now, replay) {
             return;
         }
         self.maintain_compact_share();
@@ -266,7 +266,7 @@ impl Node {
                     };
                     // the file is let go of before it is opened anew
                     self.fetch = None;
-                    self.open_state(&dir, header, true);
+                    self.open_state(&dir, header, true, None);
                     if self.fetch.as_ref().is_some_and(|fetch| fetch.header().height == archive) {
                         self.again_from = collecting.or(self.again_from);
                     }
@@ -433,9 +433,9 @@ impl Node {
         }
         if self.body_turn {
             self.tend_blocks(now);
-            self.tend_state(now);
+            self.tend_state(now, None);
         } else {
-            self.tend_state(now);
+            self.tend_state(now, None);
             self.tend_blocks(now);
         }
         self.tend_old(now);

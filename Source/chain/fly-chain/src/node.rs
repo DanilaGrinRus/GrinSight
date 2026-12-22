@@ -54,6 +54,7 @@ mod peers;
 mod peer_panel;
 mod peer_survey;
 mod handle;
+mod startup;
 mod archive;
 mod blocks;
 pub(crate) mod donors;
@@ -1303,15 +1304,16 @@ fn run_generation(
     node.gpu_point.advance(&node.chain, clock_ms() / 1000);
     node.refresh_waypoint();
     node.publish();
-    // Only automatic direct wallets may reconnect while we replay. The
-    // bounded inbox is serviced in order after both local checks, as usual.
+    // Only an automatic direct wallet may reconnect while we replay.
     let online_start = matches!(net, Net::Main | Net::Test);
     #[cfg(test)]
     let online_start = online_start && inspect.is_none();
     let early_dns = automatic && online_start;
+    let early_direct = early_dns && node.route_fixed && !mode.ordinary
+        && settings.peers.is_empty() && matches!(node.route, crate::net::Route::Native);
     if early_dns && !stop.load(Ordering::Relaxed) {
         node.discover(Instant::now());
-        if node.route_fixed && !mode.ordinary && settings.peers.is_empty() {
+        if early_direct {
             let tip = node.chain.tip();
             node.tip.work.store(tip.total_work, Ordering::Relaxed);
             node.tip.height.store(tip.height, Ordering::Relaxed);
@@ -1325,7 +1327,8 @@ fn run_generation(
         node.independent.prefetch(&node.route, Instant::now());
     }
     let now = Instant::now();
-    node.tend_state(now);
+    let mut startup = startup::Replay::new(inbox, &stop);
+    node.tend_state(now, early_direct.then_some(&mut startup));
     let archive_done = Instant::now();
     node.tend_blocks(archive_done);
     node.stages.local_replay(now, archive_done, Instant::now());
@@ -1363,7 +1366,7 @@ fn run_generation(
         } else {
             next_housekeeping_wait(last_round, Instant::now(), node.links.iter().filter_map(|link| link.last_bulk))
         };
-        let received = inbox.recv_timeout(wait);
+        let received = startup.pending.take().map_or_else(|| inbox.recv_timeout(wait), Ok);
         let service_at = Instant::now();
         for pending in &mut node.asked {
             pending.restart_after_pause(last_service, service_at);

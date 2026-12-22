@@ -43,11 +43,17 @@ impl Node {
     /// Open or collect only when the chain carries the maturity context for
     /// the blocks that will follow this archive. Return true on a storage
     /// error that can be retried.
-    pub(super) fn open_state(&mut self, dir: &Path, header: BlockHeader, over: bool) -> bool {
+    pub(super) fn open_state(
+        &mut self, dir: &Path, header: BlockHeader, over: bool, replay: Option<&mut startup::Replay<'_>>,
+    ) -> bool {
         if self.wait_for_maturity_context(header.height) {
             return false;
         }
-        let opened = match Fetch::open(dir, header.clone(), false) {
+        let first = match replay {
+            Some(start) => start.open(self, dir, &header),
+            None => Fetch::open(dir, header.clone(), false),
+        };
+        let opened = match first {
             Err(StoreError::Other(height, _)) if over => {
                 let preserved = if self.chain.start().height() > maturity_floor(height) {
                     Self::preserve_maturity_archive(dir)
@@ -87,7 +93,9 @@ impl Node {
         }
     }
 
-    pub(super) fn open_cached_archive(&mut self, retry: CachedArchive) -> std::io::Result<CachedArchive> {
+    fn open_cached_archive(
+        &mut self, retry: CachedArchive, mut replay: Option<&mut startup::Replay<'_>>,
+    ) -> std::io::Result<CachedArchive> {
         struct Slot {
             dir: PathBuf,
             header: BlockHeader,
@@ -156,7 +164,7 @@ impl Node {
             if partial.as_ref().is_some_and(|(fetch, _)| fetch.directory() == slot) {
                 continue;
             }
-            if self.open_state(&slot, header, false) {
+            if self.open_state(&slot, header, false, replay.as_deref_mut()) {
                 retry_note = self.state_note.take();
                 continue;
             }
@@ -188,7 +196,7 @@ impl Node {
     }
 
     /// Resolve the local archive before competing for its file over the network.
-    pub(super) fn tend_cached_archive(&mut self, now: Instant) -> bool {
+    pub(super) fn tend_cached_archive(&mut self, now: Instant, replay: Option<&mut startup::Replay<'_>>) -> bool {
         let delay = match self.cached_archive {
             CachedArchive::Ahead(height) if self.chain.tip().height < height => return true,
             CachedArchive::Unchecked | CachedArchive::Ahead(_) => RETRY_FIRST,
@@ -197,7 +205,7 @@ impl Node {
             CachedArchive::Checked | CachedArchive::OtherBranch => return true,
         };
         let retry = CachedArchive::Waiting { next: later(now, delay), delay };
-        self.cached_archive = self.open_cached_archive(retry).unwrap_or_else(|error| {
+        self.cached_archive = self.open_cached_archive(retry, replay).unwrap_or_else(|error| {
             self.state_note = Some(format!("the saved archive cannot be read ({})", error.kind()));
             retry
         });
