@@ -11170,3 +11170,42 @@ msgstr "Tant que le paiement n’est pas signé, vous pouvez l’annuler."
 #. runtime
 msgid "A signed payment cannot be cancelled."
 msgstr "Un paiement signé ne peut pas être annulé."
+
+msgid "You can pay and receive."
+msgstr "Vous pouvez payer et recevoir."
+
+msgid "You can pay and receive. Something needs a look: open Problems."
+msgstr "Vous pouvez payer et recevoir. Un point demande votre attention : ouvrez Problèmes."
+
+msgid "Grin network"
+msgstr "Réseau Grin"
+
+msgid "Your address"
+msgstr "Votre adresse"
+
+msgid "Privacy"
+msgstr "Confidentialité"
+
+msgid "checked"
+msgstr "vérifié"
+
+msgid "off"
+msgstr "désactivé"
+
+msgid "reachable"
+msgstr "joignable"
+
+msgid "not reachable yet"
+msgstr "pas encore joignable"
+
+msgid "Tor is not working"
+msgstr "Tor ne fonctionne pas"
+
+msgid "Tor is connecting"
+msgstr "Tor se connecte"
+
+msgid "some connections are direct"
+msgstr "certaines connexions sont directes"
+
+msgid "everything through Tor"
+msgstr "tout passe par Tor"

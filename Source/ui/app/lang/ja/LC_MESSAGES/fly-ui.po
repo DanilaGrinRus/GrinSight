@@ -11170,3 +11170,42 @@ msgstr "署名するまでは支払いを取り消せます。"
 #. runtime
 msgid "A signed payment cannot be cancelled."
 msgstr "署名済みの支払いは取り消せません。"
+
+msgid "You can pay and receive."
+msgstr "支払いと受け取りができます。"
+
+msgid "You can pay and receive. Something needs a look: open Problems."
+msgstr "支払いと受け取りができます。確認が必要な項目があります。「問題」を開いてください。"
+
+msgid "Grin network"
+msgstr "Grin ネットワーク"
+
+msgid "Your address"
+msgstr "あなたのアドレス"
+
+msgid "Privacy"
+msgstr "プライバシー"
+
+msgid "checked"
+msgstr "確認済み"
+
+msgid "off"
+msgstr "オフ"
+
+msgid "reachable"
+msgstr "到達可能"
+
+msgid "not reachable yet"
+msgstr "まだ到達できません"
+
+msgid "Tor is not working"
+msgstr "Tor が動作していません"
+
+msgid "Tor is connecting"
+msgstr "Tor 接続中"
+
+msgid "some connections are direct"
+msgstr "一部の接続は直接"
+
+msgid "everything through Tor"
+msgstr "すべて Tor 経由"

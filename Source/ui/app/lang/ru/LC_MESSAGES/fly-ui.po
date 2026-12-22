@@ -5922,3 +5922,51 @@ msgstr "Есть неполадки"
 
 msgid "Progress"
 msgstr "Ход платежа"
+
+msgid "You can pay and receive."
+msgstr "Платить и получать можно."
+
+msgid "You can pay and receive. Something needs a look: open Problems."
+msgstr "Платить и получать можно. Кое-что требует внимания: откройте «Неполадки»."
+
+msgid "Grin network"
+msgstr "Сеть Grin"
+
+msgid "Your address"
+msgstr "Ваш адрес"
+
+msgid "Privacy"
+msgstr "Приватность"
+
+msgid "checked"
+msgstr "сверена"
+
+msgid "off"
+msgstr "выключено"
+
+msgid "reachable"
+msgstr "доступен"
+
+msgid "not reachable yet"
+msgstr "пока недоступен"
+
+msgid "working"
+msgstr "работают"
+
+msgid "not working"
+msgstr "не работают"
+
+msgid "connecting"
+msgstr "подключаются"
+
+msgid "Tor is not working"
+msgstr "Tor не работает"
+
+msgid "Tor is connecting"
+msgstr "Tor подключается"
+
+msgid "some connections are direct"
+msgstr "часть соединений напрямую"
+
+msgid "everything through Tor"
+msgstr "всё через Tor"

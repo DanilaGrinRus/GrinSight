@@ -11170,3 +11170,42 @@ msgstr "付款签名之前，您可以取消它。"
 #. runtime
 msgid "A signed payment cannot be cancelled."
 msgstr "已签名的付款无法取消。"
+
+msgid "You can pay and receive."
+msgstr "可以付款和收款。"
+
+msgid "You can pay and receive. Something needs a look: open Problems."
+msgstr "可以付款和收款。有事项需要查看：请打开“问题”。"
+
+msgid "Grin network"
+msgstr "Grin 网络"
+
+msgid "Your address"
+msgstr "您的地址"
+
+msgid "Privacy"
+msgstr "隐私"
+
+msgid "checked"
+msgstr "已核对"
+
+msgid "off"
+msgstr "已关闭"
+
+msgid "reachable"
+msgstr "可访问"
+
+msgid "not reachable yet"
+msgstr "暂时无法访问"
+
+msgid "Tor is not working"
+msgstr "Tor 无法工作"
+
+msgid "Tor is connecting"
+msgstr "Tor 正在连接"
+
+msgid "some connections are direct"
+msgstr "部分连接为直连"
+
+msgid "everything through Tor"
+msgstr "全部通过 Tor"

@@ -11170,3 +11170,42 @@ msgstr "결제에 서명하기 전까지는 취소할 수 있습니다."
 #. runtime
 msgid "A signed payment cannot be cancelled."
 msgstr "서명한 결제는 취소할 수 없습니다."
+
+msgid "You can pay and receive."
+msgstr "결제하고 받을 수 있습니다."
+
+msgid "You can pay and receive. Something needs a look: open Problems."
+msgstr "결제하고 받을 수 있습니다. 확인이 필요한 항목이 있습니다. ‘문제’를 여세요."
+
+msgid "Grin network"
+msgstr "Grin 네트워크"
+
+msgid "Your address"
+msgstr "내 주소"
+
+msgid "Privacy"
+msgstr "프라이버시"
+
+msgid "checked"
+msgstr "확인됨"
+
+msgid "off"
+msgstr "꺼짐"
+
+msgid "reachable"
+msgstr "접근 가능"
+
+msgid "not reachable yet"
+msgstr "아직 접근 불가"
+
+msgid "Tor is not working"
+msgstr "Tor가 작동하지 않음"
+
+msgid "Tor is connecting"
+msgstr "Tor 연결 중"
+
+msgid "some connections are direct"
+msgstr "일부 연결은 직접"
+
+msgid "everything through Tor"
+msgstr "모두 Tor 경유"

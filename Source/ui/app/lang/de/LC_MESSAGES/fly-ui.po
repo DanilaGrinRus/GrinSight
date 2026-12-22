@@ -11170,3 +11170,42 @@ msgstr "Bis die Zahlung signiert ist, können Sie sie abbrechen."
 #. runtime
 msgid "A signed payment cannot be cancelled."
 msgstr "Eine signierte Zahlung kann nicht abgebrochen werden."
+
+msgid "You can pay and receive."
+msgstr "Sie können zahlen und empfangen."
+
+msgid "You can pay and receive. Something needs a look: open Problems."
+msgstr "Sie können zahlen und empfangen. Etwas braucht Ihre Aufmerksamkeit: Öffnen Sie „Probleme“."
+
+msgid "Grin network"
+msgstr "Grin-Netzwerk"
+
+msgid "Your address"
+msgstr "Ihre Adresse"
+
+msgid "Privacy"
+msgstr "Privatsphäre"
+
+msgid "checked"
+msgstr "geprüft"
+
+msgid "off"
+msgstr "aus"
+
+msgid "reachable"
+msgstr "erreichbar"
+
+msgid "not reachable yet"
+msgstr "noch nicht erreichbar"
+
+msgid "Tor is not working"
+msgstr "Tor funktioniert nicht"
+
+msgid "Tor is connecting"
+msgstr "Tor verbindet"
+
+msgid "some connections are direct"
+msgstr "einige Verbindungen sind direkt"
+
+msgid "everything through Tor"
+msgstr "alles über Tor"

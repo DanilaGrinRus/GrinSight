@@ -168,6 +168,28 @@ component ProfileNotices inherits VerticalLayout {
 }
 
 // Use the same masking rule as the balance, including the totals.
+// 0.6.0: one line of the state sheet. tone: 0 the owner's choice or not in
+// use, 1 working, 2 needs attention, 3 coming up.
+component StateLine inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <int> tone;
+    spacing: 8px;
+    accessible-role: text;
+    accessible-label: root.label + ": " + root.value;
+    Text {
+        width: 16px;
+        text: root.tone == 1 ? "✓" : root.tone == 2 ? "!" : root.tone == 3 ? "●" : "○";
+        color: root.tone == 1 ? Theme.state-ok : root.tone == 2 || root.tone == 3 ? Theme.warn : Theme.muted;
+        font-size: 14px; vertical-alignment: center;
+    }
+    Text { text: root.label; color: Theme.text; font-size: 14px; vertical-alignment: center; }
+    Text {
+        text: root.value; color: root.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px;
+        horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center; wrap: word-wrap;
+    }
+}
+
 component BalanceTools inherits VerticalLayout {
     callback open(int);
     spacing: 6px;
@@ -1162,16 +1184,47 @@ export component Dashboard inherits Rectangle {
     }
     // the mark of the header, opened: where the wallet stands and what it is connected through
     if root.compact-nav && root.phone-status: Sheet {
-        title: root.verified-chip;
+        // 0.6.0: the state in the words of what the owner can do, then four
+        // lines of what it rests on; the technical view is one step further
+        title: root.one-word;
         close => { root.phone-status = false; }
-        Text { text: root.verified; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+        Text {
+            text: !root.verified-good ? root.verified
+                : root.active-problems > 0 ? @tr("You can pay and receive. Something needs a look: open Problems.")
+                : @tr("You can pay and receive.");
+            color: Theme.text; font-size: 14px; wrap: word-wrap;
+        }
+        if root.active-problems > 0: Btn {
+            kind: tonal; size: S;
+            text: @tr("Problems") + " · " + root.active-problems;
+            clicked => { root.phone-status = false; root.open(19); }
+        }
         if Gauge.shown: ChainGauge { clicked => { root.phone-status = false; root.open(15); } }
-        StatusStrip {
-            compact: true;
-            verified-chip: root.verified-chip;
-            verified-good: root.verified-good;
-            connection => { root.phone-status = false; root.link-open = true; }
-            open(n) => { root.phone-status = false; root.open(n); }
+        StateLine {
+            label: @tr("Grin network");
+            value: root.verified-good ? @tr("checked") : root.verified-chip;
+            tone: root.verified-good ? 1 : 3;
+        }
+        StateLine {
+            label: @tr("Your address");
+            value: !root.tor-on ? @tr("off") : root.addr-good ? @tr("reachable") : @tr("not reachable yet");
+            tone: !root.tor-on ? 0 : root.addr-good ? 1 : 3;
+        }
+        StateLine {
+            label: @tr("Messages");
+            value: !root.nostr-on ? @tr("off") : root.link-good ? @tr("working")
+                : Lamps.nostr-tone == 2 ? @tr("not working") : @tr("connecting");
+            tone: !root.nostr-on ? 0 : root.link-good ? 1 : Lamps.nostr-tone == 2 ? 2 : 3;
+        }
+        StateLine {
+            label: @tr("Privacy");
+            value: !root.tor-on ? @tr("without Tor")
+                : Lamps.tor-tone == 2 ? @tr("Tor is not working")
+                : Lamps.tor-tone == 3 || ConnectionCheck.pending ? @tr("Tor is connecting")
+                : root.some-direct ? @tr("some connections are direct")
+                : root.all-tor ? @tr("everything through Tor") : @tr("through Tor");
+            tone: !root.tor-on ? 0 : Lamps.tor-tone == 2 ? 2 : Lamps.tor-tone == 3 || ConnectionCheck.pending ? 3
+                : root.some-direct ? 0 : 1;
         }
         HorizontalLayout {
             spacing: 8px;
