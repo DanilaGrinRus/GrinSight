@@ -10879,3 +10879,11 @@ msgstr "あなたのアドレスはまだ Tor で公開されていません"
 #. runtime
 msgid "Tor has been connecting or announcing your address for more than ten minutes. Until it is announced, payments to your address cannot arrive; a payment can go by hand (Slatepack). The wallet keeps trying by itself. Check the internet connection; if Tor is blocked on this network, add bridges or choose another connection in the network settings."
 msgstr "Tor の接続またはアドレスの公開に10分以上かかっています。公開されるまで、あなたのアドレス宛ての支払いは届きません。支払いは手動（Slatepack）で渡せます。ウォレットは自動で再試行を続けます。インターネット接続を確認してください。このネットワークで Tor が遮断されている場合は、ブリッジを追加するか、ネットワーク設定で別の接続を選んでください。"
+
+#. runtime
+msgid "The network check stopped answering"
+msgstr "ネットワークチェックが応答しなくなりました"
+
+#. runtime
+msgid "It did not answer in time, so the wallet stopped it and starts it again by itself. This happens when the device is very busy or the disk is slow. The balance and history shown are the last checked ones. If this repeats, close other heavy programs, check the free disk space and send the error report."
+msgstr "時間内に応答がなかったため、ウォレットはこれを停止し、自動で再起動します。デバイスの負荷が高いときやディスクが遅いときに起こります。表示されている残高と履歴は最後に確認されたものです。繰り返す場合は、他の重いプログラムを閉じ、ディスクの空き容量を確認して、エラーレポートを送信してください。"

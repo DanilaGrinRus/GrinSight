@@ -10879,3 +10879,11 @@ msgstr "Ihre Adresse wurde über Tor noch nicht angekündigt"
 #. runtime
 msgid "Tor has been connecting or announcing your address for more than ten minutes. Until it is announced, payments to your address cannot arrive; a payment can go by hand (Slatepack). The wallet keeps trying by itself. Check the internet connection; if Tor is blocked on this network, add bridges or choose another connection in the network settings."
 msgstr "Tor verbindet sich seit mehr als zehn Minuten oder kündigt Ihre Adresse an. Bis sie angekündigt ist, können keine Zahlungen an Ihre Adresse eingehen; eine Zahlung kann manuell per Slatepack übergeben werden. Das Wallet versucht es von selbst weiter. Prüfen Sie die Internetverbindung; wenn Tor in diesem Netzwerk blockiert ist, fügen Sie Bridges hinzu oder wählen Sie in den Netzwerkeinstellungen eine andere Verbindung."
+
+#. runtime
+msgid "The network check stopped answering"
+msgstr "Die Netzwerkprüfung antwortet nicht mehr"
+
+#. runtime
+msgid "It did not answer in time, so the wallet stopped it and starts it again by itself. This happens when the device is very busy or the disk is slow. The balance and history shown are the last checked ones. If this repeats, close other heavy programs, check the free disk space and send the error report."
+msgstr "Sie hat nicht rechtzeitig geantwortet, daher hat das Wallet sie beendet und startet sie von selbst neu. Das passiert, wenn das Gerät stark ausgelastet oder der Datenträger langsam ist. Guthaben und Verlauf zeigen den zuletzt geprüften Stand. Wenn es sich wiederholt, schließen Sie andere rechenintensive Programme, prüfen Sie den freien Speicherplatz und senden Sie den Fehlerbericht."

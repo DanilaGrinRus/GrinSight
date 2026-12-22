@@ -25,6 +25,41 @@ fn handshake_budget_includes_writing_the_configuration() -> Result<(), Box<dyn s
 }
 
 #[test]
+fn a_link_tells_silence_from_a_closed_end() -> Result<(), Box<dyn std::error::Error>> {
+    use fly_paycore_pipe_link::{Link, READY};
+    use std::io::Read;
+    use std::sync::mpsc;
+    use std::time::Duration;
+    /// The ready frame, then nothing until the test lets go.
+    struct Mute(Cursor<Vec<u8>>, mpsc::Receiver<()>);
+    impl Read for Mute {
+        fn read(&mut self, b: &mut [u8]) -> io::Result<usize> {
+            match self.0.read(b)? {
+                0 => { let _ = self.1.recv(); Ok(0) }
+                n => Ok(n),
+            }
+        }
+    }
+    let mut ready = Vec::new();
+    write_frame(&mut ready, READY, &[1], 16)?;
+    let (hold, held) = mpsc::channel();
+    let mut link = Link::connect_begin(Mute(Cursor::new(ready.clone()), held), io::sink(), &mut [7], 1, Duration::from_secs(5), 16)?.wait()?;
+    assert!(link.alive() && !link.went_silent());
+    assert!(link.exchange(0x42, b"?", Duration::from_millis(50)).is_none());
+    assert!(!link.alive() && link.went_silent(), "no answer in time is silence");
+    drop(hold);
+
+    let mut link = Link::connect_begin(Cursor::new(ready.clone()), io::sink(), &mut [7], 1, Duration::from_secs(5), 16)?.wait()?;
+    assert!(link.exchange(0x42, b"?", Duration::from_secs(5)).is_none());
+    assert!(!link.alive() && !link.went_silent(), "a closed end is not silence");
+
+    let mut link = Link::connect_begin(Cursor::new(ready), io::sink(), &mut [7], 1, Duration::from_secs(5), 16)?.wait()?;
+    link.hang_up();
+    assert!(!link.went_silent(), "a link that was let go did not go silent");
+    Ok(())
+}
+
+#[test]
 fn a_frame_crosses_whole_or_not_at_all() -> io::Result<()> {
     let mut wire = Vec::new();
     write_frame(&mut wire, 0x42, b"hello", 64)?;

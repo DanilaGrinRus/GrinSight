@@ -282,6 +282,10 @@ pub struct ChainReport {
     pub failures: u32,
 }
 
+/// Said when the chain process was let go because it did not answer a
+/// request in time. The window knows these words.
+pub const CHAIN_SILENT: &str = "the chain process did not answer in time";
+
 /// The longest pause before a failed chain process is started again.
 const LONGEST_PAUSE: Duration = Duration::from_secs(300);
 /// A process that worked this long before it stopped did not fail to start.
@@ -440,7 +444,8 @@ impl HostChain {
             Stage::Ready(chain, since) => {
                 if !chain.alive() {
                     let lived = since.elapsed();
-                    self.fail("the chain process stopped".to_string(), Some(lived));
+                    let why = if chain.went_silent() { CHAIN_SILENT } else { "the chain process stopped" };
+                    self.fail(why.to_string(), Some(lived));
                 }
             }
             Stage::Down(since) => {

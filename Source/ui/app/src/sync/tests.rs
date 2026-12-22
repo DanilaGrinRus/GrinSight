@@ -342,6 +342,12 @@ fn held_chain_files_are_a_trouble_of_their_own() {
     assert_eq!(troubles(&failing).first().map(|t| t.kind), Some(Kind::ChainDown), "two failures are still a restart");
     failing.chain.failures = 3;
     assert_eq!(troubles(&failing), vec![Trouble { kind: Kind::ChainFailing, detail: "no disk space".into() }]);
+    // a process let go for silence is named apart from one that stopped by itself
+    let mut silent = Facts { answered: true, chain: part("down", "the chain process did not answer in time"), ..Facts::default() };
+    assert_eq!(troubles(&silent), vec![Trouble { kind: Kind::ChainSilent, detail: String::new() }]);
+    assert!(!restart_offered(Kind::ChainSilent) && words(Kind::ChainSilent).0 != words(Kind::ChainDown).0);
+    silent.chain.failures = 3;
+    assert_eq!(troubles(&silent).first().map(|t| t.kind), Some(Kind::ChainFailing), "repeated, it is a process that does not start");
     // the chain process itself stays up and says it as its state: the same trouble
     let up = Facts { answered: true, chain: Part { configured: true, phase: "ready".into(), problem: "another chain process has the header file open".into(), ..Part::default() }, ..Facts::default() };
     assert_eq!(troubles(&up), vec![Trouble { kind: Kind::ChainHeld, detail: String::new() }]);

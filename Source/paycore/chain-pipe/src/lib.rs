@@ -131,6 +131,12 @@ impl PipeChain {
         self.link.alive()
     }
 
+    /// Whether the conversation ended because the chain process did not
+    /// answer in time, and not because it closed its end.
+    pub fn went_silent(&self) -> bool {
+        self.link.went_silent()
+    }
+
     fn ask(&mut self, tag: u8, payload: &[u8]) -> Option<(u8, Vec<u8>)> {
         self.link.exchange(tag, payload, self.timeout)
     }

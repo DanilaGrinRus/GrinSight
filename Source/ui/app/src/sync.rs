@@ -1240,6 +1240,8 @@ pub(crate) enum Kind {
     LegacyBridgesUnreadable,
     NoChain,
     ChainDown,
+    /// The chain process was let go because it did not answer in time.
+    ChainSilent,
     /// The chain process failed several times in a row.
     ChainFailing,
     /// Another process holds the chain files.
@@ -1320,6 +1322,8 @@ pub(crate) fn clock_far(f: &Facts) -> bool {
 
 /// How the chain process says that another one has its files (`fly-chain`, `node.rs`).
 const CHAIN_HELD: &str = "another chain process has the header file open";
+/// How the host says that it let the chain process go for silence (`paycore/host`, `chain.rs`).
+const CHAIN_SILENT: &str = "the chain process did not answer in time";
 
 /// Only offer a restart when it could release a stale lock or recover an unresponsive service.
 pub(crate) fn restart_offered(kind: Kind) -> bool {
@@ -1354,8 +1358,13 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
         // the chain process stays up and says so; it does not try again by itself
         out.push(one(Kind::ChainHeld, ""));
     } else if f.chain.phase == "down" {
-        let kind = if f.chain.failures >= FAILING_AFTER { Kind::ChainFailing } else { Kind::ChainDown };
-        out.push(one(kind, &f.chain.error));
+        if f.chain.failures >= FAILING_AFTER {
+            out.push(one(Kind::ChainFailing, &f.chain.error));
+        } else if f.chain.error.contains(CHAIN_SILENT) {
+            out.push(one(Kind::ChainSilent, ""));
+        } else {
+            out.push(one(Kind::ChainDown, &f.chain.error));
+        }
     } else if let Some(why) = not_sent(f) {
         out.push(one(Kind::NotSent, &why));
     }
@@ -1448,6 +1457,10 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         Kind::ChainDown => (
             tr("The network check stopped", "Проверка сети остановилась"),
             tr("The wallet starts it again by itself. If this repeats, check the internet connection and free disk space.", "Кошелёк запускает её снова сам. Если повторяется — проверьте интернет и свободное место на диске."),
+        ),
+        Kind::ChainSilent => (
+            tr("The network check stopped answering", "Проверка сети перестала отвечать"),
+            tr("It did not answer in time, so the wallet stopped it and starts it again by itself. This happens when the device is very busy or the disk is slow. The balance and history shown are the last checked ones. If this repeats, close other heavy programs, check the free disk space and send the error report.", "Она не ответила в срок, поэтому кошелёк остановил её и запускает снова сам. Так бывает, когда устройство сильно занято или диск работает медленно. Баланс и история показаны последние проверенные. Если повторяется — закройте другие тяжёлые программы, проверьте свободное место на диске и отправьте отчёт об ошибке."),
         ),
         Kind::ChainFailing => (
             tr("The network check does not start", "Проверка сети не запускается"),

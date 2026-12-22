@@ -10879,3 +10879,11 @@ msgstr "내 주소가 아직 Tor에 공지되지 않음"
 #. runtime
 msgid "Tor has been connecting or announcing your address for more than ten minutes. Until it is announced, payments to your address cannot arrive; a payment can go by hand (Slatepack). The wallet keeps trying by itself. Check the internet connection; if Tor is blocked on this network, add bridges or choose another connection in the network settings."
 msgstr "Tor가 10분 넘게 연결 중이거나 주소를 공지하는 중입니다. 주소가 공지될 때까지 내 주소로 보내는 결제는 도착할 수 없습니다. 결제는 수동(Slatepack)으로 전달할 수 있습니다. 지갑은 스스로 계속 시도합니다. 인터넷 연결을 확인하세요. 이 네트워크에서 Tor가 차단되었다면 브리지를 추가하거나 네트워크 설정에서 다른 연결을 선택하세요."
+
+#. runtime
+msgid "The network check stopped answering"
+msgstr "네트워크 검사가 응답하지 않음"
+
+#. runtime
+msgid "It did not answer in time, so the wallet stopped it and starts it again by itself. This happens when the device is very busy or the disk is slow. The balance and history shown are the last checked ones. If this repeats, close other heavy programs, check the free disk space and send the error report."
+msgstr "제때 응답하지 않아 지갑이 검사를 중지했으며 스스로 다시 시작합니다. 기기가 매우 바쁘거나 디스크가 느릴 때 발생합니다. 표시된 잔액과 내역은 마지막으로 확인된 것입니다. 반복되면 다른 무거운 프로그램을 닫고 디스크 여유 공간을 확인한 뒤 오류 보고서를 보내세요."

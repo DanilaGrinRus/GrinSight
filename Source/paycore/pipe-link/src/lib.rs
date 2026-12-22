@@ -185,6 +185,8 @@ pub struct Link {
     child: Option<Child>,
     max_frame: usize,
     request_until: Option<Instant>,
+    /// The conversation ended because an answer did not come in time.
+    silent: bool,
 }
 
 /// The state of a single request after a limited wait for the helper.
@@ -305,7 +307,7 @@ impl Link {
             .map_err(|_| "the I/O thread could not be started".to_string())?;
         to_peer.try_send(first).map_err(|_| "could not start the link".to_string())?;
         Ok(Starting {
-            link: Some(Link { to_peer: Some(to_peer), frames, child: None, max_frame, request_until: None }),
+            link: Some(Link { to_peer: Some(to_peer), frames, child: None, max_frame, request_until: None, silent: false }),
             until,
             version,
         })
@@ -420,6 +422,13 @@ impl Link {
         self.to_peer.is_some()
     }
 
+    /// Whether the conversation ended because the other side did not answer
+    /// a request in time. False while it lasts, and when the other side
+    /// closed its end or was let go.
+    pub fn went_silent(&self) -> bool {
+        self.silent && self.to_peer.is_none()
+    }
+
     /// Stop talking: close our end and, if we started the process, end it.
     pub fn hang_up(&mut self) {
         self.request_until = None;
@@ -459,12 +468,18 @@ impl Link {
         match self.frames.recv_timeout(wait) {
             Ok(reply) => {
                 self.request_until = None;
+                // an answer after the deadline is silence; a closed end is not
+                let late = reply.0 > until;
                 let result = within(reply, Some(until));
-                if result.is_none() { self.hang_up(); }
+                if result.is_none() {
+                    self.silent = late;
+                    self.hang_up();
+                }
                 Exchange::Complete(result)
             }
             Err(RecvTimeoutError::Timeout) if Instant::now() < until => Exchange::Pending,
-            Err(_) => {
+            Err(why) => {
+                self.silent = matches!(why, RecvTimeoutError::Timeout);
                 self.hang_up();
                 Exchange::Complete(None)
             }
@@ -478,6 +493,7 @@ impl Link {
         match self.wait_exchange(wait) {
             Exchange::Complete(answer) => answer,
             Exchange::Pending => {
+                self.silent = true;
                 self.hang_up();
                 None
             }

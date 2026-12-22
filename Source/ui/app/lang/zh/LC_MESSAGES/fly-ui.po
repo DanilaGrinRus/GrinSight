@@ -10879,3 +10879,11 @@ msgstr "您的地址仍未通过 Tor 公布"
 #. runtime
 msgid "Tor has been connecting or announcing your address for more than ten minutes. Until it is announced, payments to your address cannot arrive; a payment can go by hand (Slatepack). The wallet keeps trying by itself. Check the internet connection; if Tor is blocked on this network, add bridges or choose another connection in the network settings."
 msgstr "Tor 连接或公布您的地址已超过十分钟。在地址公布之前，发往您地址的付款无法到达；付款可以手动交付（Slatepack）。钱包会自行继续尝试。请检查互联网连接；如果当前网络封锁了 Tor，请添加网桥或在网络设置中选择其他连接。"
+
+#. runtime
+msgid "The network check stopped answering"
+msgstr "网络检查已停止响应"
+
+#. runtime
+msgid "It did not answer in time, so the wallet stopped it and starts it again by itself. This happens when the device is very busy or the disk is slow. The balance and history shown are the last checked ones. If this repeats, close other heavy programs, check the free disk space and send the error report."
+msgstr "它没有及时响应，因此钱包已将其停止并会自行重新启动。设备负载很高或磁盘较慢时会出现这种情况。显示的余额和历史记录是最近一次检查的结果。如果反复出现，请关闭其他占用资源的程序，检查可用磁盘空间，并发送错误报告。"
