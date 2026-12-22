@@ -251,6 +251,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if expected_glaux.is_some_and(|id| *id != envelope.event_id || Route::of(&envelope) != Route::Glaux) {
             return Ok(None);
         }
+        // An unknown outcome alone can mean the local worker is unavailable
+        // or a recipient has been removed. Only mark an actual pending
+        // publication or a completed dial for this exact envelope.
+        let settling = match Route::of(&envelope) {
+            Route::Nostr => self.mailboxes.nostr.as_ref().and_then(|m| m.publishing_payment())
+                == Some(envelope.event_id),
+            Route::Glaux => self.mailboxes.glaux.as_ref().and_then(|m| m.payment_dial(&envelope.event_id))
+                == Some(true),
+        };
         let wait = self.publish_wait.entry(*op).or_insert_with(|| PublishWait::new(at, &envelope));
         let outcome = wait.publish(
             &mut self.mailboxes, &envelope, false, self.ports.clock.confirmed_time(), at, self.publish_retry,
@@ -278,7 +287,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if !polling_retry {
             self.core.delivery_note(op, note)?;
         }
-        Ok(Some(json!({"op": hex(op), "delivery": self.core.delivery_status(op).map(delivery_name)})))
+        let mut item = json!({"op": hex(op), "delivery": self.core.delivery_status(op).map(delivery_name)});
+        if settling && outcome == Published::Unknown {
+            if let Some(fields) = item.as_object_mut() {
+                fields.insert("network_attempt".into(), Value::Bool(true));
+            }
+        }
+        Ok(Some(item))
     }
 
     /// Publish the envelopes that still wait for a relay. Each envelope is

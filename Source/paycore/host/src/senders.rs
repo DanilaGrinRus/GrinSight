@@ -162,7 +162,8 @@ impl Service {
     }
 
     /// A notification of the wallet's own round, before the interface sees it.
-    pub(super) fn observe(&mut self, note: &str, now: u64) {
+    #[cfg(test)]
+    fn observe(&mut self, note: &str, now: u64) {
         let Ok(note) = serde_json::from_str::<Value>(note) else { return };
         if note.get("method").and_then(Value::as_str) != Some("paycore.event") {
             return;
@@ -172,6 +173,10 @@ impl Service {
             return;
         }
         let Some(event) = params.get("event") else { return };
+        self.observe_event(event, now);
+    }
+
+    pub(super) fn observe_event(&mut self, event: &Value, now: u64) {
         match event.get("kind").and_then(Value::as_str) {
             // shown to the owner: noted when the owner's reply has gone back
             Some("needs_approval") => {

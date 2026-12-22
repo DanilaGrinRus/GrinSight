@@ -230,6 +230,7 @@ fn a_payment_to_an_address_crosses_between_two_hosts() -> TestResult {
     assert_ne!(dir_a, dir_b);
 
     let to = b.ok("paycore.address", json!({}))?.get_or_null("address").clone();
+    a.ok("paycore.contacts.set", json!({"key":SOMEBODY,"name":"recipient","address":to}))?;
     let p = a.ok("paycore.send.prepare", json!({"amount": GRIN.to_string(), "proof_to": to}))?;
     assert_eq!((*a.ok("paycore.onion.send", json!({"op": (*p.get_or_null("op"))}))?.get_or_null("state")), "posted");
     // the recipient does not know the sender: the user is asked
@@ -249,6 +250,11 @@ fn a_payment_to_an_address_crosses_between_two_hosts() -> TestResult {
             .any(|e| (*e.get_or_null("params").get_or_null("source")) == "onion" && (*e.get_or_null("params").get_or_null("event").get_or_null("kind")) == "reply_held" && (*e.get_or_null("params").get_or_null("event").get_or_null("op")) == (*p.get_or_null("op"))))
     })?;
     // nothing is signed until the user confirms
+    let book = a.ok("paycore.contacts.list", json!({}))?;
+    let reached = book.pointer("/contacts/0/reach/tor").checked()?;
+    assert_eq!(reached.get_or_null("ok"), 1);
+    assert_eq!(reached.get_or_null("failed"), 0);
+    assert!(reached.get_or_null("last_ms").is_u64());
     let st = a.ok("paycore.send.status", json!({"op": (*p.get_or_null("op"))}))?;
     assert_eq!((&(*st.get_or_null("state")), &(*st.get_or_null("reply_held"))), (&json!("prepared"), &json!(true)));
     let fin = a.ok("paycore.send.finalize_held", json!({"op": (*p.get_or_null("op"))}))?;
@@ -268,6 +274,7 @@ fn a_payment_to_an_address_crosses_between_two_hosts() -> TestResult {
 
     // A Tor restart ends the waiting connection and its manual approval.
     a.ok("paycore.send.cancel", json!({"op": (*q.get_or_null("op"))}))?;
+    assert_eq!(a.ok("paycore.contacts.list", json!({}))?.pointer("/contacts/0/reach/tor"), Some(reached));
     let old = a.ok("paycore.send.prepare", json!({"amount": GRIN.to_string(), "proof_to": to}))?;
     a.ok("paycore.onion.send", json!({"op": (*old.get_or_null("op"))}))?;
     wait_for("a request before the Tor restart", || Ok(!b.ok("paycore.onion.status", json!({}))?.get_or_null("asks").as_array().checked()?.is_empty()))?;
