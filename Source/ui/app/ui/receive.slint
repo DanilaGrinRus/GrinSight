@@ -1,6 +1,6 @@
 import { FormError, Divider, Btn, Muted, Icons, Segmented, Segment, FilterChips, FilterChip } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
-import { Theme, Device, InvoiceFor } from "theme.slint";
+import { Theme, Device, InvoiceFor, Pasted } from "theme.slint";
 import { Field, QrView, TextBox, AddressLine, Sheet } from "flows.slint";
 
 // A Slatepack text to pass on, and — when an answer is expected — a place
@@ -99,6 +99,13 @@ export component ReceiveSheet inherits Sheet {
     property <string> asked: root.preset;
     property <bool> standard: false;
     property <int> tab: InvoiceFor.name != "" || root.preset != "" ? 2 : 0;
+    init => {
+        if Pasted.payment != "" {
+            root.text = Pasted.payment;
+            root.tab = 1;
+            Pasted.payment = "";
+        }
+    }
     private property <bool> wide: root.width >= 620px;
     private property <bool> request: InvoiceFor.name != "" && !root.standard;
     title-icon: Icons.incoming-payment;

@@ -10899,3 +10899,67 @@ msgstr "Nachrichten und Zahlungen laufen über die funktionierenden Server. Wenn
 #. runtime
 msgid "Services at the last check"
 msgstr "Dienste bei der letzten Prüfung"
+
+#. runtime
+msgid "A Grin address"
+msgstr "Eine Grin-Adresse"
+
+#. runtime
+msgid "open “Send” to this address"
+msgstr "„Senden“ an diese Adresse öffnen"
+
+#. runtime
+msgid "A contact card"
+msgstr "Eine Kontaktkarte"
+
+#. runtime
+msgid "show it before adding to People"
+msgstr "vor dem Hinzufügen zu „Personen“ anzeigen"
+
+#. runtime
+msgid "A payment text"
+msgstr "Ein Zahlungstext"
+
+#. runtime
+msgid "read it and show the payment before anything is signed"
+msgstr "lesen und die Zahlung vor dem Signieren anzeigen"
+
+#. runtime
+msgid "A reply to your payment request"
+msgstr "Eine Antwort auf Ihre Zahlungsanforderung"
+
+#. runtime
+msgid "open “Receive” with this text"
+msgstr "„Empfangen“ mit diesem Text öffnen"
+
+#. runtime
+msgid "A GlauxMail invitation"
+msgstr "Eine GlauxMail-Einladung"
+
+#. runtime
+msgid "open GlauxMail to check it"
+msgstr "GlauxMail zur Prüfung öffnen"
+
+#. runtime
+msgid "A payment ask from a conversation"
+msgstr "Eine Zahlungsbitte aus einer Unterhaltung"
+
+#. runtime
+msgid "answer it in the conversation with that person"
+msgstr "beantworten Sie sie in der Unterhaltung mit dieser Person"
+
+#. runtime
+msgid "An answer to a payment ask"
+msgstr "Eine Antwort auf eine Zahlungsbitte"
+
+#. runtime
+msgid "it is read in the conversation it came in"
+msgstr "sie wird in der Unterhaltung gelesen, in der sie ankam"
+
+#. runtime
+msgid "A group message"
+msgstr "Eine Gruppennachricht"
+
+#. runtime
+msgid "it is read in the conversation of the group"
+msgstr "sie wird in der Unterhaltung der Gruppe gelesen"

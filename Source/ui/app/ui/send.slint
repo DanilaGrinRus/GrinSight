@@ -1,7 +1,7 @@
 import { FormError, Divider, Card, Btn, Choice, Heading, Muted, Ask, Explained, OutLine, Icons, Icon, BtnKind, Segmented, Segment, ToggleChip } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
 import { PaymentMethods } from "people.slint";
-import { Theme, Device, Settings, Glaux, Find } from "theme.slint";
+import { Theme, Device, Settings, Glaux, Find, Pasted } from "theme.slint";
 import { Field, Sheet } from "flows.slint";
 
 global PaymentContactRoute {
@@ -148,6 +148,10 @@ export component SendSheet inherits Sheet {
     private property <bool> over-tor: false;
     private property <string> opening-key;
     init => {
+        if Pasted.address != "" {
+            root.address = Pasted.address;
+            Pasted.address = "";
+        }
         root.opening-key = ContactRoutes.pending-tor;
         ContactRoutes.pending-tor = "";
         if root.opening-key != "" && !root.retrying && root.to >= 0 && root.to < ContactRoutes.rows.length

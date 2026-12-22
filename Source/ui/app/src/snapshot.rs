@@ -1331,6 +1331,94 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// 0.5.9: a text pasted into the command line is named in one row, and
+/// picking the row opens the window that reads it. Pictures for review and
+/// the checks of what opens, with synthetic data and no host.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    live::wire_commands(&app);
+    let theme = app.global::<Theme>();
+    let commands = app.global::<ui::Commands>();
+    let pasted = app.global::<ui::Pasted>();
+    let slatepack = "BEGINSLATEPACK. 4H1qx1wHe668tFW yC2gfL8PPd8kSgv pcXQhyRkHbyKHZg GN75o7uWoT3dkib R2tj1fFGN2FoRLY GWmtgsneoXf7N4D uVWuyZSamPhfF1u AHRaYWvhF7jQvKx wNJAc7qmVm9JVcm NJLEw4k5BU7jY6S eb. ENDSLATEPACK.";
+    for lang in ["ru", "en"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        app.set_address_full(crate::SAMPLE_ADDRESS.into());
+        app.set_tor_address(true);
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            let settle = || for _ in 0..3 { slint::platform::update_timers_and_animations(); };
+            let shot = |name: &str| {
+                settle();
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))
+            };
+            app.set_page(1);
+            app.set_sheet(0);
+            for (name, text, id) in [
+                ("paste-address", crate::SAMPLE_ADDRESS, "paste"),
+                ("paste-card", "grinsight:contact?v=2&d=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "paste"),
+                ("paste-payment", slatepack, "paste"),
+                ("paste-invite", "glaux3:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "paste"),
+                ("paste-ask", "grinsight:ask?v=1&id=0123456789abcdef&a=1500000000", "paste-note"),
+            ] {
+                commands.set_text(text.into());
+                commands.set_open(true);
+                commands.set_selected(0);
+                let hits: Vec<_> = commands.invoke_search(text.into()).iter().collect();
+                assert_eq!(hits.iter().map(|hit| hit.id.to_string()).collect::<Vec<_>>(), [id], "{lang} {width} {name}");
+                shot(name)?;
+            }
+            // a text that only means something in a conversation opens nothing and stays in the line
+            commands.invoke_pick("paste-note".into());
+            settle();
+            assert_eq!(app.get_sheet(), 0);
+            assert!(!commands.get_text().is_empty());
+            // an address: "Send" opens with it, the line is emptied, and the hand-over is used once
+            commands.set_text(crate::SAMPLE_ADDRESS.into());
+            commands.invoke_pick("paste".into());
+            assert_eq!((app.get_sheet(), commands.get_text().is_empty()), (1, true), "{lang} {width}");
+            assert_eq!(pasted.get_address().as_str(), crate::SAMPLE_ADDRESS);
+            shot("paste-send")?;
+            assert!(pasted.get_address().is_empty(), "{lang} {width}: the send window took the address");
+            app.set_sheet(0);
+            settle();
+            // the reply to a request: "Receive" opens on the text, and nothing is read yet
+            commands.set_text("GRINSIGHT-REQUEST-S1-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into());
+            commands.invoke_pick("paste".into());
+            assert_eq!(app.get_sheet(), 4, "{lang} {width}");
+            shot("paste-reply")?;
+            assert!(pasted.get_payment().is_empty(), "{lang} {width}: the receive window took the text");
+            app.set_sheet(0);
+            settle();
+            // opened the usual way afterwards, both windows start empty
+            app.set_sheet(1);
+            shot("send-after")?;
+            app.set_sheet(0);
+            commands.set_open(false);
+            commands.set_text("".into());
+            settle();
+        }
+    }
+    Ok(())
+}
+
 /// Opt-in review of the actual wallet layout with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]

@@ -10899,3 +10899,67 @@ msgstr "メッセージと支払いは動作中のサーバーを通じて送ら
 #. runtime
 msgid "Services at the last check"
 msgstr "最後の確認時のサービス状態"
+
+#. runtime
+msgid "A Grin address"
+msgstr "Grin アドレス"
+
+#. runtime
+msgid "open “Send” to this address"
+msgstr "このアドレス宛てに「送る」を開く"
+
+#. runtime
+msgid "A contact card"
+msgstr "連絡先カード"
+
+#. runtime
+msgid "show it before adding to People"
+msgstr "「連絡先」に追加する前に表示"
+
+#. runtime
+msgid "A payment text"
+msgstr "支払いテキスト"
+
+#. runtime
+msgid "read it and show the payment before anything is signed"
+msgstr "読み取り、署名の前に支払いを表示"
+
+#. runtime
+msgid "A reply to your payment request"
+msgstr "あなたの支払い依頼への返信"
+
+#. runtime
+msgid "open “Receive” with this text"
+msgstr "このテキストで「受け取る」を開く"
+
+#. runtime
+msgid "A GlauxMail invitation"
+msgstr "GlauxMail の招待"
+
+#. runtime
+msgid "open GlauxMail to check it"
+msgstr "GlauxMail を開いて確認"
+
+#. runtime
+msgid "A payment ask from a conversation"
+msgstr "会話からの支払い依頼"
+
+#. runtime
+msgid "answer it in the conversation with that person"
+msgstr "その相手との会話で返信してください"
+
+#. runtime
+msgid "An answer to a payment ask"
+msgstr "支払い依頼への回答"
+
+#. runtime
+msgid "it is read in the conversation it came in"
+msgstr "届いた会話の中で読み取られます"
+
+#. runtime
+msgid "A group message"
+msgstr "グループのメッセージ"
+
+#. runtime
+msgid "it is read in the conversation of the group"
+msgstr "グループの会話の中で読み取られます"

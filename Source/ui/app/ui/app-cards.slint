@@ -6,7 +6,7 @@ import { ContactRoutes } from "contact-routes.slint";
 import { ChatRequests } from "request-state.slint";
 import { Groups } from "groups.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Settings, Glaux, Files, Find, InvoiceFor, Lamps } from "theme.slint";
+import { Theme, Device, Settings, Glaux, Files, Find, InvoiceFor, Lamps, Pasted } from "theme.slint";
 import { ChatBox, ChatRead, ChatLine, ContactCheckAction, ContactPhraseFeedback, ContactConfirmOffer } from "pages.slint";
 import { AddressLine, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
@@ -775,7 +775,14 @@ export component GlauxSheet inherits Sheet {
     property <bool> reviewed: root.peer-invite == Glaux.reviewed-invite && Glaux.check-code != "" && Glaux.reviewed-endpoint != "";
     changed added => { root.peer-name = ""; root.peer-invite = ""; }
     property <int> step: 1;
-    init => { root.step = Glaux.expected-key != "" ? 3 : Glaux.can-invite && !root.paused ? 2 : 1; }
+    init => {
+        root.step = Glaux.expected-key != "" ? 3 : Glaux.can-invite && !root.paused ? 2 : 1;
+        if Pasted.invite != "" {
+            root.peer-invite = Pasted.invite;
+            root.step = 3;
+            Pasted.invite = "";
+        }
+    }
     if root.paused: Muted {
         text: ConnectionCheck.pending ? @tr("Offline")
             : Theme.caution + @tr("GlauxMail is paused. Resuming allows connections outside Tor.") + " · " + Glaux.route-label;

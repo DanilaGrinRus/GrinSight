@@ -11,6 +11,67 @@ pub(super) fn clear_session(app: &App) {
     commands.set_switch_ask(0);
     commands.set_settings_pane(-1);
     commands.set_invoice_amount(SharedString::new());
+    let pasted = app.global::<crate::ui::Pasted>();
+    pasted.set_address(SharedString::new());
+    pasted.set_payment(SharedString::new());
+    pasted.set_invite(SharedString::new());
+}
+
+/// 0.5.9: what the line says of a pasted text it recognised: what it is and
+/// what picking the row opens. `None` for words to search by. The rows of
+/// texts that only mean something inside a conversation open nothing.
+pub(super) fn pasted_hit(text: &str) -> Option<crate::ui::CommandHit> {
+    use crate::recognise::What;
+    let (title, note, id) = match crate::recognise::what(text) {
+        What::Nothing => return None,
+        What::Address => (tr("A Grin address", "Адрес Grin"), tr("open “Send” to this address", "открыть «Отправить» на этот адрес"), "paste"),
+        What::Card => (tr("A contact card", "Визитка контакта"), tr("show it before adding to People", "показать перед добавлением в «Люди»"), "paste"),
+        What::PaymentText => (tr("A payment text", "Текст платежа"), tr("read it and show the payment before anything is signed", "прочитать и показать платёж до подписи"), "paste"),
+        What::RequestReply => (tr("A reply to your payment request", "Ответ на вашу просьбу о платеже"), tr("open “Receive” with this text", "открыть «Получить» с этим текстом"), "paste"),
+        What::MailInvite => (tr("A GlauxMail invitation", "Приглашение GlauxMail"), tr("open GlauxMail to check it", "открыть GlauxMail для проверки"), "paste"),
+        What::Ask => (tr("A payment ask from a conversation", "Просьба о платеже из переписки"), tr("answer it in the conversation with that person", "ответьте на неё в разговоре с этим человеком"), "paste-note"),
+        What::AskAnswer => (tr("An answer to a payment ask", "Ответ на просьбу о платеже"), tr("it is read in the conversation it came in", "он читается в разговоре, где пришёл"), "paste-note"),
+        What::GroupMessage => (tr("A group message", "Сообщение группы"), tr("it is read in the conversation of the group", "оно читается в разговоре группы"), "paste-note"),
+    };
+    Some(crate::ui::CommandHit { title: title.into(), note: note.into(), id: id.into() })
+}
+
+/// 0.5.9: the window that reads a recognised text opens with it. Nothing is
+/// sent: every one of these windows shows what it read and waits.
+fn open_pasted(app: &App, text: &str) {
+    use crate::recognise::What;
+    let text = text.trim();
+    let pasted = app.global::<crate::ui::Pasted>();
+    match crate::recognise::what(text) {
+        What::Address => app.invoke_send_to_pasted(text.into()),
+        What::Card => {
+            super::card_ui::reset(app);
+            app.set_sheet(6);
+            app.invoke_contact_paste_card(text.into());
+        }
+        // The reading answers with the window that shows the payment; the
+        // text is not kept in "Receive", which that window replaces.
+        What::PaymentText => {
+            app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            app.set_sheet(4);
+            app.invoke_receive_read(text.into());
+        }
+        // Reading this one makes the reply at once: the owner presses "Read" in the window.
+        What::RequestReply => {
+            app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            pasted.set_payment(text.into());
+            app.set_sheet(4);
+        }
+        What::MailInvite => {
+            pasted.set_invite(text.into());
+            app.global::<crate::ui::Glaux>().invoke_open();
+            if app.get_sheet() != 18 {
+                // GlauxMail did not open: nothing is left for a later opening
+                pasted.set_invite(SharedString::new());
+            }
+        }
+        What::Ask | What::AskAnswer | What::GroupMessage | What::Nothing => {}
+    }
 }
 
 /// Contact names in display order, excluding the trailing link entries.
@@ -26,6 +87,10 @@ pub(super) fn contact_names() -> Vec<String> {
 pub(super) fn command_hits(text: &str) -> Vec<crate::ui::CommandHit> {
     use crate::commands::Command;
     let hit = |title: String, note: &str, id: String| crate::ui::CommandHit { title: title.into(), note: note.into(), id: id.into() };
+    // a pasted text is read whole, before its words are taken for a command
+    if let Some(pasted) = pasted_hit(text) {
+        return vec![pasted];
+    }
     let names = contact_names();
     let mut hits = Vec::new();
     let read = crate::commands::parse(text, &names);
@@ -59,13 +124,20 @@ pub(super) fn pick_place(app: &App, id: &str) {
         run_command(app, &text);
         return;
     }
+    if id == "paste-note" {
+        return;
+    }
     if app.get_page() != 1 || app.get_sheet() != 0 || app.get_sheet_busy() {
         return;
     }
+    let typed = commands.get_text();
     commands.set_open(false);
     commands.set_text(SharedString::new());
     commands.set_selected(0);
     app.set_sheet_error(SharedString::new());
+    if id == "paste" {
+        return open_pasted(app, &typed);
+    }
     let modules = |view: i32| {
         let m = app.global::<crate::ui::Marketplace>();
         m.set_modules_view(view);
@@ -256,5 +328,32 @@ pub(super) fn switch_after_lock(app: &App, number: u32, mode: OpenMode) {
     }
     if !app.get_busy() {
         app.set_switching(SharedString::new());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 0.5.9: a pasted text is one row that says what it is; words are searched as before.
+    #[test]
+    fn a_pasted_text_is_one_row_and_words_are_still_searched() {
+        let address = "grin1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7zyv4m";
+        for (text, id) in [
+            (address, "paste"),
+            ("grinsight:contact?v=2&d=AAAA", "paste"),
+            ("BEGINSLATEPACK. abc. ENDSLATEPACK.", "paste"),
+            ("GRINSIGHT-REQUEST-S1-1:abc", "paste"),
+            ("glaux3:abc", "paste"),
+            ("grinsight:ask?v=1&id=1&a=5", "paste-note"),
+            ("grinsight-group 1 {}", "paste-note"),
+        ] {
+            let hits = command_hits(text);
+            assert_eq!(hits.len(), 1, "{text}");
+            let hit = hits.first().map(|hit| (hit.id.to_string(), hit.title.is_empty(), hit.note.is_empty()));
+            assert_eq!(hit, Some((id.to_string(), false, false)), "{text}");
+        }
+        assert!(pasted_hit("Tor").is_none() && pasted_hit("pay Anna 1.5").is_none());
+        assert!(command_hits("Tor").iter().all(|hit| hit.id != "paste" && hit.id != "paste-note"));
     }
 }

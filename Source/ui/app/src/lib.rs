@@ -45,6 +45,7 @@ mod wallets;
 mod profile_settings;
 mod words;
 mod commands;
+mod recognise;
 #[cfg(test)]
 mod keys_tests;
 #[cfg(all(test, feature = "layout-audit"))]

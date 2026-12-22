@@ -10899,3 +10899,67 @@ msgstr "메시지와 결제는 작동 중인 서버를 통해 전달됩니다. �
 #. runtime
 msgid "Services at the last check"
 msgstr "마지막 확인 시 서비스 상태"
+
+#. runtime
+msgid "A Grin address"
+msgstr "Grin 주소"
+
+#. runtime
+msgid "open “Send” to this address"
+msgstr "이 주소로 ‘보내기’ 열기"
+
+#. runtime
+msgid "A contact card"
+msgstr "연락처 카드"
+
+#. runtime
+msgid "show it before adding to People"
+msgstr "‘사람’에 추가하기 전에 보여 주기"
+
+#. runtime
+msgid "A payment text"
+msgstr "결제 텍스트"
+
+#. runtime
+msgid "read it and show the payment before anything is signed"
+msgstr "읽고 서명 전에 결제 내용을 보여 주기"
+
+#. runtime
+msgid "A reply to your payment request"
+msgstr "내 결제 요청에 대한 답장"
+
+#. runtime
+msgid "open “Receive” with this text"
+msgstr "이 텍스트로 ‘받기’ 열기"
+
+#. runtime
+msgid "A GlauxMail invitation"
+msgstr "GlauxMail 초대"
+
+#. runtime
+msgid "open GlauxMail to check it"
+msgstr "GlauxMail을 열어 확인하기"
+
+#. runtime
+msgid "A payment ask from a conversation"
+msgstr "대화에서 온 결제 부탁"
+
+#. runtime
+msgid "answer it in the conversation with that person"
+msgstr "그 사람과의 대화에서 답하세요"
+
+#. runtime
+msgid "An answer to a payment ask"
+msgstr "결제 부탁에 대한 답"
+
+#. runtime
+msgid "it is read in the conversation it came in"
+msgstr "받은 대화에서 읽힙니다"
+
+#. runtime
+msgid "A group message"
+msgstr "그룹 메시지"
+
+#. runtime
+msgid "it is read in the conversation of the group"
+msgstr "그룹 대화에서 읽힙니다"

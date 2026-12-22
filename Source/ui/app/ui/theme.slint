@@ -190,6 +190,14 @@ export global Money {
     in-out property <bool> has-kept;
 }
 
+// 0.5.9: a text the command line recognised, on its way to the window that
+// reads it. The window takes it when it opens and empties it.
+export global Pasted {
+    in-out property <string> address;
+    in-out property <string> payment;
+    in-out property <string> invite;
+}
+
 // 0.4.9A: whom «Ask for GRIN» was pressed for: the invoice window names
 // them and starts with the amount. Empty from the main «Receive».
 export global InvoiceFor {

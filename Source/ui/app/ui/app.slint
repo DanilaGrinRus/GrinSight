@@ -11,7 +11,7 @@ import { ScrollView } from "std-widgets.slint";
 import { PeerRow, PeerTools } from "bear-peers.slint";
 export { PeerRow, PeerTools }
 export { Gszkr } from "gszkr.slint";
-import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
+import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, Pasted } from "theme.slint";
 import { NetworkTabs, CreatePage, RestorePage, SignSheet, Sheet } from "flows.slint";
 import { SendSheet } from "send.slint";
 import { OutputsSheet, StandardKeys } from "outputs.slint";
@@ -63,7 +63,7 @@ import { NoticeFeed, NoticeStack } from "notice-popups.slint";
 export { NoticeFeed, NoticeGroup, NoticeItem } from "notice-popups.slint";
 export { Activity, NoticeRow } from "activity.slint";
 export { StandardKeys }
-export { Commands, CommandHit, Welcome, Onboarding }
+export { Commands, CommandHit, Welcome, Onboarding, Pasted }
 export { OtherCoins, OtherCoinsError }
 export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft }
 export { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow }
@@ -844,6 +844,11 @@ export component App inherits Window {
         root.sheet = 0;
     }
 
+    // 0.5.9: a pasted address: the send window opens with it, as from the main button
+    public function send-to-pasted(address: string) {
+        Pasted.address = address;
+        root.quick-sheet(1);
+    }
     function quick-sheet(n: int) {
         root.sheet-error = "";
         root.security-note = "";

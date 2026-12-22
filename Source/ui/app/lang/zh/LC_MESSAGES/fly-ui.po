@@ -10899,3 +10899,67 @@ msgstr "消息和付款会通过正常工作的服务器传送。如果某个服
 #. runtime
 msgid "Services at the last check"
 msgstr "上次检查时的服务状态"
+
+#. runtime
+msgid "A Grin address"
+msgstr "Grin 地址"
+
+#. runtime
+msgid "open “Send” to this address"
+msgstr "打开“发送”并填入此地址"
+
+#. runtime
+msgid "A contact card"
+msgstr "联系人名片"
+
+#. runtime
+msgid "show it before adding to People"
+msgstr "添加到“联系人”前先显示"
+
+#. runtime
+msgid "A payment text"
+msgstr "付款文本"
+
+#. runtime
+msgid "read it and show the payment before anything is signed"
+msgstr "读取并在签名前显示付款"
+
+#. runtime
+msgid "A reply to your payment request"
+msgstr "对您付款请求的回复"
+
+#. runtime
+msgid "open “Receive” with this text"
+msgstr "用此文本打开“接收”"
+
+#. runtime
+msgid "A GlauxMail invitation"
+msgstr "GlauxMail 邀请"
+
+#. runtime
+msgid "open GlauxMail to check it"
+msgstr "打开 GlauxMail 进行检查"
+
+#. runtime
+msgid "A payment ask from a conversation"
+msgstr "来自对话的付款请求"
+
+#. runtime
+msgid "answer it in the conversation with that person"
+msgstr "请在与对方的对话中回复"
+
+#. runtime
+msgid "An answer to a payment ask"
+msgstr "对付款请求的答复"
+
+#. runtime
+msgid "it is read in the conversation it came in"
+msgstr "它在收到它的对话中读取"
+
+#. runtime
+msgid "A group message"
+msgstr "群组消息"
+
+#. runtime
+msgid "it is read in the conversation of the group"
+msgstr "它在群组对话中读取"
