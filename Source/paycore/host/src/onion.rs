@@ -34,6 +34,11 @@ pub struct OnionProgram {
 /// Said while the owner has Tor switched off.
 pub const TOR_OFF: &str = "Tor is switched off";
 
+/// The longest pause before a failed Tor process is started again. Short,
+/// as for message delivery: Tor mostly fails for the network, and the owner
+/// should not wait long after the network is back.
+const LONGEST_PAUSE: Duration = Duration::from_secs(120);
+
 enum Stage {
     Starting(Starting),
     /// No child is alive. Wait for a later pump tick, never sleep in a wallet call.
@@ -87,6 +92,9 @@ pub struct HostOnion {
     /// The change of the bridges the process was started under (K201).
     turn: u64,
     requests: RequestIds,
+    /// Failures in a row: the process did not start, stopped, or its Tor
+    /// stayed failed for the retry interval. Tor that came up clears it.
+    failures: u32,
 }
 
 impl Drop for HostOnion {
@@ -108,6 +116,7 @@ impl HostOnion {
             tries: 0,
             turn: 0,
             requests: RequestIds::default(),
+            failures: 0,
         };
         onion.given.off.set_tor_up(false);
         if !onion.given.off.onion_allowed() {
@@ -135,7 +144,10 @@ impl HostOnion {
         self.turn = crate::chain::bridges_turn(&self.given.off);
         self.stage = match PipeOnion::spawn_begin(&self.given.program, &config, CALL_TIMEOUT) {
             Ok(starting) => Stage::Starting(starting),
-            Err(why) => self.launch_failure(cfg!(target_os = "android"), &why),
+            Err(why) => {
+                self.failures = self.failures.saturating_add(1);
+                self.launch_failure(cfg!(target_os = "android"), &why)
+            }
         };
     }
 
@@ -153,6 +165,12 @@ impl HostOnion {
 
     fn down(&mut self, why: &str) {
         self.down_since(Instant::now(), why);
+    }
+
+    /// The process did not become ready, stopped, or its Tor stayed failed.
+    fn fail_since(&mut self, since: Instant, why: &str) {
+        self.failures = self.failures.saturating_add(1);
+        self.down_since(since, why);
     }
 
     fn down_since(&mut self, since: Instant, why: &str) {
@@ -175,10 +193,13 @@ impl HostOnion {
             if now.saturating_duration_since(since) >= self.given.retry {
                 // The child already had the retry interval to recover. Keep
                 // that deadline so live() can restart it on the next poll.
-                self.down_since(since, &state.problem);
+                self.fail_since(since, &state.problem);
             }
         } else {
             self.failed_since = None;
+            if matches!(state.phase, Phase::Up | Phase::Listening) {
+                self.failures = 0;
+            }
         }
     }
 
@@ -190,6 +211,8 @@ impl HostOnion {
             if !matches!(&self.stage, Stage::Down(_, why) if why == TOR_OFF) {
                 self.down(TOR_OFF);
             }
+            // Switched off by the owner: not a failure of the process.
+            self.failures = 0;
             return None;
         }
         if matches!(&self.stage, Stage::Down(_, why) if why == TOR_OFF) {
@@ -199,17 +222,19 @@ impl HostOnion {
         if crate::chain::bridges_turn(&self.given.off) != self.turn {
             // the old one first, to its end: two at once would contend for the same files
             self.stage = Stage::Down(Instant::now(), String::new());
+            // New bridges are a new start: earlier failures do not count against them.
+            self.failures = 0;
             self.launch();
         }
         match &mut self.stage {
             Stage::Starting(starting) => match starting.poll() {
                 None => {}
                 Some(Ok(onion)) => self.stage = Stage::Ready(onion),
-                Some(Err(why)) => self.down(&why),
+                Some(Err(why)) => self.fail_since(Instant::now(), &why),
             },
             Stage::Ready(onion) => {
                 if !onion.alive() {
-                    self.down("the Tor process stopped");
+                    self.fail_since(Instant::now(), "the Tor process stopped");
                 }
             }
             Stage::RetryLaunch(since) => {
@@ -218,7 +243,7 @@ impl HostOnion {
                 }
             }
             Stage::Down(since, _) => {
-                if since.elapsed() >= self.given.retry {
+                if since.elapsed() >= crate::chain::pause(self.given.retry, self.failures, LONGEST_PAUSE) {
                     self.launch();
                 }
             }
@@ -339,6 +364,26 @@ mod tests {
         assert!(!onion.given.off.tor_up());
         assert!(!onion.check_due(later));
         assert!(onion.check_due(later.checked_add(Duration::from_secs(1)).checked()?));
+        Ok(())
+    }
+
+    #[test]
+    fn failures_in_a_row_lengthen_the_pause_until_tor_is_up() -> TestResult {
+        let mut onion = observer();
+        assert_eq!(onion.failures, 0, "Tor that the owner switched off has not failed");
+        let failed = State { phase: Phase::Failed, problem: "listener stopped".into() };
+        let start = Instant::now();
+        onion.observe(&failed, start);
+        assert_eq!(onion.failures, 0, "Tor has the retry interval to recover");
+        onion.observe(&failed, start.checked_add(onion.given.retry).checked()?);
+        assert_eq!(onion.failures, 1);
+        assert_eq!(
+            [1, 2, 3, 4, 40].map(|n| crate::chain::pause(onion.given.retry, n, LONGEST_PAUSE).as_secs()), [30, 60, 120, 120, 120],
+        );
+        onion.observe(&State { phase: Phase::Starting, problem: String::new() }, start);
+        assert_eq!(onion.failures, 1, "a process that only starts has not recovered");
+        onion.observe(&State { phase: Phase::Up, problem: String::new() }, start);
+        assert_eq!(onion.failures, 0);
         Ok(())
     }
 
