@@ -126,10 +126,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .ok_or(CoreError::Refused("waiting for a verified chain before signing"))
     }
 
-    pub(crate) fn automatic_reply(&self, slate: &[u8], minimum: u64) -> Result<Vec<u8>, CoreError> {
-        self.automatic_reply_with_output(slate, minimum).map(|(reply, _)| reply)
-    }
-
     pub(crate) fn automatic_reply_with_output(&self, slate: &[u8], minimum: u64) -> Result<(Vec<u8>, [u8; 33]), CoreError> {
         if !self.ports.chain.unattended_receive_allowed() {
             return Err(CoreError::Refused(AUTO_RECEIVE_CHAIN));

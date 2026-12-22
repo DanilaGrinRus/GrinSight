@@ -511,7 +511,7 @@ impl Runner {
         &self,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
-        self.apply_network(ports::Kept::default(), install)
+        self.reconfigure_changed(ports::Kept::default(), install)
     }
 
     /// Only for an unchanged chain configuration. A failed install must
@@ -520,7 +520,7 @@ impl Runner {
         &self,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
-        self.apply_network(ports::Kept { chain: true, ..ports::Kept::default() }, install)
+        self.reconfigure_changed(ports::Kept { chain: true, ..ports::Kept::default() }, install)
     }
 
     /// Only retain an existing listener when its effective policy is unchanged.
@@ -528,22 +528,14 @@ impl Runner {
         &self, keep_chain: bool,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
-        self.apply_network(ports::Kept { chain: keep_chain, glaux: true, ..ports::Kept::default() }, install)
+        self.reconfigure_changed(ports::Kept { chain: keep_chain, glaux: true, ..ports::Kept::default() }, install)
     }
 
-    /// 0.5.4A: close and start again only what is not named in `kept`.
+    /// Restart only the services outside `kept`.
     /// The host names a helper only when nothing it was started with has
     /// changed. A failed install revokes the route and stops the kept ones too.
     pub fn reconfigure_changed(
         &self, kept: ports::Kept,
-        install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
-    ) -> Result<std::io::Result<()>, RunnerError> {
-        self.apply_network(kept, install)
-    }
-
-    fn apply_network(
-        &self,
-        kept: ports::Kept,
         install: impl FnOnce() -> std::io::Result<()> + Send + 'static,
     ) -> Result<std::io::Result<()>, RunnerError> {
         let (answer, reply) = mpsc::channel();

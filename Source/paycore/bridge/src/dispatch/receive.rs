@@ -14,7 +14,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(super) fn rpc_receive_auto(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
         let s1 = self.slate_in(p)?;
         let min = p.amount_or("min_amount", 0)?;
-        let s2 = self.automatic_reply(&s1, min)?;
+        let (s2, _) = self.automatic_reply_with_output(&s1, min)?;
         Ok(json!({ "slate": self.slate_out(&s2)? }))
     }
 
