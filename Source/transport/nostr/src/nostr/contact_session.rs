@@ -320,34 +320,34 @@ impl ContactSession {
     /// Contact identity must already be authenticated by the caller.
     pub async fn connect(tor: SharedTor, keys: Keys, contact: PublicKey, relay: &str, timeout: Duration)
         -> Result<Self, SessionError> {
-        if !valid_timeout(timeout) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
-        let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
-        tor_transport::destination(&relay, timeout).map_err(|_| SessionError::InvalidInput)?;
-        let client = tor_transport::client(tor, keys.clone());
-        Self::connect_client(client, keys, contact, relay, timeout).await
+        Self::connect_tor(tor, keys, contact, relay, timeout, None).await
     }
 
     /// [`ContactSession::connect`] that also leaves in `note` how far it
     /// got and what the relay said (see [`Note`]).
     pub async fn connect_noted(tor: SharedTor, keys: Keys, contact: PublicKey, relay: &str, timeout: Duration, note: &Note)
         -> Result<Self, SessionError> {
+        Self::connect_tor(tor, keys, contact, relay, timeout, Some(note)).await
+    }
+
+    async fn connect_tor(tor: SharedTor, keys: Keys, contact: PublicKey, relay: &str, timeout: Duration,
+        note: Option<&Note>) -> Result<Self, SessionError> {
         if !valid_timeout(timeout) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
         let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
         tor_transport::destination(&relay, timeout).map_err(|_| SessionError::InvalidInput)?;
         let client = tor_transport::client(tor, keys.clone());
-        Self::connect_client_noted(client, keys, contact, relay, timeout, Some(note)).await
+        Self::connect_client_noted(client, keys, contact, relay, timeout, note).await
     }
 
+    #[cfg(any(test, feature = "loopback-testing"))]
     async fn connect_client(client: Client, keys: Keys, contact: PublicKey, relay: Url, timeout: Duration)
         -> Result<Self, SessionError> {
         Self::connect_client_noted(client, keys, contact, relay, timeout, None).await
     }
 
-    /// `connect_client` that also says, in `note`, how far it got and what
-    /// the relay answered. A relay that closes the subscription asking for
-    /// authentication (NIP-42) is not a failure yet: the client answers the
-    /// challenge with the profile's key and sends the subscription again,
-    /// so the wait goes on until the stored events end or the time is up.
+    /// Report progress and relay responses when a note is supplied.
+    /// When a relay requests authentication (NIP-42), answer with the
+    /// profile's key and repeat the subscription within the same deadline.
     async fn connect_client_noted(client: Client, keys: Keys, contact: PublicKey, relay: Url, timeout: Duration,
         note: Option<&Note>) -> Result<Self, SessionError> {
         let mut incoming = client.raw_notifications();
@@ -662,16 +662,20 @@ impl ContactSession {
         })
     }
 
-    /// A session without Tor to a relay on this machine: `ws://` and a
-    /// numeric loopback address, nothing else. Exists only with the feature
-    /// "loopback-testing"; it cannot be pointed at the network.
     #[cfg(feature = "loopback-testing")]
-    pub async fn connect_loopback(keys: Keys, contact: PublicKey, relay: &str, timeout: Duration)
-        -> Result<Self, SessionError> {
+    fn loopback_relay(keys: &Keys, contact: PublicKey, relay: &str, timeout: Duration) -> Result<Url, SessionError> {
         if !valid_timeout(timeout) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
         let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
         let loopback = relay.host_str().and_then(|h| h.parse::<std::net::IpAddr>().ok()).is_some_and(|ip| ip.is_loopback());
         if relay.scheme() != "ws" || !loopback { return Err(SessionError::InvalidInput); }
+        Ok(relay)
+    }
+
+    /// A test session limited to `ws://` with a numeric loopback address.
+    #[cfg(feature = "loopback-testing")]
+    pub async fn connect_loopback(keys: Keys, contact: PublicKey, relay: &str, timeout: Duration)
+        -> Result<Self, SessionError> {
+        let relay = Self::loopback_relay(&keys, contact, relay, timeout)?;
         let client = session_builder(None).build();
         Self::connect_client(client, keys, contact, relay, timeout).await
     }
@@ -682,10 +686,7 @@ impl ContactSession {
     #[cfg(feature = "loopback-testing")]
     pub async fn connect_loopback_noted(keys: Keys, contact: PublicKey, relay: &str, timeout: Duration, note: &Note)
         -> Result<Self, SessionError> {
-        if !valid_timeout(timeout) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
-        let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
-        let loopback = relay.host_str().and_then(|h| h.parse::<std::net::IpAddr>().ok()).is_some_and(|ip| ip.is_loopback());
-        if relay.scheme() != "ws" || !loopback { return Err(SessionError::InvalidInput); }
+        let relay = Self::loopback_relay(&keys, contact, relay, timeout)?;
         let client = session_builder(Some(keys.clone())).build();
         Self::connect_client_noted(client, keys, contact, relay, timeout, Some(note)).await
     }

@@ -770,12 +770,14 @@ fn the_reply_store_is_create_only_bounded_and_authenticated() -> TestResult {
     Ok(())
 }
 
-/// The session constructor used by these tests cannot leave the machine.
+/// Both test constructors are restricted to the local machine.
 #[test]
 fn the_test_connector_reaches_loopback_only() -> TestResult {
     use fly_nostr::nostr::contact_session::SessionError;
     let (alice, bob) = (Keys::generate(), Keys::generate());
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
+    let wait = Duration::from_secs(1);
+    let note = Note::default();
     for relay in [
         "ws://relay.example",
         "wss://relay.example",
@@ -786,13 +788,10 @@ fn the_test_connector_reaches_loopback_only() -> TestResult {
         "http://127.0.0.1:7000",
         "not a url",
     ] {
-        let r = rt.block_on(ContactSession::connect_loopback(
-            alice.clone(),
-            bob.public_key(),
-            relay,
-            Duration::from_secs(1),
-        ));
-        assert_eq!(r.err(), Some(SessionError::InvalidInput), "{relay}");
+        let plain = rt.block_on(ContactSession::connect_loopback(alice.clone(), bob.public_key(), relay, wait));
+        assert_eq!(plain.err(), Some(SessionError::InvalidInput), "{relay}");
+        let noted = rt.block_on(ContactSession::connect_loopback_noted(alice.clone(), bob.public_key(), relay, wait, &note));
+        assert_eq!(noted.err(), Some(SessionError::InvalidInput), "{relay}");
     }
     Ok(())
 }

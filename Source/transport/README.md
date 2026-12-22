@@ -70,7 +70,7 @@ fly-mailbox probe-relays-fast <временная-папка> <файл-мост
 
 1. `nostr/Cargo.toml`: убраны зависимости от кошелька, хранилища и ядра исследователя (`fly-wallet`, `fly-vault-research`, `fly-core`, крейты Grin). Экспериментальные ветки проверки Slatepack и Windows vault, зависевшие от этих крейтов, удалены вместе с их условиями сборки.
 2. Три теста, которым нужно хранилище исследователя, закрыты возможностью `repo-linked-tests` (в этой копии не включается): `vault_queue_reopen_child`, `vault_backed_queue_reopens_in_new_process`, `vault_opened_synthetic_wallet_recovers_queue_key`. Запускать их — в оригинале.
-3. В конец `nostr/src/nostr/contact_session.rs` добавлен блок «envelopes kept by the payment core» — выше него файл не менялся:
+3. В `nostr/src/nostr/contact_session.rs` оба способа запуска сессии через Tor проверяют адрес реле одинаково. Дополнительная диагностика передаётся через `Note`. В блоке «envelopes kept by the payment core» собраны операции для повторной отправки платежа.
    - `seal_payment(keys, contact, armor, note, окно)` — запечатать платёжное сообщение одними ключами: без сессии, без релея, без сети;
    - `PreparedMessage::envelope()` — что хранить: идентификатор события, gift wrap в JSON, срок;
    - `envelope_deadline(json, contact)` и `ContactSession::publish_envelope(json, timeout)` — опубликовать сохранённый конверт байт в байт. Событие разбирается и проверяется (подпись, вид, размер, ровно один адресат — этот контакт, ровно один срок), но не строится заново: каждый повтор несёт тот же идентификатор;
