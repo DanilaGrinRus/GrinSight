@@ -15,7 +15,7 @@ pub(super) fn chat_payments(app: &App, view: &View, coming: bool, now: u64) -> (
         }
         f.history_catching_up
     });
-    let mut payments = plaques(&view.sends, view.history_tip, now);
+    let mut payments = plaques(&view.sends, view.history_tip, view.k_conf, now);
     received_plaques(&mut payments, &view.received, &view.incoming, view.history_tip, view.k_conf, history_catching_up, now);
     // A cached history keeps the row visible, but cannot certify an ask as paid.
     if !view.history_loaded || history_catching_up {

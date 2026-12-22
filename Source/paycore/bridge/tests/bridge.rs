@@ -232,6 +232,38 @@ fn fee_fixture_input(wallet: &mut Wallet, amount: u64) -> TestResult<Value> {
     Ok(output.get("commit").checked()?.clone())
 }
 
+fn history_reserves(w: &mut Wallet) -> TestResult<Vec<u64>> {
+    let tail = w.b.core().journal_tail();
+    let history = rpc(w, "paycore.history", json!({}))?.checked()?;
+    let mut reserves = history["sends"].as_array().checked()?.iter()
+        .map(|row| fee_fixture_number(row, "reserved"))
+        .collect::<TestResult<Vec<_>>>()?;
+    assert_eq!(w.b.core().journal_tail(), tail);
+    assert_eq!(reserves.iter().sum::<u64>(), w.b.core().balance().reserved);
+    reserves.sort_unstable();
+    Ok(reserves)
+}
+
+#[test]
+fn history_reports_reserved_inputs_until_cancellation_and_omits_unknown_values() -> TestResult {
+    let (mut w, _, _) = pair()?;
+    let input = fee_fixture_input(&mut w, 3 * GRIN)?;
+    let send = rpc(&mut w, "paycore.send.prepare", json!({"amount": GRIN, "inputs": [input]}))?.checked()?;
+    assert_eq!(history_reserves(&mut w)?, [3 * GRIN]);
+    rpc(&mut w, "paycore.send.cancel", json!({"op": send["op"]}))?.checked()?;
+    assert_eq!(history_reserves(&mut w)?, [0]);
+
+    let next = rpc(&mut w, "paycore.send.prepare", json!({"amount": GRIN, "inputs": [input]}))?.checked()?;
+    assert_eq!(history_reserves(&mut w)?, [0, 3 * GRIN]);
+    w.b.core_mut().chain_reanchor(10, [10; 32]).checked()?;
+    let history = rpc(&mut w, "paycore.history", json!({}))?.checked()?;
+    let rows = history["sends"].as_array().checked()?;
+    let active = rows.iter().find(|r| r["op"] == next["op"]).checked()?;
+    assert!(active.get("reserved").is_none(), "waiting for the archive is not a release");
+    assert_eq!(rows.iter().find(|r| r["op"] == send["op"]).checked()?["reserved"], "0");
+    Ok(())
+}
+
 #[test]
 fn fee_preferences_match_slate_payment_proof_and_both_histories() -> TestResult {
     let entered = 2 * GRIN;
@@ -965,6 +997,7 @@ fn the_owner_chooses_what_is_spent() -> TestResult {
     // recipient: the 3 is held, the marked 5 is not touched
     let to = (*rpc(&mut b, "paycore.address", json!({}))?.checked()?.get("address").checked()?).clone();
     let p = prepare(&mut a, json!({"inputs": [three], "proof_to": to}))?.checked()?;
+    assert_eq!(history_reserves(&mut a)?, [3 * GRIN]);
     assert_eq!(balance(&mut a)?, (s("0"), s("3000000000"), s("5000000000")));
     assert_eq!(refused(&mut a, json!({"inputs": [three]}))?, "a chosen output cannot be spent now");
     assert_eq!((*(*list(&mut a)?.get(1).checked()?).get("state").checked()?), "reserved");
@@ -973,6 +1006,7 @@ fn the_owner_chooses_what_is_spent() -> TestResult {
     assert_eq!((*(*fin.get("payment_proof").checked()?).get("receiver_address").checked()?), to);
     chain.mine(&unhex((*fin.get("tx").checked()?).as_str().checked()?)?, &mut [&mut a, &mut b])?;
     let after = list(&mut a)?;
+    assert_eq!(history_reserves(&mut a)?, [0]);
     assert_eq!(after.len(), 2, "the marked coin and the change");
     assert_eq!(((*after.get(0).checked()?).get("commit").checked()?, (*after.get(0).checked()?).get("kept").checked()?), (&five, &json!(true)));
     let change: u64 = (*(*after.get(1).checked()?).get("amount").checked()?).as_str().checked()?.parse().checked()?;
@@ -991,6 +1025,7 @@ fn the_owner_chooses_what_is_spent() -> TestResult {
     // a late lock chooses its inputs when it is signed: a mark set in
     // between is honoured then, and nothing is signed
     let late = rpc(&mut a, "paycore.send.prepare", json!({"amount": 4 * GRIN, "late": true}))?.checked()?;
+    assert!(history_reserves(&mut a)?.iter().all(|&amount| amount == 0));
     rpc(&mut a, "paycore.outputs.keep", json!({"commit": five, "on": true}))?.checked()?;
     let s2 = rpc(&mut b, "paycore.receive.draft", json!({"slate": (*late.get("slate").checked()?)}))?.checked()?;
     let signed = a.b.core().signatures_made();
@@ -1984,6 +2019,7 @@ fn paid_invoice_return_keeps_the_reserve_until_one_kernel_wins() -> TestResult {
         assert_eq!(payer.b.core().journal_tail(), before);
         let returned = rpc(&mut payer, "paycore.invoice.return", json!({"op": paid["op"], "quote": quote}))?.checked()?;
         let replacement = json!({"op": returned["op"]});
+        assert_eq!(history_reserves(&mut payer)?, [0, 8 * GRIN]);
         assert!(rpc(&mut payer, "paycore.invoice.return", request.clone())?.is_err());
         assert_eq!(status(&mut payer, &original)?["reserve"], true);
         let tx = if invoice_wins {
@@ -2000,6 +2036,7 @@ fn paid_invoice_return_keeps_the_reserve_until_one_kernel_wins() -> TestResult {
         let lost = status(&mut payer, loser)?;
         assert_eq!(lost["state"], "dead");
         assert_eq!(lost["reserve"], false);
+        assert_eq!(history_reserves(&mut payer)?, [0, 0]);
         assert!(payer.b.core().pending_transactions().is_empty());
         assert!(rpc(&mut payer, "paycore.invoice.return", request)?.is_err());
     }

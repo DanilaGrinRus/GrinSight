@@ -29,6 +29,11 @@ fn history(p: &mut Proc, id: &Value, back: &Value, original: &str, replacement: 
     assert_eq!(rows.len(), 2, "one invoice payment and one return");
     let a = rows.iter().find(|r| r["op"] == *id).checked()?;
     let b = rows.iter().find(|r| r["op"] == *back).checked()?;
+    // A refund competes for the original inputs. Count them once after restart and reorg.
+    let original_reserve = a["reserved"].as_str().checked()?.parse::<u64>().checked()?;
+    let refund_reserve = b["reserved"].as_str().checked()?.parse::<u64>().checked()?;
+    assert_eq!(original_reserve.checked_add(refund_reserve).checked()?.to_string(),
+        p.ok("paycore.balance", json!({}))?["reserved"]);
     for (row, expected) in [(a, original), (b, replacement)] {
         assert_eq!(row["state"], expected);
         let status = p.ok("paycore.send.status", json!({"op": row["op"]}))?;
@@ -142,6 +147,7 @@ fn recover(saved_i3: bool, previous_host: Option<&str>) -> TestResult {
         let rows = payer.ok("paycore.history", json!({}))?;
         assert_eq!(rows["sends"].as_array().checked()?.len(), 1);
         assert_eq!(rows["sends"][0]["state"], "finalized");
+        assert_eq!(rows["sends"][0]["reserved"], FUNDING.to_string());
         funds(&mut payer, FREE, FUNDING)?;
         if let Some(tx) = original {
             let height = chain.mine(13, block_of(&tx)?)?;

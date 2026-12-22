@@ -370,8 +370,12 @@ msgid "Check this invoice. Its signing result is unknown."
 msgstr "请检查这份账单。签名结果未知。"
 
 #. runtime
-msgid "Check this payment. Signing may have completed."
-msgstr "请检查这笔付款。签名可能已经完成。"
+msgid "Signing outcome unknown. Check this payment before trying again."
+msgstr "签名结果未知。请先核对此笔付款再重试。"
+
+#. runtime
+msgid "Signing interrupted. No result was issued."
+msgstr "签名已中断，未发出签名结果。"
 
 msgid "Checking…"
 msgstr "正在验证…"
@@ -8306,6 +8310,7 @@ msgstr "传递延迟。请在“问题”中检查 Nostr。款项仍处于预留
 msgid "Payment delivery is affected. See Problems for details."
 msgstr "付款传递异常。请查看“问题”了解详情。"
 
+#. runtime
 msgid "Check status"
 msgstr "检查状态"
 

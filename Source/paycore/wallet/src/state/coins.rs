@@ -32,6 +32,33 @@ impl State {
         b
     }
 
+    /// Visit sends in the same order as reserved_by_except. A replacement can
+    /// share inputs with its parent, but the balance counts each output once.
+    pub(crate) fn history_reserve<'a>(
+        &'a self, send: &SendRec, claimed: &mut BTreeSet<&'a [u8]>,
+    ) -> Option<u64> {
+        if !Self::in_flight(send) {
+            return Some(0);
+        }
+        if send.inputs.is_empty() {
+            return (send.late && send.armed.is_none()).then_some(0);
+        }
+        let mut total = 0u64;
+        let mut complete = true;
+        for input in &send.inputs {
+            let Some(output) = self.outputs.get(&hex(input)) else {
+                complete = false;
+                continue;
+            };
+            if output.spent.is_none() && claimed.insert(output.commit.as_slice()) {
+                total = total.saturating_add(output.value);
+            }
+        }
+        // A reanchor can clear outputs while the payment still holds its
+        // inputs. Show any reserve already in the balance, never a false zero.
+        (complete || total != 0).then_some(total)
+    }
+
     /// K196: what collecting outputs into one would spend and cost. With
     /// none named, every output the wallet could spend by its own choice -
     /// unspent, mature, held by no payment, not marked - the smallest

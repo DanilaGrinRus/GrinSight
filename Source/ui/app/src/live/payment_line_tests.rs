@@ -8,14 +8,33 @@ fn historical_kernel_confirmation_never_shows_an_archive_bound_as_a_block() {
         kernel_height: Some(100),
         ..SendRow::default()
     };
-    assert_eq!(outgoing_caption(&exact, Some(111)).0, "Kernel proved in history · confirmations: 12");
+    assert_eq!(outgoing_caption(&exact, Some(111), 10).0, "Kernel proved in history · confirmations: 12");
     assert_eq!(exact.exact_kernel_height(), Some(100));
     let bound = SendRow { kernel_height_bound: true, ..exact };
-    assert_eq!(outgoing_caption(&bound, Some(111)).0, "Kernel proved in history · at least 11 confirmations");
+    assert_eq!(outgoing_caption(&bound, Some(111), 10).0, "Kernel proved in history · at least 11 confirmations");
     let archived_change = SendRow { kernel_from_history: false, ..bound.clone() };
-    assert_eq!(outgoing_caption(&archived_change, Some(111)).0, "found by the search for old money · in the chain by block 100");
+    assert_eq!(outgoing_caption(&archived_change, Some(111), 10).0, "found by the search for old money · in the chain by block 100");
     assert_eq!(archived_change.exact_kernel_height(), None);
     assert_eq!(bound.exact_kernel_height(), None);
+}
+
+#[test]
+fn outgoing_caption_follows_the_wallet_threshold_in_history_and_chat() {
+    let row = SendRow {
+        state: "confirmed".into(), kernel_height: Some(100), to: Some("peer".into()),
+        ..SendRow::default()
+    };
+    for (tip, target, expected) in [
+        (100, 1, "in block 100"),
+        (101, 3, "in a block · confirmations: 2"),
+        (102, 3, "in block 100"),
+        (109, 12, "in a block · confirmations: 10"),
+    ] {
+        assert_eq!(outgoing_caption(&row, Some(tip), target).0, expected);
+        let chat = plaques(std::slice::from_ref(&row), Some(tip), target, 2_000);
+        assert!(chat.get("peer").and_then(|rows| rows.first())
+            .is_some_and(|p| p.state == expected && p.confirmed && !p.warn));
+    }
 }
 
 /// K190: the block a payment is in counts as its first confirmation;

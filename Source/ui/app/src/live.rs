@@ -264,6 +264,8 @@ struct SendRow {
     state: String,
     amount: u64,
     fee: u64,
+    // Value of held inputs, not the transfer plus its fee. Older hosts omit it.
+    reserved: Option<u64>,
     /// The recipient's reply is held by the wallet and waits for a signature.
     held: bool,
     /// The payment of an invoice.
@@ -304,6 +306,11 @@ struct SendRow {
 }
 
 impl SendRow {
+    fn closeable_interruption(&self) -> bool {
+        self.can_close_signing && self.state == "unknown" && self.kernel_height.is_none()
+            && !self.invoice && !self.locked && self.replaced_by.is_none()
+    }
+
     fn exact_kernel_height(&self) -> Option<u64> {
         self.kernel_height.filter(|_| !self.kernel_height_bound)
     }
@@ -550,6 +557,9 @@ fn confirmations(kernel: Option<u64>, tip: Option<u64>) -> Option<u64> {
 /// the line says where it is and that the wallet is catching up.
 fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, i32) {
     if row.signature_unknown && row.kernel_height.is_none() {
+        if row.can_close_signing {
+            return (interrupted_signing().into(), 2);
+        }
         return (tr("Check this invoice. Its signing result is unknown.", "Требуется проверка счёта. Исход подписи неизвестен.").into(), 2);
     }
     if row.key_reused && row.kernel_height.is_none() {
@@ -1140,7 +1150,7 @@ fn send_state(state: &str, invoice: bool, locked: bool) -> (&'static str, i32) {
         "finalized" if invoice => (tr("signed — whoever issued the invoice sends it to the network", "подписан — в сеть его отправляет тот, кто выставил счёт"), 2),
         "prepared" => (tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"), 2),
         "cancelled" => (tr("cancelled", "отменён"), 0),
-        "unknown" => (tr("Check this payment. Signing may have completed.", "Требуется проверка операции. Подпись могла состояться."), 2),
+        "unknown" => (tr("Signing outcome unknown. Check this payment before trying again.", "Исход подписи неизвестен. Проверьте платёж перед повторной попыткой."), 2),
         "awaiting_chain" => (tr("Waiting for the verified chain to sign. Funds are reserved.", "Ждём проверенную цепь, чтобы подписать платёж. Средства в резерве."), 2),
         "finalized" => (tr("signed, going to the network", "подписан, уходит в сеть"), 2),
         "confirmed" => (tr("in a block", "в блоке"), 0),
@@ -1150,7 +1160,14 @@ fn send_state(state: &str, invoice: bool, locked: bool) -> (&'static str, i32) {
     }
 }
 
+fn interrupted_signing() -> &'static str {
+    tr("Signing interrupted. No result was issued.", "Подпись прервалась. Результат не выдан.")
+}
+
 fn outgoing_words(row: &SendRow) -> (&'static str, i32) {
+    if row.closeable_interruption() {
+        return (interrupted_signing(), 2);
+    }
     if row.state == "prepared" && row.session_expired {
         return (tr("Signing session ended. Check this payment before starting a new Slatepack.", "Сеанс подписи завершён. Проверьте платёж перед новым обменом Slatepack."), 2);
     }
@@ -1168,7 +1185,7 @@ fn outgoing_words(row: &SendRow) -> (&'static str, i32) {
     send_state(&row.state, row.invoice, row.locked)
 }
 
-fn outgoing_caption(row: &SendRow, tip: Option<u64>) -> (String, i32) {
+fn outgoing_caption(row: &SendRow, tip: Option<u64>, k_conf: u64) -> (String, i32) {
     if row.kernel_history_uncovered && row.kernel_height.is_none() {
         return (tr("Could not verify this payment. Part of the kernel history is missing.", "Не удалось проверить платёж. Часть истории ядер недоступна.").into(), 2);
     }
@@ -1179,7 +1196,7 @@ fn outgoing_caption(row: &SendRow, tip: Option<u64>) -> (String, i32) {
         Some(_) if row.kernel_height_bound => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
         Some(have) if row.kernel_from_history =>
             fill(tr("Kernel proved in history · confirmations: {}", "Ядро доказано по истории · подтверждений: {}"), &[&crate::sync::spaced(have)]),
-        Some(have) if have >= 10 => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
+        Some(have) if have >= k_conf.max(1) => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
         Some(have) => fill(tr("in a block · confirmations: {}", "в блоке · подтверждений: {}"), &[&crate::sync::spaced(have)]),
         _ if row.kernel_history_reading =>
             tr("Checking payment in kernel history…", "Ищем подтверждение платежа в истории…").to_string(),

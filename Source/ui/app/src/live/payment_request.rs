@@ -526,7 +526,7 @@ mod ask_tests {
         for state in ["prepared", "finalized", "unknown", "dead", "confirmed", "finalized"] {
             send.state = state.into();
             send.kernel_height = (state == "confirmed").then_some(92);
-            let map = plaques(std::slice::from_ref(&send), Some(100), 2_000);
+            let map = plaques(std::slice::from_ref(&send), Some(100), 10, 2_000);
             let cards = request_states(&lines, map.get("peer").map(Vec::as_slice).unwrap_or_default());
             if state == "confirmed" {
                 assert_eq!(cards, [(5, "Matching transfer confirmed".to_string(), false)]);

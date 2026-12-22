@@ -370,8 +370,12 @@ msgid "Check this invoice. Its signing result is unknown."
 msgstr "Prüfen Sie diese Rechnung. Das Ergebnis der Signatur ist unbekannt."
 
 #. runtime
-msgid "Check this payment. Signing may have completed."
-msgstr "Überprüfen Sie diese Zahlung. Die Unterzeichnung ist möglicherweise abgeschlossen."
+msgid "Signing outcome unknown. Check this payment before trying again."
+msgstr "Ergebnis der Signatur unbekannt. Prüfen Sie die Zahlung, bevor Sie es erneut versuchen."
+
+#. runtime
+msgid "Signing interrupted. No result was issued."
+msgstr "Signatur unterbrochen. Es wurde kein Ergebnis ausgegeben."
 
 msgid "Checking…"
 msgstr "Prüfung läuft…"
@@ -8306,6 +8310,7 @@ msgstr "Zustellung verzögert. Prüfe Nostr unter „Probleme“. Der Betrag ble
 msgid "Payment delivery is affected. See Problems for details."
 msgstr "Die Zahlungszustellung ist gestört. Details unter „Probleme“."
 
+#. runtime
 msgid "Check status"
 msgstr "Status prüfen"
 

@@ -370,8 +370,12 @@ msgid "Check this invoice. Its signing result is unknown."
 msgstr "이 청구서를 확인하세요. 서명 결과를 알 수 없습니다."
 
 #. runtime
-msgid "Check this payment. Signing may have completed."
-msgstr "이 결제를 확인하세요. 서명이 이미 끝났을 수 있습니다."
+msgid "Signing outcome unknown. Check this payment before trying again."
+msgstr "서명 결과를 알 수 없습니다. 다시 시도하기 전에 이 결제를 확인하세요."
+
+#. runtime
+msgid "Signing interrupted. No result was issued."
+msgstr "서명이 중단되었습니다. 결과는 전달되지 않았습니다."
 
 msgid "Checking…"
 msgstr "검증 중…"
@@ -8306,6 +8310,7 @@ msgstr "전달이 지연되고 있습니다. ‘문제’에서 Nostr를 확인�
 msgid "Payment delivery is affected. See Problems for details."
 msgstr "결제 전달에 문제가 있습니다. ‘문제’에서 자세한 내용을 확인하세요."
 
+#. runtime
 msgid "Check status"
 msgstr "상태 확인"
 

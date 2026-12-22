@@ -146,6 +146,7 @@ fn pay_with_restart(lost_reply: bool) -> TestResult {
     assert_eq!(sends[0]["op"], first["op"]);
     assert_eq!(sends[0]["request_id"], issued["request_id"]);
     assert_eq!(sends[0]["state"], "confirmed");
+    assert_eq!(sends[0]["reserved"], "0");
     let received = issuer.ok("paycore.history", json!({}))?;
     let incoming = received["incoming"].as_array().checked()?;
     assert_eq!(incoming.len(), 1);
@@ -348,6 +349,10 @@ fn stopped_payer_cannot_sign_late_s2_and_can_release_its_request_reserve() -> Te
     let finalize = json!({"op":prepared["op"],"slate":s2["slate"]});
     assert!(payer.call("paycore.send.finalize", finalize.clone())?.is_err());
     assert_eq!(payer.ok("paycore.balance", json!({}))?["reserved"], FUNDS.to_string());
+    let history = payer.ok("paycore.history", json!({}))?;
+    let held = history["sends"].as_array().checked()?.first().checked()?;
+    assert_eq!(held["op"], prepared["op"]);
+    assert_eq!(held["reserved"], FUNDS.to_string());
     payer.ok(
         "paycore.send.cancel",
         json!({"op":prepared["op"],"release_locked":true}),
@@ -356,13 +361,11 @@ fn stopped_payer_cannot_sign_late_s2_and_can_release_its_request_reserve() -> Te
     assert_eq!(payer.ok("paycore.request.pay", pay)?["op"], prepared["op"]);
     assert_eq!(payer.spendable()?, FUNDS.to_string());
     assert_eq!(payer.ok("paycore.balance", json!({}))?["reserved"], "0");
-    assert_eq!(
-        payer.ok("paycore.history", json!({}))?["sends"]
-            .as_array()
-            .checked()?
-            .len(),
-        1
-    );
+    let history = payer.ok("paycore.history", json!({}))?;
+    let sends = history["sends"].as_array().checked()?;
+    assert_eq!(sends.len(), 1);
+    assert_eq!(sends[0]["op"], prepared["op"]);
+    assert_eq!(sends[0]["reserved"], "0");
     assert_eq!(issuer.spendable()?, "0");
     assert_eq!(issuer.end()?.0, 0);
     assert_eq!(payer.end()?.0, 0);

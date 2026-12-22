@@ -111,9 +111,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let history_is_current = self.history_is_current(basis.state);
         let sends: Vec<Value> = self
             .core
-            .sends()
+            .sends_with_reservations()
             .into_iter()
-            .map(|(op, st, amount, fee)| {
+            .map(|(op, st, amount, fee, reserved)| {
                 let observed = self.core.send_kernel_height(&op);
                 let excess = self.core.send_kernel_excess(&op);
                 let historical = (history_is_current && observed.is_none())
@@ -123,7 +123,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 } else {
                     (0, 0, 0)
                 };
-                json!({
+                let mut row = json!({
                     "op": hex(&op),
                     "state": if historical.is_some() { "confirmed" } else { self.outgoing_state(&op, st) },
                     "amount": amount.to_string(),
@@ -158,7 +158,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "replaced_by": self.core.send_replaced_by(&op).map(|id| hex(&id)),
                     "made_height": self.core.send_made_height(&op),
                     "signed": excess.is_some(),
-                })
+                });
+                if let Some(value) = reserved {
+                    row["reserved"] = Value::String(value.to_string());
+                }
+                row
             })
             .collect();
         let drafts = self.core.incomings();

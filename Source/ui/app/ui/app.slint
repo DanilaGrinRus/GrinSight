@@ -1278,6 +1278,9 @@ export component App inherits Window {
             OpFact { label: @tr("Who"); value: op-details.line.who; }
             if op-details.line.contact != "" && op-details.line.contact != op-details.line.who: OpFact { label: @tr("Contact"); value: op-details.line.contact; }
             OpFact { label: @tr("State"); value: op-details.line.sub; prose: true; }
+            if !root.history-stale && !Money.concealed && op-details.line.reserved != "": OpFact {
+                label: @tr("in reserve"); value: op-details.line.reserved + " GRIN";
+            }
             if op-details.line.retry-pending || op-details.line.retry-note != "": Muted {
                 text: op-details.line.retry-pending ? @tr("Sending…") : Theme.caution + op-details.line.retry-note;
                 color: op-details.line.retry-pending ? Theme.muted : Theme.warn;

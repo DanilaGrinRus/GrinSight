@@ -72,7 +72,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
     let own = to_self(&view.sends, &view.incoming);
     let russian = app.global::<crate::ui::Settings>().get_language() == "ru";
     for row in &view.sends {
-        let (sub, tone) = outgoing_caption(row, view.history_tip);
+        let (sub, tone) = outgoing_caption(row, view.history_tip, view.k_conf);
         // paid to itself: the money stayed, only the fee left (K196)
         let own_one = own.contains(&row.slate_id);
         let sub = back_words(row, &view.sends).map(str::to_string).unwrap_or(sub);
@@ -109,7 +109,8 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             contact: row.to.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default().into(),
             kernel_excess: row.kernel_excess.as_deref().unwrap_or_default().into(),
             operation_id: row.op.as_str().into(),
-            can_close_signing: row.can_close_signing && row.state == "unknown" && row.kernel_height.is_none(),
+            can_close_signing: row.closeable_interruption(),
+            reserved: row.reserved.filter(|n| *n > 0).map(amount).unwrap_or_default().into(),
             can_return: (row.invoice && row.state == "finalized" || row.can_return_interrupted)
                 && row.replaced_by.is_none()
                 && row.kernel_height.is_none() && !row.kernel_history_uncovered && !history_catching_up,
@@ -308,6 +309,27 @@ pub(super) fn show(
     }
     publish(app.get_ops(), latest, |rows| app.set_ops(rows));
     waits
+}
+
+#[test]
+fn reserve_stays_with_its_operation_and_disappears_on_release() -> Result<(), Box<dyn std::error::Error>> {
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    let app = App::new()?;
+    let mut flow = Flow::default();
+    let mut view = View::default();
+    let held = SendRow { op: "a".into(), amount: 100, fee: 2, state: "prepared".into(), reserved: Some(1_000_000_000), ..Default::default() };
+    let other = SendRow { op: "b".into(), reserved: None, ..held.clone() };
+    view.sends = vec![held.clone(), other.clone()];
+    show(&app, &mut flow, &view, 0, 0, false);
+    let reserve = |key: &str| app.get_all_ops().iter().find(|r| r.operation_id == key).map(|r| r.reserved.to_string());
+    assert_eq!(reserve("a"), Some(amount(1_000_000_000)));
+    assert_eq!(reserve("b"), Some(String::new()));
+    view.sends = vec![other, SendRow { state: "cancelled".into(), reserved: Some(0), ..held }];
+    show(&app, &mut flow, &view, 0, 0, false);
+    assert_eq!(reserve("a"), Some(String::new()));
+    Ok(())
 }
 
 #[test]

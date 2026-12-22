@@ -397,6 +397,7 @@ pub(super) fn gather_from(
                 state: text(send, "state").unwrap_or_default(),
                 amount: nano(field(send, "amount")),
                 fee: nano(field(send, "fee")),
+                reserved: send.get("reserved").and_then(Value::as_str).and_then(|s| s.parse().ok()),
                 held: send.get("reply_held").and_then(Value::as_bool) == Some(true),
                 invoice: send.get("invoice").and_then(Value::as_bool) == Some(true),
                 locked: send.get("locked").and_then(Value::as_bool) == Some(true),

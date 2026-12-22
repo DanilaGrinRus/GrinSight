@@ -142,7 +142,7 @@ pub(crate) struct Plaque {
 }
 
 /// The payments to contacts, per contact key (O75).
-pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::collections::BTreeMap<String, Vec<Plaque>> {
+pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, k_conf: u64, now: u64) -> std::collections::BTreeMap<String, Vec<Plaque>> {
     let mut out: std::collections::BTreeMap<String, Vec<Plaque>> = std::collections::BTreeMap::new();
     for row in sends {
         let Some(key) = &row.to else { continue };
@@ -157,7 +157,7 @@ pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::col
             _ => now,
         };
         let confirmed = row.state == "confirmed";
-        let (state, _) = outgoing_caption(row, tip);
+        let (state, _) = outgoing_caption(row, tip, k_conf);
         let text = fill(tr("You sent {} GRIN", "Вы отправили {} GRIN"), &[&amount(row.amount)]);
         out.entry(key.clone()).or_default().push(Plaque {
             id: row.op.clone(), at, text, state, warn: !confirmed, incoming: false, value: row.amount,

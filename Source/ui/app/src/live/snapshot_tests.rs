@@ -838,7 +838,7 @@ fn payments_and_days_stand_among_the_messages() {
     let now = 10 * day + 3_600;
     let lines: Vec<Said> = vec![(false, 9 * day + 100, "hi".into(), String::new()), (true, 10 * day + 60, "sent".into(), "relay_accepted".into()), (false, now - 60, "got it".into(), String::new())];
     let send = |to: Option<&str>, state: &str, kernel: Option<u64>| SendRow { to: to.map(str::to_string), state: state.into(), amount: 500_000_000, kernel_height: kernel, ..SendRow::default() };
-    let all = plaques(&[send(Some("k"), "confirmed", Some(990)), send(Some("k"), "cancelled", None), send(None, "confirmed", Some(995)), send(Some("j"), "prepared", None)], Some(1000), now);
+    let all = plaques(&[send(Some("k"), "confirmed", Some(990)), send(Some("k"), "cancelled", None), send(None, "confirmed", Some(995)), send(Some("j"), "prepared", None)], Some(1000), 10, now);
     let pays = all.get("k").cloned().unwrap_or_default();
     assert_eq!(pays.len(), 1, "a cancelled one and one to nobody are not shown");
     assert_eq!(pays.first().map(|p| p.at), Some(now - 10 * 60), "ten blocks back, a minute a block");
@@ -860,7 +860,7 @@ fn payments_and_days_stand_among_the_messages() {
     let got = |slate: &str, from: &str, at: u64, auto: bool| ReceivedRow { slate_id: slate.into(), from: from.into(), value: 1_250_000_000, at,
         receipt: if auto { Receipt::Unknown } else { Receipt::Manual } };
     let kept = |slate: &str, kernel: Option<u64>, abandoned: bool| IncomingRow { slate_id: slate.into(), value: 1_250_000_000, kernel_height: kernel, abandoned, ..IncomingRow::default() };
-    let mut all = plaques(&[send(Some("k"), "confirmed", Some(990))], Some(1000), now);
+    let mut all = plaques(&[send(Some("k"), "confirmed", Some(990))], Some(1000), 10, now);
     received_plaques(&mut all,
         &[got("in-block", "k", now - 5_000, false), got("auto", "k", now - 30, true), got("let-go", "k", now - 20, false), got("other", "j", now - 10, false), got("nobody", "", now, false)],
         &[kept("in-block", Some(995), false), kept("let-go", None, true), kept("other", None, false)], Some(1000), 10, false, now);
@@ -892,13 +892,13 @@ fn payment_status_changes_do_not_reorder_the_open_conversation() {
         (false, now - 10, "before".into(), String::new()),
         (true, now + 10, "after".into(), String::new()),
     ];
-    let mut old = plaques(&[sent("a"), sent("b")], Some(100), now);
+    let mut old = plaques(&[sent("a"), sent("b")], Some(100), 10, now);
     received_plaques(&mut old, &received, &[], Some(100), 10, false, now);
     keep_chat_positions(&mut old, &Default::default());
     let mut confirmed = sent("a");
     confirmed.kernel_height = Some(101);
     confirmed.state = "confirmed".into();
-    let mut next = plaques(&[sent("b"), confirmed], Some(104), now + 30);
+    let mut next = plaques(&[sent("b"), confirmed], Some(104), 10, now + 30);
     let incoming = [IncomingRow { slate_id: "a".into(), kernel_height: Some(103), ..Default::default() }];
     received_plaques(&mut next, &received, &incoming, Some(104), 10, false, now + 30);
     keep_chat_positions(&mut next, &old);
@@ -909,7 +909,7 @@ fn payment_status_changes_do_not_reorder_the_open_conversation() {
     let order = |payments: &[Plaque], clock| chat_view(&lines, payments, clock, false).into_iter()
         .map(|l| (l.kind, l.mine, l.text, l.when)).collect::<Vec<_>>();
     assert_eq!(order(&previous, now), order(&current, now + 30));
-    let mut rollback = plaques(&[sent("a"), sent("b")], None, now + 90);
+    let mut rollback = plaques(&[sent("a"), sent("b")], None, 10, now + 90);
     received_plaques(&mut rollback, &received, &[], None, 10, true, now + 90);
     keep_chat_positions(&mut rollback, &next);
     assert_eq!(rollback, old);
@@ -1156,6 +1156,45 @@ fn a_payment_from_before_a_restore_is_called_what_it_is() {
     assert_eq!(send_state("released", false, true).0, released);
     assert_eq!(cancel_params("aa", false), json!({ "op": "aa" }));
     assert_eq!(cancel_params("aa", true), json!({ "op": "aa", "release_locked": true }));
+}
+
+#[test]
+fn interrupted_signing_is_distinct_from_an_unknown_outcome_after_restart() {
+    let mut send = SendRow { op: "first".into(), state: "unknown".into(), ..SendRow::default() };
+    let unknown = outgoing_words(&send);
+    send.can_close_signing = true;
+    assert!(send.closeable_interruption());
+    assert_eq!(outgoing_words(&send).0, interrupted_signing());
+    assert_ne!(outgoing_words(&send), unknown);
+    send.locked = true;
+    assert!(!send.closeable_interruption());
+    assert_eq!(outgoing_words(&send), unknown);
+    send.locked = false;
+    send.state = "confirmed".into();
+    send.kernel_height = Some(10);
+    assert!(!send.closeable_interruption());
+    assert_eq!(outgoing_words(&send).1, 0);
+
+    let mut invoice = IncomingRow { invoice: true, signature_unknown: true, ..Default::default() };
+    let original = incoming_words(&invoice, Some(12), 2, false);
+    invoice.can_close_signing = true;
+    assert_ne!(incoming_words(&invoice, Some(12), 2, false), original);
+    invoice.kernel_height = Some(10);
+    assert_ne!(incoming_words(&invoice, Some(12), 2, false).0, interrupted_signing());
+}
+
+#[test]
+fn history_reads_the_input_reserve_without_guessing_from_the_amount() {
+    let history = json!({"sends":[
+        {"op":"a","amount":"1","fee":"2","reserved":"7000000000"},
+        {"op":"b","amount":"1","fee":"2"},
+        {"op":"c","reserved":"-1"},
+        {"op":"d","reserved":"18446744073709551616"},
+        {"op":"e","reserved":"0"}
+    ]});
+    let view = gather_from(None, None, false, |method, _| Ok(if method == "paycore.history" { history.clone() } else { Value::Null }));
+    assert_eq!(view.sends.iter().map(|s| s.reserved).collect::<Vec<_>>(),
+        [Some(7_000_000_000), None, None, None, Some(0)]);
 }
 
 #[test]

@@ -46,6 +46,16 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .collect()
     }
 
+    /// Outgoing history with the value of reserved unspent inputs in this
+    /// snapshot. The last field is absent when the inputs are not yet known.
+    pub fn sends_with_reservations(&self) -> Vec<(OpId, SendStatus, u64, u64, Option<u64>)> {
+        let mut claimed = BTreeSet::new();
+        self.st.sends.values().map(|s| {
+            let reserved = self.st.history_reserve(s, &mut claimed);
+            (s.op, self.st.effective_status(s), s.amount, s.fee, reserved)
+        }).collect()
+    }
+
     /// Borrow only publishable transactions. Rebuild from current evidence after
     /// reorgs, without cloning old results or scanning the history once per send.
     pub fn pending_transactions(&self) -> BTreeMap<OpId, &[u8]> {
