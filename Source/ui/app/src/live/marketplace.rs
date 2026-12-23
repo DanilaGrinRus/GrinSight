@@ -313,7 +313,6 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
     if !enabled {
         m.set_reply_notice("".into());
         m.set_external_count(-1);
-        m.set_feed_people(0);
         m.set_feed(model(Vec::new()));
         m.set_personal(model(Vec::new()));
         m.set_bookmarks(model(Vec::new()));
@@ -561,8 +560,6 @@ fn load_feed(app: &App) {
                                 .unwrap_or_default(),
                         );
                     }
-                    let people = feed.iter().filter(|row| row.category == "people").count();
-                    m.set_feed_people(i32::try_from(people).unwrap_or_default());
                     m.set_feed(model(feed));
                     super::deals::show_searches(&m);
                     super::address_book::refresh(app);
@@ -1006,7 +1003,6 @@ pub(super) fn clear(app: &App) {
     m.set_publication_token("".into());
     m.set_tab(0);
     m.set_others(false);
-    m.set_feed_people(0);
     m.set_external_count(-1);
     m.set_category("".into());
     m.set_board_search("".into());
@@ -1052,7 +1048,6 @@ fn visibility_changed(app: &App, author: &str) {
     });
     if !author.is_empty() {
         let feed = m.get_feed().iter().filter(|r| r.author != author).collect::<Vec<_>>();
-        m.set_feed_people(i32::try_from(feed.iter().filter(|r| r.category == "people").count()).unwrap_or_default());
         m.set_feed(model(feed));
         m.set_bookmarks(model(m.get_bookmarks().iter().filter(|r| r.author != author).collect()));
         m.set_detail_id("".into());

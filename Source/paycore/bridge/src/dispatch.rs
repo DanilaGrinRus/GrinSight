@@ -61,7 +61,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.messages.list" => self.rpc_messages_list(p),
             "paycore.messages.summary" => self.rpc_messages_summary(),
             "paycore.contacts.remove" => self.rpc_contacts_remove(p),
-            "paycore.transport.restart" => self.rpc_transport_restart(),
 
             "host.glaux.status" => Ok(self.mailboxes.glaux.as_ref().ok_or_else(no_mailbox)?.status()),
             "host.glaux.discovery_active" => Ok(json!(self.mailboxes.glaux.as_ref().is_some_and(|m| m.discovering_nearby()))),

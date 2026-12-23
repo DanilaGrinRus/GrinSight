@@ -1047,8 +1047,8 @@ fn a_route_change_stops_only_the_services_it_names() -> TestResult {
     assert!(runner.reconfigure_changed(Kept { chain: false, ..ALL_KEPT }, || Ok(())).ok().checked()?.is_ok());
     assert!(take_stops(&stops)?.is_empty(), "a chain route stopped a service");
     assert!(!gone.load(Ordering::SeqCst), "the Nostr mailbox was stopped for another participant's route");
-    // the older entry that keeps only the chain still stops both services and the mailbox
-    assert!(runner.reconfigure_services(|| Ok(())).ok().checked()?.is_ok());
+    // a change that keeps only the chain stops both services and the mailbox
+    assert!(runner.reconfigure_changed(Kept { chain: true, ..Kept::default() }, || Ok(())).ok().checked()?.is_ok());
     assert_eq!(take_stops(&stops)?, vec!["board", "exchange"]);
     assert!(gone.load(Ordering::SeqCst), "a full change left the Nostr mailbox running");
     // nothing saved, no route: everything stops, whatever was to be kept

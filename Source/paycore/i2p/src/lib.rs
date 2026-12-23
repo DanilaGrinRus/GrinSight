@@ -122,9 +122,6 @@ impl Router {
     pub fn channel(&self) -> Channel {
         self.channel.clone()
     }
-    pub fn running(&self) -> bool {
-        !self.channel.0.is_closed()
-    }
 }
 
 impl Drop for Router {

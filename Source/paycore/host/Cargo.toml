@@ -48,8 +48,6 @@ scrypt = { path = "../../vendor/scrypt-0.9-research", default-features = false }
 rustix = { version = "1.1.6", features = ["fs"] }
 
 [features]
-# Retained for existing CI invocations. The contact RPC is now always available.
-contact-v2-preview = []
 exchange-orkoswap = ["dep:fly-paycore-exchange-pipe"]
 release-package = []
 # Explicit preview of the public board. Existing test cards must not auto-renew.
@@ -90,8 +88,4 @@ required-features = ["test-chain"]
 [dev-dependencies]
 fly-chain-headers = { path = "../../chain/headers", features = ["testkit"] }
 fly-paycore-store = { path = "../store", features = ["sim"] }
-serde_json = "1"
-getrandom = "0.2"
-grin_core = { path = "../../vendor/grin/core" }
-grin_keychain = { path = "../../vendor/grin/keychain" }
 fly-paycore-keys = { path = "../keys" }

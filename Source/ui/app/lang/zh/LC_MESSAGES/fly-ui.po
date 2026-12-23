@@ -1082,9 +1082,6 @@ msgstr "支付发票"
 msgid "Payment"
 msgstr "付款"
 
-msgid "Payment delivery"
-msgstr "付款信息传递"
-
 #. runtime
 msgid "Payment prepared"
 msgstr "付款已准备好"
@@ -5151,9 +5148,6 @@ msgstr "Tor 经 Snowflake 连接，连接中继可能需要 3 到 5 分钟。请
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "经 Snowflake · 较慢：Nostr 最多需要 5 分钟"
 
-msgid "Snowflake: slower"
-msgstr "Snowflake：较慢"
-
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor 经 Snowflake 连接，速度较慢：连接 Nostr 可能需要 3 到 5 分钟，付款发出也可能更久。"
 
@@ -6220,9 +6214,6 @@ msgstr "其他"
 msgid "board process started {} times, stopped {} (last: {})"
 msgstr "公告板进程启动 {} 次，停止 {} 次（最近：{}）"
 
-msgid "Open the board in a window of its own"
-msgstr "在单独窗口中打开公告板"
-
 #. runtime
 msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
 msgstr "发行版起始点。历史由零知识证明覆盖：链到达已证明的区块后，钱包即获得顶端。"
@@ -6454,9 +6445,6 @@ msgstr "保存到文件"
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "我同意：持有我邀请的联系人可以看到我的 IP 地址"
-
-msgid "Open the listing"
-msgstr "打开信息"
 
 msgid "Manage coins"
 msgstr "管理币"

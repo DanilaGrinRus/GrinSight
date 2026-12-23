@@ -39,8 +39,6 @@ rustix = { version = "1.1.6", features = ["fs", "time"] }
 gs11 = ["fly-chain-state/gs11"]
 # Local acceptance only. Does not enroll existing profiles.
 m51-acceptance = []
-# Isolated acceptance runs only. Suppresses both built-in and user Grin APIs.
-lab-no-grin-api = []
 # 0.5.2: the sampled proof of history (GSHP1, 8.3 MB) is no longer part of a
 # product build. The wallet's tip is gated by the ZeroRisk receipt; the start
 # from genesis is split by points/main.hints. From 0.4.6 to 0.5.1 the proof
@@ -63,7 +61,6 @@ grin_keychain = { path = "../../vendor/grin/keychain" }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 fly-chain-headers = { path = "../headers", features = ["testkit"] }
 fly-chain-state = { path = "../state", features = ["testkit"] }
-serde_json = "1"
 fly-update = { path = "../../update", features = ["testkit"] }
 
 [[test]]

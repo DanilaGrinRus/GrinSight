@@ -186,7 +186,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     connection.invoke_ask_direct();
     run.check("the offline managed host does not offer or enable a direct connection",
         connection.get_managed() && !connection.get_available() && !connection.get_open()
-            && !direct() && !app.get_direct_post() && live::answers(), "");
+            && !direct() && live::answers(), "");
 
     let nostr = app.get_nostr_on();
     let before = std::fs::read(&preferences).map_err(|e| e.to_string())?;
@@ -265,7 +265,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     connection.invoke_begin();
     run.check("a locked wallet cannot start a connection check or show setup", !connection.get_busy()
         && !connection.get_open() && connection.get_setup_stage() == ui::SetupStage::Hidden
-        && !app.get_direct_post() && live::profile_locked_at_host(), "");
+        && live::profile_locked_at_host(), "");
 
     // The profile has a wallet instance before its first chain process starts.
     let profile = Path::new(args_a.iter().position(|a| a == "--profile")

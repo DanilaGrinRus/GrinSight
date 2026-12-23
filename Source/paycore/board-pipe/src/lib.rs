@@ -367,7 +367,6 @@ pub enum ErrorCode {
     BadRequest,
     Unavailable,
     DirectConsent,
-    Cancelled,
 }
 
 fn invalid() -> io::Error {

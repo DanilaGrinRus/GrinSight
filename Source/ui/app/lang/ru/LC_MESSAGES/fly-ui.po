@@ -114,9 +114,6 @@ msgstr "Дальше"
 msgid "Add a contact"
 msgstr "Добавить контакт"
 
-msgid "Payment delivery"
-msgstr "Доставка платежей"
-
 msgid "Available "
 msgstr "Доступно "
 
@@ -2259,9 +2256,6 @@ msgstr "Счёт"
 msgid "Download v{} from the release page and install it over this version."
 msgstr "Скачайте v{} со страницы выпуска и установите поверх этой версии."
 
-msgid "Snowflake: slower"
-msgstr "Snowflake: медленнее"
-
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor идёт через Snowflake. Это медленнее: подключение к Nostr может занять 3–5 минут, платежи могут уходить дольше."
 
@@ -2904,9 +2898,6 @@ msgstr "Свернуть"
 msgid "via Tor"
 msgstr "через Tor"
 
-msgid "Open the board in a window of its own"
-msgstr "Открыть доску в отдельном окне"
-
 msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
 msgstr "Подойдёт любой пароль, даже простой, или вообще никакого. Без пароля файл — обычный текст: кто его получит, прочитает всё. Это пароль файла, а не кошелька."
 
@@ -3056,9 +3047,6 @@ msgstr "Сохранить в файл"
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "Согласен: контакты с моим приглашением увидят мой IP-адрес"
-
-msgid "Open the listing"
-msgstr "Открыть объявление"
 
 msgid "Manage coins"
 msgstr "Управление монетами"

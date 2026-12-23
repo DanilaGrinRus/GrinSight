@@ -503,7 +503,6 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
     assert_eq!(app.get_unread_contacts(), 0);
     apply(&app, view(Some(vec![summary("Alice", 100, 2, 2), summary("Bob", 1, 3, 0), summary("Chris", 1, 4, 0)])));
     assert_eq!(app.get_contacts().iter().map(|c| c.unread).collect::<Vec<_>>(), [2, 0, 0]);
-    assert_eq!(app.get_recent_contacts().row_data(0), Some(0), "unread before newer outgoing messages");
     apply(&app, view(None));
     assert_eq!(app.get_unread_contacts(), 2);
     apply(&app, View::default());

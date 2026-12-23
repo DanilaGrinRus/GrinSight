@@ -2023,15 +2023,17 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
         assert!(!s.overlap, "two transports were alive at once");
     }
 
-    // a transport that does not start is reported, and can be started again
+    // a transport that does not start leaves none running, and a later start works
     seen.borrow_mut().fail = true;
-    let st = rpc(&mut b, "paycore.transport.restart", json!({}))?.checked()?;
-    assert_eq!(st, json!({"running": false, "error": "Tor did not come up"}));
+    let next = nsec_encode(&secret(8)).checked()?;
+    rpc(&mut b, "paycore.identity.import", json!({"nsec": next.as_str(), "replace": true}))?.checked()?;
     assert_eq!(seen.borrow().alive, 0);
     let e = rpc(&mut b, "paycore.send.prepare", json!({"amount": "1", "deliver_to": hex(&bob)}))?.checked_error()?;
     assert_eq!((*(*e.get("data").checked()?).get("kind").checked()?), "no_mailbox");
     seen.borrow_mut().fail = false;
-    assert_eq!((*rpc(&mut b, "paycore.transport.restart", json!({}))?.checked()?.get("running").checked()?), true);
+    let next = nsec_encode(&secret(9)).checked()?;
+    rpc(&mut b, "paycore.identity.import", json!({"nsec": next.as_str(), "replace": true}))?.checked()?;
+    assert_eq!(seen.borrow().alive, 1);
     drop(b);
     assert_eq!(seen.borrow().alive, 0, "the transport outlived the bridge");
     Ok(())

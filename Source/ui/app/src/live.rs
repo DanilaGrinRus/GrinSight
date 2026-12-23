@@ -30,7 +30,7 @@ pub(crate) mod apart;
 pub(crate) mod address_book;
 mod connection;
 
-pub(crate) fn release_recipe() -> Option<(bool, Arc<str>)> { connection::release_recipe() }
+pub(crate) use connection::release_recipe;
 pub(crate) fn selected_release_route() -> Option<bool> { release_recipe().map(|(direct, _)| direct) }
 mod glaux;
 mod marketplace;
@@ -1116,7 +1116,6 @@ fn end_session(app: Option<&App>) {
         app.set_ops_went(SharedString::new());
         app.set_ops_tor_failed(0);
         app.set_ops_under_way(0);
-        app.set_recent_contacts(model(Vec::new()));
         app.set_contacts(model(Vec::new()));
         app.set_unread_contacts(0);
         app.set_contact_book_note(SharedString::new());

@@ -320,8 +320,8 @@ fn saved_tint(word: &str) -> Option<ui::Tint> {
 
 fn tint_word(tint: ui::Tint) -> &'static str {
     match tint {
-        ui::Tint::Cyan | ui::Tint::Emerald => "emerald",
-        ui::Tint::Honey | ui::Tint::Vivid | ui::Tint::Mono => "honey",
+        ui::Tint::Emerald => "emerald",
+        ui::Tint::Honey | ui::Tint::Mono => "honey",
         ui::Tint::Aurora => "aurora",
     }
 }
@@ -470,14 +470,12 @@ fn parse_ui_preferences(text: &str) -> UiPreferences {
     }).collect()
 }
 
-fn lock_ui_preferences(path: &Path) -> std::io::Result<Option<std::fs::File>> {
+fn lock_ui_preferences(path: &Path) -> std::io::Result<std::fs::File> {
     let directory = settings_directory(path);
     std::fs::create_dir_all(directory)?;
-    {
-        let lock = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(directory.join("ui.lock"))?;
-        lock.try_lock().map_err(std::io::Error::other)?;
-        Ok(Some(lock))
-    }
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(directory.join("ui.lock"))?;
+    lock.try_lock().map_err(std::io::Error::other)?;
+    Ok(lock)
 }
 
 fn read_ui_preferences(path: &Path) -> std::io::Result<UiPreferences> {
@@ -853,7 +851,7 @@ impl NetworkSettings {
         let lock = lock_ui_preferences(path)?;
         let policy = NetworkPolicy::from_saved(&read_ui_preferences(path)?);
         sync_settings_directory(settings_directory(path))?;
-        Ok(LockedNetwork { configuration: self.configuration(policy), _lock: lock })
+        Ok(LockedNetwork { configuration: self.configuration(policy), _lock: Some(lock) })
     }
 
     pub(crate) fn write(&self, key: &'static str, value: &str) -> std::io::Result<NetworkWrite> {
@@ -868,7 +866,7 @@ impl NetworkSettings {
         if sync_settings_directory(&directory).is_err() {
             return Ok(NetworkWrite::NeedsSync);
         }
-        Ok(NetworkWrite::Written(LockedNetwork { configuration: self.configuration(policy), _lock: lock }))
+        Ok(NetworkWrite::Written(LockedNetwork { configuration: self.configuration(policy), _lock: Some(lock) }))
     }
 }
 
@@ -1753,7 +1751,6 @@ fn run_window(args: &Args) {
         news.set_previous_install_failed(true);
         news.set_menu_open(true);
     }
-    app.set_direct_post(direct());
     app.set_tor_on(!tor_off());
     app.set_nostr_on(!nostr_off());
     // The host lives as long as the window; dropping it locks the profile.

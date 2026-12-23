@@ -35,12 +35,6 @@ pub const MAX_NOTE_CHARS: usize = 256;
 pub const GOBLIN_TAG: &str = "goblin";
 /// Protocol version value.
 pub const PROTOCOL_VERSION: &str = "1";
-/// Control-message tag name: carries `[action, slate_id]` for a request that is
-/// being voided (a decline by the payer or a cancel by the requester).
-pub const GOBLIN_ACTION_TAG: &str = "goblin-action";
-/// The one control action: void an unpaid request. Decline and cancel are the
-/// same wire message — "this request is off" — they only differ by who sends it.
-pub const ACTION_VOID: &str = "void";
 
 /// Human readable preamble other NIP-17 clients render.
 pub const PREAMBLE: &str =
@@ -89,44 +83,6 @@ pub fn build_rumor_tags(note: Option<&str>) -> Vec<Tag> {
 		tags.push(Tag::custom("subject", [note]));
 	}
 	tags
-}
-
-/// Build the kind-14 rumor content for a request-void control message. Carries
-/// NO slatepack — other NIP-17 clients render the human-readable line.
-pub fn build_control_content() -> String {
-	"[Goblin] Payment request withdrawn — open in Goblin (https://goblin.st).".to_string()
-}
-
-/// Build rumor tags for a control message: protocol marker plus the action +
-/// slate id the control refers to.
-pub fn build_control_tags(slate_id: &str) -> Vec<Tag> {
-	vec![
-		Tag::custom(GOBLIN_TAG, [PROTOCOL_VERSION.to_string()]),
-		Tag::custom(
-			GOBLIN_ACTION_TAG,
-			[ACTION_VOID.to_string(), slate_id.to_string()],
-		),
-	]
-}
-
-/// Read a control action from rumor tags. Returns the referenced slate id when a
-/// well-formed `goblin-action` void tag is present, else `None`. Classification
-/// NEVER trusts this for payment processing — it only voids a pending request,
-/// and the caller still binds the sender to the stored counterparty.
-pub fn extract_control(tags: &Tags) -> Option<String> {
-	for tag in tags.iter() {
-		let parts = tag.as_slice();
-		if parts.first().map(|s| s.as_str()) == Some(GOBLIN_ACTION_TAG) {
-			let action = parts.get(1).map(|s| s.as_str());
-			let slate_id = parts.get(2).map(|s| s.to_string());
-			if action == Some(ACTION_VOID) {
-				if let Some(id) = slate_id.filter(|s| !s.is_empty()) {
-					return Some(id);
-				}
-			}
-		}
-	}
-	None
 }
 
 /// Extract exactly one slatepack armor block from rumor content.
@@ -250,23 +206,5 @@ mod tests {
 		let c = build_payment_content(PACK);
 		assert!(c.starts_with(PREAMBLE));
 		assert!(extract_slatepack(&c).is_some());
-	}
-
-	#[test]
-	fn control_round_trips_slate_id() {
-		let tags = Tags::from_list(build_control_tags("abc-123"));
-		assert_eq!(extract_control(&tags), Some("abc-123".to_string()));
-		// A control message carries no slatepack.
-		assert!(extract_slatepack(&build_control_content()).is_none());
-	}
-
-	#[test]
-	fn control_absent_or_malformed_returns_none() {
-		// Ordinary payment tags have no action tag.
-		let tags = Tags::from_list(build_rumor_tags(Some("lunch")));
-		assert!(extract_control(&tags).is_none());
-		// Action present but empty slate id is rejected.
-		let bad = Tags::from_list(build_control_tags(""));
-		assert!(extract_control(&bad).is_none());
 	}
 }

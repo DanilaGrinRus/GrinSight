@@ -137,12 +137,11 @@ fn card_and_move_reject_truncation_and_every_changed_byte() -> Result<()> {
 #[test]
 fn card_limits_reservations_and_privacy() -> Result<()> {
     let me = identity(7)?;
-    assert!(card(7)?.board_link().is_err());
     let public = me.issue(channels()?, Audience::Public, 12, 20, |n| {
         assert_eq!(n, 21);
         Ok(())
     })?;
-    assert!(Card::parse(&public.board_link()?, Network::Test)?
+    assert!(Card::parse(&public.link(), Network::Test)?
         .channels()
         .i2p
         .is_none());
@@ -159,7 +158,7 @@ fn card_limits_reservations_and_privacy() -> Result<()> {
     full.relays = vec![format!("wss://relay.test/{}", "x".repeat(123))];
     let max = me.issue(full.clone(), Audience::Personal, 1, 0, |_| Ok(()))?;
     assert_eq!(max.bytes().len(), 416);
-    assert!(max.qr()?.size() <= 93);
+    assert!(max.present(None)?.1.size() <= 93);
     let (full_link, qr) = max.present(Some([255; 16]))?;
     assert_eq!(full_link.len(), 604);
     assert!(qr.size() <= 93);

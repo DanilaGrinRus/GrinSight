@@ -18,7 +18,6 @@ export component MySheet inherits Sheet {
     in property <string> note;
     pure callback make-link(string, string, string) -> string;
     callback make-identity();
-    callback show-contact-card();
     // contacts, message key, payment address, settings, sealed, wallet password
     callback backup(bool, bool, bool, bool, bool, string);
     in-out property <string> card-error;

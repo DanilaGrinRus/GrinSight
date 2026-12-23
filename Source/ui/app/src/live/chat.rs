@@ -99,19 +99,8 @@ pub(crate) fn chat_time(at: u64, now: u64) -> String {
 
 /// The date of a moment, day.month.year (UTC).
 pub(crate) fn civil_date(at: u64) -> String {
-    {
-        // days since 1970 to a civil date (Howard Hinnant's algorithm)
-        let z = i64::try_from(at / 86_400).unwrap_or(0).saturating_add(719_468);
-        let era = z.div_euclid(146_097);
-        let doe = z.saturating_sub(era.saturating_mul(146_097));
-        let yoe = (doe.saturating_sub(doe / 1460).saturating_add(doe / 36_524).saturating_sub(doe / 146_096)) / 365;
-        let doy = doe.saturating_sub(yoe.saturating_mul(365).saturating_add(yoe / 4).saturating_sub(yoe / 100));
-        let mp = (doy.saturating_mul(5).saturating_add(2)) / 153;
-        let d = doy.saturating_sub((mp.saturating_mul(153).saturating_add(2)) / 5).saturating_add(1);
-        let m = if mp < 10 { mp.saturating_add(3) } else { mp.saturating_sub(9) };
-        let y = yoe.saturating_add(era.saturating_mul(400)).saturating_add(i64::from(m <= 2));
-        format!("{d:02}.{m:02}.{y}")
-    }
+    let (y, m, d, ..) = crate::files::civil(at);
+    format!("{d:02}.{m:02}.{y}")
 }
 
 pub(super) fn text_notice(shown: &fly_safe_display::Shown) -> &'static str {

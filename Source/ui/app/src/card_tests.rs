@@ -1599,7 +1599,6 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
         unread: if name == "Boris" { 2 } else { 0 },
         ..Default::default()
     }).collect()));
-    app.set_recent_contacts(crate::model(vec![1, 0]));
     let called = Rc::new(Cell::new(-1));
     let observed = called.clone();
     let weak = app.as_weak();

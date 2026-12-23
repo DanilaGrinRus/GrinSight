@@ -321,12 +321,6 @@ pub(crate) fn wire_commands(app: &App) {
         }
     });
     let weak = app.as_weak();
-    commands.on_run(move |text| {
-        if let Some(app) = weak.upgrade() {
-            run_command(&app, &text);
-        }
-    });
-    let weak = app.as_weak();
     commands.on_ask_switch_wallet(move |number| {
         let Some(app) = weak.upgrade() else { return };
         if app.get_page() != 1 || app.get_busy() || app.get_sheet() != 0 { return; }

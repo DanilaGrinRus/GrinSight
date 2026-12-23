@@ -183,8 +183,6 @@ impl Router {
                     break;
                 }
                 Err(error) => {
-                    #[cfg(test)]
-                    eprintln!("I2P startup error {:?}", error.kind());
                     // A timed-out SESSION CREATE can keep its destination
                     // registered inside SAM. Reusing that router causes a loop
                     // of rejected sessions after a cold restart.

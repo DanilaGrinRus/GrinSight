@@ -4,14 +4,6 @@
 use super::*;
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
-    pub(super) fn rpc_transport_restart(&mut self) -> Result<Value, Fail> {
-        self.restart_transport();
-        Ok(json!({
-            "running": self.mailboxes.running(),
-            "error": self.transport_error,
-        }))
-    }
-
     pub(super) fn rpc_glaux_issue(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
         let days = match p.0.get("days") {
             Some(value) => value.as_u64().ok_or_else(|| bad_params("days"))?,

@@ -287,28 +287,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         })
     }
 
-    /// Row for an own output that has no deal record (stateless receive,
-    /// restore): never above S3.
-    pub fn unrecorded_output_row(&self, commit: &[u8; 33], chain: ChainState) -> Option<Row> {
-        self.st.unrecorded_row(commit, chain)
-    }
-
     /// Commitments of unspent own outputs with their values.
     pub fn unspent(&self) -> Vec<([u8; 33], u64)> {
         self.st.unspent()
     }
 
     // ----- broadcast bookkeeping ----------------------------------------
-
-    /// The transactions of the invoices this wallet issued and completed
-    /// whose kernel it has not seen in a block: slate id and transaction.
-    /// The payer signs an invoice first and never has the transaction; the
-    /// one who issued the invoice completes it, and it is theirs to hand
-    /// to the network. An invoice that was given up is not among them.
-    pub fn invoices_to_broadcast(&self) -> Vec<(SlateId, Vec<u8>)> {
-        self.pending_invoice_transactions().into_iter()
-            .map(|(id, tx)| (id, tx.to_vec())).collect()
-    }
 
     /// Record the outcome of handing the finalized transaction to a node. An
     /// unknown outcome (timeout, dropped connection) is not a failure: the

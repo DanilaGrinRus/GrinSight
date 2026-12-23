@@ -56,9 +56,7 @@ const LOG: &str = "autonomous-headers-v1.bin";
 const LOCK: &str = "autonomous-headers.lock";
 const RESTARTED: &str = "saved genesis state was damaged; starting again from genesis";
 
-fn invalid(why: &str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, why)
-}
+use crate::invalid_because as invalid;
 
 fn exact_record(raw: &[u8], header: &BlockHeader) -> bool {
     struct Expected<'a>(&'a [u8]);

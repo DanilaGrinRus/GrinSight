@@ -115,10 +115,8 @@ component Pick inherits Rectangle {
     in property <string> sub;
     in property <bool> chosen;
     in property <string> font: Settings.font-family;
-    // 0.5.3B: the choice of the interface, larger
-    in property <bool> big;
     callback clicked;
-    min-height: root.big ? (Device.phone ? 88px : 96px) : Device.phone ? 64px : 58px;
+    min-height: Device.phone ? 64px : 58px;
     // the same width for each in a row, whatever its words
     min-width: 0px;
     preferred-width: 100px;
@@ -140,8 +138,8 @@ component Pick inherits Rectangle {
         padding-bottom: 8px;
         alignment: center;
         spacing: 3px;
-        Text { text: root.title; font-family: root.font; color: Theme.text; font-size: root.big ? 20px : 15px; font-weight: 600; wrap: word-wrap; }
-        Text { text: root.sub; color: Theme.muted; font-size: root.big ? 15px : 12px; wrap: word-wrap; }
+        Text { text: root.title; font-family: root.font; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+        Text { text: root.sub; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
     }
     focus := FocusScope {
         key-pressed(event) => {

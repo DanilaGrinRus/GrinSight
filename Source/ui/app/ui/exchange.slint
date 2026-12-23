@@ -268,9 +268,8 @@ component TapeRow inherits Rectangle {
 // The newest trades and, above them, the line their prices draw.
 component TapeView inherits VerticalLayout {
     in property <int> shown: 12;
-    in property <bool> with-line: true;
     spacing: 0px;
-    if root.with-line && Marketplace.tape-line != "": VerticalLayout {
+    if Marketplace.tape-line != "": VerticalLayout {
         padding-bottom: 8px;
         Rectangle {
             height: 84px;
@@ -1293,7 +1292,6 @@ component OrdersPane inherits Card {
 }
 
 export component ExchangePanel inherits Card {
-    in property <length> tab-room;
     in property <string> wallet;
     private property <ExchangeQuote> quote: Marketplace.chosen;
     min-width: 0px;
@@ -1301,7 +1299,7 @@ export component ExchangePanel inherits Card {
     VerticalLayout {
         spacing: 8px;
         padding: 12px;
-        padding-top: 12px + root.tab-room;
+        padding-top: 12px;
         alignment: start;
         HorizontalLayout {
             spacing: 8px;

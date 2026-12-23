@@ -456,16 +456,4 @@ impl State {
         drop(ours);
         by_block.into_iter().rev().map(|(h, (v, n))| (h, v, n)).collect()
     }
-
-    pub(crate) fn unrecorded_row(&self, commit: &[u8; 33], chain: ChainState) -> Option<Row> {
-        let o = self.outputs.get(&hex(commit))?;
-        if o.bound {
-            return None;
-        }
-        Some(match chain {
-            ChainState::Unknown => Row::S1,
-            ChainState::Behind => Row::S2,
-            ChainState::AtTip => Row::S3,
-        })
-    }
 }

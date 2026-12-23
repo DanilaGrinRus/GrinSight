@@ -48,7 +48,7 @@ fn transfer_keeps_linked_contacts_group_messages_and_marks_without_envelopes() -
         .checked()?;
     core.message_note(&sent, true).checked()?;
     let pending = core
-        .message_send(glaux, "testing", 120, &mut |s| {
+        .send_with_group_choice(glaux, "testing", 120, false, &mut |s| {
             Sealing::new(5).seal(s.as_bytes())
         })
         .checked()?;
@@ -263,7 +263,7 @@ fn transfer_restores_only_an_empty_wallet_of_the_same_words() -> TestResult {
     core.identity_create(false).checked()?;
     core.contact_set(CONTACT, "Bob", None).checked()?;
     let waiting = core
-        .message_send(CONTACT, "not sent yet", 120, &mut |s| Sealing::new(5).seal(s.as_bytes()))
+        .send_with_group_choice(CONTACT, "not sent yet", 120, false, &mut |s| Sealing::new(5).seal(s.as_bytes()))
         .checked()?;
     // this wallet is paid, so that its copy holds an incoming payment
     let request = core.send_prepare(GRIN, 0, None, false).checked()?;

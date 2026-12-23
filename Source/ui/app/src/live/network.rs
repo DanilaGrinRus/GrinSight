@@ -232,7 +232,6 @@ pub(super) fn publish_network(app: &App, configuration: crate::NetworkConfigurat
     settings.set_apply_error(SharedString::new());
     app.set_tor_on(!policy.tor_off);
     app.set_nostr_on(!policy.nostr_off);
-    app.set_direct_post(policy.direct);
 }
 
 pub(super) fn network_failed(app: &App, why: &str) {

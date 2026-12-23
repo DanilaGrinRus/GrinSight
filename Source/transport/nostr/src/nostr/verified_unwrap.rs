@@ -10,21 +10,6 @@ use zeroize::Zeroizing;
 // Local resource policy, not a Nostr protocol limit. Parsing an Event from an
 // untrusted frame must be bounded separately before this function is called.
 const MAX_CONTENT_BYTES: usize = super::protocol::MAX_WRAP_CONTENT;
-const MAX_EVENT_JSON_BYTES: usize = 128 * 1024;
-
-/// Bounds an already received event string before JSON decoding. A transport
-/// must impose its own frame limit before it allocates this input string.
-pub async fn unwrap_contact_json(
-    keys: &Keys,
-    json: &str,
-    expected_sender: &PublicKey,
-) -> Result<UnwrappedGift, &'static str> {
-    if json.len() > MAX_EVENT_JSON_BYTES {
-        return Err("event too large");
-    }
-    let event = Event::from_json(json).map_err(|_| "invalid event")?;
-    unwrap_from_contact(keys, &event, expected_sender).await
-}
 
 /// Verify the outer event and pin the decrypted sender to a trusted contact.
 /// Caller supplies the authenticated sender key; discovery is not trust.
@@ -79,14 +64,6 @@ pub async fn unwrap_verified_sender(
     Ok(message)
 }
 
-/// Bounded JSON entry for an unknown sender. A transport must bound the frame
-/// before allocation; successful decryption confers no payment authority.
-pub async fn unwrap_sender_json(keys: &Keys, json: &str) -> Result<UnwrappedGift, &'static str> {
-    if json.len() > MAX_EVENT_JSON_BYTES { return Err("event too large"); }
-    let event = Event::from_json(json).map_err(|_| "invalid event")?;
-    unwrap_verified_sender(keys, &event).await
-}
-
 fn unwrap_v2_checked(keys: &Keys, event: &Event) -> Result<UnwrappedGift, &'static str> {
     let seal_json = Zeroizing::new(nip44::decrypt(keys.secret_key(), &event.pubkey, &event.content)
         .map_err(|_| "invalid encrypted message")?);
@@ -114,7 +91,7 @@ mod tests {
         let v2 = GiftWrapBuilder::new(bob.public_key(), rumor).finalize_async(&alice).await.checked()?;
         let v3 = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).checked()?;
         for event in [v2, v3] {
-            let message = unwrap_sender_json(&bob, &event.as_json()).await.checked()?;
+            let message = unwrap_verified_sender(&bob, &event).await.checked()?;
             assert_eq!(message.sender, alice.public_key());
             assert_eq!(message.rumor.pubkey, alice.public_key());
             assert!(unwrap_from_contact(&bob, &event, &mallory.public_key()).await.is_err());
@@ -123,7 +100,6 @@ mod tests {
             modified.created_at = ::nostr::prelude::Timestamp::from_secs(0);
             assert!(unwrap_verified_sender(&bob, &modified).await.is_err());
         }
-        assert_eq!(unwrap_sender_json(&bob, &" ".repeat(MAX_EVENT_JSON_BYTES + 1)).await.err(), Some("event too large"));
         Ok(())
     }
 
@@ -177,20 +153,6 @@ mod tests {
             &alice, &bob.public_key(), "a".repeat(super::super::protocol::MAX_RUMOR_CONTENT + 1), vec![]
         ).checked()?;
         assert!(unwrap_from_contact(&bob, &oversized, &alice.public_key()).await.is_err());
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn json_boundary_checks_size_shape_and_signature() -> TestResult {
-        let alice = Keys::generate();
-        let bob = Keys::generate();
-        let event = super::super::wrapv3::wrap(&alice, &bob.public_key(), "synthetic".into(), vec![]).checked()?;
-        assert!(unwrap_contact_json(&bob, &event.as_json(), &alice.public_key()).await.is_ok());
-        assert_eq!(unwrap_contact_json(&bob, "{}", &alice.public_key()).await.err(), Some("invalid event"));
-        assert_eq!(unwrap_contact_json(&bob, &" ".repeat(MAX_EVENT_JSON_BYTES + 1), &alice.public_key()).await.err(), Some("event too large"));
-        let mut modified = event.clone();
-        modified.created_at = ::nostr::prelude::Timestamp::from_secs(0);
-        assert_eq!(unwrap_contact_json(&bob, &modified.as_json(), &alice.public_key()).await.err(), Some("invalid outer signature"));
         Ok(())
     }
 }

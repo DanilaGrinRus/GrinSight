@@ -553,7 +553,6 @@ mod tests {
         // Even an explicitly supplied address never bypasses the route.
         assert!(asker.ask_at(&source, &[local], wait).is_err());
         assert!(asker.ask_header_at(&source, &[local], 1, wait).is_err());
-        assert!(asker.call_at(&source, &[local], "{}", wait).is_err());
         assert_eq!(listener.accept().err().map(|err| err.kind()), Some(io::ErrorKind::WouldBlock));
         Ok(())
     }

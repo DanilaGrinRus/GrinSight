@@ -297,8 +297,6 @@ impl Requests {
         let failed = |stage: &str, err: &io::Error| {
             fly_debug_log::dlog!(Chain, Warn, "kernel cache {stage}: path_bytes={} os={:?} kind={:?}",
                 path.as_os_str().len(), err.raw_os_error(), err.kind());
-            #[cfg(test)]
-            eprintln!("kernel cache {stage}: path_bytes={} os={:?}", path.as_os_str().len(), err.raw_os_error());
         };
         fs::create_dir_all(directory).inspect_err(|e| failed("mkdir", e))?;
         // tempfile persists via Win32 directly. Use the same extended-length

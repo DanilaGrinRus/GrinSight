@@ -29,41 +29,6 @@ fn genesis_choice_is_written_for_the_unlocked_profile_and_survives_lock() -> Tes
 }
 
 #[test]
-fn return_to_release_preserves_legacy_import_and_genesis_files_in_one_generation() -> TestResult {
-    let t = Temp::new("release-choice")?;
-    let mut h = Proc::with_chain(HOST_TEST, &t.0, "wallet", None, "empty")?;
-    let action = "host.restore_release_checkpoint";
-    let password = json!({"password": "test password"});
-    h.ok("host.profile.create", json!({"password":"test password","network":"test"}))?;
-    assert_eq!(h.kind(action, json!({}))?, "locked");
-    h.ok("host.unlock", password.clone())?;
-    let profile = t.0.join("wallet");
-    let chain = std::fs::read_dir(&profile).checked()?.map(Result::unwrap)
-        .find(|e| e.file_name().to_string_lossy().starts_with("chain-")).checked()?.path();
-    let id = chain.file_name().checked()?.to_str().checked()?.strip_prefix("chain-").checked()?;
-    let journal = profile.join(format!("wallet-{id}"));
-    let backups = profile.join(format!("previous-chain-{id}"));
-    h.ok("paycore.chain.bootstrap_genesis", json!({}))?;
-    for (name, bytes) in [("own-point.json", "legacy"), ("autonomous-headers-v1.bin", "headers")] {
-        std::fs::write(chain.join(name), bytes).checked()?;
-    }
-    std::fs::create_dir(chain.join("imported-gshp1-v1")).checked()?;
-    std::fs::write(chain.join("imported-gshp1-v1/history.proof"), b"corrupt").checked()?;
-    assert_eq!(h.ok(action, json!({}))?, json!({"release_selected":true,"locked":true}));
-    assert_eq!((*h.status()?.get_or_null("profile")), "locked");
-    assert!(journal.is_dir() && !chain.exists());
-    let old = std::fs::read_dir(&backups).checked()?.next().checked()?.checked()?.path().join("chain");
-    assert_eq!(std::fs::read(old.join("own-point.json")).checked()?, b"legacy");
-    assert_eq!(std::fs::read(old.join("autonomous-headers-v1.bin")).checked()?, b"headers");
-    assert_eq!(std::fs::read(old.join("imported-gshp1-v1/history.proof")).checked()?, b"corrupt");
-    assert!(old.join("genesis-test-v1.intent").is_file());
-    h.ok("host.unlock", password)?;
-    assert!(chain.is_dir() && !chain.join("genesis-test-v1.intent").exists());
-    assert!(!chain.join("own-point.json").exists());
-    Ok(())
-}
-
-#[test]
 fn previous_chain_cleanup_is_scoped_to_the_unlocked_instance() -> TestResult {
     let t = Temp::new("previous-chain")?;
     let mut host = Proc::with_chain(HOST_TEST, &t.0, "wallet", None, "empty")?;
@@ -71,25 +36,27 @@ fn previous_chain_cleanup_is_scoped_to_the_unlocked_instance() -> TestResult {
     host.ok("host.profile.create", json!({"password":"offline test password","network":"test"}))?;
     assert_eq!(host.kind("host.previous_chain", json!({}))?, "locked");
     assert_eq!(host.kind("host.delete_previous_chain", json!({"confirmed":true}))?, "locked");
-    host.ok("host.unlock", password.clone())?;
+    host.ok("host.unlock", password)?;
     let profile = t.0.join("wallet");
     let chain = std::fs::read_dir(&profile).checked()?
         .filter_map(Result::ok)
         .find(|e| e.file_name().to_string_lossy().starts_with("chain-")).checked()?.path();
     let id = chain.file_name().checked()?.to_str().checked()?.strip_prefix("chain-").checked()?;
     let export_name = format!("test-15-{}", "c".repeat(64));
-    let pair = chain.join("history-exports").join(&export_name);
+    // A chain archived by a release reset of an earlier build: the payload in
+    // a slot, its published pair and retired points already moved out of it.
+    let slot = "22222222222222222222222222222222";
+    let own = profile.join(format!("previous-chain-{id}"));
+    let archived = own.join(slot);
+    let pair = profile.join(format!("checkpoint-exports-{id}")).join(slot).join(&export_name);
     std::fs::create_dir_all(&pair).checked()?;
     std::fs::write(pair.join("checkpoint.json"), b"point").checked()?;
     std::fs::write(pair.join("history.proof"), b"proof").checked()?;
     let retired = "retired-points-v1/20261128T120000Z-sample";
-    std::fs::create_dir_all(chain.join(retired)).checked()?;
-    std::fs::write(chain.join(retired).join("own-point.json"), b"retired point").checked()?;
-    std::fs::write(chain.join("fixture"), b"old chain").checked()?;
-    host.ok("host.restore_release_checkpoint", json!({}))?;
-    host.ok("host.unlock", password)?;
-    let own = profile.join(format!("previous-chain-{id}"));
-    let archived = std::fs::read_dir(&own).checked()?.next().checked()?.checked()?.path();
+    std::fs::create_dir_all(archived.join(retired)).checked()?;
+    std::fs::write(archived.join(retired).join("own-point.json"), b"retired point").checked()?;
+    std::fs::create_dir_all(archived.join("chain")).checked()?;
+    std::fs::write(archived.join("chain/fixture"), b"old chain").checked()?;
     let retirement = archived.join(retired).join("own-point.json");
     assert_eq!(std::fs::read(&retirement).checked()?, b"retired point");
     let current = chain.join("current-chain-marker");
@@ -114,13 +81,7 @@ fn previous_chain_cleanup_is_scoped_to_the_unlocked_instance() -> TestResult {
     std::fs::write(older.join(retired).join("imported-gshp1-v1/history.proof"), b"retired proof").checked()?;
     let old_retirement = older.parent().checked()?.join(retired).join("imported-gshp1-v1/history.proof");
     let before = host.ok("host.previous_chain", json!({}))?;
-    // The chain fixture may write its launch configuration before the host stops it.
-    let stub_bytes = match std::fs::metadata(archived.join("chain/told")) {
-        Ok(found) => found.len(),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => 0,
-        Err(error) => Err(error).checked()?,
-    };
-    assert_eq!(before, json!({"copies":4,"bytes":52_u64.checked_add(stub_bytes).checked()?,"can_export":true}));
+    assert_eq!(before, json!({"copies":4,"bytes":52,"can_export":true}));
     assert_eq!(host.kind("host.delete_previous_chain", json!({}))?, "invalid_params");
     assert_eq!(host.ok("host.previous_chain", json!({}))?, before);
     assert_eq!(host.ok("host.delete_previous_chain", json!({"confirmed":true,"file_path":foreign}))?,

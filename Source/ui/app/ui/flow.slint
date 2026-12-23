@@ -12,7 +12,6 @@ export struct CommandHit { title: string, note: string, id: string }
 
 export global Commands {
     in-out property <string> text;
-    callback run(string);
     // another wallet of this computer, from the open one: it locks and the
     // chosen one asks for its password
     callback switch-wallet(int);
@@ -131,7 +130,6 @@ export component FlowRail inherits Rectangle {
     callback board();
     callback exchange();
     callback settings();
-    callback lock();
     width: 100px;
     background: Theme.rail;
     Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }

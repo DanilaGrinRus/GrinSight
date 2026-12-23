@@ -573,16 +573,6 @@ pub fn write_new(dir: &Path, text: &str) -> Result<(), ProfileError> {
     Lease::acquire(dir)?.write_new(text)
 }
 
-/// Replace a legacy encrypted profile file under the profile lock.
-pub fn replace(dir: &Path, text: &str) -> Result<(), ProfileError> {
-    Lease::acquire(dir)?.replace(text)
-}
-
-/// Remove the encrypted profile file after the caller has removed its state.
-pub fn remove(dir: &Path) -> Result<(), ProfileError> {
-    Lease::acquire(dir)?.remove()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -609,7 +599,7 @@ mod tests {
         let old = seal(&s, b"old", 10).map_err(|_| io::Error::other("seal"))?;
         let new = seal(&s, b"new", 10).map_err(|_| io::Error::other("seal"))?;
         write_new(&dir, &old).map_err(|_| io::Error::other("publish"))?;
-        replace(&dir, &new).map_err(|_| io::Error::other("replace"))?;
+        Lease::acquire(&dir).and_then(|lease| lease.replace(&new)).map_err(|_| io::Error::other("replace"))?;
         assert_eq!(fs::read_to_string(dir.join(FILE))?, new);
         Ok(())
     }
@@ -786,7 +776,7 @@ mod tests {
         assert_eq!(write_new(&dir, &text).err(), Some(ProfileError::Exists));
         assert!(open(&dir, b"correct horse", 10).is_ok());
         // a new password replaces the old one
-        replace(&dir, &seal(&secrets(Network::Test, 32), b"next", 10).checked()?).checked()?;
+        Lease::acquire(&dir).checked()?.replace(&seal(&secrets(Network::Test, 32), b"next", 10).checked()?).checked()?;
         assert_eq!(open(&dir, b"correct horse", 10).err(), Some(ProfileError::WrongPassword));
         assert!(open(&dir, b"next", 10).is_ok());
         fs::remove_dir_all(&dir).checked()?;

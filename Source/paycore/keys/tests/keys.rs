@@ -4,36 +4,14 @@ mod checked;
 use checked::{Checked, TestFailure, TestResult};
 
 use fly_paycore_keys::ledger::{
-    legacy_after_search, BranchState, IssueRefused, LedgerError, PathLedger, BRANCH_BUDGET, BRANCH_MASK,
-    LEGACY_MARGIN, LEGACY_RESERVED, MAX_BRANCHES, MAX_TAG_LEN,
+    legacy_after_search, BranchState, IssueRefused, LedgerError, BRANCH_BUDGET, BRANCH_MASK,
+    LEGACY_MARGIN, LEGACY_RESERVED, MAX_BRANCHES,
 };
 use fly_paycore_keys::path::{classify, KeyPath, RngError, STATELESS_MARKER};
 use fly_paycore_keys::scan::rewind;
-use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim, SimDir, SimGuard};
-use fly_paycore_store::{GuardCheck, Identity, RootKey};
 use grin_core::libtx::proof::{self, ProofBuilder};
 use grin_keychain::{ExtKeychain, Identifier, Keychain, SwitchCommitmentType};
 use std::collections::BTreeSet;
-use std::sync::{Arc, Mutex};
-
-type L = PathLedger<SimDir, SimGuard>;
-
-fn id() -> Identity {
-    Identity {
-        network: 2,
-        genesis: [7; 32],
-        instance: [9; 16],
-    }
-}
-fn key() -> RootKey {
-    RootKey::new([0x42; 32])
-}
-fn create(sim: &Sim) -> Result<L, LedgerError> {
-    PathLedger::create(sim.dir(), sim.guard(), &key(), id())
-}
-fn open(sim: &Sim) -> Result<(L, fly_paycore_keys::ledger::OpenReport), LedgerError> {
-    PathLedger::open(sim.dir(), sim.guard(), &key(), id())
-}
 
 const EDGE: [u32; 6] = [0, 1, 0x3fff_ffff, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff];
 
@@ -120,10 +98,6 @@ fn stateless_paths_match_the_upstream_range() -> TestResult {
             0x1234_5678,
             0x7654_3210
         )
-    );
-    assert_eq!(
-        p.account_identifier(),
-        ExtKeychain::derive_key_id(2, 2, 0, 0, 0)
     );
     let mut seen = BTreeSet::new();
     for _ in 0..2000 {
@@ -276,266 +250,9 @@ fn real_range_proofs_rewind_to_their_path() -> TestResult {
     Ok(())
 }
 
-fn branch_index(p: &KeyPath) -> TestResult<(u32, u32)> {
-    match *p {
-        KeyPath::Branch { branch, index, .. } => Ok((branch, index)),
-        _ => Err(TestFailure::new("expected a branch path")),
-    }
-}
-
+/// A snapshot that breaks the ledger's rules is refused, not repaired.
 #[test]
-fn issue_is_sequential_and_survives_reopen_and_checkpoint() -> TestResult {
-    let sim = Sim::new();
-    let mut l = create(&sim).checked()?;
-    let branch = l.state().current().checked()?;
-    for i in 0..5u32 {
-        let p = l.issue(i % 2, b"op").checked()?.path;
-        assert_eq!(
-            p,
-            KeyPath::Branch {
-                account: i % 2,
-                branch,
-                index: i
-            }
-        );
-    }
-    l.checkpoint().checked()?;
-    assert_eq!(branch_index(&l.issue(0, b"").checked()?.path)?, (branch, 5));
-    drop(l);
-    let (mut l, report) = open(&sim).checked()?;
-    assert_eq!(report.guard, GuardCheck::Match);
-    assert!(!report.new_branch);
-    assert_eq!(l.state().branches(), &[branch]);
-    assert_eq!(branch_index(&l.issue(0, b"").checked()?.path)?, (branch, 6));
-    assert!(matches!(
-        l.issue(0, &[0u8; MAX_TAG_LEN + 1]),
-        Err(LedgerError::TagTooLong)
-    ));
-    assert_eq!(l.state().next_index(), 7);
-    assert!(!l.branch_budget_exceeded());
-    Ok(())
-}
-
-/// K7 under crashes: a path that was handed out (the caller received the
-/// sealed receipt) is never handed out again, whatever operation the machine
-/// dies at and whatever happens to un-synced data.
-#[test]
-fn no_path_is_issued_twice_across_crashes() -> TestResult {
-    fn scenario(sim: &Sim, out: &mut Vec<KeyPath>) -> Result<(), LedgerError> {
-        let mut l = create(sim)?;
-        for _ in 0..3 {
-            out.push(l.issue(0, b"t")?.path);
-        }
-        l.checkpoint()?;
-        for _ in 0..2 {
-            out.push(l.issue(1, b"t")?.path);
-        }
-        Ok(())
-    }
-    let total = {
-        let sim = Sim::new();
-        let mut v = vec![];
-        scenario(&sim, &mut v).checked()?;
-        assert_eq!(v.len(), 5);
-        sim.ops()
-    };
-    let mut runs = 0;
-    for op in 0..total {
-        for fault in [Fault::CrashBefore(op), Fault::CrashAfter(op)] {
-            for data in [
-                DataLoss::LoseAll,
-                DataLoss::KeepAll,
-                DataLoss::Torn(7),
-                DataLoss::Torn(70),
-                DataLoss::Zeros,
-                DataLoss::Garbage,
-            ] {
-                for keep_dir_changes in [false, true] {
-                    let ctx = format!("{fault:?} {data:?} {keep_dir_changes}");
-                    let sim = Sim::new();
-                    sim.set_fault(Some(fault));
-                    let mut issued = vec![];
-                    let _ = scenario(&sim, &mut issued);
-                    sim.reboot(Reboot {
-                        data,
-                        keep_dir_changes,
-                    });
-                    runs += 1;
-                    let mut l = match open(&sim) {
-                        Ok((l, report)) => {
-                            assert!(!report.guard.recovery_required(), "{ctx}: false alarm");
-                            l
-                        }
-                        Err(e) => {
-                            assert!(issued.is_empty(), "{ctx}: {e:?} after paths were issued");
-                            create(&sim).map_err(|e| TestFailure::new(format_args!("{ctx}: {e:?}")))?
-                        }
-                    };
-                    for _ in 0..3 {
-                        issued.push(
-                            l.issue(0, b"after")
-                                .map_err(|e| TestFailure::new(format_args!("{ctx}: {e:?}")))?
-                                .path,
-                        );
-                    }
-                    let unique = issued.iter().map(branch_index).collect::<TestResult<BTreeSet<_>>>()?;
-                    assert_eq!(
-                        unique.len(),
-                        issued.len(),
-                        "{ctx}: a path was issued twice: {issued:?}"
-                    );
-                }
-            }
-        }
-    }
-    println!("path crash matrix: {runs} runs over {total} operations");
-    Ok(())
-}
-
-/// K7/K15 under rollback and move: after the journal is replaced by an older
-/// copy, or opened on a device without its guard, paths come from a new
-/// branch and never repeat an issued one (model variants A2, A5).
-#[test]
-fn rollback_or_move_opens_a_new_branch() -> TestResult {
-    let mut all: Vec<KeyPath> = vec![];
-    let sim = Sim::new();
-    let mut l = create(&sim).checked()?;
-    all.push(l.issue(0, b"").checked()?.path);
-    let mut branches = BTreeSet::new();
-    branches.insert(l.state().current().checked()?);
-    for round in 0..60 {
-        let backup = sim.disk_image();
-        for _ in 0..2 {
-            all.push(l.issue(0, b"").checked()?.path);
-        }
-        drop(l);
-        if round % 3 == 2 {
-            sim.set_guard_value(None); // moved to another device
-        } else {
-            sim.restore_disk(&backup); // rolled back
-        }
-        let (reopened, report) = open(&sim).checked()?;
-        l = reopened;
-        assert!(
-            report.guard.recovery_required(),
-            "round {round}: {:?}",
-            report.guard
-        );
-        assert!(report.new_branch);
-        assert!(
-            branches.insert(l.state().current().checked()?),
-            "round {round}: branch id reused"
-        );
-        assert_eq!(l.state().next_index(), 0);
-        all.push(l.issue(0, b"").checked()?.path);
-    }
-    let unique = all.iter().map(branch_index).collect::<TestResult<BTreeSet<_>>>()?;
-    assert_eq!(unique.len(), all.len());
-    assert_eq!(l.state().branches().len(), 61);
-    drop(l);
-    // a clean reopen changes nothing
-    let (l, report) = open(&sim).checked()?;
-    assert!(!report.new_branch);
-    assert!(matches!(report.guard, GuardCheck::Match));
-    let _ = l;
-    Ok(())
-}
-
-/// Two threads cannot obtain the same index.
-#[test]
-fn concurrent_issue_never_collides() -> TestResult {
-    let sim = Sim::new();
-    let ledger = Arc::new(Mutex::new(create(&sim).checked()?));
-    let mut handles = vec![];
-    for t in 0..4u32 {
-        let ledger = Arc::clone(&ledger);
-        handles.push(std::thread::spawn(move || -> TestResult<Vec<KeyPath>> {
-            let mut mine = vec![];
-            for _ in 0..50 {
-                mine.push(ledger.lock().checked()?.issue(t, b"thread").checked()?.path);
-            }
-            Ok(mine)
-        }));
-    }
-    let mut all = vec![];
-    for h in handles {
-        all.extend(h.join().checked()??);
-    }
-    let idx = all.iter().map(|p| branch_index(p).map(|(_, i)| i)).collect::<TestResult<BTreeSet<_>>>()?;
-    assert_eq!(idx.len(), 200);
-    assert_eq!(idx.iter().next_back(), Some(&199));
-    // a second handle on the same journal is refused outright
-    assert!(matches!(
-        open(&sim),
-        Err(LedgerError::Open(fly_paycore_store::OpenError::Locked))
-    ));
-    Ok(())
-}
-
-/// Journal content that breaks the ledger's rules is refused, not repaired.
-#[test]
-fn inconsistent_journal_content_is_refused() -> TestResult {
-    use fly_paycore_keys::ledger::{KIND_BRANCH_OPEN, KIND_PATH_ISSUED};
-    use fly_paycore_store::Store;
-    type Frames = Vec<(u8, Vec<u8>)>;
-    let cases: Vec<(&str, Frames)> = vec![
-        (
-            "index gap",
-            vec![
-                (KIND_BRANCH_OPEN, vec![1, 0, 0, 0]),
-                (
-                    KIND_PATH_ISSUED,
-                    [&[1u8, 0, 0, 0][..], &[1, 0, 0, 0], &[0; 4]].concat(),
-                ),
-            ],
-        ),
-        (
-            "wrong branch",
-            vec![
-                (KIND_BRANCH_OPEN, vec![1, 0, 0, 0]),
-                (
-                    KIND_PATH_ISSUED,
-                    [&[2u8, 0, 0, 0][..], &[0; 4], &[0; 4]].concat(),
-                ),
-            ],
-        ),
-        (
-            "issued before any branch",
-            vec![(KIND_PATH_ISSUED, vec![0; 12])],
-        ),
-        (
-            "branch opened twice",
-            vec![
-                (KIND_BRANCH_OPEN, vec![1, 0, 0, 0]),
-                (KIND_BRANCH_OPEN, vec![1, 0, 0, 0]),
-            ],
-        ),
-        ("short body", vec![(KIND_BRANCH_OPEN, vec![1, 0, 0])]),
-        (
-            "trailing bytes",
-            vec![(KIND_BRANCH_OPEN, vec![1, 0, 0, 0, 0])],
-        ),
-        (
-            "oversized tag",
-            vec![
-                (KIND_BRANCH_OPEN, vec![1, 0, 0, 0]),
-                (KIND_PATH_ISSUED, vec![0; 12 + MAX_TAG_LEN + 1]),
-            ],
-        ),
-        (
-            "foreign frame kind",
-            vec![(KIND_BRANCH_OPEN, vec![1, 0, 0, 0]), (0x77, vec![])],
-        ),
-    ];
-    for (name, frames) in cases {
-        let sim = Sim::new();
-        let mut s = Store::create(sim.dir(), sim.guard(), &key(), id()).checked()?;
-        for (kind, body) in &frames {
-            s.commit_sealed(*kind, body).checked()?;
-        }
-        drop(s);
-        assert!(matches!(open(&sim), Err(LedgerError::Corrupt)), "{name}");
-    }
+fn inconsistent_snapshot_is_refused() -> TestResult {
     for bad in [
         &[][..],
         &[1, 0, 0, 0][..],
@@ -556,11 +273,16 @@ fn inconsistent_journal_content_is_refused() -> TestResult {
 /// branch (case 2).
 #[test]
 fn legacy_paths_are_never_issued_and_never_shadow_a_branch() -> TestResult {
-    let sim = Sim::new();
-    let mut ledger = create(&sim).checked()?;
-    ledger.issue(0, b"first").checked()?;
-    let st = ledger.state().clone();
-    let branch = st.current().checked()?;
+    let mut st = BranchState::default();
+    let branch = st.fresh_branch().checked()?;
+    assert!(st.clone().note_issued(branch, 0).is_err(), "no branch is open yet");
+    st.note_branch(branch).checked()?;
+    st.note_issued(branch, 0).checked()?;
+    // K7: a journal hands out the next index of the current branch only
+    for (other, index) in [(branch, 0), (branch, 2), (branch ^ 1, 1)] {
+        assert!(st.clone().note_issued(other, index).is_err(), "{other} {index}");
+    }
+    assert!(st.clone().note_branch(branch).is_err(), "a branch is opened once");
     // a new branch is never drawn in the range of sequential legacy indices
     assert!(branch >= LEGACY_RESERVED);
     for _ in 0..2000 {
@@ -682,104 +404,6 @@ fn branch_budget_and_width() -> TestResult {
 
 // ----- standard paths `m/a/0/n` (move to the keys of grin-wallet, step 1) ---
 
-fn legacy_index(p: &KeyPath) -> TestResult<u32> {
-    match *p {
-        KeyPath::Legacy { account: 0, index } => Ok(index),
-        _ => Err(TestFailure::new("expected a standard path of account 0")),
-    }
-}
-
-/// Nothing is handed out before the counter is known; then paths come one
-/// after another, survive reopening and the snapshot, and the counter never
-/// goes down.
-#[test]
-fn standard_paths_follow_a_known_counter() -> TestResult {
-    let sim = Sim::new();
-    let mut l = create(&sim).checked()?;
-    let ops = sim.ops();
-    assert!(matches!(l.issue_legacy(0, b"op"), Err(LedgerError::CounterUnknown)));
-    assert_eq!(sim.ops(), ops, "a refusal writes nothing");
-    l.legacy_raise(0).checked()?;
-    for i in 0..3u32 {
-        assert_eq!(legacy_index(&l.issue_legacy(0, b"op").checked()?.path)?, i);
-    }
-    let st = l.state().clone();
-    assert_eq!(st.check_issue(0, &KeyPath::Legacy { account: 0, index: 3 }), Ok(()));
-    for index in [0, 2, 4, 1000] {
-        assert_eq!(
-            st.check_issue(0, &KeyPath::Legacy { account: 0, index }),
-            Err(IssueRefused::LegacyNotNext),
-            "{index}"
-        );
-    }
-    assert_eq!(
-        st.check_issue(1, &KeyPath::Legacy { account: 0, index: 3 }),
-        Err(IssueRefused::OtherAccount)
-    );
-    // branch paths go on as before, on their own counter
-    let (b, i) = st.peek().checked()?;
-    assert_eq!(branch_index(&l.issue(0, b"").checked()?.path)?, (b, i));
-    l.checkpoint().checked()?;
-    assert_eq!(legacy_index(&l.issue_legacy(0, b"").checked()?.path)?, 3);
-    drop(l);
-    let (mut l, report) = open(&sim).checked()?;
-    assert!(!report.new_branch);
-    assert_eq!(l.state().legacy_next(), Some(4));
-    // a lower value does not take the counter back
-    l.legacy_raise(1).checked()?;
-    assert_eq!(legacy_index(&l.issue_legacy(0, b"").checked()?.path)?, 4);
-    l.legacy_raise(10).checked()?;
-    assert_eq!(legacy_index(&l.issue_legacy(0, b"").checked()?.path)?, 10);
-    drop(l);
-    let (l, _) = open(&sim).checked()?;
-    assert_eq!(l.state().legacy_next(), Some(11));
-    Ok(())
-}
-
-/// After a rollback or a move the counter is forgotten with the new branch:
-/// nothing is handed out until it is raised again past what was found, and
-/// with the margin no index handed out before comes again.
-#[test]
-fn rollback_or_move_forgets_the_standard_counter() -> TestResult {
-    let sim = Sim::new();
-    let mut l = create(&sim).checked()?;
-    l.legacy_raise(0).checked()?;
-    let mut all = BTreeSet::new();
-    for round in 0..6 {
-        let backup = sim.disk_image();
-        let mut highest_on_chain = None;
-        for k in 0..3 {
-            let index = legacy_index(&l.issue_legacy(0, b"").checked()?.path)?;
-            assert!(all.insert(index), "round {round}: index {index} came again");
-            // the first two reached a block; the third is a payment in flight
-            if k < 2 {
-                highest_on_chain = Some(index);
-            }
-        }
-        drop(l);
-        if round % 2 == 1 {
-            sim.set_guard_value(None);
-        } else {
-            sim.restore_disk(&backup);
-        }
-        let (reopened, report) = open(&sim).checked()?;
-        l = reopened;
-        assert!(report.new_branch && report.guard.recovery_required(), "round {round}");
-        assert_eq!(l.state().legacy_next(), None, "round {round}");
-        assert!(matches!(l.issue_legacy(0, b""), Err(LedgerError::CounterUnknown)));
-        // the same after opening once more: the recovery frame forgets it on replay too
-        drop(l);
-        let (reopened, report) = open(&sim).checked()?;
-        l = reopened;
-        assert!(!report.new_branch);
-        assert_eq!(l.state().legacy_next(), None, "round {round}: replayed");
-        l.legacy_raise(legacy_after_search(highest_on_chain)).checked()?;
-        let next = l.state().peek_legacy().checked()?;
-        assert!(all.iter().all(|i| *i < next), "round {round}: {next} not past {all:?}");
-    }
-    Ok(())
-}
-
 /// The counter stops below the parents of branches, and an index equal to a
 /// branch this journal opened is never handed out.
 #[test]
@@ -790,21 +414,19 @@ fn standard_counter_ceiling_and_branch_parents() -> TestResult {
     assert_eq!(legacy_after_search(Some(LEGACY_RESERVED - LEGACY_MARGIN)), LEGACY_RESERVED);
     assert_eq!(legacy_after_search(Some(u32::MAX)), LEGACY_RESERVED);
 
-    let sim = Sim::new();
-    let mut l = create(&sim).checked()?;
-    l.legacy_raise(LEGACY_RESERVED - 1).checked()?;
-    assert_eq!(legacy_index(&l.issue_legacy(0, b"").checked()?.path)?, LEGACY_RESERVED - 1);
-    assert_eq!(l.state().legacy_next(), Some(LEGACY_RESERVED));
-    assert_eq!(l.state().peek_legacy(), None);
-    assert!(matches!(l.issue_legacy(0, b""), Err(LedgerError::LegacyExhausted)));
+    let mut top = BranchState::default();
+    top.note_branch(LEGACY_RESERVED + 1).checked()?;
+    top.legacy_raise(LEGACY_RESERVED - 1).checked()?;
+    top.note_legacy_issued(LEGACY_RESERVED - 1).checked()?;
+    assert_eq!(top.legacy_next(), Some(LEGACY_RESERVED));
+    assert_eq!(top.peek_legacy(), None);
+    assert!(top.clone().note_legacy_issued(LEGACY_RESERVED).is_err());
     assert_eq!(
-        l.state().check_issue(0, &KeyPath::Legacy { account: 0, index: LEGACY_RESERVED }),
+        top.check_issue(0, &KeyPath::Legacy { account: 0, index: LEGACY_RESERVED }),
         Err(IssueRefused::LegacyExhausted)
     );
-    assert!(matches!(l.legacy_raise(LEGACY_RESERVED + 1), Err(LedgerError::Corrupt)));
-    drop(l);
-    let (l, _) = open(&sim).checked()?;
-    assert_eq!(l.state().legacy_next(), Some(LEGACY_RESERVED));
+    assert!(matches!(top.legacy_raise(LEGACY_RESERVED + 1), Err(LedgerError::Corrupt)));
+    assert_eq!(BranchState::decode(&top.encode()).checked()?.legacy_next(), Some(LEGACY_RESERVED));
 
     // a branch below the reserved range (none is drawn there; an older
     // journal is the only way): its parent index is skipped, never issued
@@ -847,101 +469,6 @@ fn standard_counter_in_the_snapshot() -> TestResult {
     let mut bad = old.clone();
     bad.extend_from_slice(&[1, 0]);
     assert!(BranchState::decode(&bad).is_err(), "short counter");
-    Ok(())
-}
-
-/// Frames of the standard counter that break its rules are refused.
-#[test]
-fn inconsistent_standard_frames_are_refused() -> TestResult {
-    use fly_paycore_keys::ledger::{KIND_BRANCH_OPEN, KIND_LEGACY_ISSUED, KIND_LEGACY_RAISE};
-    use fly_paycore_store::Store;
-    let open_branch = (KIND_BRANCH_OPEN, (LEGACY_RESERVED + 1).to_le_bytes().to_vec());
-    let raise = |n: u32| (KIND_LEGACY_RAISE, n.to_le_bytes().to_vec());
-    let issued = |n: u32| (KIND_LEGACY_ISSUED, [n.to_le_bytes(), [0; 4]].concat());
-    let cases: Vec<(&str, Vec<(u8, Vec<u8>)>)> = vec![
-        ("issued before the counter is known", vec![open_branch.clone(), issued(0)]),
-        ("index gap", vec![open_branch.clone(), raise(0), issued(1)]),
-        ("index behind", vec![open_branch.clone(), raise(5), issued(4)]),
-        ("above the ceiling", vec![open_branch.clone(), raise(LEGACY_RESERVED + 1)]),
-        ("past the ceiling", vec![open_branch.clone(), raise(LEGACY_RESERVED), issued(LEGACY_RESERVED)]),
-        ("short raise", vec![open_branch.clone(), (KIND_LEGACY_RAISE, vec![0, 0])]),
-        ("long raise", vec![open_branch.clone(), (KIND_LEGACY_RAISE, vec![0; 5])]),
-        ("oversized tag", vec![open_branch.clone(), raise(0), (KIND_LEGACY_ISSUED, vec![0; 8 + MAX_TAG_LEN + 1])]),
-    ];
-    for (name, frames) in cases {
-        let sim = Sim::new();
-        let mut s = Store::create(sim.dir(), sim.guard(), &key(), id()).checked()?;
-        for (kind, body) in &frames {
-            s.commit_sealed(*kind, body).checked()?;
-        }
-        drop(s);
-        assert!(matches!(open(&sim), Err(LedgerError::Corrupt)), "{name}");
-    }
-    Ok(())
-}
-
-/// K7 for standard paths under crashes: one handed out (the caller got the
-/// receipt) never comes again, whatever operation the machine dies at. A
-/// journal that lost the frame making the counter known has handed out
-/// nothing, and starts it again.
-#[test]
-fn no_standard_path_is_issued_twice_across_crashes() -> TestResult {
-    fn scenario(sim: &Sim, out: &mut Vec<KeyPath>) -> Result<(), LedgerError> {
-        let mut l = create(sim)?;
-        l.legacy_raise(0)?;
-        for _ in 0..3 {
-            out.push(l.issue_legacy(0, b"t")?.path);
-        }
-        l.checkpoint()?;
-        for _ in 0..2 {
-            out.push(l.issue_legacy(0, b"t")?.path);
-        }
-        Ok(())
-    }
-    let total = {
-        let sim = Sim::new();
-        let mut v = vec![];
-        scenario(&sim, &mut v).checked()?;
-        assert_eq!(v.len(), 5);
-        sim.ops()
-    };
-    let mut runs = 0;
-    for op in 0..total {
-        for fault in [Fault::CrashBefore(op), Fault::CrashAfter(op)] {
-            for data in [DataLoss::LoseAll, DataLoss::KeepAll, DataLoss::Torn(7), DataLoss::Zeros, DataLoss::Garbage] {
-                for keep_dir_changes in [false, true] {
-                    let ctx = format!("{fault:?} {data:?} {keep_dir_changes}");
-                    let sim = Sim::new();
-                    sim.set_fault(Some(fault));
-                    let mut issued = vec![];
-                    let _ = scenario(&sim, &mut issued);
-                    sim.reboot(Reboot { data, keep_dir_changes });
-                    runs += 1;
-                    let fail = |e: LedgerError| TestFailure::new(format_args!("{ctx}: {e:?}"));
-                    let mut l = match open(&sim) {
-                        Ok((l, report)) => {
-                            assert!(!report.guard.recovery_required(), "{ctx}: false alarm");
-                            l
-                        }
-                        Err(e) => {
-                            assert!(issued.is_empty(), "{ctx}: {e:?} after paths were issued");
-                            create(&sim).map_err(fail)?
-                        }
-                    };
-                    if l.state().legacy_next().is_none() {
-                        assert!(issued.is_empty(), "{ctx}: counter lost after paths were issued");
-                        l.legacy_raise(0).map_err(fail)?;
-                    }
-                    for _ in 0..3 {
-                        issued.push(l.issue_legacy(0, b"after").map_err(fail)?.path);
-                    }
-                    let unique = issued.iter().map(legacy_index).collect::<TestResult<BTreeSet<_>>>()?;
-                    assert_eq!(unique.len(), issued.len(), "{ctx}: a path was issued twice: {issued:?}");
-                }
-            }
-        }
-    }
-    println!("standard path crash matrix: {runs} runs over {total} operations");
     Ok(())
 }
 

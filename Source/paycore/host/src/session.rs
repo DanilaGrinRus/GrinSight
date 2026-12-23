@@ -214,31 +214,6 @@ fn chain_backups(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("previous-chain-{}", hex(instance)))
 }
 
-/// The caller has stopped the chain worker. Hold the same journal lock as
-/// wallet open, including on retry, so another process cannot use the old
-/// chain while it is renamed. The single rename is the commit point.
-pub(crate) fn archive_chain(profile: &Path, instance: &[u8; 16]) -> std::io::Result<()> {
-    use fly_paycore_store::Dir;
-    if !previous_chain::directory(profile)? {
-        return Err(std::io::Error::other("expected the existing wallet profile"));
-    }
-    let journal = journal_dir(profile, instance);
-    if !previous_chain::directory(&journal)? {
-        return Err(std::io::Error::other("expected the existing wallet journal"));
-    }
-    let _lock = FsDir::new(&journal)?.lock()?;
-    let chain = chain_dir(profile, instance);
-    if !previous_chain::directory(&chain)? { return Ok(()); }
-    let backups = chain_backups(profile, instance);
-    if !previous_chain::directory(&backups)? { make_private_dir(&backups)?; }
-    let mut id = [0; 16];
-    getrandom::getrandom(&mut id).map_err(|_| std::io::Error::other("could not name backup"))?;
-    let slot = backups.join(hex(&id));
-    std::fs::create_dir(&slot)?;
-    std::fs::rename(chain, slot.join("chain"))?;
-    previous_chain::preserve(profile, instance, &slot)
-}
-
 /// Tor's files for payments to the address: of this wallet alone, so two
 /// wallets on one computer do not touch each other's Tor.
 fn onion_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {

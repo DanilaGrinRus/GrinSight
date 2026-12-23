@@ -1,5 +1,7 @@
 export enum ThemeName { instrument }
-export enum Tint { cyan, honey, mono, emerald, vivid, aurora }
+// Old saved words are mapped in Rust: "vivid" and "mono" read as Honey,
+// "cyan" and "ice" as Emerald.
+export enum Tint { honey, mono, emerald, aurora }
 
 struct Palette {
     bg: color, card: color, line: color, strong: color,
@@ -14,7 +16,7 @@ export global Theme {
 
     // The picker uses the same colours as the actual surfaces.
     pure function colours(t: Tint) -> Palette {
-        if t == Tint.emerald || t == Tint.cyan {
+        if t == Tint.emerald {
             return {
                 bg: #0a171b, card: #12272f, line: #2b5560, strong: #427481,
                 text: #ecf9fa, muted: #a5c3c8, accent: #70e1ff, ink: #032033,
@@ -44,7 +46,7 @@ export global Theme {
     // Only the trim is translucent. Content remains opaque over the wallet.
     out property <brush> backdrop: root.aurora
         ? @linear-gradient(61deg, root.palette.low, #11353a 18%, #101e2e 43%, #151a2c 61%, #2d2549 83%, root.palette.high)
-        : root.tint == Tint.emerald || root.tint == Tint.cyan
+        : root.tint == Tint.emerald
             ? @linear-gradient(61deg, root.palette.low, root.bg 40%, #0b1822 65%, root.palette.high)
             : @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high);
     out property <brush> glass: root.aurora
@@ -88,12 +90,12 @@ export global Theme {
     out property <color> warn-soft: root.warn.with-alpha(0.13);
     public pure function label-for(t: Tint) -> string {
         return t == Tint.aurora ? @tr("Aurora")
-            : t == Tint.emerald || t == Tint.cyan ? @tr("Emerald and Ice") : @tr("B/W and Honey");
+            : t == Tint.emerald ? @tr("Emerald and Ice") : @tr("B/W and Honey");
     }
     out property <string> tint-label: root.label-for(root.tint);
     public function next-tint() {
         tint = tint == Tint.aurora ? Tint.honey
-            : tint == Tint.emerald || tint == Tint.cyan ? Tint.aurora : Tint.emerald;
+            : tint == Tint.emerald ? Tint.aurora : Tint.emerald;
     }
 
     public function next() {
@@ -170,7 +172,6 @@ export global Gauge {
     // 0.5.3: how long this opening has gone on, until the first «Verified»;
     // after it, how long that took. Beside the mark, whatever is shown there.
     in-out property <string> clock;
-    in-out property <bool> at-tip;
     in-out property <bool> timing;
     // The dashboard still needs elapsed time if a scan starts after verification.
     in-out property <string> stage;

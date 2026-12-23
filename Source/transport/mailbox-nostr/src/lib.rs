@@ -356,23 +356,7 @@ impl<C: Connector> NostrMailbox<C> {
         replies: ReplyStore,
         timing: Timing,
     ) -> Result<Self, String> {
-        Self::start(keys, contacts, replies, timing, move |_| Ok(connector))
-    }
-
-    /// Like [`NostrMailbox::new`], for a connector that has to be made on
-    /// the mailbox's own runtime (the Tor client is one: it lives on the
-    /// runtime that bootstrapped it).
-    pub fn start<F>(
-        keys: Keys,
-        contacts: &[[u8; 32]],
-        replies: ReplyStore,
-        timing: Timing,
-        connect: F,
-    ) -> Result<Self, String>
-    where
-        F: FnOnce(&tokio::runtime::Runtime) -> Result<C, String>,
-    {
-        Self::start_with_groups(keys, contacts, replies, timing, connect, None)
+        Self::start_with_groups(keys, contacts, replies, timing, move |_| Ok(connector), None)
     }
 
     fn start_with_groups<F>(

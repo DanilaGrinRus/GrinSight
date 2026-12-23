@@ -10,7 +10,7 @@ use fly_chain_headers::{
     rules::ahead_of,
     read_header, write_header, Net, MAX_HEADER_LEN,
 };
-use grin_core::{core::BlockHeader, global};
+use grin_core::core::BlockHeader;
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, BufReader, Read, Seek, SeekFrom, Write},
@@ -33,24 +33,6 @@ pub enum Progress {
     NeedsRebase,
 }
 
-/// A disposable header generation. Its archive still needs the normal PIBD,
-/// body, wallet cursor and public tip checks before it can replace live state.
-pub struct PreparedHeaders {
-    chain: HeaderChain,
-    record: Vec<u8>,
-    _directory: tempfile::TempDir,
-}
-
-impl PreparedHeaders {
-    pub fn chain(&self) -> &HeaderChain {
-        &self.chain
-    }
-
-    pub fn record(&self) -> &[u8] {
-        &self.record
-    }
-}
-
 fn selected_header(chain: &HeaderChain, height: u64) -> io::Result<Vec<u8>> {
     let header = chain
         .header_at(height)?
@@ -59,7 +41,7 @@ fn selected_header(chain: &HeaderChain, height: u64) -> io::Result<Vec<u8>> {
 }
 
 pub struct Anchor<'a> {
-    lease: std::sync::Arc<File>,
+    _lease: std::sync::Arc<File>,
     borrow: std::marker::PhantomData<&'a mut Store>,
     path: PathBuf,
     base: VerifiedPoint,
@@ -261,7 +243,7 @@ impl<'a> Anchor<'a> {
             file.sync_data()?;
         }
         Ok(Self {
-            lease,
+            _lease: lease,
             borrow: std::marker::PhantomData,
             path,
             base,
@@ -570,118 +552,6 @@ impl<'a> Anchor<'a> {
         }
         self.rebase = Some(job);
         Ok(Progress::Rebasing)
-    }
-
-    /// Stage a modern header chain whose start leaves the full coinbase
-    /// maturity window before an independently selected archive.
-    pub fn stage_chain(
-        &self,
-        parent: &Path,
-        archive: &BlockHeader,
-        now: u64,
-    ) -> io::Result<Option<PreparedHeaders>> {
-        let staged = Self::stage_replaying(
-            self.path.clone(),
-            self.base.clone(),
-            self.lease.clone(),
-            parent,
-            archive,
-            now,
-        )?;
-        if staged
-            .as_ref()
-            .is_some_and(|prepared| prepared.chain.tip_header() != self.live.tip())
-        {
-            return Err(io::Error::other("GPU anchor changed while staging"));
-        }
-        Ok(staged)
-    }
-
-    pub(crate) fn stage_replaying(
-        path: PathBuf,
-        base: VerifiedPoint,
-        lease: std::sync::Arc<File>,
-        parent: &Path,
-        archive: &BlockHeader,
-        now: u64,
-    ) -> io::Result<Option<PreparedHeaders>> {
-        Net::Main.enter();
-        let floor = archive.height.saturating_sub(global::coinbase_maturity());
-        if base.tip().height > floor {
-            return Ok(None);
-        }
-        let mut staged = None;
-        let mut tail = Vec::new();
-        let mut matched_archive = false;
-        let anchor = Self::open_replaying(path, base, lease, now, |candidate| {
-            let tip = candidate.tip();
-            if tip.height == floor {
-                if let Some(record) = candidate.checkpoint_record() {
-                    let directory = tempfile::Builder::new()
-                        .prefix("gpu-headers-")
-                        .tempdir_in(parent)?;
-                    let (chain, _) = HeaderChain::open(directory.path(), Net::Main, &record)
-                        .map_err(|error| {
-                            io::Error::other(format!("cannot open staged GPU headers: {error:?}"))
-                        })?;
-                    staged = Some(PreparedHeaders {
-                        chain,
-                        record,
-                        _directory: directory,
-                    });
-                }
-            } else if let Some(prepared) = staged.as_mut() {
-                tail.push(tip.clone());
-                if tail.len() == MAX_BATCH_HEADERS {
-                    prepared.chain.offer(&tail, now)?;
-                    tail.clear();
-                }
-            }
-            if tip.height == archive.height {
-                matched_archive = tip == archive;
-            }
-            Ok(())
-        })?;
-        if !matched_archive {
-            return Ok(None);
-        }
-        if let Some(prepared) = staged.as_mut() {
-            if !tail.is_empty() {
-                prepared.chain.offer(&tail, now)?;
-            }
-            if prepared.chain.switch_pending()
-                || prepared.chain.tip_header() != anchor.point().tip()
-            {
-                return Err(io::Error::other(
-                    "staged GPU headers did not reach the verified tip",
-                ));
-            }
-        }
-        Ok(staged)
-    }
-
-    /// Check a replacement suffix from the proof boundary before replacing
-    /// the live log. Equal work and shorter work preserve the current branch.
-    pub fn consider_branch<'b>(
-        &mut self,
-        headers: impl IntoIterator<Item = &'b [u8]>,
-        now: u64,
-    ) -> io::Result<bool> {
-        self.flush_publication()?;
-        let mut candidate = self.base.clone();
-        check_time(&candidate, now)?;
-        let mut staged = stage(&self.path, &self.base)?;
-        let mut frames = Vec::new();
-        for header in headers {
-            candidate.append(header, now).map_err(bad_point)?;
-            frames.push(Frame::new(staged.stream_position()?, header));
-            write_frame(&mut staged, header)?;
-        }
-        if candidate.tip().total_difficulty() <= self.live.tip().total_difficulty() {
-            return Ok(false);
-        }
-        self.replace_log(staged, candidate, frames)?;
-        Ok(true)
     }
 
     fn replace_log(

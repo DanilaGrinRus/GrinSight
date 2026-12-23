@@ -104,7 +104,6 @@ export global ContactRoutes {
 export component ChatChannels inherits VerticalLayout {
     in property <int> current;
     in property <bool> busy;
-    in property <bool> always-open;
     callback choose(int);
     callback edit();
     private property <bool> expanded;
@@ -127,18 +126,18 @@ export component ChatChannels inherits VerticalLayout {
     Btn {
         size: S; kind: outline; elide-label: true;
         text: @tr("Chat via") + " · " + (root.glaux ? "GlauxMail" : "Nostr")
-            + (root.other >= 0 && root.mode == 0 ? " · " + @tr("Auto") : "") + (root.always-open ? "" : "  ⌄");
-        enabled: !root.busy && !root.always-open;
+            + (root.other >= 0 && root.mode == 0 ? " · " + @tr("Auto") : "") + "  ⌄";
+        enabled: !root.busy;
         clicked => { root.expanded = !root.expanded; }
     }
-    if root.other >= 0 && root.mode == 0 && !root.expanded && !root.always-open
+    if root.other >= 0 && root.mode == 0 && !root.expanded
         && (root.suggested != root.current || !ContactRoutes.chat-ready(root.current)): Muted {
         text: !ContactRoutes.chat-ready(root.suggested) ? @tr("Auto") + " · " + @tr("Unavailable")
             : (ContactRoutes.chat-ready(root.current) ? @tr("Recommended") : (root.glaux ? "GlauxMail" : "Nostr") + " · " + @tr("Unavailable"))
             + " → " + (root.suggested == root.n ? "Nostr" : "GlauxMail");
         wrap: word-wrap;
     }
-    if root.expanded || root.always-open: VerticalLayout {
+    if root.expanded: VerticalLayout {
         spacing: 4px;
         if root.other >= 0: Btn {
             size: S; kind: root.mode == 0 ? tonal : outline;

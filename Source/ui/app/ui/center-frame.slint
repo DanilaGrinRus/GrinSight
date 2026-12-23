@@ -27,7 +27,6 @@ export component CenterFrame inherits Rectangle {
     init => { Back.serial += 1; root.serial = Back.serial; }
     changed ask => { if root.serial > Back.claim { Back.claim = root.serial; } }
     changed go => { if Back.chosen == root.serial { root.go-back(); } }
-    public function scroll-top() { body.content-y = 0px; }
     changed tab => { body.content-y = 0px; }
     changed checks => { body.content-y = 0px; }
     background: Theme.backdrop;

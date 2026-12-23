@@ -23,8 +23,10 @@
 
 /// Longest contact name shown, in characters (О5).
 pub const NAME_CHARS: usize = 32;
-/// Longest note on an invoice or a payment, in characters (О5).
-pub const NOTE_CHARS: usize = 140;
+/// Longest note on an invoice or a payment, in characters (О5); only the
+/// tests use it now.
+#[cfg(test)]
+const NOTE_CHARS: usize = 140;
 /// Longest message shown in a conversation, in characters (О5).
 pub const MESSAGE_CHARS: usize = 2000;
 /// Most combining marks kept on one letter (О3). Scripts that spell ordinary

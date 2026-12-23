@@ -10,7 +10,7 @@ mod sam_fixture;
 fn contact_v2_encrypted_data_requires_both_layers_and_an_accepted_sender() -> TestResult {
     use crate::contact_v2::{
         tests::{channels, profile},
-        Audience, Book, Evidence, GlauxData, Identity, Introduction,
+        Audience, GlauxData, Identity,
     };
     use bech32::FromBase32;
     let (a, b) = (identity(33)?, identity(34)?);
@@ -35,36 +35,17 @@ fn contact_v2_encrypted_data_requires_both_layers_and_an_accepted_sender() -> Te
             .checked()?)
     };
     let (alice, bob) = (card(&from, &a)?, card(&to, &b)?);
-    let mut book = Book::new(&to);
     let addr = "127.0.0.1:12345".parse().checked()?;
     let recipient = checked_contact(&a, &peer(&b, addr)).checked()?;
     let peers = Contacts::from([(a.key(), checked_contact(&b, &peer(&a, addr)).checked()?)]);
-    let body = GlauxData::encode(&sender, &bob, [2; 16], b"hello").checked()?;
+    let body = GlauxData::seal(&a, 1, from.id(), bob.id(), [2; 16], b"hello").checked()?;
     let wire = a.data_at(&recipient, 1000, &body).checked()?;
     assert!(b.open_at(&Contacts::new(), &wire, false, 900).is_err());
     assert!(b.open_at(&peers, &wire, false, 1000).is_err());
     assert!(b.open_at(&peers, &wire, false, 900).is_err());
-    assert!(book.open_glaux(&to, a.key(), &body).is_err());
-    let request = Introduction::request(alice.clone(), &bob)
-        .checked()?
-        .encode()
-        .checked()?;
-    let checked = Introduction::received(&request, &to, alice.channels().nostr, None).checked()?;
-    book.accept(&alice, Evidence::Nostr(&checked), &[], false)
-        .checked()?;
-    assert!(book.incoming(alice.id(), a.key(), true).is_err());
-    let mut damaged = body.clone();
+    let mut damaged = body;
     *damaged.last_mut().checked()? ^= 1;
     let outer = a.data_at(&recipient, 1000, &damaged).checked()?;
-    assert!(book.open_glaux(&to, a.key(), &damaged).is_err());
-    assert!(book.incoming(alice.id(), a.key(), true).is_err());
-    assert_eq!(
-        book.open_glaux(&to, a.key(), &body)
-            .checked()?,
-        ([2; 16], b"hello".as_slice())
-    );
-    assert!(book.incoming(alice.id(), a.key(), true).is_ok());
-    assert!(!book.lookup(alice.id()).checked()?.checked()?.auto_glaux);
     let bind = |owner, card: &crate::contact_v2::Card| {
         let mut routes = fly_paycore_bridge::PersonRoutes::default();
         assert!(routes.bind(card.channels().signing, fly_paycore_bridge::ContactChannel {
@@ -90,6 +71,10 @@ fn contact_v2_encrypted_data_requires_both_layers_and_an_accepted_sender() -> Te
         assert_eq!(receiver.authenticate(cipher, false).checked()?.body.as_slice(), b"hello");
     }
     b.set_person_routes(&bind([22; 32], &alice));
+    assert!(reader.open_at(&peers, &wire, false, 900).is_err());
+    // another person's card that claims the same channel does not get the message
+    let other = Identity::from_profile(&profile(9)).checked()?;
+    b.set_person_routes(&bind(to.id(), &card(&other, &a)?));
     assert!(reader.open_at(&peers, &wire, false, 900).is_err());
     let bind_i2p = |owner, card: &crate::contact_v2::Card| -> TestResult<_> {
         let mut routes = bind(owner, card);

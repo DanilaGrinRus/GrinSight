@@ -1082,9 +1082,6 @@ msgstr "청구서 지불"
 msgid "Payment"
 msgstr "결제"
 
-msgid "Payment delivery"
-msgstr "결제 전달"
-
 #. runtime
 msgid "Payment prepared"
 msgstr "결제 준비 완료"
@@ -5151,9 +5148,6 @@ msgstr "Tor가 Snowflake를 거치므로 릴레이 연결에 3~5분이 걸릴 �
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Snowflake 경유 · 느림: Nostr 연결에 최대 5분"
 
-msgid "Snowflake: slower"
-msgstr "Snowflake: 느림"
-
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor가 Snowflake를 거칩니다. 느리기 때문에 Nostr 연결에 3~5분이 걸리고 결제 전송도 늦어질 수 있습니다."
 
@@ -6220,9 +6214,6 @@ msgstr "기타"
 msgid "board process started {} times, stopped {} (last: {})"
 msgstr "게시판 프로세스 시작 {}회, 중지 {}회 (마지막: {})"
 
-msgid "Open the board in a window of its own"
-msgstr "게시판을 별도 창에서 열기"
-
 #. runtime
 msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
 msgstr "릴리스 시작점. 기록은 영지식 증명으로 뒷받침되며, 체인이 증명된 블록에 도달하면 지갑의 최신 블록이 정해집니다."
@@ -6454,9 +6445,6 @@ msgstr "파일로 저장"
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "동의합니다: 내 초대장을 가진 연락처에게 내 IP 주소가 보입니다"
-
-msgid "Open the listing"
-msgstr "게시물 열기"
 
 msgid "Manage coins"
 msgstr "코인 관리"

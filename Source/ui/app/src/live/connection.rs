@@ -1928,7 +1928,6 @@ pub(super) fn update(app: &App, status: HostStatus) {
     check.set_board_forced_tor(status.board_forced_tor);
     check.set_exchange_forced_tor(status.exchange_forced_tor);
     check.set_glaux_paused(status.glaux_paused);
-    app.set_direct_post(direct);
     app.set_tor_on(tor_on);
     let settings = app.global::<Settings>();
     settings.set_direct_chat(status.direct_nostr() && status.nostr);

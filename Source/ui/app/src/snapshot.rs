@@ -517,10 +517,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             sample_market(&market);
             // the exchange is drawn in the theme its tab lives in
             app.global::<Theme>().set_name(ThemeName::Instrument);
-            let panel = market.get_panel();
-            market.set_panel(2);
             shot("exchange-summary")?;
-            market.set_panel(panel);
             // 0.5.1: the price tile and the modules window
             market.set_price_line("0.0213 USDT".into());
             market.set_modules_open(true);
@@ -612,10 +609,8 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             shot("price-tile")?;
             // 0.5.1G: before signing in: Sign in, Have a look and Make an
             // account; the compact sign-in window; How it works
-            let before = market.get_panel();
             market.set_signed_in(false);
             market.set_can_login(true);
-            market.set_panel(2);
             shot("exchange-signed-out")?;
             market.set_login_open(true);
             shot("exchange-login")?;
@@ -623,7 +618,6 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_explain_open(true);
             shot("exchange-how")?;
             market.set_explain_open(false);
-            market.set_panel(before);
             market.set_signed_in(true);
             market.set_can_login(false);
             // GlauxMail finding its own address: the router opened a
@@ -1318,14 +1312,12 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
             app.set_verified_chip(tr("VERIFIED", "ПРОВЕРЕНО").into());
             app.global::<ui::Money>().set_searching(false);
             app.global::<ui::Gauge>().set_timing(false);
-            app.global::<ui::Gauge>().set_at_tip(true);
             for _ in 0..3 { slint::platform::update_timers_and_animations(); }
             draw(&window, &dir.join(format!("{lang}-{width}-ready.bmp")))?;
             app.set_verified_good(false);
             app.set_verified_chip(tr("SEARCHING", "ИДЁТ ПОИСК").into());
             app.global::<ui::Money>().set_searching(true);
             app.global::<ui::Gauge>().set_timing(true);
-            app.global::<ui::Gauge>().set_at_tip(false);
         }
     }
     Ok(())

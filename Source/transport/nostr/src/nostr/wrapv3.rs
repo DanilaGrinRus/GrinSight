@@ -35,27 +35,12 @@ use ::nostr::prelude::{
 };
 use zeroize::Zeroizing;
 
-/// The capability Goblin advertises in its kind 10050 `encryption` tag,
-/// space-separated best-first (NIP-17 backward-compat extension).
-pub const ENCRYPTION_CAPABILITY: &str = "nip44_v3 nip44_v2";
-
-/// The token a peer's `encryption` tag must contain for us to send v3.
-const V3_TOKEN: &str = "nip44_v3";
-
 /// v3 context bound into the seal's ciphertext: the seal event kind, no scope.
 const SEAL_CTX_KIND: u32 = 13;
 /// v3 context bound into the gift wrap's ciphertext: the wrap event kind.
 const WRAP_CTX_KIND: u32 = 1059;
 /// Both layers use the empty scope.
 const SCOPE: &[u8] = b"";
-
-/// True when a kind 10050 `encryption` tag value advertises NIP-44 v3.
-/// `None` (no tag) = v2 only, per the extension.
-pub fn peer_supports_v3(encryption: Option<&str>) -> bool {
-	encryption
-		.map(|v| v.split_whitespace().any(|t| t == V3_TOKEN))
-		.unwrap_or(false)
-}
 
 /// Derive the v3 conversation key between our secret key and a peer's
 /// public key, bridging nostr-sdk's key types (secp256k1 0.29) to the nip44
@@ -243,21 +228,10 @@ mod tests {
 	    Ok(())
 	}
 
-	/// (b) v3 -> v2 regression: a recipient with no `encryption` tag (or a
-	/// v2-only one) negotiates v2, and the sdk-built v2 wrap still decrypts
-	/// through the same unwrap seam — a v2-only peer is unaffected.
+	/// (b) v3 -> v2 regression: the sdk-built v2 wrap still decrypts through
+	/// the same unwrap seam — a v2-only peer is unaffected.
 	#[tokio::test]
 	async fn v2_only_peer_unaffected() -> TestResult {
-		// Negotiation: absent or v2-only tag never selects v3; our own
-		// advertised capability does.
-		assert!(!peer_supports_v3(None));
-		assert!(!peer_supports_v3(Some("")));
-		assert!(!peer_supports_v3(Some("nip44_v2")));
-		assert!(!peer_supports_v3(Some("nip44_v3000"))); // whole-token match
-		assert!(peer_supports_v3(Some("nip44_v3 nip44_v2")));
-		assert!(peer_supports_v3(Some("nip44_v2 nip44_v3")));
-		assert!(peer_supports_v3(Some(ENCRYPTION_CAPABILITY)));
-
 		// The v2 path (what the sender produces for such a peer) is the
 		// unchanged nostr-sdk builder; our unwrap dispatches it to the sdk.
 		let alice = Keys::generate();

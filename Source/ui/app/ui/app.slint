@@ -116,7 +116,6 @@ export component App inherits Window {
     callback move-profile(int);
     callback select-profile(int);
     in-out property <bool> testnet: false;
-    in-out property <bool> direct-post: false;
     in property <bool> live: false;
     in property <bool> busy: false;
     in property <string> login-note;
@@ -686,7 +685,6 @@ export component App inherits Window {
     in property <[ContactPayment]> contact-payments;
     callback contact-payment-action(string, int);
     in property <[Contact]> contacts;
-    in property <[int]> recent-contacts;
     in property <int> unread-contacts;
     in property <[Op]> ops;
     in property <string> tor-line;
@@ -1141,8 +1139,6 @@ export component App inherits Window {
             wallet-name: root.wallet-name;
             address-full: root.address-full;
             app-version: root.app-version;
-            sync-rows: root.sync-rows;
-            sync-words: root.sync-words;
             sync-stages: root.sync-stages;
             tor-tone: root.tor-tone;
             tx-tone: root.tx-tone;
@@ -1170,7 +1166,6 @@ export component App inherits Window {
             incoming-all => { root.incoming-open = true; }
             signed-notice: root.signed-notice;
             contacts: root.contacts;
-            recent-contacts: root.recent-contacts;
             unread-contacts: root.unread-contacts;
             ops: root.ops;
             all-lines: root.all-ops;
@@ -1183,7 +1178,6 @@ export component App inherits Window {
             link-good: root.link-good;
             auto-receive: root.auto-receive;
             leave => { root.leave(); }
-            act(i, yes) => { root.act(i, yes); }
             open(n) => {
                 if n == 14 { People.tab = 1; People.open = true; }
                 else if n == 114 { root.sheet-error = ""; root.sheet = 14; }
@@ -1202,7 +1196,6 @@ export component App inherits Window {
             picked-at-start: root.chat-index >= 0 ? root.chat-index : root.chat-picked-at-start;
             chat-send(t) => { root.chat-send(t); }
             contact-pay(i) => { root.choose-payment(i); }
-            contact-remove(i) => { root.contact-remove(i); }
             ask-remove(i) => { root.remove-asking = i; }
             ask-clear(i) => { root.clear-notify = false; root.clear-asking = i; }
             contact-menu(i) => { root.menu-for = i; }
@@ -1228,7 +1221,6 @@ export component App inherits Window {
             switch-tor(v) => { root.switch-tor(v); }
             switch-nostr(v) => { root.switch-nostr(v); }
             tor-options => { root.open-tor(); }
-            nostr-options => { root.sheet = 20; }
             all-ops => { root.sheet = 21; }
         }
         if root.page == 4: ChatPage {
@@ -1953,7 +1945,6 @@ export component App inherits Window {
             busy: root.contact-book-busy;
             note: root.contact-book-note;
             make-identity => { root.make-identity(); }
-            show-contact-card => { root.sheet = 23; }
             card-error <=> root.sheet-error;
             share(link) => { root.contact-card-share(link); }
             backup(c, k, a, st, se, p) => { root.my-backup(c, k, a, st, se, p); }
@@ -2394,7 +2385,6 @@ export component App inherits Window {
         // Opening the map must not destroy an editor or discard a ticket.
         if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && (!Marketplace.apart-capable || !root.apart-view): modules-window := ModulesWindow {
             visible: !ConnectionCheck.center-open;
-            wallet: root.balance;
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0
             && Marketplace.board-enabled && Marketplace.reply-notice != "": board-reply-notice := Card {

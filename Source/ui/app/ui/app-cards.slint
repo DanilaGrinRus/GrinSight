@@ -379,7 +379,7 @@ export component ContactsCard inherits Card {
             clip: true;
             border-radius: Theme.corner(10px);
             background: row.has-hover ? Theme.text.with-alpha(0.07) : transparent;
-            row := TouchArea { mouse-cursor: pointer; clicked => { root.chat(i); } double-clicked => { Marketplace.panel = 0; Marketplace.tab = 0; root.chat(i); } }
+            row := TouchArea { mouse-cursor: pointer; clicked => { root.chat(i); } double-clicked => { Marketplace.tab = 0; root.chat(i); } }
             HorizontalLayout {
                 spacing: 10px;
                 padding-left: 6px;
@@ -476,7 +476,6 @@ export component ConversationCard inherits Card {
     callback chat-send(string);
     in property <bool> titled: !Marketplace.board-available;
     // room left at the top for the tabs on the frame (CommDeck)
-    in property <length> tab-room;
     // An empty conversation only needs one line in the feed.
     in property <bool> compact-empty;
     private property <bool> quiet: root.compact-empty && !root.selected && root.contacts.length > 0;
@@ -488,7 +487,6 @@ export component ConversationCard inherits Card {
     clip: true;
     VerticalLayout {
         spacing: 4px;
-        if root.tab-room > 0px: Rectangle { height: root.tab-room; }
         if root.titled: HorizontalLayout {
             padding-left: 14px;
             padding-top: 12px;
@@ -1305,7 +1303,6 @@ export component LinkCard inherits Card {
     in property <[SyncRow]> stages;
     // what the chain process says that is not a stage, as it said it
     in property <[string]> rest;
-    in-out property <bool> details;
     // the two parts that can be switched off, and the one being asked about: 0 none, 1 Tor, 2 Nostr (O42)
     in property <bool> tor-on: true;
     in property <bool> nostr-on: true;

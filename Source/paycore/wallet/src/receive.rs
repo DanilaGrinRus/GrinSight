@@ -133,12 +133,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     /// Receive without state (unattended receive, grin-wallet issue 844).
     /// Writes nothing. Only available while unattended receive is switched on.
-    pub fn receive_stateless(&self, s1: &[u8], min_amount: u64) -> Result<Vec<u8>, CoreError> {
-        self.receive_stateless_with_output(s1, min_amount).map(|(reply, _)| reply)
-    }
-
-    /// A local delivery service can follow this exact output after replying.
-    /// Only the S2 goes to the sender. No draft is created for this path.
+    /// Returns the S2 and the commitment of the new output, which a local
+    /// delivery service can follow after replying. Only the S2 goes to the
+    /// sender. No draft is created for this path.
     pub fn receive_stateless_with_output(&self, s1: &[u8], min_amount: u64) -> Result<(Vec<u8>, [u8; 33]), CoreError> {
         if self.st.auto_receive.is_none() {
             return Err(CoreError::Refused("unattended receive is off"));

@@ -145,14 +145,6 @@ impl Asker {
         Ok(said)
     }
 
-    /// Posts `body` to `source` at the given addresses of its name and
-    /// returns the body of an answer with the status of success. For calls
-    /// other than the two questions above; what the body says is the
-    /// caller's to read.
-    pub fn call_at(&self, source: &Source, addresses: &[SocketAddr], body: &str, within: Duration) -> Result<Vec<u8>, Failure> {
-        Ok(self.exchange(source, addresses, within, body)?.response.body)
-    }
-
     /// Run the release check after connection and TLS negotiation, before the first HTTP byte.
     pub fn call_guarded(&self, source: &Source, body: &str, within: Duration,
         permit: impl FnOnce() -> bool) -> Result<Vec<u8>, Failure> {

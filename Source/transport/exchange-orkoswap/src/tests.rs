@@ -144,21 +144,6 @@ async fn rate_limit_and_unconfirmed_contract_do_not_hit_the_network() {
             server_retry_known: Some(true)
         }
     ));
-    let start = client
-        .handle(Request::WithdrawAddress {
-            asset: "USDT".into(),
-            amount: "2".parse().unwrap_or_default(),
-            address: Secret::new("synthetic-address".into()),
-            totp: Secret::new("000000".into()),
-        })
-        .await;
-    assert!(matches!(
-        start,
-        Response::Error {
-            code: ErrorCode::Unsupported,
-            ..
-        }
-    ));
     assert_eq!(client.api.calls.len(), 1);
 }
 

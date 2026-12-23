@@ -336,7 +336,7 @@ fn payer_and_payee() -> TestResult<(Sim, Sim)> {
     let address = ed25519_dalek::SigningKey::from_bytes(&[3; 32]).verifying_key().to_bytes();
     a.contact_set(CONTACT, "Bob", Some(address)).checked()?;
     a.contact_check(&CONTACT, true).checked()?;
-    a.message_send(CONTACT, "hello", 8, &mut |t| seal(t)).checked()?;
+    a.send_with_group_choice(CONTACT, "hello", 8, false, &mut |t| seal(t)).checked()?;
     assert!(a.message_received(CONTACT, [9; 32], "hi", 10).checked()?);
     a.set_auto_receive(true, true).checked()?;
     b.set_auto_receive(false, false).checked()?;

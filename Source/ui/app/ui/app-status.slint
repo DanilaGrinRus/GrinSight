@@ -1,11 +1,11 @@
 import { NoticeBell } from "notice-popups.slint";
-// The chain gauge, the status strip, payment delivery and the phone blocks.
+// The chain gauge, payment delivery and the phone blocks.
 // Moved out of app.slint unchanged (0.5.3).
 
 import { PrivacyButton, BalanceEye } from "privacy.slint";
-import { Theme, Settings, Glaux, Gauge, Money, Lamps } from "theme.slint";
+import { Theme, Settings, Glaux, Gauge, Money } from "theme.slint";
 import { Card, Btn, Chip, Heading, Muted, FlipLogo, Icons, Icon, IconBtn, GrinSign, BtnKind, CountBadge } from "parts.slint";
-import { ReleaseNews, WalletActions } from "wallet-header.slint";
+import { WalletActions } from "wallet-header.slint";
 import { WalletGuideData } from "wallet-guide.slint";
 import { FlowSigns } from "flow.slint";
 import { Marketplace } from "marketplace.slint";
@@ -103,67 +103,8 @@ export component StatusCell inherits Rectangle {
     }
 }
 
-export component StatusStrip inherits Rectangle {
-    in property <string> verified-chip;
-    in property <bool> verified-good;
-    in property <string> version;
-    in property <string> network;
-    // a phone: the four marks only
-    in property <bool> compact;
-    callback connection();
-    callback open(int);
-    height: root.compact ? 34px : 30px;
-    background: Theme.glass;
-    border-radius: Theme.corner(8px);
-    border-width: 1px;
-    border-color: Theme.line;
-    HorizontalLayout {
-        padding-left: 4px;
-        padding-right: 4px;
-        spacing: 2px;
-        // the two lamps: is Tor there, does Nostr get through
-        // 0.4.9A: on a computer the two lamps stand by Auto-receive
-        if root.compact: tor-lamp := StatusCell { label: "Tor · " + Lamps.tor; says: Lamps.tor-hint; tone: Lamps.tor-tone; clicked => { root.connection(); } }
-        if root.compact: nostr-lamp := StatusCell { label: "Nostr · " + Lamps.nostr; says: Lamps.nostr-hint; tone: Lamps.nostr-tone; clicked => { root.connection(); } }
-        // Snowflake: said on the strip itself, so that a slow start is not taken for a fault
-        if !root.compact && root.network != "": VerticalLayout { alignment: center; Chip { text: root.network; fg: Theme.muted; fill: Theme.soft; height: 22px; } }
-        if Lamps.snowflake && !root.compact: StatusCell { label: @tr("Snowflake: slower"); says: Lamps.tor-hint; tone: 3; clicked => { root.connection(); } }
-        Rectangle { horizontal-stretch: 1; }
-        StatusCell {
-            label: (root.compact ? @tr("Connection") : @tr("Connection and synchronisation")) + " ›";
-            tone: -1;
-            clicked => { root.connection(); }
-        }
-        if !root.compact: StatusCell { label: root.verified-chip; tone: root.verified-good ? 1 : 3; clicked => { root.open(15); } }
-        if !root.compact: Text { text: root.version; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
-        if !root.compact && (ReleaseNews.available || ReleaseNews.version != ""): StatusCell {
-            label: ReleaseNews.version != "" ? @tr("Update available") : @tr("Updates");
-            tone: ReleaseNews.version != "" ? 1 : -1;
-            clicked => { ReleaseNews.link-error = false; ReleaseNews.menu-open = true; }
-        }
-        if !root.compact: guide-button := StatusCell { label: @tr("Help"); tone: -1; clicked => { WalletGuideData.open = true; } }
-        if !root.compact: Rectangle { width: 6px; }
-    }
-}
-
-// 0.5.1G: GRIN's last price at the exchange, with the Grin sign for the word
-export component PriceNote inherits HorizontalLayout {
-    in property <string> line;
-    // 0.5.1G: the price is read at a glance, as large as a button's label,
-    // at the right edge under "Board and exchange"
-    spacing: 6px;
-    alignment: end;
-    accessible-role: text;
-    accessible-label: "GRIN = " + root.line;
-    VerticalLayout { alignment: center; GrinSign { size: 22px; tint: Theme.text; } }
-    Text { text: "= " + root.line; font-size: 18px; font-weight: 600; color: Theme.text; wrap: no-wrap; vertical-alignment: center; }
-}
-
 // 0.4.9A Прибор: how payments go, by Send and Receive
 export component PaymentDelivery inherits VerticalLayout {
-    in property <bool> compact;
-    // 0.5.1G: the board and exchange button and GRIN's price in the same row
-    in property <bool> with-modules;
     in property <bool> tor-on;
     in property <bool> nostr-on;
     in property <bool> link-good;
@@ -181,59 +122,26 @@ export component PaymentDelivery inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 8px;
-        // with the board in the row the choice speaks for itself; the line under it says the rest
-        if !root.compact && !root.with-modules: VerticalLayout { alignment: center; Muted { text: @tr("Payment delivery"); font-size: 13px; wrap: no-wrap; } }
         // 0.5.2: the Tor / By hand choice is gone from here: Send asks how to
         // deliver each payment, and "always by hand" is in Settings, Payments
-        // 0.5.1G: GlauxMail and the board are buttons of their own, as tall as
-        // the choice beside them; GRIN's price stands next to them, apart
         if Glaux.available: glaux-button := Btn {
             text: "GlauxMail";
             size: M;
-            leading-icon: root.compact ? "" : Icons.send;
-            // 0.5.2: as wide as its word, like the choice beside it
-            horizontal-stretch: root.compact ? 1 : 0;
+            horizontal-stretch: 1;
             kind: Glaux.enabled && !Settings.by-hand ? BtnKind.tonal : BtnKind.outline;
             clicked => { Glaux.open(); }
         }
-        // 0.5.2: the exchange and the board open in windows of their own,
-        // which move freely; the block beside the payments keeps the chat
-        if root.with-modules && Marketplace.exchange-available: exchange-window-button := Btn {
-            text: @tr("Exchange service");
-            size: M;
-            kind: BtnKind.outline;
-            horizontal-stretch: 0;
-            clicked => {
-                Marketplace.modules-view = 2;
-                Marketplace.modules-open = true;
-                if Marketplace.exchange-enabled { Marketplace.exchange-refresh(); }
-            }
-        }
-        if root.with-modules && Marketplace.board-available: board-window-button := Btn {
-            text: @tr("Board") + Marketplace.board-count;
-            accessible-label: @tr("Board");
-            size: M;
-            kind: BtnKind.outline;
-            horizontal-stretch: 0;
-            clicked => {
-                Marketplace.modules-view = 1;
-                Marketplace.modules-open = true;
-            }
-        }
-        if !root.compact: Rectangle { horizontal-stretch: 1; }
     }
     HorizontalLayout {
       spacing: 8px;
       Muted {
         font-size: 12px;
-        wrap: root.compact ? TextWrap.word-wrap : TextWrap.no-wrap;
+        wrap: TextWrap.word-wrap;
         overflow: elide;
         min-width: 0px;
         horizontal-stretch: 1;
         text: Settings.by-hand ? @tr("By hand: every payment is a text you pass on yourself.") : root.non-tor-route ? @tr("Contact payments use the selected Nostr route.") : Glaux.enabled ? @tr("Choose GlauxMail contacts in Send.") : !root.tor-on ? @tr("Tor is switched off: every payment is a text you pass on yourself.") : (Settings.direct-chat || Settings.chat-proxy != "") ? @tr("Contact payments use manual Slatepack. Payments to a grin1 address still use Tor.") : (root.link-good || root.addr-good) ? "" : @tr("Tor is chosen, but delivery does not work now: payments go by hand.");
       }
-      // GRIN's price apart from the button, under it at the right
-      if root.with-modules && Marketplace.price-line != "": price-line := PriceNote { line: Marketplace.price-line; }
     }
 }
 
@@ -491,7 +399,6 @@ export component PhoneMore inherits VerticalLayout {
     callback connection();
     callback settings();
     callback problems();
-    callback lock();
     spacing: 12px;
     HorizontalLayout {
         Heading { text: @tr("More"); font-size: 22px; horizontal-stretch: 1; vertical-alignment: center; }

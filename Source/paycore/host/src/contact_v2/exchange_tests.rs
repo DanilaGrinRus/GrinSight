@@ -28,34 +28,3 @@ fn nostr_reply_is_tied_to_channel_request_and_recipient() -> Result<()> {
     assert!(receive(&longer, Some(&sent)).is_err());
     Ok(())
 }
-
-#[test]
-fn glaux_message_from_borrowed_signer_is_not_reassigned() -> Result<()> {
-    let p = profile(7);
-    let sender = identity(7)?;
-    let owner = identity(8)?;
-    let mut claims = channels()?;
-    let glaux =
-        crate::glaux_transport::GlauxIdentity::from_profile_root(&p.root).map_err(|_| "glaux")?;
-    let signer: Key = hex::decode(glaux.public())
-        .map_err(|_| "key")?
-        .try_into()
-        .map_err(|_| "length")?;
-    claims.signing = signer;
-    let accepted = sender.issue(claims.clone(), Audience::Personal, 1, 0, |_| Ok(()))?;
-    let copied = identity(9)?.issue(claims, Audience::Personal, 1, 0, |_| Ok(()))?;
-    let bytes = GlauxData::encode(&p, &card(8)?, [3; 16], b"hello")?;
-    assert_eq!(
-        GlauxData::open(&bytes, &owner, &accepted, signer)?,
-        ([3; 16], b"hello".as_slice())
-    );
-    assert!(GlauxData::open(&bytes, &owner, &copied, signer).is_err());
-    assert!(GlauxData::open(&bytes, &owner, &accepted, [0; 32]).is_err());
-    assert!(GlauxData::open(&bytes, &identity(9)?, &accepted, signer).is_err());
-    for pos in [0, 3, 4, 5, 37, 69, 85, 89, 94] {
-        let mut modified = bytes.clone();
-        *modified.get_mut(pos).ok_or("fixture")? ^= 1;
-        assert!(GlauxData::open(&modified, &owner, &accepted, signer).is_err());
-    }
-    Ok(())
-}

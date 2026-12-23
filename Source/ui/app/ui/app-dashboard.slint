@@ -25,7 +25,7 @@ import { Marketplace, CommunicationTabs, BoardPanel } from "marketplace.slint";
 import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
 import { FoldHeading } from "app-login.slint";
-import { ChainGauge, StatusStrip, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
+import { ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
 import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCard, LinkCard, FirstSteps } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { GuideSigns } from "guide-buttons.slint";
@@ -278,7 +278,6 @@ export component Dashboard inherits Rectangle {
     // 0.5.2: the whole list of what comes in, in a window
     callback incoming-all();
     in property <[Contact]> contacts;
-    in property <[int]> recent-contacts;
     in property <int> unread-contacts;
     in property <[Op]> ops;
     // 0.4.9A: every payment, for the filters of the small list and its details
@@ -296,8 +295,6 @@ export component Dashboard inherits Rectangle {
     in property <bool> auto-known;
     in property <string> address-full;
     in property <string> app-version;
-    in property <[SyncRow]> sync-rows;
-    in property <[string]> sync-words;
     in property <int> tor-tone;
     in property <int> tx-tone;
     in property <int> addr-tone;
@@ -309,7 +306,6 @@ export component Dashboard inherits Rectangle {
     callback switch-nostr(bool);
     in property <int> active-problems;
     callback leave();
-    callback act(int, bool);
     callback open(int);
     callback chat(int);
     callback make-identity();
@@ -317,14 +313,12 @@ export component Dashboard inherits Rectangle {
     callback op-show(int);
     callback op-tor-retry(int);
     callback tor-options();
-    callback nostr-options();
     callback all-ops();
     // the conversation on the main screen (O63)
     in property <ConversationState> thread-state;
     private property <string> chat-key: root.thread-state.key;
     callback chat-send(string);
     callback contact-pay(int);
-    callback contact-remove(int);
     // O75: deleting a contact is asked in a window of its own; a phone's "⋯"
     callback ask-remove(int);
     callback ask-clear(int);
@@ -398,7 +392,6 @@ export component Dashboard inherits Rectangle {
             board => { Marketplace.open-service(1); }
             exchange => { Marketplace.open-service(2); }
             settings => { root.open(16); }
-            lock => { root.leave(); }
         }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -762,7 +755,6 @@ export component Dashboard inherits Rectangle {
                                 open-sync => { root.open(15); }
                             }
                             PaymentDelivery {
-                                compact: true;
                                 tor-on: root.tor-on;
                                 nostr-on: root.nostr-on;
                                 link-good: root.link-good;
@@ -1054,7 +1046,7 @@ export component Dashboard inherits Rectangle {
                     }
                 }
                 if root.phone-tab == 0 && (root.phone-details || Glaux.reply-window-expired): PaymentDelivery {
-                    compact: true; tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good;
+                    tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good;
                 }
                 if ConnectionCheck.offer != "" && root.in-main: Card {
                     VerticalLayout {
@@ -1114,7 +1106,6 @@ export component Dashboard inherits Rectangle {
                     connection => { root.link-open = true; }
                     settings => { root.open(16); }
                     problems => { root.open(19); }
-                    lock => { root.leave(); }
                 }
                 if root.in-more: RequisitesCard {
                     narrow: true;

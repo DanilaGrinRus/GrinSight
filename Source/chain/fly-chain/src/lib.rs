@@ -46,6 +46,11 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+/// Bytes that do not hold what they should, saying why.
+pub(crate) fn invalid_because(why: impl Into<String>) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, why.into())
+}
+
 /// Version advertised to peers over Tor. Must match the UI version.
 pub const GRINSIGHT_VERSION: &str = "0.6.1";
 

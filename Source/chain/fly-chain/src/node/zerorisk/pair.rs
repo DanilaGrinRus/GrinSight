@@ -35,9 +35,7 @@ pub(super) fn release(base: &VerifiedPoint) -> bool {
     base.source_digest() == M3_4149868
 }
 
-fn invalid(message: impl Into<String>) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message.into())
-}
+use crate::invalid_because as invalid;
 
 fn mmr_size(count: u64) -> io::Result<u64> {
     count

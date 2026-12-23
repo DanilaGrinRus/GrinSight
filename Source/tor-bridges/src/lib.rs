@@ -62,8 +62,6 @@ pub enum BridgeError {
     /// Android could not run the installed bridge transport, including its
     /// network-free version command. Retrying a bridge will not repair it.
     ProgramStartup,
-    /// Arti did not take the configuration.
-    Refused,
 }
 
 impl std::fmt::Display for BridgeError {
@@ -75,7 +73,6 @@ impl std::fmt::Display for BridgeError {
             BridgeError::NotABridge => "a line is not a bridge line",
             BridgeError::NoProgram => "the program for Tor bridges is not next to this one",
             BridgeError::ProgramStartup => "the installed Tor bridge program could not start",
-            BridgeError::Refused => "Tor did not take the bridges",
         })
     }
 }
@@ -363,7 +360,7 @@ mod tests {
     fn the_lines_stay_out_of_what_is_printed() {
         let b = TorBridges::parse(&format!("{OBFS4}\n{PLAIN}")).unwrap_or_default();
         assert_eq!(format!("{b:?}"), "TorBridges(2)");
-        for e in [BridgeError::TooMany, BridgeError::TooLong, BridgeError::NotPlain, BridgeError::NotABridge, BridgeError::NoProgram, BridgeError::Refused] {
+        for e in [BridgeError::TooMany, BridgeError::TooLong, BridgeError::NotPlain, BridgeError::NotABridge, BridgeError::NoProgram, BridgeError::ProgramStartup] {
             let said = e.to_string();
             assert!(!said.is_empty() && !said.contains("192.0.2") && !said.contains("cert="));
         }

@@ -22,7 +22,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             blocked_chat: BTreeSet::new(),
             manual_finalize: BTreeSet::new(),
             approvals: VecDeque::new(),
-            min_auto_amount: 0,
             auto_reply_budget: AutoReplyBudget::default(),
             strikes: BTreeMap::new(),
             pump_cursor: 0,
@@ -40,7 +39,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             awaiting_chain_anchor: false,
             chain_sync_tail: None,
             factory: None,
-            transport_error: None,
             asked: Asked::default(),
             old_cache_released: false,
             kernel_history: historical_kernel::History::default(),
@@ -180,9 +178,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if contacts == previous {
             return;
         }
-        if let Err(why) = self.mailboxes.set_nostr_contacts(&contacts) {
-            self.transport_error = Some(why.chars().take(200).collect());
-        }
+        let _ = self.mailboxes.set_nostr_contacts(&contacts);
     }
 
     /// Stop the transport and start it again from what the journal says.
@@ -198,7 +194,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(crate) fn stop_nostr(&mut self) {
         // the old one goes first: two transports must not answer for one identity
         self.mailboxes.drop_nostr();
-        self.transport_error = None;
         self.reset_retries(mailbox_route::Route::Nostr);
     }
 
@@ -289,9 +284,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             store_key,
             contacts,
         };
-        match factory(&spec) {
-            Ok(mailbox) => self.mailboxes.nostr = Some(mailbox),
-            Err(why) => self.transport_error = Some(why.chars().take(200).collect()),
+        if let Ok(mailbox) = factory(&spec) {
+            self.mailboxes.nostr = Some(mailbox);
         }
     }
 
@@ -359,11 +353,6 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// layer reports a selected tip and the wallet state stands on it.
     pub fn set_auto_sign(&mut self, on: bool) {
         self.auto_sign = on;
-    }
-
-    /// Smallest amount unattended receive answers through the mailbox.
-    pub fn set_min_auto_amount(&mut self, nanogrin: u64) {
-        self.min_auto_amount = nanogrin;
     }
 
     /// The host owns this list in encrypted profile storage. The receiver

@@ -348,18 +348,6 @@ impl PipeOnion {
         Ok(Starting { inner, timeout })
     }
 
-    /// The same over an existing pair of streams.
-    pub fn connect_begin<R, W>(reader: R, writer: W, config: &Config, timeout: Duration) -> Result<Starting, String>
-    where
-        R: std::io::Read + Send + 'static,
-        W: std::io::Write + Send + 'static,
-    {
-        let mut hello = config.encode().ok_or("the configuration does not fit a frame")?;
-        let inner = Link::connect_begin(reader, writer, &mut hello, VERSION, START.max(timeout), MAX_FRAME);
-        wipe(&mut hello);
-        Ok(Starting { inner: inner?, timeout })
-    }
-
     /// Whether the process can still be asked anything.
     pub fn alive(&self) -> bool {
         self.link.alive()

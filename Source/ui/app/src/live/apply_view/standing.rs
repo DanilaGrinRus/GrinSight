@@ -137,7 +137,6 @@ pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searchin
     let gauge_ui = app.global::<crate::ui::Gauge>();
     gauge_ui.set_clock(clock.into());
     gauge_ui.set_timing(timing);
-    gauge_ui.set_at_tip(good);
     let stage = match view.local_read_at {
         _ if good => SharedString::new(),
         Some(at) if !searching && view.sync.chain.configured =>

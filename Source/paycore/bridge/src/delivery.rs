@@ -689,7 +689,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             return Ok(("deferred", false, vec![("reason", "auto_receive_busy".into())]));
                         }
                         let addresses = self.delivery_addresses(&msg.from)?;
-                        let (reply, output) = match self.automatic_reply_with_output(&slate, self.min_auto_amount)
+                        let (reply, output) = match self.automatic_reply_with_output(&slate, 0)
                         {
                             Ok(s2) => s2,
                             Err(CoreError::BadSlate(_)) => {

@@ -91,18 +91,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     /// Prepare an ordinary send only for the recipient amount and fee
     /// the owner saw. Reprice inside the operation that reserves inputs.
-    pub fn send_prepare_priced(
-        &mut self,
-        terms: SendTerms,
-        expected: (u64, u64),
-        ttl: u64,
-        proof_to: Option<[u8; 32]>,
-        seal: Option<Sealer<'_>>,
-    ) -> Result<Prepared, CoreError> {
-        self.send_prepare_priced_intent(terms, expected, ttl, proof_to, seal, None)
-    }
-
-    /// Like priced preparation, with an optional durable caller receipt.
+    /// `intent` is an optional durable caller receipt.
     pub fn send_prepare_priced_intent(
         &mut self, terms: SendTerms, expected: (u64, u64), ttl: u64,
         proof_to: Option<[u8; 32]>, seal: Option<Sealer<'_>>, intent: Option<(OpId, [u8; 32])>,

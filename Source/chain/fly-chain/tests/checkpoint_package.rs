@@ -92,16 +92,7 @@ fn malformed_packages_fail_independent_verification() -> TestResult {
 fn legacy_cli_point_commands_refuse_before_reading_or_writing_files() -> TestResult {
     let recipient = tempdir().checked()?;
     let point = recipient.path().join("checkpoint.json");
-    let proof = recipient.path().join("history.proof");
     fs::write(&point, b"existing point").checked()?;
-    for (action, extra) in [("import-checkpoint", Some(proof.as_path())), ("import-checkpoint-file", None)] {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_fly-chain"));
-        command.args([action, "test"]).arg(recipient.path()).arg(&point);
-        command.args(extra);
-        let result = command.output().checked()?;
-        assert_eq!(result.status.code(), Some(2));
-        assert!(String::from_utf8_lossy(&result.stderr).contains("a starting point from a file is not accepted"));
-    }
     let result = std::process::Command::new(env!("CARGO_BIN_EXE_fly-chain"))
         .args(["point", "--network", "test", "--kind", "own", "--seconds", "1", "--peer", "127.0.0.1:1", "--data"])
         .arg(recipient.path())

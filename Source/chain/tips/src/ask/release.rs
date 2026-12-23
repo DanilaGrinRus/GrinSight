@@ -8,8 +8,6 @@ use std::time::{Duration, Instant};
 
 /// Fixed peer name for both Tor and direct connections.
 pub const HOST: &str = "github.com";
-/// Version of the application shipping this release client.
-pub const PRODUCT_VERSION: &str = env!("GRINSIGHT_PRODUCT_VERSION");
 const TAG_PATH: &str = "/DanilaGrinRus/GrinSight/releases/tag/v";
 const MAX_HEADERS: usize = 16 * 1024;
 const REQUEST: &[u8] = concat!(

@@ -114,16 +114,12 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     if view.contacts_known {
         seen_map.retain(|key, _| contacts.iter().any(|c| &c.key == key));
     }
-    let mut activity = Vec::with_capacity(contacts.len());
     let mixed_routes = contacts.iter().any(|contact| contact.glaux);
-    let mut rows: Vec<_> = contacts.iter().enumerate().map(|(index, c)| {
+    let mut rows: Vec<_> = contacts.iter().map(|c| {
         let shown = foreign_line(&c.raw_name, NAME_CHARS);
         let summary = summaries.and_then(|rows| rows.iter().find(|s| s.key == c.key));
         let received = summary.map_or_else(|| summaries.map(|_| 0), |s| s.received);
         let unread = received.map_or(0, |count| unread(seen_map, &c.key, count));
-        if let Ok(index) = i32::try_from(index) {
-            activity.push((unread == 0, std::cmp::Reverse(summary.map(|s| s.last_at)), index));
-        }
         let talk = summary.map(|s| fill(tr("{} messages", "сообщений: {}"), &[&s.count.to_string()]));
         let time = summary.map(|s| when(s.last_at, now)).unwrap_or_default();
         let last = if c.needs_signed_invite {
@@ -173,17 +169,6 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     app.set_contacts(model(rows));
     // 0.5.3B: the keys go with the list: the window must not read the state again from here
     address_book::set_keys(contacts);
-    activity.sort_unstable();
-    // More than ever fit: the card shows as many as it has room for.
-    let routes = app.global::<crate::ui::ContactRoutes>().get_rows();
-    let mut visible = Vec::new();
-    for (_, _, index) in activity {
-        let primary = routes.row_data(index as usize).filter(|r| r.glaux && r.peer >= 0)
-            .map_or(index, |r| r.peer);
-        if !visible.contains(&primary) { visible.push(primary); }
-        if visible.len() == 8 { break; }
-    }
-    app.set_recent_contacts(model(visible));
     let chat_index = open_chat.as_ref()
         .and_then(|key| contacts.iter().position(|contact| &contact.key == key))
         .and_then(|index| i32::try_from(index).ok())

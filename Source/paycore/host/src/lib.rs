@@ -1756,19 +1756,6 @@ impl Host {
         Ok(command)
     }
 
-    fn restore_release_checkpoint(&mut self) -> Result<Value, HostFail> {
-        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
-        if wallet.network == Network::Automated {
-            return Err(fail(-32033, "release_checkpoint_unavailable", ""));
-        }
-        let instance = wallet.instance;
-        let _lease = self.lease()?;
-        self.lock();
-        session::archive_chain(&self.places.profile, &instance)
-            .map_err(|_| fail(-32033, "release_checkpoint_refused_locked", ""))?;
-        Ok(json!({"release_selected": true, "locked": true}))
-    }
-
     fn host_call(&mut self, method: &str, id: &Value, line: &str) -> Zeroizing<String> {
         if let Some(op) = method.strip_prefix("host.contact_v2.") {
             return answer(id, contact_v2::rpc::call(self, op, line));
@@ -1851,7 +1838,6 @@ impl Host {
             "host.profile.change_password" => self.change_password(&p).map(|()| json!({})),
             "host.profile.delete" => self.delete(&p).map(|()| json!({})),
             "host.unlock" => self.unlock(&p),
-            "host.restore_release_checkpoint" => self.restore_release_checkpoint(),
             "host.previous_chain" => self.previous_chain(),
             "host.delete_previous_chain" => self.delete_previous_chain(&p),
             "host.export_preserved_checkpoint" => self.export_preserved_checkpoint(&p),

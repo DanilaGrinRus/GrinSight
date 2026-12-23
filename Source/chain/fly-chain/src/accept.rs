@@ -133,7 +133,7 @@ impl Setup {
         let isolated = ISOLATED_NO_API.load(std::sync::atomic::Ordering::Acquire);
         #[cfg(not(test))]
         let isolated = false;
-        if isolated || cfg!(feature = "lab-no-grin-api") {
+        if isolated {
             return Setup {sources: Vec::new(), asker: None, least_groups: usize::MAX, own: 0, own_refused: 0};
         }
         let mut setup = Setup::listed(net, data_dir);

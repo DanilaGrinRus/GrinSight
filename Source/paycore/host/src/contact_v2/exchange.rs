@@ -160,29 +160,6 @@ impl Introduction {
 /// Signed GlauxMail data. Encrypt and deliver via the existing envelope only.
 pub struct GlauxData;
 impl GlauxData {
-    /// Construct an inner message, binding both identities and the stable message ID.
-    pub fn encode(
-        profile: &Secrets,
-        recipient: &Card,
-        id: [u8; 16],
-        payload: &[u8],
-    ) -> Result<Vec<u8>> {
-        let me = Identity::from_profile(profile)?;
-        if me.network != recipient.network {
-            return Err("wrong network");
-        }
-        let channel =
-            GlauxIdentity::from_profile_root(&profile.root).map_err(|_| "GlauxMail unavailable")?;
-        Self::seal(
-            &channel,
-            net(me.network)?,
-            me.id(),
-            recipient.id(),
-            id,
-            payload,
-        )
-    }
-
     pub(crate) fn seal(
         channel: &GlauxIdentity,
         network: u8,
@@ -213,30 +190,6 @@ impl GlauxData {
         body.extend_from_slice(&signature);
         Ok(body)
     }
-    /// Verify after the outer envelope is authenticated and its channel resolved
-    /// to an already accepted contact. Failure must never produce a receipt.
-    pub fn open<'a>(
-        raw: &'a [u8],
-        owner: &Identity,
-        accepted: &Card,
-        outer_signer: Key,
-    ) -> Result<([u8; 16], &'a [u8])> {
-        if accepted.network != owner.network
-            || accepted.id() == owner.id()
-            || raw.len() > fly_paycore_bridge::MAX_INCOMING_TEXT
-            || outer_signer != accepted.channels.signing
-        {
-            return Err("unrecognized channel");
-        }
-        Self::authenticate(
-            raw,
-            net(owner.network)?,
-            accepted.id(),
-            owner.id(),
-            outer_signer,
-        )
-    }
-
     pub(crate) fn authenticate(
         raw: &[u8],
         network: u8,

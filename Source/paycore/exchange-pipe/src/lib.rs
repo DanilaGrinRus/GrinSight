@@ -159,12 +159,6 @@ pub enum Request {
     WithdrawCancel {
         finish_key: Secret,
     },
-    WithdrawAddress {
-        asset: String,
-        amount: Amount,
-        address: Secret,
-        totp: Secret,
-    },
     OpenOrders {
         market: String,
     },

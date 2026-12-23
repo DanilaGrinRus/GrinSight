@@ -41,7 +41,7 @@ pub(crate) fn folder(profile: &Path) -> Option<PathBuf> {
 
 /// The civil date and time of a moment, UTC: year, month, day, hour,
 /// minute, second.
-fn civil(secs: u64) -> (i64, i64, i64, u64, u64, u64) {
+pub(crate) fn civil(secs: u64) -> (i64, i64, i64, u64, u64, u64) {
     let days = i64::try_from(secs.checked_div(86_400).unwrap_or(0)).unwrap_or(0);
     let rest = secs.checked_rem(86_400).unwrap_or(0);
     // days since 1970-01-01 to a date of the Gregorian calendar

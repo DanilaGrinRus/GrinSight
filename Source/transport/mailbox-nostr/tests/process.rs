@@ -82,7 +82,7 @@ fn probe_reports_no_relay_when_the_selected_bridge_cannot_be_used() -> TestResul
     let bridges = root.path().join("bridges.txt");
     std::fs::write(&bridges, "intentionally invalid bridge line\n").checked()?;
     let mut child = Command::new(PROGRAM)
-        .arg("probe-relay")
+        .arg("probe-relays")
         .arg(root.path())
         .arg(bridges)
         .arg("3")
@@ -92,8 +92,8 @@ fn probe_reports_no_relay_when_the_selected_bridge_cannot_be_used() -> TestResul
         .spawn().checked()?;
     child.stdin.take().checked()?.write_all(b"wss://relay.invalid/\n").checked()?;
     let out = child.wait_with_output().checked()?;
-    assert_eq!(out.status.code(), Some(1), "{}", String::from_utf8_lossy(&out.stderr));
-    assert!(out.stdout.is_empty(), "{}", String::from_utf8_lossy(&out.stdout));
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "relay-mask 0\n");
     // since 0.5.1G the probe names why Tor did not start (the connection
     // check shows it); it never repeats the bridge line it was given
     let said = String::from_utf8_lossy(&out.stderr);

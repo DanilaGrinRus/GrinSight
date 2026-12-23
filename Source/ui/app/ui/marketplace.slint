@@ -214,7 +214,6 @@ export global Marketplace {
     in-out property <string> publish-state;
     in-out property <string> publication-token;
     in-out property <string> feed-state;
-    in-out property <int> feed-people;
     in-out property <int> tab;
     // 0.5.2: the feed shows the address book: people who can be reached
     in-out property <bool> people;
@@ -266,7 +265,6 @@ export global Marketplace {
         root.own-contact = "checking";
         root.check-own-contact();
     }
-    in-out property <int> panel;
     // 0.5.2: the block keeps the chat alone; the exchange and the board open
     // in windows of their own from the buttons by GlauxMail
     out property <int> right: 0;
@@ -563,7 +561,6 @@ export global Marketplace {
     function reset-scope(other-apps: bool) {
         root.others = other-apps;
         root.feed = [];
-        root.feed-people = 0;
         root.feed-state = "loading";
         root.board-diag = "";
     }
@@ -572,11 +569,6 @@ export global Marketplace {
         if root.others == other-apps { return; }
         root.reset-scope(other-apps);
         if root.board-enabled { root.reload-board(); }
-    }
-
-    public function all-listings() {
-        root.category = "";
-        root.choose-scope(false);
     }
 
     public function pick(tab: int) {
@@ -956,10 +948,6 @@ component BoardIcon inherits Image {
 component ListingCard inherits Rectangle {
     in property <Listing> listing;
     in property <bool> personal;
-    // 0.5.2: one line in the narrow block beside the chat, so that more fit;
-    // a press on the line unfolds the card, the icon opens it in full
-    in property <bool> compact;
-    private property <bool> expanded;
     private property <bool> unfolded;
     // a text longer than about four lines is folded until asked for
     private property <bool> long: root.listing.description.character-count > 240;
@@ -970,29 +958,9 @@ component ListingCard inherits Rectangle {
     border-width: 1px;
     border-color: Theme.line;
     min-width: 0px;
-    if root.compact: TouchArea {
-        accessible-role: button;
-        accessible-label: root.listing.title;
-        accessible-action-default => { root.expanded = !root.expanded; }
-        clicked => { root.expanded = !root.expanded; }
-    }
     // one layout gives the card its height whichever form it takes
     VerticalLayout {
-    if root.compact && !root.expanded: HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 4px;
-        padding-top: 4px;
-        padding-bottom: 4px;
-        spacing: 8px;
-        if root.listing.category != "people": BoardIcon { symbol: root.listing.icon; width: 20px; height: 20px; }
-        MarketHeading { text: root.listing.title; wrap: no-wrap; overflow: elide; horizontal-stretch: 1; vertical-alignment: center; }
-        if root.listing.category != "people": MarketText {
-            text: root.listing.price != "" ? root.listing.price + " GRIN" : @tr("Negotiable");
-            color: Theme.accent; wrap: no-wrap; horizontal-stretch: 0; font-weight: 600; vertical-alignment: center;
-        }
-        IconBtn { sign: Icons.expand; says: @tr("Open the listing"); clicked => { Marketplace.detail-id = root.listing.id; } }
-    }
-    if !root.compact || root.expanded: VerticalLayout {
+    VerticalLayout {
         spacing: 6px;
         padding: 12px;
         HorizontalLayout {
@@ -1003,7 +971,6 @@ component ListingCard inherits Rectangle {
                 text: root.listing.price != "" ? root.listing.price + " GRIN" : @tr("Negotiable");
                 color: Theme.accent; wrap: no-wrap; horizontal-stretch: 0; font-weight: 600;
             }
-            if root.compact: IconBtn { sign: Icons.expand; says: @tr("Open the listing"); clicked => { Marketplace.detail-id = root.listing.id; } }
         }
         if (BoardWords.category(root.listing.category) != "" || root.listing.place != ""): HorizontalLayout {
             spacing: 8px;
@@ -1256,8 +1223,6 @@ component BoardFilters inherits VerticalLayout {
 
 // Apply the same projection to the counter and every column.
 component BoardFeed inherits VerticalLayout {
-    // 0.5.2: listings as single lines (the narrow block beside the chat)
-    in property <bool> compact;
     // 0.5.2B «Лента»: a wide board in columns, each taking every n-th listing
     in property <int> columns: 1;
     in property <[Listing]> rows;
@@ -1296,15 +1261,14 @@ component BoardFeed inherits VerticalLayout {
             spacing: 12px;
             for r in ceil(max(0, root.rows.length - c) / root.columns): ListingCard {
                 listing: root.rows[r * root.columns + c];
-                compact: false;
             }
         }
     }
     if root.columns <= 1: VerticalLayout {
       spacing: 0px;
       for row in root.rows: VerticalLayout {
-          padding-bottom: root.compact ? 4px : 8px;
-          ListingCard { listing: row; compact: root.compact; }
+          padding-bottom: 8px;
+          ListingCard { listing: row; }
       }
     }
     if Marketplace.people && Marketplace.board-phase == "ready": MarketText {
@@ -1339,12 +1303,8 @@ component BoardMine inherits VerticalLayout {
 
 export component BoardPanel inherits Card {
     in property <bool> personal;
-    // room left at the top for the tabs on the frame (CommDeck)
-    in property <length> tab-room;
     // 0.5.2: in the modules window the panel scrolls its own list
     in property <bool> scrolls;
-    // 0.5.2: in the block of the main page the board can go to a window of its own
-    in property <bool> detachable;
     private property <string> search <=> Marketplace.board-search;
     private property <string> place <=> Marketplace.board-place;
     private property <int> sort <=> Marketplace.board-sort;
@@ -1359,7 +1319,7 @@ export component BoardPanel inherits Card {
     VerticalLayout {
         spacing: 10px;
         padding: 12px;
-        padding-top: 12px + root.tab-room;
+        padding-top: 12px;
         if Marketplace.board-enabled: HorizontalLayout {
             spacing: 6px;
             if !root.stacked: MarketHeading {
@@ -1381,11 +1341,6 @@ export component BoardPanel inherits Card {
                 says: Marketplace.relays-asked ? @tr("Asking the relays…") : @tr("Ask the relays again");
                 enabled: !Marketplace.relays-asked && Marketplace.board-wait == "";
                 clicked => { Marketplace.ask-relays(); }
-            }
-            if root.detachable && !Device.phone: IconBtn {
-                sign: Icons.window;
-                says: @tr("Open the board in a window of its own");
-                clicked => { Marketplace.panel = 0; Marketplace.modules-view = 1; Marketplace.modules-open = true; }
             }
             Btn {
                 text: Marketplace.people ? @tr("Publish my contact") : @tr("New listing");
@@ -1500,7 +1455,7 @@ export component BoardPanel inherits Card {
                         columns: root.wide ? (feed-scroll.visible-width >= 1020px ? 3 : feed-scroll.visible-width >= 680px ? 2 : 1) : 1;
                     }
                 }
-            if !root.scrolls: BoardFeed { rows: root.results; footnote: true; compact: root.detachable; }
+            if !root.scrolls: BoardFeed { rows: root.results; footnote: true; }
         }
         if Marketplace.board-enabled && root.history && root.scrolls: mine-scroll := ScrollView {
             vertical-stretch: 1;

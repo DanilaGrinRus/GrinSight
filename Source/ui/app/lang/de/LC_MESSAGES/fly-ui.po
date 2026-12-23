@@ -1082,9 +1082,6 @@ msgstr "Die Rechnung bezahlen"
 msgid "Payment"
 msgstr "Zahlung"
 
-msgid "Payment delivery"
-msgstr "Zahlungsübermittlung"
-
 #. runtime
 msgid "Payment prepared"
 msgstr "Zahlung vorbereitet"
@@ -5151,9 +5148,6 @@ msgstr "Tor läuft über Snowflake, daher kann die Verbindung zu den Relays 3 bi
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Über Snowflake · langsamer: Nostr kann bis 5 Min. brauchen"
 
-msgid "Snowflake: slower"
-msgstr "Snowflake: langsamer"
-
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor läuft über Snowflake. Das ist langsamer: die Verbindung zu Nostr kann 3 bis 5 Minuten dauern, Zahlungen brauchen länger."
 
@@ -6220,9 +6214,6 @@ msgstr "anderes"
 msgid "board process started {} times, stopped {} (last: {})"
 msgstr "Board-Prozess {}-mal gestartet, {}-mal angehalten (zuletzt: {})"
 
-msgid "Open the board in a window of its own"
-msgstr "Das Board in einem eigenen Fenster öffnen"
-
 #. runtime
 msgid "Release starting point. The zero-knowledge proof covers the history: the wallet gets its tip once the chain reaches the proved block."
 msgstr "Startpunkt aus der Version. Der Zero-Knowledge-Beweis deckt die Geschichte ab: Die Wallet erhält ihre Spitze, sobald die Kette den bewiesenen Block erreicht."
@@ -6454,9 +6445,6 @@ msgstr "In Datei speichern"
 
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "Einverstanden: Kontakte mit meiner Einladung sehen meine IP-Adresse"
-
-msgid "Open the listing"
-msgstr "Anzeige öffnen"
 
 msgid "Manage coins"
 msgstr "Münzen verwalten"

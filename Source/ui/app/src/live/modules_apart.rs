@@ -52,7 +52,6 @@ shared_fields!(Board {
     publish_state: SharedString => get_publish_state, set_publish_state;
     publication_token: SharedString => get_publication_token, set_publication_token;
     feed_state: SharedString => get_feed_state, set_feed_state;
-    feed_people: i32 => get_feed_people, set_feed_people;
     board_diag: SharedString => get_board_diag, set_board_diag;
     tor_waiting: bool => get_tor_waiting, set_tor_waiting;
     relays_asked: bool => get_relays_asked, set_relays_asked;
@@ -62,7 +61,6 @@ shared_fields!(Board {
     compose_form: ListingDraft => get_compose_form, set_compose_form;
     compose_again: bool => get_compose_again, set_compose_again;
     tab: i32 => get_tab, set_tab;
-    panel: i32 => get_panel, set_panel;
     modules_view: i32 => get_modules_view, set_modules_view;
     price_line: SharedString => get_price_line, set_price_line;
     others: bool => get_others, set_others;
@@ -1025,7 +1023,6 @@ mod tests {
         app.set_network("TESTNET".into());
         app.set_verified_good(true);
         app.set_verified_chip("ПРОВЕРЕНО".into());
-        app.global::<Gauge>().set_at_tip(true);
         app.global::<Gauge>().set_clock("7 с".into());
         let mut facts = crate::sync::Facts { answered: true, ..Default::default() };
         facts.transport.configured = true;
@@ -1364,12 +1361,11 @@ mod tests {
         m.set_register_open(false);
         sync();
         assert!(window.window().is_visible());
-        for (what, set) in [
+        for (_sheet, set) in [
             ("sign in", (|a: &Marketplace<'_>| a.set_login_open(true)) as fn(&Marketplace<'_>)),
             ("how it works", |a| { a.set_login_open(false); a.set_explain_open(true); }),
             ("terminal", |a| { a.set_explain_open(false); a.set_exchange_open(true); }),
         ] {
-            eprintln!("sheet {what}");
             set(&a);
             frames(8);
         }
@@ -1502,17 +1498,12 @@ mod tests {
         a.set_category("services".into());
         a.invoke_reload_board();
         assert_eq!(seen.borrow().as_str(), "services");
-        m.set_feed_people(1);
-        sync();
-        assert_eq!(a.get_feed_people(), 1);
         a.invoke_choose_scope(true);
         assert!(m.get_others());
         assert_eq!(m.get_feed().row_count(), 0);
-        assert_eq!(m.get_feed_people(), 0);
         assert_eq!(m.get_feed_state(), "loading");
-        a.invoke_all_listings();
+        a.invoke_choose_scope(false);
         assert!(!m.get_others());
-        assert!(m.get_category().is_empty());
         // and what the wallet sets in the main window comes to the window
         m.set_board_error("busy".into());
         sync();
