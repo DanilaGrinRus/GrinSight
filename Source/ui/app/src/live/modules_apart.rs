@@ -110,6 +110,7 @@ shared_fields!(Board {
     deal_pays: bool => get_deal_pays, set_deal_pays;
     deal_busy: bool => get_deal_busy, set_deal_busy;
     deal_error: SharedString => get_deal_error, set_deal_error;
+    deal_said: SharedString => get_deal_said, set_deal_said;
     deal_linking: SharedString => get_deal_linking, set_deal_linking;
     deal_offers: ModelRc<DealOffer> => get_deal_offers, set_deal_offers;
 });

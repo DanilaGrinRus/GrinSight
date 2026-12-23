@@ -345,10 +345,10 @@ pub(crate) fn read_answer(text: &str) -> Option<(String, &'static str)> {
     (is_id(id) && map.len() == 2).then(|| (id.to_owned(), said))
 }
 
-fn ask_link(id: &str, value: u64) -> String { format!("{ASK}id={id}&a={value}") }
+pub(super) fn ask_link(id: &str, value: u64) -> String { format!("{ASK}id={id}&a={value}") }
 fn answer_link(id: &str, said: &str) -> String { format!("{ANSWER}id={id}&s={said}") }
 
-fn new_id(key: &str, value: u64) -> String {
+pub(super) fn new_id(key: &str, value: u64) -> String {
     use std::hash::BuildHasher;
     let state = std::collections::hash_map::RandomState::new();
     format!("{:016x}", state.hash_one((key, value, std::time::SystemTime::now(), std::process::id())))
@@ -368,7 +368,7 @@ pub(super) fn by_chat(app: &App, key: &str) -> bool {
     with(|f| f.contacts.iter().find(|c| c.key == key).cloned()).is_some_and(|c| super::glaux::can_chat(app, &c))
 }
 
-fn send_line(app: &App, key: String, text: String, done: impl FnOnce(&App, Result<Value, CallError>) + Send + 'static) {
+pub(super) fn send_line(app: &App, key: String, text: String, done: impl FnOnce(&App, Result<Value, CallError>) + Send + 'static) {
     let Some(client) = client() else { return done(app, Err(CallError::Gone)) };
     spawn(app, move || client.call("paycore.messages.send", json!({ "key": key, "text": text }), QUICK), move |app, out| {
         note_command(app, crate::sync::Kind::MessageSend, &out);

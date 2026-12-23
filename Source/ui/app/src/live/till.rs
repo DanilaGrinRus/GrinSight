@@ -16,6 +16,7 @@ struct Order {
     asked: u64,
     comment: String,
     at: u64,
+    worth: String,
     slate_id: Option<String>,
     cancelled: bool,
 }
@@ -29,6 +30,7 @@ impl Order {
             asked: v.get("asked")?.as_str()?.parse().ok()?,
             comment: foreign_line(&text(v, "comment").unwrap_or_default(), 200).text,
             at: v.get("at")?.as_u64()?,
+            worth: foreign_line(&text(v, "worth").unwrap_or_default(), 200).text,
             slate_id: text(v, "slate_id"),
             cancelled: v.get("cancelled")?.as_bool()?,
         })
@@ -67,6 +69,7 @@ pub(super) fn clear(app: &App) {
     let till = app.global::<Till>();
     till.set_view(0);
     till.set_current(TillOrder::default());
+    till.set_unit(SharedString::new());
     till.set_orders(model(Vec::new()));
     till.set_more(0);
     till.set_arrived(false);
@@ -75,6 +78,38 @@ pub(super) fn clear(app: &App) {
     for set in [Till::set_amount, Till::set_comment, Till::set_error, Till::set_note] {
         set(&till, SharedString::new());
     }
+}
+
+/// A price in another money as GRIN, by the last trade of the exchange. The
+/// sum is rounded up to what a buyer can type by hand: 0.01 GRIN, or 0.0001
+/// for less than one GRIN.
+fn in_grin(typed: &str, rate: &str) -> Option<u64> {
+    let part = |text: &str| -> Option<(u128, u32)> {
+        let (whole, fraction) = text.split_once('.').unwrap_or((text, ""));
+        if (whole.is_empty() && fraction.is_empty()) || whole.len() > 12 || fraction.len() > 12
+            || !whole.bytes().chain(fraction.bytes()).all(|b| b.is_ascii_digit()) { return None; }
+        Some((format!("0{whole}{fraction}").parse().ok()?, u32::try_from(fraction.len()).ok()?))
+    };
+    let (price, price_places) = part(&typed.trim().replace(',', ".").replace([' ', '\u{202f}', '\u{a0}'], ""))?;
+    let (rate, rate_places) = part(rate)?;
+    if price == 0 || rate == 0 { return None; }
+    let above = price.checked_mul(1_000_000_000)?.checked_mul(10u128.checked_pow(rate_places)?)?;
+    let nano = above.div_ceil(rate.checked_mul(10u128.checked_pow(price_places)?)?);
+    let step = if nano >= 1_000_000_000 { 10_000_000 } else { 100_000 };
+    u64::try_from(nano.div_ceil(step).checked_mul(step)?).ok()
+}
+
+/// The sum in GRIN of what the seller typed, and the words about its rate.
+/// A rate older than a quarter of an hour is not used.
+fn worth(typed: &str, unit: &str, quotes: &slint::ModelRc<crate::ui::ExchangeQuote>) -> Option<(u64, String)> {
+    use slint::Model;
+    let quote = quotes.iter().find(|quote| quote.asset == unit && !quote.stale && !quote.rate.is_empty())?;
+    let sum = in_grin(typed, &quote.rate)?;
+    Some((sum, format!("{} {unit} · 1 GRIN ≈ {} {unit} · OrkoSwap · {}", typed.trim(), quote.rate, quote.at)))
+}
+
+pub(crate) fn counted(typed: &str, unit: &str, quotes: &slint::ModelRc<crate::ui::ExchangeQuote>) -> SharedString {
+    worth(typed, unit, quotes).map_or_else(SharedString::new, |(sum, words)| format!("{} GRIN · {words}", amount(sum)).into())
 }
 
 /// The state of an order and its words. "Paid" is said of confirmations in
@@ -109,6 +144,7 @@ fn row(order: &Order, wallet: &Wallet) -> TillOrder {
         amount: amount(order.amount).into(),
         comment: order.comment.as_str().into(),
         made: chat::civil_date(order.at).into(),
+        worth: order.worth.as_str().into(),
         state,
         words: words.into(),
         moved: order.amount != order.asked,
@@ -227,14 +263,14 @@ pub(super) fn cell(text: &str) -> String {
 }
 
 fn table(orders: &[Order], wallet: &Wallet) -> String {
-    let head = [tr("Order No.", "Заказ"), tr("Made (UTC)", "Создан (UTC)"), tr("Sum, GRIN", "Сумма, GRIN"), tr("What for", "За что"),
+    let head = [tr("Order No.", "Заказ"), tr("Made (UTC)", "Создан (UTC)"), tr("Sum, GRIN", "Сумма, GRIN"), tr("Price and rate", "Цена и курс"), tr("What for", "За что"),
         tr("State", "Состояние"), tr("Block", "Блок"), tr("Payment ID", "Номер платежа")];
     let mut out = String::from("\u{feff}");
     out.push_str(&head.map(cell).join(";"));
     out.push_str("\r\n");
     for order in orders {
         let paid = order.slate_id.as_ref().and_then(|id| wallet.incoming.iter().find(|row| &row.slate_id == id));
-        let cells = [order.number.to_string(), crate::report_time(order.at), amount(order.amount), order.comment.clone(), stage(order, wallet).1,
+        let cells = [order.number.to_string(), crate::report_time(order.at), amount(order.amount), order.worth.clone(), order.comment.clone(), stage(order, wallet).1,
             paid.and_then(|row| row.kernel_height).map(|h| h.to_string()).unwrap_or_default(), order.slate_id.clone().unwrap_or_default()];
         out.push_str(&cells.map(|text| cell(&text)).join(";"));
         out.push_str("\r\n");
@@ -269,6 +305,7 @@ fn save(app: &App) {
 pub(super) fn wire(app: &App) {
     let till = app.global::<Till>();
     till.set_can_sound(cfg!(windows));
+    till.on_counted(|typed, unit, quotes| counted(&typed, &unit, &quotes));
     let weak = app.as_weak();
     till.on_load(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -279,15 +316,24 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     till.on_make(move |typed, comment| {
         let Some(app) = weak.upgrade() else { return };
-        let sum = match parse_amount(&typed) {
-            Ok(sum) => sum,
-            Err(why) => return app.global::<Till>().set_error(amount_error(why).into()),
+        let unit = app.global::<Till>().get_unit();
+        let (sum, worth) = if unit.is_empty() {
+            match parse_amount(&typed) {
+                Ok(sum) => (sum, String::new()),
+                Err(why) => return app.global::<Till>().set_error(amount_error(why).into()),
+            }
+        } else {
+            match worth(&typed, &unit, &app.global::<crate::ui::Marketplace>().get_quotes()) {
+                Some(found) => found,
+                None => return app.global::<Till>().set_error(tr("There is no fresh rate for this sum. Type the sum in GRIN.",
+                    "Для этой суммы нет свежего курса. Введите сумму в GRIN.").into()),
+            }
         };
         let comment = comment.trim();
         if comment.chars().count() > 200 {
             return app.global::<Till>().set_error(tr("The note is longer than 200 characters.", "Комментарий длиннее 200 знаков.").into());
         }
-        change(&app, "host.till.open", json!({"amount": sum.to_string(), "comment": comment}), QUICK, |app, made| {
+        change(&app, "host.till.open", json!({"amount": sum.to_string(), "comment": comment, "worth": worth}), QUICK, |app, made| {
             let Some(order) = Order::read(made) else { return };
             PAGE.with_borrow_mut(|page| {
                 page.current.clone_from(&order.id);
@@ -360,7 +406,7 @@ mod tests {
     use super::*;
 
     fn order(id: &str, amount: u64, slate: Option<&str>) -> Order {
-        Order { id: id.into(), number: 7, amount, asked: 2_500_000_000, comment: "Кофе".into(), at: 1_797_950_000,
+        Order { id: id.into(), number: 7, amount, asked: 2_500_000_000, comment: "Кофе".into(), at: 1_797_950_000, worth: String::new(),
             slate_id: slate.map(str::to_owned), cancelled: false }
     }
 
@@ -369,6 +415,23 @@ mod tests {
     }
 
     /// "Paid" needs the chain; a rollback takes it back.
+    #[test]
+    fn a_price_in_other_money_is_counted_up_to_a_sum_a_buyer_can_type() {
+        for (typed, rate, nano) in [("5", "0.015", Some(333_340_000_000u64)), ("0,01", "0.015", Some(666_700_000)), ("3", "0.015", Some(200_000_000_000)),
+            ("1 000", "0.02", Some(50_000_000_000_000)), ("0.0001", "0.00000015", Some(666_670_000_000)), (".5", "1", Some(500_000_000)),
+            ("0", "0.015", None), ("5", "0", None), ("", "1", None), ("1.2.3", "1", None), ("-5", "1", None), ("5", "", None),
+            ("999999999999", "0.000000000001", None)] {
+            assert_eq!(in_grin(typed, rate), nano, "{typed} at {rate}");
+        }
+        let quote = |stale| slint::ModelRc::new(slint::VecModel::from(vec![crate::ui::ExchangeQuote {
+            asset: "USDT".into(), rate: "0.015".into(), at: "14:05 UTC".into(), stale, ..Default::default() }]));
+        let (sum, words) = worth("5", "USDT", &quote(false)).unwrap_or_default();
+        assert_eq!(sum, 333_340_000_000);
+        assert!(words.contains("OrkoSwap") && words.contains("14:05 UTC") && words.contains("0.015"), "{words}");
+        assert_eq!(worth("5", "USDT", &quote(true)), None, "an old rate is not used");
+        assert_eq!(worth("5", "BTC", &quote(false)), None);
+    }
+
     #[test]
     fn an_order_is_paid_only_by_the_chain_and_follows_it_back() {
         let bound = order("a", 5, Some("s"));
@@ -400,13 +463,14 @@ mod tests {
     fn the_file_of_sales_is_a_plain_table_and_no_formula() {
         let mut odd = order("a", 2_500_001_000, Some("abcd"));
         odd.comment = "=HYPERLINK(\"x\";1)".into();
+        odd.worth = "5 USDT · 1 GRIN ≈ 0.015 USDT".into();
         let wallet = Wallet { incoming: vec![row_of("abcd", "confirmed", Some(4_150_123))], tip: Some(4_150_140), k_conf: 10, waiting: Vec::new() };
         let file = table(&[odd, order("b", 1, None)], &wallet);
         let lines: Vec<_> = file.trim_start_matches('\u{feff}').lines().collect();
         assert_eq!(lines.len(), 3);
         let first = lines.get(1).copied().unwrap_or_default();
-        assert!(first.starts_with("\"7\";\"") && first.contains(";\"2.500001\";\"'=HYPERLINK(\"\"x\"\";1)\";") && first.ends_with("\"4150123\";\"abcd\""), "{first}");
-        assert!(lines.iter().all(|line| line.matches("\";\"").count() >= 6));
+        assert!(first.starts_with("\"7\";\"") && first.contains(";\"2.500001\";\"5 USDT · 1 GRIN ≈ 0.015 USDT\";\"'=HYPERLINK(\"\"x\"\";1)\";") && first.ends_with("\"4150123\";\"abcd\""), "{first}");
+        assert!(lines.iter().all(|line| line.matches("\";\"").count() >= 7));
     }
 
     #[test]

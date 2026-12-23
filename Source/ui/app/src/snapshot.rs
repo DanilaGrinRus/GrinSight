@@ -1789,6 +1789,12 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             assert!(last + height < next, "{lang} {width}: {last} + {height}, {next}");
             press(tr("Put the terms into the reply", "Вставить условия в ответ"))?;
             assert!(market.get_thread_draft().contains(by_post) && market.get_thread_draft().contains("120"), "{}", market.get_thread_draft());
+            // paying opens the ordinary send window with the exact sum
+            press(tr("Pay", "Оплатить"))?;
+            shot("deal-pay")?;
+            assert_eq!((app.get_sheet(), app.get_send_amount().as_str(), app.get_send_to()), (1, "120", -1), "{lang} {width}");
+            app.set_sheet(0);
+            shot("closed")?;
             press(tr("Link the payment", "Привязать платёж"))?;
             shot("deal-link")?;
             // one payment is free: the other two of the same sum belong to their deals
@@ -1939,6 +1945,21 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
             window.set_size(PhysicalSize::new(width, height));
             app.set_page(1);
             app.set_sheet(29);
+            // a price in other money, with its rate, source and time
+            let market = app.global::<ui::Marketplace>();
+            market.set_exchange_enabled(true);
+            market.set_quotes(model(vec![ui::ExchangeQuote { asset: "USDT".into(), rate: "0.015".into(), at: "14:05 UTC".into(), ..Default::default() },
+                ui::ExchangeQuote { asset: "BTC".into(), rate: "0.00000015".into(), at: "09:10 UTC".into(), stale: true, ..Default::default() }]));
+            till.on_counted(|typed, unit, quotes| live::till::counted(&typed, &unit, &quotes));
+            till.set_view(0);
+            till.set_unit("USDT".into());
+            till.set_amount("5".into());
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            draw(&window, &dir.join(format!("{lang}-aurora-{width}-till-rate.bmp")))?;
+            assert!(ElementHandle::find_by_accessible_label(&app, "333.34 GRIN · 5 USDT · 1 GRIN ≈ 0.015 USDT · OrkoSwap · 14:05 UTC").next().is_some(), "{lang} {width}");
+            till.set_unit("".into());
+            till.set_amount("".into());
+            market.set_exchange_enabled(false);
             for (name, view, current, waiting, shown) in [
                 ("till-new", 0, "", serde_json::json!([]), tr("Show to the buyer", "Показать покупателю")),
                 ("till-order", 1, "o12", serde_json::json!([]), tr("Waiting for the payment", "Ждём платёж")),

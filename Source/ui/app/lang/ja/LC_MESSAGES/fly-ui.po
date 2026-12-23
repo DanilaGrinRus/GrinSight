@@ -11749,3 +11749,31 @@ msgstr "条件"
 #. runtime
 msgid "Who pays"
 msgstr "支払う人"
+
+msgid "Pay"
+msgstr "支払う"
+
+msgid "Ask for the payment"
+msgstr "支払いを依頼"
+
+#. runtime
+msgid "To ask for the payment, exchange contact cards first: send yours and accept theirs."
+msgstr "支払いを依頼するには、まず連絡先カードを交換してください。自分のカードを送り、相手のカードを承認します。"
+
+#. runtime
+msgid "The request is sent. It is in the conversation with this contact."
+msgstr "依頼を送信しました。この連絡先との会話にあります。"
+
+msgid "Price, {}"
+msgstr "価格（{}）"
+
+msgid "There is no fresh rate for this sum."
+msgstr "この金額に使える最新レートがありません。"
+
+#. runtime
+msgid "There is no fresh rate for this sum. Type the sum in GRIN."
+msgstr "この金額に使える最新レートがありません。GRIN で入力してください。"
+
+#. runtime
+msgid "Price and rate"
+msgstr "価格とレート"

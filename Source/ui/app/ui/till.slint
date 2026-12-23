@@ -3,6 +3,7 @@
 import { Field, QrView, AddressLine, Sheet, WalletCheckBox } from "flows.slint";
 import { Btn, FormError, Heading, Icons, Muted, Segmented, Segment } from "parts.slint";
 import { Theme, Device } from "theme.slint";
+import { Marketplace, ExchangeQuote } from "marketplace.slint";
 
 export struct TillOrder {
     id: string,
@@ -16,6 +17,8 @@ export struct TillOrder {
     words: string,
     // the sum differs from the typed one, to keep two open orders apart
     moved: bool,
+    // the price in another money the sum was counted from; empty for GRIN
+    worth: string,
 }
 
 export global Till {
@@ -23,6 +26,9 @@ export global Till {
     in-out property <int> view;
     in-out property <string> amount;
     in-out property <string> comment;
+    // the money the seller types the price in; empty for GRIN
+    in-out property <string> unit;
+    pure callback counted(string, string, [ExchangeQuote]) -> string;
     in-out property <TillOrder> current;
     in-out property <[TillOrder]> orders;
     in-out property <int> more;
@@ -96,10 +102,27 @@ export component TillSheet inherits Sheet {
         text: Theme.caution + @tr("Your address is not reachable over Tor yet: a buyer's payment will not arrive.");
         color: Theme.warn;
     }
+    // a price in other money, by the last trade of the exchange
+    if Till.view == 0 && Marketplace.exchange-enabled && Marketplace.quotes.length > 0: Segmented {
+        HorizontalLayout {
+            padding: 3px;
+            spacing: 2px;
+            Segment { text: "GRIN"; enabled: !Till.busy; selected: Till.unit == ""; clicked => { Till.unit = ""; Till.error = ""; } }
+            for quote in Marketplace.quotes: Segment {
+                text: quote.asset; enabled: !Till.busy && !quote.stale && quote.rate != ""; selected: Till.unit == quote.asset;
+                clicked => { Till.unit = quote.asset; Till.error = ""; }
+            }
+        }
+    }
     if Till.view == 0: Field {
-        label: @tr("Sum, GRIN"); plain: true; text <=> Till.amount; enabled: !Till.busy;
+        label: Till.unit == "" ? @tr("Sum, GRIN") : @tr("Price, {}", Till.unit); plain: true; text <=> Till.amount; enabled: !Till.busy;
         input-height: 60px; input-font-size: 26px;
         accepted => { Till.make(Till.amount, Till.comment); }
+    }
+    if Till.view == 0 && Till.unit != "" && Till.amount != "": Muted {
+        private property <string> sum: Till.counted(Till.amount, Till.unit, Marketplace.quotes);
+        text: self.sum != "" ? self.sum : @tr("There is no fresh rate for this sum.");
+        color: self.sum != "" ? Theme.text : Theme.warn;
     }
     if Till.view == 0: Field {
         label: @tr("What for (the buyer sees it)"); text <=> Till.comment; enabled: !Till.busy;
@@ -120,6 +143,7 @@ export component TillSheet inherits Sheet {
         Text { text: Till.current.amount; color: Theme.text; font-size: Till.current.amount.character-count > 9 ? 36px : 48px; font-weight: 700; vertical-alignment: center; }
         Text { text: "GRIN"; color: Theme.muted; font-size: 18px; vertical-alignment: center; }
     }
+    if Till.view == 1 && Till.current.worth != "": Muted { text: Till.current.worth; horizontal-alignment: center; }
     // Right under the sum: the buyer's wallet waits for less than a minute.
     if Till.view == 1 && !(Till.current.state == 0 && Till.arrived): Text {
         text: Till.current.words;

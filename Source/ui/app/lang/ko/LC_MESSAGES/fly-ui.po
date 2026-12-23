@@ -11749,3 +11749,31 @@ msgstr "조건"
 #. runtime
 msgid "Who pays"
 msgstr "지불하는 쪽"
+
+msgid "Pay"
+msgstr "결제"
+
+msgid "Ask for the payment"
+msgstr "결제 요청"
+
+#. runtime
+msgid "To ask for the payment, exchange contact cards first: send yours and accept theirs."
+msgstr "결제를 요청하려면 먼저 연락처 카드를 교환하세요. 내 카드를 보내고 상대방의 카드를 수락하세요."
+
+#. runtime
+msgid "The request is sent. It is in the conversation with this contact."
+msgstr "요청을 보냈습니다. 이 연락처와의 대화에 있습니다."
+
+msgid "Price, {}"
+msgstr "가격, {}"
+
+msgid "There is no fresh rate for this sum."
+msgstr "이 금액에 대한 최신 환율이 없습니다."
+
+#. runtime
+msgid "There is no fresh rate for this sum. Type the sum in GRIN."
+msgstr "이 금액에 대한 최신 환율이 없습니다. GRIN으로 입력하세요."
+
+#. runtime
+msgid "Price and rate"
+msgstr "가격과 환율"

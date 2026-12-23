@@ -337,6 +337,7 @@ export global Marketplace {
     in-out property <bool> deal-pays;
     in-out property <bool> deal-busy;
     in-out property <string> deal-error;
+    in-out property <string> deal-said;
     // the deal a payment is being chosen for, and the payments that fit it
     in-out property <string> deal-linking;
     in-out property <[DealOffer]> deal-offers;
@@ -629,6 +630,7 @@ export global Marketplace {
         root.deal-sum = "";
         root.deal-terms = "";
         root.deal-error = "";
+        root.deal-said = "";
         root.pending-action = "";
         root.pending-id = "";
     }
@@ -2004,17 +2006,26 @@ export component BoardActionConfirmation inherits Sheet {
 
 component DealActions inherits VerticalLayout {
     in property <string> deal;
+    in property <bool> pays;
     in property <bool> column;
     private property <bool> free: !Marketplace.deal-busy;
+    spacing: 6px;
     if root.column: VerticalLayout {
         spacing: 6px;
+        Btn { size: S; kind: BtnKind.primary; text: root.pays ? @tr("Pay") : @tr("Ask for the payment"); enabled: root.free; clicked => { Marketplace.deal-action(root.pays ? "pay" : "ask", root.deal, ""); } }
         Btn { size: S; kind: BtnKind.tonal; text: @tr("Link the payment"); enabled: root.free; clicked => { Marketplace.deal-action("choose", root.deal, ""); } }
         Btn { size: S; text: @tr("Put the terms into the reply"); enabled: root.free; clicked => { Marketplace.deal-action("say", root.deal, ""); } }
         Btn { size: S; text: @tr("Close the deal"); enabled: root.free; clicked => { Marketplace.deal-action("close", root.deal, ""); } }
     }
     if !root.column: HorizontalLayout {
         spacing: 6px;
+        alignment: start;
+        Btn { size: S; kind: BtnKind.primary; text: root.pays ? @tr("Pay") : @tr("Ask for the payment"); enabled: root.free; clicked => { Marketplace.deal-action(root.pays ? "pay" : "ask", root.deal, ""); } }
         Btn { size: S; kind: BtnKind.tonal; text: @tr("Link the payment"); enabled: root.free; clicked => { Marketplace.deal-action("choose", root.deal, ""); } }
+    }
+    if !root.column: HorizontalLayout {
+        spacing: 6px;
+        alignment: start;
         Btn { size: S; text: @tr("Put the terms into the reply"); enabled: root.free; clicked => { Marketplace.deal-action("say", root.deal, ""); } }
         Btn { size: S; text: @tr("Close the deal"); enabled: root.free; clicked => { Marketplace.deal-action("close", root.deal, ""); } }
     }
@@ -2062,11 +2073,11 @@ component DealPanel inherits VerticalLayout {
             // a phone has no room for them side by side
             if Marketplace.deal-linking != deal.id && deal.state != 4 && !deal.linked && Device.phone: VerticalLayout {
                 spacing: 6px;
-                DealActions { deal: deal.id; column: true; }
+                DealActions { deal: deal.id; pays: deal.pays; column: true; }
             }
             if Marketplace.deal-linking != deal.id && deal.state != 4 && !deal.linked && !Device.phone: HorizontalLayout {
                 alignment: start;
-                DealActions { deal: deal.id; }
+                DealActions { deal: deal.id; pays: deal.pays; }
             }
         }
     }
@@ -2093,6 +2104,7 @@ component DealPanel inherits VerticalLayout {
         }
     }
     if Marketplace.deal-error != "": MarketText { text: Marketplace.deal-error; color: Theme.warn; }
+    if Marketplace.deal-said != "": MarketText { text: Marketplace.deal-said; color: Theme.state-ok; }
 }
 
 export component BoardThread inherits Sheet {

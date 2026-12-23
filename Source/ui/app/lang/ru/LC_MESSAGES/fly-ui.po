@@ -6162,3 +6162,15 @@ msgstr "Запомнить поиск"
 
 msgid "Forget this search"
 msgstr "Забыть поиск"
+
+msgid "Pay"
+msgstr "Оплатить"
+
+msgid "Ask for the payment"
+msgstr "Попросить оплату"
+
+msgid "Price, {}"
+msgstr "Цена, {}"
+
+msgid "There is no fresh rate for this sum."
+msgstr "Для этой суммы нет свежего курса."

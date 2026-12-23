@@ -33,6 +33,9 @@ struct Order {
     comment: String,
     /// Seconds of the device's clock, for showing only.
     at: u64,
+    /// The price the sum was counted from, with its rate, source and time, as it was shown.
+    #[serde(default)]
+    worth: String,
     #[serde(default)]
     slate_id: Option<String>,
     #[serde(default)]
@@ -46,7 +49,7 @@ impl Order {
 
     fn told(&self) -> Value {
         json!({"id": self.id, "number": self.number, "amount": self.amount.to_string(), "asked": self.asked.to_string(),
-            "comment": self.comment, "at": self.at, "slate_id": self.slate_id, "cancelled": self.cancelled})
+            "comment": self.comment, "at": self.at, "worth": self.worth, "slate_id": self.slate_id, "cancelled": self.cancelled})
     }
 }
 
@@ -106,6 +109,8 @@ struct Open {
     amount: String,
     #[serde(default)]
     comment: String,
+    #[serde(default)]
+    worth: String,
 }
 
 #[derive(Deserialize)]
@@ -227,6 +232,9 @@ impl Service {
         if comment.chars().count() > MAX_COMMENT || comment.chars().any(char::is_control) {
             return Err(bad_params("comment"));
         }
+        if asked.worth.chars().count() > MAX_COMMENT || asked.worth.chars().any(char::is_control) {
+            return Err(bad_params("worth"));
+        }
         if self.saved.orders.len() >= MAX_ORDERS {
             return Err(fail(-32070, "till_full", ""));
         }
@@ -234,7 +242,7 @@ impl Service {
         let amount = free_sum(sum, &taken).ok_or_else(|| fail(-32070, "till_same_sums", ""))?;
         let number = self.saved.last.checked_add(1).ok_or_else(|| fail(-32070, "till_full", ""))?;
         let order = Order { id: hex::encode(*crate::random::<16>()?), number, amount, asked: sum, comment: comment.to_owned(),
-            at: now, slate_id: None, cancelled: false };
+            at: now, worth: asked.worth, slate_id: None, cancelled: false };
         let told = order.told();
         let mut next = self.saved.clone();
         next.last = number;
@@ -400,7 +408,7 @@ mod tests {
         let dir = tempfile::tempdir().checked()?;
         let (mut service, mut wallet) = (till(dir.path()), Fake::default());
         for params in [json!({"amount": "0"}), json!({"amount": "-1"}), json!({"amount": "1.5"}), json!({"amount": 5}), json!({}),
-            json!({"amount": "5", "comment": "a\nb"}), json!({"amount": "5", "comment": "я".repeat(201)}), json!({"amount": "5", "more": 1})] {
+            json!({"amount": "5", "worth": "a\nb"}), json!({"amount": "5", "comment": "a\nb"}), json!({"amount": "5", "comment": "я".repeat(201)}), json!({"amount": "5", "more": 1})] {
             assert!(refused(&mut service, &mut wallet, "open", params.clone()).is_some(), "{params}");
         }
         assert!(bound(&mut service, &mut wallet)?.is_empty());

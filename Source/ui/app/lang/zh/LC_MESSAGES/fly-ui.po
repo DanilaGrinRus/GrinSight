@@ -11749,3 +11749,31 @@ msgstr "条款"
 #. runtime
 msgid "Who pays"
 msgstr "付款方"
+
+msgid "Pay"
+msgstr "付款"
+
+msgid "Ask for the payment"
+msgstr "请求付款"
+
+#. runtime
+msgid "To ask for the payment, exchange contact cards first: send yours and accept theirs."
+msgstr "要请求付款，请先交换联系人名片：发送您的名片并接受对方的名片。"
+
+#. runtime
+msgid "The request is sent. It is in the conversation with this contact."
+msgstr "请求已发送，可在与该联系人的对话中查看。"
+
+msgid "Price, {}"
+msgstr "价格，{}"
+
+msgid "There is no fresh rate for this sum."
+msgstr "此金额没有最新汇率。"
+
+#. runtime
+msgid "There is no fresh rate for this sum. Type the sum in GRIN."
+msgstr "此金额没有最新汇率。请以 GRIN 输入金额。"
+
+#. runtime
+msgid "Price and rate"
+msgstr "价格和汇率"
