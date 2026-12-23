@@ -1069,7 +1069,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.6";
+pub const APP_VERSION: &str = "0.6.1";
 
 /// Prevent line breaks within grouped numbers such as "4 143 734".
 pub(crate) fn whole_numbers(text: &str) -> String {

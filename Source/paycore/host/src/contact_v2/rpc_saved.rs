@@ -71,9 +71,58 @@ pub(super) fn preview(wallet: &OpenWallet, card: &Card, response: &mut Value) ->
     Ok(())
 }
 
+/// Names the saved contact a move is about: the window must show whose record
+/// changes, not only the name in the new card. Null: nobody here has the old
+/// identity, or this contact has moved already.
+pub(super) fn mover(wallet: &OpenWallet, response: &mut Value) -> Result<()> {
+    let Some(movement) = response.get_mut("move").and_then(Value::as_object_mut) else {
+        return Ok(());
+    };
+    let locked = wallet
+        .contact_display
+        .lock()
+        .map_err(|_| "display unavailable")?;
+    let Some(display) = locked.as_ref() else {
+        return Ok(());
+    };
+    let from = movement.get("from").and_then(Value::as_str).ok_or("move")?;
+    let from = hex::decode(from)
+        .map_err(|_| "move")?
+        .try_into()
+        .map_err(|_| "move")?;
+    let draft = display.read(&wallet.lease)?;
+    let named = known(&draft.book, from)?;
+    movement.insert("known".into(), named);
+    Ok(())
+}
+
+fn known(book: &Book, from: [u8; 32]) -> Result<Value> {
+    Ok(match book.lookup(from)? {
+        Some(person) if person.card.id() == from => {
+            json!({"name": person.card.channels().name, "checked": person.checked})
+        }
+        _ => Value::Null,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_move_names_the_saved_contact_and_nobody_else() -> Result<()> {
+        let mut book = Book::new(&Identity::from_profile(&crate::contact_v2::tests::profile(6))?);
+        let saved = card(7)?;
+        assert_eq!(known(&book, saved.id())?, Value::Null, "an empty book knows nobody");
+        book.accept(&saved, Evidence::MutualQr, &[], false)?;
+        book.compared(saved.id(), true)?;
+        assert_eq!(
+            known(&book, saved.id())?,
+            json!({"name": saved.channels().name, "checked": true})
+        );
+        assert_eq!(known(&book, card(8)?.id())?, Value::Null);
+        Ok(())
+    }
     use crate::contact_v2::tests::{card, channels};
 
     #[test]

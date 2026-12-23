@@ -47,7 +47,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 /// Version advertised to peers over Tor. Must match the UI version.
-pub const GRINSIGHT_VERSION: &str = "0.5.6";
+pub const GRINSIGHT_VERSION: &str = "0.6.1";
 
 /// Only proxied handshakes identify GrinSight to avoid linking a direct IP to a wallet.
 pub fn tor_agent() -> String {

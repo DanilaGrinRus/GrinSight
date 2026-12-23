@@ -11825,3 +11825,19 @@ msgstr "Das ist weder ein Kontakt noch eine vollständige Adresse. Prüfen Sie d
 #. runtime
 msgid "The contact is updated. The six-word check of this contact stays."
 msgstr "Der Kontakt ist aktualisiert. Der Sechs-Wörter-Abgleich mit diesem Kontakt bleibt bestehen."
+
+#. runtime
+msgid "This moves your saved contact “{}”."
+msgstr "Damit zieht Ihr gespeicherter Kontakt „{}“ um."
+
+#. runtime
+msgid "The name in the new card: {}."
+msgstr "Name in der neuen Karte: {}."
+
+#. runtime
+msgid "You compared the six words with this contact. After the move compare them again."
+msgstr "Sie haben die sechs Wörter mit diesem Kontakt abgeglichen. Gleichen Sie sie nach dem Umzug erneut ab."
+
+#. runtime
+msgid "No contact of this wallet has the old ID, or this contact has moved already. Nothing was changed."
+msgstr "Kein Kontakt dieser Wallet hat die alte ID, oder er ist bereits umgezogen. Es wurde nichts geändert."

@@ -11825,3 +11825,19 @@ msgstr "連絡先でも完全なアドレスでもありません。確認する
 #. runtime
 msgid "The contact is updated. The six-word check of this contact stays."
 msgstr "連絡先を更新しました。この連絡先との6語の照合はそのまま有効です。"
+
+#. runtime
+msgid "This moves your saved contact “{}”."
+msgstr "保存済みの連絡先「{}」を移行します。"
+
+#. runtime
+msgid "The name in the new card: {}."
+msgstr "新しいカードの名前：{}。"
+
+#. runtime
+msgid "You compared the six words with this contact. After the move compare them again."
+msgstr "この連絡先とは6語を照合済みです。移行後にもう一度照合してください。"
+
+#. runtime
+msgid "No contact of this wallet has the old ID, or this contact has moved already. Nothing was changed."
+msgstr "古いIDを持つ連絡先がこのウォレットにないか、すでに移行済みです。変更はありません。"

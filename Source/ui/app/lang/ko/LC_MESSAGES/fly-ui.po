@@ -11825,3 +11825,19 @@ msgstr "연락처도 아니고 완전한 주소도 아닙니다. 확인하거나
 #. runtime
 msgid "The contact is updated. The six-word check of this contact stays."
 msgstr "연락처가 업데이트되었습니다. 이 연락처와의 여섯 단어 대조는 유지됩니다."
+
+#. runtime
+msgid "This moves your saved contact “{}”."
+msgstr "저장된 연락처 “{}”의 신원을 옮깁니다."
+
+#. runtime
+msgid "The name in the new card: {}."
+msgstr "새 카드의 이름: {}."
+
+#. runtime
+msgid "You compared the six words with this contact. After the move compare them again."
+msgstr "이 연락처와 여섯 단어를 대조했습니다. 옮긴 뒤 다시 대조하세요."
+
+#. runtime
+msgid "No contact of this wallet has the old ID, or this contact has moved already. Nothing was changed."
+msgstr "이 지갑에 이전 ID를 가진 연락처가 없거나 이미 옮겨졌습니다. 변경된 것은 없습니다."

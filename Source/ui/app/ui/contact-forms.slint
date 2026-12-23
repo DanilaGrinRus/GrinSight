@@ -740,6 +740,7 @@ export component ContactSheet inherits Sheet {
         Btn { size: S; enabled: !root.busy; text: @tr("Signed requests via Nostr"); clicked => { root.review-request(-1); } }
         Btn { size: S; enabled: !root.busy; text: @tr("My contact card"); clicked => { root.show-tool(1); } }
         Btn { size: S; enabled: !root.busy; text: @tr("Saved cards"); clicked => { root.show-tool(2); } }
+        Btn { size: S; enabled: !root.busy; text: @tr("Move identity"); clicked => { root.show-tool(3); } }
         for item[i] in root.inbox: Btn {
             size: S; enabled: !root.busy; text: item; clicked => { root.review-request(i); }
         }

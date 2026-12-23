@@ -197,8 +197,63 @@ fn chime() {
 /// The activity plays the sound (TillSound.java): it is asked by a file.
 #[cfg(target_os = "android")]
 fn chime() { crate::export_android::sound(); }
-#[cfg(not(any(windows, target_os = "android")))]
+/// Linux has no call of its own for this: a player the desktop already has is asked.
+#[cfg(target_os = "linux")]
+fn chime() {
+    let Some((program, args)) = player() else { return };
+    let _ = std::thread::Builder::new().name("till-sound".into()).spawn(move || {
+        use std::process::Stdio;
+        let _ = std::process::Command::new(program).args(args)
+            .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    });
+}
+#[cfg(not(any(windows, target_os = "android", target_os = "linux")))]
 fn chime() {}
+
+#[cfg(any(target_os = "linux", test))]
+const SOUND: &str = "/usr/share/sounds/freedesktop/stereo/message-new-instant.oga";
+#[cfg(any(target_os = "linux", test))]
+type Player = (&'static str, &'static [&'static str]);
+
+/// The first player that is there. All but the first one need the sound file of the desktop.
+#[cfg(any(target_os = "linux", test))]
+fn player_among(there: impl Fn(&str) -> bool, sound: bool) -> Option<Player> {
+    let players: [Player; 3] = [
+        ("canberra-gtk-play", &["-i", "message-new-instant"]), ("pw-play", &[SOUND]), ("paplay", &[SOUND]),
+    ];
+    players.into_iter().find(|(program, args)| (sound || !args.contains(&SOUND)) && there(program))
+}
+
+#[cfg(target_os = "linux")]
+fn player() -> Option<Player> {
+    let path = std::env::var_os("PATH")?;
+    player_among(
+        |program| std::env::split_paths(&path).any(|dir| dir.is_absolute() && dir.join(program).is_file()),
+        std::path::Path::new(SOUND).is_file(),
+    )
+}
+
+/// Whether the till can be heard on this computer; without it no switch of the sound is shown.
+fn can_sound() -> bool {
+    #[cfg(target_os = "linux")]
+    return player().is_some();
+    #[cfg(not(target_os = "linux"))]
+    cfg!(any(windows, target_os = "android"))
+}
+
+#[cfg(test)]
+mod sound_tests {
+    use super::*;
+
+    #[test]
+    fn a_player_is_asked_only_when_it_and_its_sound_are_there() {
+        let named = |have: &[&str], sound| player_among(|program| have.contains(&program), sound).map(|(program, _)| program);
+        assert_eq!(named(&["paplay", "pw-play"], true), Some("pw-play"));
+        assert_eq!(named(&["paplay"], false), None, "no file to play");
+        assert_eq!(named(&["paplay", "canberra-gtk-play"], false), Some("canberra-gtk-play"));
+        assert_eq!(named(&[], true), None);
+    }
+}
 
 /// Each reading of the wallet: the page follows it while it is open.
 pub(super) fn show(app: &App, view: &View) {
@@ -328,7 +383,7 @@ fn save(app: &App) {
 
 pub(super) fn wire(app: &App) {
     let till = app.global::<Till>();
-    till.set_can_sound(cfg!(any(windows, target_os = "android")));
+    till.set_can_sound(can_sound());
     till.on_counted(|typed, unit, quotes| counted(&typed, &unit, &quotes));
     let weak = app.as_weak();
     till.on_load(move || {

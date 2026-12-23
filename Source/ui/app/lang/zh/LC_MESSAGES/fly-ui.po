@@ -11825,3 +11825,19 @@ msgstr "这既不是联系人，也不是完整的地址。请检查或清空此
 #. runtime
 msgid "The contact is updated. The six-word check of this contact stays."
 msgstr "联系人已更新。与此联系人的六词核对仍然有效。"
+
+#. runtime
+msgid "This moves your saved contact “{}”."
+msgstr "此操作将迁移您保存的联系人“{}”。"
+
+#. runtime
+msgid "The name in the new card: {}."
+msgstr "新名片中的名称：{}。"
+
+#. runtime
+msgid "You compared the six words with this contact. After the move compare them again."
+msgstr "您已与此联系人核对过六个词。迁移后请重新核对。"
+
+#. runtime
+msgid "No contact of this wallet has the old ID, or this contact has moved already. Nothing was changed."
+msgstr "此钱包中没有使用旧 ID 的联系人，或该联系人已经迁移。未作任何更改。"

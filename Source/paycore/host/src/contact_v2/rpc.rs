@@ -386,6 +386,7 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
             let upgrade = crate::profile::contact_upgrade_required(&host.places.profile)?;
             if !upgrade {
                 saved::preview(wallet, &card, &mut response).map_err(bad_params)?;
+                saved::mover(wallet, &mut response).map_err(bad_params)?;
             }
             response
                 .as_object_mut()

@@ -383,6 +383,36 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     Ok(())
 }
 
+/// 0.6.1: the move of an identity is reached from the contacts window and
+/// names the contact it is about before anything can be signed.
+#[test]
+fn a_move_is_reached_from_the_contacts_window_and_waits_for_consent() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::a_move_is_reached_from_the_contacts_window_and_waits_for_consent")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = asked.clone();
+    app.on_contact_v2_show_tool(move |tool| seen.set(tool));
+    app.set_sheet(6);
+    app.set_contact_v2_available(true);
+    screen.paint(360);
+    button(&app, "Move identity")?.invoke_accessible_default_action();
+    assert_eq!(asked.get(), 3);
+    app.set_contact_v2_tool(3);
+    screen.paint(360);
+    button(&app, "Contact")?.invoke_accessible_default_action();
+    app.set_contact_v2_from("a".repeat(64).into());
+    app.set_contact_v2_to("b".repeat(64).into());
+    app.set_contact_v2_note("This moves your saved contact “Ana”.".into());
+    screen.paint(360);
+    assert!(ElementHandle::find_by_accessible_label(&app, "This moves your saved contact “Ana”.").next().is_some());
+    assert_eq!(button(&app, "Apply move")?.accessible_enabled(), Some(false), "no password and no consent yet");
+    Ok(())
+}
+
 #[test]
 fn personal_v2_defaults_do_not_follow_the_owner_into_publication() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::personal_v2_defaults_do_not_follow_the_owner_into_publication")? {
