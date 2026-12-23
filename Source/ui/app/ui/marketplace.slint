@@ -434,7 +434,20 @@ export global Marketplace {
     in-out property <OrderDraft> draft;
     in-out property <string> order-draft-id;
     in-out property <bool> can-recheck-funding;
-    // how the last confirmed order ended: placed, unknown, rejected, failed
+    // A withdrawal without an answer from the exchange: whether the owner may
+    // close it now, how long until then, and whether the wallet must first
+    // finish reading the chain
+    in-out property <bool> can-close-funding;
+    in-out property <string> close-funding-wait;
+    in-out property <bool> close-funding-held;
+    // An order without an answer: "" nothing to close, "wait", "check" (ask the
+    // exchange once more), "listed" (an open order with the same terms),
+    // "clear" the owner may close it, "cut" the same after an incomplete list
+    in-out property <string> order-close;
+    in-out property <string> order-close-wait;
+    in-out property <string> order-close-terms;
+    // how the last confirmed order ended: placed, unknown, rejected, failed,
+    // absent, closed (by the owner, without an answer)
     in-out property <string> placed-state;
     in-out property <string> placed-filled;
     in-out property <string> placed-resting;

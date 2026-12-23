@@ -356,7 +356,7 @@ fn renewal_due(own: &BTreeMap<String, Own>, feed: &[Listing], time: u64) -> Opti
 }
 
 /// 0.5.2B: the contacts of the wallet by key: the name and the address.
-fn contact_names(list: &Value) -> BTreeMap<String, (String, Option<String>)> {
+pub(super) fn contact_names(list: &Value) -> BTreeMap<String, (String, Option<String>)> {
     list.get("contacts").and_then(Value::as_array).into_iter().flatten().filter_map(|contact| {
         let key = contact.get("key").and_then(Value::as_str)?;
         let name = contact.get("name").and_then(Value::as_str).unwrap_or_default();
@@ -365,10 +365,10 @@ fn contact_names(list: &Value) -> BTreeMap<String, (String, Option<String>)> {
     }).collect()
 }
 
-/// Whether another contact already goes by this name (letter case and outer spaces aside).
-fn taken_by_another(names: &BTreeMap<String, (String, Option<String>)>, key: &str, name: &str) -> bool {
-    let wanted = name.trim().to_lowercase();
-    names.iter().any(|(other, (taken, _))| other != key && taken.trim().to_lowercase() == wanted)
+/// Whether another contact already goes by a name that reads the same.
+pub(super) fn taken_by_another(names: &BTreeMap<String, (String, Option<String>)>, key: &str, name: &str) -> bool {
+    let wanted = crate::board_contact::name_as_read(name);
+    names.iter().any(|(other, (taken, _))| other != key && crate::board_contact::name_as_read(taken) == wanted)
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -1398,7 +1398,15 @@ impl Service {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("GlauxMail");
             let preview = through_bridge(bridge, "host.glaux.preview", json!({"invite":message.text}))?;
             let endpoint = preview.get("endpoint").and_then(Value::as_str).ok_or_else(|| bad_params("offer"))?;
-            through_bridge(bridge, "host.glaux.add", json!({"invite":message.text,"name":name,"endpoint":endpoint,"direct_endpoint":preview.get("direct_endpoint")}))
+            // every such offer comes with the same name, so the second one needs a mark too
+            let key = preview.get("key").and_then(Value::as_str).ok_or_else(|| bad_params("offer"))?;
+            let names = contact_names(&through_bridge(bridge, "paycore.contacts.list", json!({}))?);
+            let saved_as = crate::board_contact::distinct_name(&names, key, name)?;
+            through_bridge(bridge, "host.glaux.add", json!({"invite":message.text,"name":saved_as,"endpoint":endpoint,"direct_endpoint":preview.get("direct_endpoint")}))
+                .map(|mut reply| {
+                    if saved_as != name { crate::board_contact::tell_saved_as(&mut reply, &saved_as); }
+                    reply
+                })
         } else { Ok(json!({})) }?;
         message.reviewed = true;
         if person && kind == Some(MessageKind::ContactCard) {

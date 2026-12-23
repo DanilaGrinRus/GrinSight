@@ -26,6 +26,7 @@ pub use bootstrap::{pack_checkpoint, pack_profile_checkpoint};
 pub use bootstrap::{apply_checkpoint, archive_waypoint, checkpoint_from_other_start, preview_checkpoint, CheckpointInfo, CheckpointKind};
 pub mod feed;
 pub mod follow;
+mod greeting;
 pub mod net;
 pub mod node;
 pub mod old;

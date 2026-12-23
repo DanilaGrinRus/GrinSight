@@ -333,6 +333,12 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
     // of the request says them. Only the payer declines, only the asker cancels.
     let answers: Vec<(bool, String, &str)> = lines.iter()
         .filter_map(|(out, _, words, _)| payment_request::read_answer(words).map(|(id, said)| (*out, id, said))).collect();
+    // A request brought back from a contact book may have been paid long ago by
+    // a wallet this one knows nothing of. One such copy, wherever it stands,
+    // takes the Pay button off every request with its number.
+    let archived: std::collections::BTreeSet<(bool, String)> = lines.iter()
+        .filter(|(_, _, _, state)| state == "archived")
+        .filter_map(|(out, _, words, _)| payment_request::read_ask(words).map(|ask| (*out, ask.id))).collect();
     let mut requests = std::collections::BTreeMap::new();
     let mut matches = std::collections::BTreeMap::new();
     let mut review = std::collections::BTreeSet::new();
@@ -372,6 +378,8 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
             } else {
                 (5, tr("Review payment", "Проверить платёж"), true)
             }
+        } else if archived.contains(&(*out, ask.id.clone())) {
+            (5, tr("from the archive", "из архива"), false)
         } else {
             (4, if *out { tr("waiting for payment", "ждёт оплаты") } else { "" }, false)
         };

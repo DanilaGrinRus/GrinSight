@@ -161,6 +161,7 @@ pub(super) fn wire(app: &App) {
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
         let name_format = tr("Contact {}", "Контакт {}");
+        let asker = Asker::now(&app);
         spawn(
             &app,
             move || {
@@ -179,10 +180,11 @@ pub(super) fn wire(app: &App) {
                 Ok::<_, (usize, usize, CallError)>(added)
             },
             move |app, out| {
-                app.set_sheet_busy(false);
+                let open = asker.is_open(app);
+                asker.release(app);
                 match out {
                     Ok(added) => app.set_contacts_note(fill(tr("Added: {}", "Добавлено: {}"), &[&added.to_string()]).into()),
-                    Err((index, added, e)) => sheet_error(app, fill(tr("Contact {} of the list: {} Added before it: {}", "Контакт {} из списка: {} Добавлено до него: {}"), &[&index.saturating_add(1).to_string(), &say(&e), &added.to_string()])),
+                    Err((index, added, e)) => answer_error(app, open, fill(tr("Contact {} of the list: {} Added before it: {}", "Контакт {} из списка: {} Добавлено до него: {}"), &[&index.saturating_add(1).to_string(), &say(&e), &added.to_string()])),
                 }
                 refresh(app);
             },

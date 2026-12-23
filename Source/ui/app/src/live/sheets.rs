@@ -54,6 +54,12 @@ impl Asker {
     pub(super) fn is_open(&self, app: &App) -> bool {
         app.get_sheet() == self.sheet && with(|f| f.sheet_turn) == self.turn
     }
+
+    /// Takes off the busy mark this question put on. Closing a sheet takes it
+    /// off already, so after that a mark belongs to another question.
+    pub(super) fn release(&self, app: &App) {
+        if with(|f| f.sheet_turn) == self.turn { app.set_sheet_busy(false); }
+    }
 }
 
 /// A refusal is said in the sheet that asked (`open`), or, once it is gone,
@@ -182,13 +188,18 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
     let Some(client) = client() else { return };
     let slate = flow.slate.clone();
     app.set_sheet_busy(true);
+    let asker = Asker::now(app);
     spawn(
         app,
         move || client.call("paycore.slate.read", json!({ "slate": slate }), QUICK),
         move |app, read| {
             let read = match read {
                 Ok(r) => r,
-                Err(e) => return sheet_error(app, say(&e)),
+                Err(e) => {
+                    let open = asker.is_open(app);
+                    asker.release(app);
+                    return answer_error(app, open, say(&e));
+                }
             };
             match read.get("stage").and_then(Value::as_str) {
                 Some("S1") => {}
@@ -206,7 +217,7 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
                     return sheet_error(app, tr("This is a recipient's reply. It goes into the send window.", "Это ответ получателя. Его вставляют в окне отправки."));
                 }
                 // O64: the payer's answer to an invoice this wallet made
-                Some("I2") => return finish_invoice(app, None, flow.slate),
+                Some("I2") => return finish_invoice(app, asker, None, flow.slate),
                 _ => return sheet_error(app, tr("This is not a payment that can be accepted", "Это не платёж, который можно принять")),
             }
             let Some(value) = read.get("amount").and_then(Value::as_str).and_then(|a| a.parse::<u64>().ok()) else {
@@ -850,7 +861,7 @@ pub(super) fn wire_sheets(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         // O64: the answer to an invoice made here
         if let Some(id) = with(|f| f.issued.clone()) {
-            return finish_invoice(&app, Some(id), reply.trim().to_string());
+            return finish_invoice(&app, Asker::now(&app), Some(id), reply.trim().to_string());
         }
         let Some(flow) = with(|f| f.send.clone()) else { return sheet_error(&app, tr("No payment this replies to", "Нет платежа, на который это ответ")) };
         let Some(client) = client() else { return };

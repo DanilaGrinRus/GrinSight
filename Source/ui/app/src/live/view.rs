@@ -241,6 +241,8 @@ pub(super) fn gather_from(
     opening: bool,
     mut call: impl FnMut(&str, Value) -> Result<Value, CallError>,
 ) -> View {
+    // named before the first question: a lock during any of them ends this read
+    let opening_read = super::groups::opening();
     let mut view = View { testnet: known, ..View::default() };
     view.glaux = call("host.glaux.status", json!({})).ok().and_then(glaux::Status::read);
     view.sync.tor_off = crate::tor_off();
@@ -265,7 +267,7 @@ pub(super) fn gather_from(
         // read_wallet starts a full refresh as soon as this snapshot is drawn.
         if let Some(summaries) = view.summaries.as_mut().filter(|_| !opening) {
             let choices = sum.get("group_choices").unwrap_or(&Value::Null);
-            view.groups = Some(super::groups::gather_from(summaries, choices, &mut call));
+            view.groups = Some(super::groups::gather_from(opening_read, summaries, choices, &mut call));
         }
     }
     if let Some(key) = chat {

@@ -8,7 +8,7 @@ use crate::ui::{
 use crate::{fill, model, tr};
 use fly_paycore_board_pipe::{listing_body_limit, location_tag, place_suggestions, reply_fits,
     valid_listing_tag, MAX_REPLY_BYTES, MAX_REPLY_CHARS};
-use fly_safe_display::{amount, foreign_line, foreign_text, parse_amount};
+use fly_safe_display::{amount, foreign_line, foreign_text, parse_amount, NAME_CHARS};
 use slint::{Model, SharedString};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -41,6 +41,8 @@ struct State {
     drafts: BTreeMap<(String, String), String>,
     sent_draft: Option<SentDraft>,
     seen: BTreeMap<(String, String), BTreeSet<String>>,
+    /// Accepted cards, by message, whose contact got another name than the card's.
+    saved_as: BTreeMap<String, String>,
     publication_id: String,
     last_publish: Option<Value>,
     exchange_loaded_at: u64,
@@ -732,6 +734,18 @@ fn display_message(entry: &Value, testnet: bool) -> Option<BoardMessage> {
     })
 }
 
+/// Tells under an accepted card that its contact is listed under another name.
+fn with_saved_name(mut row: BoardMessage, saved_as: &BTreeMap<String, String>) -> BoardMessage {
+    if let Some(name) = saved_as.get(row.id.as_str()) {
+        let note = fill(tr(
+            "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay.",
+            "У вас уже есть контакт с похожим именем. Этот сохранён как «{}». Перед оплатой проверьте имя.",
+        ), &[&foreign_line(name, NAME_CHARS).text]);
+        row.text = format!("{}\n{note}", row.text).into();
+    }
+    row
+}
+
 // The reply target, rows and paging cursor always belong to one conversation.
 // Clear them together, even if loading its first page subsequently fails.
 pub(super) fn select_thread(app: &App, id: &str) {
@@ -837,6 +851,7 @@ fn load_thread(app: &App, before: Option<u64>) {
                     .flatten()
                     .take(200)
                     .filter_map(|entry| display_message(entry, testnet))
+                    .map(|row| STATE.with_borrow(|s| with_saved_name(row, &s.saved_as)))
                     .collect();
                 let mut messages = m.get_messages().iter().collect::<Vec<_>>();
                 if before.is_some() {
@@ -995,6 +1010,9 @@ pub(super) fn clear(app: &App) {
     // A pending relay request belongs to the previous session.
     m.set_relays_asked(false);
     m.set_names_busy(false);
+    // These rows name contacts of the wallet that was open.
+    m.set_names_asked(false);
+    m.set_contact_updates(model(Vec::new()));
     m.set_board_reason("".into());
     m.set_board_error("".into());
     m.set_publish_state("".into());
@@ -1093,6 +1111,8 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
         m.set_publish_state("working".into());
         super::notices::publication(app);
     }
+    let accepted = matches!(method, "host.board.accept_card" | "host.board.accept_glaux")
+        .then(|| field(&params, "message_id").to_owned());
     let draft = (method == "host.board.reply").then(|| (
         (field(&params, "id").to_owned(), field(&params, "thread").to_owned()),
         m.get_thread_draft().to_string(),
@@ -1140,6 +1160,12 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
                             load_thread(app, None);
                         }
                         return;
+                    }
+                    if let Some(message) = accepted {
+                        let name = field(&reply, "saved_as");
+                        if !name.is_empty() {
+                            STATE.with_borrow_mut(|s| s.saved_as.insert(message, name.to_owned()));
+                        }
                     }
                     if method == "host.board.accept_card" {
                         if flag(&reply, "added") {
@@ -1859,6 +1885,10 @@ fn exchange_action(app: &App, action: &str, a: &str, b: &str, c: &str) {
         "order_discard" => ("host.exchange.order_discard", json!({"draft_id":a})),
         "order_reconcile" if m.get_can_orders() => ("host.exchange.order_reconcile", json!({})),
         "funding_reconcile" if m.get_can_recheck_funding() => ("host.exchange.funding_reconcile", json!({})),
+        // the panel that asks says what to look at first; its button is the owner's word
+        "order_close" if matches!(m.get_order_close().as_str(), "clear" | "cut") =>
+            ("host.exchange.order_close", json!({"confirmed": true})),
+        "funding_close" if m.get_can_close_funding() => ("host.exchange.funding_close", json!({"confirmed": true})),
         "order_cancel"
             if (1..=64).contains(&a.len()) && a.bytes().all(|byte| byte.is_ascii_alphanumeric()) =>
         {

@@ -134,7 +134,7 @@ fn probe(route: Route, addr: SocketAddr, req: &Request, until: Instant, cancel: 
         tip.pow.total_difficulty.to_num(),
         tip.height,
         began,
-        route.is_tor(),
+        until.saturating_duration_since(Instant::now()).min(crate::greeting::WITHIN),
     ) else {
         return Answer::Unavailable;
     };

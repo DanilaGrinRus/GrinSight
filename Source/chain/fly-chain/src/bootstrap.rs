@@ -1514,6 +1514,25 @@ mod tests {
     }
 
     #[test]
+    fn a_height_a_peer_only_claims_does_not_stop_the_check_for_space() -> TestResult {
+        let net = Net::Automated;
+        let dir = Temp::new("bootstrap-claimed-height");
+        let view = Arc::new(Mutex::new(View::default()));
+        let stop = AtomicBool::new(false);
+        let (index, replay) = reopen_prefix(&dir.0, net, &view).checked()?;
+        let mut pass = Pass::new(net, &view, &stop);
+        // one megabyte more than the verified history needs
+        pass.disk = space::Space::measured_by(|_| Some(space::required(0, 1).saturating_add(1 << 20)));
+        assert_eq!(index.len(), 1);
+        assert!(pass.can_stage(&dir.0, &index, &replay, None));
+        assert!(pass.can_stage(&dir.0, &index, &replay, Some(u64::MAX)));
+        // a disk that is really too small still stops it
+        pass.disk = space::Space::measured_by(|_| Some(space::required(0, 1).saturating_sub(1)));
+        assert!(!pass.can_stage(&dir.0, &index, &replay, None));
+        Ok(())
+    }
+
+    #[test]
     fn low_space_saves_a_verified_batch_and_resumes_from_its_snapshot() -> TestResult {
         use std::sync::atomic::AtomicU64;
         static FREE: AtomicU64 = AtomicU64::new(u64::MAX);

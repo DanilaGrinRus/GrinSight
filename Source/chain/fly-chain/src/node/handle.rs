@@ -323,10 +323,14 @@ impl Node {
                 self.tell_watch();
                 let _ = reply.try_send(answer);
             }
-            Event::AuthorizePost { origin, key, reply } => {
+            Event::AuthorizePost { origin, key, stem_to, reply } => {
                 let allowed = Arc::ptr_eq(&origin, &self.discovery.origin)
                     && self.refresh_post_gate() && self.at_tip()
                     && self.follow.as_ref().is_some_and(|f| self.outbox.permitted_now(&key, f.live()));
+                if let Some(to) = stem_to.filter(|_| allowed) {
+                    let tag = self.outbox.source_tag(to, self.onion(to));
+                    self.outbox.stem_goes(&key, tag);
+                }
                 let _ = reply.try_send(allowed);
             }
             Event::Sent { origin, key, result } => {
@@ -445,6 +449,7 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use grin_p2p::PeerAddr;
     use std::sync::mpsc;
 
     /// Not only archive pieces keep the shared Tor client: during block

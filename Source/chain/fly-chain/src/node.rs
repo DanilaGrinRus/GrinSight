@@ -23,8 +23,8 @@ use grin_core::core::BlockHeader;
 use grin_core::global;
 use grin_core::pow::Difficulty;
 use grin_p2p::handshake::Handshake;
-use grin_p2p::{Capabilities, Peer, PeerAddr};
-use std::net::{Ipv4Addr, SocketAddr};
+use grin_p2p::{Capabilities, Peer};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
@@ -753,19 +753,6 @@ fn open_error(e: OpenError) -> String {
         OpenError::Io(kind) => format!("the header file cannot be used ({kind})"),
         OpenError::Busy => "another chain process has the header file open".to_string(),
         OpenError::OtherStart => "the header file belongs to another starting point; it was left as it is".to_string(),
-    }
-}
-
-fn handshake_error(e: &grin_p2p::Error) -> &'static str {
-    match e {
-        grin_p2p::Error::GenesisMismatch { .. } => "a node of another chain",
-        grin_p2p::Error::Connection(_) | grin_p2p::Error::ConnectionClose => "the connection was closed",
-        grin_p2p::Error::Timeout => "no answer in time",
-        grin_p2p::Error::Serialization(_) | grin_p2p::Error::BadMessage | grin_p2p::Error::UnexpectedMessage => {
-            "not a Grin node, or one this program cannot talk to"
-        }
-        grin_p2p::Error::Banned => "the node refuses this address",
-        _ => "the handshake failed",
     }
 }
 

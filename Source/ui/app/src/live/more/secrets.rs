@@ -14,6 +14,7 @@ pub(super) fn wire(app: &App) {
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
         app.set_security_note(SharedString::new());
+        let asker = Asker::now(&app);
         spawn(
             &app,
             move || {
@@ -21,12 +22,17 @@ pub(super) fn wire(app: &App) {
                 password.zeroize();
                 done
             },
-            |app, out| {
-                app.set_sheet_busy(false);
+            move |app, out| {
+                let open = asker.is_open(app);
+                asker.release(app);
                 match out {
+                    // the wallet is gone, whatever window is open by now
                     Ok(_) => {
                         let current = app.global::<crate::ui::Wallets>().get_current();
                         app.invoke_leave();
+                        // The host locked the wallet before it answered: all
+                        // the deleted wallet had to say is in the queue.
+                        wallet_open::forget_queued();
                         app.set_has_profile(false);
                         if let (Some(first), Ok(number)) = (crate::wallets::first(), u32::try_from(current)) {
                             if crate::wallets::names(&first).contains_key(&number) {
@@ -35,7 +41,7 @@ pub(super) fn wire(app: &App) {
                         }
                         wallet_open::show_wallets(app);
                     }
-                    Err(e) => app.set_sheet_error(say(&e).into()),
+                    Err(e) => answer_error(app, open, say(&e)),
                 }
             },
         );
@@ -121,6 +127,7 @@ pub(super) fn wire(app: &App) {
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
         app.set_security_note(SharedString::new());
+        let asker = Asker::now(&app);
         spawn(
             &app,
             move || {
@@ -130,26 +137,30 @@ pub(super) fn wire(app: &App) {
                 done
             },
             move |app, out| {
-                app.set_sheet_busy(false);
+                let open = asker.is_open(app);
+                asker.release(app);
+                // The key is replaced even if the window was closed meanwhile:
+                // what follows from that is then said above the payments.
+                let say_done = |note: &str| if open { app.set_security_note(note.into()) } else { app.set_wait_note(note.into()) };
                 match out {
                     // An authenticated retry succeeds without replacing the key.
                     // Only the host decides whether the secret matches.
                     Ok(result) if previous.starts_with("npub1")
                         && result.get("npub").and_then(Value::as_str) == Some(previous.as_str()) => {
-                        app.set_security_note(tr(
+                        say_done(tr(
                             "This wallet already uses this key",
                             "Этот кошелёк уже пользуется этим ключом",
-                        ).into());
+                        ));
                         refresh(app);
                     }
                     Ok(_) => {
-                        app.set_security_note(tr(
+                        say_done(tr(
                             "The key is in this wallet. Compare the check code with each contact again, and do not keep using the key in the other wallet.",
                             "Ключ теперь в этом кошельке. Сверьте код проверки с каждым контактом заново и не пользуйтесь этим ключом в другом кошельке.",
-                        ).into());
+                        ));
                         refresh(app);
                     }
-                    Err(e) => app.set_sheet_error(key_words(&e).into()),
+                    Err(e) => answer_error(app, open, key_words(&e)),
                 }
             },
         );

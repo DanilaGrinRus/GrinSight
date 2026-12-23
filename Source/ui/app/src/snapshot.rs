@@ -1527,6 +1527,55 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// The three pictures of the website and the README, on sample data: the
+/// wallet on a computer, the first step of Send, and the wallet on a phone,
+/// drawn twice as sharp.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_website() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let market = app.global::<ui::Marketplace>();
+    for lang in ["ru", "en"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        app.set_all_ops(model([("Boris", "Борис", "+12.00"), ("Anna", "Аня", "−1.50"), ("Vera", "Вера", "+0.75"), ("Coffee shop", "Кофейня", "−0.12")]
+            .into_iter().map(|(en, ru, amount)| ui::OpLine {
+                who: tr(en, ru).into(), sub: tr("In a block", "В блоке").into(),
+                amount: amount.into(), incoming: amount.starts_with('+'), day: tr("Today", "Сегодня").into(),
+                ..Default::default()
+            }).collect()));
+        app.set_verified_good(true);
+        app.set_verified_chip(tr("Synced", "Синхронизирован").into());
+        app.set_active_problems(0);
+        market.set_board_enabled(true);
+        market.set_board_phase("ready".into());
+        for (width, height, scale, sheet, name) in [(1320_u32, 840_u32, 1_u32, 0, "flow"), (1440, 900, 1, 1, "main"), (412, 912, 2, 0, "phone")] {
+            app.global::<Device>().set_phone(width == 412);
+            window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if scale == 2 { 2.0 } else { 1.0 } });
+            window.set_size(PhysicalSize::new(width.saturating_mul(scale), height.saturating_mul(scale)));
+            app.set_page(1);
+            app.set_sheet(sheet);
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            draw(&window, &dir.join(format!("shot-{name}-{lang}.bmp")))?;
+            app.set_sheet(0);
+        }
+    }
+    Ok(())
+}
+
 /// 0.6.0: the details window names what an owner reads; the numbers of the
 /// proofs and the checkpoint files wait behind a button each.
 #[cfg(all(test, feature = "layout-audit"))]

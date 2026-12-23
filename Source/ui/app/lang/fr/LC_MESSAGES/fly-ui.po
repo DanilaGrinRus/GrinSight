@@ -5183,9 +5183,11 @@ msgstr "Annuler ce paiement ?"
 msgid "At the exchange"
 msgstr "Sur la plateforme"
 
+#. runtime
 msgid "Buy"
 msgstr "Achat"
 
+#. runtime
 msgid "Sell"
 msgstr "Vente"
 
@@ -11879,3 +11881,65 @@ msgstr "La réponse à un paiement accepté est enregistrée, mais sa remise n'e
 #. runtime
 msgid "You agreed to an invoice, and its issuer still needs your reply. Paste the same invoice in “Receive” again: the wallet gives the reply and pays nothing twice."
 msgstr "Vous avez accepté une facture et son émetteur attend encore votre réponse. Collez à nouveau la même facture dans « Recevoir » : le portefeuille redonne la réponse et ne paie rien deux fois."
+
+msgid "Keep waiting"
+msgstr "Attendre encore"
+
+msgid "If the exchange still gives no answer, you can close this order here in {}."
+msgstr "Si la bourse ne répond toujours pas, vous pourrez fermer cet ordre ici dans {}."
+
+msgid "The exchange has an open order with the same terms. Cancel it in your open orders, then check the order status again."
+msgstr "La bourse a un ordre ouvert aux mêmes conditions. Annulez-le dans vos ordres ouverts, puis vérifiez à nouveau l'état de l'ordre."
+
+msgid "Check the order status once more. If there is still no answer, you can then close the order here."
+msgstr "Vérifiez encore une fois l'état de l'ordre. S'il n'y a toujours pas de réponse, vous pourrez alors fermer l'ordre ici."
+
+msgid "Close this order…"
+msgstr "Fermer cet ordre…"
+
+msgid "Close the order without an answer?"
+msgstr "Fermer l'ordre sans réponse ?"
+
+msgid "The wallet cannot tell whether this order was carried out. First open OrkoSwap and look at your trades, open orders and balance."
+msgstr "Le portefeuille ne peut pas savoir si cet ordre a été exécuté. Ouvrez d'abord OrkoSwap et regardez vos transactions, vos ordres ouverts et votre solde."
+
+msgid "The exchange did not confirm that its list of open orders is complete."
+msgstr "La bourse n'a pas confirmé que sa liste d'ordres ouverts est complète."
+
+msgid "If the order was carried out, placing it again will buy or sell a second time."
+msgstr "Si l'ordre a été exécuté, le passer à nouveau achètera ou vendra une seconde fois."
+
+msgid "I have checked, close the order"
+msgstr "J'ai vérifié, fermer l'ordre"
+
+msgid "You closed this order without an answer from the exchange. Look at your trades and balance before you place it again."
+msgstr "Vous avez fermé cet ordre sans réponse de la bourse. Regardez vos transactions et votre solde avant de le passer à nouveau."
+
+msgid "If the exchange still gives no answer, you can close this withdrawal here in {}. Keep the wallet open until then."
+msgstr "Si la bourse ne répond toujours pas, vous pourrez fermer ce retrait ici dans {}. Gardez le portefeuille ouvert jusque-là."
+
+msgid "The wallet has not finished checking the latest blocks for this withdrawal. Wait a few minutes and try again."
+msgstr "Le portefeuille n'a pas fini de vérifier les derniers blocs pour ce retrait. Attendez quelques minutes et réessayez."
+
+msgid "Close this withdrawal…"
+msgstr "Fermer ce retrait…"
+
+msgid "Close the withdrawal without an answer?"
+msgstr "Fermer le retrait sans réponse ?"
+
+msgid "The wallet cannot tell whether the exchange accepted this withdrawal. First open OrkoSwap and look at your withdrawals and balance."
+msgstr "Le portefeuille ne peut pas savoir si la bourse a accepté ce retrait. Ouvrez d'abord OrkoSwap et regardez vos retraits et votre solde."
+
+msgid "The exchange may still send it. Then the coins will arrive in this wallet as usual. Closing here cancels nothing at the exchange."
+msgstr "La bourse peut encore l'envoyer. Les pièces arriveront alors dans ce portefeuille comme d'habitude. Fermer ici n'annule rien à la bourse."
+
+msgid "I have checked, close the withdrawal"
+msgstr "J'ai vérifié, fermer le retrait"
+
+#. runtime
+msgid "Withdrawal closed in the wallet. If the exchange still sends it, the coins will arrive as usual."
+msgstr "Retrait fermé dans le portefeuille. Si la bourse l'envoie quand même, les pièces arriveront comme d'habitude."
+
+#. runtime
+msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
+msgstr "Vous avez déjà un contact dont le nom a la même apparence. Celui-ci est enregistré sous « {} ». Vérifiez le nom avant de payer."

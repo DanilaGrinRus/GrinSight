@@ -1,5 +1,6 @@
 //! Read GitHub's latest published stable release redirect, without following it.
-use super::{failure, limit, Asker, Failure};
+use super::{failure, left, Asker, Failure};
+use crate::deadline::Socket;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use rustls::pki_types::ServerName;
@@ -40,16 +41,16 @@ impl Asker {
     }
 
     fn release_from(
-        mut tls: rustls::StreamOwned<rustls::ClientConnection, TcpStream>,
+        mut tls: rustls::StreamOwned<rustls::ClientConnection, Socket>,
         deadline: Instant,
     ) -> Result<String, Failure> {
-        limit(&tls.sock, deadline)?;
+        left(deadline)?;
         tls.write_all(REQUEST)
             .and_then(|()| tls.flush())
             .map_err(|e| failure(&e))?;
         let (bytes, end) = read_header_block(
             |buffer| {
-                limit(&tls.sock, deadline)?;
+                left(deadline)?;
                 read_head_chunk(&mut tls, buffer)
             },
             Failure::Format("incomplete release headers"),

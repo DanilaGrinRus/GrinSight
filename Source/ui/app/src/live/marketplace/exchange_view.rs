@@ -204,6 +204,10 @@ fn exchange_operation(value: &Value) -> &'static str {
             ),
             (_, "unknown") => tr("Transfer outcome is unknown", "Исход перевода неизвестен"),
             (_, "confirmed") => tr("Transfer confirmed by the wallet", "Перевод подтверждён кошельком"),
+            ("withdrawal", "cancelled") if flag(value, "closed") => tr(
+                "Withdrawal closed in the wallet. If the exchange still sends it, the coins will arrive as usual.",
+                "Вывод закрыт в кошельке. Если биржа всё же отправит его, монеты придут как обычно.",
+            ),
             (_, "cancelled") => tr("Transfer cancelled", "Перевод отменён"),
             (_, "offered") => tr("Waiting for the unsigned offer to expire", "Ждём истечения предложения без подписи"),
             _ => "",
@@ -396,6 +400,12 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
     let stage = field(operation, "stage");
     let pending = matches!(stage, "unknown" | "starting" | "offered" | "awaiting_chain" | "submitted");
     m.set_can_recheck_funding(signed_in && pending);
+    let close_after = operation.get("close_after").and_then(Value::as_u64)
+        .filter(|_| signed_in && field(operation, "kind") == "withdrawal");
+    m.set_can_close_funding(close_after == Some(0));
+    m.set_close_funding_wait(close_after.filter(|wait| *wait > 0)
+        .map(super::super::span_words).unwrap_or_default().into());
+    m.set_close_funding_held(close_after == Some(0) && flag(operation, "close_held"));
     let unsigned = operation.get("unsigned_expires").and_then(Value::as_u64)
         .filter(|_| enabled && field(operation, "kind") == "withdrawal"
             && matches!(stage, "unknown" | "offered" | "starting"));
@@ -586,12 +596,14 @@ fn show_trading(app: &App, value: &Value, signed_in: bool) {
             Some("placed") => "placed",
             Some("unknown") => "unknown",
             Some("absent") => "absent",
+            Some("closed_unproved") => "closed",
             Some("rejected") => "rejected",
             Some("failed") => "failed",
             _ => "",
         }
         .into(),
     );
+    show_order_close(&m, value.get("order_close").filter(|_| signed_in).unwrap_or(&Value::Null));
     m.set_placed_filled(text("filled").into());
     m.set_placed_resting(text("resting").into());
     let listed = value
@@ -645,6 +657,29 @@ fn show_trading(app: &App, value: &Value, signed_in: bool) {
         })
         .collect::<Vec<_>>();
     m.set_own_trades(model(rows));
+}
+
+/// An order whose answer was lost: what is missing before the owner may close it.
+fn show_order_close(m: &Marketplace<'_>, value: &Value) {
+    let terms = (|| {
+        let (_, quote) = pair(field(value, "market"))?;
+        let side = if buying(value)? { tr("Buy", "Купить") } else { tr("Sell", "Продать") };
+        Some(format!("{side} · {} GRIN · {} {quote}",
+            safe_decimal(field(value, "qty"))?, safe_decimal(field(value, "price"))?))
+    })();
+    let wait = value.get("wait").and_then(Value::as_u64).unwrap_or(0);
+    let step = match (&terms, field(value, "check")) {
+        // what cannot be shown cannot be agreed to
+        (None, _) => "",
+        (_, "listed") => "listed",
+        (_, "clear") if flag(value, "complete") => "clear",
+        (_, "clear") => "cut",
+        _ if wait > 0 => "wait",
+        _ => "check",
+    };
+    m.set_order_close(step.into());
+    m.set_order_close_wait(if step == "wait" { super::super::span_words(wait) } else { String::new() }.into());
+    m.set_order_close_terms(terms.unwrap_or_default().into());
 }
 
 fn exchange_asset_status(asset: &str, value: &Value) -> Option<ExchangeLine> {

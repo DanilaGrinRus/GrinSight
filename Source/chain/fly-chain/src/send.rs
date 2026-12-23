@@ -22,15 +22,14 @@
 //! node directly, from this computer's address. Without that agreement the
 //! wallet is told why the transaction did not go, and it is tried again.
 use crate::adapter::Event;
+use crate::greeting;
 use fly_chain_headers::Net;
 use fly_chain_tips::{Asker, Source};
 use grin_core::core::Transaction;
-use grin_core::pow::Difficulty;
 use grin_p2p::handshake::Handshake;
 use grin_p2p::types::NetAdapter;
-use grin_p2p::{Capabilities, Peer, PeerAddr};
 use std::io;
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
@@ -360,9 +359,7 @@ impl Stop {
     fn cancel(&self) {
         self.generation.store(true, Ordering::Release);
         if let Some(socket) = self.socket.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            let _ = socket.shutdown(Shutdown::Both);
-            #[cfg(windows)]
-            fly_windows_socket::cancel_pending(&socket);
+            greeting::hang_up(&socket);
         }
     }
 }
@@ -436,11 +433,12 @@ struct Gate {
 }
 
 impl Gate {
-    fn check(&self, stop:&Stop) -> Result<(), Failed> {
+    /// `stem_to`: the node of the network the stem is about to go to.
+    fn check(&self, stop:&Stop, stem_to: Option<SocketAddr>) -> Result<(), Failed> {
         let refused = || Failed::held(HELD);
         if stop.stopped() { return Err(refused()); }
         let (reply, inbox) = sync_channel(1);
-        self.events.try_send(Event::AuthorizePost { origin: self.origin.clone(), key: self.key.clone(), reply })
+        self.events.try_send(Event::AuthorizePost { origin: self.origin.clone(), key: self.key.clone(), stem_to, reply })
             .map_err(|_| refused())?;
         for _ in 0..100 {
             match inbox.recv_timeout(Duration::from_millis(20)) {
@@ -504,7 +502,7 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
             });
             let held = std::cell::Cell::new(false);
             let answer = request.call_guarded(source, &body, wait, || {
-                held.set(gate.check(stop).is_err());
+                held.set(gate.check(stop, None).is_err());
                 !held.get()
             });
             stop.clear_socket();
@@ -532,7 +530,7 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
                 }),
         };
         let result = conn.and_then(|conn| stop.track(conn).map_err(|e| e.to_string())).map_err(Failed::tor)
-            .and_then(|conn| stem(setup, conn, to, &job.tx, stop, gate));
+            .and_then(|conn| stem(setup, conn, (to, greeting::WITHIN), &job.tx, stop, gate));
         stop.clear_socket();
         match result {
             Ok(()) => return Ok(Way::Network { to }),
@@ -543,22 +541,21 @@ fn send(setup: &mut Setup, job: &Job, stop: &Arc<Stop>, gate:&Gate) -> Result<Wa
     Err(why.untried())
 }
 
-/// Hand `tx` as a stem transaction to the node behind `at`.
-fn stem(setup: &Setup, conn: TcpStream, peer_addr: SocketAddr, tx: &Transaction, stop: &Stop, gate:&Gate) -> Result<(), Failed> {
+/// Hand `tx` as a stem transaction to the node behind `conn`, which has so
+/// long for the whole handshake: other payments wait for this thread.
+fn stem(setup: &Setup, conn: TcpStream, (peer_addr, within): (SocketAddr, Duration), tx: &Transaction, stop: &Stop, gate:&Gate) -> Result<(), Failed> {
     {
         conn.set_read_timeout(Some(CALL_WITHIN)).map_err(|e| Failed::tor(e.to_string()))?;
         conn.set_write_timeout(Some(CALL_WITHIN)).map_err(|e| Failed::tor(e.to_string()))?;
     }
-    // this process listens nowhere; it says so
-    let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
-    let peer = Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(1), nowhere, PeerAddr(peer_addr), &setup.handshake, setup.adapter.clone())
+    let peer = greeting::greet(conn, peer_addr, 1, &setup.handshake, setup.adapter.clone(), within)
         // reached through Tor and refused: Tor did its part
         .map_err(|_| Failed::node("the node did not take the connection"))?;
     let sent = stop.check().map_err(Failed::held).and_then(|()| {
         if !stop.allowed(&peer_addr) {
             return Err(Failed::held("this node has been retired"));
         }
-        gate.check(stop)?;
+        gate.check(stop, Some(peer_addr))?;
         peer.send_stem_transaction(tx).map_err(|_| Failed::tor("the transaction could not be written"))
     });
     // The peer writes on a separate thread. Cancellation unparks this worker.
@@ -617,17 +614,57 @@ mod tests {
             let expected = gate.origin.clone();
             s.spawn(move || {
                 for allowed in [true, false] {
-                    let Ok(Event::AuthorizePost{origin, key, reply}) = inbox.recv() else { panic!("no check") };
+                    let Ok(Event::AuthorizePost{origin, key, reply, ..}) = inbox.recv() else { panic!("no check") };
                     assert_eq!(key, vec![[2;33]]);
                     assert!(Arc::ptr_eq(&origin, &expected));
                     assert!(reply.send(allowed).is_ok());
                 }
             });
-            assert!(gate.check(&stop).is_ok());
-            assert!(gate.check(&stop).is_err());
+            assert!(gate.check(&stop, None).is_ok());
+            assert!(gate.check(&stop, None).is_err());
         });
 
-        assert!(gate.check(&stop).is_err());
+        assert!(gate.check(&stop, None).is_err());
+    }
+
+    fn stem_setup() -> Setup {
+        let (handshake, adapter) = greeting::fixture::ours();
+        Setup { dial: Dial::Off, off: Arc::default(), sources: Vec::new(), own: 0, asker: None, handshake: Arc::new(handshake), adapter }
+    }
+
+    /// One thread sends all payments: a node that answers a byte at a time
+    /// must not keep it.
+    #[test]
+    fn a_node_that_drips_its_handshake_does_not_hold_the_payments() {
+        let setup = stem_setup();
+        let (addr, node) = greeting::fixture::dripping().unwrap();
+        let (events, _inbox) = sync_channel(1);
+        let gate = Gate { events, origin: Arc::new(()), key: vec![[2; 33]] };
+        let began = std::time::Instant::now();
+        let ended = stem(&setup, TcpStream::connect(addr).unwrap(), (addr, Duration::from_millis(200)), &Transaction::empty(), &Stop::new(Arc::default()), &gate);
+        assert!(began.elapsed() < Duration::from_millis(1_400));
+        assert_eq!(ended.err().map(|e| e.cause), Some(Cause::Node), "the next node is tried, not the direct way");
+        node.join().unwrap();
+    }
+
+    #[test]
+    fn the_node_a_stem_goes_to_is_named_before_it_gets_the_stem() {
+        let setup = stem_setup();
+        let (addr, node) = greeting::fixture::polite().unwrap();
+        let (events, inbox) = sync_channel(1);
+        let gate = Gate { events, origin: Arc::new(()), key: vec![[2; 33]] };
+        std::thread::scope(|s| {
+            let asked = s.spawn(move || {
+                let Ok(Event::AuthorizePost { stem_to, reply, .. }) = inbox.recv() else { panic!("no check") };
+                reply.send(false).unwrap();
+                stem_to
+            });
+            let ended = stem(&setup, TcpStream::connect(addr).unwrap(), (addr, Duration::from_secs(3)), &Transaction::empty(), &Stop::new(Arc::default()), &gate);
+            assert_eq!(ended, Err(Failed::held(HELD)));
+            drop(gate);
+            assert_eq!(asked.join().unwrap(), Some(addr));
+        });
+        node.join().unwrap().unwrap();
     }
 
     /// Whatever makes this program's own check stop a sending - the main
@@ -645,18 +682,18 @@ mod tests {
             s.spawn(move || {
                 if let Ok(Event::AuthorizePost { reply, .. }) = inbox.recv() { let _ = reply.send(false); }
             });
-            assert_eq!(gate.check(&stop), held, "the main loop answered false");
+            assert_eq!(gate.check(&stop, None), held, "the main loop answered false");
         });
         // the event queue is full: nothing reads it
         let (events, _inbox) = sync_channel(1);
         let gate = Gate { events: events.clone(), origin: Arc::new(()), key: vec![[2; 33]] };
         let (reply, _keep) = sync_channel(1);
-        events.try_send(Event::AuthorizePost { origin: gate.origin.clone(), key: Vec::new(), reply }).ok().unwrap();
-        assert_eq!(gate.check(&stop), held, "the event queue is full");
+        events.try_send(Event::AuthorizePost { origin: gate.origin.clone(), key: Vec::new(), stem_to: None, reply }).ok().unwrap();
+        assert_eq!(gate.check(&stop, None), held, "the event queue is full");
         // the main loop holds the question and stays silent
         let (events, inbox) = sync_channel(1);
         let gate = Gate { events, origin: Arc::new(()), key: vec![[2; 33]] };
-        assert_eq!(gate.check(&stop), held, "the main loop is silent");
+        assert_eq!(gate.check(&stop, None), held, "the main loop is silent");
         drop(inbox);
         assert_ne!(HELD, TOR_DOWN);
     }
@@ -834,7 +871,7 @@ mod bridge_tests {
         let Dial::Routed(route @ crate::net::Route::Loopback) = selected else {
             return Err(io::Error::other("fixture has no loopback route"));
         };
-        let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let listener = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
         let local = listener.local_addr()?;
         let api = Source::own(&format!("https://localhost:{}", local.port()))
             .ok_or_else(|| io::Error::other("invalid fixture API"))?;

@@ -5183,9 +5183,11 @@ msgstr "取消这笔付款？"
 msgid "At the exchange"
 msgstr "在交易所"
 
+#. runtime
 msgid "Buy"
 msgstr "买入"
 
+#. runtime
 msgid "Sell"
 msgstr "卖出"
 
@@ -11879,3 +11881,65 @@ msgstr "您已接受的付款的回复已保存，但尚未确认送达。请在
 #. runtime
 msgid "You agreed to an invoice, and its issuer still needs your reply. Paste the same invoice in “Receive” again: the wallet gives the reply and pays nothing twice."
 msgstr "您已同意支付一张账单，但开票方仍需要您的回复。请在“接收”中再次粘贴同一账单：钱包会给出回复，且不会重复付款。"
+
+msgid "Keep waiting"
+msgstr "继续等待"
+
+msgid "If the exchange still gives no answer, you can close this order here in {}."
+msgstr "如果交易所仍无答复，您可以在 {} 后在此关闭该订单。"
+
+msgid "The exchange has an open order with the same terms. Cancel it in your open orders, then check the order status again."
+msgstr "交易所中有一个条件相同的未成交订单。请在未成交订单中取消它，然后再次检查订单状态。"
+
+msgid "Check the order status once more. If there is still no answer, you can then close the order here."
+msgstr "请再检查一次订单状态。如果仍无答复，您就可以在此关闭该订单。"
+
+msgid "Close this order…"
+msgstr "关闭此订单…"
+
+msgid "Close the order without an answer?"
+msgstr "在没有答复的情况下关闭订单？"
+
+msgid "The wallet cannot tell whether this order was carried out. First open OrkoSwap and look at your trades, open orders and balance."
+msgstr "钱包无法判断此订单是否已执行。请先打开 OrkoSwap，查看您的成交记录、未成交订单和余额。"
+
+msgid "The exchange did not confirm that its list of open orders is complete."
+msgstr "交易所未确认其未成交订单列表是完整的。"
+
+msgid "If the order was carried out, placing it again will buy or sell a second time."
+msgstr "如果订单已执行，再次下单将重复买入或卖出。"
+
+msgid "I have checked, close the order"
+msgstr "我已核对，关闭订单"
+
+msgid "You closed this order without an answer from the exchange. Look at your trades and balance before you place it again."
+msgstr "您在交易所未答复的情况下关闭了此订单。再次下单前，请查看您的成交记录和余额。"
+
+msgid "If the exchange still gives no answer, you can close this withdrawal here in {}. Keep the wallet open until then."
+msgstr "如果交易所仍无答复，您可以在 {} 后在此关闭该提现。在此之前请保持钱包打开。"
+
+msgid "The wallet has not finished checking the latest blocks for this withdrawal. Wait a few minutes and try again."
+msgstr "钱包尚未完成对此提现的最新区块检查。请等待几分钟后重试。"
+
+msgid "Close this withdrawal…"
+msgstr "关闭此提现…"
+
+msgid "Close the withdrawal without an answer?"
+msgstr "在没有答复的情况下关闭提现？"
+
+msgid "The wallet cannot tell whether the exchange accepted this withdrawal. First open OrkoSwap and look at your withdrawals and balance."
+msgstr "钱包无法判断交易所是否接受了此提现。请先打开 OrkoSwap，查看您的提现记录和余额。"
+
+msgid "The exchange may still send it. Then the coins will arrive in this wallet as usual. Closing here cancels nothing at the exchange."
+msgstr "交易所仍可能发送该提现，届时币将照常到达此钱包。在此关闭不会取消交易所中的任何操作。"
+
+msgid "I have checked, close the withdrawal"
+msgstr "我已核对，关闭提现"
+
+#. runtime
+msgid "Withdrawal closed in the wallet. If the exchange still sends it, the coins will arrive as usual."
+msgstr "提现已在钱包中关闭。如果交易所仍然发送，币将照常到账。"
+
+#. runtime
+msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
+msgstr "您已有一个名称看起来相同的联系人。此联系人已保存为“{}”。付款前请核对名称。"

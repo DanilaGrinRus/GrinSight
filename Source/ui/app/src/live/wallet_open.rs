@@ -85,6 +85,12 @@ pub(super) fn forget_notes(notes: &Notes) {
     if let Ok(mut queued) = notes.lock() { queued.clear(); }
 }
 
+/// The same for a wallet deleted, made or restored in the process that runs:
+/// its queue goes on, and the next wallet of this folder reads it.
+pub(super) fn forget_queued() {
+    if let Some(notes) = with(|f| f.notes.clone()) { forget_notes(&notes); }
+}
+
 pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, mode: OpenMode) {
     if app.get_page() != 0 || app.get_busy() {
         return;
@@ -626,6 +632,7 @@ pub(super) fn wire_create(app: &App) {
             },
             move |app, out| {
                 app.set_busy(false);
+                if out.is_ok() { forget_queued(); }
                 match out {
                     Ok((words, password)) if app.get_page() == 2 && app.get_create_step() == 0 => show_backup(app, words, password),
                     // The page was closed meanwhile (Android took the screen
@@ -746,6 +753,7 @@ pub(super) fn wire_create(app: &App) {
                 app.set_busy(false);
                 match out {
                     Ok(reply) => {
+                        forget_queued();
                         app.set_has_profile(true);
                         app.set_login_error(SharedString::new());
                         transfer_file::forget_copy(app);

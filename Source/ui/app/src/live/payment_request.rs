@@ -107,9 +107,12 @@ pub(super) fn receive(app: &App, envelope: String) {
     let Some(client) = client() else { return };
     if app.get_sheet_busy() { return; }
     app.set_sheet_busy(true);
-    spawn(app, move || client.call("paycore.request.receive", json!({"slate":envelope}), SIGN), |app, result| {
+    let asker = Asker::now(app);
+    spawn(app, move || client.call("paycore.request.receive", json!({"slate":envelope}), SIGN), move |app, result| {
         refresh(app);
-        if app.get_sheet() != 4 { return; }
+        let open = asker.is_open(app);
+        asker.release(app);
+        if !open { return; }
         let reply = match result {
             Ok(v) => text(&v, "slate").filter(|s| !s.is_empty()),
             Err(e) => return sheet_error(app, error(&e)),
@@ -512,6 +515,26 @@ mod ask_tests {
         assert_eq!(request_states(&[line(100)], &[transfer(1001), transfer(1002)]), review);
         // An older transfer outside the time tolerance cannot block a fresh request.
         assert_eq!(request_states(&[line(100)], &[transfer(399)]), [(4, String::new(), false)]);
+    }
+
+    #[test]
+    fn a_request_from_the_archive_is_never_offered_for_payment() {
+        let id = "aaaaaaaaaaaaaaaa";
+        let line = |out: bool, at: u64, state: &str| (out, at, ask_link(id, 100), state.to_owned());
+        let archive = (5, "from the archive".to_string(), false);
+        for out in [false, true] {
+            assert_eq!(request_states(&[line(out, 1_000, "archived")], &[]), [archive.clone()]);
+            // the same request sent again does not bring the button back, in either order
+            for (first, second) in [("archived", ""), ("", "archived")] {
+                assert_eq!(request_states(&[line(out, 1_000, first), line(out, 1_001, second)], &[]), [archive.clone()]);
+            }
+            // what is known of it is still said
+            let answer = (!out, 1_005, answer_link(id, "declined"), "archived".to_owned());
+            assert_eq!(request_states(&[line(out, 1_000, "archived"), answer], &[]), [(5, "declined".to_string(), false)]);
+            // an archived request of the other side is another request
+            assert_eq!(request_states(&[line(out, 1_000, ""), line(!out, 1_001, "archived")], &[]).first().map(|card| card.0), Some(4));
+        }
+        assert_eq!(request_states(&[line(false, 1_000, "")], &[]), [(4, String::new(), false)]);
     }
 
     #[test]

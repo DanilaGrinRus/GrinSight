@@ -1404,14 +1404,18 @@ fn direct_note(waiting: bool, agreed: bool, tor_off: bool) -> &'static str {
 }
 
 /// Finish a local invoice with the payer’s answer. If an invoice is open,
-/// reject replies for any other invoice.
-fn finish_invoice(app: &App, expected: Option<String>, reply: String) {
+/// reject replies for any other invoice. `asker`: the window the reply was
+/// pasted into.
+fn finish_invoice(app: &App, asker: Asker, expected: Option<String>, reply: String) {
     let Some(client) = client() else { return };
     if reply.is_empty() {
         return sheet_error(app, tr("Paste the payer's answer", "Вставьте ответ плательщика"));
     }
-    app.set_sheet_busy(true);
-    app.set_sheet_error(SharedString::new());
+    // the text may have been read only after its window was closed
+    if asker.is_open(app) {
+        app.set_sheet_busy(true);
+        app.set_sheet_error(SharedString::new());
+    }
     spawn(
         app,
         move || {
@@ -1422,16 +1426,19 @@ fn finish_invoice(app: &App, expected: Option<String>, reply: String) {
             };
             client.call("paycore.invoice.finalize", json!({ "slate_id": id, "slate": reply }), SIGN).map(|_| Ok(id))
         },
-        |app, out: Result<Result<String, &'static str>, CallError>| match out {
-            Ok(Ok(id)) => {
-                with(|f| f.issued = None);
-                close_sheet(app);
-                show_signed_notice(app, id, Instant::now());
-                refresh(app);
+        move |app, out: Result<Result<String, &'static str>, CallError>| {
+            let open = asker.is_open(app);
+            asker.release(app);
+            match out {
+                Ok(Ok(id)) => {
+                    if open { close_sheet(app); }
+                    show_signed_notice(app, id, Instant::now());
+                    refresh(app);
+                }
+                Ok(Err(why)) => answer_error(app, open, why),
+                Err(CallError::Rpc { name, .. }) if name == "not_found" => answer_error(app, open, tr("This wallet made no such invoice", "Такого счёта этот кошелёк не выставлял")),
+                Err(e) => answer_error(app, open, say_invoice(&e)),
             }
-            Ok(Err(why)) => sheet_error(app, why),
-            Err(CallError::Rpc { name, .. }) if name == "not_found" => sheet_error(app, tr("This wallet made no such invoice", "Такого счёта этот кошелёк не выставлял")),
-            Err(e) => sheet_error(app, say_invoice(&e)),
         },
     );
 }
@@ -1950,26 +1957,31 @@ fn install_rest(app: &App) {
         let added_name = typed_name.clone();
         let method = if params.get("key").is_some() { "paycore.contacts.set" } else { "paycore.contacts.add" };
         app.set_sheet_busy(true);
+        let asker = Asker::now(&app);
         spawn(
             &app,
             move || client.call(method, params, QUICK),
-            move |app, out| match out {
-                Ok(result) if result.get("added") == Some(&Value::Bool(false)) => {
-                    sheet_error(app, fill(tr("Already in contacts: {}", "Уже в контактах: {}"), &[saved.as_deref().unwrap_or_default()]));
-                }
-                Ok(_) => {
-                    if let Some(saved) = saved {
-                        if adding {
-                            contact_phrase::after_add(app, saved.clone());
-                            notices::note(app, notices::BOOK, &fill(tr("Contact added: {}", "Контакт добавлен: {}"), &[&added_name]), "");
-                        }
-                        with(|f| f.phrase_checks.saved(saved));
+            move |app, out| {
+                let open = asker.is_open(app);
+                asker.release(app);
+                match out {
+                    Ok(result) if result.get("added") == Some(&Value::Bool(false)) => {
+                        answer_error(app, open, fill(tr("Already in contacts: {}", "Уже в контактах: {}"), &[saved.as_deref().unwrap_or_default()]));
                     }
-                    close_sheet(app);
-                    refresh(app);
+                    Ok(_) => {
+                        if let Some(saved) = saved {
+                            if adding {
+                                contact_phrase::after_add(app, saved.clone());
+                                notices::note(app, notices::BOOK, &fill(tr("Contact added: {}", "Контакт добавлен: {}"), &[&added_name]), "");
+                            }
+                            with(|f| f.phrase_checks.saved(saved));
+                        }
+                        if open { close_sheet(app); }
+                        refresh(app);
+                    }
+                    Err(CallError::Rpc { name, .. }) if name == "invalid_params" => answer_error(app, open, tr("Broken message key", "Ключ для сообщений с ошибкой")),
+                    Err(e) => answer_error(app, open, say(&e)),
                 }
-                Err(CallError::Rpc { name, .. }) if name == "invalid_params" => sheet_error(app, tr("Broken message key", "Ключ для сообщений с ошибкой")),
-                Err(e) => sheet_error(app, say(&e)),
             },
         );
     });

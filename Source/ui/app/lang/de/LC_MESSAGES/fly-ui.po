@@ -5183,9 +5183,11 @@ msgstr "Diese Zahlung abbrechen?"
 msgid "At the exchange"
 msgstr "Auf der Börse"
 
+#. runtime
 msgid "Buy"
 msgstr "Kauf"
 
+#. runtime
 msgid "Sell"
 msgstr "Verkauf"
 
@@ -11879,3 +11881,65 @@ msgstr "Die Antwort auf eine angenommene Zahlung ist gespeichert, ihre Zustellun
 #. runtime
 msgid "You agreed to an invoice, and its issuer still needs your reply. Paste the same invoice in “Receive” again: the wallet gives the reply and pays nothing twice."
 msgstr "Sie haben einer Rechnung zugestimmt, und der Aussteller benötigt noch Ihre Antwort. Fügen Sie dieselbe Rechnung unter „Empfangen“ erneut ein: Das Wallet gibt die Antwort aus und zahlt nichts doppelt."
+
+msgid "Keep waiting"
+msgstr "Weiter warten"
+
+msgid "If the exchange still gives no answer, you can close this order here in {}."
+msgstr "Wenn die Börse weiterhin nicht antwortet, können Sie diesen Auftrag hier in {} schließen."
+
+msgid "The exchange has an open order with the same terms. Cancel it in your open orders, then check the order status again."
+msgstr "An der Börse gibt es einen offenen Auftrag mit denselben Bedingungen. Stornieren Sie ihn unter Ihren offenen Aufträgen und prüfen Sie den Status erneut."
+
+msgid "Check the order status once more. If there is still no answer, you can then close the order here."
+msgstr "Prüfen Sie den Auftragsstatus noch einmal. Kommt weiterhin keine Antwort, können Sie den Auftrag hier schließen."
+
+msgid "Close this order…"
+msgstr "Diesen Auftrag schließen…"
+
+msgid "Close the order without an answer?"
+msgstr "Auftrag ohne Antwort schließen?"
+
+msgid "The wallet cannot tell whether this order was carried out. First open OrkoSwap and look at your trades, open orders and balance."
+msgstr "Das Wallet kann nicht feststellen, ob dieser Auftrag ausgeführt wurde. Öffnen Sie zuerst OrkoSwap und prüfen Sie Ihre Abschlüsse, offenen Aufträge und Ihr Guthaben."
+
+msgid "The exchange did not confirm that its list of open orders is complete."
+msgstr "Die Börse hat nicht bestätigt, dass ihre Liste offener Aufträge vollständig ist."
+
+msgid "If the order was carried out, placing it again will buy or sell a second time."
+msgstr "Wenn der Auftrag ausgeführt wurde, kaufen oder verkaufen Sie mit einem neuen Auftrag ein zweites Mal."
+
+msgid "I have checked, close the order"
+msgstr "Ich habe geprüft, Auftrag schließen"
+
+msgid "You closed this order without an answer from the exchange. Look at your trades and balance before you place it again."
+msgstr "Sie haben diesen Auftrag ohne Antwort der Börse geschlossen. Prüfen Sie Ihre Abschlüsse und Ihr Guthaben, bevor Sie ihn erneut erteilen."
+
+msgid "If the exchange still gives no answer, you can close this withdrawal here in {}. Keep the wallet open until then."
+msgstr "Wenn die Börse weiterhin nicht antwortet, können Sie diese Auszahlung hier in {} schließen. Lassen Sie das Wallet bis dahin geöffnet."
+
+msgid "The wallet has not finished checking the latest blocks for this withdrawal. Wait a few minutes and try again."
+msgstr "Das Wallet hat die neuesten Blöcke für diese Auszahlung noch nicht fertig geprüft. Warten Sie einige Minuten und versuchen Sie es erneut."
+
+msgid "Close this withdrawal…"
+msgstr "Diese Auszahlung schließen…"
+
+msgid "Close the withdrawal without an answer?"
+msgstr "Auszahlung ohne Antwort schließen?"
+
+msgid "The wallet cannot tell whether the exchange accepted this withdrawal. First open OrkoSwap and look at your withdrawals and balance."
+msgstr "Das Wallet kann nicht feststellen, ob die Börse diese Auszahlung angenommen hat. Öffnen Sie zuerst OrkoSwap und prüfen Sie Ihre Auszahlungen und Ihr Guthaben."
+
+msgid "The exchange may still send it. Then the coins will arrive in this wallet as usual. Closing here cancels nothing at the exchange."
+msgstr "Die Börse kann sie noch senden. Dann treffen die Coins wie gewohnt in diesem Wallet ein. Das Schließen hier storniert an der Börse nichts."
+
+msgid "I have checked, close the withdrawal"
+msgstr "Ich habe geprüft, Auszahlung schließen"
+
+#. runtime
+msgid "Withdrawal closed in the wallet. If the exchange still sends it, the coins will arrive as usual."
+msgstr "Auszahlung im Wallet geschlossen. Sendet die Börse sie noch, treffen die Coins wie gewohnt ein."
+
+#. runtime
+msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
+msgstr "Sie haben bereits einen Kontakt mit einem gleich aussehenden Namen. Dieser wurde als „{}“ gespeichert. Prüfen Sie den Namen, bevor Sie zahlen."

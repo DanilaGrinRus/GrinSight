@@ -215,6 +215,40 @@ fn no_longer_than_allowed() -> TestResult {
     Ok(())
 }
 
+/// Bytes that come one by one, each in time, inside one record: no read
+/// ends the wait, the deadline has to.
+#[test]
+fn a_record_that_drips_does_not_stretch_the_deadline() -> TestResult {
+    let within = Duration::from_millis(300);
+    let slack = Duration::from_millis(1500);
+
+    // During the handshake: no certificate is needed for this.
+    let listener = TcpListener::bind("127.0.0.1:0").checked()?;
+    let at = listener.local_addr().checked()?;
+    let server = thread::spawn(move || {
+        let Ok((mut socket, _)) = listener.accept() else { return };
+        // a handshake record of 16 KB
+        if socket.write_all(&[22, 3, 3, 0x40, 0]).is_err() { return }
+        for _ in 0..60 {
+            thread::sleep(Duration::from_millis(50));
+            if socket.write_all(&[2]).is_err() { return }
+        }
+    });
+    let started = Instant::now();
+    assert_eq!(asker()?.ask_at(&local(at.port())?, &[at], within).err(), Some(Failure::Late));
+    let elapsed = started.elapsed();
+    assert!(elapsed >= within && elapsed < slack, "handshake {elapsed:?}");
+    server.join().checked()?;
+
+    // After it: the answer in one record.
+    let server = serve("localhost", Then::DripRecord(ok(&tip_json(1)), Duration::from_millis(50)))?;
+    let started = Instant::now();
+    assert_eq!(ask(&server, within)?.err(), Some(Failure::Late));
+    let elapsed = started.elapsed();
+    assert!(elapsed >= within && elapsed < slack, "answer {elapsed:?}");
+    Ok(())
+}
+
 #[test]
 fn no_more_than_is_read_from_a_stranger() -> TestResult {
     let endless = format!("HTTP/1.1 200 OK\r\n\r\n{}", "a".repeat(MAX_BODY * 4));

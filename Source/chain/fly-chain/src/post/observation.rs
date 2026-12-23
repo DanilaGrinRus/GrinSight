@@ -13,9 +13,10 @@ pub(super) struct Window {
     sources: Vec<u64>,
     first: Option<u64>,
     last: Option<u64>,
-    /// The node the direct stem was given to, if it can be told apart.
-    stem_to: Option<u64>,
-    /// When a node other than that one last handed the transaction over.
+    /// The nodes the stem was given to, as far as they can be told apart.
+    /// Each try through Tor goes to another one.
+    stem_to: Vec<u64>,
+    /// When a node other than those last handed the transaction over.
     seen_at: Option<Instant>,
 }
 
@@ -27,12 +28,12 @@ impl Window {
         *self = Self {
             reorg: Some(now),
             // who got the stem does not change with the chain
-            stem_to: self.stem_to,
+            stem_to: std::mem::take(&mut self.stem_to),
             ..Self::default()
         };
     }
     pub(super) fn echo(&self, source: Option<u64>) -> bool {
-        source.is_some() && source == self.stem_to
+        source.is_some_and(|id| self.stem_to.contains(&id))
     }
     pub(super) fn seen(&mut self, now: Instant) {
         self.seen_at = Some(now);
@@ -92,9 +93,19 @@ impl Outbox {
     }
     /// The direct stem of `tx` was given to the node with this tag.
     pub(crate) fn stem_given(&mut self, tx: &Transaction, to: Option<u64>) {
-        let key = excesses(tx);
-        if let Some(s) = self.sent.iter_mut().find(|s| s.excesses == key) {
-            s.observation.stem_to = to;
+        self.stem_goes(&excesses(tx), to);
+    }
+    /// The stem of the transaction with these kernels goes to the node with
+    /// this tag, directly or through Tor.
+    pub(crate) fn stem_goes(&mut self, key: &[[u8; 33]], to: Option<u64>) {
+        let Some(id) = to else { return };
+        let Some(s) = self.sent.iter_mut().find(|s| s.excesses == key) else { return };
+        let given = &mut s.observation.stem_to;
+        if !given.contains(&id) {
+            if given.len() >= LIMIT {
+                given.remove(0);
+            }
+            given.push(id);
         }
     }
     pub(crate) fn transmitted(&mut self, tx: &Transaction, now: Instant) {
@@ -274,6 +285,29 @@ mod tests {
         let later = Instant::now();
         assert!(!out.observe(&hashes, echo, later));
         assert!(out.observe(&hashes, other, later));
+    }
+
+    #[test]
+    fn an_echo_from_a_node_the_stem_reached_through_tor_is_no_sighting() {
+        let tx = payment(41);
+        let now = Instant::now();
+        let hashes = [tx.kernels()[0].hash()];
+        let mut out = tracking(std::slice::from_ref(&tx), now);
+        let tag = |out: &Outbox, ip: &str| out.source_tag(ip.parse().unwrap(), None);
+        // two tries, each to another node
+        let given = [tag(&out, "192.0.2.1:3414"), tag(&out, "192.0.2.2:3414")];
+        for to in given {
+            out.stem_goes(&excesses(&tx), to);
+        }
+        for echo in given {
+            assert!(!out.observe(&hashes, echo, now));
+        }
+        assert_eq!(out.watched().len(), 1);
+        let due = out.tend(now + STEM_FOR, &[]);
+        assert!(matches!(&due[..], [Do::Send { fluff: true, .. }]), "{due:?}");
+        let other = tag(&out, "192.0.2.3:3414");
+        assert!(out.observe(&hashes, other, now + STEM_FOR));
+        assert!(out.watched().is_empty());
     }
 
     #[test]

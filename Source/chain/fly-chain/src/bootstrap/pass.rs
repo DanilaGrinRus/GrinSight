@@ -86,7 +86,7 @@ impl<'a> Pass<'a> {
         target: Option<u64>,
         count: u64,
     ) -> io::Result<()> {
-        let estimate = space::target(self.release, height, target, self.net);
+        let estimate = space::target(self.release, height, target);
         let bytes = space::required(estimate, count);
         self.wait(path, bytes, false)
     }
@@ -177,7 +177,7 @@ impl<'a> Pass<'a> {
     fn budget(&self, replay: &Replay, target: Option<u64>, index: &index::Index) -> u64 {
         let height = replay.verifier.tip().height;
         space::required(
-            space::target(self.release, height, target, self.net),
+            space::target(self.release, height, target),
             index.len(),
         )
     }

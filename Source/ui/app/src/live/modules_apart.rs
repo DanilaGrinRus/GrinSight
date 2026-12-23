@@ -144,6 +144,12 @@ shared_fields!(Exchange {
     draft: OrderDraft => get_draft, set_draft;
     order_draft_id: SharedString => get_order_draft_id, set_order_draft_id;
     can_recheck_funding: bool => get_can_recheck_funding, set_can_recheck_funding;
+    can_close_funding: bool => get_can_close_funding, set_can_close_funding;
+    close_funding_wait: SharedString => get_close_funding_wait, set_close_funding_wait;
+    close_funding_held: bool => get_close_funding_held, set_close_funding_held;
+    order_close: SharedString => get_order_close, set_order_close;
+    order_close_wait: SharedString => get_order_close_wait, set_order_close_wait;
+    order_close_terms: SharedString => get_order_close_terms, set_order_close_terms;
     placed_state: SharedString => get_placed_state, set_placed_state;
     placed_filled: SharedString => get_placed_filled, set_placed_filled;
     placed_resting: SharedString => get_placed_resting, set_placed_resting;

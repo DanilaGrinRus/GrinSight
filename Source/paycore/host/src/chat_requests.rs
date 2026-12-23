@@ -626,8 +626,12 @@ impl Service {
             .filter(|i| matches!(i.phase, Phase::Approving | Phase::Completing))
         {
             let mut params = serde_json::Map::new();
-            params.insert("key".into(), hex::encode(i.peer).into());
-            params.insert("name".into(), json!(i.name));
+            let key = hex::encode(i.peer);
+            // the list is read anew for each: two approved at once can be named alike
+            let name = crate::board_contact::name_to_save(
+                &mut |method, params| crate::board::through_bridge(bridge, method, params), &key, &[], &i.name);
+            params.insert("key".into(), key.into());
+            params.insert("name".into(), name.into());
             params.insert("chat_only".into(), Value::Bool(true));
             if !i.address.is_empty() {
                 let address = decode_address(self.net, &i.address).ok_or_else(|| bad_params("address"))?;

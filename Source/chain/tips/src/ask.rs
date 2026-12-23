@@ -9,6 +9,7 @@
 //! asks on a thread of its own.
 
 pub mod clock;
+use crate::deadline::Socket;
 use crate::http::{self, Bad};
 use crate::said::{self, NotSaid, Said};
 use crate::source::Source;
@@ -152,21 +153,23 @@ impl Asker {
     }
 
     fn secure_stream(&self, host: &str, addresses: &[SocketAddr], deadline: Instant)
-        -> Result<(StreamOwned<ClientConnection, TcpStream>, SocketAddr), Failure> {
+        -> Result<(StreamOwned<ClientConnection, Socket>, SocketAddr), Failure> {
         let name = ServerName::try_from(host.to_owned()).map_err(|_| Failure::Name)?;
         self.secure_on(name, direct(addresses, deadline)?, deadline)
     }
 
     fn secure_on(&self, name: ServerName<'static>, connection: (TcpStream, SocketAddr), deadline: Instant)
-        -> Result<(StreamOwned<ClientConnection, TcpStream>, SocketAddr), Failure> {
+        -> Result<(StreamOwned<ClientConnection, Socket>, SocketAddr), Failure> {
         let (socket, peer) = connection;
         let _ = socket.set_nodelay(true);
 
         let connection =
             ClientConnection::new(self.config.clone(), name).map_err(|_| Failure::Secure)?;
-        let mut tls = StreamOwned::new(connection, socket);
+        // One call into rustls can read many times. The socket itself keeps
+        // the deadline, so single bytes in time do not add up to more of it.
+        let mut tls = StreamOwned::new(connection, Socket(socket, deadline));
         while tls.conn.is_handshaking() {
-            limit(&tls.sock, deadline)?;
+            left(deadline)?;
             tls.conn.complete_io(&mut tls.sock).map_err(|e| failure(&e))?;
         }
 
@@ -203,7 +206,7 @@ impl Asker {
         };
         if !permit() { return Err(Failure::Connect); }
         let request = http::request(&source.host, source.port, &source.path, AGENT, body);
-        limit(&tls.sock, deadline)?;
+        left(deadline)?;
         let sent = Instant::now();
         tls.write_all(&request).map_err(|e| failure(&e))?;
         tls.flush().map_err(|e| failure(&e))?;
@@ -211,7 +214,7 @@ impl Asker {
         let mut bytes = Vec::new();
         let mut chunk = [0u8; 4096];
         let response = loop {
-            limit(&tls.sock, deadline)?;
+            left(deadline)?;
             let ended = match tls.read(&mut chunk) {
                 Ok(0) => true,
                 Ok(n) => {
@@ -333,17 +336,6 @@ fn left(deadline: Instant) -> Result<Duration, Failure> {
         return Err(Failure::Late);
     }
     Ok(left)
-}
-
-/// Use the remaining budget for each blocking operation. Winsock accepts
-/// whole milliseconds, so round up only the socket wait. The original
-/// monotonic deadline still governs whether the answer can be used.
-fn limit(socket: &TcpStream, deadline: Instant) -> Result<(), Failure> {
-    let left = crate::deadline::socket_wait(left(deadline)?);
-    socket
-        .set_read_timeout(Some(left))
-        .and_then(|()| socket.set_write_timeout(Some(left)))
-        .map_err(|_| Failure::Broken)
 }
 
 fn failure(error: &io::Error) -> Failure {

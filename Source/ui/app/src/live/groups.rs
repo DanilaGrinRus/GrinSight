@@ -324,19 +324,64 @@ struct Cached {
     lines: Vec<super::Said>,
     arrivals: Vec<(String, String)>,
 }
-static READ: std::sync::Mutex<BTreeMap<String, Cached>> = std::sync::Mutex::new(BTreeMap::new());
+
+/// What was read of the conversations of the wallet that is open.
+struct Read {
+    /// Which opening it is of: [`forget`] begins the next one.
+    opening: u64,
+    kept: BTreeMap<String, Cached>,
+}
+
+impl Read {
+    const fn new() -> Self {
+        Self { opening: 0, kept: BTreeMap::new() }
+    }
+}
+
+/// Never held while the wallet is asked: [`forget`] takes it on the window's
+/// thread when the wallet is locked, and must not wait for an answer.
+static READ: std::sync::Mutex<Read> = std::sync::Mutex::new(Read::new());
+
+/// The opening a background read belongs to; none once a panic spoilt the store.
+pub(super) fn opening() -> Option<u64> {
+    READ.lock().ok().map(|read| read.opening)
+}
+
+/// The wallet will not answer the next question either: it is busy, locked or gone.
+fn no_more(error: &CallError) -> bool {
+    match error {
+        CallError::Timeout | CallError::Gone => true,
+        CallError::Rpc { name, .. } => matches!(name.as_str(), "busy" | "locked"),
+    }
+}
 
 /// In the background refresh: the conversations that changed read again,
 /// and the groups gathered from all of them.
-pub(super) fn gather_from(summaries: &mut [super::view::ConversationSummary], choices: &Value, call: &mut dyn FnMut(&str, Value) -> Result<Value, CallError>) -> Vec<Group> {
-    let Ok(mut read) = READ.lock() else { return Vec::new() };
-    read.retain(|key, _| summaries.iter().any(|s| s.key == *key));
-    for summary in summaries {
-        if let Some(previous) = read.get(&summary.key).filter(|c| summary.revision.is_some() && c.revision == summary.revision) {
-            summary.preview = previous.preview.clone();
-            continue;
+pub(super) fn gather_from(opening: Option<u64>, summaries: &mut [super::view::ConversationSummary], choices: &Value, call: &mut dyn FnMut(&str, Value) -> Result<Value, CallError>) -> Vec<Group> {
+    gather_into(&READ, opening, summaries, choices, call)
+}
+
+fn gather_into(store: &std::sync::Mutex<Read>, opening: Option<u64>, summaries: &mut [super::view::ConversationSummary], choices: &Value, call: &mut dyn FnMut(&str, Value) -> Result<Value, CallError>) -> Vec<Group> {
+    let mut changed = Vec::new();
+    {
+        let Ok(mut read) = store.lock() else { return Vec::new() };
+        if opening != Some(read.opening) { return Vec::new(); }
+        read.kept.retain(|key, _| summaries.iter().any(|s| s.key == *key));
+        for summary in summaries {
+            match read.kept.get(&summary.key).filter(|c| summary.revision.is_some() && c.revision == summary.revision) {
+                Some(previous) => summary.preview = previous.preview.clone(),
+                None => changed.push(summary),
+            }
         }
-        let Ok(response) = call("paycore.messages.list", json!({ "key": summary.key })) else { continue };
+    }
+    let mut fresh = Vec::with_capacity(changed.len());
+    for summary in changed {
+        let response = match call("paycore.messages.list", json!({ "key": summary.key })) {
+            Ok(response) => response,
+            // What was not read stays as it was until the next refresh.
+            Err(error) if no_more(&error) => break,
+            Err(_) => continue,
+        };
         let Some(list) = apart::MessageList::read(&response) else { continue };
         let arrivals = field(&response, "messages").as_array().into_iter().flatten().filter_map(|m| {
             if !m.get("group_arrival")?.as_bool()? || m.get("dir")?.as_str()? != "in" { return None; }
@@ -346,20 +391,31 @@ pub(super) fn gather_from(summaries: &mut [super::view::ConversationSummary], ch
         }).collect();
         summary.preview = preview(&list.lines);
         let lines: Vec<super::Said> = list.lines.into_iter().filter(|(_, _, words, _)| is_group(words)).collect();
-        read.insert(summary.key.clone(), Cached { preview: summary.preview.clone(), revision: summary.revision.clone(), lines, arrivals });
+        fresh.push((summary.key.clone(), Cached { preview: summary.preview.clone(), revision: summary.revision.clone(), lines, arrivals }));
     }
-    let all: Vec<_> = read.iter().map(|(key, cached)| (key.clone(), cached.lines.clone())).collect();
+    let Ok(mut read) = store.lock() else { return Vec::new() };
+    // The wallet was locked meanwhile: the next one must not find these.
+    if opening != Some(read.opening) { return Vec::new(); }
+    read.kept.extend(fresh);
+    let all: Vec<_> = read.kept.iter().map(|(key, cached)| (key.clone(), cached.lines.clone())).collect();
     let mut groups = gather_with_choices(&all, choices);
     let mut by_id: BTreeMap<_, _> = groups.iter_mut().map(|g| (&g.id, &mut g.arrivals)).collect();
-    for (id, token) in read.values().flat_map(|c| &c.arrivals) {
+    for (id, token) in read.kept.values().flat_map(|c| &c.arrivals) {
         if let Some(arrivals) = by_id.get_mut(id) { arrivals.insert(token.clone()); }
     }
     groups
 }
 
+fn forget_read(store: &std::sync::Mutex<Read>) {
+    if let Ok(mut read) = store.lock() {
+        read.opening = read.opening.wrapping_add(1);
+        read.kept.clear();
+    }
+}
+
 /// A newly opened wallet starts with nothing read.
 pub(super) fn forget(app: &App) {
-    if let Ok(mut read) = READ.lock() { read.clear(); }
+    forget_read(&READ);
     OPEN.with(|o| o.borrow_mut().take());
     GROUPS.with(|g| g.borrow_mut().clear());
     PICKED.with(|p| *p.borrow_mut() = Picks::default());
@@ -1070,11 +1126,12 @@ mod tests {
     fn delivery_revision_updates_a_group_without_new_messages() {
         let incoming = line(false, 1, "", &[1, 2]).2;
         let outgoing = line(true, 1, "", &[1, 2]).2;
+        let store = std::sync::Mutex::new(Read::new());
         let read = |state: &str| {
             let summary = super::super::view::ConversationSummary {
                 key: key(2), count: 2, last_at: 1, preview: None, received: Some(0), revision: Some(state.to_owned()),
             };
-            gather_from(&mut [summary], &Value::Null, &mut |_, _| Ok(json!({"messages":[
+            gather_into(&store, Some(0), &mut [summary], &Value::Null, &mut |_, _| Ok(json!({"messages":[
                 {"dir":"in","at":1,"text":incoming,"state":"received","group_arrival":true},
                 {"dir":"out","at":1,"text":outgoing,"state":state}
             ]}))).remove(0)
@@ -1086,6 +1143,64 @@ mod tests {
         }
         assert_ne!(delivery_state(&["expired".into()]), delivery_state(&["waiting".into()]));
         assert_ne!(delivery_state(&["expired".into()]), delivery_state(&["relay_accepted".into()]));
+    }
+
+    fn summary(n: u8) -> super::super::view::ConversationSummary {
+        super::super::view::ConversationSummary {
+            key: key(n), count: 1, last_at: 1, preview: None, received: Some(0), revision: Some("one".into()),
+        }
+    }
+
+    fn one_message(from: u8) -> Value {
+        json!({"messages":[{"dir":"in","at":1,"text":line(false, 1, "", &[1, from]).2,"state":"received","group_arrival":true}]})
+    }
+
+    #[test]
+    fn locking_does_not_wait_for_the_conversations_being_read() -> crate::checked::TestResult {
+        use crate::checked::Checked;
+        use std::sync::mpsc::channel;
+        let store = std::sync::Mutex::new(Read::new());
+        let store = &store;
+        let ((asked, was_asked), (answer, answered), (done, is_done)) = (channel(), channel::<()>(), channel());
+        let wait = std::time::Duration::from_secs(10);
+        let (at_once, groups) = std::thread::scope(|threads| {
+            let reading = threads.spawn(move || gather_into(store, Some(0), &mut [summary(2)], &Value::Null, &mut |_, _| {
+                let _ = asked.send(());
+                let _ = answered.recv_timeout(wait);
+                Ok(one_message(2))
+            }));
+            let began = was_asked.recv_timeout(wait).is_ok();
+            threads.spawn(move || {
+                forget_read(store);
+                let _ = done.send(());
+            });
+            let at_once = began && is_done.recv_timeout(std::time::Duration::from_millis(900)).is_ok();
+            let _ = answer.send(());
+            (at_once, reading.join().ok())
+        });
+        assert!(at_once, "the lock waited for the wallet's answer");
+        // what came after the lock is neither shown nor left for the next wallet
+        assert_eq!(groups.checked()?.len(), 0);
+        assert!(store.lock().ok().checked()?.kept.is_empty());
+        // the next opening reads for itself; a read begun before it does not count
+        assert!(gather_into(store, Some(0), &mut [summary(2)], &Value::Null, &mut |_, _| Ok(one_message(2))).is_empty());
+        assert_eq!(gather_into(store, Some(1), &mut [summary(2)], &Value::Null, &mut |_, _| Ok(one_message(2))).len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn a_busy_or_locked_wallet_is_not_asked_for_every_conversation() {
+        let refusal = |name: &str| CallError::Rpc { code: -32000, name: name.into(), message: String::new() };
+        for (error, questions) in [(refusal("busy"), 1), (refusal("locked"), 1), (CallError::Timeout, 1), (CallError::Gone, 1), (refusal("unknown_contact"), 3)] {
+            let store = std::sync::Mutex::new(Read::new());
+            let mut asked = 0_usize;
+            let groups = gather_into(&store, Some(0), &mut [summary(2), summary(3), summary(4)], &Value::Null, &mut |_, _| {
+                asked = asked.saturating_add(1);
+                Err(error.clone())
+            });
+            assert!(groups.is_empty());
+            assert_eq!(asked, questions, "{error:?}");
+        }
     }
 
     #[test]

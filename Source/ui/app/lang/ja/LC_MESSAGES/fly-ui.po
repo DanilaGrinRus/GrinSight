@@ -5183,9 +5183,11 @@ msgstr "この支払いをキャンセルしますか？"
 msgid "At the exchange"
 msgstr "取引所の残高"
 
+#. runtime
 msgid "Buy"
 msgstr "買い"
 
+#. runtime
 msgid "Sell"
 msgstr "売り"
 
@@ -11879,3 +11881,65 @@ msgstr "承認した支払いへの返信は保存されましたが、配信は
 #. runtime
 msgid "You agreed to an invoice, and its issuer still needs your reply. Paste the same invoice in “Receive” again: the wallet gives the reply and pays nothing twice."
 msgstr "請求書に同意しましたが、発行者はまだあなたの返信を必要としています。「受け取る」に同じ請求書をもう一度貼り付けてください。ウォレットが返信を表示し、二重に支払うことはありません。"
+
+msgid "Keep waiting"
+msgstr "もう少し待つ"
+
+msgid "If the exchange still gives no answer, you can close this order here in {}."
+msgstr "取引所から応答がない場合、{}後にここでこの注文を閉じることができます。"
+
+msgid "The exchange has an open order with the same terms. Cancel it in your open orders, then check the order status again."
+msgstr "取引所に同じ条件の未約定注文があります。未約定注文の一覧で取り消してから、注文の状態をもう一度確認してください。"
+
+msgid "Check the order status once more. If there is still no answer, you can then close the order here."
+msgstr "注文の状態をもう一度確認してください。それでも応答がなければ、ここで注文を閉じることができます。"
+
+msgid "Close this order…"
+msgstr "この注文を閉じる…"
+
+msgid "Close the order without an answer?"
+msgstr "応答がないまま注文を閉じますか？"
+
+msgid "The wallet cannot tell whether this order was carried out. First open OrkoSwap and look at your trades, open orders and balance."
+msgstr "ウォレットは、この注文が約定したかどうかを判断できません。まず OrkoSwap を開き、約定履歴、未約定注文、残高を確認してください。"
+
+msgid "The exchange did not confirm that its list of open orders is complete."
+msgstr "取引所は、未約定注文の一覧が完全であることを確認していません。"
+
+msgid "If the order was carried out, placing it again will buy or sell a second time."
+msgstr "注文が約定していた場合、もう一度注文すると二重に売買されます。"
+
+msgid "I have checked, close the order"
+msgstr "確認しました。注文を閉じる"
+
+msgid "You closed this order without an answer from the exchange. Look at your trades and balance before you place it again."
+msgstr "取引所の応答がないままこの注文を閉じました。もう一度注文する前に、約定履歴と残高を確認してください。"
+
+msgid "If the exchange still gives no answer, you can close this withdrawal here in {}. Keep the wallet open until then."
+msgstr "取引所から応答がない場合、{}後にここでこの出金を閉じることができます。それまでウォレットを開いたままにしてください。"
+
+msgid "The wallet has not finished checking the latest blocks for this withdrawal. Wait a few minutes and try again."
+msgstr "ウォレットは、この出金に関する最新ブロックの確認をまだ終えていません。数分待ってからもう一度お試しください。"
+
+msgid "Close this withdrawal…"
+msgstr "この出金を閉じる…"
+
+msgid "Close the withdrawal without an answer?"
+msgstr "応答がないまま出金を閉じますか？"
+
+msgid "The wallet cannot tell whether the exchange accepted this withdrawal. First open OrkoSwap and look at your withdrawals and balance."
+msgstr "ウォレットは、取引所がこの出金を受け付けたかどうかを判断できません。まず OrkoSwap を開き、出金履歴と残高を確認してください。"
+
+msgid "The exchange may still send it. Then the coins will arrive in this wallet as usual. Closing here cancels nothing at the exchange."
+msgstr "取引所が後から送金する可能性があります。その場合、コインは通常どおりこのウォレットに届きます。ここで閉じても、取引所側では何も取り消されません。"
+
+msgid "I have checked, close the withdrawal"
+msgstr "確認しました。出金を閉じる"
+
+#. runtime
+msgid "Withdrawal closed in the wallet. If the exchange still sends it, the coins will arrive as usual."
+msgstr "ウォレットで出金を閉じました。取引所が後から送金した場合、コインは通常どおり届きます。"
+
+#. runtime
+msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
+msgstr "同じように見える名前の連絡先がすでにあります。この連絡先は「{}」として保存されました。支払う前に名前を確認してください。"

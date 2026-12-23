@@ -405,10 +405,44 @@ component OrderForm inherits VerticalLayout {
     }
 }
 
+// The owner's own word that a request without an answer is over: what to look
+// at first and what it means, then the button.
+component CloseQuestion inherits Card {
+    in property <string> heading;
+    in property <string> subject;
+    in property <string> advice;
+    in property <string> warning;
+    in property <string> agree;
+    callback agreed();
+    callback kept();
+    edge: Theme.warn;
+    min-width: 0px;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        MarketHeading { text: root.heading; }
+        if root.subject != "": MarketText { text: root.subject; }
+        MarketText { text: root.advice; font-size: 13px; }
+        MarketText { text: root.warning; color: Theme.warn; font-size: 13px; }
+        Btn {
+            text: root.agree;
+            wrap-label: true;
+            enabled: !Marketplace.exchange-busy;
+            clicked => { root.agreed(); }
+        }
+        Btn { text: @tr("Keep waiting"); clicked => { root.kept(); } }
+    }
+}
+
 // What stands between a filled form and the exchange: the order as the host
 // checked it, for the owner to read and confirm, and how the last one ended.
 component OrderNotes inherits VerticalLayout {
     private property <OrderDraft> draft: Marketplace.draft;
+    private property <bool> closable: Marketplace.placed-state == "unknown"
+        && (Marketplace.order-close == "clear" || Marketplace.order-close == "cut");
+    private property <bool> closing;
+    // another order must never find this question already open
+    changed closable => { root.closing = false; }
     spacing: 8px;
     if Marketplace.order-error != "": MarketText { text: Marketplace.error-text(Marketplace.order-error); color: Theme.warn; }
     if Marketplace.has-draft: Card {
@@ -460,6 +494,33 @@ component OrderNotes inherits VerticalLayout {
         text: @tr("Check order status");
         enabled: Marketplace.can-orders && !Marketplace.exchange-busy;
         clicked => { Marketplace.exchange-action("order_reconcile", "", "", ""); }
+    }
+    if Marketplace.placed-state == "unknown" && !root.closable && Marketplace.order-close != "": MarketText {
+        text: Marketplace.order-close == "wait"
+                ? @tr("If the exchange still gives no answer, you can close this order here in {}.", Marketplace.order-close-wait)
+            : Marketplace.order-close == "listed"
+                ? @tr("The exchange has an open order with the same terms. Cancel it in your open orders, then check the order status again.")
+            : @tr("Check the order status once more. If there is still no answer, you can then close the order here.");
+        color: Theme.muted;
+        font-size: 13px;
+    }
+    if root.closable && !root.closing: Btn {
+        text: @tr("Close this order…");
+        enabled: !Marketplace.exchange-busy;
+        clicked => { root.closing = true; }
+    }
+    if root.closable && root.closing: CloseQuestion {
+        heading: @tr("Close the order without an answer?");
+        subject: Marketplace.order-close-terms;
+        advice: @tr("The wallet cannot tell whether this order was carried out. First open OrkoSwap and look at your trades, open orders and balance.")
+            + (Marketplace.order-close == "cut" ? " " + @tr("The exchange did not confirm that its list of open orders is complete.") : "");
+        warning: @tr("If the order was carried out, placing it again will buy or sell a second time.");
+        agree: @tr("I have checked, close the order");
+        agreed => { root.closing = false; Marketplace.exchange-action("order_close", "", "", ""); }
+        kept => { root.closing = false; }
+    }
+    if Marketplace.placed-state == "closed": MarketText {
+        text: @tr("You closed this order without an answer from the exchange. Look at your trades and balance before you place it again.");
     }
     if Marketplace.placed-state == "failed": MarketText { text: @tr("The order was not sent."); color: Theme.warn; }
     if !Marketplace.can-trade: MarketText {
@@ -734,6 +795,10 @@ component FundingSteps inherits VerticalLayout {
     private property <string> withdrawal-share;
     private property <string> withdrawal-code;
     private property <bool> share-valid: true;
+    private property <bool> closable: Marketplace.can-close-funding;
+    private property <bool> closing;
+    // another withdrawal must never find this question already open
+    changed closable => { root.closing = false; }
     private property <bool> waiting: Marketplace.funding-pending == "deposit" || Marketplace.funding-pending == "withdrawal";
     function take-share(kind: int, value: string) {
         let got = value == "" ? "" : Marketplace.funding-share(kind, value);
@@ -830,6 +895,29 @@ component FundingSteps inherits VerticalLayout {
             text: @tr("Check transfer status");
             enabled: !Marketplace.exchange-busy;
             clicked => { Marketplace.exchange-action("funding_reconcile", "", "", ""); }
+        }
+        if Marketplace.close-funding-wait != "": MarketText {
+            text: @tr("If the exchange still gives no answer, you can close this withdrawal here in {}. Keep the wallet open until then.", Marketplace.close-funding-wait);
+            color: Theme.muted;
+            font-size: 13px;
+        }
+        if Marketplace.close-funding-held: MarketText {
+            text: @tr("The wallet has not finished checking the latest blocks for this withdrawal. Wait a few minutes and try again.");
+            color: Theme.warn;
+            font-size: 13px;
+        }
+        if root.closable && !root.closing: Btn {
+            text: @tr("Close this withdrawal…");
+            enabled: !Marketplace.exchange-busy;
+            clicked => { root.closing = true; }
+        }
+        if root.closable && root.closing: CloseQuestion {
+            heading: @tr("Close the withdrawal without an answer?");
+            advice: @tr("The wallet cannot tell whether the exchange accepted this withdrawal. First open OrkoSwap and look at your withdrawals and balance.");
+            warning: @tr("The exchange may still send it. Then the coins will arrive in this wallet as usual. Closing here cancels nothing at the exchange.");
+            agree: @tr("I have checked, close the withdrawal");
+            agreed => { root.closing = false; Marketplace.exchange-action("funding_close", "", "", ""); }
+            kept => { root.closing = false; }
         }
     }
     for item in Marketplace.exchange-review: FundsRow { label: item.asset; value: item.value; }

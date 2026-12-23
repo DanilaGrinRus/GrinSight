@@ -1021,6 +1021,149 @@ mod sec_probe {
         Ok(())
     }
 
+    // The same for deleting the wallet, replacing the message key, adding
+    // contacts and pasting the payer's answer: the sheet was closed and opened
+    // again for something else, which has its own question to the wallet.
+    #[test]
+    fn a_late_answer_leaves_a_sheet_opened_again_alone() -> Res {
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_late_answer_leaves_a_sheet_opened_again_alone")? {
+            return Ok(());
+        }
+        let (stage, app) = sheets_stage()?;
+        with(|f| f.testnet = Some(true));
+        let issued = |id: &str| with(|f| f.issued = Some(id.into()));
+        let cases = [("delete", 7), ("key", 26), ("contact", 6), ("list", 14), ("reply", 2), ("request", 4)];
+        for (what, sheet) in cases {
+            for refused in [false, true] {
+                // a deleted wallet closes everything: see the test below
+                if what == "delete" && !refused { continue; }
+                for other in [true, false] {
+                    let said = format!("{what}, refused {refused}, opened again {other}");
+                    app.set_sheet_error(SharedString::new());
+                    app.set_security_note(SharedString::new());
+                    app.set_signed_notice(SharedString::new());
+                    issued("one");
+                    app.set_sheet(sheet);
+                    answer_waits(&stage, move |_| if refused { REFUSED } else {
+                        Ok(json!({ "stage": "I2", "slate_id": "one", "slate": "S2", "added": true, "npub": KEY }))
+                    }, || match what {
+                        "delete" => app.invoke_delete_wallet("fixture".into()),
+                        "key" => app.invoke_import_key("fixture".into(), "nsec1fixture".into()),
+                        "contact" => app.invoke_contact_add("Alice".into(), KEY.into(), SharedString::new()),
+                        "list" => app.invoke_contacts_add_list(KEY.into(), SharedString::new()),
+                        "reply" => app.invoke_out_reply("I2".into()),
+                        _ => app.invoke_receive_read("GRINSIGHT-REQUEST-S1-1:fixture".into()),
+                    })?;
+                    assert!(app.get_sheet_busy(), "{said}");
+                    if other {
+                        leave_sheet(&app);
+                        issued("b");
+                        app.set_sheet(sheet);
+                        app.set_sheet_busy(true);
+                    }
+                    stage.pump();
+                    let replied = what == "reply" && !refused;
+                    assert_eq!(app.get_signed_notice().is_empty(), !replied, "{said}");
+                    if other {
+                        assert_eq!((app.get_sheet(), app.get_sheet_busy()), (sheet, true), "{said}");
+                        assert!(app.get_sheet_error().is_empty() && app.get_security_note().is_empty(), "{said}");
+                        assert_eq!(with(|f| f.issued.clone()).as_deref(), Some("b"), "{said}");
+                        // a refusal, and that the key is replaced, are said above the payments
+                        assert_eq!(app.get_wait_note().is_empty(), what == "request" || (!refused && what != "key"), "{said}");
+                    } else {
+                        let next = match what {
+                            _ if refused => sheet,
+                            "contact" | "reply" => 0,
+                            "request" => 2,
+                            _ => sheet,
+                        };
+                        assert_eq!((app.get_sheet(), app.get_sheet_busy()), (next, false), "{said}");
+                        assert_eq!(app.get_sheet_error().is_empty(), !refused, "{said}");
+                        assert_eq!(app.get_security_note().is_empty(), refused || what != "key", "{said}");
+                        assert!(app.get_wait_note().is_empty(), "{said}");
+                    }
+                    leave_sheet(&app);
+                }
+            }
+        }
+
+        // the payer's answer pasted into "Receive": it is read first, then the invoice is finished
+        for other in [true, false] {
+            let (client, _log) = fake_host(|_, method, _| (Duration::ZERO, match method {
+                "paycore.slate.read" => Ok(json!({ "stage": "I2", "slate_id": "one" })),
+                "paycore.invoice.finalize" => Ok(json!({})),
+                _ => REFUSED,
+            }))?;
+            app.set_signed_notice(SharedString::new());
+            app.set_sheet_error(SharedString::new());
+            app.set_sheet(4);
+            with(|f| f.client = Some(client));
+            app.invoke_receive_read("I2".into());
+            if other {
+                leave_sheet(&app);
+                issued("b");
+                app.set_sheet(2);
+                app.set_sheet_busy(true);
+            }
+            assert!(stage.pump_until(Duration::from_secs(10), || !app.get_signed_notice().is_empty()), "opened again {other}");
+            assert_eq!((app.get_sheet(), app.get_sheet_busy()), if other { (2, true) } else { (0, false) });
+            assert!(app.get_sheet_error().is_empty());
+            assert_eq!(with(|f| f.issued.clone()).as_deref(), other.then_some("b"));
+            with(|f| f.client = None);
+            // the refresh begun by the answer ends with its session
+            end_session(Some(&app));
+            leave_sheet(&app);
+        }
+        Ok(())
+    }
+
+    // A payment that came for one wallet and still stood in the queue when it
+    // was deleted is not a payment to the wallet made or restored after it:
+    // the wallet process and its queue are the same.
+    #[test]
+    fn a_deleted_wallet_leaves_no_requests_to_the_next() -> Res {
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_deleted_wallet_leaves_no_requests_to_the_next")? {
+            return Ok(());
+        }
+        let (stage, app) = sheets_stage()?;
+        wallet_open::wire_create(&app);
+        let weak = app.as_weak();
+        app.on_leave(move || end_session(weak.upgrade().as_ref()));
+        let notes = Notes::default();
+        with(|f| f.notes = Some(notes.clone()));
+        let arrive = || notes.lock().map(|mut queue| queue.push_back(HostNote::from(json!({
+            "method": "paycore.event",
+            "params": { "source": "events", "event": { "kind": "needs_approval", "id": "old", "slate": "S1", "from": "peer" } },
+        })))).is_ok();
+        let waiting = || notes.lock().map_or(usize::MAX, |queue| queue.len());
+        let password = || SharedString::from("fixture-password");
+
+        app.set_has_profile(true);
+        assert!(arrive());
+        for refused in [true, false] {
+            app.set_sheet(7);
+            answer_waits(&stage, move |_| if refused { REFUSED } else { Ok(json!({})) }, || app.invoke_delete_wallet(password()))?;
+            stage.pump();
+            assert_eq!((waiting(), app.get_has_profile()), if refused { (1, true) } else { (0, false) });
+            leave_sheet(&app);
+        }
+
+        app.set_page(0);
+        app.invoke_go_create();
+        assert!(arrive());
+        answer_waits(&stage, |_| Ok(json!({ "mnemonic": words().join(" ") })), || app.invoke_make(password(), password(), false))?;
+        stage.pump();
+        assert_eq!((waiting(), app.get_has_profile()), (0, true));
+        close_setup(&app);
+
+        app.invoke_go_restore();
+        assert!(arrive());
+        answer_waits(&stage, |_| Ok(json!({})), || app.invoke_restore(words().join(" ").into(), password(), password(), false))?;
+        stage.pump();
+        assert_eq!((waiting(), app.get_page()), (0, 0));
+        Ok(())
+    }
+
     // An accepted payment whose window was closed: the answer leaves the
     // window of the next payment alone, and a reply that has to be passed on
     // by hand is kept and said above the payments.

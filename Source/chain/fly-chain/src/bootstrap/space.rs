@@ -14,6 +14,9 @@ const SNAPSHOT_BYTES: u64 = 3 << 20;
 const SETUP_BYTES: u64 = 64 << 10;
 // Headroom for upcoming block buffers, two verification snapshots and a transfer or write in progress.
 const FIXED_RESERVE: u64 = (200 << 20) + (2 * SNAPSHOT_BYTES) + (64 << 20);
+// A peer's height is not checked, so it may add no more than this to the space
+// asked for (under 1 MB). The requirement grows with the verified height anyway.
+const CLAIMED_AHEAD: u64 = 10_000;
 const REFRESH: Duration = Duration::from_secs(2);
 const POLL: Duration = Duration::from_millis(250);
 
@@ -24,17 +27,12 @@ pub(super) fn last_release_height(net: Net) -> u64 {
         .unwrap_or(0)
 }
 
-pub(super) fn target(release: u64, height: u64, advertised: Option<u64>, net: Net) -> u64 {
+pub(super) fn target(release: u64, height: u64, advertised: Option<u64>) -> u64 {
     let known = release.max(height);
-    let extent = if net == Net::Automated {
-        100_000
-    } else {
-        1_000_000
-    };
     known.max(
         advertised
             .unwrap_or(known)
-            .min(known.saturating_add(extent)),
+            .min(known.saturating_add(CLAIMED_AHEAD)),
     )
 }
 

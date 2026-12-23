@@ -6204,3 +6204,57 @@ msgstr "Входа на биржу и незавершённых заявок, �
 
 msgid "The wallet cannot tell whether this is an older copy of its data. You can still open it with a new guard. Unfinished operations will then be locked."
 msgstr "Кошелёк не может определить, не старая ли это копия его данных. Его всё же можно открыть с новой защитой. Незавершённые операции тогда будут заблокированы."
+
+msgid "Keep waiting"
+msgstr "Подождать ещё"
+
+msgid "If the exchange still gives no answer, you can close this order here in {}."
+msgstr "Если биржа так и не ответит, эту заявку можно будет закрыть здесь через {}."
+
+msgid "The exchange has an open order with the same terms. Cancel it in your open orders, then check the order status again."
+msgstr "На бирже есть открытая заявка с такими же условиями. Отмените её в списке открытых заявок и снова проверьте состояние заявки."
+
+msgid "Check the order status once more. If there is still no answer, you can then close the order here."
+msgstr "Проверьте состояние заявки ещё раз. Если ответа по-прежнему не будет, заявку можно будет закрыть здесь."
+
+msgid "Close this order…"
+msgstr "Закрыть эту заявку…"
+
+msgid "Close the order without an answer?"
+msgstr "Закрыть заявку без ответа биржи?"
+
+msgid "The wallet cannot tell whether this order was carried out. First open OrkoSwap and look at your trades, open orders and balance."
+msgstr "Кошелёк не может узнать, исполнена ли эта заявка. Сначала откройте OrkoSwap и посмотрите свои сделки, открытые заявки и баланс."
+
+msgid "The exchange did not confirm that its list of open orders is complete."
+msgstr "Биржа не подтвердила, что её список открытых заявок полный."
+
+msgid "If the order was carried out, placing it again will buy or sell a second time."
+msgstr "Если заявка исполнена, повторная заявка купит или продаст ещё раз."
+
+msgid "I have checked, close the order"
+msgstr "Я проверил, закрыть заявку"
+
+msgid "You closed this order without an answer from the exchange. Look at your trades and balance before you place it again."
+msgstr "Вы закрыли эту заявку без ответа биржи. Прежде чем подать её снова, посмотрите свои сделки и баланс."
+
+msgid "If the exchange still gives no answer, you can close this withdrawal here in {}. Keep the wallet open until then."
+msgstr "Если биржа так и не ответит, этот вывод можно будет закрыть здесь через {}. До этого не закрывайте кошелёк."
+
+msgid "The wallet has not finished checking the latest blocks for this withdrawal. Wait a few minutes and try again."
+msgstr "Кошелёк ещё не закончил проверку последних блоков для этого вывода. Подождите несколько минут и попробуйте снова."
+
+msgid "Close this withdrawal…"
+msgstr "Закрыть этот вывод…"
+
+msgid "Close the withdrawal without an answer?"
+msgstr "Закрыть вывод без ответа биржи?"
+
+msgid "The wallet cannot tell whether the exchange accepted this withdrawal. First open OrkoSwap and look at your withdrawals and balance."
+msgstr "Кошелёк не может узнать, приняла ли биржа этот вывод. Сначала откройте OrkoSwap и посмотрите свои выводы и баланс."
+
+msgid "The exchange may still send it. Then the coins will arrive in this wallet as usual. Closing here cancels nothing at the exchange."
+msgstr "Биржа ещё может отправить его. Тогда монеты придут в этот кошелёк как обычно. Закрытие здесь ничего не отменяет на бирже."
+
+msgid "I have checked, close the withdrawal"
+msgstr "Я проверил, закрыть вывод"
