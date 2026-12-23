@@ -51,6 +51,17 @@ const DELIVERY_TTL_SECS: u64 = 15 * 60;
 pub const MAX_DELIVERY_TTL: u64 = 7 * 24 * 60 * 60;
 const MAX_PENDING: usize = 256;
 const MAX_SEEN: usize = 4096;
+/// A relay answers with its newest events only, as many as it allows. An
+/// answer shorter than this is taken for the whole inbox; after a longer one
+/// the older events are asked for as well, page by page.
+const FULL_PAGE: usize = 100;
+const MAX_PAGES: usize = 8;
+/// The time all older pages may take. What did not come by then is asked for
+/// again when the session is opened anew.
+const PAGES_WAIT: Duration = Duration::from_secs(10);
+/// How far back an envelope that still waits can be dated: the longest
+/// delivery window, and the two days NIP-59 may move its time back.
+const INBOX_SPAN: u64 = MAX_DELIVERY_TTL + 2 * 24 * 60 * 60;
 /// Maximum number of unacknowledged deliveries transferred to the mailbox per contact.
 /// A payment waits a week for the owner's decision, and at the limit nothing more
 /// is read from this contact, replies and chat included: room for a week of them.
@@ -287,6 +298,27 @@ impl Backlog {
     }
 }
 
+/// What the relay has listed so far: which events, and how far back.
+#[derive(Default)]
+struct Listing {
+    ids: HashSet<EventId>,
+    oldest: Option<u64>,
+    /// Events in the answer now being read.
+    page: usize,
+}
+
+impl Listing {
+    /// Take note of an event; `false` if it was listed before, or is more
+    /// than all the pages asked for can hold.
+    fn add(&mut self, event: &Event) -> bool {
+        self.page = self.page.saturating_add(1);
+        if self.ids.len() >= 4 * MAX_PENDING * (MAX_PAGES + 1) { return false; }
+        let at = event.created_at.as_secs();
+        self.oldest = Some(self.oldest.map_or(at, |oldest| oldest.min(at)));
+        self.ids.insert(event.id)
+    }
+}
+
 impl ContactSession {
     /// Connect for an explicitly direct messenger. Cleartext WebSocket is
     /// limited to a local test relay; onion names must never reach system DNS.
@@ -378,6 +410,7 @@ impl ContactSession {
         set_note(note, "waiting for the relay's stored events", "");
         let subscription = output.value;
         let mut backlog = Backlog::default();
+        let mut listing = Listing::default();
         // Set once the relay has asked for authentication: when to send the
         // subscription again, and the pause that led there. The client
         // answers the challenge by itself; whether it also repeats the
@@ -396,6 +429,7 @@ impl ContactSession {
                             again = Some((tokio::time::Instant::now().checked_add(next).ok_or(SessionError::Timeout)?, next));
                             // the relay starts over; so does the backlog
                             backlog = Backlog::default();
+                            listing = Listing::default();
                             // The SDK rejects a second subscription with an existing ID.
                             // Repeat just the REQ while keeping the tracked subscription.
                             let request = ClientMessage::req(subscription.clone(), [filter.clone()]);
@@ -409,7 +443,7 @@ impl ContactSession {
                         if id.as_ref() == &subscription => return Ok(()),
                     Some(RelayMessage::Event { subscription_id, event })
                         if subscription_id.as_ref() == &subscription => {
-                        backlog.push(event.into_owned(), &keys, &contact).await;
+                        if listing.add(&event) { backlog.push(event.into_owned(), &keys, &contact).await; }
                     },
                     Some(RelayMessage::Closed { subscription_id, message })
                         if subscription_id.as_ref() == &subscription => {
@@ -432,6 +466,43 @@ impl ContactSession {
                 }
             }
         }).await.map_err(|_| SessionError::Timeout)??;
+        // Pages that do not come leave the session with what the relay did list.
+        let deadline = tokio::time::Instant::now().checked_add(PAGES_WAIT.min(timeout)).ok_or(SessionError::Timeout)?;
+        let since = Timestamp::now().as_secs().saturating_sub(INBOX_SPAN);
+        let mut asked = None;
+        for _ in 0..MAX_PAGES {
+            let Some(oldest) = listing.oldest.filter(|oldest| listing.page >= FULL_PAGE && *oldest > since) else { break };
+            // Events of one second can be split between two pages, so that
+            // second is asked for again, and stepped over only the next time.
+            let until = if asked == Some(oldest) { oldest.saturating_sub(1) } else { oldest };
+            asked = Some(oldest);
+            let known = listing.ids.len();
+            listing.page = 0;
+            let older = filter.clone().since(Timestamp::from_secs(since)).until(Timestamp::from_secs(until));
+            let request = client.subscribe(ReqTarget::single(relay.as_str(), [older]));
+            let Ok(Ok(output)) = tokio::time::timeout_at(deadline, request).await else { break };
+            let page = output.value;
+            let whole = loop {
+                // Only the wait is cut short: an event being taken in is not lost.
+                let Ok(received) = tokio::time::timeout_at(deadline, incoming.recv()).await else { break false };
+                match relay_message(received.map_err(recv_error)?)? {
+                    Some(RelayMessage::EndOfStoredEvents(id)) if id.as_ref() == &page => break true,
+                    // new mail can come under the first subscription meanwhile
+                    Some(RelayMessage::Event { subscription_id, event })
+                        if subscription_id.as_ref() == &page || subscription_id.as_ref() == &subscription => {
+                        if listing.add(&event) { backlog.push(event.into_owned(), &keys, &contact).await; }
+                    },
+                    Some(RelayMessage::Closed { subscription_id, .. }) if subscription_id.as_ref() == &page => break false,
+                    Some(RelayMessage::Closed { subscription_id, message }) if subscription_id.as_ref() == &subscription => {
+                        set_note(note, "the relay closed the subscription", &message);
+                        return Err(SessionError::SubscriptionFailed);
+                    },
+                    _ => (),
+                }
+            };
+            let _ = tokio::time::timeout(Duration::from_secs(1), client.unsubscribe(&page)).await;
+            if !whole || (listing.ids.len() == known && until < oldest) { break; }
+        }
         set_note(note, "", "");
         ensure_active(&relay_state)?;
         Ok(Self { client, keys, contact, relay, subscription, incoming, pending: backlog.pending, uncommitted: None,
@@ -719,6 +790,9 @@ mod tests {
         published: Arc<Mutex<Vec<String>>>,
         published_events: Arc<Mutex<Vec<String>>>,
         acknowledge: Arc<AtomicBool>,
+        /// The most events in one answer, newest first; 0 gives them all.
+        page: usize,
+        asked: Arc<Mutex<usize>>,
     }
     impl fmt::Debug for FakeRelay { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str("FakeRelay") } }
     struct FakeSink { relay: FakeRelay, tx: UnboundedSender<Message> }
@@ -728,8 +802,16 @@ mod tests {
         fn start_send(self: Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
             if let Message::Text(text) = item {
                 match ClientMessage::from_json(&text) {
-                    Ok(ClientMessage::Req { subscription_id, .. }) => {
-                        for event in &self.relay.backlog {
+                    Ok(ClientMessage::Req { subscription_id, filters }) => {
+                        if let Ok(mut asked) = self.relay.asked.lock() { *asked += 1; }
+                        let mut stored: Vec<&Event> = self.relay.backlog.iter().collect();
+                        if self.relay.page > 0 {
+                            let until = filters.iter().filter_map(|filter| filter.until).max();
+                            stored.retain(|event| until.is_none_or(|until| event.created_at <= until));
+                            stored.sort_by_key(|event| std::cmp::Reverse(event.created_at));
+                            stored.truncate(self.relay.page);
+                        }
+                        for event in stored {
                             let json = format!("[\"EVENT\",\"{}\",{}]", subscription_id, event.as_json());
                             self.tx.send(Message::Text(json)).map_err(|_| TransportError::transport(std::io::Error::other("test relay stopped")))?;
                         }
@@ -990,6 +1072,33 @@ mod tests {
         assert!(session.pending.len() <= MAX_PENDING);
         assert_eq!(session.receive(Duration::from_secs(5)).await, Ok("known".to_owned()));
         session.close().await;
+        Ok(())
+    }
+
+    // The relay gives no more than 150 events at a time, and newer mail of
+    // strangers stands before the contact's.
+    #[tokio::test]
+    async fn an_older_message_is_found_behind_the_newest_page() -> TestResult {
+        let alice = Keys::generate();
+        let bob = Keys::generate();
+        let known = super::super::wrapv3::wrap(&alice, &bob.public_key(), "known".to_owned(), vec![]).checked()?;
+        let first = known.created_at.as_secs();
+        for strangers in [90u64, 400] {
+            let mut backlog = vec![known.clone()];
+            for i in 0..strangers {
+                backlog.push(EventBuilder::new(Kind::GiftWrap, format!("stranger {i}")).tag(Tag::public_key(bob.public_key()))
+                    .custom_created_at(Timestamp::from_secs(first + 1 + i / 60)).finalize(&Keys::generate()).checked()?);
+            }
+            let relay = FakeRelay { backlog, page: 150, ..Default::default() };
+            let asked = relay.asked.clone();
+            let client = ClientBuilder::new().websocket_transport(relay).build();
+            let mut session = ContactSession::connect_client(client, bob.clone(), alice.public_key(),
+                Url::parse("wss://relay.example").checked()?, Duration::from_secs(20)).await.checked()?;
+            assert_eq!(session.receive(Duration::from_secs(3)).await, Ok("known".to_owned()));
+            let asked = *asked.lock().checked()?;
+            assert!(if strangers == 90 { asked == 1 } else { asked > 2 && asked <= 1 + MAX_PAGES }, "{strangers}: {asked}");
+            session.close().await;
+        }
         Ok(())
     }
 
