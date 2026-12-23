@@ -9700,6 +9700,7 @@ msgstr "Réponse envoyée. Réception des fonds invérifiable."
 msgid "No payment received in seven days."
 msgstr "Aucun paiement reçu depuis sept jours."
 
+#. runtime
 msgid "Listing"
 msgstr "Annonce"
 
@@ -11574,9 +11575,11 @@ msgstr "Pour les vendeurs"
 msgid "Turn on till mode"
 msgstr "Activer le mode caisse"
 
+#. runtime
 msgid "I am paid"
 msgstr "On me paie"
 
+#. runtime
 msgid "I pay"
 msgstr "Je paie"
 
@@ -11716,3 +11719,33 @@ msgstr "Acheté : retirer du tableau"
 
 msgid "Sold: take it off the board"
 msgstr "Vendu : retirer du tableau"
+
+msgid "All deals"
+msgstr "Tous les accords"
+
+msgid "Open the conversation"
+msgstr "Ouvrir la conversation"
+
+msgid "Save the deals to a file"
+msgstr "Enregistrer les accords dans un fichier"
+
+msgid "The deals are kept on this device only. “Paid” is said by the chain."
+msgstr "Les accords restent uniquement sur cet appareil. « Payé » vient de la chaîne."
+
+msgid "Remember this search"
+msgstr "Mémoriser la recherche"
+
+msgid "Forget this search"
+msgstr "Oublier la recherche"
+
+#. runtime
+msgid "Deal No."
+msgstr "Accord n°"
+
+#. runtime
+msgid "Terms"
+msgstr "Conditions"
+
+#. runtime
+msgid "Who pays"
+msgstr "Qui paie"

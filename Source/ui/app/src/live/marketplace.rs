@@ -562,6 +562,7 @@ fn load_feed(app: &App) {
                     let people = feed.iter().filter(|row| row.category == "people").count();
                     m.set_feed_people(i32::try_from(people).unwrap_or_default());
                     m.set_feed(model(feed));
+                    super::deals::show_searches(&m);
                     super::address_book::refresh(app);
                 }
                 load_contact_updates(app);
@@ -734,7 +735,7 @@ fn display_message(entry: &Value, testnet: bool) -> Option<BoardMessage> {
 
 // The reply target, rows and paging cursor always belong to one conversation.
 // Clear them together, even if loading its first page subsequently fails.
-fn select_thread(app: &App, id: &str) {
+pub(super) fn select_thread(app: &App, id: &str) {
     let m = app.global::<Marketplace>();
     if !stable_id(id) || m.get_thread_id() == id {
         return;
@@ -1362,6 +1363,33 @@ fn hashtag_limit(price: bool, place: bool, people: bool) -> usize {
     fly_paycore_board_pipe::hashtag_limit(price, place, people, usize::from(!people))
 }
 
+/// What is looked for on the board: the feed and the saved searches read a
+/// listing by the same rule.
+pub(super) struct Wanted {
+    words: String,
+    place: String,
+    tag: String,
+    category: String,
+}
+
+impl Wanted {
+    pub(super) fn new(words: &str, place: &str, category: &str) -> Self {
+        Self {
+            words: words.trim().to_lowercase(),
+            tag: location_tag(place).unwrap_or_default(),
+            place: place.trim().to_lowercase(),
+            category: category.into(),
+        }
+    }
+
+    pub(super) fn fits(&self, row: &Listing) -> bool {
+        (self.category.is_empty() || row.category == self.category.as_str())
+            && (self.words.is_empty() || row.search.to_lowercase().contains(&self.words))
+            && (self.place.is_empty() || (!self.tag.is_empty() && row.place_tag == self.tag.as_str())
+                || row.place.to_lowercase().contains(&self.place))
+    }
+}
+
 // The counter and every display column consume this same ordered model.
 pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
     m.on_board_icon(icons::render);
@@ -1370,17 +1398,13 @@ pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
     m.on_hashtag_limit(|price, place, people| {
         i32::try_from(hashtag_limit(price, place, people)).unwrap_or_default()
     });
+    m.on_search_at(|searches, words, place, category| searches.iter()
+        .position(|s| s.words == words.trim() && s.place == place.trim() && s.category == category)
+        .and_then(|at| i32::try_from(at).ok()).unwrap_or(-1));
     m.on_board_rows(|rows, search, place, category, people, others, saved, sort| {
-        let search = search.trim().to_lowercase();
-        let tag = location_tag(&place).unwrap_or_default();
-        let place = place.trim().to_lowercase();
+        let wanted = Wanted::new(&search, &place, if people { "" } else { &category });
         let mut visible: Vec<_> = rows.iter().filter(|row| {
-            (saved || others == row.external)
-                && (people == (row.category == "people"))
-                && (people || category.is_empty() || row.category == category)
-                && (search.is_empty() || row.search.to_lowercase().contains(&search))
-                && (place.is_empty() || (!tag.is_empty() && row.place_tag == tag)
-                    || row.place.to_lowercase().contains(&place))
+            (saved || others == row.external) && (people == (row.category == "people")) && wanted.fits(row)
         }).collect();
         visible.sort_by_cached_key(|row| {
             let price = if sort == 0 { Some(0) } else { parse_amount(&row.price).ok() };

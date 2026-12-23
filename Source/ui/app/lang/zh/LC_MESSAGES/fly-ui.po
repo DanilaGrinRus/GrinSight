@@ -9700,6 +9700,7 @@ msgstr "已发送回复。无法确认是否到账。"
 msgid "No payment received in seven days."
 msgstr "七天内未收到付款。"
 
+#. runtime
 msgid "Listing"
 msgstr "公告"
 
@@ -11574,9 +11575,11 @@ msgstr "面向卖家"
 msgid "Turn on till mode"
 msgstr "开启收银台模式"
 
+#. runtime
 msgid "I am paid"
 msgstr "我收款"
 
+#. runtime
 msgid "I pay"
 msgstr "我付款"
 
@@ -11716,3 +11719,33 @@ msgstr "已买到：从公告板撤下"
 
 msgid "Sold: take it off the board"
 msgstr "已售出：从公告板撤下"
+
+msgid "All deals"
+msgstr "所有交易"
+
+msgid "Open the conversation"
+msgstr "打开对话"
+
+msgid "Save the deals to a file"
+msgstr "将交易保存到文件"
+
+msgid "The deals are kept on this device only. “Paid” is said by the chain."
+msgstr "交易仅保存在此设备上。“已付款”由链确认。"
+
+msgid "Remember this search"
+msgstr "记住此搜索"
+
+msgid "Forget this search"
+msgstr "删除此搜索"
+
+#. runtime
+msgid "Deal No."
+msgstr "交易编号"
+
+#. runtime
+msgid "Terms"
+msgstr "条款"
+
+#. runtime
+msgid "Who pays"
+msgstr "付款方"

@@ -1794,6 +1794,40 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             // one payment is free: the other two of the same sum belong to their deals
             assert_eq!(market.get_deal_offers().row_count(), 1, "{lang} {width}");
             market.invoke_close_thread();
+            // every deal in one place
+            market.set_tab(2);
+            market.set_deals_open(true);
+            shot("deals-all")?;
+            assert_eq!(market.get_all_deals().row_count(), 3, "{lang} {width}");
+            assert!(seen(tr("Save the deals to a file", "Сохранить сделки в файл")), "{lang} {width}");
+            market.set_deals_open(false);
+            // a search kept, two new listings, a look at them
+            let ad = |n: u32, title: &str, created: u32| ui::Listing { id: format!("{n:064}").into(), title: title.into(), search: title.to_lowercase().into(),
+                category: "sell".into(), price: "5".into(), created: created.to_string().into(), ..Default::default() };
+            market.set_feed(model(vec![ad(1, bike, 100)]));
+            market.set_board_search(bike.split(' ').next().unwrap_or_default().into());
+            market.invoke_search_keep();
+            assert_eq!(market.get_searches().row_data(0).map(|s| s.fresh), Some(0), "what is on screen is not new");
+            market.set_feed(model(vec![ad(1, bike, 100), ad(2, bike, 101), ad(3, bike, 102), ad(4, tr("Lamp", "Лампа"), 103)]));
+            live::deals::show_searches(&market);
+            assert_eq!(market.get_searches().row_data(0).map(|s| s.fresh), Some(2), "{lang} {width}");
+            market.set_board_search("".into());
+            market.set_tab(1);
+            market.set_modules_view(1);
+            app.set_phone_tab(0);
+            market.set_modules_open(true);
+            shot("searches")?;
+            for name in [tr("All", "Все"), tr("Newest first", "Сначала новые")] {
+                let tall = ElementHandle::find_by_accessible_label(&app, name).map(|e| e.size().height).fold(0., f32::max);
+                assert!(tall > 0. && tall <= 48., "{lang} {width}: {name} is {tall} high");
+            }
+            market.invoke_search_use(0);
+            assert_eq!((market.get_searches().row_data(0).map(|s| s.fresh), market.get_board_results().row_count()), (Some(0), 3), "{lang} {width}");
+            shot("search-used")?;
+            market.set_modules_open(false);
+            market.invoke_search_drop(0);
+            assert_eq!(market.get_searches().row_count(), 0);
+            market.set_board_search("".into());
             // an own listing: sold, then published again
             let own = ui::Listing { id: listing.as_str().into(), title: bike.into(), description: tr("Light, new tyres.", "Лёгкий, новые шины.").into(),
                 category: "sell".into(), price: "120".into(), own: true, tags: "bike,road".into(), ..Default::default() };

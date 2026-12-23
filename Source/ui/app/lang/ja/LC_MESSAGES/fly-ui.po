@@ -9700,6 +9700,7 @@ msgstr "返信しました。入金を確認できませんでした。"
 msgid "No payment received in seven days."
 msgstr "7日間入金がありませんでした。"
 
+#. runtime
 msgid "Listing"
 msgstr "掲載内容"
 
@@ -11574,9 +11575,11 @@ msgstr "販売者向け"
 msgid "Turn on till mode"
 msgstr "レジモードを有効にする"
 
+#. runtime
 msgid "I am paid"
 msgstr "受け取る側"
 
+#. runtime
 msgid "I pay"
 msgstr "支払う側"
 
@@ -11716,3 +11719,33 @@ msgstr "購入済み：掲示板から外す"
 
 msgid "Sold: take it off the board"
 msgstr "売却済み：掲示板から外す"
+
+msgid "All deals"
+msgstr "すべての取引"
+
+msgid "Open the conversation"
+msgstr "会話を開く"
+
+msgid "Save the deals to a file"
+msgstr "取引をファイルに保存"
+
+msgid "The deals are kept on this device only. “Paid” is said by the chain."
+msgstr "取引はこの端末だけに保存されます。「支払い済み」はチェーンの情報です。"
+
+msgid "Remember this search"
+msgstr "この検索を保存"
+
+msgid "Forget this search"
+msgstr "この検索を削除"
+
+#. runtime
+msgid "Deal No."
+msgstr "取引番号"
+
+#. runtime
+msgid "Terms"
+msgstr "条件"
+
+#. runtime
+msgid "Who pays"
+msgstr "支払う人"

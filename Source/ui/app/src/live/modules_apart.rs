@@ -1,7 +1,7 @@
 //! Detached desktop window for the board and exchange. The main window
 //! owns the handlers. Both windows keep their own Slint globals.
 use crate::ui::{App, ConnectionCheck, Device, Marketplace, ModulesApart, Settings, Theme};
-use crate::ui::{BoardMessage, BookLevel, DealOffer, DealRow, ExchangeLine, ExchangeQuote, Listing, ListingDraft, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow};
+use crate::ui::{BoardMessage, BookLevel, DealOffer, DealRow, ExchangeLine, ExchangeQuote, Listing, ListingDraft, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow, SavedSearch};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
 use std::time::Duration;
@@ -100,6 +100,11 @@ shared_fields!(Board {
     glaux_confirm: bool => get_glaux_confirm, set_glaux_confirm;
     deals: ModelRc<DealRow> => get_deals, set_deals;
     deal_form: bool => get_deal_form, set_deal_form;
+    all_deals: ModelRc<DealRow> => get_all_deals, set_all_deals;
+    deals_open: bool => get_deals_open, set_deals_open;
+    deals_to_file: bool => get_deals_to_file, set_deals_to_file;
+    deals_note: SharedString => get_deals_note, set_deals_note;
+    searches: ModelRc<SavedSearch> => get_searches, set_searches;
     deal_sum: SharedString => get_deal_sum, set_deal_sum;
     deal_terms: SharedString => get_deal_terms, set_deal_terms;
     deal_pays: bool => get_deal_pays, set_deal_pays;
@@ -406,6 +411,10 @@ fn forward(window: &ModulesApart) {
     });
     view.on_glaux_settings(|| dispatch(|m| m.invoke_glaux_settings()));
     view.on_deals_load(|| dispatch(|m| m.invoke_deals_load()));
+    view.on_deals_save(|| dispatch(|m| m.invoke_deals_save()));
+    view.on_search_keep(|| dispatch(|m| m.invoke_search_keep()));
+    view.on_search_use(|index| dispatch(|m| m.invoke_search_use(index)));
+    view.on_search_drop(|index| dispatch(|m| m.invoke_search_drop(index)));
     view.on_keep_draft(|draft| dispatch(|m| m.invoke_keep_draft(draft)));
     view.on_mark_sold(|listing, sold| dispatch(|m| m.invoke_mark_sold(listing, sold)));
     view.on_deal_start(|| dispatch(|m| m.invoke_deal_start()));

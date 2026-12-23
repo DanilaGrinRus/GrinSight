@@ -78,6 +78,16 @@ export struct DealRow {
     state: int,
     words: string,
     linked: bool,
+    // the day it was made
+    made: string,
+}
+
+// 0.6.1: what the owner looks for, and how many listings came since the last look
+export struct SavedSearch {
+    words: string,
+    place: string,
+    category: string,
+    fresh: int,
 }
 
 export struct DealOffer { id: string, words: string }
@@ -330,6 +340,17 @@ export global Marketplace {
     // the deal a payment is being chosen for, and the payments that fit it
     in-out property <string> deal-linking;
     in-out property <[DealOffer]> deal-offers;
+    // every deal, whatever the conversation
+    in-out property <[DealRow]> all-deals;
+    in-out property <bool> deals-open;
+    in property <bool> deals-to-file;
+    in-out property <string> deals-note;
+    callback deals-save();
+    in-out property <[SavedSearch]> searches;
+    pure callback search-at([SavedSearch], string, string, string) -> int;
+    callback search-keep();
+    callback search-use(int);
+    callback search-drop(int);
     callback deals-load();
     callback deal-start();
     callback deal-make();
@@ -1141,6 +1162,12 @@ component BoardFilters inherits VerticalLayout {
     private property <bool> picking-place;
     private property <bool> sorting;
     private property <bool> saved: Marketplace.tab == 3;
+    private property <int> kept: Marketplace.search-at(Marketplace.searches, root.search, root.place, Marketplace.category);
+    private property <bool> can-keep: root.kept < 0 && Marketplace.searches.length < 20
+        && (root.search != "" || root.place != "" || Marketplace.category != "");
+    // the list takes the free height, never the filters
+    vertical-stretch: 0;
+    alignment: start;
     private property <bool> filtered: root.search != "" || root.place != "" || root.sort != 0
         || (!Marketplace.people && Marketplace.category != "") || (!root.saved && Marketplace.others);
     spacing: 6px;
@@ -1202,6 +1229,17 @@ component BoardFilters inherits VerticalLayout {
             leading-icon: Marketplace.others ? Icons.tick : "";
             clicked => { Marketplace.choose-scope(!Marketplace.others); }
         }
+    }
+    // 0.6.1: searches kept for later; the number is of listings not looked at yet
+    if !root.saved && !Marketplace.people && !Marketplace.others && (Marketplace.searches.length > 0 || root.can-keep): FilterChips {
+        for item[i] in Marketplace.searches: FilterChip {
+            text: (item.words != "" ? item.words : BoardWords.category(item.category)) + (item.words != "" && item.category != "" ? " · " + BoardWords.category(item.category) : "")
+                + (item.place != "" ? (item.words != "" || item.category != "" ? " · " : "") + item.place : "") + (item.fresh > 0 ? " · +" + item.fresh : "");
+            selected: i == root.kept;
+            clicked => { Marketplace.search-use(i); }
+        }
+        if root.can-keep: FilterChip { text: @tr("Remember this search"); leading-icon: Icons.plus; clicked => { Marketplace.search-keep(); } }
+        if root.kept >= 0: FilterChip { text: @tr("Forget this search"); clicked => { Marketplace.search-drop(root.kept); } }
     }
     if root.sorting && !Marketplace.people: VerticalLayout {
         for label[i] in [@tr("Newest first"), @tr("Lowest price"), @tr("Highest price")]: Segment {
@@ -1286,6 +1324,11 @@ component BoardMine inherits VerticalLayout {
     alignment: start;
     min-width: 0px;
     private property <[Listing]> rows: Marketplace.tab == 4 ? Marketplace.dialogs : Marketplace.personal;
+    if Marketplace.all-deals.length > 0: Btn {
+        size: S;
+        text: @tr("All deals") + " · " + Marketplace.all-deals.length;
+        clicked => { Marketplace.deals-note = ""; Marketplace.deals-open = true; Marketplace.deals-load(); }
+    }
     if root.rows.length == 0: MarketText {
         text: Marketplace.tab == 4 ? @tr("No replies yet.") : @tr("No listings to show.");
         color: Theme.muted;
@@ -1467,6 +1510,34 @@ export component BoardPanel inherits Card {
             mine-in-scroll := BoardMine { x: 0px; y: 0px; width: mine-scroll.visible-width; height: self.preferred-height; }
         }
         if Marketplace.board-enabled && root.history && !root.scrolls: BoardMine { }
+    }
+}
+
+// 0.6.1: every deal of the owner, the newest first
+export component DealsSheet inherits Sheet {
+    title: @tr("All deals") + " · " + Marketplace.all-deals.length;
+    card-width: 640px;
+    close => { Marketplace.deals-open = false; }
+    MarketText { text: @tr("The deals are kept on this device only. “Paid” is said by the chain."); color: Theme.muted; font-size: 13px; }
+    for deal in Marketplace.all-deals: Card {
+        VerticalLayout {
+            padding: 12px;
+            spacing: 5px;
+            HorizontalLayout {
+                spacing: 8px;
+                MarketHeading { text: deal.title != "" ? deal.title : @tr("Deal {}", deal.number); horizontal-stretch: 1; wrap: no-wrap; overflow: elide; }
+                MarketText { text: (deal.pays ? @tr("You pay") : @tr("You are paid")) + " " + deal.amount + " GRIN"; color: Theme.accent; font-weight: 600; wrap: no-wrap; horizontal-stretch: 0; }
+            }
+            MarketText { text: @tr("Deal {}", deal.number) + " · " + deal.made; color: Theme.muted; font-size: 12px; }
+            if deal.terms != "": MarketText { text: deal.terms; color: Theme.muted; font-size: 13px; }
+            MarketText { text: deal.words; font-size: 13px; color: deal.state == 3 ? Theme.state-ok : deal.state == 5 ? Theme.warn : Theme.text; }
+            HorizontalLayout { alignment: start; Btn { size: S; text: @tr("Open the conversation"); clicked => { Marketplace.deal-action("open", deal.id, ""); } } }
+        }
+    }
+    if Marketplace.deals-note != "": MarketText { text: Marketplace.deals-note; }
+    if Marketplace.deals-to-file && Marketplace.all-deals.length > 0: Btn {
+        text: @tr("Save the deals to a file"); enabled: !Marketplace.deal-busy;
+        clicked => { Marketplace.deals-save(); }
     }
 }
 

@@ -221,7 +221,7 @@ fn change(app: &App, method: &'static str, params: Value, wait: Duration, done: 
 }
 
 /// A cell of the file: quoted, and never taken for a formula by a table.
-fn cell(text: &str) -> String {
+pub(super) fn cell(text: &str) -> String {
     let guard = if text.starts_with(['=', '+', '-', '@', '\t']) { "'" } else { "" };
     format!("\"{guard}{}\"", text.replace('"', "\"\""))
 }

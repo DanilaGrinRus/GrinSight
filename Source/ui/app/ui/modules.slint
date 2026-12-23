@@ -6,7 +6,7 @@ import { ConnectionCheck } from "connection-state.slint";
 import { PrivacyNotice } from "privacy.slint";
 import { Theme, Device, Settings } from "theme.slint";
 import { Btn, Card, Segment, Muted } from "parts.slint";
-import { Marketplace, BoardPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, HiddenAuthors } from "marketplace.slint";
+import { Marketplace, BoardPanel, BoardCompose, BoardListingSheet, BoardThread, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, HiddenAuthors, DealsSheet } from "marketplace.slint";
 import { ExchangePanel } from "exchange.slint";
 import { ScrollView } from "std-widgets.slint";
 
@@ -178,6 +178,7 @@ export component ModulesApart inherits Window {
         if !Marketplace.apart-exchange && Marketplace.glaux-confirm: GlauxOfferConfirmation {}
         if !Marketplace.apart-exchange && Marketplace.pending-action != "": BoardActionConfirmation {}
         if !Marketplace.apart-exchange && Marketplace.hidden-open: HiddenAuthors {}
+        if !Marketplace.apart-exchange && Marketplace.board-enabled && Marketplace.deals-open: DealsSheet {}
         if ConnectionCheck.reviewing: RouteConfirmation {}
     }
     if root.private-screen: PrivacyNotice {}

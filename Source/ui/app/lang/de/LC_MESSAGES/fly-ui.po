@@ -9700,6 +9700,7 @@ msgstr "Antwort gesendet. Geldeingang konnte nicht geprüft werden."
 msgid "No payment received in seven days."
 msgstr "Innerhalb von sieben Tagen ist keine Zahlung eingegangen."
 
+#. runtime
 msgid "Listing"
 msgstr "Anzeige"
 
@@ -11574,9 +11575,11 @@ msgstr "Für Verkäufer"
 msgid "Turn on till mode"
 msgstr "Kassenmodus einschalten"
 
+#. runtime
 msgid "I am paid"
 msgstr "Ich werde bezahlt"
 
+#. runtime
 msgid "I pay"
 msgstr "Ich zahle"
 
@@ -11716,3 +11719,33 @@ msgstr "Gekauft: von der Tafel nehmen"
 
 msgid "Sold: take it off the board"
 msgstr "Verkauft: von der Tafel nehmen"
+
+msgid "All deals"
+msgstr "Alle Geschäfte"
+
+msgid "Open the conversation"
+msgstr "Unterhaltung öffnen"
+
+msgid "Save the deals to a file"
+msgstr "Geschäfte in Datei speichern"
+
+msgid "The deals are kept on this device only. “Paid” is said by the chain."
+msgstr "Die Geschäfte bleiben nur auf diesem Gerät. „Bezahlt“ sagt die Chain."
+
+msgid "Remember this search"
+msgstr "Suche merken"
+
+msgid "Forget this search"
+msgstr "Suche vergessen"
+
+#. runtime
+msgid "Deal No."
+msgstr "Geschäft Nr."
+
+#. runtime
+msgid "Terms"
+msgstr "Bedingungen"
+
+#. runtime
+msgid "Who pays"
+msgstr "Wer zahlt"

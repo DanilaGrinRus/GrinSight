@@ -6144,3 +6144,21 @@ msgstr "Куплено: снять с доски"
 
 msgid "Sold: take it off the board"
 msgstr "Продано: снять с доски"
+
+msgid "All deals"
+msgstr "Все сделки"
+
+msgid "Open the conversation"
+msgstr "Открыть переписку"
+
+msgid "Save the deals to a file"
+msgstr "Сохранить сделки в файл"
+
+msgid "The deals are kept on this device only. “Paid” is said by the chain."
+msgstr "Сделки хранятся только на этом устройстве. «Оплачен» говорит цепь."
+
+msgid "Remember this search"
+msgstr "Запомнить поиск"
+
+msgid "Forget this search"
+msgstr "Забыть поиск"

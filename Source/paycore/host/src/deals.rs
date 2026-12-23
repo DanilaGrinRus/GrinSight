@@ -22,6 +22,7 @@ const MAX_TERMS: usize = 500;
 const MAX_SOLD: usize = 2000;
 const MAX_DRAFT_TEXT: usize = 8000;
 const MAX_DRAFT_LINE: usize = 400;
+const MAX_SEARCHES: usize = 20;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -79,6 +80,17 @@ impl Draft {
     }
 }
 
+/// What the owner looks for on the board. It is compared on this device only.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Search {
+    words: String,
+    place: String,
+    category: String,
+    /// The newest listing the owner has seen by it, in unix seconds.
+    seen: u64,
+}
+
 /// The marks and the draft are here and not in the board's own file: an
 /// older version refuses that file when it holds a field it does not know.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -93,6 +105,8 @@ struct Saved {
     sold: Vec<String>,
     #[serde(default)]
     draft: Option<Draft>,
+    #[serde(default)]
+    searches: Vec<Search>,
 }
 
 /// What a deal asks of the wallet: the sum of a payment of its history.
@@ -141,6 +155,12 @@ struct One {
 struct Mark {
     listing: String,
     sold: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Searches {
+    searches: Vec<Search>,
 }
 
 #[derive(Deserialize)]
@@ -196,7 +216,7 @@ impl Service {
         let bad = |_| bad_params("params");
         match method {
             "list" => Ok(json!({"deals": self.saved.deals.iter().rev().map(Deal::told).collect::<Vec<_>>(),
-                "sold": self.saved.sold, "draft": self.saved.draft})),
+                "sold": self.saved.sold, "draft": self.saved.draft, "searches": self.saved.searches})),
             // the owner's word about an own listing; withdrawing it is the board's matter
             "mark" => {
                 let asked: Mark = serde_json::from_str(params).map_err(bad)?;
@@ -207,6 +227,17 @@ impl Service {
                 let extra = next.sold.len().saturating_sub(MAX_SOLD);
                 next.sold.drain(..extra);
                 self.keep(next)?;
+                Ok(json!({}))
+            }
+            "searches" => {
+                let asked: Searches = serde_json::from_str(params).map_err(bad)?;
+                let line = |text: &str| text.chars().count() <= 120 && !text.chars().any(char::is_control);
+                if asked.searches.len() > MAX_SEARCHES || !asked.searches.iter().all(|s| [&s.words, &s.place, &s.category].into_iter().all(|t| line(t))) {
+                    return Err(bad_params("searches"));
+                }
+                let mut next = self.saved.clone();
+                next.searches = asked.searches;
+                if next.searches != self.saved.searches { self.keep(next)?; }
                 Ok(json!({}))
             }
             "draft" => {
@@ -378,6 +409,10 @@ mod tests {
         asked(&mut again, &mut wallet, "mark", json!({"listing": id, "sold": false})).checked()?;
         let kept = asked(&mut again, &mut wallet, "list", json!({})).checked()?;
         assert_eq!((&kept["sold"], &kept["draft"]), (&json!([]), &Value::Null));
+        let search = json!({"words": "bike", "place": "riga", "category": "sell", "seen": 7});
+        asked(&mut again, &mut wallet, "searches", json!({"searches": [search]})).checked()?;
+        assert!(asked(&mut again, &mut wallet, "searches", json!({"searches": vec![search.clone(); 21]})).is_err());
+        assert_eq!(asked(&mut deals(dir.path()), &mut wallet, "list", json!({})).checked()?["searches"], json!([search]));
         let mut long = draft.clone();
         long["text"] = json!("я".repeat(8001));
         assert!(asked(&mut again, &mut wallet, "draft", json!({"draft": long})).is_err());

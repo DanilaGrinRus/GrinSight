@@ -35,7 +35,7 @@ import { Commands, CommandHit } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
 import { Till, TillOrder, TillSheet } from "till.slint";
-import { Marketplace, Listing, ListingDraft, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer, HiddenAuthors } from "marketplace.slint";
+import { Marketplace, Listing, ListingDraft, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer, HiddenAuthors, DealsSheet } from "marketplace.slint";
 import { ExchangeSheet, ExchangeLoginSheet, ExchangeRegisterSheet, ExchangeExplanationSheet, FundingSheet, DepositAddressSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { SyncSheet, LanguageButton, SettingsSection, SettingsSheet } from "app-settings.slint";
@@ -2487,6 +2487,7 @@ export component App inherits Window {
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation { visible: !ConnectionCheck.center-open;}
         if root.page == 1 && !Marketplace.apart-open && Marketplace.hidden-open: HiddenAuthors { visible: !ConnectionCheck.center-open;}
+        if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.deals-open: DealsSheet { visible: !ConnectionCheck.center-open; }
         if root.page == 1 && WalletGuideData.open: WalletGuide {
             // 0.5.1: a topic of Help takes the owner to its place
             show(n) => {

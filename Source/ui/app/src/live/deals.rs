@@ -2,7 +2,7 @@
 //! of this wallet paid it. The notes are the host's; whether one is paid is
 //! read from the wallet's own record of the linked payment each time.
 use super::*;
-use crate::ui::{DealOffer, DealRow, Listing, ListingDraft, Marketplace};
+use crate::ui::{DealOffer, DealRow, Listing, ListingDraft, Marketplace, SavedSearch};
 
 /// More payments than this are not offered for one deal.
 const OFFERED: usize = 6;
@@ -17,8 +17,17 @@ struct Deal {
     terms: String,
     amount: u64,
     pays: bool,
+    at: u64,
     payment: Option<String>,
     closed: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Search {
+    words: String,
+    place: String,
+    category: String,
+    seen: u64,
 }
 
 impl Deal {
@@ -32,6 +41,7 @@ impl Deal {
             terms: foreign_line(&text(v, "terms").unwrap_or_default(), 500).text,
             amount: v.get("amount")?.as_str()?.parse().ok()?,
             pays: v.get("pays")?.as_bool()?,
+            at: v.get("at").and_then(Value::as_u64).unwrap_or_default(),
             payment: text(v, "payment"),
             closed: v.get("closed")?.as_bool()?,
         })
@@ -55,6 +65,7 @@ struct Page {
     of: (String, String),
     /// Own listings the owner marked as sold.
     sold: std::collections::BTreeSet<String>,
+    searches: Vec<Search>,
     read: bool,
 }
 
@@ -71,6 +82,10 @@ pub(super) fn clear(app: &App) {
     PAGE.with_borrow_mut(|page| *page = Page::default());
     let m = app.global::<Marketplace>();
     m.set_deals(model(Vec::new()));
+    m.set_all_deals(model(Vec::new()));
+    m.set_deals_open(false);
+    m.set_deals_note(SharedString::new());
+    m.set_searches(model(Vec::new()));
     m.set_listing_draft(ListingDraft::default());
     m.set_compose_form(ListingDraft::default());
     m.set_deal_busy(false);
@@ -133,6 +148,7 @@ fn row(deal: &Deal, wallet: &Wallet) -> DealRow {
         state,
         words: words.into(),
         linked: deal.payment.is_some(),
+        made: chat::civil_date(deal.at).into(),
     }
 }
 
@@ -165,7 +181,12 @@ fn offer((made, id, words): (u64, String, String)) -> (u64, DealOffer) {
 }
 
 fn paint(app: &App) {
+    use slint::Model;
     let m = app.global::<Marketplace>();
+    PAGE.with_borrow(|page| {
+        let rows: Vec<_> = page.deals.iter().map(|deal| row(deal, &page.wallet)).collect();
+        if m.get_all_deals().iter().ne(rows.iter().cloned()) { m.set_all_deals(model(rows)); }
+    });
     let Some(of) = thread(&m) else { return };
     PAGE.with_borrow_mut(|page| {
         if page.of != of {
@@ -174,7 +195,6 @@ fn paint(app: &App) {
         }
         let rows: Vec<_> = page.deals.iter().filter(|deal| deal.listing == of.0 && deal.thread == of.1)
             .map(|deal| row(deal, &page.wallet)).collect();
-        use slint::Model;
         if m.get_deals().iter().ne(rows.iter().cloned()) { m.set_deals(model(rows)); }
         let linking = m.get_deal_linking();
         if let Some(deal) = page.deals.iter().find(|deal| deal.id == linking.as_str()) {
@@ -186,7 +206,8 @@ fn paint(app: &App) {
 
 /// Each reading of the wallet: the states follow it while a conversation is open.
 pub(super) fn show(app: &App, view: &View) {
-    if thread(&app.global::<Marketplace>()).is_none() { return; }
+    let m = app.global::<Marketplace>();
+    if thread(&m).is_none() && !m.get_deals_open() { return; }
     PAGE.with_borrow_mut(|page| page.wallet = Wallet {
         sends: view.sends.clone(),
         incoming: view.incoming.clone(),
@@ -224,11 +245,14 @@ pub(super) fn load(app: &App) {
                 let first = PAGE.with_borrow_mut(|page| {
                     page.deals = deals.unwrap_or_default();
                     page.sold = sold;
-                    !std::mem::replace(&mut page.read, true)
+                    let first = !std::mem::replace(&mut page.read, true);
+                    if first { page.searches = searches(&reply); }
+                    first
                 });
                 // the form on screen is newer than the file: read once
                 if first && !m.get_compose() { m.set_listing_draft(draft(reply.get("draft"))); }
                 show_sold(&m);
+                show_searches(&m);
                 paint(app);
             }
             Err(why) => m.set_deal_error(say_deal(&why).into()),
@@ -256,6 +280,80 @@ pub(super) fn show_sold(m: &Marketplace<'_>) {
             rows.set_row_data(index, row);
         }
     }
+}
+
+fn searches(reply: &Value) -> Vec<Search> {
+    let line = |v: &Value, key: &str| v.get(key).and_then(Value::as_str).unwrap_or_default().to_owned();
+    reply.get("searches").and_then(Value::as_array).into_iter().flatten().map(|v| Search {
+        words: line(v, "words"), place: line(v, "place"), category: line(v, "category"),
+        seen: v.get("seen").and_then(Value::as_u64).unwrap_or_default(),
+    }).collect()
+}
+
+fn newest(m: &Marketplace<'_>, search: &Search) -> (usize, u64) {
+    use slint::Model;
+    let wanted = marketplace::Wanted::new(&search.words, &search.place, &search.category);
+    m.get_feed().iter().filter(|row| !row.external && row.category != "people" && wanted.fits(row))
+        .filter_map(|row| row.created.parse::<u64>().ok())
+        .fold((0, search.seen), |(fresh, last), created| (fresh + usize::from(created > search.seen), last.max(created)))
+}
+
+/// How many listings of the feed came since the owner last looked by each search.
+pub(crate) fn show_searches(m: &Marketplace<'_>) {
+    use slint::Model;
+    let rows: Vec<_> = PAGE.with_borrow(|page| page.searches.iter().map(|search| SavedSearch {
+        words: search.words.as_str().into(), place: search.place.as_str().into(), category: search.category.as_str().into(),
+        fresh: i32::try_from(newest(m, search).0.min(99)).unwrap_or_default(),
+    }).collect());
+    if m.get_searches().iter().ne(rows.iter().cloned()) { m.set_searches(model(rows)); }
+}
+
+fn keep_searches(app: &App) {
+    show_searches(&app.global::<Marketplace>());
+    let all: Vec<_> = PAGE.with_borrow(|page| page.searches.iter().map(|s|
+        json!({"words": s.words, "place": s.place, "category": s.category, "seen": s.seen})).collect());
+    note(app, "host.deals.searches", json!({"searches": all}));
+}
+
+/// The deals as a table. Keys, messages and the balance are not in it.
+fn table(deals: &[Deal], wallet: &Wallet) -> String {
+    let head = [tr("Deal No.", "Сделка"), tr("Made (UTC)", "Создан (UTC)"), tr("Listing", "Объявление"), tr("Terms", "Условия"),
+        tr("Who pays", "Кто платит"), tr("Sum, GRIN", "Сумма, GRIN"), tr("State", "Состояние"), tr("Payment ID", "Номер платежа")];
+    let mut out = String::from("\u{feff}");
+    out.push_str(&head.map(till::cell).join(";"));
+    out.push_str("\r\n");
+    for deal in deals {
+        let who = if deal.pays { tr("I pay", "Плачу я") } else { tr("I am paid", "Мне платят") };
+        let cells = [deal.number.to_string(), crate::report_time(deal.at), deal.title.clone(), deal.terms.clone(), who.to_string(),
+            amount(deal.amount), stage(deal, wallet).1, deal.payment.clone().unwrap_or_default()];
+        out.push_str(&cells.map(|text| till::cell(&text)).join(";"));
+        out.push_str("\r\n");
+    }
+    out
+}
+
+#[cfg(not(target_os = "android"))]
+fn save(app: &App) {
+    let m = app.global::<Marketplace>();
+    if m.get_deal_busy() { return; }
+    m.set_deals_note(SharedString::new());
+    let bytes = PAGE.with_borrow(|page| table(&page.deals, &page.wallet)).into_bytes();
+    let export = crate::export::Export {
+        bytes, name: "grinsight-deals.csv", ending: "csv",
+        #[cfg(test)]
+        mime: "text/csv",
+        #[cfg(windows)]
+        kind_words: "CSV",
+    };
+    if crate::export::fixed_folder().is_some() || crate::export::ON_MAIN_THREAD {
+        return m.set_deals_note(crate::export::run(&export).into());
+    }
+    m.set_deal_busy(true);
+    spawn(app, move || crate::export::run(&export), |app, said| {
+        let m = app.global::<Marketplace>();
+        m.set_deal_busy(false);
+        m.set_deals_note(said.into());
+    });
 }
 
 fn draft(value: Option<&Value>) -> ListingDraft {
@@ -319,6 +417,50 @@ fn proposal(deal: &Deal) -> String {
 
 pub(crate) fn wire(app: &App) {
     let m = app.global::<Marketplace>();
+    m.set_deals_to_file(!cfg!(target_os = "android"));
+    #[cfg(not(target_os = "android"))]
+    {
+        let weak = app.as_weak();
+        m.on_deals_save(move || { if let Some(app) = weak.upgrade() { save(&app); } });
+    }
+    let weak = app.as_weak();
+    m.on_search_keep(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        let cut = |text: SharedString| text.trim().chars().take(120).collect::<String>();
+        let mut search = Search { words: cut(m.get_board_search()), place: cut(m.get_board_place()), category: m.get_category().into(), seen: 0 };
+        if search == Search::default() { return; }
+        // what is on screen now has been seen
+        search.seen = newest(&m, &search).1;
+        let added = PAGE.with_borrow_mut(|page| {
+            let known = page.searches.iter().any(|s| (&s.words, &s.place, &s.category) == (&search.words, &search.place, &search.category));
+            let add = !known && page.searches.len() < 20;
+            if add { page.searches.push(search); }
+            add
+        });
+        if added { keep_searches(&app); }
+    });
+    let weak = app.as_weak();
+    m.on_search_use(move |index| {
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        let Some(search) = PAGE.with_borrow_mut(|page| {
+            let search = page.searches.get_mut(usize::try_from(index).ok()?)?;
+            search.seen = newest(&m, search).1;
+            Some(search.clone())
+        }) else { return };
+        m.set_board_search(search.words.as_str().into());
+        m.set_board_place(search.place.as_str().into());
+        m.set_category(search.category.as_str().into());
+        keep_searches(&app);
+    });
+    let weak = app.as_weak();
+    m.on_search_drop(move |index| {
+        let Some(app) = weak.upgrade() else { return };
+        let Ok(index) = usize::try_from(index) else { return };
+        let dropped = PAGE.with_borrow_mut(|page| (index < page.searches.len()).then(|| page.searches.remove(index)).is_some());
+        if dropped { keep_searches(&app); }
+    });
     let weak = app.as_weak();
     m.on_deals_load(move || {
         let Some(app) = weak.upgrade() else { return };
@@ -391,6 +533,12 @@ pub(crate) fn wire(app: &App) {
             "link" => change(&app, "host.deals.link", json!({"deal": id.as_str(), "payment": payment.as_str()})),
             "unlink" => change(&app, "host.deals.unlink", json!({"deal": id.as_str()})),
             "close" => change(&app, "host.deals.close", json!({"deal": id.as_str()})),
+            "open" => {
+                let Some(deal) = PAGE.with_borrow(|page| page.deals.iter().find(|deal| deal.id == id.as_str()).cloned()) else { return };
+                m.set_deals_open(false);
+                m.invoke_thread_open(deal.listing.into(), deal.title.into());
+                marketplace::select_thread(&app, &deal.thread);
+            }
             "say" => {
                 let Some(line) = PAGE.with_borrow(|page| page.deals.iter().find(|deal| deal.id == id.as_str()).map(proposal)) else { return };
                 let draft = m.get_thread_draft();
@@ -472,6 +620,17 @@ mod tests {
         let ids = |deal: &Deal| offers(deal, &deals, &wallet).into_iter().map(|offer| offer.id.to_string()).collect::<Vec<_>>();
         assert_eq!(deals.get(1).map(ids), Some(vec!["o2".to_string()]));
         assert_eq!(deals.get(2).map(ids), Some(vec!["i1".to_string()]));
+    }
+
+    #[test]
+    fn the_file_of_deals_holds_no_formula_and_no_more_than_the_deals() {
+        let mut paid = deal("a", true, Some("o1"));
+        paid.title = "=SUM(1)".into();
+        paid.terms = "a \"b\"; c".into();
+        let wallet = Wallet { sends: vec![send("o1", "confirmed", 5_000_000_000, Some(91))], incoming: Vec::new(), tip: Some(100), k_conf: 10 };
+        let text = table(&[paid], &wallet);
+        assert_eq!(text.lines().count(), 2);
+        assert!(text.contains("\"'=SUM(1)\"") && text.contains("\"a \"\"b\"\"; c\"") && text.contains("\"o1\""), "{text}");
     }
 
     #[test]

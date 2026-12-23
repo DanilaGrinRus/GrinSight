@@ -9700,6 +9700,7 @@ msgstr "답장을 보냈습니다. 입금 여부를 확인할 수 없습니다."
 msgid "No payment received in seven days."
 msgstr "7일 동안 입금되지 않았습니다."
 
+#. runtime
 msgid "Listing"
 msgstr "게시글"
 
@@ -11574,9 +11575,11 @@ msgstr "판매자용"
 msgid "Turn on till mode"
 msgstr "계산대 모드 켜기"
 
+#. runtime
 msgid "I am paid"
 msgstr "받는 쪽"
 
+#. runtime
 msgid "I pay"
 msgstr "내가 지불"
 
@@ -11716,3 +11719,33 @@ msgstr "구매 완료: 게시판에서 내리기"
 
 msgid "Sold: take it off the board"
 msgstr "판매 완료: 게시판에서 내리기"
+
+msgid "All deals"
+msgstr "모든 거래"
+
+msgid "Open the conversation"
+msgstr "대화 열기"
+
+msgid "Save the deals to a file"
+msgstr "거래를 파일로 저장"
+
+msgid "The deals are kept on this device only. “Paid” is said by the chain."
+msgstr "거래는 이 기기에만 저장됩니다. ‘결제됨’은 체인이 확인한 것입니다."
+
+msgid "Remember this search"
+msgstr "이 검색 기억하기"
+
+msgid "Forget this search"
+msgstr "이 검색 지우기"
+
+#. runtime
+msgid "Deal No."
+msgstr "거래 번호"
+
+#. runtime
+msgid "Terms"
+msgstr "조건"
+
+#. runtime
+msgid "Who pays"
+msgstr "지불하는 쪽"
