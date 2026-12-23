@@ -7,7 +7,7 @@ field() { printf 'pub const APP_VERSION: &str = "%s";\n' "$1" | awk -v field="$2
 old_deb='0.4.7A~20261128-0340'
 old_version='0.4.7A'
 old_revision='0.20261128.0340'
-for tag in 0.4.8 0.4.8A 0.4.8Z 0.4.9 0.5.3B 0.5.4 0.5.4A 0.5.5 0.5.6 0.6.1; do
+for tag in 0.4.8 0.4.8A 0.4.8Z 0.4.9 0.5.3B 0.5.4 0.5.4A 0.5.5 0.5.6 0.6.1 0.6.2; do
     deb=$(field "$tag" deb)
     version=$(field "$tag" numeric)
     revision=$(field "$tag" revision)

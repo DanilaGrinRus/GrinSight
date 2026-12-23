@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.6.2 · Уборка кода и зависимости / Code clean-up and dependencies
+
+В разработке / In development.
+
+Повторяющийся код сведён в общие функции, поведение кошелька не менялось. Зависимости сверены с базой RustSec от 23 декабря: ни одна из 19 записей об уязвимостях и ненадёжном коде в программах GrinSight не достижима.
+
+Repeated code now lives in shared functions; the wallet behaves as before. Dependencies were checked against the RustSec database of 23 December: none of the 19 vulnerability and unsoundness entries can be reached in GrinSight programs.
+
 ## 0.6.1 · Платежи, восстановление и касса / Payments, recovery and the till
 
 [Заметки к выпуску](Documents/RELEASE-0.6.1.md#ru) · [Release notes](Documents/RELEASE-0.6.1.md#en) · [v0.5.6 → v0.6.1](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.6...v0.6.1) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.1)
