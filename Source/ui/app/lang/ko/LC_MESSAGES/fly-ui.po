@@ -11692,3 +11692,27 @@ msgstr "제가 {} GRIN을 지불합니다"
 #. runtime
 msgid "You pay {} GRIN"
 msgstr "귀하가 {} GRIN을 지불합니다"
+
+msgid "Your unfinished listing"
+msgstr "작성 중인 게시글"
+
+msgid "Start afresh"
+msgstr "새로 시작"
+
+msgid "Sold"
+msgstr "판매 완료"
+
+msgid "Publish again"
+msgstr "다시 게시"
+
+msgid "Sold. The listing is no longer on the board."
+msgstr "판매 완료. 게시판에 더 이상 없습니다."
+
+msgid "The listing is no longer on the board."
+msgstr "게시판에 더 이상 없습니다."
+
+msgid "Bought: take it off the board"
+msgstr "구매 완료: 게시판에서 내리기"
+
+msgid "Sold: take it off the board"
+msgstr "판매 완료: 게시판에서 내리기"

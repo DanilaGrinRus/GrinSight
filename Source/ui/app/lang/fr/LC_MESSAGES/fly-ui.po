@@ -11692,3 +11692,27 @@ msgstr "Je paie {} GRIN"
 #. runtime
 msgid "You pay {} GRIN"
 msgstr "Vous payez {} GRIN"
+
+msgid "Your unfinished listing"
+msgstr "Votre annonce inachevée"
+
+msgid "Start afresh"
+msgstr "Recommencer"
+
+msgid "Sold"
+msgstr "Vendu"
+
+msgid "Publish again"
+msgstr "Publier à nouveau"
+
+msgid "Sold. The listing is no longer on the board."
+msgstr "Vendu. L’annonce n’est plus sur le tableau."
+
+msgid "The listing is no longer on the board."
+msgstr "L’annonce n’est plus sur le tableau."
+
+msgid "Bought: take it off the board"
+msgstr "Acheté : retirer du tableau"
+
+msgid "Sold: take it off the board"
+msgstr "Vendu : retirer du tableau"

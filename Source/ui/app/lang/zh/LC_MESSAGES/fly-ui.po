@@ -11692,3 +11692,27 @@ msgstr "我付 {} GRIN"
 #. runtime
 msgid "You pay {} GRIN"
 msgstr "您付 {} GRIN"
+
+msgid "Your unfinished listing"
+msgstr "您未完成的信息"
+
+msgid "Start afresh"
+msgstr "重新开始"
+
+msgid "Sold"
+msgstr "已售出"
+
+msgid "Publish again"
+msgstr "重新发布"
+
+msgid "Sold. The listing is no longer on the board."
+msgstr "已售出。该信息已不在公告板上。"
+
+msgid "The listing is no longer on the board."
+msgstr "该信息已不在公告板上。"
+
+msgid "Bought: take it off the board"
+msgstr "已买到：从公告板撤下"
+
+msgid "Sold: take it off the board"
+msgstr "已售出：从公告板撤下"

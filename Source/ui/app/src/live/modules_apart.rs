@@ -1,7 +1,7 @@
 //! Detached desktop window for the board and exchange. The main window
 //! owns the handlers. Both windows keep their own Slint globals.
 use crate::ui::{App, ConnectionCheck, Device, Marketplace, ModulesApart, Settings, Theme};
-use crate::ui::{BoardMessage, BookLevel, DealOffer, DealRow, ExchangeLine, ExchangeQuote, Listing, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow};
+use crate::ui::{BoardMessage, BookLevel, DealOffer, DealRow, ExchangeLine, ExchangeQuote, Listing, ListingDraft, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
 use std::time::Duration;
@@ -58,6 +58,9 @@ shared_fields!(Board {
     relays_asked: bool => get_relays_asked, set_relays_asked;
     people: bool => get_people, set_people;
     compose_kind: SharedString => get_compose_kind, set_compose_kind;
+    listing_draft: ListingDraft => get_listing_draft, set_listing_draft;
+    compose_form: ListingDraft => get_compose_form, set_compose_form;
+    compose_again: bool => get_compose_again, set_compose_again;
     tab: i32 => get_tab, set_tab;
     panel: i32 => get_panel, set_panel;
     modules_view: i32 => get_modules_view, set_modules_view;
@@ -403,6 +406,8 @@ fn forward(window: &ModulesApart) {
     });
     view.on_glaux_settings(|| dispatch(|m| m.invoke_glaux_settings()));
     view.on_deals_load(|| dispatch(|m| m.invoke_deals_load()));
+    view.on_keep_draft(|draft| dispatch(|m| m.invoke_keep_draft(draft)));
+    view.on_mark_sold(|listing, sold| dispatch(|m| m.invoke_mark_sold(listing, sold)));
     view.on_deal_start(|| dispatch(|m| m.invoke_deal_start()));
     view.on_deal_make(|| dispatch(|m| m.invoke_deal_make()));
     view.on_deal_action(|action, id, payment| dispatch(|m| m.invoke_deal_action(action, id, payment)));

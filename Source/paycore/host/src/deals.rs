@@ -19,6 +19,9 @@ const MAX_STORE: usize = 8 * 1024 * 1024;
 const MAX_DEALS: usize = 2000;
 const MAX_TITLE: usize = 200;
 const MAX_TERMS: usize = 500;
+const MAX_SOLD: usize = 2000;
+const MAX_DRAFT_TEXT: usize = 8000;
+const MAX_DRAFT_LINE: usize = 400;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -50,6 +53,34 @@ impl Deal {
     }
 }
 
+/// A listing begun and not sent, as it was typed. Checked only when it is published.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Draft {
+    title: String,
+    text: String,
+    category: String,
+    price: String,
+    negotiable: bool,
+    place: String,
+    tags: String,
+    icon: String,
+}
+
+impl Draft {
+    fn fits(&self) -> bool {
+        let line = |text: &str| text.chars().count() <= MAX_DRAFT_LINE && !text.chars().any(char::is_control);
+        [&self.title, &self.category, &self.price, &self.place, &self.tags, &self.icon].into_iter().all(|text| line(text))
+            && self.text.chars().count() <= MAX_DRAFT_TEXT && !self.text.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+    }
+
+    fn empty(&self) -> bool {
+        self.title.trim().is_empty() && self.text.trim().is_empty()
+    }
+}
+
+/// The marks and the draft are here and not in the board's own file: an
+/// older version refuses that file when it holds a field it does not know.
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Saved {
@@ -57,6 +88,11 @@ struct Saved {
     last: u32,
     #[serde(default)]
     deals: Vec<Deal>,
+    /// Own listings withdrawn because the thing was sold, the oldest first.
+    #[serde(default)]
+    sold: Vec<String>,
+    #[serde(default)]
+    draft: Option<Draft>,
 }
 
 /// What a deal asks of the wallet: the sum of a payment of its history.
@@ -98,6 +134,19 @@ struct Link {
 #[serde(deny_unknown_fields)]
 struct One {
     deal: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Mark {
+    listing: String,
+    sold: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Keep {
+    draft: Option<Draft>,
 }
 
 pub(super) struct Service {
@@ -146,7 +195,28 @@ impl Service {
         }
         let bad = |_| bad_params("params");
         match method {
-            "list" => Ok(json!({"deals": self.saved.deals.iter().rev().map(Deal::told).collect::<Vec<_>>()})),
+            "list" => Ok(json!({"deals": self.saved.deals.iter().rev().map(Deal::told).collect::<Vec<_>>(),
+                "sold": self.saved.sold, "draft": self.saved.draft})),
+            // the owner's word about an own listing; withdrawing it is the board's matter
+            "mark" => {
+                let asked: Mark = serde_json::from_str(params).map_err(bad)?;
+                if !key(&asked.listing) { return Err(bad_params("listing")); }
+                let mut next = self.saved.clone();
+                next.sold.retain(|id| id != &asked.listing);
+                if asked.sold { next.sold.push(asked.listing); }
+                let extra = next.sold.len().saturating_sub(MAX_SOLD);
+                next.sold.drain(..extra);
+                self.keep(next)?;
+                Ok(json!({}))
+            }
+            "draft" => {
+                let asked: Keep = serde_json::from_str(params).map_err(bad)?;
+                if asked.draft.as_ref().is_some_and(|draft| !draft.fits()) { return Err(bad_params("draft")); }
+                let mut next = self.saved.clone();
+                next.draft = asked.draft.filter(|draft| !draft.empty());
+                if next.draft != self.saved.draft { self.keep(next)?; }
+                Ok(json!({}))
+            }
             "make" => self.make(serde_json::from_str(params).map_err(bad)?, now),
             "link" => {
                 let asked: Link = serde_json::from_str(params).map_err(bad)?;
@@ -284,6 +354,34 @@ mod tests {
         asked(&mut again, &mut wallet, "unlink", json!({"deal": a})).checked()?;
         asked(&mut again, &mut wallet, "close", json!({"deal": a})).checked()?;
         assert_eq!(asked(&mut again, &mut wallet, "link", link(a, "o1")), Err("deal_settled".into()));
+        Ok(())
+    }
+
+    #[test]
+    fn a_sold_mark_and_one_draft_outlive_a_restart() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let mut service = deals(dir.path());
+        let mut wallet = Fake::default();
+        let id = "a".repeat(64);
+        let draft = json!({"title": "Bike", "text": "Two lines\nof words", "category": "sell", "price": "12", "negotiable": false,
+            "place": "Riga", "tags": "bike,road", "icon": "bike"});
+        for _ in 0..2 { asked(&mut service, &mut wallet, "mark", json!({"listing": id, "sold": true})).checked()?; }
+        asked(&mut service, &mut wallet, "draft", json!({"draft": draft})).checked()?;
+        drop(service);
+        let mut again = deals(dir.path());
+        let kept = asked(&mut again, &mut wallet, "list", json!({})).checked()?;
+        assert_eq!((&kept["sold"], &kept["draft"]), (&json!([id]), &draft));
+        // published or cleared: nothing of it stays; a mark is taken back
+        let mut blank = draft.clone();
+        (blank["title"], blank["text"]) = (json!(" "), json!(""));
+        asked(&mut again, &mut wallet, "draft", json!({"draft": blank})).checked()?;
+        asked(&mut again, &mut wallet, "mark", json!({"listing": id, "sold": false})).checked()?;
+        let kept = asked(&mut again, &mut wallet, "list", json!({})).checked()?;
+        assert_eq!((&kept["sold"], &kept["draft"]), (&json!([]), &Value::Null));
+        let mut long = draft.clone();
+        long["text"] = json!("я".repeat(8001));
+        assert!(asked(&mut again, &mut wallet, "draft", json!({"draft": long})).is_err());
+        assert!(asked(&mut again, &mut wallet, "mark", json!({"listing": "x", "sold": true})).is_err());
         Ok(())
     }
 

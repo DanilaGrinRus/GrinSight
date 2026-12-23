@@ -29,6 +29,22 @@ export struct Listing {
     external: bool,
     // 0.5.0: replies not yet on screen
     unseen: int,
+    // 0.6.1: withdrawn by the owner as sold; known on this device only
+    marked-sold: bool,
+    // its own hashtags, for publishing it again
+    tags: string,
+}
+
+// 0.6.1: a listing as it is typed
+export struct ListingDraft {
+    title: string,
+    text: string,
+    category: string,
+    price: string,
+    negotiable: bool,
+    place: string,
+    tags: string,
+    icon: string,
 }
 
 // 0.5.2B: a person of the address book who now has another name there
@@ -194,6 +210,29 @@ export global Marketplace {
     in-out property <bool> people;
     // the category a new listing opens with ("" the usual; "people" a contact)
     in-out property <string> compose-kind;
+    // the listing begun and not sent, and the one published again
+    in-out property <ListingDraft> listing-draft;
+    in-out property <ListingDraft> compose-form;
+    in-out property <bool> compose-again;
+    callback keep-draft(ListingDraft);
+    callback mark-sold(string, bool);
+    public function publish-again-as-new(listing: Listing) {
+        root.compose-form = {
+            title: listing.title, text: listing.description, category: listing.category, price: listing.price,
+            negotiable: listing.price == "", place: listing.place, tags: listing.tags, icon: listing.icon
+        };
+        root.publish-state = "";
+        root.publication-token = "";
+        root.board-error = "";
+        root.compose-kind = listing.category == "people" ? "people" : "";
+        root.compose-again = true;
+        root.compose = true;
+    }
+    public function sell(listing: Listing) {
+        if root.board-route == "direct" && !root.direct-allowed { return; }
+        root.mark-sold(listing.id, true);
+        root.confirm-board("withdraw", listing.id);
+    }
     // after a message key was made: offer to stand in the address book
     in-out property <bool> people-offer;
     // 0.5.2: whether a contact of this wallet stands in the address book:
@@ -842,7 +881,7 @@ component MyListingRow inherits Rectangle {
                 alignment: center;
                 horizontal-stretch: 1;
                 MarketText {
-                    text: root.listing.archived ? @tr("Archived")
+                    text: root.listing.archived ? (root.listing.marked-sold ? @tr("Sold") : @tr("Archived"))
                         : root.listing.publication-working ? @tr("Sending…")
                         : root.listing.own && root.listing.sold ? @tr("Removal is not confirmed by a relay.")
                         : root.listing.expired ? @tr("Expired")
@@ -863,6 +902,10 @@ component MyListingRow inherits Rectangle {
                 text: root.listing.retryable-publication ? @tr("Send again") : @tr("Extend");
                 size: S; enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
                 clicked => { Marketplace.republish(root.listing); }
+            }
+            if Marketplace.tab != 4 && root.listing.own && root.listing.archived: Btn {
+                text: @tr("Publish again"); size: S; enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
+                clicked => { Marketplace.publish-again-as-new(root.listing); }
             }
             if Marketplace.tab != 4 && root.listing.own && !root.listing.archived: Btn {
                 text: @tr("Withdraw"); size: S; kind: BtnKind.danger; danger-quiet: true;                enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
@@ -976,7 +1019,8 @@ component ListingCard inherits Rectangle {
                 kind: BtnKind.text; link-arrow: false; size: S;                clicked => { root.unfolded = !root.unfolded; }
             }
         }
-        if root.listing.archived || (!root.listing.own && (root.listing.sold || root.listing.expired)): MarketText { text: @tr("Archived"); color: Theme.muted; font-size: 13px; }
+        // the owner reads why it is in the archive below
+        if (root.listing.archived && !(root.personal && root.listing.own)) || (!root.listing.own && (root.listing.sold || root.listing.expired)): MarketText { text: @tr("Archived"); color: Theme.muted; font-size: 13px; }
         if root.listing.publication-working: MarketText { text: @tr("Sending…"); color: Theme.accent; }
         if root.listing.own && !root.listing.publication-working && !root.listing.sold && (root.listing.expired || root.listing.publication-pending): MarketText {
             text: root.listing.expired ? @tr("Expired") : @tr("Publication unconfirmed");
@@ -1013,6 +1057,21 @@ component ListingCard inherits Rectangle {
         if root.personal: Btn {
             text: @tr("Replies");
             clicked => { Marketplace.thread-open(root.listing.id, root.listing.title); }
+        }
+        if root.personal && root.listing.own && root.listing.archived: VerticalLayout {
+            spacing: 6px;
+            MarketText { text: root.listing.marked-sold ? @tr("Sold. The listing is no longer on the board.") : @tr("The listing is no longer on the board."); color: Theme.muted; font-size: 13px; }
+            Btn {
+                text: @tr("Publish again"); kind: BtnKind.tonal;
+                enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
+                clicked => { Marketplace.detail-id = ""; Marketplace.publish-again-as-new(root.listing); }
+            }
+        }
+        if root.personal && root.listing.own && !root.listing.archived && (root.listing.category == "sell" || root.listing.category == "buy" || root.listing.category == "trade"): Btn {
+            text: root.listing.category == "buy" ? @tr("Bought: take it off the board") : @tr("Sold: take it off the board");
+            kind: BtnKind.tonal;
+            enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
+            clicked => { Marketplace.sell(root.listing); }
         }
         if root.personal && root.listing.own && !root.listing.archived: VerticalLayout {
             spacing: 6px;
@@ -1489,11 +1548,38 @@ export component BoardCompose inherits Sheet {
     private property <string> description;
     private property <string> category: Marketplace.compose-kind == "people" ? "people" : "sell";
     // 0.5.3B: my contact goes by the name of my contact card
+    // 0.6.1: a listing begun earlier is taken up where it was left
+    private property <bool> again;
+    private property <bool> taken-up;
+    function fill(form: ListingDraft) {
+        root.listing-title = form.title;
+        root.description = form.text;
+        if form.category != "" && form.category != "people" { root.category = form.category; }
+        root.price = form.price;
+        root.negotiable = form.negotiable;
+        root.place = form.place;
+        root.tags = form.tags;
+        root.symbol = form.icon != "" ? form.icon : "other";
+    }
+    function keep() {
+        if !root.person && !root.again {
+            Marketplace.keep-draft({
+                title: root.listing-title, text: root.description, category: root.category, price: root.price,
+                negotiable: root.negotiable, place: root.place, tags: root.tags, icon: root.symbol
+            });
+        }
+    }
     init => {
-        if Marketplace.compose-kind == "people" { root.listing-title = Settings.card-name; }
+        root.again = Marketplace.compose-again;
+        Marketplace.compose-again = false;
+        if Marketplace.compose-kind == "people" {
+            root.listing-title = Settings.card-name;
+            if root.again { root.description = Marketplace.compose-form.text; root.place = Marketplace.compose-form.place; root.tags = Marketplace.compose-form.tags; }
+        } else if root.again { root.fill(Marketplace.compose-form); }
+        else if Marketplace.listing-draft.title != "" || Marketplace.listing-draft.text != "" { root.fill(Marketplace.listing-draft); root.taken-up = true; }
     }
     private property <bool> review;
-    changed review => { root.rewind-body(); }
+    changed review => { root.rewind-body(); root.keep(); }
     private property <string> issue: Marketplace.board-error;
     changed issue => { if root.issue != "" { root.rewind-body(); } }
     private property <string> symbol: "other";
@@ -1527,16 +1613,22 @@ export component BoardCompose inherits Sheet {
     // 0.5.3B: once it is sent, the form goes: the publication goes on in the
     // background and is told in the block under the conversations
     private property <bool> sent: Marketplace.publish-state == "working";
-    changed sent => { if self.sent { root.dismiss(); } }
+    // the host has the listing now: the draft is of no more use
+    changed sent => {
+        if self.sent {
+            if !root.person && !root.again { Marketplace.keep-draft({ category: "sell" }); }
+            root.dismiss();
+        }
+    }
     can-close: !Marketplace.board-requesting;
-    close => { root.dismiss(); }
+    close => { if root.editing { root.keep(); } root.dismiss(); }
     footer-label: !root.editing ? "" : (root.person || root.review) ? @tr("Publish") : @tr("Preview");
     footer-hint: root.editing ? @tr("Listings stay active for 30 days.") : "";
     footer-cancel: root.review ? @tr("Edit") : @tr("Cancel");
     footer-cancel-danger: false;
     footer-cancelled => {
         if root.review { root.review = false; }
-        else { root.dismiss(); }
+        else { root.keep(); root.dismiss(); }
     }
     footer-enabled: (((!root.review && !root.person) || root.ready) && root.listing-title != ""
         && Marketplace.char-count(root.listing-title) <= 120
@@ -1581,6 +1673,11 @@ export component BoardCompose inherits Sheet {
             Rectangle { height: 3px; background: i == 0 || root.review ? Theme.accent : Theme.line; border-radius: 2px; }
             MarketText { text: (i + 1) + " · " + step; font-size: 13px; color: (i == 1) == root.review ? Theme.text : Theme.muted; }
         }
+    }
+    if root.editing && !root.review && root.taken-up: HorizontalLayout {
+        spacing: 8px;
+        MarketText { text: @tr("Your unfinished listing"); color: Theme.muted; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+        Btn { size: S; text: @tr("Start afresh"); clicked => { root.fill({ category: "sell" }); root.tag-entry = ""; root.taken-up = false; root.keep(); } }
     }
     if root.editing && !root.review: VerticalLayout {
         spacing: 10px;

@@ -138,8 +138,11 @@ fn listing(value: &Value) -> Option<Listing> {
     let description = foreign_text(field(value, "text"), 2000).text;
     let mut search = format!("{title} {description} {place}");
     let tags = value.get("tags").and_then(Value::as_array);
+    let mut own_tags = Vec::new();
     for tag in tags.into_iter().flatten().take(8).filter_map(Value::as_str) {
         let tag = foreign_line(tag, 32).text;
+        // this one is added to every listing by the board itself
+        if tag != "grinsight" { own_tags.extend(canonical_tag(&tag)); }
         // Search matches tags with or without the leading #.
         search.push_str(&format!(" {tag} #{tag}"));
     }
@@ -170,6 +173,9 @@ fn listing(value: &Value) -> Option<Listing> {
         notifications: flag(value, "notifications"),
         external: flag(value, "others"),
         unseen: count(value, "unseen"),
+        // set on screen: this runs in a worker, away from the marks
+        marked_sold: false,
+        tags: own_tags.join(",").into(),
     })
 }
 
@@ -506,6 +512,7 @@ fn load_feed(app: &App) {
     }
     let others = m.get_others();
     let tab = m.get_tab();
+    super::deals::ensure(app);
     STATE.with_borrow_mut(|s| {
         s.feed_pending = true;
         s.feed_loaded_at = unix_now();
@@ -543,6 +550,7 @@ fn load_feed(app: &App) {
                     m.set_dialogs(model(items));
                 } else if tab == 2 {
                     m.set_personal(model(items));
+                    super::deals::show_sold(&m);
                 } else {
                     let feed: Vec<_> = items.into_iter().filter(|row| !row.archived).collect();
                     if others {

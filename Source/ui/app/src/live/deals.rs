@@ -2,7 +2,7 @@
 //! of this wallet paid it. The notes are the host's; whether one is paid is
 //! read from the wallet's own record of the linked payment each time.
 use super::*;
-use crate::ui::{DealOffer, DealRow, Listing, Marketplace};
+use crate::ui::{DealOffer, DealRow, Listing, ListingDraft, Marketplace};
 
 /// More payments than this are not offered for one deal.
 const OFFERED: usize = 6;
@@ -53,6 +53,9 @@ struct Page {
     wallet: Wallet,
     /// The listing and the conversation the deals on screen belong to.
     of: (String, String),
+    /// Own listings the owner marked as sold.
+    sold: std::collections::BTreeSet<String>,
+    read: bool,
 }
 
 thread_local! {
@@ -68,6 +71,8 @@ pub(super) fn clear(app: &App) {
     PAGE.with_borrow_mut(|page| *page = Page::default());
     let m = app.global::<Marketplace>();
     m.set_deals(model(Vec::new()));
+    m.set_listing_draft(ListingDraft::default());
+    m.set_compose_form(ListingDraft::default());
     m.set_deal_busy(false);
     close_form(&m);
 }
@@ -214,11 +219,58 @@ pub(super) fn load(app: &App) {
         match reply {
             Ok(reply) => {
                 let deals = reply.get("deals").and_then(Value::as_array).map(|rows| rows.iter().filter_map(Deal::read).collect());
-                PAGE.with_borrow_mut(|page| page.deals = deals.unwrap_or_default());
+                let sold = reply.get("sold").and_then(Value::as_array).into_iter().flatten()
+                    .filter_map(Value::as_str).map(str::to_owned).collect();
+                let first = PAGE.with_borrow_mut(|page| {
+                    page.deals = deals.unwrap_or_default();
+                    page.sold = sold;
+                    !std::mem::replace(&mut page.read, true)
+                });
+                // the form on screen is newer than the file: read once
+                if first && !m.get_compose() { m.set_listing_draft(draft(reply.get("draft"))); }
+                show_sold(&m);
                 paint(app);
             }
             Err(why) => m.set_deal_error(say_deal(&why).into()),
         }
+    });
+}
+
+fn is_sold(listing: &str) -> bool {
+    PAGE.with_borrow(|page| page.sold.contains(listing))
+}
+
+/// The marks and the draft are read once, when the board is first shown.
+pub(super) fn ensure(app: &App) {
+    if !PAGE.with_borrow(|page| page.read) { load(app); }
+}
+
+pub(super) fn show_sold(m: &Marketplace<'_>) {
+    use slint::Model;
+    let rows = m.get_personal();
+    for index in 0..rows.row_count() {
+        let Some(mut row) = rows.row_data(index) else { continue };
+        let sold = is_sold(&row.id);
+        if row.marked_sold != sold {
+            row.marked_sold = sold;
+            rows.set_row_data(index, row);
+        }
+    }
+}
+
+fn draft(value: Option<&Value>) -> ListingDraft {
+    let Some(value) = value.filter(|value| value.is_object()) else { return ListingDraft::default() };
+    let line = |key: &str| SharedString::from(value.get(key).and_then(Value::as_str).unwrap_or_default());
+    ListingDraft {
+        title: line("title"), text: line("text"), category: line("category"), price: line("price"), place: line("place"),
+        tags: line("tags"), icon: line("icon"), negotiable: value.get("negotiable").and_then(Value::as_bool).unwrap_or(false),
+    }
+}
+
+fn note(app: &App, method: &'static str, params: Value) {
+    let Some(client) = client() else { return };
+    spawn(app, move || client.call(method, params, QUICK), |app, reply| {
+        if let Err(why) = reply { app.global::<Marketplace>().set_deal_error(say_deal(&why).into()); }
     });
 }
 
@@ -273,6 +325,27 @@ pub(crate) fn wire(app: &App) {
         paint(&app);
         load(&app);
         refresh(&app);
+    });
+    let weak = app.as_weak();
+    m.on_keep_draft(move |form| {
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        if m.get_listing_draft() == form { return; }
+        let blank = form.title.trim().is_empty() && form.text.trim().is_empty();
+        m.set_listing_draft(if blank { ListingDraft::default() } else { form.clone() });
+        let params = if blank { json!({"draft": null}) } else {
+            json!({"draft": {"title": form.title.as_str(), "text": form.text.as_str(), "category": form.category.as_str(),
+                "price": form.price.as_str(), "negotiable": form.negotiable, "place": form.place.as_str(),
+                "tags": form.tags.as_str(), "icon": form.icon.as_str()}})
+        };
+        note(&app, "host.deals.draft", params);
+    });
+    let weak = app.as_weak();
+    m.on_mark_sold(move |listing, sold| {
+        let Some(app) = weak.upgrade() else { return };
+        PAGE.with_borrow_mut(|page| if sold { page.sold.insert(listing.to_string()) } else { page.sold.remove(listing.as_str()) });
+        show_sold(&app.global::<Marketplace>());
+        note(&app, "host.deals.mark", json!({"listing": listing.as_str(), "sold": sold}));
     });
     let weak = app.as_weak();
     m.on_deal_start(move || {

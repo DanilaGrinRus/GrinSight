@@ -11692,3 +11692,27 @@ msgstr "私が {} GRIN を支払います"
 #. runtime
 msgid "You pay {} GRIN"
 msgstr "あなたが {} GRIN を支払います"
+
+msgid "Your unfinished listing"
+msgstr "書きかけの掲載"
+
+msgid "Start afresh"
+msgstr "最初から"
+
+msgid "Sold"
+msgstr "売却済み"
+
+msgid "Publish again"
+msgstr "再掲載"
+
+msgid "Sold. The listing is no longer on the board."
+msgstr "売却済みです。掲示板にはもうありません。"
+
+msgid "The listing is no longer on the board."
+msgstr "掲示板にはもうありません。"
+
+msgid "Bought: take it off the board"
+msgstr "購入済み：掲示板から外す"
+
+msgid "Sold: take it off the board"
+msgstr "売却済み：掲示板から外す"

@@ -418,7 +418,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_board_enabled(true);
             market.set_board_phase("ready".into());
             market.set_board_route("tor".into());
-            let listing = ui::Listing {
+            let listing = ui::Listing { marked_sold: false, tags: "".into(),
                 author: Default::default(),
                 id: id.clone(),
                 title: tr("Office lamp", "Настольная лампа").into(),
@@ -1729,6 +1729,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();
     live::deals::wire(&app);
+    live::wire_composer_helpers(&app);
     market.on_reply_fits(|_| true);
     let (listing, thread) = ("a".repeat(64), "b".repeat(64));
     for lang in ["ru", "en"] {
@@ -1793,6 +1794,39 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             // one payment is free: the other two of the same sum belong to their deals
             assert_eq!(market.get_deal_offers().row_count(), 1, "{lang} {width}");
             market.invoke_close_thread();
+            // an own listing: sold, then published again
+            let own = ui::Listing { id: listing.as_str().into(), title: bike.into(), description: tr("Light, new tyres.", "Лёгкий, новые шины.").into(),
+                category: "sell".into(), price: "120".into(), own: true, tags: "bike,road".into(), ..Default::default() };
+            market.set_board_route("tor".into());
+            market.set_personal(model(vec![own.clone()]));
+            market.set_detail_id(listing.as_str().into());
+            shot("sold-offer")?;
+            let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+            let seen_action = asked.clone();
+            market.on_board_action(move |action, id, _| seen_action.borrow_mut().push(format!("{action} {}", id.len())));
+            press(tr("Sold: take it off the board", "Продано: снять с доски"))?;
+            assert_eq!(asked.borrow().as_slice(), ["withdraw 64"], "{lang} {width}");
+            assert!(market.get_personal().row_data(0).is_some_and(|row| row.marked_sold), "{lang} {width}");
+            market.set_personal(model(vec![ui::Listing { archived: true, marked_sold: true, ..own }]));
+            shot("sold-archived")?;
+            press(tr("Publish again", "Опубликовать снова"))?;
+            shot("sold-again")?;
+            assert!(market.get_compose() && !market.get_compose_again(), "{lang} {width}");
+            press(tr("Preview", "Предпросмотр"))?;
+            shot("sold-again-preview")?;
+            assert!(seen(bike) && seen("120 GRIN") && seen("#bike") && seen("#road"), "{lang} {width}: everything of the old listing");
+            market.set_compose(false);
+            shot("closed")?;
+            assert!(!market.get_compose() && market.get_listing_draft().title.is_empty(), "publishing again keeps no draft");
+            // a listing begun and left is there the next time
+            market.set_listing_draft(ui::ListingDraft { title: tr("Desk lamp", "Настольная лампа").into(), text: "x".into(), category: "sell".into(), price: "3".into(), ..Default::default() });
+            market.set_compose_kind("".into());
+            market.set_compose(true);
+            shot("draft")?;
+            press(tr("Start afresh", "Начать заново"))?;
+            shot("draft-cleared")?;
+            assert!(market.get_listing_draft().title.is_empty(), "{lang} {width}: the draft is cleared");
+            market.set_compose(false);
         }
     }
     Ok(())

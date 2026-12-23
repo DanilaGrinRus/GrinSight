@@ -6120,3 +6120,27 @@ msgstr "Платёж точно на эту сумму ещё не пришёл.
 
 msgid "It is kept on this device only. The other side sees nothing until you send them the terms."
 msgstr "Запись хранится только на этом устройстве. Собеседник ничего не увидит, пока вы не отправите ему условия."
+
+msgid "Your unfinished listing"
+msgstr "Ваше неоконченное объявление"
+
+msgid "Start afresh"
+msgstr "Начать заново"
+
+msgid "Sold"
+msgstr "Продано"
+
+msgid "Publish again"
+msgstr "Опубликовать снова"
+
+msgid "Sold. The listing is no longer on the board."
+msgstr "Продано. На доске этого объявления больше нет."
+
+msgid "The listing is no longer on the board."
+msgstr "На доске этого объявления больше нет."
+
+msgid "Bought: take it off the board"
+msgstr "Куплено: снять с доски"
+
+msgid "Sold: take it off the board"
+msgstr "Продано: снять с доски"
