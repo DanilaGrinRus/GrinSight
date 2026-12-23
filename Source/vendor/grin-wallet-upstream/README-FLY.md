@@ -27,7 +27,7 @@ unmodified:
 - `error.rs`: `ReceiveAmountTooLow`
 - `lib.rs`: re-exports
 
-`config` and `util` are unchanged; the upstream config switch
+`util` is unchanged and `config` is not carried (see `REMOVED.md`); the upstream config switch
 (`stateless_receive` in `grin-wallet.toml`) is not vendored because Fly does
 not read that file. Existing functions, including `receive_tx`, behave as
 before. If upstream merges the change in a different form, replace these

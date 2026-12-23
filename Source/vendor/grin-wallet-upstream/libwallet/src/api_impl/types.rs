@@ -28,7 +28,7 @@ use ed25519_dalek::Signature as DalekSignature;
 use grin_keychain::Keychain;
 use grin_util::secp::SecretKey;
 
-pub use crate::mwixnet::{Hop, MixnetReqCreationParams, SwapReq};
+// GrinSight: removed here, see REMOVED.md: the mwixnet types.
 
 /// Type for storing amounts (in nanogrins).
 /// Serializes as a string but can deserialize from a string or u64.

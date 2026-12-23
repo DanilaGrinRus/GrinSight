@@ -1,16 +1,17 @@
 # Base of the vendored grin-wallet
 
-The crates in this folder (`libwallet`, `config`, `util`, with `LICENSE` and
+The crates in this folder (`libwallet`, `util`, with `LICENSE` and
 the workspace `Cargo.toml`) are a copy of
 
     https://github.com/mimblewimble/grin-wallet
     commit f097811ee953fc81be4e70435d6ef845b6b2e8c9 (tag v5.5.1)
 
-with the local changes in `local.patch` applied. Every upstream file of these
-three crates is kept; nothing is omitted.
+with the local changes in `local.patch` applied. The upstream parts which this
+wallet does not use are left out: `REMOVED.txt` lists them, `REMOVED.md` says
+why. Every other upstream file of these two crates is kept.
 
-- `local.patch` — every difference from the base: 14 files.
-  - Manifests (`Cargo.toml`, `config/Cargo.toml`, `libwallet/Cargo.toml`,
+- `local.patch` — every other difference from the base.
+  - Manifests (`Cargo.toml`, `libwallet/Cargo.toml`,
     `util/Cargo.toml`): paths to the pinned Grin crates in `../grin` and a
     small workspace root. The wallet and the host use age 0.10.1.
   - Eight files of `libwallet/src`: the libwallet part of the stateless

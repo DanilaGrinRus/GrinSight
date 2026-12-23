@@ -1,0 +1,3 @@
+config
+libwallet/src/mwixnet
+libwallet/tests
