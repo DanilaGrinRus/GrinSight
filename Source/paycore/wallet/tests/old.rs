@@ -1474,6 +1474,107 @@ fn a_folded_change_only_confirmation_is_rechecked_once_on_upgrade() -> TestResul
     Ok(())
 }
 
+/// COIN-3: a payment without change leaves nothing the search of old outputs
+/// could find. Mined while the wallet was away it is taken for dead after
+/// `R_UNDO` blocks, though it may have been paid: new payments still ask for
+/// the owner's word until its kernel was looked for.
+#[test]
+fn a_payment_only_taken_for_dead_holds_new_ones_until_its_kernel_was_looked_for() -> TestResult {
+    let (mut world, own) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut w = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
+    for c in [&mut w, &mut b] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let whole = 5 * GRIN - grin_core::libtx::tx_fee(1, 1, 1);
+    let p = w.send_prepare_chosen(whole, 0, vec![own.first().checked()?.0], false, None, None).checked()?;
+    let s2 = b.receive_draft(&p.s1, None).checked()?;
+    let fin = w.send_finalize(&p.op, &s2).checked()?;
+    assert_eq!(world.mine_tx(&fin.tx)?.len(), 1, "no change");
+    world.empty(6)?;
+    w.chain_reanchor_extending(12, world.hash(12)?).checked()?;
+    world.search_since(&mut w, 12)?;
+    assert_eq!(w.send_status(&p.op), Some(SendStatus::Contested));
+    assert!(!w.send_death_inferred(&p.op));
+
+    world.empty(fly_paycore_wallet::R_UNDO)?;
+    world.feed(&mut w)?;
+    assert_eq!(w.send_status(&p.op), Some(SendStatus::Dead));
+    assert!(w.send_death_inferred(&p.op));
+    assert!(matches!(w.send_prepare(GRIN, 0, None, false), Err(CoreError::Refused(_))));
+    let agreed = w.send_prepare(GRIN, 0, None, true).checked()?;
+    w.send_cancel(&agreed.op).checked()?;
+
+    // looked for to the end, or found: nothing is held
+    w.set_history_checked([p.op]);
+    let next = w.send_prepare(GRIN, 0, None, false).checked()?;
+    w.send_cancel(&next.op).checked()?;
+    w.set_history_checked([]);
+    w.set_mined_in_history([p.op]);
+    assert!(!w.send_death_inferred(&p.op));
+    let next = w.send_prepare(GRIN, 0, None, false).checked()?;
+    w.send_cancel(&next.op).checked()?;
+
+    // neither is remembered over a restart
+    drop(w);
+    let mut w = open(&sim, 1)?;
+    assert!(w.send_death_inferred(&p.op));
+    assert!(matches!(w.send_prepare(GRIN, 0, None, false), Err(CoreError::Refused(_))));
+    Ok(())
+}
+
+/// COIN-4: the block with an incoming payment passed while the wallet was
+/// away. The search finds its output, and the record says by which block it
+/// was in the chain. The record is not given up for its age, goes into a
+/// transfer, and loses the evidence with the chain it was read from.
+#[test]
+fn a_receipt_found_by_the_search_is_known_by_its_block_at_the_latest() -> TestResult {
+    let (mut world, _) = followed()?;
+    let (sim, sim_b) = (Sim::new(), Sim::new());
+    let mut a = create(&sim, 1)?;
+    let mut b = create(&sim_b, 2)?;
+    for c in [&mut a, &mut b] {
+        c.chain_reanchor(0, [0; 32]).checked()?;
+        world.feed(c)?;
+    }
+    let p = a.send_prepare(6 * GRIN, 0, None, false).checked()?;
+    let s2 = b.receive_draft(&p.s1, Some(1_000)).checked()?;
+    let id = fly_paycore_wallet::slate_summary(&p.s1).checked()?.id;
+    let fin = a.send_finalize(&p.op, &s2).checked()?;
+    let mut other = world.clone();
+    world.mine_tx(&fin.tx)?;
+    world.empty(6)?;
+    b.chain_reanchor_extending(12, world.hash(12)?).checked()?;
+    assert_eq!(b.incoming_found_by(&id), None, "nothing is concluded before the search");
+    world.search_since(&mut b, 12)?;
+    assert_eq!(held(&b), world.holds(2)?);
+    assert_eq!(b.incoming_found_by(&id), Some(12));
+    assert_eq!(b.incoming_kernel_height(&id), None, "the exact block is not claimed");
+    assert_eq!(b.drafts_expire(Some(u64::MAX)).checked()?, 0, "its money is here");
+
+    let copy = b.transfer_snapshot(|_| None, std::iter::empty())?;
+    let paid = copy.payments.first().checked()?;
+    assert!(paid.incoming && paid.height == 12 && paid.height_bound && paid.output_bound == Some(false));
+    assert_eq!(b.transfer_changes(&copy).checked()?.payments, 0);
+
+    // a new anchor on the same chain: known again once the search is over
+    world.empty(1)?;
+    b.chain_reanchor(13, world.hash(13)?).checked()?;
+    assert_eq!(b.incoming_found_by(&id), None);
+    world.search(&mut b, 13)?;
+    assert_eq!(b.incoming_found_by(&id), Some(13));
+    // a chain without the payment
+    other.branch = 1;
+    other.empty(9)?;
+    b.chain_reanchor(14, other.hash(14)?).checked()?;
+    other.search(&mut b, 14)?;
+    assert_eq!(b.incoming_found_by(&id), None);
+    assert_eq!(b.drafts_expire(Some(u64::MAX)).checked()?, 1);
+    Ok(())
+}
+
 /// The wallet of seed 1 on the chain of `followed`, at block 5, with a
 /// payment of 6 to seed 2 signed and not yet in a block: the chain, the
 /// wallet's machine, the wallet, the operation and its transaction.

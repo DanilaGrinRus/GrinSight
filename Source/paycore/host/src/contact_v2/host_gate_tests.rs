@@ -227,6 +227,72 @@ fn mutual_qr_creates_only_explicit_local_i2p_route_and_survives_restart() -> Res
 }
 
 #[test]
+fn a_move_waits_for_received_mail_and_removal_finishes_the_mail_of_a_closed_channel() -> Result<()> {
+    use crate::glaux_transport::{plant_mail, GlauxIdentity};
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let dir = root.join("profile");
+    let password = "test route password";
+    launch(
+        root,
+        "host.profile.create",
+        json!({"password":password,"network":"test"}),
+    )?;
+    let call = |method: &str, params: Value| rpc(root, Some(password), method, params);
+    let sender = GlauxIdentity::from_profile_root(&[70; 32]).map_err(|_| "glaux")?;
+    let mut claims = channels()?;
+    claims.signing = hex::decode(sender.public())
+        .map_err(|_| "key")?
+        .try_into()
+        .map_err(|_| "length")?;
+    let (old, new) = (identity(7)?, identity(8)?);
+    let c = old.issue(claims, Audience::Personal, 1, 0, |_| Ok(()))?;
+    call(
+        "host.contact_v2.accept_qr",
+        json!({"link":c.link(),"password":password,"confirm_upgrade":true,"confirm_mutual":true}),
+    )?;
+    call(
+        "host.contact_v2.enable_glaux",
+        json!({"password":password,"id":hex::encode(c.id()),"serial":"1","confirm_enable":true}),
+    )?;
+    let saved = profile::open(&dir, password.as_bytes(), 10).map_err(|_| "profile")?;
+    let own = GlauxIdentity::from_profile_root(&saved.root).map_err(|_| "glaux")?;
+    let mail = crate::session::glaux_dir(&dir, &saved.instance);
+    let id = plant_mail(&mail, &sender, &own, b"GSTEXT1\nwaiting").map_err(|_| "mail")?;
+    let waiting = mail
+        .join("glaux-mail-v1")
+        .join("inbox")
+        .join(format!("{}.pending", hex::encode(id)));
+    let record = new.countersign(&old.propose(new.id(), 17)?)?;
+    let target = card(8)?.link();
+    let relocate = || {
+        call(
+            "host.contact_v2.apply_move",
+            json!({"password":password,"link":target,"record":URL_SAFE_NO_PAD.encode(record.bytes()),"confirm_move":true}),
+        )
+    };
+    assert!(relocate().is_err());
+    assert!(waiting.is_file());
+    let held = root.join("held");
+    fs::rename(&waiting, &held).map_err(|_| "hold")?;
+    relocate()?;
+    // A frame admitted just before the move: kept while the contact exists.
+    fs::rename(&held, &waiting).map_err(|_| "return")?;
+    call("paycore.contacts.list", json!({}))?;
+    assert!(waiting.is_file());
+    call("paycore.contacts.remove", json!({"key":sender.public()}))?;
+    let done = waiting.with_extension("done");
+    assert!(!waiting.exists() && done.is_file());
+    // Mail of a contact removed by an earlier version comes back from
+    // quarantine as waiting: the next start finishes it as well.
+    fs::rename(&done, &waiting).map_err(|_| "earlier")?;
+    call("paycore.contacts.list", json!({}))?;
+    assert!(!waiting.exists() && done.is_file());
+    Ok(())
+}
+
+#[test]
 fn explicit_enablement_is_chat_only_survives_restart_and_never_replaces_existing_records(
 ) -> Result<()> {
     use serde_json::json;

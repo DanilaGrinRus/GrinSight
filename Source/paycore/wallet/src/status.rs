@@ -158,6 +158,22 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Whether an unexplained conflict stops new payments.
     pub(crate) fn contested(&self) -> bool {
         self.st.any_contested(&self.mined_in_history)
+            || self.st.sends.values().any(|s| !self.history_checked.contains(&s.op)
+                && self.st.dead_by_inference(s, &self.mined_in_history))
+    }
+
+    /// Payments whose kernel was looked for in the verified history to the
+    /// end, whatever came of it. A payment the search of old outputs merely
+    /// took for dead holds new ones back until then: it may have been paid.
+    /// Afterwards nothing more can be learned, and it holds nothing.
+    pub fn set_history_checked(&mut self, ops: impl IntoIterator<Item = OpId>) {
+        self.history_checked = ops.into_iter().collect();
+    }
+
+    /// Whether [`SendStatus::Dead`] rests only on what the search of old
+    /// outputs did not show, not on a conflict seen in a block.
+    pub fn send_death_inferred(&self, op: &OpId) -> bool {
+        self.st.sends.get(&state::hex(op)).is_some_and(|s| self.st.dead_by_inference(s, &self.mined_in_history))
     }
 
     /// Signed outgoing payments whose kernel fell before the retained blocks
@@ -165,11 +181,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// The excess is for local matching only, never for a request to a peer.
     pub fn historical_kernel_candidates(&self) -> impl Iterator<Item = (OpId, u64, [u8; 33])> + '_ {
         self.st.sends.values().filter_map(|send| {
-            if send.cancelled || send.released || send.kernel_height.is_some()
-                || send.r_height >= self.st.continuous_since
-                || (send.conflict_height.is_some() && !send.conflict_from_archive)
-                || send.inputs.iter().any(|input| self.st.known_output(input).is_some_and(|output| output.spent.is_none()))
-            {
+            if !self.st.historical_candidate(send) {
                 return None;
             }
             let signed = send.fin.as_ref()?;
@@ -180,6 +192,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// The block an incoming payment's kernel was seen in, if it was (K190).
     pub fn incoming_kernel_height(&self, slate_id: &SlateId) -> Option<u64> {
         self.st.drafts.get(&state::hex(slate_id))?.kernel_height
+    }
+
+    /// The block by which an incoming payment was in the chain, when its own
+    /// block passed while the wallet was away and the search for old outputs
+    /// found its money. An upper bound; no exact height is known.
+    pub fn incoming_found_by(&self, slate_id: &SlateId) -> Option<u64> {
+        self.st.receipt_found_by(self.st.drafts.get(&state::hex(slate_id))?)
     }
 
     /// Public excess of the receive reply or finalized invoice. An unanswered

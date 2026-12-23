@@ -213,18 +213,18 @@ pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<
             continue;
         }
         let row = incoming.iter().find(|row| row.slate_id == got.slate_id);
-        if row.is_some_and(|row| row.abandoned && row.kernel_height.is_none()) {
+        if row.is_some_and(|row| row.abandoned && !row.in_chain()) {
             continue;
         }
         let (state, warn) = match row {
-            Some(row) => (incoming_words(row, tip, k_conf, catching_up).0, row.kernel_height.is_none()),
+            Some(row) => (incoming_words(row, tip, k_conf, catching_up).0, !row.in_chain()),
             None => (String::new(), false),
         };
         // A later block records confirmation, not when this wallet answered.
         let at = if got.at != 0 {
             got.at.min(now)
         } else {
-            match (row.and_then(|row| row.made.or(row.kernel_height)), tip) {
+            match (row.and_then(|row| row.made.or(row.kernel_height).or(row.found_by)), tip) {
                 (Some(h), Some(tip)) => now.saturating_sub(tip.saturating_sub(h).saturating_mul(60)),
                 _ => now,
             }
@@ -233,7 +233,8 @@ pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<
         out.entry(got.from.clone()).or_default().push(Plaque {
             id: got.slate_id.clone(), at, text, state, warn, incoming: true, value: got.value,
             confirmed: !catching_up && !got.slate_id.is_empty() && row.is_some_and(|r| {
-                r.status == "confirmed" && r.value == got.value && confirmations(r.kernel_height, tip).is_some()
+                r.value == got.value && (r.status == "confirmed" && confirmations(r.kernel_height, tip).is_some()
+                    || r.kernel_height.is_none() && r.found_settled)
             }),
         });
     }

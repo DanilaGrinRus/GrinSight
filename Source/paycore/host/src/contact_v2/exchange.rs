@@ -270,4 +270,16 @@ impl GlauxData {
         verify(&outer_signer, GLAUX, body, sig)?;
         Ok((id, payload))
     }
+
+    /// Recheck a message that was matched to its contact on admission. The
+    /// contact may have moved since, so both identities are read from the
+    /// signed body itself. Never use this for a new frame.
+    pub(crate) fn admitted(raw: &[u8], outer_signer: Key) -> Result<&[u8]> {
+        let mut r = Reader(raw);
+        r.take(4)?;
+        let network = r.byte()?;
+        let from = r.fixed()?;
+        let to = r.fixed()?;
+        Self::authenticate(raw, network, from, to, outer_signer).map(|(_, payload)| payload)
+    }
 }

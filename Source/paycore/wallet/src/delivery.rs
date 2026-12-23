@@ -569,7 +569,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 .keychain
                 .commit(picked.change, &id, SwitchCommitmentType::Regular)
                 .map_err(|_| CoreError::Build)?;
-            if self.st.outputs.contains_key(&state::hex(&commit.0)) {
+            if self.st.commitment_known(&commit.0) {
                 return Err(CoreError::RepeatedCommitment);
             }
             Some((id.to_bytes().to_vec(), picked.change, commit.0.to_vec()))

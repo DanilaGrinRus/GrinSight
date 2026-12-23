@@ -584,6 +584,32 @@ fn vector_full_profile_verifies_each_payment_and_module() -> Test {
     Ok(())
 }
 
+/// A profile moved without its guard: the exchange state stays unreadable for
+/// good, and the owner can still take everything else along.
+#[test]
+#[cfg(feature = "exchange-orkoswap")]
+fn a_profile_without_its_exchange_witness_is_saved_once_the_owner_confirms() -> Test {
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("moved.gst");
+    let mut h = host(tmp.path())?;
+    opened(&mut h)?;
+    let instance = h.runner.as_ref().ok_or("wallet")?.instance;
+    ok(&mut h, "host.lock", json!({}))?;
+    let witness = crate::session::guard_path(&h.places, &instance)?.join("exchange-state").join("state.bin");
+    fs::remove_file(&witness)?;
+    ok(&mut h, "host.unlock", json!({"password":OWNER}))?;
+    let refusal = call(&mut h, EXPORT, args(&path))?;
+    assert_eq!(refusal.pointer("/error/message"), Some(&json!("transfer_exchange_unreadable")));
+    assert!(!path.exists());
+    let mut confirmed = args(&path);
+    confirmed.as_object_mut().ok_or("params")?.insert("without_exchange".into(), json!(true));
+    ok(&mut h, EXPORT, confirmed)?;
+    let doc = reader::read(fs::read(&path)?.as_slice(), Network::Automated, PASSWORD).map_err(|_| "moved profile")?;
+    assert!(doc.snapshot.exchange.is_none());
+    assert!(!witness.exists(), "the old state is not trusted again");
+    Ok(())
+}
+
 #[test]
 fn transfer_refuses_open_payment_without_a_file() -> Test {
     let tmp = tempfile::tempdir()?;

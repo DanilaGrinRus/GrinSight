@@ -68,7 +68,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 && !paid.contains(&(false, hex(&send.slate_id).as_str()))
         });
         let received = self.st.drafts.values().filter(|draft| {
-            (draft.kernel_height.is_some() || !draft.abandoned)
+            (draft.kernel_height.is_some() || !draft.abandoned || self.st.receipt_found_by(draft).is_some())
                 && !paid.contains(&(true, hex(&draft.slate_id).as_str()))
         });
         let past = self.st.past_payments.iter()

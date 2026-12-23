@@ -190,6 +190,14 @@ fn exchange_operation(value: &Value) -> &'static str {
             (_, "awaiting_chain") => {
                 tr("Waiting for the verified chain", "Ожидаем проверенную цепь")
             }
+            (_, "submitted") if field(value, "receipt") == "failed" => tr(
+                "The exchange reports that this withdrawal failed",
+                "Биржа сообщает, что этот вывод не удался",
+            ),
+            (_, "submitted") if field(value, "receipt") == "needs_review" => tr(
+                "The exchange is reviewing this withdrawal",
+                "Биржа проверяет этот вывод",
+            ),
             (_, "submitted") => tr(
                 "Submitted, awaiting confirmation",
                 "Передано, ожидаем подтверждения",

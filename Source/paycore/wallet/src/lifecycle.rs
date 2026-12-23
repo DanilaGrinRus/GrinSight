@@ -48,6 +48,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             gather: 0,
             keys_elsewhere: false,
             mined_in_history: Default::default(),
+            history_checked: Default::default(),
         };
         let branch = core.st.branch.fresh_branch().map_err(ledger_error)?;
         core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true, archive_instances: true })?;
@@ -96,6 +97,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             gather: 0,
             keys_elsewhere: false,
             mined_in_history: Default::default(),
+            history_checked: Default::default(),
         };
         let recovered = opened.guard.recovery_required();
         if recovered {
@@ -171,16 +173,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// recorded as branch [`state::STANDARD_BRANCH`] (0, never drawn): the
     /// keys grin-wallet uses, so its scan finds them. While it is not known (a
     /// journal of an earlier version, a restore whose search is not over), the
-    /// next index of the random branch, as before. A known but used-up counter
-    /// is a refusal, never a fallback.
+    /// next index of the random branch, as before. So does a used-up counter
+    /// (owner's decision of 2026-12-24): two wallets of the same words push
+    /// each other's counter up, and a wallet that can make no output cannot
+    /// spend its money. The scan finds branch outputs from the words too.
     pub(crate) fn next_key_path(&self) -> Result<(u32, u32, KeyPath), CoreError> {
         let account = self.st.account;
-        let (branch, index, path) = if self.st.branch.legacy_next().is_some() {
-            let index = self
-                .st
-                .branch
-                .peek_legacy()
-                .ok_or(CoreError::Refused("the standard keys m/0/0/n are used up"))?;
+        let (branch, index, path) = if let Some(index) = self.st.branch.peek_legacy() {
             (state::STANDARD_BRANCH, index, KeyPath::Legacy { account, index })
         } else {
             let (branch, index) = self.st.branch.peek().ok_or(CoreError::Refused("branch exhausted"))?;
@@ -214,13 +213,14 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// when it is already one of the wallet's outputs. Those are every output
     /// of this seed found in verified blocks and by the search for old
     /// outputs, so a match on the chain is caught as soon as the wallet has
-    /// seen it. The refusal is an error, never a silent repeat.
+    /// seen it. An output only promised in the wallet's own records counts
+    /// too. The refusal is an error, never a silent repeat.
     pub(crate) fn refuse_known_commitment(&self, key_id: &Identifier, amount: u64) -> Result<(), CoreError> {
         let commit = self
             .keychain
             .commit(amount, key_id, SwitchCommitmentType::Regular)
             .map_err(|_| CoreError::Build)?;
-        if self.st.outputs.contains_key(&state::hex(&commit.0)) {
+        if self.st.commitment_known(&commit.0) {
             return Err(CoreError::RepeatedCommitment);
         }
         Ok(())

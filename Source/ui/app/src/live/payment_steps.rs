@@ -133,7 +133,7 @@ pub(super) fn incoming(row: &IncomingRow, catching_up: bool) -> Option<Way> {
     }
     let mut steps = Vec::with_capacity(3);
     steps.push((tr("You replied to the payment", "Вы ответили на платёж").to_string(), DONE));
-    steps.push(if row.kernel_height.is_some() {
+    steps.push(if row.in_chain() {
         (tr("The sender signed the payment", "Отправитель подписал платёж").to_string(), DONE)
     } else {
         (tr("Waiting for the sender to sign the payment and hand it to the network", "Ждём, пока отправитель подпишет платёж и передаст его в сеть").to_string(), WAITING)
@@ -141,15 +141,17 @@ pub(super) fn incoming(row: &IncomingRow, catching_up: bool) -> Option<Way> {
     steps.push(match row.kernel_height {
         Some(height) if confirmed => (fill(tr("In block {}", "В блоке {}"), &[&crate::sync::spaced(height)]), DONE),
         Some(height) => (fill(tr("In block {}, gaining confirmations", "В блоке {}, набирает подтверждения"), &[&crate::sync::spaced(height)]), WAITING),
+        // found by the search: in a block, but in which one is not known
+        None if row.found_by.is_some() => (tr("In a block", "В блоке").to_string(), if row.found_settled { DONE } else { WAITING }),
         None => (tr("In a block", "В блоке").to_string(), AHEAD),
     });
-    let note = match row.kernel_height {
+    let note = match row.kernel_height.or(row.found_by) {
         None if row.reply_kept && row.from.is_none() => tr(
             "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block.",
             "Если отправитель ещё не получил ваш ответ, передайте ему текст ответа. Деньги придут, когда платёж попадёт в блок.",
         ).to_string(),
         None => tr("The money arrives when the payment is in a block.", "Деньги придут, когда платёж попадёт в блок.").to_string(),
-        Some(_) if !confirmed => tr("The payment is in a block and becomes final after its confirmations.", "Платёж уже в блоке и станет окончательным после подтверждений.").to_string(),
+        Some(_) if !confirmed && !row.found_settled => tr("The payment is in a block and becomes final after its confirmations.", "Платёж уже в блоке и станет окончательным после подтверждений.").to_string(),
         Some(_) => String::new(),
     };
     Some(Way { steps, note })
@@ -265,6 +267,15 @@ mod tests {
         assert!(way.steps.last().is_some_and(|(text, _)| text == "In block 4 134 300, gaining confirmations") && way.note.contains("final after"));
         pay.status = "confirmed".into();
         let way = incoming(&pay, false).ok_or("confirmed")?;
+        assert_eq!(states(&way), [DONE; 3]);
+        assert!(way.note.is_empty());
+        // the wallet was away when the block came: the search found the money
+        let mut found = IncomingRow { kernel_height: None, status: "not_confirmed".into(), found_by: Some(4_134_350), ..pay.clone() };
+        let way = incoming(&found, false).ok_or("found")?;
+        assert_eq!(states(&way), [DONE, DONE, WAITING]);
+        assert!(way.steps.last().is_some_and(|(text, _)| text == "In a block") && way.note.contains("final after"), "no exact block is claimed");
+        found.found_settled = true;
+        let way = incoming(&found, false).ok_or("found, deep")?;
         assert_eq!(states(&way), [DONE; 3]);
         assert!(way.note.is_empty());
         // a state of a block the window does not know says nothing in steps

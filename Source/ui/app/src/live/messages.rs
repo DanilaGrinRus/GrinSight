@@ -3,6 +3,12 @@
 
 use super::*;
 
+/// The refusal after which the page of the password offers a new guard; that
+/// page recognises it by these words.
+pub(super) fn guard_refused() -> &'static str {
+    tr("The rollback guard does not match this wallet or is damaged. The wallet was not opened.", "Защита от отката не подходит к этому кошельку или повреждена. Кошелёк не открыт.")
+}
+
 /// What a failed call means to a person. The core's names are stable
 /// (`bridge/README.md`); its English reasons are never shown.
 pub(super) fn say(err: &CallError) -> String {
@@ -14,7 +20,7 @@ pub(super) fn say(err: &CallError) -> String {
             "collection_anchor" => tr("Wallet 1 identifies this imported folder. Deleting or replacing it would prevent GrinSight from reopening the folder.", "По кошельку №1 GrinSight находит перенесённую папку. Его нельзя удалить или заменить, иначе папка перестанет открываться.").into(),
             "profile_exists" => tr("There is a wallet here already — a new one is not made over it", "Здесь уже есть кошелёк — поверх него новый не создаётся").into(),
             "already_unlocked" => tr("The wallet is already open", "Кошелёк уже открыт").into(),
-            "guard" => tr("The rollback guard does not match this wallet — it must not be opened here", "Защита от отката не совпала с этим кошельком — открывать его здесь нельзя").into(),
+            "guard" => guard_refused().into(),
             "bad_mnemonic" => tr("The words failed the check: check each word and their order", "Слова не прошли проверку: проверьте каждое слово и их порядок").into(),
             "profile_damaged" | "no_journal" => tr("The wallet's files are damaged", "Файлы кошелька повреждены").into(),
             "profile_io" => profile_io_words(message),
@@ -205,11 +211,6 @@ pub(super) fn refused(reason: &str) -> &'static str {
         "the contact has no address to check" => tr("There is nothing to check yet: save the contact's wallet address first", "Сверять пока нечего: сначала сохраните адрес кошелька контакта"),
         "there are not two outputs to collect" => tr("There is nothing to collect: fewer than two outputs can be spent now", "Собирать нечего: сейчас можно потратить меньше двух выходов"),
         "the outputs would not pay the fee of collecting them" => tr("These outputs hold less than the fee of collecting them", "В этих выходах меньше, чем комиссия за их сбор"),
-        // 0.5.3B: said in its own words: the general line named a chain that was verified
-        "the standard keys m/0/0/n are used up" => tr(
-            "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was.",
-            "У этого кошелька не осталось стандартных ключей для нового выхода (m/0/0/n кончаются на 65535), поэтому он не может дать сдачу, собрать выходы или принять платёж. Ничего не изменено; деньги на месте.",
-        ),
         "a chosen output is not an unspent output of this wallet" => tr("One of the chosen outputs is no longer in the wallet: open the list again", "Одного из выбранных выходов в кошельке уже нет: откройте список заново"),
         _ => tr("The wallet will not do this now: for example, the chain is not verified yet or the payment is closed", "Кошелёк сейчас этого не делает: например, цепь ещё не проверена или платёж уже закрыт"),
     }

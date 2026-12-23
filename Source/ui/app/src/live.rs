@@ -369,6 +369,11 @@ struct IncomingRow {
     slate_id: String,
     /// The block its kernel was seen in.
     kernel_height: Option<u64>,
+    /// Its block passed while the wallet was away, and the search for old
+    /// outputs found the money: in the chain by this block at the latest.
+    found_by: Option<u64>,
+    /// That block is deep enough for "received", with the wallet at the tip.
+    found_settled: bool,
     kernel_excess: Option<String>,
     /// The reply made to it is kept by the wallet.
     reply_kept: bool,
@@ -380,6 +385,13 @@ struct IncomingRow {
     made: Option<u64>,
     /// Sender identified by the delivery service, if known.
     from: Option<String>,
+}
+
+impl IncomingRow {
+    /// Whether its money is in the chain, by its own block or by the search.
+    fn in_chain(&self) -> bool {
+        self.kernel_height.is_some() || self.found_by.is_some()
+    }
 }
 
 /// The wallet journal alone has no sender identity. Keep the delivery
@@ -582,23 +594,26 @@ fn confirmations(kernel: Option<u64>, tip: Option<u64>) -> Option<u64> {
 /// and a payment that is in a block is not said to be unconfirmed (O44):
 /// the line says where it is and that the wallet is catching up.
 fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, i32) {
-    if row.signature_unknown && row.kernel_height.is_none() {
+    if row.signature_unknown && !row.in_chain() {
         if row.can_close_signing {
             return (interrupted_signing().into(), 2);
         }
         return (tr("Check this invoice. Its signing result is unknown.", "Требуется проверка счёта. Исход подписи неизвестен.").into(), 2);
     }
-    if row.key_reused && row.kernel_height.is_none() {
+    if row.key_reused && !row.in_chain() {
         return (tr("cancelled: its key is already used by another copy of this wallet. Issue it again.", "отменён: его ключ уже использован другой копией этого кошелька. Выставьте заново.").into(), 2);
     }
-    if row.abandoned && row.kernel_height.is_none() {
+    if row.abandoned && !row.in_chain() {
         return (tr("abandoned", "брошен").into(), 0);
     }
-    if row.session_expired && row.kernel_height.is_none() {
+    if row.session_expired && !row.in_chain() {
         return (tr("Invoice session ended. Check the payment before issuing a new invoice.", "Сеанс счёта завершён. Проверьте платёж, прежде чем выставить новый счёт.").into(), 2);
     }
-    if catching_up && row.kernel_height.is_some() {
+    if catching_up && row.in_chain() {
         return (tr("in a block · the wallet is catching up with the tip", "в блоке · кошелёк догоняет вершину").into(), 0);
+    }
+    if let (None, Some(by)) = (row.kernel_height, row.found_by) {
+        return (fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(by)]), if row.found_settled { 1 } else { 2 });
     }
     let have = confirmations(row.kernel_height, tip);
     match (row.status.as_str(), have) {
@@ -1430,7 +1445,7 @@ fn show_signed_notice(app: &App, id: String, now: Instant) {
 fn expire_signed_notice(app: &App, now: Instant, incoming: &[IncomingRow]) {
     let expired = with(|f| f.signed_invoice_notice.take_if(|(id, until)| {
         now >= *until || incoming.iter().any(|row| row.slate_id == *id
-            && (row.kernel_height.is_some() || row.status == "confirmed"))
+            && (row.in_chain() || row.status == "confirmed"))
     }).is_some());
     if expired {
         app.set_signed_notice(SharedString::new());

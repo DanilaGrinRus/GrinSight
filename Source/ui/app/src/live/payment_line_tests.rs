@@ -83,6 +83,11 @@ fn confirmations_are_counted_and_said() {
     assert_eq!(resend_params("ab", true), json!({ "op": "ab", "direct": true }));
     let expired = IncomingRow { abandoned: true, ..row("not_confirmed", None) };
     assert_eq!(incoming_words(&expired, Some(111), 10, false), ("abandoned".into(), 0));
+    // its block came while the wallet was away: the search found the money
+    let found = |settled| IncomingRow { found_by: Some(100), found_settled: settled, ..expired.clone() };
+    assert_eq!(incoming_words(&found(true), Some(111), 10, false), ("found by the search for old money · in the chain by block 100".into(), 1));
+    assert_eq!(incoming_words(&found(false), Some(102), 10, false).1, 2);
+    assert_eq!(incoming_words(&found(true), Some(111), 10, true), ("in a block · the wallet is catching up with the tip".into(), 0));
     let mined_late = IncomingRow { abandoned: true, ..row("confirmed", Some(100)) };
     assert_eq!(incoming_words(&mined_late, Some(111), 10, false), ("received · in block 100".into(), 1));
 }

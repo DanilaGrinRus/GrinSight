@@ -246,6 +246,22 @@ impl ExchangeFile {
         compare_records(&committed, live)
     }
 
+    /// Whether `load` would open the state. Unlike it, this neither pins a
+    /// legacy file nor finishes a staged write.
+    pub(super) fn check_readable<T: DeserializeOwned>(&self) -> io::Result<()> {
+        let expected: Option<String> = self.witness.load()?;
+        let current = self.data.bytes("state.bin")?;
+        let Some(expected) = expected else {
+            return current.map_or(Ok(()), |bytes| self.data.decode::<T>(&bytes).map(|_| ()));
+        };
+        let matching = |bytes: &Vec<u8>| Self::digest(bytes) == expected;
+        let bytes = match current.filter(matching) {
+            Some(bytes) => bytes,
+            None => self.data.bytes("state.next")?.filter(matching).ok_or_else(invalid)?,
+        };
+        self.data.decode_format::<T>(&bytes, Self::VERSION, Self::AAD).map(|_| ())
+    }
+
     const VERSION: &'static [u8; 4] = b"GSM2";
     const AAD: &'static [u8] = b"GrinSight exchange witnessed state v2";
 

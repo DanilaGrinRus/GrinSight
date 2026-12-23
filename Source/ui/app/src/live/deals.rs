@@ -128,9 +128,20 @@ fn stage(deal: &Deal, wallet: &Wallet) -> (i32, String) {
     let Some(payment) = &deal.payment else { return (0, tr("No payment linked yet", "Платёж ещё не привязан").into()) };
     let (height, failed) = if deal.pays {
         let Some(row) = wallet.sends.iter().find(|row| &row.op == payment) else { return unread() };
+        if row.kernel_height.is_none() && row.state == "contested" {
+            // It may have been paid while the wallet was away.
+            return (5, tr("The outcome of this payment is not known yet. Do not pay again.", "Исход этого платежа ещё неизвестен. Не платите повторно.").into());
+        }
         (row.kernel_height, given_up(row))
     } else {
         let Some(row) = wallet.incoming.iter().find(|row| &row.slate_id == payment) else { return unread() };
+        if let (None, Some(by)) = (row.kernel_height, row.found_by) {
+            return if row.found_settled {
+                (3, fill(tr("Paid · in the chain by block {}", "Оплачен · в цепи к блоку {}"), &[&crate::sync::spaced(by)]))
+            } else {
+                (2, tr("In a block, being checked", "В блоке, проверяется").into())
+            };
+        }
         (row.kernel_height, row.abandoned || row.key_reused || row.session_expired)
     };
     let Some(height) = height else {
@@ -273,8 +284,9 @@ fn offers(deal: &Deal, deals: &[Deal], wallet: &Wallet) -> Vec<DealOffer> {
             .map(|row| (row.made.or(row.kernel_height).unwrap_or(u64::MAX), row.op.clone(), when(row.made, row.kernel_height)))
             .map(offer).collect()
     } else {
-        wallet.incoming.iter().filter(|row| row.value == deal.amount && free(&row.slate_id) && !row.abandoned && !row.key_reused)
-            .map(|row| (row.made.or(row.kernel_height).unwrap_or(u64::MAX), row.slate_id.clone(), when(row.made, row.kernel_height)))
+        wallet.incoming.iter().filter(|row| row.value == deal.amount && free(&row.slate_id)
+            && (row.in_chain() || !row.abandoned && !row.key_reused))
+            .map(|row| (row.made.or(row.kernel_height).unwrap_or(u64::MAX), row.slate_id.clone(), when(row.made, row.kernel_height.or(row.found_by))))
             .map(offer).collect()
     };
     found.sort_by_key(|(made, _)| std::cmp::Reverse(*made));
@@ -756,6 +768,18 @@ mod tests {
         assert_eq!(stage(&paid, &wallet).0, 1);
         wallet.sends = vec![send("o1", "cancelled", 5_000_000_000, None)];
         assert_eq!(stage(&paid, &wallet).0, 5);
+        let ended = stage(&paid, &wallet).1;
+        wallet.sends = vec![send("o1", "contested", 5_000_000_000, None)];
+        let (state, words) = stage(&paid, &wallet);
+        assert!(state == 5 && words != ended, "not said to have failed: {words}");
+        // the block of a received payment passed while the wallet was away
+        let taken = deal("d", false, Some("i1"));
+        for (settled, state) in [(false, 2), (true, 3)] {
+            wallet.incoming = vec![IncomingRow { value: 5_000_000_000, slate_id: "i1".into(), abandoned: true,
+                found_by: Some(90), found_settled: settled, ..IncomingRow::default() }];
+            assert_eq!(stage(&taken, &wallet).0, state);
+        }
+        assert_eq!(offers(&deal("e", false, None), &[], &wallet).len(), 1, "it can still be linked");
         wallet.sends.clear();
         assert_eq!(stage(&paid, &wallet).0, 1, "a list without the payment says nothing against it");
         assert_eq!(stage(&Deal { closed: true, ..deal("c", true, None) }, &wallet).0, 4);

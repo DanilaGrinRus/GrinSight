@@ -484,6 +484,8 @@ pub(super) fn gather_from(
                 status: text(inc, "status").unwrap_or_default(),
                 slate_id: text(inc, "slate_id").unwrap_or_default(),
                 kernel_height: inc.get("kernel_height").and_then(Value::as_u64),
+                found_by: inc.get("found_by_height").and_then(Value::as_u64),
+                found_settled: inc.get("found_settled").and_then(Value::as_bool) == Some(true),
                 kernel_excess: text(inc, "kernel_excess"),
                 reply_kept: inc.get("reply_kept").and_then(Value::as_bool) == Some(true),
                 request_kept: inc.get("request_kept").and_then(Value::as_bool) == Some(true),

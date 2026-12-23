@@ -107,6 +107,40 @@ pub(crate) fn validate_peer(identity: &GlauxIdentity, peer: &GlauxPeer) -> Resul
     checked_contact(identity, peer).map(drop)
 }
 
+/// Whether mail of a sender chosen by `from` waits in the inbox of this profile.
+pub(crate) fn mail_waiting(
+    dir: &Path,
+    root: &[u8; 32],
+    from: impl Fn(&[u8; 32]) -> bool,
+) -> io::Result<bool> {
+    let me = GlauxIdentity::from_profile_root(root)?;
+    store::waiting_from(&dir.join("glaux-mail-v1").join("inbox"), &me, from)
+}
+
+/// Store a message the way the listener does after it authenticated the frame.
+#[cfg(test)]
+pub(crate) fn plant_mail(
+    dir: &Path,
+    from: &GlauxIdentity,
+    to: &GlauxIdentity,
+    text: &[u8],
+) -> io::Result<[u8; 32]> {
+    let peer = GlauxPeer {
+        key: to.key(),
+        recipient: to.recipient(),
+        endpoint: Some(SocketAddr::from(([127, 0, 0, 1], 1234))),
+        i2p: None,
+        also: Vec::new(),
+        signal: None,
+    };
+    let peer = checked_contact(from, &peer).map_err(io::Error::other)?;
+    let deadline = now().saturating_add(600);
+    let frame = from.data_at(&peer, deadline, text)?;
+    let id = hash(&frame);
+    Store::open(dir, to.clone())?.accept(&id, deadline, &frame)?;
+    Ok(id)
+}
+
 fn contacts(identity: &GlauxIdentity, peers: Vec<GlauxPeer>) -> Result<Contacts, String> {
     if peers.len() > 64 {
         return Err("too many GlauxMail contacts".into());
@@ -551,6 +585,23 @@ impl GlauxMailbox {
         let mut store = Store::open(dir, me.clone())?;
         let count = if archive { store.archive_damaged()? } else { 0 };
         Ok((count, store.inbox_status(false)))
+    }
+    /// Finish the waiting mail of removed contacts, see `Store::retire`.
+    pub(crate) fn retire(&self, removed: impl Fn(&[u8; 32]) -> bool) -> io::Result<()> {
+        self.shared.inbox()?.retire(removed)
+    }
+    /// The same while the listener is off. None means there is no inbox yet.
+    pub(crate) fn retire_offline(
+        dir: &Path,
+        me: &GlauxIdentity,
+        removed: impl Fn(&[u8; 32]) -> bool,
+    ) -> io::Result<Option<(bool, Option<&'static str>)>> {
+        if !dir.join("glaux-mail-v1").try_exists()? {
+            return Ok(None);
+        }
+        let store = Store::open(dir, me.clone())?;
+        store.retire(removed)?;
+        Ok(Some(store.inbox_status(false)))
     }
     pub(crate) fn confirmed_time(&self, time: u64) {
         if let Ok(mut store) = self.shared.inbox() {

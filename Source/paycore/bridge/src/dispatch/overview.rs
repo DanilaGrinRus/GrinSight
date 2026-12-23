@@ -173,6 +173,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let incoming: Vec<Value> = drafts.into_iter()
             .map(|(id, value, abandoned)| {
                 let evidence = self.core.observe_incoming(&id, basis.state, basis.k_conf);
+                let found_by = self.core.incoming_found_by(&id);
                 let request = self.core.incoming_request(&id);
                 let fee = request.as_deref()
                     .and_then(|s1| fly_paycore_wallet::slate_summary(s1).ok())
@@ -194,6 +195,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "signature_unknown": self.core.invoice_signature_unknown(&id),
                     "can_close_signing": self.core.invoice_can_close_interrupted(&id),
                     "kernel_height": self.core.incoming_kernel_height(&id),
+                    // its block passed while the wallet was away and the search
+                    // found the money: in the chain by this block, and whether
+                    // that is deep enough for "received"
+                    "found_by_height": found_by,
+                    "found_settled": found_by.is_some_and(|by| basis.state == fly_paycore_wallet::ChainState::AtTip
+                        && self.core.tip_height().and_then(|tip| tip.checked_sub(by))
+                            .is_some_and(|above| above.saturating_add(1) >= basis.k_conf)),
                     "kernel_excess": self.core.incoming_kernel_excess(&id).map(|e| hex(&e)),
                     "made_height": self.core.incoming_made_height(&id),
                     "reply_kept": self.core.incoming_reply(&id).is_some(),

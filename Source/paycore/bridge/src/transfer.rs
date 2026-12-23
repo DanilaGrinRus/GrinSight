@@ -26,6 +26,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             && self.history_is_current(self.wallet_basis().state);
         let ops: Vec<_> = if known { self.kernel_history.proved().collect() } else { Vec::new() };
         self.core.set_mined_in_history(ops);
+        // Holds until a rollback or a new anchor clears it, not only at the
+        // tip: each new block would else stop new payments for a moment.
+        self.core.set_history_checked(self.kernel_history.checked());
     }
 
     pub(crate) fn history_is_current(&self, state: fly_paycore_wallet::ChainState) -> bool {

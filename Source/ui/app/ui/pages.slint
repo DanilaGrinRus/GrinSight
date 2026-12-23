@@ -1306,6 +1306,9 @@ export component ProfileTransferSheet inherits Sheet {
     in property <[string]> found;
     in property <bool> found-other;
     in property <string> last-note;
+    // the exchange part cannot be read: a file without it only on the owner's word
+    in property <bool> exchange-unread;
+    in-out property <bool> without-exchange;
     callback choose();
     callback save(string, string, string, string);
     callback choose-existing();
@@ -1372,6 +1375,12 @@ export component ProfileTransferSheet inherits Sheet {
         wrap: word-wrap;
     }
     if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: char-wrap; }
+    if root.mode == 0 && root.exchange-unread: WalletCheckBox {
+        text: @tr("Save without the exchange");
+        detail: @tr("Its sign-in and any unfinished order, deposit or withdrawal will not be in the file.");
+        enabled: !root.busy;
+        checked <=> root.without-exchange;
+    }
     if root.done-note != "": Muted { text: root.done-note; color: Theme.state-ok; wrap: word-wrap; }
     if root.mode == 1 && root.found.length > 0: Card {
         VerticalLayout {
@@ -1388,7 +1397,7 @@ export component ProfileTransferSheet inherits Sheet {
     }
     if root.mode == 0: Btn {
         kind: primary; busy: root.busy; busy-text: @tr("Saving…"); text: @tr("Save to a file");
-        enabled: !root.busy && (root.system-picker || root.path != "") && root.wallet-password != "" && root.file-password != "" && root.file-password-again != "";
+        enabled: !root.busy && (!root.exchange-unread || root.without-exchange) && (root.system-picker || root.path != "") && root.wallet-password != "" && root.file-password != "" && root.file-password-again != "";
         clicked => {
             root.save(root.wallet-password, root.file-password, root.file-password-again, root.path);
             root.wallet-password = "";

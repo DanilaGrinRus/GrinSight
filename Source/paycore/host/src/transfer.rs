@@ -31,6 +31,10 @@ struct Params {
     new_password: Secret,
     repeat_password: Secret,
     path: PathBuf,
+    /// The owner confirmed a file without the exchange, after
+    /// `transfer_exchange_unreadable`. Changes nothing when it can be read.
+    #[serde(default)]
+    without_exchange: bool,
 }
 
 impl Params {
@@ -136,7 +140,8 @@ impl Document {
 }
 
 enum State {
-    Requested(Zeroizing<[u8; 32]>, PathBuf),
+    /// The root, the messages' folder, and whether an unreadable exchange is left out.
+    Requested(Zeroizing<[u8; 32]>, PathBuf, bool),
     Done(Result<Box<Snapshot>, String>),
     /// A checked copy waiting to be compared, then what came of it.
     Compare(Box<WalletSnapshot>),
@@ -149,13 +154,13 @@ pub(super) struct Slot(Arc<Mutex<Option<State>>>);
 impl Slot {
     pub(super) fn capture(
         &self,
-        snapshot: impl FnOnce(&[u8; 32], &Path) -> Result<Snapshot, String>,
+        snapshot: impl FnOnce(&[u8; 32], &Path, bool) -> Result<Snapshot, String>,
     ) -> Result<Value, HostFail> {
         let mut state = self.0.lock().map_err(|_| invalid())?;
-        let Some(State::Requested(root, dir)) = state.take() else {
+        let Some(State::Requested(root, dir, without_exchange)) = state.take() else {
             return Err(invalid());
         };
-        *state = Some(State::Done(snapshot(&root, &dir).map(Box::new)));
+        *state = Some(State::Done(snapshot(&root, &dir, without_exchange).map(Box::new)));
         Ok(Value::Null)
     }
 
@@ -163,9 +168,10 @@ impl Slot {
         &self,
         root: Zeroizing<[u8; 32]>,
         dir: PathBuf,
+        without_exchange: bool,
         call: impl FnOnce() -> Result<String, crate::RunnerError>,
     ) -> Result<Box<Snapshot>, HostFail> {
-        *self.0.lock().map_err(|_| invalid())? = Some(State::Requested(root, dir));
+        *self.0.lock().map_err(|_| invalid())? = Some(State::Requested(root, dir, without_exchange));
         let result = call();
         let state = self.0.lock().map_err(|_| invalid())?.take();
         result?;
@@ -236,6 +242,10 @@ fn invalid() -> HostFail {
 }
 
 fn refusal(issue: String) -> HostFail {
+    #[cfg(feature = "exchange-orkoswap")]
+    if issue == crate::exchange::UNREADABLE {
+        return fail(-32056, "transfer_exchange_unreadable", "");
+    }
     // Only locally constructed codes and bounded, non-secret operation identifiers.
     if let Some((kind, ids)) = issue.split_once(':') {
         if kind == "order" && ids.bytes().all(|b| b.is_ascii_digit()) && ids.parse::<u64>().is_ok()
@@ -283,7 +293,7 @@ pub(super) fn export(host: &Host, line: &str) -> Result<Value, HostFail> {
     let network = wallet.network;
     let snapshot = wallet
         .transfer
-        .read(secrets.root.clone(), dir, || wallet.runner.call(CAPTURE))?;
+        .read(secrets.root.clone(), dir, params.without_exchange, || wallet.runner.call(CAPTURE))?;
     drop(secrets);
     let own = host.places.profile.join(crate::session::ui_directory(&wallet.instance))
         .join(if matches!(network, crate::profile::Network::Main) { "main.txt" } else { "test.txt" });

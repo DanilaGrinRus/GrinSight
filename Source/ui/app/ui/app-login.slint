@@ -592,7 +592,21 @@ export component Login inherits Rectangle {
             }
         }
     }
-    init => { Wallets.refresh(); }
+    init => { root.drop-guard-question(); Wallets.refresh(); }
+
+    // The consent to a new guard belongs to one refusal, one wallet and one
+    // typed password; when any of them changes it has to be given again.
+    private property <int> guard-wallet: Wallets.current;
+    changed guard-wallet => { root.drop-guard-question(); }
+    changed password => { Wallets.guard-confirmed = false; }
+    changed error => {
+        root.drop-guard-question();
+        if root.error != "" && Wallets.guard-refused() { Wallets.guard-question = true; }
+    }
+    function drop-guard-question() {
+        Wallets.guard-question = false;
+        Wallets.guard-confirmed = false;
+    }
 
     private property <bool> bear-awake: false;
     Timer {
@@ -604,14 +618,25 @@ export component Login inherits Rectangle {
     // Clear before dispatch, even if opening the new profile fails. A password
     // supplied from the feed belongs to its separate switch sheet.
     function clear-login() {
+        root.drop-guard-question();
         root.password = "";
         root.error = "";
     }
 
     function submit() {
         if (!root.busy && root.password != "" && root.has-profile && !root.profile-unavailable && !ConnectionCheck.asking) {
+            root.drop-guard-question();
             root.error = "";
             root.enter(root.password);
+            root.password = "";
+        }
+    }
+
+    // Only its own button comes here: Enter and Unlock never replace the guard.
+    function submit-new-guard() {
+        if (!root.busy && root.password != "" && root.has-profile && !root.profile-unavailable && !ConnectionCheck.asking
+            && Wallets.guard-question && Wallets.guard-confirmed) {
+            Wallets.reset-guard(root.password);
             root.password = "";
         }
     }
@@ -740,6 +765,30 @@ export component Login inherits Rectangle {
                 text: @tr("Unlock");
                 enabled: !root.busy && root.password != "";
                 clicked => { root.submit(); }
+            }
+            if Wallets.guard-question && root.live && root.has-profile && !ConnectionCheck.question && !root.profile-unavailable: Card {
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 8px;
+                    Text {
+                        text: @tr("The wallet cannot tell whether this is an older copy of its data. You can still open it with a new guard. Unfinished operations will then be locked.");
+                        color: Theme.text;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    Muted { text: @tr("Enter the password again, then confirm."); font-size: 13px; wrap: word-wrap; }
+                    WalletCheckBox {
+                        enabled: !root.busy && root.password != "";
+                        text: @tr("I understand and want to open this copy");
+                        checked <=> Wallets.guard-confirmed;
+                    }
+                    Btn {
+                        kind: danger;
+                        enabled: !root.busy && root.password != "" && Wallets.guard-confirmed;
+                        text: @tr("Open with a new guard");
+                        clicked => { root.submit-new-guard(); }
+                    }
+                }
             }
             // 0.4.9A: a lock waits for the sync step in progress; said, so that it is not taken for a hang
             if Session.locking: Muted {

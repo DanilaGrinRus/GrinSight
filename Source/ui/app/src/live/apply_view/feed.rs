@@ -154,7 +154,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         // the reply made to it is kept by the wallet and can be shown again
         // 0.5.2B: not in a block yet: the wait can be given up (a payment
         // that still comes is found by the scan all the same)
-        let action = if !row.abandoned && row.kernel_height.is_none() && !row.slate_id.is_empty() {
+        let action = if !row.abandoned && !row.in_chain() && !row.slate_id.is_empty() {
             OpRef::Waiting { slate: row.slate_id.clone(), reply: row.reply_kept, invoice: row.invoice }
         } else if !row.abandoned && row.reply_kept { OpRef::Reply(row.slate_id.clone()) } else { OpRef::None };
         let (label, tone) = incoming_words(row, view.history_tip, view.k_conf, history_catching_up);
@@ -168,18 +168,19 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         } else { label };
         let way = payment_steps::incoming(row, history_catching_up);
         let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
-        add(op_time(row.kernel_height, row.made, !row.abandoned), action, OpLine {
+        add(op_time(row.kernel_height, row.made, !row.abandoned && !row.in_chain()), action, OpLine {
             who: if row.orkoswap { "OrkoSwap".into() } else if sender.is_empty() { tr("Incoming", "Входящий").into() } else { sender.clone() },
             sub: sub.into(),
             amount: format!("+{}", amount(row.value)).into(),
             tone,
-            cancelled: row.abandoned && row.kernel_height.is_none(),
+            cancelled: row.abandoned && !row.in_chain(),
             block: row.kernel_height.map_or_else(|| "—".to_string(), crate::sync::spaced).into(),
+            seen_by: row.found_by.filter(|_| row.kernel_height.is_none()).map(crate::sync::spaced).unwrap_or_default().into(),
             incoming: true,
             contact: sender,
             kernel_excess: row.kernel_excess.as_deref().unwrap_or_default().into(),
             slate_id: row.slate_id.as_str().into(),
-            can_close_signing: row.can_close_signing && row.signature_unknown && row.kernel_height.is_none(),
+            can_close_signing: row.can_close_signing && row.signature_unknown && !row.in_chain(),
             fee: row.fee.map(amount).unwrap_or_default().into(),
             phase: payment_diagnostics::incoming(row, history_catching_up),
             has_steps: way.is_some(),

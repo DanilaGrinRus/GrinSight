@@ -125,6 +125,14 @@ fn stage(order: &Order, wallet: &Wallet) -> (i32, String) {
         return (5, tr("The payment did not come through. Make a new order.", "Платёж не состоялся. Создайте новый заказ.").into());
     }
     let Some(height) = row.kernel_height else {
+        // Its block passed while the wallet was away, and the search found the money.
+        if let Some(by) = row.found_by {
+            return if row.found_settled {
+                (3, fill(tr("Paid · in the chain by block {}", "Оплачен · в цепи к блоку {}"), &[&crate::sync::spaced(by)]))
+            } else {
+                (2, tr("In a block, being checked", "В блоке, проверяется").into())
+            };
+        }
         return if row.abandoned || row.key_reused || row.session_expired || row.signature_unknown {
             (5, tr("The payment did not come through. Make a new order.", "Платёж не состоялся. Создайте новый заказ.").into())
         } else {
@@ -526,6 +534,12 @@ mod tests {
         assert_eq!(plain(12_500_000_000_000), "12500.00");
         assert_eq!(at(vec![IncomingRow { abandoned: true, ..row_of("s", "waiting", None) }], 100).0, 5);
         assert_eq!(at(vec![IncomingRow { abandoned: true, ..row_of("s", "confirmed", Some(90)) }], 100).0, 3, "late, and in the chain");
+        // the block came while the wallet was away: the search found the money
+        let found = |settled| IncomingRow { abandoned: true, found_by: Some(90), found_settled: settled, ..row_of("s", "not_confirmed", None) };
+        assert_eq!(at(vec![found(false)], 95).0, 2);
+        let (state, words) = at(vec![found(true)], 100);
+        assert!(state == 3 && words.contains("by block 90"), "{words}");
+        assert_eq!(at(vec![IncomingRow { value: 4, ..found(true) }], 100).0, 5, "a record of another sum");
         assert_eq!(stage(&Order { cancelled: true, ..order("a", 5, None) }, &Wallet::default()).0, 4);
     }
 

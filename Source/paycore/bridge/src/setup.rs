@@ -165,8 +165,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .filter_map(|c| c.glaux_invite.map(|invite| (c.key, invite))).collect();
         self.mailboxes.glaux_keys = contacts.iter().map(|(key, _)| *key).collect();
         contacts.retain(|(key, _)| self.mailboxes.people.permits(key, true));
+        // A switched-off channel keeps the mail of a contact. A key that is no
+        // contact any more has no channel to wait for: its mail is finished.
+        let mut routes = self.mailboxes.people.clone();
+        routes.keep(|key| self.core.has_contact(key));
         if let Some(mailbox) = self.mailboxes.glaux.as_mut() {
-            mailbox.set_person_routes(&self.mailboxes.people);
+            mailbox.set_person_routes(&routes);
             mailbox.update_contacts(&contacts);
         }
     }

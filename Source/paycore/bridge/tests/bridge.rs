@@ -662,6 +662,71 @@ fn check_archive_publication(reanchor: bool, unspent: bool, search: KernelSearch
     let status = rpc(&mut a, "paycore.send.status", json!({"op": op_field}))?.checked()?;
     assert_ne!(status.get("state").and_then(Value::as_str), Some("confirmed"));
     assert!(next_payment(&mut a)?.is_err(), "without a current history it is contested again");
+    if spare {
+        // COIN-3: R_UNDO blocks later the core counts it as dead. Only the
+        // search of old outputs says so, and the window must not.
+        for height in tip.height.saturating_add(1)..=tip.height.saturating_add(fly_paycore_wallet::R_UNDO) {
+            let hash = [height.to_le_bytes().first().copied().unwrap_or_default(); 32];
+            a.b.core_mut().chain_advance(&Advance { height, hash, ..Advance::default() }).checked()?;
+        }
+        *a.selected.borrow_mut() = a.b.core().tip();
+        assert_eq!(a.b.core().send_status(&op), Some(fly_paycore_wallet::SendStatus::Dead));
+        let state = |wallet: &mut Wallet| -> TestResult<Value> {
+            let history = rpc(wallet, "paycore.history", json!({}))?.checked()?;
+            let status = rpc(wallet, "paycore.send.status", json!({"op": op_field}))?.checked()?;
+            // the cancelled draft above is listed too, in the order of random ids
+            let listed = history.get("sends").and_then(Value::as_array).checked()?.iter()
+                .find(|row| row.get("op") == Some(&json!(op_field)))
+                .and_then(|row| row.get("state")).checked()?.clone();
+            assert_eq!(status.get("state"), Some(&listed));
+            Ok(listed)
+        };
+        assert_eq!(state(&mut a)?, "confirmed");
+        assert!(next_payment(&mut a)?.is_ok());
+        *a.selected.borrow_mut() = Some((tip.height, [0x41; 32]));
+        assert_eq!(state(&mut a)?, "contested");
+        assert!(next_payment(&mut a)?.is_ok(), "its kernel was looked for: a new block stops nothing");
+        // the proof is in memory only: another chain layer, as after a restart
+        a.b.set_chain_feed(Box::new(KernelFeed {
+            search, reanchor: false, unavailable_once: false, live: Vec::new(),
+            tip, excess, queries: queries.clone(), pending: None,
+        }));
+        assert_eq!(state(&mut a)?, "contested", "not said to have failed");
+        assert!(next_payment(&mut a)?.is_err(), "it may have been paid");
+    }
+    Ok(())
+}
+
+/// COIN-4: the history says by which block a payment came whose own block
+/// the wallet missed, and when that is deep enough.
+#[test]
+fn a_receipt_found_by_the_search_is_told_with_an_upper_bound() -> TestResult {
+    let (mut a, mut b, _) = pair()?;
+    let p = rpc(&mut a, "paycore.send.prepare", json!({"amount": GRIN}))?.checked()?;
+    let s2 = rpc(&mut b, "paycore.receive.draft", json!({"slate": p.get("slate")}))?.checked()?;
+    let fin = rpc(&mut a, "paycore.send.finalize", json!({"op": p.get("op"), "slate": s2.get("slate")}))?.checked()?;
+    let tx = unhex(fin.get("tx").and_then(Value::as_str).checked()?)?;
+    let tx: Transaction = ser::deserialize(&mut tx.as_slice(), ser::ProtocolVersion::local(), ser::DeserializationMode::default()).checked()?;
+    let core = b.b.core_mut();
+    core.chain_reanchor_extending(10, [10; 32]).checked()?;
+    let outputs = tx.outputs().iter().zip(20u64..).map(|(o, pos)| (o.commitment(), o.proof, pos, false)).collect();
+    core.old_apply(&fly_paycore_wallet::OldPiece {
+        piece: 0, last: true, pieces: 1, before: 10, at: (10, [10; 32]), outputs, bare: None,
+    }).checked()?;
+    *b.selected.borrow_mut() = Some((10, [10; 32]));
+    let told = |w: &mut Wallet| -> TestResult<(Option<u64>, Option<bool>)> {
+        let history = rpc(w, "paycore.history", json!({}))?.checked()?;
+        let row = history.pointer("/incoming/0").checked()?;
+        assert_eq!(row.get("kernel_height"), Some(&Value::Null));
+        Ok((row.get("found_by_height").and_then(Value::as_u64), row.get("found_settled").and_then(Value::as_bool)))
+    };
+    assert_eq!(told(&mut b)?, (Some(10), Some(false)));
+    for height in [11u8, 12] {
+        b.b.core_mut().chain_advance(&Advance { height: height.into(), hash: [height; 32], ..Advance::default() }).checked()?;
+    }
+    assert_eq!(told(&mut b)?, (Some(10), Some(false)), "not at the selected tip");
+    *b.selected.borrow_mut() = Some((12, [12; 32]));
+    assert_eq!(told(&mut b)?, (Some(10), Some(true)), "three confirmations at least");
     Ok(())
 }
 

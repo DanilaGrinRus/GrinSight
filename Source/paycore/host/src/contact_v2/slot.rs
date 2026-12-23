@@ -75,9 +75,20 @@ pub(super) fn change<T: Send + 'static>(
             activate,
             Some(&display),
             |identity, draft, secrets| {
+                let before = draft.book().routes()?;
                 let result = operation(identity, draft, secrets, bridge)?;
                 let routes = draft.book().routes()?;
-                if !bridge.person_transition_ready(&routes) {
+                // Mail already accepted from a contact could not be read after its
+                // channel closes, and a moved contact never opens that channel again.
+                let open = |routes: &fly_paycore_bridge::PersonRoutes, key: &Key| {
+                    routes.get(key).is_none_or(|c| c.active && c.glaux)
+                };
+                let mail = crate::session::glaux_dir(lease.contact_directory(), &secrets.instance);
+                let waiting = crate::glaux_transport::mail_waiting(&mail, &secrets.root, |from| {
+                    open(&before, from) && !open(&routes, from)
+                })
+                .map_err(|_| "GlauxMail unavailable")?;
+                if waiting || !bridge.person_transition_ready(&routes) {
                     return Err("finish pending mail or payments before switching contacts");
                 }
                 proposed = Some(routes);

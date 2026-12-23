@@ -148,6 +148,8 @@ fn valid_totp(code: &str) -> bool {
     code.len() == 6 && code.bytes().all(|byte| byte.is_ascii_digit())
 }
 
+/// After a write a lost or unreadable answer leaves its outcome unknown.
+/// `NotSent` stays itself: there was no connection to write to.
 fn write_result<T>(result: Result<T, Failure>) -> Result<T, Failure> {
     result.map_err(|failure| match failure {
         Failure::Unavailable | Failure::InvalidResponse => Failure::OutcomeUnknown,
@@ -236,7 +238,7 @@ impl<A: Api> Client<A> {
         };
         match result {
             Ok(response) => response,
-            Err(Failure::Unavailable) => Response::error(ErrorCode::Unavailable),
+            Err(Failure::Unavailable | Failure::NotSent) => Response::error(ErrorCode::Unavailable),
             Err(Failure::InvalidResponse) => Response::error(ErrorCode::ResponseInvalid),
             Err(Failure::InvalidCredentials) => Response::error(ErrorCode::Invalid),
             Err(Failure::SessionExpired) => {
@@ -507,6 +509,9 @@ impl<A: Api> Client<A> {
             },
         )
         .await;
+        if matches!(&result, Err(Failure::NotSent)) {
+            return Ok(Response::WithdrawalNotStarted { code: ErrorCode::Unavailable });
+        }
         let offered = write_result(result)
             .and_then(|reply| write_result(model::withdrawal(&reply, amount, now, now_unix()?)));
         if matches!(&offered, Err(Failure::OutcomeUnknown)) {
@@ -593,6 +598,11 @@ impl<A: Api> Client<A> {
                 slatepack,
             })
             .await;
+        if matches!(&result, Err(Failure::NotSent)) {
+            // The offer still stands at the exchange, as after the checks above.
+            self.offer = Some(offer);
+            return Ok(Response::WithdrawalNotStarted { code: ErrorCode::Unavailable });
+        }
         let response = write_result(self.rate.note(result))
             .and_then(|reply| write_result(model::submitted(&reply, offer.fee, offer.receive)));
         if matches!(&response, Err(Failure::OutcomeUnknown)) {

@@ -363,6 +363,21 @@ impl State {
         draft.bound_spent.map(|_| true)
     }
 
+    /// The block by which the money of this record was in the chain, when
+    /// the wallet did not see the block that brought it: the search for old
+    /// outputs found the very output the record promises. An upper bound,
+    /// never the height of the kernel. Worked out from the outputs each time,
+    /// so a changed chain takes it back with them.
+    pub(crate) fn receipt_found_by(&self, d: &DraftRec) -> Option<u64> {
+        if d.kernel_height.is_some() {
+            return None;
+        }
+        self.outputs.get(&hex(&d.commit))
+            // what was there before the record was made is not its payment
+            .filter(|o| o.old && o.key_id == d.key_id && o.value == d.value && o.height > d.r_height)
+            .map(|o| o.height)
+    }
+
     pub(crate) fn incoming_row(
         &self,
         slate_id: &SlateId,

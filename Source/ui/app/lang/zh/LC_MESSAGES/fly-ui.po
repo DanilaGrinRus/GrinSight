@@ -1594,10 +1594,6 @@ msgid "The reply you made to this payment, if the sender lost it."
 msgstr "这是您对此付款的回复，供付款人丢失回复时使用。"
 
 #. runtime
-msgid "The rollback guard does not match this wallet — it must not be opened here"
-msgstr "回退保护文件与此钱包不匹配，禁止在这里打开钱包。"
-
-#. runtime
 msgid "The sender named no address."
 msgstr "发送方没有注明地址。"
 
@@ -8176,10 +8172,6 @@ msgid "{}: the name now points to another key. Your contact keeps the old one; d
 msgstr "{}：名字现在指向另一个密钥。您的联系人保留旧密钥；核对校验词前请勿付款。"
 
 #. runtime
-msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
-msgstr "此钱包已没有可用于新输出的标准密钥（m/0/0/n 到 65535 为止），因此无法找零、合并输出或收款。未作任何更改；资金仍在原处。"
-
-#. runtime
 msgid "A contact could not be saved. Check the names and addresses."
 msgstr "无法保存联系人。请检查名称和地址。"
 
@@ -11849,3 +11841,45 @@ msgstr "支付此发票需要一次使用过多的小额输出。请先将它们
 #. runtime
 msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it if it is not signed yet."
 msgstr "此付款正在由另一笔付款替换。请等待其结果；如尚未签名，可将其取消。"
+
+msgid "I understand and want to open this copy"
+msgstr "我已了解，仍要打开此副本"
+
+msgid "Enter the password again, then confirm."
+msgstr "请再次输入密码，然后确认。"
+
+msgid "Save without the exchange"
+msgstr "不含交易所数据保存"
+
+msgid "Open with a new guard"
+msgstr "使用新的保护打开"
+
+msgid "Its sign-in and any unfinished order, deposit or withdrawal will not be in the file."
+msgstr "文件中不会包含交易所登录信息，以及任何未完成的订单、充值或提现。"
+
+msgid "The wallet cannot tell whether this is an older copy of its data. You can still open it with a new guard. Unfinished operations will then be locked."
+msgstr "钱包无法判断这是否是其数据的旧副本。您仍可使用新的保护打开它，但未完成的操作将被锁定。"
+
+#. runtime
+msgid "The rollback guard does not match this wallet or is damaged. The wallet was not opened."
+msgstr "回滚保护与此钱包不符或已损坏。钱包未打开。"
+
+#. runtime
+msgid "The exchange data of this wallet cannot be read here. No file was saved. You can save everything else without it."
+msgstr "此处无法读取该钱包的交易所数据。未保存任何文件。您可以在不含这些数据的情况下保存其余内容。"
+
+#. runtime
+msgid "The exchange reports that this withdrawal failed"
+msgstr "交易所报告此次提现失败"
+
+#. runtime
+msgid "The exchange is reviewing this withdrawal"
+msgstr "交易所正在审核此次提现"
+
+#. runtime
+msgid "Paid · in the chain by block {}"
+msgstr "已付款 · 不晚于区块 {} 上链"
+
+#. runtime
+msgid "The outcome of this payment is not known yet. Do not pay again."
+msgstr "此付款的结果尚不明确。请勿再次付款。"

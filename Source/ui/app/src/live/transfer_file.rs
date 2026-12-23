@@ -74,6 +74,8 @@ fn refusal(err: &CallError) -> String {
         "transfer_write" => write_note(),
         "transfer_invalid" => tr("The wallet could not verify all profile data. No file was saved.",
                                  "Проверить все данные профиля не удалось. Файл не сохранён."),
+        "transfer_exchange_unreadable" => tr("The exchange data of this wallet cannot be read here. No file was saved. You can save everything else without it.",
+                                             "Данные биржи этого кошелька здесь не читаются. Файл не сохранён. Можно сохранить всё остальное без них."),
         "transfer_limit" => tr("The profile exceeds the 64 MiB limit. No file was saved.",
                                "Профиль превышает лимит в 64 МиБ. Файл не сохранён."),
         "transfer_pending" => tr("Resolve the pending operation before saving the profile.",
@@ -99,6 +101,27 @@ fn refusal(err: &CallError) -> String {
             }
         }
         None => note.into(),
+    }
+}
+
+/// Why no file was saved, and whether the owner may ask for one without the exchange.
+struct Denied {
+    note: String,
+    exchange_unread: bool,
+}
+
+impl From<String> for Denied {
+    fn from(note: String) -> Self {
+        Self { note, exchange_unread: false }
+    }
+}
+
+impl From<&CallError> for Denied {
+    fn from(err: &CallError) -> Self {
+        Self {
+            note: refusal(err),
+            exchange_unread: matches!(err, CallError::Rpc { name, .. } if name == "transfer_exchange_unreadable"),
+        }
     }
 }
 
@@ -147,7 +170,7 @@ type Saved = ();
 
 // A fresh private directory owns the Android staging file until the system
 // picker takes over. An expired wallet session drops it without opening a picker.
-fn save(client: &Client, folder_or_file: PathBuf, wallet: &str, first: &str, second: &str) -> Result<Saved, String> {
+fn save(client: &Client, folder_or_file: PathBuf, wallet: &str, first: &str, second: &str, without_exchange: bool) -> Result<Saved, Denied> {
     #[cfg(target_os = "android")]
     let staged = tempfile::Builder::new().prefix("transfer-").tempdir_in(folder_or_file)
         .map_err(|_| write_note().to_owned())?;
@@ -156,12 +179,12 @@ fn save(client: &Client, folder_or_file: PathBuf, wallet: &str, first: &str, sec
     #[cfg(not(target_os = "android"))]
     let file = folder_or_file;
     if !file.is_absolute() || !file.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("gst")) {
-        return Err(path_note().into());
+        return Err(path_note().to_owned().into());
     }
     let path = file.to_str().ok_or_else(|| path_note().to_owned())?;
-    let reply = client.call_secrets("host.profile.export_transfer", json!({"path":path}),
+    let reply = client.call_secrets("host.profile.export_transfer", json!({"path":path, "without_exchange":without_exchange}),
         &[("password", wallet), ("new_password", first), ("repeat_password", second)], SLOW)
-        .map_err(|err| refusal(&err))?;
+        .map_err(|err| Denied::from(&err))?;
     let _size = confirmed(&reply).ok_or_else(|| unconfirmed().to_owned())?;
     #[cfg(target_os = "android")]
     {
@@ -170,7 +193,7 @@ fn save(client: &Client, folder_or_file: PathBuf, wallet: &str, first: &str, sec
         if !file.symlink_metadata().is_ok_and(|m| m.is_file() && m.len() == _size)
             || std::fs::File::open(file).and_then(|mut f| f.read_exact(&mut magic)).is_err()
             || &magic != b"GrinSight-Move-1" {
-            return Err(write_note().into());
+            return Err(write_note().to_owned().into());
         }
         Ok(staged)
     }
@@ -178,7 +201,14 @@ fn save(client: &Client, folder_or_file: PathBuf, wallet: &str, first: &str, sec
     Ok(())
 }
 
+/// The question about a file without the exchange, asked anew each time.
+fn ask_without_exchange(app: &App, asked: bool) {
+    app.set_transfer_exchange_unread(asked);
+    app.set_transfer_without_exchange(false);
+}
+
 fn success(app: &App) {
+    ask_without_exchange(app, false);
     // On a computer the path stays: the copy just made is the one to check.
     if cfg!(target_os = "android") {
         app.set_transfer_path(SharedString::new());
@@ -542,6 +572,7 @@ pub(super) fn wire(app: &App) {
     app.on_transfer_mode_changed(move || {
         if let Some(app) = weak.upgrade() {
             clear_found(&app);
+            ask_without_exchange(&app, false);
             // a file chosen to be checked is not a place to save to
             if cfg!(target_os = "android") { app.set_transfer_path(SharedString::new()); }
         }
@@ -616,11 +647,15 @@ pub(super) fn wire(app: &App) {
         let wallet = Zeroizing::new(old.to_string());
         let first = Zeroizing::new(first.to_string());
         let second = Zeroizing::new(second.to_string());
+        let without_exchange = app.get_transfer_exchange_unread() && app.get_transfer_without_exchange();
         app.set_sheet_busy(true);
-        spawn(&app, move || save(&client, target, &wallet, &first, &second), |app, result| {
+        spawn(&app, move || save(&client, target, &wallet, &first, &second, without_exchange), |app, result| {
             if !open(app) { return; }
             match result {
-                Err(note) => app.set_sheet_error(note.into()),
+                Err(denied) => {
+                    if denied.exchange_unread { ask_without_exchange(app, true); }
+                    app.set_sheet_error(denied.note.into());
+                }
                 #[cfg(not(target_os = "android"))]
                 Ok(()) => success(app),
                 #[cfg(target_os = "android")]
@@ -755,10 +790,10 @@ mod tests {
         client.call("paycore.identity.create", json!({}), SLOW).map_err(|_| "identity")?;
         let name = "trace-canary.gst";
         let destination = temp.path().join(name);
-        save(&client, destination.clone(), owner, password, password)?;
+        save(&client, destination.clone(), owner, password, password, false).map_err(|denied| denied.note)?;
         let file = std::fs::read(&destination)?;
         assert!(file.starts_with(b"GrinSight-Move-1\x01\x02"));
-        assert!(save(&client, destination.clone(), owner, password, password).is_err());
+        assert!(save(&client, destination.clone(), owner, password, password, false).is_err());
         assert!(std::fs::read(destination)? == file);
         let folder = std::env::var_os("GRINSIGHT_LOG_DIR").ok_or("no trace folder")?;
         let mut checked = 0;
@@ -809,10 +844,12 @@ mod tests {
         assert_eq!(detail("transfer_pending", "mail:private"), None);
         assert_eq!(detail("transfer_pending", "order:private"), None);
         assert_eq!(detail("transfer_pending", "order:42"), Some("order:42"));
-        for name in ["transfer_pending", "transfer_limit", "transfer_invalid", "transfer_path", "transfer_write"] {
+        for name in ["transfer_pending", "transfer_limit", "transfer_invalid", "transfer_path", "transfer_write", "transfer_exchange_unreadable"] {
             let err = CallError::Rpc { name: name.into(), code: -32056, message: "mail:private\nlocal/path".into() };
             let text = refusal(&err);
             assert!(!text.is_empty() && !text.contains("private") && !text.contains("local/path"));
+            // only this refusal opens the question about a file without the exchange
+            assert_eq!(Denied::from(&err).exchange_unread, name == "transfer_exchange_unreadable");
         }
         assert_eq!(refusal(&CallError::Timeout), unconfirmed());
     }
@@ -909,6 +946,10 @@ mod tests {
         assert!(!app.get_sheet_busy());
         chosen(&app, crate::export::Choice::Path(PathBuf::from("fixture")));
         assert_eq!(app.get_transfer_path().as_str(), "fixture.gst");
+        ask_without_exchange(&app, true);
+        app.set_transfer_without_exchange(true);
+        app.invoke_transfer_mode_changed();
+        assert!(!app.get_transfer_exchange_unread() && !app.get_transfer_without_exchange(), "a word given once is not kept");
         app.set_sheet(0);
         app.set_transfer_path(SharedString::new());
         chosen(&app, crate::export::Choice::Path(PathBuf::from("late.gst")));

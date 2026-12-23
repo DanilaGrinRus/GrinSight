@@ -60,7 +60,7 @@ impl ProfileServices<HostBridge> for Modules {
         let params = request.params.map_or("null", RawValue::get);
         let result: Result<Value, HostFail> =
             if request.method == "host.transfer.capture" {
-                self.transfer.capture(|root, dir| {
+                self.transfer.capture(|root, dir, without_exchange| {
                     let mut wallet = bridge.transfer_snapshot()?;
                     let automatic = self.senders.complete_transfer(&mut wallet)?;
                     Ok(crate::transfer::Snapshot {
@@ -68,9 +68,9 @@ impl ProfileServices<HostBridge> for Modules {
                         automatic,
                         board: self.board.transfer_snapshot()?,
                         #[cfg(feature = "exchange-orkoswap")]
-                        exchange: Some(self.exchange.transfer_snapshot()?),
+                        exchange: self.exchange.transfer_section(without_exchange)?,
                         #[cfg(not(feature = "exchange-orkoswap"))]
-                        exchange: None,
+                        exchange: { let _ = without_exchange; None },
                         glaux: crate::glaux::transfer_snapshot(root, dir)?,
                     })
                 })

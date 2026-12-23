@@ -343,6 +343,13 @@ fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() -> Result<(), B
         assert!(m.get_can_recheck_funding() && m.get_funding_draft_id().is_empty());
         assert!(!m.get_can_confirm_deposit() && !m.get_can_cancel_deposit());
     }
+    let mut told = std::collections::BTreeSet::new();
+    for receipt in [Value::Null, json!("failed"), json!("needs_review")] {
+        status["operation"] = json!({"kind":"withdrawal","stage":"submitted","receipt":receipt});
+        show_exchange(&app, &status);
+        told.insert(m.get_exchange_operation().to_string());
+    }
+    assert_eq!(told.len(), 3, "a failed withdrawal is not shown as one on its way");
     show_exchange(&app, &json!({"available":true}));
     assert!(m.get_exchange_available() && !m.get_signed_in());
     assert!(STATE.with_borrow(|s| s.free.is_empty()));

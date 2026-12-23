@@ -37,7 +37,10 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             }
             if let Some(height) = draft.kernel_height {
                 // A late kernel can appear even after the owner gave up the draft.
-                payments.push(incoming(draft, height)?);
+                payments.push(incoming(draft, height, false)?);
+            } else if let Some(height) = self.st.receipt_found_by(draft).filter(|_| draft.excess.len() == 33) {
+                // Without an excess (an invoice whose signing was lost) it stays open.
+                payments.push(incoming(draft, height, true)?);
             } else if !draft.abandoned {
                 open.push(key.clone());
             }
@@ -185,7 +188,7 @@ fn outgoing(send: &SendRec, height: u64, exact: Option<bool>) -> Result<Payment,
     })
 }
 
-fn incoming(draft: &DraftRec, height: u64) -> Result<Payment, String> {
+fn incoming(draft: &DraftRec, height: u64, height_bound: bool) -> Result<Payment, String> {
     let invoice = draft.invoice.is_some();
     let fee_source = if invoice {
         draft.armed.as_deref()
@@ -224,7 +227,7 @@ fn incoming(draft: &DraftRec, height: u64) -> Result<Payment, String> {
         recipient: proof.as_ref().map(|p| p.receiver.clone()),
         excess: hex(&draft.excess),
         height,
-        height_bound: false,
+        height_bound,
         historical: false,
         output_bound: Some(draft.bound),
         proof,

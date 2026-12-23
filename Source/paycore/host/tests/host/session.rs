@@ -286,6 +286,38 @@ fn a_moved_or_rolled_back_profile_is_noticed() -> TestResult {
     );
     h.ok("host.lock", json!({}))?;
 
+    // a good key beside a value that is cut short, or altered at its full
+    // length: noticed, left alone, and replaced only on request
+    for cut in [true, false] {
+        let key_before = std::fs::read(&key).checked()?;
+        // values of earlier keys stay in the directory; the newest is in use
+        let mut values = Vec::new();
+        for entry in std::fs::read_dir(&guard).checked()? {
+            let path = entry.checked()?.path();
+            if path.extension().is_some_and(|e| e == "dat") {
+                values.push((std::fs::metadata(&path).checked()?.modified().checked()?, path));
+            }
+        }
+        values.sort();
+        let value = values.pop().checked()?.1;
+        let mut damaged = std::fs::read(&value).checked()?;
+        if cut {
+            damaged.truncate(damaged.len() / 2);
+        } else {
+            *damaged.last_mut().checked()? ^= 1;
+        }
+        std::fs::write(&value, &damaged).checked()?;
+        let e = h.call("host.unlock", json!({"password": "pw"}))?.checked_error()?;
+        assert_eq!((&(*e.get_or_null("message")), &(*(*e.get_or_null("data")).get_or_null("reason"))), (&json!("guard"), &json!("damaged")), "cut: {cut}");
+        assert_eq!(std::fs::read(&key).checked()?, key_before, "the key is left as it was");
+        assert_eq!(std::fs::read(&value).checked()?, damaged, "and so is the value");
+        let opened = h.ok("host.unlock", json!({"password": "pw", "reset_guard": true}))?;
+        assert_eq!(opened, json!({"guard": "missing", "guard_key": "reset", "recovered": true, "word_count": 24}), "cut: {cut}");
+        h.ok("host.lock", json!({}))?;
+        assert_eq!((*h.ok("host.unlock", json!({"password": "pw"}))?.get_or_null("guard")), "match");
+        h.ok("host.lock", json!({}))?;
+    }
+
     // the guard is gone altogether: the profile came from elsewhere
     std::fs::rename(&guard, t.0.join("guard-moved")).checked()?;
     let opened = h.ok("host.unlock", json!({"password": "pw"}))?;

@@ -4,6 +4,8 @@ use funding::{Kind, Stage};
 use std::collections::BTreeSet;
 
 const INVALID: &str = "exchange:state";
+/// Only this refusal may be answered with a file without the exchange.
+pub(crate) const UNREADABLE: &str = "exchange:unreadable";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -85,7 +87,28 @@ impl TryFrom<&funding::Movement> for Movement {
 }
 
 impl Service {
-    pub(crate) fn transfer_snapshot(&self) -> Result<ExchangeSnapshot, String> {
+    /// The exchange part of a transfer file. `without`: the owner confirmed a
+    /// file without it. That counts only for a state which cannot be read at
+    /// all, as after a move without its guard: no later opening would read it
+    /// either. The state itself is left as it is, and a known pending
+    /// operation still refuses.
+    pub(crate) fn transfer_section(&self, without: bool) -> Result<Option<ExchangeSnapshot>, String> {
+        if !self.damaged {
+            return self.transfer_snapshot().map(Some);
+        }
+        // Known only when the storage failed after a good opening.
+        ExchangeSnapshot::from_saved(&self.saved)?;
+        let file = self.file.as_ref().ok_or(INVALID)?;
+        match file.check_readable::<Saved>() {
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                if without { Ok(None) } else { Err(UNREADABLE.into()) }
+            }
+            // The next opening may read it: a busy file, or a write to finish.
+            _ => Err(INVALID.into()),
+        }
+    }
+
+    fn transfer_snapshot(&self) -> Result<ExchangeSnapshot, String> {
         if self.damaged {
             return Err(INVALID.into());
         }
@@ -275,6 +298,38 @@ mod tests {
             service.transfer_snapshot().err().as_deref(),
             Some("exchange:order")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn only_an_unreadable_exchange_can_be_left_out_of_a_transfer() -> crate::checked::TestResult {
+        use crate::checked::Checked;
+        let (_home, places, secrets) =
+            crate::module_file::fixture(crate::connection::Route::pending(1))?;
+        let mut service = Service::new(&places, &secrets);
+        service.pending_transfer_test()?;
+        for without in [false, true] {
+            assert_eq!(service.transfer_section(without).err().as_deref(), Some("exchange:order"));
+        }
+        // a failed write keeps what is known of the order
+        service.damaged = true;
+        assert_eq!(service.transfer_section(true).err().as_deref(), Some("exchange:order"));
+        service.damaged = false;
+        service.seed_transfer_test()?;
+        assert!(service.transfer_section(true)?.is_some(), "a good state is never left out");
+        service.damaged = true;
+        assert_eq!(service.transfer_section(true).err().as_deref(), Some(INVALID), "the next opening reads it");
+        let file = service.file.as_ref().checked()?;
+        let state = file.directory().join("state.bin");
+        let witness = file.witness.directory().join("state.bin");
+        drop(service);
+        let before = std::fs::read(&state).checked()?;
+        std::fs::remove_file(&witness).checked()?;
+        let moved = Service::new(&places, &secrets);
+        assert!(moved.damaged);
+        assert_eq!(moved.transfer_section(false).err().as_deref(), Some(UNREADABLE));
+        assert!(moved.transfer_section(true)?.is_none());
+        assert!(std::fs::read(&state).checked()? == before && !witness.exists(), "nothing is pinned again");
         Ok(())
     }
 

@@ -152,6 +152,13 @@ export global Wallets {
     callback add();
     // the page of the password is shown: read the folders again
     callback refresh();
+    // The rollback guard refused this wallet: the page asks whether to open it
+    // with a new guard. Only the person's own tick confirms that.
+    in-out property <bool> guard-question;
+    in-out property <bool> guard-confirmed;
+    // whether the error now on the page is that refusal
+    callback guard-refused() -> bool;
+    callback reset-guard(string);
 }
 
 export global Gauge {

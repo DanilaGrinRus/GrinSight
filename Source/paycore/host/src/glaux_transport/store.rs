@@ -490,6 +490,20 @@ impl Store {
         }
         self.move_record(id, "pending", "done")
     }
+    // Nobody can answer or decline the mail of a removed contact. As `done` it
+    // still refuses a replay, and its place is freed after its deadline.
+    pub fn retire(&self, removed: impl Fn(&[u8; 32]) -> bool) -> io::Result<()> {
+        for id in self.ids_with_extension("pending")? {
+            // One unreadable record must not keep the others waiting.
+            let Ok(Some(mail)) = self.checked_inbox(&id, "pending") else {
+                continue;
+            };
+            if removed(&mail.from) {
+                self.done(&id)?;
+            }
+        }
+        Ok(())
+    }
     fn reply_mac(&self, id: &[u8; 32], expires: u64, bytes: &[u8]) -> io::Result<Hmac<Sha256>> {
         let mut mac = Hmac::<Sha256>::new_from_slice(self.identity.storage_key.as_ref())
             .map_err(|_| bad())?;
@@ -532,6 +546,43 @@ impl Store {
             &bytes,
         )
     }
+}
+
+// Read without the store lock, which the running mailbox of this wallet holds.
+pub(super) fn waiting_from(
+    inbox: &Path,
+    me: &GlauxIdentity,
+    from: impl Fn(&[u8; 32]) -> bool,
+) -> io::Result<bool> {
+    let entries = match fs::read_dir(inbox) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        entries => entries?,
+    };
+    for entry in entries {
+        let path = entry?.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("pending") {
+            continue;
+        }
+        let bytes = match Store::read(&path) {
+            Ok((_, bytes)) => bytes,
+            // Finished meanwhile, or damaged and so nobody's message.
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::NotFound
+                        | io::ErrorKind::UnexpectedEof
+                        | io::ErrorKind::InvalidData
+                ) =>
+            {
+                continue
+            }
+            Err(e) => return Err(e),
+        };
+        if me.authenticate(&bytes, false).is_ok_and(|mail| from(&mail.from)) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn parse_id(name: &str) -> Option<[u8; 32]> {
@@ -637,6 +688,76 @@ mod inbox_recovery_tests {
         );
         assert_eq!(store.pending(&id)?, cipher);
         assert_eq!(store.archive_damaged()?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn stored_v2_mail_outlives_a_change_of_its_contact_channel() -> io::Result<()> {
+        use crate::contact_v2::GlauxData;
+        use fly_paycore_bridge::{ContactChannel, PersonRoutes};
+
+        let base = tempfile::tempdir()?;
+        let sender = GlauxIdentity::from_profile_root(&[23; 32])?;
+        let receiver = GlauxIdentity::from_profile_root(&[24; 32])?;
+        let peer = GlauxPeer {
+            key: receiver.key(),
+            recipient: receiver.recipient(),
+            endpoint: Some(SocketAddr::from(([127, 0, 0, 1], 1234))),
+            i2p: None,
+            also: Vec::new(),
+            signal: None,
+        };
+        let peer = checked_contact(&sender, &peer).map_err(io::Error::other)?;
+        let (person, owner) = ([3; 32], [4; 32]);
+        let message = |deadline: u64, text: &[u8]| -> io::Result<Vec<u8>> {
+            let body = GlauxData::seal(&sender, 1, person, owner, [5; 16], text)
+                .map_err(io::Error::other)?;
+            sender.data_at(&peer, deadline, &body)
+        };
+        let bind = |id: [u8; 32], active: bool| {
+            let mut routes = PersonRoutes::default();
+            assert!(routes.bind(
+                sender.key(),
+                ContactChannel {
+                    owner,
+                    network: 1,
+                    encryption: [9; 32],
+                    destination: None,
+                    i2p_only: false,
+                    id,
+                    glaux: true,
+                    active,
+                    checked: false,
+                    moved: !active,
+                }
+            ));
+            receiver.set_person_routes(&routes);
+        };
+        bind(person, true);
+        let mut store = Store::open(base.path(), receiver.clone())?;
+        let (read, waiting) = (message(900, b"read")?, message(5000, b"waiting")?);
+        let (read_id, waiting_id) = (hash(&read), hash(&waiting));
+        store.accept(&read_id, 900, &read)?;
+        store.done(&read_id)?;
+        store.accept(&waiting_id, 5000, &waiting)?;
+        store.note_time(901);
+        // switched off, moved to another identity, and no longer in the book
+        for change in 0..3 {
+            match change {
+                0 => bind(person, false),
+                1 => bind([6; 32], false),
+                _ => receiver.set_person_routes(&PersonRoutes::default()),
+            }
+            let (id, entry) = store.next(None)?.ok_or_else(bad)?;
+            assert_eq!(id, waiting_id);
+            assert_eq!(entry.ok_or_else(bad)?.body.as_slice(), b"waiting");
+            assert!(!store.damaged_inbox());
+            assert!(store.reclaimable(&store.record(&read_id, "done"))?);
+        }
+        // Rewriting the stored bytes is still found.
+        fs::write(store.record(&waiting_id, "pending"), &read)?;
+        assert!(matches!(store.next(None)?, Some((_, None))));
+        assert!(store.damaged_inbox());
         Ok(())
     }
 

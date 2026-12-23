@@ -6,6 +6,7 @@ use mailbox_route::Route;
 
 pub(super) struct Approval {
     pub id: [u8; 32],
+    pub from: [u8; 32],
     pub fingerprint: [u8; 32],
     pub relay_accepted: bool,
 }
@@ -670,7 +671,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         if self.approvals.len() >= MAX_TRACKED_SENDERS {
                             self.approvals.pop_front();
                         }
-                        self.approvals.push_back(Approval { id: msg.id, fingerprint, relay_accepted: false });
+                        self.approvals.push_back(Approval { id: msg.id, from: msg.from, fingerprint, relay_accepted: false });
                         let mut fields = vec![("slate", Value::String(msg.text.clone()))];
                         if let Some(deadline) = self.mailboxes.for_reply(&msg.id).ok()
                             .and_then(|m| m.incoming_info(&msg.id).ok()).and_then(|(_, deadline)| deadline)

@@ -402,6 +402,9 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     /// Payments found mined below the kept blocks. In memory: whoever reads
     /// the chain says it again after each opening ([`Core::set_mined_in_history`]).
     mined_in_history: std::collections::BTreeSet<OpId>,
+    /// Payments whose kernel was looked for there to the end. In memory, as
+    /// above ([`Core::set_history_checked`]).
+    history_checked: std::collections::BTreeSet<OpId>,
 }
 
 /// The wallet state a snapshot and the frames after it make: the single
@@ -759,6 +762,8 @@ mod repeated_commitment {
         // another amount makes another commitment and goes through
         core.invoice_issue(2_000_000_000, None).map_err(|e| format!("{e:?}"))?;
         assert_ne!(core.st.branch.peek(), Some((branch, index)));
+        // that invoice is on no chain yet, and its output is not made twice
+        assert_eq!(core.refuse_known_commitment(&next, 2_000_000_000), Err(CoreError::RepeatedCommitment));
 
         // the same check covers a stateless key
         let stateless = KeyPath::stateless_random(0).map_err(|e| format!("{e:?}"))?.to_identifier();

@@ -285,6 +285,45 @@ fn a_restore_forgets_the_counter_until_it_is_raised_again() -> TestResult {
     Ok(())
 }
 
+/// COIN-1: after a recovery the counter starts past what the chain shows,
+/// and a key promised from there in a payment still in no block is known only
+/// to the wallet's own records. A second recovery must go past that key too.
+#[test]
+fn a_second_recovery_does_not_hand_out_recorded_keys_again() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+    a.standard_keys_from(0).checked()?;
+    let recover = |mut a: C, image: &fly_paycore_store::sim::DiskImage| -> TestResult<C> {
+        // something the copy does not know: the guard sees the rollback
+        a.invoice_issue(GRIN / 16, None).checked()?;
+        drop(a);
+        sa.restore_disk(image);
+        let (a, report) = open(&sa, 1)?;
+        assert!(report.recovered);
+        assert_eq!(a.branches().legacy_next(), None);
+        Ok(a)
+    };
+    let image = sa.disk_image();
+    let mut a = recover(a, &image)?;
+    chain.empty(&mut [&mut a, &mut b], 1)?;
+    assert!(a.standard_keys_settle().checked()?);
+    let first = legacy_after_search(None);
+    assert_eq!(a.branches().legacy_next(), Some(first));
+
+    // an invoice and the change of a payment, both in no block; both given up
+    let (invoice, _) = a.invoice_issue(GRIN, None).checked()?;
+    let p = a.send_prepare(GRIN, 0, None, false).checked()?;
+    a.draft_abandon(&invoice).checked()?;
+    a.send_cancel(&p.op).checked()?;
+    assert_eq!(a.branches().legacy_next(), Some(first + 2));
+    let image = sa.disk_image();
+    let mut a = recover(a, &image)?;
+    chain.empty(&mut [&mut a, &mut b], 1)?;
+    assert!(a.standard_keys_settle().checked()?);
+    assert_eq!(a.branches().legacy_next(), Some(legacy_after_search(Some(first + 1))));
+    Ok(())
+}
+
 /// The counter is not made known while the search for old outputs runs.
 #[test]
 fn the_counter_waits_for_the_search() -> TestResult {
@@ -298,10 +337,10 @@ fn the_counter_waits_for_the_search() -> TestResult {
     Ok(())
 }
 
-/// The last standard key is m/0/0/65535; after it the wallet refuses,
-/// and does not fall back to a branch.
+/// The last standard key is m/0/0/65535; after it new outputs take the
+/// random branch, so the wallet can still receive, invoice and pay.
 #[test]
-fn used_up_standard_keys_are_refused() -> TestResult {
+fn used_up_standard_keys_give_way_to_the_branch() -> TestResult {
     let (sa, sb) = (Sim::new(), Sim::new());
     let (mut a, mut b, _chain) = pair(&sa, &sb)?;
     assert!(matches!(b.standard_keys_from(LEGACY_RESERVED + 1), Err(CoreError::Refused(_))));
@@ -311,14 +350,20 @@ fn used_up_standard_keys_are_refused() -> TestResult {
     b.receive_draft(&p.s1, None).checked()?;
     assert_eq!(b.branches().legacy_next(), Some(LEGACY_RESERVED));
     let p = a.send_prepare(GRIN, 0, None, false).checked()?;
-    let tail = b.journal_tail();
-    assert!(matches!(
-        b.receive_draft(&p.s1, None),
-        Err(CoreError::Refused("the standard keys m/0/0/n are used up"))
-    ));
-    assert!(matches!(b.invoice_issue(GRIN, None), Err(CoreError::Refused(_))));
-    assert_eq!(b.journal_tail(), tail, "a refusal writes nothing");
-    assert_eq!(b.branches().next_index(), branch_next, "no fallback to the branch");
+    assert_eq!(b.branches().next_index(), branch_next, "the last standard key left the branch alone");
+    b.receive_draft(&p.s1, None).checked()?;
+    b.invoice_issue(GRIN, None).checked()?;
+    assert_eq!(b.branches().next_index(), branch_next + 2, "one branch key for each output");
+    assert_eq!(b.branches().legacy_next(), Some(LEGACY_RESERVED), "the counter stays at its end");
+    a.standard_keys_from(LEGACY_RESERVED).checked()?;
+    let own = a.branches().next_index();
+    a.send_prepare(GRIN, 0, None, false).checked()?;
+    assert_eq!(a.branches().next_index(), own + 1, "so does the change of a payment");
+    // the journal replays the same way
+    drop(b);
+    let (b, _) = open(&sb, 2)?;
+    assert_eq!(b.branches().next_index(), branch_next + 2);
+    assert_eq!(b.branches().legacy_next(), Some(LEGACY_RESERVED));
     Ok(())
 }
 

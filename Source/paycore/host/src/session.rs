@@ -7,7 +7,7 @@ use fly_paycore_bridge::ports::{JsonCodec, Ports};
 use fly_paycore_bridge::runner::NostrFactory;
 use fly_paycore_bridge::Bridge;
 use fly_paycore_guard_os::{OpenError as GuardError, Origin, OsGuard};
-use fly_paycore_store::{FsDir, GuardCheck, Identity, LockedDir, RootKey};
+use fly_paycore_store::{FsDir, Guard, GuardCheck, Identity, LockedDir, RootKey};
 use fly_paycore_wallet::transfer::{Restored, WalletSnapshot};
 use fly_paycore_wallet::Core;
 use grin_core::core::hash::Hashed;
@@ -459,7 +459,15 @@ fn guard(places: &Places, secrets: &Secrets, reset: bool) -> Result<(OsGuard, Or
     let dir = guard_path(places, &secrets.instance).map_err(|_| other("the guard location could not be determined"))?;
     make_private_dir(&dir).map_err(|_| other("the guard directory could not be made"))?;
     let protector = protector(places, secrets);
-    match OsGuard::open(&dir, &protector) {
+    // A good key can lie beside a value that is cut short or altered. The
+    // store refuses such a value, so it is a damaged guard as well. Any other
+    // failure to read it (no access, a file in use) says nothing about the
+    // value: the store reports it, and it is never a reason to replace the key.
+    let found = OsGuard::open(&dir, &protector).and_then(|(guard, origin)| match guard.load() {
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Err(GuardError::Damaged),
+        _ => Ok((guard, origin)),
+    });
+    match found {
         Ok(found) => Ok(found),
         Err(GuardError::Foreign | GuardError::Damaged) if reset => {
             OsGuard::reset(&dir, &protector).map_err(|_| other("the guard could not be reset"))

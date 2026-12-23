@@ -50,6 +50,12 @@ impl History {
         self.proved.keys().copied()
     }
 
+    /// Payments whose search is over: found, ruled out, or beyond what the
+    /// available history can say.
+    pub fn checked(&self) -> impl Iterator<Item = Op> + '_ {
+        self.proved().chain(self.absent.iter().copied()).chain(self.uncovered.iter().copied())
+    }
+
     pub fn ruled_out(&self, op: &Op) -> bool {
         self.absent.contains(op)
     }

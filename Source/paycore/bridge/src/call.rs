@@ -142,6 +142,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(crate) fn outgoing_state(&self, op: &[u8; 16], status: SendStatus) -> &'static str {
         if status == SendStatus::Unknown && self.core.send_waiting_for_chain(op) {
             "awaiting_chain"
+        } else if status == SendStatus::Dead && self.core.send_death_inferred(op) && !self.kernel_history.ruled_out(op) {
+            // Nobody saw it fail: it may be in a block the wallet missed.
+            status_name(SendStatus::Contested)
         } else {
             status_name(status)
         }

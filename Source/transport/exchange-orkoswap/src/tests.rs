@@ -312,6 +312,7 @@ struct SignedFixture {
     lost_withdrawal_response: bool,
     lost_read: Option<Endpoint>,
     lost_start: bool,
+    no_connection: bool,
     missing_withdrawal_fee: bool,
     high_withdrawal_fee: bool,
     cannot_confirm_cancel: bool,
@@ -362,6 +363,7 @@ impl Api for SignedFixture {
     }
 
     async fn account(&mut self, call: AccountCall<'_>) -> Result<Reply, Failure> {
+        if self.no_connection { return Err(Failure::NotSent); }
         let now = now_unix()?;
         let value = match call {
             AccountCall::Login {
@@ -1435,6 +1437,50 @@ async fn a_finish_stopped_before_its_post_says_that_nothing_was_sent() -> io::Re
     ));
     assert!(!client.api.posted.contains(&"withdraw_finish"));
     Ok(())
+}
+
+/// Without a connection nothing was sent, and no call may say its outcome is unknown.
+#[tokio::test(start_paused = true)]
+async fn a_write_without_a_connection_was_not_sent() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    let amount = "2".parse::<Amount>().map_err(io::Error::other)?;
+    let start = || Request::WithdrawStart { amount, totp: secret("123456") };
+    let finish = || Request::WithdrawFinish { finish_key: secret(FINISH), slatepack: secret(TEST_SLATEPACK) };
+    assert!(matches!(client.handle(login(false)).await, Response::Session { active: true, .. }));
+    client.api.no_connection = true;
+    assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
+        Response::Error { code: ErrorCode::Unavailable, .. }));
+    let deposit = Request::Deposit { amount, slatepack: secret(TEST_SLATEPACK) };
+    assert!(matches!(client.handle(deposit).await, Response::Error { code: ErrorCode::Unavailable, .. }));
+    assert!(matches!(client.handle(start()).await,
+        Response::WithdrawalNotStarted { code: ErrorCode::Unavailable }));
+    client.api.no_connection = false;
+    assert!(matches!(client.handle(start()).await, Response::Withdrawal { .. }), "the next start is not held back");
+    client.api.no_connection = true;
+    assert!(matches!(client.handle(finish()).await,
+        Response::WithdrawalNotStarted { code: ErrorCode::Unavailable }));
+    assert_eq!(client.api.posted, ["login", "withdraw_start"]);
+    client.api.no_connection = false;
+    assert!(matches!(client.handle(finish()).await, Response::WithdrawalSubmitted { .. }), "the offer still stands");
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn only_a_failed_connection_is_reported_as_not_sent() {
+    let token = secret(TEST_TOKEN);
+    let budget = Duration::from_secs(20);
+    let call = || AccountCall::Logout { token: &token };
+    let refused = std::future::ready(Err::<tokio::io::DuplexStream, ()>(()));
+    assert!(matches!(http::account_over(budget, ONION, refused, call()).await, Err(Failure::NotSent)));
+    // connected, and lost while the request was written
+    let (stream, peer) = tokio::io::duplex(64);
+    drop(peer);
+    let connected = std::future::ready(Ok::<_, ()>(stream));
+    assert!(matches!(http::account_over(budget, ONION, connected, call()).await, Err(Failure::Unavailable)));
+    // connected, and no answer in time
+    let (stream, _peer) = tokio::io::duplex(4096);
+    let connected = std::future::ready(Ok::<_, ()>(stream));
+    assert!(matches!(http::account_over(budget, ONION, connected, call()).await, Err(Failure::Unavailable)));
 }
 
 /// The exchange stamps an offer with its own clock. A computer some seconds

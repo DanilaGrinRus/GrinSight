@@ -194,7 +194,8 @@ impl WalletSnapshot {
                     && p.amount > 0
                     && p.incoming == p.op.is_none()
                     && p.incoming == p.output_bound.is_some()
-                    && (!p.incoming || (!p.height_bound && !p.historical))
+                    && (!p.incoming || !p.historical)
+                    && (!p.height_bound || p.output_bound != Some(true))
                     && (p.incoming || p.fee.is_some()),
             )?;
             if let Some(proof) = &p.proof {

@@ -174,14 +174,17 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// the chain up to the top, and no search for old outputs is under way.
     /// The counter then starts past the highest standard key of the seed seen
     /// so far, spent or not, with the margin for keys handed out before for
-    /// payments not yet in a block. `true` if it was set now. A wallet made
+    /// payments not yet in a block. The wallet's own records count as well: a
+    /// second recovery would otherwise hand out again what was promised after
+    /// the first. `true` if it was set now. A wallet made
     /// from new words is given its counter at creation instead
     /// ([`Core::standard_keys_from`] with 0).
     pub fn standard_keys_settle(&mut self) -> Result<bool, CoreError> {
         if self.st.branch.legacy_next().is_some() || self.st.old_search_running() || self.st.tip.is_none() {
             return Ok(false);
         }
-        let next = fly_paycore_keys::ledger::legacy_after_search(self.st.highest_standard_index());
+        let highest = self.st.highest_standard_index().max(self.st.highest_recorded_standard_index());
+        let next = fly_paycore_keys::ledger::legacy_after_search(highest);
         self.commit_sealed(Event::LegacyCounter { next })?;
         Ok(true)
     }

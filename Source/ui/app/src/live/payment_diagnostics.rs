@@ -37,10 +37,10 @@ pub(super) fn outgoing(
 }
 
 pub(super) fn incoming(row: &IncomingRow, catching_up: bool) -> Phase {
-    if row.kernel_height.is_some() {
+    if row.in_chain() {
         return if catching_up {
             Phase::Syncing
-        } else if row.status == "confirmed" {
+        } else if row.status == "confirmed" || row.kernel_height.is_none() && row.found_settled {
             Phase::Recorded
         } else {
             Phase::Confirming
@@ -125,6 +125,12 @@ mod tests {
         row.status = "preliminary".into();
         assert_eq!(incoming(&row, false), Phase::Confirming);
         row.status = "confirmed".into();
+        assert_eq!(incoming(&row, true), Phase::Syncing);
+        assert_eq!(incoming(&row, false), Phase::Recorded);
+        // found by the search for old outputs, its own block never seen
+        row = IncomingRow { abandoned: true, reply_kept: true, status: "not_confirmed".into(), found_by: Some(120), ..Default::default() };
+        assert_eq!(incoming(&row, false), Phase::Confirming);
+        row.found_settled = true;
         assert_eq!(incoming(&row, true), Phase::Syncing);
         assert_eq!(incoming(&row, false), Phase::Recorded);
     }

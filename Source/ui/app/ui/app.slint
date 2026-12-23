@@ -457,6 +457,9 @@ export component App inherits Window {
     in-out property <string> security-note;
     in-out property <string> transfer-path;
     in property <bool> transfer-system-picker;
+    // the exchange part cannot be read; the owner's word to save without it
+    in-out property <bool> transfer-exchange-unread;
+    in-out property <bool> transfer-without-exchange;
     callback choose-transfer-path();
     callback save-transfer-file(string, string, string, string);
     in-out property <int> transfer-mode;
@@ -1900,6 +1903,8 @@ export component App inherits Window {
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 28: ProfileTransferSheet {
             path <=> root.transfer-path;
             system-picker: root.transfer-system-picker;
+            exchange-unread: root.transfer-exchange-unread;
+            without-exchange <=> root.transfer-without-exchange;
             busy: root.sheet-busy;
             error: root.sheet-error;
             done-note: root.security-note;

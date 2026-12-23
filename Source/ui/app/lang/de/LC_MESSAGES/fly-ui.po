@@ -1594,10 +1594,6 @@ msgid "The reply you made to this payment, if the sender lost it."
 msgstr "Die Antwort, die Sie auf diese Zahlung gegeben haben, wenn der Absender sie verloren hat."
 
 #. runtime
-msgid "The rollback guard does not match this wallet — it must not be opened here"
-msgstr "Der Rollback-Schutz passt nicht zu dieser Wallet. Die Wallet darf hier nicht geöffnet werden."
-
-#. runtime
 msgid "The sender named no address."
 msgstr "Der Absender hat keine Adresse angegeben."
 
@@ -8176,10 +8172,6 @@ msgid "{}: the name now points to another key. Your contact keeps the old one; d
 msgstr "{}: der Name zeigt jetzt auf einen anderen Schlüssel. Ihr Kontakt behält den alten; zahlen Sie nicht, bevor Sie die Prüfwörter verglichen haben."
 
 #. runtime
-msgid "This wallet has no standard key left for a new output (m/0/0/n ends at 65535), so it cannot make change, collect outputs or receive. Nothing was changed; the money is where it was."
-msgstr "Diese Wallet hat keinen Standardschlüssel mehr für einen neuen Ausgang (m/0/0/n endet bei 65535). Sie kann deshalb kein Wechselgeld bilden, keine Ausgänge zusammenfassen und nichts empfangen. Es wurde nichts geändert; das Geld ist, wo es war."
-
-#. runtime
 msgid "A contact could not be saved. Check the names and addresses."
 msgstr "Ein Kontakt konnte nicht gespeichert werden. Namen und Adressen prüfen."
 
@@ -11849,3 +11841,45 @@ msgstr "Für diese Rechnung wären zu viele kleine Outputs auf einmal nötig. Fa
 #. runtime
 msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it if it is not signed yet."
 msgstr "Diese Zahlung wird bereits durch eine andere ersetzt. Warten Sie deren Ausgang ab oder brechen Sie sie ab, falls sie noch nicht signiert ist."
+
+msgid "I understand and want to open this copy"
+msgstr "Ich verstehe das und möchte diese Kopie öffnen"
+
+msgid "Enter the password again, then confirm."
+msgstr "Geben Sie das Passwort erneut ein und bestätigen Sie."
+
+msgid "Save without the exchange"
+msgstr "Ohne die Börse speichern"
+
+msgid "Open with a new guard"
+msgstr "Mit neuem Schutz öffnen"
+
+msgid "Its sign-in and any unfinished order, deposit or withdrawal will not be in the file."
+msgstr "Die Anmeldung bei der Börse und offene Aufträge, Ein- oder Auszahlungen sind nicht in der Datei enthalten."
+
+msgid "The wallet cannot tell whether this is an older copy of its data. You can still open it with a new guard. Unfinished operations will then be locked."
+msgstr "Das Wallet kann nicht erkennen, ob dies eine ältere Kopie seiner Daten ist. Sie können es trotzdem mit neuem Schutz öffnen. Nicht abgeschlossene Vorgänge werden dann gesperrt."
+
+#. runtime
+msgid "The rollback guard does not match this wallet or is damaged. The wallet was not opened."
+msgstr "Der Rücksetzschutz passt nicht zu diesem Wallet oder ist beschädigt. Das Wallet wurde nicht geöffnet."
+
+#. runtime
+msgid "The exchange data of this wallet cannot be read here. No file was saved. You can save everything else without it."
+msgstr "Die Börsendaten dieses Wallets können hier nicht gelesen werden. Es wurde keine Datei gespeichert. Alles andere können Sie ohne sie speichern."
+
+#. runtime
+msgid "The exchange reports that this withdrawal failed"
+msgstr "Die Börse meldet, dass diese Auszahlung fehlgeschlagen ist"
+
+#. runtime
+msgid "The exchange is reviewing this withdrawal"
+msgstr "Die Börse prüft diese Auszahlung"
+
+#. runtime
+msgid "Paid · in the chain by block {}"
+msgstr "Bezahlt · in der Kette bis Block {}"
+
+#. runtime
+msgid "The outcome of this payment is not known yet. Do not pay again."
+msgstr "Der Ausgang dieser Zahlung ist noch nicht bekannt. Zahlen Sie nicht erneut."
