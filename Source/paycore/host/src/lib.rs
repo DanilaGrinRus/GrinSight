@@ -78,6 +78,7 @@ mod module_file;
 mod modules;
 mod senders;
 mod till;
+mod deals;
 mod other_coins;
 #[cfg(feature = "exchange-orkoswap")]
 mod exchange;

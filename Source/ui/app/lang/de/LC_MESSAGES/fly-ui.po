@@ -11573,3 +11573,122 @@ msgstr "Für Verkäufer"
 
 msgid "Turn on till mode"
 msgstr "Kassenmodus einschalten"
+
+msgid "I am paid"
+msgstr "Ich werde bezahlt"
+
+msgid "I pay"
+msgstr "Ich zahle"
+
+msgid "You pay"
+msgstr "Sie zahlen"
+
+msgid "You are paid"
+msgstr "Sie erhalten"
+
+msgid "New deal"
+msgstr "Neues Geschäft"
+
+msgid "Deal {}"
+msgstr "Geschäft {}"
+
+msgid "Make a deal"
+msgstr "Geschäft anlegen"
+
+msgid "Save the deal"
+msgstr "Geschäft speichern"
+
+msgid "Close the deal"
+msgstr "Geschäft schließen"
+
+msgid "Link the payment"
+msgstr "Zahlung verknüpfen"
+
+msgid "Unlink the payment"
+msgstr "Verknüpfung lösen"
+
+msgid "Put the terms into the reply"
+msgstr "Bedingungen in die Antwort einfügen"
+
+msgid "What you agreed on (optional)"
+msgstr "Was vereinbart wurde (optional)"
+
+msgid "Which of your payments is it? The sum fits exactly."
+msgstr "Welche Ihrer Zahlungen ist es? Der Betrag stimmt genau."
+
+msgid "You have no payment of exactly this sum yet. Pay as usual, then come back here."
+msgstr "Sie haben noch keine Zahlung über genau diesen Betrag. Zahlen Sie wie gewohnt und kommen Sie dann zurück."
+
+msgid "No payment of exactly this sum has come yet."
+msgstr "Eine Zahlung über genau diesen Betrag ist noch nicht eingegangen."
+
+msgid "It is kept on this device only. The other side sees nothing until you send them the terms."
+msgstr "Es bleibt nur auf diesem Gerät. Die Gegenseite sieht nichts, bis Sie ihr die Bedingungen senden."
+
+#. runtime
+msgid "No payment linked yet"
+msgstr "Noch keine Zahlung verknüpft"
+
+#. runtime
+msgid "The linked payment did not come through. Unlink it."
+msgstr "Die verknüpfte Zahlung kam nicht zustande. Lösen Sie die Verknüpfung."
+
+#. runtime
+msgid "The payment is on its way, not in a block yet"
+msgstr "Die Zahlung ist unterwegs, noch in keinem Block"
+
+#. runtime
+msgid "The wallet is reading this payment"
+msgstr "Die Wallet liest diese Zahlung"
+
+#. runtime
+msgid "made at block {}, not in a block yet"
+msgstr "erstellt bei Block {}, noch in keinem Block"
+
+#. runtime
+msgid "The deals could not be read. The wallet and the board work."
+msgstr "Die Geschäfte konnten nicht gelesen werden. Wallet und Tafel funktionieren."
+
+#. runtime
+msgid "The deal could not be saved."
+msgstr "Das Geschäft konnte nicht gespeichert werden."
+
+#. runtime
+msgid "2,000 deals are kept and no more are taken."
+msgstr "2.000 Geschäfte sind gespeichert, mehr passen nicht hinein."
+
+#. runtime
+msgid "This payment belongs to another deal."
+msgstr "Diese Zahlung gehört zu einem anderen Geschäft."
+
+#. runtime
+msgid "The sum of this payment is not the sum of the deal."
+msgstr "Der Betrag dieser Zahlung ist nicht der des Geschäfts."
+
+#. runtime
+msgid "The wallet has no such payment."
+msgstr "Die Wallet hat keine solche Zahlung."
+
+#. runtime
+msgid "This deal already has its payment or is closed."
+msgstr "Dieses Geschäft hat bereits eine Zahlung oder ist geschlossen."
+
+#. runtime
+msgid "The wallet did not answer. Try again."
+msgstr "Die Wallet hat nicht geantwortet. Versuchen Sie es erneut."
+
+#. runtime
+msgid "Enter the sum of the deal."
+msgstr "Geben Sie den Betrag des Geschäfts ein."
+
+#. runtime
+msgid "The terms are longer than 500 characters."
+msgstr "Die Bedingungen sind länger als 500 Zeichen."
+
+#. runtime
+msgid "I pay {} GRIN"
+msgstr "Ich zahle {} GRIN"
+
+#. runtime
+msgid "You pay {} GRIN"
+msgstr "Sie zahlen {} GRIN"

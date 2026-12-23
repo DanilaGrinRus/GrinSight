@@ -11573,3 +11573,122 @@ msgstr "Pour les vendeurs"
 
 msgid "Turn on till mode"
 msgstr "Activer le mode caisse"
+
+msgid "I am paid"
+msgstr "On me paie"
+
+msgid "I pay"
+msgstr "Je paie"
+
+msgid "You pay"
+msgstr "Vous payez"
+
+msgid "You are paid"
+msgstr "Vous recevez"
+
+msgid "New deal"
+msgstr "Nouvel accord"
+
+msgid "Deal {}"
+msgstr "Accord {}"
+
+msgid "Make a deal"
+msgstr "Conclure un accord"
+
+msgid "Save the deal"
+msgstr "Enregistrer l’accord"
+
+msgid "Close the deal"
+msgstr "Clore l’accord"
+
+msgid "Link the payment"
+msgstr "Associer le paiement"
+
+msgid "Unlink the payment"
+msgstr "Dissocier le paiement"
+
+msgid "Put the terms into the reply"
+msgstr "Mettre les conditions dans la réponse"
+
+msgid "What you agreed on (optional)"
+msgstr "Ce qui est convenu (facultatif)"
+
+msgid "Which of your payments is it? The sum fits exactly."
+msgstr "Lequel de vos paiements est-ce ? Le montant correspond exactement."
+
+msgid "You have no payment of exactly this sum yet. Pay as usual, then come back here."
+msgstr "Vous n’avez pas encore de paiement de ce montant exact. Payez comme d’habitude, puis revenez ici."
+
+msgid "No payment of exactly this sum has come yet."
+msgstr "Aucun paiement de ce montant exact n’est encore arrivé."
+
+msgid "It is kept on this device only. The other side sees nothing until you send them the terms."
+msgstr "Il reste uniquement sur cet appareil. L’autre partie ne voit rien tant que vous ne lui envoyez pas les conditions."
+
+#. runtime
+msgid "No payment linked yet"
+msgstr "Aucun paiement associé"
+
+#. runtime
+msgid "The linked payment did not come through. Unlink it."
+msgstr "Le paiement associé n’a pas abouti. Dissociez-le."
+
+#. runtime
+msgid "The payment is on its way, not in a block yet"
+msgstr "Le paiement est en route, pas encore dans un bloc"
+
+#. runtime
+msgid "The wallet is reading this payment"
+msgstr "Le portefeuille lit ce paiement"
+
+#. runtime
+msgid "made at block {}, not in a block yet"
+msgstr "créé au bloc {}, pas encore dans un bloc"
+
+#. runtime
+msgid "The deals could not be read. The wallet and the board work."
+msgstr "Les accords n’ont pas pu être lus. Le portefeuille et le tableau fonctionnent."
+
+#. runtime
+msgid "The deal could not be saved."
+msgstr "L’accord n’a pas pu être enregistré."
+
+#. runtime
+msgid "2,000 deals are kept and no more are taken."
+msgstr "2 000 accords sont conservés, il n’y a plus de place."
+
+#. runtime
+msgid "This payment belongs to another deal."
+msgstr "Ce paiement appartient à un autre accord."
+
+#. runtime
+msgid "The sum of this payment is not the sum of the deal."
+msgstr "Le montant de ce paiement n’est pas celui de l’accord."
+
+#. runtime
+msgid "The wallet has no such payment."
+msgstr "Le portefeuille n’a pas ce paiement."
+
+#. runtime
+msgid "This deal already has its payment or is closed."
+msgstr "Cet accord a déjà son paiement ou est clos."
+
+#. runtime
+msgid "The wallet did not answer. Try again."
+msgstr "Le portefeuille n’a pas répondu. Réessayez."
+
+#. runtime
+msgid "Enter the sum of the deal."
+msgstr "Indiquez le montant de l’accord."
+
+#. runtime
+msgid "The terms are longer than 500 characters."
+msgstr "Les conditions dépassent 500 caractères."
+
+#. runtime
+msgid "I pay {} GRIN"
+msgstr "Je paie {} GRIN"
+
+#. runtime
+msgid "You pay {} GRIN"
+msgstr "Vous payez {} GRIN"

@@ -270,6 +270,7 @@ pub(crate) fn forget(
         crate::chat_requests::directory(&places.profile, instance),
         crate::senders::directory(&places.profile, instance),
         crate::till::directory(&places.profile, instance),
+        crate::deals::directory(&places.profile, instance),
         exchange_dir(&places.profile, instance),
         chain_dir(&places.profile, instance),
         chain_backups(&places.profile, instance),

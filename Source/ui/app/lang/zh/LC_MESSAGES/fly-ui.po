@@ -11573,3 +11573,122 @@ msgstr "面向卖家"
 
 msgid "Turn on till mode"
 msgstr "开启收银台模式"
+
+msgid "I am paid"
+msgstr "我收款"
+
+msgid "I pay"
+msgstr "我付款"
+
+msgid "You pay"
+msgstr "您付"
+
+msgid "You are paid"
+msgstr "您收"
+
+msgid "New deal"
+msgstr "新交易"
+
+msgid "Deal {}"
+msgstr "交易 {}"
+
+msgid "Make a deal"
+msgstr "创建交易"
+
+msgid "Save the deal"
+msgstr "保存交易"
+
+msgid "Close the deal"
+msgstr "关闭交易"
+
+msgid "Link the payment"
+msgstr "关联付款"
+
+msgid "Unlink the payment"
+msgstr "取消关联付款"
+
+msgid "Put the terms into the reply"
+msgstr "将条款放入回复"
+
+msgid "What you agreed on (optional)"
+msgstr "约定内容（可选）"
+
+msgid "Which of your payments is it? The sum fits exactly."
+msgstr "是您的哪笔付款？金额完全一致。"
+
+msgid "You have no payment of exactly this sum yet. Pay as usual, then come back here."
+msgstr "还没有恰好此金额的付款。请照常付款，然后返回此处。"
+
+msgid "No payment of exactly this sum has come yet."
+msgstr "尚未收到恰好此金额的付款。"
+
+msgid "It is kept on this device only. The other side sees nothing until you send them the terms."
+msgstr "仅保存在此设备上。在您发送条款之前，对方看不到任何内容。"
+
+#. runtime
+msgid "No payment linked yet"
+msgstr "尚未关联付款"
+
+#. runtime
+msgid "The linked payment did not come through. Unlink it."
+msgstr "关联的付款未成功。请取消关联。"
+
+#. runtime
+msgid "The payment is on its way, not in a block yet"
+msgstr "付款正在途中，尚未进入区块"
+
+#. runtime
+msgid "The wallet is reading this payment"
+msgstr "钱包正在读取此付款"
+
+#. runtime
+msgid "made at block {}, not in a block yet"
+msgstr "创建于区块 {}，尚未进入区块"
+
+#. runtime
+msgid "The deals could not be read. The wallet and the board work."
+msgstr "无法读取交易。钱包和公告板正常工作。"
+
+#. runtime
+msgid "The deal could not be saved."
+msgstr "无法保存交易。"
+
+#. runtime
+msgid "2,000 deals are kept and no more are taken."
+msgstr "已保存 2,000 笔交易，无法再添加。"
+
+#. runtime
+msgid "This payment belongs to another deal."
+msgstr "此付款属于另一笔交易。"
+
+#. runtime
+msgid "The sum of this payment is not the sum of the deal."
+msgstr "此付款金额与交易金额不符。"
+
+#. runtime
+msgid "The wallet has no such payment."
+msgstr "钱包中没有此付款。"
+
+#. runtime
+msgid "This deal already has its payment or is closed."
+msgstr "此交易已有付款或已关闭。"
+
+#. runtime
+msgid "The wallet did not answer. Try again."
+msgstr "钱包没有响应。请重试。"
+
+#. runtime
+msgid "Enter the sum of the deal."
+msgstr "请输入交易金额。"
+
+#. runtime
+msgid "The terms are longer than 500 characters."
+msgstr "条款超过 500 个字符。"
+
+#. runtime
+msgid "I pay {} GRIN"
+msgstr "我付 {} GRIN"
+
+#. runtime
+msgid "You pay {} GRIN"
+msgstr "您付 {} GRIN"

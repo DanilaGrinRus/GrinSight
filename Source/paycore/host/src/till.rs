@@ -90,7 +90,7 @@ impl Wallet for HostBridge {
 }
 
 /// The wallet's own method; an error is told by its name.
-fn asked(bridge: &mut HostBridge, method: &str, params: Value) -> Result<Value, String> {
+pub(crate) fn asked(bridge: &mut HostBridge, method: &str, params: Value) -> Result<Value, String> {
     let line = json!({"jsonrpc": "2.0", "id": 0, "method": method, "params": params}).to_string();
     let mut reply: Value = serde_json::from_str(&bridge.call(&line)).map_err(|_| String::new())?;
     match reply.get_mut("result").map(Value::take) {

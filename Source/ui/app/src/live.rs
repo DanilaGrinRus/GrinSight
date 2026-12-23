@@ -50,6 +50,7 @@ use tor_status::{tor_ask, tor_reason, tor_step, TOR_ASK};
 pub(crate) use marketplace::wire_composer_helpers;
 mod other_coins;
 pub(crate) mod till;
+pub(crate) mod deals;
 mod card_ui;
 mod book;
 mod contact_phrase;
@@ -1004,6 +1005,7 @@ fn end_session(app: Option<&App>) {
         notices::forget(app);
         command_bar::clear_session(app);
         till::clear(app);
+        deals::clear(app);
         app.set_balance("—".into());
         app.set_balance_note(SharedString::new());
         app.set_incoming(SharedString::new());
@@ -2419,6 +2421,7 @@ impl Live {
         modules_apart::wire(app);
         other_coins::wire(app);
         till::wire(app);
+        deals::wire(app);
         wire_options(app, notes.clone());
         wire_wallets(app, notes.clone());
         new_wallet::wire(app);

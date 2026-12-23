@@ -17,6 +17,7 @@ pub(super) struct Modules {
     board: crate::board::Service,
     senders: crate::senders::Service,
     till: crate::till::Service,
+    deals: crate::deals::Service,
     reach: reach::Reach,
     history: history::Snapshots,
     #[cfg(feature = "exchange-orkoswap")]
@@ -44,6 +45,7 @@ impl Modules {
             board: crate::board::Service::with_witness(places, secrets, witnesses.board),
             senders: crate::senders::Service::new(places, secrets),
             till: crate::till::Service::new(places, secrets),
+            deals: crate::deals::Service::new(places, secrets),
             reach: reach::Reach::new(places, secrets),
             history: history::Snapshots::default(),
             #[cfg(feature = "exchange-orkoswap")]
@@ -92,6 +94,8 @@ impl ProfileServices<HostBridge> for Modules {
                     .and_then(|params| self.requests.call(bridge, params, now()))
             } else if let Some(method) = request.method.strip_prefix("host.till.") {
                 self.till.call(bridge, method, params, now())
+            } else if let Some(method) = request.method.strip_prefix("host.deals.") {
+                self.deals.call(bridge, method, params, now())
             } else if let Some(method) = request.method.strip_prefix("host.board.") {
                 serde_json::from_str(params)
                     .map_err(|_| crate::bad_params("params"))

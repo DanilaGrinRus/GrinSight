@@ -11573,3 +11573,122 @@ msgstr "판매자용"
 
 msgid "Turn on till mode"
 msgstr "계산대 모드 켜기"
+
+msgid "I am paid"
+msgstr "받는 쪽"
+
+msgid "I pay"
+msgstr "내가 지불"
+
+msgid "You pay"
+msgstr "지불"
+
+msgid "You are paid"
+msgstr "수령"
+
+msgid "New deal"
+msgstr "새 거래"
+
+msgid "Deal {}"
+msgstr "거래 {}"
+
+msgid "Make a deal"
+msgstr "거래 만들기"
+
+msgid "Save the deal"
+msgstr "거래 저장"
+
+msgid "Close the deal"
+msgstr "거래 닫기"
+
+msgid "Link the payment"
+msgstr "결제 연결"
+
+msgid "Unlink the payment"
+msgstr "결제 연결 해제"
+
+msgid "Put the terms into the reply"
+msgstr "조건을 답장에 넣기"
+
+msgid "What you agreed on (optional)"
+msgstr "합의한 내용 (선택)"
+
+msgid "Which of your payments is it? The sum fits exactly."
+msgstr "어느 결제입니까? 금액이 정확히 일치합니다."
+
+msgid "You have no payment of exactly this sum yet. Pay as usual, then come back here."
+msgstr "정확히 이 금액의 결제가 아직 없습니다. 평소처럼 지불한 뒤 여기로 돌아오세요."
+
+msgid "No payment of exactly this sum has come yet."
+msgstr "정확히 이 금액의 결제가 아직 도착하지 않았습니다."
+
+msgid "It is kept on this device only. The other side sees nothing until you send them the terms."
+msgstr "이 기기에만 저장됩니다. 조건을 보내기 전에는 상대방이 아무것도 볼 수 없습니다."
+
+#. runtime
+msgid "No payment linked yet"
+msgstr "아직 연결된 결제가 없습니다"
+
+#. runtime
+msgid "The linked payment did not come through. Unlink it."
+msgstr "연결된 결제가 완료되지 않았습니다. 연결을 해제하세요."
+
+#. runtime
+msgid "The payment is on its way, not in a block yet"
+msgstr "결제가 진행 중이며 아직 블록에 없습니다"
+
+#. runtime
+msgid "The wallet is reading this payment"
+msgstr "지갑이 이 결제를 읽고 있습니다"
+
+#. runtime
+msgid "made at block {}, not in a block yet"
+msgstr "블록 {}에서 생성, 아직 블록에 없음"
+
+#. runtime
+msgid "The deals could not be read. The wallet and the board work."
+msgstr "거래를 읽을 수 없습니다. 지갑과 게시판은 작동합니다."
+
+#. runtime
+msgid "The deal could not be saved."
+msgstr "거래를 저장할 수 없습니다."
+
+#. runtime
+msgid "2,000 deals are kept and no more are taken."
+msgstr "거래 2,000개가 저장되어 더 추가할 수 없습니다."
+
+#. runtime
+msgid "This payment belongs to another deal."
+msgstr "이 결제는 다른 거래에 속합니다."
+
+#. runtime
+msgid "The sum of this payment is not the sum of the deal."
+msgstr "이 결제 금액이 거래 금액과 다릅니다."
+
+#. runtime
+msgid "The wallet has no such payment."
+msgstr "지갑에 그런 결제가 없습니다."
+
+#. runtime
+msgid "This deal already has its payment or is closed."
+msgstr "이 거래는 이미 결제가 있거나 닫혔습니다."
+
+#. runtime
+msgid "The wallet did not answer. Try again."
+msgstr "지갑이 응답하지 않았습니다. 다시 시도하세요."
+
+#. runtime
+msgid "Enter the sum of the deal."
+msgstr "거래 금액을 입력하세요."
+
+#. runtime
+msgid "The terms are longer than 500 characters."
+msgstr "조건이 500자를 초과합니다."
+
+#. runtime
+msgid "I pay {} GRIN"
+msgstr "제가 {} GRIN을 지불합니다"
+
+#. runtime
+msgid "You pay {} GRIN"
+msgstr "귀하가 {} GRIN을 지불합니다"

@@ -6069,3 +6069,54 @@ msgstr "Для продавцов"
 
 msgid "Turn on till mode"
 msgstr "Включить режим кассы"
+
+msgid "I am paid"
+msgstr "Мне платят"
+
+msgid "I pay"
+msgstr "Плачу я"
+
+msgid "You pay"
+msgstr "Вы платите"
+
+msgid "You are paid"
+msgstr "Вам платят"
+
+msgid "New deal"
+msgstr "Новая сделка"
+
+msgid "Deal {}"
+msgstr "Сделка {}"
+
+msgid "Make a deal"
+msgstr "Оформить сделку"
+
+msgid "Save the deal"
+msgstr "Сохранить сделку"
+
+msgid "Close the deal"
+msgstr "Закрыть сделку"
+
+msgid "Link the payment"
+msgstr "Привязать платёж"
+
+msgid "Unlink the payment"
+msgstr "Отвязать платёж"
+
+msgid "Put the terms into the reply"
+msgstr "Вставить условия в ответ"
+
+msgid "What you agreed on (optional)"
+msgstr "О чём договорились (необязательно)"
+
+msgid "Which of your payments is it? The sum fits exactly."
+msgstr "Который из ваших платежей? Сумма совпадает точно."
+
+msgid "You have no payment of exactly this sum yet. Pay as usual, then come back here."
+msgstr "Платежа точно на эту сумму у вас пока нет. Заплатите как обычно и вернитесь сюда."
+
+msgid "No payment of exactly this sum has come yet."
+msgstr "Платёж точно на эту сумму ещё не пришёл."
+
+msgid "It is kept on this device only. The other side sees nothing until you send them the terms."
+msgstr "Запись хранится только на этом устройстве. Собеседник ничего не увидит, пока вы не отправите ему условия."

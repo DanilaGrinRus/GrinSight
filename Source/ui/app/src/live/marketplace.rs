@@ -739,6 +739,7 @@ fn select_thread(app: &App, id: &str) {
     STATE.with_borrow_mut(|state| state.thread_before = None);
     m.set_thread_id(id.into());
     show_reply(app);
+    m.invoke_deals_load();
 }
 
 fn load_thread(app: &App, before: Option<u64>) {

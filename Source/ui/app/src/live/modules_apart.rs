@@ -1,7 +1,7 @@
 //! Detached desktop window for the board and exchange. The main window
 //! owns the handlers. Both windows keep their own Slint globals.
 use crate::ui::{App, ConnectionCheck, Device, Marketplace, ModulesApart, Settings, Theme};
-use crate::ui::{BoardMessage, BookLevel, ExchangeLine, ExchangeQuote, Listing, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow};
+use crate::ui::{BoardMessage, BookLevel, DealOffer, DealRow, ExchangeLine, ExchangeQuote, Listing, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
 use std::time::Duration;
@@ -95,6 +95,15 @@ shared_fields!(Board {
     glaux_format: SharedString => get_glaux_format, set_glaux_format;
     glaux_available: bool => get_glaux_available, set_glaux_available;
     glaux_confirm: bool => get_glaux_confirm, set_glaux_confirm;
+    deals: ModelRc<DealRow> => get_deals, set_deals;
+    deal_form: bool => get_deal_form, set_deal_form;
+    deal_sum: SharedString => get_deal_sum, set_deal_sum;
+    deal_terms: SharedString => get_deal_terms, set_deal_terms;
+    deal_pays: bool => get_deal_pays, set_deal_pays;
+    deal_busy: bool => get_deal_busy, set_deal_busy;
+    deal_error: SharedString => get_deal_error, set_deal_error;
+    deal_linking: SharedString => get_deal_linking, set_deal_linking;
+    deal_offers: ModelRc<DealOffer> => get_deal_offers, set_deal_offers;
 });
 
 shared_fields!(Exchange {
@@ -393,6 +402,10 @@ fn forward(window: &ModulesApart) {
         dispatch(|m| m.invoke_thread_action(action, value, confirmed))
     });
     view.on_glaux_settings(|| dispatch(|m| m.invoke_glaux_settings()));
+    view.on_deals_load(|| dispatch(|m| m.invoke_deals_load()));
+    view.on_deal_start(|| dispatch(|m| m.invoke_deal_start()));
+    view.on_deal_make(|| dispatch(|m| m.invoke_deal_make()));
+    view.on_deal_action(|action, id, payment| dispatch(|m| m.invoke_deal_action(action, id, payment)));
 
     view.on_exchange_refresh(|| dispatch(|m| m.invoke_exchange_refresh()));
     view.on_listing_quote(|price, quote| with_main(|m| m.invoke_listing_quote(price, quote)));

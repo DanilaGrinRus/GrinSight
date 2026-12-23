@@ -11573,3 +11573,122 @@ msgstr "販売者向け"
 
 msgid "Turn on till mode"
 msgstr "レジモードを有効にする"
+
+msgid "I am paid"
+msgstr "受け取る側"
+
+msgid "I pay"
+msgstr "支払う側"
+
+msgid "You pay"
+msgstr "支払い"
+
+msgid "You are paid"
+msgstr "受け取り"
+
+msgid "New deal"
+msgstr "新しい取引"
+
+msgid "Deal {}"
+msgstr "取引 {}"
+
+msgid "Make a deal"
+msgstr "取引を作成"
+
+msgid "Save the deal"
+msgstr "取引を保存"
+
+msgid "Close the deal"
+msgstr "取引を閉じる"
+
+msgid "Link the payment"
+msgstr "支払いを紐付ける"
+
+msgid "Unlink the payment"
+msgstr "紐付けを解除"
+
+msgid "Put the terms into the reply"
+msgstr "条件を返信に入れる"
+
+msgid "What you agreed on (optional)"
+msgstr "合意した内容（任意）"
+
+msgid "Which of your payments is it? The sum fits exactly."
+msgstr "どの支払いですか？金額は完全に一致しています。"
+
+msgid "You have no payment of exactly this sum yet. Pay as usual, then come back here."
+msgstr "この金額ちょうどの支払いはまだありません。通常どおり支払ってから戻ってください。"
+
+msgid "No payment of exactly this sum has come yet."
+msgstr "この金額ちょうどの支払いはまだ届いていません。"
+
+msgid "It is kept on this device only. The other side sees nothing until you send them the terms."
+msgstr "この端末だけに保存されます。条件を送るまで相手には何も見えません。"
+
+#. runtime
+msgid "No payment linked yet"
+msgstr "支払いはまだ紐付けられていません"
+
+#. runtime
+msgid "The linked payment did not come through. Unlink it."
+msgstr "紐付けた支払いは成立しませんでした。解除してください。"
+
+#. runtime
+msgid "The payment is on its way, not in a block yet"
+msgstr "支払いは進行中で、まだブロックに入っていません"
+
+#. runtime
+msgid "The wallet is reading this payment"
+msgstr "ウォレットがこの支払いを読み込んでいます"
+
+#. runtime
+msgid "made at block {}, not in a block yet"
+msgstr "ブロック {} の時点で作成、未収録"
+
+#. runtime
+msgid "The deals could not be read. The wallet and the board work."
+msgstr "取引を読み込めませんでした。ウォレットと掲示板は動作しています。"
+
+#. runtime
+msgid "The deal could not be saved."
+msgstr "取引を保存できませんでした。"
+
+#. runtime
+msgid "2,000 deals are kept and no more are taken."
+msgstr "取引は 2,000 件まで保存でき、これ以上は追加できません。"
+
+#. runtime
+msgid "This payment belongs to another deal."
+msgstr "この支払いは別の取引のものです。"
+
+#. runtime
+msgid "The sum of this payment is not the sum of the deal."
+msgstr "この支払いの金額は取引の金額と異なります。"
+
+#. runtime
+msgid "The wallet has no such payment."
+msgstr "ウォレットにその支払いはありません。"
+
+#. runtime
+msgid "This deal already has its payment or is closed."
+msgstr "この取引には既に支払いがあるか、閉じられています。"
+
+#. runtime
+msgid "The wallet did not answer. Try again."
+msgstr "ウォレットが応答しませんでした。もう一度お試しください。"
+
+#. runtime
+msgid "Enter the sum of the deal."
+msgstr "取引の金額を入力してください。"
+
+#. runtime
+msgid "The terms are longer than 500 characters."
+msgstr "条件が 500 文字を超えています。"
+
+#. runtime
+msgid "I pay {} GRIN"
+msgstr "私が {} GRIN を支払います"
+
+#. runtime
+msgid "You pay {} GRIN"
+msgstr "あなたが {} GRIN を支払います"

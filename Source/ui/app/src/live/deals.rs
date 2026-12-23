@@ -1,0 +1,411 @@
+//! Deals in a conversation of the board: what was agreed, and which payment
+//! of this wallet paid it. The notes are the host's; whether one is paid is
+//! read from the wallet's own record of the linked payment each time.
+use super::*;
+use crate::ui::{DealOffer, DealRow, Listing, Marketplace};
+
+/// More payments than this are not offered for one deal.
+const OFFERED: usize = 6;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Deal {
+    id: String,
+    number: u32,
+    listing: String,
+    thread: String,
+    title: String,
+    terms: String,
+    amount: u64,
+    pays: bool,
+    payment: Option<String>,
+    closed: bool,
+}
+
+impl Deal {
+    fn read(v: &Value) -> Option<Self> {
+        Some(Self {
+            id: text(v, "id")?,
+            number: u32::try_from(v.get("number")?.as_u64()?).ok()?,
+            listing: text(v, "listing")?,
+            thread: text(v, "thread")?,
+            title: foreign_line(&text(v, "title").unwrap_or_default(), 200).text,
+            terms: foreign_line(&text(v, "terms").unwrap_or_default(), 500).text,
+            amount: v.get("amount")?.as_str()?.parse().ok()?,
+            pays: v.get("pays")?.as_bool()?,
+            payment: text(v, "payment"),
+            closed: v.get("closed")?.as_bool()?,
+        })
+    }
+}
+
+/// What the wallet said last of its payments.
+#[derive(Default)]
+struct Wallet {
+    sends: Vec<SendRow>,
+    incoming: Vec<IncomingRow>,
+    tip: Option<u64>,
+    k_conf: u64,
+}
+
+#[derive(Default)]
+struct Page {
+    deals: Vec<Deal>,
+    wallet: Wallet,
+    /// The listing and the conversation the deals on screen belong to.
+    of: (String, String),
+}
+
+thread_local! {
+    static PAGE: RefCell<Page> = RefCell::new(Page::default());
+}
+
+fn thread(m: &Marketplace<'_>) -> Option<(String, String)> {
+    let of = (m.get_thread_listing().to_string(), m.get_thread_id().to_string());
+    (!of.0.is_empty() && !of.1.is_empty()).then_some(of)
+}
+
+pub(super) fn clear(app: &App) {
+    PAGE.with_borrow_mut(|page| *page = Page::default());
+    let m = app.global::<Marketplace>();
+    m.set_deals(model(Vec::new()));
+    m.set_deal_busy(false);
+    close_form(&m);
+}
+
+fn close_form(m: &Marketplace<'_>) {
+    m.set_deal_form(false);
+    m.set_deal_linking(SharedString::new());
+    m.set_deal_offers(model(Vec::new()));
+    m.set_deal_sum(SharedString::new());
+    m.set_deal_terms(SharedString::new());
+    m.set_deal_error(SharedString::new());
+}
+
+/// 0 no payment yet, 1 on its way, 2 in a block, 3 paid, 4 closed with no
+/// payment, 5 the linked payment did not come through. "Paid" is said of
+/// confirmations in the chain and of nothing less: not of a message, not of
+/// a delivery.
+fn stage(deal: &Deal, wallet: &Wallet) -> (i32, String) {
+    if deal.closed { return (4, tr("Closed with no payment", "Закрыт без оплаты").into()); }
+    let Some(payment) = &deal.payment else { return (0, tr("No payment linked yet", "Платёж ещё не привязан").into()) };
+    let (height, failed) = if deal.pays {
+        let Some(row) = wallet.sends.iter().find(|row| &row.op == payment) else { return unread() };
+        (row.kernel_height, matches!(row.state.as_str(), "cancelled" | "dead" | "released" | "contested"))
+    } else {
+        let Some(row) = wallet.incoming.iter().find(|row| &row.slate_id == payment) else { return unread() };
+        (row.kernel_height, row.abandoned || row.key_reused || row.session_expired)
+    };
+    let Some(height) = height else {
+        return if failed {
+            (5, tr("The linked payment did not come through. Unlink it.", "Привязанный платёж не состоялся. Отвяжите его.").into())
+        } else {
+            (1, tr("The payment is on its way, not in a block yet", "Платёж в пути, в блоке его ещё нет").into())
+        };
+    };
+    match confirmations(Some(height), wallet.tip) {
+        Some(have) if wallet.k_conf > 0 && have >= wallet.k_conf =>
+            (3, fill(tr("Paid · block {}", "Оплачен · блок {}"), &[&crate::sync::spaced(height)])),
+        Some(have) => (2, fill(tr("In a block · confirmations: {} of {}", "В блоке · подтверждений: {} из {}"),
+            &[&have.to_string(), &wallet.k_conf.to_string()])),
+        None => (2, tr("In a block, being checked", "В блоке, проверяется").into()),
+    }
+}
+
+/// The wallet's list does not hold the payment now: nothing is claimed of it.
+fn unread() -> (i32, String) {
+    (1, tr("The wallet is reading this payment", "Кошелёк читает этот платёж").into())
+}
+
+fn row(deal: &Deal, wallet: &Wallet) -> DealRow {
+    let (state, words) = stage(deal, wallet);
+    DealRow {
+        id: deal.id.as_str().into(),
+        number: i32::try_from(deal.number).unwrap_or(i32::MAX),
+        title: deal.title.as_str().into(),
+        terms: deal.terms.as_str().into(),
+        amount: amount(deal.amount).into(),
+        pays: deal.pays,
+        state,
+        words: words.into(),
+        linked: deal.payment.is_some(),
+    }
+}
+
+/// The payments of this wallet that could be the one of the deal: the same
+/// direction, exactly the same sum, not given up and of no other deal.
+fn offers(deal: &Deal, deals: &[Deal], wallet: &Wallet) -> Vec<DealOffer> {
+    let free = |id: &str| !id.is_empty() && !deals.iter().any(|other| other.payment.as_deref() == Some(id));
+    let when = |made: Option<u64>, height: Option<u64>| match (height, made) {
+        (Some(height), _) => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(height)]),
+        (None, Some(made)) => fill(tr("made at block {}, not in a block yet", "создан на блоке {}, в блоке ещё нет"), &[&crate::sync::spaced(made)]),
+        (None, None) => tr("not in a block yet", "в блоке ещё нет").into(),
+    };
+    let mut found: Vec<(u64, DealOffer)> = if deal.pays {
+        wallet.sends.iter().filter(|row| row.amount == deal.amount && free(&row.op)
+            && !matches!(row.state.as_str(), "cancelled" | "dead" | "released" | "contested"))
+            .map(|row| (row.made.or(row.kernel_height).unwrap_or(u64::MAX), row.op.clone(), when(row.made, row.kernel_height)))
+            .map(offer).collect()
+    } else {
+        wallet.incoming.iter().filter(|row| row.value == deal.amount && free(&row.slate_id) && !row.abandoned && !row.key_reused)
+            .map(|row| (row.made.or(row.kernel_height).unwrap_or(u64::MAX), row.slate_id.clone(), when(row.made, row.kernel_height)))
+            .map(offer).collect()
+    };
+    found.sort_by_key(|(made, _)| std::cmp::Reverse(*made));
+    found.into_iter().take(OFFERED).map(|(_, offer)| offer).collect()
+}
+
+fn offer((made, id, words): (u64, String, String)) -> (u64, DealOffer) {
+    let short: String = id.chars().take(8).collect();
+    (made, DealOffer { words: format!("{words} · {short}…").into(), id: id.into() })
+}
+
+fn paint(app: &App) {
+    let m = app.global::<Marketplace>();
+    let Some(of) = thread(&m) else { return };
+    PAGE.with_borrow_mut(|page| {
+        if page.of != of {
+            page.of.clone_from(&of);
+            close_form(&m);
+        }
+        let rows: Vec<_> = page.deals.iter().filter(|deal| deal.listing == of.0 && deal.thread == of.1)
+            .map(|deal| row(deal, &page.wallet)).collect();
+        use slint::Model;
+        if m.get_deals().iter().ne(rows.iter().cloned()) { m.set_deals(model(rows)); }
+        let linking = m.get_deal_linking();
+        if let Some(deal) = page.deals.iter().find(|deal| deal.id == linking.as_str()) {
+            let list = offers(deal, &page.deals, &page.wallet);
+            if m.get_deal_offers().iter().ne(list.iter().cloned()) { m.set_deal_offers(model(list)); }
+        }
+    });
+}
+
+/// Each reading of the wallet: the states follow it while a conversation is open.
+pub(super) fn show(app: &App, view: &View) {
+    if thread(&app.global::<Marketplace>()).is_none() { return; }
+    PAGE.with_borrow_mut(|page| page.wallet = Wallet {
+        sends: view.sends.clone(),
+        incoming: view.incoming.clone(),
+        tip: view.history_tip,
+        k_conf: view.k_conf,
+    });
+    paint(app);
+}
+
+fn say_deal(err: &CallError) -> String {
+    let CallError::Rpc { name, .. } = err else { return say(err) };
+    match name.as_str() {
+        "deal_unavailable" => tr("The deals could not be read. The wallet and the board work.", "Сделки не удалось прочитать. Кошелёк и доска работают."),
+        "deal_not_saved" => tr("The deal could not be saved.", "Сделку не удалось сохранить."),
+        "deal_full" => tr("2,000 deals are kept and no more are taken.", "Хранится 2000 сделок, больше не поместится."),
+        "deal_other" => tr("This payment belongs to another deal.", "Этот платёж относится к другой сделке."),
+        "deal_other_sum" => tr("The sum of this payment is not the sum of the deal.", "Сумма этого платежа не равна сумме сделки."),
+        "deal_no_payment" => tr("The wallet has no such payment.", "В кошельке нет такого платежа."),
+        "deal_settled" => tr("This deal already has its payment or is closed.", "У этой сделки уже есть платёж, или она закрыта."),
+        "deal_wallet_silent" => tr("The wallet did not answer. Try again.", "Кошелёк не ответил. Попробуйте ещё раз."),
+        _ => return say(err),
+    }.to_string()
+}
+
+pub(super) fn load(app: &App) {
+    let Some(client) = client() else { return };
+    spawn(app, move || client.call("host.deals.list", json!({}), QUICK), |app, reply| {
+        let m = app.global::<Marketplace>();
+        m.set_deal_busy(false);
+        match reply {
+            Ok(reply) => {
+                let deals = reply.get("deals").and_then(Value::as_array).map(|rows| rows.iter().filter_map(Deal::read).collect());
+                PAGE.with_borrow_mut(|page| page.deals = deals.unwrap_or_default());
+                paint(app);
+            }
+            Err(why) => m.set_deal_error(say_deal(&why).into()),
+        }
+    });
+}
+
+/// One change of the deals, then the whole list again.
+fn change(app: &App, method: &'static str, params: Value) {
+    let m = app.global::<Marketplace>();
+    if m.get_deal_busy() || thread(&m).is_none() { return; }
+    let Some(client) = client() else { return };
+    m.set_deal_error(SharedString::new());
+    m.set_deal_busy(true);
+    spawn(app, move || client.call(method, params, SLOW), |app, reply| {
+        let m = app.global::<Marketplace>();
+        match reply {
+            Ok(_) => close_form(&m),
+            Err(why) => m.set_deal_error(say_deal(&why).into()),
+        }
+        load(app);
+    });
+}
+
+fn listing(m: &Marketplace<'_>, id: &str) -> Option<Listing> {
+    use slint::Model;
+    [m.get_personal(), m.get_feed(), m.get_bookmarks(), m.get_dialogs()].iter()
+        .find_map(|rows| rows.iter().find(|row| row.id == id))
+}
+
+/// Who pays by the kind of the listing: the side that offers goods or work
+/// for GRIN is paid. For a trade the owner chooses.
+fn pays_by(category: &str, own: bool) -> bool {
+    match category {
+        "buy" | "jobs" => own,
+        _ => !own,
+    }
+}
+
+/// The agreement as a line for the other side, sent only by the owner's press.
+fn proposal(deal: &Deal) -> String {
+    let who = if deal.pays { tr("I pay {} GRIN", "Я плачу {} GRIN") } else { tr("You pay {} GRIN", "Вы платите {} GRIN") };
+    let mut line = format!("{} · {}", deal.title, fill(who, &[&amount(deal.amount)]));
+    if !deal.terms.is_empty() {
+        line.push_str(" · ");
+        line.push_str(&deal.terms);
+    }
+    line
+}
+
+pub(crate) fn wire(app: &App) {
+    let m = app.global::<Marketplace>();
+    let weak = app.as_weak();
+    m.on_deals_load(move || {
+        let Some(app) = weak.upgrade() else { return };
+        paint(&app);
+        load(&app);
+        refresh(&app);
+    });
+    let weak = app.as_weak();
+    m.on_deal_start(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        close_form(&m);
+        if let Some(listing) = listing(&m, &m.get_thread_listing()) {
+            m.set_deal_sum(listing.price);
+            m.set_deal_pays(pays_by(&listing.category, listing.own));
+        }
+        m.set_deal_form(true);
+    });
+    let weak = app.as_weak();
+    m.on_deal_make(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        let Some((listing, thread)) = thread(&m) else { return };
+        let sum = match parse_amount(&m.get_deal_sum()) {
+            Ok(sum) if sum > 0 => sum,
+            Ok(_) => return m.set_deal_error(tr("Enter the sum of the deal.", "Укажите сумму сделки.").into()),
+            Err(why) => return m.set_deal_error(amount_error(why).into()),
+        };
+        let terms = m.get_deal_terms().trim().replace(['\n', '\r', '\t'], " ");
+        if terms.chars().count() > 500 {
+            return m.set_deal_error(tr("The terms are longer than 500 characters.", "Условия длиннее 500 знаков.").into());
+        }
+        let title: String = m.get_thread_title().trim().replace(['\n', '\r', '\t'], " ").chars().take(200).collect();
+        change(&app, "host.deals.make", json!({"listing": listing, "thread": thread, "title": title, "terms": terms,
+            "amount": sum.to_string(), "pays": m.get_deal_pays()}));
+    });
+    let weak = app.as_weak();
+    m.on_deal_action(move |action, id, payment| {
+        let Some(app) = weak.upgrade() else { return };
+        let m = app.global::<Marketplace>();
+        match action.as_str() {
+            // the payments that fit are looked for in the wallet, the owner picks one
+            "choose" => {
+                close_form(&m);
+                m.set_deal_linking(id);
+                paint(&app);
+                refresh(&app);
+            }
+            "link" => change(&app, "host.deals.link", json!({"deal": id.as_str(), "payment": payment.as_str()})),
+            "unlink" => change(&app, "host.deals.unlink", json!({"deal": id.as_str()})),
+            "close" => change(&app, "host.deals.close", json!({"deal": id.as_str()})),
+            "say" => {
+                let Some(line) = PAGE.with_borrow(|page| page.deals.iter().find(|deal| deal.id == id.as_str()).map(proposal)) else { return };
+                let draft = m.get_thread_draft();
+                let text: SharedString = if draft.trim().is_empty() { line.into() } else { format!("{draft} {line}").into() };
+                m.set_thread_draft(text.clone());
+                m.invoke_edit_reply(text);
+            }
+            _ => {}
+        }
+    });
+}
+
+/// Made-up deals and payments for pictures and layout tests.
+#[cfg(test)]
+pub(crate) fn sample(app: &App, deals: &Value, sends: &Value, tip: u64) {
+    let wallet = Wallet {
+        sends: sends.as_array().into_iter().flatten().map(|row| SendRow {
+            op: text(row, "op").unwrap_or_default(),
+            state: text(row, "state").unwrap_or_default(),
+            amount: row.get("amount").and_then(Value::as_u64).unwrap_or_default(),
+            made: row.get("made").and_then(Value::as_u64),
+            kernel_height: row.get("height").and_then(Value::as_u64),
+            ..SendRow::default()
+        }).collect(),
+        incoming: Vec::new(),
+        tip: Some(tip),
+        k_conf: 10,
+    };
+    PAGE.with_borrow_mut(|page| {
+        page.deals = deals.as_array().into_iter().flatten().filter_map(Deal::read).collect();
+        page.wallet = wallet;
+    });
+    paint(app);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn deal(id: &str, pays: bool, payment: Option<&str>) -> Deal {
+        Deal { id: id.into(), title: "Bike".into(), amount: 5_000_000_000, pays, payment: payment.map(str::to_owned), ..Deal::default() }
+    }
+
+    fn send(op: &str, state: &str, amount: u64, height: Option<u64>) -> SendRow {
+        SendRow { op: op.into(), state: state.into(), amount, kernel_height: height, made: Some(90), ..SendRow::default() }
+    }
+
+    #[test]
+    fn only_confirmations_in_the_chain_pay_a_deal() {
+        let mut wallet = Wallet { sends: vec![send("o1", "finalized", 5_000_000_000, None)], incoming: Vec::new(), tip: Some(100), k_conf: 10 };
+        let paid = deal("a", true, Some("o1"));
+        assert_eq!(stage(&deal("b", true, None), &wallet).0, 0);
+        assert_eq!(stage(&paid, &wallet).0, 1, "signed and sent is not paid");
+        for (height, tip, state) in [(95, Some(100), 2), (91, Some(100), 3), (91, None, 2), (101, Some(100), 2)] {
+            wallet.sends = vec![send("o1", "confirmed", 5_000_000_000, Some(height))];
+            wallet.tip = tip;
+            assert_eq!(stage(&paid, &wallet).0, state, "{height} {tip:?}");
+        }
+        // the block was taken back: the deal is not paid any more
+        wallet.sends = vec![send("o1", "finalized", 5_000_000_000, None)];
+        assert_eq!(stage(&paid, &wallet).0, 1);
+        wallet.sends = vec![send("o1", "cancelled", 5_000_000_000, None)];
+        assert_eq!(stage(&paid, &wallet).0, 5);
+        wallet.sends.clear();
+        assert_eq!(stage(&paid, &wallet).0, 1, "a list without the payment says nothing against it");
+        assert_eq!(stage(&Deal { closed: true, ..deal("c", true, None) }, &wallet).0, 4);
+    }
+
+    #[test]
+    fn a_payment_is_offered_to_one_deal_of_its_sum_and_side() {
+        let deals = [deal("a", true, Some("o1")), deal("b", true, None), deal("c", false, None)];
+        let wallet = Wallet {
+            sends: vec![send("o1", "confirmed", 5_000_000_000, Some(95)), send("o2", "finalized", 5_000_000_000, None),
+                send("o3", "finalized", 5_000_000_001, None), send("o4", "cancelled", 5_000_000_000, None)],
+            incoming: vec![IncomingRow { value: 5_000_000_000, slate_id: "i1".into(), ..IncomingRow::default() },
+                IncomingRow { value: 5_000_000_000, slate_id: "i2".into(), abandoned: true, ..IncomingRow::default() }],
+            tip: Some(100), k_conf: 10,
+        };
+        let ids = |deal: &Deal| offers(deal, &deals, &wallet).into_iter().map(|offer| offer.id.to_string()).collect::<Vec<_>>();
+        assert_eq!(deals.get(1).map(ids), Some(vec!["o2".to_string()]));
+        assert_eq!(deals.get(2).map(ids), Some(vec!["i1".to_string()]));
+    }
+
+    #[test]
+    fn the_side_that_pays_follows_the_listing() {
+        for (category, own, pays) in [("sell", true, false), ("sell", false, true), ("services", false, true), ("buy", true, true),
+            ("buy", false, false), ("jobs", true, true), ("jobs", false, false)] {
+            assert_eq!(pays_by(category, own), pays, "{category} {own}");
+        }
+    }
+}

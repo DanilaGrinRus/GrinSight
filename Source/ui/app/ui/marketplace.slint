@@ -48,6 +48,24 @@ export struct BoardMessage {
     reviewed: bool,
 }
 
+// 0.6.1: a deal of a conversation, kept on this device only
+export struct DealRow {
+    id: string,
+    number: int,
+    title: string,
+    terms: string,
+    amount: string,
+    // the owner of this wallet pays; otherwise is paid
+    pays: bool,
+    // 0 no payment linked, 1 on its way, 2 in a block, 3 paid, 4 closed with
+    // no payment, 5 the linked payment did not come through
+    state: int,
+    words: string,
+    linked: bool,
+}
+
+export struct DealOffer { id: string, words: string }
+
 export struct ExchangeLine {
     asset: string,
     value: string,
@@ -263,6 +281,20 @@ export global Marketplace {
     in-out property <bool> waiting-full;
     in-out property <string> next-request;
     in-out property <string> thread-title;
+    in-out property <[DealRow]> deals;
+    in-out property <bool> deal-form;
+    in-out property <string> deal-sum;
+    in-out property <string> deal-terms;
+    in-out property <bool> deal-pays;
+    in-out property <bool> deal-busy;
+    in-out property <string> deal-error;
+    // the deal a payment is being chosen for, and the payments that fit it
+    in-out property <string> deal-linking;
+    in-out property <[DealOffer]> deal-offers;
+    callback deals-load();
+    callback deal-start();
+    callback deal-make();
+    callback deal-action(string, string, string);
     in-out property <[string]> thread-choices;
     in-out property <[BoardMessage]> messages;
     in-out property <bool> thread-has-older;
@@ -530,6 +562,13 @@ export global Marketplace {
         root.messages = [];
         root.thread-has-older = false;
         root.glaux-confirm = false;
+        root.deals = [];
+        root.deal-form = false;
+        root.deal-linking = "";
+        root.deal-offers = [];
+        root.deal-sum = "";
+        root.deal-terms = "";
+        root.deal-error = "";
         root.pending-action = "";
         root.pending-id = "";
     }
@@ -1795,6 +1834,99 @@ export component BoardActionConfirmation inherits Sheet {
     }
 }
 
+component DealActions inherits VerticalLayout {
+    in property <string> deal;
+    in property <bool> column;
+    private property <bool> free: !Marketplace.deal-busy;
+    if root.column: VerticalLayout {
+        spacing: 6px;
+        Btn { size: S; kind: BtnKind.tonal; text: @tr("Link the payment"); enabled: root.free; clicked => { Marketplace.deal-action("choose", root.deal, ""); } }
+        Btn { size: S; text: @tr("Put the terms into the reply"); enabled: root.free; clicked => { Marketplace.deal-action("say", root.deal, ""); } }
+        Btn { size: S; text: @tr("Close the deal"); enabled: root.free; clicked => { Marketplace.deal-action("close", root.deal, ""); } }
+    }
+    if !root.column: HorizontalLayout {
+        spacing: 6px;
+        Btn { size: S; kind: BtnKind.tonal; text: @tr("Link the payment"); enabled: root.free; clicked => { Marketplace.deal-action("choose", root.deal, ""); } }
+        Btn { size: S; text: @tr("Put the terms into the reply"); enabled: root.free; clicked => { Marketplace.deal-action("say", root.deal, ""); } }
+        Btn { size: S; text: @tr("Close the deal"); enabled: root.free; clicked => { Marketplace.deal-action("close", root.deal, ""); } }
+    }
+}
+
+// 0.6.1: what was agreed in this conversation and the payment it was paid with
+component DealPanel inherits VerticalLayout {
+    spacing: 8px;
+    min-width: 0px;
+    for deal in Marketplace.deals: Card {
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 8px;
+                MarketHeading { text: @tr("Deal {}", deal.number); horizontal-stretch: 1; wrap: no-wrap; overflow: elide; }
+                MarketText { text: (deal.pays ? @tr("You pay") : @tr("You are paid")) + " " + deal.amount + " GRIN"; color: Theme.accent; font-weight: 600; wrap: no-wrap; horizontal-stretch: 0; }
+            }
+            if deal.terms != "": MarketText { text: deal.terms; color: Theme.muted; font-size: 13px; }
+            MarketText {
+                text: deal.words; font-size: 13px;
+                color: deal.state == 3 ? Theme.state-ok : deal.state == 5 ? Theme.warn : Theme.text;
+                accessible-role: text;
+                accessible-label: self.text;
+            }
+            if Marketplace.deal-linking == deal.id: VerticalLayout {
+                spacing: 6px;
+                MarketText {
+                    text: Marketplace.deal-offers.length > 0 ? @tr("Which of your payments is it? The sum fits exactly.")
+                        : deal.pays ? @tr("You have no payment of exactly this sum yet. Pay as usual, then come back here.")
+                        : @tr("No payment of exactly this sum has come yet.");
+                    color: Theme.muted; font-size: 13px;
+                }
+                for offer in Marketplace.deal-offers: Btn {
+                    size: S; text: offer.words; wrap-label: true; elide-label: true;
+                    enabled: !Marketplace.deal-busy;
+                    clicked => { Marketplace.deal-action("link", deal.id, offer.id); }
+                }
+                HorizontalLayout { alignment: start; Btn { size: S; text: @tr("Not now"); clicked => { Marketplace.deal-linking = ""; } } }
+            }
+            if Marketplace.deal-linking != deal.id && deal.state != 4 && deal.linked: HorizontalLayout {
+                alignment: start;
+                Btn { size: S; kind: BtnKind.text; link-arrow: false; inset: 0px; text: @tr("Unlink the payment"); enabled: !Marketplace.deal-busy; clicked => { Marketplace.deal-action("unlink", deal.id, ""); } }
+            }
+            // a phone has no room for them side by side
+            if Marketplace.deal-linking != deal.id && deal.state != 4 && !deal.linked && Device.phone: VerticalLayout {
+                spacing: 6px;
+                DealActions { deal: deal.id; column: true; }
+            }
+            if Marketplace.deal-linking != deal.id && deal.state != 4 && !deal.linked && !Device.phone: HorizontalLayout {
+                alignment: start;
+                DealActions { deal: deal.id; }
+            }
+        }
+    }
+    if Marketplace.deal-form: Card {
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            MarketHeading { text: @tr("New deal"); }
+            MarketText { text: @tr("It is kept on this device only. The other side sees nothing until you send them the terms."); color: Theme.muted; font-size: 13px; }
+            Segmented {
+                Row {
+                    Segment { text: @tr("I pay"); selected: Marketplace.deal-pays; clicked => { Marketplace.deal-pays = true; } }
+                    Segment { text: @tr("I am paid"); selected: !Marketplace.deal-pays; clicked => { Marketplace.deal-pays = false; } }
+                }
+            }
+            Field { label: @tr("Sum, GRIN"); text <=> Marketplace.deal-sum; enabled: !Marketplace.deal-busy; }
+            Field { label: @tr("What you agreed on (optional)"); text <=> Marketplace.deal-terms; enabled: !Marketplace.deal-busy; accepted => { Marketplace.deal-make(); } }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Btn { size: S; kind: BtnKind.primary; text: @tr("Save the deal"); enabled: !Marketplace.deal-busy && Marketplace.deal-sum != ""; clicked => { Marketplace.deal-make(); } }
+                Btn { size: S; text: @tr("Cancel"); clicked => { Marketplace.deal-form = false; Marketplace.deal-error = ""; } }
+            }
+        }
+    }
+    if Marketplace.deal-error != "": MarketText { text: Marketplace.deal-error; color: Theme.warn; }
+}
+
 export component BoardThread inherits Sheet {
     title: Marketplace.thread-title;
     private property <bool> can-reply: !Marketplace.board-busy && Marketplace.thread-id != ""
@@ -1823,7 +1955,20 @@ export component BoardThread inherits Sheet {
                 else { Marketplace.glaux-settings(); }
             }
         }
+        if !Device.phone: Btn {
+            text: @tr("Make a deal");
+            size: S;
+            enabled: !Marketplace.deal-form && !Marketplace.deal-busy;
+            clicked => { Marketplace.deal-start(); }
+        }
     }
+    if Marketplace.thread-id != "" && Device.phone && !Marketplace.deal-form: Btn {
+        text: @tr("Make a deal");
+        size: S;
+        enabled: !Marketplace.deal-busy;
+        clicked => { Marketplace.deal-start(); }
+    }
+    if Marketplace.thread-id != "" && (Marketplace.deals.length > 0 || Marketplace.deal-form || Marketplace.deal-error != ""): DealPanel {}
     if Marketplace.waiting-count > 0: Text {
         text: @tr("Messages waiting for a new conversation — {}", Marketplace.waiting-count);
         color: Theme.text; wrap: word-wrap;

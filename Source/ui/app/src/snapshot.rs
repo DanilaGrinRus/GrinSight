@@ -1714,6 +1714,90 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// 0.6.1: deals in a conversation of the board, with made-up payments.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
+    use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let market = app.global::<ui::Marketplace>();
+    live::deals::wire(&app);
+    market.on_reply_fits(|_| true);
+    let (listing, thread) = ("a".repeat(64), "b".repeat(64));
+    for lang in ["ru", "en"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.global::<ui::Settings>().set_card_name(tr("Boris", "Борис").into());
+        let bike = tr("Road bike, 54 cm", "Шоссейный велосипед, 54 см");
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            app.set_sheet(0);
+            market.set_board_available(true);
+            market.set_board_enabled(true);
+            market.set_board_phase("ready".into());
+            market.invoke_close_thread();
+            market.set_personal(model(vec![ui::Listing { id: listing.as_str().into(), title: bike.into(), category: "sell".into(), price: "120".into(), ..Default::default() }]));
+            market.set_thread_listing(listing.as_str().into());
+            market.set_thread_id(thread.as_str().into());
+            market.set_thread_title(bike.into());
+            let deal = |n: u32, terms: &str, payment: Option<&str>, closed: bool| serde_json::json!({"id": format!("d{n}"), "number": n,
+                "listing": listing, "thread": thread, "title": bike, "terms": terms, "amount": "120000000000", "pays": true, "at": 1, "payment": payment, "closed": closed});
+            let by_post = tr("Sent by post on Friday", "Отправка почтой в пятницу");
+            let deals = serde_json::json!([deal(3, by_post, None, false), deal(2, "", Some("o2"), false), deal(1, "", Some("o1"), false)]);
+            let sends = serde_json::json!([{"op": "o1", "state": "confirmed", "amount": 120_000_000_000u64, "height": 4_150_100u64},
+                {"op": "o2", "state": "finalized", "amount": 120_000_000_000u64, "made": 4_150_120u64},
+                {"op": "0f3a9c217b", "state": "finalized", "amount": 120_000_000_000u64, "made": 4_150_126u64}]);
+            live::deals::sample(&app, &serde_json::json!([]), &sends, 4_150_127);
+            let shot = |name: &str| {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))
+            };
+            let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+            let press = |label: &str| -> Result<(), Box<dyn std::error::Error>> {
+                ElementHandle::find_by_accessible_label(&app, label).find(|e| e.accessible_role() == Some(AccessibleRole::Button))
+                    .ok_or(format!("no {label}"))?.invoke_accessible_default_action();
+                Ok(())
+            };
+            shot("deal-none")?;
+            press(tr("Make a deal", "Оформить сделку"))?;
+            assert_eq!((market.get_deal_sum().as_str(), market.get_deal_pays()), ("120", true), "the listing fills the deal in");
+            shot("deal-new")?;
+            market.set_deal_form(false);
+            live::deals::sample(&app, &deals, &sends, 4_150_127);
+            shot("deal-list")?;
+            assert!(seen(tr("Paid · block 4\u{202f}150\u{202f}100", "Оплачен · блок 4\u{202f}150\u{202f}100"))
+                || market.get_deals().iter().any(|row| row.state == 3), "{lang} {width}");
+            // the actions of one deal end above the next deal
+            let place = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next()
+                .map(|e| (e.absolute_position().y, e.size().height)).ok_or(format!("no {label}"));
+            let (last, height) = place(tr("Close the deal", "Закрыть сделку"))?;
+            let (next, _) = place(tr("Deal 2", "Сделка 2"))?;
+            assert!(last + height < next, "{lang} {width}: {last} + {height}, {next}");
+            press(tr("Put the terms into the reply", "Вставить условия в ответ"))?;
+            assert!(market.get_thread_draft().contains(by_post) && market.get_thread_draft().contains("120"), "{}", market.get_thread_draft());
+            press(tr("Link the payment", "Привязать платёж"))?;
+            shot("deal-link")?;
+            // one payment is free: the other two of the same sum belong to their deals
+            assert_eq!(market.get_deal_offers().row_count(), 1, "{lang} {width}");
+            market.invoke_close_thread();
+        }
+    }
+    Ok(())
+}
+
 /// 0.6.1: the page of the till in each of its states, with made-up orders.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
