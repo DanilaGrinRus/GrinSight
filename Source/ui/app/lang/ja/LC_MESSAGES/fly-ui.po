@@ -7068,12 +7068,6 @@ msgstr "ネットワーク検査がありません"
 msgid "Where is the first window?"
 msgstr "最初の画面はどこですか？"
 
-msgid "Tor on"
-msgstr "Tor オン"
-
-msgid "Tor off"
-msgstr "Tor オフ"
-
 #. runtime
 msgid "Pavel"
 msgstr "パーヴェル"
@@ -10630,12 +10624,6 @@ msgstr "移行ファイル"
 
 msgid "Who can contact me first"
 msgstr "最初に連絡できる人"
-
-msgid "Some direct"
-msgstr "一部直接"
-
-msgid "All via Tor"
-msgstr "すべて Tor 経由"
 
 msgid "Details missing"
 msgstr "未登録"

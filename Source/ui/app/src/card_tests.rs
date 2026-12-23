@@ -955,6 +955,17 @@ fn a_choice_advice_and_a_new_block_are_not_problems_and_a_real_one_is_named() ->
         app.set_verified_chip("NEW BLOCK".into());
         screen.paint(width);
         assert!(shown("Everything works") && !shown("NEW BLOCK"), "{width}");
+        // the sign of a button without words stands in its middle
+        if width == 1280 {
+            let problems = button(&app, "Problems")?;
+            let middle = |e: &ElementHandle| e.absolute_position().x + e.size().width / 2.;
+            let sign = ElementHandle::find_by_element_type_name(&app, "Icon")
+                .find(|icon| icon.absolute_position().x >= problems.absolute_position().x
+                    && icon.absolute_position().x < problems.absolute_position().x + problems.size().width
+                    && (icon.absolute_position().y - problems.absolute_position().y).abs() < problems.size().height)
+                .ok_or("no sign")?;
+            assert!((middle(&sign) - middle(&problems)).abs() <= 1., "{} {}", middle(&sign), middle(&problems));
+        }
         // the advice is still there for the owner who opens the window
         app.set_sheet(19);
         screen.paint(width);
@@ -2364,12 +2375,22 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             let observed = power.clone();
             app.on_switch_tor(move |on| observed.set(Some(on)));
             screen.paint(width);
-            element(&app, "Dashboard::flow-tor")?.invoke_accessible_default_action();
+            // 0.6.0: the header has one way to the network center; Tor is switched there
+            let tor_menu = |app: &App| -> Result<(), Box<dyn std::error::Error>> {
+                button(app, "Network center")?.invoke_accessible_default_action();
+                screen.paint(width);
+                button(app, "Tor bridges")?.invoke_accessible_default_action();
+                screen.paint(width);
+                ElementHandle::find_by_accessible_label(app, "Tor").find(|e| e.accessible_role() == Some(AccessibleRole::Checkbox))
+                    .ok_or("no Tor switch")?.invoke_accessible_default_action();
+                Ok(())
+            };
+            tor_menu(&app)?;
             screen.paint(width);
             button(&app, "Automatically")?.invoke_accessible_default_action();
             screen.paint(width);
             assert_eq!(power.take(), Some(true));
-            element(&app, "Dashboard::flow-tor")?.invoke_accessible_default_action();
+            tor_menu(&app)?;
             screen.paint(width);
             button(&app, "Choose manually")?.invoke_accessible_default_action();
             screen.paint(width);

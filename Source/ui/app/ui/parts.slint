@@ -144,7 +144,9 @@ component BtnFace inherits Rectangle {
         }
     }
     if root.busy || root.leading-icon != "": Icon {
-        x: max(root.inset, caption.x + (caption.width - label.preferred-width) / 2 - self.width - 6px);
+        // a button of a sign alone keeps it in the middle
+        x: root.text == "" && !root.busy ? (parent.width - self.width) / 2
+            : max(root.inset, caption.x + (caption.width - label.preferred-width) / 2 - self.width - 6px);
         y: (parent.height - self.height) / 2 + root.travel;
         sign: root.busy ? Icons.spinner : root.leading-icon;
         tint: root.foreground;

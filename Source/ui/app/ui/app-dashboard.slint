@@ -1,4 +1,4 @@
-import { Divider, Card, Btn, Chip, Muted, Ground, Icons, IconBtn, GrinSign, BtnKind, ToggleChip, OpCancelLine, CountBadge } from "parts.slint";
+import { Divider, Card, Btn, Chip, Muted, Ground, Icons, IconBtn, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
 import { People, PeoplePage } from "people.slint";
 import { PrivacyButton, BalanceEye } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
@@ -221,10 +221,6 @@ export component Dashboard inherits Rectangle {
         && (!root.nostr-on || Lamps.nostr-route == "tor")
         && (!Marketplace.board-enabled || Marketplace.board-route == "tor")
         && (!Marketplace.exchange-enabled || Marketplace.exchange-route == "tor");
-    private property <string> path-label: !root.tor-on ? @tr("Tor off")
-        : Lamps.tor-tone == 2 ? "Tor · !" : Lamps.tor-tone == 3 || ConnectionCheck.pending ? "Tor · …"
-        : Lamps.tor-tone != 1 ? "Tor · —" : root.some-direct ? @tr("Some direct")
-        : root.all-tor ? @tr("All via Tor") : @tr("Tor on");
     private property <bool> route-warning: ConnectionCheck.uses-tor && (
         (Lamps.nostr-route == "direct" && !ConnectionCheck.nostr-direct)
         || (Lamps.nostr-route == "tor" && ConnectionCheck.nostr-direct)
@@ -495,15 +491,6 @@ export component Dashboard inherits Rectangle {
                                     }
                                 }
                                 flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { status-focus.focus(); root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); } }
-                            }
-                            flow-tor := ToggleChip {
-                                text: root.path-label;
-                                foreground: self.warning ? Theme.warn : self.selected && !root.some-direct ? Theme.text : Theme.muted;
-                                background: self.hovered ? Theme.soft : transparent;
-                                selected: root.tor-on && Lamps.tor-tone == 1;
-                                warning: root.tor-on && Lamps.tor-tone == 2;
-                                leading-icon: self.warning ? Icons.caution : root.width < 900px ? "" : Icons.shield;
-                                clicked => { if root.tor-on { root.link-open = true; } else { root.tor-menu = true; } }
                             }
                         }
                     }

@@ -7068,12 +7068,6 @@ msgstr "缺少网络检查组件"
 msgid "Where is the first window?"
 msgstr "第一个窗口在哪里？"
 
-msgid "Tor on"
-msgstr "Tor 已开"
-
-msgid "Tor off"
-msgstr "Tor 已关"
-
 #. runtime
 msgid "Pavel"
 msgstr "帕维尔"
@@ -10630,12 +10624,6 @@ msgstr "迁移文件"
 
 msgid "Who can contact me first"
 msgstr "谁可以主动联系我"
-
-msgid "Some direct"
-msgstr "部分直连"
-
-msgid "All via Tor"
-msgstr "全部通过 Tor"
 
 msgid "Details missing"
 msgstr "缺少信息"

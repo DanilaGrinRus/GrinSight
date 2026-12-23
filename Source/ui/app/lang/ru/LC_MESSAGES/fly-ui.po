@@ -3384,12 +3384,6 @@ msgstr "Доска пока недоступна: ждём Nostr."
 msgid "Where is the first window?"
 msgstr "Где первое окно?"
 
-msgid "Tor on"
-msgstr "Tor вкл."
-
-msgid "Tor off"
-msgstr "Tor выкл."
-
 msgid "Wallets"
 msgstr "Кошельки"
 
@@ -5736,12 +5730,6 @@ msgstr "Файл переноса"
 
 msgid "Who can contact me first"
 msgstr "Кто может писать первым"
-
-msgid "Some direct"
-msgstr "Часть напрямую"
-
-msgid "All via Tor"
-msgstr "Всё через Tor"
 
 msgid "Details missing"
 msgstr "Нет реквизитов"

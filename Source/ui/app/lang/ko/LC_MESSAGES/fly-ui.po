@@ -7068,12 +7068,6 @@ msgstr "네트워크 검사 구성 요소가 없습니다"
 msgid "Where is the first window?"
 msgstr "첫 화면은 어디에 있나요?"
 
-msgid "Tor on"
-msgstr "Tor 켜짐"
-
-msgid "Tor off"
-msgstr "Tor 꺼짐"
-
 #. runtime
 msgid "Pavel"
 msgstr "파벨"
@@ -10630,12 +10624,6 @@ msgstr "이전 파일"
 
 msgid "Who can contact me first"
 msgstr "먼저 연락할 수 있는 사람"
-
-msgid "Some direct"
-msgstr "일부 직접"
-
-msgid "All via Tor"
-msgstr "모두 Tor 경유"
 
 msgid "Details missing"
 msgstr "정보 없음"

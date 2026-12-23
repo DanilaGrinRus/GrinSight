@@ -7068,12 +7068,6 @@ msgstr "la vérification du réseau manque"
 msgid "Where is the first window?"
 msgstr "Où est la première fenêtre ?"
 
-msgid "Tor on"
-msgstr "Tor activé"
-
-msgid "Tor off"
-msgstr "Tor désactivé"
-
 #. runtime
 msgid "Pavel"
 msgstr "Pavel"
@@ -10630,12 +10624,6 @@ msgstr "Fichier de transfert"
 
 msgid "Who can contact me first"
 msgstr "Qui peut me contacter en premier"
-
-msgid "Some direct"
-msgstr "En partie direct"
-
-msgid "All via Tor"
-msgstr "Tout via Tor"
 
 msgid "Details missing"
 msgstr "Coordonnées absentes"
