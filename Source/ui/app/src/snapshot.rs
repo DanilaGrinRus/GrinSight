@@ -1492,7 +1492,10 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
             app.set_phone_status(false);
             app.set_active_problems(1);
             shot("home-partly")?;
-            assert!(label(tr("Works, but not everything", "Работает, но не всё")), "{lang} {width}");
+            // a problem is named, not hinted at
+            app.set_state_note(crate::sync::words(crate::sync::Kind::DeliveryFailing).0.into());
+            shot("home-partly")?;
+            assert!(label(crate::sync::words(crate::sync::Kind::DeliveryFailing).0), "{lang} {width}");
             app.set_link_good(false);
             app.global::<ui::Lamps>().set_nostr_tone(2);
             app.set_phone_status(true);
@@ -1502,6 +1505,7 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
             app.set_link_good(true);
             app.global::<ui::Lamps>().set_nostr_tone(1);
             app.set_verified_good(false);
+            app.set_state_note("".into());
             shot("home-problems")?;
             assert!(label(tr("There are problems", "Есть неполадки")), "{lang} {width}");
             // while the check runs and nothing is wrong, its own words stay
@@ -1515,13 +1519,14 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
         window.set_size(PhysicalSize::new(1440, 900));
         for (name, good, problems, word) in [
             ("home-good", true, 0, tr("Everything works", "Всё работает")),
-            ("home-partly", true, 1, tr("Works, but not everything", "Работает, но не всё")),
+            ("home-partly", true, 1, crate::sync::words(crate::sync::Kind::DeliveryFailing).0),
             ("home-problems", false, 2, tr("There are problems", "Есть неполадки")),
             ("home-checking", false, 0, tr("Checking the chain", "Сверяется с сетью")),
         ] {
             app.set_verified_good(good);
             app.set_verified_chip(if good { tr("Synced", "Синхронизирован") } else { tr("Checking the chain", "Сверяется с сетью") }.into());
             app.set_active_problems(problems);
+            app.set_state_note(if name == "home-partly" { word } else { "" }.into());
             for _ in 0..3 { slint::platform::update_timers_and_animations(); }
             draw(&window, &dir.join(format!("{lang}-aurora-1440-{name}.bmp")))?;
             assert!(i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, word).next().is_some(), "{lang} 1440 {name}");

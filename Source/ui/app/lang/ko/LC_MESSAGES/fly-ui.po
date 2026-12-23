@@ -1194,9 +1194,6 @@ msgstr "결제 예약 확인"
 msgid "SEARCHING"
 msgstr "검색 중"
 
-msgid "Safety"
-msgstr "보안"
-
 msgid "Save"
 msgstr "저장"
 
@@ -11093,8 +11090,11 @@ msgstr "마지막으로 확인한 사본: {}에 만듦, {}일 전."
 msgid "Everything works"
 msgstr "모두 정상"
 
-msgid "Works, but not everything"
-msgstr "작동하지만 일부만"
+msgid "Advice"
+msgstr "조언"
+
+msgid "Nothing is broken. You decide whether to follow it."
+msgstr "고장난 것은 없습니다. 따를지는 직접 결정하세요."
 
 msgid "There are problems"
 msgstr "문제가 있습니다"

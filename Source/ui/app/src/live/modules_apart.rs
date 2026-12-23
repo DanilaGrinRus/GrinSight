@@ -964,6 +964,13 @@ mod tests {
             facts.selected_height = Some(13);
             refresh(&facts, false);
             assert!(!app.get_verified_good() && !gauge.get_timing());
+            // the next block on its way in changes nothing for the owner: the row stays empty
+            assert!(app.get_verified_calm() && app.get_verified_chip() == "НОВЫЙ БЛОК");
+            assert_eq!(row.size().height, done_height);
+            // a wallet that really fell behind says so again
+            facts.selected_height = Some(400);
+            refresh(&facts, false);
+            assert!(!app.get_verified_calm() && app.get_verified_chip() == "ДОГОНЯЕТ", "{}", app.get_verified_chip());
             assert_eq!(row.size().height, height);
             app.hide()?;
         }
@@ -1041,7 +1048,7 @@ mod tests {
         crate::live::show_money(&app, Some((7_500_000_000, 0, 0, 0, false)));
         frames(3);
         // 0.6.0: with problems listed the header says so instead of the time the check took
-        assert!(has("Работает, но не всё") && has("Неполадки · 2"));
+        assert!(has("Есть неполадки") && has("Неполадки · 2"));
         assert!(!has("в резерве 0.00") && !has("созревает 0.00"));
         assert!(!has("Переписка · 3"));
         capture("quiet.bmp")?;

@@ -301,6 +301,9 @@ export component StorageWarning inherits VerticalLayout {
     in property <string> action: @tr("Check access");
     in property <string> sign: Icons.shield;
     in property <bool> available: true;
+    // shown as advice, not as a fault
+    in property <bool> calm;
+    private property <color> ink: root.calm ? Theme.text : Theme.warn;
     callback run();
     in property <bool> stacked;
     min-width: 0px;
@@ -310,11 +313,11 @@ export component StorageWarning inherits VerticalLayout {
         spacing: 8px;
         VerticalLayout {
             alignment: center;
-            Icon { sign: root.sign; tint: Theme.warn; size: 16px; }
+            Icon { sign: root.sign; tint: root.ink; size: 16px; }
         }
         wide-caption := Text {
             text: root.caption;
-            color: Theme.warn;
+            color: root.ink;
             font-size: 16px;
             wrap: word-wrap;
             min-width: 0px;
@@ -334,11 +337,11 @@ export component StorageWarning inherits VerticalLayout {
         spacing: 8px;
         VerticalLayout {
             alignment: start;
-            Icon { sign: root.sign; tint: Theme.warn; size: 16px; }
+            Icon { sign: root.sign; tint: root.ink; size: 16px; }
         }
         stacked-caption := Text {
             text: root.caption;
-            color: Theme.warn;
+            color: root.ink;
             font-size: 16px;
             wrap: word-wrap;
             min-width: 0px;

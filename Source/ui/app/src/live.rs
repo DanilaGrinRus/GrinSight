@@ -1009,6 +1009,8 @@ fn end_session(app: Option<&App>) {
         app.set_incoming(SharedString::new());
         show_money(app, None);
         app.set_verified_good(false);
+        app.set_verified_calm(false);
+        app.set_state_note(SharedString::new());
         app.set_verified_chip(SharedString::new());
         app.set_verified(SharedString::new());
         app.set_address_groups(model(Vec::new()));

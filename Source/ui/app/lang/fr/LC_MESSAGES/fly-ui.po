@@ -1194,9 +1194,6 @@ msgstr "Vérifier la réserve de paiement"
 msgid "SEARCHING"
 msgstr "RECHERCHE EN COURS"
 
-msgid "Safety"
-msgstr "Sécurité"
-
 msgid "Save"
 msgstr "Enregistrer"
 
@@ -11093,8 +11090,11 @@ msgstr "Dernière copie vérifiée : créée le {}, il y a {} jours."
 msgid "Everything works"
 msgstr "Tout fonctionne"
 
-msgid "Works, but not everything"
-msgstr "Fonctionne, mais pas entièrement"
+msgid "Advice"
+msgstr "Conseils"
+
+msgid "Nothing is broken. You decide whether to follow it."
+msgstr "Rien n’est en panne. À vous de décider si vous les suivez."
 
 msgid "There are problems"
 msgstr "Il y a des problèmes"

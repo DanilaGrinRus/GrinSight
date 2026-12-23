@@ -346,13 +346,15 @@ export component Dashboard inherits Rectangle {
     private property <bool> choosing-chat;
     changed chat-key => { root.choosing-chat = false; }
     property <bool> narrow: root.width < 760px;
-    // 0.6.0: one word for the whole state. "Everything works" is
-    // said only when the check is done and nothing is listed in Problems;
-    // while the check runs, its own words stay.
-    private property <bool> one-good: root.active-problems == 0 && root.verified-good;
-    private property <string> one-word: root.active-problems > 0
-        ? (root.verified-good ? @tr("Works, but not everything") : @tr("There are problems"))
-        : root.verified-good ? @tr("Everything works") : root.verified-chip;
+    in property <string> state-note;
+    in property <bool> verified-calm;
+    // 0.6.0: one word for the whole state. A problem is named by its own
+    // title; a connection without Tor and a new block are not problems.
+    private property <bool> settled: root.verified-good || root.verified-calm;
+    private property <bool> one-good: root.active-problems == 0 && root.state-note == "" && root.settled;
+    private property <string> one-word: root.state-note != "" ? root.state-note
+        : root.active-problems > 0 ? @tr("There are problems")
+        : root.settled ? @tr("Everything works") : root.verified-chip;
     private property <bool> compact-nav: root.narrow;
     // The phone shows one of four parts at a time; the bar at the bottom picks it.
     in-out property <int> phone-tab: 0;
@@ -453,7 +455,7 @@ export component Dashboard inherits Rectangle {
                             }
                             flow-status := Rectangle {
                                 min-width: 72px;
-                                preferred-width: root.width < 980px ? 94px : 185px;
+                                preferred-width: root.width < 980px ? 94px : root.active-problems > 0 && root.width >= 1280px ? 300px : 185px;
                                 border-radius: Theme.corner(9px);
                                 border-width: status-focus.has-focus ? 1px : 0px;
                                 border-color: Theme.accent;
@@ -461,10 +463,10 @@ export component Dashboard inherits Rectangle {
                                 accessible-role: button;
                                 // 0.6.0: the same one word as on a phone; how long the check took is
                                 // said only while nothing is wrong
-                                private property <string> status: root.active-problems == 0 && Gauge.at-tip && root.verified-good && Gauge.clock != ""
+                                private property <string> status: root.one-good && !Gauge.timing && Gauge.clock != ""
                                     ? @tr("Synced in {}", Gauge.clock) : root.one-word;
                                 accessible-label: self.status;
-                                accessible-action-default => { root.open(15); }
+                                accessible-action-default => { root.open(root.active-problems > 0 ? 19 : 15); }
                                 HorizontalLayout {
                                     padding-left: 6px;
                                     padding-right: 6px;
@@ -492,7 +494,7 @@ export component Dashboard inherits Rectangle {
                                         reject
                                     }
                                 }
-                                flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { status-focus.focus(); root.open(15); } }
+                                flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { status-focus.focus(); root.open(root.active-problems > 0 ? 19 : 15); } }
                             }
                             flow-tor := ToggleChip {
                                 text: root.path-label;
@@ -603,7 +605,7 @@ export component Dashboard inherits Rectangle {
                             // 0.6.0: once the check is done the word in the header says so. The
                             // row keeps its place: finishing the check must not move the buttons.
                             flow-sync-place := BalanceSync {
-                                visible: !root.verified-good || Money.searching;
+                                visible: !root.settled || Money.searching;
                                 search-progress: root.search-progress;
                                 verified: root.verified-good;
                                 status: root.sync-readiness;
@@ -1036,8 +1038,8 @@ export component Dashboard inherits Rectangle {
                         // 0.6.0: a finished check is said once, by the word above the card
                         phone-sync-place := BalanceSync {
                             // the row stays one element, so it comes back in place when the check starts again
-                            height: root.verified-good && !Money.searching ? 0px : 32px;
-                            visible: !root.verified-good || Money.searching;
+                            height: root.settled && !Money.searching ? 0px : 32px;
+                            visible: !root.settled || Money.searching;
                             search-progress: root.search-progress;
                             verified: root.verified-good;
                             status: root.sync-readiness;
@@ -1194,7 +1196,7 @@ export component Dashboard inherits Rectangle {
         title: root.one-word;
         close => { root.phone-status = false; }
         Text {
-            text: !root.verified-good ? root.verified
+            text: !root.settled ? root.verified
                 : root.active-problems > 0 ? @tr("You can pay and receive. Something needs a look: open Problems.")
                 : @tr("You can pay and receive.");
             color: Theme.text; font-size: 14px; wrap: word-wrap;
@@ -1207,8 +1209,8 @@ export component Dashboard inherits Rectangle {
         if Gauge.shown: ChainGauge { clicked => { root.phone-status = false; root.open(15); } }
         StateLine {
             label: @tr("Grin network");
-            value: root.verified-good ? @tr("checked") : root.verified-chip;
-            tone: root.verified-good ? 1 : 3;
+            value: root.settled ? @tr("checked") : root.verified-chip;
+            tone: root.settled ? 1 : 3;
         }
         StateLine {
             label: @tr("Your address");

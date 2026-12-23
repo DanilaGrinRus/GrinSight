@@ -1194,9 +1194,6 @@ msgstr "Zahlungsreserve prüfen"
 msgid "SEARCHING"
 msgstr "SUCHE LÄUFT"
 
-msgid "Safety"
-msgstr "Sicherheit"
-
 msgid "Save"
 msgstr "Speichern"
 
@@ -11093,8 +11090,11 @@ msgstr "Zuletzt geprüfte Kopie: erstellt {}, vor {} Tagen."
 msgid "Everything works"
 msgstr "Alles funktioniert"
 
-msgid "Works, but not everything"
-msgstr "Läuft, aber nicht alles"
+msgid "Advice"
+msgstr "Hinweise"
+
+msgid "Nothing is broken. You decide whether to follow it."
+msgstr "Nichts ist defekt. Ob Sie ihnen folgen, entscheiden Sie."
 
 msgid "There are problems"
 msgstr "Es gibt Probleme"

@@ -810,9 +810,6 @@ msgstr "Вид"
 msgid "Language"
 msgstr "Язык"
 
-msgid "Safety"
-msgstr "Безопасность"
-
 msgid "Hide what the program reports"
 msgstr "Скрыть, что сообщает программа"
 
@@ -5914,8 +5911,11 @@ msgstr "Сохранить зашифрованную копию или пров
 msgid "Everything works"
 msgstr "Всё работает"
 
-msgid "Works, but not everything"
-msgstr "Работает, но не всё"
+msgid "Advice"
+msgstr "Советы"
+
+msgid "Nothing is broken. You decide whether to follow it."
+msgstr "Ничего не сломано. Следовать им или нет, решаете вы."
 
 msgid "There are problems"
 msgstr "Есть неполадки"

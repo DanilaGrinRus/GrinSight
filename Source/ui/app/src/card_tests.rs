@@ -929,6 +929,51 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
 }
 
 #[test]
+fn a_choice_advice_and_a_new_block_are_not_problems_and_a_real_one_is_named() -> Result<(), Box<dyn std::error::Error>> {
+    if !crate::package01_tests::in_layout_test_process("card_tests::a_choice_advice_and_a_new_block_are_not_problems_and_a_real_one_is_named")? {
+        return Ok(());
+    }
+    let screen = Screen::new()?;
+    for width in [1280, 360] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        let trouble = |kind| Trouble { kind, detail: String::new() };
+        let shown = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
+        app.set_verified_good(true);
+        app.set_verified_calm(true);
+        // a short password and shared files are advice, silent relays are not a fault
+        app.set_short_password(true);
+        app.set_storage_shared(true);
+        let mut journal = Journal::default();
+        journal.note(10, &[trouble(Kind::RelaysPartly), trouble(Kind::DeliveryDown)]);
+        crate::show_problems(&app, &journal);
+        screen.paint(width);
+        assert_eq!(app.get_active_problems(), 0);
+        assert!(shown("Everything works"), "{width}");
+        // a block is being added: the word stays
+        app.set_verified_good(false);
+        app.set_verified_chip("NEW BLOCK".into());
+        screen.paint(width);
+        assert!(shown("Everything works") && !shown("NEW BLOCK"), "{width}");
+        // the advice is still there for the owner who opens the window
+        app.set_sheet(19);
+        screen.paint(width);
+        assert!(button(&app, "Change the password").is_ok() && button(&app, "Check access").is_ok(), "{width}");
+        app.set_sheet(0);
+        // a real problem is named in the header, and pressing it opens the explanation
+        journal.note(20, &[trouble(Kind::NoPeers), trouble(Kind::RelaysPartly)]);
+        crate::show_problems(&app, &journal);
+        screen.paint(width);
+        assert_eq!(app.get_active_problems(), 1);
+        button(&app, sync::words(Kind::NoPeers).0)?.invoke_accessible_default_action();
+        screen.paint(width);
+        if width == 1280 { assert_eq!(app.get_sheet(), 19); } else { assert!(app.get_phone_status()); }
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
 fn collapsed_problems_keep_an_older_open_problem_and_its_restart_action() -> Result<(), Box<dyn std::error::Error>> {
     if !crate::package01_tests::in_layout_test_process("card_tests::collapsed_problems_keep_an_older_open_problem_and_its_restart_action")? {
         return Ok(());

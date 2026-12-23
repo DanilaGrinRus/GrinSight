@@ -1286,6 +1286,14 @@ impl Kind {
     pub(crate) fn is_command(self) -> bool {
         matches!(self, Self::PaymentCommand | Self::MessageSend)
     }
+
+    /// Whether it is named in the header and counted. What the owner chose,
+    /// what the wallet mends by itself and advice without a hurry stay in the
+    /// problem log only: nothing the owner needs is broken by them.
+    pub(crate) fn needs_owner(self) -> bool {
+        !matches!(self, Self::OfflineConnection | Self::RelayProbeFallback | Self::RelaysPartly
+            | Self::ChainDown | Self::ChainSilent | Self::DeliveryDown | Self::BranchBudget)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1683,8 +1691,8 @@ impl Journal {
                 row.instances = self.entries.iter().filter(|e| e.open && e.trouble.kind == row.kind).count();
             }
         }
-        let offline = self.entries.iter().filter(|e| e.open && e.trouble.kind == Kind::OfflineConnection).count();
-        self.active_count = self.report.iter().fold(offline, |count, row| count.saturating_add(row.instances));
+        self.active_count = self.report.iter().filter(|row| row.kind.needs_owner())
+            .fold(0, |count, row| count.saturating_add(row.instances));
         self.trim_entries();
     }
 
@@ -1742,6 +1750,14 @@ impl Journal {
 
     pub(crate) fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    /// What the header says instead of "Everything works": the newest problem
+    /// that needs the owner, or that the owner chose to stay offline.
+    pub(crate) fn headline(&self) -> Option<Kind> {
+        let open = |wanted: fn(Kind) -> bool| self.entries.iter().rev()
+            .find(|entry| entry.open && wanted(entry.trouble.kind)).map(|entry| entry.trouble.kind);
+        open(Kind::needs_owner).or_else(|| open(|kind| kind == Kind::OfflineConnection))
     }
 
     /// The current count is independent of the retained session history.

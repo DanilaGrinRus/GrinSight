@@ -124,6 +124,10 @@ export component App inherits Window {
     in property <bool> opening-loading;
     callback cancel-opening();
     in property <bool> storage-shared;
+    // what the header says when something needs the owner; empty otherwise
+    in property <string> state-note;
+    // the check is finished, or only a new block is being added to it
+    in property <bool> verified-calm;
     in property <string> storage-check-result;
     in property <[StorageAccessRow]> storage-check-rows;
     in-out property <bool> storage-check-open;
@@ -1136,7 +1140,9 @@ export component App inherits Window {
             tx-tone: root.tx-tone;
             addr-tone: root.addr-tone;
             sync-rest: root.sync-rest;
-            active-problems: root.active-problems + (root.storage-shared ? 1 : 0) + (root.short-password ? 1 : 0);
+            active-problems: root.active-problems;
+            state-note: root.state-note;
+            verified-calm: root.verified-calm;
             network: root.network;
             balance: root.balance;
             balance-note: root.balance-note;
@@ -1628,20 +1634,6 @@ export component App inherits Window {
             changed report-text => { self.copied = false; }
             title: self.log-open ? @tr("Logs") : self.report-open ? @tr("Error report") : @tr("Problems");
             close => { root.sheet-closed(19); root.sheet = 0; }
-            if !problems-sheet.report-open && !problems-sheet.log-open && (root.storage-shared || root.short-password): SettingsSection {
-                heading: @tr("Safety");
-                if root.storage-shared: StorageWarning {
-                    stacked: root.width < 480px;
-                    run => { root.check-storage(); }
-                }
-                if root.short-password: StorageWarning {
-                    stacked: root.width < 480px;
-                    caption: @tr("The wallet password is too short");
-                    action: @tr("Change the password");
-                    sign: Icons.key;
-                    run => { root.sheet = 7; }
-                }
-            }
             if !problems-sheet.report-open && !problems-sheet.log-open: ProblemsCard {
                 problems: root.problems;
                 featured-problems: root.featured-problems;
@@ -1649,6 +1641,23 @@ export component App inherits Window {
                 collapsed-more: root.problems-collapsed-more;
                 restart => { root.sheet = 0; root.restart-wallet(); }
                 retry-connection => { root.sheet = 0; ConnectionCheck.begin(); }
+            }
+            if !problems-sheet.report-open && !problems-sheet.log-open && (root.storage-shared || root.short-password): SettingsSection {
+                heading: @tr("Advice");
+                Muted { text: @tr("Nothing is broken. You decide whether to follow it."); font-size: 12px; wrap: word-wrap; }
+                if root.storage-shared: StorageWarning {
+                    calm: true;
+                    stacked: root.width < 480px;
+                    run => { root.check-storage(); }
+                }
+                if root.short-password: StorageWarning {
+                    calm: true;
+                    stacked: root.width < 480px;
+                    caption: @tr("The wallet password is too short");
+                    action: @tr("Change the password");
+                    sign: Icons.key;
+                    run => { root.sheet = 7; }
+                }
             }
             if !problems-sheet.report-open && !problems-sheet.log-open: HorizontalLayout {
                 spacing: 8px;

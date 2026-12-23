@@ -1153,6 +1153,7 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
 
 fn show_problems(app: &App, journal: &sync::Journal) {
     app.set_active_problems(i32::try_from(journal.active_count()).unwrap_or(i32::MAX));
+    app.set_state_note(journal.headline().map_or("", |kind| sync::words(kind).0).into());
     let now = live::unix_now();
     let row = |entry: &sync::Entry| {
         let (what, help) = sync::words(entry.trouble.kind);
@@ -1162,7 +1163,7 @@ fn show_problems(app: &App, journal: &sync::Journal) {
             what: what.into(),
             detail: entry.trouble.detail.clone().into(),
             help: help.into(),
-            open: entry.open,
+            open: entry.open && entry.trouble.kind.needs_owner(),
             restart: entry.open && sync::restart_offered(entry.trouble.kind),
             retry_connection: entry.open && entry.trouble.kind == sync::Kind::OfflineConnection,
         }
@@ -1671,6 +1672,7 @@ fn missing_host(app: &App) {
     app.set_live(true);
     app.set_verified_chip(SharedString::new());
     app.set_verified_good(false);
+    app.set_verified_calm(false);
     live::show_gauge(app, None, false);
     live::show_money(app, None);
     app.set_login_note(tr("A part of the program is missing. Install it again.", "Не хватает части программы. Установите её заново.").into());

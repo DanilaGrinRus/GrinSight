@@ -124,7 +124,7 @@ pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searchin
     let (chip, calm, line) = chain_chip(chain, view.sync.chain.configured, searching, coming);
     // NEW BLOCK can keep the progress gauge calm. It cannot certify readiness.
     let good = calm && current_balance;
-    let (time, clock, timing, elapsed) = with(|f| {
+    let (time, clock, timing, elapsed, settled) = with(|f| {
         // Include unlocking and the first snapshot in the displayed duration.
         let opened = *f.opened_at.get_or_insert_with(|| f.opening_started.unwrap_or_else(Instant::now));
         let since = opened.elapsed().as_secs();
@@ -132,7 +132,7 @@ pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searchin
         f.synced_after = took;
         let clock = span_words(took.unwrap_or(since));
         let elapsed = if good { String::new() } else if took.is_none() { clock.clone() } else { span_words(since) };
-        (time, clock, took.is_none(), elapsed)
+        (time, clock, took.is_none(), elapsed, took.is_some())
     });
     let gauge_ui = app.global::<crate::ui::Gauge>();
     gauge_ui.set_clock(clock.into());
@@ -156,6 +156,9 @@ pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searchin
     show_gauge(app, scale, calm);
     checkpoint::show_status(app, &view.sync.checkpoint);
     app.set_verified_good(good);
+    // A block being added after the first finished check changes nothing for
+    // the owner: the word of the header and the row under the balance stay.
+    app.set_verified_calm(calm && settled && !searching);
     app.set_verified(format!("{line} · {time}").into());
 }
 

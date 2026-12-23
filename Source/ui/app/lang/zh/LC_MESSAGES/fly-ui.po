@@ -1194,9 +1194,6 @@ msgstr "核对付款预留"
 msgid "SEARCHING"
 msgstr "正在查找"
 
-msgid "Safety"
-msgstr "安全"
-
 msgid "Save"
 msgstr "保存"
 
@@ -11093,8 +11090,11 @@ msgstr "上次检查的副本：创建于 {}，{} 天前。"
 msgid "Everything works"
 msgstr "一切正常"
 
-msgid "Works, but not everything"
-msgstr "可用，但不完整"
+msgid "Advice"
+msgstr "建议"
+
+msgid "Nothing is broken. You decide whether to follow it."
+msgstr "没有任何故障。是否采纳由您决定。"
 
 msgid "There are problems"
 msgstr "存在问题"

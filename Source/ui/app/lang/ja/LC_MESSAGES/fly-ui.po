@@ -1194,9 +1194,6 @@ msgstr "支払いの確保を確認"
 msgid "SEARCHING"
 msgstr "検索中"
 
-msgid "Safety"
-msgstr "セキュリティ"
-
 msgid "Save"
 msgstr "保存"
 
@@ -11093,8 +11090,11 @@ msgstr "最後に確認したコピー: {} 作成、{} 日前。"
 msgid "Everything works"
 msgstr "すべて正常"
 
-msgid "Works, but not everything"
-msgstr "動作中、一部に問題"
+msgid "Advice"
+msgstr "アドバイス"
+
+msgid "Nothing is broken. You decide whether to follow it."
+msgstr "故障ではありません。従うかどうかはご自身で決められます。"
 
 msgid "There are problems"
 msgstr "問題があります"

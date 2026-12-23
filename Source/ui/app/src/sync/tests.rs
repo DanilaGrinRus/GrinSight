@@ -583,7 +583,7 @@ fn archive_retries_report_the_attempt_and_the_local_stop() {
 
 #[test]
 fn the_journal_keeps_what_happened() {
-    let down = Trouble { kind: Kind::ChainDown, detail: "exit 1".into() };
+    let down = Trouble { kind: Kind::ChainFailing, detail: "exit 1".into() };
     let mut journal = Journal::default();
     journal.note(10, std::slice::from_ref(&down));
     journal.note(20, std::slice::from_ref(&down));
@@ -739,8 +739,26 @@ fn report_excludes_deliberately_disabled_connections_and_normal_sync_progress() 
     let mut current = troubles(&f);
     current.push(Trouble { kind: Kind::OfflineConnection, detail: String::new() });
     journal.note_observed(1, &current, &f);
-    assert_eq!(journal.active_count(), 1); // offline shortcut is still available
+    assert_eq!(journal.active_count(), 0); // the owner's choice is not a problem
+    assert_eq!(journal.headline(), Some(Kind::OfflineConnection)); // but the header names it
+    assert!(journal.newest().any(|e| e.open)); // and its shortcut is still available
     assert!(journal.report().is_empty());
+}
+
+#[test]
+fn only_what_needs_the_owner_is_counted_and_named() {
+    let trouble = |kind| Trouble { kind, detail: String::new() };
+    let mut journal = Journal::default();
+    let mended = [Kind::RelayProbeFallback, Kind::RelaysPartly, Kind::ChainDown, Kind::ChainSilent,
+        Kind::DeliveryDown, Kind::BranchBudget].map(trouble);
+    journal.note(1, &mended);
+    assert_eq!((journal.active_count(), journal.headline()), (0, None));
+    assert_eq!(journal.len(), mended.len()); // the log keeps them
+    // the same process that failed several times in a row does need the owner
+    journal.note(2, &[trouble(Kind::NoPeers), trouble(Kind::ChainFailing), trouble(Kind::RelaysPartly)]);
+    assert_eq!((journal.active_count(), journal.headline()), (2, Some(Kind::ChainFailing)));
+    journal.note(3, &[]);
+    assert_eq!((journal.active_count(), journal.headline()), (0, None));
 }
 
 /// The chain process's account of itself is shown statement by
