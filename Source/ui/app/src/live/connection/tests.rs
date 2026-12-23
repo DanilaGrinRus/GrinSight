@@ -161,6 +161,9 @@ fn address_setup_persists_only_an_explicit_immediate_start() -> Result<(), Box<d
             let host = fly_host_link::Client::start(Box::new(reader), Box::new(Requests(writes)), Box::new(|_| {}));
             with(|f| f.client = Some(host.clone()));
             unlocked(&app, status);
+            // answered in the first-start window: the login page does not ask again while the answer is saved
+            assert_eq!(check.get_question(), scenario == "second", "{scenario}");
+            assert!(paused || check.get_asking());
             if paused || scenario == "second" {
                 assert_eq!(Arc::strong_count(&host), 2, "no implicit direct access");
                 if paused {
@@ -170,7 +173,13 @@ fn address_setup_persists_only_an_explicit_immediate_start() -> Result<(), Box<d
                     check.invoke_automatic(true);
                     assert!(check.get_offer_address_start());
                     check.invoke_sync_during_check(true);
+                    assert!(check.get_busy() && check.get_question(), "an answer given here stays on screen");
                 }
+            }
+            if scenario == "default" {
+                // a refused answer brings the question back
+                check.set_busy(false);
+                assert!(check.get_question());
             }
             let request: Value = serde_json::from_slice(&sent.recv_timeout(Duration::from_secs(5))?)?;
             let params = request.get("params").checked()?;

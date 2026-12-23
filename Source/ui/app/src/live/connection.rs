@@ -794,6 +794,7 @@ pub(super) fn pending() -> bool {
 }
 
 pub(super) fn unlocked(app: &App, status: HostStatus) {
+    app.global::<ConnectionCheck>().set_wizard_answers(false);
     app.global::<ConnectionCheck>().set_return_after_bridges(false);
     let detached = status.temporary_sync;
     if status.route == Route::Pending {
@@ -835,6 +836,7 @@ fn answer_from_onboarding(app: &App) {
     if !onboarding.get_pending() { return; }
     // A repeated setup has already gated the previous route during unlock.
     if STATE.with(|state| state.borrow().setup) != Some(SetupStage::Automatic) { return; }
+    app.global::<ConnectionCheck>().set_wizard_answers(true);
     if onboarding.get_direct() {
         answer_automatic(app, false);
         return;
@@ -1594,6 +1596,7 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
     spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
         let global = app.global::<ConnectionCheck>();
         global.set_busy(false);
+        global.set_wizard_answers(false);
         let receipt = result.ok().as_ref().and_then(HostStatus::read);
         let accepted = receipt.as_ref().is_some_and(|status| match decision {
             Decision::Direct { declined } => status.direct() && status.asked && status.declined == declined,
