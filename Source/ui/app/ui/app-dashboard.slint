@@ -466,7 +466,7 @@ export component Dashboard inherits Rectangle {
                                 private property <string> status: root.one-good && !Gauge.timing && Gauge.clock != ""
                                     ? @tr("Synced in {}", Gauge.clock) : root.one-word;
                                 accessible-label: self.status;
-                                accessible-action-default => { root.open(root.active-problems > 0 ? 19 : 15); }
+                                accessible-action-default => { root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); }
                                 HorizontalLayout {
                                     padding-left: 6px;
                                     padding-right: 6px;
@@ -494,7 +494,7 @@ export component Dashboard inherits Rectangle {
                                         reject
                                     }
                                 }
-                                flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { status-focus.focus(); root.open(root.active-problems > 0 ? 19 : 15); } }
+                                flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { status-focus.focus(); root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); } }
                             }
                             flow-tor := ToggleChip {
                                 text: root.path-label;

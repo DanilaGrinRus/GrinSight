@@ -960,6 +960,19 @@ fn a_choice_advice_and_a_new_block_are_not_problems_and_a_real_one_is_named() ->
         screen.paint(width);
         assert!(button(&app, "Change the password").is_ok() && button(&app, "Check access").is_ok(), "{width}");
         app.set_sheet(0);
+        // the owner's choice to stay offline is named, not counted, and pressing it offers the way back
+        journal.note(15, &[trouble(Kind::OfflineConnection)]);
+        crate::show_problems(&app, &journal);
+        screen.paint(width);
+        assert_eq!(app.get_active_problems(), 0);
+        button(&app, sync::words(Kind::OfflineConnection).0)?.invoke_accessible_default_action();
+        screen.paint(width);
+        if width == 1280 {
+            assert_eq!(app.get_sheet(), 19);
+            assert!(button(&app, "Check again").is_ok());
+        }
+        app.set_sheet(0);
+        app.set_phone_status(false);
         // a real problem is named in the header, and pressing it opens the explanation
         journal.note(20, &[trouble(Kind::NoPeers), trouble(Kind::RelaysPartly)]);
         crate::show_problems(&app, &journal);
