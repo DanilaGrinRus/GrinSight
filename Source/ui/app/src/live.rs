@@ -842,6 +842,8 @@ struct Flow {
     network_settings: crate::NetworkSettings,
     applied_network: Option<crate::NetworkConfiguration>,
     network_retry: Option<NetworkRetry>,
+    /// How many sheets were closed: tells one opening of a sheet from the next (see [`Asker`]).
+    sheet_turn: u64,
     /// The signed payment whose text is open and can be sent to the network again.
     resend: Option<String>,
     contact_payments: contact_payment::Attempts,
@@ -1805,6 +1807,7 @@ fn install_rest(app: &App) {
             return sheet_error(&app, tr("This is not a payment that can be accepted", "Это не платёж, который можно принять"));
         }
         app.set_sheet_busy(true);
+        let asked = flow.clone();
         spawn(
             &app,
             move || {
@@ -1826,43 +1829,51 @@ fn install_rest(app: &App) {
                 let reply_of = client.call("paycore.slate.read", json!({ "slate": s2 }), QUICK).ok().and_then(|r| text(&r, "slate_id"));
                 Ok::<_, CallError>((s2, reply_of, delivery))
             },
-            move |app, out| match out {
-                Ok((s2, reply_of, delivery)) => {
-                    refresh(app);
-                    if delivery == ReplyDelivery::Unconfirmed {
-                        return sheet_error(app, tr(
-                            "Reply delivery and queuing are unconfirmed. Retry to send the same saved reply.",
-                            "Отправка и постановка в очередь не подтверждены. Повторите приём, чтобы отправить тот же сохранённый ответ.",
-                        ));
-                    }
-                    with(|f| {
-                        if let Some(slate_id) = reply_of {
-                            f.replies.insert(slate_id, s2.clone());
+            move |app, out| {
+                let same = with(|f| f.receive.as_ref().is_some_and(|shown| shown.id == asked.id && shown.slate == asked.slate));
+                // the window may be closed by now, or ask about another payment
+                let open = same && app.get_sheet() == 5;
+                match out {
+                    Ok((s2, reply_of, delivery)) => {
+                        refresh(app);
+                        if delivery == ReplyDelivery::Unconfirmed {
+                            return answer_error(app, open, tr(
+                                "Reply delivery and queuing are unconfirmed. Retry to send the same saved reply.",
+                                "Отправка и постановка в очередь не подтверждены. Повторите приём, чтобы отправить тот же сохранённый ответ.",
+                            ));
                         }
-                        f.receive = None;
-                        if let Some(id) = &id {
-                            f.incoming.retain(|i| &i.id != id);
-                        }
-                    });
-                    if delivery == ReplyDelivery::Accepted {
-                        close_sheet(app);
-                    } else if delivery == ReplyDelivery::Expired {
-                        sheet_error(app, tr("The reply window has expired. Delivery was not confirmed.", "Срок отправки ответа истёк. Доставка не подтверждена."));
-                    } else {
-                        let help = if delivery == ReplyDelivery::Saved {
-                            tr("The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender.", "Ответ сохранён. Доставка не подтверждена. Кошелёк может повторить отправку. Можно передать этот же ответ отправителю вручную.")
-                        } else if tor_request.is_some() {
-                            tr("The reply was saved. Tor did not confirm it queued the reply. Pass this Slatepack to the sender by hand.", "Ответ сохранён. Tor не подтвердил, что взял его к отправке. Передайте этот Slatepack отправителю вручную.")
+                        with(|f| {
+                            if let Some(slate_id) = reply_of {
+                                f.replies.insert(slate_id, s2.clone());
+                            }
+                            if same { f.receive = None; }
+                            if let Some(id) = &id {
+                                f.incoming.retain(|i| &i.id != id);
+                            }
+                        });
+                        if delivery == ReplyDelivery::Accepted {
+                            if open { close_sheet(app); }
+                        } else if delivery == ReplyDelivery::Expired {
+                            answer_error(app, open, tr("The reply window has expired. Delivery was not confirmed.", "Срок отправки ответа истёк. Доставка не подтверждена."));
+                        } else if !open {
+                            // its window is gone, but the sender still needs the text
+                            app.set_wait_note(tr("The reply to a payment you accepted is saved, but its delivery is not confirmed. Open the payment in All payments, press “Show the Slatepack text” and pass the text to the sender by hand.", "Ответ на принятый вами платёж сохранён, но его доставка не подтверждена. Откройте платёж во «Всех операциях», нажмите «Показать текст Slatepack» и передайте текст отправителю вручную.").into());
                         } else {
-                            tr("Pass this text to the sender. The money arrives when they sign the payment and the transaction is in a block.", "Передайте этот текст отправителю. Деньги придут, когда он подпишет платёж и транзакция попадёт в блок.")
-                        };
-                        show_out(app, tr("Reply to the sender", "Ответ отправителю"), help, &s2, false);
+                            let help = if delivery == ReplyDelivery::Saved {
+                                tr("The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender.", "Ответ сохранён. Доставка не подтверждена. Кошелёк может повторить отправку. Можно передать этот же ответ отправителю вручную.")
+                            } else if tor_request.is_some() {
+                                tr("The reply was saved. Tor did not confirm it queued the reply. Pass this Slatepack to the sender by hand.", "Ответ сохранён. Tor не подтвердил, что взял его к отправке. Передайте этот Slatepack отправителю вручную.")
+                            } else {
+                                tr("Pass this text to the sender. The money arrives when they sign the payment and the transaction is in a block.", "Передайте этот текст отправителю. Деньги придут, когда он подпишет платёж и транзакция попадёт в блок.")
+                            };
+                            show_out(app, tr("Reply to the sender", "Ответ отправителю"), help, &s2, false);
+                        }
                     }
-                }
-                Err(e) => {
-                    // The draft may be durable even when sending its reply failed.
-                    refresh(app);
-                    sheet_error(app, say_tor(&e));
+                    Err(e) => {
+                        // The draft may be durable even when sending its reply failed.
+                        refresh(app);
+                        answer_error(app, open, say_tor(&e));
+                    }
                 }
             },
         );
@@ -2026,6 +2037,7 @@ fn install_rest(app: &App) {
             app.set_collect_done(SharedString::new());
         }
         with(|f| {
+            f.sheet_turn = f.sheet_turn.wrapping_add(1);
             f.receive = None;
             f.invoice = None;
             f.invoice_pending = None;
@@ -2090,20 +2102,28 @@ fn cancel_op(app: &App, op: String, release: bool, listed: bool) {
     spawn(
         app,
         move || client.call("paycore.send.cancel", params, QUICK),
-        move |app, out| match out {
-            Ok(_) => {
-                with(|f| forget_cancelled(f, &op));
-                if !listed {
-                    close_sheet(app);
+        move |app, out| {
+            // the window that asked may be closed by now, or show another payment
+            let sheet = if release { 11 } else { 3 };
+            let open = !listed && app.get_sheet() == sheet && with(|f| {
+                let shown = if release { f.release.as_deref() } else { f.send.as_ref().map(|flow| flow.op.as_str()) };
+                shown == Some(op.as_str())
+            });
+            match out {
+                Ok(_) => {
+                    with(|f| forget_cancelled(f, &op));
+                    if open {
+                        close_sheet(app);
+                    }
+                    refresh(app);
                 }
-                refresh(app);
+                Err(e) if listed => {
+                    let note: SharedString = say_cancel(&e).into();
+                    app.global::<crate::ui::OpCancel>().set_error(note.clone());
+                    app.set_wait_note(note);
+                }
+                Err(e) => answer_error(app, open, say_cancel(&e)),
             }
-            Err(e) if listed => {
-                let note: SharedString = say_cancel(&e).into();
-                app.global::<crate::ui::OpCancel>().set_error(note.clone());
-                app.set_wait_note(note);
-            }
-            Err(e) => sheet_error(app, say_cancel(&e)),
         },
     );
 }

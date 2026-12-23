@@ -2,6 +2,32 @@
 
 use super::*;
 
+/// Longest handshake on an open stream. The network code bounds each read
+/// only, so a node that sends one byte at a time could hold a slot for hours.
+const HANDSHAKE_WITHIN: Duration = Duration::from_secs(20);
+
+/// Shake hands over `conn`, for no longer than `within` altogether. The
+/// stream is closed from outside, which ends the read this thread waits in.
+fn greet(conn: std::net::TcpStream, addr: SocketAddr, work: u64, handshake: &Handshake, adapter: Arc<Adapter>, within: Duration) -> Result<Peer, String> {
+    let began = Instant::now();
+    let socket = conn.try_clone().map_err(|_| "no connection".to_string())?;
+    let (done, ended) = std::sync::mpsc::channel::<()>();
+    thread::Builder::new().name("fly-chain-greet".into()).spawn(move || {
+        // Dropping `done` ends this wait as soon as the handshake is over.
+        if matches!(ended.recv_timeout(within), Err(RecvTimeoutError::Timeout)) {
+            let _ = socket.shutdown(std::net::Shutdown::Both);
+        }
+    }).map_err(|_| "no connection".to_string())?;
+    // this process listens nowhere; it says so
+    let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
+    let peer = Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(work), nowhere, PeerAddr(addr), handshake, adapter);
+    drop(done);
+    peer.map_err(|e| {
+        let why = if began.elapsed() >= within { "no answer in time" } else { handshake_error(&e) };
+        why.to_string()
+    })
+}
+
 // Rank a whole advancing batch, not the first 32 headers. Give an unknown
 // peer a turn if the current one takes longer than the request interval.
 // Equal 50 ms buckets avoid switching streams for small timing variations.
@@ -544,13 +570,7 @@ impl Node {
                         _ => "no connection",
                     }.to_string()
                 })
-                .and_then(|conn| {
-                    // this process listens nowhere; it says so
-                    let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
-                    Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(work), nowhere, PeerAddr(addr), &handshake, adapter)
-                        .map(Arc::new)
-                        .map_err(|e| handshake_error(&e).to_string())
-                });
+                .and_then(|conn| greet(conn, addr, work, &handshake, adapter, HANDSHAKE_WITHIN).map(Arc::new));
             let finished = Instant::now();
             let _ = events.send(Event::Connected { origin, addr, peer, ticket, heard, header_gap, finished });
         });
@@ -565,6 +585,75 @@ impl Node {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
+    use std::net::{TcpListener, TcpStream};
+
+    type Checked = Result<(), Box<dyn std::error::Error>>;
+
+    fn greeting(listener: &TcpListener, within: Duration) -> Result<Result<Peer, String>, Box<dyn std::error::Error>> {
+        Net::Automated.enter();
+        let addr = listener.local_addr()?;
+        let (events, _inbox) = std::sync::mpsc::sync_channel(1);
+        let adapter = Adapter::new(Net::Automated, events, Arc::default(), Arc::default(), Arc::default())
+            .connection(addr, Arc::default(), false, true);
+        let handshake = crate::handshake(Hash::from_vec(&Net::Automated.genesis_hash()));
+        Ok(greet(TcpStream::connect(addr)?, addr, 1, &handshake, Arc::new(adapter), within))
+    }
+
+    #[test]
+    fn a_handshake_sent_byte_by_byte_ends_at_its_deadline() -> Checked {
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let server = listener.try_clone()?;
+        // Every byte restarts the read timeout of the network code.
+        let slow = thread::spawn(move || {
+            let Ok((mut socket, _)) = server.accept() else { return };
+            for _ in 0..20 {
+                if socket.write_all(&[0]).is_err() { break; }
+                thread::sleep(Duration::from_millis(150));
+            }
+        });
+        let began = Instant::now();
+        let ended = greeting(&listener, Duration::from_millis(200))?.err();
+        // The eleven bytes of a message header alone would take longer.
+        assert!(began.elapsed() < Duration::from_millis(1_400));
+        assert_eq!(ended.as_deref(), Some("no answer in time"));
+        slow.join().map_err(|_| "server panicked")?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_finished_handshake_is_not_cut_at_the_deadline() -> Checked {
+        use grin_core::ser::{self, ProtocolVersion};
+        use grin_p2p::msg::{self, MsgHeader, Type};
+        let listener = TcpListener::bind(("127.0.0.1", 0))?;
+        let server = listener.try_clone()?;
+        let node = thread::spawn(move || -> Result<TcpStream, String> {
+            Net::Automated.enter();
+            let (mut socket, _) = server.accept().map_err(|e| e.to_string())?;
+            let version = ProtocolVersion::local();
+            let hand: msg::Hand = msg::read_message(&mut socket, version, Type::Hand).map_err(|e| format!("{e:?}"))?;
+            let shake = msg::Shake {
+                version, capabilities: Capabilities::UNKNOWN, genesis: hand.genesis,
+                total_difficulty: hand.total_difficulty, user_agent: "loopback".into(),
+            };
+            let body = ser::ser_vec(&shake, version).map_err(|e| e.to_string())?;
+            let length = u64::try_from(body.len()).map_err(|e| e.to_string())?;
+            let mut frame = ser::ser_vec(&MsgHeader::new(Type::Shake, length), version).map_err(|e| e.to_string())?;
+            frame.extend(body);
+            socket.write_all(&frame).map_err(|e| e.to_string())?;
+            Ok(socket)
+        });
+        let within = Duration::from_millis(500);
+        let peer = greeting(&listener, within)??;
+        let mut socket = node.join().map_err(|_| "node panicked")??;
+        // Read past the deadline: an open, quiet stream has nothing to give.
+        socket.set_read_timeout(Some(within.saturating_add(Duration::from_millis(200))))?;
+        let quiet = socket.read(&mut [0u8]).err().map(|e| e.kind());
+        assert!(matches!(quiet, Some(std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)), "{quiet:?}");
+        assert!(peer.is_connected());
+        peer.stop("test finished");
+        Ok(())
+    }
 
     #[test]
     fn header_stream_prefers_recent_fast_batches_and_explores_when_slow() {

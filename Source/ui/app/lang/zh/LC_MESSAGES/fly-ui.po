@@ -11883,3 +11883,11 @@ msgstr "已付款 · 不晚于区块 {} 上链"
 #. runtime
 msgid "The outcome of this payment is not known yet. Do not pay again."
 msgstr "此付款的结果尚不明确。请勿再次付款。"
+
+#. runtime
+msgid "The reply to a payment you accepted is saved, but its delivery is not confirmed. Open the payment in All payments, press “Show the Slatepack text” and pass the text to the sender by hand."
+msgstr "您已接受的付款的回复已保存，但尚未确认送达。请在全部付款列表中打开该付款，显示 Slatepack 文本，并手动将其交给付款人。"
+
+#. runtime
+msgid "You agreed to an invoice, and its issuer still needs your reply. Paste the same invoice in “Receive” again: the wallet gives the reply and pays nothing twice."
+msgstr "您已同意支付一张账单，但开票方仍需要您的回复。请在“接收”中再次粘贴同一账单：钱包会给出回复，且不会重复付款。"

@@ -101,7 +101,10 @@ pub(super) fn wire(app: &App) {
         app.set_out_resend_note(tr("Sending…", "Отправляю…").into());
         // The same stored transaction is sent by the host's selected route.
         // A per-payment direct flag exists only for the legacy host (K192).
+        let sent = op.clone();
         spawn(&app, move || client.call("paycore.send.broadcast", resend_params(&op, direct), SIGN), move |app, out| {
+            // the line stands under one payment: another text may be open by now
+            if app.get_sheet() != 2 || !app.get_out_can_resend() || !with(|f| f.resend.as_deref() == Some(sent.as_str())) { return; }
             let said = match out.as_ref().ok().and_then(|v| v.get("outcome")).and_then(Value::as_str) {
                 Some("accepted") => tr("The network took it. It will show as in a block once it is.", "Сеть приняла. Когда попадёт в блок, это будет видно в операциях."),
                 Some("rejected") => tr("The network refused it. Look at the payment's state in the payments.", "Сеть отказала. Посмотрите состояние платежа в операциях."),

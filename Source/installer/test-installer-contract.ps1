@@ -160,6 +160,20 @@ if ($code -notmatch 'if WizardSilent or IsUpdate or \(OldDataPage = nil\) or \(O
     [regex]::Matches($code, '\bCleanOldData\b').Count -ne 2) {
     throw 'A clean installation must be the owner''s interactive choice, made before any file.'
 }
+# The rollback guards of portable wallets are in the same data folder: the page
+# and the delete warning say so in every language of the installer.
+$languages = @([regex]::Matches((Read-Section $current 'Languages'), '(?m)^Name: "([a-z]+)";') | ForEach-Object { $_.Groups[1].Value })
+if (!$languages.Count) { throw 'The installer has no languages.' }
+$portable = @{ en = 'Portable GrinSight wallets'; ru = -join [char[]](0x41F,0x435,0x440,0x435,0x43D,0x43E,0x441,0x43D,0x44B,0x435) }
+$texts = Read-Section (Get-Content -LiteralPath $source -Raw -Encoding UTF8) 'CustomMessages'
+foreach ($language in $languages) {
+    foreach ($message in 'OldDataSub', 'OldDataDeleteWarning') {
+        $text = [regex]::Match($texts, '(?m)^' + $language + '\.' + $message + '=(.*)$').Groups[1].Value
+        if (!$portable[$language] -or !$text.Contains($portable[$language])) {
+            throw "$language.$message must warn about the portable wallets."
+        }
+    }
+}
 if ($CurrentOnly) {
     Write-Output 'PASS: current uninstall, installer ownership and silent update contracts.'
 } else {

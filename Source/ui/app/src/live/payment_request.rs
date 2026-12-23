@@ -382,11 +382,12 @@ pub(super) fn send_line(app: &App, key: String, text: String, done: impl FnOnce(
 pub(super) fn ask_in_chat(app: &App, key: String, value: u64) {
     app.set_sheet_busy(true);
     let link = ask_link(&new_id(&key, value), value);
-    send_line(app, key, link, |app, out| {
-        app.set_sheet_busy(false);
+    let asker = Asker::now(app);
+    send_line(app, key, link, move |app, out| {
+        let open = asker.is_open(app);
         match out {
-            Ok(_) => close_sheet(app),
-            Err(e) => sheet_error(app, say_chat(&e)),
+            Ok(_) => if open { close_sheet(app) },
+            Err(e) => answer_error(app, open, say_chat(&e)),
         }
     });
 }

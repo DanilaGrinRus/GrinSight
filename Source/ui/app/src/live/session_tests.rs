@@ -838,4 +838,238 @@ mod sec_probe {
         app.hide()?;
         Ok(())
     }
+
+    /// Asks the wallet by `start` and waits until its answer stands in the
+    /// window's queue, not taken yet: what is done before the next `pump`
+    /// is done while the wallet works. The window has no wallet afterwards,
+    /// so nothing else comes to the queue.
+    fn answer_waits(
+        stage: &Stage,
+        answer: impl Fn(&str) -> Result<Value, (i64, &'static str)> + Send + 'static,
+        start: impl FnOnce(),
+    ) -> Res {
+        let (client, _log) = fake_host(move |_, method, _| (Duration::ZERO, answer(method)))?;
+        with(|f| f.client = Some(client));
+        start();
+        with(|f| f.client = None);
+        let started = Instant::now();
+        while stage.jobs.lock().map_or(true, |queue| queue.is_empty()) {
+            if started.elapsed() > Duration::from_secs(10) {
+                return Err("the wallet did not answer".into());
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        Ok(())
+    }
+
+    /// The sheet is closed as its own button closes it.
+    fn leave_sheet(app: &App) {
+        app.invoke_sheet_closed(app.get_sheet());
+        app.set_sheet(0);
+        app.set_wait_note(SharedString::new());
+        slint::platform::update_timers_and_animations();
+    }
+
+    fn sheets_stage() -> Result<(Stage, App), Box<dyn std::error::Error>> {
+        let stage = Stage::new()?;
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.set_page(1);
+        wire_sheets(&app);
+        more::wire_more(&app);
+        app.set_signing_wait(SharedString::new());
+        Ok((stage, app))
+    }
+
+    const REFUSED: Result<Value, (i64, &'static str)> = Err((-32013, "conflict"));
+
+    // The words and the message key come only to the window that asked for
+    // them: not to the main screen once it is closed, and not to the same
+    // window opened again, where the password was not typed.
+    #[test]
+    fn a_secret_does_not_open_after_its_window_was_closed() -> Res {
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_secret_does_not_open_after_its_window_was_closed")? {
+            return Ok(());
+        }
+        let (stage, app) = sheets_stage()?;
+        for (asks, shows) in [(7, 8), (26, 25)] {
+            for (closed, again) in [(true, false), (true, true), (false, false)] {
+                app.set_sheet(asks);
+                answer_waits(&stage, |method| match method {
+                    "host.profile.mnemonic" => Ok(json!({ "mnemonic": "probeword01 probeword02" })),
+                    "host.identity.export" => Ok(json!({ "nsec": "nsec1fixture" })),
+                    _ => REFUSED,
+                }, || if asks == 7 { app.invoke_show_words("fixture".into()) } else { app.invoke_show_key("fixture".into()) })?;
+                if closed { leave_sheet(&app); }
+                if again { app.set_sheet(asks); }
+                stage.pump();
+                let expected = if again { asks } else if closed { 0 } else { shows };
+                assert_eq!(app.get_sheet(), expected, "asked in {asks}, closed {closed}, again {again}");
+                assert_eq!(app.get_words_line().is_empty(), closed);
+                assert_eq!(slint::Model::row_count(&app.get_words()) > 0, !closed && asks == 7);
+                app.invoke_words_closed();
+                leave_sheet(&app);
+            }
+        }
+        Ok(())
+    }
+
+    // The text sheet: what is said of one payment does not come under the
+    // text of another opened meanwhile.
+    #[test]
+    fn a_late_answer_about_one_payment_does_not_come_under_the_text_of_another() -> Res {
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_late_answer_about_one_payment_does_not_come_under_the_text_of_another")? {
+            return Ok(());
+        }
+        let (stage, app) = sheets_stage()?;
+        for other in [true, false] {
+            // sent to the network again
+            show_out(&app, "Signed payment", "", "A", false);
+            with(|f| f.resend = Some("a".into()));
+            app.set_out_can_resend(true);
+            answer_waits(&stage, |_| Ok(json!({ "outcome": "accepted" })), || app.invoke_out_resend(false))?;
+            if other {
+                leave_sheet(&app);
+                show_out(&app, "Reply to the sender", "", "B", false);
+            }
+            stage.pump();
+            assert_eq!(app.get_out_resend_note().is_empty(), other, "{}", app.get_out_resend_note());
+            leave_sheet(&app);
+
+            // sent over Tor, taken or refused
+            for refused in [false, true] {
+                with(|f| f.send = Some(SendFlow { op: "a".into(), slate_id: None }));
+                show_out(&app, "Pass on to the recipient", "", "A", true);
+                app.set_out_can_tor(true);
+                answer_waits(&stage, move |_| if refused { REFUSED } else { Ok(json!({})) }, || app.invoke_out_tor())?;
+                assert!(app.get_sheet_busy());
+                if other {
+                    leave_sheet(&app);
+                    show_out(&app, "Reply to the sender", "", "B", false);
+                }
+                stage.pump();
+                assert!(!app.get_sheet_busy());
+                let sent = !other && !refused;
+                assert_eq!(app.get_out_title().as_str() == "Payment sent over Tor", sent);
+                assert_eq!((app.get_out_waiting(), with(|f| f.tor_wait.is_some())), (sent, sent));
+                assert_eq!(app.get_sheet_error().is_empty(), other || !refused);
+                leave_sheet(&app);
+            }
+        }
+        Ok(())
+    }
+
+    // Signing, cancelling, releasing, asking in a chat and paying an
+    // invoice: a late answer neither closes the sheet that is open by then
+    // nor writes into it. A refusal is said above the payments instead.
+    #[test]
+    fn a_late_answer_leaves_the_sheet_of_another_payment_alone() -> Res {
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_late_answer_leaves_the_sheet_of_another_payment_alone")? {
+            return Ok(());
+        }
+        let (stage, app) = sheets_stage()?;
+        let send = |op: &str| with(|f| f.send = Some(SendFlow { op: op.into(), slate_id: None }));
+        let invoice = |slate: &str| InvoiceFlow { request_id: None, existing_op: None, slate: slate.into(), amount: 1, fee: 1 };
+        let cases = [("sign", 3), ("cancel", 3), ("release", 11), ("ask", 4), ("invoice", 10)];
+        for (what, sheet) in cases {
+            for refused in [false, true] {
+                for other in [true, false] {
+                    let said = format!("{what}, refused {refused}, another sheet {other}");
+                    // what the sheet is about: "a" is asked for, "b" is opened after it
+                    let show = |one: &str| {
+                        send(one);
+                        with(|f| {
+                            f.release = Some(one.into());
+                            f.invoice = Some(invoice(one));
+                        });
+                        app.set_sheet_error(SharedString::new());
+                        app.set_sheet(sheet);
+                    };
+                    show("a");
+                    answer_waits(&stage, move |_| if refused { REFUSED } else { Ok(json!({ "slate": "S2" })) }, || match what {
+                        "sign" => app.invoke_sign(),
+                        "cancel" => app.invoke_cancel_payment(),
+                        "release" => app.invoke_release_payment(),
+                        "ask" => payment_request::ask_in_chat(&app, "peer".into(), 1),
+                        _ => app.invoke_invoice_pay(),
+                    })?;
+                    assert!(app.get_sheet_busy(), "{said}");
+                    if other {
+                        leave_sheet(&app);
+                        show("b");
+                        app.set_sheet_busy(true); // its own question to the wallet
+                        app.set_sign_can_cancel(false);
+                    }
+                    stage.pump();
+                    if other {
+                        assert_eq!(app.get_sheet(), sheet, "{said}");
+                        assert!(app.get_sheet_busy() && app.get_sheet_error().is_empty() && !app.get_sign_can_cancel(), "{said}");
+                        assert!(with(|f| f.send.as_ref().is_some_and(|flow| flow.op == "b") && f.release.as_deref() == Some("b")
+                            && f.invoice == Some(invoice("b"))), "{said}");
+                        // the reply to an invoice still has to be passed on
+                        assert_eq!(app.get_wait_note().is_empty(), !refused && what != "invoice", "{said}");
+                    } else {
+                        let next = if refused { sheet } else if what == "invoice" { 2 } else { 0 };
+                        assert_eq!((app.get_sheet(), app.get_sheet_busy()), (next, false), "{said}");
+                        assert_eq!(app.get_sheet_error().is_empty(), !refused, "{said}");
+                        assert!(app.get_wait_note().is_empty(), "{said}");
+                    }
+                    leave_sheet(&app);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // An accepted payment whose window was closed: the answer leaves the
+    // window of the next payment alone, and a reply that has to be passed on
+    // by hand is kept and said above the payments.
+    #[test]
+    fn a_reply_to_pass_on_is_not_lost_with_its_window() -> Res {
+        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_reply_to_pass_on_is_not_lost_with_its_window")? {
+            return Ok(());
+        }
+        let (stage, app) = sheets_stage()?;
+        let flow = |id: Option<&str>, slate: &str| ReceiveFlow { slate: slate.into(), id: id.map(str::to_owned), tor_slate_id: None };
+        // (through the transport, what the wallet says of the delivery, whether the reply is left to the owner)
+        let cases = [(false, json!({}), true), (true, json!({ "stored": true }), true), (true, json!({ "sent": true }), false)];
+        for (delivered, result, by_hand) in cases {
+            for other in [true, false] {
+                let said = format!("{result}, another sheet {other}");
+                with(|f| {
+                    f.replies.clear();
+                    f.incoming = vec![Incoming { id: "a".into(), slate: "A".into(), from: "peer".into(), expires_at: None }];
+                    f.receive = Some(flow(delivered.then_some("a"), "A"));
+                });
+                app.set_sheet_error(SharedString::new());
+                app.set_sheet(5);
+                let result = result.clone();
+                answer_waits(&stage, move |method| match method {
+                    "paycore.receive.draft" => Ok(json!({ "slate": "S2" })),
+                    "paycore.delivery.reply" => Ok(result.clone()),
+                    "paycore.slate.read" => Ok(json!({ "slate_id": "one" })),
+                    _ => REFUSED,
+                }, || app.invoke_incoming_accept())?;
+                if other {
+                    leave_sheet(&app);
+                    with(|f| f.receive = Some(flow(Some("b"), "B")));
+                    app.set_sheet(5);
+                }
+                stage.pump();
+                assert_eq!(with(|f| f.replies.get("one").cloned()).as_deref(), Some("S2"), "{said}");
+                assert_eq!(with(|f| f.incoming.is_empty()), delivered, "{said}");
+                assert!(app.get_sheet_error().is_empty(), "{said}");
+                if other {
+                    assert_eq!(app.get_sheet(), 5, "{said}");
+                    assert_eq!(with(|f| f.receive.as_ref().and_then(|shown| shown.id.clone())).as_deref(), Some("b"), "{said}");
+                    assert_eq!(app.get_wait_note().contains("by hand"), by_hand, "{said}");
+                } else {
+                    assert_eq!(app.get_sheet(), if by_hand { 2 } else { 0 }, "{said}");
+                    assert!(app.get_wait_note().is_empty(), "{said}");
+                }
+                leave_sheet(&app);
+            }
+        }
+        Ok(())
+    }
 }

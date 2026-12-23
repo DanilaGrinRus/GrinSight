@@ -568,7 +568,8 @@ impl HeaderChain {
     }
 
     /// Reopen a published local tail. Never create or rebase this file.
-    /// A torn trailing append may be discarded after its committed work is present.
+    /// Whatever follows the verified headers may be discarded once the
+    /// published work is present: a lost append can leave more than a short record.
     pub fn open_published(
         dir: &Path,
         net: Net,
@@ -632,14 +633,12 @@ impl HeaderChain {
         let mut chain = Self::on(file, start.net, start);
         let opened = chain.read_stored(len).map_err(io_error)?;
         let tip = chain.tip();
-        let corrupt = OpenError::Io(io::ErrorKind::InvalidData);
         if tip.total_work < work || (tip.total_work == work && tip.hash != hash) {
-            return Err(corrupt);
+            return Err(OpenError::Io(io::ErrorKind::InvalidData));
         }
-        // A committed publication may only discard an incomplete trailing append.
-        if opened.tail.is_some_and(|tail| tail.reason != TailReason::Incomplete) {
-            return Err(corrupt);
-        }
+        // Damage from here on lies after the published headers. A power loss
+        // before sync_data can keep the new length with zeros or a partly
+        // written record, so every kind of bad tail is cut and fetched again.
         Ok((chain, opened))
     }
 

@@ -58,6 +58,7 @@ tor-hsservice = { path = "transport/vendor/tor-hsservice-0.49.0-publication" }
 tor-dirmgr = { path = "transport/vendor/tor-dirmgr-0.49.0-sqlite" }
 nostr-sdk = { path = "transport/vendor/nostr-sdk-0.45.7-privacy" }
 i-slint-renderer-software = { path = "ui/patched/i-slint-renderer-software" }
+i-slint-backend-android-activity = { path = "ui/patched/i-slint-backend-android-activity" }
 
 # The password key derivation is the one hot loop of this program: without
 # this a debug build takes many seconds to open a profile.

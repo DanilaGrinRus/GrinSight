@@ -11883,3 +11883,11 @@ msgstr "Bezahlt · in der Kette bis Block {}"
 #. runtime
 msgid "The outcome of this payment is not known yet. Do not pay again."
 msgstr "Der Ausgang dieser Zahlung ist noch nicht bekannt. Zahlen Sie nicht erneut."
+
+#. runtime
+msgid "The reply to a payment you accepted is saved, but its delivery is not confirmed. Open the payment in All payments, press “Show the Slatepack text” and pass the text to the sender by hand."
+msgstr "Die Antwort auf eine angenommene Zahlung ist gespeichert, ihre Zustellung aber nicht bestätigt. Öffnen Sie die Zahlung in der Liste aller Zahlungen, zeigen Sie den Slatepack-Text an und geben Sie ihn dem Absender selbst weiter."
+
+#. runtime
+msgid "You agreed to an invoice, and its issuer still needs your reply. Paste the same invoice in “Receive” again: the wallet gives the reply and pays nothing twice."
+msgstr "Sie haben einer Rechnung zugestimmt, und der Aussteller benötigt noch Ihre Antwort. Fügen Sie dieselbe Rechnung unter „Empfangen“ erneut ein: Das Wallet gibt die Antwort aus und zahlt nichts doppelt."

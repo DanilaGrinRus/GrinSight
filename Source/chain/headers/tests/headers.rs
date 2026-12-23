@@ -756,6 +756,66 @@ fn migration_reports_torn_source_record_once() -> TestResult {
     Ok(())
 }
 
+/// A power loss during an append can leave the new length without the data.
+/// Whatever stands after the published headers is cut; damage among them is
+/// refused and the file is left as it is.
+#[test]
+fn a_published_file_drops_any_damaged_tail_but_no_published_header() -> TestResult {
+    let mut main = TestChain::new();
+    main.mine(30, 60);
+    let dir = Temp::new("published-tail")?;
+    let record = main.record(20);
+    let (mut chain, _) = open(&dir, &main, 20)?;
+    chain.offer(main.after(20), FAR).checked()?;
+    let tip = chain.tip();
+    drop(chain);
+    let whole = std::fs::read(dir.file()).checked()?;
+    let framed = |raw: &[u8]| -> TestResult<Vec<u8>> {
+        let mut bytes = u16::try_from(raw.len()).checked()?.to_le_bytes().to_vec();
+        bytes.extend_from_slice(raw);
+        Ok(bytes)
+    };
+    let raw = write_header(main.tip()).checked()?;
+    let tails = [
+        (vec![0; 600], TailReason::InvalidLength),
+        (vec![1, 0, 0], TailReason::InvalidEncoding),
+        // The same header again can be read but does not follow itself.
+        (framed(&raw)?, TailReason::Rule(Reject::Height)),
+        (vec![7], TailReason::Incomplete),
+    ];
+    let start = checkpoint::check(&record, Net::Automated).checked()?;
+    for (tail, reason) in tails {
+        let mut damaged = whole.clone();
+        damaged.extend_from_slice(&tail);
+        std::fs::write(dir.file(), &damaged).checked()?;
+        // Inspection sees the verified prefix and repairs nothing.
+        let seen = HeaderChain::inspect_published(&dir.0, start.clone(), tip.total_work, tip.hash, |c| c.tip()).checked()?;
+        assert_eq!(seen, tip);
+        assert_eq!(std::fs::read(dir.file()).checked()?, damaged);
+        let (chain, opened) = HeaderChain::open_published(
+            &dir.0, Net::Automated, &record, tip.total_work, tip.hash).checked()?;
+        assert_eq!(chain.tip(), tip);
+        assert_eq!(opened.cut_bytes, tail.len() as u64);
+        assert_eq!(opened.tail.checked()?.reason, reason);
+        drop(chain);
+        assert_eq!(std::fs::read(dir.file()).checked()?, whole);
+    }
+    // The last published record, its length zeroed or one byte of it changed.
+    let last = whole.len() - raw.len() - 2;
+    for (at, len) in [(last, 2), (last + 40, 1)] {
+        let mut damaged = whole.clone();
+        for byte in damaged.get_mut(at..at + len).checked()? {
+            *byte = if len == 2 { 0 } else { *byte ^ 1 };
+        }
+        std::fs::write(dir.file(), &damaged).checked()?;
+        let refused = HeaderChain::open_published(
+            &dir.0, Net::Automated, &record, tip.total_work, tip.hash).err();
+        assert_eq!(refused, Some(OpenError::Io(std::io::ErrorKind::InvalidData)));
+        assert_eq!(std::fs::read(dir.file()).checked()?, damaged);
+    }
+    Ok(())
+}
+
 #[test]
 fn legacy_offline_inspection_keeps_its_lock_and_creates_no_files() -> TestResult {
     let mut main = TestChain::new();

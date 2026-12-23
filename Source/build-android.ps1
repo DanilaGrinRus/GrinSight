@@ -326,7 +326,8 @@ $manifestText = @'
         android:roundIcon="@mipmap/ic_launcher_round"
         android:hasCode="true"
         android:extractNativeLibs="true"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules">
         <service
             android:name=".CoreService"
             android:process=":core"
@@ -471,6 +472,8 @@ if ($LocalXT) {
         '-keyalg','RSA','-keysize','2048','-validity','3650','-dname','CN=GrinSight XT Local','-noprompt')
     if ($c -ne 0) { throw 'XT test certificate generation failed.' }
 }
+# A host with the test board must not look like the release. XT already has a name of its own.
+$mark = if ($LocalXT) { '' } else { Get-GrinSightPackageMark }
 $releaseApks = @{}
 foreach ($t in $targets) {
     $abi = $t.abi
@@ -478,7 +481,7 @@ foreach ($t in $targets) {
     $selected = @($libs | Where-Object { $_.abi -eq $abi })
     $unsigned = Join-Path $out "base-$label.apk"
     $aligned = Join-Path $out "aligned-$label.apk"
-    $apk = Join-Path $out "GrinSight-$version-android-$label.apk"
+    $apk = Join-Path $out "GrinSight-$version$mark-android-$label.apk"
     [IO.File]::Copy($base, $unsigned, $false)
     $zip = [IO.Compression.ZipFile]::Open($unsigned, 'Update')
     try {
@@ -491,7 +494,7 @@ foreach ($t in $targets) {
     & py -3 $pathCheck check $root $aligned
     if ($LASTEXITCODE -ne 0) { throw "Android package contains build paths for $abi." }
     if ($UnsignedCandidate) {
-        $apk = Join-Path $out "GrinSight-$version-android-$label-UNSIGNED.apk"
+        $apk = Join-Path $out "GrinSight-$version$mark-android-$label-UNSIGNED.apk"
         Assert-ApkLyrebird $aligned @($abi) $libs
         [IO.File]::Copy($aligned, $apk, $false)
     } elseif ($LocalXT) {

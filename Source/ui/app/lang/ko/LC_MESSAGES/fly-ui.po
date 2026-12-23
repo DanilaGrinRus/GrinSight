@@ -11883,3 +11883,11 @@ msgstr "결제됨 · 늦어도 블록 {}까지 체인에 포함됨"
 #. runtime
 msgid "The outcome of this payment is not known yet. Do not pay again."
 msgstr "이 결제의 결과를 아직 알 수 없습니다. 다시 결제하지 마세요."
+
+#. runtime
+msgid "The reply to a payment you accepted is saved, but its delivery is not confirmed. Open the payment in All payments, press “Show the Slatepack text” and pass the text to the sender by hand."
+msgstr "수락한 결제에 대한 응답은 저장되었지만 전달이 확인되지 않았습니다. 전체 결제 목록에서 해당 결제를 열고 Slatepack 텍스트를 표시한 다음 보낸 사람에게 직접 전달하세요."
+
+#. runtime
+msgid "You agreed to an invoice, and its issuer still needs your reply. Paste the same invoice in “Receive” again: the wallet gives the reply and pays nothing twice."
+msgstr "청구서에 동의했지만 발행자에게 아직 응답이 필요합니다. '받기'에 같은 청구서를 다시 붙여넣으세요. 지갑이 응답을 제공하며 두 번 결제하지 않습니다."

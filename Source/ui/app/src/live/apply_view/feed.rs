@@ -42,6 +42,9 @@ struct Position {
     time: u64,
     index: usize,
     action: OpRef,
+    /// The money moved, so it belongs in the totals. A payment that failed
+    /// or was let go keeps its line, but its money never left.
+    moved: bool,
 }
 
 struct Rows {
@@ -56,8 +59,8 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         .saturating_add(view.past.len());
     let mut order = Vec::with_capacity(count);
     let mut details = Vec::with_capacity(count);
-    let mut add = |time, action, line| {
-        order.push(Position { time, index: details.len(), action });
+    let mut add = |time, action, moved, line| {
+        order.push(Position { time, index: details.len(), action, moved });
         details.push(line);
     };
     let mut waits = Vec::new();
@@ -104,7 +107,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         let way = if own_one || tor_failed || history_catching_up { None } else { payment_steps::outgoing(row, now) };
         let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
         let time = op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested"));
-        add(time, action, OpLine {
+        add(time, action, row.state == "confirmed" || row.kernel_height.is_some(), OpLine {
             who: who.into(), sub: sub.into(), amount: format!("−{}", amount(left)).into(), tone,
             cancelled: row.state == "cancelled",
             block: row.exact_kernel_height().map_or_else(|| "—".to_string(), crate::sync::spaced).into(),
@@ -168,7 +171,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         } else { label };
         let way = payment_steps::incoming(row, history_catching_up);
         let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
-        add(op_time(row.kernel_height, row.made, !row.abandoned && !row.in_chain()), action, OpLine {
+        add(op_time(row.kernel_height, row.made, !row.abandoned && !row.in_chain()), action, true, OpLine {
             who: if row.orkoswap { "OrkoSwap".into() } else if sender.is_empty() { tr("Incoming", "Входящий").into() } else { sender.clone() },
             sub: sub.into(),
             amount: format!("+{}", amount(row.value)).into(),
@@ -192,7 +195,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
     // money that came with no record of a payment has its line too (K194)
     for row in &view.found {
         let (label, tone) = found_words(row, view.history_tip, view.k_conf, history_catching_up);
-        add(op_time(Some(row.height), None, false), OpRef::None, OpLine {
+        add(op_time(Some(row.height), None, false), OpRef::None, true, OpLine {
             who: tr("Incoming", "Входящий").into(), sub: label.into(), amount: format!("+{}", amount(row.value)).into(), tone,
             block: if row.by_search { "—".into() } else { crate::sync::spaced(row.height).into() },
             seen_by: if row.by_search { crate::sync::spaced(row.height).into() } else { SharedString::new() },
@@ -205,7 +208,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
     // 0.5.2B-ref: what the same words spent elsewhere (grin-wallet, another
     // copy): one line a block, so that money does not leave without a trace
     for &(height, value, outputs) in &view.spent_elsewhere {
-        add(op_time(Some(height), None, false), OpRef::None, OpLine {
+        add(op_time(Some(height), None, false), OpRef::None, true, OpLine {
             who: tr("Spent outside GrinSight", "Потрачено вне GrinSight").into(),
             sub: fill(tr("in block {} · outputs: {}", "в блоке {} · выходов: {}"), &[&crate::sync::spaced(height), &outputs.to_string()]).into(),
             amount: format!("−{}", amount(value)).into(),
@@ -232,7 +235,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             (format!("{mark} · {}", recipient_and_fee(row.value, fee)), row.value.saturating_add(fee))
         };
         let exact = row.height.filter(|_| !row.height_bound);
-        add(op_time(row.height, None, false), OpRef::None, OpLine {
+        add(op_time(row.height, None, false), OpRef::None, true, OpLine {
             who: who.into(),
             sub: sub.into(),
             amount: format!("{}{}", if row.incoming { "+" } else { "−" }, amount(value)).into(),
@@ -274,7 +277,7 @@ pub(super) fn show(
     let mut refs = Vec::with_capacity(order.len());
     // 0.5.3B: the journal's tiles: the last 30 days in and out, what is under way
     let (mut came, mut went, mut under_way) = (0u64, 0u64, 0i32);
-    for Position { time, index, action } in order {
+    for Position { time, index, action, moved } in order {
         let Some(line) = details.get_mut(index) else { continue };
         line.day = day_of(time);
         line.cancel = action.cancels();
@@ -282,7 +285,7 @@ pub(super) fn show(
         if !line.cancelled {
             if time == u64::MAX {
                 under_way = under_way.saturating_add(1);
-            } else if view.history_tip.is_some_and(|tip| tip.saturating_sub(time) <= 30 * 1440) {
+            } else if moved && view.history_tip.is_some_and(|tip| tip.saturating_sub(time) <= 30 * 1440) {
                 let value = parse_amount(line.amount.trim_start_matches(['+', '−', '-'])).unwrap_or(0);
                 if line.incoming { came = came.saturating_add(value); }
                 else { went = went.saturating_add(value); }
@@ -413,5 +416,35 @@ fn unchanged_feed_keeps_models_and_changed_rows_replace_only_affected_lists() ->
     poll("b", 8);
     assert!(latest != app.get_ops() && funding != market.get_funding_ops());
     assert!(carded == app.get_op_carded());
+    Ok(())
+}
+
+/// "Sent in 30 days" counts what left the wallet: an invoice payment taken
+/// back, or a reserve let go, keeps its line but not its amount.
+#[test]
+fn a_payment_that_never_left_is_not_counted_as_sent() -> crate::checked::TestResult {
+    use crate::checked::Checked;
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window))).checked()?;
+    let app = App::new().checked()?;
+    let mut flow = Flow::default();
+    let sent = SendRow { op: "sent".into(), slate_id: "1".into(), amount: 7_000_000_000, fee: 20_000_000,
+        state: "confirmed".into(), made: Some(95), kernel_height: Some(96), ..Default::default() };
+    let returned = SendRow { op: "invoice".into(), slate_id: "2".into(), amount: 50_000_000_000, fee: 20_000_000,
+        invoice: true, state: "dead".into(), made: Some(90), ..Default::default() };
+    let back = SendRow { op: "back".into(), slate_id: "3".into(), amount: 49_000_000_000, fee: 20_000_000,
+        replaces: Some("invoice".into()), state: "confirmed".into(), made: Some(91), kernel_height: Some(92), ..Default::default() };
+    let released = SendRow { op: "let go".into(), slate_id: "4".into(), amount: 3_000_000_000, fee: 20_000_000,
+        state: "released".into(), made: Some(93), ..Default::default() };
+    let own = IncomingRow { slate_id: "3".into(), value: 49_000_000_000, kernel_height: Some(92),
+        status: "confirmed".into(), ..Default::default() };
+    let view = View { sends: vec![sent, returned, back, released], incoming: vec![own],
+        history_tip: Some(100), k_conf: 10, ..View::default() };
+    show(&app, &mut flow, &view, 0, 1_700_000_000, false);
+    assert_eq!(app.get_all_ops().row_count(), 4, "every payment keeps its line");
+    // the payment with its fee, and only the fee of the return to itself
+    assert_eq!(app.get_ops_went().as_str(), format!("−{}", amount(7_040_000_000)));
+    assert_eq!(app.get_ops_under_way(), 0);
     Ok(())
 }

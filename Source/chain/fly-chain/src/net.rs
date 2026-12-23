@@ -37,13 +37,14 @@ impl Route {
         matches!(self, Self::Tor(_))
     }
 
-    /// A validated archive reply shows that an established circuit is
-    /// working. Timeouts on newly dialled peers must not tear it down.
-    pub(crate) fn archive_progress(&self) {
+    /// Data on an established link shows that this client is working.
+    /// Timeouts on newly dialled peers must not tear it down: every open
+    /// link runs inside it and would be closed with it.
+    pub(crate) fn link_progress(&self) {
         let Self::Tor(route) = self else { return };
         let Ok(mut state) = route.state.try_lock() else { return };
-        if let TorState::Ready { last_piece, failures, .. } = &mut *state {
-            *last_piece = Some(Instant::now());
+        if let TorState::Ready { last_data, failures, .. } = &mut *state {
+            *last_data = Some(Instant::now());
             *failures = 0;
         }
     }
@@ -210,7 +211,7 @@ impl Route {
 enum TorState {
     Idle,
     Starting,
-    Ready { tor: Arc<fly_chain_tor::Tor>, failures: u8, last_piece: Option<Instant> },
+    Ready { tor: Arc<fly_chain_tor::Tor>, failures: u8, last_data: Option<Instant> },
     // One short-lived probe shares its bootstrapped client between candidates.
     // An endpoint timeout must not restart Tor underneath another candidate.
     Probe(Arc<fly_chain_tor::Tor>),
@@ -260,8 +261,8 @@ pub(crate) fn restart_error(failures: &mut u8, error: Option<fly_chain_tor::TorE
     None
 }
 
-fn sync_restart_error(failures: &mut u8, error: Option<fly_chain_tor::TorError>, last_piece: Option<Instant>, now: Instant) -> Option<fly_chain_tor::TorError> {
-    if last_piece.is_some_and(|at| now.saturating_duration_since(at) < TOR_RESTART_DELAY) {
+fn sync_restart_error(failures: &mut u8, error: Option<fly_chain_tor::TorError>, last_data: Option<Instant>, now: Instant) -> Option<fly_chain_tor::TorError> {
+    if last_data.is_some_and(|at| now.saturating_duration_since(at) < TOR_RESTART_DELAY) {
         *failures = 0;
         return None;
     }
@@ -295,9 +296,9 @@ impl TorRoute {
 
     fn record_result(&self, used: &Arc<fly_chain_tor::Tor>, error: Option<fly_chain_tor::TorError>) {
         let Ok(mut state) = self.state.lock() else { return };
-        if let TorState::Ready { tor, failures, last_piece } = &mut *state {
+        if let TorState::Ready { tor, failures, last_data } = &mut *state {
             if !Arc::ptr_eq(used, tor) { return; }
-            if let Some(error) = sync_restart_error(failures, error, *last_piece, Instant::now()) {
+            if let Some(error) = sync_restart_error(failures, error, *last_data, Instant::now()) {
                 *state = TorState::Failed(Instant::now(), error);
             }
         }
@@ -329,7 +330,7 @@ impl TorRoute {
             });
             if let Ok(mut state) = route.state.lock() {
                 *state = match tor {
-                    Ok(tor) => TorState::Ready { tor: Arc::new(tor), failures: 0, last_piece: None },
+                    Ok(tor) => TorState::Ready { tor: Arc::new(tor), failures: 0, last_data: None },
                     Err(error) => TorState::Failed(Instant::now(), error),
                 };
                 route.changed.notify_all();
@@ -513,6 +514,22 @@ mod tests {
         let stalled = now + TOR_RESTART_DELAY;
         for expected in [None, None, late] {
             assert_eq!(sync_restart_error(&mut failures, late, Some(now), stalled), expected);
+        }
+    }
+
+    /// Idle links answer a ping every ten seconds, dead referrals time out
+    /// after eight. The client goes only once the links are silent too.
+    #[test]
+    fn answers_to_pings_outweigh_dead_referrals_until_they_stop() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let late = Some(fly_chain_tor::TorError::Late);
+        let mut failures = 0;
+        for (dial, pong) in [(8, 0), (16, 10), (24, 20), (32, 30), (34, 30)] {
+            assert_eq!(sync_restart_error(&mut failures, late, Some(at(pong)), at(dial)), None);
+        }
+        for (dial, expected) in [(45, None), (53, None), (61, late)] {
+            assert_eq!(sync_restart_error(&mut failures, late, Some(at(30)), at(dial)), expected);
         }
     }
 

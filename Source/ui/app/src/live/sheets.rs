@@ -37,6 +37,31 @@ pub(super) fn sheet_error(app: &App, message: impl Into<SharedString>) {
     app.set_sheet_error(message.into());
 }
 
+/// The opening of a sheet that asked the wallet for something. A sheet can
+/// be closed while the wallet works, and an answer may touch only the sheet
+/// that asked for it. For sheets that show one payment its id tells the same.
+pub(super) struct Asker {
+    sheet: i32,
+    turn: u64,
+}
+
+impl Asker {
+    pub(super) fn now(app: &App) -> Self {
+        Self { sheet: app.get_sheet(), turn: with(|f| f.sheet_turn) }
+    }
+
+    /// Whether the same opening of that sheet still stands.
+    pub(super) fn is_open(&self, app: &App) -> bool {
+        app.get_sheet() == self.sheet && with(|f| f.sheet_turn) == self.turn
+    }
+}
+
+/// A refusal is said in the sheet that asked (`open`), or, once it is gone,
+/// in the line above the payments: never in the sheet of something else.
+pub(super) fn answer_error(app: &App, open: bool, message: impl Into<SharedString>) {
+    if open { sheet_error(app, message); } else { app.set_wait_note(message.into()); }
+}
+
 /// Names a payment's recipient by О8: a contact only for the very address
 /// stored for it.
 pub(super) fn who_of(f: &Flow, to_address: Option<&str>) -> (String, String, Vec<SharedString>) {
@@ -395,13 +420,15 @@ pub(super) fn pay_invoice(app: &App, flow: InvoiceFlow) {
             move || client.call(method, params, SIGN)
         },
         move |app, paid| {
+            let open = app.get_sheet() == 10 && with(|f| f.invoice.as_ref() == Some(&flow));
             refresh(app);
             match paid {
                 Ok(paid) if flow.request_id.is_some() => payment_request::paid(app, &flow, &paid),
-                Ok(paid) => show_invoice_reply(app, &paid, false),
-                Err(e) if signing_wait_error(&e) => wait_for_signing_chain(app),
-                Err(e) if flow.request_id.is_some() => sheet_error(app, payment_request::error(&e)),
-                Err(e) => sheet_error(app, say_invoice(&e)),
+                Ok(paid) if open => show_invoice_reply(app, &paid, false),
+                Ok(_) => app.set_wait_note(tr("You agreed to an invoice, and its issuer still needs your reply. Paste the same invoice in “Receive” again: the wallet gives the reply and pays nothing twice.", "Вы согласились оплатить счёт, и тому, кто его выставил, ещё нужен ваш ответ. Вставьте тот же счёт в «Получить» ещё раз: кошелёк выдаст ответ и дважды не заплатит.").into()),
+                Err(e) if signing_wait_error(&e) => if open { wait_for_signing_chain(app) },
+                Err(e) if flow.request_id.is_some() => answer_error(app, open, payment_request::error(&e)),
+                Err(e) => answer_error(app, open, say_invoice(&e)),
             }
         },
     );
@@ -523,13 +550,18 @@ pub(super) fn wire_sheets(app: &App) {
         let Some(client) = client() else { return };
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
+        let op = flow.op.clone();
         spawn(
             &app,
-            move || client.call("paycore.onion.send", json!({ "op": flow.op }), QUICK).map(|_| flow.op),
+            move || client.call("paycore.onion.send", json!({ "op": flow.op }), QUICK),
             move |app, out| {
+                // another payment's text may be open by now: its title and state are its own
+                if app.get_sheet() != 2 || !app.get_out_can_tor() || !with(|f| f.send.as_ref().is_some_and(|shown| shown.op == op)) {
+                    return refresh(app);
+                }
                 app.set_sheet_busy(false);
                 match out {
-                    Ok(op) => {
+                    Ok(_) => {
                         app.set_out_title(tr("Payment sent over Tor", "Платёж отправлен через Tor").into());
                         app.set_out_note(TOR_SENT_NOTE().into());
                         app.set_out_waiting(true);
@@ -921,29 +953,35 @@ pub(super) fn sign_payment(app: &App, flow: SendFlow, direct: bool) {
     let Some(client) = client() else { return };
     app.set_sheet_busy(true);
     app.set_sheet_error(SharedString::new());
+    let signed = flow.op.clone();
     spawn(
         app,
         move || {
             client.call("paycore.send.finalize_held", json!({ "op": flow.op }), SIGN)?;
             // a failed hand-over is retried by the wallet itself
             let _ = client.call("paycore.send.broadcast", resend_params(&flow.op, direct), SIGN);
-            Ok::<_, CallError>(flow.op)
+            Ok::<_, CallError>(())
         },
-        move |app, out| match out {
-            Ok(op) => {
-                with(|f| {
+        move |app, out| {
+            let same = with(|f| f.send.as_ref().is_some_and(|shown| shown.op == signed));
+            // the window may be closed by now, or show another payment
+            let open = same && app.get_sheet() == 3;
+            match out {
+                Ok(()) => {
                     // the window's payment is forgotten only if it is the one that was signed
-                    if f.send.as_ref().is_some_and(|shown| shown.op == op) {
-                        f.send = None;
+                    if same { with(|f| f.send = None); }
+                    if open { close_sheet(app); }
+                    refresh(app);
+                }
+                Err(e) if signing_wait_error(&e) => if open { wait_for_signing_chain(app) } else { refresh(app) },
+                Err(e) => {
+                    if open {
+                        app.set_sign_can_cancel(!matches!(&e, CallError::Rpc { name, message, .. } if name == "unknown_outcome" || (name == "refused" && message == "signing session ended; start a new exchange")));
+                    } else {
+                        refresh(app);
                     }
-                });
-                close_sheet(app);
-                refresh(app);
-            }
-            Err(e) if signing_wait_error(&e) => wait_for_signing_chain(app),
-            Err(e) => {
-                app.set_sign_can_cancel(!matches!(&e, CallError::Rpc { name, message, .. } if name == "unknown_outcome" || (name == "refused" && message == "signing session ended; start a new exchange")));
-                sheet_error(app, say(&e));
+                    answer_error(app, open, say(&e));
+                }
             }
         },
     );

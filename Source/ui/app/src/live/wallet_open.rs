@@ -79,6 +79,12 @@ pub(super) enum OpenMode {
     Unlock(Zeroizing<String>),
 }
 
+/// What the wallet that was open before left in the queue names its payments
+/// and contacts: the next wallet must not show them as its own.
+pub(super) fn forget_notes(notes: &Notes) {
+    if let Ok(mut queued) = notes.lock() { queued.clear(); }
+}
+
 pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, mode: OpenMode) {
     if app.get_page() != 0 || app.get_busy() {
         return;
@@ -103,6 +109,7 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, mode: Open
         previous
     });
     let launch = HostLaunch::prepare(app, latest.configuration.policy, notes.clone());
+    let queued = notes.clone();
     app.set_busy(true);
     spawn(app, move || {
         let (host, connection) = launch.start(&latest.configuration)?;
@@ -114,6 +121,8 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, mode: Open
         match restarted {
             Ok((host, connection, status, configuration)) => {
                 install_host(host);
+                // the old wallet's process is gone and this one is still locked
+                forget_notes(&queued);
                 if let Some(connection) = connection { connection::update(app, connection); }
                 publish_network(app, configuration);
                 let none = status.get("profile").and_then(Value::as_str) == Some("none");

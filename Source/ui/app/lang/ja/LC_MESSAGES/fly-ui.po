@@ -11883,3 +11883,11 @@ msgstr "支払い済み · 遅くともブロック {} までにチェーンに�
 #. runtime
 msgid "The outcome of this payment is not known yet. Do not pay again."
 msgstr "この支払いの結果はまだ分かりません。もう一度支払わないでください。"
+
+#. runtime
+msgid "The reply to a payment you accepted is saved, but its delivery is not confirmed. Open the payment in All payments, press “Show the Slatepack text” and pass the text to the sender by hand."
+msgstr "承認した支払いへの返信は保存されましたが、配信は確認されていません。すべての支払いの一覧でその支払いを開き、Slatepack テキストを表示して、送信者に手動で渡してください。"
+
+#. runtime
+msgid "You agreed to an invoice, and its issuer still needs your reply. Paste the same invoice in “Receive” again: the wallet gives the reply and pays nothing twice."
+msgstr "請求書に同意しましたが、発行者はまだあなたの返信を必要としています。「受け取る」に同じ請求書をもう一度貼り付けてください。ウォレットが返信を表示し、二重に支払うことはありません。"

@@ -47,6 +47,7 @@ pub(super) fn wire(app: &App) {
         let Some(client) = client() else { return };
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
+        let asker = Asker::now(&app);
         spawn(
             &app,
             move || {
@@ -57,7 +58,9 @@ pub(super) fn wire(app: &App) {
                     _ => Zeroizing::new(String::new()),
                 })
             },
-            |app, out| {
+            move |app, out| {
+                // the window was closed: the words are dropped, not shown over what is open now
+                if !asker.is_open(app) { return; }
                 app.set_sheet_busy(false);
                 match out {
                     Ok(words) if !words.is_empty() => {
@@ -81,6 +84,7 @@ pub(super) fn wire(app: &App) {
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
         app.set_security_note(SharedString::new());
+        let asker = Asker::now(&app);
         spawn(
             &app,
             move || {
@@ -91,7 +95,8 @@ pub(super) fn wire(app: &App) {
                     _ => Zeroizing::new(String::new()),
                 })
             },
-            |app, out| {
+            move |app, out| {
+                if !asker.is_open(app) { return; }
                 app.set_sheet_busy(false);
                 match out {
                     Ok(nsec) if nsec.starts_with("nsec1") => {
