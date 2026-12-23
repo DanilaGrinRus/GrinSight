@@ -1,8 +1,8 @@
-# GrinSight 0.5.6 · Verification and assumptions
+# GrinSight 0.6.1 · Verification and assumptions
 
 [Plain-language explanation](PROOFS_EN.md) · [Run the verifier](VERIFY_EN.md#point) · [All documents](README.md) · [Русский](MATHEMATICS_RU.md)
 
-## What each check establishes in 0.5.6
+## What each check establishes in 0.6.1
 
 | Question | Evidence | Limit |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | Which outputs belong to me? | The wallet tries to rewind each relevant range proof locally and checks what it recovered. | Recognising an output does not validate every historical transaction. |
 | Did my payment reach a block? | The wallet looks for the transaction kernel in the selected chain and counts confirmations. | Signing or delivering a message alone cannot establish inclusion. |
 
-The formulas and assumptions below apply to the published 0.5.6 release.
+The formulas and assumptions below apply to the published 0.6.1 release.
 
 Let $H_h$ denote the header at height $h$ and $S_h$ the chain state after that block. The header commits to outputs, range proofs and kernels through the corresponding tree roots. Write $\operatorname{work}(H_h)$ for the block work, $W_h = \sum_{i \le h} \operatorname{work}(H_i)$ for cumulative work and $r_h$ for the header tree (MMR) root in $H_h$.
 
@@ -34,7 +34,7 @@ $$
 
 The [release code](../Source/chain/gpu-point/src/receipt.rs) pins the 32-byte identifier $I^\*$ and the 112-byte record $G_{\text{Mainnet}}$. The file cannot choose its own verification program or starting record.
 
-Assuming a sound proof system, there is a sequence of headers from Mainnet genesis to $H_s$ that the program identified by $I^\*$ accepted. How thoroughly it checked linkage, difficulty, time, work and the header tree depends on that program. The v0.5.6 tag includes the [receipt verifier](../Source/chain/history-verify/README.md). The tag alone is insufficient to reproduce the guest program ID.
+Assuming a sound proof system, there is a sequence of headers from Mainnet genesis to $H_s$ that the program identified by $I^\*$ accepted. How thoroughly it checked linkage, difficulty, time, work and the header tree depends on that program. The v0.6.1 tag includes the [receipt verifier](../Source/chain/history-verify/README.md). The tag alone is insufficient to reproduce the guest program ID.
 
 The receipt says nothing about freshness: that $H_s$ lies on the best chain today is checked by sections 3 and 4.
 

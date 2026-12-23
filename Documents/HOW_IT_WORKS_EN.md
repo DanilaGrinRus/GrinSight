@@ -1,12 +1,16 @@
-# First steps with GrinSight 0.5.6
+# First steps with GrinSight 0.6.1
 
-[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.6) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
+[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.1) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
 
-## Export a profile
+## Transfer file: save, check, restore
 
-**Profile export.** Open Settings → Recovery → Transfer file. Confirm the wallet password and choose a separate password for the encrypted `.gst` file. On Android, select the destination in the system file picker.
+**Save.** Open Settings → Recovery → Transfer file. Confirm the wallet password and choose a separate password for the `.gst` file. On Android, pick the place in the system file picker.
 
-**Important.** Version 0.5.6 supports export only. The file contains history, contacts, settings, communication keys and any saved exchange token. Keep it separate from its password. It excludes recovery words and spending keys. You still need the wallet recovery words to recover coins.
+**Check.** In the same window choose a file and enter its password. The wallet tells you whether the copy can be read and belongs to this wallet.
+
+**Restore.** On the new device choose to restore from words and say that you have a transfer file too. You need the words, the file and its password. Contacts, messages, groups and past payments come back. The wallet finds your coins from the words. Do not use the old device with the same words alongside the new one.
+
+**Important.** The file holds no recovery words and no spending keys. The board, the exchange and the GlauxMail key do not come back from it. Keep the file apart from its password.
 
 ## Where to start
 
@@ -61,6 +65,12 @@ If the amount still looks wrong, keep your profile. Note the version, network, b
 
 Before signing, check the amount the recipient gets and the total leaving your wallet. For example, with a hypothetical 0.02 GRIN fee deducted from 1 GRIN, the recipient gets 0.98 GRIN. If the fee is on top of 1 GRIN, you spend 1.02 GRIN. Check the actual fee in the wallet.
 
+**How long a payment waits.** A payment to a contact over Nostr waits for the recipient for up to 7 days. Keep your own wallet open until the reply arrives: after closing or locking it the payment can no longer be signed, and you have to cancel it and send again.
+
+### Till
+
+Turn it on in Settings → Operations → Turn on till mode, then open Receive → Open the till. Enter the amount and show the buyer the screen with the QR code. When a payment of exactly that amount arrives, press Accept: the buyer's wallet waits about 40 seconds for the answer. Hand over the goods once it says "Paid", which appears only after confirmations on the chain.
+
 ## My connection dropped during payment
 
 Open **All payments** and select the payment. A delivered message alone cannot tell you if the payment reached a block.
@@ -79,7 +89,7 @@ New wallets enable classifieds. Publishing requires your action. A name on a lis
 
 ### Listings
 
-Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.5.6. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
+Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.6.1. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
 
 ### Restore hidden authors
 
@@ -101,4 +111,4 @@ Open **Hidden authors** on the board or in the address book. On a phone, tap the
 | macOS | `~/Library/Application Support/GrinSight` |
 | Android | the app's own storage |
 
-[Release checks](RELEASE-0.5.6.md#en) · [All documents](README.md)
+[Release checks](RELEASE-0.6.1.md#en) · [All documents](README.md)
