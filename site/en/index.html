@@ -30,7 +30,7 @@
 <meta name="twitter:description" content="Verify the chain on your device. Send and receive GRIN without running a full node on Windows, macOS, Linux and Android.">
 <meta name="twitter:image" content="https://danilagrinrus.github.io/GrinSight/share/wallet-en.png">
 <title>GrinSight — a light wallet for Grin</title>
-<link rel="stylesheet" href="../style.css?v=expedition2">
+<link rel="stylesheet" href="../style.css?v=gallery056">
 <link rel="preload" as="image" type="image/webp" media="(max-width: 600px)" href="../expedition-1280.webp">
 <link rel="preload" as="image" type="image/webp" media="(min-width: 601px)" href="../expedition-1962.webp">
 <link rel="stylesheet" href="../lessons.css?v=1">
@@ -132,20 +132,37 @@
 </section>
 <div class="band"><div class="wrap benefits"><a href="#guide"><svg class="icon" aria-hidden="true"><use href="#icon-key-round"/></svg><span><b>Your keys</b><small>Stored on your device</small></span></a><a href="#checks"><svg class="icon" aria-hidden="true"><use href="#icon-shield-check"/></svg><span><b>Chain checks</b><small>Built into the wallet</small></span></a><a href="#guide"><svg class="icon" aria-hidden="true"><use href="#icon-route"/></svg><span><b>Tor support</b><small>Choose your route</small></span></a><a href="https://github.com/DanilaGrinRus/GrinSight"><svg class="icon" aria-hidden="true"><use href="#icon-code-xml"/></svg><span><b>Open source</b><small>Explore on GitHub</small></span></a></div></div>
 <section class="wrap block showcase" id="views">
-  <div class="heading"><div><div class="label">Interface</div><h2>Inside the wallet</h2></div>
-    <div class="switches" role="group" aria-label="Wallet display" hidden><button type="button" aria-pressed="true" data-view="flow"><svg class="icon" aria-hidden="true"><use href="#icon-rows-3"/></svg> Feed</button><button type="button" aria-pressed="false" data-view="main"><svg class="icon" aria-hidden="true"><use href="#icon-layout-dashboard"/></svg> Dashboard</button><button type="button" aria-pressed="false" data-view="phone"><svg class="icon" aria-hidden="true"><use href="#icon-smartphone"/></svg> Android</button></div>
+  <div class="heading"><div><div class="label">GrinSight 0.5.6</div><h2>Inside the wallet</h2></div>
+    <div class="switches" role="group" aria-label="Screenshots" hidden>
+      <button type="button" aria-pressed="true" aria-controls="screen-flow" data-view="flow"><svg class="icon" aria-hidden="true"><use href="#icon-layout-dashboard"/></svg> Wallet</button>
+      <button type="button" aria-pressed="false" aria-controls="screen-main" data-view="main"><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg> Send</button>
+      <button type="button" aria-pressed="false" aria-controls="screen-phone" data-view="phone"><svg class="icon" aria-hidden="true"><use href="#icon-smartphone"/></svg> Android</button>
+    </div>
   </div>
-  <div class="screens"><figure class="screen flow" id="screen-flow">
-        <button class="enlarge" aria-label="Enlarge · Feed"><img loading="lazy" src="../shot-flow-en.png?v=0.5.3A" alt="Feed · GrinSight"><span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span></button>
-        <figcaption>The feed brings payments, contacts and conversations together. It is the default on Windows and Linux.</figcaption>
-      </figure><figure class="screen main" id="screen-main">
-        <button class="enlarge" aria-label="Enlarge · Dashboard"><img loading="lazy" src="../shot-main-en.png?v=0.5.3A" alt="Dashboard · GrinSight"><span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span></button>
-        <figcaption>See your balance, verification progress and latest transactions together.</figcaption>
-      </figure><figure class="screen phone" id="screen-phone">
-        <button class="enlarge" aria-label="Enlarge · Android"><img loading="lazy" src="../shot-phone-en.png?v=0.5.3A" alt="Android · GrinSight"><span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span></button>
-        <figcaption>On your phone, find your wallet address and messaging key under My details.</figcaption>
-      </figure></div>
-  <p class="micro center">Screenshots use demo data.</p>
+  <div class="screens">
+    <figure class="screen flow" id="screen-flow">
+      <button class="enlarge" type="button" aria-label="Enlarge · wallet">
+        <img loading="lazy" width="1320" height="840" src="../shot-flow-en.png?v=0.5.6" alt="GrinSight 0.5.6 wallet with the balance, payment history and contacts">
+        <span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span>
+      </button>
+      <figcaption>See your balance and recent payments on the left. Open a conversation or review a payment request on the right.</figcaption>
+    </figure>
+    <figure class="screen main" id="screen-main">
+      <button class="enlarge" type="button" aria-label="Enlarge · payment options">
+        <img loading="lazy" width="1440" height="900" src="../shot-main-en.png?v=0.5.6" alt="Choosing how to send GRIN to a contact using Nostr, Tor, GlauxMail or Slatepack">
+        <span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span>
+      </button>
+      <figcaption>Use Auto or choose how to send GRIN. Each channel shows whether you’ve verified the contact.</figcaption>
+    </figure>
+    <figure class="screen phone" id="screen-phone">
+      <button class="enlarge" type="button" aria-label="Enlarge · Android wallet">
+        <img loading="lazy" width="824" height="1824" src="../shot-phone-en.png?v=0.5.6" alt="GrinSight on Android with a payment request and recent transactions">
+        <span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span>
+      </button>
+      <figcaption>See your balance, payment requests and recent transactions on one screen. The bottom bar opens People, the board and markets.</figcaption>
+    </figure>
+  </div>
+  <p class="micro center">Screenshots use sample Testnet data.</p>
 </section>
 <section class="ink" id="checks">
   <div class="wrap block">
@@ -459,7 +476,7 @@
       </div>
 </div></footer>
 <dialog id="viewer" aria-label="Media viewer"><button class="dismiss" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg></button><div class="media"></div></dialog>
-<script src="../site.js?v=static2" defer></script>
+<script src="../site.js?v=gallery056" defer></script>
 <script src="../lessons.js?v=1" defer></script>
 <script src="../stories.js?v=7" defer></script>
 </body>

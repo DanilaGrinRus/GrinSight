@@ -30,7 +30,7 @@
 <meta name="twitter:description" content="Кошелёк проверяет цепь на вашем устройстве. Отправляйте и получайте GRIN без полной ноды на Windows, macOS, Linux и Android.">
 <meta name="twitter:image" content="https://danilagrinrus.github.io/GrinSight/share/wallet-ru.png">
 <title>GrinSight — лёгкий кошелёк для Grin</title>
-<link rel="stylesheet" href="style.css?v=expedition2">
+<link rel="stylesheet" href="style.css?v=gallery056">
 <link rel="preload" as="image" type="image/webp" media="(max-width: 600px)" href="expedition-1280.webp">
 <link rel="preload" as="image" type="image/webp" media="(min-width: 601px)" href="expedition-1962.webp">
 <link rel="stylesheet" href="lessons.css?v=1">
@@ -132,20 +132,37 @@
 </section>
 <div class="band"><div class="wrap benefits"><a href="#guide"><svg class="icon" aria-hidden="true"><use href="#icon-key-round"/></svg><span><b>Свои ключи</b><small>Хранятся на устройстве</small></span></a><a href="#checks"><svg class="icon" aria-hidden="true"><use href="#icon-shield-check"/></svg><span><b>Проверка цепи</b><small>Внутри кошелька</small></span></a><a href="#guide"><svg class="icon" aria-hidden="true"><use href="#icon-route"/></svg><span><b>Связь через Tor</b><small>Включается по выбору</small></span></a><a href="https://github.com/DanilaGrinRus/GrinSight"><svg class="icon" aria-hidden="true"><use href="#icon-code-xml"/></svg><span><b>Открытый код</b><small>Исходники на GitHub</small></span></a></div></div>
 <section class="wrap block showcase" id="views">
-  <div class="heading"><div><div class="label">Интерфейс</div><h2>Кошелёк изнутри</h2></div>
-    <div class="switches" role="group" aria-label="Вид кошелька" hidden><button type="button" aria-pressed="true" data-view="flow"><svg class="icon" aria-hidden="true"><use href="#icon-rows-3"/></svg> Лента</button><button type="button" aria-pressed="false" data-view="main"><svg class="icon" aria-hidden="true"><use href="#icon-layout-dashboard"/></svg> Приборная панель</button><button type="button" aria-pressed="false" data-view="phone"><svg class="icon" aria-hidden="true"><use href="#icon-smartphone"/></svg> Android</button></div>
+  <div class="heading"><div><div class="label">GrinSight 0.5.6</div><h2>Кошелёк изнутри</h2></div>
+    <div class="switches" role="group" aria-label="Снимки экрана" hidden>
+      <button type="button" aria-pressed="true" aria-controls="screen-flow" data-view="flow"><svg class="icon" aria-hidden="true"><use href="#icon-layout-dashboard"/></svg> Кошелёк</button>
+      <button type="button" aria-pressed="false" aria-controls="screen-main" data-view="main"><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg> Отправить</button>
+      <button type="button" aria-pressed="false" aria-controls="screen-phone" data-view="phone"><svg class="icon" aria-hidden="true"><use href="#icon-smartphone"/></svg> Android</button>
+    </div>
   </div>
-  <div class="screens"><figure class="screen flow" id="screen-flow">
-        <button class="enlarge" aria-label="Увеличить · Лента"><img loading="lazy" src="shot-flow-ru.png?v=0.5.3A" alt="Лента · GrinSight"><span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span></button>
-        <figcaption>Лента объединяет платежи, контакты и переписку. На Windows и Linux она открывается по умолчанию.</figcaption>
-      </figure><figure class="screen main" id="screen-main">
-        <button class="enlarge" aria-label="Увеличить · Приборная панель"><img loading="lazy" src="shot-main-ru.png?v=0.5.3A" alt="Приборная панель · GrinSight"><span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span></button>
-        <figcaption>Смотрите баланс, ход проверки и последние операции на одном экране.</figcaption>
-      </figure><figure class="screen phone" id="screen-phone">
-        <button class="enlarge" aria-label="Увеличить · Android"><img loading="lazy" src="shot-phone-ru.png?v=0.5.3A" alt="Android · GrinSight"><span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span></button>
-        <figcaption>На телефоне адрес и ключ для связи доступны в разделе «Мои реквизиты».</figcaption>
-      </figure></div>
-  <p class="micro center">На снимках показаны учебные данные.</p>
+  <div class="screens">
+    <figure class="screen flow" id="screen-flow">
+      <button class="enlarge" type="button" aria-label="Увеличить · главное окно">
+        <img loading="lazy" width="1320" height="840" src="shot-flow-ru.png?v=0.5.6" alt="Мой кошелёк в GrinSight 0.5.6 с балансом, лентой платежей и контактами">
+        <span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span>
+      </button>
+      <figcaption>Слева видны баланс и последние операции. Справа можно открыть беседу или проверить запрос на оплату.</figcaption>
+    </figure>
+    <figure class="screen main" id="screen-main">
+      <button class="enlarge" type="button" aria-label="Увеличить · выбор способа оплаты">
+        <img loading="lazy" width="1440" height="900" src="shot-main-ru.png?v=0.5.6" alt="Выбор способа отправки GRIN контакту через Nostr, Tor, GlauxMail или Slatepack">
+        <span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span>
+      </button>
+      <figcaption>Оставьте «Авто» или выберите способ отправки GRIN. Рядом с каналом видно, сверен ли контакт.</figcaption>
+    </figure>
+    <figure class="screen phone" id="screen-phone">
+      <button class="enlarge" type="button" aria-label="Увеличить · кошелёк на Android">
+        <img loading="lazy" width="824" height="1824" src="shot-phone-ru.png?v=0.5.6" alt="Кошелёк на Android с запросом на оплату и лентой операций">
+        <span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span>
+      </button>
+      <figcaption>Баланс, запросы на оплату и последние операции видны на одном экране. Внизу можно перейти к контактам, доске и бирже.</figcaption>
+    </figure>
+  </div>
+  <p class="micro center">Снимки сделаны на учебных данных Testnet.</p>
 </section>
 <section class="ink" id="checks">
   <div class="wrap block">
@@ -459,7 +476,7 @@
       </div>
 </div></footer>
 <dialog id="viewer" aria-label="Просмотр"><button class="dismiss" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg></button><div class="media"></div></dialog>
-<script src="site.js?v=static2" defer></script>
+<script src="site.js?v=gallery056" defer></script>
 <script src="lessons.js?v=1" defer></script>
 <script src="stories.js?v=8" defer></script>
 </body>

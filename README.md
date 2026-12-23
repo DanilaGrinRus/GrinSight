@@ -9,7 +9,16 @@ A **Grin** wallet for Windows, macOS, Linux and Android. Receive GRIN at your ad
 [Download 0.5.6](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.6) · [First steps](Documents/HOW_IT_WORKS_EN.md) · [Check your download](Documents/VERIFY_EN.md) · [All documents](Documents/README.md)
 
 <p align="center">
-  <img src="site/shot-flow-en.png" width="800" alt="GrinSight main window in feed mode, with sample data">
+  <picture>
+    <source media="(max-width: 600px)" srcset="site/shot-phone-en.png">
+    <img src="site/shot-flow-en.png" width="860" alt="GrinSight 0.5.6 showing a balance, a payment request and recent transactions on Testnet">
+  </picture>
+</p>
+<p align="center">
+  <a href="site/shot-flow-en.png">Desktop</a> ·
+  <a href="site/shot-main-en.png">How to send GRIN</a> ·
+  <a href="site/shot-phone-en.png">Android</a>
+  <br><em>Screenshots use sample Testnet data.</em>
 </p>
 
 ## What would you like to do?
