@@ -48,6 +48,24 @@ struct Saved {
     _legacy_direct_allowed: bool,
 }
 
+/// The sealed state of the exchange inside the profile.
+pub(super) fn settings(places: &Places, secrets: &Secrets) -> std::io::Result<ModuleFile> {
+    ModuleFile::new(
+        crate::session::exchange_dir(&places.profile, &secrets.instance),
+        &secrets.root,
+        DOMAIN,
+        MAX_STORE,
+    )
+}
+
+/// A new profile starts with the exchange on: prices and the order book need
+/// no account. Never overwrites an existing directory. The first opening pins
+/// this state in the guard, as it does for a profile without a witness.
+pub(super) fn initialize_new(file: ModuleFile) -> std::io::Result<()> {
+    crate::session::create_directory(file.directory(), false)?;
+    file.save(&Saved { enabled: true, ..Saved::default() })
+}
+
 impl Saved {
     fn remember(&mut self, id: &str, kind: funding::Kind) {
         // Legacy entries have no timestamps. Retire these before any new entry.
@@ -363,13 +381,7 @@ impl Service {
     }
 
     pub(super) fn with_witness(places: &Places, secrets: &Secrets, witness: Option<[u8; 16]>) -> Self {
-        let file = ModuleFile::new(
-            crate::session::exchange_dir(&places.profile, &secrets.instance),
-            &secrets.root,
-            DOMAIN,
-            MAX_STORE,
-        )
-        .and_then(|data| {
+        let file = settings(places, secrets).and_then(|data| {
             let directory = crate::session::guard_path(places, &secrets.instance)?.join("exchange-state");
             let witness = ModuleFile::new(directory, &secrets.root, b"GrinSight exchange state witness v1", 256)?;
             Ok(ExchangeFile { data, witness })

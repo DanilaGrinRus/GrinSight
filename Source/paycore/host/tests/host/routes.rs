@@ -185,7 +185,7 @@ fn service_form_is_revision_checked_and_persists_only_confirmed_choices() -> Tes
     host.ok("host.profile.create", json!({"network":"test","password":password}))?;
     host.ok("host.unlock", json!({"password":password}))?;
     let tor = host.ok("host.connection", json!({"action":"tor","way":"tor","bridges":"","checked":true}))?;
-    assert_eq!(host.ok("host.board.status", json!({}))?.get_or_null("enabled"), false);
+    assert_eq!(host.ok("host.board.status", json!({}))?.get_or_null("enabled"), true);
     let mut form = json!({"action":"services","expected_revision":tor.get_or_null("revision"),
         "board_route":"tor","exchange_route":"off","sync_over_tor":true,"nostr_direct":false});
     assert!(host.call("host.connection", form.clone())?.is_err());

@@ -1,23 +1,29 @@
 use super::*;
 
 #[test]
-fn unselected_board_is_off_at_creation_and_after_restart() -> TestResult {
+fn board_and_exchange_are_on_in_a_new_wallet_and_stay_off_once_turned_off() -> TestResult {
     let tmp = Temp::new("board-default")?;
     let open = || Proc::start(HOST_TEST, &tmp.0, "owner", None);
     let password = "local board default test";
     let mut host = open()?;
     create(&mut host, password, &[])?;
     host.ok("host.unlock", json!({"password":password}))?;
-    let board = host.ok("host.board.status", json!({}))?;
-    assert_eq!(board.get_or_null("enabled"), false);
-    assert_eq!(board.get_or_null("direct_allowed"), false);
-    assert_eq!(board.get_or_null("direct_only"), false);
+    for service in ["host.board", "host.exchange"] {
+        let status = host.ok(&format!("{service}.status"), json!({}))?;
+        assert_eq!(status.get_or_null("enabled"), true, "{service}");
+        // On is not a permission to show this device's address.
+        assert_eq!(status.get_or_null("direct_allowed"), false, "{service}");
+        assert_eq!(status.get_or_null("direct_only"), false, "{service}");
+        host.ok(&format!("{service}.configure"), json!({"enabled":false}))?;
+    }
     assert_eq!(host.end()?.0, 0);
     let mut host = open()?;
     host.ok("host.unlock", json!({"password":password}))?;
-    let board = host.ok("host.board.status", json!({}))?;
-    assert_eq!(board.get_or_null("enabled"), false);
-    assert_eq!(board.get_or_null("phase"), "off");
+    for service in ["host.board", "host.exchange"] {
+        let status = host.ok(&format!("{service}.status"), json!({}))?;
+        assert_eq!(status.get_or_null("enabled"), false, "{service}");
+        assert_eq!(status.get_or_null("phase"), "off", "{service}");
+    }
     assert_eq!(host.end()?.0, 0);
     Ok(())
 }

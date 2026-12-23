@@ -379,12 +379,13 @@ pub(super) fn settings(places: &Places, secrets: &Secrets) -> std::io::Result<Mo
     ModuleFile::new(directory(&places.profile, &secrets.instance), &secrets.root, DOMAIN, MAX_STORE)
 }
 
-/// A new profile waits for an explicit service choice. Never overwrite
-/// an existing directory or change the saved choice of an older profile.
-/// Direct grants, the publishing key and contact backups remain separate.
+/// A new profile starts with the board on. Never overwrite an existing
+/// directory or change the saved choice of an older profile. Direct grants,
+/// the publishing key and contact backups remain separate: without Tor the
+/// board still asks before it shows this device's address.
 pub(super) fn initialize_new(file: ModuleFile) -> std::io::Result<()> {
     crate::session::create_directory(file.directory(), false)?;
-    file.save(&Saved::default())
+    file.save(&Saved { enabled: true, ..Saved::default() })
 }
 
 pub(super) fn hash_bytes(text: &str) -> Option<[u8; 32]> {

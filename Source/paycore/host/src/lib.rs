@@ -1581,6 +1581,8 @@ impl Host {
             None => Value::Null,
         };
         let board_settings = board::settings(&self.places, &secrets);
+        #[cfg(feature = "exchange-orkoswap")]
+        let exchange_settings = exchange::settings(&self.places, &secrets);
         session::creation::checkpoint(&extra, "after_marker");
         // on a thread of its own: the chain selection of that thread and
         // the keychain end with it
@@ -1603,6 +1605,10 @@ impl Host {
         // report failed wallet creation or be retried on a later unlock.
         if board_settings.and_then(board::initialize_new).is_err() {
             eprintln!("fly-paycore-host: new profile saved with classifieds unavailable");
+        }
+        #[cfg(feature = "exchange-orkoswap")]
+        if exchange_settings.and_then(exchange::initialize_new).is_err() {
+            eprintln!("fly-paycore-host: new profile saved with the exchange off");
         }
         session::creation::checkpoint(&extra, "after_vault");
         unpublished.published();
