@@ -1562,6 +1562,12 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
         app.set_active_problems(0);
         market.set_board_enabled(true);
         market.set_board_phase("ready".into());
+        market.set_board_available(true);
+        market.set_board_route("tor".into());
+        market.set_exchange_available(true);
+        market.set_exchange_enabled(true);
+        market.set_exchange_ready(true);
+        market.set_exchange_route("tor".into());
         for (width, height, scale, sheet, name) in [(1320_u32, 840_u32, 1_u32, 0, "flow"), (1440, 900, 1, 1, "main"), (412, 912, 2, 0, "phone")] {
             app.global::<Device>().set_phone(width == 412);
             window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if scale == 2 { 2.0 } else { 1.0 } });
