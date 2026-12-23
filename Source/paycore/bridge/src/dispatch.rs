@@ -14,6 +14,7 @@ mod chain;
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(crate) fn dispatch(&mut self, method: &str, p: &Params<'_>) -> Result<Value, Fail> {
+        self.explain_mined_payments();
         match method {
             "paycore.info" => self.rpc_info(),
             "paycore.balance" => Ok(self.balance_json(&self.wallet_basis())),

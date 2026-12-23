@@ -147,6 +147,19 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         state::arr33(&self.st.sends.get(&state::hex(op))?.fin.as_ref()?.excess).ok()
     }
 
+    /// Payments the verified chain shows as mined below the kept blocks, now.
+    /// The search of old outputs marks such a payment as contested when it
+    /// left no change; this explains it. Not written: a changed chain takes
+    /// it back at once.
+    pub fn set_mined_in_history(&mut self, ops: impl IntoIterator<Item = OpId>) {
+        self.mined_in_history = ops.into_iter().collect();
+    }
+
+    /// Whether an unexplained conflict stops new payments.
+    pub(crate) fn contested(&self) -> bool {
+        self.st.any_contested(&self.mined_in_history)
+    }
+
     /// Signed outgoing payments whose kernel fell before the retained blocks
     /// and for which neither a body nor an old change output already suffices.
     /// The excess is for local matching only, never for a request to a peer.

@@ -600,6 +600,10 @@ pub(crate) fn parse_s1(s1: &[u8], tip_height: Option<u64>) -> Result<ParsedS1, C
     if slate.num_participants != 2 || slate.participant_data.len() != 1 {
         return Err(CoreError::BadSlate("participants"));
     }
+    // Nobody can sign before the recipient's nonce exists.
+    if slate.participant_data.iter().any(|sender| sender.part_sig.is_some()) {
+        return Err(CoreError::BadSlate("signed before the reply"));
+    }
     if slate.kernel_features != 0 || slate.kernel_features_args.is_some() {
         return Err(CoreError::BadSlate("only plain kernels are supported"));
     }
@@ -751,6 +755,17 @@ pub(crate) fn parse_i1(i1: &[u8]) -> Result<ParsedI1, CoreError> {
     })
 }
 
+/// Why an invoice is not paid with very many small outputs.
+pub(crate) const TOO_MANY_INPUTS: &str = "the invoice needs too many small outputs";
+/// What the payer's signature adds to a slate written out before it.
+const SIGNATURE_ROOM: usize = 256;
+
+/// Whether the paid invoice still fits a slate. It carries every input, at
+/// most 82 bytes each, besides the change and the keys.
+pub(crate) fn paid_invoice_fits(inputs: usize) -> bool {
+    inputs.saturating_mul(82).saturating_add(4096) <= MAX_SLATE_LEN
+}
+
 pub(crate) struct BuiltI2 {
     pub i2: Vec<u8>,
     pub excess: [u8; 33],
@@ -776,6 +791,10 @@ pub(crate) fn build_i2<K: Keychain>(
     let change = add_payer_elements(keychain, &mut slate, context, picked, change_id)?;
     slate.fill_round_1(keychain, context).map_err(bad)?;
     context.initial_sec_key = context.sec_key.clone();
+    // Nothing is signed that could not be handed over afterwards.
+    if to_json(&slate)?.len().saturating_add(SIGNATURE_ROOM) > MAX_SLATE_LEN {
+        return Err(CoreError::Refused(TOO_MANY_INPUTS));
+    }
     before_nonce()?;
     slate
         .fill_round_2(keychain, &context.sec_key, &context.sec_nonce)
@@ -815,6 +834,13 @@ pub(crate) fn check_i2<K: Keychain>(
         && reply.participant_data.len() == 1;
     if !ok {
         return Err(CoreError::BadSlate("I2 does not match the issued invoice"));
+    }
+    // What assembling the transaction would refuse after the nonce is spent:
+    // a fee below the network's, repeated or unsorted inputs and outputs.
+    let body = &reply.tx.as_ref().ok_or(CoreError::BadSlate("no payer inputs"))?.body;
+    let least = grin_core::libtx::tx_fee(body.inputs.len(), body.outputs.len().saturating_add(1), 1);
+    if reply.fee_fields.fee() < least || body.validate_read(Weighting::AsTransaction).is_err() {
+        return Err(CoreError::BadSlate("the payment could not enter a block"));
     }
     let (payee, payer) = match (i1.participant_data.first(), reply.participant_data.first()) {
         (Some(a), Some(b)) => (a.clone(), b.clone()),
@@ -979,6 +1005,64 @@ pub(crate) fn slatepack_decode(
 /// transaction is rebuilt here: it is either missing or holds exactly one
 /// kernel, whatever the sender wrote. libwallet's finalization indexes that
 /// kernel; with either form it ends in an error, never a panic.
+#[cfg(test)]
+mod invoice_replies {
+    use super::*;
+    use grin_keychain::{ExtKeychain, ExtKeychainPath};
+
+    type Tested = Result<(), String>;
+    fn told(e: impl std::fmt::Debug) -> String { format!("{e:?}") }
+    fn key(n: u32) -> Identifier { ExtKeychainPath::new(3, 0, 0, n, 0).to_identifier() }
+    fn coin(keychain: &ExtKeychain, n: u32, value: u64) -> Result<OutputRec, String> {
+        let commit = keychain.commit(value, &key(n), SwitchCommitmentType::Regular).map_err(told)?;
+        Ok(OutputRec { commit: commit.0.to_vec(), key_id: key(n).to_bytes().to_vec(), value, coinbase: false,
+            height: 1, pos: u64::from(n), bound: false, spent: None, old: false })
+    }
+
+    /// The payee's one signature is not spent on a reply that no block takes.
+    #[test]
+    fn a_reply_that_cannot_enter_a_block_is_refused_before_signing() -> Tested {
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let (payee, payer) = (ExtKeychain::from_random_seed(true).map_err(told)?, ExtKeychain::from_random_seed(true).map_err(told)?);
+        let least = grin_core::libtx::tx_fee(1, 2, 1);
+        let issued = build_i1(&payee, &key(0), 1_000, &key(1), 1).map_err(told)?;
+        let parsed = parse_i1(&issued.i1).map_err(told)?;
+        for (fee, taken) in [(least, true), (least.saturating_sub(1), false), (1, false)] {
+            let input = coin(&payer, 2, fee.saturating_add(1_500))?;
+            let picked = Picked { inputs: vec![input], fee, change: 500 };
+            let paid = build_i2(&payer, &key(0), &parsed, &picked, &key(3), || Ok(())).map_err(told)?;
+            let checked = check_i2(&payee, &issued.i1, &paid.i2, Some(1));
+            assert_eq!(checked.is_ok(), taken, "fee {fee}: {checked:?}");
+            assert!(taken || matches!(checked, Err(CoreError::BadSlate("the payment could not enter a block"))));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_invoice_is_not_signed_when_its_reply_would_not_fit() -> Tested {
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let (payee, payer) = (ExtKeychain::from_random_seed(true).map_err(told)?, ExtKeychain::from_random_seed(true).map_err(told)?);
+        let most = (1..2_000).take_while(|n| paid_invoice_fits(*n)).last().ok_or("no input fits")?;
+        for (count, fits) in [(most, true), (950, false)] {
+            let mut inputs = Vec::new();
+            for n in 0..count { inputs.push(coin(&payer, u32::try_from(n).map_err(told)?.saturating_add(10), 1_000_000_000)?); }
+            let total = u64::try_from(count).map_err(told)?.saturating_mul(1_000_000_000);
+            let fee = grin_core::libtx::tx_fee(count, 2, 1);
+            let issued = build_i1(&payee, &key(0), 1_000, &key(1), 1).map_err(told)?;
+            let parsed = parse_i1(&issued.i1).map_err(told)?;
+            let picked = Picked { inputs, fee, change: total.saturating_sub(fee).saturating_sub(1_000) };
+            let mut reached = false;
+            let paid = build_i2(&payer, &key(0), &parsed, &picked, &key(3), || { reached = true; Ok(()) });
+            assert_eq!((reached, paid_invoice_fits(count)), (fits, fits), "{count} inputs");
+            match paid {
+                Ok(paid) => assert!(fits && paid.i2.len() <= MAX_SLATE_LEN),
+                Err(e) => assert!(!fits && matches!(e, CoreError::Refused(TOO_MANY_INPUTS)), "{e:?}"),
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod received_kernels {
     use super::*;

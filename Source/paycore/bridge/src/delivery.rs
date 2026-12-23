@@ -476,7 +476,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             let Some(msg) = self.mailboxes.next_incoming() else {
                 break;
             };
-            let (mut kind, ack, mut extra) = self.handle_incoming(&msg, &mut per_sender)?;
+            let (mut kind, ack, mut extra) = match self.handle_incoming(&msg, &mut per_sender) {
+                Ok(handled) => handled,
+                // What this round has done already is told first; the message
+                // stays with its transport and fails again in the next round.
+                Err(_) if !events.is_empty() => break,
+                Err(e) => return Err(e),
+            };
             if ack && kind == "payment_answered" {
                 if self.finish_payment(&msg.id).is_err() {
                     // Keep the local output link for the saved envelope.

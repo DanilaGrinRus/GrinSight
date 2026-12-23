@@ -39,12 +39,14 @@ fn a_payment_crosses_between_two_hosts() -> TestResult {
             .any(|e| (*e.get_or_null("params").get_or_null("event").get_or_null("kind")) == "reply_held" && (*e.get_or_null("params").get_or_null("event").get_or_null("op")) == (*p.get_or_null("op"))))
     })?;
     assert!(a.events.lock().checked()?.iter().all(|e| e["method"] == "paycore.event"));
-    assert!(b
-        .events
-        .lock()
-        .checked()?
-        .iter()
-        .any(|e| (*(*(*e.get_or_null("params")).get_or_null("event")).get_or_null("kind")) == "payment_answered"));
+    // The reply leaves before the receiver's own window is told of it.
+    wait_for("the receiver to tell of its reply", || {
+        Ok(b.events
+            .lock()
+            .checked()?
+            .iter()
+            .any(|e| (*(*(*e.get_or_null("params")).get_or_null("event")).get_or_null("kind")) == "payment_answered"))
+    })?;
     // nothing is signed until the user confirms
     let st = a.ok("paycore.send.status", json!({"op": (*p.get_or_null("op"))}))?;
     assert_eq!((&(*st.get_or_null("state")), &(*st.get_or_null("reply_held"))), (&json!("prepared"), &json!(true)));

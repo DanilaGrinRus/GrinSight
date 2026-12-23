@@ -281,8 +281,17 @@ impl State {
         }
     }
 
-    pub(crate) fn any_contested(&self) -> bool {
+    /// `mined`: payments whose kernel the verified chain shows below the kept
+    /// blocks. They explain only a conflict the search of old outputs
+    /// assumed, never one witnessed in a block.
+    pub(crate) fn any_contested(&self, mined: &BTreeSet<OpId>) -> bool {
         self.sends.values().filter(|s| Self::in_flight(s) && s.conflict_height.is_some()).any(|s| {
+            if s.conflict_from_archive && (mined.contains(&s.op)
+                || self.sends.values().any(|other| mined.contains(&other.op)
+                    && (other.replaces == Some(s.op) || s.replaces == Some(other.op)) && other.inputs == s.inputs))
+            {
+                return false;
+            }
             // Either half of a replacement can win. Its confirmed kernel explains
             // the other half's conflict until a rollback removes that evidence.
             let original_confirmed = s.replaces.and_then(|op| self.sends.get(&hex(&op)))
@@ -296,6 +305,27 @@ impl State {
     /// K197: the payment under way that replaces this one, if there is one.
     pub(crate) fn replaced_by(&self, op: &OpId) -> Option<OpId> {
         self.sends.values().find(|x| Self::in_flight(x) && x.replaces == Some(*op)).map(|x| x.op)
+    }
+
+    /// Whether a payment that replaces this one is under way or confirmed. A
+    /// cancelled or dead one makes room for another.
+    pub(crate) fn replacement_stands(&self, op: &OpId) -> bool {
+        self.sends.values().any(|x| x.replaces == Some(*op) && !x.cancelled && !x.dead)
+    }
+
+    /// Whether these inputs exclude every payment under way that `op`, now
+    /// replaced itself, was made to replace.
+    pub(crate) fn excludes_the_replaced(&self, op: &OpId, inputs: &[OutputRec]) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut next = self.sends.get(&hex(op)).and_then(|s| s.replaces);
+        while let Some(op) = next.filter(|op| seen.insert(*op)) {
+            let Some(old) = self.sends.get(&hex(&op)) else { break };
+            if Self::in_flight(old) && !inputs.iter().any(|input| old.inputs.contains(&input.commit)) {
+                return false;
+            }
+            next = old.replaces;
+        }
+        true
     }
 
     /// Bulk equivalent of replaced_by, including its first-match ordering.

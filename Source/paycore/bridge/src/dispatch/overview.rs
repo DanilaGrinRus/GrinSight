@@ -98,6 +98,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     && !self.core.send_locked(&op) && self.core.armed_at(&op).is_none()
                     && self.core.send_cancel(&op).is_ok()
                 {
+                    // The inputs are free either way; a reply left behind only takes a place.
+                    let _ = self.core.give_up_own_draft(&op, &prepared.s1);
                     return Err(fail(-32026, "collect_cancelled", "unsigned collection cancelled"));
                 }
                 return Err(err);

@@ -19,6 +19,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         )
     }
 
+    /// Tell the core which payments the verified history shows as mined. Only
+    /// while that history is current, as the window shows them confirmed.
+    pub(crate) fn explain_mined_payments(&mut self) {
+        let known = self.kernel_history.proved().next().is_some()
+            && self.history_is_current(self.wallet_basis().state);
+        let ops: Vec<_> = if known { self.kernel_history.proved().collect() } else { Vec::new() };
+        self.core.set_mined_in_history(ops);
+    }
+
     pub(crate) fn history_is_current(&self, state: fly_paycore_wallet::ChainState) -> bool {
         self.at_tip
             && state == fly_paycore_wallet::ChainState::AtTip

@@ -46,6 +46,10 @@ impl History {
         self.proved.get(op).copied()
     }
 
+    pub fn proved(&self) -> impl Iterator<Item = Op> + '_ {
+        self.proved.keys().copied()
+    }
+
     pub fn ruled_out(&self, op: &Op) -> bool {
         self.absent.contains(op)
     }

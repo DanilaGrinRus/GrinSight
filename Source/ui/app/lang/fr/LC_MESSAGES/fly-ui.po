@@ -11841,3 +11841,11 @@ msgstr "Vous avez comparé les six mots avec ce contact. Comparez-les de nouveau
 #. runtime
 msgid "No contact of this wallet has the old ID, or this contact has moved already. Nothing was changed."
 msgstr "Aucun contact de ce portefeuille n’a l’ancien ID, ou il a déjà été déplacé. Rien n’a été modifié."
+
+#. runtime
+msgid "This invoice would take too many small outputs at once. Collect them into one first (“Manage coins”), then pay."
+msgstr "Cette facture demanderait trop de petites sorties à la fois. Regroupez-les d’abord en une seule, puis payez."
+
+#. runtime
+msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it if it is not signed yet."
+msgstr "Ce paiement est déjà en cours de remplacement par un autre. Attendez son issue ou annulez-le s’il n’est pas encore signé."

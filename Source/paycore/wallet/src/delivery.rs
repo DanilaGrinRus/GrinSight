@@ -18,7 +18,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         contact: [u8; 32],
         seal: &mut dyn FnMut(&[u8]) -> Result<Envelope, String>,
     ) -> Result<Prepared, CoreError> {
-        if late && self.st.any_contested() {
+        if late && self.contested() {
             return Err(CoreError::Refused("a contested operation exists"));
         }
         // before a slate exists or the transport is asked for anything
@@ -556,7 +556,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         s2: &[u8],
         before_arm: impl FnOnce() -> Result<(), CoreError>,
     ) -> Result<(Sealed, SendRec), CoreError> {
-        if self.st.any_contested() {
+        if self.contested() {
             return Err(CoreError::Refused("a contested operation exists"));
         }
         let picked = self

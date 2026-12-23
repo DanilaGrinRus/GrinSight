@@ -399,6 +399,9 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     /// the chain that this journal did not hand out: the words are in use in
     /// another wallet as well. In memory: told once per opening.
     keys_elsewhere: bool,
+    /// Payments found mined below the kept blocks. In memory: whoever reads
+    /// the chain says it again after each opening ([`Core::set_mined_in_history`]).
+    mined_in_history: std::collections::BTreeSet<OpId>,
 }
 
 /// The wallet state a snapshot and the frames after it make: the single

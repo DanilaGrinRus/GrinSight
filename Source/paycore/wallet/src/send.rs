@@ -3,6 +3,9 @@
 
 use super::*;
 
+/// A second replacement of one payment is refused while the first stands.
+const ALREADY_REPLACED: &str = "this payment is already being replaced";
+
 impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Balance by category.
     pub fn balance(&self) -> Balance {
@@ -48,7 +51,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         proof_to: Option<[u8; 32]>,
         delivery: Option<([u8; 32], Seal<'_>)>,
     ) -> Result<Prepared, CoreError> {
-        if self.st.any_contested() {
+        if self.contested() {
             return Err(CoreError::Refused("a contested operation exists: replace it or confirm this is not a repeat"));
         }
         let seal = match delivery {
@@ -76,7 +79,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
         self.st.tip.as_ref().ok_or(CoreError::Refused("chain state unknown"))?;
         self.require_complete_for_spend()?;
-        if self.st.any_contested() {
+        if self.contested() {
             return Err(CoreError::Refused("a contested operation exists: replace it or confirm this is not a repeat"));
         }
         self.price_send(terms.entered, &How {
@@ -158,7 +161,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// signs it as any payment. Gives the prepared payment, its amount,
     /// its fee and how many outputs it spends.
     pub fn collect_prepare(&mut self, chosen: Option<Vec<[u8; 33]>>, spend_kept: bool, most: usize) -> Result<(Prepared, u64, u64, usize), CoreError> {
-        if self.st.any_contested() {
+        if self.contested() {
             return Err(CoreError::Refused("a contested operation exists: replace it or confirm this is not a repeat"));
         }
         let (commits, amount, fee) = self.st.collect_plan(chosen.as_deref(), self.maturity, most)?;
@@ -214,14 +217,20 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         });
         if result.is_err() && self.send_status(&op) == Some(SendStatus::Prepared) {
             self.send_cancel(&op)?;
-            // A tip change before arming leaves an unused local receive
-            // draft. Give up this exact reply as well as the sender side.
-            let id = self.send_slate_id(&op).ok_or(CoreError::Corrupt)?;
-            if self.st.drafts.get(&state::hex(&id)).is_some_and(|d| d.s1 == prepared.s1 && !d.bound) {
-                self.draft_abandon(&id)?;
-            }
+            self.give_up_own_draft(&op, &prepared.s1)?;
         }
         result.map(|fin| (op, fin))
+    }
+
+    /// A payment to this wallet itself that was cancelled before signing, as
+    /// when the tip changed, leaves the reply it made to itself. Give up this
+    /// exact reply as well as the sender side.
+    pub fn give_up_own_draft(&mut self, op: &OpId, s1: &[u8]) -> Result<(), CoreError> {
+        let id = self.send_slate_id(op).ok_or(CoreError::Corrupt)?;
+        if self.st.drafts.get(&state::hex(&id)).is_some_and(|d| d.s1 == s1 && !d.bound && !d.abandoned) {
+            self.draft_abandon(&id)?;
+        }
+        Ok(())
     }
 
     /// K198: the owner agrees that this one signed payment may go to the
@@ -308,7 +317,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         ttl_cutoff_height: u64,
         recipient_address: Option<[u8; 32]>,
     ) -> Result<Prepared, CoreError> {
-        if self.st.any_contested() {
+        if self.contested() {
             return Err(CoreError::Refused("a contested operation exists"));
         }
         self.prepare(
@@ -401,9 +410,14 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                         "only a contested operation can be replaced",
                     ));
                 }
+                // Two replacements need not share an input: both could be
+                // mined, and the recipient would be paid twice.
+                if self.st.replacement_stands(&old) {
+                    return Err(CoreError::Refused(ALREADY_REPLACED));
+                }
             }
             None => {
-                if self.st.any_contested() && !how.not_a_repeat {
+                if self.contested() && !how.not_a_repeat {
                     return Err(CoreError::Refused(
                         "a contested operation exists: replace it or confirm this is not a repeat",
                     ));
@@ -415,6 +429,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let (quote, mut picked) = self.price_send(amount, &how, except)?;
         if how.expected.is_some_and(|shown| shown != (quote.amount, quote.fee)) {
             return Err(CoreError::SendQuoteChanged);
+        }
+        if let Some(old) = how.replaces.filter(|_| !how.invoice_return) {
+            // What the replaced payment itself replaced may still be mined too.
+            if !self.st.excludes_the_replaced(&old, &picked.inputs) {
+                return Err(CoreError::Refused(ALREADY_REPLACED));
+            }
         }
         let amount = quote.amount;
         let How { replaces, proof_to, late, seal, .. } = how;

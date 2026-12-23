@@ -47,6 +47,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             timing: Timing::default(),
             gather: 0,
             keys_elsewhere: false,
+            mined_in_history: Default::default(),
         };
         let branch = core.st.branch.fresh_branch().map_err(ledger_error)?;
         core.commit_sealed(Event::Init { account, branch, archive_conflict_undo: true, archive_instances: true })?;
@@ -94,6 +95,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             timing: Timing::default(),
             gather: 0,
             keys_elsewhere: false,
+            mined_in_history: Default::default(),
         };
         let recovered = opened.guard.recovery_required();
         if recovered {
@@ -121,6 +123,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if core.st.has_unfinished_session() {
             core.commit_sealed(Event::SigningSessionEnded)?;
         }
+        // A stop after a block was taken and before its outputs were weighed
+        // must not leave a key to be handed out that the chain already shows.
+        core.after_outputs_found()?;
         Ok((
             core,
             OpenReport {

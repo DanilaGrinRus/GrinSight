@@ -11841,3 +11841,11 @@ msgstr "您已与此联系人核对过六个词。迁移后请重新核对。"
 #. runtime
 msgid "No contact of this wallet has the old ID, or this contact has moved already. Nothing was changed."
 msgstr "此钱包中没有使用旧 ID 的联系人，或该联系人已经迁移。未作任何更改。"
+
+#. runtime
+msgid "This invoice would take too many small outputs at once. Collect them into one first (“Manage coins”), then pay."
+msgstr "支付此发票需要一次使用过多的小额输出。请先将它们合并为一个，再付款。"
+
+#. runtime
+msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it if it is not signed yet."
+msgstr "此付款正在由另一笔付款替换。请等待其结果；如尚未签名，可将其取消。"

@@ -181,6 +181,14 @@ pub(super) fn refused(reason: &str) -> &'static str {
             "An earlier payment is contested: decide about it under “Waiting for you” first.",
             "Один из прежних платежей оспорен: сначала решите, что с ним делать, в «Ждут вас».",
         ),
+        "the invoice needs too many small outputs" => tr(
+            "This invoice would take too many small outputs at once. Collect them into one first (“Manage coins”), then pay.",
+            "Для этого счёта понадобилось бы слишком много мелких монет сразу. Сначала соберите их в одну («Управлять монетами»), потом оплатите.",
+        ),
+        "this payment is already being replaced" => tr(
+            "This payment is already being replaced by another one. Wait for its outcome, or cancel it if it is not signed yet.",
+            "Этот платёж уже заменяется другим. Дождитесь его исхода или отмените его, если он ещё не подписан.",
+        ),
         "unattended receive is off" => tr("Auto-receive is off", "Автоприём выключен"),
         "the chosen outputs do not cover the amount and its fee" => tr("The chosen outputs do not cover the amount and its fee: choose more, or let the wallet choose", "Выбранных выходов не хватает на сумму и комиссию: выберите ещё или отдайте выбор кошельку"),
         "a chosen output is marked not to be spent" => tr("One of the chosen outputs is marked “not to be spent”", "Один из выбранных выходов помечен «не тратить»"),

@@ -1209,6 +1209,22 @@ fn a_reply_is_resent_not_rebuilt() -> TestResult {
     Ok(())
 }
 
+/// A request that already carries a signature cannot be answered: it is
+/// dropped by itself and does not hide what else came in the same round.
+#[test]
+fn a_request_signed_too_early_is_dropped_and_the_others_are_answered() -> TestResult {
+    let World { relay, mut a, mut b, .. } = world(true)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let other = prepare(&mut a, 2, GRIN)?;
+    let mut early: Value = serde_json::from_str(other.get("slate").and_then(Value::as_str).checked()?).checked()?;
+    early.pointer_mut("/sigs/0").and_then(Value::as_object_mut).checked()?.insert("part".into(), json!("11".repeat(64)));
+    relay.borrow_mut().inject(contact(1)?, contact(2)?, &early.to_string())?;
+    assert_eq!(b.kinds()?, vec!["payment_answered", "dropped"]);
+    assert!(b.kinds()?.is_empty(), "nothing comes again");
+    Ok(())
+}
+
 #[test]
 fn auto_reply_output_reappears_in_the_verified_history_only_after_mining() -> TestResult {
     let World { mut a, mut b, mut chain, .. } = world(true)?;

@@ -1098,6 +1098,9 @@ fn contested_operation_replacement_and_death() -> TestResult {
         let unrelated = core.send_prepare(GRIN / 2, 0, None, true).checked()?;
         core.send_cancel(&unrelated.op).checked()?;
     }
+    // a replacement given up before signing makes room for another
+    let given_up = core.send_prepare(GRIN / 2, 0, Some(p.op), false).checked()?;
+    core.send_cancel(&given_up.op).checked()?;
     let r = core.send_prepare(GRIN / 2, 0, Some(p.op), false).checked()?;
     let s2r = to_json(
         &foreign::receive_tx_stateless(&mut other.w, None, &from_json(&r.s1)?, None, None, false)
@@ -1111,6 +1114,13 @@ fn contested_operation_replacement_and_death() -> TestResult {
     )
     .checked()?;
     let insr: Vec<grin_core::core::transaction::CommitWrapper> = txr.inputs().into();
+    // the first replacement is signed: a second one need not share an input with it
+    let tail = core.journal_tail();
+    assert!(matches!(
+        core.send_prepare(GRIN / 2, 0, Some(p.op), false),
+        Err(CoreError::Refused("this payment is already being replaced"))
+    ));
+    assert_eq!(core.journal_tail(), tail, "nothing was reserved or written");
     let shared = insr
         .iter()
         .filter(|c| ins.iter().any(|d| d.commitment() == c.commitment()))

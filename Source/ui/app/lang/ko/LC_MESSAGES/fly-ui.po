@@ -11841,3 +11841,11 @@ msgstr "이 연락처와 여섯 단어를 대조했습니다. 옮긴 뒤 다시 
 #. runtime
 msgid "No contact of this wallet has the old ID, or this contact has moved already. Nothing was changed."
 msgstr "이 지갑에 이전 ID를 가진 연락처가 없거나 이미 옮겨졌습니다. 변경된 것은 없습니다."
+
+#. runtime
+msgid "This invoice would take too many small outputs at once. Collect them into one first (“Manage coins”), then pay."
+msgstr "이 청구서를 결제하려면 작은 출력이 한 번에 너무 많이 필요합니다. 먼저 하나로 모은 뒤 결제하세요."
+
+#. runtime
+msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it if it is not signed yet."
+msgstr "이 결제는 이미 다른 결제로 대체되고 있습니다. 결과를 기다리거나, 아직 서명되지 않았다면 취소하세요."

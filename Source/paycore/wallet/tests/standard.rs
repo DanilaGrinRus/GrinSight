@@ -12,7 +12,7 @@ use signing::FixtureSigning;
 use fly_paycore_keys::ledger::{legacy_after_search, LEGACY_RESERVED};
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_keys::scan::rewind;
-use fly_paycore_store::sim::Sim;
+use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Core, CoreError};
 use grin_core::core::transaction::{Transaction, Weighting};
@@ -374,6 +374,33 @@ fn standard_keys_used_elsewhere_move_the_counter() -> TestResult {
     let fin = a.send_finalize(&p.op, &s2).checked()?;
     assert_eq!(paths(&fin.tx, 1)?, [std_path(legacy_after_search(Some(5)))]);
     Ok(())
+}
+
+/// The machine stops at any write while a block shows a standard key used
+/// elsewhere: once the block is taken, the counter is past that key.
+#[test]
+fn a_stop_between_a_block_and_the_counter_is_made_good_at_opening() -> TestResult {
+    let mut taken = 0;
+    for write in 0..60 {
+        let (sa, sb) = (Sim::new(), Sim::new());
+        let (mut a, _b, mut chain) = pair(&sa, &sb)?;
+        a.standard_keys_from(0).checked()?;
+        let before = a.tip_height();
+        sa.set_fault(Some(Fault::CrashBefore(sa.ops() + write)));
+        let done = chain.fund_on(&mut [&mut a], 1, &[GRIN], &[std_path(0)]);
+        drop(a);
+        if !sa.crashed() {
+            assert!(done.is_ok() && taken > 0, "no stop after the block was tried");
+            return Ok(());
+        }
+        sa.reboot(Reboot { data: DataLoss::LoseAll, keep_dir_changes: true });
+        let (a, _) = open(&sa, 1)?;
+        if a.tip_height() != before {
+            taken += 1;
+            assert_eq!(a.branches().legacy_next(), Some(legacy_after_search(Some(0))), "write {write}");
+        }
+    }
+    panic!("the block was never taken whole")
 }
 
 /// Step 4: the wallet's own choice of inputs spends first what other

@@ -11841,3 +11841,11 @@ msgstr "この連絡先とは6語を照合済みです。移行後にもう一�
 #. runtime
 msgid "No contact of this wallet has the old ID, or this contact has moved already. Nothing was changed."
 msgstr "古いIDを持つ連絡先がこのウォレットにないか、すでに移行済みです。変更はありません。"
+
+#. runtime
+msgid "This invoice would take too many small outputs at once. Collect them into one first (“Manage coins”), then pay."
+msgstr "この請求書の支払いには小さなアウトプットが一度に多く必要です。先に一つにまとめてから支払ってください。"
+
+#. runtime
+msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it if it is not signed yet."
+msgstr "この支払いはすでに別の支払いに置き換えられています。結果を待つか、まだ署名していなければ取り消してください。"
