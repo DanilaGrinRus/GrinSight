@@ -39,6 +39,8 @@ fn reset_review(app: &App) {
     app.set_contact_v2_id(SharedString::new());
     app.set_contact_v2_name(SharedString::new());
     app.set_contact_v2_details(SharedString::new());
+    app.set_contact_v2_update(SharedString::new());
+    app.set_contact_v2_refused(false);
 }
 
 pub(crate) fn clear_v2(app: &App) {
@@ -58,6 +60,9 @@ struct Preview {
     id: String,
     name: String,
     details: String,
+    /// What the card would change in a saved contact, and whether the wallet would refuse it.
+    update: String,
+    refused: bool,
     count: i32,
     grin: String,
     i2p: bool,
@@ -106,9 +111,7 @@ fn read(value: &Value, testnet: bool) -> Option<Preview> {
     }
     // 0.5.8: a card of a saved contact says first what it would change
     let update = update::words(value.get("saved"), serial)?;
-    if !update.is_empty() {
-        details = format!("{update}\n\n{details}");
-    }
+    let refused = value.pointer("/saved/order").and_then(Value::as_str).is_some_and(|order| matches!(order, "older" | "conflict"));
     let mut legacy = Vec::new();
     if let Some(rows) = value.get("legacy") {
         for row in rows.as_array()? {
@@ -127,7 +130,7 @@ fn read(value: &Value, testnet: bool) -> Option<Preview> {
         (false, Some(_)) => Some(Zeroizing::new(key("merge_token")?.to_owned())),
         _ => return None,
     };
-    Some(Preview { id, name: label.text, details,
+    Some(Preview { id, name: label.text, details, update, refused,
         count: i32::try_from(relays.len()).ok()?,
         grin: value["address"].as_str().unwrap_or_default().to_owned(),
         i2p: value["i2p"].as_bool()?,
@@ -202,6 +205,8 @@ fn begin(app: &App, text: &str, testnet: bool, source: Option<(String, bool)>) {
             app.set_contact_v2_name(card.name.into());
             app.set_contact_v2_id(card.id.into());
             app.set_contact_v2_details(card.details.into());
+            app.set_contact_v2_update(card.update.into());
+            app.set_contact_v2_refused(card.refused);
             app.set_contact_v2_count(card.count);
             app.set_contact_v2_i2p(card.i2p);
             app.set_contact_v2_grin(card.grin.into());
@@ -217,10 +222,12 @@ fn approved(upgrade: bool, mutual: bool, consent: bool, password: &str) -> bool 
     mutual && (!upgrade || consent) && (1..=1024).contains(&password.len())
 }
 
-fn accepted(response: &Value, id: &str) -> bool {
-    response.get("accepted").and_then(Value::as_bool) == Some(true)
-        && response.get("checked").and_then(Value::as_bool) == Some(false)
-        && response.get("id").and_then(Value::as_str) == Some(id)
+/// Whether the six words of the saved contact are compared; `None` where the
+/// answer does not confirm the saving. An updated card keeps the comparison.
+fn accepted(response: &Value, id: &str) -> Option<bool> {
+    let saved = response.get("accepted").and_then(Value::as_bool) == Some(true)
+        && response.get("id").and_then(Value::as_str) == Some(id);
+    response.get("checked").and_then(Value::as_bool).filter(|_| saved)
 }
 
 pub(super) fn wire(app: &App) {
@@ -247,7 +254,11 @@ pub(super) fn wire(app: &App) {
         ), move |app, result| {
             if !current(app, &link) { return; }
             app.set_sheet_busy(false);
-            if result.as_ref().is_ok_and(|v| accepted(v, &id)) {
+            if let Some(compared) = result.as_ref().ok().and_then(|v| accepted(v, &id)) {
+                if compared {
+                    app.set_contact_v2_result(tr("The contact is updated. The six-word check of this contact stays.",
+                        "Контакт обновлён. Сверка шести слов с этим контактом сохраняется.").into());
+                }
                 with(|f| { f.card_v2 = None; f.card_v2_review = None; f.card_v2_merge = None; f.card_v2_own = None; });
                 app.set_contact_v2_saved(true);
                 return;
@@ -304,7 +315,13 @@ mod tests {
         assert!(read(&valid, false).is_some_and(|p| p.upgrade && p.name == "Ana"));
         let mut update = valid.clone();
         update["saved"] = json!({"serial":"7","order":"newer","checked":true,"changed":["relays"]});
-        assert!(read(&update, false).is_some_and(|p| p.details.starts_with("An update of a saved contact")));
+        assert!(read(&update, false).is_some_and(|p| p.update.starts_with("An update of a saved contact") && !p.refused && !p.details.contains("saved contact")));
+        for order in ["older", "conflict"] {
+            update["saved"] = json!({"serial":"18446744073709551615","order":order,"checked":true,"changed":["relays"]});
+            let shown = read(&update, false);
+            // the highest issue has no newer one: "older" contradicts itself here
+            assert_eq!(shown.is_some_and(|p| p.refused && !p.update.is_empty()), order == "conflict");
+        }
         update["saved"]["order"] = json!("sideways");
         assert!(read(&update, false).is_none(), "an answer about the saved contact that is not known is not shown");
         assert!(read(&valid, true).is_none());
@@ -334,11 +351,12 @@ mod tests {
     }
 
     #[test]
-    fn only_an_unverified_receipt_for_the_reviewed_identity_counts() {
+    fn only_a_receipt_for_the_reviewed_identity_counts() {
         let mut result = json!({"id":"a","accepted":true,"checked":false});
-        assert!(accepted(&result, "a"));
-        assert!(!accepted(&result, "b"));
+        assert_eq!((accepted(&result, "a"), accepted(&result, "b")), (Some(false), None));
         result["checked"] = json!(true);
-        assert!(!accepted(&result, "a"));
+        assert_eq!(accepted(&result, "a"), Some(true), "an update of a compared contact is saved too");
+        result["checked"] = Value::Null;
+        assert_eq!(accepted(&result, "a"), None);
     }
 }

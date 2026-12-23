@@ -11818,3 +11818,10 @@ msgstr "이 결제는 이전에 이미 받은 것입니다. 이 주문의 결제
 #. runtime
 msgid "Work with the file was interrupted. Do it again."
 msgstr "파일 작업이 중단되었습니다. 다시 시도하세요."
+
+msgid "This is neither a contact nor a whole address. Check it or clear the field."
+msgstr "연락처도 아니고 완전한 주소도 아닙니다. 확인하거나 칸을 비우세요."
+
+#. runtime
+msgid "The contact is updated. The six-word check of this contact stays."
+msgstr "연락처가 업데이트되었습니다. 이 연락처와의 여섯 단어 대조는 유지됩니다."

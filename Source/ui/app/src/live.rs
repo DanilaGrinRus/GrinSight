@@ -79,6 +79,8 @@ mod sheets;
 mod more;
 mod password_change;
 mod transfer_file;
+#[cfg(target_os = "android")]
+pub(crate) use transfer_file::sweep_copies;
 mod network;
 mod wallet_open;
 mod host;
@@ -1035,6 +1037,7 @@ fn end_session(app: Option<&App>) {
         card_ui::clear_v2(app);
         marketplace::clear(app);
         app.set_transfer_path(SharedString::new());
+        app.global::<crate::ui::CopyIn>().set_choosing(false);
         crate::event_log::clear_session(app);
         app.global::<crate::ui::Files>().invoke_clear_export();
         let connection = app.global::<crate::ui::ConnectionCheck>();

@@ -12,6 +12,8 @@ pub(super) fn clear_session(app: &App) {
     commands.set_settings_pane(-1);
     commands.set_invoice_amount(SharedString::new());
     commands.set_picture_note(SharedString::new());
+    // the answer of a window of files still open belongs to the session that ended
+    commands.set_picture_busy(false);
     let pasted = app.global::<crate::ui::Pasted>();
     pasted.set_address(SharedString::new());
     pasted.set_payment(SharedString::new());
@@ -54,8 +56,21 @@ fn open_pasted(app: &App, text: &str) {
         // text is not kept in "Receive", which that window replaces.
         What::PaymentText => {
             app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            let Some(client) = client() else { return };
+            let (slate, text) = (text.trim().to_string(), SharedString::from(text));
             app.set_sheet(4);
-            app.invoke_receive_read(text.into());
+            app.set_sheet_busy(true);
+            spawn(app, move || client.call("paycore.slate.read", json!({ "slate": slate }), QUICK), move |app, read| {
+                if app.get_sheet() != 4 { return; }
+                app.set_sheet_busy(false);
+                if signs_at_once(read.as_ref().ok()) {
+                    app.set_sheet(0);
+                    app.global::<crate::ui::Pasted>().set_payment(text);
+                    app.set_sheet(4);
+                } else {
+                    app.invoke_receive_read(text);
+                }
+            });
         }
         // Reading this one makes the reply at once: the owner presses "Read" in the window.
         What::RequestReply => {
@@ -72,6 +87,26 @@ fn open_pasted(app: &App, text: &str) {
             }
         }
         What::Ask | What::AskAnswer | What::GroupMessage | What::Nothing => {}
+    }
+}
+
+/// Reading the payer's answer to an invoice signs the payment. Picked from
+/// the line it is only put into the window: the owner presses "Read" there.
+fn signs_at_once(read: Option<&Value>) -> bool {
+    read.and_then(|read| read.get("stage")).and_then(Value::as_str) == Some("I2")
+}
+
+#[cfg(test)]
+mod paste_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_answer_to_an_invoice_waits_for_the_owner_to_read_it() {
+        assert!(signs_at_once(Some(&json!({"stage": "I2"}))));
+        for stage in ["S1", "S2", "I1", "I3", ""] {
+            assert!(!signs_at_once(Some(&json!({ "stage": stage }))), "{stage}");
+        }
+        assert!(!signs_at_once(None));
     }
 }
 

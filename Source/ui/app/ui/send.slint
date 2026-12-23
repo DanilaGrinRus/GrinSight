@@ -260,7 +260,10 @@ export component SendSheet inherits Sheet {
     }
     private property <bool> on1: !root.stepped || root.step == 1;
     private property <bool> on2: !root.stepped || root.step == 2;
-    private property <bool> whom-ready: (root.contact-chosen && !root.by-hand && root.contact-reason == "") || (root.to == -2 && root.address != "") || root.to == -1;
+    private property <bool> whom-ready: (root.contact-chosen && !root.by-hand && root.contact-reason == "") || (root.to == -2 && root.address != "") || (root.to == -1 && !root.unread);
+    // the one field holds a text that is neither a contact nor a whole address:
+    // it must not turn into a payment by hand without a word
+    private property <bool> unread: root.one-field && !root.ways-open && !root.contact-chosen && root.address == "" && root.whom-line != "";
     private property <string> whom: root.contact-chosen ? root.contacts[root.to] : root.to == -2 ? root.address : @tr("By hand · Slatepack");
     // `to`: a contact's number, -2 an address over Tor, -1 by hand
     title: @tr("Send");
@@ -292,6 +295,10 @@ export component SendSheet inherits Sheet {
         }
         if Pasted.kind(root.whom-line) == 2: Muted {
             text: Theme.caution + @tr("This is a payment text. It is read in “Receive”: paste it there.");
+            color: Theme.warn; wrap: word-wrap;
+        }
+        if root.unread && !root.picker-open && Pasted.kind(root.whom-line) != 2: Muted {
+            text: Theme.caution + @tr("This is neither a contact nor a whole address. Check it or clear the field.");
             color: Theme.warn; wrap: word-wrap;
         }
     }

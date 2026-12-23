@@ -11818,3 +11818,10 @@ msgstr "这笔付款之前已经收到过，不能用于支付此订单。"
 #. runtime
 msgid "Work with the file was interrupted. Do it again."
 msgstr "文件操作被中断，请重新操作。"
+
+msgid "This is neither a contact nor a whole address. Check it or clear the field."
+msgstr "这既不是联系人，也不是完整的地址。请检查或清空此栏。"
+
+#. runtime
+msgid "The contact is updated. The six-word check of this contact stays."
+msgstr "联系人已更新。与此联系人的六词核对仍然有效。"

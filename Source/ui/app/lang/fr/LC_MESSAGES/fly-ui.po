@@ -11818,3 +11818,10 @@ msgstr "Ce paiement a déjà été reçu. Il ne paie pas cette commande."
 #. runtime
 msgid "Work with the file was interrupted. Do it again."
 msgstr "Le travail sur le fichier a été interrompu. Recommencez."
+
+msgid "This is neither a contact nor a whole address. Check it or clear the field."
+msgstr "Ce n’est ni un contact ni une adresse complète. Vérifiez le texte ou videz le champ."
+
+#. runtime
+msgid "The contact is updated. The six-word check of this contact stays."
+msgstr "Le contact est mis à jour. La comparaison des six mots avec ce contact est conservée."

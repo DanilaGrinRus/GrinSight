@@ -544,6 +544,33 @@ fn the_whom_field_takes_a_name_or_an_address_and_keeps_the_ways_folded() -> Resu
     Ok(())
 }
 
+/// A damaged address must not become a payment by hand without a word.
+#[test]
+fn a_text_that_names_nobody_stops_the_first_step() -> Result<(), Box<dyn std::error::Error>> {
+    let screen = Screen::new()?;
+    let (width, height) = (390, 930);
+    let app = screen.show(true, width, height)?;
+    slint::select_bundled_translation("")?;
+    crate::live::wire_commands(&app);
+    app.set_contact_names(slint::ModelRc::default());
+    app.set_send_ways_open(false);
+    app.set_send_to(-1);
+    screen.draw(width, height);
+    let next = |app: &App| Ok::<_, Box<dyn std::error::Error>>(element(app, "SendSheet::send-next")?.accessible_enabled());
+    assert_eq!(next(&app)?, Some(true), "by hand needs no name");
+    let whom = ElementHandle::find_by_accessible_label(&app, "Whom")
+        .find(|field| field.accessible_role() == Some(AccessibleRole::TextInput))
+        .ok_or_else(|| TestFailure::new(format_args!("expected the whom field")))?;
+    whom.set_accessible_value(crate::SAMPLE_ADDRESS.get(..40).unwrap_or_default());
+    screen.draw(width, height);
+    assert_eq!(next(&app)?, Some(false), "a cut address");
+    // chosen by its name, the way by hand is open again
+    app.set_send_ways_open(true);
+    screen.draw(width, height);
+    assert_eq!(next(&app)?, Some(true));
+    Ok(())
+}
+
 #[test]
 fn contact_picker_and_its_controls_fit_a_phone_in_seven_languages() -> Result<(), Box<dyn std::error::Error>> {
     let screen = Screen::new()?;

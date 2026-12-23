@@ -430,6 +430,9 @@ impl HostChain {
             // the old one first, to its end: two at once would contend for
             // the same files, and the new one would be the one to lose
             self.stage = Stage::Down(Instant::now());
+            // A new route is a new start: earlier failures do not count against it.
+            self.failures = 0;
+            update(&self.report, |r| r.failures = 0);
             self.launch();
         }
         match &mut self.stage {
@@ -843,6 +846,7 @@ mod tests {
     #[test]
     fn a_chain_that_is_not_there_is_never_spoken_for() -> TestResult {
         let report = SharedChainReport::default();
+        let switch = TorSwitch::default();
         let launcher = ChainLauncher {
             program: std::env::temp_dir().join("no-such-chain-program"),
             peers: Vec::new(),
@@ -852,7 +856,7 @@ mod tests {
             genesis: [7; 32],
             retry: Duration::from_secs(3600),
             direct_post: false,
-            tor_off: TorSwitch::default(),
+            tor_off: switch.clone(),
         };
         let mut link = Link::start(launcher, report.clone());
         let seen = |r: &SharedChainReport| r.lock().map(|report| report.clone()).checked();
@@ -880,6 +884,11 @@ mod tests {
         assert_eq!(link.k_conf(), DEFAULT_K_CONF);
         // not started again before its pause is over
         assert_eq!(seen(&report)?.starts, 0);
+        // the owner changes the route: started at once, and counted anew
+        link.0.borrow_mut().failures = 5;
+        switch.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        assert!(link.status().is_none());
+        assert_eq!(seen(&report)?.failures, 1, "failures of the former route are not counted against the new one");
         drop(link);
         assert_eq!(seen(&report)?.phase, Phase::None);
         assert!(seen(&report)?.error.is_none());

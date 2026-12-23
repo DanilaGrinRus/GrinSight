@@ -581,6 +581,31 @@ fn archive_retries_report_the_attempt_and_the_local_stop() {
     ).to_string()]);
 }
 
+/// A service that fails again and again is one trouble until it works,
+/// also while the next attempt is under way.
+#[test]
+fn a_failing_service_stays_named_while_it_is_started_again() {
+    for chain in [false, true] {
+        let facts = |phase: &str, failures, error: &str| {
+            let part = Part { configured: true, phase: phase.into(), failures, error: error.into(), ..Part::default() };
+            let well = Part { configured: true, phase: "ready".into(), ..Part::default() };
+            let (chain_part, transport) = if chain { (part, well) } else { (well, part) };
+            Facts { answered: true, chain: chain_part, transport, ..Facts::default() }
+        };
+        let kind = if chain { Kind::ChainFailing } else { Kind::DeliveryFailing };
+        let mut journal = Journal::default();
+        let mut note = |at, facts: &Facts| {
+            journal.note_observed(at, &troubles(facts), facts);
+            (journal.active_count(), journal.headline(), journal.len())
+        };
+        assert_eq!(note(1, &facts("starting", 2, "")).0, 0, "two failures are still a restart");
+        assert_eq!(note(2, &facts("down", 3, "no answer")), (1, Some(kind), 1));
+        assert_eq!(note(3, &facts("starting", 3, "")), (1, Some(kind), 1));
+        assert_eq!(note(4, &facts("down", 4, "no answer")), (1, Some(kind), 1));
+        assert_eq!(note(5, &facts("ready", 4, "")), (0, None, 1));
+    }
+}
+
 #[test]
 fn the_journal_keeps_what_happened() {
     let down = Trouble { kind: Kind::ChainFailing, detail: "exit 1".into() };

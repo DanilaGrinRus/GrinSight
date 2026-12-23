@@ -228,19 +228,24 @@ pub(super) fn release_copy() {
     HELD.with_borrow_mut(|held| *held = None);
 }
 
+/// Takes away the folders of a run that was killed while a file was chosen.
+#[cfg(any(target_os = "android", test))]
+pub(crate) fn sweep_copies(root: &std::path::Path) {
+    for left in std::fs::read_dir(root).into_iter().flatten().flatten() {
+        if left.file_name().to_str().is_some_and(|name| name.len() == 16 && name.starts_with("gst-"))
+            && left.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let _ = std::fs::remove_dir_all(left.path());
+        }
+    }
+}
+
 #[cfg(any(target_os = "android", test))]
 fn ask_copy(check: Option<PathBuf>) -> bool {
     if ASKED.with_borrow(|asked| asked.as_ref().is_some_and(|a| a.word.is_none())) { return false; }
     let Some(root) = crate::export_android::private_files() else { return false };
     release_copy();
     ASKED.with_borrow_mut(|asked| *asked = None);
-    // folders of a run that was killed while choosing
-    for left in std::fs::read_dir(&root).into_iter().flatten().flatten() {
-        if left.file_name().to_str().is_some_and(|name| name.len() == 16 && name.starts_with("gst-"))
-            && left.file_type().is_ok_and(|kind| kind.is_dir()) {
-            let _ = std::fs::remove_dir_all(left.path());
-        }
-    }
+    sweep_copies(&root);
     let Ok(folder) = tempfile::Builder::new().prefix("gst-").rand_bytes(12).tempdir_in(root) else { return false };
     let Some(name) = folder.path().file_name().and_then(|name| name.to_str()) else { return false };
     if !crate::export_android::request_bytes(name, "application/x-grinsight-transfer", b"pick") { return false; }

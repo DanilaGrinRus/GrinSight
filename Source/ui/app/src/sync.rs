@@ -1385,6 +1385,9 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
         } else {
             out.push(one(Kind::ChainDown, &f.chain.error));
         }
+    } else if f.chain.phase == "starting" && f.chain.failures >= FAILING_AFTER {
+        // one more attempt is not yet a recovery
+        out.push(one(Kind::ChainFailing, &f.chain.error));
     } else if let Some(why) = not_sent(f) {
         out.push(one(Kind::NotSent, &why));
     }
@@ -1402,6 +1405,8 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
         if f.transport.phase == "down" {
             let kind = if f.transport.failures >= FAILING_AFTER { Kind::DeliveryFailing } else { Kind::DeliveryDown };
             out.push(one(kind, &f.transport.error));
+        } else if f.transport.phase == "starting" && f.transport.failures >= FAILING_AFTER {
+            out.push(one(Kind::DeliveryFailing, &f.transport.error));
         } else if !f.transport.problem.is_empty() {
             out.push(one(Kind::DeliveryProblem, &f.transport.problem));
         } else if f.transport.phase == "ready" && !f.transport_notice.is_empty() {
@@ -1638,7 +1643,17 @@ impl Journal {
         if facts.answered {
             self.services = services_line(facts);
         }
-        self.record(now, current, |kind| match kind {
+        // While a failing service is started again it has no reason to give:
+        // the trouble stays the one already written, not a new one each time.
+        let mut current = current.to_vec();
+        for trouble in &mut current {
+            if trouble.detail.is_empty() && matches!(trouble.kind, Kind::ChainFailing | Kind::DeliveryFailing) {
+                if let Some(open) = self.entries.iter().rev().find(|e| e.open && e.trouble.kind == trouble.kind) {
+                    trouble.detail.clone_from(&open.trouble.detail);
+                }
+            }
+        }
+        self.record(now, &current, |kind| match kind {
             Kind::NoAnswer | Kind::OfflineConnection | Kind::RelayProbeFallback => true,
             Kind::HistoryRead => facts.history_read.is_some(),
             Kind::AnchorStorage => facts.answered && facts.checkpoint.gpu_storage_failure.is_some(),

@@ -547,7 +547,7 @@ pub(super) fn wire_sheets(app: &App) {
     app.on_op_sign(move |index| {
         let Some(app) = weak.upgrade() else { return };
         let Some(line) = usize::try_from(index).ok().and_then(|i| app.get_all_ops().row_data(i)) else { return };
-        let Some(op) = with(|f| op_to_sign(&line, &f.waits)) else { return };
+        let Some(op) = with(|f| op_to_sign(&line, &f.waits, &f.contact_cards)) else { return };
         app.set_sheet_error(SharedString::new());
         app.set_wait_note(SharedString::new());
         open_sign(&app, SendFlow { op, slate_id: None }, None);
@@ -951,13 +951,15 @@ pub(super) fn sign_payment(app: &App, flow: SendFlow, direct: bool) {
 
 /// The payment whose review before signing may be opened from its steps:
 /// the steps say the move is the owner's, and the wallet itself lists the
-/// payment among those that wait for the signature. A line alone decides nothing.
-fn op_to_sign(line: &crate::ui::OpLine, waits: &[Wait]) -> Option<String> {
+/// payment among those that wait for the signature: in "Waiting for you", or
+/// on the card of a payment to a contact. A line alone decides nothing.
+fn op_to_sign(line: &crate::ui::OpLine, waits: &[Wait], cards: &[crate::ui::ContactPayment]) -> Option<String> {
     if !line.has_steps || line.step_3.state != payment_steps::YOURS || line.operation_id.is_empty() {
         return None;
     }
     let op = line.operation_id.as_str();
-    waits.iter().any(|wait| matches!(wait, Wait::Sign(waiting) if waiting == op)).then(|| op.to_string())
+    (waits.iter().any(|wait| matches!(wait, Wait::Sign(waiting) if waiting == op))
+        || cards.iter().any(|card| card.sign && card.op == op)).then(|| op.to_string())
 }
 
 #[cfg(test)]
@@ -969,16 +971,19 @@ mod sign_from_steps_tests {
         let step = |state| crate::ui::PaymentStep { text: "x".into(), state };
         let line = crate::ui::OpLine { has_steps: true, step_3: step(payment_steps::YOURS), operation_id: "a".into(), ..Default::default() };
         let waits = [Wait::Sent("b".into()), Wait::Sign("a".into())];
-        assert_eq!(op_to_sign(&line, &waits).as_deref(), Some("a"));
-        assert!(op_to_sign(&line, &[Wait::Sign("b".into()), Wait::Sent("a".into())]).is_none(), "the wallet does not wait for this signature");
-        assert!(op_to_sign(&line, &[]).is_none());
+        assert_eq!(op_to_sign(&line, &waits, &[]).as_deref(), Some("a"));
+        let card = |op: &str, sign| crate::ui::ContactPayment { op: op.into(), sign, ..Default::default() };
+        assert_eq!(op_to_sign(&line, &[], &[card("b", true), card("a", true)]).as_deref(), Some("a"), "shown as a card instead");
+        assert!(op_to_sign(&line, &[], &[card("a", false), card("b", true)]).is_none());
+        assert!(op_to_sign(&line, &[Wait::Sign("b".into()), Wait::Sent("a".into())], &[]).is_none(), "the wallet does not wait for this signature");
+        assert!(op_to_sign(&line, &[], &[]).is_none());
         for other in [
             crate::ui::OpLine { has_steps: false, ..line.clone() },
             crate::ui::OpLine { step_3: step(payment_steps::WAITING), ..line.clone() },
             crate::ui::OpLine { step_3: step(payment_steps::DONE), ..line.clone() },
             crate::ui::OpLine { operation_id: "".into(), ..line.clone() },
         ] {
-            assert!(op_to_sign(&other, &waits).is_none());
+            assert!(op_to_sign(&other, &waits, &[card("a", true)]).is_none());
         }
     }
 }

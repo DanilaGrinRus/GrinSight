@@ -52,6 +52,10 @@ export component ContactPreviewV2 inherits Sheet {
     in property <string> name;
     in property <string> identity;
     in property <string> details;
+    /// What this card would change in a saved contact; never folded away.
+    in property <string> update;
+    /// The wallet would not accept this card: it can only be declined or closed.
+    in property <bool> refused;
     private property <string> password;
     private property <bool> mutual;
     private property <bool> consent;
@@ -73,7 +77,7 @@ export component ContactPreviewV2 inherits Sheet {
     private property <bool> nostr: root.incoming != 0 || root.via-nostr;
     private property <bool> shares: root.nostr && !root.decline && root.incoming != 2;
     private property <bool> upgrades: root.upgrade && !root.decline && (!root.nostr || root.incoming != 0);
-    private property <bool> ready: root.displayed-revision == root.revision && (!root.shares || root.nostr-enabled) && (root.nostr ? (root.send && (!root.shares || root.own != "")) : root.mutual)
+    private property <bool> ready: root.displayed-revision == root.revision && (!root.refused || root.decline) && (!root.shares || root.nostr-enabled) && (root.nostr ? (root.send && (!root.shares || root.own != "")) : root.mutual)
         && (!root.upgrades || root.consent) && (!root.merging || root.merge);
     function reset-choice() {
         root.password = "";
@@ -157,6 +161,7 @@ export component ContactPreviewV2 inherits Sheet {
             size: S; text: root.expanded ? @tr("Hide details") : @tr("Show signed details");
             clicked => { root.expanded = !root.expanded; }
         }
+        if root.update != "": Muted { text: root.update; wrap: word-wrap; color: root.refused ? Theme.warn : Theme.text; }
         if root.expanded: Muted { text: root.details; wrap: char-wrap; }
         if !root.nostr-enabled && (root.incoming == 0 || root.incoming == 1): Muted {
             text: @tr("Nostr is off. Exchange QR codes in person."); wrap: word-wrap; color: Theme.muted;

@@ -11818,3 +11818,10 @@ msgstr "この支払いは以前に受け取り済みです。この注文の支
 #. runtime
 msgid "Work with the file was interrupted. Do it again."
 msgstr "ファイルの処理が中断されました。もう一度行ってください。"
+
+msgid "This is neither a contact nor a whole address. Check it or clear the field."
+msgstr "連絡先でも完全なアドレスでもありません。確認するか、欄を空にしてください。"
+
+#. runtime
+msgid "The contact is updated. The six-word check of this contact stays."
+msgstr "連絡先を更新しました。この連絡先との6語の照合はそのまま有効です。"

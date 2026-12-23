@@ -275,6 +275,8 @@ export component App inherits Window {
     in property <string> contact-v2-name;
     in property <string> contact-v2-id;
     in property <string> contact-v2-details;
+    in property <string> contact-v2-update;
+    in property <bool> contact-v2-refused;
     in property <bool> contact-v2-upgrade;
     in property <bool> contact-v2-saved;
     in property <string> contact-v2-legacy;
@@ -2099,6 +2101,8 @@ export component App inherits Window {
             name: root.contact-v2-name;
             identity: root.contact-v2-id;
             details: root.contact-v2-details;
+            update: root.contact-v2-update;
+            refused: root.contact-v2-refused;
             relay-count: root.contact-v2-count;
             invited: root.contact-v2-invite;
             has-i2p: root.contact-v2-i2p;

@@ -782,7 +782,8 @@ impl<C: Connector> NostrMailbox<C> {
     fn remember(&mut self, incoming: &[u8; 32], stored: &StoredReply, deadline: Option<u64>) -> Result<(), StoreError> {
         let mut saved = self.replies.put_for_request(incoming, stored, deadline);
         if matches!(saved, Err(StoreError::Full)) {
-            self.reply_store_full = true;
+            // One contact at its own limit is no trouble of the store.
+            self.reply_store_full = self.replies.is_full().unwrap_or(true);
             if self.confirmed_reply_time > self.last_reclaim_time {
                 self.last_reclaim_time = self.confirmed_reply_time;
                 saved = self.replies.reclaim_confirmed(self.confirmed_reply_time)

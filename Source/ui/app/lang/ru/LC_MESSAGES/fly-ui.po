@@ -6195,3 +6195,6 @@ msgstr "Пока вы выбираете файл, кошелёк закроет
 
 msgid "The file is chosen."
 msgstr "Файл выбран."
+
+msgid "This is neither a contact nor a whole address. Check it or clear the field."
+msgstr "Это не контакт и не полный адрес. Проверьте текст или очистите поле."

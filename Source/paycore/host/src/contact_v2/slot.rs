@@ -60,17 +60,20 @@ pub(super) fn change<T: Send + 'static>(
     operation: impl FnOnce(&Identity, &mut Draft, &Secrets, &HostBridge) -> Result<T> + Send + 'static,
 ) -> Result<T> {
     let lease = Arc::clone(&wallet.lease);
+    // The first card moves the profile to its own book: later previews of this session read it.
+    let display = Arc::clone(&wallet.contact_display);
     let expected = (wallet.network, wallet.instance);
     let minimum = host.setup.kdf_min_log_n;
     let pass = Zeroizing::new(password.0.as_bytes().to_vec());
     Slot::execute(wallet, move |bridge| {
         let mut proposed = None;
-        let result = vault::with_lease(
+        let result = vault::with_display(
             &lease,
             &pass,
             minimum,
             expected,
             activate,
+            Some(&display),
             |identity, draft, secrets| {
                 let result = operation(identity, draft, secrets, bridge)?;
                 let routes = draft.book().routes()?;

@@ -52,7 +52,9 @@ pub const MAX_DELIVERY_TTL: u64 = 7 * 24 * 60 * 60;
 const MAX_PENDING: usize = 256;
 const MAX_SEEN: usize = 4096;
 /// Maximum number of unacknowledged deliveries transferred to the mailbox per contact.
-pub const MAX_DEFERRED: usize = 8;
+/// A payment waits a week for the owner's decision, and at the limit nothing more
+/// is read from this contact, replies and chat included: room for a week of them.
+pub const MAX_DEFERRED: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionError { InvalidInput, Expired, ConnectionFailed, SubscriptionFailed, Timeout, Closed, EncryptionFailed,

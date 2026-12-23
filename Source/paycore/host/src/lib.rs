@@ -740,7 +740,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
 }
 
 struct OpenWallet {
-    contact_display: Mutex<Option<contact_v2::Display>>,
+    contact_display: Arc<Mutex<Option<contact_v2::Display>>>,
     witnesses: module_file::RouteWitnesses,
     contact_slot: contact_v2::Slot,
     runner: Runner,
@@ -1703,7 +1703,7 @@ impl Host {
                     }
                 }
                 self.runner = Some(OpenWallet {
-                    contact_display: Mutex::new(display),
+                    contact_display: Arc::new(Mutex::new(display)),
                     contact_slot,
                     transfer,
                     runner, lease, network, instance, short_password: short_password(&p.password),

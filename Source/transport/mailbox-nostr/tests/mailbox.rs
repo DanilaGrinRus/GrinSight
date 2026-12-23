@@ -787,12 +787,14 @@ fn the_reply_store_is_create_only_bounded_and_authenticated() -> TestResult {
     while n < MAX_REPLIES {
         let slot = id.first_chunk_mut::<8>().checked()?;
         *slot = u64::try_from(n).checked()?.checked_add(100).checked()?.to_le_bytes();
-        store.put(&id, &reply).checked()?;
+        let mut other = reply.clone();
+        other.contact[0] = u8::try_from(n / 100).checked()?;
+        store.put(&id, &other).checked()?;
         n = n.checked_add(1).checked()?;
     }
     assert!(matches!(store.put(&[0xEE; 32], &reply), Err(StoreError::Full)));
     assert_eq!(store.get(&[7; 32]).checked()?, Some(reply.clone()), "a full store lost a reply");
-    assert_eq!(store.get(&id).checked()?, Some(reply));
+    assert_eq!(store.get(&id).checked()?.map(|kept| kept.envelope), Some(reply.envelope));
     Ok(())
 }
 
