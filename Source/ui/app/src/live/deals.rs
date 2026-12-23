@@ -48,14 +48,12 @@ impl Deal {
     }
 }
 
-/// A payment the owner went to make from a deal: the one that appears after
-/// this moment, of exactly the sum of the deal, is the deal's.
+/// The owner opened the send window from a deal. Only the payment prepared in
+/// that very window becomes the deal's: closing the window forgets this.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Paying {
+pub(super) struct Paying {
     deal: String,
     amount: u64,
-    /// The payments that were there before; one of them is never taken.
-    before: std::collections::BTreeSet<String>,
     /// The contact it goes to, when the conversation told it.
     to: Option<String>,
 }
@@ -80,8 +78,12 @@ struct Page {
     searches: Vec<Search>,
     read: bool,
     paying: Option<Paying>,
-    /// The payments of the wallet were read at least once in this session.
-    known: bool,
+    /// Payments prepared for deals and not linked yet: the deal and the payment.
+    made: Vec<(String, String)>,
+    /// The stored draft, read while the form was already open.
+    late_draft: Option<ListingDraft>,
+    /// The owner wrote a draft in this session: the stored one is older.
+    own_draft: bool,
 }
 
 thread_local! {
@@ -172,13 +174,33 @@ fn given_up(row: &SendRow) -> bool {
     matches!(row.state.as_str(), "cancelled" | "dead" | "released" | "contested")
 }
 
-/// The one new payment made for a deal. Two of them, or none, leave the choice to the owner.
-fn made_for(paying: &Paying, deals: &[Deal], wallet: &Wallet) -> Option<(String, String)> {
-    let mut fit = wallet.sends.iter().filter(|row| row.amount == paying.amount && !row.op.is_empty() && !paying.before.contains(&row.op)
-        && !given_up(row) && paying.to.as_ref().is_none_or(|to| row.to.as_ref() == Some(to))
-        && !deals.iter().any(|deal| deal.payment.as_deref() == Some(row.op.as_str())));
-    let one = fit.next()?;
-    fit.next().is_none().then(|| (paying.deal.clone(), one.op.clone()))
+/// The send window hands its payment over to the wallet: whether it is made
+/// for a deal is settled here, by the sum and the person on the screen.
+pub(super) fn sending(value: u64, to: Option<&str>) -> Option<Paying> {
+    PAGE.with_borrow_mut(|page| page.paying.take_if(|paying| fits(paying, value, to)))
+}
+
+fn fits(paying: &Paying, value: u64, to: Option<&str>) -> bool {
+    paying.amount == value && (paying.to.is_none() || paying.to.as_deref() == to)
+}
+
+/// Nothing was prepared and the window is still open: the owner may try again.
+pub(super) fn not_sent(paying: Option<Paying>) {
+    if paying.is_some() { PAGE.with_borrow_mut(|page| page.paying = paying); }
+}
+
+pub(super) fn prepared(paying: Option<Paying>, op: &str) {
+    if let Some(paying) = paying { PAGE.with_borrow_mut(|page| page.made.push((paying.deal, op.to_owned()))); }
+}
+
+/// The send window was closed.
+pub(super) fn send_closed() {
+    PAGE.with_borrow_mut(|page| page.paying = None);
+}
+
+/// A payment made for a deal that the wallet lists by now.
+fn ready(made: &[(String, String)], wallet: &Wallet) -> Option<(String, String)> {
+    made.iter().find(|(_, op)| wallet.sends.iter().any(|row| &row.op == op)).cloned()
 }
 
 /// The person of this conversation, when their card was accepted into the contacts.
@@ -196,17 +218,9 @@ fn pay(app: &App, id: &str) {
     if app.get_page() != 1 || app.get_sheet() != 0 || app.get_sheet_busy() { return; }
     let m = app.global::<Marketplace>();
     let person = person(&m);
-    let Some(sum) = PAGE.with_borrow_mut(|page| {
-        let deal = page.deals.iter().find(|deal| deal.id == id && deal.pays && deal.payment.is_none() && !deal.closed)?;
-        let amount = deal.amount;
-        // without the list of earlier payments a new one cannot be told from them
-        page.paying = page.known.then(|| Paying {
-            deal: id.to_owned(), amount,
-            before: page.wallet.sends.iter().map(|row| row.op.clone()).collect(),
-            to: person.as_ref().map(|(_, key)| key.clone()),
-        });
-        Some(amount)
-    }) else { return };
+    let Some(sum) = PAGE.with_borrow(|page| page.deals.iter()
+        .find(|deal| deal.id == id && deal.pays && deal.payment.is_none() && !deal.closed).map(|deal| deal.amount)) else { return };
+    let to = person.as_ref().map(|(_, key)| key.clone());
     match person {
         Some((index, _)) => app.invoke_contact_pay(index),
         None => {
@@ -215,7 +229,10 @@ fn pay(app: &App, id: &str) {
             app.set_sheet(1);
         }
     }
-    if app.get_sheet() == 1 { app.set_send_amount(payment_request::exact(sum).into()); }
+    if app.get_sheet() == 1 {
+        app.set_send_amount(payment_request::exact(sum).into());
+        PAGE.with_borrow_mut(|page| page.paying = Some(Paying { deal: id.to_owned(), amount: sum, to }));
+    }
 }
 
 /// The other side gets a card with the sum in the ordinary conversation and pays it from there.
@@ -280,7 +297,6 @@ fn paint(app: &App) {
     PAGE.with_borrow_mut(|page| {
         if page.of != of {
             page.of.clone_from(&of);
-            page.paying = None;
             close_form(&m);
         }
         let rows: Vec<_> = page.deals.iter().filter(|deal| deal.listing == of.0 && deal.thread == of.1)
@@ -297,7 +313,7 @@ fn paint(app: &App) {
 /// Each reading of the wallet: the states follow it while a conversation is open.
 pub(super) fn show(app: &App, view: &View) {
     let m = app.global::<Marketplace>();
-    if thread(&m).is_none() && !m.get_deals_open() { return; }
+    if thread(&m).is_none() && !m.get_deals_open() && PAGE.with_borrow(|page| page.made.is_empty()) { return; }
     let found = PAGE.with_borrow_mut(|page| {
         page.wallet = Wallet {
             sends: view.sends.clone(),
@@ -305,15 +321,26 @@ pub(super) fn show(app: &App, view: &View) {
             tip: view.history_tip,
             k_conf: view.k_conf,
         };
-        page.known = true;
-        let found = page.paying.as_ref().and_then(|paying| made_for(paying, &page.deals, &page.wallet));
-        if found.is_some() { page.paying = None; }
-        found
+        ready(&page.made, &page.wallet)
     });
     paint(app);
-    if let Some((deal, payment)) = found {
-        change(app, "host.deals.link", json!({"deal": deal, "payment": payment}));
-    }
+    if let Some((deal, payment)) = found { link(app, deal, payment); }
+}
+
+/// Link the payment the owner made from a deal. It needs no conversation on
+/// the screen, and a busy or silent wallet is asked again at the next reading.
+fn link(app: &App, deal: String, payment: String) {
+    let m = app.global::<Marketplace>();
+    if m.get_deal_busy() { return; }
+    let Some(client) = client() else { return };
+    m.set_deal_busy(true);
+    let params = json!({"deal": deal, "payment": payment});
+    spawn(app, move || client.call("host.deals.link", params, SLOW), move |app, reply| {
+        let again = matches!(&reply, Err(CallError::Rpc { name, .. }) if name == "deal_wallet_silent");
+        if !again { PAGE.with_borrow_mut(|page| page.made.retain(|(_, op)| op != &payment)); }
+        if let Err(why) = reply { app.global::<Marketplace>().set_deal_error(say_deal(&why).into()); }
+        load(app);
+    });
 }
 
 fn say_deal(err: &CallError) -> String {
@@ -348,8 +375,15 @@ pub(super) fn load(app: &App) {
                     if first { page.searches = searches(&reply); }
                     first
                 });
-                // the form on screen is newer than the file: read once
-                if first && !m.get_compose() { m.set_listing_draft(draft(reply.get("draft"))); }
+                // read once; what the owner wrote meanwhile is newer than the file
+                if first && !PAGE.with_borrow(|page| page.own_draft) {
+                    let stored = draft(reply.get("draft"));
+                    if m.get_compose() {
+                        PAGE.with_borrow_mut(|page| page.late_draft = Some(stored));
+                    } else {
+                        m.set_listing_draft(stored);
+                    }
+                }
                 show_sold(&m);
                 show_searches(&m);
                 paint(app);
@@ -424,7 +458,7 @@ fn table(deals: &[Deal], wallet: &Wallet) -> String {
     for deal in deals {
         let who = if deal.pays { tr("I pay", "Плачу я") } else { tr("I am paid", "Мне платят") };
         let cells = [deal.number.to_string(), crate::report_time(deal.at), deal.title.clone(), deal.terms.clone(), who.to_string(),
-            amount(deal.amount), stage(deal, wallet).1, deal.payment.clone().unwrap_or_default()];
+            till::plain(deal.amount), stage(deal, wallet).1, deal.payment.clone().unwrap_or_default()];
         out.push_str(&cells.map(|text| till::cell(&text)).join(";"));
         out.push_str("\r\n");
     }
@@ -538,6 +572,8 @@ pub(crate) fn wire(app: &App) {
         let cut = |text: SharedString| text.trim().chars().take(120).collect::<String>();
         let mut search = Search { words: cut(m.get_board_search()), place: cut(m.get_board_place()), category: m.get_category().into(), seen: 0 };
         if search == Search::default() { return; }
+        // the whole list is written: it has to be read first
+        if !PAGE.with_borrow(|page| page.read) { return load(&app); }
         // what is on screen now has been seen
         search.seen = newest(&m, &search).1;
         let added = PAGE.with_borrow_mut(|page| {
@@ -582,6 +618,13 @@ pub(crate) fn wire(app: &App) {
         let m = app.global::<Marketplace>();
         if m.get_listing_draft() == form { return; }
         let blank = form.title.trim().is_empty() && form.text.trim().is_empty();
+        if blank {
+            // a form closed empty does not erase a draft it never showed
+            if !PAGE.with_borrow(|page| page.read) { return; }
+            if let Some(stored) = PAGE.with_borrow_mut(|page| page.late_draft.take()) { return m.set_listing_draft(stored); }
+        } else {
+            PAGE.with_borrow_mut(|page| { page.own_draft = true; page.late_draft = None; });
+        }
         m.set_listing_draft(if blank { ListingDraft::default() } else { form.clone() });
         let params = if blank { json!({"draft": null}) } else {
             json!({"draft": {"title": form.title.as_str(), "text": form.text.as_str(), "category": form.category.as_str(),
@@ -680,6 +723,7 @@ pub(crate) fn sample(app: &App, deals: &Value, sends: &Value, tip: u64) {
     PAGE.with_borrow_mut(|page| {
         page.deals = deals.as_array().into_iter().flatten().filter_map(Deal::read).collect();
         page.wallet = wallet;
+        page.read = true;
     });
     paint(app);
 }
@@ -732,23 +776,28 @@ mod tests {
         assert_eq!(deals.get(2).map(ids), Some(vec!["i1".to_string()]));
     }
 
+    /// Only the payment prepared in the window the deal opened is the deal's.
     #[test]
-    fn only_the_one_new_payment_of_the_sum_is_taken_for_the_deal() {
-        let deals = [deal("a", true, None), deal("b", true, Some("o9"))];
-        let mut wallet = Wallet { sends: vec![send("o1", "finalized", 5_000_000_000, None)], incoming: Vec::new(), tip: Some(100), k_conf: 10 };
-        let paying = Paying { deal: "a".into(), amount: 5_000_000_000, before: ["o1".to_string()].into(), to: None };
-        assert_eq!(made_for(&paying, &deals, &wallet), None, "an earlier payment of the same sum is not the deal's");
-        for (op, state, amount) in [("o2", "cancelled", 5_000_000_000), ("o3", "prepared", 5_000_000_001), ("o9", "prepared", 5_000_000_000)] {
-            wallet.sends.push(send(op, state, amount, None));
-            assert_eq!(made_for(&paying, &deals, &wallet), None, "{op}");
-        }
-        wallet.sends.push(SendRow { to: Some("k1".into()), ..send("o4", "prepared", 5_000_000_000, None) });
-        let made = Some(("a".to_string(), "o4".to_string()));
-        assert_eq!(made_for(&paying, &deals, &wallet), made);
-        assert_eq!(made_for(&Paying { to: Some("k1".into()), ..paying.clone() }, &deals, &wallet), made);
-        assert_eq!(made_for(&Paying { to: Some("k2".into()), ..paying.clone() }, &deals, &wallet), None, "it went to somebody else");
-        wallet.sends.push(send("o5", "prepared", 5_000_000_000, None));
-        assert_eq!(made_for(&paying, &deals, &wallet), None, "two of them: the owner chooses");
+    fn a_deal_takes_only_the_payment_prepared_in_its_own_window() {
+        let arm = |to: Option<&str>| PAGE.with_borrow_mut(|page| page.paying = Some(Paying { deal: "a".into(), amount: 5, to: to.map(str::to_owned) }));
+        PAGE.with_borrow_mut(|page| *page = Page::default());
+        arm(None);
+        send_closed();
+        assert_eq!(sending(5, None), None, "the window was closed: a later payment of this sum is another one");
+        arm(Some("k1"));
+        assert_eq!(sending(6, Some("k1")), None, "another sum");
+        assert_eq!(sending(5, Some("k2")), None, "another person");
+        let taken = sending(5, Some("k1"));
+        assert!(taken.is_some() && sending(5, Some("k1")).is_none(), "one payment for one press");
+        not_sent(taken);
+        prepared(sending(5, Some("k1")), "o1");
+        let made = PAGE.with_borrow(|page| page.made.clone());
+        assert_eq!(made, [("a".to_string(), "o1".to_string())]);
+        let mut wallet = Wallet { sends: vec![send("o0", "prepared", 5, None)], ..Wallet::default() };
+        assert_eq!(ready(&made, &wallet), None, "the wallet does not list it yet");
+        wallet.sends.push(send("o1", "prepared", 5, None));
+        assert_eq!(ready(&made, &wallet), made.first().cloned());
+        PAGE.with_borrow_mut(|page| *page = Page::default());
     }
 
     #[test]

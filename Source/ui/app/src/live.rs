@@ -691,13 +691,6 @@ struct Flow {
     /// A message whose sending the wallet did not answer in time (audit 30 A4).
     unanswered_message: Option<chat::Unanswered>,
     history_cache: Option<HistoryCache>,
-    // The system picker owns a single export slot. A lock drops its UI owner.
-    #[cfg(target_os = "android")]
-    android_export: Option<i32>,
-    #[cfg(target_os = "android")]
-    android_transfer: bool,
-    #[cfg(target_os = "android")]
-    android_table: bool,
     observation_pending: bool,
     gszkr: gszkr::Session,
     client: Option<Arc<Client>>,
@@ -868,23 +861,49 @@ thread_local! {
     static SUSPENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
-/// A table of sales or deals was given to the system's window: the wallet is
-/// locked by then, so the page of the password says how it ended.
+/// What was given to the system's window of files. The window locks the wallet
+/// while it is open, so this outlives the session, and the page of the
+/// password says how it ended.
 #[cfg(target_os = "android")]
-fn table_saved(app: &App, word: &str) -> bool {
-    if !with(|flow| std::mem::take(&mut flow.android_table)) { return false; }
-    match word {
-        "saved" => app.set_login_note(tr("The table is saved.", "Таблица сохранена.").into()),
-        "cancelled" => {}
-        _ => app.set_login_note(tr("The file could not be written", "Файл не удалось записать").into()),
+#[derive(Clone, Copy)]
+enum FileGiven { Export(i32), Transfer, Table }
+
+#[cfg(target_os = "android")]
+thread_local! {
+    static FILE_GIVEN: std::cell::Cell<Option<FileGiven>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(target_os = "android")]
+fn file_given(app: &App, word: &str) {
+    let given = FILE_GIVEN.take();
+    if matches!(given, Some(FileGiven::Transfer)) && transfer_file::picked(app, word) { return; }
+    let note: String = match (given, word) {
+        (_, "cancelled") => return,
+        // the owner of the request is gone with an earlier run of the window
+        (None, _) => tr("Work with the file was interrupted. Do it again.", "Работа с файлом прервалась. Повторите её.").into(),
+        (Some(FileGiven::Transfer), "saved") => tr("Transfer file saved. Keep its password separate.",
+            "Файл переноса сохранён. Храните пароль отдельно.").into(),
+        (Some(FileGiven::Table), "saved") => tr("The table is saved.", "Таблица сохранена.").into(),
+        (Some(_), "saved") => tr("Saved", "Сохранено").into(),
+        (Some(_), name) if name.starts_with("grinsight-network-") =>
+            format!("{} · Download/{}", tr("Saved", "Сохранено"), name),
+        _ => tr("The file could not be written", "Файл не удалось записать").into(),
+    };
+    if app.get_page() == 0 { return app.set_login_note(note.into()); }
+    match given {
+        Some(FileGiven::Export(request)) => finish_export(app, request, note),
+        Some(FileGiven::Table) => {
+            app.global::<crate::ui::Till>().set_note(note.as_str().into());
+            app.global::<crate::ui::Marketplace>().set_deals_note(note.into());
+        }
+        _ => {}
     }
-    true
 }
 
 #[cfg(target_os = "android")]
 fn save_table(bytes: Vec<u8>, name: &'static str) -> bool {
     let asked = crate::export_android::request(&crate::export::Export { bytes, name, mime: "text/csv" });
-    if asked { with(|flow| flow.android_table = true); }
+    if asked { FILE_GIVEN.set(Some(FileGiven::Table)); }
     asked
 }
 
@@ -944,6 +963,8 @@ fn suspend_action(page: i32, opening_loading: bool, busy: bool, opening_elapsed_
 #[cfg(any(target_os = "android", all(test, feature = "layout-audit")))]
 fn close_setup(app: &App) {
     wallet_open::wipe_words(app);
+    // a restore under way still reads its file and lets it go at its end
+    if !app.get_busy() { transfer_file::forget_copy(app); }
     app.set_flow_error(SharedString::new());
     app.set_create_step(0);
     app.set_page(0);
@@ -1974,6 +1995,7 @@ fn install_rest(app: &App) {
             app.set_sheet_busy(false);
             app.global::<crate::ui::Files>().invoke_clear_export();
             if sheet == 1 {
+                deals::send_closed();
                 send_fee::close(&app);
                 clear_output_choice(&app);
             }
@@ -2593,20 +2615,8 @@ impl Live {
                 if let Some(word) = crate::export_android::take() {
                     if checkpoint::imports::android::picked(&word) { return; }
                     if checkpoint::receipts::picked(&app, &word) { return; }
-                    if transfer_file::picked(&app, &word) { return; }
                     if transfer_file::copy_picked(&word) { return; }
-                    if table_saved(&app, &word) { return; }
-                    let Some(request) = with(|flow| flow.android_export.take()) else { return };
-                    if word.starts_with("grinsight-network-") {
-                        finish_export(&app, request, format!("{} · Download/{}", tr("Saved", "Сохранено"), word));
-                        return;
-                    }
-                    let note = match word.as_str() {
-                        "saved" => tr("Saved", "Сохранено"),
-                        "failed" => tr("The file could not be written", "Файл не удалось записать"),
-                        _ => "",
-                    };
-                    finish_export(&app, request, note.into());
+                    file_given(&app, &word);
                 }
             }
         });

@@ -26,6 +26,8 @@ use exchange_view::{fresh_book, quote};
 
 #[derive(Default)]
 struct State {
+    /// The withdrawal asked for next is of a sold listing.
+    selling: bool,
     status_pending: bool,
     feed_pending: bool,
     feed_invalidated: bool,
@@ -1066,6 +1068,7 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
     let admission = field(&params, "id").to_owned();
     let previous_thread = m.get_thread_id();
     let cancel = method == "host.board.cancel";
+    let selling = STATE.with_borrow_mut(|state| std::mem::take(&mut state.selling)) && method == "host.board.withdraw";
     let local = matches!(method, "host.board.hidden" | "host.board.hide" | "host.board.unhide");
     if m.get_board_requesting()
         || (!local && !cancel && (m.get_board_busy() || m.get_publish_state() == "working"))
@@ -1107,6 +1110,8 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
             m.set_board_requesting(false);
             match reply {
                 Ok(reply) => {
+                    // the mark follows a withdrawal the host took, never a refused one
+                    if selling { m.invoke_mark_sold(admission.as_str().into(), true); }
                     if method == "host.board.hidden" || method == "host.board.unhide" {
                         show_hidden(&m, &reply);
                         if method == "host.board.unhide" { visibility_changed(app, ""); }
@@ -1284,7 +1289,7 @@ fn board_action(app: &App, action: &str, id: &str, confirmed: bool) {
             json!({ "id": id, "enabled": confirmed }),
             false,
         ),
-        "extend" | "withdraw" | "retry"
+        "extend" | "withdraw" | "sold" | "retry"
             if m.get_board_phase() == "ready" && direct_confirmation(&m, confirmed) =>
         {
             let method = match action {
@@ -1292,6 +1297,7 @@ fn board_action(app: &App, action: &str, id: &str, confirmed: bool) {
                 "retry" => "host.board.retry",
                 _ => "host.board.withdraw",
             };
+            STATE.with_borrow_mut(|state| state.selling = action == "sold");
             (
                 method,
                 json!({ "id": id, "direct_confirmed": confirmed }),

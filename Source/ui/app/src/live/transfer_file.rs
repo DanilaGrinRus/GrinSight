@@ -435,9 +435,17 @@ fn since_lines(since: Option<&Value>) -> Vec<String> {
     lines
 }
 
-fn verify(client: &Client, path: &str, password: &str) -> Result<Value, String> {
-    client.call_secrets("host.profile.verify_transfer", json!({"path":path}), &[("transfer_password", password)], SLOW)
-        .map_err(|err| check_refusal(&err))
+/// The host's answer and this wallet's address in the form the file has it.
+fn verify(client: &Client, path: &str, password: &str) -> Result<(Value, String), String> {
+    let found = client.call_secrets("host.profile.verify_transfer", json!({"path":path}), &[("transfer_password", password)], SLOW)
+        .map_err(|err| check_refusal(&err))?;
+    let own = client.call("paycore.address", json!({}), QUICK).ok().and_then(|reply| own_address(&reply)).unwrap_or_default();
+    Ok((found, own))
+}
+
+/// The file holds the bare key, not the grin1 address people see.
+fn own_address(reply: &Value) -> Option<String> {
+    text(reply, "address")
 }
 
 #[cfg(not(target_os = "android"))]
@@ -458,14 +466,12 @@ fn source_chosen(app: &App, choice: crate::export::Choice) {
 
 #[cfg(target_os = "android")]
 pub(super) fn picked(app: &App, word: &str) -> bool {
-    if !with(|flow| std::mem::take(&mut flow.android_transfer)) { return false; }
-    if open(app) {
-        app.set_sheet_busy(false);
-        match word {
-            "saved" => success(app),
-            "cancelled" => {}
-            _ => app.set_sheet_error(write_note().into()),
-        }
+    if !open(app) { return false; }
+    app.set_sheet_busy(false);
+    match word {
+        "saved" => success(app),
+        "cancelled" => {}
+        _ => app.set_sheet_error(write_note().into()),
     }
     true
 }
@@ -564,12 +570,11 @@ pub(super) fn wire(app: &App) {
         let Some(client) = client() else { return app.set_sheet_error(say(&CallError::Gone).into()) };
         let password = Zeroizing::new(password.to_string());
         let path = path.trim().trim_matches('"').to_string();
-        let own = app.get_address_full().to_string();
         app.set_sheet_busy(true);
         spawn(&app, move || verify(&client, &path, &password), move |app, result| {
             if !open(app) { return; }
             app.set_sheet_busy(false);
-            let found = result.and_then(|reply| {
+            let found = result.and_then(|(reply, own)| {
                 let (lines, other) = found_lines(&reply, &own).ok_or_else(|| check_refusal(&CallError::Gone))?;
                 // only a copy known to be of this wallet counts as its checked copy
                 let made = reply.get("created").and_then(Value::as_u64).filter(|_| !other && !own.is_empty());
@@ -616,7 +621,7 @@ pub(super) fn wire(app: &App) {
                 #[cfg(target_os = "android")]
                 Ok(dir) => {
                     if crate::export_android::request_transfer(&dir.path().join(NAME)) {
-                        with(|flow| flow.android_transfer = true);
+                        FILE_GIVEN.set(Some(FileGiven::Transfer));
                         return;
                     }
                     app.set_sheet_error(write_note().into());
@@ -636,6 +641,9 @@ mod tests {
     /// window's own words, never the host's.
     #[test]
     fn a_checked_copy_is_told_in_the_windows_words() {
+        let mine = own_address(&json!({"address": "ab12", "slatepack": "grin1own"})).unwrap_or_default();
+        let bare = json!({"created": 1, "address": "ab12", "contacts": 0, "messages": 0, "groups": 0, "payments": 0});
+        assert_eq!(found_lines(&bare, &mine).map(|(_, other)| other), Some(false), "a copy of this wallet is its own");
         let reply = json!({"bytes": 5000, "version": "0.5.5", "network": "test", "created": 1_800_000_000u64,
             "address": "tgrin1own", "messenger": true, "contacts": 3, "messages": 12, "groups": 1, "payments": 5, "kept": 0, "automatic": 0});
         let (own, other) = (found_lines(&reply, "tgrin1own").unwrap_or_default(), found_lines(&reply, "tgrin1else").unwrap_or_default());

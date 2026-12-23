@@ -62,7 +62,7 @@ pub(super) fn wire_files(app: &App) {
         };
         #[cfg(target_os = "android")]
         if crate::export_android::request(&export) {
-            with(|flow| flow.android_export = Some(request));
+            super::FILE_GIVEN.set(Some(super::FileGiven::Export(request)));
         } else {
             f.set_export_note(tr("The file could not be written", "Файл не удалось записать").into());
         }

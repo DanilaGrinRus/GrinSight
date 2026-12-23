@@ -685,7 +685,11 @@ pub(super) fn wire_create(app: &App) {
                         app.global::<crate::ui::Welcome>().set_armed(true);
                         app.set_page(0);
                     }
-                    Err(e) => app.set_flow_error(transfer_file::restore_refusal(&e).into()),
+                    Err(e) => {
+                        // put away meanwhile: nobody comes back to this file
+                        if app.get_page() != 3 { transfer_file::forget_copy(app); }
+                        app.set_flow_error(transfer_file::restore_refusal(&e).into());
+                    }
                 }
             },
         );

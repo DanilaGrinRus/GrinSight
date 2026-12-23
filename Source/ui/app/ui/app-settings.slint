@@ -507,7 +507,11 @@ export component SettingsSheet inherits Sheet {
                         spacing: 5px;
                         Rectangle {
                             width: 32px;
-                            Text { text: "☰"; horizontal-alignment: center; vertical-alignment: center; color: Theme.muted; }
+                            for line in 3: Rectangle {
+                                x: (parent.width - self.width) / 2;
+                                y: parent.height / 2 - 6px + line * 5px;
+                                width: 14px; height: 2px; border-radius: 1px; background: Theme.muted;
+                            }
                             handle := TouchArea {
                                 mouse-cursor: grab;
                                 pointer-event(e) => {

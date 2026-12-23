@@ -1859,7 +1859,9 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             let seen_action = asked.clone();
             market.on_board_action(move |action, id, _| seen_action.borrow_mut().push(format!("{action} {}", id.len())));
             press(tr("Sold: take it off the board", "Продано: снять с доски"))?;
-            assert_eq!(asked.borrow().as_slice(), ["withdraw 64"], "{lang} {width}");
+            assert_eq!(asked.borrow().as_slice(), ["sold 64"], "{lang} {width}");
+            assert!(market.get_personal().row_data(0).is_some_and(|row| !row.marked_sold), "no mark before the host took the withdrawal");
+            market.invoke_mark_sold(listing.as_str().into(), true);
             assert!(market.get_personal().row_data(0).is_some_and(|row| row.marked_sold), "{lang} {width}");
             market.set_personal(model(vec![ui::Listing { archived: true, marked_sold: true, ..own }]));
             shot("sold-archived")?;

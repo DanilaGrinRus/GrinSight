@@ -424,6 +424,7 @@ pub(super) fn close_sheet(app: &App) {
         f.deferred = None;
         f.deferred_at = None;
     });
+    deals::send_closed();
     card_ui::reset(app);
     app.set_sheet_busy(false);
     app.set_sheet_error(SharedString::new());
@@ -648,6 +649,8 @@ pub(super) fn wire_sheets(app: &App) {
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
         let ack_client = client.clone();
+        let whom = with(|f| usize::try_from(to).ok().or_else(|| usize::try_from(app.get_send_to()).ok()).and_then(|i| f.contacts.get(i)).map(|c| c.key.clone()));
+        let for_deal = deals::sending(value, whom.as_deref());
         spawn(
             &app,
             move || {
@@ -697,6 +700,11 @@ pub(super) fn wire_sheets(app: &App) {
             move |app, (cancelled, out)| {
                 note_command(app, crate::sync::Kind::PaymentCommand, &out);
                 let current = with(|f| take_send_attempt(&mut f.send_attempt, &attempt)) && app.get_sheet() == 1;
+                match &out {
+                    Ok(SendSubmission::Prepared(op, ..)) => deals::prepared(for_deal, op),
+                    Err(_) if current => deals::not_sent(for_deal),
+                    _ => {}
+                }
                 if cancelled && current {
                     with(|f| f.retry = None);
                     app.set_send_contact_retry(false);

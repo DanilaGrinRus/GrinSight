@@ -11807,3 +11807,14 @@ msgstr "システムのファイル画面を開けませんでした。もう一
 #. runtime
 msgid "The table is saved."
 msgstr "表を保存しました。"
+
+msgid "The file is chosen."
+msgstr "ファイルを選択しました。"
+
+#. runtime
+msgid "This payment was received before. It does not pay this order."
+msgstr "この支払いは以前に受け取り済みです。この注文の支払いにはなりません。"
+
+#. runtime
+msgid "Work with the file was interrupted. Do it again."
+msgstr "ファイルの処理が中断されました。もう一度行ってください。"

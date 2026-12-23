@@ -60,7 +60,7 @@ thread_local! {
     static PAGE: RefCell<Page> = RefCell::new(Page::default());
 }
 
-fn open(app: &App) -> bool {
+pub(super) fn open(app: &App) -> bool {
     app.get_sheet() == SHEET && matches!(app.get_page(), 1 | 4) && app.global::<crate::ui::Settings>().get_till_enabled()
 }
 
@@ -120,6 +120,10 @@ fn stage(order: &Order, wallet: &Wallet) -> (i32, String) {
     let Some(row) = wallet.incoming.iter().find(|row| &row.slate_id == slate_id) else {
         return (1, tr("The payment is being taken", "Платёж принимается").into());
     };
+    if row.value != order.amount {
+        // a record of another sum never pays this order
+        return (5, tr("The payment did not come through. Make a new order.", "Платёж не состоялся. Создайте новый заказ.").into());
+    }
     let Some(height) = row.kernel_height else {
         return if row.abandoned || row.key_reused || row.session_expired || row.signature_unknown {
             (5, tr("The payment did not come through. Make a new order.", "Платёж не состоялся. Создайте новый заказ.").into())
@@ -190,7 +194,10 @@ fn chime() {
     // SAFETY: the call takes a number and touches no memory of ours
     let _ = unsafe { MessageBeep(MB_ICONASTERISK) };
 }
-#[cfg(not(windows))]
+/// The activity plays the sound (TillSound.java): it is asked by a file.
+#[cfg(target_os = "android")]
+fn chime() { crate::export_android::sound(); }
+#[cfg(not(any(windows, target_os = "android")))]
 fn chime() {}
 
 /// Each reading of the wallet: the page follows it while it is open.
@@ -215,6 +222,8 @@ fn say_till(err: &CallError) -> String {
         "till_gone" => tr("The buyer's wallet no longer waits. Ask them to send the payment again.", "Кошелёк покупателя больше не ждёт. Попросите отправить платёж ещё раз."),
         "till_other_sum" => tr("The sum of this payment is not the sum of the order.", "Сумма этого платежа не равна сумме заказа."),
         "till_paid" => tr("This order already has its payment or is closed.", "У этого заказа уже есть платёж, или он закрыт."),
+        "till_old_payment" => tr("This payment was received before. It does not pay this order.", "Этот платёж уже был получен раньше. Заказ он не оплачивает."),
+        "till_wallet_silent" => tr("The wallet did not answer. Try again.", "Кошелёк не ответил. Попробуйте ещё раз."),
         "till_not_accepted" => tr("The payment was not accepted. Ask the buyer to send it again.", "Платёж не принят. Попросите покупателя отправить его ещё раз."),
         _ => return say(err),
     }.to_string()
@@ -262,6 +271,11 @@ pub(super) fn cell(text: &str) -> String {
     format!("\"{guard}{}\"", text.replace('"', "\"\""))
 }
 
+/// A sum for a table: the thin space between thousands would make it text.
+pub(super) fn plain(nano: u64) -> String {
+    amount(nano).replace('\u{202f}', "")
+}
+
 fn table(orders: &[Order], wallet: &Wallet) -> String {
     let head = [tr("Order No.", "Заказ"), tr("Made (UTC)", "Создан (UTC)"), tr("Sum, GRIN", "Сумма, GRIN"), tr("Price and rate", "Цена и курс"), tr("What for", "За что"),
         tr("State", "Состояние"), tr("Block", "Блок"), tr("Payment ID", "Номер платежа")];
@@ -270,7 +284,7 @@ fn table(orders: &[Order], wallet: &Wallet) -> String {
     out.push_str("\r\n");
     for order in orders {
         let paid = order.slate_id.as_ref().and_then(|id| wallet.incoming.iter().find(|row| &row.slate_id == id));
-        let cells = [order.number.to_string(), crate::report_time(order.at), amount(order.amount), order.worth.clone(), order.comment.clone(), stage(order, wallet).1,
+        let cells = [order.number.to_string(), crate::report_time(order.at), plain(order.amount), order.worth.clone(), order.comment.clone(), stage(order, wallet).1,
             paid.and_then(|row| row.kernel_height).map(|h| h.to_string()).unwrap_or_default(), order.slate_id.clone().unwrap_or_default()];
         out.push_str(&cells.map(|text| cell(&text)).join(";"));
         out.push_str("\r\n");
@@ -314,7 +328,7 @@ fn save(app: &App) {
 
 pub(super) fn wire(app: &App) {
     let till = app.global::<Till>();
-    till.set_can_sound(cfg!(windows));
+    till.set_can_sound(cfg!(any(windows, target_os = "android")));
     till.on_counted(|typed, unit, quotes| counted(&typed, &unit, &quotes));
     let weak = app.as_weak();
     till.on_load(move || {
@@ -420,7 +434,7 @@ mod tests {
     }
 
     fn row_of(slate: &str, status: &str, height: Option<u64>) -> IncomingRow {
-        IncomingRow { slate_id: slate.into(), status: status.into(), kernel_height: height, ..IncomingRow::default() }
+        IncomingRow { slate_id: slate.into(), status: status.into(), kernel_height: height, value: 5, ..IncomingRow::default() }
     }
 
     /// "Paid" needs the chain; a rollback takes it back.
@@ -453,6 +467,8 @@ mod tests {
         assert!(state == 2 && words.contains("3 of 10"), "{words}");
         assert_eq!(at(vec![row_of("s", "confirmed", Some(90))], 100).0, 3);
         assert_eq!(at(vec![row_of("s", "waiting", None)], 91).0, 1, "the block was taken back");
+        assert_eq!(at(vec![IncomingRow { value: 4, ..row_of("s", "confirmed", Some(90)) }], 100).0, 5, "a record of another sum");
+        assert_eq!(plain(12_500_000_000_000), "12500.00");
         assert_eq!(at(vec![IncomingRow { abandoned: true, ..row_of("s", "waiting", None) }], 100).0, 5);
         assert_eq!(at(vec![IncomingRow { abandoned: true, ..row_of("s", "confirmed", Some(90)) }], 100).0, 3, "late, and in the chain");
         assert_eq!(stage(&Order { cancelled: true, ..order("a", 5, None) }, &Wallet::default()).0, 4);

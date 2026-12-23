@@ -103,7 +103,7 @@ export component TillSheet inherits Sheet {
         color: Theme.warn;
     }
     // a price in other money, by the last trade of the exchange
-    if Till.view == 0 && Marketplace.exchange-enabled && Marketplace.quotes.length > 0: Segmented {
+    if Till.view == 0 && (Till.unit != "" || (Marketplace.exchange-enabled && Marketplace.quotes.length > 0)): Segmented {
         HorizontalLayout {
             padding: 3px;
             spacing: 2px;

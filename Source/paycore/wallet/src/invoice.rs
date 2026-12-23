@@ -182,6 +182,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 _ => Err(CoreError::Conflict),
             };
         }
+        if self.invoice_paid_before_restore(&parsed.slate_id) {
+            return Err(CoreError::Conflict);
+        }
         slates::check_ttl(parsed.slate.ttl_cutoff_height, self.tip_height())?;
         self.require_complete_for_spend()?;
         if self.st.any_contested() {
@@ -228,6 +231,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 }
                 _ => Err(CoreError::Conflict),
             };
+        }
+        if self.invoice_paid_before_restore(&parsed.slate_id) {
+            return Err(CoreError::Conflict);
         }
         self.require_signing_tip(selected)?;
         slates::check_ttl(parsed.slate.ttl_cutoff_height, self.tip_height())?;

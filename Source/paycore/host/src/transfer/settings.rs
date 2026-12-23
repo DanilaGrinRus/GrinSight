@@ -170,7 +170,18 @@ fn read_text(path: &Path, limit: u64) -> Result<Option<String>, HostFail> {
     Ok(Some(text))
 }
 
-pub(super) fn read(profile: &Path, point: Option<&OwnPoint>) -> Result<Settings, HostFail> {
+/// Kept by the window for each wallet apart. A name left in the common file
+/// by an old version belongs to nobody in particular and is not taken.
+const OWN: &[&str] = &["card-name", "card-name-ask"];
+
+fn lines(text: Option<String>, wanted: impl Fn(&str) -> bool) -> Vec<String> {
+    text.unwrap_or_default().lines()
+        .filter(|line| line.split_once('=').is_some_and(|(name, _)| wanted(name)))
+        .map(str::to_owned).collect()
+}
+
+/// `own`: the open wallet's own file of the window.
+pub(super) fn read(profile: &Path, own: Option<&Path>, point: Option<&OwnPoint>) -> Result<Settings, HostFail> {
     let path = connection::path(profile).ok_or_else(super::invalid)?;
     let dir = path.parent().ok_or_else(super::invalid)?;
     let route = read_text(&path, 360_512)?
@@ -196,15 +207,10 @@ pub(super) fn read(profile: &Path, point: Option<&OwnPoint>) -> Result<Settings,
             })
         })
         .transpose()?;
-    let window = read_text(&dir.join("ui.txt"), 65536)?
-        .unwrap_or_default()
-        .lines()
-        .filter(|line| {
-            line.split_once('=')
-                .is_some_and(|(name, _)| UI.contains(&name))
-        })
-        .map(str::to_owned)
-        .collect();
+    let mut window = lines(read_text(&dir.join("ui.txt"), 65536)?, |name| UI.contains(&name) && !OWN.contains(&name));
+    if let Some(own) = own {
+        window.extend(lines(read_text(own, 65536)?, |name| OWN.contains(&name)));
+    }
     let nodes = read_text(&dir.join("own-nodes.txt"), 4096)?
         .unwrap_or_default()
         .lines()
@@ -252,7 +258,11 @@ fn transfer_route_keeps_bridge_and_network_evidence_as_hex(
             local
         })?,
     )?;
-    let settings = read(&profile, None).map_err(|_| "read")?;
+    let own = dir.path().join("main.txt");
+    std::fs::write(dir.path().join("ui.txt"), "lang=ru\ncard-name=Earlier\nunknown=1\n")?;
+    std::fs::write(&own, "card-name=Bob\nhistory-hidden=9\n")?;
+    let settings = read(&profile, Some(&own), None).map_err(|_| "read")?;
+    assert_eq!(settings.window, ["lang=ru", "card-name=Bob"]);
     let text = serde_json::to_string(&settings)?;
     assert!(text.contains(&"ab".repeat(32)));
     let restored: Settings = serde_json::from_str(&text)?;

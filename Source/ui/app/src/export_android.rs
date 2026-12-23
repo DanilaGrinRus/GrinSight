@@ -21,6 +21,15 @@ pub(crate) fn request(export: &crate::export::Export) -> bool {
     request_bytes(export.name, export.mime, &export.bytes)
 }
 
+/// Ask the activity for the sound of the till. A file left unheard is taken
+/// away first: only a new one is noticed.
+#[cfg(target_os = "android")]
+pub(crate) fn sound() {
+    let Some(ask) = private_files().map(|dir| dir.join("till-sound")) else { return };
+    let _ = fs::remove_file(&ask);
+    let _ = fs::File::create_new(ask);
+}
+
 pub(crate) fn private_files() -> Option<PathBuf> {
     PRIVATE_FILES.with(|dir| dir.get().cloned())
 }

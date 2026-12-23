@@ -264,6 +264,13 @@ impl Service {
         if self.saved.orders.iter().any(|o| o.slate_id.as_deref() == Some(slate_id.as_str())) {
             return Err(fail(-32070, "till_paid", ""));
         }
+        // A payment the wallet already has, sent once more, is no new money:
+        // its old record would make this order look paid.
+        match wallet.has(&slate_id) {
+            Some(false) => {}
+            Some(true) => return Err(fail(-32070, "till_old_payment", "")),
+            None => return Err(fail(-32070, "till_wallet_silent", "")),
+        }
         let bind = |saved: &Saved, to: Option<String>| {
             let mut next = saved.clone();
             if let Some(order) = next.orders.get_mut(at) { order.slate_id = to; }
@@ -365,6 +372,25 @@ mod tests {
         assert_eq!(refused(&mut till, &mut wallet, "cancel", json!({"order": a})).as_deref(), Some("till_paid"));
         // a sum is free again when its order is no longer open
         assert_eq!(order(&mut till, &mut wallet, 5 * GRIN / 2, "")?.1, 2_500_000_000);
+        Ok(())
+    }
+
+    #[test]
+    fn a_payment_the_wallet_already_has_pays_no_order() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let (mut till, mut wallet) = (till(dir.path()), Fake::default());
+        let (a, sum) = order(&mut till, &mut wallet, GRIN, "coffee")?;
+        // taken outside the till before, of this sum or of another one, and sent again
+        wallet.has.push("old".into());
+        wallet.waiting = vec![(1, "old".into(), sum)];
+        assert_eq!(refused(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 1})).as_deref(), Some("till_old_payment"));
+        assert_eq!((bound(&mut till, &mut wallet)?, wallet.waiting.len()), (vec![None], 1), "nothing was accepted");
+        wallet.waiting = vec![(2, "new".into(), sum)];
+        wallet.silent = true;
+        assert_eq!(refused(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 2})).as_deref(), Some("till_wallet_silent"));
+        wallet.silent = false;
+        ok(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 2}))?;
+        assert_eq!(bound(&mut till, &mut wallet)?, [Some("new".into())]);
         Ok(())
     }
 

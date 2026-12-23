@@ -6192,3 +6192,6 @@ msgstr "Файл выбран. Введите его пароль."
 
 msgid "The wallet locks while you choose the file. Unlock it, and this window comes back."
 msgstr "Пока вы выбираете файл, кошелёк закроется. Откройте его, и это окно вернётся."
+
+msgid "The file is chosen."
+msgstr "Файл выбран."

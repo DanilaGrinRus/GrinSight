@@ -240,8 +240,7 @@ export global Marketplace {
     }
     public function sell(listing: Listing) {
         if root.board-route == "direct" && !root.direct-allowed { return; }
-        root.mark-sold(listing.id, true);
-        root.confirm-board("withdraw", listing.id);
+        root.confirm-board("sold", listing.id);
     }
     // after a message key was made: offer to stand in the address book
     in-out property <bool> people-offer;

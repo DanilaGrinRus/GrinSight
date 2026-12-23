@@ -118,6 +118,15 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         &self.st.past_payments
     }
 
+    /// An invoice paid before the copy is not paid again: its signed answer
+    /// stayed on the old device.
+    pub(crate) fn invoice_paid_before_restore(&self, id: &SlateId) -> bool {
+        !self.st.past_payments.is_empty() && {
+            let id = hex(id);
+            self.st.past_payments.iter().any(|p| !p.incoming && p.invoice && p.slate_id == id)
+        }
+    }
+
     /// The sender may deliver an old request again to the restored key.
     pub(crate) fn received_before_restore(&self, id: &SlateId) -> bool {
         !self.st.past_payments.is_empty() && {

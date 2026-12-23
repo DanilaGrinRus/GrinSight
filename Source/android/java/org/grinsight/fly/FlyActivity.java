@@ -63,6 +63,7 @@ public class FlyActivity extends NativeActivity {
                 runOnUiThread(() -> {
                     if (fileEvents != this) return;
                     screens.changed(path);
+                    if ((event & FileObserver.CREATE) != 0 && TillSound.ASK.equals(path)) TillSound.ring(getFilesDir());
                     if ((event & FileObserver.MOVED_TO) != 0) {
                         exports.moved(path);
                         contactCards.moved(path);

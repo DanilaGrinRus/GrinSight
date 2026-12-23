@@ -11807,3 +11807,14 @@ msgstr "La fenêtre de fichiers du système ne s’est pas ouverte. Réessayez."
 #. runtime
 msgid "The table is saved."
 msgstr "Le tableau est enregistré."
+
+msgid "The file is chosen."
+msgstr "Le fichier est choisi."
+
+#. runtime
+msgid "This payment was received before. It does not pay this order."
+msgstr "Ce paiement a déjà été reçu. Il ne paie pas cette commande."
+
+#. runtime
+msgid "Work with the file was interrupted. Do it again."
+msgstr "Le travail sur le fichier a été interrompu. Recommencez."

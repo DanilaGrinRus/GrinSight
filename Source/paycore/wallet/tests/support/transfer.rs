@@ -169,6 +169,14 @@ fn transfer_refuses_signed_invoice_until_mined_and_omits_cancelled_operation() -
     assert!(core
         .transfer_snapshot(|_| None, [[7; 32]].into_iter())
         .is_err_and(|e| e == format!("payment:{}", hex(&[7; 32]))));
+    // restored from the copy, the payer does not pay the same invoice again
+    let sim = Sim::new();
+    let mut back = create(&sim, 1)?;
+    back.transfer_restore(&snapshot(&core)?).checked()?;
+    let tail = back.journal_tail();
+    assert!(matches!(back.invoice_review(&i1), Err(CoreError::Conflict)));
+    assert!(matches!(back.invoice_pay(&i1, GRIN), Err(CoreError::Conflict)));
+    assert_eq!(tail, back.journal_tail());
     Ok(())
 }
 

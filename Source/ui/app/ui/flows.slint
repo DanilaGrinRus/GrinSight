@@ -1304,6 +1304,11 @@ export component RestorePage inherits Rectangle {
                 text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + @tr("After unlocking, the wallet finds its money in the chain by itself — this can take a while.");
                 horizontal-alignment: center;
             }
+            // the page came back from the system's window: said where the owner looks first
+            if CopyIn.available && CopyIn.open && CopyIn.system-picker && CopyIn.path != "": Muted {
+                text: @tr("The file is chosen. Now type the words and the passwords.");
+                color: Theme.state-ok; horizontal-alignment: center; wrap: word-wrap;
+            }
             WordCountChoice { count <=> root.count; enabled: !root.busy; }
             if !root.own-keys && !Device.phone: restore-grid := WordGrid {
                 enabled: !root.busy;
@@ -1381,7 +1386,7 @@ export component RestorePage inherits Rectangle {
             }
             // the system's window puts the wallet away, and a page put away forgets its words
             if CopyIn.available && CopyIn.open && CopyIn.system-picker: Muted {
-                text: CopyIn.path != "" ? @tr("The file is chosen. Now type the words and the passwords.")
+                text: CopyIn.path != "" ? @tr("The file is chosen.")
                     : @tr("Choose the file first. While you choose, this page closes and forgets what was typed; then it comes back by itself.");
                 color: CopyIn.path != "" ? Theme.state-ok : Theme.warn; wrap: word-wrap;
             }

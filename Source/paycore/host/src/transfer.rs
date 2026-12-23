@@ -285,7 +285,9 @@ pub(super) fn export(host: &Host, line: &str) -> Result<Value, HostFail> {
         .transfer
         .read(secrets.root.clone(), dir, || wallet.runner.call(CAPTURE))?;
     drop(secrets);
-    let settings = settings::read(&host.places.profile, wallet.own_point.as_deref())?;
+    let own = host.places.profile.join(crate::session::ui_directory(&wallet.instance))
+        .join(if matches!(network, crate::profile::Network::Main) { "main.txt" } else { "test.txt" });
+    let settings = settings::read(&host.places.profile, Some(&own), wallet.own_point.as_deref())?;
     let created = crate::connection::timestamp().ok_or_else(invalid)?;
     let document = Document {
         header: Header {

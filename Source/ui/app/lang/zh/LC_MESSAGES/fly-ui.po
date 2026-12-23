@@ -11807,3 +11807,14 @@ msgstr "系统文件窗口未打开。请重试。"
 #. runtime
 msgid "The table is saved."
 msgstr "表格已保存。"
+
+msgid "The file is chosen."
+msgstr "文件已选择。"
+
+#. runtime
+msgid "This payment was received before. It does not pay this order."
+msgstr "这笔付款之前已经收到过，不能用于支付此订单。"
+
+#. runtime
+msgid "Work with the file was interrupted. Do it again."
+msgstr "文件操作被中断，请重新操作。"

@@ -11807,3 +11807,14 @@ msgstr "시스템 파일 창이 열리지 않았습니다. 다시 시도하세�
 #. runtime
 msgid "The table is saved."
 msgstr "표를 저장했습니다."
+
+msgid "The file is chosen."
+msgstr "파일을 선택했습니다."
+
+#. runtime
+msgid "This payment was received before. It does not pay this order."
+msgstr "이 결제는 이전에 이미 받은 것입니다. 이 주문의 결제가 아닙니다."
+
+#. runtime
+msgid "Work with the file was interrupted. Do it again."
+msgstr "파일 작업이 중단되었습니다. 다시 시도하세요."
