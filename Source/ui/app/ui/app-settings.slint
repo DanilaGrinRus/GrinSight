@@ -39,12 +39,17 @@ component SyncDetailLine inherits HorizontalLayout {
 }
 
 export component SyncSheet inherits Sheet {
-    stable-height: true;
+    // the rows of a running check come and go; a finished one takes only its place
+    stable-height: !root.settled;
     in property <bool> coin-tools;
     callback manage();
     callback scan();
     in property <[SyncRow]> rows;
     in property <int> timeline-length;
+    // what an owner reads; everything else waits behind the two buttons below
+    in property <[SyncRow]> main;
+    in property <[SyncRow]> technical;
+    in property <bool> settled;
     private property <int> split: clamp(root.timeline-length, 0, root.rows.length);
     private property <length> label-width: min(200px, root.width * 0.35);
     in property <string> wallet-status;
@@ -82,17 +87,27 @@ export component SyncSheet inherits Sheet {
     callback import-zerorisk(bool, bool);
     property <bool> confirm-delete: false;
     property <bool> raw: false;
+    property <bool> files: false;
+    private property <bool> has-files: root.can-save-proofs || root.zerorisk-import || root.previous-chain != "";
+    // an answer or a question about files is never left behind a button
+    private property <bool> files-shown: root.files || root.zerorisk-selected || root.zerorisk-reading || root.confirm-delete
+        || root.previous-chain-result != "" || root.checkpoint-export-result != "";
     title: @tr("Details");
     card-width: 640px;
     if root.wallet-status != "": HorizontalLayout {
         alignment: start;
         WalletStatusChip { text: root.wallet-status; verified: root.verified; }
     }
-    for i in root.split: SyncDetailLine {
+    for row in root.main: SyncDetailLine {
+        entry: row;
+        column-width: root.label-width;
+    }
+    // the steps of a check are followed while it runs
+    if root.split > 0 && !root.settled: Divider {}
+    for i in (root.settled ? 0 : root.split): SyncDetailLine {
         entry: root.rows[i];
         column-width: root.label-width;
     }
-    if root.split > 0: Divider {}
     if root.coin-tools: GridLayout {
         spacing: 8px;
         Btn {
@@ -107,139 +122,153 @@ export component SyncSheet inherits Sheet {
             clicked => { root.scan(); }
         }
     }
-    for i in (root.rows.length - root.split): SyncDetailLine {
-        entry: root.rows[root.split + i];
-        column-width: root.label-width;
-    }
-    if root.can-save-proofs || root.zerorisk-import: VerticalLayout {
+    if root.rows.length > 0 || root.words.length > 0 || root.has-files: Divider {}
+    if root.rows.length > 0 || root.words.length > 0 || root.has-files: VerticalLayout {
         spacing: 8px;
-        Divider {}
-        Text { text: @tr("Proof checkpoints"); color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
-        Muted {
-            text: root.can-save-proofs ? @tr("Only verified public files are included. Each proof is a separate file.")
-                : @tr("Saving will be available after the wallet verifies a checkpoint.");
-            wrap: word-wrap;
+        if root.rows.length > 0 || root.words.length > 0: Btn {
+            wrap-label: true; elide-label: true;
+            text: root.raw ? @tr("Hide what the program reports") : @tr("What the program reports");
+            clicked => { root.raw = !root.raw; }
         }
-        Btn {
-            kind: primary;
-            text: @tr("Save all checkpoints");
-            wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
-            clicked => { root.export-zerorisk(root.all-proofs); }
+        if root.has-files: ToggleChip {
+            wrap-label: true; elide-label: true;
+            text: @tr("Proof checkpoints"); selected: root.files-shown;
+            clicked => { root.files = !root.files; }
         }
-        ToggleChip {
-            text: @tr("Save selectively"); selected: root.picking-proofs;
-            wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
-            clicked => { root.picking-proofs = !root.picking-proofs; }
-        }
-        if root.picking-proofs && root.can-save-proofs: VerticalLayout {
-            spacing: 4px;
-            WalletCheckBox {
-                text: @tr("Block headers"); checked <=> root.save-headers;
-                enabled: !root.previous-chain-busy;
-            }
-            if root.has-kernels: WalletCheckBox {
-                text: root.zerorisk-history ? @tr("Transaction kernel history") + " (M5 + M5.1)" : @tr("Transaction kernels");
-                checked <=> root.save-kernels; enabled: !root.previous-chain-busy;
-            }
-            if root.zerorisk-range: WalletCheckBox {
-                text: @tr("Range proofs"); checked <=> root.save-range;
-                enabled: !root.previous-chain-busy;
-            }
-            if root.zerorisk-history: Muted {
-                text: @tr("To import a checkpoint, keep block headers and kernel history together.");
-                wrap: word-wrap;
-            }
-            Btn {
-                text: @tr("Save selected");
-                enabled: !root.previous-chain-busy && root.selected-proofs != 0;
-                wrap-label: true; elide-label: true;
-                clicked => { root.export-zerorisk(root.selected-proofs); }
-            }
-        }
-    }
-    if root.zerorisk-import: VerticalLayout {
-        spacing: 8px;
-        if root.zerorisk-reading: Muted { text: @tr("Importing checkpoint…"); }
-        if !root.zerorisk-reading && !root.zerorisk-selected: VerticalLayout {
-            spacing: 6px;
-            Muted {
-                text: @tr("Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android.") + "\n.gsz · .gskpoint · .gsk51 · .gsrpoint";
-                wrap: word-wrap;
-            }
-            Btn {
-                text: @tr("Choose a complete checkpoint");
-                wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-                clicked => { root.import-zerorisk(false, true); }
-            }
-            Btn {
-                text: @tr("Choose block headers and kernel history");
-                wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-                clicked => { root.import-zerorisk(false, false); }
-            }
-        }
-        if root.zerorisk-selected: VerticalLayout {
-            spacing: 8px;
-            Muted {
-                text: root.zerorisk-bundle
-                    ? @tr("Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check.")
-                    : @tr("Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work.");
-                color: Theme.warn;
-                wrap: word-wrap;
-            }
-            Btn {
-                text: @tr("Verify and import checkpoint");
-                wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
-                clicked => { root.import-zerorisk(true, root.zerorisk-bundle); }
-            }
-            Btn {
-                text: @tr("Cancel"); enabled: !root.previous-chain-busy;
-                clicked => { root.import-zerorisk(false, root.zerorisk-bundle); }
-            }
-        }
-    }
-    if root.previous-chain != "": Divider {}
-    if root.previous-chain != "": Muted { text: root.previous-chain; }
-    if root.previous-chain-result != "": Muted { text: root.previous-chain-result; }
-    if root.checkpoint-export-result != "": Text {
-        text: root.checkpoint-export-result;
-        color: root.checkpoint-export-success ? Theme.state-ok : Theme.warn;
-        font-size: 14px;
-        wrap: word-wrap;
-    }
-    if root.previous-chain-can-export && !root.confirm-delete: HorizontalLayout {
-        alignment: start;
-        Btn {
-            text: @tr("Save previous checkpoint");
-            enabled: !root.previous-chain-busy;
-            opacity: root.previous-chain-busy ? 0.5 : 1;
-            clicked => { if !root.previous-chain-busy { root.export-previous-chain-checkpoint(); } }
-        }
-    }
-    if root.previous-chain-can-delete && !root.confirm-delete: HorizontalLayout {
-        alignment: start;
-        Btn {
-            kind: danger;
-            text: @tr("Delete previous chain data");
-            enabled: !root.previous-chain-busy;
-            opacity: root.previous-chain-busy ? 0.5 : 1;
-            clicked => { if !root.previous-chain-busy { root.confirm-delete = true; } }
-        }
-    }
-    if root.confirm-delete: Muted { text: @tr("Delete saved copies of previous chain data? Your current chain and saved checkpoints will be kept."); }
-    if root.confirm-delete: HorizontalLayout {
-        spacing: 8px;
-        alignment: start;
-        Btn { kind: danger; danger-filled: true; text: @tr("Delete"); clicked => { root.confirm-delete = false; root.delete-previous-chain(); } }
-        Btn { text: @tr("Cancel"); clicked => { root.confirm-delete = false; } }
-    }
-    if root.words.length > 0: Divider {}
-    if root.words.length > 0: HorizontalLayout {
-        alignment: start;
-        Btn { size: S; text: root.raw ? @tr("Hide what the program reports") : @tr("What the program reports"); clicked => { root.raw = !root.raw; } }
     }
     if root.raw: VerticalLayout {
-        spacing: 6px;
+        spacing: 8px;
+        for i in (root.settled ? root.split : 0): SyncDetailLine {
+            entry: root.rows[i];
+            column-width: root.label-width;
+        }
+        for row in root.technical: SyncDetailLine {
+            entry: row;
+            column-width: root.label-width;
+        }
         for w in root.words: Text { text: w; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
+    }
+    if root.files-shown: VerticalLayout {
+        spacing: 8px;
+        if root.can-save-proofs || root.zerorisk-import: VerticalLayout {
+            spacing: 8px;
+            Muted {
+                text: root.can-save-proofs ? @tr("Only verified public files are included. Each proof is a separate file.")
+                    : @tr("Saving will be available after the wallet verifies a checkpoint.");
+                wrap: word-wrap;
+            }
+            Btn {
+                kind: primary;
+                text: @tr("Save all checkpoints");
+                wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
+                clicked => { root.export-zerorisk(root.all-proofs); }
+            }
+            ToggleChip {
+                text: @tr("Save selectively"); selected: root.picking-proofs;
+                wrap-label: true; elide-label: true; enabled: root.can-save-proofs && !root.previous-chain-busy;
+                clicked => { root.picking-proofs = !root.picking-proofs; }
+            }
+            if root.picking-proofs && root.can-save-proofs: VerticalLayout {
+                spacing: 4px;
+                WalletCheckBox {
+                    text: @tr("Block headers"); checked <=> root.save-headers;
+                    enabled: !root.previous-chain-busy;
+                }
+                if root.has-kernels: WalletCheckBox {
+                    text: root.zerorisk-history ? @tr("Transaction kernel history") + " (M5 + M5.1)" : @tr("Transaction kernels");
+                    checked <=> root.save-kernels; enabled: !root.previous-chain-busy;
+                }
+                if root.zerorisk-range: WalletCheckBox {
+                    text: @tr("Range proofs"); checked <=> root.save-range;
+                    enabled: !root.previous-chain-busy;
+                }
+                if root.zerorisk-history: Muted {
+                    text: @tr("To import a checkpoint, keep block headers and kernel history together.");
+                    wrap: word-wrap;
+                }
+                Btn {
+                    text: @tr("Save selected");
+                    enabled: !root.previous-chain-busy && root.selected-proofs != 0;
+                    wrap-label: true; elide-label: true;
+                    clicked => { root.export-zerorisk(root.selected-proofs); }
+                }
+            }
+        }
+        if root.zerorisk-import: VerticalLayout {
+            spacing: 8px;
+            if root.zerorisk-reading: Muted { text: @tr("Importing checkpoint…"); }
+            if !root.zerorisk-reading && !root.zerorisk-selected: VerticalLayout {
+                spacing: 6px;
+                Muted {
+                    text: @tr("Only exact copies of the built-in Mainnet checkpoint at block 4 149 868 are accepted. For the complete set, select one file on desktop or all four on Android.") + "\n.gsz · .gskpoint · .gsk51 · .gsrpoint";
+                    wrap: word-wrap;
+                }
+                Btn {
+                    text: @tr("Choose a complete checkpoint");
+                    wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
+                    clicked => { root.import-zerorisk(false, true); }
+                }
+                Btn {
+                    text: @tr("Choose block headers and kernel history");
+                    wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
+                    clicked => { root.import-zerorisk(false, false); }
+                }
+            }
+            if root.zerorisk-selected: VerticalLayout {
+                spacing: 8px;
+                Muted {
+                    text: root.zerorisk-bundle
+                        ? @tr("Four files selected. This wallet will require kernel history after import. Range proofs apply only after a local state check.")
+                        : @tr("Two files selected. After import this wallet will require kernel history. Older checkpoints without it will no longer work.");
+                    color: Theme.warn;
+                    wrap: word-wrap;
+                }
+                Btn {
+                    text: @tr("Verify and import checkpoint");
+                    wrap-label: true; elide-label: true; enabled: !root.previous-chain-busy;
+                    clicked => { root.import-zerorisk(true, root.zerorisk-bundle); }
+                }
+                Btn {
+                    text: @tr("Cancel"); enabled: !root.previous-chain-busy;
+                    clicked => { root.import-zerorisk(false, root.zerorisk-bundle); }
+                }
+            }
+        }
+        if root.previous-chain != "": Divider {}
+        if root.previous-chain != "": Muted { text: root.previous-chain; }
+        if root.previous-chain-result != "": Muted { text: root.previous-chain-result; }
+        if root.checkpoint-export-result != "": Text {
+            text: root.checkpoint-export-result;
+            color: root.checkpoint-export-success ? Theme.state-ok : Theme.warn;
+            font-size: 14px;
+            wrap: word-wrap;
+        }
+        if root.previous-chain-can-export && !root.confirm-delete: HorizontalLayout {
+            alignment: start;
+            Btn {
+                text: @tr("Save previous checkpoint");
+                enabled: !root.previous-chain-busy;
+                opacity: root.previous-chain-busy ? 0.5 : 1;
+                clicked => { if !root.previous-chain-busy { root.export-previous-chain-checkpoint(); } }
+            }
+        }
+        if root.previous-chain-can-delete && !root.confirm-delete: HorizontalLayout {
+            alignment: start;
+            Btn {
+                kind: danger;
+                text: @tr("Delete previous chain data");
+                enabled: !root.previous-chain-busy;
+                opacity: root.previous-chain-busy ? 0.5 : 1;
+                clicked => { if !root.previous-chain-busy { root.confirm-delete = true; } }
+            }
+        }
+        if root.confirm-delete: Muted { text: @tr("Delete saved copies of previous chain data? Your current chain and saved checkpoints will be kept."); }
+        if root.confirm-delete: HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            Btn { kind: danger; danger-filled: true; text: @tr("Delete"); clicked => { root.confirm-delete = false; root.delete-previous-chain(); } }
+            Btn { text: @tr("Cancel"); clicked => { root.confirm-delete = false; } }
+        }
     }
 }
 

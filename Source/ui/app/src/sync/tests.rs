@@ -1127,3 +1127,17 @@ fn partial_timing_data_preserves_zero_and_missing_stages() {
     // The one-line report requires both peer count and byte count.
     assert_eq!(phase_summary(&value), None);
 }
+
+#[test]
+fn the_details_name_what_an_owner_reads_and_never_fold_a_warning() {
+    let mut f = at_tip();
+    let (rows, timeline) = detail_rows(&f);
+    let (main, rest) = split_rows(&rows, timeline);
+    assert_eq!(main.len() + rest.len() + timeline, rows.len()); // nothing is lost or said twice
+    assert!(main.iter().any(|row| row.label == tr("Wallet", "Кошелёк")));
+    assert!(rest.iter().any(|row| row.label == tr("Chosen tip", "Выбранная вершина")));
+    assert!(rest.iter().all(|row| row.tone != 2));
+    f.confirmed_time = None;
+    let (rows, timeline) = detail_rows(&f);
+    assert!(split_rows(&rows, timeline).0.iter().any(|row| row.label == tr("Time", "Время") && row.tone == 2));
+}

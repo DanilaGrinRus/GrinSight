@@ -708,6 +708,9 @@ export component App inherits Window {
     in property <string> app-version;
     in property <[SyncRow]> sync-rows;
     in property <int> sync-timeline-length;
+    // the same rows apart: what an owner reads, and the technical rest
+    in property <[SyncRow]> sync-main;
+    in property <[SyncRow]> sync-technical;
     in property <string> previous-chain;
     in property <bool> previous-chain-can-delete;
     in property <bool> previous-chain-can-export;
@@ -1981,6 +1984,9 @@ export component App inherits Window {
             verified: root.verified-good;
             rows: root.sync-rows;
             timeline-length: root.sync-timeline-length;
+            main: root.sync-main;
+            technical: root.sync-technical;
+            settled: root.verified-good || root.verified-calm;
             words: root.sync-words;
             previous-chain: root.previous-chain;
             previous-chain-can-delete: root.previous-chain-can-delete;

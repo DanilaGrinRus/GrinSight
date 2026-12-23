@@ -490,7 +490,7 @@ export component Dashboard inherits Rectangle {
                                 }
                                 status-focus := FocusScope {
                                     key-pressed(event) => {
-                                        if event.text == " " || event.text == "\n" { root.open(15); return accept; }
+                                        if event.text == " " || event.text == "\n" { root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); return accept; }
                                         reject
                                     }
                                 }

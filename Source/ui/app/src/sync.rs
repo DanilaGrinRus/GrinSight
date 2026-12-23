@@ -684,6 +684,14 @@ pub(crate) fn detail_rows(f: &Facts) -> (Vec<Row>, usize) {
     (out, after_steps)
 }
 
+/// The rows of `detail_rows` an owner reads, and the rest for the part that is
+/// folded. A row that warns is never folded. `timeline`: how many first rows
+/// are the steps of this check; they are shown apart from both.
+pub(crate) fn split_rows(rows: &[Row], timeline: usize) -> (Vec<Row>, Vec<Row>) {
+    let plain = [tr("Wallet", "Кошелёк"), tr("Message delivery", "Доставка сообщений"), tr("Confirmation", "Подтверждение")];
+    rows.iter().skip(timeline).cloned().partition(|row| row.tone == 2 || plain.contains(&row.label.as_str()))
+}
+
 /// What the chain process said, taken apart: every statement it is known
 /// to make (`fly-chain`, `feed.rs::describe` and `accept.rs`) becomes a
 /// stage with its numbers; whatever else it says is kept whole in `rest`,

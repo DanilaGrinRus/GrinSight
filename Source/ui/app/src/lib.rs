@@ -1090,22 +1090,28 @@ fn numbers_stay_whole_and_words_still_break() {
     assert_eq!(whole_numbers("до 4 143 734 · 2 пира"), "до 4\u{a0}143\u{a0}734 · 2 пира");
 }
 
+/// Writes changed rows into the model on screen, so that an open window does
+/// not move. A new model comes back only when their number changed.
+fn refreshed_rows(shown: &slint::ModelRc<SyncRow>, rows: Vec<SyncRow>) -> Option<slint::ModelRc<SyncRow>> {
+    use slint::Model;
+    if shown.row_count() != rows.len() { return Some(model(rows)); }
+    for (i, row) in rows.into_iter().enumerate() {
+        if shown.row_data(i).as_ref() != Some(&row) { shown.set_row_data(i, row); }
+    }
+    None
+}
+
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
     let (rows, timeline) = sync::detail_rows(facts);
     app.set_sync_timeline_length(i32::try_from(timeline).unwrap_or_default());
-    let rows: Vec<SyncRow> = rows.into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect();
-    use slint::Model;
-    let previous = app.get_sync_rows();
-    if previous.row_count() != rows.len() {
-        app.set_sync_rows(model(rows));
-    } else {
-        for (i, row) in rows.into_iter().enumerate() {
-            if previous.row_data(i).as_ref() != Some(&row) {
-                previous.set_row_data(i, row);
-            }
-        }
-    }
+    let lines = |rows: Vec<sync::Row>| -> Vec<SyncRow> {
+        rows.into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect()
+    };
+    let (main, rest) = sync::split_rows(&rows, timeline);
+    if let Some(fresh) = refreshed_rows(&app.get_sync_main(), lines(main)) { app.set_sync_main(fresh); }
+    if let Some(fresh) = refreshed_rows(&app.get_sync_technical(), lines(rest)) { app.set_sync_technical(fresh); }
+    if let Some(fresh) = refreshed_rows(&app.get_sync_rows(), lines(rows)) { app.set_sync_rows(fresh); }
     app.set_search_active(facts.search.as_ref().is_some_and(|s| s.state == "reading"));
     app.set_search_progress(facts.search.as_ref().and_then(sync::Search::fraction).unwrap_or(-1.));
     // the stages of following the network, each as it stands, and what else the chain process says

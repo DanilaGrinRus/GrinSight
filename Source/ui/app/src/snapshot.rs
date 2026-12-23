@@ -1535,6 +1535,91 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// 0.6.0: the details window names what an owner reads; the numbers of the
+/// proofs and the checkpoint files wait behind a button each.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_details() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::sync::{split_rows, Row};
+    use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    for lang in ["ru", "en"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.set_network("Mainnet".into());
+        app.set_live(true);
+        app.set_testnet(false);
+        app.set_zerorisk_import(true);
+        app.set_previous_chain("".into());
+        let row = |label: &str, value: &str, tone| Row { label: label.into(), value: value.into(), tone };
+        let rows = vec![
+            row(tr("Until verified", "До «Проверено»"), "7 s", 1),
+            row(tr("Headers verified", "Заголовки проверены"), "✓ 3 s", 1),
+            row(tr("Network check", "Проверка сети"), "ready", 1),
+            row("M5 · kernels", "4 149 868", 1),
+            row(tr("Wallet", "Кошелёк"), tr("at the tip, block 4 162 240", "на вершине, блок 4 162 240"), 1),
+            row(tr("Confirmation", "Подтверждение"), tr("after 10 blocks", "через 10 блоков"), 0),
+            row(tr("Message delivery", "Доставка сообщений"), tr("working", "работает"), 1),
+        ];
+        let put = |rows: &[Row], timeline: usize| {
+            let lines = |rows: Vec<Row>| model(rows.into_iter().map(|r| ui::SyncRow { label: r.label.into(), value: r.value.into(), tone: r.tone }).collect::<Vec<_>>());
+            let (main, rest) = split_rows(rows, timeline);
+            app.set_sync_main(lines(main));
+            app.set_sync_technical(lines(rest));
+            app.set_sync_rows(lines(rows.to_vec()));
+            app.set_sync_timeline_length(i32::try_from(timeline).unwrap_or_default());
+        };
+        put(&rows, 2);
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            let shot = |name: &str| {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))
+            };
+            let press = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
+                ElementHandle::find_by_accessible_label(&app, name)
+                    .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::Checkbox | AccessibleRole::RadioButton)))
+                    .ok_or(format!("no {name}"))?.invoke_accessible_default_action();
+                Ok(())
+            };
+            app.set_verified_good(true);
+            app.set_verified_chip(tr("VERIFIED", "ПРОВЕРЕНО").into());
+            app.set_sheet(15);
+            shot("details")?;
+            let has = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
+            assert!(!has("M5 · kernels") && !has(tr("Save all checkpoints", "Сохранить все точки")), "{lang} {width}");
+            press(tr("What the program reports", "Что сообщает программа"))?;
+            shot("details-technical")?;
+            assert!(has("M5 · kernels"), "{lang} {width}");
+            press(tr("Hide what the program reports", "Скрыть, что сообщает программа"))?;
+            press(tr("Proof checkpoints", "Точки доказательств"))?;
+            shot("details-files")?;
+            assert!(has(tr("Save all checkpoints", "Сохранить все точки")), "{lang} {width}");
+            app.set_sheet(0);
+            shot("closed")?;
+            app.set_verified_good(false);
+            app.set_verified_chip(tr("CATCHING UP", "ДОГОНЯЕТ").into());
+            app.set_sheet(15);
+            shot("details-checking")?;
+            app.set_sheet(0);
+            shot("closed")?;
+        }
+    }
+    Ok(())
+}
+
 /// 0.5.9: the transfer file window saves a copy or checks one. Pictures of
 /// both modes and of what a check shows, with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]
