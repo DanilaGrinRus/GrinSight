@@ -1319,8 +1319,7 @@ export component ProfileTransferSheet inherits Sheet {
     title-icon: Icons.file-text;
     can-close: !root.busy;
     row-spacing: 8px;
-    // the system's window of places on a phone hands over no file to read yet
-    if !root.system-picker: Segmented {
+    Segmented {
         Row {
             Segment { text: @tr("Save a copy"); enabled: !root.busy; selected: root.mode == 0; clicked => { root.mode = 0; root.wallet-password = ""; root.file-password = ""; root.file-password-again = ""; root.mode-changed(); } }
             Segment { text: @tr("Check a copy"); enabled: !root.busy; selected: root.mode == 1; clicked => { root.mode = 1; root.wallet-password = ""; root.file-password = ""; root.file-password-again = ""; root.mode-changed(); } }
@@ -1346,6 +1345,15 @@ export component ProfileTransferSheet inherits Sheet {
             text <=> root.path; enabled: !root.busy; input-height: 42px; horizontal-stretch: 1;
         }
         Btn { text: @tr("Choose"); enabled: !root.busy; clicked => { if (root.mode == 1) { root.choose-existing(); } else { root.choose(); } } }
+    }
+    if root.system-picker && root.mode == 1: Muted {
+        text: root.path != "" ? @tr("The file is chosen. Enter its password.")
+            : @tr("The wallet locks while you choose the file. Unlock it, and this window comes back.");
+        color: root.path != "" ? Theme.state-ok : Theme.muted; wrap: word-wrap;
+    }
+    if root.system-picker && root.mode == 1: Btn {
+        text: root.path != "" ? @tr("Choose another file") : @tr("Choose the file");
+        enabled: !root.busy; clicked => { root.choose-existing(); }
     }
     if root.mode == 0: Field {
         label: @tr("Wallet password"); password-field: true; enabled: !root.busy; input-height: 42px;

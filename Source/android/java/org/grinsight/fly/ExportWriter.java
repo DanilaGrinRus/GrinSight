@@ -37,6 +37,30 @@ final class ExportWriter {
         }
     }
 
+    // A document the owner chose, on its way into the app's private files.
+    // Only the framing is checked here; the wallet opens the seal.
+    static void importTransfer(InputStream input, OutputStream output) throws IOException {
+        byte[] block = new byte[64 * 1024];
+        try {
+            java.io.DataInputStream source = new java.io.DataInputStream(input);
+            source.readFully(block, 0, 62);
+            long body = java.nio.ByteBuffer.wrap(block).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(58);
+            if (!"GrinSight-Move-1".equals(new String(block, 0, 16, java.nio.charset.StandardCharsets.US_ASCII))
+                    || body < 1 || body > (64L << 20)) throw new IOException("invalid transfer header");
+            output.write(block, 0, 62);
+            long left = body + 16;
+            while (left > 0) {
+                int n = (int) Math.min(block.length, left);
+                source.readFully(block, 0, n);
+                output.write(block, 0, n);
+                left -= n;
+            }
+            if (source.read() != -1) throw new IOException("bytes after the transfer file");
+        } finally {
+            Arrays.fill(block, (byte) 0);
+        }
+    }
+
     static String complete(byte[] snapshot, Operation operation) {
         try {
             return operation.write();

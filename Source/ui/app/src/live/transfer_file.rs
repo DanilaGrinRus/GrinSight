@@ -200,11 +200,111 @@ fn clear_found(app: &App) {
 /// What the host's check of a file came to, in the window's words. Nothing
 /// of the host's own text is shown: a code this window does not know is the
 /// plain "could not be checked".
+/// A phone: the system's window copies the chosen sealed file into a fresh
+/// private folder. The window of the wallet is put away meanwhile: the page of
+/// the words closes, an open wallet locks. Only the folder outlives that.
+#[cfg(any(target_os = "android", test))]
+struct Asked {
+    folder: tempfile::TempDir,
+    /// The wallet whose copy is checked; none: a wallet is restored.
+    check: Option<PathBuf>,
+    word: Option<bool>,
+}
+
+#[cfg(any(target_os = "android", test))]
+thread_local! {
+    static ASKED: RefCell<Option<Asked>> = const { RefCell::new(None) };
+    /// The chosen file, kept while the wallet may still read it.
+    static HELD: RefCell<Option<tempfile::TempDir>> = const { RefCell::new(None) };
+}
+
+#[cfg(target_os = "android")]
+fn no_picker() -> &'static str {
+    tr("The system's window of files did not open. Try again.", "Окно файлов не открылось. Попробуйте ещё раз.")
+}
+
+#[cfg(any(target_os = "android", test))]
+pub(super) fn release_copy() {
+    HELD.with_borrow_mut(|held| *held = None);
+}
+
+#[cfg(any(target_os = "android", test))]
+fn ask_copy(check: Option<PathBuf>) -> bool {
+    if ASKED.with_borrow(|asked| asked.as_ref().is_some_and(|a| a.word.is_none())) { return false; }
+    let Some(root) = crate::export_android::private_files() else { return false };
+    release_copy();
+    ASKED.with_borrow_mut(|asked| *asked = None);
+    // folders of a run that was killed while choosing
+    for left in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+        if left.file_name().to_str().is_some_and(|name| name.len() == 16 && name.starts_with("gst-"))
+            && left.file_type().is_ok_and(|kind| kind.is_dir()) {
+            let _ = std::fs::remove_dir_all(left.path());
+        }
+    }
+    let Ok(folder) = tempfile::Builder::new().prefix("gst-").rand_bytes(12).tempdir_in(root) else { return false };
+    let Some(name) = folder.path().file_name().and_then(|name| name.to_str()) else { return false };
+    if !crate::export_android::request_bytes(name, "application/x-grinsight-transfer", b"pick") { return false; }
+    ASKED.with_borrow_mut(|asked| *asked = Some(Asked { folder, check, word: None }));
+    true
+}
+
+/// The activity's word about the chosen file. False: it is about something else.
+#[cfg(any(target_os = "android", test))]
+pub(super) fn copy_picked(word: &str) -> bool {
+    ASKED.with_borrow_mut(|asked| {
+        let Some(request) = asked.as_mut().filter(|a| a.word.is_none()) else { return false };
+        if word == "cancelled" && request.check.is_some() { *asked = None; return true; }
+        request.word = Some(word == "selected" && request.folder.path().join(NAME).symlink_metadata().is_ok_and(|m| m.is_file()));
+        // a cancelled choice brings the page back with nothing chosen and no complaint
+        if word == "cancelled" { request.check = Some(PathBuf::new()); }
+        true
+    })
+}
+
+/// Back in front: the page of the words, or the window that checks a copy
+/// once its wallet is unlocked, comes back with the chosen file.
+#[cfg(any(target_os = "android", test))]
+pub(super) fn resume_copy(app: &App) {
+    if app.get_busy() { return; }
+    let page = app.get_page();
+    let ready = ASKED.with_borrow(|asked| asked.as_ref().filter(|a| a.word.is_some()).map(|a| match &a.check {
+        None => matches!(page, 0 | 3),
+        Some(profile) if profile.as_os_str().is_empty() => matches!(page, 0 | 3),
+        Some(_) => page == 1 && app.get_sheet() == 0 && with(|f| f.testnet.is_some()),
+    }));
+    if ready != Some(true) { return; }
+    let Some(asked) = ASKED.with_borrow_mut(Option::take) else { return };
+    let good = asked.word == Some(true);
+    let path = asked.folder.path().join(NAME).to_str().map(SharedString::from).unwrap_or_default();
+    let bad = tr("This is not a GrinSight transfer file, or it could not be read.", "Это не файл переноса GrinSight, или его не удалось прочитать.");
+    match asked.check {
+        Some(profile) if !profile.as_os_str().is_empty() => {
+            if with(|f| f.profile.as_ref() != Some(&profile)) { return; }
+            app.set_sheet_error(if good { "" } else { bad }.into());
+            app.set_security_note(SharedString::new());
+            clear_found(app);
+            app.set_sheet(SHEET);
+            app.set_transfer_mode(1);
+            app.set_transfer_path(if good { path } else { SharedString::new() });
+        }
+        cancelled => {
+            app.invoke_go_restore();
+            let copy = app.global::<crate::ui::CopyIn>();
+            copy.set_open(true);
+            if good { copy.set_path(path); }
+            else if cancelled.is_none() { app.set_flow_error(bad.into()); }
+        }
+    }
+    if good { HELD.with_borrow_mut(|held| *held = Some(asked.folder)); }
+}
+
 /// Forget the file and its password: the page of the words is left or sent.
 pub(super) fn forget_copy(app: &App) {
     let copy = app.global::<crate::ui::CopyIn>();
     copy.set_open(false);
     copy.set_path(SharedString::new());
+    #[cfg(any(target_os = "android", test))]
+    release_copy();
     copy.set_password(SharedString::new());
     // another wallet here already has its look: it is changed only on request
     copy.set_settings(app.global::<crate::ui::Wallets>().get_list().row_count() == 0);
@@ -245,6 +345,7 @@ pub(super) fn restored_line(reply: &Value) -> Option<String> {
     Some(line)
 }
 
+#[cfg(not(target_os = "android"))]
 fn copy_chosen(app: &App, choice: crate::export::Choice) {
     use crate::export::Choice;
     let copy = app.global::<crate::ui::CopyIn>();
@@ -371,7 +472,27 @@ pub(super) fn picked(app: &App, word: &str) -> bool {
 
 pub(super) fn wire(app: &App) {
     app.set_transfer_system_picker(cfg!(target_os = "android"));
-    app.global::<crate::ui::CopyIn>().set_available(!cfg!(target_os = "android"));
+    app.global::<crate::ui::CopyIn>().set_system_picker(cfg!(target_os = "android"));
+    #[cfg(target_os = "android")]
+    {
+        let weak = app.as_weak();
+        app.global::<crate::ui::CopyIn>().on_choose(move || {
+            let Some(app) = weak.upgrade() else { return };
+            if app.get_page() != 3 || app.get_busy() { return; }
+            app.set_flow_error(SharedString::new());
+            if !ask_copy(None) { app.set_flow_error(no_picker().into()); }
+        });
+        let weak = app.as_weak();
+        app.on_choose_transfer_source(move || {
+            let Some(app) = weak.upgrade() else { return };
+            if !open(&app) || app.get_sheet_busy() { return; }
+            app.set_sheet_error(SharedString::new());
+            app.set_security_note(SharedString::new());
+            clear_found(&app);
+            let Some(profile) = with(|flow| flow.profile.clone()) else { return };
+            if !ask_copy(Some(profile)) { app.set_sheet_error(no_picker().into()); }
+        });
+    }
     #[cfg(not(target_os = "android"))]
     {
         let weak = app.as_weak();
@@ -408,7 +529,11 @@ pub(super) fn wire(app: &App) {
     }
     let weak = app.as_weak();
     app.on_transfer_mode_changed(move || {
-        if let Some(app) = weak.upgrade() { clear_found(&app); }
+        if let Some(app) = weak.upgrade() {
+            clear_found(&app);
+            // a file chosen to be checked is not a place to save to
+            if cfg!(target_os = "android") { app.set_transfer_path(SharedString::new()); }
+        }
     });
     #[cfg(not(target_os = "android"))]
     {
@@ -677,6 +802,81 @@ mod tests {
             assert!(!text.is_empty() && !text.contains("private") && !text.contains("local/path"));
         }
         assert_eq!(refusal(&CallError::Timeout), unconfirmed());
+    }
+
+    #[cfg(feature = "layout-audit")]
+    #[test]
+    fn a_phone_brings_the_page_back_with_the_chosen_file() -> Result<(), Box<dyn std::error::Error>> {
+        if !crate::package01_tests::in_layout_test_process("live::transfer_file::tests::a_phone_brings_the_page_back_with_the_chosen_file")? {
+            return Ok(());
+        }
+        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(Default::default());
+        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        let app = App::new()?;
+        let root = tempfile::tempdir()?;
+        crate::export_android::init(root.path().to_owned());
+        let weak = app.as_weak();
+        app.on_go_restore(move || if let Some(app) = weak.upgrade() { forget_copy(&app); app.set_page(3); });
+        let copy = app.global::<crate::ui::CopyIn>();
+        let folder = || -> Result<PathBuf, Box<dyn std::error::Error>> {
+            let ask = std::fs::read_to_string(root.path().join("export-request"))?;
+            let (name, mime) = ask.trim_end().split_once('\n').ok_or("request")?;
+            assert!(name.len() == 16 && name.starts_with("gst-") && mime == "application/x-grinsight-transfer", "{ask}");
+            for used in ["export-request", "export-content"] { std::fs::remove_file(root.path().join(used))?; }
+            Ok(root.path().join(name))
+        };
+        // restoring: the page was closed while the owner chose, and comes back
+        std::fs::create_dir(root.path().join("gst-killedrun001"))?;
+        app.set_page(3);
+        assert!(ask_copy(None) && !ask_copy(None), "one question at a time");
+        assert!(!root.path().join("gst-killedrun001").exists(), "what a killed run left is gone");
+        let first = folder()?;
+        app.set_page(0);
+        resume_copy(&app);
+        assert_eq!(app.get_page(), 0, "nothing was chosen yet");
+        std::fs::write(first.join(NAME), b"sealed")?;
+        assert!(copy_picked("selected") && !copy_picked("selected"));
+        app.set_busy(true);
+        resume_copy(&app);
+        assert_eq!(app.get_page(), 0, "not over an unlock under way");
+        app.set_busy(false);
+        resume_copy(&app);
+        assert_eq!((app.get_page(), copy.get_open(), copy.get_path().as_str()), (3, true, first.join(NAME).to_str().unwrap_or_default()));
+        forget_copy(&app);
+        assert!(!first.exists(), "the copy is gone with the page");
+        // a wrong file is said, a cancelled choice is not
+        for (word, said) in [("failed", true), ("selected", true), ("cancelled", false)] {
+            app.set_page(3);
+            app.set_flow_error(SharedString::new());
+            assert!(ask_copy(None));
+            let left = folder()?;
+            app.set_page(0);
+            assert!(copy_picked(word));
+            resume_copy(&app);
+            assert_eq!((app.get_page(), copy.get_open(), copy.get_path().is_empty(), app.get_flow_error().is_empty()), (3, true, true, !said), "{word}");
+            assert!(!left.exists(), "{word}");
+        }
+        // checking: only the wallet that asked gets its file, after it is unlocked
+        let mine = root.path().join("mine");
+        for (now, shown) in [("other", false), ("mine", true)] {
+            app.set_page(1);
+            app.set_sheet(SHEET);
+            assert!(ask_copy(Some(mine.clone())));
+            let chosen = folder()?;
+            std::fs::write(chosen.join(NAME), b"sealed")?;
+            app.set_page(0);
+            app.set_sheet(0);
+            assert!(copy_picked("selected"));
+            resume_copy(&app);
+            assert_eq!(app.get_sheet(), 0, "the wallet is still locked");
+            with(|f| { f.testnet = Some(false); f.profile = Some(root.path().join(now)); });
+            app.set_page(1);
+            resume_copy(&app);
+            assert_eq!((app.get_sheet() == SHEET && app.get_transfer_mode() == 1 && !app.get_transfer_path().is_empty(), chosen.exists()), (shown, shown), "{now}");
+            app.set_sheet(0);
+        }
+        release_copy();
+        Ok(())
     }
 
     #[test]

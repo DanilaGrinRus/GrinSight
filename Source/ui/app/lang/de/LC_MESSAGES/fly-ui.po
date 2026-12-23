@@ -11777,3 +11777,33 @@ msgstr "Für diesen Betrag gibt es keinen aktuellen Kurs. Geben Sie den Betrag i
 #. runtime
 msgid "Price and rate"
 msgstr "Preis und Kurs"
+
+msgid "The file is chosen. Now type the words and the passwords."
+msgstr "Die Datei ist gewählt. Geben Sie nun die Wörter und die Passwörter ein."
+
+msgid "Choose the file first. While you choose, this page closes and forgets what was typed; then it comes back by itself."
+msgstr "Wählen Sie zuerst die Datei. Währenddessen schließt sich diese Seite und vergisst die Eingaben; danach kommt sie von selbst zurück."
+
+msgid "Choose another file"
+msgstr "Andere Datei wählen"
+
+msgid "Choose the file"
+msgstr "Datei wählen"
+
+msgid "The file is chosen. Enter its password."
+msgstr "Die Datei ist gewählt. Geben Sie ihr Passwort ein."
+
+msgid "The wallet locks while you choose the file. Unlock it, and this window comes back."
+msgstr "Während der Auswahl wird die Wallet gesperrt. Entsperren Sie sie, dann kommt dieses Fenster zurück."
+
+#. runtime
+msgid "This is not a GrinSight transfer file, or it could not be read."
+msgstr "Dies ist keine GrinSight-Übertragungsdatei, oder sie konnte nicht gelesen werden."
+
+#. runtime
+msgid "The system's window of files did not open. Try again."
+msgstr "Das Dateifenster des Systems wurde nicht geöffnet. Versuchen Sie es erneut."
+
+#. runtime
+msgid "The table is saved."
+msgstr "Die Tabelle ist gespeichert."

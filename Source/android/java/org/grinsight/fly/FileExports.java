@@ -177,14 +177,19 @@ final class FileExports {
         boolean importing = lines.size() == 2
                 && lines.get(0).matches("(m51|gs46)-[A-Za-z0-9]{12}")
                 && lines.get(1).equals("application/x-grinsight-m51");
+        // A sealed profile to restore from or to check: one document, copied
+        // into the fresh private folder the window named.
+        boolean copying = lines.size() == 2
+                && lines.get(0).matches("gst-[A-Za-z0-9]{12}")
+                && lines.get(1).equals("application/x-grinsight-transfer");
         boolean receipt = lines.size() == 2
                 && lines.get(0).matches("GrinSight-(Mainnet|Testnet)-[1-9][0-9]{0,19}\\.(gsz|gskpoint|gsk51|gsrpoint)")
                 && lines.get(1).equals("application/octet-stream");
         // An encrypted profile always goes to the user's document picker.
         boolean transfer = lines.size() == 2 && lines.get(0).equals("grinsight-profile.gst")
                 && lines.get(1).equals("application/octet-stream");
-        if (!receipt && !importing && !transfer && (lines.size() != 2 || !lines.get(0).matches("[a-z0-9-]{1,40}\\.(txt|png)")
-                || !lines.get(1).matches("text/plain|image/png"))) {
+        if (!receipt && !importing && !copying && !transfer && (lines.size() != 2 || !lines.get(0).matches("[a-z0-9-]{1,40}\\.(txt|png|csv)")
+                || !lines.get(1).matches("text/plain|image/png|text/csv"))) {
             finish("failed");
             return;
         }
@@ -204,7 +209,7 @@ final class FileExports {
             });
             return;
         }
-        Intent create = new Intent(importing ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT);
+        Intent create = new Intent(importing || copying ? Intent.ACTION_OPEN_DOCUMENT : Intent.ACTION_CREATE_DOCUMENT);
         create.addCategory(Intent.CATEGORY_OPENABLE);
         if (importing) {
             // Newly exported receipts usually do not appear under Recents.
@@ -218,6 +223,10 @@ final class FileExports {
             create.setType("*/*");
             create.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
             create.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } else if (copying) {
+            create.setType("*/*");
+            create.putExtra(Intent.EXTRA_LOCAL_ONLY, true);
+            create.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         } else {
             create.setType(lines.get(1));
             create.putExtra(Intent.EXTRA_TITLE, lines.get(0));
@@ -230,13 +239,13 @@ final class FileExports {
         ResolveInfo picker = pickers.get(0);
         create.setComponent(new ComponentName(picker.activityInfo.packageName, picker.activityInfo.name));
         try {
-            importFolder = importing ? slot(lines.get(0)) : null;
+            importFolder = importing || copying ? slot(lines.get(0)) : null;
             transferSize = transfer ? Files.size(slot(CONTENT)) : 0;
             if (transfer && (transferSize <= 78 || transferSize > limit
                     || !Files.isRegularFile(slot(CONTENT), java.nio.file.LinkOption.NOFOLLOW_LINKS))) {
                 throw new IOException("invalid transfer file");
             }
-            pending = importing || transfer ? new byte[0] : snapshot(limit);
+            pending = importing || copying || transfer ? new byte[0] : snapshot(limit);
             request = activePicker = nextRequest++;
             activity.startActivityForResult(create, request);
         } catch (IOException | RuntimeException unavailable) {
@@ -305,7 +314,8 @@ final class FileExports {
             if (code != Activity.RESULT_OK || data == null) {
                 finish("cancelled");
             } else {
-                writeAsync(bytes, () -> readCheckpoint(folder, data));
+                writeAsync(bytes, folder.getFileName().toString().startsWith("gst-")
+                        ? () -> readTransfer(folder, data) : () -> readCheckpoint(folder, data));
             }
             return;
         }
@@ -338,6 +348,22 @@ final class FileExports {
             }
             return "saved";
         });
+    }
+
+    // The one sealed file the user chose. Its provider's name and path are not
+    // used; the Rust owner drops the folder on failure or cancellation.
+    private String readTransfer(Path folder, Intent data) throws IOException {
+        Uri uri = data.getData();
+        if (uri == null || !Files.isDirectory(folder, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+                || (data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) == 0
+                || !mayAccess(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)) return "failed";
+        try (InputStream source = activity.getContentResolver().openInputStream(uri);
+             OutputStream target = Files.newOutputStream(folder.resolve("grinsight-profile.gst"),
+                     StandardOpenOption.WRITE, StandardOpenOption.CREATE_NEW)) {
+            if (source == null) return "failed";
+            ExportWriter.importTransfer(source, target);
+        }
+        return "selected";
     }
 
     // Only public documents explicitly selected by the user. Neither

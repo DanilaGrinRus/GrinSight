@@ -278,6 +278,16 @@ fn table(orders: &[Order], wallet: &Wallet) -> String {
     out
 }
 
+#[cfg(target_os = "android")]
+fn save(app: &App) {
+    let till = app.global::<Till>();
+    if !open(app) || till.get_busy() { return; }
+    let bytes = PAGE.with_borrow(|page| table(&page.orders, &page.wallet)).into_bytes();
+    if !save_table(bytes, "grinsight-sales.csv") {
+        till.set_note(tr("The file could not be written", "Файл не удалось записать").into());
+    }
+}
+
 #[cfg(not(target_os = "android"))]
 fn save(app: &App) {
     let till = app.global::<Till>();
@@ -374,7 +384,6 @@ pub(super) fn wire(app: &App) {
         paint(&app);
         till.set_view(1);
     });
-    #[cfg(not(target_os = "android"))]
     {
         let weak = app.as_weak();
         till.on_save(move || {

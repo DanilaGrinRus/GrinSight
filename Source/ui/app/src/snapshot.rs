@@ -1706,6 +1706,20 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             });
             shot("restore-copy-end")?;
             assert!(i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, tr("File password", "Пароль файла")).next().is_some(), "{lang} {width}");
+            // a phone: the system's window copies the file, before the words are typed
+            app.set_flow_error("".into());
+            copy.set_system_picker(true);
+            for (name, path, said) in [
+                ("restore-phone-choose", "", tr("Choose the file first. While you choose, this page closes and forgets what was typed; then it comes back by itself.",
+                    "Сначала выберите файл. Пока вы выбираете, эта страница закроется и забудет набранное, затем вернётся сама.")),
+                ("restore-phone-chosen", "/data/x.gst", tr("The file is chosen. Now type the words and the passwords.", "Файл выбран. Теперь введите слова и пароли.")),
+            ] {
+                copy.set_path(path.into());
+                shot(name)?;
+                assert!(i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, said).next().is_some(), "{lang} {width} {name}");
+            }
+            copy.set_system_picker(false);
+            copy.set_path("".into());
             copy.set_open(false);
             app.set_flow_error("".into());
             app.set_page(1);

@@ -696,6 +696,8 @@ struct Flow {
     android_export: Option<i32>,
     #[cfg(target_os = "android")]
     android_transfer: bool,
+    #[cfg(target_os = "android")]
+    android_table: bool,
     observation_pending: bool,
     gszkr: gszkr::Session,
     client: Option<Arc<Client>>,
@@ -866,6 +868,26 @@ thread_local! {
     static SUSPENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// A table of sales or deals was given to the system's window: the wallet is
+/// locked by then, so the page of the password says how it ended.
+#[cfg(target_os = "android")]
+fn table_saved(app: &App, word: &str) -> bool {
+    if !with(|flow| std::mem::take(&mut flow.android_table)) { return false; }
+    match word {
+        "saved" => app.set_login_note(tr("The table is saved.", "Таблица сохранена.").into()),
+        "cancelled" => {}
+        _ => app.set_login_note(tr("The file could not be written", "Файл не удалось записать").into()),
+    }
+    true
+}
+
+#[cfg(target_os = "android")]
+fn save_table(bytes: Vec<u8>, name: &'static str) -> bool {
+    let asked = crate::export_android::request(&crate::export::Export { bytes, name, mime: "text/csv" });
+    if asked { with(|flow| flow.android_table = true); }
+    asked
+}
+
 /// Called on the Slint thread by the Activity lifecycle. Reuse the entire
 /// session cleanup, including invalidating pending callbacks. Only the
 /// worker's existing authorisations survive the loss of the foreground.
@@ -1005,6 +1027,8 @@ fn end_session(app: Option<&App>) {
         notices::forget(app);
         command_bar::clear_session(app);
         till::clear(app);
+        #[cfg(target_os = "android")]
+        transfer_file::release_copy();
         deals::clear(app);
         app.set_balance("—".into());
         app.set_balance_note(SharedString::new());
@@ -2564,10 +2588,14 @@ impl Live {
                 #[cfg(target_os = "android")]
                 checkpoint::imports::android::resume(&app);
                 #[cfg(target_os = "android")]
+                transfer_file::resume_copy(&app);
+                #[cfg(target_os = "android")]
                 if let Some(word) = crate::export_android::take() {
                     if checkpoint::imports::android::picked(&word) { return; }
                     if checkpoint::receipts::picked(&app, &word) { return; }
                     if transfer_file::picked(&app, &word) { return; }
+                    if transfer_file::copy_picked(&word) { return; }
+                    if table_saved(&app, &word) { return; }
                     let Some(request) = with(|flow| flow.android_export.take()) else { return };
                     if word.starts_with("grinsight-network-") {
                         finish_export(&app, request, format!("{} · Download/{}", tr("Saved", "Сохранено"), word));

@@ -6174,3 +6174,21 @@ msgstr "Цена, {}"
 
 msgid "There is no fresh rate for this sum."
 msgstr "Для этой суммы нет свежего курса."
+
+msgid "The file is chosen. Now type the words and the passwords."
+msgstr "Файл выбран. Теперь введите слова и пароли."
+
+msgid "Choose the file first. While you choose, this page closes and forgets what was typed; then it comes back by itself."
+msgstr "Сначала выберите файл. Пока вы выбираете, эта страница закроется и забудет набранное, затем вернётся сама."
+
+msgid "Choose another file"
+msgstr "Выбрать другой файл"
+
+msgid "Choose the file"
+msgstr "Выбрать файл"
+
+msgid "The file is chosen. Enter its password."
+msgstr "Файл выбран. Введите его пароль."
+
+msgid "The wallet locks while you choose the file. Unlock it, and this window comes back."
+msgstr "Пока вы выбираете файл, кошелёк закроется. Откройте его, и это окно вернётся."

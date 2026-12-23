@@ -302,8 +302,9 @@ export global Words {
 // 0.5.9: a transfer file brought in together with the recovery words. Its
 // password lives here only while the page is open.
 export global CopyIn {
-    // a phone's window of places hands over no file to read yet
     in property <bool> available: true;
+    // the system's window copies the chosen file for the wallet: no path to type
+    in property <bool> system-picker;
     in property <bool> choosing;
     in-out property <bool> open;
     in-out property <string> path;

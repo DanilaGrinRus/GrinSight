@@ -431,6 +431,16 @@ fn table(deals: &[Deal], wallet: &Wallet) -> String {
     out
 }
 
+#[cfg(target_os = "android")]
+fn save(app: &App) {
+    let m = app.global::<Marketplace>();
+    if m.get_deal_busy() { return; }
+    let bytes = PAGE.with_borrow(|page| table(&page.deals, &page.wallet)).into_bytes();
+    if !save_table(bytes, "grinsight-deals.csv") {
+        m.set_deals_note(tr("The file could not be written", "Файл не удалось записать").into());
+    }
+}
+
 #[cfg(not(target_os = "android"))]
 fn save(app: &App) {
     let m = app.global::<Marketplace>();
@@ -516,8 +526,7 @@ fn proposal(deal: &Deal) -> String {
 
 pub(crate) fn wire(app: &App) {
     let m = app.global::<Marketplace>();
-    m.set_deals_to_file(!cfg!(target_os = "android"));
-    #[cfg(not(target_os = "android"))]
+    m.set_deals_to_file(true);
     {
         let weak = app.as_weak();
         m.on_deals_save(move || { if let Some(app) = weak.upgrade() { save(&app); } });

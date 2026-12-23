@@ -1379,7 +1379,17 @@ export component RestorePage inherits Rectangle {
                 text: @tr("Contacts, messages, groups and past payments come from the file. Network settings, the board, the exchange and the GlauxMail key do not. Coins come from the words.");
                 wrap: word-wrap;
             }
-            if CopyIn.available && CopyIn.open: HorizontalLayout {
+            // the system's window puts the wallet away, and a page put away forgets its words
+            if CopyIn.available && CopyIn.open && CopyIn.system-picker: Muted {
+                text: CopyIn.path != "" ? @tr("The file is chosen. Now type the words and the passwords.")
+                    : @tr("Choose the file first. While you choose, this page closes and forgets what was typed; then it comes back by itself.");
+                color: CopyIn.path != "" ? Theme.state-ok : Theme.warn; wrap: word-wrap;
+            }
+            if CopyIn.available && CopyIn.open && CopyIn.system-picker: Btn {
+                text: CopyIn.path != "" ? @tr("Choose another file") : @tr("Choose the file");
+                enabled: !root.busy && !CopyIn.choosing; clicked => { CopyIn.choose(); }
+            }
+            if CopyIn.available && CopyIn.open && !CopyIn.system-picker: HorizontalLayout {
                 spacing: 8px;
                 Field { hint: @tr("Transfer file (.gst)"); text <=> CopyIn.path; enabled: !root.busy && !CopyIn.choosing; horizontal-stretch: 1; }
                 Btn { text: @tr("Choose"); enabled: !root.busy && !CopyIn.choosing; clicked => { CopyIn.choose(); } }

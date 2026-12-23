@@ -62,6 +62,20 @@ public final class ExportWriterTest {
             }, file.length);
             return "saved";
         }));
+        out.reset();
+        ExportWriter.importTransfer(new ByteArrayInputStream(file), out);
+        assert Arrays.equals(file, out.toByteArray());
+        byte[] other = file.clone();
+        other[0] = 'g';
+        byte[] huge = file.clone();
+        java.nio.ByteBuffer.wrap(huge).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(58, (64 << 20) + 1);
+        for (byte[] bad : new byte[][]{Arrays.copyOf(file, 61), Arrays.copyOf(file, file.length - 1),
+                Arrays.copyOf(file, file.length + 1), other, huge}) {
+            try {
+                ExportWriter.importTransfer(new ByteArrayInputStream(bad), new ByteArrayOutputStream());
+                throw new AssertionError("not a transfer file");
+            } catch (IOException expected) {}
+        }
         file[16] = 2;
         out.reset();
         try {
