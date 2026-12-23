@@ -247,15 +247,9 @@ mod linux_dialog {
     use std::path::PathBuf;
     use std::process::Command;
 
-    /// The same two programs, asked for a file that is there.
-    pub(super) fn open(endings: &[&str]) -> Choice {
-        let start = super::downloads().unwrap_or_default();
-        let start = format!("{}/", start.to_string_lossy());
-        let filter = endings.iter().map(|ending| format!("*.{ending}")).collect::<Vec<_>>().join(" ");
-        let tries: [(&str, Vec<String>); 2] = [
-            ("zenity", vec!["--file-selection".into(), format!("--filename={start}"), format!("--file-filter={filter}")]),
-            ("kdialog", vec!["--getopenfilename".into(), start.clone(), filter.clone()]),
-        ];
+    /// The first of the programs that is there answers. Exit 1 is a cancel; a
+    /// program that is not there is tried no further.
+    fn ask(tries: [(&str, Vec<String>); 2]) -> Choice {
         for (program, args) in tries {
             let Ok(out) = Command::new(program).args(&args).output() else { continue };
             if out.status.success() {
@@ -267,8 +261,19 @@ mod linux_dialog {
         Choice::Unavailable
     }
 
-    /// zenity (GNOME and most others), then kdialog (KDE). Exit 1 is a
-    /// cancel; a program that is not there is tried no further.
+    /// The same two programs, asked for a file that is there.
+    pub(super) fn open(endings: &[&str]) -> Choice {
+        let start = super::downloads().unwrap_or_default();
+        let start = format!("{}/", start.to_string_lossy());
+        let filter = endings.iter().map(|ending| format!("*.{ending}")).collect::<Vec<_>>().join(" ");
+        let tries: [(&str, Vec<String>); 2] = [
+            ("zenity", vec!["--file-selection".into(), format!("--filename={start}"), format!("--file-filter={filter}")]),
+            ("kdialog", vec!["--getopenfilename".into(), start.clone(), filter.clone()]),
+        ];
+        ask(tries)
+    }
+
+    /// zenity (GNOME and most others), then kdialog (KDE).
     pub(super) fn choose(export: &Export) -> Choice {
         let start = super::downloads().unwrap_or_default().join(export.name);
         let start = start.to_string_lossy().into_owned();
@@ -277,14 +282,6 @@ mod linux_dialog {
             ("zenity", vec!["--file-selection".into(), "--save".into(), "--confirm-overwrite".into(), format!("--filename={start}"), format!("--file-filter={filter}")]),
             ("kdialog", vec!["--getsavefilename".into(), start.clone(), filter.clone()]),
         ];
-        for (program, args) in tries {
-            let Ok(out) = Command::new(program).args(&args).output() else { continue };
-            if out.status.success() {
-                let path = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
-                return if path.is_absolute() { Choice::Path(path) } else { Choice::Unavailable };
-            }
-            return if out.status.code() == Some(1) { Choice::Cancelled } else { Choice::Unavailable };
-        }
-        Choice::Unavailable
+        ask(tries)
     }
 }

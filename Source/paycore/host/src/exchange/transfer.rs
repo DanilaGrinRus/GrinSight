@@ -1,5 +1,6 @@
 //! Offline transfer. Never carry an authenticated session or a request to replay.
 use super::*;
+use crate::profile::is_lower_hex;
 use funding::{Kind, Stage};
 use std::collections::BTreeSet;
 
@@ -45,13 +46,6 @@ struct Movement {
     withdrawal_id: Option<u64>,
 }
 
-fn is_hex(text: &str, len: usize) -> bool {
-    text.len() == len
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-}
-
 fn finished(stage: Stage) -> bool {
     matches!(stage, Stage::Confirmed | Stage::Cancelled)
 }
@@ -68,7 +62,7 @@ impl TryFrom<&funding::Movement> for Movement {
             let id = src
                 .wallet_id
                 .as_deref()
-                .filter(|s| is_hex(s, 32))
+                .filter(|s| is_lower_hex(s, 32))
                 .unwrap_or("movement");
             return Err(format!("exchange:{id}"));
         }
@@ -200,7 +194,7 @@ impl ExchangeSnapshot {
             || self
                 .history
                 .iter()
-                .any(|entry| !is_hex(&entry.wallet_id, 32) || !seen.insert(&entry.wallet_id))
+                .any(|entry| !is_lower_hex(&entry.wallet_id, 32) || !seen.insert(&entry.wallet_id))
             || self.token.as_ref().is_some_and(|token| {
                 let text = token.expose();
                 text.is_empty() || text.len() > 8192 || text.chars().any(char::is_control)
@@ -208,12 +202,12 @@ impl ExchangeSnapshot {
             || self
                 .remembered_owner
                 .as_deref()
-                .is_some_and(|id| !is_hex(id, 64))
+                .is_some_and(|id| !is_lower_hex(id, 64))
             || self.movement.as_ref().is_some_and(|item| {
                 !finished(item.stage)
                     || item.amount == 0
-                    || item.owner.as_deref().is_some_and(|id| !is_hex(id, 64))
-                    || item.wallet_id.as_deref().is_some_and(|id| !is_hex(id, 32))
+                    || item.owner.as_deref().is_some_and(|id| !is_lower_hex(id, 64))
+                    || item.wallet_id.as_deref().is_some_and(|id| !is_lower_hex(id, 32))
                     || (item.kind == Kind::Deposit && item.withdrawal_id.is_some())
             })
         {

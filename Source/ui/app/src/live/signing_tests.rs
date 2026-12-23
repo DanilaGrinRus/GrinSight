@@ -15,8 +15,7 @@ fn signing_wait_uses_the_wallet_reason_and_missing_evidence_waits() {
 fn spending_buttons_wait_and_only_the_user_initiates_signing() -> Result<(), Box<dyn std::error::Error>> {
     use i_slint_backend_testing::{AccessibleRole, ElementHandle};
     use std::{cell::Cell, rc::Rc};
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_live(true);
@@ -63,8 +62,7 @@ fn spending_buttons_wait_and_only_the_user_initiates_signing() -> Result<(), Box
 #[cfg(feature = "layout-audit")]
 #[test]
 fn a_signature_asked_while_a_block_comes_in_is_made_when_the_block_is_in() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_live(true);

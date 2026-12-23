@@ -1,7 +1,8 @@
 //! A header receipt supplies no UTXO data. Bind the archive's complete
 //! header and its coinbase maturity window to the selected chain.
-use fly_chain_headers::chain::HeaderChain;
+use fly_chain_headers::chain::{redirected, HeaderChain};
 use grin_core::core::BlockHeader;
+use grin_util::ToHex;
 use std::{io, path::PathBuf};
 
 pub(super) fn binds_archive(chain: &HeaderChain, archive: &BlockHeader) -> bool {
@@ -12,8 +13,7 @@ pub(super) fn binds_archive(chain: &HeaderChain, archive: &BlockHeader) -> bool 
 }
 
 fn selected_dir(root: &std::path::Path, hash: [u8; 32]) -> PathBuf {
-    let id: String = hash.iter().map(|b| format!("{b:02x}")).collect();
-    root.join(format!("selected-{id}"))
+    root.join(format!("selected-{}", hash.to_hex()))
 }
 
 fn retained_headers(directory: &std::path::Path) -> io::Result<bool> {
@@ -181,18 +181,6 @@ impl MaturityRetry {
                 && node.rolling.is_none()
                 && node.caught_up();
         self.stable(now, short.then_some(tip.hash))
-    }
-}
-
-fn redirected(meta: &std::fs::Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        meta.file_attributes() & 0x400 != 0
-    }
-    #[cfg(not(windows))]
-    {
-        meta.file_type().is_symlink()
     }
 }
 

@@ -361,10 +361,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn export_result_survives_closed_settings_and_discards_the_old_session_reply() -> Result<(), Box<dyn std::error::Error>> {
-        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-            slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-        );
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         app.set_page(1);
         app.set_sheet(0);

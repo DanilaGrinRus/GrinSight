@@ -20,12 +20,8 @@ fn invalid() -> io::Error {
 
 fn ordinary(path: &Path, limit: u64) -> io::Result<File> {
     let meta = fs::symlink_metadata(path)?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes() & 0x400 != 0 {
-            return Err(invalid());
-        }
+    if fly_chain_headers::chain::redirected(&meta) {
+        return Err(invalid());
     }
     if !meta.file_type().is_file() || meta.len() > limit {
         return Err(invalid());

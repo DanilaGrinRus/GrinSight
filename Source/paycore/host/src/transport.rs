@@ -3,6 +3,7 @@
 //! unknown. Restart only after the previous process has released its files.
 use fly_paycore_bridge::pipe::{Config, PipeMailbox, Starting};
 use fly_paycore_bridge::ports::{Envelope, Incoming, Mailbox, Published, TransportSpec};
+use crate::chain::update;
 use crate::connection::Way;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -97,14 +98,6 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(120);
 
 /// Shared between the worker, which writes it, and the interface's thread.
 pub type SharedReport = Arc<Mutex<Report>>;
-
-fn update(report: &SharedReport, change: impl FnOnce(&mut Report)) {
-    let mut slot = match report.lock() {
-        Ok(slot) => slot,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    change(&mut slot);
-}
 
 enum Stage {
     Starting(Starting),

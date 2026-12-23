@@ -3,9 +3,7 @@ use crate::checked::{Checked, TestResult};
 
 #[test]
 fn hidden_authors_use_full_keys_and_invalidate_both_views() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
     let key = "a".repeat(64);
@@ -48,9 +46,7 @@ fn opening_an_offline_exchange_respects_the_background_poll_without_blocking_add
 
 #[test]
 fn deposit_destination_is_private_and_bound_to_the_selected_request() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_page(1);
     let m = app.global::<Marketplace>();
@@ -94,9 +90,7 @@ fn deposit_destination_is_private_and_bound_to_the_selected_request() -> Result<
 
 #[test]
 fn switching_board_conversation_clears_rows_and_restores_only_its_draft() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
     let listing = "aa".repeat(32);
@@ -128,9 +122,7 @@ fn switching_board_conversation_clears_rows_and_restores_only_its_draft() -> Res
 /// answer never gets it; the buttons come back with the next session.
 #[test]
 fn a_session_ended_during_a_question_gives_the_ask_again_buttons_back() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
     // what the two buttons set before they ask the wallet
@@ -145,9 +137,7 @@ fn a_session_ended_during_a_question_gives_the_ask_again_buttons_back() -> Resul
 /// The saved and the new names of one wallet's contacts leave with it.
 #[test]
 fn names_of_contacts_are_not_shown_in_the_next_wallet() -> TestResult {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window))).checked()?;
+    crate::keys_tests::window().checked()?;
     let app = App::new().checked()?;
     let m = app.global::<Marketplace>();
     m.set_names_asked(true);
@@ -162,9 +152,7 @@ fn names_of_contacts_are_not_shown_in_the_next_wallet() -> TestResult {
 fn switching_wallets_clears_backup_logs_and_late_exports() -> Result<(), Box<dyn std::error::Error>> {
     use crate::live::{begin_export, end_session, finish_export, scoped_callback};
     use crate::ui::{BearJournal, ConnectionCheck, Files};
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_page(1);
     let backup = app.global::<Marketplace>();
@@ -317,9 +305,7 @@ fn all_deposit_spellings_deduct_the_fee_from_the_amount() {
 /// a yes or a no. The funds no order holds come under a key of their own.
 #[test]
 fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
     m.set_login_open(true);
@@ -378,9 +364,7 @@ fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() -> Result<(), B
 /// wallet process says so, and the window tells what is missing until then.
 #[test]
 fn an_unanswered_request_is_closed_only_when_the_host_allows_it() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
     let mut status = json!({"available":true,"enabled":true,"phase":"ready","signed_in":true,
@@ -430,9 +414,7 @@ fn an_unanswered_request_is_closed_only_when_the_host_allows_it() -> Result<(), 
 /// busy check without a word.
 #[test]
 fn a_waiting_deposit_is_not_taken_while_the_window_is_busy() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
     // the exchange is signed in and cannot take a deposit this moment

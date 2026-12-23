@@ -94,12 +94,8 @@ fn the_product_program_and_bad_input() -> TestResult {
     assert!(told.starts_with("network=2\ngenesis=") && told.ends_with("\ndirect_post=0\n"), "{told}");
     assert_eq!(h.end()?, (0, String::new()));
     // Legacy launch arguments cannot authorize the direct route.
-    let mut command = Command::new(HOST);
+    let mut command = host_command(HOST, &t.0, "p");
     command
-        .arg("--profile")
-        .arg(t.0.join("p"))
-        .arg("--guard-dir")
-        .arg(t.0.join("p-guard"))
         .arg("--chain")
         .arg(CHAIN)
         .arg("--chain-peer")
@@ -113,8 +109,8 @@ fn the_product_program_and_bad_input() -> TestResult {
     // K189: Tor switched off is passed on too, and only when it is
     assert!(!told.contains("tor_off"), "{told}");
     let no_tor = || -> TestResult<Command> {
-        let mut command = Command::new(HOST);
-        command.arg("--profile").arg(t.0.join("p")).arg("--guard-dir").arg(t.0.join("p-guard")).arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?).arg("--chain-no-tor");
+        let mut command = host_command(HOST, &t.0, "p");
+        command.arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?).arg("--chain-no-tor");
         Ok(command)
     };
     let mut h = Proc::spawn(no_tor()?)?;
@@ -153,7 +149,7 @@ fn the_product_program_and_bad_input() -> TestResult {
     assert!(bare.call("host.tor", json!({"off": true}))?.is_err());
     assert_eq!((*bare.status()?.get_or_null("tor_off")), false);
     assert_eq!(bare.end()?.0, 0);
-    let alone = Command::new(HOST).arg("--profile").arg(t.0.join("p")).arg("--guard-dir").arg(t.0.join("p-guard")).arg("--chain-no-tor").output().checked()?;
+    let alone = host_command(HOST, &t.0, "p").arg("--chain-no-tor").output().checked()?;
     assert!(String::from_utf8_lossy(&alone.stderr).contains("--chain-no-tor needs --chain"));
     // the profile file asks for real work to try a password
     let file: Value = serde_json::from_slice(&std::fs::read(t.0.join("p").join("profile.json")).checked()?).checked()?;

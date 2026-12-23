@@ -20,7 +20,7 @@ mod icons;
 mod view;
 
 use exchange_refresh::{refresh_exchange, Refresh};
-use exchange_view::{listing_quote, market_name, safe_asset, safe_decimal, show_exchange, show_market, utc_time};
+use exchange_view::{listing_quote, market_name, safe_asset, safe_decimal, show_exchange, show_market};
 #[cfg(test)]
 use exchange_view::{fresh_book, quote};
 
@@ -600,7 +600,7 @@ fn load_contact_updates(app: &App) {
 }
 
 fn backup_note(state: &str, saved_at: u64, found_at: u64) -> String {
-    let date = |at: u64| if at == 0 { String::new() } else { utc_time(at) };
+    let date = |at: u64| if at == 0 { String::new() } else { crate::sync::clock(at) };
     match state {
         "idle" | "saved" if saved_at > 0 => tr("The copy was last written {}.", "Копия последний раз записана {}.").replace("{}", &date(saved_at)),
         "idle" | "saved" => tr("No copy written yet.", "Копия ещё не записана.").to_owned(),

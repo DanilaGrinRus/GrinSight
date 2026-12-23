@@ -3,6 +3,9 @@
 //! and the program run as a process.
 #![allow(dead_code)]
 use crate::checked::{Checked, TestFailure, TestResult};
+#[path = "../../../../test-support/temp.rs"]
+mod temp;
+pub use temp::Temp;
 
 use chrono::{DateTime, Utc};
 use fly_chain_headers::Net;
@@ -37,19 +40,9 @@ pub const FLY: &str = env!("CARGO_BIN_EXE_fly-chain");
 #[cfg(target_os = "android")]
 pub const FLY: &str = "./fly-chain";
 
-pub struct Temp(pub PathBuf);
 impl Temp {
     pub fn new(tag: &str) -> TestResult<Temp> {
-        let mut r = [0u8; 8];
-        getrandom::getrandom(&mut r).checked()?;
-        let p = std::env::temp_dir().join(format!("fly-chain-{tag}-{}", u64::from_le_bytes(r)));
-        std::fs::create_dir_all(&p).checked()?;
-        Ok(Temp(p))
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        Temp::make("fly-chain", tag, None)
     }
 }
 
@@ -691,43 +684,16 @@ pub fn select(data: &Temp, peers: &[SocketAddr], seconds: u64) -> TestResult<Run
 /// `fly-chain point ...`: follow the headers and make a starting point.
 #[allow(dead_code)]
 pub fn point(data: &Temp, peers: &[SocketAddr], extra: &[&str]) -> TestResult<Run> {
-    let mut command = Command::new(FLY);
-    command.args(["point", "--network", "automated", "--data"]).arg(&data.0);
-    for peer in peers {
-        command.args(["--peer", &peer.to_string()]);
-    }
-    let output = command.args(["--seconds", "60", "--steady", "6"]).args(extra).output().checked()?;
-    Ok(Run {
-        code: output.status.code().unwrap_or(-1),
-        out: format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)),
-    })
+    trial_with("point", data, peers, 60, extra)
 }
 /// `fly-chain proofs ...`: follow the headers, then ask the nodes for
 /// header proofs, each request twice.
 pub fn proofs(data: &Temp, peers: &[SocketAddr], seconds: u64) -> TestResult<Run> {
-    let mut command = Command::new(FLY);
-    command.args(["proofs", "--network", "automated", "--data"]).arg(&data.0);
-    for peer in peers {
-        command.args(["--peer", &peer.to_string()]);
-    }
-    let output = command.args(["--seconds", &seconds.to_string(), "--steady", "6", "--rounds", "2"]).output().checked()?;
-    Ok(Run {
-        code: output.status.code().unwrap_or(-1),
-        out: format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)),
-    })
+    trial_with("proofs", data, peers, seconds, &["--rounds", "2"])
 }
 /// `fly-chain proofs ... --sample N`: proofs for heights drawn over the history.
 pub fn proofs_sample(data: &Temp, peers: &[SocketAddr], seconds: u64, sample: usize) -> TestResult<Run> {
-    let mut command = Command::new(FLY);
-    command.args(["proofs", "--network", "automated", "--data"]).arg(&data.0);
-    for peer in peers {
-        command.args(["--peer", &peer.to_string()]);
-    }
-    let output = command.args(["--seconds", &seconds.to_string(), "--steady", "6", "--sample", &sample.to_string()]).output().checked()?;
-    Ok(Run {
-        code: output.status.code().unwrap_or(-1),
-        out: format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)),
-    })
+    trial_with("proofs", data, peers, seconds, &["--sample", &sample.to_string()])
 }
 /// `fly-chain old ...`: go on to read the outputs older than the blocks.
 pub fn read_old(data: &Temp, peers: &[SocketAddr], seconds: u64) -> TestResult<Run> {
@@ -742,12 +708,16 @@ pub fn collect(data: &Temp, peers: &[SocketAddr], seconds: u64) -> TestResult<Ru
     trial("state", data, peers, seconds)
 }
 fn trial(what: &str, data: &Temp, peers: &[SocketAddr], seconds: u64) -> TestResult<Run> {
+    trial_with(what, data, peers, seconds, &[])
+}
+/// Run `fly-chain what` on the test network to its end, `extra` last.
+fn trial_with(what: &str, data: &Temp, peers: &[SocketAddr], seconds: u64, extra: &[&str]) -> TestResult<Run> {
     let mut command = Command::new(FLY);
     command.args([what, "--network", "automated", "--data"]).arg(&data.0);
     for peer in peers {
         command.args(["--peer", &peer.to_string()]);
     }
-    let output = command.args(["--seconds", &seconds.to_string(), "--steady", "6"]).output().checked()?;
+    let output = command.args(["--seconds", &seconds.to_string(), "--steady", "6"]).args(extra).output().checked()?;
     Ok(Run {
         code: output.status.code().unwrap_or(-1),
         out: format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr)),

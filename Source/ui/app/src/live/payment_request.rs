@@ -226,8 +226,7 @@ mod tests {
 
     #[test]
     fn reopening_a_request_follows_the_exact_outgoing_payment_in_the_current_history() -> Result<(), Box<dyn std::error::Error>> {
-        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         wire_asks(&app);
         app.set_live(true);
@@ -278,8 +277,7 @@ mod tests {
 
     #[test]
     fn saved_payment_text_is_presented_only_for_the_reviewed_request_and_op() -> Result<(), Box<dyn std::error::Error>> {
-        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         let flow = InvoiceFlow { slate: format!("{REQUEST}request"), request_id: Some("r".into()),
             existing_op: Some("first".into()), amount: 2_000_000_000, fee: 23_000_000 };

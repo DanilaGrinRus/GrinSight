@@ -501,53 +501,24 @@ pub(super) fn wire(app: &App) {
 mod tests {
     use super::*;
     use crate::checked::Checked;
+    use crate::keys_tests::{Drawn, MADE, Windows};
     use slint::Model;
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    use slint::platform::{Platform, WindowAdapter};
+    use slint::platform::WindowAdapter;
     use std::rc::Rc;
-
-    /// A window of its own for every component, as on a computer.
-    struct Windows;
-
-    impl Platform for Windows {
-        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-            Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
-        }
-    }
-
-    thread_local! {
-        static MADE: RefCell<Vec<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(Vec::new()) };
-    }
-
-    /// Like `Windows`, and keeps every window it makes to draw it.
-    struct Drawn;
-
-    impl Platform for Drawn {
-        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-            let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-            MADE.with_borrow_mut(|made| made.push(window.clone()));
-            Ok(window)
-        }
-    }
 
     /// Runs the timers and `changed` handlers as the event loop does, then
     /// draws every window that is on the screen.
     fn frames(count: usize) {
-        use slint::platform::software_renderer::PremultipliedRgbaColor;
         for _ in 0..count {
             slint::platform::update_timers_and_animations();
             let windows = MADE.with_borrow(Clone::clone);
             for window in windows {
                 if !window.window().is_visible() { continue; }
-                let mut size = window.window().size();
+                let size = window.window().size();
                 if size.width == 0 || size.height == 0 {
-                    size = slint::PhysicalSize::new(1100, 780);
-                    window.set_size(size);
+                    window.set_size(slint::PhysicalSize::new(1100, 780));
                 }
-                let width = size.width as usize;
-                let mut frame = vec![PremultipliedRgbaColor::default(); width * size.height as usize];
-                window.request_redraw();
-                window.draw_if_needed(|renderer| { renderer.render(&mut frame, width); });
+                crate::keys_tests::draw(&window);
             }
             std::thread::sleep(Duration::from_millis(25));
         }
@@ -564,9 +535,7 @@ mod tests {
 
     #[test]
     fn request_counter_opens_the_inbox_and_buttons_use_the_local_id() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::request_counter_opens_the_inbox_and_buttons_use_the_local_id")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::request_counter_opens_the_inbox_and_buttons_use_the_local_id");
         use crate::ui::{ChatRequestRow, ChatRequests};
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
@@ -622,9 +591,7 @@ mod tests {
 
     #[test]
     fn feed_filters_toggle_switch_and_clear_when_the_board_disappears() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::feed_filters_toggle_switch_and_clear_when_the_board_disappears")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::feed_filters_toggle_switch_and_clear_when_the_board_disappears");
         use i_slint_backend_testing::ElementHandle;
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
@@ -691,9 +658,7 @@ mod tests {
 
     #[test]
     fn gszkr_session_panel() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::gszkr_session_panel")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::gszkr_session_panel");
         use crate::ui::Gszkr;
         use i_slint_backend_testing::ElementHandle;
         use serde_json::json;
@@ -782,9 +747,7 @@ mod tests {
 
     #[test]
     fn tx_observation_card() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::tx_observation_card")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::tx_observation_card");
         use crate::live::{apply_view::apply_with_history_cutoff, tx_observation, SendRow, View};
         use i_slint_backend_testing::ElementHandle;
         use serde_json::json;
@@ -861,9 +824,7 @@ mod tests {
 
     #[test]
     fn outside_spend_stays_open_while_pointing_at_technical_details() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::outside_spend_stays_open_while_pointing_at_technical_details")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::outside_spend_stays_open_while_pointing_at_technical_details");
         use i_slint_backend_testing::ElementHandle;
         use slint::platform::{PointerEventButton, WindowEvent};
         slint::platform::set_platform(Box::new(Drawn))?;
@@ -940,9 +901,7 @@ mod tests {
 
     #[test]
     fn balance_sync_tracks_the_search_and_keeps_one_row_on_phone_and_desktop() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::balance_sync_tracks_the_search_and_keeps_one_row_on_phone_and_desktop")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::balance_sync_tracks_the_search_and_keeps_one_row_on_phone_and_desktop");
         use crate::sync::{Facts, Part, Search, Steps};
         use crate::ui::{Gauge, Money};
         use i_slint_backend_testing::ElementHandle;
@@ -1011,9 +970,7 @@ mod tests {
 
     #[test]
     fn desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible");
         use crate::ui::{Activity, Commands, Gauge};
         use i_slint_backend_testing::ElementHandle;
         slint::platform::set_platform(Box::new(Drawn))?;
@@ -1209,9 +1166,7 @@ mod tests {
 
     #[test]
     fn activity_opens_the_named_module_without_consent_or_reading_another_feed() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::activity_opens_the_named_module_without_consent_or_reading_another_feed")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::activity_opens_the_named_module_without_consent_or_reading_another_feed");
         use i_slint_backend_testing::ElementHandle;
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
@@ -1328,9 +1283,7 @@ mod tests {
     /// windows together, and nothing in it stops the wallet.
     #[test]
     fn board_and_exchange_opens_and_every_part_draws() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::board_and_exchange_opens_and_every_part_draws")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::board_and_exchange_opens_and_every_part_draws");
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         super::super::marketplace::wire(&app);
@@ -1392,9 +1345,7 @@ mod tests {
     /// folder for its pictures.
     #[test]
     fn the_board_window_shows_the_feed() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::the_board_window_shows_the_feed")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::the_board_window_shows_the_feed");
         use i_slint_backend_testing::ElementHandle;
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
@@ -1468,9 +1419,7 @@ mod tests {
     /// handlers with its latest state, and Close takes the window away.
     #[test]
     fn the_modules_window_and_the_main_window_keep_one_state() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::the_modules_window_and_the_main_window_keep_one_state")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::the_modules_window_and_the_main_window_keep_one_state");
         slint::platform::set_platform(Box::new(Windows))?;
         let app = App::new()?;
         wire(&app);
@@ -1534,9 +1483,7 @@ mod tests {
     /// conversation, as the main window does.
     #[test]
     fn the_board_window_gets_the_queue_of_new_conversations() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::the_board_window_gets_the_queue_of_new_conversations")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::the_board_window_gets_the_queue_of_new_conversations");
         slint::platform::set_platform(Box::new(Windows))?;
         let app = App::new()?;
         wire(&app);

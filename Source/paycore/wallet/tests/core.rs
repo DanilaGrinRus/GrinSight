@@ -4,15 +4,18 @@
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
+#[path = "support/chain.rs"]
+mod chain;
 #[path = "support/signing.rs"]
 mod signing;
 #[path = "support/transfer.rs"]
 mod transfer;
+use chain::{create, fixture_hash, id, kc, net, open, root, Chain, C, MATURITY};
 use signing::FixtureSigning;
 
 use fly_paycore_keys::path::{classify, KeyPath};
-use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim, SimDir, SimGuard};
-use fly_paycore_store::{GuardCheck, Identity, RootKey};
+use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim};
+use fly_paycore_store::{GuardCheck, Identity};
 use fly_paycore_wallet::{
     Advance, ChainState, Core, CoreError, DeliveryNote, DeliveryStatus, Envelope, Finalized, OpId, Row,
     SendPricing, SendStatus, SendTerms, MAX_ENVELOPE_LEN, MAX_OPEN_DRAFTS, R_UNDO,
@@ -29,8 +32,6 @@ use grin_wallet_libwallet::{
     SlateVersion, SlatepackAddress, VersionedSlate, WalletBackend,
 };
 use std::collections::HashMap;
-
-type C = Core<SimDir, SimGuard, ExtKeychain>;
 
 trait FixturePayments {
     fn send_finalize_held(&mut self, op: &OpId) -> Result<Finalized, CoreError>;
@@ -53,31 +54,7 @@ impl FixturePayments for C {
     }
 }
 
-const MATURITY: u64 = 3;
 const GRIN: u64 = 1_000_000_000;
-
-fn net() {
-    global::set_local_chain_type(ChainTypes::AutomatedTesting);
-}
-fn id() -> Identity {
-    Identity {
-        network: 2,
-        genesis: [7; 32],
-        instance: [9; 16],
-    }
-}
-fn root() -> RootKey {
-    RootKey::new([0x42; 32])
-}
-fn kc(seed: u8) -> TestResult<ExtKeychain> {
-    Ok(ExtKeychain::from_seed(&[seed; 32], true).checked()?)
-}
-fn create(sim: &Sim, seed: u8) -> TestResult<C> {
-    Ok(Core::create(sim.dir(), sim.guard(), &root(), id(), kc(seed)?, 0, MATURITY).checked()?)
-}
-fn open(sim: &Sim, seed: u8) -> TestResult<(C, fly_paycore_wallet::OpenReport)> {
-    Ok(Core::open(sim.dir(), sim.guard(), &root(), id(), kc(seed)?, MATURITY).checked()?)
-}
 
 /// Inspect authenticated test frames only while no wallet instance is open.
 fn journal_event(sim: &Sim, kind: &str) -> TestResult<Option<serde_json::Value>> {
@@ -90,106 +67,6 @@ fn journal_event(sim: &Sim, kind: &str) -> TestResult<Option<serde_json::Value>>
         }
     }
     Ok(None)
-}
-
-/// A toy chain: only what the wallets need to be told.
-fn fixture_hash(height: u64) -> [u8; 32] {
-    let [low, high, ..] = height.to_le_bytes();
-    let mut result = [low; 32];
-    let [_, second, ..] = &mut result;
-    *second = high;
-    result
-}
-
-struct Chain {
-    height: u64,
-    pos: u64,
-    legacy: u32,
-}
-impl Chain {
-    fn new() -> Chain {
-        Chain {
-            height: 0,
-            pos: 0,
-            legacy: 0,
-        }
-    }
-    fn block(&mut self, a: &mut Advance) -> TestResult {
-        self.height = self.height.checked_add(1).checked()?;
-        a.height = self.height;
-        a.hash = fixture_hash(self.height);
-        Ok(())
-    }
-    /// Give `seed` plain outputs of the given values on old-style paths.
-    fn fund(&mut self, wallets: &mut [&mut C], seed: u8, values: &[u64]) -> TestResult<Vec<Commitment>> {
-        let k = kc(seed)?;
-        let b = ProofBuilder::new(&k);
-        let mut a = Advance::default();
-        let mut commits = vec![];
-        for v in values {
-            let key = KeyPath::Legacy {
-                account: 0,
-                index: self.legacy,
-            }
-            .to_identifier();
-            self.legacy = self.legacy.checked_add(1).checked()?;
-            let commit = k.commit(*v, &key, SwitchCommitmentType::Regular).checked()?;
-            let rp = proof::create(
-                &k,
-                &b,
-                *v,
-                &key,
-                SwitchCommitmentType::Regular,
-                commit,
-                None,
-            )
-            .checked()?;
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((commit, rp, self.pos, false));
-            commits.push(commit);
-        }
-        self.block(&mut a)?;
-        for w in wallets.iter_mut() {
-            w.chain_advance(&a).checked()?;
-        }
-        Ok(commits)
-    }
-    fn advance_of(&mut self, tx: &[u8]) -> TestResult<Advance> {
-        let tx: Transaction = ser::deserialize(
-            &mut &tx[..],
-            ser::ProtocolVersion::local(),
-            ser::DeserializationMode::default(),
-        )
-        .checked()?;
-        tx.validate(Weighting::AsTransaction).checked()?;
-        let mut a = Advance::default();
-        for o in tx.outputs() {
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((o.commitment(), o.proof, self.pos, false));
-        }
-        let ins: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
-        a.inputs = ins.iter().map(|c| c.commitment()).collect();
-        a.kernels = tx.kernels().iter().map(|k| k.excess).collect();
-        self.block(&mut a)?;
-        Ok(a)
-    }
-    fn mine(&mut self, wallets: &mut [&mut C], tx: &[u8]) -> TestResult {
-        let a = self.advance_of(tx)?;
-        for w in wallets.iter_mut() {
-            w.chain_advance(&a).checked()?;
-        }
-        Ok(())
-    }
-    fn empty(&mut self, wallets: &mut [&mut C], n: u64) -> TestResult {
-        for _ in 0..n {
-            let mut a = Advance::default();
-            self.block(&mut a)?;
-            for w in wallets.iter_mut() {
-                w.chain_advance(&a).checked()?;
-            }
-        }
-        Ok(())
-    }
 }
 
 // ----- the real grin-wallet library as counterparty -----------------------

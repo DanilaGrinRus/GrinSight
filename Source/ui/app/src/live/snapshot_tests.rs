@@ -26,10 +26,7 @@ fn a_late_cancellation_does_not_clear_another_payment() {
 fn tor_retry_follows_the_payment_until_confirmation() -> Result<(), Box<dyn std::error::Error>> {
     use sheets::{set_tor_retry, TorRetry};
     use slint::Model;
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let row = |op: &str, made: u64| SendRow {
         op: op.into(), made: Some(made), state: "prepared".into(), amount: 1_000_000_000,
@@ -73,8 +70,7 @@ fn tor_retry_follows_the_payment_until_confirmation() -> Result<(), Box<dyn std:
 #[test]
 fn the_text_is_offered_again_only_where_there_is_one() -> Result<(), Box<dyn std::error::Error>> {
     use slint::Model;
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let row = |op: &str, state: &str, to: Option<&str>, invoice: bool, locked: bool| SendRow {
         op: op.into(), state: state.into(), amount: 1_000_000_000, fee: 23_000_000, held: false, invoice, locked, session_expired: false, to: to.map(str::to_string), kernel_height: None, signed: false,
@@ -136,8 +132,7 @@ fn the_text_is_offered_again_only_where_there_is_one() -> Result<(), Box<dyn std
 #[test]
 fn an_old_starting_point_is_offered_anew() -> Result<(), Box<dyn std::error::Error>> {
     use slint::Model;
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let says = |words: &str| crate::sync::Facts { answered: true,
         chain: crate::sync::Part { configured: true, phase: "ready".into(), problem: words.into(), ..crate::sync::Part::default() },
@@ -253,10 +248,7 @@ fn help_and_details_open_in_windows_of_their_own() {
 
 #[test]
 fn old_outputs_rescan_acknowledgement_keeps_the_wallet_open() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let left = std::rc::Rc::new(std::cell::Cell::new(false));
     let left_event = left.clone();
@@ -339,10 +331,7 @@ fn new_messages_are_counted_from_what_was_seen() {
 
 #[test]
 fn external_spend_details_follow_the_same_block_across_history_polls() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_page(1);
     let poll = |spent_elsewhere| apply_view::apply_with_history_cutoff(&app, View {
@@ -374,10 +363,7 @@ fn external_spend_details_follow_the_same_block_across_history_polls() -> Result
 
 #[test]
 fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let activity = app.global::<crate::ui::Activity>();
     activity.set_open(0);
@@ -428,10 +414,7 @@ fn wallet_switch_forgets_notices_and_pending_publication() -> Result<(), Box<dyn
 
 #[test]
 fn signed_invoice_notice_expires_on_its_block_timeout_or_lock() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let start = Instant::now();
     let row = |id: &str| IncomingRow { slate_id: id.into(), kernel_height: Some(7), ..Default::default() };
@@ -472,10 +455,7 @@ fn incoming_history_tracks_late_inclusion_reorg_and_reconnect() {
 #[test]
 fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Box<dyn std::error::Error>> {
     use slint::Model;
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     wire_chat_reader(&app);
     notices::wire(&app);
@@ -573,10 +553,7 @@ fn incoming_badges_survive_hidden_chats_and_missing_refreshes() -> Result<(), Bo
 
 #[test]
 fn contact_confirmations_and_invoice_target_do_not_cross_refresh_or_lock() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let view = |key: &str| View {
         contacts_known: true,
@@ -632,10 +609,7 @@ fn contact_confirmations_and_invoice_target_do_not_cross_refresh_or_lock() -> Re
 
 #[test]
 fn hidden_zero_keeps_current_search_progress_without_previous_totals() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let money = app.global::<crate::ui::Money>();
     money.set_concealed(true);
@@ -652,10 +626,7 @@ fn hidden_zero_keeps_current_search_progress_without_previous_totals() -> Result
 #[test]
 fn glaux_inserted_before_an_open_nostr_chat_does_not_redirect_payment() -> Result<(), Box<dyn std::error::Error>> {
     use slint::Model;
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     more::wire_more(&app);
     app.set_page(1);
@@ -699,10 +670,7 @@ fn glaux_inserted_before_an_open_nostr_chat_does_not_redirect_payment() -> Resul
 
 #[test]
 fn a_changed_proof_address_invalidates_the_contact_payment() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let view = |address: &str| View {
         contacts_known: true,
@@ -733,10 +701,7 @@ fn a_changed_proof_address_invalidates_the_contact_payment() -> Result<(), Box<d
 fn embedded_chat_shows_confirmed_payment_on_the_same_refresh() -> Result<(), Box<dyn std::error::Error>> {
     use slint::Model;
 
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_page(4);
     let key = "Alice";
@@ -918,8 +883,7 @@ fn payment_status_changes_do_not_reorder_the_open_conversation() {
 #[test]
 fn a_payment_taken_back_says_so() -> Result<(), Box<dyn std::error::Error>> {
     use slint::Model;
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let row = |op: &str, state: &str| SendRow { op: op.into(), state: state.into(), amount: 2_000_000_000, fee: 23_000_000, signed: true, slate_id: format!("s-{op}"), ..SendRow::default() };
     let plain = SendRow { direct: true, ..row("p", "finalized") };
@@ -976,8 +940,7 @@ fn a_payment_taken_back_says_so() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 fn a_payment_to_itself_is_one_line() -> Result<(), Box<dyn std::error::Error>> {
     use slint::Model;
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let send = |op: &str, slate: &str| SendRow { op: op.into(), state: "confirmed".into(), amount: 7_987_000_000, fee: 13_000_000, kernel_height: Some(50), slate_id: slate.into(), ..SendRow::default() };
     // blocks well above anything another test hides the history through (O50): that setting is one for the program
@@ -1010,8 +973,7 @@ fn a_payment_to_itself_is_one_line() -> Result<(), Box<dyn std::error::Error>> {
 /// it may grow, and nobody should take it for the whole balance.
 #[test]
 fn a_balance_under_search_says_it_is_not_final() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     apply(&app, View { balance: Some((6_217_000_000, 0, 0, true)), ..View::default() });
     assert_eq!(app.get_balance(), "6.217");
@@ -1318,8 +1280,7 @@ fn an_opening_reads_the_balance_without_asking_the_chain_process() {
 #[test]
 fn payment_lines_do_not_blink_with_a_new_block() -> Result<(), Box<dyn std::error::Error>> {
     use slint::Model;
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let view = |state: &str, wallet: u64, at_tip: bool, loaded: bool| {
         let mut v = View {

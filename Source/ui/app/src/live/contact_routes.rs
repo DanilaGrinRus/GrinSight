@@ -421,9 +421,7 @@ mod tests {
 
     #[test]
     fn automatic_chat_uses_a_healthy_fallback_and_keeps_manual_selection() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         let routes = app.global::<ContactRoutes>();
         let update = |n_down, g_down, mode, via: &str| routes.set_rows(crate::model(vec![
@@ -465,9 +463,7 @@ mod tests {
 
     #[test]
     fn an_old_v2_endpoint_cannot_be_recommended_by_its_past_successes() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         app.set_nostr_on(true);
         app.set_identity_made(true);
@@ -497,9 +493,7 @@ mod tests {
 
     #[test]
     fn a_missing_contact_refresh_preserves_only_the_previous_snapshot() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         let mut first = pair();
         let key = first.contacts[1].key.clone();
@@ -517,9 +511,7 @@ mod tests {
 
     #[test]
     fn recent_failure_changes_preference_but_never_authorizes_a_payment() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         let routes = app.global::<ContactRoutes>();
         let set = |n, t, g, mode| {
@@ -553,9 +545,7 @@ mod tests {
 
     #[test]
     fn tor_uses_the_address_checked_on_the_second_endpoint_only() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         let mut view = pair();
         arrange(&mut view);
@@ -580,9 +570,7 @@ mod tests {
     #[test]
     fn one_row_two_inboxes_and_a_changed_link_clears_the_payment(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         app.set_page(1);
         let mut view = pair();

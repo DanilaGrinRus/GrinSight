@@ -278,9 +278,7 @@ mod tests {
 
     #[test]
     fn a_second_review_even_for_the_same_id_discards_the_previous_acceptance() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         let id = "ab".repeat(32);
         for serial in ["1", "2"] {

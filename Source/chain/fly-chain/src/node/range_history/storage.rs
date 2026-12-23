@@ -1,14 +1,10 @@
 //! Profile policy and bounded local import. The slots are untrusted on every
 //! restart. The staging descriptor selects a header to check, never a program.
 use super::{Candidate, Net, Policy, Tip};
+use crate::files::{read_whole, store};
 use crate::node::invalid_data as invalid;
-use fly_chain_headers::chain::sync_directory;
 use grin_rangeproof_verify::{open_point, MAX_POINT_BYTES};
-use std::{
-    fs::{self, File},
-    io::{self, Read, Write},
-    path::Path,
-};
+use std::{io, path::Path};
 
 const POLICY: &str = "range-policy-v1.txt";
 const FLOOR: &str = "range-policy-v1.lock";
@@ -18,37 +14,7 @@ const SLOTS: [&str; 2] = ["range-current-v1.bin", "range-previous-v1.bin"];
 pub(super) const PREFIX: usize = 41;
 
 fn read(root: &Path, file: &str, limit: usize) -> io::Result<Option<Vec<u8>>> {
-    let path = root.join(file);
-    let metadata = match fs::symlink_metadata(&path) {
-        Ok(metadata) => metadata,
-        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(err) => return Err(err),
-    };
-    let len = usize::try_from(metadata.len()).map_err(|_| invalid())?;
-    if !metadata.is_file() || len == 0 || len > limit {
-        return Err(invalid());
-    }
-    let mut bytes = Vec::new();
-    bytes.try_reserve_exact(len).map_err(|_| invalid())?;
-    let mut file = File::open(path)?;
-    bytes.resize(len, 0);
-    file.read_exact(&mut bytes)?;
-    if file.read(&mut [0])? != 0 {
-        return Err(invalid());
-    }
-    Ok(Some(bytes))
-}
-
-fn store(root: &Path, name: &str, bytes: &[u8], replace: bool) -> io::Result<()> {
-    let mut tmp = tempfile::NamedTempFile::new_in(root)?;
-    tmp.write_all(bytes)?;
-    tmp.as_file().sync_all()?;
-    if replace {
-        tmp.persist(root.join(name))?;
-    } else {
-        tmp.persist_noclobber(root.join(name))?;
-    }
-    sync_directory(root)
+    read_whole(&root.join(file), limit)
 }
 
 // Preserve a mandatory first choice independently of the editable policy.
@@ -183,6 +149,7 @@ pub(super) fn install(root: &Path, new: &Candidate, old: Option<&Candidate>) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn policy_never_falls_back_after_required() -> io::Result<()> {

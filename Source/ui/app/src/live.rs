@@ -49,6 +49,7 @@ use tor_status::{tor_ask, tor_reason, tor_step, TOR_ASK};
 #[cfg(any(test, feature = "qa-tools"))]
 pub(crate) use marketplace::wire_composer_helpers;
 mod other_coins;
+mod table;
 pub(crate) mod till;
 pub(crate) mod deals;
 mod card_ui;
@@ -917,13 +918,6 @@ fn file_given(app: &App, word: &str) {
         }
         _ => {}
     }
-}
-
-#[cfg(target_os = "android")]
-fn save_table(bytes: Vec<u8>, name: &'static str) -> bool {
-    let asked = crate::export_android::request(&crate::export::Export { bytes, name, mime: "text/csv" });
-    if asked { FILE_GIVEN.set(Some(FileGiven::Table)); }
-    asked
 }
 
 /// Called on the Slint thread by the Activity lifecycle. Reuse the entire

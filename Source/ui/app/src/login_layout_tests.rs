@@ -1,24 +1,15 @@
 use crate::checked::{Checked, TestFailure};
+use crate::package01_tests::button;
 use crate::ui::App;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
-use slint::platform::{WindowAdapter, WindowEvent};
+use slint::platform::WindowEvent;
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
-
-fn button(app: &App, name: &str) -> crate::checked::TestResult<ElementHandle> {
-    ElementHandle::find_by_accessible_label(app, name)
-        .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
-        .ok_or_else(|| TestFailure::new(format_args!("button {name:?} is unavailable in the visible layout")))
-}
 
 #[test]
 fn the_login_eye_is_temporary_and_keeps_password_input_private() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("login_layout_tests::the_login_eye_is_temporary_and_keeps_password_input_private")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("login_layout_tests::the_login_eye_is_temporary_and_keeps_password_input_private");
     use i_slint_backend_testing::testing_backend::mock_elapsed_time;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_live(true);
@@ -28,12 +19,7 @@ fn the_login_eye_is_temporary_and_keeps_password_input_private() -> Result<(), B
     app.on_enter(move |value| observed.set(value == "probe-1"));
     app.show()?;
     window.set_size(PhysicalSize::new(360, 760));
-    let paint = || {
-        slint::platform::update_timers_and_animations();
-        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 760];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 360); });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     mock_elapsed_time(0);
     paint();
     let field = ElementHandle::find_by_accessible_label(&app, "Password")
@@ -72,11 +58,8 @@ fn the_login_eye_is_temporary_and_keeps_password_input_private() -> Result<(), B
 
 #[test]
 fn a_failed_settings_save_in_login_can_be_retried() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("login_layout_tests::a_failed_settings_save_in_login_can_be_retried")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("login_layout_tests::a_failed_settings_save_in_login_can_be_retried");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     let folder = tempfile::tempdir()?;
     let path = folder.path().join("ui.txt");
@@ -86,11 +69,7 @@ fn a_failed_settings_save_in_login_can_be_retried() -> Result<(), Box<dyn std::e
     window.set_size(PhysicalSize::new(360, 700));
     let settings = app.global::<crate::ui::Settings>();
     settings.invoke_select_language("en".into());
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 700];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 360); });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     paint();
     assert!(settings.get_save_failed());
     let retry = button(&app, "Try again")?;
@@ -107,8 +86,7 @@ fn a_failed_settings_save_in_login_can_be_retried() -> Result<(), Box<dyn std::e
 
 #[test]
 fn choosing_a_short_password_is_off_each_time_creation_opens() -> Result<(), Box<dyn std::error::Error>> {
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     let choices = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -141,19 +119,14 @@ fn choosing_a_short_password_is_off_each_time_creation_opens() -> Result<(), Box
 
 #[test]
 fn the_russian_restore_title_wraps_at_320_pixels() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("login_layout_tests::the_russian_restore_title_wraps_at_320_pixels")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("login_layout_tests::the_russian_restore_title_wraps_at_320_pixels");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "ru");
     app.set_page(3);
     app.show()?;
     window.set_size(PhysicalSize::new(320, 720));
-    let mut frame = vec![PremultipliedRgbaColor::default(); 320 * 720];
-    window.request_redraw();
-    window.draw_if_needed(|renderer| { renderer.render(&mut frame, 320); });
+    crate::keys_tests::draw(&window);
     let title = ElementHandle::find_by_element_id(&app, "RestorePage::restore-title")
         .next().ok_or_else(|| TestFailure::new("restore title missing"))?;
     let left = title.absolute_position().x;
@@ -165,30 +138,22 @@ fn the_russian_restore_title_wraps_at_320_pixels() -> Result<(), Box<dyn std::er
 
 #[test]
 fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("login_layout_tests::restore_scroll_survives_desktop_resize")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("login_layout_tests::restore_scroll_survives_desktop_resize");
     use slint::platform::PointerEventButton::Left;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "ru");
     app.global::<crate::ui::Device>().set_phone(false);
     app.set_page(3);
     app.show()?;
-    let paint = |w: u32, h: u32| {
-        slint::platform::update_timers_and_animations();
-        let mut frame = vec![PremultipliedRgbaColor::default(); w.saturating_mul(h) as usize];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, w as usize); });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     let inside = |e: &ElementHandle, h: u32| {
         let y = e.absolute_position().y;
         y >= 0. && y + e.size().height <= h as f32 + 1.
     };
     for (w, h) in [(1280, 1100), (1280, 720), (1000, 640), (560, 430), (360, 500), (1280, 1100)] {
         window.set_size(PhysicalSize::new(w, h));
-        paint(w, h);
+        paint();
         let back = || button(&app, "Назад");
         let title = || ElementHandle::find_by_element_id(&app, "RestorePage::restore-title").next().checked();
         let handle = || ElementHandle::find_by_element_id(&app, "RestorePage::restore-thumb").next();
@@ -212,7 +177,7 @@ fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Er
                 position: LogicalPosition::new(if w == 1000 { 30. } else { w as f32 / 2. }, h as f32 * 0.7),
                 delta_x: 0., delta_y,
             });
-            paint(w, h);
+            paint();
         };
         wheel(-2400.);
         assert!(inside(&back()?, h) && inside(&button(&app, "Восстановить")?, h), "wheel down {w}x{h}");
@@ -227,7 +192,7 @@ fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Er
         app.window().dispatch_event(WindowEvent::PointerPressed { position: start, button: Left });
         app.window().dispatch_event(WindowEvent::PointerMoved { position: end });
         app.window().dispatch_event(WindowEvent::PointerReleased { position: end, button: Left });
-        paint(w, h);
+        paint();
         assert!(inside(&back()?, h), "drag down {w}x{h}");
         capture("bottom")?;
     }
@@ -237,11 +202,8 @@ fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Er
 
 #[test]
 fn restore_offers_a_per_form_short_password_choice_on_a_narrow_window() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("login_layout_tests::restore_offers_a_per_form_short_password_choice_on_a_narrow_window")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("login_layout_tests::restore_offers_a_per_form_short_password_choice_on_a_narrow_window");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     let choices = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
@@ -250,13 +212,7 @@ fn restore_offers_a_per_form_short_password_choice_on_a_narrow_window() -> Resul
     app.show()?;
     window.set_size(PhysicalSize::new(360, 540));
 
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 540];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 360);
-        });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     let scroll_to_password = || {
         paint();
         app.window().dispatch_event(WindowEvent::PointerScrolled {
@@ -295,8 +251,7 @@ fn restore_offers_a_per_form_short_password_choice_on_a_narrow_window() -> Resul
 
 #[test]
 fn triple_tap_flips_the_mark_both_ways_without_unlocking() -> Result<(), Box<dyn std::error::Error>> {
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_live(true);
@@ -341,8 +296,7 @@ fn triple_tap_flips_the_mark_both_ways_without_unlocking() -> Result<(), Box<dyn
 
 #[test]
 fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> Result<(), Box<dyn std::error::Error>> {
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     for (width, height) in [(1280, 960), (744, 521), (364, 521)] {
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -353,11 +307,7 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
         app.set_tor_on(true);
         app.show()?;
         window.set_size(PhysicalSize::new(width, height));
-        let paint = || {
-            let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
-            window.request_redraw();
-            window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
-        };
+        let paint = || { crate::keys_tests::draw(&window); };
         paint();
         let visible = |element: &ElementHandle| {
             let y = element.absolute_position().y;
@@ -444,8 +394,7 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
 
 #[test]
 fn contact_payments_require_matching_route_and_consent_and_honour_manual_delivery() -> Result<(), Box<dyn std::error::Error>> {
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let settings = app.global::<crate::ui::Settings>();
     app.set_nostr_on(true);
@@ -483,11 +432,8 @@ fn contact_payments_require_matching_route_and_consent_and_honour_manual_deliver
 #[test]
 fn open_wallet_relay_editor_submits_separate_lists_and_preserves_payment_consent() -> Result<(), Box<dyn std::error::Error>> {
     use std::{cell::{Cell, RefCell}, rc::Rc};
-    if !crate::package01_tests::in_layout_test_process("login_layout_tests::open_wallet_relay_editor_submits_separate_lists_and_preserves_payment_consent")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("login_layout_tests::open_wallet_relay_editor_submits_separate_lists_and_preserves_payment_consent");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -551,8 +497,7 @@ fn open_wallet_relay_editor_submits_separate_lists_and_preserves_payment_consent
 #[test]
 fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), Box<dyn std::error::Error>> {
     use std::{cell::Cell, rc::Rc};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
     crate::set_language(&app, "en");
@@ -567,11 +512,7 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
     app.set_contact_names(slint::ModelRc::from([slint::SharedString::from("Mira")].as_slice()));
     app.show()?;
     window.set_size(PhysicalSize::new(760, 1600));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 760 * 1600];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 760); });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     let last_button = |label: &str| {
         ElementHandle::find_by_accessible_label(&app, label)
             .filter(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
@@ -644,8 +585,7 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
 
 #[test]
 fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(), Box<dyn std::error::Error>> {
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
     crate::set_language(&app, "en");
@@ -660,11 +600,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     g.on_open(move || { if let Some(app) = weak.upgrade() { app.set_sheet(18); } });
     app.show()?;
     window.set_size(PhysicalSize::new(1000, 1200));
-    let paint = || {
-        window.request_redraw();
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1000 * 1200];
-        window.draw_if_needed(|r| { r.render(&mut frame, 1000); });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     let exists = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
     paint();
     button(&app, "My details")?.invoke_accessible_default_action();
@@ -849,23 +785,15 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
 /// takes the cursor to the next cell: no click between the letters.
 #[test]
 fn the_word_cells_keep_the_cursor_while_typing() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("login_layout_tests::the_word_cells_keep_the_cursor_while_typing")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("login_layout_tests::the_word_cells_keep_the_cursor_while_typing");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     crate::words::wire(&app);
     app.set_page(3);
     app.show()?;
     window.set_size(PhysicalSize::new(1100, 900));
-    let paint = || {
-        slint::platform::update_timers_and_animations();
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1100 * 900];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     paint();
     let cell = |number: usize| {
         ElementHandle::find_by_accessible_label(&app, &format!("Word No. {number}"))

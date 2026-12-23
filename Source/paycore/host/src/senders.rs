@@ -7,7 +7,7 @@
 //! the payment in the conversation with that contact. It moves no money, it
 //! is not part of the wallet's state, and the 24 words do not bring it back.
 use crate::module_file::ModuleFile;
-use crate::profile::Secrets;
+use crate::profile::{is_lower_hex, Secrets};
 use crate::session::Places;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -67,10 +67,6 @@ pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("senders-{}", hex::encode(instance)))
 }
 
-fn lower_hex(text: &str, bytes: usize) -> bool {
-    text.len() == bytes.saturating_mul(2) && text.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
-}
-
 fn amount(text: &str) -> bool {
     !text.is_empty() && text.len() <= 20 && text.bytes().all(|c| c.is_ascii_digit()) && text != "0"
 }
@@ -79,7 +75,7 @@ fn amount(text: &str) -> bool {
 fn payment(event: &Value, auto: bool, at: u64) -> Option<(String, Got)> {
     let field = |name: &str| event.get(name).and_then(Value::as_str);
     let (id, from, slate_id, sum) = (field("id")?, field("from")?, field("slate_id")?, field("amount")?);
-    if !lower_hex(id, 32) || !lower_hex(from, 32) || !lower_hex(slate_id, 16) || !amount(sum) {
+    if !is_lower_hex(id, 64) || !is_lower_hex(from, 64) || !is_lower_hex(slate_id, 32) || !amount(sum) {
         return None;
     }
     Some((id.to_owned(), Got { slate_id: slate_id.to_owned(), from: from.to_owned(), amount: sum.to_owned(), at, auto }))
@@ -102,7 +98,7 @@ pub(crate) fn validate_receipts(notes: &[Receipt], wallet: &fly_paycore_wallet::
         .map(|o| (o.commit.as_str(), o.amount)).collect();
     let mut ids = std::collections::BTreeSet::new();
     if notes.len() > MAX_KEPT + MAX_WAITING || notes.iter().any(|note| {
-        !lower_hex(&note.slate_id, 16) || !lower_hex(&note.contact, 32) || !ids.insert(&note.slate_id)
+        !is_lower_hex(&note.slate_id, 32) || !is_lower_hex(&note.contact, 64) || !ids.insert(&note.slate_id)
             || found.remove(note.commit.as_str()) != Some(note.amount)
     }) { return Err("invalid:senders".into()); }
     Ok(())
@@ -242,7 +238,7 @@ impl Service {
             saved.note.at = got.at;
             saved.since = since;
         } else {
-            let Some(commit) = event.get("auto_output").and_then(Value::as_str).filter(|c| lower_hex(c, 33))
+            let Some(commit) = event.get("auto_output").and_then(Value::as_str).filter(|c| is_lower_hex(c, 66))
                 else { return };
             self.outputs.push(AutoOutput { id, note: got.clone(), commit: commit.to_owned(), pending, since });
             let extra = self.outputs.len().saturating_sub(MAX_KEPT + MAX_WAITING);

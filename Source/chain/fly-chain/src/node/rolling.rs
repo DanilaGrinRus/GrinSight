@@ -23,6 +23,7 @@ use fly_chain_state::store::{Store, StoreError};
 use grin_core::core::hash::{Hash, Hashed};
 use grin_core::core::BlockHeader;
 use grin_core::global;
+use grin_util::ToHex;
 use std::io::{Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
@@ -113,7 +114,7 @@ impl Rolling {
 }
 
 fn marker_record(header: &BlockHeader) -> String {
-    let hash: String = fly_chain_headers::hash_bytes(header).iter().map(|byte| format!("{byte:02x}")).collect();
+    let hash = fly_chain_headers::hash_bytes(header).to_hex();
     format!("{} {hash}\n", header.height)
 }
 

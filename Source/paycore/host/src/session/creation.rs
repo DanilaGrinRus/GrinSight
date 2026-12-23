@@ -308,11 +308,7 @@ pub(crate) fn recover(places: &Places) -> Vec<String> {
                 .to_str()?
                 .strip_prefix("creating-")?
                 .strip_suffix(".json")?;
-            (instance.len() == 32
-                && instance
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
-            .then(|| instance.to_owned())
+            profile::is_lower_hex(instance, 32).then(|| instance.to_owned())
         })
         .collect();
     if instances.is_empty() {

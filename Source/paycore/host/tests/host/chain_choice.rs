@@ -163,10 +163,9 @@ fn host_keeps_sampled_exports_without_installing_them_as_a_starting_point() -> T
         .or_else(|| std::env::var_os("FLY_TEST_IMPORT_CHAIN")).checked()?;
     let fixture = PathBuf::from(std::env::var_os("FLY_TEST_CHECKPOINT_FIXTURE").checked()?);
     let t = Temp::new("sampled-checkpoint-export")?;
-    let mut command = Command::new(HOST_TEST);
+    let mut command = host_command(HOST_TEST, &t.0, "receiver");
     let profile = t.0.join("receiver");
-    command.arg("--profile").arg(&profile).arg("--guard-dir").arg(t.0.join("receiver-guard"))
-        .arg("--chain").arg(&engine).arg("--chain-peer").arg("127.0.0.1:1");
+    command.arg("--chain").arg(&engine).arg("--chain-peer").arg("127.0.0.1:1");
     let mut wallet = Proc::spawn(command)?;
     wallet.ok("host.profile.create",json!({"password":"isolated test password","network":"automated"}))?;
     wallet.ok("host.unlock",json!({"password":"isolated test password"}))?;

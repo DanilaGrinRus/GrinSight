@@ -47,9 +47,7 @@ pub(crate) fn take_notes(app: &App, notes: &Mutex<VecDeque<HostNote>>) {
 #[test]
 fn a_request_to_one_wallet_is_not_shown_in_the_next() -> crate::checked::TestResult {
     use crate::checked::Checked;
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window))).checked()?;
+    crate::keys_tests::window().checked()?;
     let app = App::new().checked()?;
     let notes = Notes::default();
     let arrive = |id: &str| notes.lock().map(|mut queue| queue.push_back(HostNote::from(json!({

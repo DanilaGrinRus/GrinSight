@@ -1,6 +1,7 @@
 //! Local checkpoint controls run on the same worker that owns branch selection.
 use super::{archive_height, Node, Tip, View};
 use crate::bootstrap;
+use grin_util::ToHex;
 use serde_json::{json, Map, Value};
 use std::io::{self, Write};
 use std::path::Path;
@@ -275,7 +276,7 @@ impl Node {
         };
         publish_receipts(&self.profile_root, destination, &bytes, companion, range, m5, before_publish)
             .map_err(|e| e.to_string())?;
-        let hash: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+        let hash = hash.to_hex();
         let mut result = json!({
             "kind": if m51 { "gspair51" } else if companion.is_some() { "gspair" } else { "gspoint" },
             "m3_only": companion.is_none(), "height": height, "hash": hash,
@@ -395,7 +396,6 @@ impl Node {
     // Optional, read-only snapshot from the owner thread. No wallet data,
     // peer addresses or paths. These fields never participate in selection.
     fn acceptance_status(&self, view: &View, reference: Option<u64>) -> Value {
-        use grin_util::ToHex;
         fn header(h: &grin_core::core::BlockHeader) -> Value {
             json!({
                 "height":h.height, "hash":fly_chain_headers::hash_bytes(h).to_hex(),

@@ -207,11 +207,7 @@ pub(super) fn export_name(net: Net, height: u64, hash: [u8; 32]) -> String {
         Net::Test => "test",
         Net::Automated => "automated",
     };
-    let hash = hash
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>();
-    format!("{network}-{height}-{hash}")
+    format!("{network}-{height}-{}", hash.to_hex())
 }
 
 #[cfg(test)]

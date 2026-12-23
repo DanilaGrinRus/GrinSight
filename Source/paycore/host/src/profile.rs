@@ -154,6 +154,12 @@ pub(crate) fn decode_lower_hex(text: &[u8], out: &mut [u8]) -> Option<()> {
     ::hex::decode_to_slice(text, out).ok()
 }
 
+/// Exactly `digits` lowercase hex digits, the only form in which ids and
+/// digests are written. `digits` counts characters, not the bytes they encode.
+pub(crate) fn is_lower_hex(text: &str, digits: usize) -> bool {
+    text.len() == digits && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 pub(crate) fn unhex<const N: usize>(text: &str) -> Option<[u8; N]> {
     let mut out = [0; N];
     decode_lower_hex(text.as_bytes(), &mut out)?;
@@ -586,6 +592,15 @@ mod tests {
         for bad in ["09AF", "09Af", "09ag", "09+1", "09 1", "09é", "09a"] {
             assert_eq!(unhex::<2>(bad), None);
             assert_eq!(unhex_vec(bad, 2), None);
+        }
+    }
+
+    #[test]
+    fn lower_hex_has_the_exact_number_of_digits_and_no_other_character() {
+        assert!(is_lower_hex("0123456789abcdef", 16));
+        // one short, one long, uppercase, past the last digit, two bytes of one character
+        for bad in ["09a", "09af0", "09AF", "09aF", "09ag", "09 a", "09é", ""] {
+            assert!(!is_lower_hex(bad, 4), "{bad}");
         }
     }
 

@@ -440,9 +440,7 @@ mod tests {
     #[test]
     fn chat_requests_stay_bound_to_one_card_and_one_unlock(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         app.set_page(1);
         app.set_sheet(6);

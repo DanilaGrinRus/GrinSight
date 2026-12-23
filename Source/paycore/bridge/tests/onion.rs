@@ -4,6 +4,9 @@
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
+#[path = "support/chain.rs"]
+mod chain;
+use chain::{kc, Chain};
 
 use fly_paycore_bridge::onion_pipe::{Event, Onion, Phase, State};
 use fly_paycore_bridge::chain_port::{ChainFeed, Posted, Step, Unknown};
@@ -11,15 +14,11 @@ use fly_paycore_bridge::ports::{
     Broadcaster, ChainView, Clock, Envelope, GlauxControl, Incoming, JsonCodec, Kept, Mailbox, PaymentBasis, Ports, Published,
 };
 use fly_paycore_bridge::{Bridge, ONION_MAX_ASKS, ONION_MIN_AMOUNT};
-use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
-use grin_core::core::transaction::{Transaction, Weighting};
 use grin_core::global::{self, ChainTypes};
-use grin_core::libtx::proof::{self, ProofBuilder};
-use grin_core::ser;
-use grin_keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
+use grin_keychain::ExtKeychain;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, VecDeque};
@@ -157,9 +156,6 @@ struct Wallet {
     address: [u8; 32],
     sel: Selected,
 }
-fn kc(seed: u8) -> TestResult<ExtKeychain> {
-    Ok(ExtKeychain::from_seed(&[seed; 32], true).checked()?)
-}
 impl Wallet {
     fn new(seed: u8, tor: &Rc<RefCell<Tor>>) -> TestResult<Wallet> {
         global::set_local_chain_type(ChainTypes::AutomatedTesting);
@@ -179,6 +175,11 @@ impl Wallet {
         tor.borrow_mut().events.insert(address, VecDeque::new());
         b.set_onion(Box::new(Wire { me: address, tor: tor.clone() }));
         Ok(Wallet { b, sim, address, sel })
+    }
+    fn apply(&mut self, a: &Advance) -> TestResult {
+        self.b.core_mut().chain_advance(a).checked()?;
+        self.sel.set(Some((a.height, a.hash)));
+        Ok(())
     }
     fn rpc(&mut self, method: &str, params: Value) -> TestResult<Result<Value, Value>> {
         let req = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
@@ -219,57 +220,9 @@ fn approval(ask: &Value) -> Value {
     json!({"id": ask["id"], "slate_id": ask["slate_id"]})
 }
 
-struct Chain {
-    height: u64,
-    pos: u64,
-}
-impl Chain {
-    fn push(&mut self, mut a: Advance, wallets: &mut [&mut Wallet]) -> TestResult {
-        self.height = self.height.checked_add(1).checked()?;
-        a.height = self.height;
-        a.hash = [self.height.to_le_bytes().first().copied().unwrap_or_default(); 32];
-        for w in wallets.iter_mut() {
-            w.b.core_mut().chain_advance(&a).checked()?;
-            w.sel.set(Some((a.height, a.hash)));
-        }
-        Ok(())
-    }
-    fn fund(&mut self, seed: u8, values: &[u64], wallets: &mut [&mut Wallet]) -> TestResult {
-        let k = kc(seed)?;
-        let builder = ProofBuilder::new(&k);
-        let mut a = Advance::default();
-        for (n, v) in values.iter().enumerate() {
-            let key = KeyPath::Legacy { account: 0, index: u32::try_from(n).checked()? }.to_identifier();
-            let commit = k.commit(*v, &key, SwitchCommitmentType::Regular).checked()?;
-            let rp = proof::create(&k, &builder, *v, &key, SwitchCommitmentType::Regular, commit, None).checked()?;
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((commit, rp, self.pos, false));
-        }
-        self.push(a, wallets)?;
-        Ok(())
-    }
-    fn mine(&mut self, tx: &[u8], wallets: &mut [&mut Wallet]) -> TestResult {
-        let tx: Transaction =
-            ser::deserialize(&mut &tx[..], ser::ProtocolVersion::local(), ser::DeserializationMode::default()).checked()?;
-        tx.validate(Weighting::AsTransaction).checked()?;
-        let mut a = Advance::default();
-        for o in tx.outputs() {
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((o.commitment(), o.proof, self.pos, false));
-        }
-        let ins: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
-        a.inputs = ins.iter().map(|c| c.commitment()).collect();
-        a.kernels = tx.kernels().iter().map(|k| k.excess).collect();
-        self.push(a, wallets)?;
-        Ok(())
-    }
-}
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
 #[path = "support/hex.rs"]
 mod hex_fixture;
-use hex_fixture::unhex;
+use hex_fixture::{hex, unhex};
 
 #[test]
 fn cancellation_discards_the_tor_waiter_and_refuses_a_repeated_held_reply() -> TestResult {

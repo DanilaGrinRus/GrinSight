@@ -4,6 +4,12 @@
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestResult};
+#[path = "support/chain.rs"]
+mod chain;
+use chain::{kc, Chain};
+#[path = "support/contact.rs"]
+mod contact_fixture;
+use contact_fixture::{contact, secret};
 
 #[path = "support/glaux_payment_dial.rs"]
 mod glaux_payment_dial;
@@ -14,15 +20,11 @@ use fly_paycore_bridge::ports::{
     SigningWait, SlateCodec,
 };
 use fly_paycore_bridge::{Bridge, MAX_PER_SENDER, MAX_RECEIVE, MAX_STRIKES};
-use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Fault, Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
-use grin_core::core::transaction::{Transaction, Weighting};
 use grin_core::global::{self, ChainTypes};
-use grin_core::libtx::proof::{self, ProofBuilder};
-use grin_core::ser;
-use grin_keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
+use grin_keychain::ExtKeychain;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -318,24 +320,6 @@ struct Wallet {
     decodes: Rc<Cell<u32>>,
     encodes: Rc<Cell<u32>>,
 }
-fn kc(seed: u8) -> TestResult<ExtKeychain> {
-    Ok(ExtKeychain::from_seed(&[seed; 32], true).checked()?)
-}
-/// The transport secret of test profile `seed` and the key that belongs to it.
-fn secret(seed: u8) -> [u8; 32] {
-    let mut s = [0u8; 32];
-    s[31] = seed;
-    s
-}
-fn contact(seed: u8) -> TestResult<[u8; 32]> {
-    use grin_util::secp::key::{PublicKey, SecretKey};
-    let secp = grin_util::static_secp_instance();
-    let secp = secp.lock();
-    let sk = SecretKey::from_slice(&secp, &secret(seed)).checked()?;
-    Ok((*PublicKey::from_secret_key(&secp, &sk).checked()?.serialize_vec(&secp, true).get(1..33).checked()?)
-        .try_into()
-        .checked()?)
-}
 fn identity(seed: u8) -> Identity {
     Identity {
         network: 2,
@@ -402,6 +386,11 @@ impl Wallet {
     fn b(&mut self) -> TestResult<&mut B> {
         Ok(self.b.as_mut().checked()?)
     }
+    fn apply(&mut self, a: &Advance) -> TestResult {
+        self.b()?.core_mut().chain_advance(a).checked()?;
+        self.sel.set(Some((a.height, a.hash)));
+        Ok(())
+    }
     /// Close the wallet and open it again from its files.
     fn restart(&mut self) -> TestResult {
         drop(self.b.take());
@@ -439,83 +428,9 @@ impl Wallet {
     }
 }
 
-struct Chain {
-    height: u64,
-    pos: u64,
-}
-impl Chain {
-    fn tip(&self) -> (u64, [u8; 32]) {
-        (self.height, [self.height.to_le_bytes().first().copied().unwrap_or_default(); 32])
-    }
-    fn push(&mut self, mut a: Advance, wallets: &mut [&mut Wallet]) -> TestResult {
-        self.height = self.height.checked_add(1).checked()?;
-        a.height = self.height;
-        a.hash = [self.height.to_le_bytes().first().copied().unwrap_or_default(); 32];
-        for w in wallets.iter_mut() {
-            w.b()?.core_mut().chain_advance(&a).checked()?;
-            w.sel.set(Some((a.height, a.hash)));
-        }
-        Ok(())
-    }
-    fn fund(&mut self, seed: u8, values: &[u64], wallets: &mut [&mut Wallet]) -> TestResult {
-        let k = kc(seed)?;
-        let builder = ProofBuilder::new(&k);
-        let mut a = Advance::default();
-        for (n, v) in values.iter().enumerate() {
-            let key = KeyPath::Legacy {
-                account: 0,
-                index: u32::try_from(n).checked()?,
-            }
-            .to_identifier();
-            let commit = k.commit(*v, &key, SwitchCommitmentType::Regular).checked()?;
-            let rp = proof::create(
-                &k,
-                &builder,
-                *v,
-                &key,
-                SwitchCommitmentType::Regular,
-                commit,
-                None,
-            )
-            .checked()?;
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((commit, rp, self.pos, false));
-        }
-        self.push(a, wallets)?;
-        Ok(())
-    }
-    fn mine(&mut self, tx: &[u8], wallets: &mut [&mut Wallet]) -> TestResult {
-        let tx: Transaction = ser::deserialize(
-            &mut &tx[..],
-            ser::ProtocolVersion::local(),
-            ser::DeserializationMode::default(),
-        )
-        .checked()?;
-        tx.validate(Weighting::AsTransaction).checked()?;
-        let mut a = Advance::default();
-        for o in tx.outputs() {
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((o.commitment(), o.proof, self.pos, false));
-        }
-        let ins: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
-        a.inputs = ins.iter().map(|c| c.commitment()).collect();
-        a.kernels = tx.kernels().iter().map(|k| k.excess).collect();
-        self.push(a, wallets)?;
-        Ok(())
-    }
-    fn empty(&mut self, n: u64, wallets: &mut [&mut Wallet]) -> TestResult {
-        for _ in 0..n {
-            self.push(Advance::default(), wallets)?;
-        }
-        Ok(())
-    }
-}
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
 #[path = "support/hex.rs"]
 mod hex_fixture;
-use hex_fixture::unhex;
+use hex_fixture::{hex, unhex};
 
 struct World {
     relay: Rc<RefCell<Relay>>,

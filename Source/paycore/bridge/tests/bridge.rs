@@ -2,6 +2,9 @@
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
+#[path = "support/chain.rs"]
+mod chain;
+use chain::{kc, Chain};
 
 use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, JsonCodec, Ports};
 use fly_paycore_bridge::{Bridge, MAX_REQUEST_LEN};
@@ -9,7 +12,7 @@ use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Fault, Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
-use grin_core::core::transaction::{Transaction, Weighting};
+use grin_core::core::transaction::Transaction;
 use grin_core::global::{self, ChainTypes};
 use grin_core::libtx::proof::{self, ProofBuilder};
 use grin_core::ser;
@@ -84,8 +87,12 @@ struct Wallet {
     _sim: Sim,
 }
 
-fn kc(seed: u8) -> TestResult<ExtKeychain> {
-    Ok(ExtKeychain::from_seed(&[seed; 32], true).checked()?)
+impl Wallet {
+    fn apply(&mut self, a: &Advance) -> TestResult {
+        self.b.core_mut().chain_advance(a).checked()?;
+        *self.selected.borrow_mut() = Some((a.height, a.hash));
+        Ok(())
+    }
 }
 
 fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
@@ -130,76 +137,6 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
         tip_moves,
         _sim: sim,
     })
-}
-
-/// A toy chain that tells every wallet the same facts.
-struct Chain {
-    height: u64,
-    pos: u64,
-}
-impl Chain {
-    fn push(&mut self, mut a: Advance, wallets: &mut [&mut Wallet]) -> TestResult {
-        self.height = self.height.checked_add(1).checked()?;
-        a.height = self.height;
-        a.hash = [self.height.to_le_bytes().first().copied().unwrap_or_default(); 32];
-        for w in wallets.iter_mut() {
-            w.b.core_mut().chain_advance(&a).checked()?;
-            *w.selected.borrow_mut() = Some((a.height, a.hash));
-        }
-        Ok(())
-    }
-    fn fund(&mut self, seed: u8, values: &[u64], wallets: &mut [&mut Wallet]) -> TestResult {
-        let k = kc(seed)?;
-        let builder = ProofBuilder::new(&k);
-        let mut a = Advance::default();
-        for (n, v) in values.iter().enumerate() {
-            let key = KeyPath::Legacy {
-                account: 0,
-                index: u32::try_from(n).checked()?,
-            }
-            .to_identifier();
-            let commit = k.commit(*v, &key, SwitchCommitmentType::Regular).checked()?;
-            let rp = proof::create(
-                &k,
-                &builder,
-                *v,
-                &key,
-                SwitchCommitmentType::Regular,
-                commit,
-                None,
-            )
-            .checked()?;
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((commit, rp, self.pos, false));
-        }
-        self.push(a, wallets)?;
-        Ok(())
-    }
-    fn mine(&mut self, tx: &[u8], wallets: &mut [&mut Wallet]) -> TestResult {
-        let tx: Transaction = ser::deserialize(
-            &mut &tx[..],
-            ser::ProtocolVersion::local(),
-            ser::DeserializationMode::default(),
-        )
-        .checked()?;
-        tx.validate(Weighting::AsTransaction).checked()?;
-        let mut a = Advance::default();
-        for o in tx.outputs() {
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((o.commitment(), o.proof, self.pos, false));
-        }
-        let ins: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
-        a.inputs = ins.iter().map(|c| c.commitment()).collect();
-        a.kernels = tx.kernels().iter().map(|k| k.excess).collect();
-        self.push(a, wallets)?;
-        Ok(())
-    }
-    fn empty(&mut self, n: u64, wallets: &mut [&mut Wallet]) -> TestResult {
-        for _ in 0..n {
-            self.push(Advance::default(), wallets)?;
-        }
-        Ok(())
-    }
 }
 
 fn rpc(w: &mut Wallet, method: &str, params: Value) -> TestResult<Result<Value, Value>> {

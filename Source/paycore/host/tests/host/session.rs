@@ -4,9 +4,8 @@ use super::*;
 fn suspend_revokes_only_the_temporary_reader_and_rejects_stale_approvals() -> TestResult {
     let tmp = Temp::new("suspend-reader")?;
     let chain = Chain::new(&tmp.0)?;
-    let mut args = Command::new(HOST_TEST);
-    args.arg("--managed-test-route").arg("--profile").arg(tmp.0.join("p"))
-        .arg("--guard-dir").arg(tmp.0.join("p-guard"))
+    let mut args = host_command(HOST_TEST, &tmp.0, "p");
+    args.arg("--managed-test-route")
         .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?)
         .arg("--transport").arg(STUB).arg("--relay").arg(tmp.relay()?);
     let mut host = Proc::spawn(args)?;
@@ -412,8 +411,8 @@ fn backup_actions_belong_to_the_open_wallet() -> TestResult {
 /// service starts it.
 #[cfg(not(windows))]
 fn with_device_key(base: &Path, first_line: &str) -> TestResult<Proc> {
-    let mut command = Command::new(HOST_TEST);
-    command.arg("--profile").arg(base.join("p")).arg("--guard-dir").arg(base.join("p-guard")).arg("--device-key-stdin");
+    let mut command = host_command(HOST_TEST, base, "p");
+    command.arg("--device-key-stdin");
     let mut h = Proc::spawn(command)?;
     let stdin = h.stdin.as_mut().checked()?;
     stdin.write_all(first_line.as_bytes()).checked()?;
@@ -496,8 +495,8 @@ fn the_device_key_binds_the_guard() -> TestResult {
         let (code, said) = with_device_key(&t.0, wrong)?.end()?;
         assert_eq!((code, said.trim()), (2, "fly-paycore-host: the first line must be the device key"), "{wrong}");
     }
-    let mut command = Command::new(HOST_TEST);
-    command.arg("--profile").arg(t.0.join("p")).arg("--guard-dir").arg(t.0.join("p-guard")).arg("--device-key-stdin");
+    let mut command = host_command(HOST_TEST, &t.0, "p");
+    command.arg("--device-key-stdin");
     let (code, said) = Proc::spawn(command)?.end()?;
     assert_eq!((code, said.trim()), (2, "fly-paycore-host: the first line must be the device key"), "no line at all");
     Ok(())

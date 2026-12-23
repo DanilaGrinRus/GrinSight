@@ -350,10 +350,8 @@ fn glaux_chat_payment_and_reconnect_without_nostr_or_tor() -> TestResult {
     #[cfg(not(windows))]
     let profiles = &t.0;
     let host = |name: &str| {
-        let mut command = Command::new(HOST_TEST);
-        command.arg("--profile").arg(profiles.join(name))
-            .arg("--guard-dir").arg(profiles.join(format!("{name}-guard")))
-            .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?).arg("--chain-no-tor");
+        let mut command = host_command(HOST_TEST, profiles.as_path(), name);
+        command.arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?).arg("--chain-no-tor");
         Proc::spawn(command)
     };
     let mut alice = host("alice")?;
@@ -663,12 +661,8 @@ fn the_wallet_does_not_depend_on_the_chain_being_up() -> TestResult {
     assert_eq!(h.end()?.0, 0);
 
     // a chain program that does not exist
-    let mut command = Command::new(HOST_TEST);
+    let mut command = host_command(HOST_TEST, &t.0, "q");
     command
-        .arg("--profile")
-        .arg(t.0.join("q"))
-        .arg("--guard-dir")
-        .arg(t.0.join("q-guard"))
         .arg("--chain")
         .arg(t.0.join("no-such-program"));
     let mut q = Proc::spawn(command)?;

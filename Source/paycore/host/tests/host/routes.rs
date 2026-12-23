@@ -39,10 +39,8 @@ fn product_routes_require_one_explicit_consent_and_refuse_a_stale_probe() -> Tes
     let prefs = tmp.0.join("nostr-route.json");
     std::fs::write(&prefs, r#"{"relay":"wss://one.example","direct_chat":true}"#).checked()?;
     let relay = tmp.relay()?;
-    let mut args = Command::new(HOST);
-    args.arg("--profile").arg(tmp.0.join("p"))
-        .arg("--guard-dir").arg(tmp.0.join("p-guard"))
-        .arg("--chain").arg(CHAIN).arg("--chain-no-tor").arg("--chain-direct-post")
+    let mut args = host_command(HOST, &tmp.0, "p");
+    args.arg("--chain").arg(CHAIN).arg("--chain-no-tor").arg("--chain-direct-post")
         .arg("--transport").arg(STUB).arg("--relay").arg(&relay).arg("--nostr-direct-chat");
     let mut host = Proc::spawn(args)?;
     let mut other = Proc::start(HOST, &tmp.0, "p", Some(&relay))?;
@@ -268,9 +266,8 @@ fn individual_route_actions_are_scoped_revision_checked_and_persistent() -> Test
 fn direct_reader_advances_past_the_original_deadline_during_tor_setup() -> TestResult {
     let tmp = Temp::new("long-temporary-direct-sync")?;
     let mut chain = Chain::new(&tmp.0)?;
-    let mut args = Command::new(HOST);
-    args.arg("--profile").arg(tmp.0.join("p")).arg("--guard-dir").arg(tmp.0.join("p-guard"))
-        .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?);
+    let mut args = host_command(HOST, &tmp.0, "p");
+    args.arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?);
     let mut host = Proc::spawn(args)?;
     let password = "isolated long synchronization fixture";
     host.ok("host.profile.create", json!({"network":"test", "password":password}))?;
@@ -305,9 +302,8 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     let tmp = Temp::new("temporary-direct-sync")?;
     let chain = Chain::new(&tmp.0)?;
     let relay = tmp.relay()?;
-    let mut args = Command::new(HOST);
-    args.arg("--profile").arg(tmp.0.join("p")).arg("--guard-dir").arg(tmp.0.join("p-guard"))
-        .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?)
+    let mut args = host_command(HOST, &tmp.0, "p");
+    args.arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?)
         .arg("--transport").arg(STUB).arg("--relay").arg(relay).arg("--onion").arg(ONION);
     let mut host = Proc::spawn(args)?;
     let password = "isolated temporary synchronization fixture";
@@ -612,9 +608,8 @@ fn pending_testnet_profile_does_not_start_helpers_and_route_changes_keep_it_unlo
 #[test]
 fn tor_mailbox_advances_beside_the_address_on_route_change_and_unlock() -> TestResult {
     let tmp = Temp::new("tor-beside-mailbox")?;
-    let mut args = Command::new(HOST);
-    args.arg("--profile").arg(tmp.0.join("p")).arg("--guard-dir").arg(tmp.0.join("p-guard"))
-        .arg("--transport").arg(STUB).arg("--relay").arg(tmp.relay()?).arg("--onion").arg(ONION);
+    let mut args = host_command(HOST, &tmp.0, "p");
+    args.arg("--transport").arg(STUB).arg("--relay").arg(tmp.relay()?).arg("--onion").arg(ONION);
     let mut host = Proc::spawn(args)?;
     let password = "isolated startup fixture";
     host.ok("host.profile.create", json!({"network":"test","password":password}))?;
@@ -674,9 +669,8 @@ fn webtunnel_requires_a_valid_https_bridge_and_survives_restart() -> TestResult 
     }
     drop(host);
     let profile = tmp.0.join("profile");
-    let mut args = Command::new(HOST);
-    args.arg("--profile").arg(&profile).arg("--guard-dir").arg(tmp.0.join("profile-guard"))
-        .arg("--chain").arg(CHAIN).arg("--chain-peer").arg("fixture.invalid")
+    let mut args = host_command(HOST, &tmp.0, "profile");
+    args.arg("--chain").arg(CHAIN).arg("--chain-peer").arg("fixture.invalid")
         .arg("--transport").arg(STUB).arg("--relay").arg(tmp.relay()?)
         .arg("--onion").arg(ONION);
     let mut again = Proc::spawn(args)?;

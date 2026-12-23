@@ -14,6 +14,7 @@ use grin_p2p::msg::{
     self, MsgHeader, MsgHeaderWrapper, OutputBitmapSegmentResponse, OutputSegmentResponse,
     SegmentRequest, SegmentResponse, Type,
 };
+use std::io::Read;
 use std::net::TcpStream;
 
 fn decode<T: Readable>(mut bytes: &[u8]) -> io::Result<T> {

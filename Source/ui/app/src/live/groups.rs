@@ -1087,10 +1087,8 @@ mod tests {
 
     #[test]
     fn only_a_visible_matching_group_row_is_acknowledged() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
         use slint::Model;
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         app.set_page(1);
         app.set_phrase(fly_safe_display::npub_of_key(&[1; 32]).into());

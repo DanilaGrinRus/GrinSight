@@ -11,14 +11,15 @@
 //! leaf and every hash; most of that is neither checked nor read, and it
 //! is not written.
 use crate::archive::{Collector, Refused, State, Wanted};
+use crate::files::{decode, read_start, read_up_to, start_bytes};
 use grin_chain::txhashset::{BitmapChunk, BitmapSegment};
-use grin_core::core::hash::{Hash, Hashed};
+use grin_core::core::hash::Hash;
 use grin_core::core::{BlockHeader, OutputIdentifier, Segment, TxKernel};
-use grin_core::ser::{self, DeserializationMode, ProtocolVersion, Readable, Writeable};
+use grin_core::ser::{self, ProtocolVersion, Writeable};
 use grin_util::secp::pedersen::RangeProof;
 use std::collections::BTreeSet;
 use std::fs::File;
-use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::io::{self, Seek, SeekFrom, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
@@ -101,44 +102,8 @@ pub struct Store {
     assembly_failures: retry::Attempts,
 }
 
-fn start_bytes(header: &BlockHeader) -> Vec<u8> {
-    let mut start = Vec::with_capacity(48);
-    start.extend_from_slice(MAGIC);
-    start.extend_from_slice(&header.height.to_be_bytes());
-    start.extend_from_slice(header.hash().as_bytes());
-    start
-}
-
-/// The header a start names, if it is a start.
-fn read_start(start: &[u8]) -> Option<(u64, Hash)> {
-    let (magic, rest) = start.split_first_chunk::<8>()?;
-    let (height, hash) = rest.split_first_chunk::<8>()?;
-    if magic != MAGIC || hash.len() != 32 {
-        return None;
-    }
-    Some((u64::from_be_bytes(*height), Hash::from_vec(hash)))
-}
-
-fn decode<T: Readable>(mut bytes: &[u8]) -> Option<T> {
-    let value = ser::deserialize(&mut bytes, ProtocolVersion::local(), DeserializationMode::default()).ok()?;
-    // nothing may follow
-    bytes.is_empty().then_some(value)
-}
-
 fn encode<T: Writeable>(thing: &T) -> io::Result<Vec<u8>> {
     ser::ser_vec(thing, ProtocolVersion::local()).map_err(|_| io::Error::other("a segment could not be written out"))
-}
-
-/// Read up to `buf.len()` bytes; fewer only at the end of the file.
-fn read_up_to(file: &mut File, buf: &mut [u8]) -> io::Result<usize> {
-    let mut filled = 0;
-    while let Some(rest) = buf.get_mut(filled..).filter(|rest| !rest.is_empty()) {
-        match file.read(rest)? {
-            0 => break,
-            n => filled = filled.saturating_add(n),
-        }
-    }
-    Ok(filled)
 }
 
 impl Store {
@@ -152,7 +117,7 @@ impl Store {
         };
         let mut start = [0u8; 48];
         let n = read_up_to(&mut file, &mut start)?;
-        Ok(start.get(..n).and_then(read_start))
+        Ok(start.get(..n).and_then(|start| read_start(MAGIC, start)))
     }
 
     /// Open the file in `dir` for the state at `header`, which must come
@@ -175,7 +140,7 @@ impl Store {
             return Err(StoreError::Busy);
         }
         let total = file.metadata().map_err(StoreError::Io)?.len();
-        let ours = start_bytes(&header);
+        let ours = start_bytes(MAGIC, &header);
         let mut start = [0u8; 48];
         let n = read_up_to(&mut file, &mut start).map_err(StoreError::Io)?;
         let found = start.get(..n).unwrap_or_default();
@@ -195,7 +160,7 @@ impl Store {
         let fresh = if total == 0 || unfinished {
             true
         } else {
-            match read_start(found) {
+            match read_start(MAGIC, found) {
                 None => return Err(StoreError::NotOurs),
                 Some(_) if over => true,
                 Some((height, hash)) if found != ours.as_slice() => return Err(StoreError::Other(height, hash)),
@@ -520,6 +485,7 @@ impl Store {
 mod tests {
     use super::*;
     use crate::testkit::{Source, Temp};
+    use grin_core::core::hash::Hashed;
 
     #[test]
     fn recovers_a_durable_archive_restart_before_replaying_saved_segments() -> Result<(), Box<dyn std::error::Error>> {

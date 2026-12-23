@@ -8,6 +8,7 @@
     clippy::cast_possible_truncation
 )]
 
+use fly_chain_headers::chain::redirected;
 use fly_update::{
     self as signing, Asset, VerifiedAsset, MANIFEST_FILENAME as SUMS, MAX_SIGNATURE_BYTES,
     MAX_SUMS_BYTES, SIGNATURE_FILENAME as SIGNATURE,
@@ -67,22 +68,9 @@ fn storage<T>(result: io::Result<T>) -> Result<T> {
     result.map_err(|_| Problem::Storage)
 }
 
-fn non_reparse(meta: &Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0
-    }
-    #[cfg(not(windows))]
-    {
-        !meta.file_type().is_symlink()
-    }
-}
-
 fn regular(path: &Path) -> Result<Option<Metadata>> {
     match fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_file() && non_reparse(&meta) => Ok(Some(meta)),
+        Ok(meta) if meta.is_file() && !redirected(&meta) => Ok(Some(meta)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
         _ => Err(Problem::Storage),
     }

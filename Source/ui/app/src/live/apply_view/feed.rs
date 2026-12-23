@@ -360,9 +360,7 @@ pub(super) fn show(
 
 #[test]
 fn reserve_stays_with_its_operation_and_disappears_on_release() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let mut flow = Flow::default();
     let mut view = View::default();
@@ -381,9 +379,7 @@ fn reserve_stays_with_its_operation_and_disappears_on_release() -> Result<(), Bo
 
 #[test]
 fn unchanged_feed_keeps_models_and_changed_rows_replace_only_affected_lists() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let mut flow = Flow::default();
     let market = app.global::<crate::ui::Marketplace>();
@@ -424,9 +420,7 @@ fn unchanged_feed_keeps_models_and_changed_rows_replace_only_affected_lists() ->
 #[test]
 fn a_payment_that_never_left_is_not_counted_as_sent() -> crate::checked::TestResult {
     use crate::checked::Checked;
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window))).checked()?;
+    crate::keys_tests::window().checked()?;
     let app = App::new().checked()?;
     let mut flow = Flow::default();
     let sent = SendRow { op: "sent".into(), slate_id: "1".into(), amount: 7_000_000_000, fee: 20_000_000,

@@ -3,6 +3,9 @@
 #[path = "../../../test-support/checked.rs"]
 mod checked;
 use checked::{Checked, TestFailure, TestResult};
+#[path = "../../../test-support/temp.rs"]
+mod temp;
+use temp::Temp;
 
 use fly_mailbox_nostr::store::{ReplyStore, StoreError, StoredReply, MAX_REPLIES};
 use fly_mailbox_nostr::{Connecting, Connector, NostrMailbox, Timing, SharedNote, RECONNECT_AFTER, RECONNECT_MAX};
@@ -296,19 +299,9 @@ impl Connector for Loopback {
     }
 }
 
-struct Temp(PathBuf);
 impl Temp {
     fn new(tag: &str) -> TestResult<Temp> {
-        let mut r = [0u8; 8];
-        getrandom::getrandom(&mut r).checked()?;
-        let p = std::env::temp_dir().join(format!("fly-mailbox-{tag}-{}", u64::from_le_bytes(r)));
-        std::fs::create_dir_all(&p).checked()?;
-        Ok(Temp(p))
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        Temp::make("fly-mailbox", tag, None)
     }
 }
 /// Ask until a message is there.

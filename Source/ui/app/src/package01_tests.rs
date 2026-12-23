@@ -2,7 +2,7 @@ use crate::checked::{Checked, TestFailure, TestResult};
 use crate::ui::{App, ReleaseNews, Settings, Theme, ThemeName};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 use slint::platform::WindowEvent;
-use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -22,19 +22,33 @@ pub(crate) fn in_layout_test_process(name: &str) -> Result<bool, Box<dyn std::er
     Ok(false)
 }
 
+/// Runs the rest of the test in a process of its own: the parent returns from
+/// the test here once the child has passed. The name is that of the test.
+macro_rules! own_process {
+    ($name:expr) => {
+        if !$crate::package01_tests::in_layout_test_process($name)? {
+            return Ok(());
+        }
+    };
+}
+// by path, because some of the test modules are declared before this one
+pub(crate) use own_process;
+
 fn element(app: &App, name: &str, role: AccessibleRole) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, name)
         .find(|element| element.accessible_role() == Some(role))
         .ok_or_else(|| TestFailure::new(format_args!("missing {role:?} {name:?}")))
 }
 
-fn button(app: &App, name: &str) -> TestResult<ElementHandle> {
+/// The first button or radio button with this label.
+pub(crate) fn button(app: &App, name: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, name)
         .find(|item| matches!(item.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
         .ok_or_else(|| TestFailure::new(format_args!("missing control {name:?}")))
 }
 
-fn by_id(app: &App, id: &str) -> TestResult<ElementHandle> {
+/// The first element with this id.
+pub(crate) fn by_id(app: &App, id: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_element_id(app, id).next()
         .ok_or_else(|| TestFailure::new(format_args!("missing {id}")))
 }
@@ -45,11 +59,8 @@ fn phone_signing_requires_a_hold_for_pointer_input() -> Result<(), Box<dyn std::
     use slint::platform::PointerEventButton;
     use std::time::Duration;
 
-    if !in_layout_test_process("package01_tests::phone_signing_requires_a_hold_for_pointer_input")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::phone_signing_requires_a_hold_for_pointer_input");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_testnet(true);
@@ -93,11 +104,8 @@ fn phone_signing_requires_a_hold_for_pointer_input() -> Result<(), Box<dyn std::
 
 #[test]
 fn one_output_enables_the_move_review() -> Result<(), Box<dyn std::error::Error>> {
-    if !in_layout_test_process("package01_tests::one_output_enables_the_move_review")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::one_output_enables_the_move_review");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_testnet(true);
@@ -136,11 +144,8 @@ fn one_output_enables_the_move_review() -> Result<(), Box<dyn std::error::Error>
 fn android_verified_update_offers_the_release_page() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::Device;
 
-    if !in_layout_test_process("package01_tests::android_verified_update_offers_the_release_page")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::android_verified_update_offers_the_release_page");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -166,11 +171,8 @@ fn android_verified_update_offers_the_release_page() -> Result<(), Box<dyn std::
 fn without_in_app_updates_the_release_page_is_offered() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::Device;
 
-    if !in_layout_test_process("package01_tests::without_in_app_updates_the_release_page_is_offered")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::without_in_app_updates_the_release_page_is_offered");
+    let window = crate::keys_tests::window()?;
     for phone in [false, true] {
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -197,9 +199,7 @@ fn without_in_app_updates_the_release_page_is_offered() -> Result<(), Box<dyn st
 
 #[test]
 fn the_rail_never_prompts_for_an_unavailable_wallet() -> Result<(), Box<dyn std::error::Error>> {
-    if !in_layout_test_process("package01_tests::the_rail_never_prompts_for_an_unavailable_wallet")? {
-        return Ok(());
-    }
+    own_process!("package01_tests::the_rail_never_prompts_for_an_unavailable_wallet");
     let root = tempfile::tempdir()?;
     let first = root.path().join("profile");
     let second = root.path().join("profile-2");
@@ -209,8 +209,7 @@ fn the_rail_never_prompts_for_an_unavailable_wallet() -> Result<(), Box<dyn std:
     }
     let mut args = vec!["--profile".into(), first.to_string_lossy().into_owned()];
     crate::wallets::apply(&mut args, false);
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     crate::live::wire_commands(&app);
@@ -258,11 +257,8 @@ fn the_rail_never_prompts_for_an_unavailable_wallet() -> Result<(), Box<dyn std:
 
 #[test]
 fn changing_the_wallet_discards_the_previous_login() -> Result<(), Box<dyn std::error::Error>> {
-    if !in_layout_test_process("package01_tests::changing_the_wallet_discards_the_previous_login")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::changing_the_wallet_discards_the_previous_login");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_live(true);
@@ -283,10 +279,7 @@ fn changing_the_wallet_discards_the_previous_login() -> Result<(), Box<dyn std::
     app.show()?;
     window.set_size(PhysicalSize::new(1100, 900));
     let type_one = || -> TestResult<()> {
-        slint::platform::update_timers_and_animations();
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1100 * 900];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
+        crate::keys_tests::paint(&window);
         let field = element(&app, "Password", AccessibleRole::TextInput)?;
         let at = field.absolute_position();
         let size = field.size();
@@ -357,11 +350,8 @@ fn changing_the_wallet_discards_the_previous_login() -> Result<(), Box<dyn std::
 fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::Device;
 
-    if !in_layout_test_process("package01_tests::phone_login_and_contact_actions_stay_in_their_rows")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::phone_login_and_contact_actions_stay_in_their_rows");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.global::<Device>().set_phone(true);
@@ -386,12 +376,7 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
     // the row of the network is the last of a long page: it is made once it
     // is drawn, so the page is drawn in a window tall enough to hold it
     window.set_size(PhysicalSize::new(360, 2400));
-    let draw = || {
-        let mut frame = vec![slint::platform::software_renderer::PremultipliedRgbaColor::default(); 360 * 2400];
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 360); });
-    };
+    let draw = || crate::keys_tests::paint(&window);
     draw();
     button(&app, "More")?.invoke_accessible_default_action();
     draw();
@@ -418,11 +403,8 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
 
 #[test]
 fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box<dyn std::error::Error>> {
-    if !in_layout_test_process("package01_tests::dashboard_help_sits_by_settings_and_opens_the_walkthrough")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::dashboard_help_sits_by_settings_and_opens_the_walkthrough");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -468,11 +450,8 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
 
 #[test]
 fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box<dyn std::error::Error>> {
-    if !in_layout_test_process("package01_tests::output_rescan_is_by_the_balance_and_requires_confirmation")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::output_rescan_is_by_the_balance_and_requires_confirmation");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_live(true);
     app.set_page(1);
@@ -531,11 +510,8 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
 
 #[test]
 fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn std::error::Error>> {
-    if !in_layout_test_process("package01_tests::recovery_keeps_the_message_key_and_the_contact_book")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::recovery_keeps_the_message_key_and_the_contact_book");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_live(true);
@@ -584,11 +560,8 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
 
 #[test]
 fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Result<(), Box<dyn std::error::Error>> {
-    if !in_layout_test_process("package01_tests::settings_and_security_scroll_vertically_with_the_close_button_pinned")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::settings_and_security_scroll_vertically_with_the_close_button_pinned");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_page(1);
     app.set_live(true);
@@ -602,12 +575,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
         crate::set_language(&app, language);
         for (width, height) in [(1280u16, 704u16), (744, 640), (360, 640)] {
             window.set_size(PhysicalSize::new(u32::from(width), u32::from(height)));
-            let paint = || {
-                let stride = usize::from(width);
-                let mut frame = vec![PremultipliedRgbaColor::default(); stride.saturating_mul(usize::from(height))];
-                window.request_redraw();
-                window.draw_if_needed(|renderer| { renderer.render(&mut frame, stride); });
-            };
+            let paint = || { crate::keys_tests::draw(&window); };
             for (sheet, last_id) in [(16, "SettingsSheet::book-action"), (7, "SecuritySheet::delete-button")] {
                 app.set_sheet(sheet);
                 paint();
@@ -738,8 +706,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
 
 #[test]
 fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> Result<(), Box<dyn std::error::Error>> {
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.show()?;
@@ -786,11 +753,8 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
 #[test]
 fn connection_check_keeps_the_underlying_settings_visible_after_stop() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::{ConnectionCheck, ConnectionStage, Device};
-    if !in_layout_test_process("package01_tests::connection_check_keeps_the_underlying_settings_visible_after_stop")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::connection_check_keeps_the_underlying_settings_visible_after_stop");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -840,11 +804,8 @@ fn connection_check_keeps_the_underlying_settings_visible_after_stop() -> Result
 
 #[test]
 fn package01_header_fits_on_three_pages_in_each_language() -> Result<(), Box<dyn std::error::Error>> {
-    if !in_layout_test_process("package01_tests::package01_header_fits_on_three_pages_in_each_language")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::package01_header_fits_on_three_pages_in_each_language");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_app_version("v0.4.8".into());
     app.show()?;
@@ -977,8 +938,7 @@ fn update_menu_links_are_clickable_and_installation_is_disabled() -> Result<(), 
 
 #[test]
 fn an_export_result_stays_visible_in_recovery() -> Result<(), Box<dyn std::error::Error>> {
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -999,11 +959,8 @@ fn an_export_result_stays_visible_in_recovery() -> Result<(), Box<dyn std::error
 
 #[test]
 fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() -> Result<(), Box<dyn std::error::Error>> {
-    if !in_layout_test_process("package01_tests::checkpoint_notice_uses_status_colours_and_the_update_flag_is_green")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::checkpoint_notice_uses_status_colours_and_the_update_flag_is_green");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     let theme = app.global::<Theme>();
@@ -1018,9 +975,7 @@ fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() -> Resul
     const HEIGHT: usize = 1440;
     window.set_size(PhysicalSize::new(u32::try_from(WIDTH)?, u32::try_from(HEIGHT)?));
     let has_ink = |item: ElementHandle, color: slint::Color| {
-        let mut frame = vec![PremultipliedRgbaColor::default(); WIDTH * HEIGHT];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, WIDTH); });
+        let frame = crate::keys_tests::draw(&window);
         let pos = item.absolute_position();
         let size = item.size();
         frame.chunks_exact(WIDTH).enumerate().any(|(y, row)| {
@@ -1045,11 +1000,8 @@ fn checkpoint_notice_uses_status_colours_and_the_update_flag_is_green() -> Resul
 
 #[test]
 fn payment_notices_are_painted_in_both_layouts() -> Result<(), Box<dyn std::error::Error>> {
-    if !in_layout_test_process("package01_tests::payment_notices_are_painted_in_both_layouts")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    own_process!("package01_tests::payment_notices_are_painted_in_both_layouts");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -1060,12 +1012,7 @@ fn payment_notices_are_painted_in_both_layouts() -> Result<(), Box<dyn std::erro
     for flow in [true, false] {
         for (width, height) in [(1280u16, 800u16), (360, 640)] {
             window.set_size(PhysicalSize::new(u32::from(width), u32::from(height)));
-            let paint = || {
-                let mut frame = vec![PremultipliedRgbaColor::default(); usize::from(width) * usize::from(height)];
-                window.request_redraw();
-                window.draw_if_needed(|renderer| { renderer.render(&mut frame, usize::from(width)); });
-                frame
-            };
+            let paint = || crate::keys_tests::draw(&window);
             for count in [0, 1, 4] {
                 app.set_waiting(crate::model((0..count).map(|_| crate::ui::Waiting {
                     who: "Test".into(), what: "Payment".into(), action: "Accept".into(),

@@ -3,6 +3,15 @@
 #[path = "../../../test-support/checked.rs"]
 mod checked;
 use checked::{Checked, TestFailure, TestResult};
+#[path = "../../../test-support/temp.rs"]
+mod temp;
+use temp::Temp;
+#[path = "support/contact.rs"]
+mod contact_fixture;
+use contact_fixture::{contact, secret};
+#[path = "support/hex.rs"]
+mod hex_fixture;
+use hex_fixture::hex;
 
 use fly_paycore_bridge::ports::{
     Broadcaster, ChainView, Clock, Envelope, Incoming, JsonCodec, Kept, Mailbox, Ports, Published,
@@ -187,35 +196,10 @@ impl ChainView for View {
     }
 }
 
-struct Temp(PathBuf);
 impl Temp {
     fn new(tag: &str) -> TestResult<Temp> {
-        let mut r = [0u8; 8];
-        getrandom::getrandom(&mut r).checked()?;
-        let p = std::env::temp_dir().join(format!("fly-runner-{tag}-{}", u64::from_le_bytes(r)));
-        std::fs::create_dir_all(p.join("os")).checked()?;
-        Ok(Temp(p))
+        Temp::make("fly-runner", tag, Some("os"))
     }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-/// The transport secret of test profile `seed` and the key that belongs to it.
-fn secret(seed: u8) -> [u8; 32] {
-    let mut s = [0u8; 32];
-    s[31] = seed;
-    s
-}
-fn contact(seed: u8) -> TestResult<[u8; 32]> {
-    use grin_util::secp::key::{PublicKey, SecretKey};
-    let secp = grin_util::static_secp_instance();
-    let secp = secp.lock();
-    let sk = SecretKey::from_slice(&secp, &secret(seed)).checked()?;
-    Ok((*PublicKey::from_secret_key(&secp, &sk).checked()?.serialize_vec(&secp, true).get(1..33).checked()?)
-        .try_into()
-        .checked()?)
 }
 
 /// Open (or create and fund) the profile `seed` in `base`, on this thread.
@@ -334,9 +318,6 @@ fn wait_for(what: &str, mut ready: impl FnMut() -> TestResult<bool>) -> TestResu
         std::thread::sleep(Duration::from_millis(50));
     }
     Ok(())
-}
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
 /// A chain layer far ahead of the wallet: a starting block and many empty

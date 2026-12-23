@@ -102,7 +102,7 @@ fn the_pause_leaves_no_page_with_words_open() {
 mod sec_probe {
     use super::*;
     use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
     use slint::platform::{Clipboard, EventLoopProxy, Platform, WindowAdapter};
     use slint::{ComponentHandle, EventLoopError, PhysicalSize};
     use std::cell::RefCell;
@@ -177,11 +177,7 @@ mod sec_probe {
             let windows: Vec<_> = self.windows.borrow().clone();
             for window in windows {
                 window.set_size(PhysicalSize::new(width, height));
-                let mut frame = vec![PremultipliedRgbaColor::default(); (width as usize).saturating_mul(height as usize)];
-                window.request_redraw();
-                window.draw_if_needed(|renderer| {
-                    renderer.render(&mut frame, width as usize);
-                });
+                crate::keys_tests::draw(&window);
             }
         }
 
@@ -315,9 +311,7 @@ mod sec_probe {
     #[test]
     fn the_pause_closes_the_pages_with_words() -> Res {
         // one process a test: a platform with an event-loop queue is set once per process
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::the_pause_closes_the_pages_with_words")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::the_pause_closes_the_pages_with_words");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -411,9 +405,7 @@ mod sec_probe {
     // main window. What the owner copied meanwhile is never touched.
     #[test]
     fn copied_words_leave_the_clipboard_with_what_showed_them() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::copied_words_leave_the_clipboard_with_what_showed_them")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::copied_words_leave_the_clipboard_with_what_showed_them");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -530,9 +522,7 @@ mod sec_probe {
     // `made` a process that ends at once; the rest is the product's.
     #[test]
     fn the_new_wallet_window_shows_its_words_again() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::the_new_wallet_window_shows_its_words_again")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::the_new_wallet_window_shows_its_words_again");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -596,9 +586,7 @@ mod sec_probe {
     #[test]
     fn a_failed_book_import_says_that_the_message_key_is_already_replaced() -> Res {
         // one process a test: a platform with an event-loop queue is set once per process
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_failed_book_import_says_that_the_message_key_is_already_replaced")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_failed_book_import_says_that_the_message_key_is_already_replaced");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -656,9 +644,7 @@ mod sec_probe {
     // reads the conversation and does not send the same words a second time.
     #[test]
     fn a_message_not_answered_in_time_is_not_sent_twice() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_message_not_answered_in_time_is_not_sent_twice")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_message_not_answered_in_time_is_not_sent_twice");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -763,9 +749,7 @@ mod sec_probe {
     // `check` are stand-ins that do what the product does on success.
     #[test]
     fn the_new_wallet_window_forgets_its_passwords_and_typed_words() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::the_new_wallet_window_forgets_its_passwords_and_typed_words")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::the_new_wallet_window_forgets_its_passwords_and_typed_words");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -888,9 +872,7 @@ mod sec_probe {
     // window opened again, where the password was not typed.
     #[test]
     fn a_secret_does_not_open_after_its_window_was_closed() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_secret_does_not_open_after_its_window_was_closed")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_secret_does_not_open_after_its_window_was_closed");
         let (stage, app) = sheets_stage()?;
         for (asks, shows) in [(7, 8), (26, 25)] {
             for (closed, again) in [(true, false), (true, true), (false, false)] {
@@ -918,9 +900,7 @@ mod sec_probe {
     // text of another opened meanwhile.
     #[test]
     fn a_late_answer_about_one_payment_does_not_come_under_the_text_of_another() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_late_answer_about_one_payment_does_not_come_under_the_text_of_another")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_late_answer_about_one_payment_does_not_come_under_the_text_of_another");
         let (stage, app) = sheets_stage()?;
         for other in [true, false] {
             // sent to the network again
@@ -964,9 +944,7 @@ mod sec_probe {
     // nor writes into it. A refusal is said above the payments instead.
     #[test]
     fn a_late_answer_leaves_the_sheet_of_another_payment_alone() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_late_answer_leaves_the_sheet_of_another_payment_alone")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_late_answer_leaves_the_sheet_of_another_payment_alone");
         let (stage, app) = sheets_stage()?;
         let send = |op: &str| with(|f| f.send = Some(SendFlow { op: op.into(), slate_id: None }));
         let invoice = |slate: &str| InvoiceFlow { request_id: None, existing_op: None, slate: slate.into(), amount: 1, fee: 1 };
@@ -1026,9 +1004,7 @@ mod sec_probe {
     // again for something else, which has its own question to the wallet.
     #[test]
     fn a_late_answer_leaves_a_sheet_opened_again_alone() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_late_answer_leaves_a_sheet_opened_again_alone")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_late_answer_leaves_a_sheet_opened_again_alone");
         let (stage, app) = sheets_stage()?;
         with(|f| f.testnet = Some(true));
         let issued = |id: &str| with(|f| f.issued = Some(id.into()));
@@ -1122,9 +1098,7 @@ mod sec_probe {
     // the wallet process and its queue are the same.
     #[test]
     fn a_deleted_wallet_leaves_no_requests_to_the_next() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_deleted_wallet_leaves_no_requests_to_the_next")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_deleted_wallet_leaves_no_requests_to_the_next");
         let (stage, app) = sheets_stage()?;
         wallet_open::wire_create(&app);
         let weak = app.as_weak();
@@ -1169,9 +1143,7 @@ mod sec_probe {
     // by hand is kept and said above the payments.
     #[test]
     fn a_reply_to_pass_on_is_not_lost_with_its_window() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_reply_to_pass_on_is_not_lost_with_its_window")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_reply_to_pass_on_is_not_lost_with_its_window");
         let (stage, app) = sheets_stage()?;
         let flow = |id: Option<&str>, slate: &str| ReceiveFlow { slate: slate.into(), id: id.map(str::to_owned), tor_slate_id: None };
         // (through the transport, what the wallet says of the delivery, whether the reply is left to the owner)

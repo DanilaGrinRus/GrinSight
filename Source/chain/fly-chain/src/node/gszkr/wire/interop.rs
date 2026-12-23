@@ -218,13 +218,13 @@ fn check_catalogs(fixture: &Fixture) -> io::Result<()> {
 
 use std::{
     io::BufRead,
-    process::{Child, Command, Stdio},
+    process::{Child, ChildStdout, Command, Stdio},
     sync::mpsc,
-    thread,
+    thread::{self, JoinHandle},
 };
 
 // Only the child started by this test is stopped, including on assertion failures.
-struct Worker(Child);
+pub(super) struct Worker(pub(super) Child);
 impl Drop for Worker {
     fn drop(&mut self) {
         if !matches!(self.0.try_wait(), Ok(Some(_))) {
@@ -232,6 +232,25 @@ impl Drop for Worker {
         }
         let _ = self.0.wait();
     }
+}
+
+/// The event a started worker reports once it serves. Drop the worker before
+/// joining the returned reader: it ends only with the worker's output.
+pub(super) fn serving(stdout: ChildStdout) -> io::Result<(Value, JoinHandle<()>)> {
+    let (send, recv) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        for line in io::BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Ok(event) = serde_json::from_str::<Value>(&line) {
+                if event["event"] == "serving" {
+                    let _ = send.send(event);
+                }
+            }
+        }
+    });
+    let event = recv
+        .recv_timeout(Duration::from_secs(45))
+        .map_err(io::Error::other)?;
+    Ok((event, reader))
 }
 
 fn command(exe: &Path) -> Command {
@@ -248,20 +267,7 @@ fn reference_server(exe: &Path, case: &Case, pair: &VerifiedPair) -> io::Result<
             .stdout(Stdio::piped())
             .spawn()?,
     );
-    let stdout = child.0.stdout.take().unwrap();
-    let (send, recv) = mpsc::channel();
-    let reader = thread::spawn(move || {
-        for line in io::BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Ok(event) = serde_json::from_str::<Value>(&line) {
-                if event["event"] == "serving" {
-                    let _ = send.send(event);
-                }
-            }
-        }
-    });
-    let event = recv
-        .recv_timeout(Duration::from_secs(45))
-        .map_err(io::Error::other)?;
+    let (event, reader) = serving(child.0.stdout.take().unwrap())?;
     let addr: SocketAddr = event["listen"]
         .as_str()
         .unwrap()

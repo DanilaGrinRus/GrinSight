@@ -1,6 +1,7 @@
 //! Inactive data owned by the current wallet instance. Take paths from the
 //! profile and the on-disk archive layout, never from a cleanup request.
 use super::{chain_backups, chain_dir, hex, make_private_dir};
+use crate::profile::is_lower_hex;
 use std::{
     fs::{self, Metadata},
     io,
@@ -40,13 +41,6 @@ pub(super) fn directory(path: &Path) -> io::Result<bool> {
     }
 }
 
-fn lower_hex(text: &str, len: usize) -> bool {
-    text.len() == len
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-}
-
 pub(super) fn exports(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("checkpoint-exports-{}", hex(instance)))
 }
@@ -56,7 +50,7 @@ fn slots(root: &Path) -> io::Result<Vec<PathBuf>> {
     if directory(root)? {
         for entry in fs::read_dir(root)? {
             let entry = entry?;
-            if entry.file_name().to_str().is_some_and(|n| lower_hex(n, 32))
+            if entry.file_name().to_str().is_some_and(|n| is_lower_hex(n, 32))
                 && directory(&entry.path())?
             {
                 slots.push(entry.path());
@@ -228,7 +222,7 @@ pub(crate) fn published_pairs(
             let Ok(height) = height.parse::<u64>() else {
                 continue;
             };
-            if !lower_hex(hash, 64) || !directory(&entry.path())? {
+            if !is_lower_hex(hash, 64) || !directory(&entry.path())? {
                 continue;
             }
             let point = entry.path().join("checkpoint.json");

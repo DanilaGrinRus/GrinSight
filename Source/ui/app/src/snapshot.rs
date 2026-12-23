@@ -1203,8 +1203,7 @@ mod tests {
     use super::*;
     #[test]
     fn missing_auto_receive_status_is_distinct_from_both_known_settings() -> Result<(), Box<dyn std::error::Error>> {
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(Headless(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         let setting = |v| crate::live::auto_receive_fixture(&app, v);
         setting(Some(serde_json::json!({"auto_receive_since": null})));
@@ -1222,8 +1221,7 @@ mod tests {
 
     #[test]
     fn auto_receive_control_requires_a_known_setting() -> Result<(), Box<dyn std::error::Error>> {
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(Headless(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         assert!(!app.get_auto_known());
         for (info, known, enabled) in [
@@ -1239,8 +1237,7 @@ mod tests {
 
     #[test]
     fn missing_balance_clears_the_previously_shown_amount() -> Result<(), Box<dyn std::error::Error>> {
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(Headless(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         crate::live::refresh_balance_fixture(&app, true);
         assert!(app.get_balance().contains("123"));
@@ -1252,8 +1249,7 @@ mod tests {
 
     #[test]
     fn missing_host_never_opens_a_sample_wallet() -> Result<(), Box<dyn std::error::Error>> {
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(Headless(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         missing_host(&app);
         app.invoke_enter("synthetic".into());
@@ -1272,8 +1268,7 @@ mod tests {
 fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.show()?;
     let mark = |ms: u64| serde_json::json!({"elapsed_ms":ms,"p2p_payload_bytes":0,"peers":8});
@@ -1331,8 +1326,7 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
 fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.show()?;
     let theme = app.global::<Theme>();
@@ -1435,8 +1429,7 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
 fn review_home() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
     app.show()?;
@@ -1536,8 +1529,7 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
 fn review_website() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.show()?;
     let theme = app.global::<Theme>();
@@ -1592,8 +1584,7 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
     use i_slint_backend_testing::{AccessibleRole, ElementHandle};
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.show()?;
     let theme = app.global::<Theme>();
@@ -1675,8 +1666,7 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
 fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.show()?;
     let theme = app.global::<Theme>();
@@ -1783,8 +1773,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
     use i_slint_backend_testing::{AccessibleRole, ElementHandle};
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.show()?;
     let theme = app.global::<Theme>();
@@ -1943,8 +1932,7 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
     use i_slint_backend_testing::ElementHandle;
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
     app.show()?;
@@ -2059,8 +2047,7 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
 fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
     app.show()?;
@@ -2174,8 +2161,7 @@ fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
 fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
     app.show()?;

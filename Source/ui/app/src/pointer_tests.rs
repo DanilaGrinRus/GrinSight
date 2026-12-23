@@ -1,19 +1,14 @@
 //! Pointer regression tests. Accessibility actions alone cannot detect a covered target.
 use crate::checked::{TestFailure, TestResult};
+use crate::keys_tests::window;
+use crate::package01_tests::by_id;
 use crate::ui::{App, ConnectionCheck, Device};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize};
 use std::rc::Rc;
 
 type UiResult = std::result::Result<(), Box<dyn std::error::Error>>;
-
-fn window() -> std::result::Result<Rc<MinimalSoftwareWindow>, Box<dyn std::error::Error>> {
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
-    Ok(window)
-}
 
 fn control(app: &App, name: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, name)
@@ -74,19 +69,9 @@ fn dismiss(app: &App, parent: i32) -> TestResult<()> {
     Ok(())
 }
 
-fn by_id(app: &App, name: &str) -> TestResult<ElementHandle> {
-    ElementHandle::find_by_element_id(app, name)
-        .next()
-        .ok_or_else(|| TestFailure::new(format_args!("missing {name}")))
-}
-
 #[test]
 fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
-    if !crate::package01_tests::in_layout_test_process(
-        "pointer_tests::phone_tabs_payments_and_settings_by_pointer",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("pointer_tests::phone_tabs_payments_and_settings_by_pointer");
     let window = window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
@@ -167,9 +152,7 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
 
 #[test]
 fn network_submenus_by_pointer() -> UiResult {
-    if !crate::package01_tests::in_layout_test_process("pointer_tests::network_submenus_by_pointer")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("pointer_tests::network_submenus_by_pointer");
     let window = window()?;
     for (width, height, phone) in [(320, 568, true), (760, 540, false), (1280, 720, false)] {
         let app = App::new()?;
@@ -222,11 +205,7 @@ fn network_submenus_by_pointer() -> UiResult {
 
 #[test]
 fn narrow_amount_shortcuts_only_fill_the_input() -> UiResult {
-    if !crate::package01_tests::in_layout_test_process(
-        "pointer_tests::narrow_amount_shortcuts_only_fill_the_input",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("pointer_tests::narrow_amount_shortcuts_only_fill_the_input");
     let window = window()?;
     let app = App::new()?;
     app.global::<Device>().set_phone(true);
@@ -266,11 +245,7 @@ fn narrow_amount_shortcuts_only_fill_the_input() -> UiResult {
 
 #[test]
 fn wallet_and_chat_popups_hand_off_to_one_dialog() -> UiResult {
-    if !crate::package01_tests::in_layout_test_process(
-        "pointer_tests::wallet_and_chat_popups_hand_off_to_one_dialog",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("pointer_tests::wallet_and_chat_popups_hand_off_to_one_dialog");
     let window = window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
@@ -337,11 +312,7 @@ fn wallet_and_chat_popups_hand_off_to_one_dialog() -> UiResult {
 
 #[test]
 fn connection_and_bridges_are_separate_login_targets() -> UiResult {
-    if !crate::package01_tests::in_layout_test_process(
-        "pointer_tests::connection_and_bridges_are_separate_login_targets",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("pointer_tests::connection_and_bridges_are_separate_login_targets");
     let window = window()?;
     let app = App::new()?;
     app.set_live(true);
@@ -387,11 +358,7 @@ fn connection_and_bridges_are_separate_login_targets() -> UiResult {
 
 #[test]
 fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
-    if !crate::package01_tests::in_layout_test_process(
-        "pointer_tests::adaptive_rail_and_module_tabs_route_one_click",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("pointer_tests::adaptive_rail_and_module_tabs_route_one_click");
     let window = window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");

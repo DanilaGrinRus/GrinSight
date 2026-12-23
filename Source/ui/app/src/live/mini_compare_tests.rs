@@ -1,16 +1,12 @@
 use super::*;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 
 /// 0.5.2B: the check code is compared from the conversation on the main
 /// screen as from its own window.
 #[test]
 fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("live::mini_compare_tests::the_check_code_opens_from_the_conversation_on_the_main_screen")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("live::mini_compare_tests::the_check_code_opens_from_the_conversation_on_the_main_screen");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     wire_more(&app);
@@ -32,12 +28,7 @@ fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(),
     app.set_chat_picked_at_start(0);
     app.show()?;
     window.set_size(slint::PhysicalSize::new(1400, 1000));
-    let paint = || {
-        slint::platform::update_timers_and_animations();
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1400 * 1000];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1400); });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     paint();
     let labels: Vec<String> = ElementHandle::find_by_accessible_label(&app, "Compare the check code")
         .map(|e| format!("{:?}", e.accessible_role())).collect();
@@ -76,11 +67,8 @@ fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(),
 
 #[test]
 fn a_new_contact_waits_until_the_accepting_dialog_has_closed() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("live::mini_compare_tests::a_new_contact_waits_until_the_accepting_dialog_has_closed")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::package01_tests::own_process!("live::mini_compare_tests::a_new_contact_waits_until_the_accepting_dialog_has_closed");
+    crate::keys_tests::window()?;
     let app = App::new()?;
     wire_more(&app);
     app.set_page(1);

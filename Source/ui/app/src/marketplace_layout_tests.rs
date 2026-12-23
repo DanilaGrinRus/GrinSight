@@ -1,11 +1,10 @@
 use crate::checked::{TestFailure, TestResult};
+use crate::package01_tests::button;
 use crate::ui::{
     App, BookLevel, Device, ExchangeQuote, MarketTrade, Marketplace, OpenOrderRow, OrderDraft,
 };
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-use slint::platform::software_renderer::{
-    MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
-};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::{ComponentHandle, Model, PhysicalSize, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -22,13 +21,8 @@ impl slint::platform::Platform for TestClock {
 
 #[test]
 fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::board_mobile_filters_tabs_and_price_order",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::board_mobile_filters_tabs_and_price_order");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     crate::live::wire_composer_helpers(&app);
@@ -61,12 +55,7 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
     app.show()?;
     let paint = |width: u32| {
         window.set_size(PhysicalSize::new(width, 780));
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
-        let width = width as usize;
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut vec![PremultipliedRgbaColor::default(); width * 780], width);
-        });
+        crate::keys_tests::paint(&window);
     };
     // Open the real board overlay. The People tab no longer embeds a board.
     paint(360);
@@ -128,11 +117,7 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
 
 #[test]
 fn board_receipts_follow_only_rows_shown_in_an_uncovered_thread() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::board_receipts_follow_only_rows_shown_in_an_uncovered_thread",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("marketplace_layout_tests::board_receipts_follow_only_rows_shown_in_an_uncovered_thread");
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(std::cell::Cell::new(1_000u64));
     slint::platform::set_platform(Box::new(TestClock(window.clone(), clock.clone())))?;
@@ -164,11 +149,7 @@ fn board_receipts_follow_only_rows_shown_in_an_uncovered_thread() -> Result<(), 
     app.show()?;
     window.set_size(PhysicalSize::new(390, 560));
     let tick = || {
-        window.request_redraw();
-        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 560];
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 390);
-        });
+        crate::keys_tests::draw(&window);
         clock.set(clock.get() + 350);
         slint::platform::update_timers_and_animations();
     };
@@ -212,17 +193,6 @@ fn record_map_requests(app: &App) -> std::rc::Rc<std::cell::Cell<i32>> {
     requested
 }
 
-fn button(app: &App, name: &str) -> TestResult<ElementHandle> {
-    ElementHandle::find_by_accessible_label(app, name)
-        .find(|item| {
-            matches!(
-                item.accessible_role(),
-                Some(AccessibleRole::Button | AccessibleRole::RadioButton)
-            )
-        })
-        .ok_or_else(|| TestFailure::new(format_args!("missing control {name:?}")))
-}
-
 fn input(app: &App, name: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, name)
         .find(|item| item.accessible_role() == Some(AccessibleRole::TextInput))
@@ -255,11 +225,8 @@ fn in_scroll(
 
 #[test]
 fn activity_retries_only_a_publication() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::activity_retries_only_a_publication",
-    )? { return Ok(()); }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::activity_retries_only_a_publication");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -287,13 +254,8 @@ fn activity_retries_only_a_publication() -> Result<(), Box<dyn std::error::Error
 #[test]
 fn only_a_board_grant_allows_direct_actions_without_repeat_prompts(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::only_a_board_grant_allows_direct_actions_without_repeat_prompts",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::only_a_board_grant_allows_direct_actions_without_repeat_prompts");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_page(1);
     crate::set_language(&app, "en");
@@ -315,13 +277,7 @@ fn only_a_board_grant_allows_direct_actions_without_repeat_prompts(
     });
     app.show()?;
     window.set_size(PhysicalSize::new(360, 800));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 800];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 360);
-        });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     paint();
     assert!(button(&app, "Exchange").is_err());
     m.invoke_pick(1);
@@ -383,13 +339,8 @@ fn only_a_board_grant_allows_direct_actions_without_repeat_prompts(
 #[test]
 fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::phone_classified_composer_preserves_price_place_tags_and_notification_choice",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::phone_classified_composer_preserves_price_place_tags_and_notification_choice");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     crate::live::wire_composer_helpers(&app);
@@ -415,13 +366,7 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     );
     app.show()?;
     window.set_size(PhysicalSize::new(440, 844));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 440 * 844];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 440);
-        });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     paint();
     button(&app, "Negotiable")?.invoke_accessible_default_action();
     paint();
@@ -555,13 +500,8 @@ fn sample_book(m: &Marketplace<'_>) {
 #[test]
 fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -579,13 +519,7 @@ fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
     sample_book(&m);
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 390);
-        });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     paint();
     // the wallet part has no version; it stands by the heading of «More», above the list
     assert!(ElementHandle::find_by_accessible_label(&app, "v0.4.9").next().is_none());
@@ -665,13 +599,8 @@ fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
 
 #[test]
 fn wide_terminal_folds_the_book_and_the_trades() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::wide_terminal_folds_the_book_and_the_trades",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::wide_terminal_folds_the_book_and_the_trades");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -685,13 +614,7 @@ fn wide_terminal_folds_the_book_and_the_trades() -> Result<(), Box<dyn std::erro
     sample_book(&m);
     app.show()?;
     window.set_size(PhysicalSize::new(1360, 900));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1360 * 900];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 1360);
-        });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     m.invoke_exchange();
     paint();
     // One independent ticket per side. A book selection only edits the active ticket.
@@ -775,13 +698,8 @@ fn wide_terminal_folds_the_book_and_the_trades() -> Result<(), Box<dyn std::erro
 #[test]
 fn wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -804,13 +722,7 @@ fn wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one(
     });
     app.show()?;
     window.set_size(PhysicalSize::new(1360, 900));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1360 * 900];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 1360);
-        });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     m.invoke_exchange();
     paint();
     button(&app, "Sell GRIN")?.invoke_accessible_default_action();
@@ -906,13 +818,8 @@ fn wide_terminal_shows_an_order_before_it_is_placed_and_cancels_one(
 #[test]
 fn the_exchange_asks_separately_before_it_goes_without_tor(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::the_exchange_asks_separately_before_it_goes_without_tor",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::the_exchange_asks_separately_before_it_goes_without_tor");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -929,13 +836,7 @@ fn the_exchange_asks_separately_before_it_goes_without_tor(
     });
     app.show()?;
     window.set_size(PhysicalSize::new(1360, 900));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1360 * 900];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 1360);
-        });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     m.invoke_exchange();
     paint();
     assert!(configured.borrow().is_empty());
@@ -963,11 +864,7 @@ fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
     use slint::platform::{Key, WindowEvent};
     use std::cell::Cell;
 
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("marketplace_layout_tests::the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press");
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(Cell::new(1_000u64));
     slint::platform::set_platform(Box::new(TestClock(window.clone(), clock.clone())))?;
@@ -986,13 +883,7 @@ fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
     m.set_exchange_enabled(true);
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 390);
-        });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     // Whether the wallet took the key: an untaken Back closes the app on Android.
     let back = || {
         paint();
@@ -1090,13 +981,8 @@ fn a_long_line_in_a_narrow_field_keeps_its_end_in_sight() -> Result<(), Box<dyn 
 {
     use slint::platform::{PointerEventButton, WindowEvent};
 
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::a_long_line_in_a_narrow_field_keeps_its_end_in_sight",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::a_long_line_in_a_narrow_field_keeps_its_end_in_sight");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -1110,13 +996,7 @@ fn a_long_line_in_a_narrow_field_keeps_its_end_in_sight() -> Result<(), Box<dyn 
     sample_book(&m);
     app.show()?;
     window.set_size(PhysicalSize::new(360, 800));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 800];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 360);
-        });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     m.invoke_exchange();
     paint();
     let field = input(&app, "Limit price, BTC")?;
@@ -1160,28 +1040,12 @@ fn a_long_line_in_a_narrow_field_keeps_its_end_in_sight() -> Result<(), Box<dyn 
 fn a_secret_page_is_covered_until_the_window_is_closed_to_screenshots(
 ) -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::Settings;
-    use slint::platform::{Platform, WindowAdapter};
     use std::cell::Cell;
-    use std::time::Duration;
 
-    struct Clocked(Rc<MinimalSoftwareWindow>, Rc<Cell<u64>>);
-    impl Platform for Clocked {
-        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-            Ok(self.0.clone())
-        }
-        fn duration_since_start(&self) -> Duration {
-            Duration::from_millis(self.1.get())
-        }
-    }
-
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::a_secret_page_is_covered_until_the_window_is_closed_to_screenshots",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("marketplace_layout_tests::a_secret_page_is_covered_until_the_window_is_closed_to_screenshots");
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(Cell::new(1_000u64));
-    slint::platform::set_platform(Box::new(Clocked(window.clone(), clock.clone())))?;
+    slint::platform::set_platform(Box::new(TestClock(window.clone(), clock.clone())))?;
     let pass = |milliseconds: u64| {
         clock.set(clock.get().saturating_add(milliseconds));
         slint::platform::update_timers_and_animations();
@@ -1203,13 +1067,7 @@ fn a_secret_page_is_covered_until_the_window_is_closed_to_screenshots(
     }
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 390);
-        });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     let said = Rc::new(Cell::new(true));
     {
         let said = said.clone();
@@ -1363,13 +1221,8 @@ fn a_secret_page_is_covered_until_the_window_is_closed_to_screenshots(
 /// stands, and a window comes up from the bottom edge as wide as the screen.
 #[test]
 fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::the_phone_bar_picks_the_part_of_the_wallet_page",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::the_phone_bar_picks_the_part_of_the_wallet_page");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_page(1);
@@ -1382,14 +1235,7 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     app.global::<Device>().set_phone(true);
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 390);
-        });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     let inside = |item: &ElementHandle| {
         let (x, y) = (item.absolute_position().x, item.absolute_position().y);
         x >= 0. && x + item.size().width <= 390. && y >= 0. && y + item.size().height <= 844.
@@ -1454,13 +1300,8 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
 /// wallet's list and goes to the place it was asked for.
 #[test]
 fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     crate::words::wire(&app);
@@ -1480,14 +1321,7 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     });
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 390);
-        });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     let inside = |item: &ElementHandle| {
         let (x, y) = (item.absolute_position().x, item.absolute_position().y);
         x >= 0. && x + item.size().width <= 390. && y >= 0. && y + item.size().height <= 844.
@@ -1599,11 +1433,7 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
 
 #[test]
 fn phone_register_then_sign_in_uses_the_exchange_sheet() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::phone_register_then_sign_in_uses_the_exchange_sheet",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("marketplace_layout_tests::phone_register_then_sign_in_uses_the_exchange_sheet");
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     let clock = Rc::new(std::cell::Cell::new(1_000u64));
     slint::platform::set_platform(Box::new(TestClock(window.clone(), clock.clone())))?;
@@ -1629,12 +1459,7 @@ fn phone_register_then_sign_in_uses_the_exchange_sheet() -> Result<(), Box<dyn s
     m.set_exchange_route("tor".into());
     app.show()?;
     window.set_size(PhysicalSize::new(360, 800));
-    let paint = || {
-        slint::platform::update_timers_and_animations();
-        let mut frame = vec![PremultipliedRgbaColor::default(); 360 * 800];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 360); });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     paint();
     let click = |item: ElementHandle| {
         let pos = item.absolute_position();
@@ -1715,13 +1540,8 @@ fn the_account_line_shows_the_exchanges_own_address() {
 /// places by itself and reaches the wallet in its order.
 #[test]
 fn on_a_computer_pasted_words_take_their_numbered_places() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::on_a_computer_pasted_words_take_their_numbered_places",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::on_a_computer_pasted_words_take_their_numbered_places");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     crate::words::wire(&app);
@@ -1734,14 +1554,7 @@ fn on_a_computer_pasted_words_take_their_numbered_places() -> Result<(), Box<dyn
     app.set_page(3);
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 900));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1280 * 900];
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 1280);
-        });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     paint();
     assert!(input(&app, "The words, separated by spaces").is_err(), "one box for all the words");
     for n in 1..=24 {
@@ -1787,13 +1600,8 @@ fn on_a_computer_pasted_words_take_their_numbered_places() -> Result<(), Box<dyn
 /// An unsigned payment can be cancelled from its line after confirmation.
 #[test]
 fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::an_unfinished_payment_is_stopped_from_its_own_line",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::an_unfinished_payment_is_stopped_from_its_own_line");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.global::<Device>().set_phone(true);
@@ -1813,14 +1621,7 @@ fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn st
     });
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 390);
-        });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     let all = |name: &str| -> Vec<ElementHandle> {
         ElementHandle::find_by_accessible_label(&app, name).filter(|item| item.accessible_role() == Some(AccessibleRole::Button)).collect()
     };
@@ -1871,13 +1672,8 @@ fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn st
 /// contact. The fields are one press away.
 #[test]
 fn comparing_the_check_code_opens_on_the_check_itself() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::comparing_the_check_code_opens_on_the_check_itself",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::comparing_the_check_code_opens_on_the_check_itself");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.global::<Device>().set_phone(true);
@@ -1899,14 +1695,7 @@ fn comparing_the_check_code_opens_on_the_check_itself() -> Result<(), Box<dyn st
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
     app.set_sheet(6);
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 390 * 844];
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 390);
-        });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
     paint();
     // the check is the window: its name, the contact, the words, the mark
@@ -1943,13 +1732,8 @@ fn comparing_the_check_code_opens_on_the_check_itself() -> Result<(), Box<dyn st
 /// card of its own below the list is stopped from that card only.
 #[test]
 fn the_short_list_keeps_its_buttons_whole() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::the_short_list_keeps_its_buttons_whole",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::the_short_list_keeps_its_buttons_whole");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
@@ -1965,14 +1749,7 @@ fn the_short_list_keeps_its_buttons_whole() -> Result<(), Box<dyn std::error::Er
     app.set_all_ops(Rc::new(VecModel::from(vec![line("Incoming", false, true), line("Anna", true, false), line("Paul", true, false)])).into());
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 960));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1280 * 960];
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, 1280);
-        });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     let cancels = || -> Vec<ElementHandle> {
         ElementHandle::find_by_accessible_label(&app, "Cancel the payment").filter(|item| item.accessible_role() == Some(AccessibleRole::Button)).collect()
     };
@@ -2004,13 +1781,8 @@ fn the_short_list_keeps_its_buttons_whole() -> Result<(), Box<dyn std::error::Er
 /// settings reachable and can open the exchange before it is enabled.
 #[test]
 fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::the_main_screen_of_a_phone_leads_to_its_other_windows",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::the_main_screen_of_a_phone_leads_to_its_other_windows");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.global::<Device>().set_phone(true);
@@ -2021,12 +1793,7 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
     app.show()?;
     let paint = |width: u32| {
         window.set_size(PhysicalSize::new(width, 844));
-        let mut frame = vec![PremultipliedRgbaColor::default(); usize::try_from(width).unwrap_or(390) * 844];
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, usize::try_from(width).unwrap_or(390));
-        });
+        crate::keys_tests::paint(&window);
     };
     paint(390);
     assert!(button(&app, "Markets").is_err());
@@ -2118,13 +1885,8 @@ fn the_main_screen_of_a_phone_leads_to_its_other_windows() -> Result<(), Box<dyn
 /// and «No» can always be reached.
 #[test]
 fn the_question_before_a_cancellation_fits_a_narrow_phone() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "marketplace_layout_tests::the_question_before_a_cancellation_fits_a_narrow_phone",
-    )? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("marketplace_layout_tests::the_question_before_a_cancellation_fits_a_narrow_phone");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.global::<Device>().set_phone(true);
     app.set_page(1);
@@ -2139,13 +1901,7 @@ fn the_question_before_a_cancellation_fits_a_narrow_phone() -> Result<(), Box<dy
     app.show()?;
     let paint = |width: u32| {
         window.set_size(PhysicalSize::new(width, 844));
-        let across = usize::try_from(width).unwrap_or(390);
-        let mut frame = vec![PremultipliedRgbaColor::default(); across.saturating_mul(844)];
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
-        window.draw_if_needed(|renderer| {
-            renderer.render(&mut frame, across);
-        });
+        crate::keys_tests::paint(&window);
     };
     for (language, cancel, question, yes, no) in [
         ("en", "Cancel the payment", "Cancel this payment?", "Yes", "No"),

@@ -93,10 +93,8 @@ fn dual_mail(t: &Temp, mailbox: &str, relay: &str, socks: Option<u16>) -> TestRe
     let peer = chain.peer()?;
     let (port, router) = router()?;
     let open = |name: &str| {
-        let mut command = Command::new(HOST_TEST);
-        command.arg("--profile").arg(t.0.join(name))
-            .arg("--guard-dir").arg(t.0.join(format!("{name}-guard")))
-            .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(&peer).arg("--chain-no-tor")
+        let mut command = host_command(HOST_TEST, &t.0, name);
+        command.arg("--chain").arg(CHAIN).arg("--chain-peer").arg(&peer).arg("--chain-no-tor")
             .arg("--transport").arg(mailbox).arg("--relay").arg(relay)
             .env("GRINSIGHT_TEST_SAM_PORT", port.to_string());
         Proc::spawn(command)
@@ -215,12 +213,8 @@ fn glaux_i2p_chat_restart_and_payment_over_local_sam() -> TestResult {
     let peer = chain.peer()?;
     let (port, router) = router()?;
     let host = |name: &str, sam_port: u16| {
-        let mut command = Command::new(HOST_TEST);
+        let mut command = host_command(HOST_TEST, &t.0, name);
         command
-            .arg("--profile")
-            .arg(t.0.join(name))
-            .arg("--guard-dir")
-            .arg(t.0.join(format!("{name}-guard")))
             .arg("--chain")
             .arg(CHAIN)
             .arg("--chain-peer")

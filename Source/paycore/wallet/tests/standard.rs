@@ -5,130 +5,31 @@
 #[path = "../../../test-support/checked.rs"]
 mod checked;
 use checked::{Checked, TestResult};
+#[path = "support/chain.rs"]
+mod chain;
 #[path = "support/signing.rs"]
 mod signing;
+use chain::{create, id, kc, net, open, parse, root, Chain, C, MATURITY};
 use signing::FixtureSigning;
 
 use fly_paycore_keys::ledger::{legacy_after_search, LEGACY_RESERVED};
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_keys::scan::rewind;
 use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim};
-use fly_paycore_store::{Identity, RootKey};
-use fly_paycore_wallet::{Advance, Core, CoreError};
-use grin_core::core::transaction::{Transaction, Weighting};
-use grin_core::global::{self, ChainTypes};
-use grin_core::libtx::proof::{self, ProofBuilder};
-use grin_core::ser;
-use grin_keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
+use fly_paycore_wallet::{Advance, CoreError};
 
-type C = Core<fly_paycore_store::sim::SimDir, fly_paycore_store::sim::SimGuard, ExtKeychain>;
-
-const MATURITY: u64 = 3;
 const GRIN: u64 = 1_000_000_000;
 
-fn net() {
-    global::set_local_chain_type(ChainTypes::AutomatedTesting);
-}
-fn id() -> Identity {
-    Identity { network: 2, genesis: [7; 32], instance: [9; 16] }
-}
-fn root() -> RootKey {
-    RootKey::new([0x42; 32])
-}
-fn kc(seed: u8) -> TestResult<ExtKeychain> {
-    Ok(ExtKeychain::from_seed(&[seed; 32], true).checked()?)
-}
-fn create(sim: &Sim, seed: u8) -> TestResult<C> {
-    Ok(Core::create(sim.dir(), sim.guard(), &root(), id(), kc(seed)?, 0, MATURITY).checked()?)
-}
-fn open(sim: &Sim, seed: u8) -> TestResult<(C, fly_paycore_wallet::OpenReport)> {
-    Ok(Core::open(sim.dir(), sim.guard(), &root(), id(), kc(seed)?, MATURITY).checked()?)
-}
-
-fn fixture_hash(height: u64) -> [u8; 32] {
-    let [low, high, ..] = height.to_le_bytes();
-    let mut result = [low; 32];
-    result[1] = high;
-    result
-}
-
-struct Chain {
-    height: u64,
-    pos: u64,
-    legacy: u32,
-}
-impl Chain {
-    fn new() -> Chain {
-        Chain { height: 0, pos: 0, legacy: 0 }
+/// Plain outputs for `seed` on stateless paths: they move no counter, unlike
+/// those of `Chain::fund`.
+fn fund(chain: &mut Chain, wallets: &mut [&mut C], seed: u8, values: &[u64]) -> TestResult {
+    let mut keys = vec![];
+    for _ in values {
+        chain.legacy = chain.legacy.checked_add(1).checked()?;
+        keys.push(KeyPath::stateless(0, chain.legacy, 7, 7).checked()?);
     }
-    fn block(&mut self, a: &mut Advance) -> TestResult {
-        self.height = self.height.checked_add(1).checked()?;
-        a.height = self.height;
-        a.hash = fixture_hash(self.height);
-        Ok(())
-    }
-    /// Plain outputs for `seed` on stateless paths: they move no counter.
-    fn fund(&mut self, wallets: &mut [&mut C], seed: u8, values: &[u64]) -> TestResult {
-        let mut keys = vec![];
-        for _ in values {
-            self.legacy = self.legacy.checked_add(1).checked()?;
-            keys.push(KeyPath::stateless(0, self.legacy, 7, 7).checked()?);
-        }
-        self.fund_on(wallets, seed, values, &keys)
-    }
-    /// Outputs for `seed` on the given paths (a standard index: the same
-    /// words used in grin-wallet or on another device).
-    fn fund_on(&mut self, wallets: &mut [&mut C], seed: u8, values: &[u64], keys: &[KeyPath]) -> TestResult {
-        let k = kc(seed)?;
-        let b = ProofBuilder::new(&k);
-        let mut a = Advance::default();
-        for (v, path) in values.iter().zip(keys) {
-            let key = path.to_identifier();
-            let commit = k.commit(*v, &key, SwitchCommitmentType::Regular).checked()?;
-            let rp = proof::create(&k, &b, *v, &key, SwitchCommitmentType::Regular, commit, None).checked()?;
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((commit, rp, self.pos, false));
-        }
-        self.block(&mut a)?;
-        for w in wallets.iter_mut() {
-            w.chain_advance(&a).checked()?;
-        }
-        Ok(())
-    }
-    fn mine(&mut self, wallets: &mut [&mut C], tx: &[u8]) -> TestResult {
-        let tx = parse(tx)?;
-        let mut a = Advance::default();
-        for o in tx.outputs() {
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((o.commitment(), o.proof, self.pos, false));
-        }
-        let ins: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
-        a.inputs = ins.iter().map(|c| c.commitment()).collect();
-        a.kernels = tx.kernels().iter().map(|k| k.excess).collect();
-        self.block(&mut a)?;
-        for w in wallets.iter_mut() {
-            w.chain_advance(&a).checked()?;
-        }
-        Ok(())
-    }
-    fn empty(&mut self, wallets: &mut [&mut C], n: u64) -> TestResult {
-        for _ in 0..n {
-            let mut a = Advance::default();
-            self.block(&mut a)?;
-            for w in wallets.iter_mut() {
-                w.chain_advance(&a).checked()?;
-            }
-        }
-        Ok(())
-    }
-}
-
-fn parse(tx: &[u8]) -> TestResult<Transaction> {
-    let tx: Transaction =
-        ser::deserialize(&mut &tx[..], ser::ProtocolVersion::local(), ser::DeserializationMode::default())
-            .checked()?;
-    tx.validate(Weighting::AsTransaction).checked()?;
-    Ok(tx)
+    chain.fund_on(wallets, seed, values, &keys)?;
+    Ok(())
 }
 
 /// The paths of the outputs of `tx` that the words `seed` open, as anyone
@@ -153,8 +54,8 @@ fn pair(sa: &Sim, sb: &Sim) -> TestResult<(C, C, Chain)> {
     let mut a = create(sa, 1)?;
     let mut b = create(sb, 2)?;
     let mut chain = Chain::new();
-    chain.fund(&mut [&mut a, &mut b], 1, &[5 * GRIN, 4 * GRIN, 3 * GRIN])?;
-    chain.fund(&mut [&mut a, &mut b], 2, &[2 * GRIN])?;
+    fund(&mut chain, &mut [&mut a, &mut b], 1, &[5 * GRIN, 4 * GRIN, 3 * GRIN])?;
+    fund(&mut chain, &mut [&mut a, &mut b], 2, &[2 * GRIN])?;
     chain.empty(&mut [&mut a, &mut b], MATURITY)?;
     Ok((a, b, chain))
 }

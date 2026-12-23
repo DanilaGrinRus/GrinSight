@@ -1,6 +1,7 @@
 //! Deals in a conversation of the board: what was agreed, and which payment
 //! of this wallet paid it. The notes are the host's; whether one is paid is
 //! read from the wallet's own record of the linked payment each time.
+use super::table::{csv, plain, save_table};
 use super::*;
 use crate::ui::{DealOffer, DealRow, Listing, ListingDraft, Marketplace, SavedSearch};
 
@@ -464,51 +465,20 @@ fn keep_searches(app: &App) {
 fn table(deals: &[Deal], wallet: &Wallet) -> String {
     let head = [tr("Deal No.", "Сделка"), tr("Made (UTC)", "Создан (UTC)"), tr("Listing", "Объявление"), tr("Terms", "Условия"),
         tr("Who pays", "Кто платит"), tr("Sum, GRIN", "Сумма, GRIN"), tr("State", "Состояние"), tr("Payment ID", "Номер платежа")];
-    let mut out = String::from("\u{feff}");
-    out.push_str(&head.map(till::cell).join(";"));
-    out.push_str("\r\n");
-    for deal in deals {
+    csv(head, deals.iter().map(|deal| {
         let who = if deal.pays { tr("I pay", "Плачу я") } else { tr("I am paid", "Мне платят") };
-        let cells = [deal.number.to_string(), crate::report_time(deal.at), deal.title.clone(), deal.terms.clone(), who.to_string(),
-            till::plain(deal.amount), stage(deal, wallet).1, deal.payment.clone().unwrap_or_default()];
-        out.push_str(&cells.map(|text| till::cell(&text)).join(";"));
-        out.push_str("\r\n");
-    }
-    out
+        [deal.number.to_string(), crate::report_time(deal.at), deal.title.clone(), deal.terms.clone(), who.to_string(),
+            plain(deal.amount), stage(deal, wallet).1, deal.payment.clone().unwrap_or_default()]
+    }))
 }
 
-#[cfg(target_os = "android")]
 fn save(app: &App) {
     let m = app.global::<Marketplace>();
     if m.get_deal_busy() { return; }
-    let bytes = PAGE.with_borrow(|page| table(&page.deals, &page.wallet)).into_bytes();
-    if !save_table(bytes, "grinsight-deals.csv") {
-        m.set_deals_note(tr("The file could not be written", "Файл не удалось записать").into());
-    }
-}
-
-#[cfg(not(target_os = "android"))]
-fn save(app: &App) {
-    let m = app.global::<Marketplace>();
-    if m.get_deal_busy() { return; }
+    #[cfg(not(target_os = "android"))]
     m.set_deals_note(SharedString::new());
     let bytes = PAGE.with_borrow(|page| table(&page.deals, &page.wallet)).into_bytes();
-    let export = crate::export::Export {
-        bytes, name: "grinsight-deals.csv", ending: "csv",
-        #[cfg(test)]
-        mime: "text/csv",
-        #[cfg(windows)]
-        kind_words: "CSV",
-    };
-    if crate::export::fixed_folder().is_some() || crate::export::ON_MAIN_THREAD {
-        return m.set_deals_note(crate::export::run(&export).into());
-    }
-    m.set_deal_busy(true);
-    spawn(app, move || crate::export::run(&export), |app, said| {
-        let m = app.global::<Marketplace>();
-        m.set_deal_busy(false);
-        m.set_deals_note(said.into());
-    });
+    save_table(app, "grinsight-deals.csv", bytes, |app, busy| app.global::<Marketplace>().set_deal_busy(busy), |app, words| app.global::<Marketplace>().set_deals_note(words));
 }
 
 fn draft(value: Option<&Value>) -> ListingDraft {

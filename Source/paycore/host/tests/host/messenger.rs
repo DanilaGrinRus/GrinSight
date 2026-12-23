@@ -49,11 +49,8 @@ fn invalid_messenger_settings_disable_only_the_messenger() -> TestResult {
 #[test]
 fn nostr_reconfigures_only_its_mailbox_and_uses_the_saved_policy() -> TestResult {
     let t = Temp::new("live-nostr-route")?;
-    let mut command = Command::new(HOST_TEST);
-    command
-        .arg("--profile").arg(t.0.join("p"))
-        .arg("--guard-dir").arg(t.0.join("p-guard"))
-        .arg("--transport").arg(STUB)
+    let mut command = host_command(HOST_TEST, &t.0, "p");
+    command.arg("--transport").arg(STUB)
         .arg("--relay").arg(t.relay()?)
         .arg("--nostr-off");
     let mut h = Proc::spawn(command)?;

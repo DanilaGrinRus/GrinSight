@@ -4,6 +4,9 @@
 #[path = "../../../test-support/checked.rs"]
 mod checked;
 use checked::{Checked, TestResult};
+#[path = "../../../test-support/temp.rs"]
+mod temp;
+use temp::Temp;
 
 use fly_chain_headers::chain::{DiscardedTail, HeaderChain, OpenError, Opened, Outcome, TailReason, FILE_NAME, MAX_BATCH, NEXT_FILE_NAME};
 use fly_chain_headers::checkpoint::{self, CheckError};
@@ -21,22 +24,12 @@ use std::path::PathBuf;
 
 const FAR: u64 = u64::MAX / 2;
 
-struct Temp(PathBuf);
 impl Temp {
     fn new(tag: &str) -> TestResult<Temp> {
-        let mut r = [0u8; 8];
-        getrandom::getrandom(&mut r).checked()?;
-        let p = std::env::temp_dir().join(format!("fly-headers-{tag}-{}", u64::from_le_bytes(r)));
-        std::fs::create_dir_all(&p).checked()?;
-        Ok(Temp(p))
+        Temp::make("fly-headers", tag, None)
     }
     fn file(&self) -> PathBuf {
         self.0.join(FILE_NAME)
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 

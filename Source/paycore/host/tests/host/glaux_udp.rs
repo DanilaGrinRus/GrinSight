@@ -46,10 +46,8 @@ fn automatic_glaux_contact_confirms_over_udp_when_tcp_is_blocked() -> TestResult
     std::fs::write(t.0.join("nostr-route.json"),
         br#"{"direct_chat":true,"relay":"","payments_without_tor":true}"#).checked()?;
     let start = |name: &str| -> TestResult<Proc> {
-        let mut command = Command::new(HOST_TEST);
-        command.arg("--profile").arg(t.0.join(name))
-            .arg("--guard-dir").arg(t.0.join(format!("{name}-guard")))
-            .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?).arg("--chain-no-tor")
+        let mut command = host_command(HOST_TEST, &t.0, name);
+        command.arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?).arg("--chain-no-tor")
             .arg("--transport").arg(&mailbox).arg("--relay").arg(&relay);
         Proc::spawn(command)
     };

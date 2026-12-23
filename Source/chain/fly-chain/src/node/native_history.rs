@@ -11,12 +11,14 @@ use super::{
     archive_height, historical_runs::TransferRun, kernel_history::Requests, zerorisk::VerifiedPair,
     Node,
 };
+use crate::files::{exists, store};
 use fly_chain_headers::{chain::sync_directory, hash_bytes, Net};
 use grin_core::core::{hash::Hash, BlockHeader, Segment, TxKernel};
+use grin_util::ToHex;
 use serde_json::{json, Value};
 use std::{
     fs,
-    io::{self, Write},
+    io,
     net::SocketAddr,
     path::{Path, PathBuf},
     sync::{
@@ -58,20 +60,11 @@ fn atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = path
         .parent()
         .ok_or_else(|| io::Error::other("missing native cache directory"))?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::other("missing native cache file name"))?;
     fs::create_dir_all(dir)?;
-    let mut file = tempfile::NamedTempFile::new_in(dir)?;
-    file.write_all(bytes)?;
-    file.as_file().sync_all()?;
-    file.persist(path)?;
-    sync_directory(dir)
-}
-
-fn exists(path: &Path) -> io::Result<bool> {
-    match fs::symlink_metadata(path) {
-        Ok(_) => Ok(true),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(e),
-    }
+    store(dir, name, bytes, true)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,7 +150,7 @@ impl Status {
     }
 
     pub(super) fn report(self) -> Value {
-        let hex = |v: [u8; 32]| v.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let hex = |v: [u8; 32]| v.to_hex();
         json!({
             "required":self.required, "complete":self.required && self.ready, "reason":self.reason,
             "header_height":self.headers, "roots_height":self.roots, "kernels":self.kernels,

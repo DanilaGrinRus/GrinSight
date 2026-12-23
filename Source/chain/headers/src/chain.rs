@@ -323,6 +323,20 @@ pub fn sync_directory(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether the entry leads somewhere else: any reparse point on Windows
+/// (junctions included), a symbolic link elsewhere. `metadata` must come
+/// from `symlink_metadata`; metadata read through the link never shows it.
+pub fn redirected(metadata: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const REPARSE_POINT: u32 = 0x400;
+        metadata.file_attributes() & REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    metadata.file_type().is_symlink()
+}
+
 /// The file at `path`, open for reading and writing and locked against
 /// other processes. A missing file is only created when requested.
 fn locked_file(path: &Path, create: bool) -> Result<File, OpenError> {
@@ -1229,6 +1243,35 @@ mod cache_io_tests {
         check_guard(&chain)?;
         drop(chain);
         std::fs::remove_dir_all(dir)?;
+        Ok(())
+    }
+
+    #[cfg(any(unix, windows))]
+    #[test]
+    fn a_link_is_redirected_and_its_target_is_not() -> io::Result<()> {
+        let mut random = [0u8; 8];
+        getrandom::getrandom(&mut random).map_err(|_| io::Error::other("randomness"))?;
+        let dir = std::env::temp_dir().join(format!("fly-header-link-{}", u64::from_le_bytes(random)));
+        let (target, file, link) = (dir.join("target"), dir.join("file"), dir.join("link"));
+        std::fs::create_dir_all(&target)?;
+        std::fs::write(&file, b"plain")?;
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &link)?;
+        // A junction needs no privilege, unlike a symbolic link.
+        #[cfg(windows)]
+        {
+            let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"])
+                .arg(&link).arg(&target).output()?;
+            assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+        }
+        let seen = |path: &Path| std::fs::symlink_metadata(path).map(|meta| redirected(&meta));
+        let found = (seen(&link)?, seen(&target)?, seen(&file)?);
+        #[cfg(unix)]
+        std::fs::remove_file(&link)?;
+        #[cfg(windows)]
+        std::fs::remove_dir(&link)?;
+        std::fs::remove_dir_all(dir)?;
+        assert_eq!(found, (true, false, false));
         Ok(())
     }
 

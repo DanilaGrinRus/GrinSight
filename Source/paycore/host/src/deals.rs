@@ -7,7 +7,7 @@
 //! and a payment belongs to one deal only. Whether the money came is always
 //! read from the wallet, never from here.
 use crate::module_file::ModuleFile;
-use crate::profile::Secrets;
+use crate::profile::{is_lower_hex, Secrets};
 use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
 use serde::{Deserialize, Serialize};
@@ -183,7 +183,7 @@ fn no_deal() -> HostFail {
 }
 
 fn key(value: &str) -> bool {
-    value.len() == 64 && value.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+    is_lower_hex(value, 64)
 }
 
 fn words(text: &str, most: usize) -> Option<String> {

@@ -832,12 +832,8 @@ mod guard_tests {
     #[test]
     fn a_refused_guard_can_be_replaced_from_the_page_of_the_password() -> Res {
         use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
-        if !crate::package01_tests::in_layout_test_process("live::wallet_open::guard_tests::a_refused_guard_can_be_replaced_from_the_page_of_the_password")? {
-            return Ok(());
-        }
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        crate::package01_tests::own_process!("live::wallet_open::guard_tests::a_refused_guard_can_be_replaced_from_the_page_of_the_password");
+        let window = crate::keys_tests::window()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
         app.set_live(true);
@@ -856,12 +852,7 @@ mod guard_tests {
         app.on_enter(move |_| seen.set(seen.get().saturating_add(1)));
         app.show()?;
         window.set_size(slint::PhysicalSize::new(800, 1400));
-        let paint = || {
-            slint::platform::update_timers_and_animations();
-            let mut frame = vec![PremultipliedRgbaColor::default(); 800 * 1400];
-            window.request_redraw();
-            window.draw_if_needed(|renderer| { renderer.render(&mut frame, 800); });
-        };
+        let paint = || crate::keys_tests::paint(&window);
         let find = |label: &str, role: AccessibleRole| ElementHandle::find_by_accessible_label(&app, label)
             .find(|e| e.accessible_role() == Some(role));
         let wallets = app.global::<crate::ui::Wallets>();

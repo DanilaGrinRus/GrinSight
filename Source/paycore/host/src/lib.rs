@@ -970,10 +970,7 @@ impl Host {
             Some(wallet) => Some(wallet.network),
             None => profile::network(&self.places.profile).ok(),
         }.map(Network::name);
-        let chain: chain::ChainReport = match self.chain_report.lock() {
-            Ok(r) => r.clone(),
-            Err(poisoned) => poisoned.into_inner().clone(),
-        };
+        let chain: chain::ChainReport = self.chain_report.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
         json!({
             "api_version": HOST_API_VERSION,
             "profile": state,
@@ -1012,10 +1009,7 @@ impl Host {
     }
 
     fn transport_status(&self) -> Value {
-        let report = match self.report.lock() {
-            Ok(r) => r.clone(),
-            Err(poisoned) => poisoned.into_inner().clone(),
-        };
+        let report = self.report.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
         let nostr = self.places.nostr.as_ref();
         let launcher = nostr.filter(|nostr| nostr.enabled).map(|nostr| &nostr.launcher);
         let active = launcher.map(Launcher::active_relays);

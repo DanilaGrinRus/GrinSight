@@ -857,11 +857,8 @@ mod tests {
     #[cfg(feature = "layout-audit")]
     #[test]
     fn a_phone_brings_the_page_back_with_the_chosen_file() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::transfer_file::tests::a_phone_brings_the_page_back_with_the_chosen_file")? {
-            return Ok(());
-        }
-        let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(Default::default());
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::package01_tests::own_process!("live::transfer_file::tests::a_phone_brings_the_page_back_with_the_chosen_file");
+        crate::keys_tests::window()?;
         let app = App::new()?;
         let root = tempfile::tempdir()?;
         crate::export_android::init(root.path().to_owned());
@@ -932,10 +929,7 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn transfer_file_screen_guards_secrets_and_ignores_a_late_picker() -> Result<(), Box<dyn std::error::Error>> {
-        let surface = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-            slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-        );
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(surface)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         wire(&app);
         app.set_page(1);

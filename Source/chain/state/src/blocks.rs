@@ -17,9 +17,10 @@ mod audit;
 mod replay;
 use crate::advance::{Applied, Check, Live, Maturity, Rejected};
 use crate::archive::State;
+use crate::files::{decode, read_start, read_up_to, start_bytes};
 use grin_core::core::hash::{Hash, Hashed, HashWriter};
 use grin_core::core::{Block, BlockHeader};
-use grin_core::ser::{self, DeserializationMode, ProtocolVersion, Writer};
+use grin_core::ser::{self, ProtocolVersion, Writer};
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::Path;
@@ -109,39 +110,6 @@ pub struct Blocks {
     base: BlockHeader,
 }
 
-fn start_bytes(header: &BlockHeader) -> Vec<u8> {
-    let mut start = Vec::with_capacity(48);
-    start.extend_from_slice(MAGIC);
-    start.extend_from_slice(&header.height.to_be_bytes());
-    start.extend_from_slice(header.hash().as_bytes());
-    start
-}
-
-fn read_start(start: &[u8]) -> Option<(u64, Hash)> {
-    let (magic, rest) = start.split_first_chunk::<8>()?;
-    let (height, hash) = rest.split_first_chunk::<8>()?;
-    if magic != MAGIC || hash.len() != 32 {
-        return None;
-    }
-    Some((u64::from_be_bytes(*height), Hash::from_vec(hash)))
-}
-
-fn read_up_to(file: &mut File, buf: &mut [u8]) -> io::Result<usize> {
-    let mut filled = 0;
-    while let Some(rest) = buf.get_mut(filled..).filter(|rest| !rest.is_empty()) {
-        match file.read(rest)? {
-            0 => break,
-            n => filled = filled.saturating_add(n),
-        }
-    }
-    Ok(filled)
-}
-
-fn decode(mut bytes: &[u8]) -> Option<Block> {
-    let block = ser::deserialize(&mut bytes, ProtocolVersion::local(), DeserializationMode::default()).ok()?;
-    bytes.is_empty().then_some(block)
-}
-
 /// Proof held in process memory that these exact serialized bytes passed
 /// Grin's independent block checks under their verified predecessor.
 #[derive(Clone)]
@@ -157,7 +125,7 @@ impl BodyReceipt {
     }
 
     fn check_body(bytes: &[u8], expected: &BlockHeader, previous: BlockHeader) -> Result<(Block, Self), Rejected> {
-        let block = decode(bytes).ok_or(Rejected::Body)?;
+        let block = decode::<Block>(bytes).ok_or(Rejected::Body)?;
         if block.header != *expected
             || block.header.prev_hash != previous.hash()
             || previous.height.checked_add(1) != Some(block.header.height)
@@ -220,7 +188,7 @@ impl Blocks {
         }
         let total = file.metadata().map_err(BlocksError::Io)?.len();
         let state = state()?;
-        let ours = start_bytes(&state.header);
+        let ours = start_bytes(MAGIC, &state.header);
         let mut start = [0u8; 48];
         let n = read_up_to(&mut file, &mut start).map_err(BlocksError::Io)?;
         let found = start.get(..n).unwrap_or_default();
@@ -228,7 +196,7 @@ impl Blocks {
         let fresh = if total == 0 || unfinished {
             true
         } else {
-            match read_start(found) {
+            match read_start(MAGIC, found) {
                 None => return Err(BlocksError::NotOurs),
                 Some(_) if found == ours.as_slice() => false,
                 Some(_) if over => true,
@@ -317,7 +285,7 @@ impl Blocks {
         if record_digest(&body)? != record.digest {
             return Err(io::Error::new(io::ErrorKind::InvalidData, "cached block changed since verification"));
         }
-        Ok(decode(&body).filter(|block| block.header.height == height))
+        Ok(decode::<Block>(&body).filter(|block| block.header.height == height))
     }
 
     /// Length of the file.
@@ -373,7 +341,7 @@ impl Blocks {
         if record_digest(bytes).map_err(AddError::Io)? != receipt.digest {
             return Err(AddError::StagingCorrupt);
         }
-        let block = decode(bytes).ok_or(AddError::StagingCorrupt)?;
+        let block = decode::<Block>(bytes).ok_or(AddError::StagingCorrupt)?;
         self.add_under(&block, verified, Check::Kept, maturity)
     }
 
@@ -466,6 +434,23 @@ mod write_tests {
     use crate::mmr::Builder;
     use crate::testkit::Temp;
     use grin_chain::txhashset::BitmapAccumulator;
+
+    /// Files of earlier versions start with exactly these bytes. A changed
+    /// magic would pass every other test and refuse the user's own file.
+    #[test]
+    fn the_start_of_the_file_is_fixed() -> Result<(), String> {
+        let source = crate::testkit::Source::thin(40);
+        let dir = Temp::new("blocks-literal-start");
+        let state = source.collect();
+        let archive = state.header.clone();
+        drop(Blocks::open(&dir.0, state, false, |_| None).map_err(|e| format!("{e:?}"))?);
+        let mut expected = b"FLYBLK1\n".to_vec();
+        expected.extend_from_slice(&archive.height.to_be_bytes());
+        expected.extend_from_slice(archive.hash().as_bytes());
+        let bytes = std::fs::read(dir.0.join("blocks.dat")).map_err(|e| e.to_string())?;
+        assert_eq!(bytes, expected);
+        Ok(())
+    }
 
     #[test]
     fn inconsistent_undo_preserves_the_log_for_verified_replay() -> Result<(), String> {

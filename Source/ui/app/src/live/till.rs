@@ -1,6 +1,7 @@
 //! 0.6.1: the page of the till: orders, the payment that comes for one and
 //! what became of it. The orders are the host's; whether one is paid is read
 //! from the wallet's own record of its payment each time.
+use super::table::{csv, plain, save_table};
 use super::*;
 use crate::ui::{Till, TillOrder};
 
@@ -328,65 +329,23 @@ fn change(app: &App, method: &'static str, params: Value, wait: Duration, done: 
     });
 }
 
-/// A cell of the file: quoted, and never taken for a formula by a table.
-pub(super) fn cell(text: &str) -> String {
-    let guard = if text.starts_with(['=', '+', '-', '@', '\t']) { "'" } else { "" };
-    format!("\"{guard}{}\"", text.replace('"', "\"\""))
-}
-
-/// A sum for a table: the thin space between thousands would make it text.
-pub(super) fn plain(nano: u64) -> String {
-    amount(nano).replace('\u{202f}', "")
-}
-
 fn table(orders: &[Order], wallet: &Wallet) -> String {
     let head = [tr("Order No.", "Заказ"), tr("Made (UTC)", "Создан (UTC)"), tr("Sum, GRIN", "Сумма, GRIN"), tr("Price and rate", "Цена и курс"), tr("What for", "За что"),
         tr("State", "Состояние"), tr("Block", "Блок"), tr("Payment ID", "Номер платежа")];
-    let mut out = String::from("\u{feff}");
-    out.push_str(&head.map(cell).join(";"));
-    out.push_str("\r\n");
-    for order in orders {
+    csv(head, orders.iter().map(|order| {
         let paid = order.slate_id.as_ref().and_then(|id| wallet.incoming.iter().find(|row| &row.slate_id == id));
-        let cells = [order.number.to_string(), crate::report_time(order.at), plain(order.amount), order.worth.clone(), order.comment.clone(), stage(order, wallet).1,
-            paid.and_then(|row| row.kernel_height).map(|h| h.to_string()).unwrap_or_default(), order.slate_id.clone().unwrap_or_default()];
-        out.push_str(&cells.map(|text| cell(&text)).join(";"));
-        out.push_str("\r\n");
-    }
-    out
+        [order.number.to_string(), crate::report_time(order.at), plain(order.amount), order.worth.clone(), order.comment.clone(), stage(order, wallet).1,
+            paid.and_then(|row| row.kernel_height).map(|h| h.to_string()).unwrap_or_default(), order.slate_id.clone().unwrap_or_default()]
+    }))
 }
 
-#[cfg(target_os = "android")]
 fn save(app: &App) {
     let till = app.global::<Till>();
     if !open(app) || till.get_busy() { return; }
-    let bytes = PAGE.with_borrow(|page| table(&page.orders, &page.wallet)).into_bytes();
-    if !save_table(bytes, "grinsight-sales.csv") {
-        till.set_note(tr("The file could not be written", "Файл не удалось записать").into());
-    }
-}
-
-#[cfg(not(target_os = "android"))]
-fn save(app: &App) {
-    let till = app.global::<Till>();
-    if !open(app) || till.get_busy() { return; }
+    #[cfg(not(target_os = "android"))]
     till.set_note(SharedString::new());
     let bytes = PAGE.with_borrow(|page| table(&page.orders, &page.wallet)).into_bytes();
-    let export = crate::export::Export {
-        bytes, name: "grinsight-sales.csv", ending: "csv",
-        #[cfg(test)]
-        mime: "text/csv",
-        #[cfg(windows)]
-        kind_words: "CSV",
-    };
-    if crate::export::fixed_folder().is_some() || crate::export::ON_MAIN_THREAD {
-        return till.set_note(crate::export::run(&export).into());
-    }
-    till.set_busy(true);
-    spawn(app, move || crate::export::run(&export), |app, said| {
-        let till = app.global::<Till>();
-        till.set_busy(false);
-        till.set_note(said.into());
-    });
+    save_table(app, "grinsight-sales.csv", bytes, |app, busy| app.global::<Till>().set_busy(busy), |app, words| app.global::<Till>().set_note(words));
 }
 
 pub(super) fn wire(app: &App) {

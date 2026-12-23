@@ -19,6 +19,7 @@ use grin_core::{
     core::{hash::Hash, pmmr, BlockHeader, Segment, SegmentIdentifier, TxKernel},
     ser::{self, ProtocolVersion},
 };
+use grin_util::ToHex;
 use std::{
     fs,
     io::{self, Read, Write},
@@ -251,7 +252,7 @@ impl Requests {
 
     fn path(&self, archive: &BlockHeader, index: u64) -> PathBuf {
         let hash = tip(archive).hash;
-        let key: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+        let key = hash.to_hex();
         self.root
             .join(format!("{}-{key}", archive.height))
             .join(format!("{index}.kernel"))

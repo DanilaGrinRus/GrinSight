@@ -1,4 +1,5 @@
 //! Crash ordering for a restart of the collector, under the state file lock.
+use crate::files::sync_directory;
 use grin_core::core::{hash::Hashed, BlockHeader};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
@@ -82,11 +83,4 @@ pub(super) fn stage(dir: &Path, header: &BlockHeader, attempts: &Attempts) -> io
 pub(super) fn commit(dir: &Path) -> io::Result<()> {
     fs::rename(dir.join(PENDING), dir.join(LOG))?;
     sync_directory(dir)
-}
-
-fn sync_directory(dir: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    File::open(dir)?.sync_all()?;
-    let _ = dir;
-    Ok(())
 }

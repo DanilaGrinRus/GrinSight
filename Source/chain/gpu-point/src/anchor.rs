@@ -2,10 +2,10 @@
 //! header is checked again against the same proof and normal Grin rules.
 use crate::{
     resume::{bad_point, VerifiedPoint},
-    store::{equal_point, read_slot, redirected, Store, SLOTS},
+    store::{equal_point, read_slot, Store, SLOTS},
 };
 use fly_chain_headers::{
-    chain::{sync_directory, HeaderChain, TipInfo},
+    chain::{redirected, sync_directory, HeaderChain, TipInfo},
     hash_bytes,
     rules::ahead_of,
     read_header, write_header, Net, MAX_HEADER_LEN,

@@ -441,16 +441,12 @@ fn run_pair(scenario: Scenario) -> TestResult {
     chain.old(0, 1, vec![])?;
     let peer = chain.peer()?;
     let open = |name: &str| -> TestResult<Proc> {
-        let mut cmd = Command::new(HOST_TEST);
+        let mut cmd = host_command(HOST_TEST, &t.0, name);
         if linked {
             cmd.arg("--onion")
                 .arg(std::env::var("GRINSIGHT_AUDIT_ONION").checked()?);
         }
-        cmd.arg("--profile")
-            .arg(t.0.join(name))
-            .arg("--guard-dir")
-            .arg(t.0.join(format!("{name}-guard")))
-            .arg("--chain")
+        cmd.arg("--chain")
             .arg(CHAIN)
             .arg("--chain-peer")
             .arg(&peer)

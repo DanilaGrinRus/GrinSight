@@ -25,6 +25,7 @@ pub use bootstrap::{decline_genesis_transfer, genesis_transfer_status};
 pub use bootstrap::{pack_checkpoint, pack_profile_checkpoint};
 pub use bootstrap::{apply_checkpoint, archive_waypoint, checkpoint_from_other_start, preview_checkpoint, CheckpointInfo, CheckpointKind};
 pub mod feed;
+mod files;
 pub mod follow;
 mod greeting;
 pub mod net;

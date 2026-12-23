@@ -1,9 +1,8 @@
 use crate::checked::{TestFailure, TestResult};
+use crate::package01_tests::by_id as element;
 use crate::ui::{App, Device, Find, Glaux, Settings};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-use slint::platform::software_renderer::{
-    MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType,
-};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor};
 use slint::platform::{WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, PhysicalSize, SharedString};
 use std::rc::Rc;
@@ -273,12 +272,6 @@ fn send_offers_first_the_contacts_paid_last() -> Result<(), Box<dyn std::error::
     Ok(())
 }
 
-fn element(app: &App, id: &str) -> TestResult<ElementHandle> {
-    ElementHandle::find_by_element_id(app, id)
-        .next()
-        .ok_or_else(|| TestFailure::new(format_args!("expected element {id:?}")))
-}
-
 fn labelled(app: &App, label: &str) -> TestResult<ElementHandle> {
     ElementHandle::find_by_accessible_label(app, label)
         .next()
@@ -316,8 +309,7 @@ impl Screen {
         Ok(())
     }
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        let window = crate::keys_tests::window()?;
         Ok(Self { window })
     }
 

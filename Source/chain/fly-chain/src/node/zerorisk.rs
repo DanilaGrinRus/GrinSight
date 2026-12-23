@@ -1,5 +1,6 @@
 //! A local recursive receipt authenticates headers. The node continues to use its
 //! ordinary peers, archive, block bodies and public tip selection.
+use crate::files::exists;
 use fly_chain_headers::{chain::HeaderChain, Net};
 use gpu_point::{anchor::Anchor, store::Store};
 use serde_json::{json, Value};
@@ -46,14 +47,6 @@ pub(super) enum GpuPoint {
         phase: &'static str,
         error: Option<io::Error>,
     },
-}
-
-fn exists(path: &Path) -> io::Result<bool> {
-    match fs::symlink_metadata(path) {
-        Ok(_) => Ok(true),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error),
-    }
 }
 
 /// A directory marker is intentionally kept outside the two receipt banks.

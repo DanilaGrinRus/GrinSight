@@ -628,23 +628,9 @@ mod tests {
 
     #[test]
     fn groups_hide_only_the_launching_book_and_never_restore_it_after_lock() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
         #[cfg(feature = "layout-audit")]
-        if !crate::package01_tests::in_layout_test_process("live::address_book::tests::groups_hide_only_the_launching_book_and_never_restore_it_after_lock")? {
-            return Ok(());
-        }
-        thread_local! {
-            static MADE: RefCell<Vec<std::rc::Rc<MinimalSoftwareWindow>>> = const { RefCell::new(Vec::new()) };
-        }
-        struct Windows;
-        impl slint::platform::Platform for Windows {
-            fn create_window_adapter(&self) -> Result<std::rc::Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
-                let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-                MADE.with_borrow_mut(|v| v.push(window.clone()));
-                Ok(window)
-            }
-        }
-        slint::platform::set_platform(Box::new(Windows))?;
+        crate::package01_tests::own_process!("live::address_book::tests::groups_hide_only_the_launching_book_and_never_restore_it_after_lock");
+        slint::platform::set_platform(Box::new(crate::keys_tests::Drawn))?;
         let app = App::new()?;
         app.set_page(1);
         app.show()?;
@@ -662,7 +648,7 @@ mod tests {
         #[cfg(feature = "layout-audit")]
         if let Some(folder) = std::env::var_os("GRINSIGHT_BOOK_SHOT") {
             let folder = std::path::PathBuf::from(folder);
-            let windows = MADE.with_borrow(Clone::clone);
+            let windows = crate::keys_tests::MADE.with_borrow(Clone::clone);
             let main = windows.first().ok_or("main")?;
             let small = windows.last().ok_or("book")?;
             crate::set_language(&app, "ru");
@@ -804,16 +790,11 @@ mod tests {
     /// 0.5.3B: the Goblin part is drawn, empty and with what was found, and pressed.
     #[test]
     fn the_goblin_part_is_drawn() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        use slint::platform::software_renderer::PremultipliedRgbaColor;
+        let window = crate::keys_tests::window()?;
         let book = AddressBookWindow::new()?;
         window.set_size(slint::PhysicalSize::new(440, 640));
-        let paint = || {
-            let mut frame = vec![PremultipliedRgbaColor::default(); 440 * 640];
-            window.request_redraw();
-            window.draw_if_needed(|renderer| { renderer.render(&mut frame, 440); });
-        };
+        let paint = || { crate::keys_tests::draw(&window); };
         paint();
         book.set_section(1);
         paint();

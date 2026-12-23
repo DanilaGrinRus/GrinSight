@@ -7,11 +7,9 @@
 //!
 //! A name is only a way to find a key: whoever holds the domain can point it
 //! elsewhere tomorrow. The wallet keeps the key, not the name.
+use crate::exchange::{exchange, Fault};
 use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
-use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::sync::Arc;
 use std::time::Instant;
 
 /// Goblin's authority: where a bare name is looked up.
@@ -91,49 +89,25 @@ pub struct Found {
     pub relays: Vec<String>,
 }
 
-fn config() -> Result<Arc<ClientConfig>, Nip05Error> {
-    let mut roots = RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let provider = Arc::new(crate::tls::tls_provider());
-    let mut config = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|_| Nip05Error::Connect)?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    config.resumption = rustls::client::Resumption::disabled();
-    Ok(Arc::new(config))
+impl From<Fault> for Nip05Error {
+    fn from(fault: Fault) -> Self {
+        match fault {
+            Fault::Connect => Nip05Error::Connect,
+            Fault::Late => Nip05Error::Late,
+            Fault::Large => Nip05Error::Answer,
+        }
+    }
 }
 
 /// Ask `name`'s service over `socket` (a stream to `name.domain`:443).
 pub fn lookup(socket: TcpStream, name: &Name, deadline: Instant) -> Result<Found, Nip05Error> {
-    let socket = crate::deadline::Socket(socket, deadline);
-    let failure = |error| if crate::deadline::late(&error) { Nip05Error::Late } else { Nip05Error::Connect };
     let server = ServerName::try_from(name.domain.clone()).map_err(|_| Nip05Error::Name)?;
-    let connection = ClientConnection::new(config()?, server).map_err(|_| Nip05Error::Connect)?;
-    let mut tls = StreamOwned::new(connection, socket);
     // HTTP/1.0: the answer ends with the connection, never in chunks
     let request = format!(
         "GET /.well-known/nostr.json?name={} HTTP/1.0\r\nHost: {}\r\nAccept: application/json\r\nConnection: close\r\n\r\n",
         name.local, name.domain
     );
-    tls.write_all(request.as_bytes()).map_err(failure)?;
-    tls.flush().map_err(failure)?;
-    let mut answer = Vec::new();
-    let mut chunk = [0u8; 8192];
-    loop {
-        if Instant::now() >= deadline { return Err(Nip05Error::Late); }
-        match tls.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(n) => {
-                answer.extend_from_slice(chunk.get(..n).unwrap_or_default());
-                if answer.len() > MOST {
-                    return Err(Nip05Error::Answer);
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-            Err(e) => return Err(failure(e)),
-        }
-    }
+    let answer = exchange(socket, server, request.as_bytes(), MOST, deadline)?;
     match crate::http::close_response(&answer) {
         Some((200, body)) => read(body, name),
         Some((404, _)) => Err(Nip05Error::Unknown),
@@ -170,6 +144,7 @@ mod tests {
 
     #[test]
     fn slow_tls_handshake_uses_one_deadline() -> std::io::Result<()> {
+        use std::io::Write;
         use std::time::Duration;
         let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
         let client = TcpStream::connect(listener.local_addr()?)?;

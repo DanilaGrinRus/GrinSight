@@ -2,10 +2,7 @@ use super::*;
 
 #[test]
 fn changing_the_payment_outputs_requires_new_consent() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     wire_more(&app);
     let marked = |commit: &str| OutRow {
@@ -48,10 +45,7 @@ fn changing_the_payment_outputs_requires_new_consent() -> Result<(), Box<dyn std
 
 #[test]
 fn closing_a_send_sheet_forgets_its_selected_outputs() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     wire_sheets(&app);
     wire_more(&app);

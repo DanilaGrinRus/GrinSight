@@ -302,7 +302,9 @@ pub(crate) fn pause(retry: Duration, failures: u32, longest: Duration) -> Durati
 /// Shared between the worker, which writes it, and the interface's thread.
 pub type SharedChainReport = Arc<Mutex<ChainReport>>;
 
-fn update(report: &SharedChainReport, change: impl FnOnce(&mut ChainReport)) {
+/// Changes the report of the chain or of the transport. A report is only
+/// shown, so one left by a thread that panicked holding it is still used.
+pub(crate) fn update<T>(report: &Mutex<T>, change: impl FnOnce(&mut T)) {
     let mut slot = match report.lock() {
         Ok(slot) => slot,
         Err(poisoned) => poisoned.into_inner(),

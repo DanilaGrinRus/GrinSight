@@ -10,7 +10,7 @@ use croaring::Bitmap;
 use grin_chain::txhashset::BitmapAccumulator;
 use grin_core::{
     core::{
-        hash::{Hash, Hashed},
+        hash::Hash,
         pmmr, BlockHeader, OutputFeatures, OutputIdentifier,
     },
     ser::PMMRIndexHashable,
@@ -57,10 +57,7 @@ fn sizes(header: &BlockHeader) -> io::Result<(u64, usize)> {
 }
 
 fn prefix(header: &BlockHeader) -> Vec<u8> {
-    let mut result = MAGIC.to_vec();
-    result.extend_from_slice(&header.height.to_be_bytes());
-    result.extend_from_slice(header.hash().as_bytes());
-    result
+    crate::files::start_bytes(MAGIC, header)
 }
 
 struct Reader<R>(R);

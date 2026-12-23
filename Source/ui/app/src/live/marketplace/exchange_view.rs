@@ -31,20 +31,6 @@ pub(super) fn market_name(value: &str) -> Option<&str> {
     (base == "GRIN" && quote != "GRIN").then_some(value)
 }
 
-pub(super) fn utc_time(seconds: u64) -> String {
-    let hours = seconds
-        .checked_div(3600)
-        .unwrap_or(0)
-        .checked_rem(24)
-        .unwrap_or(0);
-    let minutes = seconds
-        .checked_div(60)
-        .unwrap_or(0)
-        .checked_rem(60)
-        .unwrap_or(0);
-    format!("{hours:02}:{minutes:02} UTC")
-}
-
 pub(super) fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<ExchangeQuote> {
     let market = market_name(field(value, "name"))?;
     let base = safe_asset(field(value, "base"))?;
@@ -64,7 +50,7 @@ pub(super) fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<E
     let (words, rate, at, stale) = match (field(detail, "status"), traded_at, checked_at) {
         ("recent", Some(time), Some(_)) => {
             let price = safe_decimal(field(detail, "price"))?;
-            let clock = utc_time(time);
+            let clock = crate::sync::clock(time);
             (
                 format!("≈ {price} {asset} · OrkoSwap · {clock}"),
                 price,
@@ -73,7 +59,7 @@ pub(super) fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<E
             )
         }
         ("no_recent_trades", _, Some(time)) => {
-            let clock = utc_time(time);
+            let clock = crate::sync::clock(time);
             let words = tr("No trades in the last 24 hours", "Сделок за сутки не было");
             (format!("{words} · OrkoSwap · {clock}"), "", clock, true)
         }
@@ -95,7 +81,7 @@ pub(super) fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<E
         last: shown("last_price").into(),
         bid: shown("best_bid").into(),
         ask: shown("best_ask").into(),
-        checked: checked_at.map(utc_time).unwrap_or_default().into(),
+        checked: checked_at.map(crate::sync::clock).unwrap_or_default().into(),
     })
 }
 
@@ -257,7 +243,7 @@ fn exchange_review(value: &Value) -> Option<Vec<ExchangeLine>> {
             rows.push(row(tr("You get", "Получаете"), receive));
             rows.push(ExchangeLine {
                 asset: tr("Expires", "Истекает").into(),
-                value: utc_time(expires).into(),
+                value: crate::sync::clock(expires).into(),
                 stale: false,
             });
         }

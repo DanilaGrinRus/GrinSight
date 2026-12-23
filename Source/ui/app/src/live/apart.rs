@@ -602,9 +602,7 @@ mod tests {
     #[cfg(feature = "layout-audit")]
     #[test]
     fn detached_chat_has_a_send_action_even_at_minimum_width() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let surface = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(surface.clone())))?;
+        let surface = crate::keys_tests::window()?;
         let chat = ChatWindow::new()?;
         chat.global::<Theme>().set_tint(crate::ui::Tint::Aurora);
         chat.set_name("A long contact name that should not displace the payment button".into());
@@ -614,12 +612,7 @@ mod tests {
         chat.show()?;
         for width in [320, 460] {
             surface.set_size(slint::PhysicalSize::new(width, 640));
-            slint::platform::update_timers_and_animations();
-            surface.request_redraw();
-            surface.draw_if_needed(|renderer| {
-                let mut frame = vec![slint::platform::software_renderer::PremultipliedRgbaColor::default(); width as usize * 640];
-                renderer.render(&mut frame, width as usize);
-            });
+            crate::keys_tests::paint(&surface);
             let button = ["Send GRIN", "Отправить GRIN"].iter().find_map(|label|
                 i_slint_backend_testing::ElementHandle::find_by_accessible_label(&chat, label).next()
             ).ok_or("missing Send GRIN")?;
@@ -634,14 +627,7 @@ mod tests {
     }
 
     fn test_app() -> Result<App, Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        struct Windows;
-        impl slint::platform::Platform for Windows {
-            fn create_window_adapter(&self) -> Result<std::rc::Rc<dyn slint::platform::WindowAdapter>, slint::PlatformError> {
-                Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
-            }
-        }
-        slint::platform::set_platform(Box::new(Windows))?;
+        slint::platform::set_platform(Box::new(crate::keys_tests::Windows))?;
         let app = App::new()?;
         app.set_page(1);
         Ok(app)

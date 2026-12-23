@@ -8,7 +8,7 @@ mod presentation;
 use crate::{
     bad_params,
     module_file::ModuleFile,
-    profile::{Network, Secrets},
+    profile::{is_lower_hex, Network, Secrets},
     profile_io,
     session::{HostBridge, Places},
     HostFail,
@@ -45,9 +45,7 @@ const MAX_OPEN_ITEMS: usize = 448;
 const DISPLACE_EVERY: u64 = 60;
 
 pub(crate) fn valid_id(s: &str) -> bool {
-    s.len() == 32
-        && s.bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    is_lower_hex(s, 32)
 }
 
 #[derive(Clone, Serialize, Deserialize)]

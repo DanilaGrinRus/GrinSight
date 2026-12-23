@@ -18,12 +18,8 @@ fn has_chain_directory(profile: &Path) -> TestResult<bool> {
 fn live_the_host_runs_the_real_transport() -> TestResult {
     let program = std::env::var("FLY_MAILBOX_EXE").checked().map_err(|error| TestFailure::new(format_args!("{}: {error}", "FLY_MAILBOX_EXE names the transport program")))?;
     let t = Temp::new("live")?;
-    let mut command = Command::new(HOST_TEST);
+    let mut command = host_command(HOST_TEST, &t.0, "p");
     command
-        .arg("--profile")
-        .arg(t.0.join("p"))
-        .arg("--guard-dir")
-        .arg(t.0.join("p-guard"))
         .arg("--transport")
         .arg(&program)
         .arg("--relay")
@@ -103,12 +99,8 @@ fn live_a_payment_crosses_a_real_relay() -> TestResult {
     println!("relay: {relay}");
     let t = Temp::new("relay")?;
     let start = |name: &str| {
-        let mut command = Command::new(HOST_TEST);
+        let mut command = host_command(HOST_TEST, &t.0, name);
         command
-            .arg("--profile")
-            .arg(t.0.join(name))
-            .arg("--guard-dir")
-            .arg(t.0.join(format!("{name}-guard")))
             .arg("--transport")
             .arg(&program)
             .arg("--relay")
@@ -219,10 +211,8 @@ fn live_opt_in(name: &str) -> TestResult<bool> {
 // Keep the observer and its chain child inside the disposable lab. In
 // particular, no phrase, logging override or payment-test options are inherited.
 fn observer(t: &Temp, program: &str, peers: &[String]) -> TestResult<Proc> {
-    let mut command = Command::new(HOST);
+    let mut command = host_command(HOST, &t.0, "p");
     command.current_dir(&t.0).env_clear()
-        .arg("--profile").arg(t.0.join("p"))
-        .arg("--guard-dir").arg(t.0.join("p-guard"))
         .arg("--chain").arg(std::path::absolute(program).checked()?);
     for name in ["PATH", "SystemRoot", "windir", "SystemDrive", "ComSpec", "PATHEXT"] {
         if let Some(value) = std::env::var_os(name) {
@@ -575,8 +565,8 @@ fn live_a_payment_reaches_a_block() -> TestResult {
     let (pass_a, pass_b) = (password(1)?, password(2)?);
     let (ta, tb) = (Temp::new("livepayer")?, Temp::new("livepayee")?);
     let start = |t: &Temp| {
-        let mut command = Command::new(HOST);
-        command.arg("--profile").arg(t.0.join("p")).arg("--guard-dir").arg(t.0.join("p-guard")).arg("--chain").arg(&program);
+        let mut command = host_command(HOST, &t.0, "p");
+        command.arg("--chain").arg(&program);
         for peer in peers.iter() {
             command.arg("--chain-peer").arg(peer);
         }

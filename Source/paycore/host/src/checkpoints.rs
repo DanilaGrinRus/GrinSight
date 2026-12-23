@@ -264,10 +264,7 @@ fn import_reply(reply: &Value, files: &PairFiles) -> Result<Value, HostFail> {
 }
 
 fn hex_digest(text: &str) -> bool {
-    text.len() == 64
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    profile::is_lower_hex(text, 64)
 }
 
 pub(super) fn file_start_disabled() -> HostFail {

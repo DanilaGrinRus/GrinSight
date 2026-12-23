@@ -3,11 +3,9 @@
 fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::{BearTransport, Files, Glaux, Theme, ThemeName};
     use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
     let case = "live::connection::tests::center_session_mask_paused_mail_and_relay_retry";
-    if !crate::package01_tests::in_layout_test_process(case)? { return Ok(()); }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!(case);
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.global::<Theme>().set_name(ThemeName::Instrument);
@@ -24,12 +22,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     check.set_center_open(true);
     app.show()?;
     window.set_size(slint::PhysicalSize::new(1280, 850));
-    let paint = || {
-        slint::platform::update_timers_and_animations();
-        let mut pixels = vec![PremultipliedRgbaColor::default(); 1280 * 850];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut pixels, 1280); });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     let button = |label: &str| ElementHandle::find_by_accessible_label(&app, label)
         .find(|element| matches!(element.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
         .ok_or_else(|| format!("missing button: {label}"));
@@ -91,9 +84,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
 /// background check that ends meanwhile does not cover the editor.
 #[test]
 fn a_background_result_waits_behind_the_bridge_editor() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let check = app.global::<ConnectionCheck>();
     app.set_sheet(12);
@@ -131,9 +122,7 @@ impl Write for Requests {
 #[test]
 fn address_setup_persists_only_an_explicit_immediate_start() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::{Device, Onboarding};
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     for phone in [false, true] {
         for scenario in ["default", "wait", "all", "custom", "bridges", "no-plain", "second", "paused"] {
             let app = App::new()?;
@@ -205,10 +194,8 @@ fn address_setup_persists_only_an_explicit_immediate_start() -> Result<(), Box<d
 #[test]
 fn unconfirmed_direct_routes_never_reach_the_host() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::{Glaux, Marketplace};
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_page(1);
     wire(&app, Some(consent_status(7)?));
@@ -301,9 +288,7 @@ fn unconfirmed_direct_routes_never_reach_the_host() -> Result<(), Box<dyn std::e
 
 #[test]
 fn main_window_review_expires_on_revision_change_or_lock() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_page(1);
     wire(&app, Some(consent_status(7)?));
@@ -374,9 +359,7 @@ fn a_background_webtunnel_failure_is_private_and_visible() -> Result<(), Box<dyn
 
 #[test]
 fn fetching_bridges_preserves_edits_and_other_modes() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_sheet(12);
     app.set_tor_mode(Mode::WebTunnel.index());
@@ -398,9 +381,7 @@ fn fetching_bridges_preserves_edits_and_other_modes() -> Result<(), Box<dyn std:
 
 #[test]
 fn center_checks_the_selected_webtunnel_and_never_overwrites_it_with_the_reserve() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let dir = tempfile::tempdir()?;
     std::fs::create_dir_all(dir.path().join("connection-check"))?;
@@ -437,9 +418,7 @@ fn center_checks_the_selected_webtunnel_and_never_overwrites_it_with_the_reserve
 
 #[test]
 fn single_bridge_and_reserve_request_have_independent_deadlines() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     bear_transport::wire(&app);
     let check = app.global::<ConnectionCheck>();
@@ -469,9 +448,7 @@ fn single_bridge_and_reserve_request_have_independent_deadlines() -> Result<(), 
 
 #[test]
 fn webtunnel_reserve_fills_retry_without_replacing_manual_lines() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let dir = tempfile::tempdir()?;
     let scratch = dir.path();
@@ -525,9 +502,7 @@ fn webtunnel_reserve_fills_retry_without_replacing_manual_lines() -> Result<(), 
 
 #[test]
 fn first_setup_after_consent_probes_the_private_webtunnel_saved_on_disk() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let dir = tempfile::tempdir()?;
     let profile = dir.path().join("profile");
@@ -621,9 +596,7 @@ fn an_open_wallet_can_repeat_the_check_on_every_saved_route() -> TestResult {
 
 #[test]
 fn a_failed_bridge_can_be_edited_and_rechecked_without_direct_consent() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let status = HostStatus::read(&json!({"way":"pending","network":"test","nostr_enabled":true,"probe_relays":["wss://example.org/"]})).checked()?;
     wire(&app, Some(status));
@@ -675,9 +648,7 @@ fn a_failed_bridge_can_be_edited_and_rechecked_without_direct_consent() -> Resul
 
 #[test]
 fn success_card_is_visible_until_exactly_ten_seconds() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let check = app.global::<ConnectionCheck>();
     let started = Instant::now();
@@ -1178,11 +1149,9 @@ fn a_paused_direct_setup_requires_a_new_explicit_action_after_lock() -> TestResu
 #[cfg(feature = "layout-audit")]
 #[test]
 fn a_first_setup_that_lost_its_check_does_not_stay_checking() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
     let case = "live::connection::tests::a_first_setup_that_lost_its_check_does_not_stay_checking";
-    if !crate::package01_tests::in_layout_test_process(case)? { return Ok(()); }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!(case);
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let running = || -> Result<_, Box<dyn std::error::Error>> {
         let (send, mut state) = test_attempt(false, false, false);

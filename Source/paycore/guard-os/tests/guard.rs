@@ -4,6 +4,9 @@
 mod checked;
 
 use checked::{Checked, CheckedError, TestResult};
+#[path = "../../../test-support/temp.rs"]
+mod temp;
+use temp::Temp;
 use fly_paycore_guard_os::{OpenError, Origin, OsGuard, Protector};
 use fly_paycore_store::{FsDir, Guard, GuardCheck, GuardValue, Identity, RootKey, Store};
 use std::cell::RefCell;
@@ -12,25 +15,15 @@ use std::io;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
-struct Temp(PathBuf);
 impl Temp {
     fn new(tag: &str) -> TestResult<Temp> {
-        let mut r = [0u8; 8];
-        getrandom::getrandom(&mut r).checked()?;
-        let p = std::env::temp_dir().join(format!("fly-guard-os-{tag}-{}", u64::from_le_bytes(r)));
-        fs::create_dir_all(p.join("os")).checked()?;
-        Ok(Temp(p))
+        Temp::make("fly-guard-os", tag, Some("os"))
     }
     fn os(&self) -> PathBuf {
         self.0.join("os")
     }
     fn wallet(&self) -> PathBuf {
         self.0.join("wallet")
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

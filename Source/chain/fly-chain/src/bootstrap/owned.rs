@@ -1,7 +1,7 @@
 //! Select an authenticated local start and preserve retired file starts.
 use super::export::{self, IMPORT, POINT, PROOF};
 use super::{compact, invalid};
-use fly_chain_headers::{chain::sync_directory, checkpoint, Net};
+use fly_chain_headers::{chain::{redirected, sync_directory}, checkpoint, Net};
 use std::fs::{self, File, Metadata};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -20,12 +20,8 @@ fn plain(path: &Path, directory: bool) -> io::Result<Option<Metadata>> {
     if (directory && !meta.file_type().is_dir()) || (!directory && !meta.file_type().is_file()) {
         return Err(invalid("unexpected starting point path"));
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes() & 0x400 != 0 {
-            return Err(invalid("starting point path is a reparse point"));
-        }
+    if redirected(&meta) {
+        return Err(invalid("starting point path is a reparse point"));
     }
     Ok(Some(meta))
 }

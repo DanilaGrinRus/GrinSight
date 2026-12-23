@@ -56,10 +56,7 @@ fn queue_empty(dir: &Path) -> Result<(), String> {
                 .and_then(|s| s.rsplit_once('.'))
                 .ok_or(ERROR)?;
             if !kind.is_file()
-                || id.len() != 64
-                || !id
-                    .bytes()
-                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                || !crate::profile::is_lower_hex(id, 64)
             {
                 return Err(ERROR.into());
             }

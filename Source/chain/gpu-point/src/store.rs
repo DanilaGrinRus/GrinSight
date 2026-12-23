@@ -2,13 +2,13 @@
 use crate::anchor::{self, Anchor};
 use crate::resume::{bad_point, VerifiedPoint, MAX_POINT_BYTES};
 use fly_chain_headers::{
-    chain::sync_directory,
+    chain::{redirected, sync_directory},
     hash_bytes,
 };
 use grin_core::core::BlockHeader;
 use std::{
     cmp::Ordering,
-    fs::{self, File, Metadata, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     path::{Path, PathBuf},
 };
@@ -51,17 +51,6 @@ enum OpenPurpose {
 
 fn bad(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
-}
-
-pub(crate) fn redirected(metadata: &Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const REPARSE_POINT: u32 = 0x400;
-        metadata.file_attributes() & REPARSE_POINT != 0
-    }
-    #[cfg(not(windows))]
-    metadata.file_type().is_symlink()
 }
 
 pub(crate) fn read_slot(path: &Path) -> io::Result<Vec<u8>> {

@@ -1184,7 +1184,7 @@ fn show_problems(app: &App, journal: &sync::Journal) {
 }
 
 fn report_time(at: u64) -> String {
-    format!("{} {:02}:{:02}:{:02} UTC", live::civil_date(at), at / 3600 % 24, at / 60 % 60, at % 60)
+    format!("{} {} UTC", live::civil_date(at), files::hms(at))
 }
 
 fn show_problem_report(app: &App, journal: &sync::Journal) {

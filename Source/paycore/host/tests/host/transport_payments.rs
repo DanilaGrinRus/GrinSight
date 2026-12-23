@@ -162,12 +162,8 @@ fn the_users_tor_bridges_reach_the_process_that_uses_tor() -> TestResult {
 
     // one choice for everything that uses Tor: the chain process, the message
     // transport and the address process are each handed the same lines
-    let mut command = Command::new(HOST_TEST);
+    let mut command = host_command(HOST_TEST, &t.0, "e");
     command
-        .arg("--profile")
-        .arg(t.0.join("e"))
-        .arg("--guard-dir")
-        .arg(t.0.join("e-guard"))
         .arg("--chain")
         .arg(CHAIN)
         .arg("--transport")
@@ -369,12 +365,8 @@ fn the_wallet_does_not_depend_on_the_transport_being_up() -> TestResult {
     assert_eq!((*h.ok("paycore.delivery.pump", json!({}))?.get_or_null("published")), json!([]));
 
     // a transport program that does not exist
-    let mut command = Command::new(HOST_TEST);
+    let mut command = host_command(HOST_TEST, &t.0, "q");
     command
-        .arg("--profile")
-        .arg(t.0.join("q"))
-        .arg("--guard-dir")
-        .arg(t.0.join("q-guard"))
         .arg("--transport")
         .arg(t.0.join("no-such-program"))
         .arg("--relay")
