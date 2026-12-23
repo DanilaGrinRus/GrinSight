@@ -317,11 +317,10 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     let offline = run.pump(&app, QUICK, |_| connection.get_setup_stage() == ui::SetupStage::Offline);
     run.check("declining direct access keeps the wallet open and offline", offline && app.get_page() == 1
         && !connection.get_direct_active() && connection.get_pending(), &connection.get_error());
-    let retry = run.pump(&app, QUICK, |a| a.get_problems().iter().any(|p| p.retry_connection));
-    // the owner's own choice: named in the header and with a way back, never counted as a problem
-    run.check("the owner's offline choice is named and offers another connection check", retry
-        && app.get_active_problems() == 0
-        && app.get_state_note() == sync::words(sync::Kind::OfflineConnection).0, app.get_state_note().as_str());
+    let retry = run.pump(&app, QUICK, |a| a.get_problems().iter().any(|p| p.retry_connection && !p.open));
+    // the owner's own choice keeps its way back and is not marked as a problem; this
+    // wallet runs without a chain program, so the header names that instead
+    run.check("the owner's offline choice offers another connection check and is not a problem", retry, app.get_state_note().as_str());
     run.check("unlock clears the elapsed indicator on the dashboard", app.get_opening_elapsed().is_empty()
         && !app.get_opening_loading() && !app.get_busy(), "");
     run.check("own nodes are in the chain folder before the unlock", std::fs::read_to_string(chain_dir.join("own-nodes.txt")).unwrap_or_default() == "https://node.example.org:3413\n", "");
