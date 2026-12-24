@@ -76,39 +76,8 @@ fn checked_timeout(timeout: Duration) -> Result<Duration, TorError> {
     }
 }
 
-fn reject_link(meta: &std::fs::Metadata) -> Result<(), TorError> {
-    if meta.file_type().is_symlink() || !meta.is_dir() {
-        return Err(TorError::InvalidStorage);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes() & 0x400 != 0 {
-            return Err(TorError::InvalidStorage);
-        }
-    }
-    Ok(())
-}
-
-fn checked_child(parent: &Path, name: &str) -> Result<PathBuf, TorError> {
-    let child = parent.join(name);
-    match fly_tor_bridges::create_state_dir(&child) {
-        Ok(()) => (),
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
-        Err(_) => return Err(TorError::InvalidStorage),
-    }
-    reject_link(&std::fs::symlink_metadata(&child).map_err(|_| TorError::InvalidStorage)?)?;
-    Ok(child)
-}
-
-/// Only these directories are created beneath the caller's existing Fly data
-/// root. Parent replacement and ancestor reparse points are not prevented; the
-/// caller must supply a trusted stable path. Never pass a user wallet path.
 fn storage_paths(root: &Path) -> Result<(PathBuf, PathBuf), TorError> {
-    reject_link(&std::fs::symlink_metadata(root).map_err(|_| TorError::InvalidStorage)?)?;
-    let root = std::fs::canonicalize(root).map_err(|_| TorError::InvalidStorage)?;
-    let tor = checked_child(&root, "tor")?;
-    Ok((checked_child(&tor, "cache")?, checked_child(&tor, "state")?))
+    fly_tor_bridges::storage(root).map_err(|_| TorError::InvalidStorage)
 }
 
 // A literal PathBuf must never be interpreted as an Arti variable or shell

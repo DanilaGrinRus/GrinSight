@@ -123,39 +123,10 @@ fn bounded(wait: Duration) -> Result<Duration, TorError> {
     }
 }
 
-fn not_a_link(meta: &std::fs::Metadata) -> Result<(), TorError> {
-    if !meta.is_dir() || meta.file_type().is_symlink() {
-        return Err(TorError::Storage);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        // a reparse point: a junction or a link
-        if meta.file_attributes() & 0x400 != 0 {
-            return Err(TorError::Storage);
-        }
-    }
-    Ok(())
-}
-
-fn child(parent: &Path, name: &str) -> Result<PathBuf, TorError> {
-    let path = parent.join(name);
-    match fly_tor_bridges::create_state_dir(&path) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-        Err(_) => return Err(TorError::Storage),
-    }
-    not_a_link(&std::fs::symlink_metadata(&path).map_err(|_| TorError::Storage)?)?;
-    Ok(path)
-}
-
 /// The directories Tor keeps its cache and its state in: `tor/cache` and
 /// `tor/state` under `data_dir`, which has to exist and be a directory.
 pub fn storage(data_dir: &Path) -> Result<(PathBuf, PathBuf), TorError> {
-    not_a_link(&std::fs::symlink_metadata(data_dir).map_err(|_| TorError::Storage)?)?;
-    let root = std::fs::canonicalize(data_dir).map_err(|_| TorError::Storage)?;
-    let tor = child(&root, DIR)?;
-    Ok((child(&tor, "cache")?, child(&tor, "state")?))
+    fly_tor_bridges::storage(data_dir).map_err(|_| TorError::Storage)
 }
 
 /// What Tor is asked to connect to: a domain name, which Tor resolves, or
