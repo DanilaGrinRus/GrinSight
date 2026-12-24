@@ -156,9 +156,6 @@ msgstr "Медвежьи поделки"
 msgid "You found the bear’s den!"
 msgstr "Медвежья берлога найдена!"
 
-msgid "Waiting for the verified chain to sign. Funds are reserved."
-msgstr "Ждём проверенную цепь, чтобы подписать платёж. Средства в резерве."
-
 msgid "GlauxMail could not read an inbox file. It will retry."
 msgstr "GlauxMail не смог прочитать файл входящих. Чтение будет повторено."
 
@@ -444,9 +441,6 @@ msgstr "Отправляю…"
 msgid "Send over Tor to the address"
 msgstr "Отправить через Tor на адрес"
 
-msgid "Over Tor — to a grin1 address"
-msgstr "Через Tor — на адрес grin1"
-
 msgid "Recipient's address"
 msgstr "Адрес получателя"
 
@@ -551,9 +545,6 @@ msgstr "Мои 24 слова записаны, и я знаю, где они"
 
 msgid "Delete the wallet for good"
 msgstr "Удалить кошелёк насовсем"
-
-msgid "Make my own starting point"
-msgstr "Сделать свою стартовую точку"
 
 msgid "Where the wallet's files are"
 msgstr "Где лежат файлы кошелька"
@@ -801,9 +792,6 @@ msgstr "Понятно"
 msgid "Copy the words"
 msgstr "Скопировать слова"
 
-msgid "Look"
-msgstr "Вид"
-
 msgid "Language"
 msgstr "Язык"
 
@@ -894,32 +882,8 @@ msgstr "Лицензия шрифта"
 msgid "Nostr relay settings"
 msgstr "Настройки релея Nostr"
 
-msgid "Direct chat"
-msgstr "Прямой чат"
-
 msgid "Contact payments use manual Slatepack. Payments to a grin1 address still use Tor."
 msgstr "Платежи контактам передаются вручную через Slatepack. Платежи на адрес grin1 по-прежнему идут через Tor."
-
-msgid "Chat service ready. Direct connections expose your IP to the relay."
-msgstr "Служба чата готова. При прямом подключении релей видит ваш IP."
-
-msgid "Chat service ready. Messages use Tor."
-msgstr "Служба чата готова. Сообщения идут через Tor."
-
-msgid "Create a message key under My details to start chat."
-msgstr "Для переписки создайте ключ сообщений в «Моих реквизитах»."
-
-msgid "Connecting directly to the chat relay…"
-msgstr "Подключение к релею чата напрямую…"
-
-msgid "Direct chat is unavailable. Check the relay settings."
-msgstr "Прямой чат недоступен. Проверьте настройки релея."
-
-msgid "Wait for the current operation to finish."
-msgstr "Дождитесь завершения текущей операции."
-
-msgid "Relay settings could not be read. Check the address and save again."
-msgstr "Не удалось прочитать настройки релея. Проверьте адрес и сохраните ещё раз."
 
 msgid "This choice could not be saved."
 msgstr "Не удалось сохранить выбор."
@@ -930,17 +894,11 @@ msgstr "Проверять новые версии после синхрониз
 msgid "Dismiss"
 msgstr "Скрыть"
 
-msgid "Relay accepted the message"
-msgstr "Релей принял сообщение"
-
 msgid "Updates"
 msgstr "Обновления"
 
 msgid "SOCKS5 proxy (IP:port)"
 msgstr "Прокси SOCKS5 (IP:порт)"
-
-msgid "Check the relay list and proxy address (IP:port)."
-msgstr "Проверьте список релеев и адрес прокси (IP:порт)."
 
 msgid "Send and receive contact payments over Nostr without Tor"
 msgstr "Отправлять и получать платежи контактов через Nostr без Tor"
@@ -1026,15 +984,6 @@ msgstr "Попросите у контакта новое подписанное
 msgid "Listener state unknown"
 msgstr "Состояние слушателя неизвестно"
 
-msgid "This invitation belongs to a different contact."
-msgstr "Это приглашение принадлежит другому контакту."
-
-msgid "Open the saved contact and choose Edit to update its invitation."
-msgstr "Чтобы обновить приглашение, откройте сохранённый контакт и выберите «Изменить»."
-
-msgid "Edit this contact to replace its old GlauxMail invitation."
-msgstr "Откройте «Изменить контакт» и замените старое приглашение GlauxMail."
-
 msgid "Update invitation"
 msgstr "Обновить приглашение"
 
@@ -1076,9 +1025,6 @@ msgstr "Ключ для сообщений (npub1): скопируйте и пе
 
 msgid "Telegram: GrinSight group"
 msgstr "Telegram: группа GrinSight"
-
-msgid "Update"
-msgstr "Обновить"
 
 msgid "Update available"
 msgstr "Доступно обновление"
@@ -1218,12 +1164,6 @@ msgstr "Стартовые точки из файлов больше не при
 msgid "Open folder"
 msgstr "Открыть папку"
 
-msgid "The archive did not assemble. Collecting it again (attempt {} of {})."
-msgstr "Не удалось собрать состояние архива. Собираем заново (попытка {} из {})."
-
-msgid "Archive collection stopped because the wallet could not assemble the state."
-msgstr "Не удалось собрать состояние архива. Сбор остановлен из-за ошибки кошелька."
-
 msgid "The installer could not complete the update."
 msgstr "Установщик не смог завершить обновление."
 
@@ -1235,9 +1175,6 @@ msgstr "Устанавливайте поверх этой версии. Есл�
 
 msgid "Open release page"
 msgstr "Открыть страницу выпуска"
-
-msgid "Nostr settings changed in another window. Reopen the editor and try again."
-msgstr "Настройки Nostr изменились в другом окне. Откройте редактор заново."
 
 msgid "Set up Tor and Nostr automatically?"
 msgstr "Определить настройки Tor и Nostr автоматически?"
@@ -1292,15 +1229,6 @@ msgstr "Проверяем пароль…"
 
 msgid "Loading wallet data…"
 msgstr "Загружаем данные кошелька…"
-
-msgid "Save the contact’s Nostr key and Grin address first."
-msgstr "Сначала сохраните ключ Nostr и адрес Grin контакта."
-
-msgid "The selected outputs have changed. Review them again."
-msgstr "Выбранные выходы изменились. Проверьте их ещё раз."
-
-msgid "The wallet did not return a collection plan."
-msgstr "Кошелёк не вернул расчёт сбора выходов."
 
 msgid "Auto"
 msgstr "Авто"
@@ -1956,9 +1884,6 @@ msgstr "Комиссия за вывод"
 msgid "Without Tor, the relay sees your device's address."
 msgstr "Без Tor релей видит адрес устройства."
 
-msgid "You get"
-msgstr "Получаете"
-
 msgid "Next possible request"
 msgstr "Следующий запрос возможен через"
 
@@ -2049,9 +1974,6 @@ msgstr "Добавить хештег"
 msgid "Any place"
 msgstr "Любое место"
 
-msgid "Bangkok"
-msgstr "Бангкок"
-
 msgid "Can I cancel?"
 msgstr "Можно ли отменить?"
 
@@ -2075,9 +1997,6 @@ msgstr "Сколько ждать?"
 
 msgid "If OrkoSwap disappears, GrinSight cannot return funds held there."
 msgstr "Если OrkoSwap пропадёт, GrinSight не сможет вернуть деньги с биржи."
-
-msgid "Moscow"
-msgstr "Москва"
 
 msgid "Offered fee: {} GRIN"
 msgstr "В предложении: {} GRIN"
@@ -2108,9 +2027,6 @@ msgstr "При публикации через Tor релей не видит а
 
 msgid "Remove #{}"
 msgstr "Убрать #{}"
-
-msgid "Russia"
-msgstr "Россия"
 
 msgid "The exchange sees your account, email, amounts, on-chain output and withdrawal address."
 msgstr "Биржа видит ваш счёт, почту, суммы, выход в цепи и адрес вывода."
@@ -2249,9 +2165,6 @@ msgstr "Мой адрес"
 
 msgid "Paste a text"
 msgstr "Вставить текст"
-
-msgid "Invoice"
-msgstr "Счёт"
 
 msgid "Download v{} from the release page and install it over this version."
 msgstr "Скачайте v{} со страницы выпуска и установите поверх этой версии."
@@ -2450,18 +2363,6 @@ msgstr "Биржа подтвердила отсутствие совпадаю�
 
 msgid "Check this order before placing another one."
 msgstr "Проверьте эту заявку перед созданием следующей."
-
-#. runtime
-msgid "Transfer cancelled"
-msgstr "Перевод отменён"
-
-#. runtime
-msgid "Transfer confirmed by the wallet"
-msgstr "Перевод подтверждён кошельком"
-
-#. runtime
-msgid "Waiting for the unsigned offer to expire"
-msgstr "Ждём истечения предложения без подписи"
 
 msgid "The order was not sent."
 msgstr "Заявка не отправлена."
@@ -3816,9 +3717,6 @@ msgstr "Создать и отправить"
 msgid "Your name on the contact card"
 msgstr "Ваше имя на визитке"
 
-msgid "Classic"
-msgstr "Классический"
-
 msgid "My contacts"
 msgstr "Мои контакты"
 
@@ -3983,9 +3881,6 @@ msgstr "подключаемся к Nostr…"
 
 msgid "the Nostr relays do not answer"
 msgstr "релеи Nostr не отвечают"
-
-msgid "Card"
-msgstr "Визитка"
 
 msgid "The 24 words bring back the coins and the payment address. What they do not bring back can be saved to a file."
 msgstr "24 слова возвращают монеты и платёжный адрес. То, что они не возвращают, можно сохранить в файл."
@@ -5029,30 +4924,6 @@ msgstr "Закрыть прерванную операцию"
 msgid "The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice."
 msgstr "Результат подписи не выдавался. При закрытии резерв освободится. Для повтора создайте новый платёж или выставьте новый счёт."
 
-#. runtime
-msgid "Reopen the wallet and open this payment in All payments. If available, close the interrupted signing or send the funds back to yourself."
-msgstr "Откройте кошелёк заново и выберите платёж во «Всех операциях». Если доступно, закройте прерванную операцию или верните средства себе."
-
-#. runtime
-msgid "Could not verify this payment. Part of the kernel history is missing."
-msgstr "Не удалось проверить платёж. Часть истории ядер недоступна."
-
-#. runtime
-msgid "Automatic reply · {} GRIN"
-msgstr "Автоответ · {} GRIN"
-
-#. runtime
-msgid "Reply sent. Money not received yet."
-msgstr "Ответ отправлен. Деньги ещё не поступили."
-
-#. runtime
-msgid "Reply sent. Receipt could not be verified."
-msgstr "Ответ отправлен. Поступление проверить не удалось."
-
-#. runtime
-msgid "No payment received in seven days."
-msgstr "За семь дней платёж не поступил."
-
 msgid "Listing"
 msgstr "Объявление"
 
@@ -5070,10 +4941,6 @@ msgstr "Камера"
 
 msgid "Loading…"
 msgstr "Загружаем…"
-
-#. runtime
-msgid "photos"
-msgstr "фотографии"
 
 msgid "Sign in"
 msgstr "Войти"
@@ -5703,9 +5570,6 @@ msgstr "Моя визитка и ключи"
 
 msgid "Nostr only"
 msgstr "Только Nostr"
-
-msgid "Paused"
-msgstr "Приостановлено"
 
 msgid "Requests"
 msgstr "Запросы"

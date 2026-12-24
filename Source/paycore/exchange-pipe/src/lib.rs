@@ -380,10 +380,6 @@ impl Starting {
             .poll()
             .map(|result| result.map(|link| PipeExchange { link }))
     }
-
-    pub fn wait(self) -> Result<PipeExchange, String> {
-        self.0.wait().map(|link| PipeExchange { link })
-    }
 }
 
 impl PipeExchange {

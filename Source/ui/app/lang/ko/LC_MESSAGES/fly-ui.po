@@ -1902,10 +1902,6 @@ msgstr "네트워크가 끊겨 있는 동안 나간 것입니다"
 msgid "Three conversations are open in windows already. Close one to open another."
 msgstr "별도 창에 대화가 이미 세 개 열려 있습니다. 새로 열려면 하나를 닫으세요."
 
-#. runtime
-msgid "Through Snowflake"
-msgstr "Snowflake 경유"
-
 msgid "Through Snowflake — when obfs4 does not get through"
 msgstr "Snowflake 경유 — obfs4가 통하지 않을 때"
 
@@ -1967,10 +1963,6 @@ msgstr "Tor 브리지"
 #. runtime
 msgid "Tor did not reach the wallet at this address: it is closed, offline, or its Tor is not up yet"
 msgstr "Tor로 이 주소의 지갑에 닿지 못했습니다. 상대 지갑이 닫혔거나 오프라인이거나 Tor가 아직 연결되지 않았습니다."
-
-#. runtime
-msgid "Tor for messages: connected"
-msgstr "메시지용 Tor: 연결됨"
 
 #. runtime
 msgid "Tor for messages: connected, but delivery is hindered — see Problems"
@@ -2791,10 +2783,6 @@ msgstr "결제한 연락처 · 확인 코드 미비교"
 
 msgid "you have paid them: a payment is in a block"
 msgstr "결제한 연락처 · 결제가 블록에 포함됨"
-
-#. runtime
-msgid "your own bridges"
-msgstr "내 브리지"
 
 #. runtime
 msgid "{} GRIN from grin18z5…9h2ykv — accept?"
@@ -10593,9 +10581,6 @@ msgstr "내 명함과 키"
 
 msgid "Nostr only"
 msgstr "Nostr만"
-
-msgid "Paused"
-msgstr "일시 중지"
 
 msgid "Requests"
 msgstr "요청"

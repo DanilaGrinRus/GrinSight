@@ -1902,10 +1902,6 @@ msgstr "这是在网络中断期间发出的"
 msgid "Three conversations are open in windows already. Close one to open another."
 msgstr "已在独立窗口中打开三个对话。请关闭一个后再打开新的。"
 
-#. runtime
-msgid "Through Snowflake"
-msgstr "通过 Snowflake"
-
 msgid "Through Snowflake — when obfs4 does not get through"
 msgstr "通过 Snowflake — obfs4 无法连通时"
 
@@ -1967,10 +1963,6 @@ msgstr "Tor 网桥"
 #. runtime
 msgid "Tor did not reach the wallet at this address: it is closed, offline, or its Tor is not up yet"
 msgstr "Tor 未能连接到该地址的钱包。对方钱包可能已关闭、离线，或其 Tor 尚未启动。"
-
-#. runtime
-msgid "Tor for messages: connected"
-msgstr "Tor 消息: 连接"
 
 #. runtime
 msgid "Tor for messages: connected, but delivery is hindered — see Problems"
@@ -2791,10 +2783,6 @@ msgstr "您曾向对方付款 · 尚未比对校验码"
 
 msgid "you have paid them: a payment is in a block"
 msgstr "您曾向对方付款 · 付款已纳入区块"
-
-#. runtime
-msgid "your own bridges"
-msgstr "您自己的网桥"
 
 #. runtime
 msgid "{} GRIN from grin18z5…9h2ykv — accept?"
@@ -10593,9 +10581,6 @@ msgstr "我的名片和密钥"
 
 msgid "Nostr only"
 msgstr "仅 Nostr"
-
-msgid "Paused"
-msgstr "已暂停"
 
 msgid "Requests"
 msgstr "请求"

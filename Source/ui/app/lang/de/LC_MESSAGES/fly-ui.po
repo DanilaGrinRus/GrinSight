@@ -1902,10 +1902,6 @@ msgstr "Das ging hinaus, während das Netzwerk ausgefallen war"
 msgid "Three conversations are open in windows already. Close one to open another."
 msgstr "Drei Gespräche sind bereits in Fenstern geöffnet. Schließen Sie eines, um ein anderes zu öffnen."
 
-#. runtime
-msgid "Through Snowflake"
-msgstr "Über Snowflake"
-
 msgid "Through Snowflake — when obfs4 does not get through"
 msgstr "Über Snowflake — wenn obfs4 nicht durchkommt"
 
@@ -1967,10 +1963,6 @@ msgstr "Tor-Brücken"
 #. runtime
 msgid "Tor did not reach the wallet at this address: it is closed, offline, or its Tor is not up yet"
 msgstr "Tor hat die Wallet unter dieser Adresse nicht erreicht: Sie ist geschlossen, offline oder ihr Tor ist noch nicht aktiv"
-
-#. runtime
-msgid "Tor for messages: connected"
-msgstr "Tor für Nachrichten: verbunden"
 
 #. runtime
 msgid "Tor for messages: connected, but delivery is hindered — see Problems"
@@ -2791,10 +2783,6 @@ msgstr "Sie haben an diesen Kontakt gezahlt · Prüfcode nicht verglichen"
 
 msgid "you have paid them: a payment is in a block"
 msgstr "Sie haben an diesen Kontakt gezahlt · Zahlung in einem Block"
-
-#. runtime
-msgid "your own bridges"
-msgstr "eigene Brücken"
 
 #. runtime
 msgid "{} GRIN from grin18z5…9h2ykv — accept?"
@@ -10593,9 +10581,6 @@ msgstr "Meine Karte und Schlüssel"
 
 msgid "Nostr only"
 msgstr "Nur Nostr"
-
-msgid "Paused"
-msgstr "Pausiert"
 
 msgid "Requests"
 msgstr "Anfragen"
