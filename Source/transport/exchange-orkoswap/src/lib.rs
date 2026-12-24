@@ -30,6 +30,7 @@ use tokio::time::Instant;
 const MIN_INTERVAL: Duration = Duration::from_secs(2);
 const PUBLIC_FOREGROUND: Duration = Duration::from_secs(5);
 const PUBLIC_BACKGROUND: Duration = Duration::from_secs(10);
+const LONGEST_PAUSE_SECS: u64 = 3600;
 
 pub struct Client<A> {
     api: A,
@@ -113,9 +114,9 @@ impl Rate {
 
     fn note(&mut self, result: Result<Reply, Failure>) -> Result<Reply, Failure> {
         if let Err(Failure::RateLimited(server)) = result {
-            // If the time exceeds the clock's range, keep the service inhibited.
             let now = Instant::now();
-            let secs = server.unwrap_or(PUBLIC_BACKGROUND.as_secs());
+            // The exchange may ask again after an hour, but not lock itself away for ever.
+            let secs = server.unwrap_or(PUBLIC_BACKGROUND.as_secs()).min(LONGEST_PAUSE_SECS);
             let until = now.checked_add(Duration::from_secs(secs).max(MIN_INTERVAL));
             self.cooldown = Some((until, server.is_some()));
         }

@@ -912,6 +912,18 @@ async fn local_order_cooldown_never_posts_or_reports_a_remote_outcome() -> io::R
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_exchange_cannot_ask_for_an_endless_pause() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    let _ = client.handle(login(false)).await;
+    let _ = client.rate.note(Err(Failure::RateLimited(Some(u64::MAX))));
+    let order = || limit_order("0.00000027", "150");
+    assert!(matches!(client.handle(order()?).await, Response::OrderDeferred { retry_after_secs: 3600, .. }));
+    tokio::time::sleep(Duration::from_secs(3601)).await;
+    assert!(matches!(client.handle(order()?).await, Response::OrderPlaced { .. }));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_order_is_sent_once_and_its_answer_is_read() -> io::Result<()> {
     let mut client = Client::new(SignedFixture::default());
     // nothing is sent without a session, or with more digits than the exchange takes
