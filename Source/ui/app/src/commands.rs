@@ -160,6 +160,8 @@ fn every_place() -> Vec<Place> {
             &["ключ", "key", "шифр", "encrypt"]),
         place("till", tr("Till", "Касса"), tr("take payments for orders", "принимать оплату заказов"),
             &["касс", "till", "cashier", "продаж", "sale", "заказ", "order", "магазин", "shop"]),
+        place("miner", tr("Miner payouts", "Выплаты майнера"), tr("receive payouts from a mining pool", "принимать выплаты от пула"),
+            &["майн", "выплат", "пул", "miner", "mining", "payout", "pool", "asic"]),
         place("glaux", tr("GlauxMail", "GlauxMail"), tr("how messages are delivered", "как доставляются сообщения"),
             &["glaux", "глаукс", "почт", "mail", "достав", "deliver"]),
         place("relays", tr("Relays", "Релеи"), tr("servers for messages and the board", "серверы для сообщений и доски"),

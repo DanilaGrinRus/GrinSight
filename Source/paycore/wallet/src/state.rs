@@ -45,6 +45,11 @@ fn own_path(key_id: &[u8]) -> Option<KeyPath> {
     classify(&grin_keychain::Identifier::from_bytes(key_id))
 }
 
+/// Whether an output's key was drawn at random for a reply without a record.
+pub(crate) fn automatic_key(key_id: &[u8]) -> bool {
+    matches!(own_path(key_id), Some(KeyPath::Stateless { .. }))
+}
+
 pub(crate) fn arr33(b: &[u8]) -> Result<[u8; 33], CoreError> {
     b.try_into().map_err(|_| CoreError::Corrupt)
 }

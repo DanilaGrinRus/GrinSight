@@ -7908,6 +7908,7 @@ msgstr "수수료 포함 금액"
 msgid "no"
 msgstr "아니요"
 
+#. runtime
 msgid "yes"
 msgstr "예"
 
@@ -11943,3 +11944,306 @@ msgstr "지갑에서 출금을 닫았습니다. 거래소가 나중에 보내면
 #. runtime
 msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
 msgstr "이름이 똑같아 보이는 연락처가 이미 있습니다. 이 연락처는 “{}”(으)로 저장되었습니다. 결제하기 전에 이름을 확인하세요."
+
+msgid "Received"
+msgstr "받음"
+
+msgid "Keep the wallet open. After it is locked, turn this on again."
+msgstr "지갑을 열어 두세요. 지갑이 잠기면 이 기능을 다시 켜야 합니다."
+
+msgid "The browser could not be opened."
+msgstr "브라우저를 열 수 없습니다."
+
+msgid "The first payout comes after a day at the earliest: new coins mature for 1,440 blocks."
+msgstr "첫 지급은 빨라도 하루 뒤에 옵니다. 새 코인이 성숙하려면 1,440블록이 지나야 합니다."
+
+msgid "Settings checked on {} on the pools' own pages. They change: compare them with the page before you start."
+msgstr "설정은 {}에 각 풀의 공식 페이지에서 확인했습니다. 바뀔 수 있으니 시작하기 전에 해당 페이지와 비교하세요."
+
+msgid "Only GrinSight is sure to find such payouts from the recovery words, until you spend them or move them to standard keys."
+msgstr "이런 지급금을 복구 단어로 확실히 찾을 수 있는 지갑은 GrinSight뿐입니다. 지급금을 쓰거나 지갑 표준 경로로 옮기기 전까지는 그렇습니다."
+
+msgid "Open the wallet, ask for the payout on the website and press Accept here. If it does not come over Tor, take it there as a Slatepack text."
+msgstr "지갑을 열고 풀 웹사이트에서 지급을 요청한 뒤 여기에서 ‘수락’을 누르세요. Tor로 오지 않으면 웹사이트에서 Slatepack 텍스트로 받으세요."
+
+msgid "No payouts yet. A payment you accept yourself is in “All payments”."
+msgstr "아직 받은 지급금이 없습니다. 직접 수락한 결제는 ‘모든 결제’에 있습니다."
+
+msgid "GrinSight does not mine. Here it receives what a pool pays you. Mining needs an ASIC or a separate program."
+msgstr "GrinSight는 채굴하지 않습니다. 여기서는 풀이 보내는 지급금을 받습니다. 채굴하려면 ASIC이나 별도의 프로그램이 필요합니다."
+
+msgid "The chain is not checked yet. Until then every payment waits for you."
+msgstr "아직 체인을 확인하지 않았습니다. 그때까지 모든 결제는 직접 수락해야 합니다."
+
+msgid "Open the pool's page"
+msgstr "풀 페이지 열기"
+
+msgid "Take the text of the payout on the website, paste it into Receive, and give the reply back on the pool's page."
+msgstr "웹사이트에서 지급 텍스트를 복사해 ‘받기’에 붙여넣고, 응답 텍스트를 풀 페이지에 다시 입력하세요."
+
+msgid "Pool 1 is the server of the pool, Pool1 worker is your user name, Pool1 password is the password for the pool."
+msgstr "Pool 1은 풀 서버, Pool1 worker는 내 사용자 이름, Pool1 password는 풀 비밀번호입니다."
+
+msgid "Payouts are accepted by themselves"
+msgstr "지급금을 자동으로 수락합니다"
+
+msgid "In a day: {} GRIN · in 30 days: {} GRIN"
+msgstr "24시간: {} GRIN · 30일: {} GRIN"
+
+msgid "Choose a pool below."
+msgstr "아래에서 풀을 선택하세요."
+
+msgid "An ASIC is a separate device: no third-party program on your computer."
+msgstr "ASIC은 별도의 기기라서 컴퓨터에 타사 프로그램을 설치할 필요가 없습니다."
+
+msgid "Earlier payouts: {}. They are in the file."
+msgstr "이전 지급금: {}건. 파일에 들어 있습니다."
+
+msgid "Your address is not reachable over Tor yet: a payout will not arrive."
+msgstr "주소에 아직 Tor로 연결할 수 없습니다. 지급금이 도착하지 않습니다."
+
+#. runtime
+msgid "Miner payouts"
+msgstr "채굴 지급금"
+
+msgid "Copy its server and your user name into the ASIC, or into the program on another computer."
+msgstr "풀 서버와 내 사용자 이름을 ASIC이나 다른 컴퓨터의 프로그램에 입력하세요."
+
+msgid "If the server is not accepted, put stratum+tcp:// in front of it. Other firmware may name the fields differently."
+msgstr "서버 주소가 인식되지 않으면 앞에 stratum+tcp://를 붙이세요. 다른 펌웨어에서는 항목 이름이 다를 수 있습니다."
+
+msgid "Open Miners → Pool Configuration and choose Coin: GRIN."
+msgstr "Miners → Pool Configuration을 열고 Coin: GRIN을 선택하세요."
+
+msgid "Accept payouts by themselves"
+msgstr "지급금 자동 수락"
+
+msgid "Commands checked on {} on the authors' pages. GrinSight did not run them."
+msgstr "명령어는 {}에 제작자 페이지에서 확인했습니다. GrinSight에서 실행해 보지는 않았습니다."
+
+msgid "A payment is accepted from anyone who knows your address, not only from the pool. Nobody can take coins from you this way."
+msgstr "풀뿐 아니라 내 주소를 아는 사람이 보낸 결제는 모두 수락됩니다. 이 방법으로 내 코인을 가져갈 수는 없습니다."
+
+msgid "Programs"
+msgstr "채굴 프로그램"
+
+msgid "The largest pool. Suits you if the wallet is always open."
+msgstr "가장 큰 풀입니다. 지갑을 항상 열어 둔다면 적합합니다."
+
+msgid "Check on the pool's website that it sees your device. This usually takes a few minutes."
+msgstr "풀 웹사이트에 내 기기가 표시되는지 확인하세요. 보통 몇 분 걸립니다."
+
+msgid "For miners"
+msgstr "채굴자용"
+
+msgid "User"
+msgstr "사용자 이름"
+
+msgid "For a graphics card, Windows and Linux. The command is from the 2Miners pool; the program's own list no longer names the Grin algorithm. Try lolMiner first."
+msgstr "그래픽 카드용, Windows 및 Linux. 명령어는 2Miners 풀에서 제공한 것이며, 프로그램의 자체 목록에는 이제 Grin 알고리즘이 없습니다. 먼저 lolMiner를 써 보세요."
+
+msgid "Most miners are closed programs made by strangers. Run them on a separate machine and download them only from the author's page."
+msgstr "채굴 프로그램은 대부분 모르는 사람이 만든 비공개 소스 프로그램입니다. 별도의 컴퓨터에서 실행하고 제작자 페이지에서만 내려받으세요."
+
+msgid "Show the page of miner payouts"
+msgstr "채굴 지급금 페이지 표시"
+
+msgid "Turning on…"
+msgstr "켜는 중…"
+
+msgid "Open the project's page"
+msgstr "프로젝트 페이지 열기"
+
+msgid "Open miner payouts"
+msgstr "채굴 지급금 열기"
+
+msgid "Payouts will be accepted after the chain check"
+msgstr "체인 확인이 끝나면 지급금을 수락합니다"
+
+msgid "This is your address for the pool. A miner never needs your recovery words or your password."
+msgstr "풀에 입력할 내 주소입니다. 채굴 프로그램에는 복구 단어나 비밀번호가 절대 필요하지 않습니다."
+
+msgid "Antivirus programs often flag miners, even honest ones, because intruders install the same software. Do not switch the protection off on the computer with your wallet."
+msgstr "백신은 정상적인 채굴 프로그램도 자주 경고합니다. 해커가 같은 프로그램을 몰래 설치하기 때문입니다. 지갑이 있는 컴퓨터에서는 보호 기능을 끄지 마세요."
+
+msgid "USA"
+msgstr "미국"
+
+msgid "Pools"
+msgstr "풀"
+
+msgid "Smallest payout, GRIN"
+msgstr "최소 지급금, GRIN"
+
+msgid "From {} GRIN. Smaller payments wait for you."
+msgstr "{} GRIN부터 자동으로 수락합니다. 더 적은 결제는 직접 수락해야 합니다."
+
+msgid "Where to start"
+msgstr "시작하는 방법"
+
+msgid "A pool pays at any hour and waits less than a minute. When this is on, you do not have to press Accept."
+msgstr "풀은 아무 때나 지급하며, 수락을 1분도 기다려 주지 않습니다. 이 기능을 켜면 ‘수락’을 누를 필요가 없습니다."
+
+msgid "Suits you if you collect payouts yourself."
+msgstr "지급금을 직접 받아 가는 경우에 적합합니다."
+
+msgid "Find the address of the device in your network and open it in a browser."
+msgstr "네트워크에서 기기의 주소를 찾아 브라우저에서 여세요."
+
+msgid "Europe"
+msgstr "유럽"
+
+msgid "Keep the wallet open on the screen. Once you leave it, turn this on again."
+msgstr "지갑을 화면에 열어 두세요. 지갑에서 나가면 이 기능을 다시 켜야 합니다."
+
+msgid "Payouts"
+msgstr "지급금"
+
+msgid "With this password a payout waits for 30 days. With the password x it comes over Tor."
+msgstr "이 비밀번호를 쓰면 지급금이 30일 동안 보관됩니다. 비밀번호가 x이면 Tor로 옵니다."
+
+msgid "For a graphics card, Windows and Linux. The author's fee is 2%. Take version 1.98a or newer: Grin did not work in 1.98. RTX 5000 cards are not promised to work."
+msgstr "그래픽 카드용, Windows 및 Linux. 제작자 수수료는 2%입니다. 1.98a 이상 버전을 받으세요. 1.98에서는 Grin이 작동하지 않았습니다. RTX 5000 카드에서는 작동이 보장되지 않습니다."
+
+msgid "The lowest threshold. Suits you if the wallet is not always open. The pool is small and finds blocks less often."
+msgstr "지급 기준액이 가장 낮습니다. 지갑을 항상 열어 두지 않는다면 적합합니다. 풀이 작아서 블록을 찾는 횟수가 적습니다."
+
+msgid "Save the payouts to a file"
+msgstr "지급금을 파일로 저장"
+
+msgid "withdrawal {} GRIN"
+msgstr "출금 {} GRIN"
+
+msgid "Command"
+msgstr "명령어"
+
+msgid "Turn off"
+msgstr "끄기"
+
+msgid "Grin needs the Cuckatoo32 algorithm (C32). NBMiner, T-Rex and grin-miner will not do: they do not support Grin or have not been updated for years."
+msgstr "Grin에는 Cuckatoo32(C32) 알고리즘이 필요합니다. NBMiner, T-Rex, grin-miner는 쓸 수 없습니다. Grin을 지원하지 않거나 몇 년째 업데이트되지 않았습니다."
+
+msgid "A miner inside a wallet would be dangerous: antivirus programs treat miners as malware and could block the wallet together with your money."
+msgstr "지갑에 채굴 프로그램을 넣으면 위험합니다. 백신이 채굴 프로그램을 악성 코드로 보고 지갑을 돈과 함께 차단할 수 있습니다."
+
+msgid "Copy the server from the pool's website. The password is a PIN of 8 or more digits that you make up; simple ones are refused. It proves that the account is yours: write it down."
+msgstr "서버는 풀 웹사이트에서 복사하세요. 비밀번호는 직접 정하는 8자리 이상의 숫자 PIN이며, 단순한 번호는 거부됩니다. 계정이 내 것임을 증명하는 번호이니 적어 두세요."
+
+msgid "The pool pays by itself, every 2 hours. Keep the wallet open and automatic acceptance on."
+msgstr "풀이 2시간마다 자동으로 지급합니다. 지갑을 열어 두고 자동 수락을 켜 두세요."
+
+msgid "Not on the computer with your wallet"
+msgstr "지갑이 있는 컴퓨터에서는 실행하지 마세요"
+
+msgid "On an ordinary graphics card mining Grin usually costs more than it brings. Work out your electricity cost first."
+msgstr "일반 그래픽 카드로 Grin을 채굴하면 대개 버는 돈보다 드는 돈이 더 많습니다. 먼저 전기 요금을 계산해 보세요."
+
+msgid "Turn on"
+msgstr "켜기"
+
+msgid "Other pools also need their password: see lolMiner.exe --help."
+msgstr "다른 풀에서는 풀 비밀번호도 필요합니다. lolMiner.exe --help를 참고하세요."
+
+msgid "Payout from {} GRIN · fee {}"
+msgstr "{} GRIN부터 지급 · 수수료 {}"
+
+msgid "Asia"
+msgstr "아시아"
+
+msgid "For experienced users: a pool without a central server. You build and run it yourself, and it keeps its own Grin node. The project is young."
+msgstr "숙련자용: 중앙 서버가 없는 풀입니다. 프로그램을 직접 빌드해 실행해야 하며, 프로그램이 자체 Grin 노드를 운영합니다. 아직 초기 단계의 프로젝트입니다."
+
+msgid "Server"
+msgstr "서버"
+
+msgid "Open the author's page"
+msgstr "제작자 페이지 열기"
+
+#. runtime
+msgid "The wallet has not checked the chain yet. Try again in a few minutes."
+msgstr "지갑이 아직 체인을 확인하지 않았습니다. 몇 분 뒤에 다시 시도하세요."
+
+#. runtime
+msgid "Found by the search"
+msgstr "검색으로 찾음"
+
+#. runtime
+msgid "The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout."
+msgstr "계산대의 주문을 읽을 수 없습니다. 주문 결제가 지급금으로 처리되지 않도록 자동 수락을 꺼 둡니다."
+
+#. runtime
+msgid "Received · block {}"
+msgstr "받음 · 블록 {}"
+
+#. runtime
+msgid "Output"
+msgstr "출력"
+
+#. runtime
+msgid "The smallest payout is 1 GRIN."
+msgstr "최소 지급금은 1 GRIN입니다."
+
+#. runtime
+msgid "receive payouts from a mining pool"
+msgstr "채굴 풀에서 지급금 받기"
+
+#. runtime
+msgid "About when (UTC)"
+msgstr "대략적인 시각(UTC)"
+
+msgid "Income"
+msgstr "수익"
+
+msgid "What would mining bring? Take the speed and the power from the description of the device."
+msgstr "채굴로 얼마를 벌 수 있을까요? 속도와 전력은 기기 설명에서 확인하세요."
+
+msgid "Speed, graphs per second"
+msgstr "속도, 초당 그래프"
+
+msgid "Power, watts"
+msgstr "전력, 와트"
+
+msgid "Electricity price per kWh"
+msgstr "전기 요금, kWh당"
+
+msgid "Price of 1 GRIN in the same money"
+msgstr "1 GRIN 가격, 같은 통화로"
+
+msgid "Take the exchange rate: {} USDT"
+msgstr "거래소 시세 사용: {} USDT"
+
+msgid "The chain is not checked yet, so the difficulty of the network is not known."
+msgstr "체인이 아직 확인되지 않아 네트워크 난이도를 알 수 없습니다."
+
+msgid "Estimate"
+msgstr "예상"
+
+msgid "Enter numbers, for example 36 or 0.1."
+msgstr "숫자를 입력하세요. 예: 36 또는 0.1"
+
+msgid "Enter the speed to see the result."
+msgstr "속도를 입력하면 결과가 표시됩니다."
+
+msgid "Electricity in a day: {}"
+msgstr "하루 전기 요금: {}"
+
+msgid "Mining pays off while 1 GRIN costs more than {}."
+msgstr "1 GRIN이 {}보다 비쌀 때 채굴이 이익입니다."
+
+msgid "Loss in a day: {}"
+msgstr "하루 손실: {}"
+
+msgid "Left in a day after electricity: {}"
+msgstr "전기 요금을 뺀 하루 수익: {}"
+
+msgid "The whole network: about {} graphs per second, by the chain this wallet has checked."
+msgstr "전체 네트워크: 초당 약 {} 그래프, 이 지갑이 확인한 체인 기준."
+
+msgid "The fee of the pool and the price of the device are not counted. The difficulty and the price of GRIN change, and payouts come unevenly."
+msgstr "풀 수수료와 기기 가격은 포함되지 않습니다. 난이도와 GRIN 가격은 변하며, 지급은 고르지 않습니다."
+
+msgid "This is a test network: its coins have no price, and pools pay only on the main network."
+msgstr "테스트 네트워크입니다. 코인에 가격이 없으며, 풀은 메인 네트워크에서만 지급합니다."
+
+msgid "Payouts cannot arrive"
+msgstr "지급을 받을 수 없음"

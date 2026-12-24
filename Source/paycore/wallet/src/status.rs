@@ -105,7 +105,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st
             .unrecorded()
             .into_iter()
-            .map(|o| Unrecorded { commit: o.commit.clone(), value: o.value, height: o.height, old: o.old, coinbase: o.coinbase, spent: o.spent })
+            .map(|o| Unrecorded { commit: o.commit.clone(), value: o.value, height: o.height, old: o.old, coinbase: o.coinbase, spent: o.spent,
+                automatic: state::automatic_key(&o.key_id) })
             .collect()
     }
 

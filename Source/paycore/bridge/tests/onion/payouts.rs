@@ -68,6 +68,13 @@ fn a_payout_is_answered_at_once_and_its_money_is_found_by_the_scan() -> TestResu
     chain.mine(&unhex(fin.get("tx").and_then(Value::as_str).checked()?)?, &mut [&mut a, &mut b])?;
     assert_eq!(total(&mut b)?, GRIN);
     assert_eq!(send_state(&mut a, op)?.get("state"), Some(&json!("confirmed")));
+    // told apart from other money without a record by the kind of its key
+    let told = |w: &mut Wallet| -> TestResult<Vec<(String, bool)>> {
+        Ok(w.rpc("paycore.history", json!({}))?.checked()?.get("found").and_then(Value::as_array).checked()?.iter()
+            .map(|o| (o["amount"].as_str().unwrap_or_default().to_owned(), o["automatic"] == true)).collect())
+    };
+    assert_eq!(told(&mut b)?, [(GRIN.to_string(), true)]);
+    assert!(told(&mut a)?.iter().all(|(_, automatic)| !automatic), "old money is no payout");
     drop(tor);
     Ok(())
 }
@@ -87,7 +94,9 @@ fn a_hundred_requests_nobody_pays_leave_the_wallet_as_it_was() -> TestResult {
     }
     assert_eq!(kinds.keys().map(String::as_str).collect::<Vec<_>>(), ["dropped", "payout_answered"]);
     assert_eq!(kinds.values().sum::<u32>(), 100);
-    assert_eq!(last_refusal(&tor)?, "the wallet is busy, try again later");
+    // which of them were over the budget depends on the speed of the machine
+    let busy = tor.borrow().answers.iter().filter(|a| a.contains("the wallet is busy, try again later")).count();
+    assert_eq!(u32::try_from(busy).ok(), kinds.get("dropped").copied());
     assert!(asks(&mut b)?.is_empty(), "a flood became questions to the owner");
     assert_eq!(b.sim.ops(), ops);
     // a payment by hand is taken as ever

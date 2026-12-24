@@ -56,6 +56,10 @@ pub(super) struct View {
     pub(super) onion_asks: Vec<(String, String)>,
     /// 0.6.1: the same payments by their number and sum, for the till.
     pub(super) onion_sums: Vec<(u64, u64)>,
+    /// Payouts taken by themselves: whether on, from which sum, and whether they can be taken now.
+    pub(super) payouts: Option<(bool, u64, bool)>,
+    /// What a block costs the network, by the chain that was checked.
+    pub(super) difficulty: Option<u64>,
     /// Payments sent to an address over Tor whose outcome is not a held
     /// reply: the operation, whether it failed, and why.
     pub(super) onion_sends: Vec<(String, bool, String)>,
@@ -346,6 +350,11 @@ pub(super) fn gather_from(
                 }
                 view.onion_sends.push((text(send, "op").unwrap_or_default(), failed, why));
             }
+            view.payouts = onion.get("payouts").map(|told| (
+                told.get("on").and_then(Value::as_bool) == Some(true),
+                nano(field(told, "min_amount")),
+                told.get("ready").and_then(Value::as_bool) == Some(true),
+            ));
             for ask in onion.get("asks").and_then(Value::as_array).into_iter().flatten() {
                 if let (Some(id), Some(slate)) = (ask.get("id").and_then(Value::as_u64), text(ask, "slate")) {
                     view.onion_asks.push((format!("{TOR_ASK}{id}"), slate));
@@ -404,6 +413,7 @@ pub(super) fn gather_from(
             view.sync.maturity = crate::sync::MaturityDetails::read(&status);
             view.sync.checkpoint = checkpoint::Summary::read(&status);
             chain_cursor = status.get("verified_cursor").cloned();
+            view.difficulty = status.pointer("/mining/difficulty").and_then(Value::as_u64);
         }
     }
     if let Ok(s) = call("paycore.search.status", json!({})) {
@@ -529,6 +539,7 @@ pub(super) fn gather_from(
                 height: found.get("height").and_then(Value::as_u64).unwrap_or(0),
                 by_search: found.get("by_search").and_then(Value::as_bool) == Some(true),
                 coinbase: found.get("coinbase").and_then(Value::as_bool) == Some(true),
+                payout: found.get("automatic").and_then(Value::as_bool) == Some(true),
             });
         }
         for past in h.get("past").and_then(Value::as_array).into_iter().flatten() {

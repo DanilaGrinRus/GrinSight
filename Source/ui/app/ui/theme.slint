@@ -394,6 +394,11 @@ export global Settings {
     in-out property <bool> other-coins-enabled: false;
     // 0.6.1: the till is for those who sell; nothing of it is shown until it is switched on
     in-out property <bool> till-enabled: false;
+    // The page for payouts of a mining pool; the smallest payout to take, in GRIN
+    in-out property <bool> miner-enabled: false;
+    in-out property <string> miner-least: "1";
+    // speed, power and the price of electricity, as they were typed: "36;2800;0.1"
+    in-out property <string> miner-rig;
     // Desktop only. The choice applies to the next window, before the wallet opens.
     in property <bool> renderer-available;
     in property <bool> renderer-safe-mode;

@@ -2046,6 +2046,89 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// The page of a miner in each of its views, with made-up payouts.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_miner() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    use i_slint_backend_testing::ElementHandle;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    let miner = app.global::<ui::Miner>();
+    let settings = app.global::<ui::Settings>();
+    for lang in std::env::var("GRINSIGHT_REVIEW_LANGS").as_deref().unwrap_or("ru en de es fr ja ko tr zh").split(' ') {
+        set_language(&app, lang);
+        fill_sample(&app);
+        app.global::<Theme>().set_name(ThemeName::Instrument);
+        app.global::<Theme>().set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        settings.set_first_steps_hidden(true);
+        app.set_address_full(crate::SAMPLE_ADDRESS.into());
+        app.set_addr_good(true);
+        live::wire_commands(&app);
+        let found = || app.global::<ui::Commands>().invoke_search("asic".into()).iter().any(|hit| hit.id == "miner");
+        let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+        // the other languages are looked at; their labels are not in the table of this test
+        let told = matches!(lang, "ru" | "en");
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            for (name, view, on, ready, sums) in [
+                ("off", 0, false, false, &[][..]),
+                ("on", 0, true, true, &[(51_230_000_000u64, 4_150_128u64), (50_000_000_000, 4_149_300), (50_400_000_000, 4_120_000)][..]),
+                ("wait", 0, true, false, &[][..]),
+                ("pools", 1, false, false, &[][..]),
+                ("programs", 2, false, false, &[][..]),
+                ("income", 3, false, false, &[][..]),
+                ("testnet", 3, false, false, &[][..]),
+            ] {
+                // nothing of it is shown before the owner asks for it
+                settings.set_miner_enabled(false);
+                app.set_sheet(30);
+                draw(&window, &dir.join("miner-gate.bmp"))?;
+                assert!(!found() && !seen(tr("Pools", "Пулы")), "{lang} {name}");
+                app.set_sheet(0);
+                settings.set_miner_enabled(true);
+                assert!(found(), "{lang}");
+                miner.set_on(on);
+                miner.set_ready(ready);
+                miner.set_least("50.00".into());
+                live::miner::sample(&app, sums);
+                app.set_testnet(name == "testnet");
+                miner.set_speed("36".into());
+                miner.set_watts("2800".into());
+                miner.set_kwh("0.1".into());
+                miner.set_price("0.015".into());
+                if view == 0 && on {
+                    for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                    app.set_addr_good(false);
+                    draw(&window, &dir.join(format!("{lang}-aurora-{width}-home-{name}-away.bmp")))?;
+                    app.set_addr_good(true);
+                    draw(&window, &dir.join(format!("{lang}-aurora-{width}-home-{name}.bmp")))?;
+                    let word = if ready { tr("Payouts are accepted by themselves", "Выплаты принимаются сами") }
+                        else { tr("Payouts will be accepted after the chain check", "Выплаты начнут приниматься после проверки цепи") };
+                    assert!(!told || seen(word), "{lang} {width} {name}: the main screen says it");
+                }
+                app.set_sheet(30);
+                miner.set_view(view);
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-miner-{name}.bmp")))?;
+                assert!(!told || seen(tr("Pools", "Пулы")), "{lang} {width} {name}");
+                assert!(!told || seen(tr("Turn off", "Выключить")) == on, "{lang} {width} {name}");
+                app.set_sheet(0);
+            }
+            miner.set_on(false);
+        }
+    }
+    Ok(())
+}
+
 /// 0.5.9: a text pasted into the command line is named in one row, and
 /// picking the row opens the window that reads it. Pictures for review and
 /// the checks of what opens, with synthetic data and no host.

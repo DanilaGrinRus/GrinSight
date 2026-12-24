@@ -6258,3 +6258,273 @@ msgstr "Биржа ещё может отправить его. Тогда мо�
 
 msgid "I have checked, close the withdrawal"
 msgstr "Я проверил, закрыть вывод"
+
+msgid "For experienced users: a pool without a central server. You build and run it yourself, and it keeps its own Grin node. The project is young."
+msgstr "Для опытных: пул без общего сервера. Вы сами собираете и запускаете программу, она держит свой узел Grin. Проект молодой."
+
+msgid "If the server is not accepted, put stratum+tcp:// in front of it. Other firmware may name the fields differently."
+msgstr "Если сервер не принимается, добавьте перед ним stratum+tcp://. В другой прошивке поля могут называться иначе."
+
+msgid "Miner payouts"
+msgstr "Выплаты майнера"
+
+msgid "For a graphics card, Windows and Linux. The author's fee is 2%. Take version 1.98a or newer: Grin did not work in 1.98. RTX 5000 cards are not promised to work."
+msgstr "Для видеокарты, Windows и Linux. Комиссия автора 2%. Берите версию 1.98a или новее: в 1.98 Grin не работал. Работу на картах RTX 5000 автор не обещает."
+
+msgid "Copy the server from the pool's website. The password is a PIN of 8 or more digits that you make up; simple ones are refused. It proves that the account is yours: write it down."
+msgstr "Сервер скопируйте на сайте пула. Пароль — PIN из 8 или больше цифр, его придумываете вы; простые не принимаются. Им вы подтверждаете, что счёт ваш: запишите его."
+
+msgid "Your address is not reachable over Tor yet: a payout will not arrive."
+msgstr "Ваш адрес пока недоступен через Tor: выплата не придёт."
+
+msgid "This is your address for the pool. A miner never needs your recovery words or your password."
+msgstr "Это ваш адрес для пула. Слова восстановления и пароль майнеру не нужны никогда."
+
+msgid "Payouts"
+msgstr "Выплаты"
+
+msgid "Save the payouts to a file"
+msgstr "Сохранить выплаты в файл"
+
+msgid "Antivirus programs often flag miners, even honest ones, because intruders install the same software. Do not switch the protection off on the computer with your wallet."
+msgstr "Антивирусы часто отмечают майнеры, даже честные: такие же программы ставят взломщики. Не отключайте защиту на компьютере с кошельком."
+
+msgid "No payouts yet. A payment you accept yourself is in “All payments”."
+msgstr "Выплат пока нет. Платёж, который вы приняли сами, ищите во «Всех операциях»."
+
+msgid "The lowest threshold. Suits you if the wallet is not always open. The pool is small and finds blocks less often."
+msgstr "Самый низкий порог. Подходит, если кошелёк не всегда открыт. Пул маленький и реже находит блоки."
+
+msgid "Find the address of the device in your network and open it in a browser."
+msgstr "Узнайте адрес устройства в вашей сети и откройте его в браузере."
+
+msgid "Pools"
+msgstr "Пулы"
+
+msgid "Open the pool's page"
+msgstr "Открыть страницу пула"
+
+msgid "Open miner payouts"
+msgstr "Открыть выплаты майнера"
+
+msgid "GrinSight does not mine. Here it receives what a pool pays you. Mining needs an ASIC or a separate program."
+msgstr "GrinSight не майнит. Здесь он принимает то, что вам платит пул. Для майнинга нужен ASIC или отдельная программа."
+
+msgid "The pool pays by itself, every 2 hours. Keep the wallet open and automatic acceptance on."
+msgstr "Пул платит сам, каждые 2 часа. Держите кошелёк открытым, а автоприём включённым."
+
+msgid "On an ordinary graphics card mining Grin usually costs more than it brings. Work out your electricity cost first."
+msgstr "На обычной видеокарте майнинг Grin чаще убыточен. Сначала посчитайте расходы на электричество."
+
+msgid "Not on the computer with your wallet"
+msgstr "Не на компьютере с кошельком"
+
+msgid "Accept payouts by themselves"
+msgstr "Автоприём выплат"
+
+msgid "Turn on"
+msgstr "Включить"
+
+msgid "With this password a payout waits for 30 days. With the password x it comes over Tor."
+msgstr "С этим паролем выплата ждёт 30 дней. С паролем x она придёт через Tor."
+
+msgid "Open the author's page"
+msgstr "Открыть страницу автора"
+
+msgid "Only GrinSight is sure to find such payouts from the recovery words, until you spend them or move them to standard keys."
+msgstr "По словам восстановления такие выплаты наверняка найдёт только GrinSight, пока вы их не потратите или не перенесёте на стандартные ключи."
+
+msgid "The browser could not be opened."
+msgstr "Не удалось открыть браузер."
+
+msgid "User"
+msgstr "Пользователь"
+
+msgid "Earlier payouts: {}. They are in the file."
+msgstr "Более ранних выплат: {}. Они есть в файле."
+
+msgid "Server"
+msgstr "Сервер"
+
+msgid "Open the project's page"
+msgstr "Открыть страницу проекта"
+
+msgid "Programs"
+msgstr "Программы"
+
+msgid "An ASIC is a separate device: no third-party program on your computer."
+msgstr "ASIC — отдельное устройство: чужих программ на компьютер ставить не нужно."
+
+msgid "Keep the wallet open on the screen. Once you leave it, turn this on again."
+msgstr "Держите кошелёк открытым на экране. Если выйти из него, автоприём нужно включить заново."
+
+msgid "Payout from {} GRIN · fee {}"
+msgstr "Выплата от {} GRIN · комиссия {}"
+
+msgid "Commands checked on {} on the authors' pages. GrinSight did not run them."
+msgstr "Команды сверены {} со страницами авторов. GrinSight их не запускал."
+
+msgid "Command"
+msgstr "Команда"
+
+msgid "For a graphics card, Windows and Linux. The command is from the 2Miners pool; the program's own list no longer names the Grin algorithm. Try lolMiner first."
+msgstr "Для видеокарты, Windows и Linux. Команду даёт пул 2Miners, а в списке самой программы алгоритма Grin уже нет. Сначала попробуйте lolMiner."
+
+msgid "Suits you if you collect payouts yourself."
+msgstr "Подходит, если вы забираете выплаты сами."
+
+msgid "Most miners are closed programs made by strangers. Run them on a separate machine and download them only from the author's page."
+msgstr "Большинство майнеров — чужие программы с закрытым кодом. Запускайте их на отдельной машине и скачивайте только со страницы автора."
+
+msgid "From {} GRIN. Smaller payments wait for you."
+msgstr "От {} GRIN. Платежи меньше ждут вас."
+
+msgid "The first payout comes after a day at the earliest: new coins mature for 1,440 blocks."
+msgstr "Первая выплата придёт не раньше чем через сутки: новые монеты созревают 1440 блоков."
+
+msgid "For miners"
+msgstr "Для майнеров"
+
+msgid "Open Miners → Pool Configuration and choose Coin: GRIN."
+msgstr "Откройте Miners → Pool Configuration и выберите Coin: GRIN."
+
+msgid "Payouts are accepted by themselves"
+msgstr "Выплаты принимаются сами"
+
+msgid "Received"
+msgstr "Получено"
+
+msgid "Pool 1 is the server of the pool, Pool1 worker is your user name, Pool1 password is the password for the pool."
+msgstr "Pool 1 — сервер пула, Pool1 worker — ваш пользователь, Pool1 password — пароль для пула."
+
+msgid "Settings checked on {} on the pools' own pages. They change: compare them with the page before you start."
+msgstr "Настройки сверены {} со страницами пулов. Они меняются: перед началом сравните их со страницей."
+
+msgid "In a day: {} GRIN · in 30 days: {} GRIN"
+msgstr "За сутки: {} GRIN · за 30 дней: {} GRIN"
+
+msgid "Open the wallet, ask for the payout on the website and press Accept here. If it does not come over Tor, take it there as a Slatepack text."
+msgstr "Откройте кошелёк, запросите выплату на сайте и нажмите здесь «Принять». Если через Tor она не пришла, заберите её на сайте текстом Slatepack."
+
+msgid "Copy its server and your user name into the ASIC, or into the program on another computer."
+msgstr "Впишите его сервер и своего пользователя в ASIC или в программу на другом компьютере."
+
+msgid "Choose a pool below."
+msgstr "Выберите пул ниже."
+
+msgid "Take the text of the payout on the website, paste it into Receive, and give the reply back on the pool's page."
+msgstr "Возьмите текст выплаты на сайте, вставьте его в «Получить» и верните ответ на странице пула."
+
+msgid "A pool pays at any hour and waits less than a minute. When this is on, you do not have to press Accept."
+msgstr "Пул платит в любое время и ждёт меньше минуты. С автоприёмом нажимать «Принять» не нужно."
+
+msgid "Turn off"
+msgstr "Выключить"
+
+msgid "Other pools also need their password: see lolMiner.exe --help."
+msgstr "Другим пулам нужен ещё пароль: смотрите lolMiner.exe --help."
+
+msgid "withdrawal {} GRIN"
+msgstr "вывод {} GRIN"
+
+msgid "Turning on…"
+msgstr "Включаем…"
+
+msgid "Grin needs the Cuckatoo32 algorithm (C32). NBMiner, T-Rex and grin-miner will not do: they do not support Grin or have not been updated for years."
+msgstr "Для Grin нужен алгоритм Cuckatoo32 (C32). NBMiner, T-Rex и grin-miner не подойдут: они не поддерживают Grin или годами не обновлялись."
+
+msgid "The chain is not checked yet. Until then every payment waits for you."
+msgstr "Цепь ещё не проверена. До этого каждый платёж ждёт вас."
+
+msgid "Payouts will be accepted after the chain check"
+msgstr "Выплаты начнут приниматься после проверки цепи"
+
+msgid "Show the page of miner payouts"
+msgstr "Включить раздел майнера"
+
+msgid "Where to start"
+msgstr "С чего начать"
+
+msgid "A miner inside a wallet would be dangerous: antivirus programs treat miners as malware and could block the wallet together with your money."
+msgstr "Майнер внутри кошелька был бы опасен: антивирусы считают майнеры вредоносными и могли бы заблокировать кошелёк вместе с вашими деньгами."
+
+msgid "A payment is accepted from anyone who knows your address, not only from the pool. Nobody can take coins from you this way."
+msgstr "Платёж принимается от любого, кто знает ваш адрес, не только от пула. Забрать у вас монеты так нельзя."
+
+msgid "Check on the pool's website that it sees your device. This usually takes a few minutes."
+msgstr "Проверьте на сайте пула, что он видит ваше устройство. Обычно на это нужно несколько минут."
+
+msgid "Smallest payout, GRIN"
+msgstr "Наименьшая выплата, GRIN"
+
+msgid "Keep the wallet open. After it is locked, turn this on again."
+msgstr "Держите кошелёк открытым. После блокировки автоприём нужно включить заново."
+
+msgid "The largest pool. Suits you if the wallet is always open."
+msgstr "Самый крупный пул. Подходит, если кошелёк всё время открыт."
+
+msgid "Europe"
+msgstr "Европа"
+
+msgid "USA"
+msgstr "США"
+
+msgid "Asia"
+msgstr "Азия"
+
+msgid "Income"
+msgstr "Доход"
+
+msgid "What would mining bring? Take the speed and the power from the description of the device."
+msgstr "Сколько принесёт майнинг? Скорость и мощность возьмите из описания устройства."
+
+msgid "Speed, graphs per second"
+msgstr "Скорость, графов в секунду"
+
+msgid "Power, watts"
+msgstr "Мощность, ватт"
+
+msgid "Electricity price per kWh"
+msgstr "Цена электричества за кВт·ч"
+
+msgid "Price of 1 GRIN in the same money"
+msgstr "Цена 1 GRIN в тех же деньгах"
+
+msgid "Take the exchange rate: {} USDT"
+msgstr "Взять курс биржи: {} USDT"
+
+msgid "The chain is not checked yet, so the difficulty of the network is not known."
+msgstr "Цепь ещё не проверена, поэтому сложность сети неизвестна."
+
+msgid "Estimate"
+msgstr "Расчёт"
+
+msgid "Enter numbers, for example 36 or 0.1."
+msgstr "Введите числа, например 36 или 0.1."
+
+msgid "Enter the speed to see the result."
+msgstr "Введите скорость, чтобы увидеть результат."
+
+msgid "Electricity in a day: {}"
+msgstr "Электричество за сутки: {}"
+
+msgid "Mining pays off while 1 GRIN costs more than {}."
+msgstr "Майнинг окупается, пока 1 GRIN стоит дороже {}."
+
+msgid "Loss in a day: {}"
+msgstr "Убыток за сутки: {}"
+
+msgid "Left in a day after electricity: {}"
+msgstr "Остаётся за сутки после оплаты света: {}"
+
+msgid "The whole network: about {} graphs per second, by the chain this wallet has checked."
+msgstr "Вся сеть: около {} графов в секунду, по проверенной этим кошельком цепи."
+
+msgid "The fee of the pool and the price of the device are not counted. The difficulty and the price of GRIN change, and payouts come unevenly."
+msgstr "Комиссия пула и цена устройства не учтены. Сложность и цена GRIN меняются, а выплаты приходят неравномерно."
+
+msgid "This is a test network: its coins have no price, and pools pay only on the main network."
+msgstr "Это тестовая сеть: её монеты ничего не стоят, а пулы платят только в основной."
+
+msgid "Payouts cannot arrive"
+msgstr "Выплаты не дойдут"

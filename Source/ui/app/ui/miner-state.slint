@@ -1,0 +1,69 @@
+// Payouts of a mining pool: what the wallet says of them, and the line of the
+// main screen that says they are taken with nobody at the screen (ADR-068).
+import { Btn } from "parts.slint";
+import { Theme } from "theme.slint";
+
+export struct MinerPayout {
+    amount: string,
+    // when, counted from the blocks since then
+    made: string,
+    words: string,
+    settled: bool,
+}
+
+// What a device would bring. Empty `grin-day`: there is nothing to count yet.
+export struct MinerIncome {
+    wrong: bool,
+    grin-day: string,
+    grin-month: string,
+    power-day: string,
+    break-even: string,
+    result: string,
+    loss: bool,
+}
+
+export global Miner {
+    // 0 payouts, 1 pools, 2 what to mine with, 3 income
+    in-out property <int> view;
+    // payouts are taken by themselves now
+    in-out property <bool> on;
+    // the chain and the route allow it now
+    in-out property <bool> ready;
+    in-out property <string> least;
+    in-out property <string> password;
+    in-out property <bool> busy;
+    in-out property <string> error;
+    in-out property <string> note;
+    in-out property <[MinerPayout]> payouts;
+    in-out property <int> more;
+    in-out property <string> day;
+    in-out property <string> month;
+    in-out property <bool> link-failed;
+    in-out property <string> speed;
+    in-out property <string> watts;
+    in-out property <string> kwh;
+    in-out property <string> price;
+    // what a block costs the network; 0 while the chain is not checked
+    in-out property <float> difficulty;
+    in-out property <string> network;
+    pure callback income(string, string, string, string, float) -> MinerIncome;
+    callback keep-rig();
+    callback turn-on(string, string);
+    callback turn-off();
+    callback save();
+    // a page of a pool or of a program's author, by its number
+    callback open-page(int);
+}
+
+export component PayoutsOn inherits VerticalLayout {
+    in property <bool> reachable;
+    callback clicked();
+    if Miner.on: HorizontalLayout {
+        alignment: start;
+        Btn {
+            size: S; kind: text; ink: root.reachable && Miner.ready ? Theme.state-ok : Theme.warn;
+            text: !root.reachable ? @tr("Payouts cannot arrive") : Miner.ready ? @tr("Payouts are accepted by themselves") : @tr("Payouts will be accepted after the chain check");
+            clicked => { root.clicked(); }
+        }
+    }
+}

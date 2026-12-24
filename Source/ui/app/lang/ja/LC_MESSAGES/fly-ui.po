@@ -7908,6 +7908,7 @@ msgstr "手数料込みの金額"
 msgid "no"
 msgstr "いいえ"
 
+#. runtime
 msgid "yes"
 msgstr "はい"
 
@@ -11943,3 +11944,306 @@ msgstr "ウォレットで出金を閉じました。取引所が後から送金
 #. runtime
 msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
 msgstr "同じように見える名前の連絡先がすでにあります。この連絡先は「{}」として保存されました。支払う前に名前を確認してください。"
+
+msgid "Received"
+msgstr "受取済み"
+
+msgid "Keep the wallet open. After it is locked, turn this on again."
+msgstr "ウォレットを開いたままにしてください。ロックされた後は、もう一度オンにする必要があります。"
+
+msgid "The browser could not be opened."
+msgstr "ブラウザーを開けませんでした。"
+
+msgid "The first payout comes after a day at the earliest: new coins mature for 1,440 blocks."
+msgstr "最初の報酬が届くのは、早くても 1 日後です。新しいコインは 1,440 ブロックたつまで使えません。"
+
+msgid "Settings checked on {} on the pools' own pages. They change: compare them with the page before you start."
+msgstr "設定は {} に各プールのページで確認しました。変わることがあるので、始める前にページと見比べてください。"
+
+msgid "Only GrinSight is sure to find such payouts from the recovery words, until you spend them or move them to standard keys."
+msgstr "こうした報酬を復元用の単語から確実に見つけられるのは GrinSight だけです。使うか、標準の鍵に移すと、この制限はなくなります。"
+
+msgid "Open the wallet, ask for the payout on the website and press Accept here. If it does not come over Tor, take it there as a Slatepack text."
+msgstr "ウォレットを開き、サイトで報酬の出金を申請して、ここで「承認」を押してください。Tor 経由で届かない場合は、サイトで Slatepack テキストとして受け取ってください。"
+
+msgid "No payouts yet. A payment you accept yourself is in “All payments”."
+msgstr "報酬はまだありません。自分で承認した支払いは「すべての支払い」にあります。"
+
+msgid "GrinSight does not mine. Here it receives what a pool pays you. Mining needs an ASIC or a separate program."
+msgstr "GrinSight はマイニングをしません。ここでは、プールから支払われる報酬を受け取ります。マイニングには ASIC か別のプログラムが必要です。"
+
+msgid "The chain is not checked yet. Until then every payment waits for you."
+msgstr "チェーンはまだ検証されていません。それまでは、どの支払いもあなたの承認を待ちます。"
+
+msgid "Open the pool's page"
+msgstr "プールのページを開く"
+
+msgid "Take the text of the payout on the website, paste it into Receive, and give the reply back on the pool's page."
+msgstr "サイトで報酬のテキストをコピーして「受け取る」に貼り付け、返信をプールのページに入力してください。"
+
+msgid "Pool 1 is the server of the pool, Pool1 worker is your user name, Pool1 password is the password for the pool."
+msgstr "Pool 1 はプールのサーバー、Pool1 worker はあなたのユーザー名、Pool1 password はプール用のパスワードです。"
+
+msgid "Payouts are accepted by themselves"
+msgstr "報酬は自動で受け取られます"
+
+msgid "In a day: {} GRIN · in 30 days: {} GRIN"
+msgstr "1 日：{} GRIN · 30 日間：{} GRIN"
+
+msgid "Choose a pool below."
+msgstr "下からプールを選んでください。"
+
+msgid "An ASIC is a separate device: no third-party program on your computer."
+msgstr "ASIC は独立した機器なので、パソコンに他者のプログラムを入れる必要がありません。"
+
+msgid "Earlier payouts: {}. They are in the file."
+msgstr "これより前の報酬：{} 件。ファイルに含まれています。"
+
+msgid "Your address is not reachable over Tor yet: a payout will not arrive."
+msgstr "アドレスにはまだ Tor 経由で接続できません。報酬は届きません。"
+
+#. runtime
+msgid "Miner payouts"
+msgstr "マイニング報酬"
+
+msgid "Copy its server and your user name into the ASIC, or into the program on another computer."
+msgstr "プールのサーバーと自分のユーザー名を、ASIC か別のパソコンのプログラムに入力してください。"
+
+msgid "If the server is not accepted, put stratum+tcp:// in front of it. Other firmware may name the fields differently."
+msgstr "サーバーが受け付けられない場合は、先頭に stratum+tcp:// を付けてください。ほかのファームウェアでは項目名が違うことがあります。"
+
+msgid "Open Miners → Pool Configuration and choose Coin: GRIN."
+msgstr "Miners → Pool Configuration を開き、Coin: GRIN を選んでください。"
+
+msgid "Accept payouts by themselves"
+msgstr "報酬を自動で受け取る"
+
+msgid "Commands checked on {} on the authors' pages. GrinSight did not run them."
+msgstr "コマンドは {} に作者のページで確認しました。GrinSight では実行していません。"
+
+msgid "A payment is accepted from anyone who knows your address, not only from the pool. Nobody can take coins from you this way."
+msgstr "プールだけでなく、あなたのアドレスを知っている人なら誰からの支払いでも受け取ります。この方法でコインを奪われることはありません。"
+
+msgid "Programs"
+msgstr "マイニングソフト"
+
+msgid "The largest pool. Suits you if the wallet is always open."
+msgstr "最大のプールです。ウォレットを常に開いておける人に向いています。"
+
+msgid "Check on the pool's website that it sees your device. This usually takes a few minutes."
+msgstr "プールのサイトで、あなたの機器が認識されているか確認してください。通常は数分かかります。"
+
+msgid "For miners"
+msgstr "マイニングする人向け"
+
+msgid "User"
+msgstr "ユーザー名"
+
+msgid "For a graphics card, Windows and Linux. The command is from the 2Miners pool; the program's own list no longer names the Grin algorithm. Try lolMiner first."
+msgstr "グラフィックボード用、Windows と Linux 対応。コマンドはプール 2Miners のものですが、ソフト自体の対応一覧には Grin のアルゴリズムがもうありません。まず lolMiner を試してください。"
+
+msgid "Most miners are closed programs made by strangers. Run them on a separate machine and download them only from the author's page."
+msgstr "マイニングソフトの多くは、他者が作った非公開コードのプログラムです。別のパソコンで動かし、必ず作者のページからダウンロードしてください。"
+
+msgid "Show the page of miner payouts"
+msgstr "マイニング報酬のページを表示"
+
+msgid "Turning on…"
+msgstr "オンにしています…"
+
+msgid "Open the project's page"
+msgstr "プロジェクトのページを開く"
+
+msgid "Open miner payouts"
+msgstr "マイニング報酬を開く"
+
+msgid "Payouts will be accepted after the chain check"
+msgstr "報酬の受け取りは、チェーンの検証後に始まります"
+
+msgid "This is your address for the pool. A miner never needs your recovery words or your password."
+msgstr "これはプールに登録するあなたのアドレスです。マイニングソフトに復元用の単語やパスワードが必要になることは決してありません。"
+
+msgid "Antivirus programs often flag miners, even honest ones, because intruders install the same software. Do not switch the protection off on the computer with your wallet."
+msgstr "ウイルス対策ソフトは、まともなマイニングソフトにもよく警告を出します。侵入者が同じソフトを仕込むためです。ウォレットのあるパソコンでは保護を切らないでください。"
+
+msgid "USA"
+msgstr "アメリカ"
+
+msgid "Pools"
+msgstr "プール"
+
+msgid "Smallest payout, GRIN"
+msgstr "最小の報酬額（GRIN）"
+
+msgid "From {} GRIN. Smaller payments wait for you."
+msgstr "{} GRIN から受け取ります。それより少ない支払いは、あなたの承認を待ちます。"
+
+msgid "Where to start"
+msgstr "はじめに"
+
+msgid "A pool pays at any hour and waits less than a minute. When this is on, you do not have to press Accept."
+msgstr "プールは時間を問わず支払い、応答を 1 分足らずしか待ちません。これをオンにすると、「承認」を押す必要がなくなります。"
+
+msgid "Suits you if you collect payouts yourself."
+msgstr "報酬を自分で引き出す人に向いています。"
+
+msgid "Find the address of the device in your network and open it in a browser."
+msgstr "ネットワーク内での機器のアドレスを調べ、ブラウザーで開いてください。"
+
+msgid "Europe"
+msgstr "ヨーロッパ"
+
+msgid "Keep the wallet open on the screen. Once you leave it, turn this on again."
+msgstr "ウォレットを画面に開いたままにしてください。画面を離れたら、もう一度オンにする必要があります。"
+
+msgid "Payouts"
+msgstr "報酬"
+
+msgid "With this password a payout waits for 30 days. With the password x it comes over Tor."
+msgstr "このパスワードなら、報酬は 30 日間保管されます。パスワードを x にすると、Tor 経由で届きます。"
+
+msgid "For a graphics card, Windows and Linux. The author's fee is 2%. Take version 1.98a or newer: Grin did not work in 1.98. RTX 5000 cards are not promised to work."
+msgstr "グラフィックボード用、Windows と Linux 対応。作者の手数料は 2% です。バージョン 1.98a 以降を使ってください。1.98 では Grin が動きませんでした。RTX 5000 シリーズでの動作は保証されていません。"
+
+msgid "The lowest threshold. Suits you if the wallet is not always open. The pool is small and finds blocks less often."
+msgstr "出金の最低額が最も低いプールです。ウォレットを常に開いておけない人に向いています。小規模なため、ブロックが見つかる頻度は低めです。"
+
+msgid "Save the payouts to a file"
+msgstr "報酬をファイルに保存"
+
+msgid "withdrawal {} GRIN"
+msgstr "出金 {} GRIN"
+
+msgid "Command"
+msgstr "コマンド"
+
+msgid "Turn off"
+msgstr "オフにする"
+
+msgid "Grin needs the Cuckatoo32 algorithm (C32). NBMiner, T-Rex and grin-miner will not do: they do not support Grin or have not been updated for years."
+msgstr "Grin には Cuckatoo32（C32）アルゴリズムが必要です。NBMiner、T-Rex、grin-miner は使えません。Grin に対応していないか、何年も更新されていません。"
+
+msgid "A miner inside a wallet would be dangerous: antivirus programs treat miners as malware and could block the wallet together with your money."
+msgstr "ウォレットにマイニング機能を入れるのは危険です。ウイルス対策ソフトはマイニングソフトをマルウェアとみなすため、ウォレットがお金ごとブロックされるおそれがあります。"
+
+msgid "Copy the server from the pool's website. The password is a PIN of 8 or more digits that you make up; simple ones are refused. It proves that the account is yours: write it down."
+msgstr "サーバーはプールのサイトからコピーしてください。パスワードは自分で決める 8 桁以上の PIN です。単純なものは拒否されます。アカウントが自分のものだと証明するために使うので、書き留めてください。"
+
+msgid "The pool pays by itself, every 2 hours. Keep the wallet open and automatic acceptance on."
+msgstr "プールは 2 時間ごとに自動で支払います。ウォレットを開いたまま、報酬の自動受取をオンにしておいてください。"
+
+msgid "Not on the computer with your wallet"
+msgstr "ウォレットのあるパソコンでは動かさない"
+
+msgid "On an ordinary graphics card mining Grin usually costs more than it brings. Work out your electricity cost first."
+msgstr "普通のグラフィックボードで Grin をマイニングすると、たいてい赤字になります。まず電気代を計算してください。"
+
+msgid "Turn on"
+msgstr "オンにする"
+
+msgid "Other pools also need their password: see lolMiner.exe --help."
+msgstr "ほかのプールではパスワードも必要です。lolMiner.exe --help を参照してください。"
+
+msgid "Payout from {} GRIN · fee {}"
+msgstr "報酬は {} GRIN から · 手数料 {}"
+
+msgid "Asia"
+msgstr "アジア"
+
+msgid "For experienced users: a pool without a central server. You build and run it yourself, and it keeps its own Grin node. The project is young."
+msgstr "経験者向け：中央サーバーのないプールです。自分でビルドして動かし、プログラムが専用の Grin ノードを持ちます。まだ新しいプロジェクトです。"
+
+msgid "Server"
+msgstr "サーバー"
+
+msgid "Open the author's page"
+msgstr "作者のページを開く"
+
+#. runtime
+msgid "The wallet has not checked the chain yet. Try again in a few minutes."
+msgstr "ウォレットはまだチェーンを検証していません。数分後にもう一度お試しください。"
+
+#. runtime
+msgid "Found by the search"
+msgstr "検索で発見"
+
+#. runtime
+msgid "The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout."
+msgstr "レジの注文を読み込めません。注文の支払いを報酬と取り違えないよう、報酬の自動受取はオフのままです。"
+
+#. runtime
+msgid "Received · block {}"
+msgstr "受取済み · ブロック {}"
+
+#. runtime
+msgid "Output"
+msgstr "出力"
+
+#. runtime
+msgid "The smallest payout is 1 GRIN."
+msgstr "報酬の最小額は 1 GRIN です。"
+
+#. runtime
+msgid "receive payouts from a mining pool"
+msgstr "マイニングプールから報酬を受け取る"
+
+#. runtime
+msgid "About when (UTC)"
+msgstr "おおよその日時（UTC）"
+
+msgid "Income"
+msgstr "収益"
+
+msgid "What would mining bring? Take the speed and the power from the description of the device."
+msgstr "マイニングの収益の目安です。速度と消費電力は機器の仕様をご覧ください。"
+
+msgid "Speed, graphs per second"
+msgstr "速度（グラフ/秒）"
+
+msgid "Power, watts"
+msgstr "消費電力（W）"
+
+msgid "Electricity price per kWh"
+msgstr "電気料金（1 kWhあたり）"
+
+msgid "Price of 1 GRIN in the same money"
+msgstr "1 GRINの価格（同じ通貨）"
+
+msgid "Take the exchange rate: {} USDT"
+msgstr "取引所のレートを使う: {} USDT"
+
+msgid "The chain is not checked yet, so the difficulty of the network is not known."
+msgstr "チェーンがまだ検証されていないため、ネットワークの難易度は不明です。"
+
+msgid "Estimate"
+msgstr "試算"
+
+msgid "Enter numbers, for example 36 or 0.1."
+msgstr "数字を入力してください。例: 36、0.1"
+
+msgid "Enter the speed to see the result."
+msgstr "速度を入力すると結果が表示されます。"
+
+msgid "Electricity in a day: {}"
+msgstr "1日の電気代: {}"
+
+msgid "Mining pays off while 1 GRIN costs more than {}."
+msgstr "1 GRINが{}より高い間は採算が取れます。"
+
+msgid "Loss in a day: {}"
+msgstr "1日の赤字: {}"
+
+msgid "Left in a day after electricity: {}"
+msgstr "電気代を引いた1日の残り: {}"
+
+msgid "The whole network: about {} graphs per second, by the chain this wallet has checked."
+msgstr "ネットワーク全体: 毎秒約{}グラフ（このウォレットが検証したチェーンによる）"
+
+msgid "The fee of the pool and the price of the device are not counted. The difficulty and the price of GRIN change, and payouts come unevenly."
+msgstr "プールの手数料と機器の価格は含みません。難易度とGRINの価格は変動し、支払いは一定ではありません。"
+
+msgid "This is a test network: its coins have no price, and pools pay only on the main network."
+msgstr "これはテストネットワークです。コインに価格はなく、プールの支払いはメインネットワークのみです。"
+
+msgid "Payouts cannot arrive"
+msgstr "支払いは届きません"

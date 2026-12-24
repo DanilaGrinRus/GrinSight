@@ -39,6 +39,33 @@ pub(crate) enum WaypointState {
     Conflict(Tip),
 }
 
+/// What one block of the last day cost on average, for whoever counts the
+/// income of a miner: the difference of the total work of two headers of the
+/// chain that was checked. Over an hour where the day is not held.
+fn mean_difficulty(height: u64, work: impl Fn(u64) -> Option<u64>) -> Option<Value> {
+    let last = work(height)?;
+    [1440u64, 60].into_iter().find_map(|blocks| {
+        let first = work(height.checked_sub(blocks)?)?;
+        let mean = last.checked_sub(first)?.checked_div(blocks)?;
+        (mean > 0).then(|| json!({"height": height, "blocks": blocks, "difficulty": mean}))
+    })
+}
+
+#[cfg(test)]
+mod mining_tests {
+    use super::*;
+
+    #[test]
+    fn the_difficulty_is_the_mean_of_a_day_or_of_an_hour_that_is_held() {
+        let told = |height, held: u64| mean_difficulty(height, |at| (at >= held && at <= height).then(|| at.saturating_mul(80_000_000)));
+        assert_eq!(told(5000, 0), Some(json!({"height": 5000, "blocks": 1440, "difficulty": 80_000_000u64})));
+        assert_eq!(told(5000, 4900), Some(json!({"height": 5000, "blocks": 60, "difficulty": 80_000_000u64})));
+        assert_eq!(told(5000, 4980), None);
+        assert_eq!(told(30, 0), None);
+        assert_eq!(mean_difficulty(5000, |_| Some(7)), None, "headers without work tell nothing");
+    }
+}
+
 impl From<Option<Tip>> for WaypointState {
     fn from(tip: Option<Tip>) -> Self {
         tip.map_or(Self::None, Self::Waiting)
@@ -455,6 +482,8 @@ impl Node {
                     let cursor = wallet.selected.filter(|_| !wallet.provisional)
                         .map(|tip| (tip.height, tip.hash));
                     obj.insert("verified_cursor".into(), json!(cursor));
+                    obj.insert("mining".into(), json!(cursor.and_then(|(height, _)|
+                        mean_difficulty(height, |at| self.chain.header_at(at).ok().flatten().map(|h| h.pow.total_difficulty.to_num())))));
                     obj.insert("peer_discovery".into(), self.peer_discovery(data.get("peer_addresses") == Some(&json!(true))));
                     obj.insert("sync_phases".into(), self.phases.report());
                     obj.insert("sync_stages".into(), self.stages.report());

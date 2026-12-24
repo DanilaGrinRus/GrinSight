@@ -225,6 +225,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "by_search": o.old,
                     "coinbase": o.coinbase,
                     "spent_height": o.spent,
+                    "automatic": o.automatic,
                 })
             })
             .collect();

@@ -1,0 +1,297 @@
+// The page of a miner (ADR-068): the address for a pool, payouts taken with
+// nobody at the screen, and how to set up pools and programs. The wallet
+// itself never mines and never starts a miner.
+import { Field, AddressLine, Sheet } from "flows.slint";
+import { Btn, Card, FormError, Heading, Icons, Muted, Segmented, Segment } from "parts.slint";
+import { Theme, Device, Settings } from "theme.slint";
+import { Miner, MinerPayout, MinerIncome } from "miner-state.slint";
+import { Marketplace } from "marketplace.slint";
+
+component Words inherits Text {
+    color: Theme.text;
+    font-size: 14px;
+    wrap: word-wrap;
+    min-width: 0px;
+}
+
+component Titled inherits Card {
+    in property <string> title;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        Heading { text: root.title; wrap: word-wrap; min-width: 0px; }
+        @children
+    }
+}
+
+// A value to type into a device or a program, with a button that copies it.
+component CopyRow inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    private property <bool> copied;
+    changed value => { root.copied = false; }
+    spacing: 2px;
+    Muted { text: root.label; font-size: 12px; }
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            shown := Words {
+                width: parent.width;
+                text: root.value;
+                wrap: char-wrap;
+                font-size: 13px;
+                vertical-alignment: center;
+                accessible-role: text;
+                accessible-label: root.label + ": " + self.text;
+            }
+            min-height: max(32px, shown.preferred-height);
+            hidden := TextInput { visible: false; width: 0px; height: 0px; text: root.value; read-only: true; }
+        }
+        VerticalLayout {
+            alignment: start;
+            Btn {
+                size: S;
+                text: root.copied ? @tr("Copied") : @tr("Copy");
+                clicked => { hidden.select-all(); hidden.copy(); hidden.clear-selection(); root.copied = true; }
+            }
+        }
+    }
+}
+
+component Tab inherits Segment {
+    in property <int> number;
+    callback picked();
+    selected: Miner.view == root.number;
+    clicked => { Miner.view = root.number; root.picked(); }
+}
+
+component PayoutRow inherits HorizontalLayout {
+    in property <MinerPayout> payout;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    spacing: 12px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 2px;
+        Text { text: root.payout.amount + " GRIN"; color: Theme.text; font-size: 14px; font-weight: 600; }
+        Text { text: root.payout.words; color: root.payout.settled ? Theme.muted : Theme.warn; font-size: 12px; wrap: word-wrap; min-width: 0px; }
+    }
+    Text { text: root.payout.made; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+}
+
+struct PoolServer {
+    place: string,
+    address: string,
+}
+
+component PoolCard inherits Titled {
+    in property <string> terms;
+    in property <string> suits;
+    in property <[PoolServer]> servers;
+    in property <string> user;
+    in property <string> password;
+    in property <string> password-note;
+    in property <string> payout;
+    in property <int> page;
+    Words { text: root.suits; }
+    Muted { text: root.terms; }
+    for server in root.servers: CopyRow { label: @tr("Server") + (server.place != "" ? " · " + server.place : ""); value: server.address; }
+    CopyRow { label: @tr("User"); value: root.user; }
+    if root.password != "": CopyRow { label: @tr("Password"); value: root.password; }
+    if root.password-note != "": Muted { text: root.password-note; }
+    Words { text: root.payout; }
+    Btn { text: @tr("Open the pool's page"); clicked => { Miner.open-page(root.page); } }
+}
+
+export component MinerSheet inherits Sheet {
+    in property <[string]> groups;
+    in property <string> address;
+    in property <bool> reachable;
+    in property <bool> testnet;
+    private property <string> user: root.address + ".rig1";
+    init => { if Miner.least == "" { Miner.least = Settings.miner-least; } }
+    title: @tr("Miner payouts");
+    title-icon: Icons.incoming-payment;
+    full-page: true;
+    close-icon: true;
+    can-close: !Miner.busy;
+    card-width: 680px;
+    row-spacing: 14px;
+    if !Device.phone: Segmented {
+        Row {
+            Tab { text: @tr("Payouts"); number: 0; picked => { root.rewind-body(); } }
+            Tab { text: @tr("Pools"); number: 1; picked => { root.rewind-body(); } }
+            Tab { text: @tr("Programs"); number: 2; picked => { root.rewind-body(); } }
+            Tab { text: @tr("Income"); number: 3; picked => { root.rewind-body(); } }
+        }
+    }
+    if Device.phone: Segmented {
+        Row {
+            Tab { text: @tr("Payouts"); number: 0; picked => { root.rewind-body(); } }
+            Tab { text: @tr("Pools"); number: 1; picked => { root.rewind-body(); } }
+        }
+        Row {
+            Tab { text: @tr("Programs"); number: 2; picked => { root.rewind-body(); } }
+            Tab { text: @tr("Income"); number: 3; picked => { root.rewind-body(); } }
+        }
+    }
+
+    if Miner.view != 0 && root.testnet: Muted {
+        text: Theme.caution + @tr("This is a test network: its coins have no price, and pools pay only on the main network.");
+        color: Theme.warn; font-size: 14px;
+    }
+
+    // ── payouts
+    if Miner.view == 0: Words { text: @tr("GrinSight does not mine. Here it receives what a pool pays you. Mining needs an ASIC or a separate program."); }
+    if Miner.view == 0: Muted { text: @tr("A miner inside a wallet would be dangerous: antivirus programs treat miners as malware and could block the wallet together with your money."); }
+    if Miner.view == 0: AddressLine { groups: root.groups; full: root.address; per-row: Device.phone ? 5 : 8; with-qr: true; }
+    if Miner.view == 0: Muted { text: @tr("This is your address for the pool. A miner never needs your recovery words or your password."); }
+    if Miner.view == 0 && !root.reachable: Muted {
+        text: Theme.caution + @tr("Your address is not reachable over Tor yet: a payout will not arrive.");
+        color: Theme.warn;
+    }
+    if Miner.view == 0: Titled {
+        title: Miner.on ? @tr("Payouts are accepted by themselves") : @tr("Accept payouts by themselves");
+        if Miner.on: Words { text: @tr("From {} GRIN. Smaller payments wait for you.", Miner.least); }
+        if Miner.on && !Miner.ready: Muted { text: Theme.caution + @tr("The chain is not checked yet. Until then every payment waits for you."); color: Theme.warn; }
+        if !Miner.on: Words { text: @tr("A pool pays at any hour and waits less than a minute. When this is on, you do not have to press Accept."); }
+        if !Miner.on: Field {
+            label: @tr("Smallest payout, GRIN"); plain: true; text <=> Miner.least; enabled: !Miner.busy;
+            accepted => { Miner.turn-on(Miner.least, Miner.password); }
+        }
+        if !Miner.on: Field {
+            label: @tr("Wallet password"); password-field: true; text <=> Miner.password; enabled: !Miner.busy;
+            accepted => { Miner.turn-on(Miner.least, Miner.password); }
+        }
+        if !Miner.on: Btn {
+            kind: primary; size: L; busy: Miner.busy; busy-text: @tr("Turning on…"); enabled: Miner.least != "" && Miner.password != "";
+            text: @tr("Turn on");
+            clicked => { Miner.turn-on(Miner.least, Miner.password); }
+        }
+        if Miner.on: Btn { text: @tr("Turn off"); busy: Miner.busy; clicked => { Miner.turn-off(); } }
+        if Miner.error != "": FormError { text: Miner.error; }
+        Muted { text: @tr("A payment is accepted from anyone who knows your address, not only from the pool. Nobody can take coins from you this way."); }
+        Muted { text: Device.phone ? @tr("Keep the wallet open on the screen. Once you leave it, turn this on again.") : @tr("Keep the wallet open. After it is locked, turn this on again."); }
+        Muted { text: @tr("Only GrinSight is sure to find such payouts from the recovery words, until you spend them or move them to standard keys."); }
+    }
+    if Miner.view == 0: Heading { text: @tr("Received"); }
+    if Miner.view == 0 && Miner.payouts.length == 0: Muted { text: @tr("No payouts yet. A payment you accept yourself is in “All payments”."); }
+    if Miner.view == 0 && Miner.payouts.length > 0: Words { text: @tr("In a day: {} GRIN · in 30 days: {} GRIN", Miner.day, Miner.month); }
+    if Miner.view == 0: VerticalLayout {
+        spacing: 2px;
+        for payout in Miner.payouts: PayoutRow { payout: payout; }
+    }
+    if Miner.view == 0 && Miner.more > 0: Muted { text: @tr("Earlier payouts: {}. They are in the file.", Miner.more); }
+    if Miner.view == 0 && Miner.payouts.length > 0: Btn { text: @tr("Save the payouts to a file"); enabled: !Miner.busy; clicked => { Miner.save(); } }
+    if Miner.view == 0 && Miner.note != "": Muted { text: Miner.note; }
+
+    // ── pools
+    if Miner.view == 1: Titled {
+        title: @tr("Where to start");
+        Words { text: "1. " + @tr("Choose a pool below."); }
+        Words { text: "2. " + @tr("Copy its server and your user name into the ASIC, or into the program on another computer."); }
+        Words { text: "3. " + @tr("Check on the pool's website that it sees your device. This usually takes a few minutes."); }
+        Words { text: "4. " + @tr("The first payout comes after a day at the earliest: new coins mature for 1,440 blocks."); }
+        Muted { text: @tr("On an ordinary graphics card mining Grin usually costs more than it brings. Work out your electricity cost first."); }
+    }
+    if Miner.view == 1 && !root.testnet: PoolCard {
+        title: "2Miners"; page: 0; user: root.user; password: "x";
+        suits: @tr("The largest pool. Suits you if the wallet is always open.");
+        terms: @tr("Payout from {} GRIN · fee {}", "50", "1%");
+        servers: [
+            { place: @tr("Europe"), address: "grin.2miners.com:3030" },
+            { place: @tr("USA"), address: "us-grin.2miners.com:3030" },
+            { place: @tr("Asia"), address: "asia-grin.2miners.com:3030" },
+        ];
+        payout: @tr("The pool pays by itself, every 2 hours. Keep the wallet open and automatic acceptance on.");
+    }
+    if Miner.view == 1 && !root.testnet: PoolCard {
+        title: "Grinium"; page: 1; user: root.user;
+        suits: @tr("Suits you if you collect payouts yourself.");
+        terms: @tr("Payout from {} GRIN · fee {}", "25", "0%") + " · " + @tr("withdrawal {} GRIN", "0.04");
+        password-note: @tr("Copy the server from the pool's website. The password is a PIN of 8 or more digits that you make up; simple ones are refused. It proves that the account is yours: write it down.");
+        payout: @tr("Open the wallet, ask for the payout on the website and press Accept here. If it does not come over Tor, take it there as a Slatepack text.");
+    }
+    if Miner.view == 1 && !root.testnet: PoolCard {
+        title: "lepool"; page: 2; user: root.user; password: "slatepack";
+        suits: @tr("The lowest threshold. Suits you if the wallet is not always open. The pool is small and finds blocks less often.");
+        terms: @tr("Payout from {} GRIN · fee {}", "10", "0.5%");
+        servers: [{ place: "", address: "stratum+tcp://grin.lepool.lol:3416" }];
+        password-note: @tr("With this password a payout waits for 30 days. With the password x it comes over Tor.");
+        payout: @tr("Take the text of the payout on the website, paste it into Receive, and give the reply back on the pool's page.");
+    }
+    if Miner.view == 1 && !root.testnet: Titled {
+        title: "G2Pool";
+        Words { text: @tr("For experienced users: a pool without a central server. You build and run it yourself, and it keeps its own Grin node. The project is young."); }
+        Btn { text: @tr("Open the project's page"); clicked => { Miner.open-page(3); } }
+    }
+    if Miner.view == 1: Muted { text: @tr("Settings checked on {} on the pools' own pages. They change: compare them with the page before you start.", "24.12.2026"); }
+
+    // ── programs
+    if Miner.view == 2: Titled {
+        title: Theme.caution + @tr("Not on the computer with your wallet");
+        Words { text: @tr("Most miners are closed programs made by strangers. Run them on a separate machine and download them only from the author's page."); }
+        Words { text: @tr("Antivirus programs often flag miners, even honest ones, because intruders install the same software. Do not switch the protection off on the computer with your wallet."); }
+    }
+    if Miner.view == 2 && !root.testnet: Titled {
+        title: "iPollo G1, G1 Mini";
+        Words { text: @tr("An ASIC is a separate device: no third-party program on your computer."); }
+        Words { text: "1. " + @tr("Find the address of the device in your network and open it in a browser."); }
+        Words { text: "2. " + @tr("Open Miners → Pool Configuration and choose Coin: GRIN."); }
+        Words { text: "3. " + @tr("Pool 1 is the server of the pool, Pool1 worker is your user name, Pool1 password is the password for the pool."); }
+        CopyRow { label: "Pool1 worker"; value: root.address + ".g1"; }
+        Muted { text: @tr("If the server is not accepted, put stratum+tcp:// in front of it. Other firmware may name the fields differently."); }
+    }
+    if Miner.view == 2 && !root.testnet: Titled {
+        title: "lolMiner";
+        Words { text: @tr("For a graphics card, Windows and Linux. The author's fee is 2%. Take version 1.98a or newer: Grin did not work in 1.98. RTX 5000 cards are not promised to work."); }
+        CopyRow { label: @tr("Command"); value: "lolMiner.exe --coin GRIN-C32 --pool grin.2miners.com:3030 --user " + root.user; }
+        Muted { text: @tr("Other pools also need their password: see lolMiner.exe --help."); }
+        Btn { text: @tr("Open the author's page"); clicked => { Miner.open-page(4); } }
+    }
+    if Miner.view == 2 && !root.testnet: Titled {
+        title: "GMiner";
+        Words { text: @tr("For a graphics card, Windows and Linux. The command is from the 2Miners pool; the program's own list no longer names the Grin algorithm. Try lolMiner first."); }
+        CopyRow { label: @tr("Command"); value: "miner.exe --algo cuckatoo32 --server grin.2miners.com:3030 --user " + root.user; }
+        Btn { text: @tr("Open the author's page"); clicked => { Miner.open-page(5); } }
+    }
+    if Miner.view == 2: Muted { text: @tr("Grin needs the Cuckatoo32 algorithm (C32). NBMiner, T-Rex and grin-miner will not do: they do not support Grin or have not been updated for years."); }
+    if Miner.view == 2: Muted { text: @tr("Commands checked on {} on the authors' pages. GrinSight did not run them.", "24.12.2026"); }
+
+    // ── income
+    if Miner.view == 3: Words { text: @tr("What would mining bring? Take the speed and the power from the description of the device."); }
+    if Miner.view == 3: Field { label: @tr("Speed, graphs per second"); plain: true; text <=> Miner.speed; accepted => { Miner.keep-rig(); } }
+    if Miner.view == 3: Field { label: @tr("Power, watts"); plain: true; text <=> Miner.watts; accepted => { Miner.keep-rig(); } }
+    if Miner.view == 3: Field { label: @tr("Electricity price per kWh"); plain: true; text <=> Miner.kwh; accepted => { Miner.keep-rig(); } }
+    if Miner.view == 3: Field { label: @tr("Price of 1 GRIN in the same money"); plain: true; text <=> Miner.price; }
+    if Miner.view == 3 && Marketplace.exchange-enabled: VerticalLayout {
+        for quote in Marketplace.quotes: VerticalLayout {
+            if quote.asset == "USDT" && !quote.stale && quote.rate != "": Btn {
+                size: S; text: @tr("Take the exchange rate: {} USDT", quote.rate);
+                clicked => { Miner.price = quote.rate; }
+            }
+        }
+    }
+    if Miner.view == 3 && Miner.difficulty <= 0: Muted {
+        text: Theme.caution + @tr("The chain is not checked yet, so the difficulty of the network is not known.");
+        color: Theme.warn;
+    }
+    if Miner.view == 3 && Miner.difficulty > 0 && !root.testnet: box := Titled {
+        private property <MinerIncome> sum: Miner.income(Miner.speed, Miner.watts, Miner.kwh, Miner.price, Miner.difficulty);
+        title: @tr("Estimate");
+        if box.sum.wrong: FormError { text: @tr("Enter numbers, for example 36 or 0.1."); }
+        if !box.sum.wrong && box.sum.grin-day == "": Muted { text: @tr("Enter the speed to see the result."); }
+        if box.sum.grin-day != "": Words { text: @tr("In a day: {} GRIN · in 30 days: {} GRIN", box.sum.grin-day, box.sum.grin-month); font-size: 16px; font-weight: 600; }
+        if box.sum.power-day != "": Words { text: @tr("Electricity in a day: {}", box.sum.power-day); }
+        if box.sum.break-even != "": Words { text: @tr("Mining pays off while 1 GRIN costs more than {}.", box.sum.break-even); }
+        if box.sum.result != "": Words {
+            text: box.sum.loss ? @tr("Loss in a day: {}", box.sum.result) : @tr("Left in a day after electricity: {}", box.sum.result);
+            color: box.sum.loss ? Theme.failure : Theme.state-ok; font-weight: 600;
+        }
+        Muted { text: @tr("The whole network: about {} graphs per second, by the chain this wallet has checked.", Miner.network); }
+    }
+    if Miner.view == 3: Muted { text: @tr("The fee of the pool and the price of the device are not counted. The difficulty and the price of GRIN change, and payouts come unevenly."); }
+    if (Miner.view == 1 || Miner.view == 2) && Miner.link-failed: FormError { text: @tr("The browser could not be opened."); }
+}

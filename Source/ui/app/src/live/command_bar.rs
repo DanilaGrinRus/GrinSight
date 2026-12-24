@@ -205,11 +205,14 @@ pub(super) fn command_hits(text: &str) -> Vec<crate::ui::CommandHit> {
     hits
 }
 
-/// What this wallet's line finds: the till is a place only where it is switched on.
+/// What this wallet's line finds: the till and the page of a miner are places only where they are switched on.
 fn hits_here(app: &App, text: &str) -> Vec<crate::ui::CommandHit> {
     let mut hits = command_hits(text);
     if !app.global::<crate::ui::Settings>().get_till_enabled() {
         hits.retain(|hit| hit.id != "till");
+    }
+    if !app.global::<crate::ui::Settings>().get_miner_enabled() {
+        hits.retain(|hit| hit.id != "miner");
     }
     hits
 }
@@ -265,6 +268,7 @@ pub(super) fn pick_place(app: &App, id: &str) {
             commands.set_invoice_amount(SharedString::new());
             app.set_sheet(4);
         }
+        "miner" if app.global::<crate::ui::Settings>().get_miner_enabled() => app.set_sheet(30),
         "till" if app.global::<crate::ui::Settings>().get_till_enabled() => app.set_sheet(29),
         "contacts" => app.invoke_address_book(),
         "my-contact" => app.set_sheet(23),

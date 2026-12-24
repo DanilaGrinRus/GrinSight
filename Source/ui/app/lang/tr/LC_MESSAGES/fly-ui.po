@@ -7908,6 +7908,7 @@ msgstr "Ücret dâhil tutar"
 msgid "no"
 msgstr "hayır"
 
+#. runtime
 msgid "yes"
 msgstr "evet"
 
@@ -11943,3 +11944,306 @@ msgstr "Çekme işlemi cüzdanda kapatıldı. Borsa yine de gönderirse coinler 
 #. runtime
 msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
 msgstr "Aynı görünen bir ada sahip bir kişiniz zaten var. Bu kişi “{}” adıyla kaydedildi. Ödemeden önce adı kontrol edin."
+
+msgid "Received"
+msgstr "Alınan"
+
+msgid "Keep the wallet open. After it is locked, turn this on again."
+msgstr "Cüzdanı açık tutun. Kilitlendikten sonra otomatik kabulü yeniden açın."
+
+msgid "The browser could not be opened."
+msgstr "Tarayıcı açılamadı."
+
+msgid "The first payout comes after a day at the earliest: new coins mature for 1,440 blocks."
+msgstr "İlk ödeme en erken bir gün sonra gelir: yeni coinler 1440 blokta olgunlaşır."
+
+msgid "Settings checked on {} on the pools' own pages. They change: compare them with the page before you start."
+msgstr "Ayarlar {} tarihinde havuzların kendi sayfalarıyla karşılaştırıldı. Değişebilirler: başlamadan önce sayfaya bakıp karşılaştırın."
+
+msgid "Only GrinSight is sure to find such payouts from the recovery words, until you spend them or move them to standard keys."
+msgstr "Bu ödemeleri harcayana veya standart anahtarlara taşıyana kadar kurtarma kelimeleriyle kesin olarak yalnızca GrinSight bulabilir."
+
+msgid "Open the wallet, ask for the payout on the website and press Accept here. If it does not come over Tor, take it there as a Slatepack text."
+msgstr "Cüzdanı açın, web sitesinde ödemeyi isteyin ve burada “Kabul et” düğmesine basın. Ödeme Tor üzerinden gelmezse siteden Slatepack metni olarak alın."
+
+msgid "No payouts yet. A payment you accept yourself is in “All payments”."
+msgstr "Henüz havuz ödemesi yok. Kendiniz kabul ettiğiniz ödemeler “Tüm ödemeler” bölümündedir."
+
+msgid "GrinSight does not mine. Here it receives what a pool pays you. Mining needs an ASIC or a separate program."
+msgstr "GrinSight madencilik yapmaz. Burada havuzun size yaptığı ödemeleri alır. Madencilik için ASIC veya ayrı bir program gerekir."
+
+msgid "The chain is not checked yet. Until then every payment waits for you."
+msgstr "Zincir henüz kontrol edilmedi. O zamana kadar her ödeme onayınızı bekler."
+
+msgid "Open the pool's page"
+msgstr "Havuzun sayfasını aç"
+
+msgid "Take the text of the payout on the website, paste it into Receive, and give the reply back on the pool's page."
+msgstr "Web sitesinden ödeme metnini alın, “Al” bölümüne yapıştırın ve yanıtı havuzun sayfasına geri girin."
+
+msgid "Pool 1 is the server of the pool, Pool1 worker is your user name, Pool1 password is the password for the pool."
+msgstr "Pool 1 havuzun sunucusu, Pool1 worker kullanıcı adınız, Pool1 password ise havuz parolasıdır."
+
+msgid "Payouts are accepted by themselves"
+msgstr "Havuz ödemeleri kendiliğinden kabul ediliyor"
+
+msgid "In a day: {} GRIN · in 30 days: {} GRIN"
+msgstr "Bir günde: {} GRIN · 30 günde: {} GRIN"
+
+msgid "Choose a pool below."
+msgstr "Aşağıdan bir havuz seçin."
+
+msgid "An ASIC is a separate device: no third-party program on your computer."
+msgstr "ASIC ayrı bir cihazdır: bilgisayarınıza başkasının programını kurmanız gerekmez."
+
+msgid "Earlier payouts: {}. They are in the file."
+msgstr "Önceki ödemeler: {}. Dosyada yer alırlar."
+
+msgid "Your address is not reachable over Tor yet: a payout will not arrive."
+msgstr "Adresinize Tor üzerinden henüz ulaşılamıyor: havuz ödemesi gelmez."
+
+#. runtime
+msgid "Miner payouts"
+msgstr "Madenci ödemeleri"
+
+msgid "Copy its server and your user name into the ASIC, or into the program on another computer."
+msgstr "Havuzun sunucusunu ve kullanıcı adınızı ASIC’e veya başka bir bilgisayardaki programa girin."
+
+msgid "If the server is not accepted, put stratum+tcp:// in front of it. Other firmware may name the fields differently."
+msgstr "Sunucu kabul edilmezse başına stratum+tcp:// ekleyin. Başka bir aygıt yazılımında alanların adları farklı olabilir."
+
+msgid "Open Miners → Pool Configuration and choose Coin: GRIN."
+msgstr "Miners → Pool Configuration bölümünü açın ve Coin: GRIN seçin."
+
+msgid "Accept payouts by themselves"
+msgstr "Ödemeleri otomatik kabul et"
+
+msgid "Commands checked on {} on the authors' pages. GrinSight did not run them."
+msgstr "Komutlar {} tarihinde geliştiricilerin sayfalarıyla karşılaştırıldı. GrinSight bunları çalıştırmadı."
+
+msgid "A payment is accepted from anyone who knows your address, not only from the pool. Nobody can take coins from you this way."
+msgstr "Yalnızca havuzdan değil, adresinizi bilen herkesten ödeme kabul edilir. Bu yolla kimse coinlerinizi alamaz."
+
+msgid "Programs"
+msgstr "Programlar"
+
+msgid "The largest pool. Suits you if the wallet is always open."
+msgstr "En büyük havuz. Cüzdanınız hep açıksa size uygundur."
+
+msgid "Check on the pool's website that it sees your device. This usually takes a few minutes."
+msgstr "Havuzun web sitesinde cihazınızın göründüğünü kontrol edin. Bu genellikle birkaç dakika sürer."
+
+msgid "For miners"
+msgstr "Madenciler için"
+
+msgid "User"
+msgstr "Kullanıcı"
+
+msgid "For a graphics card, Windows and Linux. The command is from the 2Miners pool; the program's own list no longer names the Grin algorithm. Try lolMiner first."
+msgstr "Ekran kartı için, Windows ve Linux. Komut 2Miners havuzundan alındı; programın kendi listesinde Grin algoritması artık yok. Önce lolMiner’ı deneyin."
+
+msgid "Most miners are closed programs made by strangers. Run them on a separate machine and download them only from the author's page."
+msgstr "Madencilik programlarının çoğu, tanımadığınız kişilerin yazdığı kapalı kodlu programlardır. Onları ayrı bir bilgisayarda çalıştırın ve yalnızca geliştiricinin sayfasından indirin."
+
+msgid "Show the page of miner payouts"
+msgstr "Madenci ödemeleri sayfasını göster"
+
+msgid "Turning on…"
+msgstr "Açılıyor…"
+
+msgid "Open the project's page"
+msgstr "Projenin sayfasını aç"
+
+msgid "Open miner payouts"
+msgstr "Madenci ödemelerini aç"
+
+msgid "Payouts will be accepted after the chain check"
+msgstr "Havuz ödemeleri zincir kontrolünden sonra kabul edilecek"
+
+msgid "This is your address for the pool. A miner never needs your recovery words or your password."
+msgstr "Bu, havuza vereceğiniz adresinizdir. Madencilik için kurtarma kelimeleriniz veya parolanız asla gerekmez."
+
+msgid "Antivirus programs often flag miners, even honest ones, because intruders install the same software. Do not switch the protection off on the computer with your wallet."
+msgstr "Antivirüsler, dürüst olanlar dâhil madencilik programlarını sık sık işaretler, çünkü saldırganlar da aynı programları kurar. Cüzdanınızın bulunduğu bilgisayarda korumayı kapatmayın."
+
+msgid "USA"
+msgstr "ABD"
+
+msgid "Pools"
+msgstr "Havuzlar"
+
+msgid "Smallest payout, GRIN"
+msgstr "En küçük ödeme, GRIN"
+
+msgid "From {} GRIN. Smaller payments wait for you."
+msgstr "En az {} GRIN. Daha küçük ödemeler onayınızı bekler."
+
+msgid "Where to start"
+msgstr "Nereden başlamalı"
+
+msgid "A pool pays at any hour and waits less than a minute. When this is on, you do not have to press Accept."
+msgstr "Havuz günün her saatinde ödeme yapabilir ve bir dakikadan az bekler. Otomatik kabul açıkken “Kabul et” düğmesine basmanız gerekmez."
+
+msgid "Suits you if you collect payouts yourself."
+msgstr "Ödemeleri kendiniz alıyorsanız size uygundur."
+
+msgid "Find the address of the device in your network and open it in a browser."
+msgstr "Cihazın ağınızdaki adresini bulun ve tarayıcıda açın."
+
+msgid "Europe"
+msgstr "Avrupa"
+
+msgid "Keep the wallet open on the screen. Once you leave it, turn this on again."
+msgstr "Cüzdanı ekranda açık tutun. Cüzdandan çıkarsanız otomatik kabulü yeniden açın."
+
+msgid "Payouts"
+msgstr "Havuz ödemeleri"
+
+msgid "With this password a payout waits for 30 days. With the password x it comes over Tor."
+msgstr "Bu parolayla ödeme 30 gün bekler. x parolasıyla Tor üzerinden gelir."
+
+msgid "For a graphics card, Windows and Linux. The author's fee is 2%. Take version 1.98a or newer: Grin did not work in 1.98. RTX 5000 cards are not promised to work."
+msgstr "Ekran kartı için, Windows ve Linux. Geliştiricinin ücreti %2. 1.98a veya daha yeni bir sürüm kullanın: Grin 1.98 sürümünde çalışmıyordu. RTX 5000 kartlarda çalışacağı garanti edilmiyor."
+
+msgid "The lowest threshold. Suits you if the wallet is not always open. The pool is small and finds blocks less often."
+msgstr "En düşük eşik. Cüzdanınız her zaman açık değilse size uygundur. Havuz küçüktür ve daha seyrek blok bulur."
+
+msgid "Save the payouts to a file"
+msgstr "Ödemeleri dosyaya kaydet"
+
+msgid "withdrawal {} GRIN"
+msgstr "çekme {} GRIN"
+
+msgid "Command"
+msgstr "Komut"
+
+msgid "Turn off"
+msgstr "Kapat"
+
+msgid "Grin needs the Cuckatoo32 algorithm (C32). NBMiner, T-Rex and grin-miner will not do: they do not support Grin or have not been updated for years."
+msgstr "Grin için Cuckatoo32 (C32) algoritması gerekir. NBMiner, T-Rex ve grin-miner uygun değildir: Grin’i desteklemiyorlar veya yıllardır güncellenmediler."
+
+msgid "A miner inside a wallet would be dangerous: antivirus programs treat miners as malware and could block the wallet together with your money."
+msgstr "Cüzdanın içinde bir madencilik programı olması tehlikeli olurdu: antivirüsler bu programları zararlı sayar ve cüzdanı paranızla birlikte engelleyebilir."
+
+msgid "Copy the server from the pool's website. The password is a PIN of 8 or more digits that you make up; simple ones are refused. It proves that the account is yours: write it down."
+msgstr "Sunucuyu havuzun web sitesinden kopyalayın. Parola, sizin belirlediğiniz en az 8 haneli bir PIN’dir; basit olanlar kabul edilmez. Hesabın size ait olduğunu bununla kanıtlarsınız: bir yere yazın."
+
+msgid "The pool pays by itself, every 2 hours. Keep the wallet open and automatic acceptance on."
+msgstr "Havuz 2 saatte bir kendiliğinden ödeme yapar. Cüzdanı ve otomatik kabulü açık tutun."
+
+msgid "Not on the computer with your wallet"
+msgstr "Cüzdanınızın olduğu bilgisayarda değil"
+
+msgid "On an ordinary graphics card mining Grin usually costs more than it brings. Work out your electricity cost first."
+msgstr "Sıradan bir ekran kartıyla Grin madenciliği genellikle kazandırdığından pahalıya gelir. Önce elektrik giderinizi hesaplayın."
+
+msgid "Turn on"
+msgstr "Aç"
+
+msgid "Other pools also need their password: see lolMiner.exe --help."
+msgstr "Diğer havuzlar parola da ister: lolMiner.exe --help çıktısına bakın."
+
+msgid "Payout from {} GRIN · fee {}"
+msgstr "En küçük ödeme {} GRIN · ücret {}"
+
+msgid "Asia"
+msgstr "Asya"
+
+msgid "For experienced users: a pool without a central server. You build and run it yourself, and it keeps its own Grin node. The project is young."
+msgstr "Deneyimli kullanıcılar için: merkezi sunucusu olmayan bir havuz. Programı kendiniz derleyip çalıştırırsınız; program kendi Grin düğümünü de çalıştırır. Proje henüz yeni."
+
+msgid "Server"
+msgstr "Sunucu"
+
+msgid "Open the author's page"
+msgstr "Geliştiricinin sayfasını aç"
+
+#. runtime
+msgid "The wallet has not checked the chain yet. Try again in a few minutes."
+msgstr "Cüzdan zinciri henüz kontrol etmedi. Birkaç dakika sonra yeniden deneyin."
+
+#. runtime
+msgid "Found by the search"
+msgstr "Aramayla bulundu"
+
+#. runtime
+msgid "The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout."
+msgstr "Kasa siparişleri okunamıyor. Bir sipariş ödemesi havuz ödemesi sanılmasın diye otomatik kabul kapalı kalıyor."
+
+#. runtime
+msgid "Received · block {}"
+msgstr "Alındı · blok: {}"
+
+#. runtime
+msgid "Output"
+msgstr "Çıktı"
+
+#. runtime
+msgid "The smallest payout is 1 GRIN."
+msgstr "En küçük ödeme 1 GRIN’dir."
+
+#. runtime
+msgid "receive payouts from a mining pool"
+msgstr "madencilik havuzundan ödeme al"
+
+#. runtime
+msgid "About when (UTC)"
+msgstr "Yaklaşık zaman (UTC)"
+
+msgid "Income"
+msgstr "Gelir"
+
+msgid "What would mining bring? Take the speed and the power from the description of the device."
+msgstr "Madencilik ne kazandırır? Hızı ve gücü cihazın açıklamasından alın."
+
+msgid "Speed, graphs per second"
+msgstr "Hız, saniyede graf"
+
+msgid "Power, watts"
+msgstr "Güç, vat"
+
+msgid "Electricity price per kWh"
+msgstr "Elektriğin kWh fiyatı"
+
+msgid "Price of 1 GRIN in the same money"
+msgstr "1 GRIN fiyatı, aynı para biriminde"
+
+msgid "Take the exchange rate: {} USDT"
+msgstr "Borsa kurunu al: {} USDT"
+
+msgid "The chain is not checked yet, so the difficulty of the network is not known."
+msgstr "Zincir henüz kontrol edilmedi, bu yüzden ağın zorluğu bilinmiyor."
+
+msgid "Estimate"
+msgstr "Tahmin"
+
+msgid "Enter numbers, for example 36 or 0.1."
+msgstr "Sayı girin, örneğin 36 veya 0.1."
+
+msgid "Enter the speed to see the result."
+msgstr "Sonucu görmek için hızı girin."
+
+msgid "Electricity in a day: {}"
+msgstr "Günlük elektrik: {}"
+
+msgid "Mining pays off while 1 GRIN costs more than {}."
+msgstr "1 GRIN {} üzerinde olduğu sürece madencilik kâr eder."
+
+msgid "Loss in a day: {}"
+msgstr "Günlük zarar: {}"
+
+msgid "Left in a day after electricity: {}"
+msgstr "Elektrikten sonra günlük kalan: {}"
+
+msgid "The whole network: about {} graphs per second, by the chain this wallet has checked."
+msgstr "Tüm ağ: saniyede yaklaşık {} graf, bu cüzdanın kontrol ettiği zincire göre."
+
+msgid "The fee of the pool and the price of the device are not counted. The difficulty and the price of GRIN change, and payouts come unevenly."
+msgstr "Havuz ücreti ve cihazın fiyatı hesaba katılmadı. Zorluk ve GRIN fiyatı değişir, ödemeler düzensiz gelir."
+
+msgid "This is a test network: its coins have no price, and pools pay only on the main network."
+msgstr "Bu bir test ağıdır: coinlerinin fiyatı yoktur, havuzlar yalnızca ana ağda ödeme yapar."
+
+msgid "Payouts cannot arrive"
+msgstr "Ödemeler ulaşmaz"

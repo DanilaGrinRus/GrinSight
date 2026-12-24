@@ -1,3 +1,4 @@
+import { Miner } from "miner-state.slint";
 import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError } from "parts.slint";
 // Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
 
@@ -755,6 +756,21 @@ export component SettingsSheet inherits Sheet {
                         sign: RowSigns.coins;
                         title: @tr("Open the till");
                         clicked => { root.open(29); }
+                    }
+                }
+                if root.live: RowGroup {
+                    caption: @tr("For miners");
+                    SwitchRow {
+                        sign: RowSigns.receive;
+                        title: @tr("Show the page of miner payouts");
+                        on: Settings.miner-enabled;
+                        toggled(v) => { Settings.miner-enabled = v; Settings.save(); if !v { Miner.turn-off(); } }
+                    }
+                    if Settings.miner-enabled: RowLine { }
+                    if Settings.miner-enabled: LinkRow {
+                        sign: RowSigns.coins;
+                        title: @tr("Open miner payouts");
+                        clicked => { root.open(30); }
                     }
                 }
             }

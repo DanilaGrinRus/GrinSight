@@ -7908,6 +7908,7 @@ msgstr "Betrag inklusive Gebühr"
 msgid "no"
 msgstr "nein"
 
+#. runtime
 msgid "yes"
 msgstr "ja"
 
@@ -11943,3 +11944,306 @@ msgstr "Auszahlung im Wallet geschlossen. Sendet die Börse sie noch, treffen di
 #. runtime
 msgid "You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay."
 msgstr "Sie haben bereits einen Kontakt mit einem gleich aussehenden Namen. Dieser wurde als „{}“ gespeichert. Prüfen Sie den Namen, bevor Sie zahlen."
+
+msgid "Received"
+msgstr "Erhalten"
+
+msgid "Keep the wallet open. After it is locked, turn this on again."
+msgstr "Lassen Sie die Wallet geöffnet. Nach dem Sperren müssen Sie die automatische Annahme neu einschalten."
+
+msgid "The browser could not be opened."
+msgstr "Der Browser konnte nicht geöffnet werden."
+
+msgid "The first payout comes after a day at the earliest: new coins mature for 1,440 blocks."
+msgstr "Die erste Auszahlung kommt frühestens nach einem Tag: Neue Münzen reifen 1.440 Blöcke lang."
+
+msgid "Settings checked on {} on the pools' own pages. They change: compare them with the page before you start."
+msgstr "Einstellungen am {} mit den Seiten der Pools abgeglichen. Sie ändern sich: Vergleichen Sie sie mit der Seite, bevor Sie beginnen."
+
+msgid "Only GrinSight is sure to find such payouts from the recovery words, until you spend them or move them to standard keys."
+msgstr "Mit den Wiederherstellungswörtern findet nur GrinSight solche Auszahlungen sicher, bis Sie sie ausgeben oder auf Standardschlüssel übertragen."
+
+msgid "Open the wallet, ask for the payout on the website and press Accept here. If it does not come over Tor, take it there as a Slatepack text."
+msgstr "Öffnen Sie die Wallet, fordern Sie die Auszahlung auf der Website an und drücken Sie hier „Annehmen“. Kommt sie nicht über Tor an, holen Sie sie dort als Slatepack-Text ab."
+
+msgid "No payouts yet. A payment you accept yourself is in “All payments”."
+msgstr "Noch keine Auszahlungen. Eine Zahlung, die Sie selbst angenommen haben, steht unter „Alle Zahlungen“."
+
+msgid "GrinSight does not mine. Here it receives what a pool pays you. Mining needs an ASIC or a separate program."
+msgstr "GrinSight schürft nicht. Hier empfängt es, was ein Pool Ihnen auszahlt. Zum Mining brauchen Sie einen ASIC oder ein separates Programm."
+
+msgid "The chain is not checked yet. Until then every payment waits for you."
+msgstr "Die Kette ist noch nicht geprüft. Bis dahin wartet jede Zahlung auf Sie."
+
+msgid "Open the pool's page"
+msgstr "Pool-Seite öffnen"
+
+msgid "Take the text of the payout on the website, paste it into Receive, and give the reply back on the pool's page."
+msgstr "Kopieren Sie den Text der Auszahlung auf der Website, fügen Sie ihn unter „Empfangen“ ein und geben Sie die Antwort auf der Seite des Pools zurück."
+
+msgid "Pool 1 is the server of the pool, Pool1 worker is your user name, Pool1 password is the password for the pool."
+msgstr "Pool 1 ist der Server des Pools, Pool1 worker Ihr Benutzername und Pool1 password das Passwort für den Pool."
+
+msgid "Payouts are accepted by themselves"
+msgstr "Auszahlungen werden automatisch angenommen"
+
+msgid "In a day: {} GRIN · in 30 days: {} GRIN"
+msgstr "In 24 Stunden: {} GRIN · in 30 Tagen: {} GRIN"
+
+msgid "Choose a pool below."
+msgstr "Wählen Sie unten einen Pool."
+
+msgid "An ASIC is a separate device: no third-party program on your computer."
+msgstr "Ein ASIC ist ein eigenes Gerät: Sie brauchen kein fremdes Programm auf Ihrem Computer."
+
+msgid "Earlier payouts: {}. They are in the file."
+msgstr "Frühere Auszahlungen: {}. Sie stehen in der Datei."
+
+msgid "Your address is not reachable over Tor yet: a payout will not arrive."
+msgstr "Ihre Adresse ist über Tor noch nicht erreichbar: Eine Auszahlung kommt nicht an."
+
+#. runtime
+msgid "Miner payouts"
+msgstr "Miner-Auszahlungen"
+
+msgid "Copy its server and your user name into the ASIC, or into the program on another computer."
+msgstr "Tragen Sie seinen Server und Ihren Benutzernamen im ASIC oder im Programm auf einem anderen Computer ein."
+
+msgid "If the server is not accepted, put stratum+tcp:// in front of it. Other firmware may name the fields differently."
+msgstr "Wird der Server nicht angenommen, setzen Sie stratum+tcp:// davor. In anderer Firmware können die Felder anders heißen."
+
+msgid "Open Miners → Pool Configuration and choose Coin: GRIN."
+msgstr "Öffnen Sie Miners → Pool Configuration und wählen Sie Coin: GRIN."
+
+msgid "Accept payouts by themselves"
+msgstr "Auszahlungen automatisch annehmen"
+
+msgid "Commands checked on {} on the authors' pages. GrinSight did not run them."
+msgstr "Befehle am {} mit den Seiten der Autoren abgeglichen. GrinSight hat sie nicht ausgeführt."
+
+msgid "A payment is accepted from anyone who knows your address, not only from the pool. Nobody can take coins from you this way."
+msgstr "Zahlungen werden von jedem angenommen, der Ihre Adresse kennt, nicht nur vom Pool. Münzen wegnehmen kann Ihnen so niemand."
+
+msgid "Programs"
+msgstr "Programme"
+
+msgid "The largest pool. Suits you if the wallet is always open."
+msgstr "Der größte Pool. Geeignet, wenn die Wallet immer geöffnet ist."
+
+msgid "Check on the pool's website that it sees your device. This usually takes a few minutes."
+msgstr "Prüfen Sie auf der Website des Pools, ob er Ihr Gerät sieht. Das dauert meist ein paar Minuten."
+
+msgid "For miners"
+msgstr "Für Miner"
+
+msgid "User"
+msgstr "Benutzer"
+
+msgid "For a graphics card, Windows and Linux. The command is from the 2Miners pool; the program's own list no longer names the Grin algorithm. Try lolMiner first."
+msgstr "Für Grafikkarten, Windows und Linux. Der Befehl stammt vom Pool 2Miners; in der Liste des Programms selbst steht der Grin-Algorithmus nicht mehr. Versuchen Sie zuerst lolMiner."
+
+msgid "Most miners are closed programs made by strangers. Run them on a separate machine and download them only from the author's page."
+msgstr "Die meisten Mining-Programme stammen von Fremden und ihr Code ist nicht offen. Führen Sie sie auf einem separaten Rechner aus und laden Sie sie nur von der Seite des Autors herunter."
+
+msgid "Show the page of miner payouts"
+msgstr "Miner-Bereich anzeigen"
+
+msgid "Turning on…"
+msgstr "Wird eingeschaltet…"
+
+msgid "Open the project's page"
+msgstr "Projektseite öffnen"
+
+msgid "Open miner payouts"
+msgstr "Miner-Auszahlungen öffnen"
+
+msgid "Payouts will be accepted after the chain check"
+msgstr "Auszahlungen werden nach der Prüfung der Kette angenommen"
+
+msgid "This is your address for the pool. A miner never needs your recovery words or your password."
+msgstr "Das ist Ihre Adresse für den Pool. Ein Miner braucht niemals Ihre Wiederherstellungswörter oder Ihr Passwort."
+
+msgid "Antivirus programs often flag miners, even honest ones, because intruders install the same software. Do not switch the protection off on the computer with your wallet."
+msgstr "Virenscanner melden oft Mining-Programme, auch seriöse, weil Angreifer dieselbe Software installieren. Schalten Sie den Schutz auf dem Computer mit Ihrer Wallet nicht aus."
+
+msgid "USA"
+msgstr "USA"
+
+msgid "Pools"
+msgstr "Pools"
+
+msgid "Smallest payout, GRIN"
+msgstr "Kleinste Auszahlung, GRIN"
+
+msgid "From {} GRIN. Smaller payments wait for you."
+msgstr "Ab {} GRIN. Kleinere Zahlungen warten auf Sie."
+
+msgid "Where to start"
+msgstr "So fangen Sie an"
+
+msgid "A pool pays at any hour and waits less than a minute. When this is on, you do not have to press Accept."
+msgstr "Ein Pool zahlt zu jeder Uhrzeit aus und wartet weniger als eine Minute. Ist dies eingeschaltet, müssen Sie nicht „Annehmen“ drücken."
+
+msgid "Suits you if you collect payouts yourself."
+msgstr "Geeignet, wenn Sie Auszahlungen selbst abholen."
+
+msgid "Find the address of the device in your network and open it in a browser."
+msgstr "Finden Sie die Adresse des Geräts in Ihrem Netzwerk heraus und öffnen Sie sie im Browser."
+
+msgid "Europe"
+msgstr "Europa"
+
+msgid "Keep the wallet open on the screen. Once you leave it, turn this on again."
+msgstr "Lassen Sie die Wallet auf dem Bildschirm geöffnet. Wenn Sie sie verlassen, müssen Sie die automatische Annahme neu einschalten."
+
+msgid "Payouts"
+msgstr "Auszahlungen"
+
+msgid "With this password a payout waits for 30 days. With the password x it comes over Tor."
+msgstr "Mit diesem Passwort wartet eine Auszahlung 30 Tage. Mit dem Passwort x kommt sie über Tor."
+
+msgid "For a graphics card, Windows and Linux. The author's fee is 2%. Take version 1.98a or newer: Grin did not work in 1.98. RTX 5000 cards are not promised to work."
+msgstr "Für Grafikkarten, Windows und Linux. Die Gebühr des Autors beträgt 2 %. Nehmen Sie Version 1.98a oder neuer: In 1.98 funktionierte Grin nicht. Dass es mit RTX 5000-Karten läuft, verspricht der Autor nicht."
+
+msgid "The lowest threshold. Suits you if the wallet is not always open. The pool is small and finds blocks less often."
+msgstr "Die niedrigste Schwelle. Geeignet, wenn die Wallet nicht immer geöffnet ist. Der Pool ist klein und findet seltener Blöcke."
+
+msgid "Save the payouts to a file"
+msgstr "Auszahlungen in Datei speichern"
+
+msgid "withdrawal {} GRIN"
+msgstr "Auszahlungsgebühr {} GRIN"
+
+msgid "Command"
+msgstr "Befehl"
+
+msgid "Turn off"
+msgstr "Ausschalten"
+
+msgid "Grin needs the Cuckatoo32 algorithm (C32). NBMiner, T-Rex and grin-miner will not do: they do not support Grin or have not been updated for years."
+msgstr "Grin braucht den Algorithmus Cuckatoo32 (C32). NBMiner, T-Rex und grin-miner sind ungeeignet: Sie unterstützen Grin nicht oder wurden seit Jahren nicht aktualisiert."
+
+msgid "A miner inside a wallet would be dangerous: antivirus programs treat miners as malware and could block the wallet together with your money."
+msgstr "Ein Miner in der Wallet wäre gefährlich: Virenscanner halten Mining-Programme für Schadsoftware und könnten die Wallet samt Ihrem Geld blockieren."
+
+msgid "Copy the server from the pool's website. The password is a PIN of 8 or more digits that you make up; simple ones are refused. It proves that the account is yours: write it down."
+msgstr "Kopieren Sie den Server von der Website des Pools. Das Passwort ist eine PIN aus mindestens 8 Ziffern, die Sie sich ausdenken; einfache werden abgelehnt. Sie beweist, dass das Konto Ihnen gehört: Schreiben Sie sie auf."
+
+msgid "The pool pays by itself, every 2 hours. Keep the wallet open and automatic acceptance on."
+msgstr "Der Pool zahlt von selbst aus, alle 2 Stunden. Lassen Sie die Wallet geöffnet und die automatische Annahme eingeschaltet."
+
+msgid "Not on the computer with your wallet"
+msgstr "Nicht auf dem Computer mit Ihrer Wallet"
+
+msgid "On an ordinary graphics card mining Grin usually costs more than it brings. Work out your electricity cost first."
+msgstr "Mit einer gewöhnlichen Grafikkarte kostet Grin-Mining meist mehr, als es einbringt. Rechnen Sie zuerst Ihre Stromkosten aus."
+
+msgid "Turn on"
+msgstr "Einschalten"
+
+msgid "Other pools also need their password: see lolMiner.exe --help."
+msgstr "Bei anderen Pools ist auch ein Passwort nötig: siehe lolMiner.exe --help."
+
+msgid "Payout from {} GRIN · fee {}"
+msgstr "Auszahlung ab {} GRIN · Gebühr {}"
+
+msgid "Asia"
+msgstr "Asien"
+
+msgid "For experienced users: a pool without a central server. You build and run it yourself, and it keeps its own Grin node. The project is young."
+msgstr "Für Erfahrene: ein Pool ohne zentralen Server. Sie bauen und starten das Programm selbst, und es betreibt einen eigenen Grin-Knoten. Das Projekt ist noch jung."
+
+msgid "Server"
+msgstr "Server"
+
+msgid "Open the author's page"
+msgstr "Seite des Autors öffnen"
+
+#. runtime
+msgid "The wallet has not checked the chain yet. Try again in a few minutes."
+msgstr "Die Wallet hat die Kette noch nicht geprüft. Versuchen Sie es in ein paar Minuten erneut."
+
+#. runtime
+msgid "Found by the search"
+msgstr "Durch die Suche gefunden"
+
+#. runtime
+msgid "The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout."
+msgstr "Die Bestellungen der Kasse sind nicht lesbar. Die automatische Annahme bleibt aus, damit keine bezahlte Bestellung als Auszahlung gilt."
+
+#. runtime
+msgid "Received · block {}"
+msgstr "Erhalten · Block {}"
+
+#. runtime
+msgid "Output"
+msgstr "Ausgang"
+
+#. runtime
+msgid "The smallest payout is 1 GRIN."
+msgstr "Die kleinste Auszahlung beträgt 1 GRIN."
+
+#. runtime
+msgid "receive payouts from a mining pool"
+msgstr "Auszahlungen von einem Mining-Pool empfangen"
+
+#. runtime
+msgid "About when (UTC)"
+msgstr "Ungefähre Zeit (UTC)"
+
+msgid "Income"
+msgstr "Ertrag"
+
+msgid "What would mining bring? Take the speed and the power from the description of the device."
+msgstr "Was würde das Mining einbringen? Geschwindigkeit und Leistung stehen in der Beschreibung des Geräts."
+
+msgid "Speed, graphs per second"
+msgstr "Geschwindigkeit, Graphen pro Sekunde"
+
+msgid "Power, watts"
+msgstr "Leistung, Watt"
+
+msgid "Electricity price per kWh"
+msgstr "Strompreis pro kWh"
+
+msgid "Price of 1 GRIN in the same money"
+msgstr "Preis für 1 GRIN in derselben Währung"
+
+msgid "Take the exchange rate: {} USDT"
+msgstr "Börsenkurs übernehmen: {} USDT"
+
+msgid "The chain is not checked yet, so the difficulty of the network is not known."
+msgstr "Die Kette ist noch nicht geprüft, daher ist die Schwierigkeit des Netzes unbekannt."
+
+msgid "Estimate"
+msgstr "Schätzung"
+
+msgid "Enter numbers, for example 36 or 0.1."
+msgstr "Geben Sie Zahlen ein, zum Beispiel 36 oder 0.1."
+
+msgid "Enter the speed to see the result."
+msgstr "Geben Sie die Geschwindigkeit ein, um das Ergebnis zu sehen."
+
+msgid "Electricity in a day: {}"
+msgstr "Strom pro Tag: {}"
+
+msgid "Mining pays off while 1 GRIN costs more than {}."
+msgstr "Mining lohnt sich, solange 1 GRIN mehr als {} kostet."
+
+msgid "Loss in a day: {}"
+msgstr "Verlust pro Tag: {}"
+
+msgid "Left in a day after electricity: {}"
+msgstr "Bleibt pro Tag nach Abzug des Stroms: {}"
+
+msgid "The whole network: about {} graphs per second, by the chain this wallet has checked."
+msgstr "Das ganze Netz: etwa {} Graphen pro Sekunde, laut der von dieser Wallet geprüften Kette."
+
+msgid "The fee of the pool and the price of the device are not counted. The difficulty and the price of GRIN change, and payouts come unevenly."
+msgstr "Die Gebühr des Pools und der Preis des Geräts sind nicht eingerechnet. Schwierigkeit und GRIN-Preis ändern sich, und Auszahlungen kommen ungleichmäßig."
+
+msgid "This is a test network: its coins have no price, and pools pay only on the main network."
+msgstr "Dies ist ein Testnetz: Seine Münzen haben keinen Preis, und Pools zahlen nur im Hauptnetz."
+
+msgid "Payouts cannot arrive"
+msgstr "Auszahlungen kommen nicht an"

@@ -50,6 +50,7 @@ use tor_status::{tor_ask, tor_reason, tor_step, TOR_ASK};
 pub(crate) use marketplace::wire_composer_helpers;
 mod other_coins;
 mod table;
+pub(crate) mod miner;
 pub(crate) mod till;
 pub(crate) mod deals;
 mod card_ui;
@@ -454,6 +455,8 @@ struct FoundRow {
     height: u64,
     by_search: bool,
     coinbase: bool,
+    /// Taken by itself from a sender who is no contact: a payout.
+    payout: bool,
 }
 
 /// 0.5.9: a payment brought in from a transfer file. It is a record only.
@@ -1062,6 +1065,7 @@ fn end_session(app: Option<&App>) {
         notices::forget(app);
         command_bar::clear_session(app);
         till::clear(app);
+        miner::clear(app);
         #[cfg(target_os = "android")]
         transfer_file::release_copy();
         deals::clear(app);
@@ -2510,6 +2514,7 @@ impl Live {
         modules_apart::wire(app);
         other_coins::wire(app);
         till::wire(app);
+        miner::wire(app);
         deals::wire(app);
         wire_options(app, notes.clone());
         wire_wallets(app, notes.clone());
