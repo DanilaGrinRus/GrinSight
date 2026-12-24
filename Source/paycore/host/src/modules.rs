@@ -80,7 +80,8 @@ impl ProfileServices<HostBridge> for Modules {
                 self.contact_slot.run(bridge).map_err(crate::bad_params).map(|_| Value::Null)
             } else if request.method == "host.contact_legacy" {
                 let records: Vec<_> = bridge.core().contacts().into_iter().map(|c|
-                    serde_json::json!({"key":hex::encode(c.key),"name":c.name,"invite":c.glaux_invite})
+                    serde_json::json!({"key":hex::encode(c.key),"name":c.name,"invite":c.glaux_invite,
+                        "person":bridge.person_id(&c.key).map(hex::encode)})
                 ).collect();
                 Ok(Value::Array(records))
             } else if request.method == "host.contact_mail" {
@@ -94,6 +95,8 @@ impl ProfileServices<HostBridge> for Modules {
                     .and_then(|params| self.requests.call(bridge, params, now()))
             } else if let Some(method) = request.method.strip_prefix("host.till.") {
                 self.till.call(bridge, method, params, now())
+            } else if request.method == "paycore.onion.accept" {
+                self.till.accept_shown(bridge, params)?
             } else if let Some(method) = request.method.strip_prefix("host.deals.") {
                 self.deals.call(bridge, method, params, now())
             } else if let Some(method) = request.method.strip_prefix("host.board.") {

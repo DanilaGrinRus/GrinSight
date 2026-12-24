@@ -40,7 +40,7 @@ pub(super) fn incoming(row: &IncomingRow, catching_up: bool) -> Phase {
     if row.in_chain() {
         return if catching_up {
             Phase::Syncing
-        } else if row.status == "confirmed" || row.kernel_height.is_none() && row.found_settled {
+        } else if row.status == "confirmed" || row.found_settled {
             Phase::Recorded
         } else {
             Phase::Confirming

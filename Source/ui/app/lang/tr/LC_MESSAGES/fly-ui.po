@@ -12281,3 +12281,58 @@ msgstr "Alıcı ödemediyse siparişi yeniden açın. Geç gelen ödeme kaybolma
 #. runtime
 msgid "one more payment came for it"
 msgstr "bu sipariş için bir ödeme daha geldi"
+
+#. runtime
+msgid "16 incoming payments or invoices are not finished, and the wallet takes no more. Cancel one you no longer need in “All payments” and try again."
+msgstr "Tamamlanmamış 16 gelen ödeme veya fatura var, cüzdan daha fazlasını almıyor. “Tüm ödemeler” içinde artık gerekmeyen birini iptal edip yeniden deneyin."
+
+#. runtime
+msgid "You cancelled this invoice here. Nothing was signed. Issue a new one."
+msgstr "Bu faturayı burada iptal ettiniz. Hiçbir şey imzalanmadı. Yenisini düzenleyin."
+
+#. runtime
+msgid "A payment to this contact still waits for the reply. Wait for it or cancel the payment first."
+msgstr "Bu kişiye yapılan bir ödeme hâlâ yanıt bekliyor. Yanıtı bekleyin veya önce ödemeyi iptal edin."
+
+#. runtime
+msgid "This contact cannot be saved: the name is too long or the key is damaged. Shorten the name and check the key."
+msgstr "Bu kişi kaydedilemiyor: ad çok uzun veya anahtar bozuk. Adı kısaltın ve anahtarı kontrol edin."
+
+#. runtime
+msgid "This is the key of this wallet, not of a contact."
+msgstr "Bu, bir kişinin değil, bu cüzdanın anahtarı."
+
+#. runtime
+msgid "The contact list is full. Delete a contact you no longer need."
+msgstr "Kişi listesi dolu. Artık gerekmeyen bir kişiyi silin."
+
+#. runtime
+msgid "This mark comes from the signed card. Take it off in “Saved cards”: compare the words there and answer that they differ."
+msgstr "Bu işaret imzalı kartvizitten geliyor. “Kayıtlı kartvizitler” içinde kaldırın: orada sözcükleri karşılaştırın ve farklı olduklarını yanıtlayın."
+
+#. runtime
+msgid "The card is saved, but your address book still has another Grin address for this contact. Open the contact and save the new one there before you pay."
+msgstr "Kartvizit kaydedildi, ancak adres defterinizde bu kişi için hâlâ başka bir Grin adresi var. Ödemeden önce kişiyi açıp yeni adresi oraya kaydedin."
+
+#. runtime
+msgid "Closed, but its payment came later"
+msgstr "Kapatıldı, ancak ödemesi sonradan geldi"
+
+#. runtime
+msgid "The smallest sum of an order is 0.001 GRIN."
+msgstr "Bir siparişin en küçük tutarı 0,001 GRIN."
+
+#. runtime
+msgid "The payment is made and is being linked to the deal. Do not pay again."
+msgstr "Ödeme oluşturuldu ve anlaşmaya bağlanıyor. Yeniden ödemeyin."
+
+#. runtime
+msgid "Close the conversation or the window that is open in the wallet, then press Pay again."
+msgstr "Cüzdanda açık olan konuşmayı veya pencereyi kapatın, sonra yeniden “Öde”ye basın."
+
+msgid "This text is too long for one QR code. Pass it on as text."
+msgstr "Bu metin tek bir QR koduna sığmıyor. Metin olarak iletin."
+
+#. runtime
+msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
+msgstr "Cüzdanda bu tutarda, hiçbir anlaşmaya bağlı olmayan bir ödeme zaten var. Bu anlaşma içinse bağlayın. Değilse yeniden “Öde”ye basın."

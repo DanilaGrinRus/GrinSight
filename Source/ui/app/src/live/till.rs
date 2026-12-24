@@ -157,12 +157,20 @@ fn stage(order: &Order, wallet: &Wallet) -> (i32, String) {
     }
 }
 
+/// A payment the order was given up on that is in the chain after all.
+fn late<'a>(order: &Order, wallet: &'a Wallet) -> Option<&'a IncomingRow> {
+    order.earlier.iter().find_map(|id| wallet.incoming.iter()
+        .find(|row| &row.slate_id == id && (row.kernel_height.is_some() || row.found_by.is_some())))
+}
+
 /// The state with a word about money that came besides the payment of the
 /// order: the seller has to know of it to give it back.
 fn told(order: &Order, wallet: &Wallet) -> (i32, String) {
     let (state, mut words) = stage(order, wallet);
-    let came = |id: &String| wallet.incoming.iter().any(|row| &row.slate_id == id && (row.kernel_height.is_some() || row.found_by.is_some()));
-    if order.earlier.iter().any(came) {
+    if late(order, wallet).is_some() {
+        if order.cancelled {
+            return (state, tr("Closed, but its payment came later", "Закрыт, но оплата пришла позже").into());
+        }
         words.push_str(" · ");
         words.push_str(tr("one more payment came for it", "по нему пришёл ещё один платёж"));
     }
@@ -312,6 +320,7 @@ fn say_till(err: &CallError) -> String {
         "till_not_saved" => tr("The order could not be saved. Nothing was accepted.", "Заказ не удалось сохранить. Ничего не принято."),
         "till_full" => tr("The till holds 5,000 orders and takes no more.", "В кассе 5000 заказов, больше она не принимает."),
         "till_same_sums" => tr("Too many open orders of this sum. Close some of them.", "Слишком много открытых заказов на эту сумму. Закройте часть из них."),
+        "till_too_small" => tr("The smallest sum of an order is 0.001 GRIN.", "Наименьшая сумма заказа — 0,001 GRIN."),
         "till_gone" => tr("The buyer's wallet no longer waits. Ask them to send the payment again.", "Кошелёк покупателя больше не ждёт. Попросите отправить платёж ещё раз."),
         "till_other_sum" => tr("The sum of this payment is not the sum of the order.", "Сумма этого платежа не равна сумме заказа."),
         "till_paid" => tr("This order already has its payment or is closed.", "У этого заказа уже есть платёж, или он закрыт."),
@@ -405,9 +414,11 @@ fn table(orders: &[Order], wallet: &Wallet) -> String {
     let head = [tr("Order No.", "Заказ"), tr("Made (UTC)", "Создан (UTC)"), tr("Sum, GRIN", "Сумма, GRIN"), tr("Price and rate", "Цена и курс"), tr("What for", "За что"),
         tr("State", "Состояние"), tr("Block", "Блок"), tr("Payment ID", "Номер платежа")];
     csv(head, orders.iter().map(|order| {
-        let paid = order.slate_id.as_ref().and_then(|id| wallet.incoming.iter().find(|row| &row.slate_id == id));
+        let paid = order.slate_id.as_ref().and_then(|id| wallet.incoming.iter().find(|row| &row.slate_id == id))
+            .or_else(|| late(order, wallet).filter(|_| order.slate_id.is_none()));
         [order.number.to_string(), crate::report_time(order.at), plain(order.amount), order.worth.clone(), order.comment.clone(), told(order, wallet).1,
-            paid.and_then(|row| row.kernel_height).map(|h| h.to_string()).unwrap_or_default(), order.slate_id.clone().unwrap_or_default()]
+            paid.and_then(|row| row.kernel_height.or(row.found_by)).map(|h| h.to_string()).unwrap_or_default(),
+            order.slate_id.clone().or_else(|| paid.map(|row| row.slate_id.clone())).unwrap_or_default()]
     }))
 }
 
@@ -504,7 +515,12 @@ pub(super) fn wire(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         let till = app.global::<Till>();
         if till.get_busy() { return; }
-        PAGE.with_borrow_mut(|page| page.current = id.to_string());
+        PAGE.with_borrow_mut(|page| {
+            page.current = id.to_string();
+            // an order that was paid before is opened without the sound
+            page.heard = page.orders.iter().find(|o| o.id == page.current).filter(|o| ask_of(o, &page.wallet).is_none())
+                .map(|o| (o.id.clone(), row(o, &page.wallet).state));
+        });
         till.set_error(SharedString::new());
         till.set_note(SharedString::new());
         paint(&app);
@@ -550,6 +566,22 @@ mod tests {
 
     fn row_of(slate: &str, status: &str, height: Option<u64>) -> IncomingRow {
         IncomingRow { slate_id: slate.into(), status: status.into(), kernel_height: height, value: 5, ..IncomingRow::default() }
+    }
+
+    #[test]
+    fn a_closed_order_paid_later_is_told_and_filed_with_its_payment() {
+        let mut closed = order("a", 5, None);
+        closed.cancelled = true;
+        closed.earlier = vec!["late".into()];
+        let mut wallet = Wallet { tip: Some(200), k_conf: 10, ..Wallet::default() };
+        let plain = told(&closed, &wallet).1;
+        assert!(!table(std::slice::from_ref(&closed), &wallet).contains("late"));
+        wallet.incoming = vec![row_of("late", "preliminary", Some(150))];
+        let (state, words) = told(&closed, &wallet);
+        assert_eq!(state, 4);
+        assert!(words != plain && !words.contains(plain.as_str()), "{words}");
+        let file = table(std::slice::from_ref(&closed), &wallet);
+        assert!(file.contains("late") && file.contains("150"), "{file}");
     }
 
     /// "Paid" needs the chain; a rollback takes it back.
@@ -637,7 +669,7 @@ mod tests {
     #[test]
     fn every_refusal_of_the_till_has_words() {
         let said = |name: &str| say_till(&CallError::Rpc { code: -32070, name: name.into(), message: "do-not-echo".into() });
-        let known = ["till_unavailable", "till_not_saved", "till_full", "till_same_sums", "till_gone", "till_other_sum", "till_paid", "till_not_accepted"];
+        let known = ["till_unavailable", "till_not_saved", "till_full", "till_same_sums", "till_gone", "till_other_sum", "till_paid", "till_not_accepted", "till_too_small"];
         let words: std::collections::BTreeSet<_> = known.iter().map(|name| said(name)).collect();
         assert_eq!(words.len(), known.len());
         assert!(words.iter().all(|line| !line.contains("do-not-echo")));

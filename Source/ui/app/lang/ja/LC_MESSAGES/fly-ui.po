@@ -12281,3 +12281,58 @@ msgstr "購入者がまだ支払っていない場合は、注文を再び開い
 #. runtime
 msgid "one more payment came for it"
 msgstr "この注文に別の支払いも届きました"
+
+#. runtime
+msgid "16 incoming payments or invoices are not finished, and the wallet takes no more. Cancel one you no longer need in “All payments” and try again."
+msgstr "未完了の受取または請求書が 16 件あり、ウォレットはこれ以上受け付けません。「すべての支払い」で不要なものを取り消してから、もう一度お試しください。"
+
+#. runtime
+msgid "You cancelled this invoice here. Nothing was signed. Issue a new one."
+msgstr "この請求書はここで取り消されました。何も署名されていません。新しく発行してください。"
+
+#. runtime
+msgid "A payment to this contact still waits for the reply. Wait for it or cancel the payment first."
+msgstr "この連絡先への支払いがまだ返信を待っています。返信を待つか、先に支払いを取り消してください。"
+
+#. runtime
+msgid "This contact cannot be saved: the name is too long or the key is damaged. Shorten the name and check the key."
+msgstr "この連絡先は保存できません。名前が長すぎるか、鍵が壊れています。名前を短くし、鍵を確認してください。"
+
+#. runtime
+msgid "This is the key of this wallet, not of a contact."
+msgstr "これは連絡先の鍵ではなく、このウォレットの鍵です。"
+
+#. runtime
+msgid "The contact list is full. Delete a contact you no longer need."
+msgstr "連絡先リストがいっぱいです。不要な連絡先を削除してください。"
+
+#. runtime
+msgid "This mark comes from the signed card. Take it off in “Saved cards”: compare the words there and answer that they differ."
+msgstr "この印は署名済み名刺によるものです。「保存済み名刺」で外してください。そこで単語を比べ、一致しないと答えます。"
+
+#. runtime
+msgid "The card is saved, but your address book still has another Grin address for this contact. Open the contact and save the new one there before you pay."
+msgstr "名刺は保存されましたが、アドレス帳にはこの連絡先の別の Grin アドレスが残っています。支払う前に連絡先を開き、新しいアドレスを保存してください。"
+
+#. runtime
+msgid "Closed, but its payment came later"
+msgstr "終了しましたが、支払いが後から届きました"
+
+#. runtime
+msgid "The smallest sum of an order is 0.001 GRIN."
+msgstr "注文の最小金額は 0.001 GRIN です。"
+
+#. runtime
+msgid "The payment is made and is being linked to the deal. Do not pay again."
+msgstr "支払いは作成され、取引に関連付けています。もう一度支払わないでください。"
+
+#. runtime
+msgid "Close the conversation or the window that is open in the wallet, then press Pay again."
+msgstr "ウォレットで開いている会話またはウィンドウを閉じてから、もう一度「支払う」を押してください。"
+
+msgid "This text is too long for one QR code. Pass it on as text."
+msgstr "このテキストは 1 つの QR コードには長すぎます。テキストで渡してください。"
+
+#. runtime
+msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
+msgstr "この金額で、どの取引にも関連付けられていない支払いがすでにウォレットにあります。この取引のものなら関連付けてください。違う場合は、もう一度「支払う」を押してください。"

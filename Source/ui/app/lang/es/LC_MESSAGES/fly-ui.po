@@ -12281,3 +12281,58 @@ msgstr "Si el comprador no ha pagado, vuelve a abrir el pedido. Un pago tardío 
 #. runtime
 msgid "one more payment came for it"
 msgstr "llegó otro pago por él"
+
+#. runtime
+msgid "16 incoming payments or invoices are not finished, and the wallet takes no more. Cancel one you no longer need in “All payments” and try again."
+msgstr "Hay 16 pagos entrantes o facturas sin terminar y el monedero no admite más. Cancele en «Todos los pagos» uno que ya no necesite e inténtelo de nuevo."
+
+#. runtime
+msgid "You cancelled this invoice here. Nothing was signed. Issue a new one."
+msgstr "Usted canceló aquí esta factura. No se firmó nada. Emita una nueva."
+
+#. runtime
+msgid "A payment to this contact still waits for the reply. Wait for it or cancel the payment first."
+msgstr "Un pago a este contacto aún espera la respuesta. Espérela o cancele antes el pago."
+
+#. runtime
+msgid "This contact cannot be saved: the name is too long or the key is damaged. Shorten the name and check the key."
+msgstr "No se puede guardar este contacto: el nombre es demasiado largo o la clave está dañada. Acorte el nombre y compruebe la clave."
+
+#. runtime
+msgid "This is the key of this wallet, not of a contact."
+msgstr "Es la clave de este monedero, no la de un contacto."
+
+#. runtime
+msgid "The contact list is full. Delete a contact you no longer need."
+msgstr "La lista de contactos está llena. Elimine un contacto que ya no necesite."
+
+#. runtime
+msgid "This mark comes from the signed card. Take it off in “Saved cards”: compare the words there and answer that they differ."
+msgstr "Esta marca procede de la tarjeta firmada. Quítela en «Tarjetas guardadas»: compare allí las palabras y responda que no coinciden."
+
+#. runtime
+msgid "The card is saved, but your address book still has another Grin address for this contact. Open the contact and save the new one there before you pay."
+msgstr "La tarjeta está guardada, pero su libreta de direcciones aún tiene otra dirección Grin para este contacto. Abra el contacto y guarde allí la nueva antes de pagar."
+
+#. runtime
+msgid "Closed, but its payment came later"
+msgstr "Cerrado, pero su pago llegó después"
+
+#. runtime
+msgid "The smallest sum of an order is 0.001 GRIN."
+msgstr "El importe mínimo de un pedido es 0,001 GRIN."
+
+#. runtime
+msgid "The payment is made and is being linked to the deal. Do not pay again."
+msgstr "El pago está creado y se está vinculando al trato. No pague otra vez."
+
+#. runtime
+msgid "Close the conversation or the window that is open in the wallet, then press Pay again."
+msgstr "Cierre la conversación o la ventana abierta en el monedero y pulse «Pagar» de nuevo."
+
+msgid "This text is too long for one QR code. Pass it on as text."
+msgstr "Este texto es demasiado largo para un solo código QR. Páselo como texto."
+
+#. runtime
+msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
+msgstr "El monedero ya tiene un pago de este importe que no pertenece a ningún trato. Si es para este trato, vincúlelo. Si no, pulse «Pagar» otra vez."

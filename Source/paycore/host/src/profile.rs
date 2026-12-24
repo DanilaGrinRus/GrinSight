@@ -570,6 +570,14 @@ impl Lease {
                 Err(e) => return Err(e.into()),
             }
         }
+        // The choice of the connection goes with the wallet, but only from its
+        // own folder: the one next to it may serve other wallets.
+        if let Some(route) = crate::connection::path(&self.dir).filter(|route| route.parent() == Some(self.dir.as_path())) {
+            match fs::remove_file(route) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e.into()),
+                _ => {}
+            }
+        }
         Ok(())
     }
 }

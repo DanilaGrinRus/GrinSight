@@ -239,7 +239,8 @@ fn sync() {
         // The terminal and protected login/2FA sheets belong to the main
         // window. Keep the detached overview from covering those sheets.
         let sheet = app.global::<ConnectionCheck>().get_center_open()
-            || (a.get_apart_exchange() && m.get_exchange_dialog());
+            || (a.get_apart_exchange() && m.get_exchange_dialog())
+            || super::deals::send_shown(&app);
         if sheet && !open.behind_main && open.window.window().is_visible() {
             if app.window().is_minimized() { app.window().set_minimized(false); }
             open.behind_main = open.window.hide().is_ok();

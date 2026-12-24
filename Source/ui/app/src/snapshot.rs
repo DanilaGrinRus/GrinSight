@@ -480,7 +480,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 kind: "text".into(),
                 incoming: true,
                 unseen: false,
-                reviewed: false,
+                reviewed: false, card: "".into(),
             }]));
             shot("my-listings")?;
             shot("listing-thread")?;
@@ -599,8 +599,8 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_thread_id(id.clone());
             market.set_thread_title(tr("Office lamp", "Настольная лампа").into());
             market.set_messages(model(vec![
-                ui::BoardMessage { id: id.clone(), delivery: "".into(), text: tr("Can we meet on Friday?", "Можем встретиться в пятницу?").into(), kind: "text".into(), incoming: true, unseen: false, reviewed: false },
-                ui::BoardMessage { id: SharedString::from("03".repeat(32)), delivery: tr("delivered", "доставлено").into(), text: tr("Yes, after six.", "Да, после шести.").into(), kind: "text".into(), incoming: false, unseen: false, reviewed: false },
+                ui::BoardMessage { id: id.clone(), delivery: "".into(), text: tr("Can we meet on Friday?", "Можем встретиться в пятницу?").into(), kind: "text".into(), incoming: true, unseen: false, reviewed: false, card: "".into() },
+                ui::BoardMessage { id: SharedString::from("03".repeat(32)), delivery: tr("delivered", "доставлено").into(), text: tr("Yes, after six.", "Да, после шести.").into(), kind: "text".into(), incoming: false, unseen: false, reviewed: false, card: "".into() },
             ]));
             shot("modules-thread")?;
             market.invoke_close_thread();
@@ -1846,7 +1846,12 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             press(tr("Put the terms into the reply", "Вставить условия в ответ"))?;
             assert!(market.get_thread_draft().contains(by_post) && market.get_thread_draft().contains("120"), "{}", market.get_thread_draft());
             // paying opens the ordinary send window with the exact sum
+            // the wallet has a payment of this sum with no deal: it is told first
             press(tr("Pay", "Оплатить"))?;
+            assert!(app.get_sheet() == 0 && !market.get_deal_error().is_empty(), "{lang} {width}");
+            shot("deal-same-sum")?;
+            press(tr("Pay", "Оплатить"))?;
+            assert!(market.get_deal_error().is_empty(), "{lang} {width}");
             shot("deal-pay")?;
             assert_eq!((app.get_sheet(), app.get_send_amount().as_str(), app.get_send_to()), (1, "120", -1), "{lang} {width}");
             app.set_sheet(0);

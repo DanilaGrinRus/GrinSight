@@ -82,7 +82,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
 /// What is said of a payment sent to a contact who has not replied: until
 /// when the request waits, or that it no longer does. The reserve stays in
 /// both cases, and the row's action gives it back.
-fn sent_words(value: u64, until: Option<u64>, now: u64) -> String {
+pub(in crate::live) fn sent_words(value: u64, until: Option<u64>, now: u64) -> String {
     match until {
         Some(until) if now < until => fill(
             tr("has not replied to the payment of {} GRIN yet — the request waits until {}, the money is reserved", "ещё не ответил на платёж {} GRIN — запрос ждёт до {}, деньги в резерве"),

@@ -93,9 +93,16 @@ fn sender_residue_only(profile: &Path) -> bool {
     if !std::fs::symlink_metadata(profile).is_ok_and(|m| m.is_dir()) { return false; }
     let Ok(entries) = std::fs::read_dir(profile) else { return false };
     let mut sender_dir = false;
+    let mut route = false;
     for entry in entries {
         let Ok(entry) = entry else { return false };
         let name = entry.file_name();
+        // up to 0.6.3 a deleted wallet left the choice of its connection
+        if name == "connection-route.json" {
+            if !entry.file_type().is_ok_and(|kind| kind.is_file()) { return false; }
+            route = true;
+            continue;
+        }
         if name == "profile.publish.lock" {
             if !std::fs::symlink_metadata(entry.path()).is_ok_and(|m| m.is_file() && m.len() == 0) { return false; }
             continue;
@@ -111,7 +118,7 @@ fn sender_residue_only(profile: &Path) -> bool {
         }
         sender_dir = true;
     }
-    sender_dir
+    sender_dir || route
 }
 
 /// Recheck the destination before showing the password prompt and before

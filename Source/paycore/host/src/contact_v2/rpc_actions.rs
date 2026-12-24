@@ -38,7 +38,9 @@ pub(super) fn apply_move(host: &Host, wallet: &OpenWallet, line: &str) -> Result
         &p.password,
         false,
         move |_, draft, secrets, bridge| {
-            let old = legacy::approved(bridge, &card, secrets, "")?;
+            let (source, ..) = movement.details();
+            let own = draft.book().lookup(source)?.map(|person| person.references.to_vec()).unwrap_or_default();
+            let old = legacy::approved(bridge, &card, secrets, "", &own)?;
             draft.book().relocate(&movement, &card, &old)?;
             let row = draft.book().lookup(card.id())?.ok_or("missing target")?;
             if row.card.id() != card.id() {
@@ -61,11 +63,24 @@ pub(super) fn words(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Valu
 pub(super) fn compare(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
     let p: Compare = request(line)?;
     let id = key_id(&p.id)?;
-    super::super::slot::change(host, wallet, &p.password, false, move |_, draft, _, _| {
+    let confirmed = p.confirmed;
+    let mut answer = super::super::slot::change(host, wallet, &p.password, false, move |_, draft, _, bridge| {
         if draft.book().words(id)?.as_slice() != p.words.as_slice() {
             return Err("check words changed");
         }
         draft.book().compared(id, p.confirmed)?;
-        Ok(json!({"checked":p.confirmed}))
-    })
+        let person = draft.book().lookup(id)?.ok_or("unknown contact")?;
+        let marked: Vec<String> = bridge.core().contacts().iter()
+            .filter(|c| c.checked && person.references.contains(&c.key)).map(|c| hex::encode(c.key)).collect();
+        Ok(json!({"checked":p.confirmed,"marked":marked}))
+    })?;
+    let marked = answer.as_object_mut().and_then(|fields| fields.remove("marked"));
+    if !confirmed {
+        // The words differ: the owner's earlier check of the working contact
+        // does not keep the mark alive.
+        for key in marked.iter().filter_map(Value::as_array).flatten() {
+            invoke(wallet, "paycore.contacts.check", json!({"key":key,"on":false}))?;
+        }
+    }
+    Ok(answer)
 }

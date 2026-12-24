@@ -149,7 +149,7 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
         &p.password,
         p.confirm_upgrade,
         move |identity, draft, secrets, bridge| {
-            let old = legacy::approved(bridge, event.sender(), secrets, &p.merge_token)?;
+            let old = legacy::approved(bridge, event.sender(), secrets, &p.merge_token, &[])?;
             let merge = !p.merge_token.is_empty();
             draft.receive_with_merge(identity, &bytes, sender, &old, merge)?;
             if event.is_reply() {

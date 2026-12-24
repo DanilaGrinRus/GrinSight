@@ -158,8 +158,12 @@ impl Wallet for HostBridge {
     }
 
     fn accept(&mut self, ask: u64, slate_id: &str) -> Result<Value, HostFail> {
-        asked(self, "paycore.onion.accept", json!({"id": ask, "slate_id": slate_id}))
-            .map_err(|_| fail(-32070, "till_not_accepted", ""))
+        let full = "too many open drafts";
+        let line = json!({"jsonrpc": "2.0", "id": 0, "method": "paycore.onion.accept", "params": {"id": ask, "slate_id": slate_id}}).to_string();
+        let mut reply: Value = serde_json::from_str(&self.call(&line)).unwrap_or_default();
+        if let Some(result) = reply.get_mut("result").map(Value::take) { return Ok(result); }
+        // asking the buyer once more does not help here: the seller has to free a place
+        Err(if reply.to_string().contains(full) { fail(-32000, "refused", full) } else { fail(-32070, "till_not_accepted", "") })
     }
 
     fn has(&mut self, slate_id: &str) -> Option<bool> {
@@ -246,6 +250,28 @@ impl Service {
         let answer = self.run(bridge, method, params, now);
         self.tell(bridge);
         answer
+    }
+
+    /// The owner accepts a payment on the main screen. When an open order waits
+    /// for exactly this sum, it is that order's payment, as in the till itself.
+    /// `None`: no order asks for it, and the wallet accepts it as any other.
+    pub(super) fn accept_shown(&mut self, bridge: &mut HostBridge, params: &str) -> Option<Result<Value, HostFail>> {
+        let answer = self.shown(bridge, params);
+        self.tell(bridge);
+        answer
+    }
+
+    fn shown(&mut self, wallet: &mut impl Wallet, params: &str) -> Option<Result<Value, HostFail>> {
+        #[derive(Deserialize)]
+        struct Shown { id: u64, slate_id: String }
+        let asked: Shown = serde_json::from_str(params).ok()?;
+        self.file.as_ref()?;
+        self.compare(wallet).ok()?;
+        let (slate_id, sum) = wallet.waiting(asked.id)?;
+        // what the owner saw, and no payment the wallet already has
+        if slate_id != asked.slate_id || wallet.has(&slate_id) != Some(false) { return None; }
+        let order = self.saved.orders.iter().find(|o| o.open() && o.amount == sum)?.id.clone();
+        Some(self.take(wallet, &Accept { order, ask: asked.id }, false))
     }
 
     /// Also without a window: the orders of an earlier session wait for their
@@ -416,6 +442,8 @@ impl Service {
 
     fn open(&mut self, asked: Open, now: u64) -> Result<Value, HostFail> {
         let sum = asked.amount.parse::<u64>().ok().filter(|n| *n > 0).ok_or_else(|| bad_params("amount"))?;
+        // the wallet takes nothing smaller over Tor: such an order could never be paid
+        if sum < fly_paycore_bridge::ONION_MIN_AMOUNT { return Err(fail(-32070, "till_too_small", "")); }
         let comment = asked.comment.trim();
         if comment.chars().count() > MAX_COMMENT || comment.chars().any(char::is_control) {
             return Err(bad_params("comment"));
@@ -557,6 +585,30 @@ mod tests {
 
     fn ok(service: &mut Service, wallet: &mut Fake, method: &str, params: Value) -> TestResult<Value> {
         service.run(wallet, method, &params.to_string(), 100).map_err(|f| f.kind.to_string()).checked()
+    }
+
+    /// Accepted on the main screen, a payment of an open order is that order's.
+    #[test]
+    fn a_payment_accepted_on_the_main_screen_pays_its_order() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let (mut service, mut wallet) = (till(dir.path()), Fake::default());
+        assert!(service.open(Open { amount: "500000".into(), comment: String::new(), worth: String::new() }, 100).is_err(), "too small for the wallet");
+        let order = ok(&mut service, &mut wallet, "open", json!({"amount": GRIN.to_string()}))?;
+        wallet.waiting = vec![(1, "aa".into(), GRIN), (2, "bb".into(), 2 * GRIN)];
+        let shown = |id: u64, slate: &str| json!({"id": id, "slate_id": slate}).to_string();
+        // another sum, another payment than the one shown, one that is gone: none of the till's business
+        for (id, slate) in [(2, "bb"), (1, "bb"), (9, "aa")] {
+            assert!(service.shown(&mut wallet, &shown(id, slate)).is_none(), "{id} {slate}");
+        }
+        let answer = service.shown(&mut wallet, &shown(1, "aa")).checked()?.map_err(|f| f.kind.to_string()).checked()?;
+        assert_eq!(answer.get("slate"), Some(&json!("reply")));
+        assert_eq!(answer.pointer("/order/id"), order.get("id"));
+        assert_eq!(answer.pointer("/order/slate_id"), Some(&json!("aa")));
+        // sent once more, the wallet repeats its reply and no order is touched
+        wallet.waiting.push((3, "aa".into(), GRIN));
+        ok(&mut service, &mut wallet, "open", json!({"amount": GRIN.to_string()}))?;
+        assert!(service.shown(&mut wallet, &shown(3, "aa")).is_none());
+        Ok(())
     }
 
     fn refused(service: &mut Service, wallet: &mut Fake, method: &str, params: Value) -> Option<String> {
@@ -774,11 +826,11 @@ mod tests {
         let dir = tempfile::tempdir().checked()?;
         let (mut service, mut wallet) = (till(dir.path()), Fake::default());
         for params in [json!({"amount": "0"}), json!({"amount": "-1"}), json!({"amount": "1.5"}), json!({"amount": 5}), json!({}),
-            json!({"amount": "5", "worth": "a\nb"}), json!({"amount": "5", "comment": "a\nb"}), json!({"amount": "5", "comment": "я".repeat(201)}), json!({"amount": "5", "more": 1})] {
+            json!({"amount": "5000000000", "worth": "a\nb"}), json!({"amount": "5000000000", "comment": "a\nb"}), json!({"amount": "5000000000", "comment": "я".repeat(201)}), json!({"amount": "5000000000", "more": 1})] {
             assert!(refused(&mut service, &mut wallet, "open", params.clone()).is_some(), "{params}");
         }
         assert!(bound(&mut service, &mut wallet)?.is_empty());
-        let (id, _) = order(&mut service, &mut wallet, 5, &"я".repeat(200))?;
+        let (id, _) = order(&mut service, &mut wallet, 5 * GRIN, &"я".repeat(200))?;
         assert_eq!(ok(&mut service, &mut wallet, "cancel", json!({"order": id}))?["cancelled"], json!(true));
         assert_eq!(refused(&mut service, &mut wallet, "accept", json!({"order": id, "ask": 1})).as_deref(), Some("till_paid"));
         let path = dir.path().join("till").join("state.bin");

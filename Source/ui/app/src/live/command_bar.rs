@@ -57,7 +57,7 @@ fn open_pasted(app: &App, text: &str) {
         What::PaymentText => {
             app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
             let Some(client) = client() else { return };
-            let (slate, text) = (text.trim().to_string(), SharedString::from(text));
+            let (slate, text) = (crate::recognise::pack(text).to_string(), SharedString::from(crate::recognise::pack(text)));
             app.set_sheet(4);
             app.set_sheet_busy(true);
             spawn(app, move || client.call("paycore.slate.read", json!({ "slate": slate }), QUICK), move |app, read| {
@@ -400,8 +400,11 @@ pub(super) fn run_command(app: &App, text: &str) {
                 app.set_send_amount(amount.into());
             }
         }
-        Command::Invoice { amount, .. } => {
+        Command::Invoice { from, amount } => {
             app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            if let Some(key) = from.and_then(|i| with(|f| f.contacts.get(i).map(|c| c.key.clone()))) {
+                super::payment_request::for_contact(app, &key);
+            }
             commands.set_invoice_amount(amount.unwrap_or_default().into());
             app.set_sheet(4);
         }

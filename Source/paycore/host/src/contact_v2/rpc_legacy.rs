@@ -38,8 +38,16 @@ fn review(rows: &[Value], card: &Card) -> Result<(Vec<Value>, String)> {
 }
 
 pub(super) fn preview(wallet: &OpenWallet, card: &Card, response: &mut Value) -> Result<()> {
-    let rows = query(wallet, "host.contact_legacy")?;
-    let (list, token) = review(rows.as_array().ok_or("contact list")?, card)?;
+    let mut rows = query(wallet, "host.contact_legacy")?;
+    let rows = rows.as_array_mut().ok_or("contact list")?;
+    // The one who moves may keep the message key: their own contact is no
+    // stranger to merge with.
+    let mover = response.pointer("/move/from").and_then(Value::as_str).map(str::to_owned);
+    rows.retain(|row| mover.is_none() || row.get("person").and_then(Value::as_str) != mover.as_deref());
+    for row in rows.iter_mut() {
+        if let Some(fields) = row.as_object_mut() { fields.remove("person"); }
+    }
+    let (list, token) = review(rows, card)?;
     let map = response.as_object_mut().ok_or("preview")?;
     map.insert("legacy".into(), Value::Array(list));
     if !token.is_empty() {
@@ -53,6 +61,7 @@ pub(super) fn approved(
     card: &Card,
     secrets: &Secrets,
     token: &str,
+    mover: &[Key],
 ) -> Result<Vec<Legacy>> {
     let raw = Value::Array(
         bridge
@@ -63,7 +72,11 @@ pub(super) fn approved(
             .collect(),
     );
     let rows = raw.as_array().ok_or("contact list")?;
-    let (_, expected) = review(rows, card)?;
+    let mut others = Vec::new();
+    for row in rows {
+        if !mover.contains(&key_hex(row, "key")?) { others.push(row.clone()); }
+    }
+    let (_, expected) = review(&others, card)?;
     if expected != token {
         return Err("review matching contacts again");
     }

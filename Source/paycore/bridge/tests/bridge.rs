@@ -1141,6 +1141,29 @@ fn two_wallets_show_one_check_code() -> TestResult {
     rpc(&mut a, "paycore.contacts.check", json!({"key": key_b, "on": true}))?.checked()?;
     assert_eq!(rpc(&mut a, "paycore.contacts.check", json!({"key": key_b, "on": false}))?.checked()?, json!({"checked": false}));
     assert_eq!(checked(&mut a, &key_b)?, false);
+
+    // a contact of the signed book: the comparison covers the address of the card only
+    let bytes = |v: &Value| -> TestResult<[u8; 32]> { unhex(v.as_str().checked()?)?.try_into().ok().checked() };
+    let person = |compared: bool, moved: bool| -> TestResult<fly_paycore_bridge::PersonRoutes> {
+        let mut routes = fly_paycore_bridge::PersonRoutes::default();
+        assert!(routes.bind(bytes(&key_b)?, fly_paycore_bridge::ContactChannel {
+            owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false, id: [5; 32],
+            glaux: false, active: true, checked: compared, moved, address: Some(bytes(&addr_b)?),
+        }));
+        Ok(routes)
+    };
+    a.b.set_person_routes(person(true, false)?);
+    assert_eq!(checked(&mut a, &key_b)?, true);
+    assert_eq!(reason(&rpc(&mut a, "paycore.contacts.check", json!({"key": key_b, "on": false}))?.checked_error()?), "the mark belongs to the signed card");
+    rpc(&mut a, "paycore.contacts.set", json!({"key": key_b, "name": "Bee", "address": addr_c}))?.checked()?;
+    rpc(&mut a, "paycore.contacts.check", json!({"key": key_b, "on": false}))?.checked()?;
+    assert_eq!(checked(&mut a, &key_b)?, false, "the address of the card is not the one that would be paid");
+    // the owner's own check counts where the cards were not compared, until a move
+    a.b.set_person_routes(person(false, false)?);
+    rpc(&mut a, "paycore.contacts.check", json!({"key": key_b, "on": true}))?.checked()?;
+    assert_eq!(checked(&mut a, &key_b)?, true);
+    a.b.set_person_routes(person(false, true)?);
+    assert_eq!(checked(&mut a, &key_b)?, false);
     Ok(())
 }
 

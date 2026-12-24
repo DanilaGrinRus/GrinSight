@@ -81,7 +81,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             && self.mailboxes.people.permits(&c.key, c.glaux_invite.is_some());
                         fields.insert("channel_active".into(), active.into());
                         fields.insert("person_i2p".into(), local_route.into());
-                        fields.insert("checked".into(), (person.checked && active).into());
+                        // The comparison of the cards covers the address of the card, not
+                        // one typed or pasted later. The owner's own check of the working
+                        // contact counts too, until the person moves to another identity.
+                        let checked = active && (person.vouches_for(c.address) || c.checked && !person.moved);
+                        fields.insert("checked".into(), checked.into());
                     }
                 }
                 if self.core.contact_from_request(&c.key) {
@@ -138,6 +142,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             _ => return Err(bad_params("on")),
         };
         self.set_contact_checked(key, on)?;
+        // The mark of the signed card is kept in the signed book: only the
+        // password takes it off, and saying it is off here would be untrue.
+        if !on && self.core.contacts().iter().find(|c| c.key == key).is_some_and(|c|
+            self.mailboxes.people.get(&key).is_some_and(|person| person.active && person.vouches_for(c.address)))
+        {
+            return Err(CoreError::Refused("the mark belongs to the signed card").into());
+        }
         Ok(json!({ "checked": on }))
     }
 

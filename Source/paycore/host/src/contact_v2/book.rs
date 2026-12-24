@@ -123,6 +123,7 @@ impl Book {
                         active,
                         checked: row.compared,
                         moved: !row.moves.is_empty(),
+                        address: c.grin,
                     },
                 ) {
                     return Err("conflicting channel history");

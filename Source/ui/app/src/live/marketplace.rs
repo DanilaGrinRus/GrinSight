@@ -210,6 +210,7 @@ fn status_code(error: &CallError) -> &'static str {
         CallError::Rpc { name, .. } if name == "board_reply_length" => "board_reply_length",
         CallError::Rpc { name, .. } if name == "board_listings_full" => "board_listings_full",
         CallError::Rpc { name, .. } if name == "board_favorites_full" => "board_favorites_full",
+        CallError::Rpc { name, .. } if name == "board_bookmarks_full" => "board_bookmarks_full",
         CallError::Rpc { name, .. } if name == "board_hidden_full" => "board_hidden_full",
         CallError::Rpc { name, .. } if name == "board_storage" => "board_storage",
         CallError::Rpc { name, .. } if name == "board_busy" || name == "exchange_busy" => "busy",
@@ -310,6 +311,7 @@ fn show_board_status(app: &App, result: Result<Value, CallError>) {
         && field(activity, "id") == publication_id
     {
         m.set_publish_state(state.into());
+        if state == "accepted" { super::deals::published(app); }
     }
     super::notices::publication(app);
     if !enabled {
@@ -698,12 +700,14 @@ fn display_message(entry: &Value, testnet: bool) -> Option<BoardMessage> {
     let kind = field(entry, "kind");
     let raw = field(entry, "text");
     let incoming = flag(entry, "incoming");
+    let mut key = String::new();
     let (shown, reviewed) = match kind {
         "text" => (foreign_text(raw, 2000).text, false),
         "contact_card" => {
             let card = crate::contact_card::app_link(raw, testnet).ok()?;
             let name = foreign_line(card.name.as_deref().unwrap_or_default(), 80).text;
             let details = [card.address.as_deref().unwrap_or_default(), &card.key].join("\n");
+            key.clone_from(&card.key);
             (format!("{name}\n{details}"), flag(entry, "reviewed"))
         }
         "glaux_offer" if super::glaux::signed_invite(raw) => {
@@ -731,6 +735,7 @@ fn display_message(entry: &Value, testnet: bool) -> Option<BoardMessage> {
         unseen: incoming && flag(entry, "unseen"),
         kind: kind.into(),
         reviewed,
+        card: key.into(),
     })
 }
 
@@ -844,6 +849,8 @@ fn load_thread(app: &App, before: Option<u64>) {
             };
             if let Some((id, item)) = chosen {
                 select_thread(app, id);
+                m.set_thread_card(item.get("card").and_then(Value::as_str)
+                    .and_then(|raw| crate::contact_card::app_link(raw, testnet).ok()).map(|card| format!("{id}\n{}", card.key)).unwrap_or_default().into());
                 let page: Vec<BoardMessage> = item
                     .get("messages")
                     .and_then(Value::as_array)
@@ -1092,6 +1099,9 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
     m.set_board_error("".into());
     if publication {
         let fresh = method == "host.board.publish";
+        // only a listing of the form is the draft's; a resent one still is
+        super::deals::publishing((fresh && field(&params, "category") != "people")
+            .then(|| (field(&params, "title").into(), field(&params, "text").into())));
         STATE.with_borrow_mut(|state| {
             state.publication_id.clear();
             state.last_publish = fresh.then(|| params.clone());
@@ -1191,6 +1201,7 @@ fn board_call(app: &App, method: &'static str, params: Value, publication: bool)
                     if publication || cancel {
                         if !state.is_empty() {
                             m.set_publish_state(state.into());
+                            if state == "accepted" && publication { super::deals::published(app); }
                         }
                         let id = field(activity, "id");
                         if !id.is_empty() {

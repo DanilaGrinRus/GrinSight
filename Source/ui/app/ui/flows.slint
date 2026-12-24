@@ -265,7 +265,7 @@ export component QrView inherits Rectangle {
         wrap: word-wrap;
         font-size: 12px;
         color: Theme.muted;
-        text: @tr("This text is too long for one QR code. Pass it on as text or as a file.");
+        text: Files.reachable ? @tr("This text is too long for one QR code. Pass it on as text or as a file.") : @tr("This text is too long for one QR code. Pass it on as text.");
     }
 }
 
@@ -311,7 +311,7 @@ export component TextBox inherits VerticalLayout {
             text: root.as-qr ? @tr("Show the text") : @tr("QR code");
             clicked => { root.as-qr = !root.as-qr; }
         }
-        if root.with-files: Btn {
+        if root.with-files && Files.reachable: Btn {
             size: S;
             text: root.read-only ? @tr("To a file") : root.picking ? @tr("Close the list") : @tr("From a file");
             clicked => {

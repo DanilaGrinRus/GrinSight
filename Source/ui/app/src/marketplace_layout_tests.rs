@@ -137,6 +137,7 @@ fn board_receipts_follow_only_rows_shown_in_an_uncovered_thread() -> Result<(), 
             text: "A new reply".into(),
             kind: "text".into(),
             reviewed: false,
+            card: "".into(),
         }).collect::<Vec<_>>(),
     )).into());
     let seen = Rc::new(RefCell::new(std::collections::BTreeSet::new()));

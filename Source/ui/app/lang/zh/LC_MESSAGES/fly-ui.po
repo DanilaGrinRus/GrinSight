@@ -12281,3 +12281,58 @@ msgstr "如果买家尚未付款，请重新打开订单。迟到的付款不会
 #. runtime
 msgid "one more payment came for it"
 msgstr "该订单又收到一笔付款"
+
+#. runtime
+msgid "16 incoming payments or invoices are not finished, and the wallet takes no more. Cancel one you no longer need in “All payments” and try again."
+msgstr "有 16 笔收款或账单未完成，钱包不再接受更多。请在“所有付款”中取消不再需要的一笔，然后重试。"
+
+#. runtime
+msgid "You cancelled this invoice here. Nothing was signed. Issue a new one."
+msgstr "您已在此取消这张账单。没有签名任何内容。请重新开具。"
+
+#. runtime
+msgid "A payment to this contact still waits for the reply. Wait for it or cancel the payment first."
+msgstr "给此联系人的一笔付款仍在等待回复。请等待回复，或先取消付款。"
+
+#. runtime
+msgid "This contact cannot be saved: the name is too long or the key is damaged. Shorten the name and check the key."
+msgstr "无法保存此联系人：名称太长或密钥已损坏。请缩短名称并检查密钥。"
+
+#. runtime
+msgid "This is the key of this wallet, not of a contact."
+msgstr "这是本钱包的密钥，不是联系人的密钥。"
+
+#. runtime
+msgid "The contact list is full. Delete a contact you no longer need."
+msgstr "联系人列表已满。请删除不再需要的联系人。"
+
+#. runtime
+msgid "This mark comes from the signed card. Take it off in “Saved cards”: compare the words there and answer that they differ."
+msgstr "此标记来自已签名的名片。请在“已保存的名片”中取消：在那里核对单词，并回答不一致。"
+
+#. runtime
+msgid "The card is saved, but your address book still has another Grin address for this contact. Open the contact and save the new one there before you pay."
+msgstr "名片已保存，但地址簿中此联系人仍是另一个 Grin 地址。付款前请打开联系人并保存新地址。"
+
+#. runtime
+msgid "Closed, but its payment came later"
+msgstr "已关闭，但付款后来到账"
+
+#. runtime
+msgid "The smallest sum of an order is 0.001 GRIN."
+msgstr "订单的最小金额是 0.001 GRIN。"
+
+#. runtime
+msgid "The payment is made and is being linked to the deal. Do not pay again."
+msgstr "付款已创建，正在关联到交易。请勿重复付款。"
+
+#. runtime
+msgid "Close the conversation or the window that is open in the wallet, then press Pay again."
+msgstr "请关闭钱包中打开的对话或窗口，然后再次按“付款”。"
+
+msgid "This text is too long for one QR code. Pass it on as text."
+msgstr "文本太长，一个二维码放不下。请以文本形式发送。"
+
+#. runtime
+msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
+msgstr "钱包中已有一笔相同金额、未关联任何交易的付款。如果它属于此交易，请关联它。如果不是，请再次按“付款”。"

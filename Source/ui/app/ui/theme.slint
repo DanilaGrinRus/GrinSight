@@ -281,6 +281,8 @@ export global Files {
     pure callback load(int) -> string;
     // where the folder is, for showing
     in-out property <string> folder;
+    // on a phone no other program can open that folder: nothing is offered there
+    in-out property <bool> reachable: true;
 }
 
 // The phone's own keys for wallet words: what is typed on them does not pass

@@ -50,25 +50,71 @@ fn plain(name: &str) -> String {
     fly_paycore_board_pipe::lower(name).replace('ё', "е").chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
-/// The contact a word names: the whole name, or its stem when a Russian
-/// ending changed it ("Ане" for "Аня"). Two that fit name nobody.
-fn contact(word: &str, names: &[String]) -> Option<usize> {
-    let word = plain(word);
-    if word.chars().count() < 2 {
-        return None;
-    }
-    let exact: Vec<usize> = names.iter().enumerate().filter(|(_, n)| plain(n) == word).map(|(i, _)| i).collect();
-    if exact.len() == 1 {
-        return exact.first().copied();
-    }
-    let fits: Vec<usize> = names.iter().enumerate().filter(|(_, n)| {
+/// The contacts whose name a word may be with another ending ("Ане" for "Аня").
+fn stems(word: &str, names: &[String]) -> Vec<usize> {
+    names.iter().enumerate().filter(|(_, n)| {
         let name = plain(n);
         let length = name.chars().count();
-        if length < 3 { return false; }
+        if length < 3 || word.chars().count() < 3 { return false; }
         let stem: String = name.chars().take(length.saturating_sub(1)).collect();
-        word.starts_with(&stem) || name.starts_with(&word) && word.chars().count() >= 3
-    }).map(|(i, _)| i).collect();
-    (fits.len() == 1).then(|| fits.first().copied()).flatten()
+        // a short name may lose its ending, not gain a whole other word
+        word.starts_with(&stem) && word.chars().count() <= length.saturating_add(length.saturating_sub(2).min(2)) || name.starts_with(word)
+    }).map(|(i, _)| i).collect()
+}
+
+/// The contact of a whole line and the words that name it. A full name is
+/// looked for first, the longest one ("Anna Smith" before "Anna"); then the
+/// stems of the words that mean nothing else here. Words that fit two
+/// contacts choose nobody: the owner picks in the window.
+fn contact_in(all: &[String], names: &[String]) -> Option<(usize, std::ops::Range<usize>)> {
+    // The first command word says what to do; a later one may be a name ("pay Bill 5").
+    let verb = (all.len() > 1).then(|| all.iter().position(|w| !STOP.contains(&w.as_str()) && is_command(w))).flatten();
+    // Word by word: "Contact 1" and the sum 5 are not "Contact 15".
+    let split: Vec<Vec<String>> = names.iter().map(|n| words(n).iter().map(|w| plain(w)).filter(|w| !w.is_empty()).collect()).collect();
+    for length in (1..=all.len()).rev() {
+        let mut found: Vec<(usize, std::ops::Range<usize>)> = Vec::new();
+        for (at, run) in all.windows(length).enumerate() {
+            // a sum alone is no name, and neither is the word of the command
+            if length == 1 && (verb == Some(at) || run.iter().any(|w| amount(w).is_some() || STOP.contains(&w.as_str()))) { continue; }
+            found.extend(split.iter().enumerate()
+                .filter(|(_, name)| name.len() == length && name.iter().zip(run).all(|(part, word)| *part == plain(word)))
+                .map(|(i, _)| (i, at..at.saturating_add(length))));
+        }
+        match found.len() {
+            0 => {}
+            1 => return found.pop(),
+            _ => return None,
+        }
+    }
+    let mut found: Vec<(usize, std::ops::Range<usize>)> = Vec::new();
+    for (at, word) in all.iter().enumerate() {
+        if amount(word).is_some() || is_command(word) { continue; }
+        for i in stems(&plain(word), names) {
+            if !found.iter().any(|(known, _)| *known == i) { found.push((i, at..at.saturating_add(1))); }
+        }
+    }
+    (found.len() == 1).then(|| found.pop()).flatten()
+}
+
+fn is_command(word: &str) -> bool {
+    [PAY, INVOICE, RECEIVE, STOP, &["grin"]].iter().any(|list| list.contains(&word))
+}
+
+/// The one sum of the words. Thousands may be set apart by spaces
+/// ("1 500.5"); two numbers that are not one sum leave the field empty.
+fn sum_in(all: &[String], name: Option<&std::ops::Range<usize>>) -> Option<String> {
+    let numbers: Vec<(usize, &str)> = all.iter().enumerate()
+        .filter(|(at, w)| name.is_none_or(|name| !name.contains(at)) && w.starts_with(|c: char| c.is_ascii_digit()))
+        .map(|(at, w)| (at, w.as_str())).collect();
+    let (first, rest) = numbers.split_first()?;
+    if rest.is_empty() { return amount(first.1); }
+    let digits = |w: &str, among: std::ops::RangeInclusive<usize>| among.contains(&w.len()) && w.bytes().all(|b| b.is_ascii_digit());
+    let (last, middle) = rest.split_last()?;
+    let end = last.1.trim_end_matches("grin");
+    let grouped = digits(first.1, 1..=3) && middle.iter().all(|(_, w)| digits(w, 3..=3))
+        && end.split(['.', ',']).next().is_some_and(|whole| digits(whole, 3..=3))
+        && numbers.iter().zip(numbers.iter().skip(1)).all(|(a, b)| a.0.checked_add(1) == Some(b.0));
+    grouped.then(|| amount(&numbers.iter().map(|(_, w)| *w).collect::<String>())).flatten()
 }
 
 pub(crate) fn parse(text: &str, names: &[String]) -> Option<Command> {
@@ -77,8 +123,9 @@ pub(crate) fn parse(text: &str, names: &[String]) -> Option<Command> {
     if all.is_empty() {
         return None;
     }
-    let sum = all.iter().find_map(|w| amount(w));
-    let named = all.iter().find_map(|w| contact(w, names));
+    let found = contact_in(&all, names);
+    let sum = sum_in(&all, found.as_ref().map(|(_, at)| at));
+    let named = found.map(|(i, _)| i);
     let has = |list: &[&str]| all.iter().any(|w| list.contains(&w.as_str()));
     if has(PAY) {
         return Some(Command::Pay { to: named, amount: sum });
@@ -115,9 +162,10 @@ pub(crate) fn describe(command: &Command, names: &[String], tr: impl Fn(&'static
                 None => format!("{} {sum}", tr("send", "отправить")),
             }
         }
-        Command::Invoice { amount, .. } => {
+        Command::Invoice { from, amount } => {
             let sum = amount.as_ref().map_or_else(String::new, |a| format!(" {a} GRIN"));
-            format!("{}{sum}", tr("invoice for", "счёт на"))
+            let to = name(from).map_or_else(String::new, |n| format!(" → {n}"));
+            format!("{}{sum}{to}", tr("invoice for", "счёт на"))
         }
         Command::Receive => tr("show my address", "показать мой адрес"),
         Command::FindCoins => tr("find coins", "найти монеты"),
@@ -229,7 +277,7 @@ pub(crate) fn places(text: &str) -> Vec<Place> {
 
 /// The contact the words name, when one of them names exactly one.
 pub(crate) fn named(text: &str, names: &[String]) -> Option<usize> {
-    words(text).iter().find_map(|w| contact(w, names))
+    contact_in(&words(text), names).map(|(i, _)| i)
 }
 
 /// The place a command read from the line stands for: the line shows it once.
@@ -312,6 +360,42 @@ mod tests {
         assert_eq!(parse("send 2,25 to Павел", &names()), Some(Command::Pay { to: Some(1), amount: Some("2.25".into()) }));
         assert_eq!(parse("отправить 3 кофейне", &names()), Some(Command::Pay { to: Some(3), amount: Some("3".into()) }));
         assert_eq!(parse("отправить 1.5", &names()), Some(Command::Pay { to: None, amount: Some("1.5".into()) }));
+    }
+
+    #[test]
+    fn a_word_of_the_command_never_names_a_contact() {
+        let list = |names: &[&str]| names.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let pay = |text: &str, names: &[&str]| match parse(text, &list(names)) {
+            Some(Command::Pay { to, amount }) => (to, amount),
+            other => panic!("{other:?}"),
+        };
+        let five = || Some("5".to_string());
+        assert_eq!(pay("send 5 to Anna", &["Tom", "Anna"]), (Some(1), five()));
+        assert_eq!(pay("pay Anna 5", &["Payton", "Anna"]), (Some(1), five()));
+        assert_eq!(pay("pay Anna Smith 5", &["Anna", "Anna Smith"]), (Some(1), five()));
+        assert_eq!(pay("pay Anna 5", &["Anna", "Anna Smith"]), (Some(0), five()));
+        assert_eq!(pay("send 5 to Tomas", &["Tom", "Tomas"]), (Some(1), five()));
+        assert_eq!(pay("send 5 to Bob", &["Tom", "Anna"]), (None, five()));
+        assert_eq!(pay("pay Contact 1 5", &["Contact 1", "Contact 15"]), (Some(0), five()));
+        assert_eq!(pay("pay Contact 15 5", &["Contact 1", "Contact 15"]), (Some(1), five()));
+        assert_eq!(pay("pay Bill 5", &["Bill", "Anna"]), (Some(0), five()));
+        assert_eq!(named("Bill", &list(&["Bill"])), Some(0));
+        // both fit: nobody is chosen for the owner
+        assert_eq!(pay("pay Ann 5", &["Anna", "Anneke"]), (None, five()));
+        assert_eq!(pay("pay Anna and Pavel 5", &["Anna", "Pavel"]), (None, five()));
+    }
+
+    #[test]
+    fn a_sum_is_never_cut_to_its_first_digits() {
+        let names = vec!["Anna".to_string(), "Contact 3".to_string()];
+        let sum = |text: &str| match parse(text, &names) {
+            Some(Command::Pay { to, amount }) => (to, amount),
+            other => panic!("{other:?}"),
+        };
+        for (text, to, want) in [("pay Anna 1 000", 0, Some("1000")), ("pay Anna 1 500.5", 0, Some("1500.5")), ("pay Anna 12 345 678 GRIN", 0, Some("12345678")),
+            ("pay Contact 3 1.5", 1, Some("1.5")), ("pay Anna 1 50", 0, None), ("pay Anna 1000 200", 0, None), ("pay Anna 1.2.3", 0, None)] {
+            assert_eq!(sum(text), (Some(to), want.map(str::to_owned)), "{text}");
+        }
     }
 
     #[test]

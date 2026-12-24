@@ -12281,3 +12281,58 @@ msgstr "Si l’acheteur n’a pas payé, rouvrez la commande. Un paiement tardif
 #. runtime
 msgid "one more payment came for it"
 msgstr "un autre paiement est arrivé pour elle"
+
+#. runtime
+msgid "16 incoming payments or invoices are not finished, and the wallet takes no more. Cancel one you no longer need in “All payments” and try again."
+msgstr "16 paiements entrants ou factures ne sont pas terminés et le portefeuille n'en prend pas davantage. Annulez dans « Tous les paiements » ceux dont vous n'avez plus besoin et réessayez."
+
+#. runtime
+msgid "You cancelled this invoice here. Nothing was signed. Issue a new one."
+msgstr "Vous avez annulé cette facture ici. Rien n'a été signé. Émettez-en une nouvelle."
+
+#. runtime
+msgid "A payment to this contact still waits for the reply. Wait for it or cancel the payment first."
+msgstr "Un paiement à ce contact attend encore la réponse. Attendez-la ou annulez d'abord le paiement."
+
+#. runtime
+msgid "This contact cannot be saved: the name is too long or the key is damaged. Shorten the name and check the key."
+msgstr "Ce contact ne peut pas être enregistré : le nom est trop long ou la clé est endommagée. Raccourcissez le nom et vérifiez la clé."
+
+#. runtime
+msgid "This is the key of this wallet, not of a contact."
+msgstr "C'est la clé de ce portefeuille, pas celle d'un contact."
+
+#. runtime
+msgid "The contact list is full. Delete a contact you no longer need."
+msgstr "La liste de contacts est pleine. Supprimez un contact devenu inutile."
+
+#. runtime
+msgid "This mark comes from the signed card. Take it off in “Saved cards”: compare the words there and answer that they differ."
+msgstr "Cette marque vient de la carte signée. Retirez-la dans « Cartes enregistrées » : comparez-y les mots et répondez qu'ils diffèrent."
+
+#. runtime
+msgid "The card is saved, but your address book still has another Grin address for this contact. Open the contact and save the new one there before you pay."
+msgstr "La carte est enregistrée, mais votre carnet d'adresses contient encore une autre adresse Grin pour ce contact. Ouvrez le contact et enregistrez-y la nouvelle avant de payer."
+
+#. runtime
+msgid "Closed, but its payment came later"
+msgstr "Fermée, mais son paiement est arrivé plus tard"
+
+#. runtime
+msgid "The smallest sum of an order is 0.001 GRIN."
+msgstr "La plus petite somme d'une commande est de 0,001 GRIN."
+
+#. runtime
+msgid "The payment is made and is being linked to the deal. Do not pay again."
+msgstr "Le paiement est créé et en cours de rattachement à la transaction. Ne payez pas une seconde fois."
+
+#. runtime
+msgid "Close the conversation or the window that is open in the wallet, then press Pay again."
+msgstr "Fermez la conversation ou la fenêtre ouverte dans le portefeuille, puis appuyez de nouveau sur « Payer »."
+
+msgid "This text is too long for one QR code. Pass it on as text."
+msgstr "Ce texte est trop long pour un seul code QR. Transmettez-le sous forme de texte."
+
+#. runtime
+msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
+msgstr "Le portefeuille contient déjà un paiement de cette somme qui n'appartient à aucune transaction. S'il est pour celle-ci, rattachez-le. Sinon, appuyez encore une fois sur « Payer »."

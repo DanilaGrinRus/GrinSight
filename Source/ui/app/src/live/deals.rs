@@ -79,12 +79,18 @@ struct Page {
     searches: Vec<Search>,
     read: bool,
     paying: Option<Paying>,
+    /// The deal whose Pay was held back because a payment of its sum exists.
+    asked: Option<String>,
+    /// The send window on the screen was opened from a deal.
+    opened: bool,
     /// Payments prepared for deals and not linked yet: the deal and the payment.
     made: Vec<(String, String)>,
     /// The stored draft, read while the form was already open.
     late_draft: Option<ListingDraft>,
     /// The owner wrote a draft in this session: the stored one is older.
     own_draft: bool,
+    /// The title and the text of the listing on its way to the relays.
+    sent: Option<(SharedString, SharedString)>,
 }
 
 thread_local! {
@@ -182,6 +188,19 @@ fn row(deal: &Deal, wallet: &Wallet) -> DealRow {
     }
 }
 
+/// A payment made from the deal is told at once, before the deal has it.
+fn shown(deal: &Deal, page: &Page) -> DealRow {
+    let mut row = row(deal, &page.wallet);
+    if deal.payment.is_none() && !deal.closed && page.made.iter().any(|(id, _)| *id == deal.id) {
+        row.words = being_linked().into();
+    }
+    row
+}
+
+fn being_linked() -> &'static str {
+    tr("The payment is made and is being linked to the deal. Do not pay again.", "Платёж создан и привязывается к сделке. Не платите повторно.")
+}
+
 fn given_up(row: &SendRow) -> bool {
     matches!(row.state.as_str(), "cancelled" | "dead" | "released" | "contested")
 }
@@ -218,8 +237,11 @@ fn ready(made: &[(String, String)], wallet: &Wallet) -> Option<(String, String)>
 /// The person of this conversation, when their card was accepted into the contacts.
 fn person(m: &Marketplace<'_>) -> Option<(i32, String)> {
     use slint::Model;
-    let keys: Vec<String> = m.get_messages().iter().filter(|line| line.incoming && line.kind == "contact_card" && line.reviewed)
-        .filter_map(|line| line.text.lines().last().map(|key| key.trim().to_owned())).collect();
+    // the last accepted card may be older than the messages on the page
+    let earlier = m.get_thread_card().split_once('\n').filter(|(of, _)| *of == m.get_thread_id().as_str()).map(|(_, key)| key.to_owned());
+    let keys: Vec<String> = earlier.into_iter().chain(m.get_messages().iter()
+        .filter(|line| line.incoming && line.kind == "contact_card" && line.reviewed && !line.card.is_empty())
+        .map(|line| line.card.to_string())).collect();
     with(|f| keys.iter().rev().find_map(|key| f.contacts.iter().position(|contact| &contact.key == key)
         .and_then(|at| i32::try_from(at).ok()).map(|at| (at, key.clone()))))
 }
@@ -227,8 +249,24 @@ fn person(m: &Marketplace<'_>) -> Option<(i32, String)> {
 /// The ordinary send window opens with the sum; the payment is checked and
 /// signed there as any other.
 fn pay(app: &App, id: &str) {
-    if app.get_page() != 1 || app.get_sheet() != 0 || app.get_sheet_busy() { return; }
     let m = app.global::<Marketplace>();
+    if app.get_page() != 1 || app.get_sheet() != 0 || app.get_sheet_busy() {
+        return m.set_deal_error(tr("Close the conversation or the window that is open in the wallet, then press Pay again.",
+            "Закройте переписку или окно, открытое в кошельке, и нажмите «Оплатить» снова.").into());
+    }
+    if PAGE.with_borrow(|page| page.made.iter().any(|(deal, _)| deal == id)) {
+        return m.set_deal_error(being_linked().into());
+    }
+    // An answer lost on the way, or a lock in between, leaves a payment that
+    // the deal does not know of: the wallet's own list is asked first.
+    let found = PAGE.with_borrow_mut(|page| {
+        let alike = page.deals.iter().find(|deal| deal.id == id).is_some_and(|deal| !offers(deal, &page.deals, &page.wallet).is_empty());
+        alike && page.asked.replace(id.to_owned()).as_deref() != Some(id)
+    });
+    if found {
+        return m.set_deal_error(tr("The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again.",
+            "В кошельке уже есть платёж на эту сумму, не привязанный к сделке. Если он за эту сделку, привяжите его. Если нет, нажмите «Оплатить» ещё раз.").into());
+    }
     let person = person(&m);
     let Some(sum) = PAGE.with_borrow(|page| page.deals.iter()
         .find(|deal| deal.id == id && deal.pays && deal.payment.is_none() && !deal.closed).map(|deal| deal.amount)) else { return };
@@ -243,8 +281,22 @@ fn pay(app: &App, id: &str) {
     }
     if app.get_sheet() == 1 {
         app.set_send_amount(payment_request::exact(sum).into());
-        PAGE.with_borrow_mut(|page| page.paying = Some(Paying { deal: id.to_owned(), amount: sum, to }));
+        PAGE.with_borrow_mut(|page| {
+            page.paying = Some(Paying { deal: id.to_owned(), amount: sum, to });
+            page.opened = true;
+            // the next Pay asks anew: this window may leave a payment unheard of
+            page.asked = None;
+        });
     }
+}
+
+/// The payment of a deal is on the main window: a board in a window of its
+/// own must not lie over it.
+pub(super) fn send_shown(app: &App) -> bool {
+    PAGE.with_borrow_mut(|page| {
+        page.opened &= app.get_sheet() != 0;
+        page.opened
+    })
 }
 
 /// The other side gets a card with the sum in the ordinary conversation and pays it from there.
@@ -303,7 +355,7 @@ fn paint(app: &App) {
     use slint::Model;
     let m = app.global::<Marketplace>();
     PAGE.with_borrow(|page| {
-        let rows: Vec<_> = page.deals.iter().map(|deal| row(deal, &page.wallet)).collect();
+        let rows: Vec<_> = page.deals.iter().map(|deal| shown(deal, page)).collect();
         if m.get_all_deals().iter().ne(rows.iter().cloned()) { m.set_all_deals(model(rows)); }
     });
     let Some(of) = thread(&m) else { return };
@@ -313,7 +365,7 @@ fn paint(app: &App) {
             close_form(&m);
         }
         let rows: Vec<_> = page.deals.iter().filter(|deal| deal.listing == of.0 && deal.thread == of.1)
-            .map(|deal| row(deal, &page.wallet)).collect();
+            .map(|deal| shown(deal, page)).collect();
         if m.get_deals().iter().ne(rows.iter().cloned()) { m.set_deals(model(rows)); }
         let linking = m.get_deal_linking();
         if let Some(deal) = page.deals.iter().find(|deal| deal.id == linking.as_str()) {
@@ -349,11 +401,27 @@ fn link(app: &App, deal: String, payment: String) {
     m.set_deal_busy(true);
     let params = json!({"deal": deal, "payment": payment});
     spawn(app, move || client.call("host.deals.link", params, SLOW), move |app, reply| {
-        let again = matches!(&reply, Err(CallError::Rpc { name, .. }) if name == "deal_wallet_silent");
+        // Not answered: the payment stays noted, and the deal does not offer
+        // to pay once more. A link that was made unheard is seen by `load`.
+        let again = reply.as_ref().err().is_some_and(unanswered);
         if !again { PAGE.with_borrow_mut(|page| page.made.retain(|(_, op)| op != &payment)); }
-        if let Err(why) = reply { app.global::<Marketplace>().set_deal_error(say_deal(&why).into()); }
+        let told = !again || matches!(&reply, Err(CallError::Rpc { name, .. }) if name == "deal_not_saved");
+        if let (Err(why), true) = (&reply, told) { app.global::<Marketplace>().set_deal_error(say_deal(why).into()); }
         load(app);
     });
+}
+
+fn unanswered(why: &CallError) -> bool {
+    match why {
+        CallError::Timeout => true,
+        CallError::Rpc { name, .. } => matches!(name.as_str(), "deal_wallet_silent" | "deal_not_saved" | "busy"),
+        CallError::Gone => false,
+    }
+}
+
+/// What the host has linked by now needs no second try.
+fn settle(made: &mut Vec<(String, String)>, deals: &[Deal]) {
+    made.retain(|(_, op)| !deals.iter().any(|deal| deal.payment.as_deref() == Some(op.as_str())));
 }
 
 fn say_deal(err: &CallError) -> String {
@@ -383,6 +451,7 @@ pub(super) fn load(app: &App) {
                     .filter_map(Value::as_str).map(str::to_owned).collect();
                 let first = PAGE.with_borrow_mut(|page| {
                     page.deals = deals.unwrap_or_default();
+                    settle(&mut page.made, &page.deals);
                     page.sold = sold;
                     let first = !std::mem::replace(&mut page.read, true);
                     if first { page.searches = searches(&reply); }
@@ -404,6 +473,18 @@ pub(super) fn load(app: &App) {
             Err(why) => m.set_deal_error(say_deal(&why).into()),
         }
     });
+}
+
+pub(super) fn publishing(listing: Option<(SharedString, SharedString)>) {
+    PAGE.with_borrow_mut(|page| page.sent = listing);
+}
+
+/// The relays have the listing: its draft goes, one written since stays.
+pub(super) fn published(app: &App) {
+    let Some((title, text)) = PAGE.with_borrow_mut(|page| page.sent.take()) else { return };
+    let m = app.global::<Marketplace>();
+    let draft = m.get_listing_draft();
+    if draft.title.trim() == title.trim() && draft.text.trim() == text.trim() { m.invoke_keep_draft(ListingDraft { category: "sell".into(), ..ListingDraft::default() }); }
 }
 
 fn is_sold(listing: &str) -> bool {
@@ -713,6 +794,21 @@ pub(crate) fn sample(app: &App, deals: &Value, sends: &Value, tip: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A payment whose link was not answered keeps the deal from asking for money again.
+    #[test]
+    fn a_payment_not_linked_yet_is_told_and_tried_again() {
+        let refused = |name: &str| CallError::Rpc { code: -32050, name: name.into(), message: String::new() };
+        assert!(unanswered(&CallError::Timeout) && unanswered(&refused("busy")) && unanswered(&refused("deal_wallet_silent")));
+        assert!(!unanswered(&refused("deal_other_sum")) && !unanswered(&CallError::Gone));
+        let mut page = Page { deals: vec![deal("one", true, None), deal("two", true, None)], made: vec![("one".into(), "op".into())], ..Page::default() };
+        let words = |page: &Page, at: usize| page.deals.get(at).map(|deal| shown(deal, page).words.to_string());
+        assert_eq!(words(&page, 0).as_deref(), Some(being_linked()));
+        assert_ne!(words(&page, 1).as_deref(), Some(being_linked()));
+        page.deals = vec![deal("one", true, Some("op"))];
+        settle(&mut page.made, &page.deals);
+        assert!(page.made.is_empty(), "linked by the request that was not answered");
+    }
 
     fn deal(id: &str, pays: bool, payment: Option<&str>) -> Deal {
         Deal { id: id.into(), title: "Bike".into(), amount: 5_000_000_000, pays, payment: payment.map(str::to_owned), ..Deal::default() }

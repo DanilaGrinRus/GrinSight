@@ -6558,3 +6558,6 @@ msgstr "Открыть заказ снова"
 
 msgid "If the buyer has not paid, open the order again. A payment that comes late is not lost."
 msgstr "Если покупатель не оплатил, откройте заказ снова. Поздний платёж не потеряется."
+
+msgid "This text is too long for one QR code. Pass it on as text."
+msgstr "Текст не помещается в один QR-код. Передайте его текстом."

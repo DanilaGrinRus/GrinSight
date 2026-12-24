@@ -12281,3 +12281,58 @@ msgstr "구매자가 결제하지 않았다면 주문을 다시 여세요. 늦�
 #. runtime
 msgid "one more payment came for it"
 msgstr "이 주문에 결제가 하나 더 왔습니다"
+
+#. runtime
+msgid "16 incoming payments or invoices are not finished, and the wallet takes no more. Cancel one you no longer need in “All payments” and try again."
+msgstr "완료되지 않은 받는 결제 또는 청구서가 16건 있어 지갑이 더 받지 않습니다. “모든 결제”에서 필요 없는 것을 취소하고 다시 시도하세요."
+
+#. runtime
+msgid "You cancelled this invoice here. Nothing was signed. Issue a new one."
+msgstr "이 청구서는 여기에서 취소했습니다. 서명된 것은 없습니다. 새로 발행하세요."
+
+#. runtime
+msgid "A payment to this contact still waits for the reply. Wait for it or cancel the payment first."
+msgstr "이 연락처로 보낸 결제가 아직 답장을 기다립니다. 답장을 기다리거나 먼저 결제를 취소하세요."
+
+#. runtime
+msgid "This contact cannot be saved: the name is too long or the key is damaged. Shorten the name and check the key."
+msgstr "이 연락처를 저장할 수 없습니다. 이름이 너무 길거나 키가 손상되었습니다. 이름을 줄이고 키를 확인하세요."
+
+#. runtime
+msgid "This is the key of this wallet, not of a contact."
+msgstr "이것은 연락처가 아니라 이 지갑의 키입니다."
+
+#. runtime
+msgid "The contact list is full. Delete a contact you no longer need."
+msgstr "연락처 목록이 가득 찼습니다. 필요 없는 연락처를 삭제하세요."
+
+#. runtime
+msgid "This mark comes from the signed card. Take it off in “Saved cards”: compare the words there and answer that they differ."
+msgstr "이 표시는 서명된 명함에서 온 것입니다. “저장된 명함”에서 해제하세요. 거기에서 단어를 비교하고 다르다고 답하세요."
+
+#. runtime
+msgid "The card is saved, but your address book still has another Grin address for this contact. Open the contact and save the new one there before you pay."
+msgstr "명함은 저장되었지만 주소록에는 이 연락처의 다른 Grin 주소가 남아 있습니다. 결제하기 전에 연락처를 열고 새 주소를 저장하세요."
+
+#. runtime
+msgid "Closed, but its payment came later"
+msgstr "닫혔지만 결제가 나중에 도착했습니다"
+
+#. runtime
+msgid "The smallest sum of an order is 0.001 GRIN."
+msgstr "주문의 최소 금액은 0.001 GRIN입니다."
+
+#. runtime
+msgid "The payment is made and is being linked to the deal. Do not pay again."
+msgstr "결제가 만들어졌고 거래에 연결하는 중입니다. 다시 결제하지 마세요."
+
+#. runtime
+msgid "Close the conversation or the window that is open in the wallet, then press Pay again."
+msgstr "지갑에 열려 있는 대화나 창을 닫은 다음 “결제”를 다시 누르세요."
+
+msgid "This text is too long for one QR code. Pass it on as text."
+msgstr "이 텍스트는 QR 코드 하나에 담기에 너무 깁니다. 텍스트로 전달하세요."
+
+#. runtime
+msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
+msgstr "지갑에 어느 거래에도 연결되지 않은 같은 금액의 결제가 이미 있습니다. 이 거래의 결제라면 연결하세요. 아니라면 “결제”를 다시 누르세요."

@@ -729,6 +729,7 @@ mod inbox_recovery_tests {
                     active,
                     checked: false,
                     moved: !active,
+                    address: None,
                 }
             ));
             receiver.set_person_routes(&routes);

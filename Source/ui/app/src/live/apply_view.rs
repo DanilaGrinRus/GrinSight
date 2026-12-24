@@ -8,6 +8,7 @@ mod people;
 mod signing;
 mod standing;
 mod waiting;
+pub(super) use self::waiting::sent_words;
 
 pub(crate) use self::host_notes::take_notes;
 

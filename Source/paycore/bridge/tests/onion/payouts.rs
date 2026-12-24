@@ -92,11 +92,11 @@ fn a_hundred_requests_nobody_pays_leave_the_wallet_as_it_was() -> TestResult {
             *kinds.entry(kind).or_default() += 1;
         }
     }
-    assert_eq!(kinds.keys().map(String::as_str).collect::<Vec<_>>(), ["dropped", "payout_answered"]);
+    assert!(kinds.contains_key("payout_answered") && kinds.keys().all(|kind| ["dropped", "payout_answered"].contains(&kind.as_str())), "{kinds:?}");
     assert_eq!(kinds.values().sum::<u32>(), 100);
     // which of them were over the budget depends on the speed of the machine
     let busy = tor.borrow().answers.iter().filter(|a| a.contains("the wallet is busy, try again later")).count();
-    assert_eq!(u32::try_from(busy).ok(), kinds.get("dropped").copied());
+    assert_eq!(u32::try_from(busy).ok(), Some(kinds.get("dropped").copied().unwrap_or_default()));
     assert!(asks(&mut b)?.is_empty(), "a flood became questions to the owner");
     assert_eq!(b.sim.ops(), ops);
     // a payment by hand is taken as ever

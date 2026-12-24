@@ -622,6 +622,8 @@ fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up:
     let have = confirmations(row.kernel_height, tip);
     match (row.status.as_str(), have) {
         ("confirmed", Some(_)) => (fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]), 1),
+        // it came after its draft was closed: the search vouches for it
+        (_, Some(_)) if row.found_settled => (fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]), 1),
         ("confirmed", None) => (tr("received", "получено").into(), 1),
         ("preliminary", Some(have)) if have < k_conf => (fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf)]), 2),
         ("preliminary", _) => (tr("preliminary", "предварительно").into(), 2),
@@ -1518,14 +1520,20 @@ fn remove_contacts(app: &App, keys: Vec<String>) {
     spawn(
         app,
         move || {
+            // one that has to stay does not keep the others
+            let mut stays = Ok(());
             for key in keys {
-                client.call("paycore.contacts.remove", json!({ "key": key }), QUICK)?;
+                if let Err(e) = client.call("paycore.contacts.remove", json!({ "key": key }), QUICK) {
+                    let gone = matches!(e, CallError::Gone);
+                    if stays.is_ok() { stays = Err(e); }
+                    if gone { break; }
+                }
             }
-            Ok::<_, CallError>(())
+            stays
         },
         |app, out| {
             if let Err(e) = out {
-                app.set_sheet_error(say(&e).into());
+                answer_error(app, app.get_sheet() != 0, say(&e));
             }
             refresh(app);
         },
@@ -1772,7 +1780,7 @@ fn install_rest(app: &App) {
     let weak = app.as_weak();
     app.on_receive_read(move |typed| {
         let Some(app) = weak.upgrade() else { return };
-        let slate = typed.trim().to_string();
+        let slate = crate::recognise::pack(&typed).to_string();
         if slate.is_empty() {
             return sheet_error(&app, tr("Paste the sender's text", "Вставьте текст отправителя"));
         }
@@ -2164,7 +2172,9 @@ fn reopen_by_hand(app: &App, op: String) {
             let (Some(slate), Some(id)) = (text(&review, "slate").filter(|t| !t.is_empty()), text(&review, "slate_id")) else {
                 return app.set_wait_note(tr("The wallet did not give the payment's text", "Кошелёк не выдал текст платежа").into());
             };
-            let can_tor = with(|f| f.onion) && review.get("receiver_address").is_some_and(|a| !a.is_null());
+            let can_tor = with(|f| f.onion) && review.get("receiver_address").is_some_and(|a| !a.is_null())
+                // a payment to a contact goes only the way it was made for
+                && review.get("to_contact").and_then(Value::as_bool) != Some(true);
             with(|f| f.send = Some(SendFlow { op, slate_id: Some(id) }));
             show_out(app, tr("Pass on to the recipient", "Передайте получателю"), tr("The payment text, if the recipient lost it. Paste their reply below.", "Текст платежа, если получатель его потерял. Его ответ вставьте ниже."), &slate, true);
             app.set_out_can_tor(can_tor);

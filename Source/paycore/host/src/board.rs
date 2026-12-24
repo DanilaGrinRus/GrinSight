@@ -1194,7 +1194,8 @@ impl Service {
                 "id":msg.id, "kind":msg.kind, "text":msg.text, "incoming":msg.incoming, "created_at":msg.created_at,
                 "delivery":msg.delivery, "reviewed":msg.reviewed, "unseen":msg.unseen
             })).collect();
-            json!({"id":key,"messages":page,"before":(start > 0).then_some(start),"has_older":start > 0})
+            let card = messages.iter().rev().find(|msg| msg.incoming && msg.reviewed && msg.kind == MessageKind::ContactCard).map(|msg| &msg.text);
+            json!({"id":key,"messages":page,"card":card,"before":(start > 0).then_some(start),"has_older":start > 0})
         }).collect();
         let owner = self.saved.own.get(id);
         Ok(json!({"threads":threads,"selected":selected,

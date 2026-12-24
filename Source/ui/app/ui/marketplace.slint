@@ -62,6 +62,8 @@ export struct BoardMessage {
     unseen: bool,
     kind: string,
     reviewed: bool,
+    // the key of a contact card, whatever is written under it
+    card: string,
 }
 
 // 0.6.1: a deal of a conversation, kept on this device only
@@ -334,6 +336,8 @@ export global Marketplace {
     in-out property <bool> deal-pays;
     in-out property <bool> deal-busy;
     in-out property <string> deal-error;
+    // the conversation and the key of the last card accepted in it, on two lines
+    in-out property <string> thread-card;
     in-out property <string> deal-said;
     // the deal a payment is being chosen for, and the payments that fit it
     in-out property <string> deal-linking;
@@ -1653,10 +1657,10 @@ export component BoardCompose inherits Sheet {
     // 0.5.3B: once it is sent, the form goes: the publication goes on in the
     // background and is told in the block under the conversations
     private property <bool> sent: Marketplace.publish-state == "working";
-    // the host has the listing now: the draft is of no more use
+    // the draft stays until the relays have the listing: a refused one is
+    // corrected in this form, not written again
     changed sent => {
         if self.sent {
-            if !root.person && !root.again { Marketplace.keep-draft({ category: "sell" }); }
             root.dismiss();
         }
     }
