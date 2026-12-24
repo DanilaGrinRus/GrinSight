@@ -12311,8 +12311,8 @@ msgid "This mark comes from the signed card. Take it off in “Saved cards”: c
 msgstr "この印は署名済み名刺によるものです。「保存済み名刺」で外してください。そこで単語を比べ、一致しないと答えます。"
 
 #. runtime
-msgid "The card is saved, but your address book still has another Grin address for this contact. Open the contact and save the new one there before you pay."
-msgstr "名刺は保存されましたが、アドレス帳にはこの連絡先の別の Grin アドレスが残っています。支払う前に連絡先を開き、新しいアドレスを保存してください。"
+msgid "The card is saved, but your address book still has another Grin address for this contact. Do not pay yet: open the contact, save the new address there and compare the six words with the person in a call or face to face."
+msgstr "名刺は保存されましたが、アドレス帳にはこの連絡先の別の Grin アドレスが残っています。まだ支払わないでください。連絡先を開いて新しいアドレスを保存し、通話や対面で相手と6つの単語を照合してください。"
 
 #. runtime
 msgid "Closed, but its payment came later"

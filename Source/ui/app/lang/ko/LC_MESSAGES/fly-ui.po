@@ -12311,8 +12311,8 @@ msgid "This mark comes from the signed card. Take it off in “Saved cards”: c
 msgstr "이 표시는 서명된 명함에서 온 것입니다. “저장된 명함”에서 해제하세요. 거기에서 단어를 비교하고 다르다고 답하세요."
 
 #. runtime
-msgid "The card is saved, but your address book still has another Grin address for this contact. Open the contact and save the new one there before you pay."
-msgstr "명함은 저장되었지만 주소록에는 이 연락처의 다른 Grin 주소가 남아 있습니다. 결제하기 전에 연락처를 열고 새 주소를 저장하세요."
+msgid "The card is saved, but your address book still has another Grin address for this contact. Do not pay yet: open the contact, save the new address there and compare the six words with the person in a call or face to face."
+msgstr "명함은 저장되었지만 주소록에는 이 연락처의 다른 Grin 주소가 남아 있습니다. 아직 결제하지 마세요. 연락처를 열고 새 주소를 저장한 다음, 통화하거나 직접 만나 상대와 여섯 단어를 비교하세요."
 
 #. runtime
 msgid "Closed, but its payment came later"

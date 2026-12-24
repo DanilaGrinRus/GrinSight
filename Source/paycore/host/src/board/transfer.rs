@@ -582,6 +582,7 @@ mod tests {
             delivery: None,
             retry_envelope: None,
             reviewed: false,
+            accepted: false,
             unseen: true,
         };
         src.own.insert(

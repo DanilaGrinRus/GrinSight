@@ -65,7 +65,7 @@ use session::{Fail, Opened, Places};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 mod glaux;
 mod glaux_transport;
 mod backup;
@@ -754,6 +754,8 @@ struct OpenWallet {
     short_password: bool,
     own_point: Option<Arc<own_point::OwnPoint>>,
     other_addresses: Option<other_coins::Addresses>,
+    /// Raised while the window is locked: nothing is accepted by itself.
+    held: Arc<AtomicBool>,
 }
 
 struct Host {
@@ -1639,6 +1641,7 @@ impl Host {
             }
             // The window was locked: payouts are not on again by themselves.
             self.end_payouts()?;
+            if let Some(wallet) = &self.runner { wallet.held.store(false, Ordering::SeqCst); }
             self.window_suspended = false;
             return Ok(json!({"resumed": true, "word_count": word_count(&secrets.seed)}));
         }
@@ -1681,14 +1684,19 @@ impl Host {
         let worker_slot = transfer.clone();
         let contact_slot = contact_v2::Slot::default();
         let contact_worker = contact_slot.clone();
+        let held = Arc::new(AtomicBool::new(false));
+        let worker_held = held.clone();
         let started = Runner::start_with_services(
             move || {
                 let (session, addresses) = other_coins::alongside_open(&secrets.seed, || {
                     session::open(&secrets, &places, &setup, reset, &report, &chain_report, routes)
                 });
                 let (bridge, outcome) = match session {
-                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
-                        contact_worker))), Ok((opened, addresses))),
+                    Ok((mut bridge, opened)) => {
+                        bridge.set_payouts_hold(worker_held);
+                        (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
+                            contact_worker))), Ok((opened, addresses)))
+                    }
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1715,6 +1723,7 @@ impl Host {
                     witnesses: opened.witnesses,
                     own_point: opened.own_point,
                     other_addresses,
+                    held,
                 });
                 Ok(json!({
                     "guard": guard_name(opened.guard),
@@ -1782,6 +1791,8 @@ impl Host {
             "host.window.suspend" => {
                 self.window_suspended = self.runner.is_some();
                 if let Some(wallet) = &self.runner {
+                    // before the call below: a busy wallet may not hear that one
+                    wallet.held.store(true, Ordering::SeqCst);
                     wallet.contact_display.lock().unwrap_or_else(|e| e.into_inner()).take();
                 }
                 // A busy wallet keeps the mark, and the next unlock tries again.

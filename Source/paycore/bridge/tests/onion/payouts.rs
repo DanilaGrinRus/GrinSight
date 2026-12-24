@@ -202,6 +202,26 @@ fn payouts_and_the_contacts_have_separate_switches() -> TestResult {
     Ok(())
 }
 
+/// The window of a phone was locked while the wallet was busy: the word that
+/// ends payouts was not heard, and still nothing is taken.
+#[test]
+fn nothing_is_taken_while_the_host_holds_it() -> TestResult {
+    use std::sync::{atomic::{AtomicBool, Ordering}, Arc};
+    let World { tor, mut a, mut b, .. } = world()?;
+    let slate = slate_of(&prepare(&mut a, &b.address, GRIN)?)?;
+    let held = Arc::new(AtomicBool::new(false));
+    b.b.set_payouts_hold(held.clone());
+    switch(&mut b, Some(GRIN))?.checked()?;
+    held.store(true, Ordering::SeqCst);
+    connected(&tor, &b, &renumbered(&slate, 1)?)?;
+    assert_eq!(b.pump()?, vec!["needs_approval"]);
+    assert_eq!(b.status()?.pointer("/payouts/ready"), Some(&json!(false)));
+    held.store(false, Ordering::SeqCst);
+    connected(&tor, &b, &renumbered(&slate, 2)?)?;
+    assert_eq!(b.pump()?, vec!["payout_answered"]);
+    Ok(())
+}
+
 #[test]
 fn the_sum_of_an_open_order_has_a_place_and_is_no_payout() -> TestResult {
     let World { tor, mut a, mut b, .. } = world()?;

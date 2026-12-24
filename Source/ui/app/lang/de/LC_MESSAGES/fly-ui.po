@@ -12311,8 +12311,8 @@ msgid "This mark comes from the signed card. Take it off in “Saved cards”: c
 msgstr "Diese Markierung stammt von der signierten Karte. Entfernen Sie sie unter „Gespeicherte Karten“: Vergleichen Sie dort die Wörter und antworten Sie, dass sie abweichen."
 
 #. runtime
-msgid "The card is saved, but your address book still has another Grin address for this contact. Open the contact and save the new one there before you pay."
-msgstr "Die Karte ist gespeichert, aber im Adressbuch steht für diesen Kontakt noch eine andere Grin-Adresse. Öffnen Sie den Kontakt und speichern Sie dort die neue, bevor Sie zahlen."
+msgid "The card is saved, but your address book still has another Grin address for this contact. Do not pay yet: open the contact, save the new address there and compare the six words with the person in a call or face to face."
+msgstr "Die Karte ist gespeichert, aber im Adressbuch steht für diesen Kontakt noch eine andere Grin-Adresse. Zahlen Sie noch nicht: Öffnen Sie den Kontakt, speichern Sie dort die neue Adresse und vergleichen Sie die sechs Wörter mit der Person am Telefon oder persönlich."
 
 #. runtime
 msgid "Closed, but its payment came later"

@@ -11,7 +11,7 @@ use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const DOMAIN: &[u8] = b"GrinSight till orders v1";
@@ -222,6 +222,10 @@ pub(super) struct Service {
     told: bool,
     /// Requests tried by itself and refused by the till: not tried at every step.
     tried: BTreeSet<u64>,
+    /// How many requests for an order the wallet itself refused in this
+    /// session. Each costs two writes of the file, so they are limited as
+    /// the payments that stay away are.
+    refused: BTreeMap<String, usize>,
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -241,8 +245,8 @@ impl Service {
         // a file that cannot be read is left alone: nothing is written over it
         let file = ModuleFile::new(directory, root, DOMAIN, MAX_STORE).ok();
         match file.as_ref().map(|file| file.load::<Saved>()) {
-            Some(Ok(saved)) => Self { file, saved, compared: false, told: false, tried: BTreeSet::new() },
-            _ => Self { file: None, saved: Saved::default(), compared: false, told: false, tried: BTreeSet::new() },
+            Some(Ok(saved)) => Self { file, saved, compared: false, told: false, tried: BTreeSet::new(), refused: BTreeMap::new() },
+            _ => Self { file: None, saved: Saved::default(), compared: false, told: false, tried: BTreeSet::new(), refused: BTreeMap::new() },
         }
     }
 
@@ -339,9 +343,12 @@ impl Service {
         let waiting = wallet.all_waiting();
         self.tried.retain(|ask| waiting.iter().any(|(id, ..)| id == ask));
         for (ask, _, sum) in waiting {
+            // asked each time: the window may be locked in the middle
+            if !wallet.may_accept() { return; }
             if self.tried.contains(&ask) || self.saved.orders.iter().filter(|o| o.unsure).count() >= MAX_UNSURE { continue; }
             let Some(order) = self.saved.orders.iter()
-                .find(|o| o.open() && o.amount == sum && o.earlier.len() < MAX_TRIES).map(|o| o.id.clone()) else { continue };
+                .find(|o| o.open() && o.amount == sum && o.earlier.len() < MAX_TRIES
+                    && self.refused.get(&o.id).is_none_or(|n| *n < MAX_TRIES)).map(|o| o.id.clone()) else { continue };
             self.tried.insert(ask);
             let _ = self.take(wallet, &Accept { order, ask }, true);
         }
@@ -349,9 +356,11 @@ impl Service {
 
     fn tell(&mut self, wallet: &mut impl Wallet) {
         if !self.told {
-            // An order bound before the comparison may turn out to be open.
+            // An order bound before the comparison may turn out to be open. One
+            // bound to a payment that is not in the chain may still be paid by
+            // its buyer: that is no payout of a pool.
             wallet.expect(self.file.is_some().then(|| self.saved.orders.iter()
-                .filter(|o| o.open() || (!self.compared && !o.cancelled)).map(|o| o.amount).collect()));
+                .filter(|o| o.open() || o.unsure || (!self.compared && !o.cancelled)).map(|o| o.amount).collect()));
             self.told = true;
         }
     }
@@ -507,6 +516,10 @@ impl Service {
                 // The reply may be made and only its sending failed. The
                 // order is let go only when the wallet says there is none.
                 if wallet.has(&slate_id) == Some(false) {
+                    if by_itself {
+                        let n = self.refused.entry(asked.order.clone()).or_default();
+                        *n = n.saturating_add(1);
+                    }
                     self.keep(bind(&self.saved, None))?;
                 }
                 Err(why)
@@ -737,6 +750,46 @@ mod tests {
         }
         till.step(&mut wallet);
         assert_eq!(wallet.waiting.len(), 12 - MAX_UNSURE, "places are left for the owner's hand");
+        Ok(())
+    }
+
+    #[test]
+    fn requests_the_wallet_refuses_are_tried_only_so_many_times() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let (mut till, mut wallet) = (till(dir.path()), Fake { may: true, fails: Some(false), ..Fake::default() });
+        let (a, sum) = order(&mut till, &mut wallet, GRIN, "coffee")?;
+        let mut left = 0;
+        for n in 0..10u64 {
+            wallet.waiting = vec![(n, format!("bad{n}"), sum)];
+            till.step(&mut wallet);
+            left += wallet.waiting.len();
+        }
+        assert_eq!(left, 10 - MAX_TRIES, "the others wait for the seller");
+        assert_eq!(bound(&mut till, &mut wallet)?, [None]);
+        // the seller still accepts by hand, and another order is not touched
+        wallet.fails = None;
+        let (_, other) = order(&mut till, &mut wallet, GRIN, "tea")?;
+        wallet.waiting = vec![(20, "buyer".into(), sum), (21, "guest".into(), other)];
+        till.step(&mut wallet);
+        assert_eq!(bound(&mut till, &mut wallet)?.iter().flatten().collect::<Vec<_>>(), ["guest"]);
+        ok(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 20}))?;
+        assert_eq!(listed(&mut till, &mut wallet, &a)?["slate_id"], json!("buyer"));
+        Ok(())
+    }
+
+    /// An empty request holds the order; its buyer's payment is no payout.
+    #[test]
+    fn the_sum_of_an_order_stays_expected_until_its_payment_is_in_the_chain() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let (mut till, mut wallet) = (till(dir.path()), Fake { may: true, ..Fake::default() });
+        let (_, sum) = order(&mut till, &mut wallet, GRIN, "coffee")?;
+        wallet.waiting = vec![(1, "empty".into(), sum)];
+        till.step(&mut wallet);
+        assert_eq!(bound(&mut till, &mut wallet)?, [Some("empty".into())]);
+        assert_eq!(wallet.expected, Some(BTreeSet::from([sum])));
+        wallet.in_chain.push("empty".into());
+        till.step(&mut wallet);
+        assert_eq!(wallet.expected, Some(BTreeSet::new()));
         Ok(())
     }
 

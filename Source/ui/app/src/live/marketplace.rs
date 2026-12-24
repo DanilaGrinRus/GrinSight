@@ -700,14 +700,12 @@ fn display_message(entry: &Value, testnet: bool) -> Option<BoardMessage> {
     let kind = field(entry, "kind");
     let raw = field(entry, "text");
     let incoming = flag(entry, "incoming");
-    let mut key = String::new();
     let (shown, reviewed) = match kind {
         "text" => (foreign_text(raw, 2000).text, false),
         "contact_card" => {
             let card = crate::contact_card::app_link(raw, testnet).ok()?;
             let name = foreign_line(card.name.as_deref().unwrap_or_default(), 80).text;
             let details = [card.address.as_deref().unwrap_or_default(), &card.key].join("\n");
-            key.clone_from(&card.key);
             (format!("{name}\n{details}"), flag(entry, "reviewed"))
         }
         "glaux_offer" if super::glaux::signed_invite(raw) => {
@@ -735,7 +733,6 @@ fn display_message(entry: &Value, testnet: bool) -> Option<BoardMessage> {
         unseen: incoming && flag(entry, "unseen"),
         kind: kind.into(),
         reviewed,
-        card: key.into(),
     })
 }
 

@@ -212,7 +212,8 @@ pub(super) fn sending(value: u64, to: Option<&str>) -> Option<Paying> {
 }
 
 fn fits(paying: &Paying, value: u64, to: Option<&str>) -> bool {
-    paying.amount == value && (paying.to.is_none() || paying.to.as_deref() == to)
+    // by hand, or to an address, the window names no contact
+    paying.amount == value && (paying.to.is_none() || to.is_none() || paying.to.as_deref() == to)
 }
 
 /// Nothing was prepared and the window is still open: the owner may try again.
@@ -236,14 +237,17 @@ fn ready(made: &[(String, String)], wallet: &Wallet) -> Option<(String, String)>
 
 /// The person of this conversation, when their card was accepted into the contacts.
 fn person(m: &Marketplace<'_>) -> Option<(i32, String)> {
-    use slint::Model;
-    // the last accepted card may be older than the messages on the page
-    let earlier = m.get_thread_card().split_once('\n').filter(|(of, _)| *of == m.get_thread_id().as_str()).map(|(_, key)| key.to_owned());
-    let keys: Vec<String> = earlier.into_iter().chain(m.get_messages().iter()
-        .filter(|line| line.incoming && line.kind == "contact_card" && line.reviewed && !line.card.is_empty())
-        .map(|line| line.card.to_string())).collect();
-    with(|f| keys.iter().rev().find_map(|key| f.contacts.iter().position(|contact| &contact.key == key)
-        .and_then(|at| i32::try_from(at).ok()).map(|at| (at, key.clone()))))
+    let card = m.get_thread_card();
+    let (_, card) = card.split_once('\n').filter(|(of, _)| *of == m.get_thread_id().as_str())?;
+    with(|f| contact_of(card, &f.contacts))
+}
+
+/// The contact of this card: its place in the address book and its key. A
+/// card names the key as `npub1…`, the address book in hex.
+fn contact_of(card: &str, contacts: &[ContactRec]) -> Option<(i32, String)> {
+    let key = hex(&crate::contact_card::nostr_public_key(card)?.1);
+    let at = contacts.iter().position(|contact| contact.key == key)?;
+    Some((i32::try_from(at).ok()?, key))
 }
 
 /// The ordinary send window opens with the sum; the payment is checked and
@@ -851,6 +855,25 @@ mod tests {
         assert_eq!(stage(&Deal { closed: true, ..deal("c", true, None) }, &wallet).0, 4);
     }
 
+    /// The card names the key in another form than the address book does.
+    #[test]
+    fn the_person_of_a_deal_is_found_by_the_card() -> crate::checked::TestResult {
+        use crate::checked::Checked;
+        const ANNA: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
+        const BORIS: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
+        let contact = |npub: &str| -> crate::checked::TestResult<ContactRec> {
+            Ok(ContactRec { key: hex(&crate::contact_card::nostr_public_key(npub).checked()?.1), npub: npub.into(),
+                shown: String::new(), raw_name: String::new(), glaux: false, channel_active: true, needs_signed_invite: false,
+                glaux_route: Default::default(), address: None, checked: false, phrase: contact_phrase::Phrase::Idle })
+        };
+        let book = [contact(BORIS)?, contact(ANNA)?];
+        let anna = book.get(1).checked()?.key.clone();
+        assert_eq!(contact_of(ANNA, &book), Some((1, anna)));
+        assert_eq!(contact_of("npub1broken", &book), None);
+        assert_eq!(contact_of(ANNA, book.get(..1).checked()?), None, "the card is not in the address book");
+        Ok(())
+    }
+
     #[test]
     fn a_payment_is_offered_to_one_deal_of_its_sum_and_side() {
         let deals = [deal("a", true, Some("o1")), deal("b", true, None), deal("c", false, None)];
@@ -877,6 +900,8 @@ mod tests {
         arm(Some("k1"));
         assert_eq!(sending(6, Some("k1")), None, "another sum");
         assert_eq!(sending(5, Some("k2")), None, "another person");
+        assert!(sending(5, None).is_some(), "handed over by hand, it is still the payment of the deal");
+        arm(Some("k1"));
         let taken = sending(5, Some("k1"));
         assert!(taken.is_some() && sending(5, Some("k1")).is_none(), "one payment for one press");
         not_sent(taken);

@@ -12311,8 +12311,8 @@ msgid "This mark comes from the signed card. Take it off in “Saved cards”: c
 msgstr "此标记来自已签名的名片。请在“已保存的名片”中取消：在那里核对单词，并回答不一致。"
 
 #. runtime
-msgid "The card is saved, but your address book still has another Grin address for this contact. Open the contact and save the new one there before you pay."
-msgstr "名片已保存，但地址簿中此联系人仍是另一个 Grin 地址。付款前请打开联系人并保存新地址。"
+msgid "The card is saved, but your address book still has another Grin address for this contact. Do not pay yet: open the contact, save the new address there and compare the six words with the person in a call or face to face."
+msgstr "名片已保存，但地址簿中此联系人仍是另一个 Grin 地址。请先不要付款：打开联系人，保存新地址，并通过通话或见面与对方核对六个词。"
 
 #. runtime
 msgid "Closed, but its payment came later"

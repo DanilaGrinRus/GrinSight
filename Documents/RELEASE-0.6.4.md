@@ -25,11 +25,12 @@
 
 ### Что исправлено
 
-Мы прошли все сценарии от кнопки до ядра и исправили 27 ошибок. Самые заметные:
+Мы прошли все сценарии от кнопки до ядра и исправили 32 ошибки. Самые заметные:
 
 - Оплата заказа, принятая на главном экране, теперь засчитывается заказу в кассе.
 - Команда вроде «send 5 to Anna» больше не выбирает другой контакт, а сумма «1 000» не превращается в 1.
 - Контакт с подписанной визиткой теряет отметку «проверен», если его адрес сменили.
+- «Оплатить» в сделке открывается сразу с получателем, а «Попросить оплату» находит контакт. Нужна визитка собеседника, принятая в этой версии.
 - Сделка не предлагает оплатить ещё раз, пока созданный платёж к ней привязывается.
 - Платёж, пришедший после срока или отмены, больше не остаётся «предварительным» навсегда.
 - Slatepack можно вставить вместе с сообщением, в котором он пришёл.
@@ -39,7 +40,7 @@
 
 ### Обновление
 
-Профиль 0.6.3 открывается как есть. Если в кассе есть заказ, который принят автоматически или открыт снова, версия 0.6.3 не прочитает список заказов. Сам кошелёк в ней откроется.
+Профиль 0.6.3 открывается как есть. Если в кассе есть заказ, который принят автоматически или открыт снова, версия 0.6.3 не прочитает список заказов. Если вы приняли визитку на доске, 0.6.3 не прочитает и доску этого профиля. Сам кошелёк в ней откроется.
 
 ### Проверка и ограничения
 
@@ -70,11 +71,12 @@ Automatic acceptance of payouts stays off until you turn it on with your passwor
 
 ### What is fixed
 
-We followed every scenario from the button to the core and fixed 27 faults. The most visible ones:
+We followed every scenario from the button to the core and fixed 32 faults. The most visible ones:
 
 - A payment for an order that you accept on the main screen now counts for that order in the till.
 - A command such as "send 5 to Anna" no longer picks another contact, and the sum "1 000" does not become 1.
 - A contact with a signed card loses its "verified" mark if its address was changed.
+- "Pay" in a deal opens with the recipient filled in, and "Ask for payment" finds the contact. It needs a card of the other person accepted in this version.
 - A deal does not offer to pay again while the payment you made is being linked to it.
 - A payment that comes after its deadline or after a cancel no longer stays "preliminary" for ever.
 - A Slatepack can be pasted together with the message it came in.
@@ -84,7 +86,7 @@ We followed every scenario from the button to the core and fixed 27 faults. The 
 
 ### Updating
 
-A 0.6.3 profile opens as it is. If the till has an order that was accepted automatically or opened again, 0.6.3 cannot read the list of orders. The wallet itself still opens there.
+A 0.6.3 profile opens as it is. If the till has an order that was accepted automatically or opened again, 0.6.3 cannot read the list of orders. If you accepted a contact card on the board, 0.6.3 cannot read the board of this profile either. The wallet itself still opens there.
 
 ### Checks and limits
 

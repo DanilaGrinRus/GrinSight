@@ -480,7 +480,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 kind: "text".into(),
                 incoming: true,
                 unseen: false,
-                reviewed: false, card: "".into(),
+                reviewed: false,
             }]));
             shot("my-listings")?;
             shot("listing-thread")?;
@@ -599,8 +599,8 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_thread_id(id.clone());
             market.set_thread_title(tr("Office lamp", "Настольная лампа").into());
             market.set_messages(model(vec![
-                ui::BoardMessage { id: id.clone(), delivery: "".into(), text: tr("Can we meet on Friday?", "Можем встретиться в пятницу?").into(), kind: "text".into(), incoming: true, unseen: false, reviewed: false, card: "".into() },
-                ui::BoardMessage { id: SharedString::from("03".repeat(32)), delivery: tr("delivered", "доставлено").into(), text: tr("Yes, after six.", "Да, после шести.").into(), kind: "text".into(), incoming: false, unseen: false, reviewed: false, card: "".into() },
+                ui::BoardMessage { id: id.clone(), delivery: "".into(), text: tr("Can we meet on Friday?", "Можем встретиться в пятницу?").into(), kind: "text".into(), incoming: true, unseen: false, reviewed: false },
+                ui::BoardMessage { id: SharedString::from("03".repeat(32)), delivery: tr("delivered", "доставлено").into(), text: tr("Yes, after six.", "Да, после шести.").into(), kind: "text".into(), incoming: false, unseen: false, reviewed: false },
             ]));
             shot("modules-thread")?;
             market.invoke_close_thread();

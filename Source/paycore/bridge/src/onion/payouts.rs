@@ -16,6 +16,8 @@ use fly_paycore_wallet::{CoreError, SlateSummary};
 use grin_keychain::Keychain;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 /// Numbers of the payments answered here that are remembered, so that one
 /// sent again is not offered to the owner or to an order of the till.
@@ -43,6 +45,9 @@ pub(super) struct Payouts {
     /// Apart from that of the contacts: strangers must not use theirs up.
     budget: AutoReplyBudget,
     answered: VecDeque<[u8; 16]>,
+    /// Raised by the host when the window is locked. It holds at once, also
+    /// while the wallet is too busy to be told that all this has ended.
+    held: Option<Arc<AtomicBool>>,
 }
 
 impl Payouts {
@@ -64,6 +69,11 @@ fn refused(rpc: &Value, words: &'static str) -> Decided {
 }
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
+    /// While this is raised, nothing is taken with nobody at the screen.
+    pub fn set_payouts_hold(&mut self, held: Arc<AtomicBool>) {
+        self.onion.payouts.held = Some(held);
+    }
+
     /// Switch payouts on with the smallest sum to take. The host asks for the
     /// password before it does.
     pub(crate) fn set_payouts(&mut self, least: u64) -> Result<(), Fail> {
@@ -118,6 +128,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     fn payouts_permitted(&self) -> bool {
+        if self.onion.payouts.held.as_ref().is_some_and(|held| held.load(Ordering::SeqCst)) {
+            return false;
+        }
         // Without a position of its own the wallet could miss the block with
         // the money, and no record would say that there was any.
         self.core.tip().is_some() && self.ports.chain.payout_receive_allowed() && self.ports.chain.rangeproofs_authenticated()

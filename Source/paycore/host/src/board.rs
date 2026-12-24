@@ -215,6 +215,11 @@ struct Chat {
     retry_envelope: Option<String>,
     #[serde(default)]
     reviewed: bool,
+    /// The card of this message was taken into the contacts; a declined one is
+    /// only `reviewed`. Not written while false: a version before 0.6.4 does
+    /// not read a file that has it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    accepted: bool,
     /// 0.5.0: an incoming message the owner has not had on screen yet. Not
     /// written while false, so a file with every message seen reads as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1194,7 +1199,7 @@ impl Service {
                 "id":msg.id, "kind":msg.kind, "text":msg.text, "incoming":msg.incoming, "created_at":msg.created_at,
                 "delivery":msg.delivery, "reviewed":msg.reviewed, "unseen":msg.unseen
             })).collect();
-            let card = messages.iter().rev().find(|msg| msg.incoming && msg.reviewed && msg.kind == MessageKind::ContactCard).map(|msg| &msg.text);
+            let card = messages.iter().rev().find(|msg| msg.incoming && msg.accepted && msg.kind == MessageKind::ContactCard).map(|msg| &msg.text);
             json!({"id":key,"messages":page,"card":card,"before":(start > 0).then_some(start),"has_older":start > 0})
         }).collect();
         let owner = self.saved.own.get(id);
@@ -1410,6 +1415,7 @@ impl Service {
                 })
         } else { Ok(json!({})) }?;
         message.reviewed = true;
+        message.accepted = kind == Some(MessageKind::ContactCard);
         if person && kind == Some(MessageKind::ContactCard) {
             if let Some(key) = result.get("key").and_then(Value::as_str).filter(|key| hash_bytes(key).is_some()) {
                 if saved.links.len() < MAX_LINKS || saved.links.contains_key(key) {
@@ -1720,7 +1726,7 @@ impl Service {
                     return None;
                 }
                 let logged = Chat { id:event_id.clone(),kind:message.kind,text:message.text,incoming:false,
-                    created_at:now(),delivery:Some(Delivery::Unknown),retry_envelope:Some(envelope.clone()),reviewed:false,unseen:false };
+                    created_at:now(),delivery:Some(Delivery::Unknown),retry_envelope:Some(envelope.clone()),reviewed:false,accepted:false,unseen:false };
                 if self.append(&id, &thread, logged).is_ok() {
                     self.deliver(id, thread, event_id, envelope, ticket, direct_confirmed);
                 } else { self.finish("refused"); }
@@ -1749,7 +1755,7 @@ impl Service {
                     return None;
                 }
                 let stored = self.append(&listing, &sender, Chat {
-                    id:message_id,kind:message.kind,text:tag_room(&message.text),incoming:true,created_at,delivery:None,retry_envelope:None,reviewed:false,unseen:true,
+                    id:message_id,kind:message.kind,text:tag_room(&message.text),incoming:true,created_at,delivery:None,retry_envelope:None,reviewed:false,accepted:false,unseen:true,
                 });
                 if let Ok(notify) = stored {
                     self.pending_done.push_back(outer_id);

@@ -256,8 +256,8 @@ pub(super) fn wire(app: &App) {
             app.set_sheet_busy(false);
             if let Some(compared) = result.as_ref().ok().and_then(|v| accepted(v, &id)) {
                 if result.as_ref().is_ok_and(|v| v.get("address_behind").and_then(Value::as_bool) == Some(true)) {
-                    app.set_contact_v2_result(tr("The card is saved, but your address book still has another Grin address for this contact. Open the contact and save the new one there before you pay.",
-                        "Визитка сохранена, но в адресной книге у этого контакта другой адрес Grin. Прежде чем платить, откройте контакт и сохраните там новый.").into());
+                    app.set_contact_v2_result(tr("The card is saved, but your address book still has another Grin address for this contact. Do not pay yet: open the contact, save the new address there and compare the six words with the person in a call or face to face.",
+                        "Визитка сохранена, но в адресной книге у этого контакта другой адрес Grin. Пока не платите: откройте контакт, сохраните там новый адрес и сверьте с человеком шесть слов по телефону или при встрече.").into());
                 } else if compared {
                     app.set_contact_v2_result(tr("The contact is updated. The six-word check of this contact stays.",
                         "Контакт обновлён. Сверка шести слов с этим контактом сохраняется.").into());
