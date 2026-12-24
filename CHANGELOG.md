@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.6.3 · Касса и сделки / Till and deals
+
+В разработке / In development.
+
+В 0.6.2 касса и сделки на доске не работали: кошелёк отвечал на их запросы отказом. Не сохранялись и черновик объявления, поиски и отметка «Продано». Исправлено. Обычных платежей ошибка не касалась.
+
+In 0.6.2 the till and the deals of the board did not work: the wallet refused their requests. The draft of a listing, saved searches and the "Sold" mark were not kept either. Fixed. Ordinary payments were not affected.
+
 ## 0.6.2 · Платежи, восстановление и касса / Payments, recovery and the till
 
 [Заметки к выпуску](Documents/RELEASE-0.6.2.md#ru) · [Release notes](Documents/RELEASE-0.6.2.md#en) · [v0.5.6 → v0.6.2](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.6...v0.6.2) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.2)
