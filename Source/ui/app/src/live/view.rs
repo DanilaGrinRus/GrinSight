@@ -58,6 +58,8 @@ pub(super) struct View {
     pub(super) onion_sums: Vec<(u64, u64)>,
     /// Payouts taken by themselves: whether on, from which sum, and whether they can be taken now.
     pub(super) payouts: Option<(bool, u64, bool)>,
+    /// The till accepts payments of its orders by itself: whether on, and whether it can now.
+    pub(super) till_auto: Option<(bool, bool)>,
     /// What a block costs the network, by the chain that was checked.
     pub(super) difficulty: Option<u64>,
     /// Payments sent to an address over Tor whose outcome is not a held
@@ -353,6 +355,10 @@ pub(super) fn gather_from(
             view.payouts = onion.get("payouts").map(|told| (
                 told.get("on").and_then(Value::as_bool) == Some(true),
                 nano(field(told, "min_amount")),
+                told.get("ready").and_then(Value::as_bool) == Some(true),
+            ));
+            view.till_auto = onion.get("payouts").map(|told| (
+                told.get("till").and_then(Value::as_bool) == Some(true),
                 told.get("ready").and_then(Value::as_bool) == Some(true),
             ));
             for ask in onion.get("asks").and_then(Value::as_array).into_iter().flatten() {

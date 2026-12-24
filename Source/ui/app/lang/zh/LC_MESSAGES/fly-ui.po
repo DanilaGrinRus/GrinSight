@@ -11477,8 +11477,8 @@ msgid "The payment is being taken"
 msgstr "正在接受付款"
 
 #. runtime
-msgid "The payment did not come through. Make a new order."
-msgstr "付款未成功。请创建新订单。"
+msgid "The payment did not come through."
+msgstr "付款未成功。"
 
 #. runtime
 msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
@@ -12247,3 +12247,37 @@ msgstr "这是测试网络：其币没有价格，矿池只在主网打款。"
 
 msgid "Payouts cannot arrive"
 msgstr "无法收到打款"
+
+msgid "Payments of open orders are accepted by themselves."
+msgstr "未完成订单的付款会自动接收。"
+
+msgid "The till will accept payments after the chain check"
+msgstr "检查链之后收银台开始收款"
+
+msgid "The till accepts payments by itself"
+msgstr "收银台自动收款"
+
+msgid "Payments cannot arrive"
+msgstr "无法收到付款"
+
+msgid "Accept without pressing…"
+msgstr "免点按收款…"
+
+msgid "Accept without pressing"
+msgstr "免点按收款"
+
+msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
+msgstr "金额与未完成订单完全一致的付款会立即接收。其他金额仍等您处理。钱包锁定后请重新开启。"
+
+msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgstr "矿池打款与收银台只能开启一个。开启此项会关闭另一个。"
+
+msgid "Open the order again"
+msgstr "重新打开订单"
+
+msgid "If the buyer has not paid, open the order again. A payment that comes late is not lost."
+msgstr "如果买家尚未付款，请重新打开订单。迟到的付款不会丢失。"
+
+#. runtime
+msgid "one more payment came for it"
+msgstr "该订单又收到一笔付款"

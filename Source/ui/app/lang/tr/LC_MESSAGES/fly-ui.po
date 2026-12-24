@@ -11477,8 +11477,8 @@ msgid "The payment is being taken"
 msgstr "Ödeme alınıyor"
 
 #. runtime
-msgid "The payment did not come through. Make a new order."
-msgstr "Ödeme gerçekleşmedi. Yeni bir sipariş oluşturun."
+msgid "The payment did not come through."
+msgstr "Ödeme gerçekleşmedi."
 
 #. runtime
 msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
@@ -12247,3 +12247,37 @@ msgstr "Bu bir test ağıdır: coinlerinin fiyatı yoktur, havuzlar yalnızca an
 
 msgid "Payouts cannot arrive"
 msgstr "Ödemeler ulaşmaz"
+
+msgid "Payments of open orders are accepted by themselves."
+msgstr "Açık siparişlerin ödemeleri kendiliğinden kabul edilir."
+
+msgid "The till will accept payments after the chain check"
+msgstr "Kasa, zincir kontrolünden sonra kabul eder"
+
+msgid "The till accepts payments by itself"
+msgstr "Kasa ödemeleri kendisi kabul ediyor"
+
+msgid "Payments cannot arrive"
+msgstr "Ödemeler ulaşmaz"
+
+msgid "Accept without pressing…"
+msgstr "Basmadan kabul et…"
+
+msgid "Accept without pressing"
+msgstr "Basmadan kabul et"
+
+msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
+msgstr "Tam olarak açık siparişin tutarındaki ödeme hemen kabul edilir. Diğer tutarlar yine onayınızı bekler. Cüzdan kilitlendikten sonra yeniden açın."
+
+msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgstr "Madenci ödemeleri ile kasadan yalnızca biri açık olabilir. Bunu açınca diğeri kapanır."
+
+msgid "Open the order again"
+msgstr "Siparişi yeniden aç"
+
+msgid "If the buyer has not paid, open the order again. A payment that comes late is not lost."
+msgstr "Alıcı ödemediyse siparişi yeniden açın. Geç gelen ödeme kaybolmaz."
+
+#. runtime
+msgid "one more payment came for it"
+msgstr "bu sipariş için bir ödeme daha geldi"

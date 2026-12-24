@@ -201,7 +201,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "found_by_height": found_by,
                     "found_settled": found_by.is_some_and(|by| basis.state == fly_paycore_wallet::ChainState::AtTip
                         && self.core.tip_height().and_then(|tip| tip.checked_sub(by))
-                            .is_some_and(|above| above.saturating_add(1) >= basis.k_conf)),
+                            .is_some_and(|above| above.saturating_add(1) >= basis.k_conf))
+                        || (basis.state == fly_paycore_wallet::ChainState::AtTip && self.core.incoming_late_settled(&id, basis.k_conf)),
                     "kernel_excess": self.core.incoming_kernel_excess(&id).map(|e| hex(&e)),
                     "made_height": self.core.incoming_made_height(&id),
                     "reply_kept": self.core.incoming_reply(&id).is_some(),

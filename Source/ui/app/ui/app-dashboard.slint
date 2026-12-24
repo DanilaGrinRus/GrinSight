@@ -30,7 +30,7 @@ import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCa
 import { WalletNameButton } from "wallet-name.slint";
 import { GuideSigns } from "guide-buttons.slint";
 import { ActivityBlock, ModuleTile } from "activity.slint";
-import { PayoutsOn } from "miner-state.slint";
+import { PayoutsOn } from "miner.slint";
 
 // One presentation for both notices. The layouts only choose the anchor.
 component PaymentNotices inherits VerticalLayout {
@@ -583,7 +583,7 @@ export component Dashboard inherits Rectangle {
                                 color: Theme.muted;
                                 font-size: 13px;
                             }
-                            PayoutsOn { reachable: root.addr-good; clicked => { root.open(30); } }
+                            PayoutsOn { reachable: root.addr-good; clicked => { root.open(30); } till-clicked => { root.open(29); } }
                             // 0.6.0: once the check is done the word in the header says so. The
                             // row keeps its place: finishing the check must not move the buttons.
                             flow-sync-place := BalanceSync {
@@ -1016,7 +1016,7 @@ export component Dashboard inherits Rectangle {
                             details-shown: root.phone-details;
                             details => { root.phone-details = !root.phone-details; }
                         }
-                        PayoutsOn { reachable: root.addr-good; clicked => { root.open(30); } }
+                        PayoutsOn { reachable: root.addr-good; clicked => { root.open(30); } till-clicked => { root.open(29); } }
                         // 0.6.0: a finished check is said once, by the word above the card
                         phone-sync-place := BalanceSync {
                             // the row stays one element, so it comes back in place when the check starts again

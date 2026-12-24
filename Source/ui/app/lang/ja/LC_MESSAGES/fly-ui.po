@@ -11477,8 +11477,8 @@ msgid "The payment is being taken"
 msgstr "支払いを受け取り中"
 
 #. runtime
-msgid "The payment did not come through. Make a new order."
-msgstr "支払いは成立しませんでした。新しい注文を作成してください。"
+msgid "The payment did not come through."
+msgstr "支払いは成立しませんでした。"
 
 #. runtime
 msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
@@ -12247,3 +12247,37 @@ msgstr "これはテストネットワークです。コインに価格はなく
 
 msgid "Payouts cannot arrive"
 msgstr "支払いは届きません"
+
+msgid "Payments of open orders are accepted by themselves."
+msgstr "受付中の注文への支払いは自動で受け取られます。"
+
+msgid "The till will accept payments after the chain check"
+msgstr "チェーンの検証後にレジが受け取りを始めます"
+
+msgid "The till accepts payments by itself"
+msgstr "レジが自動で受け取ります"
+
+msgid "Payments cannot arrive"
+msgstr "支払いは届きません"
+
+msgid "Accept without pressing…"
+msgstr "押さずに受け取る…"
+
+msgid "Accept without pressing"
+msgstr "押さずに受け取る"
+
+msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
+msgstr "受付中の注文とちょうど同じ金額の支払いはすぐに受け取られます。それ以外の金額は、これまでどおり承認を待ちます。ウォレットをロックした後は、もう一度オンにしてください。"
+
+msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgstr "マイニング報酬とレジは、どちらか一方だけオンにできます。これをオンにすると、もう一方はオフになります。"
+
+msgid "Open the order again"
+msgstr "注文を再び開く"
+
+msgid "If the buyer has not paid, open the order again. A payment that comes late is not lost."
+msgstr "購入者がまだ支払っていない場合は、注文を再び開いてください。遅れて届いた支払いも失われません。"
+
+#. runtime
+msgid "one more payment came for it"
+msgstr "この注文に別の支払いも届きました"

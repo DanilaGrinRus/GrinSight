@@ -24,11 +24,22 @@ const BUSY: &str = "the wallet is busy, try again later";
 const HANDLED: &str = "this payment was already handled";
 const NOT_TAKEN: &str = "the wallet could not take this payment";
 
+/// What the owner lets the wallet take with nobody at the screen. One of them
+/// at most: a payment for an order must never be taken for a payout.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Leave {
+    #[default]
+    Nothing,
+    /// Payouts, from this sum.
+    Payouts(u64),
+    /// Payments of exactly the sum of an open order; the till accepts them.
+    Till,
+}
+
 /// The owner's permission and what was answered under it, of one session.
 #[derive(Default)]
 pub(super) struct Payouts {
-    /// The smallest payout answered; `None` while this is off.
-    threshold: Option<u64>,
+    leave: Leave,
     /// Apart from that of the contacts: strangers must not use theirs up.
     budget: AutoReplyBudget,
     answered: VecDeque<[u8; 16]>,
@@ -53,28 +64,56 @@ fn refused(rpc: &Value, words: &'static str) -> Decided {
 }
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
-    /// Switch payouts on with the smallest sum to take, or off. The host
-    /// asks for the password before it switches them on.
-    pub(crate) fn set_payouts(&mut self, threshold: Option<u64>) -> Result<(), Fail> {
-        if let Some(least) = threshold {
-            if least < PAYOUT_MIN_THRESHOLD {
-                return Err(CoreError::Refused("the smallest payout is below 1 GRIN").into());
-            }
-            if self.onion.expected.is_none() {
-                return Err(CoreError::Refused("the orders of the till cannot be read").into());
-            }
-            if !self.ports.chain.rangeproofs_authenticated() {
-                return Err(CoreError::Refused("unattended receive needs authenticated range proofs").into());
-            }
+    /// Switch payouts on with the smallest sum to take. The host asks for the
+    /// password before it does.
+    pub(crate) fn set_payouts(&mut self, least: u64) -> Result<(), Fail> {
+        if least < PAYOUT_MIN_THRESHOLD {
+            return Err(CoreError::Refused("the smallest payout is below 1 GRIN").into());
         }
-        self.onion.payouts.threshold = threshold;
+        if self.onion.expected.is_none() {
+            return Err(CoreError::Refused("the orders of the till cannot be read").into());
+        }
+        if !self.ports.chain.rangeproofs_authenticated() {
+            return Err(CoreError::Refused("unattended receive needs authenticated range proofs").into());
+        }
+        self.onion.payouts.leave = Leave::Payouts(least);
         Ok(())
     }
 
+    /// Let the till accept payments of its open orders by itself. Payouts end.
+    pub(crate) fn set_till_leave(&mut self) -> Result<(), Fail> {
+        if self.onion.expected.is_none() {
+            return Err(CoreError::Refused("the orders of the till cannot be read").into());
+        }
+        self.onion.payouts.leave = Leave::Till;
+        Ok(())
+    }
+
+    /// End what is on, or only the one that is named.
+    pub(crate) fn end_leave(&mut self, only: Option<bool>) {
+        let of_till = self.onion.payouts.leave == Leave::Till;
+        if only.is_none_or(|till| till == of_till) {
+            self.onion.payouts.leave = Leave::Nothing;
+        }
+    }
+
+    /// Whether the till may accept a payment by itself now. The wallet has to
+    /// stand at the tip itself: the till counts the blocks read after it.
+    pub fn till_may_accept(&self) -> bool {
+        self.onion.payouts.leave == Leave::Till && self.payouts_permitted() && self.require_signing_tip().is_ok()
+    }
+
+    /// The payments that wait for a word: the number of the request, of the
+    /// payment, and its sum.
+    pub fn onion_waiting(&self) -> impl Iterator<Item = (u64, [u8; 16], u64)> + '_ {
+        self.onion.asks.iter().map(|ask| (ask.id, ask.slate_id, ask.amount))
+    }
+
     pub(crate) fn payouts_told(&self) -> Value {
-        match self.onion.payouts.threshold {
-            None => json!({ "on": false }),
-            Some(least) => json!({ "on": true, "min_amount": least.to_string(), "ready": self.payouts_permitted() }),
+        match self.onion.payouts.leave {
+            Leave::Nothing => json!({ "on": false }),
+            Leave::Payouts(least) => json!({ "on": true, "min_amount": least.to_string(), "ready": self.payouts_permitted() }),
+            Leave::Till => json!({ "on": false, "till": true, "ready": self.till_may_accept() }),
         }
     }
 
@@ -87,7 +126,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     /// What becomes of a payment by itself. `None`: the owner decides, as
     /// without this. The order of the steps is that of ADR-068.
     pub(super) fn payout_request(&mut self, id: u64, rpc: &Value, slate: &[u8], summary: &SlateSummary) -> Option<Decided> {
-        let least = self.onion.payouts.threshold?;
+        let least = match self.onion.payouts.leave {
+            Leave::Nothing => return None,
+            Leave::Payouts(least) => Some(least),
+            Leave::Till => None,
+        };
         match self.core.standing_reply(slate, self.ports.clock.confirmed_time()) {
             Ok(None) => {}
             // the very same bytes again: no new signature
@@ -95,9 +138,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 Ok(reply) => (Some(rpc_ok(rpc, reply)), json!({ "kind": "reply_repeated", "via": "tor", "slate_id": hex(&summary.id) })),
                 Err(_) => refused(rpc, NOT_TAKEN),
             }),
+            // a lost reply is given again; all else is for the till or the owner
+            _ if least.is_none() => return None,
             Err(CoreError::Conflict) => return Some(refused(rpc, HANDLED)),
             Err(_) => return Some(refused(rpc, NOT_TAKEN)),
         }
+        let least = least?;
         let again = self.onion.payouts.answered.contains(&summary.id);
         // a payment of the sum of an open order belongs to the till
         let of_an_order = self.onion.expected.as_ref().is_none_or(|sums| sums.contains(&summary.amount));

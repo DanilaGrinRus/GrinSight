@@ -1,4 +1,5 @@
 import { Miner } from "miner-state.slint";
+import { Till } from "till.slint";
 import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError } from "parts.slint";
 // Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
 
@@ -749,7 +750,7 @@ export component SettingsSheet inherits Sheet {
                         sign: RowSigns.receive;
                         title: @tr("Turn on till mode");
                         on: Settings.till-enabled;
-                        toggled(v) => { Settings.till-enabled = v; Settings.save(); }
+                        toggled(v) => { Settings.till-enabled = v; Settings.save(); if !v { Till.auto-off(); } }
                     }
                     if Settings.till-enabled: RowLine { }
                     if Settings.till-enabled: LinkRow {

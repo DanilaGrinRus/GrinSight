@@ -195,7 +195,7 @@ fn show_difficulty(miner: &Miner, difficulty: u64) {
     miner.set_network(crate::sync::spaced((graphs_a_block(difficulty as f64) / 60.0).round() as u64).into());
 }
 
-fn say_miner(err: &CallError) -> String {
+pub(super) fn say_miner(err: &CallError) -> String {
     match err {
         CallError::Rpc { name, .. } if name == "wrong_password" => tr("Wrong password", "Неверный пароль").into(),
         CallError::Rpc { name, message, .. } if name == "refused" && message.contains("till") =>

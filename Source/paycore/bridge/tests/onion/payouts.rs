@@ -229,6 +229,75 @@ fn the_sum_of_an_open_order_has_a_place_and_is_no_payout() -> TestResult {
     Ok(())
 }
 
+/// Payouts and the till are never on together, and with the till on nothing is
+/// answered here: every payment waits for the till or the owner.
+#[test]
+fn the_permission_of_the_till_ends_that_of_payouts() -> TestResult {
+    let World { tor, mut a, mut b, .. } = world()?;
+    let slate = slate_of(&prepare(&mut a, &b.address, GRIN)?)?;
+    switch(&mut b, Some(GRIN))?.checked()?;
+    let till = |b: &mut Wallet| b.rpc("paycore.onion.payouts", json!({"on": true, "till": true}));
+    let told = till(&mut b)?.checked()?;
+    assert_eq!(told.get("payouts"), Some(&json!({"on": false, "till": true, "ready": true})));
+    assert!(b.b.till_may_accept());
+    connected(&tor, &b, &slate)?;
+    assert_eq!(b.pump()?, vec!["needs_approval"]);
+    assert_eq!(b.b.onion_waiting().map(|(.., sum)| sum).collect::<Vec<_>>(), [GRIN]);
+    let tip = b.sel.replace(None);
+    assert!(!b.b.till_may_accept(), "not without a known chain");
+    b.sel.set(tip);
+    switch(&mut b, Some(GRIN))?.checked()?;
+    assert!(!b.b.till_may_accept());
+    // each is ended by its own name only, and both without one
+    let end = |b: &mut Wallet, till: bool| b.rpc("paycore.onion.payouts", json!({"on": false, "till": till}));
+    end(&mut b, true)?.checked()?;
+    assert_eq!(b.status()?.pointer("/payouts/on"), Some(&json!(true)));
+    till(&mut b)?.checked()?;
+    end(&mut b, false)?.checked()?;
+    assert!(b.b.till_may_accept());
+    end(&mut b, true)?.checked()?;
+    assert!(!b.b.till_may_accept());
+    till(&mut b)?.checked()?;
+    switch(&mut b, None)?.checked()?;
+    assert!(!b.b.till_may_accept());
+    // the buyer's wallet lost the reply and asks again
+    till(&mut b)?.checked()?;
+    let ask = asks(&mut b)?.first().checked()?.clone();
+    b.rpc("paycore.onion.accept", approval(&ask))?.checked()?;
+    let signed = b.signatures();
+    connected(&tor, &b, &slate)?;
+    assert_eq!(b.pump()?, vec!["reply_repeated"]);
+    assert_eq!(b.signatures(), signed);
+    b.b.set_onion_expected(None);
+    assert!(till(&mut b)?.is_err());
+    Ok(())
+}
+
+/// An accepted payment that was given up is still seen when it is paid.
+#[test]
+fn a_payment_given_up_is_found_when_it_comes_late() -> TestResult {
+    let World { mut a, mut b, mut chain, .. } = world()?;
+    let p = prepare(&mut a, &b.address, GRIN)?;
+    let op = p.get("op").checked()?;
+    a.rpc("paycore.onion.send", json!({"op": op}))?.checked()?;
+    b.approve_request()?;
+    let (id, ..) = *b.b.core().incomings().first().checked()?;
+    chain.empty(10, &mut [&mut a, &mut b])?;
+    b.rpc("paycore.receive.abandon", json!({"slate_id": hex(&id)}))?.checked()?;
+    assert_eq!(b.b.core().incoming_kernel_height(&id), None);
+    assert_eq!(a.pump()?, vec!["reply_held"]);
+    let fin = a.rpc("paycore.send.finalize_held", json!({"op": op}))?.checked()?;
+    chain.mine(&unhex(fin.get("tx").and_then(Value::as_str).checked()?)?, &mut [&mut a, &mut b])?;
+    assert_eq!(b.b.core().incoming_kernel_height(&id), Some(chain.height));
+    let settled = |b: &mut Wallet| -> TestResult<Value> {
+        Ok(b.rpc("paycore.history", json!({}))?.checked()?.pointer("/incoming/0/found_settled").checked()?.clone())
+    };
+    assert_eq!(settled(&mut b)?, false);
+    chain.empty(2, &mut [&mut a, &mut b])?;
+    assert_eq!(settled(&mut b)?, true, "it lies as deep as any received payment");
+    Ok(())
+}
+
 /// A payment the chain already has is never answered again, also when a new
 /// anchor kept the wallet from binding it to its record.
 #[test]

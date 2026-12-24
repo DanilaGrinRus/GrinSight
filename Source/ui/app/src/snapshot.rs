@@ -2026,10 +2026,15 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
                 ("till-arrived", 1, "o12", serde_json::json!([[3, 2_500_001_000u64]]), arrived.as_str()),
                 ("till-accepted", 1, "o10", serde_json::json!([]), tr("Next order", "Следующий заказ")),
                 ("till-paid", 1, "o8", serde_json::json!([]), tr("Next order", "Следующий заказ")),
+                ("till-auto-ask", 0, "", serde_json::json!([]), tr("Accept without pressing", "Принимать без нажатия")),
+                ("till-auto-on", 0, "", serde_json::json!([]), tr("Turn off", "Выключить")),
                 ("till-sales", 2, "o8", serde_json::json!([]), tr("Save the sales to a file", "Сохранить продажи в файл")),
             ] {
                 live::till::sample(&app, &orders, serde_json::json!({"incoming": incoming, "current": current, "waiting": waiting}));
                 till.set_can_sound(true);
+                till.set_asking(name == "till-auto-ask");
+                till.set_auto(name == "till-auto-on");
+                till.set_auto_ready(true);
                 till.set_amount(if view == 0 { "2.5".into() } else { "".into() });
                 till.set_comment(if view == 0 { coffee.into() } else { "".into() });
                 till.set_view(view);

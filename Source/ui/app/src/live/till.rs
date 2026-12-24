@@ -20,6 +20,8 @@ struct Order {
     worth: String,
     slate_id: Option<String>,
     cancelled: bool,
+    /// Payments the order was given up on; each may still have come.
+    earlier: Vec<String>,
 }
 
 impl Order {
@@ -34,6 +36,8 @@ impl Order {
             worth: foreign_line(&text(v, "worth").unwrap_or_default(), 200).text,
             slate_id: text(v, "slate_id"),
             cancelled: v.get("cancelled")?.as_bool()?,
+            earlier: v.get("earlier").and_then(Value::as_array).into_iter().flatten()
+                .filter_map(|id| id.as_str().map(str::to_owned)).collect(),
         })
     }
 }
@@ -76,7 +80,10 @@ pub(super) fn clear(app: &App) {
     till.set_arrived(false);
     till.set_other(false);
     till.set_busy(false);
-    for set in [Till::set_amount, Till::set_comment, Till::set_error, Till::set_note] {
+    till.set_auto(false);
+    till.set_auto_ready(false);
+    till.set_asking(false);
+    for set in [Till::set_password, Till::set_amount, Till::set_comment, Till::set_error, Till::set_note] {
         set(&till, SharedString::new());
     }
 }
@@ -123,7 +130,7 @@ fn stage(order: &Order, wallet: &Wallet) -> (i32, String) {
     };
     if row.value != order.amount {
         // a record of another sum never pays this order
-        return (5, tr("The payment did not come through. Make a new order.", "Платёж не состоялся. Создайте новый заказ.").into());
+        return (5, tr("The payment did not come through.", "Платёж не состоялся.").into());
     }
     let Some(height) = row.kernel_height else {
         // Its block passed while the wallet was away, and the search found the money.
@@ -135,12 +142,13 @@ fn stage(order: &Order, wallet: &Wallet) -> (i32, String) {
             };
         }
         return if row.abandoned || row.key_reused || row.session_expired || row.signature_unknown {
-            (5, tr("The payment did not come through. Make a new order.", "Платёж не состоялся. Создайте новый заказ.").into())
+            (5, tr("The payment did not come through.", "Платёж не состоялся.").into())
         } else {
             (1, tr("Accepted. Waiting for the buyer's wallet to sign and send it", "Принят. Ждём, пока кошелёк покупателя подпишет и отправит его").into())
         };
     };
-    if row.status == "confirmed" {
+    // a payment that was given up and came late is settled without that word
+    if row.status == "confirmed" || row.found_settled {
         return (3, fill(tr("Paid · block {}", "Оплачен · блок {}"), &[&crate::sync::spaced(height)]));
     }
     match confirmations(Some(height), wallet.tip) {
@@ -149,8 +157,20 @@ fn stage(order: &Order, wallet: &Wallet) -> (i32, String) {
     }
 }
 
+/// The state with a word about money that came besides the payment of the
+/// order: the seller has to know of it to give it back.
+fn told(order: &Order, wallet: &Wallet) -> (i32, String) {
+    let (state, mut words) = stage(order, wallet);
+    let came = |id: &String| wallet.incoming.iter().any(|row| &row.slate_id == id && (row.kernel_height.is_some() || row.found_by.is_some()));
+    if order.earlier.iter().any(came) {
+        words.push_str(" · ");
+        words.push_str(tr("one more payment came for it", "по нему пришёл ещё один платёж"));
+    }
+    (state, words)
+}
+
 fn row(order: &Order, wallet: &Wallet) -> TillOrder {
-    let (state, words) = stage(order, wallet);
+    let (state, words) = told(order, wallet);
     TillOrder {
         id: order.id.as_str().into(),
         number: i32::try_from(order.number).unwrap_or(i32::MAX),
@@ -161,6 +181,7 @@ fn row(order: &Order, wallet: &Wallet) -> TillOrder {
         state,
         words: words.into(),
         moved: order.amount != order.asked,
+        can_open: matches!(state, 1 | 5) && order.slate_id.is_some() && !order.cancelled,
     }
 }
 
@@ -266,6 +287,12 @@ mod sound_tests {
 
 /// Each reading of the wallet: the page follows it while it is open.
 pub(super) fn show(app: &App, view: &View) {
+    let till = app.global::<Till>();
+    // a reading that failed says nothing
+    if let (Some((on, ready)), false) = (view.till_auto, till.get_busy()) {
+        till.set_auto(on);
+        till.set_auto_ready(ready);
+    }
     if !open(app) { return; }
     PAGE.with_borrow_mut(|page| page.wallet = Wallet {
         incoming: view.incoming.clone(),
@@ -274,6 +301,8 @@ pub(super) fn show(app: &App, view: &View) {
         waiting: view.onion_sums.clone(),
     });
     paint(app);
+    // the orders change with nobody at the screen
+    if !till.get_busy() { read_orders(app, true); }
 }
 
 fn say_till(err: &CallError) -> String {
@@ -294,19 +323,62 @@ fn say_till(err: &CallError) -> String {
 }
 
 fn load(app: &App) {
+    read_orders(app, false);
+}
+
+/// The orders of the host. `quiet`: read with nobody asking for it, so a
+/// failure is not told and an action of the seller that runs is not ended.
+fn read_orders(app: &App, quiet: bool) {
     let Some(client) = client() else { return };
-    spawn(app, move || client.call("host.till.list", json!({}), QUICK), |app, reply| {
+    spawn(app, move || client.call("host.till.list", json!({}), QUICK), move |app, reply| {
         if !open(app) { return; }
         let till = app.global::<Till>();
-        till.set_busy(false);
+        if !quiet { till.set_busy(false); }
         match reply {
             Ok(reply) => {
                 let orders = reply.get("orders").and_then(Value::as_array).map(|rows| rows.iter().filter_map(Order::read).collect());
                 PAGE.with_borrow_mut(|page| page.orders = orders.unwrap_or_default());
                 paint(app);
             }
+            Err(_) if quiet => {}
             Err(why) => till.set_error(say_till(&why).into()),
         }
+    });
+}
+
+/// Switch the acceptance without pressing on with the password, or off.
+fn by_itself(app: &App, password: Option<SharedString>) {
+    let till = app.global::<Till>();
+    if till.get_busy() { return; }
+    let Some(client) = client() else { return };
+    let on = password.is_some();
+    till.set_error(SharedString::new());
+    till.set_busy(true);
+    spawn(app, move || match password {
+        Some(password) => client.call_secret("host.till.auto", json!({"on": true}), "password", &password, SLOW),
+        None => client.call("host.till.auto", json!({"on": false}), QUICK),
+    }, move |app, reply| {
+        let till = app.global::<Till>();
+        till.set_busy(false);
+        match reply {
+            Ok(_) => {
+                till.set_password(SharedString::new());
+                till.set_asking(false);
+            }
+            Err(why) => {
+                let unread = matches!(&why, CallError::Rpc { name, message, .. } if name == "refused" && message.contains("till"));
+                till.set_error(if unread {
+                    tr("The orders could not be read. The wallet itself works.", "Заказы не удалось прочитать. Сам кошелёк работает.").into()
+                } else { super::miner::say_miner(&why).into() });
+                // still on, as far as is known: the page with its button must not go away
+                if till.get_auto() && !on {
+                    let settings = app.global::<crate::ui::Settings>();
+                    settings.set_till_enabled(true);
+                    settings.invoke_save();
+                }
+            }
+        }
+        refresh(app);
     });
 }
 
@@ -334,7 +406,7 @@ fn table(orders: &[Order], wallet: &Wallet) -> String {
         tr("State", "Состояние"), tr("Block", "Блок"), tr("Payment ID", "Номер платежа")];
     csv(head, orders.iter().map(|order| {
         let paid = order.slate_id.as_ref().and_then(|id| wallet.incoming.iter().find(|row| &row.slate_id == id));
-        [order.number.to_string(), crate::report_time(order.at), plain(order.amount), order.worth.clone(), order.comment.clone(), stage(order, wallet).1,
+        [order.number.to_string(), crate::report_time(order.at), plain(order.amount), order.worth.clone(), order.comment.clone(), told(order, wallet).1,
             paid.and_then(|row| row.kernel_height).map(|h| h.to_string()).unwrap_or_default(), order.slate_id.clone().unwrap_or_default()]
     }))
 }
@@ -404,6 +476,24 @@ pub(super) fn wire(app: &App) {
         });
     });
     let weak = app.as_weak();
+    till.on_auto_on(move |password| {
+        let Some(app) = weak.upgrade() else { return };
+        if password.is_empty() {
+            return app.global::<Till>().set_error(tr("Enter a password", "Введите пароль").into());
+        }
+        by_itself(&app, Some(password));
+    });
+    let weak = app.as_weak();
+    till.on_auto_off(move || {
+        if let Some(app) = weak.upgrade() { by_itself(&app, None); }
+    });
+    let weak = app.as_weak();
+    till.on_release(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let order = PAGE.with_borrow(|page| page.current.clone());
+        change(&app, "host.till.release", json!({"order": order}), QUICK, |_, _| {});
+    });
+    let weak = app.as_weak();
     till.on_cancel(move || {
         let Some(app) = weak.upgrade() else { return };
         let order = PAGE.with_borrow(|page| page.current.clone());
@@ -434,7 +524,10 @@ pub(crate) fn sample(app: &App, orders: &Value, view: Value) {
     let rows = |v: &Value| v.as_array().map(|rows| rows.iter().filter_map(Order::read).collect()).unwrap_or_default();
     let incoming = view.get("incoming").and_then(Value::as_array).into_iter().flatten().map(|r| IncomingRow {
         slate_id: text(r, "slate_id").unwrap_or_default(), status: text(r, "status").unwrap_or_default(),
-        kernel_height: r.get("height").and_then(Value::as_u64), ..IncomingRow::default()
+        kernel_height: r.get("height").and_then(Value::as_u64),
+        // the payment of an order has its sum
+        value: orders.as_array().into_iter().flatten().find(|o| o.get("slate_id") == r.get("slate_id"))
+            .and_then(|o| o.get("amount")?.as_str()?.parse().ok()).unwrap_or_default(), ..IncomingRow::default()
     }).collect();
     let waiting = view.get("waiting").and_then(Value::as_array).into_iter().flatten()
         .filter_map(|w| Some((w.get(0)?.as_u64()?, w.get(1)?.as_u64()?))).collect();
@@ -452,7 +545,7 @@ mod tests {
 
     fn order(id: &str, amount: u64, slate: Option<&str>) -> Order {
         Order { id: id.into(), number: 7, amount, asked: 2_500_000_000, comment: "Кофе".into(), at: 1_797_950_000, worth: String::new(),
-            slate_id: slate.map(str::to_owned), cancelled: false }
+            slate_id: slate.map(str::to_owned), cancelled: false, earlier: Vec::new() }
     }
 
     fn row_of(slate: &str, status: &str, height: Option<u64>) -> IncomingRow {
@@ -500,6 +593,21 @@ mod tests {
         assert!(state == 3 && words.contains("by block 90"), "{words}");
         assert_eq!(at(vec![IncomingRow { value: 4, ..found(true) }], 100).0, 5, "a record of another sum");
         assert_eq!(stage(&Order { cancelled: true, ..order("a", 5, None) }, &Wallet::default()).0, 4);
+    }
+
+    #[test]
+    fn a_second_payment_of_an_order_is_told_to_the_seller() {
+        let wallet = Wallet { incoming: vec![row_of("s", "confirmed", Some(90)), row_of("late", "confirmed", Some(95))], tip: Some(120), k_conf: 10, waiting: Vec::new() };
+        let twice = Order { earlier: vec!["late".into()], ..order("a", 5, Some("s")) };
+        let (state, words) = told(&twice, &wallet);
+        assert!(state == 3 && words.contains("one more payment"), "{words}");
+        let never = Order { earlier: vec!["never".into()], ..order("a", 5, Some("s")) };
+        assert_eq!(told(&never, &wallet), stage(&never, &wallet));
+        assert!(!row(&twice, &wallet).can_open);
+        let late = Wallet { incoming: vec![IncomingRow { abandoned: true, found_settled: true, ..row_of("s", "preliminary", Some(90)) }], ..Wallet::default() };
+        assert_eq!(stage(&order("a", 5, Some("s")), &late).0, 3, "given up, came late, and lies deep enough");
+        assert!(row(&order("a", 5, Some("absent")), &wallet).can_open);
+        assert!(!row(&order("a", 5, None), &wallet).can_open);
     }
 
     #[test]

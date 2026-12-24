@@ -195,6 +195,17 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         self.st.drafts.get(&state::hex(slate_id))?.kernel_height
     }
 
+    /// Whether a payment that was given up came all the same and lies deep
+    /// enough. Its record is not bound to the output (it was closed), so its
+    /// row stays preliminary; here the output itself is looked at.
+    pub fn incoming_late_settled(&self, slate_id: &SlateId, k_conf: u64) -> bool {
+        let Some(d) = self.st.drafts.get(&state::hex(slate_id)) else { return false };
+        let (Some(height), Some(tip)) = (d.kernel_height, self.tip_height()) else { return false };
+        d.abandoned && !d.key_reused && tip.saturating_sub(height).saturating_add(1) >= k_conf
+            && self.st.known_output(&d.commit)
+                .is_some_and(|o| o.key_id == d.key_id && o.value == d.value && o.height == height)
+    }
+
     /// The block by which an incoming payment was in the chain, when its own
     /// block passed while the wallet was away and the search for old outputs
     /// found its money. An upper bound; no exact height is known.

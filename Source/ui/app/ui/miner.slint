@@ -6,6 +6,25 @@ import { Btn, Card, FormError, Heading, Icons, Muted, Segmented, Segment } from 
 import { Theme, Device, Settings } from "theme.slint";
 import { Miner, MinerPayout, MinerIncome } from "miner-state.slint";
 import { Marketplace } from "marketplace.slint";
+import { Till } from "till.slint";
+
+// The line of the main screen while something is taken with nobody at the screen.
+export component PayoutsOn inherits VerticalLayout {
+    in property <bool> reachable;
+    callback clicked();
+    callback till-clicked();
+    if Miner.on || Till.auto: line := HorizontalLayout {
+        private property <bool> ready: Miner.on ? Miner.ready : Till.auto-ready;
+        alignment: start;
+        Btn {
+            size: S; kind: text; ink: root.reachable && line.ready ? Theme.state-ok : Theme.warn;
+            text: !root.reachable ? (Miner.on ? @tr("Payouts cannot arrive") : @tr("Payments cannot arrive"))
+                : Miner.on ? (Miner.ready ? @tr("Payouts are accepted by themselves") : @tr("Payouts will be accepted after the chain check"))
+                : Till.auto-ready ? @tr("The till accepts payments by itself") : @tr("The till will accept payments after the chain check");
+            clicked => { if Miner.on { root.clicked(); } else { root.till-clicked(); } }
+        }
+    }
+}
 
 component Words inherits Text {
     color: Theme.text;
@@ -157,6 +176,7 @@ export component MinerSheet inherits Sheet {
         if Miner.on: Words { text: @tr("From {} GRIN. Smaller payments wait for you.", Miner.least); }
         if Miner.on && !Miner.ready: Muted { text: Theme.caution + @tr("The chain is not checked yet. Until then every payment waits for you."); color: Theme.warn; }
         if !Miner.on: Words { text: @tr("A pool pays at any hour and waits less than a minute. When this is on, you do not have to press Accept."); }
+        if !Miner.on && Till.auto: Muted { text: @tr("Only one can be on, miner payouts or the till. Turning this on turns the other one off."); color: Theme.warn; }
         if !Miner.on: Field {
             label: @tr("Smallest payout, GRIN"); plain: true; text <=> Miner.least; enabled: !Miner.busy;
             accepted => { Miner.turn-on(Miner.least, Miner.password); }

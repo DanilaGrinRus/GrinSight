@@ -145,8 +145,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(super) fn rpc_onion_payouts(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
-        let threshold = if p.flag("on")? { Some(p.amount("min_amount")?) } else { None };
-        self.set_payouts(threshold)?;
+        match (p.flag("on")?, p.flag("till")?) {
+            (true, true) => self.set_till_leave()?,
+            (true, false) => self.set_payouts(p.amount("min_amount")?)?,
+            // without a name both end: the wallet is being locked
+            (false, _) => self.end_leave(if p.0.contains_key("till") { Some(p.flag("till")?) } else { None }),
+        }
         Ok(json!({ "payouts": self.payouts_told() }))
     }
 }

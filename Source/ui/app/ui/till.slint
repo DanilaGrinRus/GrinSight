@@ -1,9 +1,10 @@
 // 0.6.1: the till. A page of its own over the whole window: a buyer may see
 // it, so the balance, the contacts and the history are not on it.
 import { Field, QrView, AddressLine, Sheet, WalletCheckBox } from "flows.slint";
-import { Btn, FormError, Heading, Icons, Muted, Segmented, Segment } from "parts.slint";
+import { Btn, Card, FormError, Heading, Icons, Muted, Segmented, Segment } from "parts.slint";
 import { Theme, Device } from "theme.slint";
 import { Marketplace, ExchangeQuote } from "marketplace.slint";
+import { Miner } from "miner-state.slint";
 
 export struct TillOrder {
     id: string,
@@ -19,6 +20,8 @@ export struct TillOrder {
     moved: bool,
     // the price in another money the sum was counted from; empty for GRIN
     worth: string,
+    // accepted and not in a block: the seller may let the payment go
+    can-open: bool,
 }
 
 export global Till {
@@ -41,6 +44,14 @@ export global Till {
     in-out property <string> note;
     in property <bool> can-sound;
     in-out property <bool> sound: true;
+    // payments of open orders are accepted by themselves, and whether they can be now
+    in-out property <bool> auto;
+    in-out property <bool> auto-ready;
+    in-out property <bool> asking;
+    in-out property <string> password;
+    callback auto-on(string);
+    callback auto-off();
+    callback release();
     callback load();
     callback make(string, string);
     callback accept();
@@ -133,6 +144,30 @@ export component TillSheet inherits Sheet {
         text: @tr("Show to the buyer");
         clicked => { Till.make(Till.amount, Till.comment); }
     }
+    if Till.view == 0 && Till.auto: Muted {
+        text: Till.auto-ready ? @tr("Payments of open orders are accepted by themselves.") : @tr("The till will accept payments after the chain check");
+        color: Till.auto-ready ? Theme.state-ok : Theme.warn; font-size: 14px;
+    }
+    if Till.view == 0 && Till.auto: Btn { text: @tr("Turn off"); busy: Till.busy; clicked => { Till.auto-off(); } }
+    if Till.view == 0 && !Till.auto && !Till.asking: Btn { text: @tr("Accept without pressing…"); enabled: !Till.busy; clicked => { Till.error = ""; Till.asking = true; } }
+    if Till.view == 0 && !Till.auto && Till.asking: Card {
+        VerticalLayout {
+            padding: 14px;
+            spacing: 10px;
+            Heading { text: @tr("Accept without pressing"); }
+            Muted { text: @tr("A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."); }
+            if Miner.on: Muted { text: @tr("Only one can be on, miner payouts or the till. Turning this on turns the other one off."); color: Theme.warn; }
+            Field {
+                label: @tr("Wallet password"); password-field: true; text <=> Till.password; enabled: !Till.busy;
+                accepted => { Till.auto-on(Till.password); }
+            }
+            HorizontalLayout {
+                spacing: 10px;
+                Btn { kind: primary; busy: Till.busy; enabled: Till.password != ""; horizontal-stretch: 1; text: @tr("Turn on"); clicked => { Till.auto-on(Till.password); } }
+                Btn { enabled: !Till.busy; horizontal-stretch: 1; text: @tr("Cancel"); clicked => { Till.password = ""; Till.asking = false; } }
+            }
+        }
+    }
     if Till.view == 1: Muted {
         text: @tr("Order {}", Till.current.number) + (Till.current.comment != "" ? " · " + Till.current.comment : "");
         font-size: 15px; horizontal-alignment: center;
@@ -174,6 +209,11 @@ export component TillSheet inherits Sheet {
     if Till.view == 1 && Till.current.state == 0 && Till.other && !Till.arrived: Muted {
         text: @tr("A payment of another sum has come to your address. It is not of this order: look at it on the main screen.");
         color: Theme.warn; horizontal-alignment: center;
+    }
+    if Till.view == 1 && Till.current.can-open: Btn { text: @tr("Open the order again"); enabled: !Till.busy; clicked => { Till.release(); } }
+    if Till.view == 1 && Till.current.can-open: Muted {
+        text: @tr("If the buyer has not paid, open the order again. A payment that comes late is not lost.");
+        horizontal-alignment: center;
     }
     if Till.note != "" && Till.view != 2: Muted { text: Till.note; horizontal-alignment: center; }
     if Till.view == 1: HorizontalLayout {

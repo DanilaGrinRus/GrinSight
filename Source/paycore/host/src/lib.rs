@@ -1843,7 +1843,7 @@ impl Host {
                     Err(e) => Err(e),
                 }
             }
-            "host.miner.payouts" => match self.miner_payouts(id, &p) {
+            "host.miner.payouts" | "host.till.auto" => match self.miner_payouts(id, &p, method == "host.till.auto") {
                 Ok(text) => return Zeroizing::new(text),
                 Err(e) => Err(e),
             },
@@ -1922,21 +1922,25 @@ impl Host {
         Ok(opened)
     }
 
-    /// Payouts through Tor taken with nobody at the screen (ADR-068). On only
+    /// Payouts, or payments of the till's open orders, taken through Tor with
+    /// nobody at the screen (ADR-068); one of the two at a time. On only
     /// for the password; off at once and without it. Nothing is saved: a
     /// closed wallet opens with this off.
-    fn miner_payouts(&mut self, id: &Value, p: &HostParams) -> Result<String, HostFail> {
+    fn miner_payouts(&mut self, id: &Value, p: &HostParams, till: bool) -> Result<String, HostFail> {
         if self.runner.is_none() {
             return Err(fail(-32040, "locked", ""));
         }
         let on = p.on.ok_or_else(|| bad_params("on"))?;
         let params = if on {
-            let least = p.min_amount.as_deref().ok_or_else(|| bad_params("min_amount"))?;
+            let params = if till { json!({"on": true, "till": true}) } else {
+                json!({"on": true, "min_amount": p.min_amount.as_deref().ok_or_else(|| bad_params("min_amount"))?})
+            };
             let pass = password(&p.password, "password")?;
             self.profile_for_session(&pass)?;
-            json!({"on": true, "min_amount": least})
+            params
         } else {
-            json!({"on": false})
+            // only its own: hiding the page of one does not end the other
+            json!({"on": false, "till": till})
         };
         // marked before the call: an answer that is lost must not hide them
         self.payouts_on |= on;
@@ -2045,6 +2049,8 @@ impl Host {
 /// missing from this list is unreachable, whatever its own tests say:
 /// `tests/host/window_methods.rs` asks for every method of the window.
 fn wallet_module(method: &str) -> bool {
+    // asks for the password, which only the outer host can check
+    if method == "host.till.auto" { return false; }
     method == "host.chat_requests"
         || ["host.glaux.", "host.board.", "host.exchange.", "host.book.", "host.till.", "host.deals."]
             .iter().any(|prefix| method.starts_with(prefix))

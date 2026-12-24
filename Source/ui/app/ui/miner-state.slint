@@ -1,8 +1,4 @@
-// Payouts of a mining pool: what the wallet says of them, and the line of the
-// main screen that says they are taken with nobody at the screen (ADR-068).
-import { Btn } from "parts.slint";
-import { Theme } from "theme.slint";
-
+// Payouts of a mining pool: what the wallet says of them (ADR-068).
 export struct MinerPayout {
     amount: string,
     // when, counted from the blocks since then
@@ -53,17 +49,4 @@ export global Miner {
     callback save();
     // a page of a pool or of a program's author, by its number
     callback open-page(int);
-}
-
-export component PayoutsOn inherits VerticalLayout {
-    in property <bool> reachable;
-    callback clicked();
-    if Miner.on: HorizontalLayout {
-        alignment: start;
-        Btn {
-            size: S; kind: text; ink: root.reachable && Miner.ready ? Theme.state-ok : Theme.warn;
-            text: !root.reachable ? @tr("Payouts cannot arrive") : Miner.ready ? @tr("Payouts are accepted by themselves") : @tr("Payouts will be accepted after the chain check");
-            clicked => { root.clicked(); }
-        }
-    }
 }

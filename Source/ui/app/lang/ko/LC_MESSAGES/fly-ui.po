@@ -11477,8 +11477,8 @@ msgid "The payment is being taken"
 msgstr "결제를 받는 중"
 
 #. runtime
-msgid "The payment did not come through. Make a new order."
-msgstr "결제가 완료되지 않았습니다. 새 주문을 만드세요."
+msgid "The payment did not come through."
+msgstr "결제가 완료되지 않았습니다."
 
 #. runtime
 msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
@@ -12247,3 +12247,37 @@ msgstr "테스트 네트워크입니다. 코인에 가격이 없으며, 풀은 �
 
 msgid "Payouts cannot arrive"
 msgstr "지급을 받을 수 없음"
+
+msgid "Payments of open orders are accepted by themselves."
+msgstr "열린 주문의 결제는 자동으로 수락됩니다."
+
+msgid "The till will accept payments after the chain check"
+msgstr "체인 확인 후 계산대가 결제를 수락합니다"
+
+msgid "The till accepts payments by itself"
+msgstr "계산대가 자동으로 수락합니다"
+
+msgid "Payments cannot arrive"
+msgstr "결제를 받을 수 없음"
+
+msgid "Accept without pressing…"
+msgstr "누르지 않고 수락…"
+
+msgid "Accept without pressing"
+msgstr "누르지 않고 수락"
+
+msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
+msgstr "열린 주문 금액과 정확히 같은 결제는 바로 수락됩니다. 다른 금액은 계속 직접 수락해야 합니다. 지갑을 잠근 뒤에는 다시 켜세요."
+
+msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgstr "채굴 지급금과 계산대 중 하나만 켤 수 있습니다. 이것을 켜면 다른 쪽은 꺼집니다."
+
+msgid "Open the order again"
+msgstr "주문 다시 열기"
+
+msgid "If the buyer has not paid, open the order again. A payment that comes late is not lost."
+msgstr "구매자가 결제하지 않았다면 주문을 다시 여세요. 늦게 온 결제도 사라지지 않습니다."
+
+#. runtime
+msgid "one more payment came for it"
+msgstr "이 주문에 결제가 하나 더 왔습니다"

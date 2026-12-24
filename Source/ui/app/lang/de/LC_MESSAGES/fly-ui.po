@@ -11477,8 +11477,8 @@ msgid "The payment is being taken"
 msgstr "Die Zahlung wird angenommen"
 
 #. runtime
-msgid "The payment did not come through. Make a new order."
-msgstr "Die Zahlung kam nicht zustande. Legen Sie eine neue Bestellung an."
+msgid "The payment did not come through."
+msgstr "Die Zahlung kam nicht zustande."
 
 #. runtime
 msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
@@ -12247,3 +12247,37 @@ msgstr "Dies ist ein Testnetz: Seine Münzen haben keinen Preis, und Pools zahle
 
 msgid "Payouts cannot arrive"
 msgstr "Auszahlungen kommen nicht an"
+
+msgid "Payments of open orders are accepted by themselves."
+msgstr "Zahlungen für offene Bestellungen werden automatisch angenommen."
+
+msgid "The till will accept payments after the chain check"
+msgstr "Die Kasse nimmt Zahlungen nach der Prüfung der Kette an"
+
+msgid "The till accepts payments by itself"
+msgstr "Die Kasse nimmt Zahlungen selbst an"
+
+msgid "Payments cannot arrive"
+msgstr "Zahlungen kommen nicht an"
+
+msgid "Accept without pressing…"
+msgstr "Ohne Tippen annehmen…"
+
+msgid "Accept without pressing"
+msgstr "Ohne Tippen annehmen"
+
+msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
+msgstr "Eine Zahlung über genau den Betrag einer offenen Bestellung wird sofort angenommen. Andere Beträge warten weiter auf Sie. Nach dem Sperren der Wallet schalten Sie dies wieder ein."
+
+msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgstr "Nur eines kann an sein: Miner-Auszahlungen oder Kasse. Wenn Sie dies einschalten, wird das andere ausgeschaltet."
+
+msgid "Open the order again"
+msgstr "Bestellung wieder öffnen"
+
+msgid "If the buyer has not paid, open the order again. A payment that comes late is not lost."
+msgstr "Wenn der Käufer nicht bezahlt hat, öffnen Sie die Bestellung wieder. Eine verspätete Zahlung geht nicht verloren."
+
+#. runtime
+msgid "one more payment came for it"
+msgstr "dafür kam eine weitere Zahlung"

@@ -1867,7 +1867,7 @@ export component App inherits Window {
             groups: root.address-groups;
             address: root.address-full;
             reachable: root.addr-good;
-            close => { root.finish-sheet(); }
+            close => { Till.password = ""; Till.asking = false; root.finish-sheet(); }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 5: IncomingSheet {
             amount: root.in-amount;

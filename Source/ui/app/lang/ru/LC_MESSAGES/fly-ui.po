@@ -6528,3 +6528,33 @@ msgstr "Это тестовая сеть: её монеты ничего не с
 
 msgid "Payouts cannot arrive"
 msgstr "Выплаты не дойдут"
+
+msgid "Payments of open orders are accepted by themselves."
+msgstr "Оплата открытых заказов принимается сама."
+
+msgid "The till will accept payments after the chain check"
+msgstr "Касса начнёт принимать после проверки цепи"
+
+msgid "The till accepts payments by itself"
+msgstr "Касса принимает оплату сама"
+
+msgid "Payments cannot arrive"
+msgstr "Платежи не дойдут"
+
+msgid "Accept without pressing…"
+msgstr "Принимать без нажатия…"
+
+msgid "Accept without pressing"
+msgstr "Принимать без нажатия"
+
+msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
+msgstr "Платёж ровно на сумму открытого заказа примется сразу. Другие суммы по-прежнему ждут вас. После блокировки кошелька включите заново."
+
+msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgstr "Работает что-то одно: выплаты майнера или касса. Если включить это, другое выключится."
+
+msgid "Open the order again"
+msgstr "Открыть заказ снова"
+
+msgid "If the buyer has not paid, open the order again. A payment that comes late is not lost."
+msgstr "Если покупатель не оплатил, откройте заказ снова. Поздний платёж не потеряется."

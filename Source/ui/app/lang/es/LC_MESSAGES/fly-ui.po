@@ -11477,8 +11477,8 @@ msgid "The payment is being taken"
 msgstr "Se está aceptando el pago"
 
 #. runtime
-msgid "The payment did not come through. Make a new order."
-msgstr "El pago no se completó. Crea un pedido nuevo."
+msgid "The payment did not come through."
+msgstr "El pago no se completó."
 
 #. runtime
 msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
@@ -12247,3 +12247,37 @@ msgstr "Esta es una red de prueba: sus monedas no tienen precio y los pools solo
 
 msgid "Payouts cannot arrive"
 msgstr "Los cobros no llegarán"
+
+msgid "Payments of open orders are accepted by themselves."
+msgstr "Los pagos de pedidos abiertos se aceptan solos."
+
+msgid "The till will accept payments after the chain check"
+msgstr "La caja aceptará pagos tras comprobar la cadena"
+
+msgid "The till accepts payments by itself"
+msgstr "La caja acepta pagos sola"
+
+msgid "Payments cannot arrive"
+msgstr "Los pagos no llegarán"
+
+msgid "Accept without pressing…"
+msgstr "Aceptar sin pulsar…"
+
+msgid "Accept without pressing"
+msgstr "Aceptar sin pulsar"
+
+msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
+msgstr "Un pago por el importe exacto de un pedido abierto se aceptará al momento. Otros importes te seguirán esperando. Tras bloquear el monedero, vuelve a activarlo."
+
+msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgstr "Solo puede estar activo uno: los cobros de minería o la caja. Al activar esto, se desactiva el otro."
+
+msgid "Open the order again"
+msgstr "Volver a abrir el pedido"
+
+msgid "If the buyer has not paid, open the order again. A payment that comes late is not lost."
+msgstr "Si el comprador no ha pagado, vuelve a abrir el pedido. Un pago tardío no se pierde."
+
+#. runtime
+msgid "one more payment came for it"
+msgstr "llegó otro pago por él"

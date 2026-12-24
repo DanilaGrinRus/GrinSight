@@ -11477,8 +11477,8 @@ msgid "The payment is being taken"
 msgstr "Le paiement est en cours d’acceptation"
 
 #. runtime
-msgid "The payment did not come through. Make a new order."
-msgstr "Le paiement n’a pas abouti. Créez une nouvelle commande."
+msgid "The payment did not come through."
+msgstr "Le paiement n’a pas abouti."
 
 #. runtime
 msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
@@ -12247,3 +12247,37 @@ msgstr "Ceci est un réseau de test : ses pièces n’ont pas de prix et les poo
 
 msgid "Payouts cannot arrive"
 msgstr "Versements impossibles"
+
+msgid "Payments of open orders are accepted by themselves."
+msgstr "Les paiements des commandes ouvertes sont acceptés automatiquement."
+
+msgid "The till will accept payments after the chain check"
+msgstr "La caisse acceptera après la vérification de la chaîne"
+
+msgid "The till accepts payments by itself"
+msgstr "La caisse accepte seule les paiements"
+
+msgid "Payments cannot arrive"
+msgstr "Paiements impossibles"
+
+msgid "Accept without pressing…"
+msgstr "Accepter sans appuyer…"
+
+msgid "Accept without pressing"
+msgstr "Accepter sans appuyer"
+
+msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
+msgstr "Un paiement du montant exact d’une commande ouverte sera accepté aussitôt. Les autres montants attendent toujours votre accord. Après le verrouillage du portefeuille, réactivez cette option."
+
+msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgstr "Un seul peut être actif : les versements de minage ou la caisse. Activer ceci désactive l’autre."
+
+msgid "Open the order again"
+msgstr "Rouvrir la commande"
+
+msgid "If the buyer has not paid, open the order again. A payment that comes late is not lost."
+msgstr "Si l’acheteur n’a pas payé, rouvrez la commande. Un paiement tardif n’est pas perdu."
+
+#. runtime
+msgid "one more payment came for it"
+msgstr "un autre paiement est arrivé pour elle"
