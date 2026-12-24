@@ -1,6 +1,6 @@
-# GrinSight 0.6.1
+# GrinSight 0.6.2
 
-[Скачать / Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.1) · [0.5.6 → 0.6.1](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.6...v0.6.1)
+[Скачать / Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.2) · [0.5.6 → 0.6.2](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.6...v0.6.2)
 
 <a id="ru"></a>
 ## Русский
@@ -36,9 +36,17 @@
 - Перед принятием новой визитки кошелёк показывает, что она изменит у сохранённого контакта.
 - Контакт может переехать на новую личность, если переезд подписан старым и новым ключом.
 
+### Языки
+
+Интерфейс переведён на **турецкий и испанский**, вместе с уведомлениями на Android и названиями мест на доске. Всего языков девять. Носители языка новые переводы пока не проверяли: если увидите ошибку, напишите нам.
+
 ### Безопасность
 
 Собственный код проверен по частям, каждую находку перепроверяли второй раз по коду. Исправлено 62 ошибки, из них одна серьёзная: после переноса установленной программы кошелёк с визитками v2 мог не найтись, хотя данные были целы. Способа украсть деньги или подсунуть кошельку поддельную цепь не найдено. **Независимого аудита не было.** Из кода убраны 22 тысячи неиспользуемых строк.
+
+**RISC Zero.** 15 декабря в RISC Zero 3.1.0 и более ранних нашли критическую ошибку: доказательство можно подделать ([GHSA-2hwm-f3w3-mqh4](https://github.com/risc0/risc0/security/advisories/GHSA-2hwm-f3w3-mqh4)). GrinSight 0.5.6 и новее принимает только те доказательства, которые встроены в выпуск, и сначала сверяет их контрольную сумму, поэтому чужую подделку отбросит. Но сама квитанция сейчас не доказывает историю до блока 4 149 868: за неё отвечают файлы выпуска и наш отдельный пересчёт. На исправленную версию перейдём, когда заново создадим доказательства. Если у вас 0.5.5 или старше, обновитесь.
+
+**Зависимости** сверены с базой RustSec от 23 декабря: ни одна из 19 записей об уязвимостях и ненадёжном коде в программах не достижима.
 
 ### Чего пока нет
 
@@ -46,7 +54,7 @@
 - Файл переноса не содержит слов восстановления, доски, биржи и ключа GlauxMail.
 - Восстановленный из файла старый входящий платёж может стоять в истории дважды: из копии и как монета, найденная в цепи. Баланс при этом верный.
 
-**Поставка.** Windows x64, macOS Apple Silicon, Linux x86_64 в двух изданиях и Android ARM64. [Проверить скачанный файл](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.1/Documents/VERIFY_RU.md).
+**Поставка.** Windows x64, macOS Apple Silicon, Linux x86_64 в двух изданиях и Android ARM64. [Проверить скачанный файл](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.2/Documents/VERIFY_RU.md).
 
 <a id="en"></a>
 ## English
@@ -82,9 +90,17 @@
 - Before you accept a new contact card, the wallet shows what it would change in the saved contact.
 - A contact can move to a new identity when both the old and the new key have signed the move.
 
+### Languages
+
+The interface is now also in **Turkish and Spanish**, including Android notifications and place names on the board. That makes nine languages. Native speakers have not reviewed the new translations yet, so please tell us about mistakes.
+
 ### Security
 
 Our own code was reviewed part by part, and every finding was checked a second time against the code. 62 faults were fixed. One was serious: after an installed copy was moved, a wallet with v2 contact cards might not be found, although its data was intact. No way to steal money or to feed the wallet a forged chain was found. **There has been no independent audit.** 22 thousand unused lines were removed.
+
+**RISC Zero.** On 15 December a critical flaw was published in RISC Zero 3.1.0 and earlier: a proof can be forged ([GHSA-2hwm-f3w3-mqh4](https://github.com/risc0/risc0/security/advisories/GHSA-2hwm-f3w3-mqh4)). GrinSight 0.5.6 and later accept only the proofs built into the release and compare their checksum first, so a forged one is refused. For now, though, the receipt by itself does not prove the history up to block 4,149,868: that rests on the release files and on our separate recomputation. We will move to the fixed version once the proofs have been made again. If you use 0.5.5 or older, please update.
+
+**Dependencies** were checked against the RustSec database of 23 December: none of the 19 vulnerability and unsoundness entries can be reached in our programs.
 
 ### Not there yet
 
@@ -92,4 +108,4 @@ Our own code was reviewed part by part, and every finding was checked a second t
 - A transfer file does not hold the recovery words, the board, the exchange or the GlauxMail key.
 - An old incoming payment restored from a file may appear twice in the history: from the copy and as a coin found on the chain. The balance is correct.
 
-**Packages.** Windows x64, macOS on Apple silicon, Linux x86_64 in two editions, and Android ARM64. [Verify your download](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.1/Documents/VERIFY_EN.md).
+**Packages.** Windows x64, macOS on Apple silicon, Linux x86_64 in two editions, and Android ARM64. [Verify your download](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.2/Documents/VERIFY_EN.md).
