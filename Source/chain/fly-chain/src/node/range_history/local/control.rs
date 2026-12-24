@@ -4,6 +4,7 @@ use super::*;
 use fly_chain_state::archive::rangeproofs_of;
 use fly_paycore_chain_port::OutputFact;
 use grin_core::{core::OutputFeatures, ser::PMMRIndexHashable};
+use grin_util::ToHex;
 
 pub(super) struct Control {
     started: Instant,
@@ -99,12 +100,7 @@ impl Control {
                         ("bitmap_root", state.bitmap.root()),
                         ("range_proof_root", state.rangeproofs.root()),
                     ] {
-                        let hex = hash
-                            .as_bytes()
-                            .iter()
-                            .map(|b| format!("{b:02x}"))
-                            .collect::<String>();
-                        fields.insert(key.into(), json!(hex));
+                        fields.insert(key.into(), json!(hash.as_bytes().to_hex()));
                     }
                 }
                 Ok(result)

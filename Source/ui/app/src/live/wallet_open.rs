@@ -79,6 +79,18 @@ pub(super) enum OpenMode {
     Unlock(Zeroizing<String>),
 }
 
+/// What the wallet that was open before left in the queue names its payments
+/// and contacts: the next wallet must not show them as its own.
+pub(super) fn forget_notes(notes: &Notes) {
+    if let Ok(mut queued) = notes.lock() { queued.clear(); }
+}
+
+/// The same for a wallet deleted, made or restored in the process that runs:
+/// its queue goes on, and the next wallet of this folder reads it.
+pub(super) fn forget_queued() {
+    if let Some(notes) = with(|f| f.notes.clone()) { forget_notes(&notes); }
+}
+
 pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, mode: OpenMode) {
     if app.get_page() != 0 || app.get_busy() {
         return;
@@ -103,6 +115,7 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, mode: Open
         previous
     });
     let launch = HostLaunch::prepare(app, latest.configuration.policy, notes.clone());
+    let queued = notes.clone();
     app.set_busy(true);
     spawn(app, move || {
         let (host, connection) = launch.start(&latest.configuration)?;
@@ -114,6 +127,8 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, mode: Open
         match restarted {
             Ok((host, connection, status, configuration)) => {
                 install_host(host);
+                // the old wallet's process is gone and this one is still locked
+                forget_notes(&queued);
                 if let Some(connection) = connection { connection::update(app, connection); }
                 publish_network(app, configuration);
                 let none = status.get("profile").and_then(Value::as_str) == Some("none");
@@ -176,6 +191,7 @@ fn discard_other_setup(app: &App, number: i32) {
 }
 
 pub(super) fn wire_wallets(app: &App, notes: Notes) {
+    wire_guard(app, notes.clone());
     let wallets = app.global::<crate::ui::Wallets>();
     let weak = app.as_weak();
     wallets.on_refresh(move || { if let Some(app) = weak.upgrade() { show_wallets(&app); } });
@@ -296,19 +312,9 @@ pub(super) fn wire_options(app: &App, notes: Notes) {
         }
     });
     let weak = app.as_weak();
-    let for_nostr = notes.clone();
     app.on_switch_nostr(move |on| {
         let Some(app) = weak.upgrade() else { return };
-        change_network(&app, &for_nostr, NetworkChange::Nostr(on));
-    });
-    let weak = app.as_weak();
-    app.on_direct_changed(move |on| {
-        let Some(app) = weak.upgrade() else { return };
-        if connection::managed() {
-            if on { connection::request_direct(&app); } else { connection::back_to_tor(&app); }
-        } else {
-            change_network(&app, &notes, NetworkChange::Direct(on));
-        }
+        change_network(&app, &notes, NetworkChange::Nostr(on));
     });
     let weak = app.as_weak();
     app.on_make_point(move || {
@@ -477,6 +483,14 @@ pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bo
             Err(e) => Err(e),
         };
     }
+    unlock_on_client(client, retry_lock, redo, false, password, notes)
+}
+
+/// `new_guard`: the owner confirmed on the page of the password that the
+/// rollback guard is to be replaced. Nothing else may ask the host for it.
+fn unlock_on_client(client: &Client, retry_lock: bool, redo: bool, new_guard: bool, password: Zeroizing<String>, notes: &Notes) -> Result<LoginOutcome, CallError> {
+    let resume = || client.call_secret("host.profile.resume_backup", json!({}), "password", &password, SLOW);
+    let params = if new_guard { json!({"setup_pending":redo, "reset_guard":true}) } else { json!({"setup_pending":redo}) };
     // A suspended host may still own the previous session. Redo cannot resume it.
     let opened = enter_after_lock(retry_lock || redo,
         || client.call("host.lock", json!({}), SLOW).map(|_| ()),
@@ -487,7 +501,7 @@ pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bo
                     note.in_opening = false;
                 }
             }
-            client.call_secret("host.unlock", json!({"setup_pending":redo}), "password", &password, SLOW)
+            client.call_secret("host.unlock", params, "password", &password, SLOW)
         });
     match opened {
         Ok(_) => Ok(LoginOutcome::Unlocked(client.call("host.status", json!({}), QUICK).ok())),
@@ -495,6 +509,64 @@ pub(super) fn login_on_client(client: &Client, retry_lock: bool, backup_only: bo
             .map(|answer| LoginOutcome::ShowBackup(take_mnemonic(answer), password)),
         Err(e) => Err(e),
     }
+}
+
+fn wire_guard(app: &App, notes: Notes) {
+    let wallets = app.global::<crate::ui::Wallets>();
+    let weak = app.as_weak();
+    wallets.on_guard_refused(move || weak.upgrade().is_some_and(|app| app.get_login_error() == guard_refused()));
+    let weak = app.as_weak();
+    wallets.on_reset_guard(move |password| {
+        let Some(app) = weak.upgrade() else { return };
+        let wallets = app.global::<crate::ui::Wallets>();
+        // one confirmation serves one attempt, whatever comes of it
+        let confirmed = wallets.get_guard_question() && wallets.get_guard_confirmed();
+        wallets.set_guard_question(false);
+        wallets.set_guard_confirmed(false);
+        if !confirmed || app.get_page() != 0 || app.get_busy() || password.is_empty() { return; }
+        // The refusal came from the wallet process that runs now. Options
+        // changed since then need the ordinary way in, which applies them; it
+        // never replaces the guard, so the question is put again.
+        let (settings, retry, applied, retry_lock) = with(|f|
+            (f.network_settings.clone(), f.network_retry, f.applied_network.clone(), f.lock_unconfirmed));
+        let same = settings.read().is_ok_and(|latest| applied.as_ref() == Some(&latest.configuration))
+            && !matches!(retry, Some(NetworkRetry::Save(_))) && sync_own_files().is_ok();
+        let Some(client) = client().filter(|_| same) else { return app.invoke_enter(password) };
+        app.set_busy(true);
+        with(|f| f.opening_started = Some(Instant::now()));
+        app.set_login_error(SharedString::new());
+        show_opening_elapsed(&app);
+        let password = Zeroizing::new(password.to_string());
+        let notes = notes.clone();
+        let wizard = app.global::<crate::ui::Onboarding>();
+        let redo = wizard.get_pending() && wizard.get_redo();
+        spawn(&app, move || unlock_on_client(&client, retry_lock, redo, true, password, &notes), |app, opened| {
+            if with(|f| std::mem::take(&mut f.opening_cancelled)) {
+                finish_opening(app);
+                app.invoke_leave();
+                return;
+            }
+            if !matches!(&opened, Ok(LoginOutcome::Unlocked(_))) {
+                finish_opening(app);
+                app.set_busy(false);
+            }
+            match opened {
+                Ok(LoginOutcome::Unlocked(status)) => {
+                    password_change::unlocked();
+                    with(|f| f.lock_unconfirmed = false);
+                    app.set_login_note(SharedString::new());
+                    open_after_refresh(app, status);
+                }
+                Ok(LoginOutcome::ShowBackup(words, password)) => {
+                    with(|f| f.lock_unconfirmed = false);
+                    show_backup(app, words, password);
+                }
+                // only an unlock held back by unread options ends so, and this is not one
+                Ok(LoginOutcome::ChainOptionsBlocked) => {}
+                Err(err) => app.set_login_error(say(&err).into()),
+            }
+        });
+    });
 }
 
 pub(super) fn wire_create(app: &App) {
@@ -510,6 +582,7 @@ pub(super) fn wire_create(app: &App) {
     app.on_go_restore(move || {
         if let Some(app) = weak.upgrade() {
             app.set_flow_error(SharedString::new());
+            transfer_file::forget_copy(&app);
             app.set_page(3);
         }
     });
@@ -523,6 +596,7 @@ pub(super) fn wire_create(app: &App) {
             return;
         }
         wipe_words(&app);
+        transfer_file::forget_copy(&app);
         app.set_page(0);
     });
 
@@ -558,6 +632,7 @@ pub(super) fn wire_create(app: &App) {
             },
             move |app, out| {
                 app.set_busy(false);
+                if out.is_ok() { forget_queued(); }
                 match out {
                     Ok((words, password)) if app.get_page() == 2 && app.get_create_step() == 0 => show_backup(app, words, password),
                     // The page was closed meanwhile (Android took the screen
@@ -641,18 +716,35 @@ pub(super) fn wire_create(app: &App) {
             app.set_flow_error(problem.into());
             return;
         }
+        // 0.5.9: a transfer file goes in together with the words
+        let with_settings = app.global::<crate::ui::CopyIn>().get_settings();
+        let copy = {
+            let copy = app.global::<crate::ui::CopyIn>();
+            let given = (copy.get_available() && copy.get_open()).then(|| (
+                copy.get_path().trim().trim_matches('"').to_string(),
+                Zeroizing::new(copy.get_password().to_string()),
+            ));
+            copy.set_password(SharedString::new());
+            given
+        };
         let Some(client) = client() else { return };
         let network = if app.get_testnet() { "test" } else { "main" };
         app.set_busy(true);
         spawn(
             &app,
             move || {
-                let done = client.call_secrets(
-                    "host.profile.restore",
-                    json!({ "network": network, "allow_short_password": allow_short }),
-                    &[("password", &first), ("mnemonic", &words)],
-                    SLOW,
-                );
+                let mut params = json!({ "network": network, "allow_short_password": allow_short });
+                let done = match &copy {
+                    None => client.call_secrets("host.profile.restore", params,
+                        &[("password", &first), ("mnemonic", &words)], SLOW),
+                    Some((path, password)) => {
+                        if let Some(fields) = params.as_object_mut() {
+                            fields.insert("transfer_path".into(), json!(path));
+                        }
+                        client.call_secrets("host.profile.restore_transfer", params,
+                            &[("password", &first), ("mnemonic", &words), ("transfer_password", password)], SLOW)
+                    }
+                };
                 first.zeroize();
                 words.zeroize();
                 done
@@ -660,17 +752,187 @@ pub(super) fn wire_create(app: &App) {
             move |app, out| {
                 app.set_busy(false);
                 match out {
-                    Ok(_) => {
+                    Ok(reply) => {
+                        forget_queued();
                         app.set_has_profile(true);
                         app.set_login_error(SharedString::new());
+                        transfer_file::forget_copy(app);
                         note(app, "Wallet restored. Unlock it with the password — it then finds its money in the chain.", "Кошелёк восстановлен. Войдите паролем — после входа он найдёт свои деньги в цепи.");
+                        if let Some(mut line) = transfer_file::restored_line(&reply) {
+                            if with_settings && transfer_file::keep_settings(&reply, with(|f| f.profile.clone())) {
+                                line.push(' ');
+                                line.push_str(tr("The settings are put in place when it opens.", "Настройки встанут на место при входе."));
+                            }
+                            app.set_login_note(line.into());
+                        }
                         // 0.5.2B-ref: the restored wallet shows the first window when it is opened
                         app.global::<crate::ui::Welcome>().set_armed(true);
                         app.set_page(0);
                     }
-                    Err(e) => app.set_flow_error(say(&e).into()),
+                    Err(e) => {
+                        // put away meanwhile: nobody comes back to this file
+                        if app.get_page() != 3 { transfer_file::forget_copy(app); }
+                        app.set_flow_error(transfer_file::restore_refusal(&e).into());
+                    }
                 }
             },
         );
     });
+}
+
+#[cfg(test)]
+mod guard_tests {
+    use super::*;
+    use std::io::{BufRead, Write};
+    use std::sync::mpsc;
+
+    type Res = Result<(), Box<dyn std::error::Error>>;
+    const PASSWORD: &str = "fixture-password";
+
+    /// A wallet process that refuses its guard until it is asked for a new
+    /// one. What it was asked comes back without the password.
+    fn refusing_host() -> Result<(Arc<Client>, mpsc::Receiver<(String, Value)>), Box<dyn std::error::Error>> {
+        let (to_host_r, to_host_w) = std::io::pipe()?;
+        let (from_host_r, mut from_host_w) = std::io::pipe()?;
+        let (told, asked) = mpsc::channel();
+        std::thread::spawn(move || {
+            for line in std::io::BufReader::new(to_host_r).lines().map_while(Result::ok) {
+                let Ok(mut request) = serde_json::from_str::<Value>(&line) else { continue };
+                let id = request.get("id").cloned().unwrap_or(Value::Null);
+                let method = request.get("method").and_then(Value::as_str).unwrap_or("").to_owned();
+                let mut params = request.get_mut("params").map(Value::take).unwrap_or(Value::Null);
+                if let Some(fields) = params.as_object_mut() { fields.remove("password"); }
+                let reply = if method == "host.unlock" && params.get("reset_guard") != Some(&json!(true)) {
+                    json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32044, "message": "guard", "data": {"reason": "foreign"}}})
+                } else {
+                    json!({"jsonrpc": "2.0", "id": id, "result": {}})
+                };
+                let _ = told.send((method, params));
+                if writeln!(from_host_w, "{reply}").and_then(|()| from_host_w.flush()).is_err() { return; }
+            }
+        });
+        Ok((Client::start(Box::new(from_host_r), Box::new(to_host_w), Box::new(|_| {})), asked))
+    }
+
+    #[test]
+    fn a_new_guard_is_asked_for_only_when_confirmed() -> Res {
+        let (client, asked) = refusing_host()?;
+        let notes = Notes::default();
+        let password = || Zeroizing::new(PASSWORD.to_owned());
+        let refused = login_on_client(&client, false, false, false, password(), &notes);
+        assert!(matches!(&refused, Err(CallError::Rpc { name, .. }) if name == "guard"));
+        assert_eq!(asked.recv_timeout(QUICK)?, ("host.unlock".to_owned(), json!({"setup_pending": false})));
+        let opened = unlock_on_client(&client, false, false, true, password(), &notes);
+        assert!(matches!(opened, Ok(LoginOutcome::Unlocked(_))));
+        assert_eq!(asked.recv_timeout(QUICK)?, ("host.unlock".to_owned(), json!({"setup_pending": false, "reset_guard": true})));
+        Ok(())
+    }
+
+    #[cfg(feature = "layout-audit")]
+    #[test]
+    fn a_refused_guard_can_be_replaced_from_the_page_of_the_password() -> Res {
+        use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+        crate::package01_tests::own_process!("live::wallet_open::guard_tests::a_refused_guard_can_be_replaced_from_the_page_of_the_password");
+        let window = crate::keys_tests::window()?;
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.set_live(true);
+        app.set_has_profile(true);
+        let folder = tempfile::tempdir()?;
+        let (client, asked) = refusing_host()?;
+        with(|f| {
+            f.client = Some(client);
+            f.profile = Some(folder.path().join("profile"));
+        });
+        let configuration = with(|f| f.network_settings.clone()).read()?.configuration;
+        with(|f| f.applied_network = Some(configuration));
+        wire_guard(&app, Notes::default());
+        let ordinary = std::rc::Rc::new(std::cell::Cell::new(0_u32));
+        let seen = ordinary.clone();
+        app.on_enter(move |_| seen.set(seen.get().saturating_add(1)));
+        app.show()?;
+        window.set_size(slint::PhysicalSize::new(800, 1400));
+        let paint = || crate::keys_tests::paint(&window);
+        let find = |label: &str, role: AccessibleRole| ElementHandle::find_by_accessible_label(&app, label)
+            .find(|e| e.accessible_role() == Some(role));
+        let wallets = app.global::<crate::ui::Wallets>();
+        let agree = || find("I understand and want to open this copy", AccessibleRole::Checkbox);
+        let open = || find("Open with a new guard", AccessibleRole::Button);
+        let type_password = |text: &str| -> Res {
+            find("Password", AccessibleRole::TextInput).ok_or("no password field")?.set_accessible_value(text);
+            paint();
+            Ok(())
+        };
+        let refuse = || {
+            app.set_login_error(SharedString::new());
+            paint();
+            app.set_login_error(guard_refused().into());
+            paint();
+        };
+        let confirm = || -> Res {
+            type_password(PASSWORD)?;
+            agree().ok_or("no confirmation")?.invoke_accessible_default_action();
+            paint();
+            assert!(wallets.get_guard_confirmed());
+            Ok(())
+        };
+        paint();
+
+        // another failure offers nothing
+        app.set_login_error("Another failure".into());
+        paint();
+        assert!(agree().is_none() && open().is_none());
+        // the refusal does, and neither the tick nor the button works without the password
+        refuse();
+        assert_eq!(agree().ok_or("no confirmation")?.accessible_enabled(), Some(false));
+        assert_eq!(open().ok_or("no button")?.accessible_enabled(), Some(false));
+
+        // the confirmation goes with the password, the wallet and the page
+        confirm()?;
+        type_password("another-password")?;
+        assert!(wallets.get_guard_question() && !wallets.get_guard_confirmed());
+        confirm()?;
+        wallets.set_current(wallets.get_current().saturating_add(1));
+        paint();
+        assert!(!wallets.get_guard_question() && !wallets.get_guard_confirmed());
+        refuse();
+        confirm()?;
+        app.set_page(2);
+        paint();
+        app.set_page(0);
+        paint();
+        assert!(!wallets.get_guard_question() && !wallets.get_guard_confirmed());
+
+        // Unlock stays the ordinary way in, even with the tick set
+        refuse();
+        confirm()?;
+        find("Unlock", AccessibleRole::Button).ok_or("no Unlock")?.invoke_accessible_default_action();
+        paint();
+        assert_eq!(ordinary.get(), 1);
+        assert!(!wallets.get_guard_question());
+        wallets.invoke_reset_guard(PASSWORD.into());
+        assert!(!app.get_busy(), "nothing is confirmed any more");
+        assert!(asked.try_recv().is_err());
+
+        // its own button asks the wallet for a new guard, once
+        refuse();
+        confirm()?;
+        open().ok_or("no button")?.invoke_accessible_default_action();
+        assert!(app.get_busy());
+        assert_eq!(asked.recv_timeout(QUICK)?, ("host.unlock".to_owned(), json!({"setup_pending": false, "reset_guard": true})));
+        assert_eq!(ordinary.get(), 1);
+        assert!(!wallets.get_guard_question() && !wallets.get_guard_confirmed());
+
+        // options changed since the refusal: the ordinary way in, no reset
+        app.set_busy(false);
+        with(|f| f.applied_network = None);
+        paint();
+        refuse();
+        confirm()?;
+        open().ok_or("no button")?.invoke_accessible_default_action();
+        assert_eq!(ordinary.get(), 2);
+        assert!(!asked.try_iter().any(|(method, _)| method == "host.unlock"));
+        app.hide()?;
+        Ok(())
+    }
 }

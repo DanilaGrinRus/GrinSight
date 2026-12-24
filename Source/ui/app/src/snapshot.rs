@@ -306,7 +306,7 @@ fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Re
     market.set_exchange_available(true);
     let commands = app.global::<ui::Commands>();
     let welcome = app.global::<ui::Welcome>();
-    for language in ["en", "ru", "de", "ja"] {
+    for language in ["en", "ru", "de", "ja", "tr", "es"] {
         set_language(app, language);
         fill_sample(app);
         app.set_sheet(0);
@@ -418,7 +418,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_board_enabled(true);
             market.set_board_phase("ready".into());
             market.set_board_route("tor".into());
-            let listing = ui::Listing {
+            let listing = ui::Listing { marked_sold: false, tags: "".into(),
                 author: Default::default(),
                 id: id.clone(),
                 title: tr("Office lamp", "Настольная лампа").into(),
@@ -500,8 +500,6 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_can_snapshot(true);
             market.set_can_deposit(true);
             market.set_can_withdraw(true);
-            market.set_deposit_open(true);
-            market.set_withdraw_open(true);
             market.set_can_trade(true);
             market.set_can_order(true);
             market.set_can_orders(true);
@@ -519,10 +517,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             sample_market(&market);
             // the exchange is drawn in the theme its tab lives in
             app.global::<Theme>().set_name(ThemeName::Instrument);
-            let panel = market.get_panel();
-            market.set_panel(2);
             shot("exchange-summary")?;
-            market.set_panel(panel);
             // 0.5.1: the price tile and the modules window
             market.set_price_line("0.0213 USDT".into());
             market.set_modules_open(true);
@@ -614,10 +609,8 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             shot("price-tile")?;
             // 0.5.1G: before signing in: Sign in, Have a look and Make an
             // account; the compact sign-in window; How it works
-            let before = market.get_panel();
             market.set_signed_in(false);
             market.set_can_login(true);
-            market.set_panel(2);
             shot("exchange-signed-out")?;
             market.set_login_open(true);
             shot("exchange-login")?;
@@ -625,7 +618,6 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_explain_open(true);
             shot("exchange-how")?;
             market.set_explain_open(false);
-            market.set_panel(before);
             market.set_signed_in(true);
             market.set_can_login(false);
             // GlauxMail finding its own address: the router opened a
@@ -724,11 +716,8 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             app.global::<Theme>().set_name(ThemeName::Instrument);
             market.set_tab(0);
             market.set_exchange_operation(tr("Checking order outcome", "Проверяем исход заявки").into());
-            market.set_exchange_direction("deposit".into());
-            market.set_exchange_amount("20.00".into());
             market.set_exchange_progress(2);
             market.set_exchange_deposit_confirmed(true);
-            market.set_exchange_funds_held(true);
             slint::platform::update_timers_and_animations();
             app.window().dispatch_event(WindowEvent::PointerScrolled {
                 position: LogicalPosition::new(160., 640.),
@@ -738,9 +727,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             shot("exchange-progress")?;
             market.set_exchange_operation("".into());
             market.set_exchange_progress(0);
-            market.set_exchange_amount("".into());
             market.set_exchange_deposit_confirmed(false);
-            market.set_exchange_funds_held(false);
         }
     }
     Ok(())
@@ -1216,8 +1203,7 @@ mod tests {
     use super::*;
     #[test]
     fn missing_auto_receive_status_is_distinct_from_both_known_settings() -> Result<(), Box<dyn std::error::Error>> {
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(Headless(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         let setting = |v| crate::live::auto_receive_fixture(&app, v);
         setting(Some(serde_json::json!({"auto_receive_since": null})));
@@ -1235,8 +1221,7 @@ mod tests {
 
     #[test]
     fn auto_receive_control_requires_a_known_setting() -> Result<(), Box<dyn std::error::Error>> {
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(Headless(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         assert!(!app.get_auto_known());
         for (info, known, enabled) in [
@@ -1252,8 +1237,7 @@ mod tests {
 
     #[test]
     fn missing_balance_clears_the_previously_shown_amount() -> Result<(), Box<dyn std::error::Error>> {
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(Headless(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         crate::live::refresh_balance_fixture(&app, true);
         assert!(app.get_balance().contains("123"));
@@ -1265,8 +1249,7 @@ mod tests {
 
     #[test]
     fn missing_host_never_opens_a_sample_wallet() -> Result<(), Box<dyn std::error::Error>> {
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(Headless(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         missing_host(&app);
         app.invoke_enter("synthetic".into());
@@ -1285,14 +1268,13 @@ mod tests {
 fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.show()?;
     let mark = |ms: u64| serde_json::json!({"elapsed_ms":ms,"p2p_payload_bytes":0,"peers":8});
     let phases = serde_json::json!({"peer":mark(600), "headers":mark(7400), "state":mark(44000),
         "blocks":mark(159900), "quorum":mark(160800), "wallet":null, "now_ms":274000});
-    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko"] {
+    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         app.set_page(1);
@@ -1325,14 +1307,857 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
             app.set_verified_chip(tr("VERIFIED", "ПРОВЕРЕНО").into());
             app.global::<ui::Money>().set_searching(false);
             app.global::<ui::Gauge>().set_timing(false);
-            app.global::<ui::Gauge>().set_at_tip(true);
             for _ in 0..3 { slint::platform::update_timers_and_animations(); }
             draw(&window, &dir.join(format!("{lang}-{width}-ready.bmp")))?;
             app.set_verified_good(false);
             app.set_verified_chip(tr("SEARCHING", "ИДЁТ ПОИСК").into());
             app.global::<ui::Money>().set_searching(true);
             app.global::<ui::Gauge>().set_timing(true);
-            app.global::<ui::Gauge>().set_at_tip(false);
+        }
+    }
+    Ok(())
+}
+
+/// 0.6.0: the payment details window shows the way of the payment in steps.
+/// Pictures of three moments, with synthetic data and no host.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let step = |text: &str, state: i32| ui::PaymentStep { text: text.into(), state };
+    for lang in ["ru", "en", "tr", "es"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        let line = |sub: &str, steps: [ui::PaymentStep; 5], note: &str, cancel: bool, reserved: &str| {
+            let [step_1, step_2, step_3, step_4, step_5] = steps;
+            ui::OpLine {
+                who: tr("Anna", "Аня").into(), sub: sub.into(), amount: "−1.512".into(), tone: 2,
+                day: tr("Under way", "В пути").into(), block: "—".into(), reserved: reserved.into(), cancel,
+                has_steps: true, step_1, step_2, step_3, step_4, step_5, steps_note: note.into(), operation_id: "op".into(),
+                ..Default::default()
+            }
+        };
+        let moments = [
+            ("steps-waiting", line(
+                tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
+                [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
+                 step(tr("Waiting for the recipient's reply until 29.12 14:30", "Ждём ответ получателя до 29.12 14:30"), 3),
+                 step(tr("Your signature", "Ваша подпись"), 0),
+                 step(tr("The Grin network", "Сеть Grin"), 0),
+                 step(tr("In a block", "В блоке"), 0)],
+                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                true, "2.00")),
+            ("steps-yours", line(
+                tr("waiting for your signature", "ждёт вашей подписи"),
+                [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
+                 step(tr("The recipient replied", "Получатель ответил"), 1),
+                 step(tr("Your signature is needed", "Нужна ваша подпись"), 2),
+                 step(tr("The Grin network", "Сеть Grin"), 0),
+                 step(tr("In a block", "В блоке"), 0)],
+                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                true, "2.00")),
+            ("steps-network", line(
+                tr("Signed · in the network", "Подписано · в сети"),
+                [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
+                 step(tr("The recipient replied", "Получатель ответил"), 1),
+                 step(tr("Signed", "Подписано"), 1),
+                 step(tr("Handed to the Grin network", "Передано в сеть Grin"), 1),
+                 step(tr("Waiting for a block", "Ждём блок"), 3)],
+                tr("2.00 GRIN is in reserve until the payment is in a block.", "В резерве 2.00 GRIN, пока платёж не попадёт в блок."),
+                false, "2.00")),
+            ("steps-expired", line(
+                tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
+                [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
+                 step(tr("The recipient did not reply by 29.12 14:30", "Получатель не ответил до 29.12 14:30"), 4),
+                 step(tr("Your signature", "Ваша подпись"), 0),
+                 step(tr("The Grin network", "Сеть Grin"), 0),
+                 step(tr("In a block", "В блоке"), 0)],
+                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                true, "2.00")),
+            ("steps-incoming", ui::OpLine {
+                incoming: true, amount: "+1.50".into(), cancel: false,
+                ..line(
+                    tr("not in a block yet", "ещё не в блоке"),
+                    [step(tr("You replied to the payment", "Вы ответили на платёж"), 1),
+                     step(tr("Waiting for the sender to sign the payment and hand it to the network", "Ждём, пока отправитель подпишет платёж и передаст его в сеть"), 3),
+                     step(tr("In a block", "В блоке"), 0),
+                     ui::PaymentStep::default(), ui::PaymentStep::default()],
+                    tr("The money arrives when the payment is in a block.", "Деньги придут, когда платёж попадёт в блок."),
+                    false, "")
+            }),
+        ];
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            app.set_sheet(0);
+            // a change of the window under way closes the open payment: let it pass first
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            for (name, row) in &moments {
+                app.set_all_ops(model(vec![row.clone()]));
+                app.set_op_detail(0);
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))?;
+                let shown = |text: &str| i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, text).next().is_some();
+                assert!(shown(row.step_3.text.as_str()) && shown(row.steps_note.as_str()), "{lang} {width} {name}");
+                // the review before signing is offered only where the move is the owner's
+                assert_eq!(shown(tr("Review and sign", "Проверить и подписать")), *name == "steps-yours", "{lang} {width} {name}");
+            }
+            app.set_op_detail(-1);
+        }
+    }
+    Ok(())
+}
+
+/// 0.6.0: the main screen on a phone says the whole state in one word.
+/// Pictures of the three states, with synthetic data and no host.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_home() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    let theme = app.global::<Theme>();
+    for lang in ["ru", "en", "tr", "es"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        app.set_all_ops(model([("Boris", "Борис", "+12.00"), ("Anna", "Аня", "−1.50"), ("Vera", "Вера", "+0.75")].into_iter().map(|(en, ru, amount)| ui::OpLine {
+            who: tr(en, ru).into(), sub: tr("In a block", "В блоке").into(),
+            amount: amount.into(), incoming: amount.starts_with('+'), day: tr("Today", "Сегодня").into(),
+            ..Default::default()
+        }).collect()));
+        app.set_page(1);
+        app.set_sheet(0);
+        for (width, height) in [(360, 800), (600, 850)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            let shot = |name: &str| {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))
+            };
+            let label = |text: &str| i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, text).next().is_some();
+            app.set_verified_good(true);
+            app.set_verified_chip(tr("Synced", "Синхронизирован").into());
+            app.set_active_problems(0);
+            shot("home-good")?;
+            assert!(label(tr("Everything works", "Всё работает")) && label(tr("Network center", "Центр связи")), "{lang} {width}");
+            // the word opened: what the owner can do, and the four lines it rests on
+            app.set_tor_on(true);
+            app.set_nostr_on(true);
+            app.set_addr_good(true);
+            app.set_link_good(true);
+            app.global::<ui::Lamps>().set_tor_tone(1);
+            app.global::<ui::Lamps>().set_nostr_tone(1);
+            app.set_phone_status(true);
+            shot("state-good")?;
+            assert!(label(tr("You can pay and receive.", "Платить и получать можно.")), "{lang} {width}");
+            // the line is put together from two messages: its whole text is known here in two languages only
+            assert!(!matches!(lang, "ru" | "en") || label(tr("Grin network: checked", "Сеть Grin: сверена")) && label(tr("Your address: reachable", "Ваш адрес: доступен")), "{lang} {width}");
+            app.set_phone_status(false);
+            app.set_active_problems(1);
+            shot("home-partly")?;
+            // a problem is named, not hinted at
+            app.set_state_note(crate::sync::words(crate::sync::Kind::DeliveryFailing).0.into());
+            shot("home-partly")?;
+            assert!(label(crate::sync::words(crate::sync::Kind::DeliveryFailing).0), "{lang} {width}");
+            app.set_link_good(false);
+            app.global::<ui::Lamps>().set_nostr_tone(2);
+            app.set_phone_status(true);
+            shot("state-partly")?;
+            assert!((!matches!(lang, "ru" | "en") || label(tr("Messages: not working", "Сообщения: не работают"))) && label(&format!("{} · 1", tr("Problems", "Неполадки"))), "{lang} {width}");
+            app.set_phone_status(false);
+            app.set_link_good(true);
+            app.global::<ui::Lamps>().set_nostr_tone(1);
+            app.set_verified_good(false);
+            app.set_state_note("".into());
+            shot("home-problems")?;
+            assert!(label(tr("There are problems", "Есть неполадки")), "{lang} {width}");
+            // while the check runs and nothing is wrong, its own words stay
+            app.set_active_problems(0);
+            app.set_verified_chip(tr("Checking the chain", "Сверяется с сетью").into());
+            shot("home-checking")?;
+            assert!(label(tr("Checking the chain", "Сверяется с сетью")) && !label(tr("Everything works", "Всё работает")), "{lang} {width}");
+        }
+        // 0.6.0: the same word in the header of a wide window
+        app.global::<Device>().set_phone(false);
+        window.set_size(PhysicalSize::new(1440, 900));
+        for (name, good, problems, word) in [
+            ("home-good", true, 0, tr("Everything works", "Всё работает")),
+            ("home-partly", true, 1, crate::sync::words(crate::sync::Kind::DeliveryFailing).0),
+            ("home-problems", false, 2, tr("There are problems", "Есть неполадки")),
+            ("home-checking", false, 0, tr("Checking the chain", "Сверяется с сетью")),
+        ] {
+            app.set_verified_good(good);
+            app.set_verified_chip(if good { tr("Synced", "Синхронизирован") } else { tr("Checking the chain", "Сверяется с сетью") }.into());
+            app.set_active_problems(problems);
+            app.set_state_note(if name == "home-partly" { word } else { "" }.into());
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            draw(&window, &dir.join(format!("{lang}-aurora-1440-{name}.bmp")))?;
+            assert!(i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, word).next().is_some(), "{lang} 1440 {name}");
+        }
+    }
+    Ok(())
+}
+
+/// The three pictures of the website and the README, on sample data: the
+/// wallet on a computer, the first step of Send, and the wallet on a phone,
+/// drawn twice as sharp.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_website() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let market = app.global::<ui::Marketplace>();
+    for lang in ["ru", "en", "tr", "es"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        app.set_all_ops(model([("Boris", "Борис", "+12.00"), ("Anna", "Аня", "−1.50"), ("Vera", "Вера", "+0.75"), ("Coffee shop", "Кофейня", "−0.12")]
+            .into_iter().map(|(en, ru, amount)| ui::OpLine {
+                who: tr(en, ru).into(), sub: tr("In a block", "В блоке").into(),
+                amount: amount.into(), incoming: amount.starts_with('+'), day: tr("Today", "Сегодня").into(),
+                ..Default::default()
+            }).collect()));
+        app.set_verified_good(true);
+        app.set_verified_chip(tr("Synced", "Синхронизирован").into());
+        app.set_active_problems(0);
+        market.set_board_enabled(true);
+        market.set_board_phase("ready".into());
+        market.set_board_available(true);
+        market.set_board_route("tor".into());
+        market.set_exchange_available(true);
+        market.set_exchange_enabled(true);
+        market.set_exchange_ready(true);
+        market.set_exchange_route("tor".into());
+        for (width, height, scale, sheet, name) in [(1320_u32, 840_u32, 1_u32, 0, "flow"), (1440, 900, 1, 1, "main"), (412, 912, 2, 0, "phone")] {
+            app.global::<Device>().set_phone(width == 412);
+            window.dispatch_event(slint::platform::WindowEvent::ScaleFactorChanged { scale_factor: if scale == 2 { 2.0 } else { 1.0 } });
+            window.set_size(PhysicalSize::new(width.saturating_mul(scale), height.saturating_mul(scale)));
+            app.set_page(1);
+            app.set_sheet(sheet);
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            draw(&window, &dir.join(format!("shot-{name}-{lang}.bmp")))?;
+            app.set_sheet(0);
+        }
+    }
+    Ok(())
+}
+
+/// 0.6.0: the details window names what an owner reads; the numbers of the
+/// proofs and the checkpoint files wait behind a button each.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_details() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    use crate::sync::{split_rows, Row};
+    use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    for lang in ["ru", "en", "tr", "es"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.set_network("Mainnet".into());
+        app.set_live(true);
+        app.set_testnet(false);
+        app.set_zerorisk_import(true);
+        app.set_previous_chain("".into());
+        let row = |label: &str, value: &str, tone| Row { label: label.into(), value: value.into(), tone };
+        let rows = vec![
+            row(tr("Until verified", "До «Проверено»"), "7 s", 1),
+            row(tr("Headers verified", "Заголовки проверены"), "✓ 3 s", 1),
+            row(tr("Network check", "Проверка сети"), "ready", 1),
+            row("M5 · kernels", "4 149 868", 1),
+            row(tr("Wallet", "Кошелёк"), tr("at the tip, block 4 162 240", "на вершине, блок 4 162 240"), 1),
+            row(tr("Confirmation", "Подтверждение"), tr("after 10 blocks", "через 10 блоков"), 0),
+            row(tr("Message delivery", "Доставка сообщений"), tr("working", "работает"), 1),
+        ];
+        let put = |rows: &[Row], timeline: usize| {
+            let lines = |rows: Vec<Row>| model(rows.into_iter().map(|r| ui::SyncRow { label: r.label.into(), value: r.value.into(), tone: r.tone }).collect::<Vec<_>>());
+            let (main, rest) = split_rows(rows, timeline);
+            app.set_sync_main(lines(main));
+            app.set_sync_technical(lines(rest));
+            app.set_sync_rows(lines(rows.to_vec()));
+            app.set_sync_timeline_length(i32::try_from(timeline).unwrap_or_default());
+        };
+        put(&rows, 2);
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            let shot = |name: &str| {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))
+            };
+            let press = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
+                ElementHandle::find_by_accessible_label(&app, name)
+                    .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::Checkbox | AccessibleRole::RadioButton)))
+                    .ok_or(format!("no {name}"))?.invoke_accessible_default_action();
+                Ok(())
+            };
+            app.set_verified_good(true);
+            app.set_verified_chip(tr("VERIFIED", "ПРОВЕРЕНО").into());
+            app.set_sheet(15);
+            shot("details")?;
+            let has = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
+            assert!(!has("M5 · kernels") && !has(tr("Save all checkpoints", "Сохранить все точки")), "{lang} {width}");
+            press(tr("What the program reports", "Что сообщает программа"))?;
+            shot("details-technical")?;
+            assert!(has("M5 · kernels"), "{lang} {width}");
+            press(tr("Hide what the program reports", "Скрыть, что сообщает программа"))?;
+            press(tr("Proof checkpoints", "Точки доказательств"))?;
+            shot("details-files")?;
+            assert!(has(tr("Save all checkpoints", "Сохранить все точки")), "{lang} {width}");
+            app.set_sheet(0);
+            shot("closed")?;
+            app.set_verified_good(false);
+            app.set_verified_chip(tr("CATCHING UP", "ДОГОНЯЕТ").into());
+            app.set_sheet(15);
+            shot("details-checking")?;
+            app.set_sheet(0);
+            shot("closed")?;
+        }
+    }
+    Ok(())
+}
+
+/// 0.5.9: the transfer file window saves a copy or checks one. Pictures of
+/// both modes and of what a check shows, with synthetic data and no host.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let lines = |words: &[&str]| model(words.iter().map(|line| slint::SharedString::from(*line)).collect::<Vec<_>>());
+    for lang in ["ru", "en", "tr", "es"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            let shot = |name: &str| {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))
+            };
+            app.set_page(1);
+            app.set_transfer_system_picker(false);
+            app.set_transfer_mode(0);
+            app.set_transfer_found(lines(&[]));
+            app.set_transfer_found_other(false);
+            app.set_transfer_path("".into());
+            app.set_sheet_error("".into());
+            app.set_security_note("".into());
+            app.set_transfer_last(crate::copy_note(0, 1_798_000_000).into());
+            app.set_sheet(28);
+            shot("copy-save")?;
+            app.set_transfer_last(crate::copy_note(1_797_950_000, 1_798_986_800).into());
+            app.set_transfer_mode(1);
+            app.set_transfer_path(r"C:\Users\anna\Documents\grinsight-profile.gst".into());
+            app.set_security_note(tr("Transfer file saved. Keep its password separate. Enter the file password once more to check that the copy can be read.",
+                "Файл переноса сохранён. Храните пароль отдельно. Введите пароль файла ещё раз, чтобы проверить, что копия читается.").into());
+            shot("copy-saved")?;
+            app.set_security_note("".into());
+            let made = crate::fill(tr("Made {}", "Создана {}"), &[&crate::report_time(1_797_950_000)]);
+            let counts = crate::fill(tr("Contacts: {} · messages: {} · payments: {} · groups: {}", "Контактов: {} · сообщений: {} · платежей: {} · групп: {}"), &["3", "12", "5", "1"]);
+            let coins = tr("Coins are not in the file: they are restored from the recovery words.", "Монет в файле нет: они восстанавливаются по словам восстановления.");
+            app.set_transfer_found(lines(&[tr("The copy can be read. It is of this wallet.", "Копия читается. Она от этого кошелька."), &made, &counts, coins]));
+            shot("copy-own")?;
+            let grown = crate::fill(tr("New since the copy: contacts {} · messages {} · payments {} · groups {}", "Новое после копии: контактов {} · сообщений {} · платежей {} · групп {}"), &["1", "4", "1", "0"]);
+            let edits = crate::fill(tr("Since the copy: edited {} · removed {}", "После копии: изменено {} · удалено {}"), &["2", "1"]);
+            app.set_transfer_found(lines(&[tr("The copy can be read. It is of this wallet.", "Копия читается. Она от этого кошелька."), &made, &counts, &grown, &edits,
+                tr("The messaging key in this wallet is not the one in the copy.", "Ключ для сообщений в этом кошельке не тот, что в копии."),
+                tr("These changes are not in the file. Save a new copy to keep them.", "Этих изменений в файле нет. Чтобы сохранить их, сделайте новую копию."), coins]));
+            shot("copy-grown")?;
+            app.set_transfer_found(lines(&[tr("The copy can be read, but it is of another wallet.", "Копия читается, но она от другого кошелька."), &made, &counts, coins]));
+            app.set_transfer_found_other(true);
+            shot("copy-other")?;
+            app.set_transfer_found(lines(&[]));
+            app.set_transfer_found_other(false);
+            app.set_sheet_error(tr("The file did not open: the password is wrong or the file was changed. The two cannot be told apart.",
+                "Файл не открылся: неверный пароль или файл изменён. Отличить одно от другого нельзя.").into());
+            shot("copy-refused")?;
+            // closing the window leaves nothing for the next opening
+            app.set_sheet(0);
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            assert_eq!((app.get_transfer_mode(), app.get_transfer_path().is_empty()), (0, true), "{lang} {width}");
+            // 0.5.9: the file goes in on the page of the words
+            let copy = app.global::<ui::CopyIn>();
+            app.set_page(3);
+            shot("restore-words")?;
+            copy.set_open(true);
+            copy.set_path(r"C:\Users\anna\Documents\grinsight-profile.gst".into());
+            copy.set_password("a file passphrase".into());
+            app.set_flow_error(tr("This copy is of another wallet: it does not fit these words. No wallet was made.",
+                "Это копия другого кошелька: она не подходит к этим словам. Кошелёк не создан.").into());
+            shot("restore-copy")?;
+            app.window().dispatch_event(slint::platform::WindowEvent::PointerScrolled {
+                position: slint::LogicalPosition::new(width as f32 / 2., height as f32 / 2.), delta_x: 0., delta_y: -4000.,
+            });
+            shot("restore-copy-end")?;
+            assert!(i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, tr("File password", "Пароль файла")).next().is_some(), "{lang} {width}");
+            // a phone: the system's window copies the file, before the words are typed
+            app.set_flow_error("".into());
+            copy.set_system_picker(true);
+            for (name, path, said) in [
+                ("restore-phone-choose", "", tr("Choose the file first. While you choose, this page closes and forgets what was typed; then it comes back by itself.",
+                    "Сначала выберите файл. Пока вы выбираете, эта страница закроется и забудет набранное, затем вернётся сама.")),
+                ("restore-phone-chosen", "/data/x.gst", tr("The file is chosen.", "Файл выбран.")),
+            ] {
+                copy.set_path(path.into());
+                shot(name)?;
+                assert!(i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, said).next().is_some(), "{lang} {width} {name}");
+            }
+            copy.set_system_picker(false);
+            copy.set_path("".into());
+            copy.set_open(false);
+            app.set_flow_error("".into());
+            app.set_page(1);
+        }
+    }
+    Ok(())
+}
+
+/// 0.6.1: deals in a conversation of the board, with made-up payments.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    use i_slint_backend_testing::{AccessibleRole, ElementHandle};
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let market = app.global::<ui::Marketplace>();
+    live::deals::wire(&app);
+    live::wire_composer_helpers(&app);
+    market.on_reply_fits(|_| true);
+    let (listing, thread) = ("a".repeat(64), "b".repeat(64));
+    for lang in ["ru", "en", "tr", "es"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.global::<ui::Settings>().set_card_name(tr("Boris", "Борис").into());
+        let bike = tr("Road bike, 54 cm", "Шоссейный велосипед, 54 см");
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            app.set_sheet(0);
+            market.set_board_available(true);
+            market.set_board_enabled(true);
+            market.set_board_phase("ready".into());
+            market.invoke_close_thread();
+            market.set_personal(model(vec![ui::Listing { id: listing.as_str().into(), title: bike.into(), category: "sell".into(), price: "120".into(), ..Default::default() }]));
+            market.set_thread_listing(listing.as_str().into());
+            market.set_thread_id(thread.as_str().into());
+            market.set_thread_title(bike.into());
+            let deal = |n: u32, terms: &str, payment: Option<&str>, closed: bool| serde_json::json!({"id": format!("d{n}"), "number": n,
+                "listing": listing, "thread": thread, "title": bike, "terms": terms, "amount": "120000000000", "pays": true, "at": 1, "payment": payment, "closed": closed});
+            let by_post = tr("Sent by post on Friday", "Отправка почтой в пятницу");
+            let deals = serde_json::json!([deal(3, by_post, None, false), deal(2, "", Some("o2"), false), deal(1, "", Some("o1"), false)]);
+            let sends = serde_json::json!([{"op": "o1", "state": "confirmed", "amount": 120_000_000_000u64, "height": 4_150_100u64},
+                {"op": "o2", "state": "finalized", "amount": 120_000_000_000u64, "made": 4_150_120u64},
+                {"op": "0f3a9c217b", "state": "finalized", "amount": 120_000_000_000u64, "made": 4_150_126u64}]);
+            live::deals::sample(&app, &serde_json::json!([]), &sends, 4_150_127);
+            let shot = |name: &str| {
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))
+            };
+            let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+            let press = |label: &str| -> Result<(), Box<dyn std::error::Error>> {
+                ElementHandle::find_by_accessible_label(&app, label).find(|e| e.accessible_role() == Some(AccessibleRole::Button))
+                    .ok_or(format!("no {label}"))?.invoke_accessible_default_action();
+                Ok(())
+            };
+            shot("deal-none")?;
+            press(tr("Make a deal", "Оформить сделку"))?;
+            assert_eq!((market.get_deal_sum().as_str(), market.get_deal_pays()), ("120", true), "the listing fills the deal in");
+            shot("deal-new")?;
+            market.set_deal_form(false);
+            live::deals::sample(&app, &deals, &sends, 4_150_127);
+            shot("deal-list")?;
+            assert!(seen(&tr("Paid · block {}", "Оплачен · блок {}").replace("{}", "4\u{202f}150\u{202f}100"))
+                || market.get_deals().iter().any(|row| row.state == 3), "{lang} {width}");
+            // the actions of one deal end above the next deal
+            let place = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next()
+                .map(|e| (e.absolute_position().y, e.size().height)).ok_or(format!("no {label}"));
+            let (last, height) = place(tr("Close the deal", "Закрыть сделку"))?;
+            let (next, _) = place(&tr("Deal {}", "Сделка {}").replace("{}", "2"))?;
+            assert!(last + height < next, "{lang} {width}: {last} + {height}, {next}");
+            press(tr("Put the terms into the reply", "Вставить условия в ответ"))?;
+            assert!(market.get_thread_draft().contains(by_post) && market.get_thread_draft().contains("120"), "{}", market.get_thread_draft());
+            // paying opens the ordinary send window with the exact sum
+            press(tr("Pay", "Оплатить"))?;
+            shot("deal-pay")?;
+            assert_eq!((app.get_sheet(), app.get_send_amount().as_str(), app.get_send_to()), (1, "120", -1), "{lang} {width}");
+            app.set_sheet(0);
+            shot("closed")?;
+            press(tr("Link the payment", "Привязать платёж"))?;
+            shot("deal-link")?;
+            // one payment is free: the other two of the same sum belong to their deals
+            assert_eq!(market.get_deal_offers().row_count(), 1, "{lang} {width}");
+            market.invoke_close_thread();
+            // every deal in one place
+            market.set_tab(2);
+            market.set_deals_open(true);
+            shot("deals-all")?;
+            assert_eq!(market.get_all_deals().row_count(), 3, "{lang} {width}");
+            assert!(seen(tr("Save the deals to a file", "Сохранить сделки в файл")), "{lang} {width}");
+            market.set_deals_open(false);
+            // a search kept, two new listings, a look at them
+            let ad = |n: u32, title: &str, created: u32| ui::Listing { id: format!("{n:064}").into(), title: title.into(), search: title.to_lowercase().into(),
+                category: "sell".into(), price: "5".into(), created: created.to_string().into(), ..Default::default() };
+            market.set_feed(model(vec![ad(1, bike, 100)]));
+            market.set_board_search(bike.split(' ').next().unwrap_or_default().into());
+            market.invoke_search_keep();
+            assert_eq!(market.get_searches().row_data(0).map(|s| s.fresh), Some(0), "what is on screen is not new");
+            market.set_feed(model(vec![ad(1, bike, 100), ad(2, bike, 101), ad(3, bike, 102), ad(4, tr("Lamp", "Лампа"), 103)]));
+            live::deals::show_searches(&market);
+            assert_eq!(market.get_searches().row_data(0).map(|s| s.fresh), Some(2), "{lang} {width}");
+            market.set_board_search("".into());
+            market.set_tab(1);
+            market.set_modules_view(1);
+            app.set_phone_tab(0);
+            market.set_modules_open(true);
+            shot("searches")?;
+            for name in [tr("All", "Все"), tr("Newest first", "Сначала новые")] {
+                let tall = ElementHandle::find_by_accessible_label(&app, name).map(|e| e.size().height).fold(0., f32::max);
+                assert!(tall > 0. && tall <= 48., "{lang} {width}: {name} is {tall} high");
+            }
+            market.invoke_search_use(0);
+            assert_eq!((market.get_searches().row_data(0).map(|s| s.fresh), market.get_board_results().row_count()), (Some(0), 3), "{lang} {width}");
+            shot("search-used")?;
+            market.set_modules_open(false);
+            market.invoke_search_drop(0);
+            assert_eq!(market.get_searches().row_count(), 0);
+            market.set_board_search("".into());
+            // an own listing: sold, then published again
+            let own = ui::Listing { id: listing.as_str().into(), title: bike.into(), description: tr("Light, new tyres.", "Лёгкий, новые шины.").into(),
+                category: "sell".into(), price: "120".into(), own: true, tags: "bike,road".into(), ..Default::default() };
+            market.set_board_route("tor".into());
+            market.set_personal(model(vec![own.clone()]));
+            market.set_detail_id(listing.as_str().into());
+            shot("sold-offer")?;
+            let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
+            let seen_action = asked.clone();
+            market.on_board_action(move |action, id, _| seen_action.borrow_mut().push(format!("{action} {}", id.len())));
+            press(tr("Sold: take it off the board", "Продано: снять с доски"))?;
+            assert_eq!(asked.borrow().as_slice(), ["sold 64"], "{lang} {width}");
+            assert!(market.get_personal().row_data(0).is_some_and(|row| !row.marked_sold), "no mark before the host took the withdrawal");
+            market.invoke_mark_sold(listing.as_str().into(), true);
+            assert!(market.get_personal().row_data(0).is_some_and(|row| row.marked_sold), "{lang} {width}");
+            market.set_personal(model(vec![ui::Listing { archived: true, marked_sold: true, ..own }]));
+            shot("sold-archived")?;
+            press(tr("Publish again", "Опубликовать снова"))?;
+            shot("sold-again")?;
+            assert!(market.get_compose() && !market.get_compose_again(), "{lang} {width}");
+            press(tr("Preview", "Предпросмотр"))?;
+            shot("sold-again-preview")?;
+            assert!(seen(bike) && seen("120 GRIN") && seen("#bike") && seen("#road"), "{lang} {width}: everything of the old listing");
+            market.set_compose(false);
+            shot("closed")?;
+            assert!(!market.get_compose() && market.get_listing_draft().title.is_empty(), "publishing again keeps no draft");
+            // a listing begun and left is there the next time
+            market.set_listing_draft(ui::ListingDraft { title: tr("Desk lamp", "Настольная лампа").into(), text: "x".into(), category: "sell".into(), price: "3".into(), ..Default::default() });
+            market.set_compose_kind("".into());
+            market.set_compose(true);
+            shot("draft")?;
+            press(tr("Start afresh", "Начать заново"))?;
+            shot("draft-cleared")?;
+            assert!(market.get_listing_draft().title.is_empty(), "{lang} {width}: the draft is cleared");
+            market.set_compose(false);
+        }
+    }
+    Ok(())
+}
+
+/// 0.6.1: the page of the till in each of its states, with made-up orders.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_till() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    use i_slint_backend_testing::ElementHandle;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    let theme = app.global::<Theme>();
+    let till = app.global::<ui::Till>();
+    for lang in ["ru", "en", "tr", "es"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_address_full(crate::SAMPLE_ADDRESS.into());
+        app.set_addr_good(true);
+        // an option for sellers: without it the wallet shows nothing of the till
+        let settings = app.global::<ui::Settings>();
+        live::wire_commands(&app);
+        let found = || app.global::<ui::Commands>().invoke_search(tr("till", "касса").into()).iter().any(|hit| hit.id == "till");
+        let seen = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+        app.global::<Device>().set_phone(false);
+        window.set_size(PhysicalSize::new(1440, 900));
+        app.set_page(1);
+        app.global::<ui::InvoiceFor>().set_name("".into());
+        for on in [false, true] {
+            settings.set_till_enabled(on);
+            till.set_view(0);
+            app.global::<ui::Commands>().set_invoice_amount("1".into());
+            app.set_sheet(4);
+            draw(&window, &dir.join(format!("{lang}-aurora-1440-receive-till-{on}.bmp")))?;
+            assert_eq!((found(), seen(tr("Open the till", "Открыть кассу"))), (on, on), "{lang}");
+            app.set_sheet(29);
+            draw(&window, &dir.join("till-gate.bmp"))?;
+            assert_eq!(seen(tr("Show to the buyer", "Показать покупателю")), on, "{lang}");
+            app.set_sheet(0);
+            app.global::<ui::Commands>().set_settings_pane(3);
+            app.set_sheet(16);
+            app.set_live(true);
+            draw(&window, &dir.join(format!("{lang}-aurora-1440-settings-till-{on}.bmp")))?;
+            let name = tr("Turn on till mode", "Включить режим кассы");
+            let switch = || ElementHandle::find_by_accessible_label(&app, name).find(|item| item.accessible_checkable() == Some(true));
+            assert_eq!(switch().ok_or("the switch of the till")?.accessible_checked(), Some(on), "{lang}");
+            assert_eq!(seen(tr("Open the till", "Открыть кассу")), on, "{lang}: the way to the till");
+            switch().ok_or("the switch of the till")?.invoke_accessible_default_action();
+            assert_eq!(settings.get_till_enabled(), !on, "{lang}: a press changes it");
+            settings.set_till_enabled(on);
+            app.set_live(false);
+            app.set_sheet(0);
+        }
+        app.global::<ui::Commands>().set_invoice_amount("".into());
+        let order = |n: u32, amount: u64, comment: &str, slate: Option<&str>, cancelled: bool| serde_json::json!({
+            "id": format!("o{n}"), "number": n, "amount": amount.to_string(), "asked": "2500000000", "comment": comment,
+            "at": 1_797_950_000u64, "slate_id": slate, "cancelled": cancelled});
+        let coffee = tr("Coffee and a bun", "Кофе и булочка");
+        let orders = serde_json::json!([order(12, 2_500_001_000, coffee, None, false), order(11, 2_500_000_000, coffee, None, false),
+            order(10, 12_000_000_000, tr("Book", "Книга"), Some("s10"), false), order(9, 2_500_000_000, coffee, Some("s9"), false),
+            order(8, 700_000_000, "", Some("s8"), false), order(7, 1_000_000_000, tr("Tea", "Чай"), None, true)]);
+        let incoming = serde_json::json!([{"slate_id": "s10", "status": "waiting"}, {"slate_id": "s9", "status": "preliminary", "height": 4_150_127u64},
+            {"slate_id": "s8", "status": "confirmed", "height": 4_150_100u64}]);
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            app.set_page(1);
+            app.set_sheet(29);
+            // a price in other money, with its rate, source and time
+            let market = app.global::<ui::Marketplace>();
+            market.set_exchange_enabled(true);
+            market.set_quotes(model(vec![ui::ExchangeQuote { asset: "USDT".into(), rate: "0.015".into(), at: "14:05 UTC".into(), ..Default::default() },
+                ui::ExchangeQuote { asset: "BTC".into(), rate: "0.00000015".into(), at: "09:10 UTC".into(), stale: true, ..Default::default() }]));
+            till.on_counted(|typed, unit, quotes| live::till::counted(&typed, &unit, &quotes));
+            till.set_view(0);
+            till.set_unit("USDT".into());
+            till.set_amount("5".into());
+            for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+            draw(&window, &dir.join(format!("{lang}-aurora-{width}-till-rate.bmp")))?;
+            assert!(ElementHandle::find_by_accessible_label(&app, "333.34 GRIN · 5 USDT · 1 GRIN ≈ 0.015 USDT · OrkoSwap · 14:05 UTC").next().is_some(), "{lang} {width}");
+            till.set_unit("".into());
+            till.set_amount("".into());
+            market.set_exchange_enabled(false);
+            let arrived = tr("Payment arrived: accept {} GRIN", "Платёж пришёл: принять {} GRIN").replace("{}", "2.500001");
+            for (name, view, current, waiting, shown) in [
+                ("till-new", 0, "", serde_json::json!([]), tr("Show to the buyer", "Показать покупателю")),
+                ("till-order", 1, "o12", serde_json::json!([]), tr("Waiting for the payment", "Ждём платёж")),
+                ("till-other", 1, "o12", serde_json::json!([[3, 9_000_000_000u64]]), tr("Waiting for the payment", "Ждём платёж")),
+                ("till-arrived", 1, "o12", serde_json::json!([[3, 2_500_001_000u64]]), arrived.as_str()),
+                ("till-accepted", 1, "o10", serde_json::json!([]), tr("Next order", "Следующий заказ")),
+                ("till-paid", 1, "o8", serde_json::json!([]), tr("Next order", "Следующий заказ")),
+                ("till-sales", 2, "o8", serde_json::json!([]), tr("Save the sales to a file", "Сохранить продажи в файл")),
+            ] {
+                live::till::sample(&app, &orders, serde_json::json!({"incoming": incoming, "current": current, "waiting": waiting}));
+                till.set_can_sound(true);
+                till.set_amount(if view == 0 { "2.5".into() } else { "".into() });
+                till.set_comment(if view == 0 { coffee.into() } else { "".into() });
+                till.set_view(view);
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))?;
+                assert!(ElementHandle::find_by_accessible_label(&app, shown).next().is_some(), "{lang} {width} {name}: {shown}");
+                // a buyer looks at this page: the balance is not on it
+                assert_eq!(till.get_arrived(), name == "till-arrived", "{lang} {width} {name}");
+                assert_eq!(till.get_other(), name == "till-other", "{lang} {width} {name}");
+            }
+            app.set_sheet(0);
+        }
+    }
+    Ok(())
+}
+
+/// 0.5.9: a text pasted into the command line is named in one row, and
+/// picking the row opens the window that reads it. Pictures for review and
+/// the checks of what opens, with synthetic data and no host.
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    live::wire_commands(&app);
+    let theme = app.global::<Theme>();
+    let commands = app.global::<ui::Commands>();
+    let pasted = app.global::<ui::Pasted>();
+    let slatepack = "BEGINSLATEPACK. 4H1qx1wHe668tFW yC2gfL8PPd8kSgv pcXQhyRkHbyKHZg GN75o7uWoT3dkib R2tj1fFGN2FoRLY GWmtgsneoXf7N4D uVWuyZSamPhfF1u AHRaYWvhF7jQvKx wNJAc7qmVm9JVcm NJLEw4k5BU7jY6S eb. ENDSLATEPACK.";
+    for lang in ["ru", "en", "tr", "es"] {
+        set_language(&app, lang);
+        fill_sample(&app);
+        theme.set_name(ThemeName::Instrument);
+        theme.set_tint(ui::Tint::Aurora);
+        app.global::<ui::Welcome>().set_open(false);
+        app.global::<ui::Settings>().set_first_steps_hidden(true);
+        app.set_wallet_name(tr("Main", "Основной").into());
+        app.set_network("Testnet".into());
+        app.set_address_full(crate::SAMPLE_ADDRESS.into());
+        app.set_tor_address(true);
+        for (width, height) in [(360, 800), (1440, 900)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            let settle = || for _ in 0..3 { slint::platform::update_timers_and_animations(); };
+            let shot = |name: &str| {
+                settle();
+                draw(&window, &dir.join(format!("{lang}-aurora-{width}-{name}.bmp")))
+            };
+            app.set_page(1);
+            app.set_sheet(0);
+            for (name, text, id) in [
+                ("paste-address", crate::SAMPLE_ADDRESS, "paste"),
+                ("paste-card", "grinsight:contact?v=2&d=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "paste"),
+                ("paste-payment", slatepack, "paste"),
+                ("paste-invite", "glaux3:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "paste"),
+                ("paste-ask", "grinsight:ask?v=1&id=0123456789abcdef&a=1500000000", "paste-note"),
+            ] {
+                commands.set_text(text.into());
+                commands.set_open(true);
+                commands.set_selected(0);
+                let hits: Vec<_> = commands.invoke_search(text.into()).iter().collect();
+                assert_eq!(hits.iter().map(|hit| hit.id.to_string()).collect::<Vec<_>>(), [id], "{lang} {width} {name}");
+                shot(name)?;
+            }
+            // a text that only means something in a conversation opens nothing and stays in the line
+            commands.invoke_pick("paste-note".into());
+            settle();
+            assert_eq!(app.get_sheet(), 0);
+            assert!(!commands.get_text().is_empty());
+            // 0.5.9: a code from a picture. What the wallet knows is in the line, not opened;
+            // words that would be a command, and what is no code, are only told
+            #[cfg(not(any(target_os = "android", target_os = "macos")))]
+            {
+                let folder = tempfile::tempdir()?;
+                crate::export::use_folder(folder.path().to_path_buf());
+                let card = format!("grinsight:contact?v=2&d={}", "A1b2C3d4".repeat(40));
+                for (name, held, taken) in [("qr-address", Some(crate::SAMPLE_ADDRESS), true), ("qr-card", Some(card.as_str()), true),
+                    ("qr-words", Some("pay Anna 5"), false), ("qr-none", None, false)] {
+                    let png = match held {
+                        Some(text) => crate::qr::grid(text).and_then(|g| g.png(6)).ok_or("code")?,
+                        None => b"no picture".to_vec(),
+                    };
+                    std::fs::write(folder.path().join("qr.png"), png)?;
+                    commands.set_text("".into());
+                    commands.set_open(false);
+                    settle();
+                    commands.invoke_picture();
+                    assert!(!commands.get_picture_busy());
+                    assert_eq!(commands.get_text().as_str(), if taken { held.unwrap_or_default() } else { "" }, "{lang} {width} {name}");
+                    assert_eq!((commands.get_picture_note().is_empty(), app.get_sheet(), commands.get_open()), (taken, 0, true), "{lang} {width} {name}");
+                    shot(name)?;
+                    let button = i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, tr("What the line can do", "Что умеет строка")).next().ok_or("the line's button")?;
+                    let right = button.absolute_position().x + button.size().width;
+                    assert!(right <= width as f32 && (width == 360 || right <= 920.), "{lang} {width} {name}: the text pushed the buttons to {right}");
+                }
+            }
+            // an address: "Send" opens with it, the line is emptied, and the hand-over is used once
+            commands.set_text(crate::SAMPLE_ADDRESS.into());
+            commands.invoke_pick("paste".into());
+            assert_eq!((app.get_sheet(), commands.get_text().is_empty()), (1, true), "{lang} {width}");
+            assert_eq!(pasted.get_address().as_str(), crate::SAMPLE_ADDRESS);
+            shot("paste-send")?;
+            assert!(pasted.get_address().is_empty(), "{lang} {width}: the send window took the address");
+            app.set_sheet(0);
+            settle();
+            // the reply to a request: "Receive" opens on the text, and nothing is read yet
+            commands.set_text("GRINSIGHT-REQUEST-S1-1:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA".into());
+            commands.invoke_pick("paste".into());
+            assert_eq!(app.get_sheet(), 4, "{lang} {width}");
+            shot("paste-reply")?;
+            assert!(pasted.get_payment().is_empty(), "{lang} {width}: the receive window took the text");
+            app.set_sheet(0);
+            settle();
+            // opened the usual way afterwards, both windows start empty
+            app.set_sheet(1);
+            shot("send-after")?;
+            app.set_send_ways_open(true);
+            shot("send-ways")?;
+            app.set_sheet(0);
+            commands.set_open(false);
+            commands.set_text("".into());
+            settle();
         }
     }
     Ok(())
@@ -1345,15 +2170,14 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
 fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(Headless(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
     app.show()?;
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();
     let people = app.global::<ui::People>();
-    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko"] {
+    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);

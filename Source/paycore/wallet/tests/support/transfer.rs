@@ -1,6 +1,6 @@
 //! Only local generated keys and the test chain from core.rs.
 use super::*;
-use fly_paycore_wallet::transfer::{MessageState, WalletSnapshot};
+use fly_paycore_wallet::transfer::{Changes, MessageState, WalletSnapshot};
 use zeroize::Zeroizing;
 
 fn snapshot(core: &C) -> Result<WalletSnapshot, String> {
@@ -48,7 +48,7 @@ fn transfer_keeps_linked_contacts_group_messages_and_marks_without_envelopes() -
         .checked()?;
     core.message_note(&sent, true).checked()?;
     let pending = core
-        .message_send(glaux, "testing", 120, &mut |s| {
+        .send_with_group_choice(glaux, "testing", 120, false, &mut |s| {
             Sealing::new(5).seal(s.as_bytes())
         })
         .checked()?;
@@ -169,6 +169,14 @@ fn transfer_refuses_signed_invoice_until_mined_and_omits_cancelled_operation() -
     assert!(core
         .transfer_snapshot(|_| None, [[7; 32]].into_iter())
         .is_err_and(|e| e == format!("payment:{}", hex(&[7; 32]))));
+    // restored from the copy, the payer does not pay the same invoice again
+    let sim = Sim::new();
+    let mut back = create(&sim, 1)?;
+    back.transfer_restore(&snapshot(&core)?).checked()?;
+    let tail = back.journal_tail();
+    assert!(matches!(back.invoice_review(&i1), Err(CoreError::Conflict)));
+    assert!(matches!(back.invoice_pay(&i1, GRIN), Err(CoreError::Conflict)));
+    assert_eq!(tail, back.journal_tail());
     Ok(())
 }
 
@@ -199,5 +207,94 @@ fn transfer_manual_and_deleted_payee_are_archived_without_making_up_an_address()
         );
         assert!(payment.proof.is_none() && payment.recipient.is_none() && payment.at.is_none());
     }
+    Ok(())
+}
+
+#[test]
+fn transfer_changes_name_what_an_earlier_copy_does_not_have() -> TestResult {
+    let Setup { mut core, mut chain, .. } = funded(1, &[4 * GRIN])?;
+    let mut peer = funded(2, &[])?.core;
+    core.contact_set(CONTACT, "Bob", None).checked()?;
+    core.message_archive(CONTACT, [3; 32], false, "first", 100).checked()?;
+    let copy = snapshot(&core)?;
+    let before = core.journal_tail();
+    assert_eq!(core.transfer_changes(&copy), Some(Changes::default()));
+    assert!(peer.transfer_changes(&copy).is_none(), "a copy of another wallet is not compared");
+    assert!(before == core.journal_tail());
+
+    // a contact and a message: both are named
+    let other = ed25519_dalek::SigningKey::from_bytes(&[8; 32]).verifying_key().to_bytes();
+    core.contact_set_glaux(other, "Ann", "test invite", None).checked()?;
+    core.message_archive(CONTACT, [4; 32], true, "second", 110).checked()?;
+    core.contact_set(CONTACT, "Bob B.", None).checked()?;
+    let mut expected = Changes { contacts: 1, messages: 1, edited: 1, ..Changes::default() };
+    assert_eq!(core.transfer_changes(&copy), Some(expected));
+
+    // an unfinished payment refuses a new copy, and is still a change
+    let cancelled = core.send_prepare(GRIN, 0, None, false).checked()?;
+    core.send_cancel(&cancelled.op).checked()?;
+    assert_eq!(core.transfer_changes(&copy), Some(expected));
+    let request = core.send_prepare(GRIN, 0, None, false).checked()?;
+    refused(&core, "payment", &request.op);
+    expected.payments = 1;
+    assert_eq!(core.transfer_changes(&copy), Some(expected));
+    let reply = peer.receive_draft(&request.s1, None).checked()?;
+    let fin = core.send_finalize(&request.op, &reply).checked()?;
+    chain.mine(&mut [&mut core, &mut peer], &fin.tx)?;
+    assert_eq!(core.transfer_changes(&copy), Some(expected));
+
+    // a new messaging key is not in the copy
+    core.identity_create(false).checked()?;
+    expected.messenger = true;
+    assert_eq!(core.transfer_changes(&copy), Some(expected));
+
+    // the next copy has it all; what is removed afterwards is told too
+    let next = snapshot(&core)?;
+    assert_eq!(core.transfer_changes(&next), Some(Changes::default()));
+    core.contact_remove(&other).checked()?;
+    assert_eq!(core.transfer_changes(&next), Some(Changes { removed: 1, ..Changes::default() }));
+    Ok(())
+}
+
+#[test]
+fn transfer_restores_only_an_empty_wallet_of_the_same_words() -> TestResult {
+    let Setup { mut core, mut chain, .. } = funded(1, &[4 * GRIN])?;
+    let mut peer = funded(2, &[])?.core;
+    core.identity_create(false).checked()?;
+    core.contact_set(CONTACT, "Bob", None).checked()?;
+    let waiting = core
+        .send_with_group_choice(CONTACT, "not sent yet", 120, false, &mut |s| Sealing::new(5).seal(s.as_bytes()))
+        .checked()?;
+    // this wallet is paid, so that its copy holds an incoming payment
+    let request = core.send_prepare(GRIN, 0, None, false).checked()?;
+    let reply = peer.receive_draft(&request.s1, Some(123)).checked()?;
+    let fin = core.send_finalize(&request.op, &reply).checked()?;
+    chain.mine(&mut [&mut core, &mut peer], &fin.tx)?;
+    let copy = snapshot(&core)?;
+    let paid = snapshot(&peer)?;
+
+    // neither a wallet in use nor one of other words takes it
+    let tail = core.journal_tail();
+    assert!(core.transfer_restore(&copy).is_err() && tail == core.journal_tail());
+    let (first, second) = (Sim::new(), Sim::new());
+    let mut empty = create(&first, 2)?;
+    let tail = empty.journal_tail();
+    assert!(empty.transfer_restore(&copy).is_err() && tail == empty.journal_tail());
+    assert!(snapshot(&empty)?.contacts.is_empty());
+
+    // a payment already received is not received again
+    let taken = empty.transfer_restore(&paid).checked()?;
+    assert_eq!((taken.payments, empty.past_payments().len()), (1, 1));
+    assert!(matches!(empty.delivery_request(&request.s1), Err(CoreError::Conflict)));
+    assert_eq!(empty.transfer_changes(&paid), Some(Changes::default()));
+
+    // what was waiting is kept and has nothing left to send
+    let mut back = create(&second, 1)?;
+    let taken = back.transfer_restore(&copy).checked()?;
+    assert_eq!((taken.contacts, taken.messages, taken.unsent), (1, 1, 1));
+    let again = snapshot(&back)?;
+    let message = again.messages.first().checked()?;
+    assert!(message.id == hex(&waiting) && message.state == MessageState::Archived);
+    assert!(back.transfer_restore(&copy).is_err(), "a second copy into the same wallet");
     Ok(())
 }

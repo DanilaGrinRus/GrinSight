@@ -2,13 +2,13 @@
 use crate::anchor::{self, Anchor};
 use crate::resume::{bad_point, VerifiedPoint, MAX_POINT_BYTES};
 use fly_chain_headers::{
-    chain::sync_directory,
+    chain::{redirected, sync_directory},
     hash_bytes,
 };
 use grin_core::core::BlockHeader;
 use std::{
     cmp::Ordering,
-    fs::{self, File, Metadata, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     path::{Path, PathBuf},
 };
@@ -51,17 +51,6 @@ enum OpenPurpose {
 
 fn bad(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
-}
-
-pub(crate) fn redirected(metadata: &Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const REPARSE_POINT: u32 = 0x400;
-        metadata.file_attributes() & REPARSE_POINT != 0
-    }
-    #[cfg(not(windows))]
-    metadata.file_type().is_symlink()
 }
 
 pub(crate) fn read_slot(path: &Path) -> io::Result<Vec<u8>> {
@@ -223,19 +212,6 @@ impl Store {
         Ok(banks)
     }
 
-    /// Identify old cache origins without opening, creating or repairing
-    /// their journals. The caller checks the selected file against the new tip.
-    pub fn verified_bases(&self) -> io::Result<Vec<VerifiedPoint>> {
-        let mut bases: Vec<_> = self
-            .ordered_slots(false)?
-            .into_iter()
-            .flatten()
-            .map(|slot| slot.point)
-            .collect();
-        bases.dedup_by_key(|point| point.source_digest());
-        Ok(bases)
-    }
-
     fn journal_path(
         &self,
         index: usize,
@@ -323,22 +299,6 @@ impl Store {
     /// second replay of a potentially long suffix.
     pub fn into_imported_anchor(self, source: &Path, now: u64) -> io::Result<Anchor<'static>> {
         self.install_and_open(&read_slot(source)?, now, &mut |_| Ok(()))
-    }
-
-    /// Check each saved journal while the node serves startup requests.
-    /// Returning false stops replay before another record or a fallback generation.
-    pub fn resume_observed(
-        self, input: Option<&Path>, now: u64, mut progress: impl FnMut(u64) -> bool,
-    ) -> io::Result<Anchor<'static>> {
-        let mut observe = |point: &VerifiedPoint| {
-            if progress(point.tip().height) { Ok(()) } else {
-                Err(io::Error::new(io::ErrorKind::ConnectionAborted, "GPU anchor replay stopped"))
-            }
-        };
-        match input {
-            Some(file) => self.install_and_open(&read_slot(file)?, now, &mut observe),
-            None => self.selected_anchor(now, &mut observe),
-        }
     }
 
     /// A mandatory companion cannot fall back to a standalone M3. Filter

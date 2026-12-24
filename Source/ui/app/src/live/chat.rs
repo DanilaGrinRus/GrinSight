@@ -99,19 +99,8 @@ pub(crate) fn chat_time(at: u64, now: u64) -> String {
 
 /// The date of a moment, day.month.year (UTC).
 pub(crate) fn civil_date(at: u64) -> String {
-    {
-        // days since 1970 to a civil date (Howard Hinnant's algorithm)
-        let z = i64::try_from(at / 86_400).unwrap_or(0).saturating_add(719_468);
-        let era = z.div_euclid(146_097);
-        let doe = z.saturating_sub(era.saturating_mul(146_097));
-        let yoe = (doe.saturating_sub(doe / 1460).saturating_add(doe / 36_524).saturating_sub(doe / 146_096)) / 365;
-        let doy = doe.saturating_sub(yoe.saturating_mul(365).saturating_add(yoe / 4).saturating_sub(yoe / 100));
-        let mp = (doy.saturating_mul(5).saturating_add(2)) / 153;
-        let d = doy.saturating_sub((mp.saturating_mul(153).saturating_add(2)) / 5).saturating_add(1);
-        let m = if mp < 10 { mp.saturating_add(3) } else { mp.saturating_sub(9) };
-        let y = yoe.saturating_add(era.saturating_mul(400)).saturating_add(i64::from(m <= 2));
-        format!("{d:02}.{m:02}.{y}")
-    }
+    let (y, m, d, ..) = crate::files::civil(at);
+    format!("{d:02}.{m:02}.{y}")
 }
 
 pub(super) fn text_notice(shown: &fly_safe_display::Shown) -> &'static str {
@@ -142,7 +131,7 @@ pub(crate) struct Plaque {
 }
 
 /// The payments to contacts, per contact key (O75).
-pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::collections::BTreeMap<String, Vec<Plaque>> {
+pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, k_conf: u64, now: u64) -> std::collections::BTreeMap<String, Vec<Plaque>> {
     let mut out: std::collections::BTreeMap<String, Vec<Plaque>> = std::collections::BTreeMap::new();
     for row in sends {
         let Some(key) = &row.to else { continue };
@@ -157,7 +146,7 @@ pub(super) fn plaques(sends: &[SendRow], tip: Option<u64>, now: u64) -> std::col
             _ => now,
         };
         let confirmed = row.state == "confirmed";
-        let (state, _) = outgoing_caption(row, tip);
+        let (state, _) = outgoing_caption(row, tip, k_conf);
         let text = fill(tr("You sent {} GRIN", "Вы отправили {} GRIN"), &[&amount(row.amount)]);
         out.entry(key.clone()).or_default().push(Plaque {
             id: row.op.clone(), at, text, state, warn: !confirmed, incoming: false, value: row.amount,
@@ -213,18 +202,18 @@ pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<
             continue;
         }
         let row = incoming.iter().find(|row| row.slate_id == got.slate_id);
-        if row.is_some_and(|row| row.abandoned && row.kernel_height.is_none()) {
+        if row.is_some_and(|row| row.abandoned && !row.in_chain()) {
             continue;
         }
         let (state, warn) = match row {
-            Some(row) => (incoming_words(row, tip, k_conf, catching_up).0, row.kernel_height.is_none()),
+            Some(row) => (incoming_words(row, tip, k_conf, catching_up).0, !row.in_chain()),
             None => (String::new(), false),
         };
         // A later block records confirmation, not when this wallet answered.
         let at = if got.at != 0 {
             got.at.min(now)
         } else {
-            match (row.and_then(|row| row.made.or(row.kernel_height)), tip) {
+            match (row.and_then(|row| row.made.or(row.kernel_height).or(row.found_by)), tip) {
                 (Some(h), Some(tip)) => now.saturating_sub(tip.saturating_sub(h).saturating_mul(60)),
                 _ => now,
             }
@@ -233,7 +222,8 @@ pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<
         out.entry(got.from.clone()).or_default().push(Plaque {
             id: got.slate_id.clone(), at, text, state, warn, incoming: true, value: got.value,
             confirmed: !catching_up && !got.slate_id.is_empty() && row.is_some_and(|r| {
-                r.status == "confirmed" && r.value == got.value && confirmations(r.kernel_height, tip).is_some()
+                r.value == got.value && (r.status == "confirmed" && confirmations(r.kernel_height, tip).is_some()
+                    || r.kernel_height.is_none() && r.found_settled)
             }),
         });
     }
@@ -343,8 +333,15 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
     // of the request says them. Only the payer declines, only the asker cancels.
     let answers: Vec<(bool, String, &str)> = lines.iter()
         .filter_map(|(out, _, words, _)| payment_request::read_answer(words).map(|(id, said)| (*out, id, said))).collect();
-    let mut used = vec![false; pays.len()];
-    let mut requests = std::collections::BTreeSet::new();
+    // A request brought back from a contact book may have been paid long ago by
+    // a wallet this one knows nothing of. One such copy, wherever it stands,
+    // takes the Pay button off every request with its number.
+    let archived: std::collections::BTreeSet<(bool, String)> = lines.iter()
+        .filter(|(_, _, _, state)| state == "archived")
+        .filter_map(|(out, _, words, _)| payment_request::read_ask(words).map(|ask| (*out, ask.id))).collect();
+    let mut requests = std::collections::BTreeMap::new();
+    let mut matches = std::collections::BTreeMap::new();
+    let mut review = std::collections::BTreeSet::new();
     let mut events: Vec<(u64, ChatLine)> = Vec::with_capacity(lines.len());
     for (out, at, words, state) in lines {
         if payment_request::read_answer(words).is_some() { continue; }
@@ -355,29 +352,48 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
             continue;
         };
         // A replay must not add another Pay button for the same request.
-        if !requests.insert((*out, ask.id.clone())) { continue; }
+        match requests.entry((*out, ask.id.clone())) {
+            std::collections::btree_map::Entry::Vacant(slot) => { slot.insert((ask.value, events.len())); }
+            std::collections::btree_map::Entry::Occupied(slot) => {
+                let &(value, index) = slot.get();
+                if value != ask.value { review.insert(index); }
+                continue;
+            }
+        }
         let answered = |said: &str| answers.iter().any(|(by, id, s)| *id == ask.id && *s == said && (*by == *out) == (said == "cancelled"));
-        // The chat format carries no transaction ID. Approximate times up to
-        // ten minutes early still block a repeat, but never prove payment.
+        // Chat requests have no transaction ID. A matching transfer is a
+        // reason to check history, never a receipt for a specific request.
+        let mut possible = pays.iter().filter(|p| {
+            p.value == ask.value && p.incoming == *out && p.at.saturating_add(600) >= *at
+        });
         let (kind, said, warn) = if answered("cancelled") {
             (5, tr("cancelled", "отменён"), false)
         } else if answered("declined") {
             (5, tr("declined", "отклонён"), false)
-        } else if let Some((taken, payment)) = used.iter_mut().zip(pays).find(|(used, p)| {
-            !**used && p.value == ask.value && p.incoming == *out && p.at.saturating_add(600) >= *at
-        }) {
-            *taken = true;
-            if payment.confirmed && payment.at >= *at {
-                (5, tr("paid", "оплачен"), false)
+        } else if let Some(payment) = possible.next() {
+            let previous = matches.insert((*out, ask.value), events.len());
+            if let Some(index) = previous { review.insert(index); }
+            if previous.is_none() && possible.next().is_none() && payment.confirmed && payment.at >= *at {
+                (5, tr("Matching transfer confirmed", "Перевод на эту сумму подтверждён"), false)
             } else {
                 (5, tr("Review payment", "Проверить платёж"), true)
             }
+        } else if archived.contains(&(*out, ask.id.clone())) {
+            (5, tr("from the archive", "из архива"), false)
         } else {
             (4, if *out { tr("waiting for payment", "ждёт оплаты") } else { "" }, false)
         };
         let text = if *out { fill(tr("You asked for {} GRIN", "Вы попросили {} GRIN"), &[&amount(ask.value)]) }
             else { fill(tr("Asks you for {} GRIN", "Просит у вас {} GRIN"), &[&amount(ask.value)]) };
         events.push((*at, ChatLine { mine: *out, text: text.into(), when: chat_time(*at, now).into(), state: said.into(), warn, kind, link: words.trim().into() }));
+    }
+    // A later request can make an earlier match ambiguous in either delivery order.
+    for index in review {
+        if let Some((_, row)) = events.get_mut(index) {
+            row.kind = 5;
+            row.state = tr("Review payment", "Проверить платёж").into();
+            row.warn = true;
+        }
     }
     for p in pays {
         events.push((p.at, ChatLine { mine: !p.incoming, text: p.text.clone().into(), when: chat_time(p.at, now).into(), state: p.state.clone().into(), warn: p.warn, kind: 1, link: Default::default() }));

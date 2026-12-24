@@ -1,5 +1,6 @@
 //! Read GitHub's latest published stable release redirect, without following it.
-use super::{failure, limit, Asker, Failure};
+use super::{failure, left, Asker, Failure};
+use crate::deadline::Socket;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use rustls::pki_types::ServerName;
@@ -8,8 +9,6 @@ use std::time::{Duration, Instant};
 
 /// Fixed peer name for both Tor and direct connections.
 pub const HOST: &str = "github.com";
-/// Version of the application shipping this release client.
-pub const PRODUCT_VERSION: &str = env!("GRINSIGHT_PRODUCT_VERSION");
 const TAG_PATH: &str = "/DanilaGrinRus/GrinSight/releases/tag/v";
 const MAX_HEADERS: usize = 16 * 1024;
 const REQUEST: &[u8] = concat!(
@@ -42,16 +41,16 @@ impl Asker {
     }
 
     fn release_from(
-        mut tls: rustls::StreamOwned<rustls::ClientConnection, TcpStream>,
+        mut tls: rustls::StreamOwned<rustls::ClientConnection, Socket>,
         deadline: Instant,
     ) -> Result<String, Failure> {
-        limit(&tls.sock, deadline)?;
+        left(deadline)?;
         tls.write_all(REQUEST)
             .and_then(|()| tls.flush())
             .map_err(|e| failure(&e))?;
         let (bytes, end) = read_header_block(
             |buffer| {
-                limit(&tls.sock, deadline)?;
+                left(deadline)?;
                 read_head_chunk(&mut tls, buffer)
             },
             Failure::Format("incomplete release headers"),

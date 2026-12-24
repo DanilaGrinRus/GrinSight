@@ -5,6 +5,7 @@ use grin_core::{
     ser::{self, ProtocolVersion},
 };
 use grin_util::secp::pedersen::RangeProof;
+use grin_util::ToHex;
 use std::{
     fs,
     io::{self, Read, Write},
@@ -17,7 +18,7 @@ pub(crate) struct Cache {
 }
 
 fn prefix(hash: Hash) -> String {
-    hash.as_bytes().iter().map(|b| format!("{b:02x}")).collect::<String>() + "-"
+    hash.as_bytes().to_hex() + "-"
 }
 
 impl Cache {

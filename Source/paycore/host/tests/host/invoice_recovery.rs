@@ -29,6 +29,11 @@ fn history(p: &mut Proc, id: &Value, back: &Value, original: &str, replacement: 
     assert_eq!(rows.len(), 2, "one invoice payment and one return");
     let a = rows.iter().find(|r| r["op"] == *id).checked()?;
     let b = rows.iter().find(|r| r["op"] == *back).checked()?;
+    // A refund competes for the original inputs. Count them once after restart and reorg.
+    let original_reserve = a["reserved"].as_str().checked()?.parse::<u64>().checked()?;
+    let refund_reserve = b["reserved"].as_str().checked()?.parse::<u64>().checked()?;
+    assert_eq!(original_reserve.checked_add(refund_reserve).checked()?.to_string(),
+        p.ok("paycore.balance", json!({}))?["reserved"]);
     for (row, expected) in [(a, original), (b, replacement)] {
         assert_eq!(row["state"], expected);
         let status = p.ok("paycore.send.status", json!({"op": row["op"]}))?;
@@ -142,6 +147,7 @@ fn recover(saved_i3: bool, previous_host: Option<&str>) -> TestResult {
         let rows = payer.ok("paycore.history", json!({}))?;
         assert_eq!(rows["sends"].as_array().checked()?.len(), 1);
         assert_eq!(rows["sends"][0]["state"], "finalized");
+        assert_eq!(rows["sends"][0]["reserved"], FUNDING.to_string());
         funds(&mut payer, FREE, FUNDING)?;
         if let Some(tx) = original {
             let height = chain.mine(13, block_of(&tx)?)?;
@@ -310,6 +316,14 @@ fn lost_invoice_final_rpc_reply_replays_and_settles_once() -> TestResult {
     let pay = json!({"slate":i1["slate"],"max_amount":GRIN.to_string(),"max_fee":review["fee"]});
     let paid = payer.ok("paycore.invoice.pay", pay.clone())?;
     let i2 = json!({"slate_id":i1["slate_id"],"slate":paid["slate"]});
+    let read_saved = |payer: &mut Proc| -> TestResult {
+        let reopened = payer.ok("paycore.invoice.review", json!({"slate":i1["slate"]}))?;
+        assert_eq!(reopened["paid_op"], paid["op"]);
+        let result = payer.ok("paycore.send.result", json!({"op":reopened["paid_op"]}))?;
+        assert!(result["slate"] == paid["slate"]);
+        Ok(())
+    };
+    read_saved(&mut payer)?;
     funds(&mut payer, 0, FUNDING)?;
 
     // The successful stdout frame follows the durable InvoiceFinal. The
@@ -334,6 +348,7 @@ fn lost_invoice_final_rpc_reply_replays_and_settles_once() -> TestResult {
     wait_for("recovered transaction settled in both wallets", || Ok(payer.tip()? == h && issuer.tip()? == h))?;
     payer = reopen(payer, &t, "payer", &peer, h)?;
     issuer = reopen(issuer, &t, "issuer", &peer, h)?;
+    read_saved(&mut payer)?;
     assert_eq!(incoming(&mut issuer, &i1["slate_id"])?["kernel_height"], h);
     let history = payer.ok("paycore.history", json!({}))?;
     let sends = history["sends"].as_array().checked()?;

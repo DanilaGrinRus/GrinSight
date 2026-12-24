@@ -25,6 +25,10 @@ final class PaymentNoticeText {
                     "결제를 네트워크에 전송했습니다", "응답이 도착했습니다. 서명이 필요합니다.");
             case "zh": return new PaymentNoticeText("付款",
                     "付款已发送到网络", "已收到回复，需要您签名");
+            case "tr": return new PaymentNoticeText("Ödemeler",
+                    "Ödeme ağa gönderildi", "Yanıt geldi. İmzanız gerekiyor");
+            case "es": return new PaymentNoticeText("Pagos",
+                    "Pago enviado a la red", "Respuesta recibida. Falta tu firma");
             default: return new PaymentNoticeText("Payments",
                     "Payment sent to the network", "Reply received — your signature is needed");
         }
@@ -53,6 +57,8 @@ final class PaymentNoticeText {
             case "ja": return "掲示板";
             case "ko": return "게시판";
             case "zh": return "公告板";
+            case "tr": return "İlan panosu";
+            case "es": return "Tablón de anuncios";
             default: return "Board";
         }
     }
@@ -65,6 +71,8 @@ final class PaymentNoticeText {
             case "ja": return "掲示に新しいメッセージがあります";
             case "ko": return "게시물에 새 메시지가 있습니다";
             case "zh": return "公告有新消息";
+            case "tr": return "Bir ilan hakkında yeni mesaj";
+            case "es": return "Nuevo mensaje sobre un anuncio";
             default: return "New message about a listing";
         }
     }

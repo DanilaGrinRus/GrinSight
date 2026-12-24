@@ -92,9 +92,11 @@ h3{font-size:23px;letter-spacing:-.032em}
 .screen{display:flex;flex-direction:column;align-items:center;gap:26px;padding:clamp(20px,4vw,65px) 0 28px}
 .enlarge{cursor:zoom-in;position:relative;box-shadow:0 22px 48px -16px #42310e77;border-radius:16px;overflow:hidden;background:#111}
 .enlarge img{width:min(66vw,890px);max-width:100%;height:auto}
-.phone .enlarge{border:7px solid #1b1b1b;border-radius:32px}
-.phone .enlarge img{width:min(30vw,300px)}
+.phone .enlarge{border:7px solid #1b1b1b;border-radius:32px;overflow:visible}
+.phone .enlarge img{width:min(30vw,300px);border-radius:calc(32px - 7px)}
 .enlarge span,.dismiss{background:var(--paper);color:var(--black);display:grid;place-items:center;position:absolute;top:14px;right:14px;border-radius:50%;width:42px;height:42px}
+.screen:not(.phone) .enlarge span{top:auto;bottom:14px}
+.phone .enlarge span{right:auto;left:calc(100% + 15px);top:0}
 figcaption{line-height:1.45;font-weight:700;text-align:center}
 .screen figcaption{width:90%;max-width:770px}
 .ink{color:var(--white);background:#20211d}
@@ -269,8 +271,10 @@ body:has(dialog[open]){overflow:hidden}
   .switches button{font-size:13px;flex:1 auto;justify-content:center;gap:5px;padding:0 9px}
   .switches button:nth-child(2) .icon{display:none}
   .screens{margin-top:16px}
-  .enlarge span{width:32px;height:32px;right:9px;top:9px}
+  .enlarge span{width:32px;height:32px;right:9px}
+  .screen:not(.phone) .enlarge span{bottom:9px}
   .phone .enlarge{border-radius:22px}
+  .phone .enlarge img{border-radius:15px}
   .downloads{padding:13px;gap:11px;margin-top:27px}
   .os-pick{grid-template-columns:repeat(2,1fr)}
   .os-pick button{padding:13px 4px;font-size:15px;background:var(--paper)}

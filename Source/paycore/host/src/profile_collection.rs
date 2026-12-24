@@ -122,7 +122,8 @@ fn vault_network(profile: &Path) -> io::Result<Option<String>> {
         })
     };
     if string("format") != Some("grinsight-fly-profile")
-        || number("version") != Some(1)
+        // 2: a profile moved to its book of signed cards (`CONTACT_VERSION` of profile.rs)
+        || !number("version").is_some_and(|version| matches!(version, 1 | 2))
         || string("kdf") != Some("scrypt")
         || !number("log_n").is_some_and(|n| (1..=20).contains(&n))
         || number("r") != Some(8)
@@ -579,6 +580,25 @@ mod tests {
         fs::create_dir_all(&item)?;
         fs::write(item.join("guard.key"), b"FLYGKW01synthetic")?;
         Ok(item)
+    }
+
+    /// A wallet with signed cards has a profile of version 2: it stays the
+    /// same wallet for the search, or the program would not find it again.
+    #[test]
+    fn a_profile_with_signed_cards_is_still_recognized() -> io::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        profile(tmp.path(), &"0a".repeat(16), &[0x0a; 16])?;
+        let dir = tmp.path().join("profile");
+        let written = fs::read_to_string(dir.join("profile.json"))?;
+        assert_eq!(vault_network(&dir)?.as_deref(), Some("test"));
+        for (version, known) in [(2, true), (0, false), (3, false)] {
+            let mut value: Value = serde_json::from_str(&written)?;
+            value["version"] = version.into();
+            value["sealed"] = "ff".repeat(199).into();
+            fs::write(dir.join("profile.json"), value.to_string())?;
+            assert_eq!(vault_network(&dir)?.is_some(), known, "version {version}");
+        }
+        Ok(())
     }
 
     #[test]

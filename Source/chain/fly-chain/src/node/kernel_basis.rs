@@ -4,6 +4,7 @@ use super::Node;
 use fly_chain_headers::{hash_bytes, Net};
 use fly_chain_state::tally::Basis;
 use grin_core::core::{pmmr, BlockHeader};
+use grin_util::ToHex;
 use serde_json::{json, Value};
 use std::{io, time::Instant};
 
@@ -201,12 +202,7 @@ impl Node {
             .filter(|f| f.on_chain(&self.chain) && f.durable())
             .and_then(|f| f.live().tally())
             .filter(|v| Some(v.basis()) == self.sum_basis().as_ref());
-        let hex = |h: &BlockHeader| {
-            hash_bytes(h)
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect::<String>()
-        };
+        let hex = |h: &BlockHeader| hash_bytes(h).to_hex();
         let reason = match follow.and_then(|f| f.sum_failure()) {
             Some(fail) => format!("{fail:?}"),
             None => coverage.reason.to_string(),

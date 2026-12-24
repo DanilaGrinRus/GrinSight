@@ -45,6 +45,7 @@ mod wallets;
 mod profile_settings;
 mod words;
 mod commands;
+mod recognise;
 #[cfg(test)]
 mod keys_tests;
 #[cfg(all(test, feature = "layout-audit"))]
@@ -74,6 +75,8 @@ mod desktop_renderer;
 mod live;
 mod people_filter;
 mod qr;
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
+mod qr_read;
 mod release_news;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
@@ -155,6 +158,33 @@ pub(crate) fn set_confirmations(count: u64) {
 
 pub(crate) fn confirmations() -> u64 {
     CONFIRMATIONS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// 0.5.9: when the last copy of this wallet that the owner checked was made
+/// (the time in the transfer file); 0: none was checked. Kept per wallet by
+/// the window; the wallet's file and the transfer file know nothing of it.
+static COPY_CHECKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn set_copy_checked(made: u64) {
+    COPY_CHECKED.store(made, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn copy_checked() -> u64 {
+    COPY_CHECKED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What the window says of the last checked copy. `now` and `made` are
+/// seconds; a time ahead of the clock is told as today's.
+pub(crate) fn copy_note(made: u64, now: u64) -> String {
+    if made == 0 {
+        return tr("No copy of this wallet has been checked yet.", "Проверенной копии этого кошелька ещё нет.").to_string();
+    }
+    let days = now.saturating_sub(made).checked_div(86_400).unwrap_or(0);
+    let date = live::civil_date(made);
+    match days {
+        0 => fill(tr("Last checked copy: made {}, today.", "Последняя проверенная копия создана {}, сегодня."), &[&date]),
+        _ => fill(tr("Last checked copy: made {}, {} days ago.", "Последняя проверенная копия создана {}, дней назад: {}."), &[&date, &days.to_string()]),
+    }
 }
 
 /// The block up to which the owner hid the history in the window (O50);
@@ -290,8 +320,8 @@ fn saved_tint(word: &str) -> Option<ui::Tint> {
 
 fn tint_word(tint: ui::Tint) -> &'static str {
     match tint {
-        ui::Tint::Cyan | ui::Tint::Emerald => "emerald",
-        ui::Tint::Honey | ui::Tint::Vivid | ui::Tint::Mono => "honey",
+        ui::Tint::Emerald => "emerald",
+        ui::Tint::Honey | ui::Tint::Mono => "honey",
         ui::Tint::Aurora => "aurora",
     }
 }
@@ -356,8 +386,9 @@ const UI_FIELDS: &[&str] = &[
     "lang", "theme", "direct", "delivery", "tor", "nostr", "received", "history-hidden", "ip-notice",
     "gather", "requisites", "problems", "tor_blocked", "inactive_relays", "auto-finalize-contacts",
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
-    "other-coins", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
+    "other-coins", "till", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
+    "copy-checked",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -439,14 +470,12 @@ fn parse_ui_preferences(text: &str) -> UiPreferences {
     }).collect()
 }
 
-fn lock_ui_preferences(path: &Path) -> std::io::Result<Option<std::fs::File>> {
+fn lock_ui_preferences(path: &Path) -> std::io::Result<std::fs::File> {
     let directory = settings_directory(path);
     std::fs::create_dir_all(directory)?;
-    {
-        let lock = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(directory.join("ui.lock"))?;
-        lock.try_lock().map_err(std::io::Error::other)?;
-        Ok(Some(lock))
-    }
+    let lock = std::fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(directory.join("ui.lock"))?;
+    lock.try_lock().map_err(std::io::Error::other)?;
+    Ok(lock)
 }
 
 fn read_ui_preferences(path: &Path) -> std::io::Result<UiPreferences> {
@@ -564,11 +593,13 @@ fn ui_preferences(app: &App) -> UiPreferences {
     ]);
     if confirmations() != 0 { values.insert("received", confirmations().to_string()); }
     if history_hidden() != 0 { values.insert("history-hidden", history_hidden().to_string()); }
+    if copy_checked() != 0 { values.insert("copy-checked", copy_checked().to_string()); }
     if app.global::<ui::ConnectionCheck>().get_ip_acknowledged() {
         values.insert("ip-notice", "accepted-v1".into());
     }
     values.insert("gather", if gather() { "on" } else { "off" }.into());
     values.insert("problems", if settings.get_problems_collapsed() { "collapsed" } else { "expanded" }.into());
+    values.insert("till", if settings.get_till_enabled() { "on" } else { "off" }.into());
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
     if settings.get_welcome_done() { values.insert("welcome", "done".into()); }
@@ -820,7 +851,7 @@ impl NetworkSettings {
         let lock = lock_ui_preferences(path)?;
         let policy = NetworkPolicy::from_saved(&read_ui_preferences(path)?);
         sync_settings_directory(settings_directory(path))?;
-        Ok(LockedNetwork { configuration: self.configuration(policy), _lock: lock })
+        Ok(LockedNetwork { configuration: self.configuration(policy), _lock: Some(lock) })
     }
 
     pub(crate) fn write(&self, key: &'static str, value: &str) -> std::io::Result<NetworkWrite> {
@@ -835,7 +866,7 @@ impl NetworkSettings {
         if sync_settings_directory(&directory).is_err() {
             return Ok(NetworkWrite::NeedsSync);
         }
-        Ok(NetworkWrite::Written(LockedNetwork { configuration: self.configuration(policy), _lock: lock }))
+        Ok(NetworkWrite::Written(LockedNetwork { configuration: self.configuration(policy), _lock: Some(lock) }))
     }
 }
 
@@ -912,6 +943,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                 "auto-finalize-contacts=off" => app.global::<Settings>().set_auto_finalize_contacts(false),
                 "compare-new=off" => app.global::<Settings>().set_compare_new(false),
                 "notices=off" => app.global::<Settings>().set_notices_muted(true),
+                "till=on" => app.global::<Settings>().set_till_enabled(true),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
                 "welcome=done" => app.global::<Settings>().set_welcome_done(true),
@@ -1035,7 +1067,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.5.6";
+pub const APP_VERSION: &str = "0.6.2";
 
 /// Prevent line breaks within grouped numbers such as "4 143 734".
 pub(crate) fn whole_numbers(text: &str) -> String {
@@ -1056,22 +1088,28 @@ fn numbers_stay_whole_and_words_still_break() {
     assert_eq!(whole_numbers("до 4 143 734 · 2 пира"), "до 4\u{a0}143\u{a0}734 · 2 пира");
 }
 
+/// Writes changed rows into the model on screen, so that an open window does
+/// not move. A new model comes back only when their number changed.
+fn refreshed_rows(shown: &slint::ModelRc<SyncRow>, rows: Vec<SyncRow>) -> Option<slint::ModelRc<SyncRow>> {
+    use slint::Model;
+    if shown.row_count() != rows.len() { return Some(model(rows)); }
+    for (i, row) in rows.into_iter().enumerate() {
+        if shown.row_data(i).as_ref() != Some(&row) { shown.set_row_data(i, row); }
+    }
+    None
+}
+
 /// Shows the synchronisation block and the troubles of this session.
 pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal) {
     let (rows, timeline) = sync::detail_rows(facts);
     app.set_sync_timeline_length(i32::try_from(timeline).unwrap_or_default());
-    let rows: Vec<SyncRow> = rows.into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect();
-    use slint::Model;
-    let previous = app.get_sync_rows();
-    if previous.row_count() != rows.len() {
-        app.set_sync_rows(model(rows));
-    } else {
-        for (i, row) in rows.into_iter().enumerate() {
-            if previous.row_data(i).as_ref() != Some(&row) {
-                previous.set_row_data(i, row);
-            }
-        }
-    }
+    let lines = |rows: Vec<sync::Row>| -> Vec<SyncRow> {
+        rows.into_iter().map(|r| SyncRow { label: r.label.into(), value: whole_numbers(&r.value).into(), tone: r.tone }).collect()
+    };
+    let (main, rest) = sync::split_rows(&rows, timeline);
+    if let Some(fresh) = refreshed_rows(&app.get_sync_main(), lines(main)) { app.set_sync_main(fresh); }
+    if let Some(fresh) = refreshed_rows(&app.get_sync_technical(), lines(rest)) { app.set_sync_technical(fresh); }
+    if let Some(fresh) = refreshed_rows(&app.get_sync_rows(), lines(rows)) { app.set_sync_rows(fresh); }
     app.set_search_active(facts.search.as_ref().is_some_and(|s| s.state == "reading"));
     app.set_search_progress(facts.search.as_ref().and_then(sync::Search::fraction).unwrap_or(-1.));
     // the stages of following the network, each as it stands, and what else the chain process says
@@ -1083,8 +1121,7 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
     app.set_tor_on(!facts.tor_off);
     app.set_nostr_on(!facts.nostr_off);
     app.set_tor_line(messages.0.into());
-    app.set_tx_line(transactions.0.into());
-    app.set_tx_good(transactions.1);
+    app.set_tx_line(transactions.into());
     let lamps = app.global::<ui::Lamps>();
     let (tone, words, hint) = sync::tor_lamp(facts);
     app.global::<ui::Marketplace>().set_tor_waiting(tone == 3);
@@ -1120,6 +1157,7 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
 
 fn show_problems(app: &App, journal: &sync::Journal) {
     app.set_active_problems(i32::try_from(journal.active_count()).unwrap_or(i32::MAX));
+    app.set_state_note(journal.headline().map_or("", |kind| sync::words(kind).0).into());
     let now = live::unix_now();
     let row = |entry: &sync::Entry| {
         let (what, help) = sync::words(entry.trouble.kind);
@@ -1129,7 +1167,7 @@ fn show_problems(app: &App, journal: &sync::Journal) {
             what: what.into(),
             detail: entry.trouble.detail.clone().into(),
             help: help.into(),
-            open: entry.open,
+            open: entry.open && entry.trouble.kind.needs_owner(),
             restart: entry.open && sync::restart_offered(entry.trouble.kind),
             retry_connection: entry.open && entry.trouble.kind == sync::Kind::OfflineConnection,
         }
@@ -1146,7 +1184,7 @@ fn show_problems(app: &App, journal: &sync::Journal) {
 }
 
 fn report_time(at: u64) -> String {
-    format!("{} {:02}:{:02}:{:02} UTC", live::civil_date(at), at / 3600 % 24, at / 60 % 60, at % 60)
+    format!("{} {} UTC", live::civil_date(at), files::hms(at))
 }
 
 fn show_problem_report(app: &App, journal: &sync::Journal) {
@@ -1193,6 +1231,12 @@ fn show_problem_report(app: &App, journal: &sync::Journal) {
         let timing = report_time(at);
         lines.push(format!("{title} — {timing}"));
         rows.push(ui::ProblemReportRow { title: title.into(), timing: timing.into(), advice: "".into(), active: false });
+    }
+    if !lines.is_empty() && !journal.services.is_empty() {
+        // shown as a row too: what is copied is what the owner has read
+        let title = tr("Services at the last check", "Службы при последней проверке");
+        lines.push(format!("{title} — {}", journal.services));
+        rows.push(ui::ProblemReportRow { title: title.into(), timing: journal.services.clone().into(), advice: "".into(), active: false });
     }
     let text = if lines.is_empty() { String::new() } else { format!("GrinSight {APP_VERSION}\n{}", lines.join("\n")) };
     // Polling the same failures must not replace the rows under a reader or clear Copy feedback.
@@ -1500,6 +1544,8 @@ fn failure_does_not_include_a_path_or_untrusted_text() {
 
 fn keep_failures() {
     std::panic::set_hook(Box::new(|info| {
+        #[cfg(not(any(target_os = "android", target_os = "macos")))]
+        if qr_read::reading() { return; }
         static WRITTEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
         if WRITTEN.swap(true, std::sync::atomic::Ordering::Relaxed) { return; }
         // Neither the panic payload nor the default hook (which prints it to stderr).
@@ -1630,6 +1676,7 @@ fn missing_host(app: &App) {
     app.set_live(true);
     app.set_verified_chip(SharedString::new());
     app.set_verified_good(false);
+    app.set_verified_calm(false);
     live::show_gauge(app, None, false);
     live::show_money(app, None);
     app.set_login_note(tr("A part of the program is missing. Install it again.", "Не хватает части программы. Установите её заново.").into());
@@ -1704,7 +1751,6 @@ fn run_window(args: &Args) {
         news.set_previous_install_failed(true);
         news.set_menu_open(true);
     }
-    app.set_direct_post(direct());
     app.set_tor_on(!tor_off());
     app.set_nostr_on(!nostr_off());
     // The host lives as long as the window; dropping it locks the profile.
@@ -1813,6 +1859,7 @@ fn android_main(app: slint::android::AndroidApp) {
     if let Some(data) = data.clone() {
         contact_card_android::init(data.clone());
         export_android::init(data.clone());
+        live::sweep_copies(&data);
         screen_guard::init(data);
     }
     if slint::android::init_with_event_listener(app, mobile_visibility::event).is_err() {

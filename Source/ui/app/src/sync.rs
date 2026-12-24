@@ -7,7 +7,9 @@
 //! a number the wallet did not give is shown as a dash, not as zero.
 
 mod timeline;
+mod watch;
 pub(crate) use timeline::{phase_steps, phase_summary, Steps};
+pub(crate) use watch::Watch;
 
 use crate::{fill, tr};
 #[cfg(not(target_os = "android"))]
@@ -59,6 +61,8 @@ pub(crate) struct Part {
     /// its whole state, hindered or not.
     pub problem: String,
     pub starts: u64,
+    /// Failures of the process in a row, as the host counts them.
+    pub failures: u64,
 }
 
 /// The search for outputs older than the wallet's blocks.
@@ -246,6 +250,8 @@ pub(crate) struct Facts {
     pub chain: Part,
     pub checkpoint: crate::live::checkpoint::Summary,
     pub transport: Part,
+    /// What the delivery process says of relays that do not answer while others do.
+    pub transport_notice: String,
     /// Empty and unknown values use the legacy joint health indication.
     pub problem_channel: String,
     /// A failed write when trying to enable unattended receive by default.
@@ -425,11 +431,8 @@ pub(crate) fn spaced(n: u64) -> String {
 }
 
 /// Hours and minutes of a Unix time, UTC.
-fn clock(at: u64) -> String {
-    let day = at.checked_rem(86_400).unwrap_or(0);
-    let hours = day.checked_div(3600).unwrap_or(0);
-    let minutes = day.checked_rem(3600).unwrap_or(0).checked_div(60).unwrap_or(0);
-    format!("{hours:02}:{minutes:02} UTC")
+pub(crate) fn clock(at: u64) -> String {
+    format!("{} UTC", crate::files::hm(at))
 }
 
 fn phase_words(part: &Part) -> (String, i32) {
@@ -676,6 +679,14 @@ pub(crate) fn detail_rows(f: &Facts) -> (Vec<Row>, usize) {
     let (value, tone) = phase_words(&f.transport);
     out.push(row(tr("Message delivery", "Доставка сообщений"), value, if f.transport.configured { tone } else { 0 }));
     (out, after_steps)
+}
+
+/// The rows of `detail_rows` an owner reads, and the rest for the part that is
+/// folded. A row that warns is never folded. `timeline`: how many first rows
+/// are the steps of this check; they are shown apart from both.
+pub(crate) fn split_rows(rows: &[Row], timeline: usize) -> (Vec<Row>, Vec<Row>) {
+    let plain = [tr("Wallet", "Кошелёк"), tr("Message delivery", "Доставка сообщений"), tr("Confirmation", "Подтверждение")];
+    rows.iter().skip(timeline).cloned().partition(|row| row.tone == 2 || plain.contains(&row.label.as_str()))
 }
 
 /// What the chain process said, taken apart: every statement it is known
@@ -1028,7 +1039,7 @@ pub(crate) fn tor_doubt(f: &Facts) -> Option<&'static str> {
 /// process) and the one that carries transactions to the network (the
 /// chain process starts it with the first payment). `direct` is the
 /// owner's consent to send a transaction without Tor when Tor fails.
-pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bool)) {
+pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), String) {
     let messages = if f.nostr_off {
         (tr("Messages (Nostr): switched off — payments to contacts go by hand", "Сообщения (Nostr): выключены — платежи контактам передаются вручную"), false)
     } else if (f.direct_chat || f.socks_chat) && f.answered {
@@ -1058,17 +1069,17 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), (String, bo
         }
     };
     let transactions = if !f.answered || !f.chain.configured {
-        (tr("Tor for transactions: the network check is missing", "Tor для транзакций: нет проверки сети"), false)
+        tr("Tor for transactions: the network check is missing", "Tor для транзакций: нет проверки сети")
     } else if f.tor_off {
-        (tr("Tor is switched off: transactions go to the network directly, the node sees your address", "Tor выключен: транзакции идут в сеть напрямую, нода видит ваш адрес"), false)
+        tr("Tor is switched off: transactions go to the network directly, the node sees your address", "Tor выключен: транзакции идут в сеть напрямую, нода видит ваш адрес")
     } else if not_sent(f).is_some() {
-        (tr("Tor for transactions: the last sending failed, trying again — see Problems", "Tor для транзакций: последняя отправка не прошла, идут повторы — см. «Неполадки»"), false)
+        tr("Tor for transactions: the last sending failed, trying again — see Problems", "Tor для транзакций: последняя отправка не прошла, идут повторы — см. «Неполадки»")
     } else if direct {
-        (tr("Tor for transactions: connects when you send; directly only if Tor fails — you allowed it", "Tor для транзакций: подключается при отправке; напрямую — только если Tor не сработал, вы это разрешили"), true)
+        tr("Tor for transactions: connects when you send; directly only if Tor fails — you allowed it", "Tor для транзакций: подключается при отправке; напрямую — только если Tor не сработал, вы это разрешили")
     } else {
-        (tr("Tor for transactions: connects when you send; never directly", "Tor для транзакций: подключается при отправке; напрямую — никогда"), true)
+        tr("Tor for transactions: connects when you send; never directly", "Tor для транзакций: подключается при отправке; напрямую — никогда")
     };
-    ((messages.0.to_string(), messages.1), (transactions.0.to_string(), transactions.1))
+    ((messages.0.to_string(), messages.1), transactions.to_string())
 }
 
 /// How each of the three Tors stands, for its mark beside the line: 0 not
@@ -1236,11 +1247,19 @@ pub(crate) enum Kind {
     LegacyBridgesUnreadable,
     NoChain,
     ChainDown,
+    /// The chain process was let go because it did not answer in time.
+    ChainSilent,
+    /// The chain process failed several times in a row.
+    ChainFailing,
     /// Another process holds the chain files.
     ChainHeld,
     NotSent,
     DeliveryDown,
+    /// The delivery process failed several times in a row.
+    DeliveryFailing,
     DeliveryProblem,
+    /// Some relays do not answer; delivery goes through the others.
+    RelaysPartly,
     AutoReceiveSetup,
     /// More key branches than the risk budget (100) were opened.
     BranchBudget,
@@ -1248,6 +1267,8 @@ pub(crate) enum Kind {
     KeysElsewhere,
     /// Tor for the wallet's address does not work.
     AddressTor,
+    /// Tor for the wallet's address has not announced it for a while.
+    AddressQuiet,
     /// A payment sent to an address through Tor did not get through.
     TorSend,
     HistoryRead,
@@ -1256,11 +1277,27 @@ pub(crate) enum Kind {
     ContactsRead,
     PaymentCommand,
     MessageSend,
+    /// The chain process is up and no Grin node has been connected for a while.
+    NoPeers,
+    /// Nodes are connected and the check has not moved for a while.
+    SyncStalled,
+    /// The chain process paused for lack of free disk space.
+    DiskSpace,
+    /// This device's clock is far from the time of public nodes.
+    ClockFar,
 }
 
 impl Kind {
     pub(crate) fn is_command(self) -> bool {
         matches!(self, Self::PaymentCommand | Self::MessageSend)
+    }
+
+    /// Whether it is named in the header and counted. What the owner chose,
+    /// what the wallet mends by itself and advice without a hurry stay in the
+    /// problem log only: nothing the owner needs is broken by them.
+    pub(crate) fn needs_owner(self) -> bool {
+        !matches!(self, Self::OfflineConnection | Self::RelayProbeFallback | Self::RelaysPartly
+            | Self::ChainDown | Self::ChainSilent | Self::DeliveryDown | Self::BranchBudget)
     }
 }
 
@@ -1289,12 +1326,25 @@ pub(crate) fn point_gap(f: &Facts) -> Option<u64> {
 /// Offer a new starting point beyond this distance in blocks.
 pub(crate) const POINT_OLD: u64 = 30_000;
 
+/// So many failures of a helper process in a row are no longer "it restarts by itself".
+const FAILING_AFTER: u64 = 3;
+
+/// How the chain process says that this device's clock is wrong (`fly-chain`, `node/report.rs`).
+const CLOCK_FAR: &str = "this computer's clock is far from the time of public nodes";
+
+/// The chain process is up and says that the clock of this device is wrong.
+pub(crate) fn clock_far(f: &Facts) -> bool {
+    f.chain.configured && f.chain.phase == "ready" && f.chain.problem.contains(CLOCK_FAR)
+}
+
 /// How the chain process says that another one has its files (`fly-chain`, `node.rs`).
 const CHAIN_HELD: &str = "another chain process has the header file open";
+/// How the host says that it let the chain process go for silence (`paycore/host`, `chain.rs`).
+const CHAIN_SILENT: &str = "the chain process did not answer in time";
 
 /// Only offer a restart when it could release a stale lock or recover an unresponsive service.
 pub(crate) fn restart_offered(kind: Kind) -> bool {
-    matches!(kind, Kind::NoAnswer | Kind::ChainHeld)
+    matches!(kind, Kind::NoAnswer | Kind::ChainHeld | Kind::ChainFailing)
 }
 
 /// What is wrong right now.
@@ -1325,17 +1375,39 @@ pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
         // the chain process stays up and says so; it does not try again by itself
         out.push(one(Kind::ChainHeld, ""));
     } else if f.chain.phase == "down" {
-        out.push(one(Kind::ChainDown, &f.chain.error));
+        if f.chain.failures >= FAILING_AFTER {
+            out.push(one(Kind::ChainFailing, &f.chain.error));
+        } else if f.chain.error.contains(CHAIN_SILENT) {
+            out.push(one(Kind::ChainSilent, ""));
+        } else {
+            out.push(one(Kind::ChainDown, &f.chain.error));
+        }
+    } else if f.chain.phase == "starting" && f.chain.failures >= FAILING_AFTER {
+        // one more attempt is not yet a recovery
+        out.push(one(Kind::ChainFailing, &f.chain.error));
     } else if let Some(why) = not_sent(f) {
         out.push(one(Kind::NotSent, &why));
     }
     // The rest of what a working chain process says is its state, not a
     // trouble: it is shown whole in the synchronisation block (`chain_words`).
+    // Two of its pauses need the owner and are named: no free space, and a
+    // wrong clock. Stalls that take time to tell are the `Watch`'s.
+    if let Some(space) = f.genesis.space_row() {
+        out.push(one(Kind::DiskSpace, &space.value));
+    }
+    if clock_far(f) {
+        out.push(one(Kind::ClockFar, ""));
+    }
     if f.transport.configured && !f.nostr_off {
         if f.transport.phase == "down" {
-            out.push(one(Kind::DeliveryDown, &f.transport.error));
+            let kind = if f.transport.failures >= FAILING_AFTER { Kind::DeliveryFailing } else { Kind::DeliveryDown };
+            out.push(one(kind, &f.transport.error));
+        } else if f.transport.phase == "starting" && f.transport.failures >= FAILING_AFTER {
+            out.push(one(Kind::DeliveryFailing, &f.transport.error));
         } else if !f.transport.problem.is_empty() {
             out.push(one(Kind::DeliveryProblem, &f.transport.problem));
+        } else if f.transport.phase == "ready" && !f.transport_notice.is_empty() {
+            out.push(one(Kind::RelaysPartly, &f.transport_notice));
         }
     }
     if !f.auto_receive_error.is_empty() {
@@ -1410,6 +1482,14 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
             tr("The network check stopped", "Проверка сети остановилась"),
             tr("The wallet starts it again by itself. If this repeats, check the internet connection and free disk space.", "Кошелёк запускает её снова сам. Если повторяется — проверьте интернет и свободное место на диске."),
         ),
+        Kind::ChainSilent => (
+            tr("The network check stopped answering", "Проверка сети перестала отвечать"),
+            tr("It did not answer in time, so the wallet stopped it and starts it again by itself. This happens when the device is very busy or the disk is slow. The balance and history shown are the last checked ones. If this repeats, close other heavy programs, check the free disk space and send the error report.", "Она не ответила в срок, поэтому кошелёк остановил её и запускает снова сам. Так бывает, когда устройство сильно занято или диск работает медленно. Баланс и история показаны последние проверенные. Если повторяется — закройте другие тяжёлые программы, проверьте свободное место на диске и отправьте отчёт об ошибке."),
+        ),
+        Kind::ChainFailing => (
+            tr("The network check does not start", "Проверка сети не запускается"),
+            tr("It failed several times in a row. The wallet keeps trying, now with pauses of up to five minutes. The balance and history shown are the last checked ones; payments wait. Check the free disk space and the antivirus, then press “Restart the wallet”. If it does not help, send the error report.", "Она не запустилась несколько раз подряд. Кошелёк продолжает попытки, теперь с паузами до пяти минут. Баланс и история показаны последние проверенные, платежи ждут. Проверьте свободное место на диске и антивирус, затем нажмите «Перезапустить кошелёк». Если не помогло — отправьте отчёт об ошибке."),
+        ),
         Kind::ChainHeld => (
             tr("Another GrinSight process holds the files of the network check", "Файлы проверки сети держит другой процесс GrinSight"),
             tr("This wallet is open in another window, or a process of the last run has not ended yet — it happens when the wallet is opened again right after it was closed. Close the other window if there is one, then press “Restart the wallet”: its processes are started anew and the password is asked for again. One wallet is opened in one place at a time.", "Этот кошелёк открыт в другом окне, или ещё не завершился процесс прошлого запуска — так бывает, если открыть кошелёк сразу после закрытия. Закройте другое окно, если оно есть, и нажмите «Перезапустить кошелёк»: его процессы запустятся заново, пароль спросят снова. Один кошелёк открывают в одном месте."),
@@ -1421,6 +1501,14 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
         Kind::DeliveryDown => (
             tr("Message delivery stopped", "Доставка сообщений остановилась"),
             tr("Payments still go by hand (Slatepack). It is started again by itself; Tor may be blocked on this network.", "Платежи по-прежнему можно передать вручную (Slatepack). Она запускается снова сама; возможно, в этой сети закрыт Tor."),
+        ),
+        Kind::DeliveryFailing => (
+            tr("Message delivery does not start", "Доставка сообщений не запускается"),
+            tr("It failed several times in a row. The wallet keeps trying, now with pauses of up to two minutes. Payments still go by hand (Slatepack). Check the internet connection; Tor may be blocked on this network — then choose another connection in the network settings. If it does not help, send the error report.", "Она не запустилась несколько раз подряд. Кошелёк продолжает попытки, теперь с паузами до двух минут. Платежи по-прежнему можно передать вручную (Slatepack). Проверьте подключение к интернету; возможно, в этой сети закрыт Tor — тогда выберите другое подключение в настройках сети. Если не помогло — отправьте отчёт об ошибке."),
+        ),
+        Kind::RelaysPartly => (
+            tr("Some delivery servers do not answer", "Часть серверов доставки не отвечает"),
+            tr("Messages and payments go through the servers that work. If a server stays silent for long, replace it in the connection settings.", "Сообщения и платежи идут через работающие серверы. Если сервер молчит долго, замените его в настройках связи."),
         ),
         Kind::DeliveryProblem => (
             tr("Message delivery is hindered", "Доставке сообщений что-то мешает"),
@@ -1438,9 +1526,29 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
             tr("Automatic receive could not be enabled", "Не удалось включить автоприём"),
             tr("The wallet could not save the setting. Check access to the wallet files. Incoming payments can still be approved manually.", "Кошелёк не смог сохранить настройку. Проверьте доступ к файлам кошелька. Входящие платежи можно принять вручную."),
         ),
+        Kind::AddressQuiet => (
+            tr("Your address has not been announced through Tor", "Ваш адрес всё ещё не объявлен в Tor"),
+            tr("Tor has been connecting or announcing your address for more than ten minutes. Until it is announced, payments to your address cannot arrive; a payment can go by hand (Slatepack). The wallet keeps trying by itself. Check the internet connection; if Tor is blocked on this network, add bridges or choose another connection in the network settings.", "Tor подключается или объявляет ваш адрес дольше десяти минут. Пока адрес не объявлен, платежи на него прийти не могут; платёж можно передать вручную (Slatepack). Кошелёк продолжает попытки сам. Проверьте подключение к интернету; если в этой сети закрыт Tor, добавьте мосты или выберите другое подключение в настройках сети."),
+        ),
         Kind::AddressTor => (
             tr("Tor for your address does not work", "Tor для вашего адреса не работает"),
             tr("The wallet starts it again by itself. Meanwhile payments to an address go by hand: the Slatepack text. Check the internet connection if this stays.", "Кошелёк запускает его снова сам. Пока платежи на адрес передаются вручную — текстом Slatepack. Если не проходит — проверьте интернет."),
+        ),
+        Kind::NoPeers => (
+            tr("No Grin node is connected", "Нет связи ни с одной нодой Grin"),
+            tr("The wallet keeps looking for nodes by itself. Check the internet connection. If Tor is closed on this network, try Tor bridges or another connection method in the connection settings.", "Кошелёк сам продолжает искать ноды. Проверьте интернет. Если Tor в этой сети закрыт, попробуйте мосты Tor или другой способ в настройках соединения."),
+        ),
+        Kind::SyncStalled => (
+            tr("The chain check has not moved for a while", "Проверка цепи давно не продвигается"),
+            tr("Nodes are connected, but nothing new has been checked for 15 minutes. The wallet keeps trying by itself and no saved data is lost. Check the internet connection; the synchronisation block shows the details.", "Ноды подключены, но за 15 минут не проверено ничего нового. Кошелёк продолжает попытки сам, сохранённые данные не теряются. Проверьте интернет; подробности — в блоке синхронизации."),
+        ),
+        Kind::DiskSpace => (
+            tr("Not enough free disk space", "Не хватает свободного места на диске"),
+            tr("The chain check is paused and goes on by itself once space is freed. The wallet deletes nothing.", "Проверка цепи на паузе и продолжится сама, когда место освободится. Кошелёк ничего не удаляет."),
+        ),
+        Kind::ClockFar => (
+            tr("The clock of this device looks wrong", "Часы этого устройства показывают неверное время"),
+            tr("Set the date, the time and the time zone, or turn on automatic time. Until then the wallet cannot confirm the chain tip.", "Установите дату, время и часовой пояс или включите автоматическое время. До этого кошелёк не может подтвердить вершину цепи."),
         ),
         Kind::TorSend => (
             tr("A payment did not reach the address over Tor", "Платёж не дошёл до адреса через Tor"),
@@ -1472,10 +1580,40 @@ pub(crate) struct ReportEntry {
     instances: usize,
 }
 
+/// The helper processes in one line for the error report. Nothing a process
+/// or another wallet wrote goes into it: a phase is one of the known words
+/// or "other", the rest are counts. Only what changes rarely is in it,
+/// so the report does not move under a reader.
+pub(crate) fn services_line(f: &Facts) -> String {
+    fn phase(word: &str) -> &'static str {
+        match word {
+            "none" => "none",
+            "starting" => "starting",
+            "ready" => "ready",
+            "down" => "down",
+            "up" => "up",
+            "listening" => "listening",
+            "failed" => "failed",
+            "" => "unknown",
+            _ => "other",
+        }
+    }
+    let part = |p: &Part| if p.configured {
+        format!("{}, starts {}, failures {}", phase(&p.phase), p.starts, p.failures)
+    } else {
+        "not set up".to_string()
+    };
+    let tor = if f.tor_off { "off" } else if f.onion.configured { phase(&f.onion.phase) } else { "not set up" };
+    format!("chain {}; delivery {}; Tor {tor}", part(&f.chain), part(&f.transport))
+}
+
 /// The troubles of this session, oldest first, no more than `KEPT`.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Journal {
     pub(crate) last_ui_failure: Option<u64>,
+    /// The state of the helper processes at the last answer of the host,
+    /// for the error report: fixed words and counts only.
+    pub(crate) services: String,
     entries: Vec<Entry>,
     // At most one record per enum variant, regardless of session duration.
     report: Vec<ReportEntry>,
@@ -1499,7 +1637,20 @@ impl Journal {
     /// Silence from a failed RPC supplies no evidence that its previous
     /// problem cleared. The two connection choices come from local UI state.
     pub(crate) fn note_observed(&mut self, now: u64, current: &[Trouble], facts: &Facts) {
-        self.record(now, current, |kind| match kind {
+        if facts.answered {
+            self.services = services_line(facts);
+        }
+        // While a failing service is started again it has no reason to give:
+        // the trouble stays the one already written, not a new one each time.
+        let mut current = current.to_vec();
+        for trouble in &mut current {
+            if trouble.detail.is_empty() && matches!(trouble.kind, Kind::ChainFailing | Kind::DeliveryFailing) {
+                if let Some(open) = self.entries.iter().rev().find(|e| e.open && e.trouble.kind == trouble.kind) {
+                    trouble.detail.clone_from(&open.trouble.detail);
+                }
+            }
+        }
+        self.record(now, &current, |kind| match kind {
             Kind::NoAnswer | Kind::OfflineConnection | Kind::RelayProbeFallback => true,
             Kind::HistoryRead => facts.history_read.is_some(),
             Kind::AnchorStorage => facts.answered && facts.checkpoint.gpu_storage_failure.is_some(),
@@ -1507,11 +1658,12 @@ impl Journal {
             Kind::ContactsRead => facts.contacts_read.is_some(),
             Kind::AutoReceiveSetup | Kind::BranchBudget | Kind::KeysElsewhere => facts.answered && facts.wallet_info_answered,
             Kind::NotSent => facts.answered && facts.chain.phase == "ready",
-            Kind::DeliveryProblem => facts.answered && (facts.nostr_off || !facts.transport.configured
+            Kind::DeliveryProblem | Kind::RelaysPartly => facts.answered && (facts.nostr_off || !facts.transport.configured
                 || facts.transport.phase == "ready"),
-            Kind::AddressTor | Kind::TorSend => facts.answered
+            Kind::AddressTor | Kind::AddressQuiet | Kind::TorSend => facts.answered
                 && (!facts.onion.configured || !facts.onion.phase.is_empty()),
             Kind::PaymentCommand | Kind::MessageSend => false,
+            Kind::NoPeers | Kind::SyncStalled => Watch::observed(facts),
             _ => facts.answered,
         });
     }
@@ -1559,8 +1711,8 @@ impl Journal {
                 row.instances = self.entries.iter().filter(|e| e.open && e.trouble.kind == row.kind).count();
             }
         }
-        let offline = self.entries.iter().filter(|e| e.open && e.trouble.kind == Kind::OfflineConnection).count();
-        self.active_count = self.report.iter().fold(offline, |count, row| count.saturating_add(row.instances));
+        self.active_count = self.report.iter().filter(|row| row.kind.needs_owner())
+            .fold(0, |count, row| count.saturating_add(row.instances));
         self.trim_entries();
     }
 
@@ -1618,6 +1770,14 @@ impl Journal {
 
     pub(crate) fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    /// What the header says instead of "Everything works": the newest problem
+    /// that needs the owner, or that the owner chose to stay offline.
+    pub(crate) fn headline(&self) -> Option<Kind> {
+        let open = |wanted: fn(Kind) -> bool| self.entries.iter().rev()
+            .find(|entry| entry.open && wanted(entry.trouble.kind)).map(|entry| entry.trouble.kind);
+        open(Kind::needs_owner).or_else(|| open(|kind| kind == Kind::OfflineConnection))
     }
 
     /// The current count is independent of the retained session history.

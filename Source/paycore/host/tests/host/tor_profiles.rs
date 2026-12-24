@@ -8,10 +8,8 @@ fn open(tmp: &Temp, create: bool) -> TestResult<Proc> {
     if create {
         std::fs::copy(HOST_TEST, &program).checked()?;
     }
-    let mut command = Command::new(program);
-    command.arg("--managed-test-route")
-        .arg("--profile").arg(tmp.0.join("p"))
-        .arg("--guard-dir").arg(tmp.0.join("p-guard"));
+    let mut command = host_command(program, &tmp.0, "p");
+    command.arg("--managed-test-route");
     let mut host = Proc::spawn(command)?;
     let password = "isolated route fixture";
     if create {

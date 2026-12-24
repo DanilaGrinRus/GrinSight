@@ -6,6 +6,8 @@ use super::*;
 /// What the screens show, gathered off the window's thread.
 #[derive(Default)]
 pub(super) struct View {
+    /// Local read time for display only. Never substitute it for confirmed_time.
+    pub(super) local_read_at: Option<u64>,
     pub(super) chat_requests: Option<Value>,
     pub(super) history_loaded: bool,
     pub(super) history_at_tip: Option<bool>,
@@ -33,6 +35,8 @@ pub(super) struct View {
     pub(super) found: Vec<FoundRow>,
     /// 0.5.2B-ref: money of these words spent elsewhere: (block, value, outputs).
     pub(super) spent_elsewhere: Vec<(u64, u64, u64)>,
+    /// 0.5.9: payments brought in from a transfer file.
+    pub(super) past: Vec<PastRow>,
     /// The wallet's unspent outputs (K195), and what is marked "not to be spent".
     pub(super) outputs: Vec<OutRow>,
     /// 0.5.2B-ref: new outputs take the standard keys m/0/0/n now.
@@ -44,11 +48,14 @@ pub(super) struct View {
     pub(super) history_tip: Option<u64>,
     pub(super) contacts: Vec<ContactRec>,
     pub(super) links: contact_routes::Links,
+    pub(super) reach: HashMap<String, channel_health::Reach>,
     pub(super) contacts_known: bool,
     pub(super) auto_on: Option<bool>,
     /// Payments that arrived at the wallet's address through Tor and wait
     /// for a yes or a no: the name the window gives each, and its text.
     pub(super) onion_asks: Vec<(String, String)>,
+    /// 0.6.1: the same payments by their number and sum, for the till.
+    pub(super) onion_sums: Vec<(u64, u64)>,
     /// Payments sent to an address over Tor whose outcome is not a held
     /// reply: the operation, whether it failed, and why.
     pub(super) onion_sends: Vec<(String, bool, String)>,
@@ -99,8 +106,18 @@ pub(super) fn view_address(key: Option<[u8; 32]>, testnet: Option<bool>) -> Opti
 /// `known`: the network this session already learned from the host, kept
 /// when one status answer is missing (a timeout must not blank or flip the
 /// addresses); a status answer that names the network always wins.
-pub(super) fn gather(client: &Client, chat: Option<String>, known: Option<bool>, opening: bool) -> View {
-    let mut view = gather_from(chat, known, opening, |method, params| client.call(method, params, QUICK));
+pub(super) fn gather(client: &Client, chat: Option<String>, known: Option<bool>, opening: bool,
+                     mut receipt: Option<Value>) -> View {
+    let mut view = gather_from(chat, known, opening, |method, params| {
+        // Login just read this host's storage permissions and configuration.
+        // Consume that exact answer once. Retries and full reads ask again.
+        if opening && method == "host.status" {
+            if let Some(status) = receipt.take() {
+                return Ok(status);
+            }
+        }
+        client.call(method, params, QUICK)
+    });
     // Ask for the local invitation status even on the first unlocked view.
     // A card opened immediately must offer the same opt-in as one opened later.
     if !opening || view.balance.is_some() {
@@ -136,6 +153,10 @@ pub(super) fn read_history(call: &mut impl FnMut(&str, Value) -> Result<Value, C
             let more = next.get_mut(key).and_then(Value::as_array_mut).ok_or(CallError::Gone)?;
             list.append(more);
         }
+        // only a wallet restored from a transfer file has these
+        if let Some(more) = next.get_mut("past").and_then(Value::as_array_mut) {
+            full.get_mut("past").and_then(Value::as_array_mut).ok_or(CallError::Gone)?.append(more);
+        }
         *full.get_mut("next_cursor").ok_or(CallError::Gone)? = next.get_mut("next_cursor").ok_or(CallError::Gone)?.take();
     }
     Ok(full)
@@ -150,6 +171,16 @@ pub(super) fn a_failed_history_continuation_does_not_look_like_an_empty_snapshot
     assert!(result.is_err());
     let malformed = json!({"sends":[{"op":"first"}],"next_cursor":5});
     assert!(read_history(&mut |_, _| Ok(malformed.clone())).is_err());
+    // a page may lack the past payments altogether; what is there is joined
+    let page = |past: Option<&str>, cursor: Value| {
+        let mut page = json!({"sends":[],"incoming":[],"found":[],"received_from":[],"next_cursor":cursor});
+        if let (Some(op), Some(fields)) = (past, page.as_object_mut()) { fields.insert("past".into(), json!([{"op":op}])); }
+        page
+    };
+    let joined = read_history(&mut |_, args| Ok(if args.get("cursor").is_some() { page(Some("b"), Value::Null) } else { page(Some("a"), json!("cursor")) }));
+    assert_eq!(joined.ok().and_then(|h| h.get("past").and_then(Value::as_array).map(Vec::len)), Some(2));
+    let none = read_history(&mut |_, args| Ok(if args.get("cursor").is_some() { page(None, Value::Null) } else { page(None, json!("cursor")) }));
+    assert!(none.is_ok_and(|h| h.get("past").is_none()));
     let mut cache = None;
     let mut previous = View { history_loaded:true, ..View::default() };
     previous.sends.push(SendRow { op:"first".into(), ..SendRow::default() });
@@ -170,6 +201,7 @@ pub(super) struct HistoryCache {
     pub(super) received: Vec<ReceivedRow>,
     pub(super) found: Vec<FoundRow>,
     pub(super) spent_elsewhere: Vec<(u64, u64, u64)>,
+    pub(super) past: Vec<PastRow>,
     pub(super) tip: Option<u64>,
     pub(super) confirmations: u64,
 }
@@ -178,7 +210,7 @@ impl HistoryCache {
     pub(super) fn update(cache: &mut Option<Self>, view: &mut View) {
         if view.history_loaded {
             *cache = Some(Self { sends: view.sends.clone(), incoming: view.incoming.clone(),
-                received: view.received.clone(), found: view.found.clone(), spent_elsewhere: view.spent_elsewhere.clone(),
+                received: view.received.clone(), found: view.found.clone(), spent_elsewhere: view.spent_elsewhere.clone(), past: view.past.clone(),
                 tip: view.history_tip, confirmations: view.k_conf });
         } else if let Some(saved) = cache {
             view.sends.clone_from(&saved.sends);
@@ -186,6 +218,7 @@ impl HistoryCache {
             view.received.clone_from(&saved.received);
             view.found.clone_from(&saved.found);
             view.spent_elsewhere.clone_from(&saved.spent_elsewhere);
+            view.past.clone_from(&saved.past);
             view.history_tip = saved.tip;
             view.history_at_tip = Some(false);
             view.k_conf = saved.confirmations;
@@ -208,6 +241,8 @@ pub(super) fn gather_from(
     opening: bool,
     mut call: impl FnMut(&str, Value) -> Result<Value, CallError>,
 ) -> View {
+    // named before the first question: a lock during any of them ends this read
+    let opening_read = super::groups::opening();
     let mut view = View { testnet: known, ..View::default() };
     view.glaux = call("host.glaux.status", json!({})).ok().and_then(glaux::Status::read);
     view.sync.tor_off = crate::tor_off();
@@ -232,7 +267,7 @@ pub(super) fn gather_from(
         // read_wallet starts a full refresh as soon as this snapshot is drawn.
         if let Some(summaries) = view.summaries.as_mut().filter(|_| !opening) {
             let choices = sum.get("group_choices").unwrap_or(&Value::Null);
-            view.groups = Some(super::groups::gather_from(summaries, choices, &mut call));
+            view.groups = Some(super::groups::gather_from(opening_read, summaries, choices, &mut call));
         }
     }
     if let Some(key) = chat {
@@ -257,6 +292,7 @@ pub(super) fn gather_from(
                 error: word("error"),
                 problem: word("problem"),
                 starts: p.and_then(|p| p.get("starts")).and_then(Value::as_u64).unwrap_or(0),
+                failures: p.and_then(|p| p.get("failures")).and_then(Value::as_u64).unwrap_or(0),
             }
         };
         view.sync.answered = true;
@@ -267,6 +303,7 @@ pub(super) fn gather_from(
         // the chain process describes its whole state: room for all of it
         view.sync.chain.problem = status.get("chain").and_then(|c| c.get("problem")).and_then(Value::as_str).map(|s| foreign_line(s, 700).text).unwrap_or_default();
         view.sync.transport = part("transport");
+        view.sync.transport_notice = status.pointer("/transport/notice").and_then(Value::as_str).map(|s| foreign_line(s, 160).text).unwrap_or_default();
         view.sync.problem_channel = match status.pointer("/transport/problem_channel").and_then(Value::as_str) {
             Some(role @ ("payments" | "chat")) => role.into(),
             _ => String::new(),
@@ -312,6 +349,9 @@ pub(super) fn gather_from(
             for ask in onion.get("asks").and_then(Value::as_array).into_iter().flatten() {
                 if let (Some(id), Some(slate)) = (ask.get("id").and_then(Value::as_u64), text(ask, "slate")) {
                     view.onion_asks.push((format!("{TOR_ASK}{id}"), slate));
+                    if let Some(sum) = ask.get("amount").and_then(Value::as_str).and_then(|sum| sum.parse().ok()) {
+                        view.onion_sums.push((id, sum));
+                    }
                 }
             }
         }
@@ -397,6 +437,7 @@ pub(super) fn gather_from(
                 state: text(send, "state").unwrap_or_default(),
                 amount: nano(field(send, "amount")),
                 fee: nano(field(send, "fee")),
+                reserved: send.get("reserved").and_then(Value::as_str).and_then(|s| s.parse().ok()),
                 held: send.get("reply_held").and_then(Value::as_bool) == Some(true),
                 invoice: send.get("invoice").and_then(Value::as_bool) == Some(true),
                 locked: send.get("locked").and_then(Value::as_bool) == Some(true),
@@ -419,6 +460,7 @@ pub(super) fn gather_from(
                 replaced_by: text(send, "replaced_by"),
                 direct: send.get("direct").and_then(Value::as_bool) == Some(true),
                 delivery: text(send, "delivery"),
+                delivery_until: send.get("delivery_expires_at").and_then(Value::as_u64),
                 manual_reply: send.get("reply_needs_signature").and_then(Value::as_bool) == Some(true),
                 broadcast_accepted: send.get("broadcast_accepted").and_then(Value::as_bool) == Some(true),
                 broadcast_pending: send.get("broadcast_pending").and_then(Value::as_bool) == Some(true),
@@ -444,6 +486,8 @@ pub(super) fn gather_from(
                 status: text(inc, "status").unwrap_or_default(),
                 slate_id: text(inc, "slate_id").unwrap_or_default(),
                 kernel_height: inc.get("kernel_height").and_then(Value::as_u64),
+                found_by: inc.get("found_by_height").and_then(Value::as_u64),
+                found_settled: inc.get("found_settled").and_then(Value::as_bool) == Some(true),
                 kernel_excess: text(inc, "kernel_excess"),
                 reply_kept: inc.get("reply_kept").and_then(Value::as_bool) == Some(true),
                 request_kept: inc.get("request_kept").and_then(Value::as_bool) == Some(true),
@@ -461,7 +505,10 @@ pub(super) fn gather_from(
                 receipt: Receipt::read(got),
             });
         }
-        if let Ok(o) = call("paycore.outputs.list", json!({})) {
+        // The first view cannot sign. Coin selection needs the full check
+        // and its output list, which follow immediately in the second read.
+        let outputs = if opening { None } else { call("paycore.outputs.list", json!({})).ok() };
+        if let Some(o) = outputs {
             view.standard_ready = o.get("standard_ready").and_then(Value::as_bool) == Some(true);
             for out in o.get("outputs").and_then(Value::as_array).into_iter().flatten() {
                 view.outputs.push(OutRow {
@@ -482,6 +529,20 @@ pub(super) fn gather_from(
                 height: found.get("height").and_then(Value::as_u64).unwrap_or(0),
                 by_search: found.get("by_search").and_then(Value::as_bool) == Some(true),
                 coinbase: found.get("coinbase").and_then(Value::as_bool) == Some(true),
+            });
+        }
+        for past in h.get("past").and_then(Value::as_array).into_iter().flatten() {
+            view.past.push(PastRow {
+                op: text(past, "op").unwrap_or_default(),
+                slate_id: text(past, "slate_id").unwrap_or_default(),
+                incoming: past.get("incoming").and_then(Value::as_bool) == Some(true),
+                invoice: past.get("invoice").and_then(Value::as_bool) == Some(true),
+                value: nano(field(past, "amount")),
+                fee: past.get("fee").filter(|fee| !fee.is_null()).map(nano),
+                contact: text(past, "contact"),
+                excess: text(past, "excess"),
+                height: past.get("height").and_then(Value::as_u64),
+                height_bound: past.get("height_bound").and_then(Value::as_bool) == Some(true),
             });
         }
         for spent in h.get("spent_elsewhere").and_then(Value::as_array).into_iter().flatten() {
@@ -512,16 +573,28 @@ pub(super) fn gather_from(
                 continue;
             };
             let raw_name = text(contact, "name").unwrap_or_default();
-            if let (Some(key), Some(other)) = (text(contact, "key"), text(contact, "linked_key")) {
-                view.links.insert(key, other);
+            let key = text(contact, "key").unwrap_or_default();
+            if !key.is_empty() {
+                if let Some(other) = text(contact, "linked_key") {
+                    view.links.insert(key.clone(), other);
+                }
+                if let Some(samples) = channel_health::Reach::read(contact, glaux) {
+                    view.reach.insert(key.clone(), samples);
+                }
             }
             view.contacts.push(ContactRec {
-                key: text(contact, "key").unwrap_or_default(),
+                key,
                 npub: text(contact, "npub").map(|key| foreign_line(&key, 80).text).unwrap_or_default(),
                 shown: foreign_line(&raw_name, NAME_CHARS).text,
                 raw_name,
                 glaux,
                 glaux_route,
+                // Legacy records predate v2 permissions. A v2 endpoint needs
+                // an explicit positive decision from the current profile.
+                channel_active: match contact.get("channel_active") {
+                    None => contact.get("person_id").is_none(),
+                    Some(active) => active.as_bool() == Some(true),
+                },
                 needs_signed_invite: glaux && contact.get("needs_signed_invite").and_then(Value::as_bool) != Some(false),
                 address: view_address(text(contact, "address").as_deref().and_then(hex32), view.testnet),
                 checked: contact.get("checked").and_then(Value::as_bool) == Some(true),
@@ -530,6 +603,9 @@ pub(super) fn gather_from(
         }
     }
     contact_routes::arrange(&mut view);
+    if opening && view.balance.is_some() && view.history_loaded && view.sync.wallet_height.is_some() {
+        view.local_read_at = Some(chat::unix_now()).filter(|&time| time != 0);
+    }
     // The first, nonblocking read can show local history, never a current
     // selection without the matching chain reply. Legacy pairs lack both fields.
     let coherent = match (cursor, chain_cursor) {
@@ -541,7 +617,7 @@ pub(super) fn gather_from(
         }
         _ => false,
     };
-    if !coherent || !view.sync.checkpoint.kernels_cover(view.sync.selected_height) {
+    if opening || !coherent || !view.sync.checkpoint.kernels_cover(view.sync.selected_height) {
         if view.sync.state.as_deref() == Some("at_tip") {
             view.sync.state = Some("behind".into());
         }
@@ -551,6 +627,36 @@ pub(super) fn gather_from(
         view.standard_ready = false;
     }
     view
+}
+
+#[test]
+fn opening_without_legacy_cursors_displays_history_but_cannot_authorize_a_signature() {
+    for opening in [true, false] {
+        let mut outputs = 0;
+        let view = gather_from(None, Some(true), opening, |method, _| Ok(match method {
+            "paycore.wallet.chain_status" => json!({
+                "state":"at_tip", "tip_height":42, "selected_height":42, "confirmed_time":1,
+                "signing_wait":null,
+                "balance":{"spendable":"7","reserved":"5","immature":"0","incomplete":false}
+            }),
+            "paycore.history" => json!({"sends":[], "tip_height":42}),
+            "paycore.contacts.list" => json!({"contacts":[]}),
+            "paycore.outputs.list" => {
+                outputs += 1;
+                json!({"standard_ready":true, "outputs":[]})
+            }
+            _ => Value::Null,
+        }));
+        assert!(view.history_loaded && view.contacts_known);
+        assert_eq!(view.local_read_at.is_some(), opening);
+        assert_eq!(view.balance, Some((7, 5, 0, false)));
+        assert_eq!(outputs, i32::from(!opening));
+        assert_eq!(view.standard_ready, !opening);
+        if opening {
+            assert!(!view.sync.verified_sync());
+            assert!(view.signing_wait == SigningWait::CatchUp);
+        }
+    }
 }
 
 #[test]

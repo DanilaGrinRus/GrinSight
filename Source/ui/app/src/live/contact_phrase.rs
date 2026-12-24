@@ -456,7 +456,7 @@ mod tests {
             shown: String::new(),
             raw_name: String::new(),
             glaux: false,
-            needs_signed_invite: false, glaux_route: Default::default(),
+            channel_active: true, needs_signed_invite: false, glaux_route: Default::default(),
             address: saved_address.map(|byte| super::super::address_of_key(&[byte; 32], true)),
             checked: false,
             phrase: Phrase::Idle,

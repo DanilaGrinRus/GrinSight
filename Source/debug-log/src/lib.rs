@@ -164,9 +164,6 @@ impl Switches {
     pub fn allows(&self, part: Part, level: Level) -> bool {
         self.0.get(part.index()).is_some_and(|highest| (level as u8) <= *highest)
     }
-    fn any(&self) -> bool {
-        self.0.iter().any(|level| *level > 0)
-    }
 }
 
 struct Sink {
@@ -193,16 +190,6 @@ fn log() -> &'static Log {
 /// [`dlog!`] macro asks this before it formats anything.
 pub fn enabled(part: Part, level: Level) -> bool {
     log().switches.allows(part, level)
-}
-
-/// Whether any part logs at all.
-pub fn active() -> bool {
-    log().switches.any()
-}
-
-/// The pairs of [`PASS_ON`] that are set here, to hand to a child process.
-pub fn pass_on() -> Vec<(&'static str, std::ffi::OsString)> {
-    PASS_ON.iter().filter_map(|name| std::env::var_os(name).map(|value| (*name, value))).collect()
 }
 
 fn folder() -> PathBuf {
@@ -378,7 +365,7 @@ mod tests {
         for (part, _) in PARTS {
             assert!(!off.allows(part, Level::Error));
         }
-        assert!(!off.any());
+        assert_eq!(off, Switches::default());
     }
 
     #[test]
@@ -402,7 +389,7 @@ mod tests {
     #[test]
     fn what_cannot_be_read_is_left_off() {
         let s = Switches::parse("chain=loud,nobody=trace,=debug,tor");
-        assert!(!s.any());
+        assert_eq!(s, Switches::default());
     }
 
     #[test]

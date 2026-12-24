@@ -5,7 +5,7 @@ include!("../../tls_provider.rs");
 use fly_paycore_exchange_pipe::DIRECT_HOST;
 use fly_paycore_exchange_pipe::{order_id, simple_id, Amount, LimitOrder, Secret, Side, ONION};
 use serde::{Deserialize, Serialize};
-#[cfg(feature = "native-tor")]
+#[cfg(any(feature = "native-tor", test))]
 use std::time::Duration;
 use std::time::SystemTime;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -24,6 +24,9 @@ const MAX_WIRE: u64 = 600 * 1024;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
     Unavailable,
+    /// The connection for an account call was never made: no stream, so not
+    /// one byte of the request can have left. A loss after that is `Unavailable`.
+    NotSent,
     InvalidResponse,
     InvalidCredentials,
     SessionExpired,
@@ -158,16 +161,13 @@ impl Api for TorApi {
     }
 
     async fn account(&mut self, call: AccountCall<'_>) -> Result<Reply, Failure> {
-        tokio::time::timeout(HTTP_BUDGET, async {
-            let stream = self
-                .0
+        let connect = async {
+            self.0
                 .connect_domain(ONION, 80, CONNECTION_BUDGET)
                 .await
-                .map_err(|_| Failure::Unavailable)?;
-            account_request(stream.compat(), call).await
-        })
-        .await
-        .map_err(|_| Failure::Unavailable)?
+                .map(|stream| stream.compat())
+        };
+        account_over(HTTP_BUDGET, ONION, connect, call).await
     }
 }
 
@@ -223,12 +223,25 @@ impl Api for DirectApi {
     }
 
     async fn account(&mut self, call: AccountCall<'_>) -> Result<Reply, Failure> {
-        tokio::time::timeout(HTTP_BUDGET, async {
-            account_request_to(self.stream().await?, DIRECT_HOST, call).await
-        })
-        .await
-        .map_err(|_| Failure::Unavailable)?
+        account_over(HTTP_BUDGET, DIRECT_HOST, self.stream(), call).await
     }
+}
+
+/// One account call over a connection of its own. Only a failed `connect` is
+/// `NotSent`; the overall time running out says nothing about what had left.
+#[cfg(any(feature = "native-tor", test))]
+pub(crate) async fn account_over<S: AsyncRead + AsyncWrite + Unpin, E>(
+    budget: Duration,
+    host: &'static str,
+    connect: impl std::future::Future<Output = Result<S, E>>,
+    call: AccountCall<'_>,
+) -> Result<Reply, Failure> {
+    tokio::time::timeout(budget, async {
+        let stream = connect.await.map_err(|_| Failure::NotSent)?;
+        account_request_to(stream, host, call).await
+    })
+    .await
+    .map_err(|_| Failure::Unavailable)?
 }
 
 #[derive(Serialize)]

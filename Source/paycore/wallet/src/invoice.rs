@@ -182,15 +182,21 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 _ => Err(CoreError::Conflict),
             };
         }
+        if self.invoice_paid_before_restore(&parsed.slate_id) {
+            return Err(CoreError::Conflict);
+        }
         slates::check_ttl(parsed.slate.ttl_cutoff_height, self.tip_height())?;
         self.require_complete_for_spend()?;
-        if self.st.any_contested() {
+        if self.contested() {
             return Err(CoreError::Refused("a contested operation exists"));
         }
         if self.st.tip.is_none() {
             return Err(CoreError::Refused("chain state unknown"));
         }
         let picked = self.st.select_inputs(parsed.amount, None, self.maturity)?;
+        if !slates::paid_invoice_fits(picked.inputs.len()) {
+            return Err(CoreError::Refused(slates::TOO_MANY_INPUTS));
+        }
         Ok(InvoiceReview {
             id: parsed.slate_id,
             amount: parsed.amount,
@@ -229,13 +235,16 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 _ => Err(CoreError::Conflict),
             };
         }
+        if self.invoice_paid_before_restore(&parsed.slate_id) {
+            return Err(CoreError::Conflict);
+        }
         self.require_signing_tip(selected)?;
         slates::check_ttl(parsed.slate.ttl_cutoff_height, self.tip_height())?;
         self.require_complete_for_spend()?;
         if parsed.amount > max_amount {
             return Err(CoreError::Refused("invoice asks for more than agreed"));
         }
-        if self.st.any_contested() {
+        if self.contested() {
             return Err(CoreError::Refused("a contested operation exists"));
         }
         let (tip, _) = self
@@ -248,6 +257,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let picked = self.st.select_inputs(parsed.amount, None, self.maturity)?;
         if picked.fee > max_fee {
             return Err(CoreError::Refused("the fee is higher than agreed"));
+        }
+        if !slates::paid_invoice_fits(picked.inputs.len()) {
+            return Err(CoreError::Refused(slates::TOO_MANY_INPUTS));
         }
         self.require_signable_inputs(picked.inputs.iter().map(|input| &input.commit))?;
         if picked.change > 0 {

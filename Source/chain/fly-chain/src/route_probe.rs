@@ -48,12 +48,7 @@ fn candidates(net: Net, configured: Vec<String>, sources: Vec<Source>) -> Vec<Ca
 /// over the exact Tor bridge selection in `bridges`. A configured HTTPS
 /// address uses the foreign API. A bare peer address uses a Grin handshake
 /// and GetHeaders reply. The bridge file must exist, even when empty.
-pub fn probe_node(net: Net, directory: &Path, bridges: &Path, peers: Vec<String>, within: Duration) -> bool {
-    matches!(probe_node_checked(net, directory, bridges, peers, within), Ok(true))
-}
-
-/// As `probe_node`, distinguishing an inoperable installed Android bridge
-/// program from an unanswered probe for the one-shot CLI.
+/// The CLI distinguishes a broken Android bridge program from a timeout.
 pub fn probe_node_checked(net: Net, directory: &Path, bridges: &Path, peers: Vec<String>, within: Duration) -> Result<bool, fly_chain_tor::BridgeError> {
     if net == Net::Automated || within.is_zero() || within > Duration::from_secs(300) || peers.len() > 32 {
         return Ok(false);

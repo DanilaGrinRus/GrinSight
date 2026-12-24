@@ -2,7 +2,9 @@
 //! from this representation. Neither signed transactions nor delivery envelopes
 //! or wallet key material are serialized by it.
 
+mod changes;
 mod collect;
+mod restore;
 mod validate;
 
 use serde::{Deserialize, Deserializer, Serialize};
@@ -28,6 +30,33 @@ pub struct WalletSnapshot {
     pub payments: Vec<Payment>,
     pub unrecorded: Vec<FoundOutput>,
     pub kept: Vec<String>,
+}
+
+/// What the open wallet holds and an earlier copy of it does not. Counts only.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Changes {
+    /// Contacts, messages, payments and groups the copy does not have.
+    pub contacts: usize,
+    pub messages: usize,
+    pub payments: usize,
+    pub groups: usize,
+    /// Contacts and groups the copy has with other details.
+    pub edited: usize,
+    /// Contacts and messages of the copy that are no longer in the wallet.
+    pub removed: usize,
+    /// The messaging key is another one than in the copy.
+    pub messenger: bool,
+}
+
+/// What a new profile took from a copy. Counts only.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Restored {
+    pub contacts: usize,
+    pub messages: usize,
+    pub payments: usize,
+    pub groups: usize,
+    /// Own messages the copy still had to send: kept, never sent again.
+    pub unsent: usize,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -101,7 +130,7 @@ pub struct Group {
     pub id: String,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Payment {
     pub slate_id: String,
@@ -128,7 +157,7 @@ pub struct Payment {
     pub proof: Option<Proof>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Proof {
     pub sender: String,

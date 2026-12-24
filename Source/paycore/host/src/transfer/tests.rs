@@ -245,6 +245,100 @@ fn transfer_no_partial_file_or_clobber() -> Test {
     Ok(())
 }
 
+/// 0.5.9: a transfer file is checked with its password without a write: the
+/// answer holds the header, the address and counts, each refusal has a code
+/// of its own, and neither the file nor the open profile changes.
+#[test]
+fn a_transfer_file_is_checked_without_a_write_and_every_refusal_is_told_apart() -> Test {
+    const VERIFY: &str = "host.profile.verify_transfer";
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let path = dir.join("move.gst");
+    let mut h = host(dir)?;
+    let check = |h: &mut Host, file: &Path, password: &str| -> Result<Value, String> {
+        let reply = call(h, VERIFY, json!({"transfer_password":password,"path":file}))?;
+        let text = reply.to_string();
+        if [OWNER, PASSWORD, "Ива", "wrong test passphrase"].iter().any(|s| text.contains(s)) {
+            return Err("the check returned confidential input".into());
+        }
+        Ok(reply)
+    };
+    let refused = |reply: &Value| reply.pointer("/error/message").and_then(Value::as_str).map(str::to_owned);
+    assert_eq!(refused(&check(&mut h, &path, PASSWORD)?).as_deref(), Some("locked"));
+    opened(&mut h)?;
+    ok(&mut h, "paycore.identity.create", json!({}))?;
+    let peer = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+    ok(&mut h, "paycore.contacts.set", json!({"key":peer, "name":"Ива"}))?;
+    ok(&mut h, EXPORT, args(&path))?;
+    let data = fs::read(&path)?;
+    let before = ok(&mut h, "paycore.contacts.list", json!({}))?;
+
+    let found = check(&mut h, &path, PASSWORD)?;
+    let found = found.get("result").ok_or("the check refused its own file")?;
+    assert_eq!(found["bytes"], json!(data.len()));
+    assert_eq!((&found["version"], &found["network"]), (&json!("0.5.5"), &json!("automated")));
+    assert!(found["created"].as_u64().is_some_and(|at| at > 0) && found["address"].as_str().is_some_and(|a| !a.is_empty()));
+    assert_eq!((&found["contacts"], &found["messages"], &found["payments"], &found["messenger"]), (&json!(1), &json!(0), &json!(0), &json!(true)));
+    assert_eq!(found.as_object().map(serde_json::Map::len), Some(13), "nothing but the listed fields");
+    let same = json!({"contacts":0,"messages":0,"payments":0,"groups":0,"edited":0,"removed":0,"messenger":false});
+    assert_eq!(found["since"], same);
+
+    let other = |name: &str, bytes: &[u8]| -> Result<PathBuf, std::io::Error> {
+        let file = dir.join(name);
+        fs::write(&file, bytes)?;
+        Ok(file)
+    };
+    let mut flipped = data.clone();
+    if let Some(byte) = flipped.get_mut(100) { *byte ^= 1; }
+    let mut network = data.clone();
+    if let Some(byte) = network.get_mut(17) { *byte = 1; }
+    let mut format = data.clone();
+    if let Some(byte) = format.get_mut(16) { *byte = 2; }
+    let mut joined = data.clone();
+    joined.push(0);
+    for (name, bytes, password, code) in [
+        ("wrong.gst", data.as_slice(), "wrong test passphrase", "transfer_password_or_damaged"),
+        ("short-word.gst", data.as_slice(), "short", "transfer_password"),
+        ("flipped.gst", flipped.as_slice(), PASSWORD, "transfer_password_or_damaged"),
+        ("network.gst", network.as_slice(), PASSWORD, "transfer_other_network"),
+        ("format.gst", format.as_slice(), PASSWORD, "transfer_format"),
+        ("cut.gst", data.get(..data.len().saturating_sub(5)).ok_or("fixture")?, PASSWORD, "transfer_damaged"),
+        ("joined.gst", joined.as_slice(), PASSWORD, "transfer_damaged"),
+        ("text.gst", b"this is not a transfer file, only as long as its header would be!".as_slice(), PASSWORD, "transfer_not_a_file"),
+        ("empty.gst", b"".as_slice(), PASSWORD, "transfer_not_a_file"),
+    ] {
+        let file = other(name, bytes)?;
+        assert_eq!(refused(&check(&mut h, &file, password)?).as_deref(), Some(code), "{name}");
+    }
+    assert_eq!(refused(&check(&mut h, &dir.join("absent.gst"), PASSWORD)?).as_deref(), Some("transfer_read"));
+    assert_eq!(refused(&check(&mut h, &other("name.txt", &data)?, PASSWORD)?).as_deref(), Some("transfer_path"));
+    assert_eq!(refused(&check(&mut h, dir, PASSWORD)?).as_deref(), Some("transfer_path"));
+    assert_eq!(refused(&check(&mut h, Path::new("move.gst"), PASSWORD)?).as_deref(), Some("transfer_path"));
+    assert!(call(&mut h, VERIFY, json!({"transfer_password":PASSWORD,"path":path,"extra":1}))?.get("error").is_some());
+
+    // nothing changed: the file, the profile's contacts, and the file can still not be overwritten
+    assert_eq!(fs::read(&path)?, data);
+    assert_eq!(ok(&mut h, "paycore.contacts.list", json!({}))?, before);
+
+    // a contact and a message after the copy: the check of the same file tells both
+    ok(&mut h, "paycore.contacts.set", json!({"key":"c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5", "name":"Ива вторая"}))?;
+    ok(&mut h, "paycore.messages.archive", json!({"key":peer, "items":[{"id":"07".repeat(32), "dir":"in", "at":1_800_000_000u64, "text":"Ива пишет"}]}))?;
+    let later = check(&mut h, &path, PASSWORD)?;
+    let mut grown = same;
+    if let Some(fields) = grown.as_object_mut() {
+        fields.insert("contacts".into(), json!(1));
+        fields.insert("messages".into(), json!(1));
+    }
+    assert_eq!(later.pointer("/result/since"), Some(&grown));
+    assert_eq!(later.pointer("/result/contacts"), Some(&json!(1)), "the file itself is as it was");
+    // the comparison is no method of its own
+    assert!(call(&mut h, "host.transfer.changes", json!({}))?.get("error").is_some());
+    assert_eq!(fs::read(&path)?, data);
+    h.window_suspended = true;
+    assert_eq!(refused(&check(&mut h, &path, PASSWORD)?).as_deref(), Some("locked"));
+    Ok(())
+}
+
 #[test]
 fn vector_real_host_restart_and_independent_reader() -> Test {
     let tmp = tempfile::tempdir()?;
@@ -490,6 +584,32 @@ fn vector_full_profile_verifies_each_payment_and_module() -> Test {
     Ok(())
 }
 
+/// A profile moved without its guard: the exchange state stays unreadable for
+/// good, and the owner can still take everything else along.
+#[test]
+#[cfg(feature = "exchange-orkoswap")]
+fn a_profile_without_its_exchange_witness_is_saved_once_the_owner_confirms() -> Test {
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("moved.gst");
+    let mut h = host(tmp.path())?;
+    opened(&mut h)?;
+    let instance = h.runner.as_ref().ok_or("wallet")?.instance;
+    ok(&mut h, "host.lock", json!({}))?;
+    let witness = crate::session::guard_path(&h.places, &instance)?.join("exchange-state").join("state.bin");
+    fs::remove_file(&witness)?;
+    ok(&mut h, "host.unlock", json!({"password":OWNER}))?;
+    let refusal = call(&mut h, EXPORT, args(&path))?;
+    assert_eq!(refusal.pointer("/error/message"), Some(&json!("transfer_exchange_unreadable")));
+    assert!(!path.exists());
+    let mut confirmed = args(&path);
+    confirmed.as_object_mut().ok_or("params")?.insert("without_exchange".into(), json!(true));
+    ok(&mut h, EXPORT, confirmed)?;
+    let doc = reader::read(fs::read(&path)?.as_slice(), Network::Automated, PASSWORD).map_err(|_| "moved profile")?;
+    assert!(doc.snapshot.exchange.is_none());
+    assert!(!witness.exists(), "the old state is not trusted again");
+    Ok(())
+}
+
 #[test]
 fn transfer_refuses_open_payment_without_a_file() -> Test {
     let tmp = tempfile::tempdir()?;
@@ -549,5 +669,97 @@ fn transfer_refuses_inbox_and_unfinished_order_after_restart_without_a_file() ->
         );
         assert!(!path.exists());
     }
+    Ok(())
+}
+
+/// 0.5.9: the words and a copy make a new profile with the contacts, the
+/// messages and the history. Every refusal leaves no profile, and a profile
+/// that exists is never touched.
+#[test]
+fn a_copy_restores_a_new_profile_whole_and_never_touches_an_existing_one() -> Test {
+    const RESTORE: &str = "host.profile.restore_transfer";
+    let tmp = tempfile::tempdir()?;
+    let old = tmp.path().join("old");
+    let path = tmp.path().join("move.gst");
+    let mut h = host(&old)?;
+    h.setup.after_create = Some(fixture::seed);
+    let phrase = opened(&mut h)?;
+    fs::write(old.join("ui.txt"), "lang=ru\ntint=aurora\nunknown=do-not-echo\n")?;
+    fs::write(old.join("own-nodes.txt"), "https://node.invalid\n")?;
+    ok(&mut h, EXPORT, args(&path))?;
+    let data = fs::read(&path)?;
+    let first = reader::read(data.as_slice(), Network::Automated, PASSWORD).map_err(|_| "copy")?;
+
+    let request = |words: &str, file: &Path, password: &str| {
+        json!({"password":OWNER,"network":"automated","mnemonic":words,
+            "transfer_password":password,"transfer_path":file})
+    };
+    let kind = |reply: &Value| reply.pointer("/error/message").and_then(Value::as_str).map(str::to_owned);
+    // the wallet that made the copy is open here: nothing replaces it
+    let before = ok(&mut h, "paycore.contacts.list", json!({}))?;
+    assert_eq!(kind(&call(&mut h, RESTORE, request(&phrase, &path, PASSWORD))?).as_deref(), Some("profile_exists"));
+    assert_eq!(ok(&mut h, "paycore.contacts.list", json!({}))?, before);
+    ok(&mut h, "host.lock", json!({}))?;
+    drop(h);
+
+    let new = tmp.path().join("new");
+    let mut h = host(&new)?;
+    let mut flipped = data.clone();
+    if let Some(byte) = flipped.get_mut(100) { *byte ^= 1; }
+    let mut network = data.clone();
+    if let Some(byte) = network.get_mut(17) { *byte = 1; }
+    let bad = tmp.path().join("flipped.gst");
+    fs::write(&bad, flipped)?;
+    let foreign = tmp.path().join("network.gst");
+    fs::write(&foreign, network)?;
+    let stranger = grin_keychain::mnemonic::from_entropy(&[7; 32]).map_err(|_| "words")?;
+    for (words, file, password, code) in [
+        (phrase.as_str(), &path, "wrong test passphrase", "transfer_password_or_damaged"),
+        (phrase.as_str(), &bad, PASSWORD, "transfer_password_or_damaged"),
+        (phrase.as_str(), &foreign, PASSWORD, "transfer_other_network"),
+        (stranger.as_str(), &path, PASSWORD, "transfer_other_wallet"),
+        ("not twelve words", &path, PASSWORD, "bad_mnemonic"),
+    ] {
+        let reply = call(&mut h, RESTORE, request(words, file, password))?;
+        assert_eq!(kind(&reply).as_deref(), Some(code));
+        let text = reply.to_string();
+        assert!(![OWNER, PASSWORD, "Ива", phrase.as_str()].iter().any(|s| text.contains(s)));
+        assert!(!crate::profile::exists(&h.places.profile), "{code} left a profile");
+        let wallets = fs::read_dir(&h.places.profile).map(|d| d.filter_map(Result::ok)
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).count()).unwrap_or(0);
+        assert_eq!(wallets, 0, "{code} left a wallet");
+    }
+
+    let taken = ok(&mut h, RESTORE, request(&phrase, &path, PASSWORD))?;
+    assert_eq!(taken, json!({"contacts":2,"messages":2,"payments":3,"groups":1,"unsent":0,"automatic_left":0,"window":["lang=ru","tint=aurora"]}));
+    assert_eq!(fs::read(&path)?, data);
+    // the window's lines are handed over, nothing of the network is written
+    for name in ["ui.txt", "own-nodes.txt"] {
+        assert!(!new.join(name).exists(), "{name}");
+    }
+    ok(&mut h, "host.unlock", json!({"password":OWNER}))?;
+    let history = ok(&mut h, "paycore.history", json!({"paged":true}))?;
+    assert_eq!(history.get("past").and_then(Value::as_array).map(Vec::len), Some(3));
+    assert_eq!(history.get("sends"), Some(&json!([])));
+    assert_eq!(ok(&mut h, "paycore.contacts.list", json!({}))?.as_array().map(Vec::len), before.as_array().map(Vec::len));
+
+    // what the restored wallet saves is what it was given; coins come from the chain
+    let again = tmp.path().join("again.gst");
+    ok(&mut h, EXPORT, args(&again))?;
+    let second = reader::read(fs::read(&again)?.as_slice(), Network::Automated, PASSWORD).map_err(|_| "second copy")?;
+    let mut was = serde_json::to_value(&first.snapshot.wallet)?;
+    let now = serde_json::to_value(&second.snapshot.wallet)?;
+    assert_eq!(now.get("unrecorded"), Some(&json!([])));
+    if let Some(fields) = was.as_object_mut() { fields.insert("unrecorded".into(), json!([])); }
+    assert!(was == now, "the second copy differs from the first");
+
+    // and it is kept: closed and opened again
+    ok(&mut h, "host.lock", json!({}))?;
+    drop(h);
+    let mut h = host(&new)?;
+    ok(&mut h, "host.unlock", json!({"password":OWNER}))?;
+    let history = ok(&mut h, "paycore.history", json!({}))?;
+    assert_eq!(history.get("past").and_then(Value::as_array).map(Vec::len), Some(3));
+    assert_eq!(kind(&call(&mut h, RESTORE, request(&phrase, &path, PASSWORD))?).as_deref(), Some("profile_exists"));
     Ok(())
 }

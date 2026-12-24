@@ -259,16 +259,10 @@ mod tests {
     ) -> Result<(), Box<dyn std::error::Error>> {
         use crate::checked::TestFailure;
         use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
         use slint::PhysicalSize;
 
-        if !crate::package01_tests::in_layout_test_process(
-            "live::other_coins::tests::receive_view_starts_disabled_and_leaving_drops_the_key",
-        )? {
-            return Ok(());
-        }
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        crate::package01_tests::own_process!("live::other_coins::tests::receive_view_starts_disabled_and_leaving_drops_the_key");
+        let window = crate::keys_tests::window()?;
         let app = App::new()?;
         let prefs = tempfile::tempdir()?;
         let path = prefs.path().join("ui.txt");

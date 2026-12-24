@@ -145,7 +145,6 @@ name = "fly-chain-tips"
 version = "0.1.0"
 dependencies = [
  "aes-siv",
- "getrandom",
  "ring",
  "rustls",
  "serde_json",

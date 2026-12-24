@@ -1,9 +1,12 @@
 //! Offline transfer. Never carry an authenticated session or a request to replay.
 use super::*;
+use crate::profile::is_lower_hex;
 use funding::{Kind, Stage};
 use std::collections::BTreeSet;
 
 const INVALID: &str = "exchange:state";
+/// Only this refusal may be answered with a file without the exchange.
+pub(crate) const UNREADABLE: &str = "exchange:unreadable";
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -43,13 +46,6 @@ struct Movement {
     withdrawal_id: Option<u64>,
 }
 
-fn is_hex(text: &str, len: usize) -> bool {
-    text.len() == len
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-}
-
 fn finished(stage: Stage) -> bool {
     matches!(stage, Stage::Confirmed | Stage::Cancelled)
 }
@@ -66,7 +62,7 @@ impl TryFrom<&funding::Movement> for Movement {
             let id = src
                 .wallet_id
                 .as_deref()
-                .filter(|s| is_hex(s, 32))
+                .filter(|s| is_lower_hex(s, 32))
                 .unwrap_or("movement");
             return Err(format!("exchange:{id}"));
         }
@@ -85,7 +81,28 @@ impl TryFrom<&funding::Movement> for Movement {
 }
 
 impl Service {
-    pub(crate) fn transfer_snapshot(&self) -> Result<ExchangeSnapshot, String> {
+    /// The exchange part of a transfer file. `without`: the owner confirmed a
+    /// file without it. That counts only for a state which cannot be read at
+    /// all, as after a move without its guard: no later opening would read it
+    /// either. The state itself is left as it is, and a known pending
+    /// operation still refuses.
+    pub(crate) fn transfer_section(&self, without: bool) -> Result<Option<ExchangeSnapshot>, String> {
+        if !self.damaged {
+            return self.transfer_snapshot().map(Some);
+        }
+        // Known only when the storage failed after a good opening.
+        ExchangeSnapshot::from_saved(&self.saved)?;
+        let file = self.file.as_ref().ok_or(INVALID)?;
+        match file.check_readable::<Saved>() {
+            Err(error) if error.kind() == std::io::ErrorKind::InvalidData => {
+                if without { Ok(None) } else { Err(UNREADABLE.into()) }
+            }
+            // The next opening may read it: a busy file, or a write to finish.
+            _ => Err(INVALID.into()),
+        }
+    }
+
+    fn transfer_snapshot(&self) -> Result<ExchangeSnapshot, String> {
         if self.damaged {
             return Err(INVALID.into());
         }
@@ -177,7 +194,7 @@ impl ExchangeSnapshot {
             || self
                 .history
                 .iter()
-                .any(|entry| !is_hex(&entry.wallet_id, 32) || !seen.insert(&entry.wallet_id))
+                .any(|entry| !is_lower_hex(&entry.wallet_id, 32) || !seen.insert(&entry.wallet_id))
             || self.token.as_ref().is_some_and(|token| {
                 let text = token.expose();
                 text.is_empty() || text.len() > 8192 || text.chars().any(char::is_control)
@@ -185,12 +202,12 @@ impl ExchangeSnapshot {
             || self
                 .remembered_owner
                 .as_deref()
-                .is_some_and(|id| !is_hex(id, 64))
+                .is_some_and(|id| !is_lower_hex(id, 64))
             || self.movement.as_ref().is_some_and(|item| {
                 !finished(item.stage)
                     || item.amount == 0
-                    || item.owner.as_deref().is_some_and(|id| !is_hex(id, 64))
-                    || item.wallet_id.as_deref().is_some_and(|id| !is_hex(id, 32))
+                    || item.owner.as_deref().is_some_and(|id| !is_lower_hex(id, 64))
+                    || item.wallet_id.as_deref().is_some_and(|id| !is_lower_hex(id, 32))
                     || (item.kind == Kind::Deposit && item.withdrawal_id.is_some())
             })
         {
@@ -275,6 +292,38 @@ mod tests {
             service.transfer_snapshot().err().as_deref(),
             Some("exchange:order")
         );
+        Ok(())
+    }
+
+    #[test]
+    fn only_an_unreadable_exchange_can_be_left_out_of_a_transfer() -> crate::checked::TestResult {
+        use crate::checked::Checked;
+        let (_home, places, secrets) =
+            crate::module_file::fixture(crate::connection::Route::pending(1))?;
+        let mut service = Service::new(&places, &secrets);
+        service.pending_transfer_test()?;
+        for without in [false, true] {
+            assert_eq!(service.transfer_section(without).err().as_deref(), Some("exchange:order"));
+        }
+        // a failed write keeps what is known of the order
+        service.damaged = true;
+        assert_eq!(service.transfer_section(true).err().as_deref(), Some("exchange:order"));
+        service.damaged = false;
+        service.seed_transfer_test()?;
+        assert!(service.transfer_section(true)?.is_some(), "a good state is never left out");
+        service.damaged = true;
+        assert_eq!(service.transfer_section(true).err().as_deref(), Some(INVALID), "the next opening reads it");
+        let file = service.file.as_ref().checked()?;
+        let state = file.directory().join("state.bin");
+        let witness = file.witness.directory().join("state.bin");
+        drop(service);
+        let before = std::fs::read(&state).checked()?;
+        std::fs::remove_file(&witness).checked()?;
+        let moved = Service::new(&places, &secrets);
+        assert!(moved.damaged);
+        assert_eq!(moved.transfer_section(false).err().as_deref(), Some(UNREADABLE));
+        assert!(moved.transfer_section(true)?.is_none());
+        assert!(std::fs::read(&state).checked()? == before && !witness.exists(), "nothing is pinned again");
         Ok(())
     }
 

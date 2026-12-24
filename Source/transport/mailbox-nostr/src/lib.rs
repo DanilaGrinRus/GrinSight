@@ -83,7 +83,8 @@ pub trait Connector {
 /// Timing of a mailbox.
 #[derive(Clone, Copy, Debug)]
 pub struct Timing {
-    /// How long a sealed message may wait at relays (whole seconds).
+    /// How long a sealed payment message may wait at relays (whole
+    /// seconds). Chat waits no longer than [`CHAT_WINDOW`].
     pub delivery_window: Duration,
     /// Longest wait for a relay to acknowledge a publication.
     pub publish_timeout: Duration,
@@ -138,6 +139,12 @@ impl Opening {
         self.result.as_ref().ok_or(SessionError::ConnectionFailed)?.as_ref().map_err(|e| *e)
     }
 }
+
+/// How long a sealed chat message may wait at relays, whatever the payment
+/// window is. A conversation recognises a repeated message only among the
+/// messages it still keeps, so a relay must not hand back older ones after
+/// every restart.
+pub const CHAT_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 /// Ids of messages that were marked done, kept so that the same message
 /// coming from another relay is let go there too.
@@ -349,23 +356,7 @@ impl<C: Connector> NostrMailbox<C> {
         replies: ReplyStore,
         timing: Timing,
     ) -> Result<Self, String> {
-        Self::start(keys, contacts, replies, timing, move |_| Ok(connector))
-    }
-
-    /// Like [`NostrMailbox::new`], for a connector that has to be made on
-    /// the mailbox's own runtime (the Tor client is one: it lives on the
-    /// runtime that bootstrapped it).
-    pub fn start<F>(
-        keys: Keys,
-        contacts: &[[u8; 32]],
-        replies: ReplyStore,
-        timing: Timing,
-        connect: F,
-    ) -> Result<Self, String>
-    where
-        F: FnOnce(&tokio::runtime::Runtime) -> Result<C, String>,
-    {
-        Self::start_with_groups(keys, contacts, replies, timing, connect, None)
+        Self::start_with_groups(keys, contacts, replies, timing, move |_| Ok(connector), None)
     }
 
     fn start_with_groups<F>(
@@ -775,7 +766,8 @@ impl<C: Connector> NostrMailbox<C> {
     fn remember(&mut self, incoming: &[u8; 32], stored: &StoredReply, deadline: Option<u64>) -> Result<(), StoreError> {
         let mut saved = self.replies.put_for_request(incoming, stored, deadline);
         if matches!(saved, Err(StoreError::Full)) {
-            self.reply_store_full = true;
+            // One contact at its own limit is no trouble of the store.
+            self.reply_store_full = self.replies.is_full().unwrap_or(true);
             if self.confirmed_reply_time > self.last_reclaim_time {
                 self.last_reclaim_time = self.confirmed_reply_time;
                 saved = self.replies.reclaim_confirmed(self.confirmed_reply_time)
@@ -947,7 +939,7 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
             if body.is_empty() || body.len() > MAX_MESSAGE_LEN {
                 return Err("the chat message is not usable".into());
             }
-            self.rt.block_on(seal_chat(&self.keys, contact, text, self.timing.delivery_window))
+            self.rt.block_on(seal_chat(&self.keys, contact, text, self.timing.delivery_window.min(CHAT_WINDOW)))
         } else if self.chat_only {
             return Err("this route carries chat only".into());
         } else {
@@ -1136,6 +1128,30 @@ impl<C: Connector> Mailbox for NostrMailbox<C> {
             (Some(p), Some(c)) if p != c => format!("Both channels failed. {p} / {c}"),
             (Some(p), Some(_)) => p,
         };
+        Some(fly_paycore_mailbox::plain_problem(&text))
+    }
+
+    /// Some relays do not answer while every role still has one that does.
+    /// A role with no relay left is `problem`'s to say.
+    fn notice(&mut self) -> Option<String> {
+        if self.problem().is_some() {
+            return None;
+        }
+        let mut used: Vec<usize> = self.chat_relays.clone();
+        if !self.chat_only {
+            used.extend(self.payment_relays.iter().copied());
+        }
+        used.sort_unstable();
+        used.dedup();
+        let down: Vec<usize> = used.iter().copied().filter(|r| self.trouble.get(*r).is_some_and(Option::is_some)).collect();
+        if down.is_empty() {
+            return None;
+        }
+        let words = self.last_trouble.filter(|r| down.contains(r))
+            .or_else(|| down.first().copied())
+            .and_then(|r| self.trouble.get(r)?.clone())
+            .unwrap_or_default();
+        let text = format!("{} of {} relays: {words}", down.len(), used.len());
         Some(fly_paycore_mailbox::plain_problem(&text))
     }
 }

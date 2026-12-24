@@ -229,23 +229,6 @@ impl Draft {
         }
         Ok(messages)
     }
-
-    /// Called on authenticated delivery, never when simply reading the queue.
-    pub fn delivered(&mut self, item: &Outbound) -> Result<()> {
-        let wire = URL_SAFE_NO_PAD.encode(&item.bytes);
-        let q = self
-            .queue
-            .iter_mut()
-            .find(|q| {
-                q.peer == item.peer
-                    && q.id == item.id
-                    && q.relay_key == item.nostr
-                    && q.outbound.as_ref() == Some(&wire)
-            })
-            .ok_or("unknown delivery")?;
-        q.delivered = true;
-        Ok(())
-    }
 }
 
 /// A persisted message for the encrypted Nostr transport.

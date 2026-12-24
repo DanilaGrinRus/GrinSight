@@ -471,6 +471,61 @@ fn wrong_endpoint_is_never_consumed_and_a_closed_later_range_survives_pause() ->
     Ok(())
 }
 
+/// A peer that was set back before and gives one header a reply does not
+/// keep the range: another peer goes on from where it stopped.
+#[test]
+fn a_peer_at_a_crawl_does_not_keep_a_range_from_a_better_one() -> TestResult {
+    let headers = fly_chain_state::testkit::Source::thin(16).headers();
+    let start = point(headers.first().checked()?);
+    let nodes = [Node::replying(&headers, false, None, 1)?, Node::whole_batches(&headers)?];
+    let root = tempfile::tempdir().checked()?;
+    let end = Hint::from(headers.last().checked()?);
+    let mut stage = open(root.path(), &nodes, start, vec![end], 1, MAX_AHEAD)?;
+    {
+        // both were slow once; the crawling one is asked first
+        let mut pool = lock(&stage.shared.peers);
+        for node in &nodes {
+            for _ in 0..3 {
+                pool.observe(node.addr, 1, Duration::from_secs(19));
+            }
+        }
+        assert_eq!(pool.candidates().first(), Some(&nodes.first().checked()?.addr));
+    }
+    let stop = AtomicBool::new(false);
+    let got = stage.next_batch(start, &stop).checked()?;
+    assert_eq!(got.as_slice(), headers.get(1..).checked()?);
+    stage.pause();
+    assert_eq!(lock(&nodes.first().checked()?.requested).as_slice(), &[0, 1, 2]);
+    assert_eq!(lock(&nodes.get(1).checked()?.requested).as_slice(), &[3]);
+    Ok(())
+}
+
+#[test]
+fn a_pause_ends_a_handshake_that_only_drips() -> TestResult {
+    let headers = fly_chain_state::testkit::Source::thin(4).headers();
+    let start = point(headers.first().checked()?);
+    let (addr, node) = crate::greeting::fixture::dripping().checked()?;
+    let root = tempfile::tempdir().checked()?;
+    let end = Hint::from(headers.last().checked()?);
+    let mut stage = open(root.path(), &[], start, vec![end], 1, MAX_AHEAD)?;
+    *lock(&stage.shared.peers) = Pool::new(Net::Automated, &[addr.to_string()], crate::net::Route::Native, Default::default());
+    stage.launch();
+    stage.fill();
+    let began = Instant::now();
+    while !lock(&stage.shared.sockets).values().any(|live| live.socket.is_some()) {
+        if began.elapsed() >= Duration::from_secs(1) {
+            return Err("the socket was not registered before the handshake".into());
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    assert!(lock(&stage.shared.sockets).values().all(|live| !live.greeted));
+    let began = Instant::now();
+    stage.pause();
+    assert!(began.elapsed() < Duration::from_millis(700), "{:?}", began.elapsed());
+    node.join().checked()?;
+    Ok(())
+}
+
 #[test]
 fn replacing_a_disconnected_peer_requests_from_the_partial_cursor() -> TestResult {
     let headers = fly_chain_state::testkit::Source::thin(16).headers();

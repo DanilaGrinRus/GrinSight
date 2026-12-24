@@ -546,9 +546,7 @@ mod tests {
 
     #[test]
     fn route_change_clears_wss_and_bridge_measurements_but_keeps_drafts() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         let view = app.global::<BearTransport>();
         let mut rows = relay_rows("wss://a.example", "wss://b.example");

@@ -9,6 +9,9 @@ use std::time::Duration;
 
 const MIN_HEADERS_PER_SECOND: u64 = 200;
 const SLOW_BATCHES: u8 = 3;
+/// Below this a peer is left again and again, not only once. An honest slow
+/// link is faster, and leaving it over and over costs more than it saves.
+const CRAWL_HEADERS_PER_SECOND: u64 = 25;
 
 /// Begin at the tip of the verified tail, then at distances 1, 2, 4, ...
 /// Include its earliest retained hash if it would otherwise be skipped.
@@ -54,7 +57,9 @@ impl Rates {
         self.speeds.retain(|addr, _| active(addr));
     }
 
-    /// True only when a peer newly reaches the back of the queue.
+    /// True when a peer is moved to the back of the queue: once for being
+    /// slow, and after every few batches in a row at a crawl. Otherwise one
+    /// real header per reply would let it hold a history range for good.
     pub(crate) fn observe(&mut self, addr: SocketAddr, count: usize, took: Duration) -> bool {
         if count == 0 {
             return false;
@@ -74,10 +79,15 @@ impl Rates {
             *speed = Speed::default();
             return false;
         }
-        speed.slow_in_a_row = speed.slow_in_a_row.saturating_add(1);
-        if speed.slow_in_a_row < SLOW_BATCHES || speed.moved_at != 0 {
+        if speed.moved_at != 0 && per_second >= CRAWL_HEADERS_PER_SECOND {
+            speed.slow_in_a_row = 0;
             return false;
         }
+        speed.slow_in_a_row = speed.slow_in_a_row.saturating_add(1);
+        if speed.slow_in_a_row < SLOW_BATCHES {
+            return false;
+        }
+        speed.slow_in_a_row = 0;
         self.moved = self.moved.saturating_add(1);
         speed.moved_at = self.moved;
         true
@@ -201,6 +211,25 @@ mod tests {
         assert!(!pool.observe(slow, 512, delay));
         pool.refresh();
         assert_eq!(pool.candidates(), [fast, slow]);
+    }
+
+    #[test]
+    fn a_peer_at_a_crawl_is_left_again_after_every_few_batches() {
+        let slow = SocketAddr::from(([127, 0, 0, 1], 9001));
+        let mut rates = Rates::default();
+        let delay = Duration::from_secs(19);
+        let mut last = 0;
+        for _ in 0..3 {
+            assert!(!rates.observe(slow, 1, delay));
+            assert!(!rates.observe(slow, 1, delay));
+            assert!(rates.observe(slow, 1, delay));
+            assert!(rates.rank(slow) > last, "it stays the last to be asked");
+            last = rates.rank(slow);
+        }
+        // a slow link that does bring headers is left only once
+        for _ in 0..9 {
+            assert!(!rates.observe(slow, 512, delay));
+        }
     }
 
     #[test]

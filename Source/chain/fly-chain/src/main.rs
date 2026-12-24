@@ -47,6 +47,7 @@ use fly_chain_headers::Net;
 use fly_paycore_chain_pipe::{serve, Config};
 #[cfg(feature = "qa-tools")]
 use fly_paycore_chain_port::ChainFeed;
+use grin_util::ToHex;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -55,8 +56,14 @@ use std::time::Duration;
 #[cfg(feature = "qa-tools")]
 use std::time::Instant;
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+/// A network named on the command line; "automated" only where `automated`.
+fn net_arg(name: &str, automated: bool) -> Option<Net> {
+    match name {
+        "main" => Some(Net::Main),
+        "test" => Some(Net::Test),
+        "automated" if automated => Some(Net::Automated),
+        _ => None,
+    }
 }
 
 /// Started by the wallet process.
@@ -119,14 +126,7 @@ fn trial_args(args: &[String]) -> Result<Trial, String> {
     while let Some(name) = it.next() {
         let value = it.next().ok_or_else(|| format!("{name} needs a value"))?;
         match name.as_str() {
-            "--network" => {
-                net = Some(match value.as_str() {
-                    "main" => Net::Main,
-                    "test" => Net::Test,
-                    "automated" => Net::Automated,
-                    _ => return Err("--network is main or test".to_string()),
-                })
-            }
+            "--network" => net = Some(net_arg(value, true).ok_or("--network is main or test")?),
             "--data" => data = Some(PathBuf::from(value)),
             "--peer" if peers.len() < 32 => peers.push(value.clone()),
             "--seconds" => seconds = value.parse().map_err(|_| "--seconds is a number".to_string())?,
@@ -268,7 +268,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
         if !now.ready {
             let line = describe(&now);
             if began.elapsed() >= limit {
-                println!("timeout: height={} hash={} ({line})", now.height, hex(&now.hash));
+                println!("timeout: height={} hash={} ({line})", now.height, now.hash.to_hex());
                 break 1;
             }
             if line != last && (last.is_empty() || last_shown.elapsed() >= Duration::from_secs(2)) {
@@ -286,7 +286,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!(
                 "state: height={} hash={} segments={} kept={} cut_bytes={}",
                 found.height,
-                hex(&found.hash),
+                found.hash.to_hex(),
                 found.segments,
                 found.kept,
                 found.cut_bytes
@@ -329,7 +329,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!(
                 "synced: height={} hash={} work={} headers={} seconds={:.1}",
                 now.height,
-                hex(&now.hash),
+                now.hash.to_hex(),
                 now.work,
                 now.height.saturating_sub(now.start),
                 began.elapsed().as_secs_f32()
@@ -342,7 +342,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!(
                 "collected: height={} hash={} unspent={} segments={} file_bytes={} seconds={:.1} check_ms={} take_ms={}",
                 done.height,
-                hex(&done.hash),
+                done.hash.to_hex(),
                 done.unspent,
                 done.segments,
                 done.file_bytes,
@@ -403,7 +403,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!(
                 "applied: height={} hash={} base={} blocks={} unspent={} file_bytes={} maturity_unknown_refusals={} seconds={:.1}",
                 done.height,
-                hex(&done.hash),
+                done.hash.to_hex(),
                 done.base,
                 done.height.saturating_sub(done.base),
                 done.unspent,
@@ -418,7 +418,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             println!(
                 "selected: height={} hash={} confirmed_time={} seconds={:.1}",
                 now.height,
-                hex(&now.hash),
+                now.hash.to_hex(),
                 confirmed_time.map_or("none".to_string(), |time| time.to_string()),
                 began.elapsed().as_secs_f32()
             );
@@ -426,7 +426,7 @@ fn run_trial(args: &[String], goal: Goal) -> ExitCode {
             break 0;
         }
         if began.elapsed() > limit {
-            println!("timeout: height={} hash={} ({})", now.height, hex(&now.hash), describe(&now));
+            println!("timeout: height={} hash={} ({})", now.height, now.hash.to_hex(), describe(&now));
             break 1;
         }
     };
@@ -498,7 +498,7 @@ fn run_proofs(args: &[String]) -> ExitCode {
         }
     }
     let hf4 = low;
-    println!("anchor: height={} hash={}; this program has verified {}..={}; headers of version 5 from {hf4}", anchor.height, hex(anchor.hash().as_bytes()), start, tip.height);
+    println!("anchor: height={} hash={}; this program has verified {}..={}; headers of version 5 from {hf4}", anchor.height, anchor.hash().to_hex(), start, tip.height);
     let mut kinds: Vec<Kind> = Vec::new();
     let mut add = |name: &'static str, tops: Vec<u64>| {
         if let Some(heights) = with_predecessors(&tops) {
@@ -958,7 +958,7 @@ fn run_point(args: &[String]) -> ExitCode {
         hash: fly_chain_headers::hash_bytes(&header),
         work: header.total_difficulty().to_num(),
     };
-    println!("point: height={at} hash={} work={} tip={}", hex(&asked.hash), asked.work, tip.height);
+    println!("point: height={at} hash={} work={} tip={}", asked.hash.to_hex(), asked.work, tip.height);
     let setup = fly_chain::accept::Setup::of(trial.net, &trial.data);
     let Some(asker) = setup.asker else {
         println!("failed: the secure channel to public nodes cannot be set up");
@@ -968,7 +968,7 @@ fn run_point(args: &[String]) -> ExitCode {
     for (source, voice) in setup.sources.iter().zip(&voices) {
         let said = match voice {
             Voice::Same => "the same header".to_string(),
-            Voice::Other(other) => format!("ANOTHER header: hash={} work={}", hex(&other.hash), other.total_difficulty),
+            Voice::Other(other) => format!("ANOTHER header: hash={} work={}", other.hash.to_hex(), other.total_difficulty),
             Voice::Silent(why) => format!("no answer: {why}"),
         };
         println!("said: {} ({}): {said}", source.host, source.group);
@@ -1036,7 +1036,7 @@ fn run_point(args: &[String]) -> ExitCode {
     let operators: Vec<&str> = origin.confirmed.iter().map(|c| c.group.as_str()).collect();
     println!(
         "made: height={at} hash={} kind=release confirmed_by={}",
-        hex(&asked.hash),
+        asked.hash.to_hex(),
         operators.join(",")
     );
     ExitCode::SUCCESS
@@ -1187,21 +1187,10 @@ fn main() -> ExitCode {
     fly_debug_log::dlog!(Chain, Info, "started: {}, version {}", args.first().map_or("the wallet's chain process", String::as_str), env!("CARGO_PKG_VERSION"));
     match args.first().map(String::as_str) {
         None => pipe(),
-        Some(action @ ("genesis-transfer-status" | "decline-genesis-transfer")) => {
+        Some("decline-genesis-transfer") => {
             let [_, network, dir] = args.as_slice() else { return ExitCode::from(2) };
-            let net = match network.as_str() {
-                "main" => Net::Main,
-                "test" => Net::Test,
-                #[cfg(feature = "test-net")]
-                "automated" => Net::Automated,
-                _ => return ExitCode::from(2),
-            };
-            let result = if action == "genesis-transfer-status" {
-                fly_chain::genesis_transfer_status(net, dir.as_ref())
-            } else {
-                fly_chain::decline_genesis_transfer(net, dir.as_ref())
-            };
-            match result {
+            let Some(net) = net_arg(network, cfg!(feature = "test-net")) else { return ExitCode::from(2) };
+            match fly_chain::decline_genesis_transfer(net, dir.as_ref()) {
                 Ok(receipt) => { println!("{receipt}"); ExitCode::SUCCESS }
                 Err(_) => ExitCode::FAILURE,
             }
@@ -1224,11 +1213,7 @@ fn main() -> ExitCode {
             const MAX_ADDRESS: usize = 512;
             const MAX_INPUT: usize = MAX_PEERS * (MAX_ADDRESS + 2);
             let [_, network, state, bridges, seconds] = args.as_slice() else { return ExitCode::from(2) };
-            let net = match network.as_str() {
-                "main" => Net::Main,
-                "test" => Net::Test,
-                _ => return ExitCode::from(2),
-            };
+            let Some(net) = net_arg(network, false) else { return ExitCode::from(2) };
             let Ok(seconds @ 1..=300) = seconds.parse::<u64>() else { return ExitCode::from(2) };
             let mut lines = String::new();
             let limit = u64::try_from(MAX_INPUT.saturating_add(1)).unwrap_or(u64::MAX);
@@ -1247,43 +1232,29 @@ fn main() -> ExitCode {
                 Err(error) => { eprintln!("probe-node: {error}"); ExitCode::from(3) }
             }
         }
-        Some("import-checkpoint" | "import-checkpoint-file") => {
-            eprintln!("a starting point from a file is not accepted");
-            ExitCode::from(2)
-        }
-        Some(command @ ("pack-checkpoint" | "pack-profile-checkpoint"
-            | "preview-checkpoint" | "preview-checkpoint-file" | "apply-checkpoint" | "apply-checkpoint-file" | "remove-waypoint")) => {
-            let net = match args.get(1).map(String::as_str) {
-                Some("main") => Net::Main,
-                Some("test") => Net::Test,
-                Some("automated") if cfg!(feature = "test-net") => Net::Automated,
-                _ => { eprintln!("expected main or test"); return ExitCode::from(2); }
+        Some(command @ ("pack-checkpoint" | "preview-checkpoint-file" | "apply-checkpoint-file" | "remove-waypoint")) => {
+            let Some(net) = args.get(1).and_then(|name| net_arg(name, cfg!(feature = "test-net"))) else {
+                eprintln!("expected main or test");
+                return ExitCode::from(2);
             };
             let result = match (command, args.get(2..).unwrap_or_default()) {
                 ("preview-checkpoint-file", [dir, file]) =>
-                    fly_chain::preview_checkpoint(net, dir.as_ref(), file.as_ref(), None).map(Some),
-                ("preview-checkpoint", [dir, point, proof]) =>
-                    fly_chain::preview_checkpoint(net, dir.as_ref(), point.as_ref(), Some(proof.as_ref())).map(Some),
+                    fly_chain::preview_checkpoint(net, dir.as_ref(), file.as_ref(), None),
                 ("apply-checkpoint-file", [dir, kind, id, file]) =>
-                    fly_chain::apply_checkpoint(net, dir.as_ref(), file.as_ref(), None, kind, id).map(Some),
-                ("apply-checkpoint", [dir, kind, id, point, proof]) =>
-                    fly_chain::apply_checkpoint(net, dir.as_ref(), point.as_ref(), Some(proof.as_ref()), kind, id).map(Some),
+                    fly_chain::apply_checkpoint(net, dir.as_ref(), file.as_ref(), None, kind, id),
                 ("remove-waypoint", [dir]) => return match fly_chain::archive_waypoint(dir.as_ref()) {
                     Ok(()) => { println!("{{\"removed\":true}}"); ExitCode::SUCCESS }
                     Err(e) => { eprintln!("could not archive waypoint: {e}"); ExitCode::FAILURE }
                 },
                 ("pack-checkpoint", [point, proof, dest]) =>
-                    fly_chain::pack_checkpoint(net, point.as_ref(), proof.as_ref(), dest.as_ref()).map(Some),
-                ("pack-profile-checkpoint", [dir, dest]) =>
-                    fly_chain::pack_profile_checkpoint(net, dir.as_ref(), dest.as_ref()),
+                    fly_chain::pack_checkpoint(net, point.as_ref(), proof.as_ref(), dest.as_ref()),
                 _ => { eprintln!("incorrect arguments to {command}"); return ExitCode::from(2); }
             };
             match result {
-                Ok(Some(pass)) => {
+                Ok(pass) => {
                     println!("{}", pass.as_json());
                     ExitCode::SUCCESS
                 }
-                Ok(None) => { eprintln!("no transferable active checkpoint"); ExitCode::from(3) }
                 Err(e) if fly_chain::checkpoint_from_other_start(&e) => { eprintln!("{e}"); ExitCode::from(4) }
                 Err(e) => { eprintln!("{command} failed: {e}"); ExitCode::FAILURE }
             }
@@ -1293,16 +1264,14 @@ fn main() -> ExitCode {
                 eprintln!("usage: verify-checkpoint main|test DIRECTORY_OR_FILE");
                 return ExitCode::from(2);
             };
-            let net = match network.as_str() {
-                "main" => Net::Main,
-                "test" => Net::Test,
-                "automated" if cfg!(feature = "test-net") => Net::Automated,
-                _ => { eprintln!("expected main or test"); return ExitCode::from(2); }
+            let Some(net) = net_arg(network, cfg!(feature = "test-net")) else {
+                eprintln!("expected main or test");
+                return ExitCode::from(2);
             };
             match fly_chain::check_exported_pair(net, std::path::Path::new(directory)) {
                 Ok(pass) => {
                     println!("GSHP1 sample verified: height={} hash={} samples={} kind={}; tip freshness unknown",
-                        pass.height, hex(&pass.hash), pass.points, pass.kind.name());
+                        pass.height, pass.hash.to_hex(), pass.points, pass.kind.name());
                     ExitCode::SUCCESS
                 }
                 Err(e) => { eprintln!("checkpoint verification failed: {e}"); ExitCode::FAILURE }

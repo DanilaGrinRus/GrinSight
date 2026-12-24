@@ -44,9 +44,7 @@ const LIST: Duration = Duration::from_secs(5);
 const FILE: Duration = Duration::from_secs(25);
 const REQUEST: Duration = Duration::from_secs(2);
 
-fn invalid(message: &'static str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message)
-}
+use crate::invalid_because as invalid;
 
 fn fixed<const N: usize>(stream: &mut impl Read) -> io::Result<[u8; N]> {
     let mut bytes = [0; N];

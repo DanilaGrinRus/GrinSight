@@ -49,7 +49,7 @@ public final class GenesisPowerTest {
         check(replacement != null && !power.accepts(dropped, 92_001));
         check(power.accepts(replacement, 92_002));
         HashSet<String> translations = new HashSet<>();
-        for (String language : new String[] {"en", "ru", "de", "fr", "zh", "ko", "ja"}) {
+        for (String language : new String[] {"en", "ru", "de", "fr", "zh", "ko", "ja", "tr", "es"}) {
             String shown = GenesisNotice.text(language, new GenesisPower.Progress("checking", true, 112, 145));
             check(shown.contains("112 / ~145") && translations.add(shown));
             check(!GenesisNotice.text(language, new GenesisPower.Progress("migrating", false, 112, -1)).contains(" / ~"));

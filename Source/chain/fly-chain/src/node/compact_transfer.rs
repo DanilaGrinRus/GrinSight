@@ -1,13 +1,12 @@
 //! Explicit desktop opt-in. Dedicated compact endpoints never share a Grin
 //! or a GSZKR socket. Ordinary PIBD remains available on any failure.
-use super::Node;
+use super::{invalid_data as invalid, Node};
 use crate::net::Route;
 use fly_chain_headers::{chain::sync_directory, hash_bytes, Net};
 use fly_chain_state::{archive::State, compact};
 use grin_core::core::BlockHeader;
 use std::{
-    fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, Write},
     net::{SocketAddr, TcpListener},
     path::{Path, PathBuf},
     sync::{
@@ -20,23 +19,8 @@ mod wire;
 
 const CACHE: &str = "compact-v1.bin";
 
-fn invalid() -> io::Error {
-    io::ErrorKind::InvalidData.into()
-}
-
 fn local(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
-    let meta = fs::symlink_metadata(path)?;
-    let len = usize::try_from(meta.len()).map_err(|_| invalid())?;
-    if !meta.is_file() || len == 0 || len > limit {
-        return Err(invalid());
-    }
-    let mut file = File::open(path)?;
-    let mut bytes = vec![0u8; len];
-    file.read_exact(&mut bytes)?;
-    if file.read(&mut [0])? != 0 {
-        return Err(invalid());
-    }
-    Ok(bytes)
+    crate::files::read_whole(path, limit)?.ok_or_else(|| io::ErrorKind::NotFound.into())
 }
 
 pub(super) fn cached(dir: &Path, header: &BlockHeader) -> Option<State> {

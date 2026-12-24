@@ -5,10 +5,11 @@
     clippy::arithmetic_side_effects
 )]
 
+use super::super::interop::{serving, Worker};
 use super::super::tests::local;
 use super::*;
 use std::{
-    io::{BufRead, Write},
+    io::Write,
     net::TcpListener,
     thread,
 };
@@ -210,18 +211,8 @@ fn gszkr_048_worker() -> io::Result<()> {
     use std::{
         env, fs,
         path::PathBuf,
-        process::{Child, Command, Stdio},
-        sync::mpsc,
+        process::{Command, Stdio},
     };
-    struct Worker(Child);
-    impl Drop for Worker {
-        fn drop(&mut self) {
-            if !matches!(self.0.try_wait(), Ok(Some(_))) {
-                let _ = self.0.kill();
-            }
-            let _ = self.0.wait();
-        }
-    }
     let exe = PathBuf::from(env::var_os("GSZKR_048_WORKER").unwrap());
     assert!(exe.is_absolute());
     let mut hash = Sha256::new();
@@ -254,20 +245,7 @@ fn gszkr_048_worker() -> io::Result<()> {
             .stdout(Stdio::piped())
             .spawn()?,
     );
-    let stdout = worker.0.stdout.take().unwrap();
-    let (tx, rx) = mpsc::channel();
-    let reader = thread::spawn(move || {
-        for line in io::BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Ok(event) = serde_json::from_str::<serde_json::Value>(&line) {
-                if event["event"] == "serving" {
-                    let _ = tx.send(event);
-                }
-            }
-        }
-    });
-    let event = rx
-        .recv_timeout(Duration::from_secs(45))
-        .map_err(io::Error::other)?;
+    let (event, reader) = serving(worker.0.stdout.take().unwrap())?;
     assert_eq!(event["boundary"], true);
     let reply = fetch_boundary(
         event["listen"].as_str().unwrap(),

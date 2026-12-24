@@ -343,9 +343,7 @@ mod tests {
     #[test]
     fn peer_limit_edits_coalesce_and_report_an_unavailable_host_after_close(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         app.set_page(1);
         wire(&app);

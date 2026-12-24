@@ -83,7 +83,12 @@ def run(host, mailbox, relay):
         wait_for("two wallets did not finish the contact phrase exchange", both_match)
         snapshots = []
         def saved_details(row):
-            return {field: row[field] for field in ("name", "key", "npub", "address", "checked")}
+            reach = row.get("reach", {})
+            relay = reach.get("nostr_relay", {})
+            require(set(reach) == {"nostr_relay"} and relay.get("ok") == 1
+                    and relay.get("failed") == 0 and isinstance(relay.get("last_ms"), int),
+                    "expected one relay acceptance, no inferred contact or payment reply")
+            return {field: row[field] for field in ("name", "key", "npub", "address", "checked", "reach")}
 
         for wallet, other in ((alice, bkey), (bob, akey)):
             messages = wallet.call("paycore.messages.list", {"key": other})["messages"]

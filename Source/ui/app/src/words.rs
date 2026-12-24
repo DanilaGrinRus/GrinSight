@@ -8,8 +8,7 @@
 //! keys: these are letters on their way to the wallet process.
 
 use crate::ui::{App, Words};
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use std::rc::Rc;
+use slint::{ComponentHandle, Model, SharedString};
 
 /// The list the wallet's words come from: the wallet's own copy of it.
 const LIST: &str = include_str!("../../../vendor/grin/keychain/src/wordlists/en.txt");
@@ -102,25 +101,21 @@ pub(crate) fn joined(cells: &[String]) -> String {
     cells.iter().map(|cell| cell.trim()).filter(|cell| !cell.is_empty()).collect::<Vec<_>>().join(" ")
 }
 
-fn lines(items: Vec<SharedString>) -> ModelRc<SharedString> {
-    ModelRc::from(Rc::new(VecModel::from(items)))
-}
-
 pub(crate) fn wire(app: &App) {
     let words = app.global::<Words>();
-    words.on_complete(|typed| lines(complete(&typed).into_iter().map(SharedString::from).collect()));
+    words.on_complete(|typed| crate::model(complete(&typed).into_iter().map(SharedString::from).collect()));
     words.on_shorter(|text| shorter(&text).into());
-    words.on_apart(|text| lines(apart(&text).into_iter().map(SharedString::from).collect()));
+    words.on_apart(|text| crate::model(apart(&text).into_iter().map(SharedString::from).collect()));
     words.on_fewer(|text| fewer(&text).into());
     words.on_spread(|cells, at, text| {
         let cells: Vec<String> = cells.iter().map(|cell| cell.to_string()).collect();
         // a cell below the first: the form is emptied
-        let Ok(at) = usize::try_from(at) else { return lines(vec![SharedString::new(); cells.len().clamp(1, COUNT)]) };
-        lines(spread(&cells, at, &text).into_iter().map(SharedString::from).collect())
+        let Ok(at) = usize::try_from(at) else { return crate::model(vec![SharedString::new(); cells.len().clamp(1, COUNT)]) };
+        crate::model(spread(&cells, at, &text).into_iter().map(SharedString::from).collect())
     });
     words.on_resized(|cells, count| {
         let cells: Vec<String> = cells.iter().map(|cell| cell.to_string()).collect();
-        lines(resized(&cells, usize::try_from(count).unwrap_or(COUNT)).into_iter().map(SharedString::from).collect())
+        crate::model(resized(&cells, usize::try_from(count).unwrap_or(COUNT)).into_iter().map(SharedString::from).collect())
     });
     words.on_listed(|text| i32::try_from(tokens(&text).len()).unwrap_or(0));
     words.on_joined(|cells| {

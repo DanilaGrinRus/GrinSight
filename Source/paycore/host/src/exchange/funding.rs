@@ -83,7 +83,22 @@ impl Movement {
 
     pub fn public(&self) -> Value {
         json!({"kind":self.kind,"stage":self.stage,"amount":self.amount,"fee":self.fee,"receive":self.receive,
-               "withdrawal_id":self.withdrawal_id,"unsigned_expires":self.unsigned_expires})
+               "withdrawal_id":self.withdrawal_id,"unsigned_expires":self.unsigned_expires,
+               "closed":self.closed_by_owner()})
+    }
+
+    /// The signed answer may have reached the exchange and no receipt came.
+    /// Neither the exchange nor time alone ends this.
+    pub fn in_doubt(&self) -> bool {
+        self.kind == Kind::Withdrawal && matches!(self.stage, Stage::Unknown | Stage::Starting)
+            && self.wallet_id.is_some() && self.unsigned_expires.is_none()
+    }
+
+    /// Every other cancelled withdrawal with a wallet id keeps the end of its
+    /// unsigned offer, so no stored field of its own is needed for this one.
+    pub fn closed_by_owner(&self) -> bool {
+        self.kind == Kind::Withdrawal && self.stage == Stage::Cancelled
+            && self.wallet_id.is_some() && self.unsigned_expires.is_none()
     }
 
     pub fn unsigned_expired(&self, now: u64) -> bool {
@@ -92,7 +107,10 @@ impl Movement {
     }
 
     pub fn reconcile(&self, bridge: &mut dyn Wallet, now: u64) -> Option<Stage> {
-        if matches!(self.stage, Stage::Confirmed | Stage::Cancelled) { return None; }
+        // the exchange may still pay a withdrawal the owner closed
+        if self.stage == Stage::Confirmed || (self.stage == Stage::Cancelled && !self.closed_by_owner()) {
+            return None;
+        }
         if self.kind == Kind::Withdrawal && self.awaiting() && self.unsigned_expires.is_some() {
             return self.unsigned_expired(now).then_some(Stage::Cancelled);
         }
@@ -120,6 +138,33 @@ fn reconcile_wallet_status(kind: Kind, status: &Value) -> Option<Stage> {
         Kind::Withdrawal => (status.get("known").and_then(Value::as_bool) == Some(true)
             && status.get("status").and_then(Value::as_str) == Some("confirmed")).then_some(Stage::Confirmed),
     }
+}
+
+/// What the wallet knows now of a withdrawal the exchange never answered for.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum Incoming {
+    Confirmed,
+    /// Not in the chain the wallet has read to its tip, or no draft at all.
+    Absent,
+    /// The chain is behind, or the payment is there and not settled yet.
+    Unsettled,
+}
+
+pub(super) fn incoming(bridge: &mut dyn Wallet, id: &str) -> Incoming {
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"paycore.receive.status","params":{"slate_id":id}});
+    let Ok(reply) = serde_json::from_str::<Value>(&bridge.call(&request.to_string())) else {
+        return Incoming::Unsettled;
+    };
+    if reply.pointer("/error/code").and_then(Value::as_i64) == Some(-32012) {
+        return Incoming::Absent;
+    }
+    let Some(status) = reply.get("result") else { return Incoming::Unsettled };
+    if reconcile_wallet_status(Kind::Withdrawal, status).is_some() {
+        return Incoming::Confirmed;
+    }
+    let absent = status.get("known").and_then(Value::as_bool) == Some(true)
+        && status.get("status").and_then(Value::as_str) == Some("not_confirmed");
+    if absent { Incoming::Absent } else { Incoming::Unsettled }
 }
 
 pub(super) fn nano(value: Amount) -> Option<u64> {

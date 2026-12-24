@@ -5,6 +5,7 @@
 //! key a contact's own invitation names.
 
 use super::{decode_hex, hex};
+use crate::connection::local_seconds as now;
 use crate::glaux_transport::Signal;
 use bip32::secp256k1::{elliptic_curve::sec1::ToSec1Point, SecretKey};
 use fly_paycore_bridge::ports::{Envelope, Mailbox, Published, TransportSpec};
@@ -12,7 +13,7 @@ use fly_paycore_mailbox::MESSAGE_PREFIX;
 use hkdf::Hkdf;
 use sha2::Sha256;
 use std::net::SocketAddr;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
 use zeroize::Zeroizing;
 
 const PREFIX: &str = "GXS1";
@@ -41,10 +42,6 @@ pub(crate) fn keys(root: &[u8; 32]) -> Option<Keys> {
         return Some(Keys { secret, public, store });
     }
     None
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|t| t.as_secs()).unwrap_or_default()
 }
 
 /// The words of a signal.

@@ -30,12 +30,13 @@ pub(crate) mod apart;
 pub(crate) mod address_book;
 mod connection;
 
-pub(crate) fn release_recipe() -> Option<(bool, Arc<str>)> { connection::release_recipe() }
+pub(crate) use connection::release_recipe;
 pub(crate) fn selected_release_route() -> Option<bool> { release_recipe().map(|(direct, _)| direct) }
 mod glaux;
 mod marketplace;
 mod modules_apart;
 mod payment_diagnostics;
+mod payment_steps;
 mod tx_observation;
 mod file_actions;
 use file_actions::wire_files;
@@ -48,10 +49,14 @@ use tor_status::{tor_ask, tor_reason, tor_step, TOR_ASK};
 #[cfg(any(test, feature = "qa-tools"))]
 pub(crate) use marketplace::wire_composer_helpers;
 mod other_coins;
+mod table;
+pub(crate) mod till;
+pub(crate) mod deals;
 mod card_ui;
 mod book;
 mod contact_phrase;
 mod contact_routes;
+mod channel_health;
 #[cfg(target_os = "android")]
 mod payment_notice;
 pub(crate) mod checkpoint;
@@ -75,6 +80,8 @@ mod sheets;
 mod more;
 mod password_change;
 mod transfer_file;
+#[cfg(target_os = "android")]
+pub(crate) use transfer_file::sweep_copies;
 mod network;
 mod wallet_open;
 mod host;
@@ -185,6 +192,7 @@ struct ContactRec {
     raw_name: String,
     /// This contact uses a pinned GlauxMail transport (I2P, direct, or both).
     glaux: bool,
+    channel_active: bool,
     needs_signed_invite: bool,
     glaux_route: glaux::Route,
     /// The contact's wallet address (`grin1…`), when one is stored.
@@ -264,6 +272,8 @@ struct SendRow {
     state: String,
     amount: u64,
     fee: u64,
+    // Value of held inputs, not the transfer plus its fee. Older hosts omit it.
+    reserved: Option<u64>,
     /// The recipient's reply is held by the wallet and waits for a signature.
     held: bool,
     /// The payment of an invoice.
@@ -297,6 +307,9 @@ struct SendRow {
     /// K198: the owner agreed to the direct way for this payment.
     direct: bool,
     delivery: Option<String>,
+    /// When the request sent to the contact stops waiting (Unix seconds).
+    /// Older hosts omit it.
+    delivery_until: Option<u64>,
     manual_reply: bool,
     broadcast_accepted: bool,
     broadcast_pending: bool,
@@ -304,6 +317,11 @@ struct SendRow {
 }
 
 impl SendRow {
+    fn closeable_interruption(&self) -> bool {
+        self.can_close_signing && self.state == "unknown" && self.kernel_height.is_none()
+            && !self.invoice && !self.locked && self.replaced_by.is_none()
+    }
+
     fn exact_kernel_height(&self) -> Option<u64> {
         self.kernel_height.filter(|_| !self.kernel_height_bound)
     }
@@ -352,6 +370,11 @@ struct IncomingRow {
     slate_id: String,
     /// The block its kernel was seen in.
     kernel_height: Option<u64>,
+    /// Its block passed while the wallet was away, and the search for old
+    /// outputs found the money: in the chain by this block at the latest.
+    found_by: Option<u64>,
+    /// That block is deep enough for "received", with the wallet at the tip.
+    found_settled: bool,
     kernel_excess: Option<String>,
     /// The reply made to it is kept by the wallet.
     reply_kept: bool,
@@ -363,6 +386,13 @@ struct IncomingRow {
     made: Option<u64>,
     /// Sender identified by the delivery service, if known.
     from: Option<String>,
+}
+
+impl IncomingRow {
+    /// Whether its money is in the chain, by its own block or by the search.
+    fn in_chain(&self) -> bool {
+        self.kernel_height.is_some() || self.found_by.is_some()
+    }
 }
 
 /// The wallet journal alone has no sender identity. Keep the delivery
@@ -424,6 +454,22 @@ struct FoundRow {
     height: u64,
     by_search: bool,
     coinbase: bool,
+}
+
+/// 0.5.9: a payment brought in from a transfer file. It is a record only.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct PastRow {
+    op: String,
+    slate_id: String,
+    incoming: bool,
+    invoice: bool,
+    value: u64,
+    fee: Option<u64>,
+    contact: Option<String>,
+    excess: Option<String>,
+    height: Option<u64>,
+    /// The block is only one by which the payment was there.
+    height_bound: bool,
 }
 
 /// One unspent output of the wallet, as the wallet lists it (K195).
@@ -549,20 +595,26 @@ fn confirmations(kernel: Option<u64>, tip: Option<u64>) -> Option<u64> {
 /// and a payment that is in a block is not said to be unconfirmed (O44):
 /// the line says where it is and that the wallet is catching up.
 fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, i32) {
-    if row.signature_unknown && row.kernel_height.is_none() {
+    if row.signature_unknown && !row.in_chain() {
+        if row.can_close_signing {
+            return (interrupted_signing().into(), 2);
+        }
         return (tr("Check this invoice. Its signing result is unknown.", "Требуется проверка счёта. Исход подписи неизвестен.").into(), 2);
     }
-    if row.key_reused && row.kernel_height.is_none() {
+    if row.key_reused && !row.in_chain() {
         return (tr("cancelled: its key is already used by another copy of this wallet. Issue it again.", "отменён: его ключ уже использован другой копией этого кошелька. Выставьте заново.").into(), 2);
     }
-    if row.abandoned && row.kernel_height.is_none() {
+    if row.abandoned && !row.in_chain() {
         return (tr("abandoned", "брошен").into(), 0);
     }
-    if row.session_expired && row.kernel_height.is_none() {
+    if row.session_expired && !row.in_chain() {
         return (tr("Invoice session ended. Check the payment before issuing a new invoice.", "Сеанс счёта завершён. Проверьте платёж, прежде чем выставить новый счёт.").into(), 2);
     }
-    if catching_up && row.kernel_height.is_some() {
+    if catching_up && row.in_chain() {
         return (tr("in a block · the wallet is catching up with the tip", "в блоке · кошелёк догоняет вершину").into(), 0);
+    }
+    if let (None, Some(by)) = (row.kernel_height, row.found_by) {
+        return (fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(by)]), if row.found_settled { 1 } else { 2 });
     }
     let have = confirmations(row.kernel_height, tip);
     match (row.status.as_str(), have) {
@@ -657,11 +709,6 @@ struct Flow {
     /// A message whose sending the wallet did not answer in time (audit 30 A4).
     unanswered_message: Option<chat::Unanswered>,
     history_cache: Option<HistoryCache>,
-    // The system picker owns a single export slot. A lock drops its UI owner.
-    #[cfg(target_os = "android")]
-    android_export: Option<i32>,
-    #[cfg(target_os = "android")]
-    android_transfer: bool,
     observation_pending: bool,
     gszkr: gszkr::Session,
     client: Option<Arc<Client>>,
@@ -682,6 +729,7 @@ struct Flow {
     ask: [usize; 3],
     contacts: Vec<ContactRec>,
     links: contact_routes::Links,
+    reach: HashMap<String, channel_health::Reach>,
     // Saved by stable key, resolved against the latest list only after other dialogs close.
     pending_comparisons: VecDeque<String>,
     waits: Vec<Wait>,
@@ -726,6 +774,8 @@ struct Flow {
     replies: HashMap<String, String>,
     /// The troubles seen since the wallet was opened.
     journal: crate::sync::Journal,
+    /// What the chain check was last seen to move, to name a stall.
+    watch: crate::sync::Watch,
     /// A change of auto-receive was asked and not answered yet.
     auto_pending: bool,
     /// The wallet has a Tor process for payments to an address.
@@ -793,6 +843,8 @@ struct Flow {
     network_settings: crate::NetworkSettings,
     applied_network: Option<crate::NetworkConfiguration>,
     network_retry: Option<NetworkRetry>,
+    /// How many sheets were closed: tells one opening of a sheet from the next (see [`Asker`]).
+    sheet_turn: u64,
     /// The signed payment whose text is open and can be sent to the network again.
     resend: Option<String>,
     contact_payments: contact_payment::Attempts,
@@ -827,6 +879,45 @@ thread_local! {
     static ANDROID_WINDOW: RefCell<Option<slint::Weak<App>>> = const { RefCell::new(None) };
     #[cfg(target_os = "android")]
     static SUSPENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// What was given to the system's window of files. The window locks the wallet
+/// while it is open, so this outlives the session, and the page of the
+/// password says how it ended.
+#[cfg(target_os = "android")]
+#[derive(Clone, Copy)]
+enum FileGiven { Export(i32), Transfer, Table }
+
+#[cfg(target_os = "android")]
+thread_local! {
+    static FILE_GIVEN: std::cell::Cell<Option<FileGiven>> = const { std::cell::Cell::new(None) };
+}
+
+#[cfg(target_os = "android")]
+fn file_given(app: &App, word: &str) {
+    let given = FILE_GIVEN.take();
+    if matches!(given, Some(FileGiven::Transfer)) && transfer_file::picked(app, word) { return; }
+    let note: String = match (given, word) {
+        (_, "cancelled") => return,
+        // the owner of the request is gone with an earlier run of the window
+        (None, _) => tr("Work with the file was interrupted. Do it again.", "Работа с файлом прервалась. Повторите её.").into(),
+        (Some(FileGiven::Transfer), "saved") => tr("Transfer file saved. Keep its password separate.",
+            "Файл переноса сохранён. Храните пароль отдельно.").into(),
+        (Some(FileGiven::Table), "saved") => tr("The table is saved.", "Таблица сохранена.").into(),
+        (Some(_), "saved") => tr("Saved", "Сохранено").into(),
+        (Some(_), name) if name.starts_with("grinsight-network-") =>
+            format!("{} · Download/{}", tr("Saved", "Сохранено"), name),
+        _ => tr("The file could not be written", "Файл не удалось записать").into(),
+    };
+    if app.get_page() == 0 { return app.set_login_note(note.into()); }
+    match given {
+        Some(FileGiven::Export(request)) => finish_export(app, request, note),
+        Some(FileGiven::Table) => {
+            app.global::<crate::ui::Till>().set_note(note.as_str().into());
+            app.global::<crate::ui::Marketplace>().set_deals_note(note.into());
+        }
+        _ => {}
+    }
 }
 
 /// Called on the Slint thread by the Activity lifecycle. Reuse the entire
@@ -885,6 +976,8 @@ fn suspend_action(page: i32, opening_loading: bool, busy: bool, opening_elapsed_
 #[cfg(any(target_os = "android", all(test, feature = "layout-audit")))]
 fn close_setup(app: &App) {
     wallet_open::wipe_words(app);
+    // a restore under way still reads its file and lets it go at its end
+    if !app.get_busy() { transfer_file::forget_copy(app); }
     app.set_flow_error(SharedString::new());
     app.set_create_step(0);
     app.set_page(0);
@@ -955,6 +1048,7 @@ fn end_session(app: Option<&App>) {
         card_ui::clear_v2(app);
         marketplace::clear(app);
         app.set_transfer_path(SharedString::new());
+        app.global::<crate::ui::CopyIn>().set_choosing(false);
         crate::event_log::clear_session(app);
         app.global::<crate::ui::Files>().invoke_clear_export();
         let connection = app.global::<crate::ui::ConnectionCheck>();
@@ -967,11 +1061,17 @@ fn end_session(app: Option<&App>) {
         chat_requests::forget(app);
         notices::forget(app);
         command_bar::clear_session(app);
+        till::clear(app);
+        #[cfg(target_os = "android")]
+        transfer_file::release_copy();
+        deals::clear(app);
         app.set_balance("—".into());
         app.set_balance_note(SharedString::new());
         app.set_incoming(SharedString::new());
         show_money(app, None);
         app.set_verified_good(false);
+        app.set_verified_calm(false);
+        app.set_state_note(SharedString::new());
         app.set_verified_chip(SharedString::new());
         app.set_verified(SharedString::new());
         app.set_address_groups(model(Vec::new()));
@@ -1010,7 +1110,6 @@ fn end_session(app: Option<&App>) {
         app.set_ops_went(SharedString::new());
         app.set_ops_tor_failed(0);
         app.set_ops_under_way(0);
-        app.set_recent_contacts(model(Vec::new()));
         app.set_contacts(model(Vec::new()));
         app.set_unread_contacts(0);
         app.set_contact_book_note(SharedString::new());
@@ -1140,7 +1239,7 @@ fn send_state(state: &str, invoice: bool, locked: bool) -> (&'static str, i32) {
         "finalized" if invoice => (tr("signed — whoever issued the invoice sends it to the network", "подписан — в сеть его отправляет тот, кто выставил счёт"), 2),
         "prepared" => (tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"), 2),
         "cancelled" => (tr("cancelled", "отменён"), 0),
-        "unknown" => (tr("Check this payment. Signing may have completed.", "Требуется проверка операции. Подпись могла состояться."), 2),
+        "unknown" => (tr("Signing outcome unknown. Check this payment before trying again.", "Исход подписи неизвестен. Проверьте платёж перед повторной попыткой."), 2),
         "awaiting_chain" => (tr("Waiting for the verified chain to sign. Funds are reserved.", "Ждём проверенную цепь, чтобы подписать платёж. Средства в резерве."), 2),
         "finalized" => (tr("signed, going to the network", "подписан, уходит в сеть"), 2),
         "confirmed" => (tr("in a block", "в блоке"), 0),
@@ -1150,7 +1249,14 @@ fn send_state(state: &str, invoice: bool, locked: bool) -> (&'static str, i32) {
     }
 }
 
+fn interrupted_signing() -> &'static str {
+    tr("Signing interrupted. No result was issued.", "Подпись прервалась. Результат не выдан.")
+}
+
 fn outgoing_words(row: &SendRow) -> (&'static str, i32) {
+    if row.closeable_interruption() {
+        return (interrupted_signing(), 2);
+    }
     if row.state == "prepared" && row.session_expired {
         return (tr("Signing session ended. Check this payment before starting a new Slatepack.", "Сеанс подписи завершён. Проверьте платёж перед новым обменом Slatepack."), 2);
     }
@@ -1168,7 +1274,7 @@ fn outgoing_words(row: &SendRow) -> (&'static str, i32) {
     send_state(&row.state, row.invoice, row.locked)
 }
 
-fn outgoing_caption(row: &SendRow, tip: Option<u64>) -> (String, i32) {
+fn outgoing_caption(row: &SendRow, tip: Option<u64>, k_conf: u64) -> (String, i32) {
     if row.kernel_history_uncovered && row.kernel_height.is_none() {
         return (tr("Could not verify this payment. Part of the kernel history is missing.", "Не удалось проверить платёж. Часть истории ядер недоступна.").into(), 2);
     }
@@ -1179,7 +1285,7 @@ fn outgoing_caption(row: &SendRow, tip: Option<u64>) -> (String, i32) {
         Some(_) if row.kernel_height_bound => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
         Some(have) if row.kernel_from_history =>
             fill(tr("Kernel proved in history · confirmations: {}", "Ядро доказано по истории · подтверждений: {}"), &[&crate::sync::spaced(have)]),
-        Some(have) if have >= 10 => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
+        Some(have) if have >= k_conf.max(1) => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
         Some(have) => fill(tr("in a block · confirmations: {}", "в блоке · подтверждений: {}"), &[&crate::sync::spaced(have)]),
         _ if row.kernel_history_reading =>
             tr("Checking payment in kernel history…", "Ищем подтверждение платежа в истории…").to_string(),
@@ -1292,14 +1398,18 @@ fn direct_note(waiting: bool, agreed: bool, tor_off: bool) -> &'static str {
 }
 
 /// Finish a local invoice with the payer’s answer. If an invoice is open,
-/// reject replies for any other invoice.
-fn finish_invoice(app: &App, expected: Option<String>, reply: String) {
+/// reject replies for any other invoice. `asker`: the window the reply was
+/// pasted into.
+fn finish_invoice(app: &App, asker: Asker, expected: Option<String>, reply: String) {
     let Some(client) = client() else { return };
     if reply.is_empty() {
         return sheet_error(app, tr("Paste the payer's answer", "Вставьте ответ плательщика"));
     }
-    app.set_sheet_busy(true);
-    app.set_sheet_error(SharedString::new());
+    // the text may have been read only after its window was closed
+    if asker.is_open(app) {
+        app.set_sheet_busy(true);
+        app.set_sheet_error(SharedString::new());
+    }
     spawn(
         app,
         move || {
@@ -1310,16 +1420,19 @@ fn finish_invoice(app: &App, expected: Option<String>, reply: String) {
             };
             client.call("paycore.invoice.finalize", json!({ "slate_id": id, "slate": reply }), SIGN).map(|_| Ok(id))
         },
-        |app, out: Result<Result<String, &'static str>, CallError>| match out {
-            Ok(Ok(id)) => {
-                with(|f| f.issued = None);
-                close_sheet(app);
-                show_signed_notice(app, id, Instant::now());
-                refresh(app);
+        move |app, out: Result<Result<String, &'static str>, CallError>| {
+            let open = asker.is_open(app);
+            asker.release(app);
+            match out {
+                Ok(Ok(id)) => {
+                    if open { close_sheet(app); }
+                    show_signed_notice(app, id, Instant::now());
+                    refresh(app);
+                }
+                Ok(Err(why)) => answer_error(app, open, why),
+                Err(CallError::Rpc { name, .. }) if name == "not_found" => answer_error(app, open, tr("This wallet made no such invoice", "Такого счёта этот кошелёк не выставлял")),
+                Err(e) => answer_error(app, open, say_invoice(&e)),
             }
-            Ok(Err(why)) => sheet_error(app, why),
-            Err(CallError::Rpc { name, .. }) if name == "not_found" => sheet_error(app, tr("This wallet made no such invoice", "Такого счёта этот кошелёк не выставлял")),
-            Err(e) => sheet_error(app, say_invoice(&e)),
         },
     );
 }
@@ -1334,7 +1447,7 @@ fn show_signed_notice(app: &App, id: String, now: Instant) {
 fn expire_signed_notice(app: &App, now: Instant, incoming: &[IncomingRow]) {
     let expired = with(|f| f.signed_invoice_notice.take_if(|(id, until)| {
         now >= *until || incoming.iter().any(|row| row.slate_id == *id
-            && (row.kernel_height.is_some() || row.status == "confirmed"))
+            && (row.in_chain() || row.status == "confirmed"))
     }).is_some());
     if expired {
         app.set_signed_notice(SharedString::new());
@@ -1674,8 +1787,7 @@ fn install_rest(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         let Some(flow) = with(|f| f.invoice.clone()) else { return };
         if app.get_sheet() != 10 || app.get_sheet_busy() { return; }
-        let replay = flow.existing_op.is_some();
-        pay_invoice(&app, flow, replay);
+        pay_invoice(&app, flow);
     });
 
     let weak = app.as_weak();
@@ -1695,6 +1807,7 @@ fn install_rest(app: &App) {
             return sheet_error(&app, tr("This is not a payment that can be accepted", "Это не платёж, который можно принять"));
         }
         app.set_sheet_busy(true);
+        let asked = flow.clone();
         spawn(
             &app,
             move || {
@@ -1716,43 +1829,51 @@ fn install_rest(app: &App) {
                 let reply_of = client.call("paycore.slate.read", json!({ "slate": s2 }), QUICK).ok().and_then(|r| text(&r, "slate_id"));
                 Ok::<_, CallError>((s2, reply_of, delivery))
             },
-            move |app, out| match out {
-                Ok((s2, reply_of, delivery)) => {
-                    refresh(app);
-                    if delivery == ReplyDelivery::Unconfirmed {
-                        return sheet_error(app, tr(
-                            "Reply delivery and queuing are unconfirmed. Retry to send the same saved reply.",
-                            "Отправка и постановка в очередь не подтверждены. Повторите приём, чтобы отправить тот же сохранённый ответ.",
-                        ));
-                    }
-                    with(|f| {
-                        if let Some(slate_id) = reply_of {
-                            f.replies.insert(slate_id, s2.clone());
+            move |app, out| {
+                let same = with(|f| f.receive.as_ref().is_some_and(|shown| shown.id == asked.id && shown.slate == asked.slate));
+                // the window may be closed by now, or ask about another payment
+                let open = same && app.get_sheet() == 5;
+                match out {
+                    Ok((s2, reply_of, delivery)) => {
+                        refresh(app);
+                        if delivery == ReplyDelivery::Unconfirmed {
+                            return answer_error(app, open, tr(
+                                "Reply delivery and queuing are unconfirmed. Retry to send the same saved reply.",
+                                "Отправка и постановка в очередь не подтверждены. Повторите приём, чтобы отправить тот же сохранённый ответ.",
+                            ));
                         }
-                        f.receive = None;
-                        if let Some(id) = &id {
-                            f.incoming.retain(|i| &i.id != id);
-                        }
-                    });
-                    if delivery == ReplyDelivery::Accepted {
-                        close_sheet(app);
-                    } else if delivery == ReplyDelivery::Expired {
-                        sheet_error(app, tr("The reply window has expired. Delivery was not confirmed.", "Срок отправки ответа истёк. Доставка не подтверждена."));
-                    } else {
-                        let help = if delivery == ReplyDelivery::Saved {
-                            tr("The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender.", "Ответ сохранён. Доставка не подтверждена. Кошелёк может повторить отправку. Можно передать этот же ответ отправителю вручную.")
-                        } else if tor_request.is_some() {
-                            tr("The reply was saved. Tor did not confirm it queued the reply. Pass this Slatepack to the sender by hand.", "Ответ сохранён. Tor не подтвердил, что взял его к отправке. Передайте этот Slatepack отправителю вручную.")
+                        with(|f| {
+                            if let Some(slate_id) = reply_of {
+                                f.replies.insert(slate_id, s2.clone());
+                            }
+                            if same { f.receive = None; }
+                            if let Some(id) = &id {
+                                f.incoming.retain(|i| &i.id != id);
+                            }
+                        });
+                        if delivery == ReplyDelivery::Accepted {
+                            if open { close_sheet(app); }
+                        } else if delivery == ReplyDelivery::Expired {
+                            answer_error(app, open, tr("The reply window has expired. Delivery was not confirmed.", "Срок отправки ответа истёк. Доставка не подтверждена."));
+                        } else if !open {
+                            // its window is gone, but the sender still needs the text
+                            app.set_wait_note(tr("The reply to a payment you accepted is saved, but its delivery is not confirmed. Open the payment in All payments, press “Show the Slatepack text” and pass the text to the sender by hand.", "Ответ на принятый вами платёж сохранён, но его доставка не подтверждена. Откройте платёж во «Всех операциях», нажмите «Показать текст Slatepack» и передайте текст отправителю вручную.").into());
                         } else {
-                            tr("Pass this text to the sender. The money arrives when they sign the payment and the transaction is in a block.", "Передайте этот текст отправителю. Деньги придут, когда он подпишет платёж и транзакция попадёт в блок.")
-                        };
-                        show_out(app, tr("Reply to the sender", "Ответ отправителю"), help, &s2, false);
+                            let help = if delivery == ReplyDelivery::Saved {
+                                tr("The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender.", "Ответ сохранён. Доставка не подтверждена. Кошелёк может повторить отправку. Можно передать этот же ответ отправителю вручную.")
+                            } else if tor_request.is_some() {
+                                tr("The reply was saved. Tor did not confirm it queued the reply. Pass this Slatepack to the sender by hand.", "Ответ сохранён. Tor не подтвердил, что взял его к отправке. Передайте этот Slatepack отправителю вручную.")
+                            } else {
+                                tr("Pass this text to the sender. The money arrives when they sign the payment and the transaction is in a block.", "Передайте этот текст отправителю. Деньги придут, когда он подпишет платёж и транзакция попадёт в блок.")
+                            };
+                            show_out(app, tr("Reply to the sender", "Ответ отправителю"), help, &s2, false);
+                        }
                     }
-                }
-                Err(e) => {
-                    // The draft may be durable even when sending its reply failed.
-                    refresh(app);
-                    sheet_error(app, say_tor(&e));
+                    Err(e) => {
+                        // The draft may be durable even when sending its reply failed.
+                        refresh(app);
+                        answer_error(app, open, say_tor(&e));
+                    }
                 }
             },
         );
@@ -1830,26 +1951,31 @@ fn install_rest(app: &App) {
         let added_name = typed_name.clone();
         let method = if params.get("key").is_some() { "paycore.contacts.set" } else { "paycore.contacts.add" };
         app.set_sheet_busy(true);
+        let asker = Asker::now(&app);
         spawn(
             &app,
             move || client.call(method, params, QUICK),
-            move |app, out| match out {
-                Ok(result) if result.get("added") == Some(&Value::Bool(false)) => {
-                    sheet_error(app, fill(tr("Already in contacts: {}", "Уже в контактах: {}"), &[saved.as_deref().unwrap_or_default()]));
-                }
-                Ok(_) => {
-                    if let Some(saved) = saved {
-                        if adding {
-                            contact_phrase::after_add(app, saved.clone());
-                            notices::note(app, notices::BOOK, &fill(tr("Contact added: {}", "Контакт добавлен: {}"), &[&added_name]), "");
-                        }
-                        with(|f| f.phrase_checks.saved(saved));
+            move |app, out| {
+                let open = asker.is_open(app);
+                asker.release(app);
+                match out {
+                    Ok(result) if result.get("added") == Some(&Value::Bool(false)) => {
+                        answer_error(app, open, fill(tr("Already in contacts: {}", "Уже в контактах: {}"), &[saved.as_deref().unwrap_or_default()]));
                     }
-                    close_sheet(app);
-                    refresh(app);
+                    Ok(_) => {
+                        if let Some(saved) = saved {
+                            if adding {
+                                contact_phrase::after_add(app, saved.clone());
+                                notices::note(app, notices::BOOK, &fill(tr("Contact added: {}", "Контакт добавлен: {}"), &[&added_name]), "");
+                            }
+                            with(|f| f.phrase_checks.saved(saved));
+                        }
+                        if open { close_sheet(app); }
+                        refresh(app);
+                    }
+                    Err(CallError::Rpc { name, .. }) if name == "invalid_params" => answer_error(app, open, tr("Broken message key", "Ключ для сообщений с ошибкой")),
+                    Err(e) => answer_error(app, open, say(&e)),
                 }
-                Err(CallError::Rpc { name, .. }) if name == "invalid_params" => sheet_error(app, tr("Broken message key", "Ключ для сообщений с ошибкой")),
-                Err(e) => sheet_error(app, say(&e)),
             },
         );
     });
@@ -1903,6 +2029,7 @@ fn install_rest(app: &App) {
             app.set_sheet_busy(false);
             app.global::<crate::ui::Files>().invoke_clear_export();
             if sheet == 1 {
+                deals::send_closed();
                 send_fee::close(&app);
                 clear_output_choice(&app);
             }
@@ -1915,6 +2042,7 @@ fn install_rest(app: &App) {
             app.set_collect_done(SharedString::new());
         }
         with(|f| {
+            f.sheet_turn = f.sheet_turn.wrapping_add(1);
             f.receive = None;
             f.invoice = None;
             f.invoice_pending = None;
@@ -1979,20 +2107,28 @@ fn cancel_op(app: &App, op: String, release: bool, listed: bool) {
     spawn(
         app,
         move || client.call("paycore.send.cancel", params, QUICK),
-        move |app, out| match out {
-            Ok(_) => {
-                with(|f| forget_cancelled(f, &op));
-                if !listed {
-                    close_sheet(app);
+        move |app, out| {
+            // the window that asked may be closed by now, or show another payment
+            let sheet = if release { 11 } else { 3 };
+            let open = !listed && app.get_sheet() == sheet && with(|f| {
+                let shown = if release { f.release.as_deref() } else { f.send.as_ref().map(|flow| flow.op.as_str()) };
+                shown == Some(op.as_str())
+            });
+            match out {
+                Ok(_) => {
+                    with(|f| forget_cancelled(f, &op));
+                    if open {
+                        close_sheet(app);
+                    }
+                    refresh(app);
                 }
-                refresh(app);
+                Err(e) if listed => {
+                    let note: SharedString = say_cancel(&e).into();
+                    app.global::<crate::ui::OpCancel>().set_error(note.clone());
+                    app.set_wait_note(note);
+                }
+                Err(e) => answer_error(app, open, say_cancel(&e)),
             }
-            Err(e) if listed => {
-                let note: SharedString = say_cancel(&e).into();
-                app.global::<crate::ui::OpCancel>().set_error(note.clone());
-                app.set_wait_note(note);
-            }
-            Err(e) => sheet_error(app, say_cancel(&e)),
         },
     );
 }
@@ -2116,13 +2252,13 @@ fn finish_opening(app: &App) {
     app.set_opening_loading(false);
 }
 
-fn open_after_refresh(app: &App, receipt: Option<&Value>) {
-    let Some(status) = receipt.and_then(|v| v.get("connection")).and_then(connection::HostStatus::read) else {
+fn open_after_refresh(app: &App, receipt: Option<Value>) {
+    let Some(status) = receipt.as_ref().and_then(|v| v.get("connection")).and_then(connection::HostStatus::read) else {
         app.invoke_leave();
         app.set_login_error(tr("The connection check could not start.", "Не удалось запустить проверку подключения.").into());
         return;
     };
-    if let Some(receipt) = receipt {
+    if let Some(receipt) = receipt.as_ref() {
         let profile = with(|f| f.profile.clone());
         crate::profile_settings::open(app, profile.as_deref(), receipt);
     }
@@ -2136,7 +2272,7 @@ fn open_after_refresh(app: &App, receipt: Option<&Value>) {
     show_opening_elapsed(app);
     app.set_opening_loading(true);
     connection::unlocked(app, status);
-    refresh(app);
+    read_with_receipt(app, true, receipt);
 }
 
 fn finish_open_if_ready(app: &App) {
@@ -2154,6 +2290,10 @@ fn finish_open_if_ready(app: &App) {
 }
 
 fn read_wallet(app: &App, after_action: bool) {
+    read_with_receipt(app, after_action, None);
+}
+
+fn read_with_receipt(app: &App, after_action: bool, receipt: Option<Value>) {
     let Some(client) = client() else {
         if app.get_opening_loading() {
             app.invoke_leave();
@@ -2166,7 +2306,7 @@ fn read_wallet(app: &App, after_action: bool) {
     }
     // the read an opening waits for asks only what the window needs to appear
     let first = with(|f| f.open_after_refresh && !f.open_view_ready);
-    spawn(app, chat_work(move |chat, network| gather(&client, chat, network, first)), move |app, view| {
+    spawn(app, chat_work(move |chat, network| gather(&client, chat, network, first, receipt)), move |app, view| {
         if !with(|f| f.refresh.finish()) {
             // An action completed during this read. Read its result before drawing.
             refresh(app);
@@ -2237,7 +2377,7 @@ fn settings_blocked_words(unreadable: Option<&str>) -> String {
 pub(crate) fn wire_qr(app: &App) {
     app.global::<crate::ui::Qr>().on_picture(|text| qr_picture(&text));
     card_ui::wire_owner(app);
-    app.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+    app.global::<crate::ui::Find>().on_matches(|name, part| fly_paycore_board_pipe::lower(&name).contains(fly_paycore_board_pipe::lower(&part).as_str()));
     let weak = app.as_weak();
     app.on_op_heads_day(move |at, filter, who, query| {
         let (Some(app), Ok(at)) = (weak.upgrade(), usize::try_from(at)) else { return false };
@@ -2267,7 +2407,7 @@ pub(crate) fn add_test_contact_for_card(npub: &str, address: &str) -> Option<()>
         shown: "Saved contact".into(),
         raw_name: "Saved contact".into(),
         glaux: false,
-        needs_signed_invite: false,
+        channel_active: true, needs_signed_invite: false,
         glaux_route: Default::default(),
         address: Some(address.into()),
         checked: true,
@@ -2369,6 +2509,8 @@ impl Live {
         marketplace::wire(app);
         modules_apart::wire(app);
         other_coins::wire(app);
+        till::wire(app);
+        deals::wire(app);
         wire_options(app, notes.clone());
         wire_wallets(app, notes.clone());
         new_wallet::wire(app);
@@ -2451,7 +2593,7 @@ impl Live {
                             password_change::unlocked();
                             with(|f| f.lock_unconfirmed = false);
                             app.set_login_note(SharedString::new());
-                            open_after_refresh(app, status.as_ref());
+                            open_after_refresh(app, status);
                         }
                         Ok(LoginOutcome::ShowBackup(words, password)) => {
                             with(|f| f.lock_unconfirmed = false);
@@ -2511,21 +2653,13 @@ impl Live {
                 #[cfg(target_os = "android")]
                 checkpoint::imports::android::resume(&app);
                 #[cfg(target_os = "android")]
+                transfer_file::resume_copy(&app);
+                #[cfg(target_os = "android")]
                 if let Some(word) = crate::export_android::take() {
                     if checkpoint::imports::android::picked(&word) { return; }
                     if checkpoint::receipts::picked(&app, &word) { return; }
-                    if transfer_file::picked(&app, &word) { return; }
-                    let Some(request) = with(|flow| flow.android_export.take()) else { return };
-                    if word.starts_with("grinsight-network-") {
-                        finish_export(&app, request, format!("{} · Download/{}", tr("Saved", "Сохранено"), word));
-                        return;
-                    }
-                    let note = match word.as_str() {
-                        "saved" => tr("Saved", "Сохранено"),
-                        "failed" => tr("The file could not be written", "Файл не удалось записать"),
-                        _ => "",
-                    };
-                    finish_export(&app, request, note.into());
+                    if transfer_file::copy_picked(&word) { return; }
+                    file_given(&app, &word);
                 }
             }
         });
@@ -2638,7 +2772,7 @@ impl Live {
             if cfg!(target_os = "android") {
                 app.invoke_leave();
             } else if confirmed {
-                open_after_refresh(app, Some(&status));
+                open_after_refresh(app, Some(status));
             } else {
                 with(|f| f.restart_after_lock = true);
                 app.invoke_leave();
@@ -2670,7 +2804,7 @@ pub fn snapshot_fill(app: &App, program: &Path, args: &[String]) -> Result<Host,
     client.call_secret("host.unlock", json!(null), "password", THROWAWAY, SLOW).map_err(|e| format!("host.unlock: {}", say(&e)))?;
     with(|f| f.client = Some(client.clone()));
     app.set_wallet_name(name(tr("test", "проба")));
-    apply(app, gather(&client, with(|f| f.chat.clone()), with(|f| f.testnet), false));
+    apply(app, gather(&client, with(|f| f.chat.clone()), with(|f| f.testnet), false, None));
     Ok(host)
 }
 

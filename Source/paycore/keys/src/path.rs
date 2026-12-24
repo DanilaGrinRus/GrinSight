@@ -125,11 +125,6 @@ impl KeyPath {
             }
         }
     }
-
-    /// Identifier of the account path `m/account/0`.
-    pub fn account_identifier(&self) -> Identifier {
-        ExtKeychain::derive_key_id(2, self.account(), 0, 0, 0)
-    }
 }
 
 /// Recognise an identifier recovered from a range proof. `None` for anything

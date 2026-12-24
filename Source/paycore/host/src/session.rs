@@ -7,7 +7,8 @@ use fly_paycore_bridge::ports::{JsonCodec, Ports};
 use fly_paycore_bridge::runner::NostrFactory;
 use fly_paycore_bridge::Bridge;
 use fly_paycore_guard_os::{OpenError as GuardError, Origin, OsGuard};
-use fly_paycore_store::{FsDir, GuardCheck, Identity, LockedDir, RootKey};
+use fly_paycore_store::{FsDir, Guard, GuardCheck, Identity, LockedDir, RootKey};
+use fly_paycore_wallet::transfer::{Restored, WalletSnapshot};
 use fly_paycore_wallet::Core;
 use grin_core::core::hash::Hashed;
 use grin_core::global::{self, ChainTypes};
@@ -166,6 +167,8 @@ pub(crate) enum Fail {
     NoJournal,
     /// A different copy already holds the legacy journal lock.
     BusyOtherCopy,
+    /// The copy brought to a restore is of another wallet.
+    OtherWallet,
     /// Anything else; the text names the step, never a secret.
     Other(String),
 }
@@ -211,31 +214,6 @@ fn chain_backups(profile: &Path, instance: &[u8; 16]) -> PathBuf {
     profile.join(format!("previous-chain-{}", hex(instance)))
 }
 
-/// The caller has stopped the chain worker. Hold the same journal lock as
-/// wallet open, including on retry, so another process cannot use the old
-/// chain while it is renamed. The single rename is the commit point.
-pub(crate) fn archive_chain(profile: &Path, instance: &[u8; 16]) -> std::io::Result<()> {
-    use fly_paycore_store::Dir;
-    if !previous_chain::directory(profile)? {
-        return Err(std::io::Error::other("expected the existing wallet profile"));
-    }
-    let journal = journal_dir(profile, instance);
-    if !previous_chain::directory(&journal)? {
-        return Err(std::io::Error::other("expected the existing wallet journal"));
-    }
-    let _lock = FsDir::new(&journal)?.lock()?;
-    let chain = chain_dir(profile, instance);
-    if !previous_chain::directory(&chain)? { return Ok(()); }
-    let backups = chain_backups(profile, instance);
-    if !previous_chain::directory(&backups)? { make_private_dir(&backups)?; }
-    let mut id = [0; 16];
-    getrandom::getrandom(&mut id).map_err(|_| std::io::Error::other("could not name backup"))?;
-    let slot = backups.join(hex(&id));
-    std::fs::create_dir(&slot)?;
-    std::fs::rename(chain, slot.join("chain"))?;
-    previous_chain::preserve(profile, instance, &slot)
-}
-
 /// Tor's files for payments to the address: of this wallet alone, so two
 /// wallets on one computer do not touch each other's Tor.
 fn onion_dir(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -266,6 +244,8 @@ pub(crate) fn forget(
         crate::board::directory(&places.profile, instance),
         crate::chat_requests::directory(&places.profile, instance),
         crate::senders::directory(&places.profile, instance),
+        crate::till::directory(&places.profile, instance),
+        crate::deals::directory(&places.profile, instance),
         exchange_dir(&places.profile, instance),
         chain_dir(&places.profile, instance),
         chain_backups(&places.profile, instance),
@@ -454,7 +434,15 @@ fn guard(places: &Places, secrets: &Secrets, reset: bool) -> Result<(OsGuard, Or
     let dir = guard_path(places, &secrets.instance).map_err(|_| other("the guard location could not be determined"))?;
     make_private_dir(&dir).map_err(|_| other("the guard directory could not be made"))?;
     let protector = protector(places, secrets);
-    match OsGuard::open(&dir, &protector) {
+    // A good key can lie beside a value that is cut short or altered. The
+    // store refuses such a value, so it is a damaged guard as well. Any other
+    // failure to read it (no access, a file in use) says nothing about the
+    // value: the store reports it, and it is never a reason to replace the key.
+    let found = OsGuard::open(&dir, &protector).and_then(|(guard, origin)| match guard.load() {
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => Err(GuardError::Damaged),
+        _ => Ok((guard, origin)),
+    });
+    match found {
         Ok(found) => Ok(found),
         Err(GuardError::Foreign | GuardError::Damaged) if reset => {
             OsGuard::reset(&dir, &protector).map_err(|_| other("the guard could not be reset"))
@@ -508,8 +496,9 @@ pub(crate) fn create(
     setup: &Setup,
     extra: &Value,
     restored: bool,
+    copy: Option<&WalletSnapshot>,
     mut unpublished: creation::UnpublishedProfile,
-) -> Result<creation::UnpublishedProfile, Fail> {
+) -> Result<(creation::UnpublishedProfile, Option<Restored>), Fail> {
     let (identity, maturity) = chain(secrets);
     let keychain = keychain(secrets)?;
     let journal = journal_dir(&places.profile, &secrets.instance);
@@ -523,6 +512,14 @@ pub(crate) fn create(
     let root = RootKey::new(*secrets.root);
     let mut core = Core::create_locked(locked, guard, &root, identity, keychain.clone(), secrets.account, maturity)
         .map_err(|_| other("the journal could not be created"))?;
+    let taken = copy.map(|copy| {
+        let own = core.receive_address().map_err(|_| other("the address could not be made"))?;
+        if hex(&own) != copy.address {
+            return Err(Fail::OtherWallet);
+        }
+        core.transfer_restore(copy).map_err(|_| other("the copy could not be written"))
+    }).transpose()?;
+    creation::checkpoint(extra, "after_transfer");
     if restored {
         core.old_search_start().map_err(|_| other("the journal could not be written"))?;
     } else {
@@ -534,7 +531,7 @@ pub(crate) fn create(
     if let Some(after_create) = setup.after_create {
         after_create(&mut core, &keychain, extra).map_err(Fail::Other)?;
     }
-    Ok(unpublished)
+    Ok((unpublished, taken))
 }
 
 /// Open the journal of an existing profile and put the bridge around it.
@@ -574,7 +571,6 @@ pub(crate) fn open(
                 .ok_or_else(|| other("the profile path is not text"))?
                 .to_string();
             let launcher = crate::chain::ChainLauncher {
-                inside: given.inside,
                 program: given.program.clone(),
                 peers: given.peers.clone(),
                 data_dir,

@@ -1,4 +1,4 @@
-import { Divider, Card, Btn, Chip, Muted, Ground, Icons, IconBtn, GrinSign, BtnKind, ToggleChip, OpCancelLine, CountBadge } from "parts.slint";
+import { Divider, Card, Btn, Chip, Muted, Ground, Icons, IconBtn, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
 import { People, PeoplePage } from "people.slint";
 import { PrivacyButton, BalanceEye } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
@@ -25,7 +25,7 @@ import { Marketplace, CommunicationTabs, BoardPanel } from "marketplace.slint";
 import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
 import { FoldHeading } from "app-login.slint";
-import { ChainGauge, StatusStrip, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
+import { ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
 import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCard, LinkCard, FirstSteps } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { GuideSigns } from "guide-buttons.slint";
@@ -168,6 +168,28 @@ component ProfileNotices inherits VerticalLayout {
 }
 
 // Use the same masking rule as the balance, including the totals.
+// 0.6.0: one line of the state sheet. tone: 0 the owner's choice or not in
+// use, 1 working, 2 needs attention, 3 coming up.
+component StateLine inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <int> tone;
+    spacing: 8px;
+    accessible-role: text;
+    accessible-label: root.label + ": " + root.value;
+    Text {
+        width: 16px;
+        text: root.tone == 1 ? "✓" : root.tone == 2 ? "!" : root.tone == 3 ? "●" : "○";
+        color: root.tone == 1 ? Theme.state-ok : root.tone == 2 || root.tone == 3 ? Theme.warn : Theme.muted;
+        font-size: 14px; vertical-alignment: center;
+    }
+    Text { text: root.label; color: Theme.text; font-size: 14px; vertical-alignment: center; }
+    Text {
+        text: root.value; color: root.tone == 2 ? Theme.warn : Theme.muted; font-size: 13px;
+        horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center; wrap: word-wrap;
+    }
+}
+
 component BalanceTools inherits VerticalLayout {
     callback open(int);
     spacing: 6px;
@@ -199,10 +221,6 @@ export component Dashboard inherits Rectangle {
         && (!root.nostr-on || Lamps.nostr-route == "tor")
         && (!Marketplace.board-enabled || Marketplace.board-route == "tor")
         && (!Marketplace.exchange-enabled || Marketplace.exchange-route == "tor");
-    private property <string> path-label: !root.tor-on ? @tr("Tor off")
-        : Lamps.tor-tone == 2 ? "Tor · !" : Lamps.tor-tone == 3 || ConnectionCheck.pending ? "Tor · …"
-        : Lamps.tor-tone != 1 ? "Tor · —" : root.some-direct ? @tr("Some direct")
-        : root.all-tor ? @tr("All via Tor") : @tr("Tor on");
     private property <bool> route-warning: ConnectionCheck.uses-tor && (
         (Lamps.nostr-route == "direct" && !ConnectionCheck.nostr-direct)
         || (Lamps.nostr-route == "tor" && ConnectionCheck.nostr-direct)
@@ -260,7 +278,6 @@ export component Dashboard inherits Rectangle {
     // 0.5.2: the whole list of what comes in, in a window
     callback incoming-all();
     in property <[Contact]> contacts;
-    in property <[int]> recent-contacts;
     in property <int> unread-contacts;
     in property <[Op]> ops;
     // 0.4.9A: every payment, for the filters of the small list and its details
@@ -270,7 +287,6 @@ export component Dashboard inherits Rectangle {
     in property <string> tor-line;
     in property <bool> link-good;
     in property <string> tx-line;
-    in property <bool> tx-good;
     in property <string> addr-line;
     in property <bool> addr-good;
     in property <string> auto-receive;
@@ -279,8 +295,6 @@ export component Dashboard inherits Rectangle {
     in property <bool> auto-known;
     in property <string> address-full;
     in property <string> app-version;
-    in property <[SyncRow]> sync-rows;
-    in property <[string]> sync-words;
     in property <int> tor-tone;
     in property <int> tx-tone;
     in property <int> addr-tone;
@@ -292,7 +306,6 @@ export component Dashboard inherits Rectangle {
     callback switch-nostr(bool);
     in property <int> active-problems;
     callback leave();
-    callback act(int, bool);
     callback open(int);
     callback chat(int);
     callback make-identity();
@@ -300,14 +313,12 @@ export component Dashboard inherits Rectangle {
     callback op-show(int);
     callback op-tor-retry(int);
     callback tor-options();
-    callback nostr-options();
     callback all-ops();
     // the conversation on the main screen (O63)
     in property <ConversationState> thread-state;
     private property <string> chat-key: root.thread-state.key;
     callback chat-send(string);
     callback contact-pay(int);
-    callback contact-remove(int);
     // O75: deleting a contact is asked in a window of its own; a phone's "⋯"
     callback ask-remove(int);
     callback ask-clear(int);
@@ -325,6 +336,15 @@ export component Dashboard inherits Rectangle {
     private property <bool> choosing-chat;
     changed chat-key => { root.choosing-chat = false; }
     property <bool> narrow: root.width < 760px;
+    in property <string> state-note;
+    in property <bool> verified-calm;
+    // 0.6.0: one word for the whole state. A problem is named by its own
+    // title; a connection without Tor and a new block are not problems.
+    private property <bool> settled: root.verified-good || root.verified-calm;
+    private property <bool> one-good: root.active-problems == 0 && root.state-note == "" && root.settled;
+    private property <string> one-word: root.state-note != "" ? root.state-note
+        : root.active-problems > 0 ? @tr("There are problems")
+        : root.settled ? @tr("Everything works") : root.verified-chip;
     private property <bool> compact-nav: root.narrow;
     // The phone shows one of four parts at a time; the bar at the bottom picks it.
     in-out property <int> phone-tab: 0;
@@ -372,7 +392,6 @@ export component Dashboard inherits Rectangle {
             board => { Marketplace.open-service(1); }
             exchange => { Marketplace.open-service(2); }
             settings => { root.open(16); }
-            lock => { root.leave(); }
         }
         VerticalLayout {
             horizontal-stretch: 1;
@@ -425,16 +444,18 @@ export component Dashboard inherits Rectangle {
                             }
                             flow-status := Rectangle {
                                 min-width: 72px;
-                                preferred-width: root.width < 980px ? 94px : 185px;
+                                preferred-width: root.width < 980px ? 94px : root.active-problems > 0 && root.width >= 1280px ? 300px : 185px;
                                 border-radius: Theme.corner(9px);
                                 border-width: status-focus.has-focus ? 1px : 0px;
                                 border-color: Theme.accent;
                                 background: flow-status-area.has-hover ? Theme.soft : transparent;
                                 accessible-role: button;
-                                private property <string> status: Gauge.at-tip && root.verified-good && Gauge.clock != ""
-                                    ? @tr("Synced in {}", Gauge.clock) : root.verified-chip;
+                                // 0.6.0: the same one word as on a phone; how long the check took is
+                                // said only while nothing is wrong
+                                private property <string> status: root.one-good && !Gauge.timing && Gauge.clock != ""
+                                    ? @tr("Synced in {}", Gauge.clock) : root.one-word;
                                 accessible-label: self.status;
-                                accessible-action-default => { root.open(15); }
+                                accessible-action-default => { root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); }
                                 HorizontalLayout {
                                     padding-left: 6px;
                                     padding-right: 6px;
@@ -444,11 +465,11 @@ export component Dashboard inherits Rectangle {
                                         width: 8px;
                                         height: 8px;
                                         border-radius: 4px;
-                                        background: root.verified-good ? Theme.state-ok : Theme.muted;
+                                        background: root.one-good ? Theme.state-ok : root.active-problems > 0 ? Theme.warn : Theme.muted;
                                     } }
                                     Text {
-                                        text: root.width < 980px && root.verified-good && !Gauge.timing ? @tr("Ready") : flow-status.status;
-                                        color: root.verified-good ? Theme.text : Theme.muted;
+                                        text: root.width < 980px && root.one-good && !Gauge.timing ? @tr("Ready") : flow-status.status;
+                                        color: root.one-good || root.active-problems > 0 ? Theme.text : Theme.muted;
                                         font-size: root.width < 980px ? 12px : 13px;
                                         vertical-alignment: center;
                                         min-width: 0px;
@@ -458,20 +479,11 @@ export component Dashboard inherits Rectangle {
                                 }
                                 status-focus := FocusScope {
                                     key-pressed(event) => {
-                                        if event.text == " " || event.text == "\n" { root.open(15); return accept; }
+                                        if event.text == " " || event.text == "\n" { root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); return accept; }
                                         reject
                                     }
                                 }
-                                flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { status-focus.focus(); root.open(15); } }
-                            }
-                            flow-tor := ToggleChip {
-                                text: root.path-label;
-                                foreground: self.warning ? Theme.warn : self.selected && !root.some-direct ? Theme.text : Theme.muted;
-                                background: self.hovered ? Theme.soft : transparent;
-                                selected: root.tor-on && Lamps.tor-tone == 1;
-                                warning: root.tor-on && Lamps.tor-tone == 2;
-                                leading-icon: self.warning ? Icons.caution : root.width < 900px ? "" : Icons.shield;
-                                clicked => { if root.tor-on { root.link-open = true; } else { root.tor-menu = true; } }
+                                flow-status-area := TouchArea { mouse-cursor: pointer; clicked => { status-focus.focus(); root.open(root.active-problems > 0 || root.state-note != "" ? 19 : 15); } }
                             }
                         }
                     }
@@ -570,7 +582,10 @@ export component Dashboard inherits Rectangle {
                                 color: Theme.muted;
                                 font-size: 13px;
                             }
+                            // 0.6.0: once the check is done the word in the header says so. The
+                            // row keeps its place: finishing the check must not move the buttons.
                             flow-sync-place := BalanceSync {
+                                visible: !root.settled || Money.searching;
                                 search-progress: root.search-progress;
                                 verified: root.verified-good;
                                 status: root.sync-readiness;
@@ -729,10 +744,6 @@ export component Dashboard inherits Rectangle {
                                 phrase: root.phrase;
                                 phrase-label: root.phrase-label;
                                 identity-made: root.identity-made;
-                                tor-on: root.tor-on;
-                                nostr-on: root.nostr-on;
-                                link-good: root.link-good;
-                                addr-good: root.addr-good;
                                 auto-receive: root.auto-receive;
                                 auto-on: root.auto-on;
                                 auto-known: root.auto-known;
@@ -744,7 +755,6 @@ export component Dashboard inherits Rectangle {
                                 open-sync => { root.open(15); }
                             }
                             PaymentDelivery {
-                                compact: true;
                                 tor-on: root.tor-on;
                                 nostr-on: root.nostr-on;
                                 link-good: root.link-good;
@@ -954,24 +964,25 @@ export component Dashboard inherits Rectangle {
         PhoneTop {
             wallet-name: root.shown-name == "" ? "GrinSight" : root.shown-name;
             network: root.network;
-            verified-chip: root.verified-chip;
-            verified-good: root.verified-good;
             active-problems: root.active-problems;
-            status => { root.phone-status = true; }
             problems => { root.open(19); }
             lock => { root.leave(); }
         }
         if !Device.phone: WalletReleaseLine { version: root.app-version; }
         HorizontalLayout {
             spacing: 8px;
-            Btn { kind: tonal; size: S; leading-icon: GuideSigns.network; text: @tr("Network center"); clicked => { root.link-open = true; } }
             PhoneStatus {
-                limit: max(90px, root.width - 222px);
-                text: root.verified-chip;
-                good: root.verified-good;
+                limit: max(90px, root.width - 84px);
+                text: root.one-word;
+                good: root.one-good;
                 clicked => { root.phone-status = true; }
             }
             Rectangle { horizontal-stretch: 1; }
+            Btn {
+                kind: tonal; size: S; leading-icon: GuideSigns.network; text: "";
+                accessible-label: @tr("Network center");
+                clicked => { root.link-open = true; }
+            }
         }
         if root.profile-notice: ProfileNotices {
             retired-point-path: root.retired-point-path;
@@ -1003,7 +1014,11 @@ export component Dashboard inherits Rectangle {
                             details-shown: root.phone-details;
                             details => { root.phone-details = !root.phone-details; }
                         }
+                        // 0.6.0: a finished check is said once, by the word above the card
                         phone-sync-place := BalanceSync {
+                            // the row stays one element, so it comes back in place when the check starts again
+                            height: root.settled && !Money.searching ? 0px : 32px;
+                            visible: !root.settled || Money.searching;
                             search-progress: root.search-progress;
                             verified: root.verified-good;
                             status: root.sync-readiness;
@@ -1031,7 +1046,7 @@ export component Dashboard inherits Rectangle {
                     }
                 }
                 if root.phone-tab == 0 && (root.phone-details || Glaux.reply-window-expired): PaymentDelivery {
-                    compact: true; tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good;
+                    tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good;
                 }
                 if ConnectionCheck.offer != "" && root.in-main: Card {
                     VerticalLayout {
@@ -1091,7 +1106,6 @@ export component Dashboard inherits Rectangle {
                     connection => { root.link-open = true; }
                     settings => { root.open(16); }
                     problems => { root.open(19); }
-                    lock => { root.leave(); }
                 }
                 if root.in-more: RequisitesCard {
                     narrow: true;
@@ -1101,10 +1115,6 @@ export component Dashboard inherits Rectangle {
                     phrase: root.phrase;
                     phrase-label: root.phrase-label;
                     identity-made: root.identity-made;
-                    tor-on: root.tor-on;
-                    nostr-on: root.nostr-on;
-                    link-good: root.link-good;
-                    addr-good: root.addr-good;
                     auto-receive: root.auto-receive;
                     auto-on: root.auto-on;
                     auto-known: root.auto-known;
@@ -1159,24 +1169,47 @@ export component Dashboard inherits Rectangle {
     }
     // the mark of the header, opened: where the wallet stands and what it is connected through
     if root.compact-nav && root.phone-status: Sheet {
-        title: root.verified-chip;
+        // 0.6.0: the state in the words of what the owner can do, then four
+        // lines of what it rests on; the technical view is one step further
+        title: root.one-word;
         close => { root.phone-status = false; }
-        Text { text: root.verified; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+        Text {
+            text: !root.settled ? root.verified
+                : root.active-problems > 0 ? @tr("You can pay and receive. Something needs a look: open Problems.")
+                : @tr("You can pay and receive.");
+            color: Theme.text; font-size: 14px; wrap: word-wrap;
+        }
+        if root.active-problems > 0: Btn {
+            kind: tonal; size: S;
+            text: @tr("Problems") + " · " + root.active-problems;
+            clicked => { root.phone-status = false; root.open(19); }
+        }
         if Gauge.shown: ChainGauge { clicked => { root.phone-status = false; root.open(15); } }
-        StatusStrip {
-            compact: true;
-            tor-tone: root.tor-tone;
-            tor-line: root.tor-line;
-            tx-tone: root.tx-tone;
-            tx-line: root.tx-line;
-            addr-tone: root.addr-tone;
-            addr-line: root.addr-line;
-            tor-on: root.tor-on;
-            nostr-on: root.nostr-on;
-            verified-chip: root.verified-chip;
-            verified-good: root.verified-good;
-            connection => { root.phone-status = false; root.link-open = true; }
-            open(n) => { root.phone-status = false; root.open(n); }
+        StateLine {
+            label: @tr("Grin network");
+            value: root.settled ? @tr("checked") : root.verified-chip;
+            tone: root.settled ? 1 : 3;
+        }
+        StateLine {
+            label: @tr("Your address");
+            value: !root.tor-on ? @tr("off") : root.addr-good ? @tr("reachable") : @tr("not reachable yet");
+            tone: !root.tor-on ? 0 : root.addr-good ? 1 : 3;
+        }
+        StateLine {
+            label: @tr("Messages");
+            value: !root.nostr-on ? @tr("off") : root.link-good ? @tr("working")
+                : Lamps.nostr-tone == 2 ? @tr("not working") : @tr("connecting");
+            tone: !root.nostr-on ? 0 : root.link-good ? 1 : Lamps.nostr-tone == 2 ? 2 : 3;
+        }
+        StateLine {
+            label: @tr("Privacy");
+            value: !root.tor-on ? @tr("without Tor")
+                : Lamps.tor-tone == 2 ? @tr("Tor is not working")
+                : Lamps.tor-tone == 3 || ConnectionCheck.pending ? @tr("Tor is connecting")
+                : root.some-direct ? @tr("some connections are direct")
+                : root.all-tor ? @tr("everything through Tor") : @tr("through Tor");
+            tone: !root.tor-on ? 0 : Lamps.tor-tone == 2 ? 2 : Lamps.tor-tone == 3 || ConnectionCheck.pending ? 3
+                : root.some-direct ? 0 : 1;
         }
         HorizontalLayout {
             spacing: 8px;

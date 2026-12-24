@@ -12,7 +12,7 @@ use grin_core::core::hash::{Hash, Hashed};
 use grin_core::core::{BlockHeader, OutputIdentifier, Segment, SegmentIdentifier, TxKernel};
 use grin_util::secp::pedersen::RangeProof;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::net::SocketAddr;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -41,11 +41,7 @@ fn unreadable_archive(dir: &Path, block: Hash) -> io::Result<bool> {
 }
 
 fn save_unreadable_archive(dir: &Path, block: Hash) -> io::Result<()> {
-    let mut pending = tempfile::NamedTempFile::new_in(dir)?;
-    pending.write_all(block.as_bytes())?;
-    pending.as_file().sync_all()?;
-    pending.persist(dir.join(UNREADABLE_ARCHIVE)).map_err(|error| error.error)?;
-    fly_chain_headers::chain::sync_directory(dir)
+    crate::files::store(dir, UNREADABLE_ARCHIVE, block.as_bytes(), true)
 }
 
 /// How many segments of this height are asked for ahead.

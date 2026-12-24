@@ -470,8 +470,6 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     /// The mailbox authenticates the envelope ID and sender. Bind each
     /// approval to the decoded S1 until it is answered, declined or reoffered.
     approvals: VecDeque<delivery::Approval>,
-    /// Smallest amount answered by unattended receive through the mailbox.
-    min_auto_amount: u64,
     auto_reply_budget: AutoReplyBudget,
     /// Invalid messages per sender, in memory only.
     strikes: BTreeMap<[u8; 32], u32>,
@@ -504,8 +502,6 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     chain_sync_tail: Option<SyncTail>,
     /// Starts the transport whenever the identity or the contacts change.
     factory: Option<ports::MailboxFactory>,
-    /// Why the transport is not running, if the factory failed.
-    transport_error: Option<String>,
     /// How long the chain layer was waited for; see `paycore.chain.timing`.
     asked: Asked,
     /// Whether the chain process has acknowledged cleanup after a completed search.

@@ -1,7 +1,7 @@
 //! The language setting is shared by Slint and messages from Rust.
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const CODES: [&str; 7] = ["en", "ru", "de", "fr", "zh", "ko", "ja"];
+const CODES: [&str; 9] = ["en", "ru", "de", "fr", "zh", "ko", "ja", "tr", "es"];
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 include!(concat!(env!("OUT_DIR"), "/messages.rs"));
 
@@ -29,6 +29,20 @@ pub(crate) fn tr(en: &'static str, ru: &'static str) -> &'static str {
     translate(ACTIVE.load(Ordering::Relaxed), en, ru)
 }
 
+/// A label as the window shows it: words that only Slint uses are in the
+/// catalogue and not among the messages of Rust.
+#[cfg(all(test, feature = "layout-audit"))]
+pub(crate) fn shown(en: &'static str, ru: &'static str) -> &'static str {
+    let said = tr(en, ru);
+    let catalogue = match CODES.get(ACTIVE.load(Ordering::Relaxed)) {
+        Some(&"tr") => include_str!("../lang/tr/LC_MESSAGES/fly-ui.po"),
+        Some(&"es") => include_str!("../lang/es/LC_MESSAGES/fly-ui.po"),
+        _ => return said,
+    };
+    let mut lines = catalogue.lines().skip_while(|line| *line != format!("msgid {en:?}"));
+    lines.nth(1).and_then(|line| line.strip_prefix("msgstr \"")?.strip_suffix('"')).unwrap_or(said)
+}
+
 #[cfg(test)]
 pub(crate) const PALETTES: [(crate::ui::Tint, &str, &str); 3] = [
     (crate::ui::Tint::Aurora, "aurora", "Сияние"),
@@ -53,7 +67,7 @@ mod tests {
 
     /// Audit 26 A2: what the window says about a sent transaction (who has
     /// seen it, that this confirms nothing, the block and its confirmations)
-    /// is said in German, French, Chinese, Korean and Japanese too.
+    /// is said in German, French, Chinese, Korean, Japanese, Turkish and Spanish too.
     #[test]
     fn the_words_about_a_sent_transaction_are_in_every_language() {
         for en in [

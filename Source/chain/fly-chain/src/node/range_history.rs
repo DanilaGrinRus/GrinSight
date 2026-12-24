@@ -82,11 +82,9 @@ impl Candidate {
             return Err("m6_header_version");
         }
         let out = self.point.outputs();
-        if out.output_mmr_size() != header.output_mmr_size
-            || out.leaves() != header.output_mmr_count()
-            || out.output_root().as_slice() != header.output_root.as_bytes()
-            || out.range_proof_root().as_slice() != header.range_proof_root.as_bytes()
-        {
+        let output = header.output_root.as_bytes().try_into().map_err(|_| "m6_header_roots")?;
+        let proof = header.range_proof_root.as_bytes().try_into().map_err(|_| "m6_header_roots")?;
+        if !out.matches_header(header.output_mmr_size, output, proof) || out.leaves() != header.output_mmr_count() {
             return Err("m6_header_roots");
         }
         Ok(())

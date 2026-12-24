@@ -55,6 +55,24 @@ def windows_names(script, release):
     return run.stdout.split()
 
 
+def android_names(release, xt=False):
+    # The folder is not part of the name; both the signed and the unsigned name are read.
+    naming = lines("build-android.ps1", r"\s*(\$mark = |\$apk = Join-Path )")
+    program = "\n".join([
+        "$ErrorActionPreference = 'Stop'",
+        f". '{SOURCE / 'package-version.ps1'}'",
+        f"$LocalXT = ${str(xt).lower()}",
+        f"$version = '{'XT' if xt else '9.9.9'}'",
+        "$label = 'arm64'",
+        "$out = [IO.Path]::GetTempPath()",
+        *(line + ("; Split-Path $apk -Leaf" if "$apk = " in line else "") for line in naming),
+        "exit 0",
+    ])
+    run = subprocess.run([POWERSHELL, "-NoProfile", "-NonInteractive", "-Command", "-"], input=program,
+                         env=environment(release), capture_output=True, text=True, errors="replace", check=True)
+    return run.stdout.split()
+
+
 def shell_names(program, release):
     run = subprocess.run([BASH, "-s"], input=program, env=environment(release),
                          capture_output=True, text=True, errors="replace", check=True)
@@ -121,6 +139,14 @@ class PackageNames(unittest.TestCase):
                 self.assertEqual(windows_names("run-onefile.ps1", release), [portable])
                 self.assertEqual(both[0], portable + ".exe")
                 self.assertEqual(both[1], windows_names("run-installer.ps1", release)[0] + ".exe")
+
+    @unittest.skipUnless(POWERSHELL, "needs PowerShell")
+    def test_android(self):
+        for release in (True, False):
+            with self.subTest(release=release):
+                self.check(android_names(release), release, [
+                    "GrinSight-9.9.9-android-arm64.apk", "GrinSight-9.9.9-android-arm64-UNSIGNED.apk"])
+        self.assertEqual(android_names(False, xt=True)[0], "GrinSight-XT-android-arm64.apk")
 
     @unittest.skipUnless(BASH, "needs bash")
     def test_linux(self):

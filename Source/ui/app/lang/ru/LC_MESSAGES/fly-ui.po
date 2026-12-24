@@ -114,9 +114,6 @@ msgstr "Дальше"
 msgid "Add a contact"
 msgstr "Добавить контакт"
 
-msgid "Payment delivery"
-msgstr "Доставка платежей"
-
 msgid "Available "
 msgstr "Доступно "
 
@@ -135,9 +132,6 @@ msgstr "Задать"
 msgid "Close"
 msgstr "Закрыть"
 
-msgid "Emerald"
-msgstr "Изумруд"
-
 msgid "Name"
 msgstr "Имя"
 
@@ -155,9 +149,6 @@ msgstr "Кому"
 
 msgid "No contacts yet"
 msgstr "Контактов пока нет"
-
-msgid "Ice"
-msgstr "Лёд"
 
 msgid "Bear crafts"
 msgstr "Медвежьи поделки"
@@ -179,12 +170,6 @@ msgstr "Архивировать повреждённые сообщения"
 
 msgid "My details"
 msgstr "Мои реквизиты"
-
-msgid "Instrument"
-msgstr "Прибор"
-
-msgid "Honey"
-msgstr "Мёд"
 
 msgid "Back"
 msgstr "Назад"
@@ -222,12 +207,6 @@ msgstr "Отменить платёж"
 msgid "Send"
 msgstr "Отправить"
 
-msgid "Send directly"
-msgstr "Отправлять напрямую"
-
-msgid "Send directly if Tor fails"
-msgstr "Отправлять напрямую, если Tor не дошёл"
-
 msgid "VERIFIED"
 msgstr "ПРОВЕРЕНО"
 
@@ -263,9 +242,6 @@ msgstr "Получить"
 
 msgid "After unlocking, the wallet finds its money in the chain by itself — this can take a while."
 msgstr "После входа кошелёк сам найдёт свои деньги в цепи — это может занять время."
-
-msgid "Recent payments"
-msgstr "Последние операции"
 
 msgid "Choose a password"
 msgstr "Придумайте пароль"
@@ -330,23 +306,14 @@ msgstr "Сохраняю…"
 msgid "Total to be spent"
 msgstr "Спишется всего"
 
-msgid "Chain starting point"
-msgstr "Стартовая точка цепи"
-
 msgid "Amount, GRIN"
 msgstr "Сумма, GRIN"
-
-msgid "Theme"
-msgstr "Тема"
 
 msgid "Theme: "
 msgstr "Тема: "
 
 msgid "Phrase to find you in Nostr"
 msgstr "Фраза для поиска в Nostr"
-
-msgid "B/W"
-msgstr "Ч/Б"
 
 msgid "Reading…"
 msgstr "Читаю…"
@@ -426,9 +393,6 @@ msgstr "После подписи платёж отменить нельзя. О
 msgid "Do not pay"
 msgstr "Не платить"
 
-msgid "An invoice is paid from “Receive”: paste its text there."
-msgstr "Счёт оплачивается из окна «Получить»: вставьте туда его текст."
-
 msgid "Review the payment reserve"
 msgstr "Проверка резерва платежа"
 
@@ -455,9 +419,6 @@ msgstr "Неполадки"
 
 msgid "Nothing went wrong since the wallet was opened."
 msgstr "С открытия кошелька неполадок не было."
-
-msgid "soon"
-msgstr "скоро"
 
 msgid "By hand: every payment is a text you pass on yourself."
 msgstr "Вручную: каждый платёж — текст, который вы передаёте сами."
@@ -500,9 +461,6 @@ msgstr "Платёж уйдёт через Tor прямо кошельку по 
 
 msgid "You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."
 msgstr "Текст вы передаёте сами и вставляете ответ. Счёт оплачивается из «Получить»: вставьте его текст там."
-
-msgid "Send over Tor"
-msgstr "Отправить через Tor"
 
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "Ваш адрес. Платёж, отправленный на него через Tor, придёт сам, пока кошелёк открыт; отправитель может указать его и для подтверждения платежа."
@@ -612,9 +570,6 @@ msgstr "Бледное кольцо — не начато. Кольцо — ид
 msgid "Which characters a password may have"
 msgstr "Какие символы подходят для пароля"
 
-msgid "Messages (Nostr)"
-msgstr "Сообщения (Nostr)"
-
 msgid "Switch off"
 msgstr "Выключить"
 
@@ -692,9 +647,6 @@ msgstr "Состояние"
 
 msgid "Everything is hidden"
 msgstr "Всё скрыто"
-
-msgid "Outputs"
-msgstr "Выходы"
 
 msgid "Let the wallet choose the outputs"
 msgstr "Пусть выходы выберет кошелёк"
@@ -855,9 +807,6 @@ msgstr "Вид"
 msgid "Language"
 msgstr "Язык"
 
-msgid "Safety"
-msgstr "Безопасность"
-
 msgid "Hide what the program reports"
 msgstr "Скрыть, что сообщает программа"
 
@@ -878,9 +827,6 @@ msgstr "Действия с контактом"
 
 msgid "you have paid them · check code not compared"
 msgstr "вы ему платили · код не сверен"
-
-msgid "check code not compared"
-msgstr "код не сверен"
 
 msgid "Find a contact"
 msgstr "Найти контакт"
@@ -1284,9 +1230,6 @@ msgstr "Установщик не смог завершить обновлени
 msgid "Try again"
 msgstr "Повторить"
 
-msgid "Connect directly"
-msgstr "Подключиться напрямую"
-
 msgid "Install it over this version. Removing GrinSight first deletes the wallet files on this phone."
 msgstr "Устанавливайте поверх этой версии. Если сначала удалить GrinSight, файлы кошельков на этом телефоне удалятся."
 
@@ -1584,9 +1527,6 @@ msgstr "Там, где Tor блокируют, попытка подключен
 msgid "Confirm address update"
 msgstr "Подтвердить смену адреса"
 
-msgid "Copy link"
-msgstr "Скопировать ссылку"
-
 msgid "Copy the card"
 msgstr "Скопировать визитку"
 
@@ -1857,9 +1797,6 @@ msgstr "Заголовок объявления"
 msgid "Listings and replies use their own keys. You decide when to share your contact details."
 msgstr "Объявления и отклики используют свои ключи. Вы сами решаете, когда делиться контактами."
 
-msgid "Market"
-msgstr "Рынок"
-
 msgid "Minimum deposit"
 msgstr "Минимум для ввода"
 
@@ -2121,9 +2058,6 @@ msgstr "Можно ли отменить?"
 msgid "Cancellation could not be confirmed"
 msgstr "Отмену не удалось подтвердить"
 
-msgid "Category"
-msgstr "Категория"
-
 msgid "Deposit"
 msgstr "Ввод"
 
@@ -2253,9 +2187,6 @@ msgstr "Цепь проверена"
 msgid "Sending"
 msgstr "Отправка"
 
-msgid "Address"
-msgstr "Адрес"
-
 msgid "in reserve"
 msgstr "в резерве"
 
@@ -2325,9 +2256,6 @@ msgstr "Счёт"
 msgid "Download v{} from the release page and install it over this version."
 msgstr "Скачайте v{} со страницы выпуска и установите поверх этой версии."
 
-msgid "Snowflake: slower"
-msgstr "Snowflake: медленнее"
-
 msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
 msgstr "Tor идёт через Snowflake. Это медленнее: подключение к Nostr может занять 3–5 минут, платежи могут уходить дольше."
 
@@ -2382,9 +2310,6 @@ msgstr "Свернуть"
 msgid "Expand"
 msgstr "Развернуть"
 
-msgid "Funds"
-msgstr "Средства"
-
 msgid "How it works"
 msgstr "Как это устроено"
 
@@ -2393,9 +2318,6 @@ msgstr "В кошельке"
 
 msgid "Last price"
 msgstr "Последняя цена"
-
-msgid "Last trade"
-msgstr "Последняя сделка"
 
 msgid "Last trade at {}"
 msgstr "Последняя сделка в {}"
@@ -2552,9 +2474,6 @@ msgstr "Стоит в стакане: {} GRIN."
 
 msgid "Without Tor, OrkoSwap and your internet provider see your device's address."
 msgstr "Без Tor биржа OrkoSwap и ваш провайдер видят адрес вашего устройства."
-
-msgid "directly, without Tor"
-msgstr "напрямую, без Tor"
 
 msgid "Press Back again to leave the wallet"
 msgstr "Нажмите «Назад» ещё раз, чтобы выйти из кошелька"
@@ -2871,9 +2790,6 @@ msgstr "Очистить слова"
 msgid "Open this address in Tor Browser, make the account there, confirm the email and switch on 2FA."
 msgstr "Откройте этот адрес в Tor Browser, создайте там аккаунт, подтвердите почту и включите 2FA."
 
-msgid "Have a look"
-msgstr "Посмотреть"
-
 msgid "Look at the market"
 msgstr "Посмотреть рынок"
 
@@ -2891,9 +2807,6 @@ msgstr "В этом сеансе ошибок нет."
 
 msgid "Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."
 msgstr "Откройте доску объявлений или биржу с главного экрана. У каждого объявления свои ключи. Вы сами решаете, когда делиться своими контактами."
-
-msgid "identity confirmed"
-msgstr "личность подтверждена"
 
 msgid "details match · confirm it"
 msgstr "реквизиты совпали · подтвердите"
@@ -2984,9 +2897,6 @@ msgstr "Свернуть"
 
 msgid "via Tor"
 msgstr "через Tor"
-
-msgid "Open the board in a window of its own"
-msgstr "Открыть доску в отдельном окне"
 
 msgid "Any password will do, even a simple one, or none at all. Without a password the file is plain text: whoever gets it reads everything in it. The password is the file’s own, not the wallet’s."
 msgstr "Подойдёт любой пароль, даже простой, или вообще никакого. Без пароля файл — обычный текст: кто его получит, прочитает всё. Это пароль файла, а не кошелька."
@@ -3138,9 +3048,6 @@ msgstr "Сохранить в файл"
 msgid "I agree: contacts with my invitation see my IP address"
 msgstr "Согласен: контакты с моим приглашением увидят мой IP-адрес"
 
-msgid "Open the listing"
-msgstr "Открыть объявление"
-
 msgid "Manage coins"
 msgstr "Управление монетами"
 
@@ -3170,9 +3077,6 @@ msgstr "OrkoSwap временно закрыл пополнение GRIN."
 
 msgid "OrkoSwap has closed GRIN withdrawals for now."
 msgstr "OrkoSwap временно закрыл вывод GRIN."
-
-msgid "Deposits and withdrawals"
-msgstr "Пополнения и выводы"
 
 msgid "No deposits or withdrawals from this wallet yet."
 msgstr "С этого кошелька ещё не было пополнений и выводов."
@@ -3279,9 +3183,6 @@ msgstr "Проверяем доску…"
 msgid "Show my contact"
 msgstr "Показать мой контакт"
 
-msgid "Incoming payments"
-msgstr "Входящие"
-
 msgid "All ({})"
 msgstr "Все ({})"
 
@@ -3296,12 +3197,6 @@ msgstr "Убедитесь, что экран никто не видит"
 
 msgid "Open wallet {}"
 msgstr "Открыть кошелёк {}"
-
-msgid "Command"
-msgstr "Команда"
-
-msgid "Everything"
-msgstr "Всё"
 
 msgid "No operations yet"
 msgstr "Операций пока нет"
@@ -3408,9 +3303,6 @@ msgstr "Вернуть их"
 msgid "Look for a copy on Nostr"
 msgstr "Найти копию в Nostr"
 
-msgid "After a restore from the words: the wallet asks the relays for the copy through Tor and offers what the book lacks."
-msgstr "После восстановления по словам: кошелёк спрашивает копию у релеев через Tor и предлагает то, чего нет в книге."
-
 msgid "Turning the copy off replaces it on the relays with an empty one and asks them to delete it. The book on this device stays as it is."
 msgstr "Выключение заменит копию на релеях пустой и попросит их её удалить. Книга на этом устройстве останется как есть."
 
@@ -3437,9 +3329,6 @@ msgstr "Уведомления"
 
 msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
 msgstr "Уведомлений нет. Здесь появятся платежи от контактов и их этапы, запросы платежа и отклики на объявления."
-
-msgid "Interface"
-msgstr "Интерфейс"
 
 msgid "The open wallet locks first. Then this one opens with its password."
 msgstr "Сначала запирается открытый кошелёк. Затем этот открывается своим паролем."
@@ -3483,12 +3372,6 @@ msgstr "Доска пока недоступна: ждём Nostr."
 msgid "Where is the first window?"
 msgstr "Где первое окно?"
 
-msgid "Tor on"
-msgstr "Tor вкл."
-
-msgid "Tor off"
-msgstr "Tor выкл."
-
 msgid "Wallets"
 msgstr "Кошельки"
 
@@ -3530,9 +3413,6 @@ msgstr "Пропустить"
 
 msgid "Getting started opens by itself once, when a new or restored wallet is first opened. It leads through the connection, messages, the board and the exchange. Open it again here."
 msgstr "«Начало работы» открывается само один раз — при первом входе в новый или восстановленный кошелёк. Там подключение, сообщения, доска и биржа. Открыть его снова можно здесь."
-
-msgid "other wallets"
-msgstr "другие кошельки"
 
 msgid "Name of this wallet"
 msgstr "Имя этого кошелька"
@@ -4194,9 +4074,6 @@ msgstr "сумма, GRIN"
 msgid "By hand · Slatepack"
 msgstr "Вручную · Slatepack"
 
-msgid "Vivid"
-msgstr "Яркая"
-
 msgid "Relays"
 msgstr "Релеи"
 
@@ -4281,9 +4158,6 @@ msgstr "Не опубликовано"
 msgid "Journal: contacts"
 msgstr "Журнал: контакты"
 
-msgid "Classifieds are off"
-msgstr "Доска объявлений выключена"
-
 msgid "Nothing yet in this session."
 msgstr "В этом сеансе пока ничего."
 
@@ -4301,9 +4175,6 @@ msgstr "Уведомления"
 
 msgid "Other networks"
 msgstr "Другие сети"
-
-msgid "Activity"
-msgstr "Активность"
 
 msgid "Contacts and notices"
 msgstr "Контакты и уведомления"
@@ -5125,9 +4996,6 @@ msgstr "Для раздачи проверенных публичных точе
 msgid "Enable sharing"
 msgstr "Включить раздачу"
 
-msgid "Proof"
-msgstr "Доказательство"
-
 msgid "Archive"
 msgstr "Архив"
 
@@ -5197,17 +5065,8 @@ msgstr "Изменить"
 msgid "Enter a positive price with up to nine decimal places."
 msgstr "Укажите цену больше нуля, до девяти знаков после запятой."
 
-msgid "Photos"
-msgstr "Фотографии"
-
 msgid "Camera"
 msgstr "Камера"
-
-msgid "Cover"
-msgstr "Обложка"
-
-msgid "Previous"
-msgstr "Назад"
 
 msgid "Loading…"
 msgstr "Загружаем…"
@@ -5368,9 +5227,6 @@ msgstr "Выбраны четыре файла. После импорта это
 
 msgid "Profile transfer file"
 msgstr "Файл переноса"
-
-msgid "Save an encrypted copy"
-msgstr "Сохранить зашифрованную копию"
 
 msgid "Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret."
 msgstr "В файле будут контакты, переписка, история платежей, настройки, ключи связи и сохранённый токен биржи. Слов восстановления в нём нет. Храните файл в секрете."
@@ -5863,17 +5719,8 @@ msgstr "Файл переноса"
 msgid "Who can contact me first"
 msgstr "Кто может писать первым"
 
-msgid "Some direct"
-msgstr "Часть напрямую"
-
-msgid "All via Tor"
-msgstr "Всё через Tor"
-
 msgid "Details missing"
 msgstr "Нет реквизитов"
-
-msgid "Service"
-msgstr "Служба"
 
 msgid "Recommended"
 msgstr "Рекомендуем"
@@ -6015,3 +5862,399 @@ msgstr "Приоритет оплаты: Nostr → Tor → GlauxMail"
 
 msgid "Open in a separate window"
 msgstr "Открыть в отдельном окне"
+
+msgid "Recent failure"
+msgstr "Недавний сбой"
+
+msgid "Save a copy"
+msgstr "Сохранить копию"
+
+msgid "Check a copy"
+msgstr "Проверить копию"
+
+msgid "The file is opened with its password and read. Nothing is written and this wallet is not changed."
+msgstr "Файл открывается своим паролем и читается. Ничего не записывается, этот кошелёк не меняется."
+
+msgid "Transfer file (.gst)"
+msgstr "Файл переноса (.gst)"
+
+msgid "Check the file"
+msgstr "Проверить файл"
+
+msgid "Save an encrypted copy or check one"
+msgstr "Сохранить зашифрованную копию или проверить её"
+
+msgid "Everything works"
+msgstr "Всё работает"
+
+msgid "Advice"
+msgstr "Советы"
+
+msgid "Nothing is broken. You decide whether to follow it."
+msgstr "Ничего не сломано. Следовать им или нет, решаете вы."
+
+msgid "There are problems"
+msgstr "Есть неполадки"
+
+msgid "Progress"
+msgstr "Ход платежа"
+
+msgid "You can pay and receive."
+msgstr "Платить и получать можно."
+
+msgid "You can pay and receive. Something needs a look: open Problems."
+msgstr "Платить и получать можно. Кое-что требует внимания: откройте «Неполадки»."
+
+msgid "Grin network"
+msgstr "Сеть Grin"
+
+msgid "Your address"
+msgstr "Ваш адрес"
+
+msgid "Privacy"
+msgstr "Приватность"
+
+msgid "checked"
+msgstr "сверена"
+
+msgid "off"
+msgstr "выключено"
+
+msgid "reachable"
+msgstr "доступен"
+
+msgid "not reachable yet"
+msgstr "пока недоступен"
+
+msgid "working"
+msgstr "работают"
+
+msgid "not working"
+msgstr "не работают"
+
+msgid "connecting"
+msgstr "подключаются"
+
+msgid "Tor is not working"
+msgstr "Tor не работает"
+
+msgid "Tor is connecting"
+msgstr "Tor подключается"
+
+msgid "some connections are direct"
+msgstr "часть соединений напрямую"
+
+msgid "everything through Tor"
+msgstr "всё через Tor"
+
+msgid "Name or grin1 address…"
+msgstr "Имя или адрес grin1…"
+
+msgid "This is a payment text. It is read in “Receive”: paste it there."
+msgstr "Это текст платежа. Он читается в «Получить»: вставьте его там."
+
+msgid "How it goes: to the address, over Tor. The wallet there must be open."
+msgstr "Как дойдёт: на адрес, через Tor. Кошелёк по этому адресу должен быть открыт."
+
+msgid "How it goes: by hand. You pass the payment text to the recipient yourself."
+msgstr "Как дойдёт: вручную. Вы сами передадите текст платежа получателю."
+
+msgid "Another way of delivery"
+msgstr "Другой способ доставки"
+
+msgid "Hide the ways of delivery"
+msgstr "Скрыть способы доставки"
+
+msgid "Paid recently"
+msgstr "Недавно платили"
+
+msgid "Review and sign"
+msgstr "Проверить и подписать"
+
+msgid "I also have a transfer file (.gst)"
+msgstr "У меня есть и файл переноса (.gst)"
+
+msgid "Contacts, messages, groups and past payments come from the file. Network settings, the board, the exchange and the GlauxMail key do not. Coins come from the words."
+msgstr "Из файла придут контакты, сообщения, группы и прошлые платежи. Сетевые настройки, доска, биржа и ключ GlauxMail не переносятся. Монеты восстанавливаются по словам."
+
+msgid "Do not go on using the old device with the same words: the two wallets do not know of each other's payments."
+msgstr "Не продолжайте пользоваться старым устройством с теми же словами: два кошелька не знают о платежах друг друга."
+
+msgid "A record from the transfer file. It does not change the balance; the coins are found in the chain."
+msgstr "Запись из файла переноса. На баланс она не влияет: монеты кошелёк находит в цепи."
+
+msgid "Bring the settings of the window too"
+msgstr "Перенести и настройки окна"
+
+msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
+msgstr "Язык, вид, правила платежей, в том числе автоматическая подпись для контактов, и имя на визитке. Они общие для всех кошельков на этом устройстве, кроме имени."
+
+msgid "QR code from a picture"
+msgstr "QR-код из картинки"
+
+msgid "Till"
+msgstr "Касса"
+
+msgid "Current order"
+msgstr "Текущий заказ"
+
+msgid "Order {}"
+msgstr "Заказ {}"
+
+msgid "Sales"
+msgstr "Продажи"
+
+msgid "Next order"
+msgstr "Следующий заказ"
+
+msgid "No orders yet."
+msgstr "Заказов пока нет."
+
+msgid "Sum, GRIN"
+msgstr "Сумма, GRIN"
+
+msgid "What for (the buyer sees it)"
+msgstr "За что (покупатель это видит)"
+
+msgid "Show to the buyer"
+msgstr "Показать покупателю"
+
+msgid "Open the till"
+msgstr "Открыть кассу"
+
+msgid "Close with no payment"
+msgstr "Закрыть без оплаты"
+
+msgid "Sound when a payment comes"
+msgstr "Звук, когда приходит платёж"
+
+msgid "Save the sales to a file"
+msgstr "Сохранить продажи в файл"
+
+msgid "Earlier orders: {}. They are in the file."
+msgstr "Более ранних заказов: {}. Они есть в файле."
+
+msgid "The file holds the orders and their payments. Your balance, keys and messages are not in it."
+msgstr "В файле заказы и их платежи. Баланса, ключей и переписки в нём нет."
+
+msgid "Your address is not reachable over Tor yet: a buyer's payment will not arrive."
+msgstr "Ваш адрес пока недоступен через Tor: платёж покупателя не дойдёт."
+
+msgid "Send exactly this sum to this address from a Grin wallet with Tor. The code holds the address only: the sum is typed by hand."
+msgstr "Отправьте ровно эту сумму на этот адрес из кошелька Grin с Tor. В коде только адрес: сумму нужно ввести вручную."
+
+msgid "A tiny part is added to the sum: another open order asks for the same one."
+msgstr "К сумме добавлена крошечная часть: на такую же сумму открыт другой заказ."
+
+msgid "Payment arrived: accept {} GRIN"
+msgstr "Платёж пришёл: принять {} GRIN"
+
+msgid "A payment of another sum has come to your address. It is not of this order: look at it on the main screen."
+msgstr "На ваш адрес пришёл платёж на другую сумму. Он не от этого заказа: посмотрите его на главном экране."
+
+msgid "For sellers"
+msgstr "Для продавцов"
+
+msgid "Turn on till mode"
+msgstr "Включить режим кассы"
+
+msgid "I am paid"
+msgstr "Мне платят"
+
+msgid "I pay"
+msgstr "Плачу я"
+
+msgid "You pay"
+msgstr "Вы платите"
+
+msgid "You are paid"
+msgstr "Вам платят"
+
+msgid "New deal"
+msgstr "Новая сделка"
+
+msgid "Deal {}"
+msgstr "Сделка {}"
+
+msgid "Make a deal"
+msgstr "Оформить сделку"
+
+msgid "Save the deal"
+msgstr "Сохранить сделку"
+
+msgid "Close the deal"
+msgstr "Закрыть сделку"
+
+msgid "Link the payment"
+msgstr "Привязать платёж"
+
+msgid "Unlink the payment"
+msgstr "Отвязать платёж"
+
+msgid "Put the terms into the reply"
+msgstr "Вставить условия в ответ"
+
+msgid "What you agreed on (optional)"
+msgstr "О чём договорились (необязательно)"
+
+msgid "Which of your payments is it? The sum fits exactly."
+msgstr "Который из ваших платежей? Сумма совпадает точно."
+
+msgid "You have no payment of exactly this sum yet. Pay as usual, then come back here."
+msgstr "Платежа точно на эту сумму у вас пока нет. Заплатите как обычно и вернитесь сюда."
+
+msgid "No payment of exactly this sum has come yet."
+msgstr "Платёж точно на эту сумму ещё не пришёл."
+
+msgid "It is kept on this device only. The other side sees nothing until you send them the terms."
+msgstr "Запись хранится только на этом устройстве. Собеседник ничего не увидит, пока вы не отправите ему условия."
+
+msgid "Your unfinished listing"
+msgstr "Ваше неоконченное объявление"
+
+msgid "Start afresh"
+msgstr "Начать заново"
+
+msgid "Sold"
+msgstr "Продано"
+
+msgid "Publish again"
+msgstr "Опубликовать снова"
+
+msgid "Sold. The listing is no longer on the board."
+msgstr "Продано. На доске этого объявления больше нет."
+
+msgid "The listing is no longer on the board."
+msgstr "На доске этого объявления больше нет."
+
+msgid "Bought: take it off the board"
+msgstr "Куплено: снять с доски"
+
+msgid "Sold: take it off the board"
+msgstr "Продано: снять с доски"
+
+msgid "All deals"
+msgstr "Все сделки"
+
+msgid "Open the conversation"
+msgstr "Открыть переписку"
+
+msgid "Save the deals to a file"
+msgstr "Сохранить сделки в файл"
+
+msgid "The deals are kept on this device only. “Paid” is said by the chain."
+msgstr "Сделки хранятся только на этом устройстве. «Оплачен» говорит цепь."
+
+msgid "Remember this search"
+msgstr "Запомнить поиск"
+
+msgid "Forget this search"
+msgstr "Забыть поиск"
+
+msgid "Pay"
+msgstr "Оплатить"
+
+msgid "Ask for the payment"
+msgstr "Попросить оплату"
+
+msgid "Price, {}"
+msgstr "Цена, {}"
+
+msgid "There is no fresh rate for this sum."
+msgstr "Для этой суммы нет свежего курса."
+
+msgid "The file is chosen. Now type the words and the passwords."
+msgstr "Файл выбран. Теперь введите слова и пароли."
+
+msgid "Choose the file first. While you choose, this page closes and forgets what was typed; then it comes back by itself."
+msgstr "Сначала выберите файл. Пока вы выбираете, эта страница закроется и забудет набранное, затем вернётся сама."
+
+msgid "Choose another file"
+msgstr "Выбрать другой файл"
+
+msgid "Choose the file"
+msgstr "Выбрать файл"
+
+msgid "The file is chosen. Enter its password."
+msgstr "Файл выбран. Введите его пароль."
+
+msgid "The wallet locks while you choose the file. Unlock it, and this window comes back."
+msgstr "Пока вы выбираете файл, кошелёк закроется. Откройте его, и это окно вернётся."
+
+msgid "The file is chosen."
+msgstr "Файл выбран."
+
+msgid "This is neither a contact nor a whole address. Check it or clear the field."
+msgstr "Это не контакт и не полный адрес. Проверьте текст или очистите поле."
+
+msgid "I understand and want to open this copy"
+msgstr "Я понимаю и хочу открыть эту копию"
+
+msgid "Enter the password again, then confirm."
+msgstr "Введите пароль ещё раз, затем подтвердите."
+
+msgid "Save without the exchange"
+msgstr "Сохранить без биржи"
+
+msgid "Open with a new guard"
+msgstr "Открыть с новой защитой"
+
+msgid "Its sign-in and any unfinished order, deposit or withdrawal will not be in the file."
+msgstr "Входа на биржу и незавершённых заявок, вводов и выводов в файле не будет."
+
+msgid "The wallet cannot tell whether this is an older copy of its data. You can still open it with a new guard. Unfinished operations will then be locked."
+msgstr "Кошелёк не может определить, не старая ли это копия его данных. Его всё же можно открыть с новой защитой. Незавершённые операции тогда будут заблокированы."
+
+msgid "Keep waiting"
+msgstr "Подождать ещё"
+
+msgid "If the exchange still gives no answer, you can close this order here in {}."
+msgstr "Если биржа так и не ответит, эту заявку можно будет закрыть здесь через {}."
+
+msgid "The exchange has an open order with the same terms. Cancel it in your open orders, then check the order status again."
+msgstr "На бирже есть открытая заявка с такими же условиями. Отмените её в списке открытых заявок и снова проверьте состояние заявки."
+
+msgid "Check the order status once more. If there is still no answer, you can then close the order here."
+msgstr "Проверьте состояние заявки ещё раз. Если ответа по-прежнему не будет, заявку можно будет закрыть здесь."
+
+msgid "Close this order…"
+msgstr "Закрыть эту заявку…"
+
+msgid "Close the order without an answer?"
+msgstr "Закрыть заявку без ответа биржи?"
+
+msgid "The wallet cannot tell whether this order was carried out. First open OrkoSwap and look at your trades, open orders and balance."
+msgstr "Кошелёк не может узнать, исполнена ли эта заявка. Сначала откройте OrkoSwap и посмотрите свои сделки, открытые заявки и баланс."
+
+msgid "The exchange did not confirm that its list of open orders is complete."
+msgstr "Биржа не подтвердила, что её список открытых заявок полный."
+
+msgid "If the order was carried out, placing it again will buy or sell a second time."
+msgstr "Если заявка исполнена, повторная заявка купит или продаст ещё раз."
+
+msgid "I have checked, close the order"
+msgstr "Я проверил, закрыть заявку"
+
+msgid "You closed this order without an answer from the exchange. Look at your trades and balance before you place it again."
+msgstr "Вы закрыли эту заявку без ответа биржи. Прежде чем подать её снова, посмотрите свои сделки и баланс."
+
+msgid "If the exchange still gives no answer, you can close this withdrawal here in {}. Keep the wallet open until then."
+msgstr "Если биржа так и не ответит, этот вывод можно будет закрыть здесь через {}. До этого не закрывайте кошелёк."
+
+msgid "The wallet has not finished checking the latest blocks for this withdrawal. Wait a few minutes and try again."
+msgstr "Кошелёк ещё не закончил проверку последних блоков для этого вывода. Подождите несколько минут и попробуйте снова."
+
+msgid "Close this withdrawal…"
+msgstr "Закрыть этот вывод…"
+
+msgid "Close the withdrawal without an answer?"
+msgstr "Закрыть вывод без ответа биржи?"
+
+msgid "The wallet cannot tell whether the exchange accepted this withdrawal. First open OrkoSwap and look at your withdrawals and balance."
+msgstr "Кошелёк не может узнать, приняла ли биржа этот вывод. Сначала откройте OrkoSwap и посмотрите свои выводы и баланс."
+
+msgid "The exchange may still send it. Then the coins will arrive in this wallet as usual. Closing here cancels nothing at the exchange."
+msgstr "Биржа ещё может отправить его. Тогда монеты придут в этот кошелёк как обычно. Закрытие здесь ничего не отменяет на бирже."
+
+msgid "I have checked, close the withdrawal"
+msgstr "Я проверил, закрыть вывод"

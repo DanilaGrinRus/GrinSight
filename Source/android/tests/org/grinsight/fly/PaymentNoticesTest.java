@@ -34,7 +34,7 @@ public final class PaymentNoticesTest {
         PaymentNotices.Notice sent = payments.accepted(first);
         assert sent != null && sent.sent;
         assert PaymentNoticeText.text("ru", sent).equals("Платёж отправлен в сеть");
-        for (String lang : new String[]{"ru","de","en","fr","ja","ko","zh"}) {
+        for (String lang : new String[]{"ru","de","en","fr","ja","ko","zh","tr","es"}) {
             String text = PaymentNoticeText.text(lang, sent) + PaymentNoticeText.text(lang, manual);
             assert !text.contains("Bob") && !text.contains("Alice") && !text.contains("GRIN");
             assert !text.contains("1.023000001") && !text.contains("2.00") && !text.contains(first);

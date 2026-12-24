@@ -1,14 +1,15 @@
 //! Hints split a download into independent, bounded files. They never enter
 //! the verifier, which reads finished ranges in height order like any peer batch.
 use super::{peers::Pool, read_frame, write_frame};
-use crate::probe::{Session, Traffic};
+use crate::greeting;
+use crate::probe::{Session, Traffic, CONNECT_TIMEOUT};
 use fly_chain_headers::{baked_point, checkpoint, hash_bytes, hints, Net, MAX_HEADER_LEN};
 use grin_core::core::BlockHeader;
 use std::{
     collections::{HashMap, VecDeque},
     fs::File,
     io::{self, BufReader, BufWriter, Read, Seek, SeekFrom, Write},
-    net::{Shutdown, SocketAddr, TcpStream},
+    net::{SocketAddr, TcpStream},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -249,6 +250,8 @@ impl Slot {
 #[derive(Default)]
 struct Live {
     socket: Option<TcpStream>,
+    /// The handshake is over: the peer can be asked.
+    greeted: bool,
     height: Option<u64>,
 }
 
@@ -297,30 +300,45 @@ impl Shared {
             };
             last_choice = Instant::now();
             tried.push(addr);
-            let socket = Lease {
+            let lease = Lease {
                 shared: Arc::clone(self),
                 addr,
             };
-            let Ok(mut session) = Session::connect_on(
-                &self.route,
-                addr,
-                self.net.genesis_hash(),
-                self.cursor.work,
-                self.cursor.height,
-            ) else {
+            let began = Instant::now();
+            let canceled = || self.canceled(job);
+            let Ok(socket) = self.route.connect_cancellable(&addr, CONNECT_TIMEOUT, Some(&canceled)) else {
                 continue;
             };
-            session.set_traffic(Arc::clone(&self.traffic));
-            let Ok(cancel) = session.cancel_socket() else {
+            let Ok(cancel) = socket.try_clone() else {
                 continue;
             };
-            let usable = {
+            {
+                // Before the handshake, so that pause() can end that as well.
                 let mut live = lock(&self.sockets);
                 if self.canceled(job) {
                     return None;
                 }
                 live.get_mut(&addr)?.socket = Some(cancel);
-                live.values().filter(|entry| entry.socket.is_some()).count()
+            }
+            let Ok(mut session) = Session::handshake_on(
+                socket,
+                addr,
+                self.net.genesis_hash(),
+                self.cursor.work,
+                self.cursor.height,
+                began,
+                greeting::WITHIN,
+            ) else {
+                continue;
+            };
+            session.set_traffic(Arc::clone(&self.traffic));
+            let usable = {
+                let mut live = lock(&self.sockets);
+                if self.canceled(job) {
+                    return None;
+                }
+                live.get_mut(&addr)?.greeted = true;
+                live.values().filter(|entry| entry.greeted).count()
             };
             let discover = lock(&self.peers).begin_discovery(addr, usable);
             if discover {
@@ -334,7 +352,7 @@ impl Shared {
             }
             return Some(Connection {
                 session,
-                _lease: socket,
+                _lease: lease,
             });
         }
         None
@@ -405,7 +423,12 @@ fn fetch_batches(
             }
         }
         job.progress.store(so_far.height, Ordering::Relaxed);
-        if lock(&shared.peers).observe(connection._lease.addr, count, answer.took) {
+        let leave = {
+            let mut pool = lock(&shared.peers);
+            // A sole source is slow, but there is no other to go to.
+            pool.observe(connection._lease.addr, count, answer.took) && pool.candidates().len() > 1
+        };
+        if leave {
             return Ok(Attempt::Retry);
         }
     }
@@ -701,7 +724,7 @@ impl Prefetch {
             .values()
             .filter_map(|peer| peer.socket.as_ref())
         {
-            let _ = socket.shutdown(Shutdown::Both);
+            greeting::hang_up(socket);
         }
         self.jobs.take();
         for thread in self.threads.drain(..) {

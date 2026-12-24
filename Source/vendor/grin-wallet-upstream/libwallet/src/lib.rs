@@ -22,7 +22,7 @@
 #![deny(unused_mut)]
 #![warn(missing_docs)]
 
-use grin_wallet_config as config;
+// GrinSight: removed here, see REMOVED.md: the config crate and mwixnet.
 
 use grin_core;
 use grin_keychain;
@@ -48,7 +48,6 @@ pub mod api_impl;
 mod backend;
 mod error;
 mod internal;
-pub mod mwixnet;
 mod slate;
 pub mod slate_versions;
 pub mod slatepack;

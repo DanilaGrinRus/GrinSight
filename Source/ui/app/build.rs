@@ -19,7 +19,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     // The layout crate builds the Slint widgets. Only runtime messages live here.
     println!("cargo:rerun-if-changed=lang");
     let mut table = BTreeMap::new();
-    for language in ["de", "fr", "zh", "ko", "ja"] {
+    for language in ["de", "fr", "zh", "ko", "ja", "tr", "es"] {
         let path = PathBuf::from("lang").join(language).join("LC_MESSAGES/fly-ui.po");
         let catalog = rspolib::pofile(path.as_path())?;
         for entry in catalog.entries {
@@ -32,9 +32,9 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     if table.is_empty() { return Err("Missing runtime translations".into()); }
-    let mut text = String::from("const MESSAGES: &[(&str, [&str; 5])] = &[\n");
+    let mut text = String::from("const MESSAGES: &[(&str, [&str; 7])] = &[\n");
     for (src, variants) in table {
-        if variants.len() != 5 { return Err(format!("Incomplete translations for {src}").into()); }
+        if variants.len() != 7 { return Err(format!("Incomplete translations for {src}").into()); }
         writeln!(text, "({src:?}, {variants:?}),")?;
     }
     text.push_str("];\n");

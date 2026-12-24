@@ -7,6 +7,9 @@
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
+#[path = "../../../test-support/temp.rs"]
+mod temp;
+use temp::Temp;
 
 #[path = "host/profile_recovery.rs"]
 mod profile_recovery;
@@ -190,23 +193,25 @@ const GRIN: u64 = 1_000_000_000;
 /// A valid transport key that is nobody's in these tests.
 const SOMEBODY: &str = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
 
-struct Temp(PathBuf);
 impl Temp {
     fn new(tag: &str) -> TestResult<Temp> {
-        let mut r = [0u8; 8];
-        getrandom::getrandom(&mut r).checked()?;
-        let p = std::env::temp_dir().join(format!("fly-host-{tag}-{}", u64::from_le_bytes(r)));
-        std::fs::create_dir_all(p.join("relay")).checked()?;
-        Ok(Temp(p))
+        Temp::make("fly-host", tag, Some("relay"))
     }
     fn relay(&self) -> TestResult<String> {
         Ok(format!("dir:{}", self.0.join("relay").to_str().checked()?))
     }
 }
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
+
+/// The host `program` on the profile `name` under `base`, with the guard of
+/// that profile beside it. What else it is told, the caller adds.
+fn host_command(program: impl AsRef<std::ffi::OsStr>, base: &Path, name: &str) -> Command {
+    let mut command = Command::new(program);
+    command
+        .arg("--profile")
+        .arg(base.join(name))
+        .arg("--guard-dir")
+        .arg(base.join(format!("{name}-guard")));
+    command
 }
 
 struct Proc {
@@ -219,12 +224,7 @@ struct Proc {
 impl Proc {
     /// Start a host on the profile `name` under `base`.
     fn start(program: &str, base: &Path, name: &str, relay: Option<&str>) -> TestResult<Proc> {
-        let mut command = Command::new(program);
-        command
-            .arg("--profile")
-            .arg(base.join(name))
-            .arg("--guard-dir")
-            .arg(base.join(format!("{name}-guard")));
+        let mut command = host_command(program, base, name);
         if let Some(relay) = relay {
             command.arg("--transport").arg(STUB).arg("--relay").arg(relay);
         }
@@ -232,24 +232,16 @@ impl Proc {
     }
     /// Start a host with a stand-in Tor process for payments to its address.
     fn with_onion(program: &str, base: &Path, name: &str) -> TestResult<Proc> {
-        let mut command = Command::new(program);
+        let mut command = host_command(program, base, name);
         command
-            .arg("--profile")
-            .arg(base.join(name))
-            .arg("--guard-dir")
-            .arg(base.join(format!("{name}-guard")))
             .arg("--onion")
             .arg(ONION);
         Proc::spawn(command)
     }
     /// As [`Proc::with_onion`], with the file of Tor bridges the user chose.
     fn with_onion_and_bridges(program: &str, base: &Path, name: &str, bridges: &Path) -> TestResult<Proc> {
-        let mut command = Command::new(program);
+        let mut command = host_command(program, base, name);
         command
-            .arg("--profile")
-            .arg(base.join(name))
-            .arg("--guard-dir")
-            .arg(base.join(format!("{name}-guard")))
             .arg("--onion")
             .arg(ONION)
             .arg("--tor-bridges")
@@ -269,12 +261,8 @@ impl Proc {
         relay: Option<&str>,
         peer: &str,
     ) -> TestResult<Proc> {
-        let mut command = Command::new(program);
+        let mut command = host_command(program, base, name);
         command
-            .arg("--profile")
-            .arg(base.join(name))
-            .arg("--guard-dir")
-            .arg(base.join(format!("{name}-guard")))
             .arg("--chain")
             .arg(helper)
             .arg("--chain-peer")
@@ -615,10 +603,8 @@ fn check_nostr_contact_payment(t: &Temp, mailbox: &str, relay: &str, socks: Opti
     chain.old(0, 1, Vec::new())?;
     let peer = chain.peer()?;
     let host = |name: &str| {
-        let mut command = Command::new(HOST_TEST);
-        command.arg("--profile").arg(t.0.join(name))
-            .arg("--guard-dir").arg(t.0.join(format!("{name}-guard")))
-            .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(&peer).arg("--chain-no-tor")
+        let mut command = host_command(HOST_TEST, &t.0, name);
+        command.arg("--chain").arg(CHAIN).arg("--chain-peer").arg(&peer).arg("--chain-no-tor")
             .arg("--transport").arg(mailbox).arg("--relay").arg(relay);
         Proc::spawn(command)
     };

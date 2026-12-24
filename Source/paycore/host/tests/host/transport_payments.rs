@@ -39,12 +39,14 @@ fn a_payment_crosses_between_two_hosts() -> TestResult {
             .any(|e| (*e.get_or_null("params").get_or_null("event").get_or_null("kind")) == "reply_held" && (*e.get_or_null("params").get_or_null("event").get_or_null("op")) == (*p.get_or_null("op"))))
     })?;
     assert!(a.events.lock().checked()?.iter().all(|e| e["method"] == "paycore.event"));
-    assert!(b
-        .events
-        .lock()
-        .checked()?
-        .iter()
-        .any(|e| (*(*(*e.get_or_null("params")).get_or_null("event")).get_or_null("kind")) == "payment_answered"));
+    // The reply leaves before the receiver's own window is told of it.
+    wait_for("the receiver to tell of its reply", || {
+        Ok(b.events
+            .lock()
+            .checked()?
+            .iter()
+            .any(|e| (*(*(*e.get_or_null("params")).get_or_null("event")).get_or_null("kind")) == "payment_answered"))
+    })?;
     // nothing is signed until the user confirms
     let st = a.ok("paycore.send.status", json!({"op": (*p.get_or_null("op"))}))?;
     assert_eq!((&(*st.get_or_null("state")), &(*st.get_or_null("reply_held"))), (&json!("prepared"), &json!(true)));
@@ -160,12 +162,8 @@ fn the_users_tor_bridges_reach_the_process_that_uses_tor() -> TestResult {
 
     // one choice for everything that uses Tor: the chain process, the message
     // transport and the address process are each handed the same lines
-    let mut command = Command::new(HOST_TEST);
+    let mut command = host_command(HOST_TEST, &t.0, "e");
     command
-        .arg("--profile")
-        .arg(t.0.join("e"))
-        .arg("--guard-dir")
-        .arg(t.0.join("e-guard"))
         .arg("--chain")
         .arg(CHAIN)
         .arg("--transport")
@@ -230,6 +228,7 @@ fn a_payment_to_an_address_crosses_between_two_hosts() -> TestResult {
     assert_ne!(dir_a, dir_b);
 
     let to = b.ok("paycore.address", json!({}))?.get_or_null("address").clone();
+    a.ok("paycore.contacts.set", json!({"key":SOMEBODY,"name":"recipient","address":to}))?;
     let p = a.ok("paycore.send.prepare", json!({"amount": GRIN.to_string(), "proof_to": to}))?;
     assert_eq!((*a.ok("paycore.onion.send", json!({"op": (*p.get_or_null("op"))}))?.get_or_null("state")), "posted");
     // the recipient does not know the sender: the user is asked
@@ -249,6 +248,11 @@ fn a_payment_to_an_address_crosses_between_two_hosts() -> TestResult {
             .any(|e| (*e.get_or_null("params").get_or_null("source")) == "onion" && (*e.get_or_null("params").get_or_null("event").get_or_null("kind")) == "reply_held" && (*e.get_or_null("params").get_or_null("event").get_or_null("op")) == (*p.get_or_null("op"))))
     })?;
     // nothing is signed until the user confirms
+    let book = a.ok("paycore.contacts.list", json!({}))?;
+    let reached = book.pointer("/contacts/0/reach/tor").checked()?;
+    assert_eq!(reached.get_or_null("ok"), 1);
+    assert_eq!(reached.get_or_null("failed"), 0);
+    assert!(reached.get_or_null("last_ms").is_u64());
     let st = a.ok("paycore.send.status", json!({"op": (*p.get_or_null("op"))}))?;
     assert_eq!((&(*st.get_or_null("state")), &(*st.get_or_null("reply_held"))), (&json!("prepared"), &json!(true)));
     let fin = a.ok("paycore.send.finalize_held", json!({"op": (*p.get_or_null("op"))}))?;
@@ -268,6 +272,7 @@ fn a_payment_to_an_address_crosses_between_two_hosts() -> TestResult {
 
     // A Tor restart ends the waiting connection and its manual approval.
     a.ok("paycore.send.cancel", json!({"op": (*q.get_or_null("op"))}))?;
+    assert_eq!(a.ok("paycore.contacts.list", json!({}))?.pointer("/contacts/0/reach/tor"), Some(reached));
     let old = a.ok("paycore.send.prepare", json!({"amount": GRIN.to_string(), "proof_to": to}))?;
     a.ok("paycore.onion.send", json!({"op": (*old.get_or_null("op"))}))?;
     wait_for("a request before the Tor restart", || Ok(!b.ok("paycore.onion.status", json!({}))?.get_or_null("asks").as_array().checked()?.is_empty()))?;
@@ -360,12 +365,8 @@ fn the_wallet_does_not_depend_on_the_transport_being_up() -> TestResult {
     assert_eq!((*h.ok("paycore.delivery.pump", json!({}))?.get_or_null("published")), json!([]));
 
     // a transport program that does not exist
-    let mut command = Command::new(HOST_TEST);
+    let mut command = host_command(HOST_TEST, &t.0, "q");
     command
-        .arg("--profile")
-        .arg(t.0.join("q"))
-        .arg("--guard-dir")
-        .arg(t.0.join("q-guard"))
         .arg("--transport")
         .arg(t.0.join("no-such-program"))
         .arg("--relay")

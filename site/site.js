@@ -74,7 +74,7 @@
   }
   views.forEach(b => b.addEventListener('click', () => showView(b.dataset.view)));
   one('.switches').hidden = false;
-  showView(current === 3 ? 'phone' : 'flow');
+  showView(current === 3 || window.matchMedia('(max-width: 600px)').matches ? 'phone' : 'flow');
 
   const viewer = one('#viewer'), media = one('.media');
   if (typeof viewer.showModal === 'function') {

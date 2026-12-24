@@ -101,6 +101,25 @@ public final class ExportCheck extends Instrumentation {
                 int transfer = restored.request;
                 runOnMainSync(() -> restored.onActivityResult(transfer, Activity.RESULT_CANCELED, null));
                 expect("cancelled");
+                stage = "a sealed file is saved and chosen again";
+                String sealed = "GrinSight-Move-1\1\2" + new String(new char[40]) + "\1\0\0\0" + "0123456789abcdefg";
+                restored.hold = false;
+                restored.document = null;
+                submit("grinsight-profile.gst", sealed, "application/octet-stream");
+                waitFor(() -> clickSave(automation.getRootInActiveWindow(), restored.picker));
+                expect("saved");
+                Uri moved = restored.document.getData();
+                try {
+                    restored.hold = true;
+                    require(pickTransfer(restored, "gst-abcdefABCD01", moved).equals("selected"));
+                    require(read("gst-abcdefABCD01/grinsight-profile.gst").equals(sealed));
+                    require(pickTransfer(restored, "gst-abcdefABCD02", target).equals("failed"));
+                    require(pickTransfer(restored, "gst-abcdefABCD03", null).equals("cancelled"));
+                } finally {
+                    require(DocumentsContract.deleteDocument(resolver, moved));
+                }
+                submit("gst-short", "pick", "application/x-grinsight-transfer");
+                expect("failed");
                 stage = "repeat log exports";
                 for (int i = 0; i < 2; i++) log("diagnostic-" + i);
                 checkPair(restored);
@@ -187,6 +206,20 @@ public final class ExportCheck extends Instrumentation {
         Files.write(files.resolve("export-content"), text.getBytes(StandardCharsets.US_ASCII));
         Path request = Files.write(files.resolve("request.tmp"), (name + "\n" + mime + "\n").getBytes(StandardCharsets.US_ASCII));
         Files.move(request, files.resolve("export-request"), StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private String pickTransfer(ExportActivity activity, String folder, Uri chosen) throws Exception {
+        Files.createDirectory(files.resolve(folder));
+        int before = activity.request;
+        submit(folder, "pick", "application/x-grinsight-transfer");
+        waitFor(() -> activity.request != before);
+        int id = activity.request;
+        Intent answer = chosen == null ? null : new Intent().setData(chosen).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        runOnMainSync(() -> activity.onActivityResult(id, chosen == null ? Activity.RESULT_CANCELED : Activity.RESULT_OK, answer));
+        waitFor(() -> Files.exists(files.resolve("export-result")));
+        String word = read("export-result");
+        Files.delete(files.resolve("export-result"));
+        return word;
     }
 
     private Uri saveReceipt(ExportActivity activity, String name, String contents, boolean cancel) throws Exception {

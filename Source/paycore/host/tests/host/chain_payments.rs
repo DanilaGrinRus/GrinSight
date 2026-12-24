@@ -135,7 +135,7 @@ fn a_payment_is_followed_on_the_chain() -> TestResult {
     let mut a = Proc::with_chain(HOST_TEST, &t.0, "a", Some(&relay), &peer)?;
     let mut b = Proc::with_chain(HOST_TEST, &t.0, "b", Some(&relay), &peer)?;
     let st = a.status()?;
-    assert_eq!((*st.get_or_null("chain")), json!({"configured": true, "phase": "none", "error": null, "problem": null, "starts": 0}));
+    assert_eq!((*st.get_or_null("chain")), json!({"configured": true, "phase": "none", "error": null, "problem": null, "starts": 0, "failures": 0}));
     assert!(chain.processes()?.is_empty(), "no profile is open, no chain process runs");
     // The test host gives a new profile a position of its own before any
     // chain is there; put on the chain it has missed blocks and searches.
@@ -221,6 +221,12 @@ fn a_payment_is_followed_on_the_chain() -> TestResult {
             .iter()
             .any(|e| (*e.get_or_null("params").get_or_null("event").get_or_null("kind")) == "reply_held" && (*e.get_or_null("params").get_or_null("event").get_or_null("op")) == (*p.get_or_null("op"))))
     })?;
+    let reachable = a.ok("paycore.contacts.list", json!({}))?;
+    let nostr = reachable.pointer("/contacts/0/reach/nostr").checked()?;
+    assert_eq!(nostr.get_or_null("ok"), 1);
+    assert_eq!(nostr.get_or_null("failed"), 0);
+    assert!(nostr.get_or_null("last_ms").is_u64());
+    assert!(b.ok("paycore.contacts.list", json!({}))?.pointer("/contacts/0/reach").is_none());
     // Once the payment is signed, the handler hands the transaction to
     // the chain layer by itself. A broadcast whose fate the layer cannot
     // name is recorded as unknown and a refused one as refused; the wallet
@@ -319,6 +325,8 @@ fn a_payment_is_followed_on_the_chain() -> TestResult {
     chain.empty(26)?;
     a.ok("host.unlock", json!({"password": "password of a"}))?;
     wait_for("a to catch up", || Ok(a.tip()? == 106))?;
+    let reopened = a.ok("paycore.contacts.list", json!({}))?;
+    assert_eq!(reopened.pointer("/contacts/0/reach/nostr"), Some(nostr));
     assert_eq!((*a.ok("paycore.send.status", json!({"op": (*p.get_or_null("op"))}))?.get_or_null("state")), "confirmed");
     assert_eq!(a.end()?.0, 0);
     assert_eq!(b.end()?.0, 0);
@@ -342,10 +350,8 @@ fn glaux_chat_payment_and_reconnect_without_nostr_or_tor() -> TestResult {
     #[cfg(not(windows))]
     let profiles = &t.0;
     let host = |name: &str| {
-        let mut command = Command::new(HOST_TEST);
-        command.arg("--profile").arg(profiles.join(name))
-            .arg("--guard-dir").arg(profiles.join(format!("{name}-guard")))
-            .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?).arg("--chain-no-tor");
+        let mut command = host_command(HOST_TEST, profiles.as_path(), name);
+        command.arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?).arg("--chain-no-tor");
         Proc::spawn(command)
     };
     let mut alice = host("alice")?;
@@ -418,11 +424,19 @@ fn glaux_chat_payment_and_reconnect_without_nostr_or_tor() -> TestResult {
     })?;
     bob.ok("paycore.messages.send", json!({"key":b_to,"text":"glaux reply"}))?;
     wait_for("reply reaches Alice", || Ok(saw(&mut alice, &a_to, "glaux reply")?))?;
+    wait_for("authenticated chat receipts for the two messages", || {
+        let book = alice.ok("paycore.contacts.list", json!({}))?;
+        Ok(book.pointer("/contacts/0/reach/glaux_chat/ok").and_then(Value::as_u64) == Some(2))
+    })?;
     bob.ok("paycore.receive.set_auto", json!({"on":true}))?;
     chain.set("selected", None)?;
     let send = alice.ok("paycore.send.prepare", json!({"amount":GRIN.to_string(),"deliver_to":a_to,"auto_finalize":true}))?;
     let op = json!({"op":(*send.get_or_null("op"))});
     wait_for("S2 arrives and waits for checked chain", || Ok((*alice.ok("paycore.send.status", op.clone())?.get_or_null("reply_held")) == true))?;
+    let book = alice.ok("paycore.contacts.list", json!({}))?;
+    assert_eq!(book.pointer("/contacts/0/reach/glaux/ok").checked()?, 1);
+    assert_eq!(book.pointer("/contacts/0/reach/glaux_chat/ok").checked()?, 2);
+    assert!(book.pointer("/contacts/0/reach/nostr").is_none());
     assert_eq!((*alice.ok("paycore.send.status", op.clone())?.get_or_null("state")), "prepared");
     assert!(chain.posted()?.is_empty());
     chain.set("selected", Some(""))?;
@@ -647,12 +661,8 @@ fn the_wallet_does_not_depend_on_the_chain_being_up() -> TestResult {
     assert_eq!(h.end()?.0, 0);
 
     // a chain program that does not exist
-    let mut command = Command::new(HOST_TEST);
+    let mut command = host_command(HOST_TEST, &t.0, "q");
     command
-        .arg("--profile")
-        .arg(t.0.join("q"))
-        .arg("--guard-dir")
-        .arg(t.0.join("q-guard"))
         .arg("--chain")
         .arg(t.0.join("no-such-program"));
     let mut q = Proc::spawn(command)?;

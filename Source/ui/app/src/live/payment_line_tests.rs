@@ -8,14 +8,33 @@ fn historical_kernel_confirmation_never_shows_an_archive_bound_as_a_block() {
         kernel_height: Some(100),
         ..SendRow::default()
     };
-    assert_eq!(outgoing_caption(&exact, Some(111)).0, "Kernel proved in history · confirmations: 12");
+    assert_eq!(outgoing_caption(&exact, Some(111), 10).0, "Kernel proved in history · confirmations: 12");
     assert_eq!(exact.exact_kernel_height(), Some(100));
     let bound = SendRow { kernel_height_bound: true, ..exact };
-    assert_eq!(outgoing_caption(&bound, Some(111)).0, "Kernel proved in history · at least 11 confirmations");
+    assert_eq!(outgoing_caption(&bound, Some(111), 10).0, "Kernel proved in history · at least 11 confirmations");
     let archived_change = SendRow { kernel_from_history: false, ..bound.clone() };
-    assert_eq!(outgoing_caption(&archived_change, Some(111)).0, "found by the search for old money · in the chain by block 100");
+    assert_eq!(outgoing_caption(&archived_change, Some(111), 10).0, "found by the search for old money · in the chain by block 100");
     assert_eq!(archived_change.exact_kernel_height(), None);
     assert_eq!(bound.exact_kernel_height(), None);
+}
+
+#[test]
+fn outgoing_caption_follows_the_wallet_threshold_in_history_and_chat() {
+    let row = SendRow {
+        state: "confirmed".into(), kernel_height: Some(100), to: Some("peer".into()),
+        ..SendRow::default()
+    };
+    for (tip, target, expected) in [
+        (100, 1, "in block 100"),
+        (101, 3, "in a block · confirmations: 2"),
+        (102, 3, "in block 100"),
+        (109, 12, "in a block · confirmations: 10"),
+    ] {
+        assert_eq!(outgoing_caption(&row, Some(tip), target).0, expected);
+        let chat = plaques(std::slice::from_ref(&row), Some(tip), target, 2_000);
+        assert!(chat.get("peer").and_then(|rows| rows.first())
+            .is_some_and(|p| p.state == expected && p.confirmed && !p.warn));
+    }
 }
 
 /// K190: the block a payment is in counts as its first confirmation;
@@ -64,6 +83,11 @@ fn confirmations_are_counted_and_said() {
     assert_eq!(resend_params("ab", true), json!({ "op": "ab", "direct": true }));
     let expired = IncomingRow { abandoned: true, ..row("not_confirmed", None) };
     assert_eq!(incoming_words(&expired, Some(111), 10, false), ("abandoned".into(), 0));
+    // its block came while the wallet was away: the search found the money
+    let found = |settled| IncomingRow { found_by: Some(100), found_settled: settled, ..expired.clone() };
+    assert_eq!(incoming_words(&found(true), Some(111), 10, false), ("found by the search for old money · in the chain by block 100".into(), 1));
+    assert_eq!(incoming_words(&found(false), Some(102), 10, false).1, 2);
+    assert_eq!(incoming_words(&found(true), Some(111), 10, true), ("in a block · the wallet is catching up with the tip".into(), 0));
     let mined_late = IncomingRow { abandoned: true, ..row("confirmed", Some(100)) };
     assert_eq!(incoming_words(&mined_late, Some(111), 10, false), ("received · in block 100".into(), 1));
 }

@@ -87,6 +87,11 @@ impl GlauxIdentity {
         }
     }
 
+    /// False for a contact whose channel is switched off for now.
+    pub(crate) fn channel_open(&self, key: &[u8; 32]) -> bool {
+        self.route(key).is_ok()
+    }
+
     pub(crate) fn accepts_peer(&self, peer: &GlauxPeer) -> bool {
         self.route(&peer.key).is_ok_and(|route| {
             route.is_none_or(|c| {
@@ -322,8 +327,12 @@ impl GlauxIdentity {
             .map_err(|_| bad())?;
         // A receipt is bound to the hash of the encrypted envelope. Retain
         // previously admitted v1 inbox entries; enforce v2 on every new frame.
+        // A stored v2 entry was bound to its contact on admission. The channel
+        // can be switched off or moved later, which does not damage the entry.
         let body = if receipt || (allowed.is_none() && !body.starts_with(b"GSE\x02")) {
             body
+        } else if allowed.is_none() {
+            GlauxData::admitted(body, *sender).map_err(|_| bad())?
         } else if let Some(route) = self.route(sender)? {
             GlauxData::authenticate(body, route.network, route.id, route.owner, *sender)
                 .map_err(|_| bad())?

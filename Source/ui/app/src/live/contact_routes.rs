@@ -96,6 +96,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
     let nostr_route = if only_payments_down { lamps.get_nostr_configured() } else { lamps.get_nostr_route() };
     let glaux_ui = app.global::<crate::ui::Glaux>();
     let glaux_route = glaux_ui.get_route();
+    let glaux_down = !glaux_ui.get_known() || !glaux_ui.get_problem().is_empty();
     let mut endpoints = Vec::with_capacity(rows.len());
     let count = rows.len().saturating_sub(f.links.len() / 2);
     for (c, row) in f.contacts.iter().zip(rows.iter_mut()) {
@@ -123,7 +124,21 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             row.time = when(*at, now).into();
         }
         let available = glaux::can_chat(app, c);
+        let reach = f.reach.get(&c.key).copied().unwrap_or_default();
+        // Only the Grin address is shared. A linked conversation has its own receipts.
+        let tor = if c.address.is_some() {
+            reach.tor
+        } else {
+            peer.filter(|p| p.address.is_some())
+                .and_then(|p| f.reach.get(&p.key)).map(|p| p.tor).unwrap_or_default()
+        };
         endpoints.push(ContactEndpoint {
+            chat_stats: if c.glaux { reach.chat.summary(now) } else { reach.relay.relay_summary() },
+            pay_stats: reach.pay.summary(now),
+            tor_stats: tor.summary(now),
+            chat_cooling: reach.chat.cooling(now),
+            pay_cooling: reach.pay.cooling(now),
+            tor_cooling: tor.cooling(now),
             hidden: hidden.contains(&c.key),
             blocked: blocked.contains(&c.key),
             npub: c.npub.as_str().into(),
@@ -136,19 +151,22 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             key: c.key.clone().into(),
             glaux: c.glaux,
             nostr: !c.glaux && !c.npub.is_empty(),
-            nostr_down: !c.glaux && nostr_down,
+            chat_down: if c.glaux { glaux_down } else { nostr_down },
             available,
-            verified: c.checked && !row.mismatch,
+            verified: c.channel_active && c.checked && !row.mismatch,
             fully_verified: false, partial: false,
-            // A linked transport does not inherit its neighbour's verification.
-            address_verified: c.checked && !row.mismatch && c.address.is_some(),
+            // Only the owner of the stored address can supply the check to coverage().
+            address_verified: c.channel_active && c.checked && !row.mismatch && c.address.is_some(),
             pay_ready: can_pay(app, c),
             tor_ready,
             route: if c.glaux { glaux_route.clone() } else { nostr_route.clone() },
-            reason: if c.glaux {
+            reason: if !c.channel_active {
+                tr("Unavailable", "Недоступно").into()
+            } else if c.glaux {
                 if c.needs_signed_invite { glaux::renew_note().into() }
                 else if !glaux_ui.get_enabled() { tr("Off", "Выключено").into() }
                 else if !available { glaux_ui.get_i2p_status() }
+                else if glaux_down { tr("Check status", "Проверить статус").into() }
                 else { Default::default() }
             } else { lamps.get_nostr() },
             i2p: c.glaux && (c.glaux_route == glaux::Route::I2p
@@ -347,7 +365,7 @@ mod tests {
             address: Some(crate::SAMPLE_ADDRESS.into()),
             glaux: false,
             glaux_route: Default::default(),
-            needs_signed_invite: false,
+            channel_active: true, needs_signed_invite: false,
             checked: true,
             phrase: contact_phrase::Phrase::Idle,
         };
@@ -402,11 +420,157 @@ mod tests {
     }
 
     #[test]
+    fn automatic_chat_uses_a_healthy_fallback_and_keeps_manual_selection() -> Result<(), Box<dyn std::error::Error>> {
+        crate::keys_tests::window()?;
+        let app = App::new()?;
+        let routes = app.global::<ContactRoutes>();
+        let update = |n_down, g_down, mode, via: &str| routes.set_rows(crate::model(vec![
+            ContactEndpoint { key: "n".into(), peer: 1, mode, nostr: true, available: true, chat_down: n_down, route: via.into(), ..Default::default() },
+            ContactEndpoint { key: "g".into(), peer: 0, mode, glaux: true, available: true, chat_down: g_down, i2p: true, ..Default::default() },
+        ]));
+        update(false, false, 0, "tor");
+        assert_eq!(routes.invoke_preferred(1), 0);
+        assert!(!routes.invoke_direct_risk(0));
+        update(true, false, 0, "");
+        assert_eq!(routes.invoke_preferred(0), 1);
+        assert!(!routes.invoke_direct_risk(0));
+        let lamps = app.global::<crate::ui::Lamps>();
+        lamps.set_nostr_configured("direct".into());
+        assert!(routes.invoke_direct_risk(0));
+        assert!(!routes.invoke_chat_ready(0));
+        assert_eq!(routes.invoke_preferred(0), 1);
+        update(false, false, 0, "");
+        assert!(routes.invoke_direct_risk(0));
+        lamps.set_nostr_configured("tor".into());
+        assert!(!routes.invoke_direct_risk(0));
+        lamps.set_nostr_configured("socks5".into());
+        assert!(!routes.invoke_direct_risk(0));
+        lamps.set_nostr_configured("".into());
+        update(true, true, 0, "");
+        for i in [0, 1] {
+            assert_eq!(routes.invoke_preferred(i), i);
+            assert!(!routes.invoke_chat_ready(i));
+        }
+        update(false, false, 1, "direct");
+        assert_eq!(routes.invoke_preferred(0), 1);
+        assert!(routes.invoke_direct_risk(0));
+        assert!(!routes.invoke_direct_risk(1));
+        update(false, false, 0, "socks5");
+        assert_eq!(routes.invoke_preferred(1), 0);
+        assert!(!routes.invoke_direct_risk(0));
+        Ok(())
+    }
+
+    #[test]
+    fn an_old_v2_endpoint_cannot_be_recommended_by_its_past_successes() -> Result<(), Box<dyn std::error::Error>> {
+        crate::keys_tests::window()?;
+        let app = App::new()?;
+        app.set_nostr_on(true);
+        app.set_identity_made(true);
+        app.set_tor_on(true);
+        app.global::<crate::ui::Settings>().set_by_hand(false);
+        for (flags, active) in [
+            (json!({}), true),
+            (json!({"person_id":"id","channel_active":true}), true),
+            (json!({"person_id":"id"}), false),
+            (json!({"channel_active":false}), false),
+            (json!({"channel_active":"true"}), false),
+        ] {
+            let mut contact = flags;
+            contact["key"] = json!("11".repeat(32));
+            contact["npub"] = json!("npub1test");
+            contact["reach"] = json!({"nostr":{"ok":1,"failed":0}});
+            let view = gather_from(None, None, false, |name, _| Ok(match name {
+                "paycore.contacts.list" => json!({"contacts":[contact]}),
+                _ => Value::Null,
+            }));
+            let row = view.contacts.first().ok_or("contact not readable")?;
+            assert_eq!(glaux::can_chat(&app, row), active);
+            assert_eq!(can_pay(&app, row), active);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_missing_contact_refresh_preserves_only_the_previous_snapshot() -> Result<(), Box<dyn std::error::Error>> {
+        crate::keys_tests::window()?;
+        let app = App::new()?;
+        let mut first = pair();
+        let key = first.contacts[1].key.clone();
+        let now = chat::unix_now();
+        first.reach.insert(key.clone(), channel_health::Reach::read(&json!({
+            "reach":{"nostr":{"ok":0,"failed":1,"last_failed":now}}
+        }), false).ok_or("no observation")?);
+        apply(&app, first);
+        apply(&app, View::default());
+        assert!(with(|f| f.reach.get(&key).is_some_and(|s| s.pay.cooling(now))));
+        apply(&app, pair());
+        assert!(with(|f| f.reach.is_empty()));
+        Ok(())
+    }
+
+    #[test]
+    fn recent_failure_changes_preference_but_never_authorizes_a_payment() -> Result<(), Box<dyn std::error::Error>> {
+        crate::keys_tests::window()?;
+        let app = App::new()?;
+        let routes = app.global::<ContactRoutes>();
+        let set = |n, t, g, mode| {
+            let common = ContactEndpoint { mode, available: true, address: crate::SAMPLE_ADDRESS.into(),
+                tor_cooling: t, ..ContactEndpoint::default() };
+            routes.set_rows(crate::model(vec![
+                ContactEndpoint { peer: 1, nostr: true, pay_cooling: n, chat_cooling: n, ..common.clone() },
+                ContactEndpoint { peer: 0, glaux: true, pay_cooling: g, chat_cooling: g, ..common },
+            ]));
+        };
+        for entry in [0, 1] {
+            let choose = |n, t, g| routes.invoke_payment_choice(entry, n, t, g).to_string();
+            set(false, false, false, 0);
+            assert_eq!(choose(true, true, true), "Nostr");
+            set(true, false, false, 0);
+            assert_eq!(choose(true, true, true), "Tor");
+            assert_eq!(routes.invoke_preferred(entry), 1);
+            assert_eq!(choose(true, false, false), "Nostr");
+            assert_eq!(choose(false, false, false), "");
+            set(true, true, false, 2);
+            assert_eq!(choose(true, true, true), "GlauxMail");
+            assert_eq!(routes.invoke_preferred(entry), 0);
+            set(true, true, true, 0);
+            assert_eq!(choose(true, true, true), "Nostr");
+            assert_eq!(choose(false, true, true), "Tor");
+            assert_eq!(choose(false, false, true), "GlauxMail");
+            assert_eq!(routes.invoke_preferred(entry), 0);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn tor_uses_the_address_checked_on_the_second_endpoint_only() -> Result<(), Box<dyn std::error::Error>> {
+        crate::keys_tests::window()?;
+        let app = App::new()?;
+        let mut view = pair();
+        arrange(&mut view);
+        let [n, g] = view.contacts.as_mut_slice() else { return Err("expected a pair".into()) };
+        g.address = n.address.take();
+        g.checked = true;
+        n.checked = false;
+        let f = Flow { contacts: view.contacts, links: view.links, ..Flow::default() };
+        let mut rows = [Contact::default(), Contact::default()];
+        show(&app, &f, &mut rows);
+        let endpoints = app.global::<ContactRoutes>().get_rows();
+        assert_eq!(endpoints.row_count(), 2);
+        assert!(endpoints.iter().all(|r| r.address == crate::SAMPLE_ADDRESS && r.address_verified && r.partial));
+        assert!(!endpoints.row_data(0).ok_or("Nostr")?.verified);
+        assert!(endpoints.row_data(1).ok_or("GlauxMail")?.verified);
+        rows[1].mismatch = true;
+        show(&app, &f, &mut rows);
+        assert!(app.global::<ContactRoutes>().get_rows().iter().all(|r| !r.address_verified));
+        Ok(())
+    }
+
+    #[test]
     fn one_row_two_inboxes_and_a_changed_link_clears_the_payment(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         app.set_page(1);
         let mut view = pair();

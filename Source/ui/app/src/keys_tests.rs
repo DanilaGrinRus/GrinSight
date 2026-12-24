@@ -1,7 +1,7 @@
 //! The keyboard under a Cyrillic layout: Ctrl+V arrives as Ctrl+«м», and a
 //! text field must still paste (and select, copy and cut).
 
-use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
 use slint::platform::{Clipboard, Key, Platform, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, PhysicalSize, SharedString};
 use std::cell::RefCell;
@@ -30,6 +30,57 @@ pub(crate) struct Plain(pub Rc<MinimalSoftwareWindow>);
 impl Platform for Plain {
     fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
         Ok(self.0.clone())
+    }
+}
+
+/// The platform of a test with one window. It holds the window itself, so a
+/// test that never draws may drop what this returns.
+pub(crate) fn window() -> Result<Rc<MinimalSoftwareWindow>, slint::platform::SetPlatformError> {
+    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+    slint::platform::set_platform(Box::new(Plain(window.clone())))?;
+    Ok(window)
+}
+
+/// Draws the whole window at its present size. Timers and `changed` handlers
+/// do not run here: a test that needs them calls `paint`.
+pub(crate) fn draw(window: &MinimalSoftwareWindow) -> Vec<PremultipliedRgbaColor> {
+    let size = window.size();
+    let width = size.width as usize;
+    let mut frame = vec![PremultipliedRgbaColor::default(); width.saturating_mul(size.height as usize)];
+    window.request_redraw();
+    window.draw_if_needed(|renderer| { renderer.render(&mut frame, width); });
+    frame
+}
+
+/// Timers and `changed` handlers first, as in the event loop, then `draw`.
+#[cfg(feature = "layout-audit")]
+pub(crate) fn paint(window: &MinimalSoftwareWindow) {
+    slint::platform::update_timers_and_animations();
+    draw(window);
+}
+
+/// A window of its own for every component, as on a computer.
+pub(crate) struct Windows;
+
+impl Platform for Windows {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+        Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
+    }
+}
+
+thread_local! {
+    /// The windows `Drawn` has made on this thread, oldest first.
+    pub(crate) static MADE: RefCell<Vec<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Like `Windows`, and keeps every window it makes to draw it.
+pub(crate) struct Drawn;
+
+impl Platform for Drawn {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        MADE.with_borrow_mut(|made| made.push(window.clone()));
+        Ok(window)
     }
 }
 

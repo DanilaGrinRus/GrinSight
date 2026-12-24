@@ -65,6 +65,9 @@ pub enum Then {
     Vanish(Vec<u8>),
     /// Writes the bytes one at a time with a pause before each.
     Drip(Vec<u8>, Duration),
+    /// Writes the bytes as one record of the secure channel, and that
+    /// record a byte at a time with a pause before each.
+    DripRecord(Vec<u8>, Duration),
     /// Says nothing for this long.
     Silence(Duration),
     /// Names the block `height` with the hash made of `mark` and the work
@@ -147,6 +150,22 @@ pub fn serve_after(wait: Duration, cert: &str, then: Then) -> TestResult<Server>
                 }
                 tls.conn.send_close_notify();
                 let _ = tls.flush();
+            }
+            Then::DripRecord(bytes, pause) => {
+                let mut record = Vec::new();
+                let _ = tls.conn.writer().write_all(&bytes);
+                while tls.conn.wants_write() {
+                    if tls.conn.write_tls(&mut record).is_err() {
+                        return;
+                    }
+                }
+                let _ = tls.sock.set_nodelay(true);
+                for byte in record {
+                    thread::sleep(pause);
+                    if tls.sock.write_all(&[byte]).is_err() {
+                        return;
+                    }
+                }
             }
             Then::Silence(long) => thread::sleep(long),
             Then::Tip {

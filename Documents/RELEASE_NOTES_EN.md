@@ -1,6 +1,10 @@
 # GrinSight releases
 
-[0.5.6](RELEASE-0.5.6.md#en) · [Compare source](../CHANGELOG.md) · [0.5.6 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+[0.6.2](RELEASE-0.6.2.md#en) · [Compare source](../CHANGELOG.md) · [0.6.2 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+
+## GrinSight 0.6.2
+
+One "To" field, a payment to a contact waits up to 7 days, and a transfer file can be restored. There is a till mode, deals on the board, and the interface is also in Turkish and Spanish. 62 faults found in a review of the code were fixed. [What changed and what is not there yet](RELEASE-0.6.2.md#en).
 
 ## GrinSight 0.5.6
 

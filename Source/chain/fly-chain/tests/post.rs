@@ -16,7 +16,7 @@ use checked::{Checked, TestFailure, TestResult};
 
 mod kit;
 
-use fly_chain::post::{Do, Outbox, ASK_EVERY, MAX_SENT, RESEND_EVERY, RETRY_AFTER, STEM_FOR};
+use fly_chain::post::{held_back, Do, Outbox, ANNOUNCE_EVERY, ASK_EVERY, FULL, MAX_SENT, RESEND_EVERY, RETRY_AFTER, SPENT, STEM_FOR};
 use fly_chain::TEST_START_FILE;
 use fly_chain_headers::testkit::TestChain;
 use fly_chain_headers::Net;
@@ -354,6 +354,43 @@ fn when_tor_fails() -> TestResult {
     Ok(())
 }
 
+/// An announcement can be lost: on the direct way it is made again every so
+/// often, to the nodes connected then, until a node is found to hold the
+/// transaction. In between nodes are asked for it.
+#[test]
+fn an_announcement_nobody_answers_is_made_again() -> TestResult {
+    let (_, live) = shared()?;
+    let (t0, later) = (Instant::now(), peers());
+    let first = later.get(..1).checked()?;
+    let tx = Source::spend_paid(41, FEE);
+    let mut outbox = Outbox::new(true);
+    let (_, todo) = outbox.post(&bytes(&tx)?, t0, Some(live), true);
+    let Some(Do::Send { key, .. }) = todo else { return Err(TestFailure::new("expected a queued send")) };
+    assert!(matches!(outbox.sent(&key, Err(Failed::tor("Tor did not come up")), t0, first), Some(Do::Stem { .. })));
+    let told = t0 + STEM_FOR;
+    assert!(matches!(&outbox.tend(told, first)[..], [Do::Announce { to, .. }] if to == first));
+    let (mut again, mut asked) = (Vec::new(), 0u32);
+    let mut at = told + ASK_EVERY;
+    while at <= told + ANNOUNCE_EVERY * 3 {
+        for action in outbox.tend(at, &later) {
+            match action {
+                Do::Announce { to, tx: sent } => {
+                    assert!(to == later && sent.hash() == tx.hash());
+                    again.push(at.duration_since(told));
+                }
+                Do::Ask { .. } => asked += 1,
+                other => return Err(TestFailure::new(format_args!("unexpected action: {other:?}"))),
+            }
+        }
+        at += ASK_EVERY;
+    }
+    assert_eq!(again, [ANNOUNCE_EVERY, ANNOUNCE_EVERY * 2, ANNOUNCE_EVERY * 3]);
+    assert!(asked >= 3, "nodes are still asked in between: {asked}");
+    assert!(outbox.heard(&[tx.kernels().first().checked()?.hash()]));
+    assert!(outbox.tend(at + ANNOUNCE_EVERY * 2, &later).is_empty(), "a node holds it");
+    Ok(())
+}
+
 /// The program keeps no list of what it sent when it is started again:
 /// the wallet remembers and hands a transaction over once more. If it is
 /// not in a block yet, it is new to the program: checked, and sent as a
@@ -440,6 +477,69 @@ fn room_is_made_by_what_is_in_a_block() -> TestResult {
     assert!(matches!(outbox.post(&bytes(txs.get(5).checked()?)?, now, Some(live), true), (Posted::Accepted, None)), "the newer block stays");
     assert!(matches!(outbox.post(&bytes(another)?, now, Some(live), true), (Posted::Unknown, Some(Do::Send { fluff: false, .. }))));
     assert!(matches!(outbox.post(&bytes(txs.get(5).checked()?)?, now, Some(live), true), (Posted::Unknown, None)), "it made way, and there is no room for it now");
+    Ok(())
+}
+
+/// A transaction whose input another one spent cannot be mined: it is not
+/// handed to the sending thread, with the reason said, and when there is no
+/// room it makes way. A box full of payments that can still be mined turns
+/// a new one away and says so.
+#[test]
+fn room_is_made_by_what_can_no_longer_be_mined() -> TestResult {
+    global::set_local_chain_type(ChainTypes::AutomatedTesting);
+    let mut source = Source::thin(40);
+    source.grow_paying(20);
+    let live = live_at(&source)?;
+    let now = Instant::now();
+    let txs: Vec<Transaction> = (41..=41 + MAX_SENT as u64).map(|height| Source::spend_paid(height, FEE)).collect();
+    let mut outbox = Outbox::new(false);
+    for tx in txs.get(..MAX_SENT).checked()? {
+        assert!(matches!(outbox.post(&bytes(tx)?, now, Some(&live), true), (Posted::Unknown, Some(Do::Send { .. }))));
+    }
+    assert_eq!(outbox.trouble(), None);
+    let one_more = txs.get(MAX_SENT).checked()?;
+    assert!(matches!(outbox.post(&bytes(one_more)?, now, Some(&live), true), (Posted::Unknown, None)));
+    assert_eq!(outbox.trouble(), Some(FULL));
+    assert!(!outbox.tor_trouble(), "Tor is not to blame");
+
+    // another device spends the coin of the fourth, and the fifth is mined
+    let (dead, mined) = (txs.get(3).checked()?, txs.get(4).checked()?);
+    assert_eq!(held_back(dead, Some(&live)), None);
+    source.mine_with(&[Source::spend_paid(44, FEE + 1_000), mined.clone()]);
+    let live = live_at(&source)?;
+    assert_eq!(held_back(dead, Some(&live)), Some(SPENT));
+    assert_eq!(held_back(mined, Some(&live)), Some(fly_chain::send::HELD), "its own block took its input");
+    assert_eq!(held_back(one_more, None), Some(fly_chain::send::HELD));
+
+    assert!(matches!(outbox.post(&bytes(one_more)?, now, Some(&live), true), (Posted::Unknown, Some(Do::Send { .. }))));
+    assert_eq!(outbox.trouble(), None);
+    let watched: Vec<_> = outbox.watched().into_iter().map(|(excess, _)| excess).collect();
+    assert!(watched.len() == MAX_SENT && watched.contains(&excess(one_more)?));
+    assert!(!watched.contains(&excess(dead)?), "the one that cannot be mined made way");
+    assert!(watched.contains(&excess(mined)?), "one that is in the chain did not");
+    Ok(())
+}
+
+/// A payment held back by the program itself does not hide that Tor keeps
+/// another one back: only of that is the owner asked.
+#[test]
+fn a_held_payment_does_not_hide_the_trouble_with_tor() -> TestResult {
+    let (_, live) = shared()?;
+    let now = Instant::now();
+    let (waiting, held) = (Source::spend_paid(41, FEE), Source::spend_paid(42, FEE));
+    let mut outbox = Outbox::new(false);
+    for tx in [&waiting, &held] {
+        assert!(matches!(outbox.post(&bytes(tx)?, now, Some(live), true), (Posted::Unknown, Some(Do::Send { .. }))));
+    }
+    outbox.sent(&[excess(&waiting)?], Err(Failed::tor("Tor did not come up")), now, &[]);
+    outbox.sent(&[excess(&held)?], Err(Failed::held(SPENT)), now, &[]);
+    assert!(outbox.tor_trouble());
+    assert_eq!(outbox.trouble(), Some("Tor did not come up"));
+    let kernels: Vec<_> = waiting.kernels().iter().map(|kernel| kernel.hash()).collect();
+    assert!(outbox.heard(&kernels));
+    outbox.sent(&[excess(&held)?], Err(Failed::held(SPENT)), now, &[]);
+    assert!(!outbox.tor_trouble());
+    assert_eq!(outbox.trouble(), Some(SPENT));
     Ok(())
 }
 

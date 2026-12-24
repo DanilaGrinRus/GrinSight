@@ -89,6 +89,8 @@ pub enum Event {
     },
     /// A connection attempt ended.
     Connected {
+        /// Completion on the dial thread, before waiting in the event queue.
+        finished: std::time::Instant,
         /// Only the chain generation that requested this connection may accept it.
         origin: Arc<()>,
         /// The address tried.
@@ -225,6 +227,9 @@ pub enum Event {
         origin: Arc<()>,
         /// Transaction kernel identifiers.
         key: Vec<[u8;33]>,
+        /// The node of the network the stem goes to, if it goes to one. Told
+        /// before the first byte: its echo can come before the try has ended.
+        stem_to: Option<SocketAddr>,
         /// A closed or late answer is a refusal.
         reply: SyncSender<bool>,
     },

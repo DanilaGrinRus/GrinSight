@@ -4,23 +4,27 @@
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestResult};
+#[path = "support/chain.rs"]
+mod chain;
+use chain::{kc, Chain};
+#[path = "support/contact.rs"]
+mod contact_fixture;
+use contact_fixture::{contact, secret};
 
 #[path = "support/glaux_payment_dial.rs"]
 mod glaux_payment_dial;
+#[path = "support/delivery_storm.rs"]
+mod storm;
 use fly_paycore_bridge::ports::{
     Broadcaster, ChainView, Clock, Envelope, Incoming, Mailbox, PaymentBasis, Ports, Published,
     SigningWait, SlateCodec,
 };
 use fly_paycore_bridge::{Bridge, MAX_PER_SENDER, MAX_RECEIVE, MAX_STRIKES};
-use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Fault, Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
-use grin_core::core::transaction::{Transaction, Weighting};
 use grin_core::global::{self, ChainTypes};
-use grin_core::libtx::proof::{self, ProofBuilder};
-use grin_core::ser;
-use grin_keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
+use grin_keychain::ExtKeychain;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -316,24 +320,6 @@ struct Wallet {
     decodes: Rc<Cell<u32>>,
     encodes: Rc<Cell<u32>>,
 }
-fn kc(seed: u8) -> TestResult<ExtKeychain> {
-    Ok(ExtKeychain::from_seed(&[seed; 32], true).checked()?)
-}
-/// The transport secret of test profile `seed` and the key that belongs to it.
-fn secret(seed: u8) -> [u8; 32] {
-    let mut s = [0u8; 32];
-    s[31] = seed;
-    s
-}
-fn contact(seed: u8) -> TestResult<[u8; 32]> {
-    use grin_util::secp::key::{PublicKey, SecretKey};
-    let secp = grin_util::static_secp_instance();
-    let secp = secp.lock();
-    let sk = SecretKey::from_slice(&secp, &secret(seed)).checked()?;
-    Ok((*PublicKey::from_secret_key(&secp, &sk).checked()?.serialize_vec(&secp, true).get(1..33).checked()?)
-        .try_into()
-        .checked()?)
-}
 fn identity(seed: u8) -> Identity {
     Identity {
         network: 2,
@@ -400,6 +386,11 @@ impl Wallet {
     fn b(&mut self) -> TestResult<&mut B> {
         Ok(self.b.as_mut().checked()?)
     }
+    fn apply(&mut self, a: &Advance) -> TestResult {
+        self.b()?.core_mut().chain_advance(a).checked()?;
+        self.sel.set(Some((a.height, a.hash)));
+        Ok(())
+    }
     /// Close the wallet and open it again from its files.
     fn restart(&mut self) -> TestResult {
         drop(self.b.take());
@@ -437,83 +428,9 @@ impl Wallet {
     }
 }
 
-struct Chain {
-    height: u64,
-    pos: u64,
-}
-impl Chain {
-    fn tip(&self) -> (u64, [u8; 32]) {
-        (self.height, [self.height.to_le_bytes().first().copied().unwrap_or_default(); 32])
-    }
-    fn push(&mut self, mut a: Advance, wallets: &mut [&mut Wallet]) -> TestResult {
-        self.height = self.height.checked_add(1).checked()?;
-        a.height = self.height;
-        a.hash = [self.height.to_le_bytes().first().copied().unwrap_or_default(); 32];
-        for w in wallets.iter_mut() {
-            w.b()?.core_mut().chain_advance(&a).checked()?;
-            w.sel.set(Some((a.height, a.hash)));
-        }
-        Ok(())
-    }
-    fn fund(&mut self, seed: u8, values: &[u64], wallets: &mut [&mut Wallet]) -> TestResult {
-        let k = kc(seed)?;
-        let builder = ProofBuilder::new(&k);
-        let mut a = Advance::default();
-        for (n, v) in values.iter().enumerate() {
-            let key = KeyPath::Legacy {
-                account: 0,
-                index: u32::try_from(n).checked()?,
-            }
-            .to_identifier();
-            let commit = k.commit(*v, &key, SwitchCommitmentType::Regular).checked()?;
-            let rp = proof::create(
-                &k,
-                &builder,
-                *v,
-                &key,
-                SwitchCommitmentType::Regular,
-                commit,
-                None,
-            )
-            .checked()?;
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((commit, rp, self.pos, false));
-        }
-        self.push(a, wallets)?;
-        Ok(())
-    }
-    fn mine(&mut self, tx: &[u8], wallets: &mut [&mut Wallet]) -> TestResult {
-        let tx: Transaction = ser::deserialize(
-            &mut &tx[..],
-            ser::ProtocolVersion::local(),
-            ser::DeserializationMode::default(),
-        )
-        .checked()?;
-        tx.validate(Weighting::AsTransaction).checked()?;
-        let mut a = Advance::default();
-        for o in tx.outputs() {
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((o.commitment(), o.proof, self.pos, false));
-        }
-        let ins: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
-        a.inputs = ins.iter().map(|c| c.commitment()).collect();
-        a.kernels = tx.kernels().iter().map(|k| k.excess).collect();
-        self.push(a, wallets)?;
-        Ok(())
-    }
-    fn empty(&mut self, n: u64, wallets: &mut [&mut Wallet]) -> TestResult {
-        for _ in 0..n {
-            self.push(Advance::default(), wallets)?;
-        }
-        Ok(())
-    }
-}
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
 #[path = "support/hex.rs"]
 mod hex_fixture;
-use hex_fixture::unhex;
+use hex_fixture::{hex, unhex};
 
 struct World {
     relay: Rc<RefCell<Relay>>,
@@ -626,6 +543,8 @@ fn payment_travels_by_itself_and_waits_for_the_user() -> TestResult {
     let hist = a.rpc("paycore.history", json!({}))?.checked()?;
     assert_eq!((*(*(*hist.get("sends").checked()?).get(0).checked()?).get("reply_held").checked()?), true);
     assert_eq!((*(*(*hist.get("sends").checked()?).get(0).checked()?).get("delivery").checked()?), "relay_accepted");
+    // the window shows until when the request waits for its recipient
+    assert_eq!((*(*(*hist.get("sends").checked()?).get(0).checked()?).get("delivery_expires_at").checked()?), json!(WINDOW_END));
 
     let fin = a
         .rpc("paycore.send.finalize_held", json!({"op": (*p.get("op").checked()?)}))?
@@ -1202,6 +1121,22 @@ fn a_reply_is_resent_not_rebuilt() -> TestResult {
     assert_eq!(b.encodes.get(), 1, "the reply was built again");
     assert_eq!(relay.borrow().held_for(contact(1)?), 1);
     assert_eq!(a.kinds()?, vec!["reply_held"]);
+    Ok(())
+}
+
+/// A request that already carries a signature cannot be answered: it is
+/// dropped by itself and does not hide what else came in the same round.
+#[test]
+fn a_request_signed_too_early_is_dropped_and_the_others_are_answered() -> TestResult {
+    let World { relay, mut a, mut b, .. } = world(true)?;
+    prepare(&mut a, 2, GRIN)?;
+    a.rpc("paycore.delivery.pump", json!({}))?.checked()?;
+    let other = prepare(&mut a, 2, GRIN)?;
+    let mut early: Value = serde_json::from_str(other.get("slate").and_then(Value::as_str).checked()?).checked()?;
+    early.pointer_mut("/sigs/0").and_then(Value::as_object_mut).checked()?.insert("part".into(), json!("11".repeat(64)));
+    relay.borrow_mut().inject(contact(1)?, contact(2)?, &early.to_string())?;
+    assert_eq!(b.kinds()?, vec!["payment_answered", "dropped"]);
+    assert!(b.kinds()?.is_empty(), "nothing comes again");
     Ok(())
 }
 
@@ -2003,15 +1938,17 @@ fn identity_and_contacts_drive_the_transport() -> TestResult {
         assert!(!s.overlap, "two transports were alive at once");
     }
 
-    // a transport that does not start is reported, and can be started again
+    // a transport that does not start leaves none running, and a later start works
     seen.borrow_mut().fail = true;
-    let st = rpc(&mut b, "paycore.transport.restart", json!({}))?.checked()?;
-    assert_eq!(st, json!({"running": false, "error": "Tor did not come up"}));
+    let next = nsec_encode(&secret(8)).checked()?;
+    rpc(&mut b, "paycore.identity.import", json!({"nsec": next.as_str(), "replace": true}))?.checked()?;
     assert_eq!(seen.borrow().alive, 0);
     let e = rpc(&mut b, "paycore.send.prepare", json!({"amount": "1", "deliver_to": hex(&bob)}))?.checked_error()?;
     assert_eq!((*(*e.get("data").checked()?).get("kind").checked()?), "no_mailbox");
     seen.borrow_mut().fail = false;
-    assert_eq!((*rpc(&mut b, "paycore.transport.restart", json!({}))?.checked()?.get("running").checked()?), true);
+    let next = nsec_encode(&secret(9)).checked()?;
+    rpc(&mut b, "paycore.identity.import", json!({"nsec": next.as_str(), "replace": true}))?.checked()?;
+    assert_eq!(seen.borrow().alive, 1);
     drop(b);
     assert_eq!(seen.borrow().alive, 0, "the transport outlived the bridge");
     Ok(())

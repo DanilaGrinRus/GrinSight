@@ -102,7 +102,7 @@ fn the_pause_leaves_no_page_with_words_open() {
 mod sec_probe {
     use super::*;
     use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
     use slint::platform::{Clipboard, EventLoopProxy, Platform, WindowAdapter};
     use slint::{ComponentHandle, EventLoopError, PhysicalSize};
     use std::cell::RefCell;
@@ -177,11 +177,7 @@ mod sec_probe {
             let windows: Vec<_> = self.windows.borrow().clone();
             for window in windows {
                 window.set_size(PhysicalSize::new(width, height));
-                let mut frame = vec![PremultipliedRgbaColor::default(); (width as usize).saturating_mul(height as usize)];
-                window.request_redraw();
-                window.draw_if_needed(|renderer| {
-                    renderer.render(&mut frame, width as usize);
-                });
+                crate::keys_tests::draw(&window);
             }
         }
 
@@ -247,7 +243,7 @@ mod sec_probe {
     fn rec(name: &str, glaux: bool) -> ContactRec {
         ContactRec {
             key: name.into(), npub: String::new(), shown: name.into(), raw_name: name.into(),
-            glaux, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
+            glaux, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(), address: None, checked: false,
             phrase: contact_phrase::Phrase::Unavailable,
         }
     }
@@ -315,9 +311,7 @@ mod sec_probe {
     #[test]
     fn the_pause_closes_the_pages_with_words() -> Res {
         // one process a test: a platform with an event-loop queue is set once per process
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::the_pause_closes_the_pages_with_words")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::the_pause_closes_the_pages_with_words");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -411,9 +405,7 @@ mod sec_probe {
     // main window. What the owner copied meanwhile is never touched.
     #[test]
     fn copied_words_leave_the_clipboard_with_what_showed_them() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::copied_words_leave_the_clipboard_with_what_showed_them")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::copied_words_leave_the_clipboard_with_what_showed_them");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -530,9 +522,7 @@ mod sec_probe {
     // `made` a process that ends at once; the rest is the product's.
     #[test]
     fn the_new_wallet_window_shows_its_words_again() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::the_new_wallet_window_shows_its_words_again")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::the_new_wallet_window_shows_its_words_again");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -596,9 +586,7 @@ mod sec_probe {
     #[test]
     fn a_failed_book_import_says_that_the_message_key_is_already_replaced() -> Res {
         // one process a test: a platform with an event-loop queue is set once per process
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_failed_book_import_says_that_the_message_key_is_already_replaced")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_failed_book_import_says_that_the_message_key_is_already_replaced");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -656,9 +644,7 @@ mod sec_probe {
     // reads the conversation and does not send the same words a second time.
     #[test]
     fn a_message_not_answered_in_time_is_not_sent_twice() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::a_message_not_answered_in_time_is_not_sent_twice")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_message_not_answered_in_time_is_not_sent_twice");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -763,9 +749,7 @@ mod sec_probe {
     // `check` are stand-ins that do what the product does on success.
     #[test]
     fn the_new_wallet_window_forgets_its_passwords_and_typed_words() -> Res {
-        if !crate::package01_tests::in_layout_test_process("live::session_tests::sec_probe::the_new_wallet_window_forgets_its_passwords_and_typed_words")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::the_new_wallet_window_forgets_its_passwords_and_typed_words");
         let stage = Stage::new()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
@@ -836,6 +820,371 @@ mod sec_probe {
         assert_eq!(again, vec![[String::new(), String::new(), String::new()]], "the three words were still in the window after they were checked");
         new_wallet::close(&app);
         app.hide()?;
+        Ok(())
+    }
+
+    /// Asks the wallet by `start` and waits until its answer stands in the
+    /// window's queue, not taken yet: what is done before the next `pump`
+    /// is done while the wallet works. The window has no wallet afterwards,
+    /// so nothing else comes to the queue.
+    fn answer_waits(
+        stage: &Stage,
+        answer: impl Fn(&str) -> Result<Value, (i64, &'static str)> + Send + 'static,
+        start: impl FnOnce(),
+    ) -> Res {
+        let (client, _log) = fake_host(move |_, method, _| (Duration::ZERO, answer(method)))?;
+        with(|f| f.client = Some(client));
+        start();
+        with(|f| f.client = None);
+        let started = Instant::now();
+        while stage.jobs.lock().map_or(true, |queue| queue.is_empty()) {
+            if started.elapsed() > Duration::from_secs(10) {
+                return Err("the wallet did not answer".into());
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        Ok(())
+    }
+
+    /// The sheet is closed as its own button closes it.
+    fn leave_sheet(app: &App) {
+        app.invoke_sheet_closed(app.get_sheet());
+        app.set_sheet(0);
+        app.set_wait_note(SharedString::new());
+        slint::platform::update_timers_and_animations();
+    }
+
+    fn sheets_stage() -> Result<(Stage, App), Box<dyn std::error::Error>> {
+        let stage = Stage::new()?;
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.set_page(1);
+        wire_sheets(&app);
+        more::wire_more(&app);
+        app.set_signing_wait(SharedString::new());
+        Ok((stage, app))
+    }
+
+    const REFUSED: Result<Value, (i64, &'static str)> = Err((-32013, "conflict"));
+
+    // The words and the message key come only to the window that asked for
+    // them: not to the main screen once it is closed, and not to the same
+    // window opened again, where the password was not typed.
+    #[test]
+    fn a_secret_does_not_open_after_its_window_was_closed() -> Res {
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_secret_does_not_open_after_its_window_was_closed");
+        let (stage, app) = sheets_stage()?;
+        for (asks, shows) in [(7, 8), (26, 25)] {
+            for (closed, again) in [(true, false), (true, true), (false, false)] {
+                app.set_sheet(asks);
+                answer_waits(&stage, |method| match method {
+                    "host.profile.mnemonic" => Ok(json!({ "mnemonic": "probeword01 probeword02" })),
+                    "host.identity.export" => Ok(json!({ "nsec": "nsec1fixture" })),
+                    _ => REFUSED,
+                }, || if asks == 7 { app.invoke_show_words("fixture".into()) } else { app.invoke_show_key("fixture".into()) })?;
+                if closed { leave_sheet(&app); }
+                if again { app.set_sheet(asks); }
+                stage.pump();
+                let expected = if again { asks } else if closed { 0 } else { shows };
+                assert_eq!(app.get_sheet(), expected, "asked in {asks}, closed {closed}, again {again}");
+                assert_eq!(app.get_words_line().is_empty(), closed);
+                assert_eq!(slint::Model::row_count(&app.get_words()) > 0, !closed && asks == 7);
+                app.invoke_words_closed();
+                leave_sheet(&app);
+            }
+        }
+        Ok(())
+    }
+
+    // The text sheet: what is said of one payment does not come under the
+    // text of another opened meanwhile.
+    #[test]
+    fn a_late_answer_about_one_payment_does_not_come_under_the_text_of_another() -> Res {
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_late_answer_about_one_payment_does_not_come_under_the_text_of_another");
+        let (stage, app) = sheets_stage()?;
+        for other in [true, false] {
+            // sent to the network again
+            show_out(&app, "Signed payment", "", "A", false);
+            with(|f| f.resend = Some("a".into()));
+            app.set_out_can_resend(true);
+            answer_waits(&stage, |_| Ok(json!({ "outcome": "accepted" })), || app.invoke_out_resend(false))?;
+            if other {
+                leave_sheet(&app);
+                show_out(&app, "Reply to the sender", "", "B", false);
+            }
+            stage.pump();
+            assert_eq!(app.get_out_resend_note().is_empty(), other, "{}", app.get_out_resend_note());
+            leave_sheet(&app);
+
+            // sent over Tor, taken or refused
+            for refused in [false, true] {
+                with(|f| f.send = Some(SendFlow { op: "a".into(), slate_id: None }));
+                show_out(&app, "Pass on to the recipient", "", "A", true);
+                app.set_out_can_tor(true);
+                answer_waits(&stage, move |_| if refused { REFUSED } else { Ok(json!({})) }, || app.invoke_out_tor())?;
+                assert!(app.get_sheet_busy());
+                if other {
+                    leave_sheet(&app);
+                    show_out(&app, "Reply to the sender", "", "B", false);
+                }
+                stage.pump();
+                assert!(!app.get_sheet_busy());
+                let sent = !other && !refused;
+                assert_eq!(app.get_out_title().as_str() == "Payment sent over Tor", sent);
+                assert_eq!((app.get_out_waiting(), with(|f| f.tor_wait.is_some())), (sent, sent));
+                assert_eq!(app.get_sheet_error().is_empty(), other || !refused);
+                leave_sheet(&app);
+            }
+        }
+        Ok(())
+    }
+
+    // Signing, cancelling, releasing, asking in a chat and paying an
+    // invoice: a late answer neither closes the sheet that is open by then
+    // nor writes into it. A refusal is said above the payments instead.
+    #[test]
+    fn a_late_answer_leaves_the_sheet_of_another_payment_alone() -> Res {
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_late_answer_leaves_the_sheet_of_another_payment_alone");
+        let (stage, app) = sheets_stage()?;
+        let send = |op: &str| with(|f| f.send = Some(SendFlow { op: op.into(), slate_id: None }));
+        let invoice = |slate: &str| InvoiceFlow { request_id: None, existing_op: None, slate: slate.into(), amount: 1, fee: 1 };
+        let cases = [("sign", 3), ("cancel", 3), ("release", 11), ("ask", 4), ("invoice", 10)];
+        for (what, sheet) in cases {
+            for refused in [false, true] {
+                for other in [true, false] {
+                    let said = format!("{what}, refused {refused}, another sheet {other}");
+                    // what the sheet is about: "a" is asked for, "b" is opened after it
+                    let show = |one: &str| {
+                        send(one);
+                        with(|f| {
+                            f.release = Some(one.into());
+                            f.invoice = Some(invoice(one));
+                        });
+                        app.set_sheet_error(SharedString::new());
+                        app.set_sheet(sheet);
+                    };
+                    show("a");
+                    answer_waits(&stage, move |_| if refused { REFUSED } else { Ok(json!({ "slate": "S2" })) }, || match what {
+                        "sign" => app.invoke_sign(),
+                        "cancel" => app.invoke_cancel_payment(),
+                        "release" => app.invoke_release_payment(),
+                        "ask" => payment_request::ask_in_chat(&app, "peer".into(), 1),
+                        _ => app.invoke_invoice_pay(),
+                    })?;
+                    assert!(app.get_sheet_busy(), "{said}");
+                    if other {
+                        leave_sheet(&app);
+                        show("b");
+                        app.set_sheet_busy(true); // its own question to the wallet
+                        app.set_sign_can_cancel(false);
+                    }
+                    stage.pump();
+                    if other {
+                        assert_eq!(app.get_sheet(), sheet, "{said}");
+                        assert!(app.get_sheet_busy() && app.get_sheet_error().is_empty() && !app.get_sign_can_cancel(), "{said}");
+                        assert!(with(|f| f.send.as_ref().is_some_and(|flow| flow.op == "b") && f.release.as_deref() == Some("b")
+                            && f.invoice == Some(invoice("b"))), "{said}");
+                        // the reply to an invoice still has to be passed on
+                        assert_eq!(app.get_wait_note().is_empty(), !refused && what != "invoice", "{said}");
+                    } else {
+                        let next = if refused { sheet } else if what == "invoice" { 2 } else { 0 };
+                        assert_eq!((app.get_sheet(), app.get_sheet_busy()), (next, false), "{said}");
+                        assert_eq!(app.get_sheet_error().is_empty(), !refused, "{said}");
+                        assert!(app.get_wait_note().is_empty(), "{said}");
+                    }
+                    leave_sheet(&app);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // The same for deleting the wallet, replacing the message key, adding
+    // contacts and pasting the payer's answer: the sheet was closed and opened
+    // again for something else, which has its own question to the wallet.
+    #[test]
+    fn a_late_answer_leaves_a_sheet_opened_again_alone() -> Res {
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_late_answer_leaves_a_sheet_opened_again_alone");
+        let (stage, app) = sheets_stage()?;
+        with(|f| f.testnet = Some(true));
+        let issued = |id: &str| with(|f| f.issued = Some(id.into()));
+        let cases = [("delete", 7), ("key", 26), ("contact", 6), ("list", 14), ("reply", 2), ("request", 4)];
+        for (what, sheet) in cases {
+            for refused in [false, true] {
+                // a deleted wallet closes everything: see the test below
+                if what == "delete" && !refused { continue; }
+                for other in [true, false] {
+                    let said = format!("{what}, refused {refused}, opened again {other}");
+                    app.set_sheet_error(SharedString::new());
+                    app.set_security_note(SharedString::new());
+                    app.set_signed_notice(SharedString::new());
+                    issued("one");
+                    app.set_sheet(sheet);
+                    answer_waits(&stage, move |_| if refused { REFUSED } else {
+                        Ok(json!({ "stage": "I2", "slate_id": "one", "slate": "S2", "added": true, "npub": KEY }))
+                    }, || match what {
+                        "delete" => app.invoke_delete_wallet("fixture".into()),
+                        "key" => app.invoke_import_key("fixture".into(), "nsec1fixture".into()),
+                        "contact" => app.invoke_contact_add("Alice".into(), KEY.into(), SharedString::new()),
+                        "list" => app.invoke_contacts_add_list(KEY.into(), SharedString::new()),
+                        "reply" => app.invoke_out_reply("I2".into()),
+                        _ => app.invoke_receive_read("GRINSIGHT-REQUEST-S1-1:fixture".into()),
+                    })?;
+                    assert!(app.get_sheet_busy(), "{said}");
+                    if other {
+                        leave_sheet(&app);
+                        issued("b");
+                        app.set_sheet(sheet);
+                        app.set_sheet_busy(true);
+                    }
+                    stage.pump();
+                    let replied = what == "reply" && !refused;
+                    assert_eq!(app.get_signed_notice().is_empty(), !replied, "{said}");
+                    if other {
+                        assert_eq!((app.get_sheet(), app.get_sheet_busy()), (sheet, true), "{said}");
+                        assert!(app.get_sheet_error().is_empty() && app.get_security_note().is_empty(), "{said}");
+                        assert_eq!(with(|f| f.issued.clone()).as_deref(), Some("b"), "{said}");
+                        // a refusal, and that the key is replaced, are said above the payments
+                        assert_eq!(app.get_wait_note().is_empty(), what == "request" || (!refused && what != "key"), "{said}");
+                    } else {
+                        let next = match what {
+                            _ if refused => sheet,
+                            "contact" | "reply" => 0,
+                            "request" => 2,
+                            _ => sheet,
+                        };
+                        assert_eq!((app.get_sheet(), app.get_sheet_busy()), (next, false), "{said}");
+                        assert_eq!(app.get_sheet_error().is_empty(), !refused, "{said}");
+                        assert_eq!(app.get_security_note().is_empty(), refused || what != "key", "{said}");
+                        assert!(app.get_wait_note().is_empty(), "{said}");
+                    }
+                    leave_sheet(&app);
+                }
+            }
+        }
+
+        // the payer's answer pasted into "Receive": it is read first, then the invoice is finished
+        for other in [true, false] {
+            let (client, _log) = fake_host(|_, method, _| (Duration::ZERO, match method {
+                "paycore.slate.read" => Ok(json!({ "stage": "I2", "slate_id": "one" })),
+                "paycore.invoice.finalize" => Ok(json!({})),
+                _ => REFUSED,
+            }))?;
+            app.set_signed_notice(SharedString::new());
+            app.set_sheet_error(SharedString::new());
+            app.set_sheet(4);
+            with(|f| f.client = Some(client));
+            app.invoke_receive_read("I2".into());
+            if other {
+                leave_sheet(&app);
+                issued("b");
+                app.set_sheet(2);
+                app.set_sheet_busy(true);
+            }
+            assert!(stage.pump_until(Duration::from_secs(10), || !app.get_signed_notice().is_empty()), "opened again {other}");
+            assert_eq!((app.get_sheet(), app.get_sheet_busy()), if other { (2, true) } else { (0, false) });
+            assert!(app.get_sheet_error().is_empty());
+            assert_eq!(with(|f| f.issued.clone()).as_deref(), other.then_some("b"));
+            with(|f| f.client = None);
+            // the refresh begun by the answer ends with its session
+            end_session(Some(&app));
+            leave_sheet(&app);
+        }
+        Ok(())
+    }
+
+    // A payment that came for one wallet and still stood in the queue when it
+    // was deleted is not a payment to the wallet made or restored after it:
+    // the wallet process and its queue are the same.
+    #[test]
+    fn a_deleted_wallet_leaves_no_requests_to_the_next() -> Res {
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_deleted_wallet_leaves_no_requests_to_the_next");
+        let (stage, app) = sheets_stage()?;
+        wallet_open::wire_create(&app);
+        let weak = app.as_weak();
+        app.on_leave(move || end_session(weak.upgrade().as_ref()));
+        let notes = Notes::default();
+        with(|f| f.notes = Some(notes.clone()));
+        let arrive = || notes.lock().map(|mut queue| queue.push_back(HostNote::from(json!({
+            "method": "paycore.event",
+            "params": { "source": "events", "event": { "kind": "needs_approval", "id": "old", "slate": "S1", "from": "peer" } },
+        })))).is_ok();
+        let waiting = || notes.lock().map_or(usize::MAX, |queue| queue.len());
+        let password = || SharedString::from("fixture-password");
+
+        app.set_has_profile(true);
+        assert!(arrive());
+        for refused in [true, false] {
+            app.set_sheet(7);
+            answer_waits(&stage, move |_| if refused { REFUSED } else { Ok(json!({})) }, || app.invoke_delete_wallet(password()))?;
+            stage.pump();
+            assert_eq!((waiting(), app.get_has_profile()), if refused { (1, true) } else { (0, false) });
+            leave_sheet(&app);
+        }
+
+        app.set_page(0);
+        app.invoke_go_create();
+        assert!(arrive());
+        answer_waits(&stage, |_| Ok(json!({ "mnemonic": words().join(" ") })), || app.invoke_make(password(), password(), false))?;
+        stage.pump();
+        assert_eq!((waiting(), app.get_has_profile()), (0, true));
+        close_setup(&app);
+
+        app.invoke_go_restore();
+        assert!(arrive());
+        answer_waits(&stage, |_| Ok(json!({})), || app.invoke_restore(words().join(" ").into(), password(), password(), false))?;
+        stage.pump();
+        assert_eq!((waiting(), app.get_page()), (0, 0));
+        Ok(())
+    }
+
+    // An accepted payment whose window was closed: the answer leaves the
+    // window of the next payment alone, and a reply that has to be passed on
+    // by hand is kept and said above the payments.
+    #[test]
+    fn a_reply_to_pass_on_is_not_lost_with_its_window() -> Res {
+        crate::package01_tests::own_process!("live::session_tests::sec_probe::a_reply_to_pass_on_is_not_lost_with_its_window");
+        let (stage, app) = sheets_stage()?;
+        let flow = |id: Option<&str>, slate: &str| ReceiveFlow { slate: slate.into(), id: id.map(str::to_owned), tor_slate_id: None };
+        // (through the transport, what the wallet says of the delivery, whether the reply is left to the owner)
+        let cases = [(false, json!({}), true), (true, json!({ "stored": true }), true), (true, json!({ "sent": true }), false)];
+        for (delivered, result, by_hand) in cases {
+            for other in [true, false] {
+                let said = format!("{result}, another sheet {other}");
+                with(|f| {
+                    f.replies.clear();
+                    f.incoming = vec![Incoming { id: "a".into(), slate: "A".into(), from: "peer".into(), expires_at: None }];
+                    f.receive = Some(flow(delivered.then_some("a"), "A"));
+                });
+                app.set_sheet_error(SharedString::new());
+                app.set_sheet(5);
+                let result = result.clone();
+                answer_waits(&stage, move |method| match method {
+                    "paycore.receive.draft" => Ok(json!({ "slate": "S2" })),
+                    "paycore.delivery.reply" => Ok(result.clone()),
+                    "paycore.slate.read" => Ok(json!({ "slate_id": "one" })),
+                    _ => REFUSED,
+                }, || app.invoke_incoming_accept())?;
+                if other {
+                    leave_sheet(&app);
+                    with(|f| f.receive = Some(flow(Some("b"), "B")));
+                    app.set_sheet(5);
+                }
+                stage.pump();
+                assert_eq!(with(|f| f.replies.get("one").cloned()).as_deref(), Some("S2"), "{said}");
+                assert_eq!(with(|f| f.incoming.is_empty()), delivered, "{said}");
+                assert!(app.get_sheet_error().is_empty(), "{said}");
+                if other {
+                    assert_eq!(app.get_sheet(), 5, "{said}");
+                    assert_eq!(with(|f| f.receive.as_ref().and_then(|shown| shown.id.clone())).as_deref(), Some("b"), "{said}");
+                    assert_eq!(app.get_wait_note().contains("by hand"), by_hand, "{said}");
+                } else {
+                    assert_eq!(app.get_sheet(), if by_hand { 2 } else { 0 }, "{said}");
+                    assert!(app.get_wait_note().is_empty(), "{said}");
+                }
+                leave_sheet(&app);
+            }
+        }
         Ok(())
     }
 }

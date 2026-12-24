@@ -41,7 +41,7 @@ pub(crate) fn folder(profile: &Path) -> Option<PathBuf> {
 
 /// The civil date and time of a moment, UTC: year, month, day, hour,
 /// minute, second.
-fn civil(secs: u64) -> (i64, i64, i64, u64, u64, u64) {
+pub(crate) fn civil(secs: u64) -> (i64, i64, i64, u64, u64, u64) {
     let days = i64::try_from(secs.checked_div(86_400).unwrap_or(0)).unwrap_or(0);
     let rest = secs.checked_rem(86_400).unwrap_or(0);
     // days since 1970-01-01 to a date of the Gregorian calendar
@@ -59,6 +59,18 @@ fn civil(secs: u64) -> (i64, i64, i64, u64, u64, u64) {
     let month = if mp < 10 { mp.saturating_add(3) } else { mp.saturating_sub(9) };
     let year = yoe.saturating_add(era.saturating_mul(400)).saturating_add(i64::from(month <= 2));
     (year, month, day, rest.checked_div(3_600).unwrap_or(0), rest.checked_rem(3_600).unwrap_or(0).checked_div(60).unwrap_or(0), rest.checked_rem(60).unwrap_or(0))
+}
+
+/// Hours and minutes of a moment, UTC: "HH:MM". The word UTC is the caller's.
+pub(crate) fn hm(secs: u64) -> String {
+    let (_, _, _, h, mi, _) = civil(secs);
+    format!("{h:02}:{mi:02}")
+}
+
+/// The same with the seconds: "HH:MM:SS".
+pub(crate) fn hms(secs: u64) -> String {
+    let (_, _, _, h, mi, s) = civil(secs);
+    format!("{h:02}:{mi:02}:{s:02}")
 }
 
 /// The name a text saved at `secs` (seconds since 1970, UTC) gets.
@@ -163,6 +175,19 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("fly-files-{tag}-{nanos}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).checked()?;
         Ok(dir)
+    }
+
+    #[test]
+    fn clock_text_is_utc_and_wraps_at_midnight() {
+        for (secs, short, long) in [
+            (0, "00:00", "00:00:00"),
+            (59, "00:00", "00:00:59"),
+            (86_399, "23:59", "23:59:59"),
+            (86_400, "00:00", "00:00:00"),
+            (1_700_000_000, "22:13", "22:13:20"),
+        ] {
+            assert_eq!((hm(secs).as_str(), hms(secs).as_str()), (short, long), "{secs}");
+        }
     }
 
     #[test]

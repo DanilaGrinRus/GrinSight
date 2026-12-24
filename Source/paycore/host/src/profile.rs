@@ -154,6 +154,12 @@ pub(crate) fn decode_lower_hex(text: &[u8], out: &mut [u8]) -> Option<()> {
     ::hex::decode_to_slice(text, out).ok()
 }
 
+/// Exactly `digits` lowercase hex digits, the only form in which ids and
+/// digests are written. `digits` counts characters, not the bytes they encode.
+pub(crate) fn is_lower_hex(text: &str, digits: usize) -> bool {
+    text.len() == digits && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 pub(crate) fn unhex<const N: usize>(text: &str) -> Option<[u8; N]> {
     let mut out = [0; N];
     decode_lower_hex(text.as_bytes(), &mut out)?;
@@ -573,16 +579,6 @@ pub fn write_new(dir: &Path, text: &str) -> Result<(), ProfileError> {
     Lease::acquire(dir)?.write_new(text)
 }
 
-/// Replace a legacy encrypted profile file under the profile lock.
-pub fn replace(dir: &Path, text: &str) -> Result<(), ProfileError> {
-    Lease::acquire(dir)?.replace(text)
-}
-
-/// Remove the encrypted profile file after the caller has removed its state.
-pub fn remove(dir: &Path) -> Result<(), ProfileError> {
-    Lease::acquire(dir)?.remove()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -599,6 +595,15 @@ mod tests {
         }
     }
 
+    #[test]
+    fn lower_hex_has_the_exact_number_of_digits_and_no_other_character() {
+        assert!(is_lower_hex("0123456789abcdef", 16));
+        // one short, one long, uppercase, past the last digit, two bytes of one character
+        for bad in ["09a", "09af0", "09AF", "09aF", "09ag", "09 a", "09é", ""] {
+            assert!(!is_lower_hex(bad, 4), "{bad}");
+        }
+    }
+
     #[cfg(windows)]
     #[test]
     fn vault_publication_and_replacement_support_deep_windows_paths() -> std::io::Result<()> {
@@ -609,7 +614,7 @@ mod tests {
         let old = seal(&s, b"old", 10).map_err(|_| io::Error::other("seal"))?;
         let new = seal(&s, b"new", 10).map_err(|_| io::Error::other("seal"))?;
         write_new(&dir, &old).map_err(|_| io::Error::other("publish"))?;
-        replace(&dir, &new).map_err(|_| io::Error::other("replace"))?;
+        Lease::acquire(&dir).and_then(|lease| lease.replace(&new)).map_err(|_| io::Error::other("replace"))?;
         assert_eq!(fs::read_to_string(dir.join(FILE))?, new);
         Ok(())
     }
@@ -786,7 +791,7 @@ mod tests {
         assert_eq!(write_new(&dir, &text).err(), Some(ProfileError::Exists));
         assert!(open(&dir, b"correct horse", 10).is_ok());
         // a new password replaces the old one
-        replace(&dir, &seal(&secrets(Network::Test, 32), b"next", 10).checked()?).checked()?;
+        Lease::acquire(&dir).checked()?.replace(&seal(&secrets(Network::Test, 32), b"next", 10).checked()?).checked()?;
         assert_eq!(open(&dir, b"correct horse", 10).err(), Some(ProfileError::WrongPassword));
         assert!(open(&dir, b"next", 10).is_ok());
         fs::remove_dir_all(&dir).checked()?;

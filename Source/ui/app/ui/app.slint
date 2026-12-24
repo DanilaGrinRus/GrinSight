@@ -2,7 +2,7 @@ import { Divider, Card, Btn, Chip, Heading, Muted, BearMark, OutLine, Icons, Ico
 import { People, PaymentMethods } from "people.slint";
 export { People, PeopleFilter } from "people.slint";
 import { PrivacyView } from "privacy.slint";
-import { ProfileTransferSheet, ChatPage, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentDiagnostics, OperationGlyph } from "pages.slint";
+import { ProfileTransferSheet, ChatPage, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentStep, PaymentDiagnostics, OperationGlyph } from "pages.slint";
 import { ContactRoutes, ContactEndpoint, LinkChoice } from "contact-routes.slint";
 export { ContactRoutes, ContactEndpoint, LinkChoice }
 import { BearJournal, ModuleHealth } from "bear-center.slint";
@@ -11,7 +11,7 @@ import { ScrollView } from "std-widgets.slint";
 import { PeerRow, PeerTools } from "bear-peers.slint";
 export { PeerRow, PeerTools }
 export { Gszkr } from "gszkr.slint";
-import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel } from "theme.slint";
+import { Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, Back, Wallets, WalletSlot, Words, OpCancel, Pasted, CopyIn } from "theme.slint";
 import { NetworkTabs, CreatePage, RestorePage, SignSheet, Sheet } from "flows.slint";
 import { SendSheet } from "send.slint";
 import { OutputsSheet, StandardKeys } from "outputs.slint";
@@ -34,7 +34,8 @@ import { RenameWalletSheet } from "wallet-name.slint";
 import { Commands, CommandHit } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 import { OtherCoins, OtherCoinsError, OtherCoinsSheet } from "other-coins.slint";
-import { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer, HiddenAuthors } from "marketplace.slint";
+import { Till, TillOrder, TillSheet } from "till.slint";
+import { Marketplace, Listing, ListingDraft, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft, BoardCompose, BoardThread, BoardListingSheet, BoardActionConfirmation, RouteConfirmation, GlauxOfferConfirmation, PeopleOffer, HiddenAuthors, DealsSheet } from "marketplace.slint";
 import { ExchangeSheet, ExchangeLoginSheet, ExchangeRegisterSheet, ExchangeExplanationSheet, FundingSheet, DepositAddressSheet } from "exchange.slint";
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { SyncSheet, LanguageButton, SettingsSection, SettingsSheet } from "app-settings.slint";
@@ -52,19 +53,20 @@ import "../fonts/WalletCJK.otf";
 import "../fonts/Inter-Regular.otf";
 import "../fonts/DejaVuSansMono.ttf";
 
-export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, WalletGuideData }
+export { ChatRequests, ChatRequestRow, Groups, GroupRow, GroupLine, PickRow, NewWallet, Theme, ThemeName, Tint, Device, Settings, Glaux, Files, Qr, Help, Find, Gauge, Money, InvoiceFor, Lamps, Session, ChatLine, OpLine, PaymentPhase, PaymentStep, ChatWindow, AddressBookWindow, ChatRead, PayRequest, ModulesApart, ReleaseNews, WalletGuideData }
 import { BearTransport, BearRelay } from "bear-transport.slint";
 export { BearTransport, BearRelay }
 export { ConnectionCheck, ConnectionStage, SetupStage }
-export { Wallets, WalletSlot, Words, OpCancel }
+export { Wallets, WalletSlot, Words, OpCancel, CopyIn }
 export { ContactPayment, GoblinRow }
 import { Activity, ActivityJournal } from "activity.slint";
 import { NoticeFeed, NoticeStack } from "notice-popups.slint";
 export { NoticeFeed, NoticeGroup, NoticeItem } from "notice-popups.slint";
 export { Activity, NoticeRow } from "activity.slint";
 export { StandardKeys }
-export { Commands, CommandHit, Welcome, Onboarding }
+export { Commands, CommandHit, Welcome, Onboarding, Pasted }
 export { OtherCoins, OtherCoinsError }
+export { Till, TillOrder }
 export { Marketplace, Listing, BoardMessage, ExchangeLine, ExchangeQuote, BookLevel, MarketTrade, OpenOrderRow, OwnTradeRow, OrderDraft }
 export { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow }
 
@@ -114,7 +116,6 @@ export component App inherits Window {
     callback move-profile(int);
     callback select-profile(int);
     in-out property <bool> testnet: false;
-    in-out property <bool> direct-post: false;
     in property <bool> live: false;
     in property <bool> busy: false;
     in property <string> login-note;
@@ -122,6 +123,10 @@ export component App inherits Window {
     in property <bool> opening-loading;
     callback cancel-opening();
     in property <bool> storage-shared;
+    // what the header says when something needs the owner; empty otherwise
+    in property <string> state-note;
+    // the check is finished, or only a new block is being added to it
+    in property <bool> verified-calm;
     in property <string> storage-check-result;
     in property <[StorageAccessRow]> storage-check-rows;
     in-out property <bool> storage-check-open;
@@ -241,7 +246,8 @@ export component App inherits Window {
     in property <[string]> inv-groups;
     in property <bool> inv-resume;
     in property <bool> inv-request;
-    in property <bool> inv-finished;
+    in property <string> inv-recorded-op;
+    callback invoice-detail-index(string) -> int;
     callback invoice-pay();
     in property <string> rel-note;
     callback release-payment();
@@ -268,6 +274,8 @@ export component App inherits Window {
     in property <string> contact-v2-name;
     in property <string> contact-v2-id;
     in property <string> contact-v2-details;
+    in property <string> contact-v2-update;
+    in property <bool> contact-v2-refused;
     in property <bool> contact-v2-upgrade;
     in property <bool> contact-v2-saved;
     in property <string> contact-v2-legacy;
@@ -393,7 +401,9 @@ export component App inherits Window {
     callback return-payment(string, bool);
     callback close-signing(string, bool);
     changed op-detail => { OpCancel.error = ""; root.return-amount = ""; }
-    private property <bool> details-open: (root.page == 1 || root.page == 5) && (root.sheet == 0 || root.sheet == 21)
+    private property <bool> history-overlay: (root.page == 1 || root.page == 4) && root.sheet == 21;
+    private property <bool> details-open: (root.history-overlay || ((root.page == 1 || root.page == 5)
+        && (root.sheet == 0 || root.sheet == 21)))
         && root.op-detail >= 0 && root.op-detail < root.all-ops.length;
     // Only signed, outgoing payments awaiting a block have a local report.
     out property <string> observation-kernel: root.details-open && root.live && !root.history-stale
@@ -446,8 +456,22 @@ export component App inherits Window {
     in-out property <string> security-note;
     in-out property <string> transfer-path;
     in property <bool> transfer-system-picker;
+    // the exchange part cannot be read; the owner's word to save without it
+    in-out property <bool> transfer-exchange-unread;
+    in-out property <bool> transfer-without-exchange;
     callback choose-transfer-path();
     callback save-transfer-file(string, string, string, string);
+    in-out property <int> transfer-mode;
+    // 0.6.0: the three ways of delivery by name are shown in "Send"; folded again when it closes
+    in-out property <bool> send-ways-open;
+    in property <[int]> send-recent;
+    in property <[string]> transfer-found;
+    // 0.5.9: what is known of the last checked copy of this wallet
+    in property <string> transfer-last;
+    in property <bool> transfer-found-other;
+    callback choose-transfer-source();
+    callback check-transfer-file(string, string);
+    callback transfer-mode-changed();
     in-out property <int> send-to: -1;
     in property <bool> send-contact-retry;
     in property <bool> contact-tor-wait;
@@ -469,11 +493,18 @@ export component App inherits Window {
     private property <int> sheet-was;
     private property <int> sheet-back;
     changed sheet => {
+        if root.sheet-was == 1 && root.sheet != 1 { root.send-ways-open = false; }
         if root.sheet-was == 28 {
+            root.transfer-mode = 0;
+            root.transfer-mode-changed();
             root.transfer-path = "";
             root.security-note = "";
             root.sheet-error = "";
         }
+        // Resolve the operation when the list opens. Rows can move while the request is visible.
+        root.op-detail = root.sheet == 21 && root.sheet-was == 10 && root.inv-recorded-op != ""
+            && !root.private-screen && !root.history-stale
+            ? root.invoice-detail-index(root.inv-recorded-op) : -1;
         if root.sheet-was == 23 || root.sheet-was == 27 { ChatRequests.close-card(); }
         if root.sheet != 0 && root.sheet-was != 0 && root.sheet != root.sheet-was {
             // 0.5.3B: the text of a payment (2), its signing (3) and an incoming
@@ -491,7 +522,6 @@ export component App inherits Window {
             root.sheet-was = root.sheet;
         }
         OpCancel.error = "";
-        root.op-detail = -1;
         if (root.sheet != 1) {
             root.send-form-left();
             root.send-amount = "";
@@ -511,6 +541,8 @@ export component App inherits Window {
     callback op-show(int);
     // 0.5.3B: a payment Tor did not take, sent over Tor again
     callback op-tor-retry(int);
+    /// 0.6.0: the review before signing, opened from the steps of a payment.
+    callback op-sign(int);
     callback open-chat(int);
     // O63: on a wide window a chosen contact's conversation stays on the main screen
     out property <bool> chat-inline: root.width >= 760px || (People.open && !Device.phone);
@@ -626,7 +658,6 @@ export component App inherits Window {
         words-timer.running = false;
     }
     in-out property <string> own-nodes-text;
-    callback direct-changed(bool);
     callback open-own();
     callback save-own(string);
     in property <string> tor-way;
@@ -654,13 +685,11 @@ export component App inherits Window {
     in property <[ContactPayment]> contact-payments;
     callback contact-payment-action(string, int);
     in property <[Contact]> contacts;
-    in property <[int]> recent-contacts;
     in property <int> unread-contacts;
     in property <[Op]> ops;
     in property <string> tor-line;
     in property <bool> link-good: true;
     in property <string> tx-line;
-    in property <bool> tx-good: true;
     in property <string> addr-line;
     in property <bool> addr-good;
     in property <bool> out-can-tor;
@@ -682,6 +711,9 @@ export component App inherits Window {
     in property <string> app-version;
     in property <[SyncRow]> sync-rows;
     in property <int> sync-timeline-length;
+    // the same rows apart: what an owner reads, and the technical rest
+    in property <[SyncRow]> sync-main;
+    in property <[SyncRow]> sync-technical;
     in property <string> previous-chain;
     in property <bool> previous-chain-can-delete;
     in property <bool> previous-chain-can-export;
@@ -840,6 +872,11 @@ export component App inherits Window {
         root.sheet = 0;
     }
 
+    // 0.5.9: a pasted address: the send window opens with it, as from the main button
+    public function send-to-pasted(address: string) {
+        Pasted.address = address;
+        root.quick-sheet(1);
+    }
     function quick-sheet(n: int) {
         root.sheet-error = "";
         root.security-note = "";
@@ -882,9 +919,9 @@ export component App inherits Window {
             Back.go += 1;
             return;
         }
-        if root.page == 5 || (root.page == 1 && root.sheet == 21) {
+        if root.page == 5 || root.history-overlay {
             root.sheet = 0;
-            root.page = 1;
+            if root.page == 5 { root.page = 1; }
             return;
         }
         if root.page == 4 {
@@ -1102,14 +1139,14 @@ export component App inherits Window {
             wallet-name: root.wallet-name;
             address-full: root.address-full;
             app-version: root.app-version;
-            sync-rows: root.sync-rows;
-            sync-words: root.sync-words;
             sync-stages: root.sync-stages;
             tor-tone: root.tor-tone;
             tx-tone: root.tx-tone;
             addr-tone: root.addr-tone;
             sync-rest: root.sync-rest;
-            active-problems: root.active-problems + (root.storage-shared ? 1 : 0) + (root.short-password ? 1 : 0);
+            active-problems: root.active-problems;
+            state-note: root.state-note;
+            verified-calm: root.verified-calm;
             network: root.network;
             balance: root.balance;
             balance-note: root.balance-note;
@@ -1129,7 +1166,6 @@ export component App inherits Window {
             incoming-all => { root.incoming-open = true; }
             signed-notice: root.signed-notice;
             contacts: root.contacts;
-            recent-contacts: root.recent-contacts;
             unread-contacts: root.unread-contacts;
             ops: root.ops;
             all-lines: root.all-ops;
@@ -1137,13 +1173,11 @@ export component App inherits Window {
             op-carded: root.op-carded;
             tor-line: root.tor-line;
             tx-line: root.tx-line;
-            tx-good: root.tx-good;
             addr-line: root.addr-line;
             addr-good: root.addr-good;
             link-good: root.link-good;
             auto-receive: root.auto-receive;
             leave => { root.leave(); }
-            act(i, yes) => { root.act(i, yes); }
             open(n) => {
                 if n == 14 { People.tab = 1; People.open = true; }
                 else if n == 114 { root.sheet-error = ""; root.sheet = 14; }
@@ -1162,7 +1196,6 @@ export component App inherits Window {
             picked-at-start: root.chat-index >= 0 ? root.chat-index : root.chat-picked-at-start;
             chat-send(t) => { root.chat-send(t); }
             contact-pay(i) => { root.choose-payment(i); }
-            contact-remove(i) => { root.contact-remove(i); }
             ask-remove(i) => { root.remove-asking = i; }
             ask-clear(i) => { root.clear-notify = false; root.clear-asking = i; }
             contact-menu(i) => { root.menu-for = i; }
@@ -1188,7 +1221,6 @@ export component App inherits Window {
             switch-tor(v) => { root.switch-tor(v); }
             switch-nostr(v) => { root.switch-nostr(v); }
             tor-options => { root.open-tor(); }
-            nostr-options => { root.sheet = 20; }
             all-ops => { root.sheet = 21; }
         }
         if root.page == 4: ChatPage {
@@ -1220,12 +1252,12 @@ export component App inherits Window {
             peer-check-dismiss => { root.dismiss-peer-check-hint(root.chat-index); }
             peer-check-compare => { root.open-peer-check-code(root.chat-index); }
         }
-        if root.page == 5 || (root.page == 1 && root.sheet == 21): Rectangle {
-            background: root.page == 1 ? #000000a0 : transparent;
+        if root.page == 5 || root.history-overlay: Rectangle {
+            background: root.history-overlay ? #000000a0 : transparent;
             TouchArea { }
             OpsPage {
                 cancel-error: OpCancel.error;
-                embedded: root.page == 1;
+                embedded: root.history-overlay;
                 width: self.embedded ? min(parent.width - 24px, 1100px) : parent.width;
                 height: self.embedded ? min(parent.height - 24px, 740px) : parent.height;
                 x: (parent.width - self.width) / 2;
@@ -1243,7 +1275,7 @@ export component App inherits Window {
                 unhide => { root.show-history(); }
                 confirmations: root.confirmations;
                 set-confirmations(n) => { root.set-confirmations(n); }
-                back => { root.sheet = 0; root.page = 1; }
+                back => { root.sheet = 0; if root.page == 5 { root.page = 1; } }
                 show(i) => { root.op-show(i); }
                 retry(i) => { root.op-tor-retry(i); }
                 heads-day(i, filter, who, query) => { root.op-heads-day(i, filter, who, query) }
@@ -1275,6 +1307,53 @@ export component App inherits Window {
             OpFact { label: @tr("Who"); value: op-details.line.who; }
             if op-details.line.contact != "" && op-details.line.contact != op-details.line.who: OpFact { label: @tr("Contact"); value: op-details.line.contact; }
             OpFact { label: @tr("State"); value: op-details.line.sub; prose: true; }
+            // 0.6.0: the way of the payment, step by step
+            if !root.history-stale && op-details.line.has-steps: VerticalLayout {
+                spacing: 0px;
+                Muted { text: @tr("Progress"); font-size: 12px; }
+                // an incoming payment has three steps: a step with no words is not drawn
+                for step in [op-details.line.step-1, op-details.line.step-2, op-details.line.step-3, op-details.line.step-4, op-details.line.step-5]: VerticalLayout {
+                    padding-top: step.text != "" ? 6px : 0px;
+                    if step.text != "": HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        width: 16px;
+                        text: step.state == 1 ? "✓" : step.state == 2 || step.state == 3 ? "●" : step.state == 4 ? "×" : "○";
+                        color: step.state == 1 ? Theme.state-ok : step.state == 2 ? Theme.accent : step.state == 4 ? Theme.warn : Theme.muted;
+                        font-size: 14px;
+                    }
+                    Text {
+                        text: step.text;
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        wrap: word-wrap;
+                        font-size: 14px;
+                        font-weight: step.state == 2 || step.state == 3 ? 700 : 400;
+                        color: step.state == 0 ? Theme.muted : step.state == 4 ? Theme.warn : Theme.text;
+                    }
+                    }
+                }
+                // the owner's move: the same review before signing that «Waiting for you» opens
+                if op-details.line.step-3.state == 2 && op-details.line.operation-id != "": HorizontalLayout {
+                    padding-top: 8px;
+                    alignment: start;
+                    Btn {
+                        kind: primary;
+                        size: S;
+                        text: @tr("Review and sign");
+                        enabled: !root.sheet-busy;
+                        clicked => { root.op-sign(root.op-detail); }
+                    }
+                }
+                if !Money.concealed && op-details.line.steps-note != "": VerticalLayout {
+                    padding-top: 6px;
+                    Muted { text: op-details.line.steps-note; wrap: word-wrap; }
+                }
+            }
+            // the line under the steps already says what is in reserve
+            if !root.history-stale && !Money.concealed && op-details.line.reserved != "" && !op-details.line.has-steps: OpFact {
+                label: @tr("in reserve"); value: op-details.line.reserved + " GRIN";
+            }
             if op-details.line.retry-pending || op-details.line.retry-note != "": Muted {
                 text: op-details.line.retry-pending ? @tr("Sending…") : Theme.caution + op-details.line.retry-note;
                 color: op-details.line.retry-pending ? Theme.muted : Theme.warn;
@@ -1387,6 +1466,8 @@ export component App inherits Window {
             Btn { text: @tr("Cancel"); clicked => { root.sheet = 0; } }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 1: SendSheet {
+            ways-open <=> root.send-ways-open;
+            recent: root.send-recent;
             can-close: !root.sheet-busy;
             contacts: root.contact-names;
             glaux-contacts: root.glaux-contacts;
@@ -1395,6 +1476,7 @@ export component App inherits Window {
             contact-delivery: root.contact-delivery;
             nostr-on: root.nostr-on;
             picker-open: root.send-contact-picker;
+            address-up: root.addr-good;
             picker-query <=> root.send-contact-query;
             close-picker => { root.send-contact-picker = false; }
             // 0.5.3B: nobody to pay yet: the new contact, then back to Send is up to the owner
@@ -1552,20 +1634,6 @@ export component App inherits Window {
             changed report-text => { self.copied = false; }
             title: self.log-open ? @tr("Logs") : self.report-open ? @tr("Error report") : @tr("Problems");
             close => { root.sheet-closed(19); root.sheet = 0; }
-            if !problems-sheet.report-open && !problems-sheet.log-open && (root.storage-shared || root.short-password): SettingsSection {
-                heading: @tr("Safety");
-                if root.storage-shared: StorageWarning {
-                    stacked: root.width < 480px;
-                    run => { root.check-storage(); }
-                }
-                if root.short-password: StorageWarning {
-                    stacked: root.width < 480px;
-                    caption: @tr("The wallet password is too short");
-                    action: @tr("Change the password");
-                    sign: Icons.key;
-                    run => { root.sheet = 7; }
-                }
-            }
             if !problems-sheet.report-open && !problems-sheet.log-open: ProblemsCard {
                 problems: root.problems;
                 featured-problems: root.featured-problems;
@@ -1573,6 +1641,23 @@ export component App inherits Window {
                 collapsed-more: root.problems-collapsed-more;
                 restart => { root.sheet = 0; root.restart-wallet(); }
                 retry-connection => { root.sheet = 0; ConnectionCheck.begin(); }
+            }
+            if !problems-sheet.report-open && !problems-sheet.log-open && (root.storage-shared || root.short-password): SettingsSection {
+                heading: @tr("Advice");
+                Muted { text: @tr("Nothing is broken. You decide whether to follow it."); font-size: 12px; wrap: word-wrap; }
+                if root.storage-shared: StorageWarning {
+                    calm: true;
+                    stacked: root.width < 480px;
+                    run => { root.check-storage(); }
+                }
+                if root.short-password: StorageWarning {
+                    calm: true;
+                    stacked: root.width < 480px;
+                    caption: @tr("The wallet password is too short");
+                    action: @tr("Change the password");
+                    sign: Icons.key;
+                    run => { root.sheet = 7; }
+                }
             }
             if !problems-sheet.report-open && !problems-sheet.log-open: HorizontalLayout {
                 spacing: 8px;
@@ -1762,6 +1847,13 @@ export component App inherits Window {
             close => { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.finish-sheet(); }
             read(t) => { root.receive-read(t); }
             invoice(a) => { root.invoice-make(a); }
+            till => { if !root.sheet-busy { InvoiceFor.name = ""; Commands.invoice-amount = ""; root.sheet-closed(root.sheet); root.sheet-error = ""; root.sheet = 29; } }
+        }
+        if Settings.till-enabled && (root.page == 1 || root.page == 4) && root.sheet == 29: TillSheet {
+            groups: root.address-groups;
+            address: root.address-full;
+            reachable: root.addr-good;
+            close => { root.finish-sheet(); }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 5: IncomingSheet {
             amount: root.in-amount;
@@ -1784,7 +1876,8 @@ export component App inherits Window {
             groups: root.inv-groups;
             resume: root.inv-resume;
             request: root.inv-request;
-            finished: root.inv-finished;
+            finished: root.inv-recorded-op != "";
+            details => { root.sheet = 21; }
             chain-wait: root.signing-wait;
             chain-soon: root.signing-soon;
             busy: root.sheet-busy;
@@ -1802,11 +1895,20 @@ export component App inherits Window {
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 28: ProfileTransferSheet {
             path <=> root.transfer-path;
             system-picker: root.transfer-system-picker;
+            exchange-unread: root.transfer-exchange-unread;
+            without-exchange <=> root.transfer-without-exchange;
             busy: root.sheet-busy;
             error: root.sheet-error;
             done-note: root.security-note;
             choose => { root.choose-transfer-path(); }
             save(a, b, c, p) => { root.save-transfer-file(a, b, c, p); }
+            mode <=> root.transfer-mode;
+            found: root.transfer-found;
+            last-note: root.transfer-last;
+            found-other: root.transfer-found-other;
+            choose-existing => { root.choose-transfer-source(); }
+            check(password, p) => { root.check-transfer-file(password, p); }
+            mode-changed => { root.sheet-error = ""; root.security-note = ""; root.transfer-mode-changed(); }
             close => { if !root.sheet-busy { root.sheet-closed(28); root.sheet = 0; } }
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 7: SecuritySheet {
@@ -1843,7 +1945,6 @@ export component App inherits Window {
             busy: root.contact-book-busy;
             note: root.contact-book-note;
             make-identity => { root.make-identity(); }
-            show-contact-card => { root.sheet = 23; }
             card-error <=> root.sheet-error;
             share(link) => { root.contact-card-share(link); }
             backup(c, k, a, st, se, p) => { root.my-backup(c, k, a, st, se, p); }
@@ -1881,6 +1982,9 @@ export component App inherits Window {
             verified: root.verified-good;
             rows: root.sync-rows;
             timeline-length: root.sync-timeline-length;
+            main: root.sync-main;
+            technical: root.sync-technical;
+            settled: root.verified-good || root.verified-calm;
             words: root.sync-words;
             previous-chain: root.previous-chain;
             previous-chain-can-delete: root.previous-chain-can-delete;
@@ -1910,6 +2014,7 @@ export component App inherits Window {
             visible: !ConnectionCheck.center-open;
             modules-available: root.page == 1;
             wallet-page: root.page == 1 || root.page == 4;
+            copy-note: root.transfer-last;
             tor-on: root.tor-on;
             nostr-on: root.nostr-on;
             switch-tor(v) => { root.switch-tor(v); }
@@ -1992,6 +2097,8 @@ export component App inherits Window {
             name: root.contact-v2-name;
             identity: root.contact-v2-id;
             details: root.contact-v2-details;
+            update: root.contact-v2-update;
+            refused: root.contact-v2-refused;
             relay-count: root.contact-v2-count;
             invited: root.contact-v2-invite;
             has-i2p: root.contact-v2-i2p;
@@ -2269,7 +2376,12 @@ export component App inherits Window {
                             LanguageButton { code: "ja"; text: "日本語"; }
                             LanguageButton { code: "de"; text: "Deutsch"; }
                         }
-                        LanguageButton { code: "fr"; text: "Français"; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            LanguageButton { code: "fr"; text: "Français"; }
+                            LanguageButton { code: "tr"; text: "Türkçe"; }
+                        }
+                        LanguageButton { code: "es"; text: "Español"; }
                     }
                 }
             }
@@ -2278,7 +2390,6 @@ export component App inherits Window {
         // Opening the map must not destroy an editor or discard a ticket.
         if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && (!Marketplace.apart-capable || !root.apart-view): modules-window := ModulesWindow {
             visible: !ConnectionCheck.center-open;
-            wallet: root.balance;
         }
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0
             && Marketplace.board-enabled && Marketplace.reply-notice != "": board-reply-notice := Card {
@@ -2380,8 +2491,8 @@ export component App inherits Window {
         }
         if root.page == 1 && !Marketplace.apart-open && Marketplace.pending-action != "": BoardActionConfirmation { visible: !ConnectionCheck.center-open;}
         if root.page == 1 && !Marketplace.apart-open && Marketplace.hidden-open: HiddenAuthors { visible: !ConnectionCheck.center-open;}
+        if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.deals-open: DealsSheet { visible: !ConnectionCheck.center-open; }
         if root.page == 1 && WalletGuideData.open: WalletGuide {
-            nostr-available: root.nostr-on;
             // 0.5.1: a topic of Help takes the owner to its place
             show(n) => {
                 if n == -1 { Marketplace.modules-open = true; }

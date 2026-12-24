@@ -132,7 +132,10 @@ pub(super) fn enable_glaux(host: &Host, wallet: &OpenWallet, line: &str) -> Resu
     }
     Slot::execute(wallet, move |bridge| {
         let c = card.channels();
-        if !bridge.enable_person_i2p(c.signing, &c.name, c.grin) {
+        let own = [hex::encode(c.nostr), hex::encode(c.signing)];
+        let name = crate::board_contact::name_to_save(
+            &mut |method, params| crate::board::through_bridge(bridge, method, params), &hex::encode(c.signing), &own, &c.name);
+        if !bridge.enable_person_i2p(c.signing, &name, c.grin) {
             return Err("contact not added");
         }
         Ok(json!({"enabled":true}))
@@ -170,7 +173,10 @@ pub(super) fn enable(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
         if bridge.core().has_contact(&c.nostr) {
             return Err("contact already exists");
         }
-        let mut params = json!({"key":hex::encode(c.nostr),"name":c.name,"chat_only":true});
+        let own = [hex::encode(c.nostr), hex::encode(c.signing)];
+        let name = crate::board_contact::name_to_save(
+            &mut |method, params| crate::board::through_bridge(bridge, method, params), &hex::encode(c.nostr), &own, &c.name);
+        let mut params = json!({"key":hex::encode(c.nostr),"name":name,"chat_only":true});
         if let Some(address) = c.grin {
             params
                 .as_object_mut()

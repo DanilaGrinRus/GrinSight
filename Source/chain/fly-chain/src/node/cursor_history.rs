@@ -6,7 +6,7 @@ use fly_chain_headers::{chain::{HeaderChain, MAX_REORG}, Net};
 use fly_paycore_chain_port::Tip;
 use grin_core::{core::hash::HashWriter, ser::Writer};
 use std::fs::File;
-use std::io::{self, Read, Write};
+use std::io::{self, Read};
 use std::path::Path;
 
 const FILE_NAME: &str = "wallet-cursor-history-v1";
@@ -121,11 +121,7 @@ impl CursorHistory {
         }
         let sum = checksum(&bytes)?;
         bytes.extend_from_slice(&sum);
-        let mut next = tempfile::NamedTempFile::new_in(dir)?;
-        next.write_all(&bytes)?;
-        next.as_file().sync_all()?;
-        next.persist(dir.join(FILE_NAME)).map_err(|error| error.error)?;
-        fly_chain_headers::chain::sync_directory(dir)
+        crate::files::store(dir, FILE_NAME, &bytes, true)
     }
 
     pub(super) fn before_switch(&mut self, dir: &Path, chain: &HeaderChain, follow: Option<&Follow>,

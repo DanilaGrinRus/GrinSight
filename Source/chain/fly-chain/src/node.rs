@@ -23,8 +23,8 @@ use grin_core::core::BlockHeader;
 use grin_core::global;
 use grin_core::pow::Difficulty;
 use grin_p2p::handshake::Handshake;
-use grin_p2p::{Capabilities, Peer, PeerAddr};
-use std::net::{Ipv4Addr, SocketAddr};
+use grin_p2p::{Capabilities, Peer};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender};
@@ -61,6 +61,10 @@ mod tend;
 mod parallel_dns;
 mod report;
 pub(crate) use checkpoints::WaypointState;
+
+fn invalid_data() -> std::io::Error {
+    std::io::ErrorKind::InvalidData.into()
+}
 
 /// Peers kept connected.
 pub const TARGET_PEERS: usize = 3;
@@ -752,19 +756,6 @@ fn open_error(e: OpenError) -> String {
     }
 }
 
-fn handshake_error(e: &grin_p2p::Error) -> &'static str {
-    match e {
-        grin_p2p::Error::GenesisMismatch { .. } => "a node of another chain",
-        grin_p2p::Error::Connection(_) | grin_p2p::Error::ConnectionClose => "the connection was closed",
-        grin_p2p::Error::Timeout => "no answer in time",
-        grin_p2p::Error::Serialization(_) | grin_p2p::Error::BadMessage | grin_p2p::Error::UnexpectedMessage => {
-            "not a Grin node, or one this program cannot talk to"
-        }
-        grin_p2p::Error::Banned => "the node refuses this address",
-        _ => "the handshake failed",
-    }
-}
-
 fn reject_words(reject: Reject) -> &'static str {
     match reject {
         Reject::Height | Reject::Link => "does not follow the header before it",
@@ -1299,21 +1290,32 @@ fn run_generation(
     node.gpu_point.advance(&node.chain, clock_ms() / 1000);
     node.refresh_waypoint();
     node.publish();
-    // Overlap seed resolution and the first independent time request with
-    // local replay. Handshakes and acceptance still wait for the event loop.
+    // Only automatic direct wallets may reconnect while we replay. The
+    // bounded inbox is serviced in order after both local checks, as usual.
     let online_start = matches!(net, Net::Main | Net::Test);
     #[cfg(test)]
     let online_start = online_start && inspect.is_none();
     let early_dns = automatic && online_start;
     if early_dns && !stop.load(Ordering::Relaxed) {
         node.discover(Instant::now());
+        if node.route_fixed && !mode.ordinary && settings.peers.is_empty() {
+            let tip = node.chain.tip();
+            node.tip.work.store(tip.total_work, Ordering::Relaxed);
+            node.tip.height.store(tip.height, Ordering::Relaxed);
+            for addr in node.book.restart_dials(&node.candidates, &node.route, Instant::now()) {
+                if stop.load(Ordering::Relaxed) { return None; }
+                node.connect(addr);
+            }
+        }
     }
     if online_start && !stop.load(Ordering::Relaxed) {
         node.independent.prefetch(&node.route, Instant::now());
     }
     let now = Instant::now();
     node.tend_state(now);
-    node.tend_blocks(now);
+    let archive_done = Instant::now();
+    node.tend_blocks(archive_done);
+    node.stages.local_replay(now, archive_done, Instant::now());
     node.publish();
     #[cfg(test)]
     if let Some(inspect) = inspect {
@@ -1324,11 +1326,10 @@ fn run_generation(
     if stop.load(Ordering::Relaxed) {
         return None;
     }
-    // No connections were being serviced during replay. Measure pauses
-    // from here, retaining the original Android network-change marker.
+    // Early dials can queue replies during replay. Measure pauses from here,
+    // retaining the original Android network-change marker.
     node.house_kept = crate::adapter::heard_clock();
-    // Run the normal bounded inbox drain before the very first choice of
-    // peers. DNS answers queued during replay compete with cached addresses.
+    // DNS answers queued during replay compete for the remaining slots.
     // Do not wait for DNS on a cache hit or defer manual targets by a tick.
     let mut first_pass = true;
     let mut last_round = now;

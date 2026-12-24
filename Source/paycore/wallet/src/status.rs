@@ -46,6 +46,21 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
             .collect()
     }
 
+    /// Outgoing history with the value of reserved unspent inputs in this
+    /// snapshot. The last field is absent when the inputs are not yet known.
+    pub fn sends_with_reservations(&self) -> Vec<(OpId, SendStatus, u64, u64, Option<u64>)> {
+        let mut claimed = BTreeSet::new();
+        self.st.sends.values().map(|s| {
+            let reserved = self.st.history_reserve(s, &mut claimed);
+            (s.op, self.st.effective_status(s), s.amount, s.fee, reserved)
+        }).collect()
+    }
+
+    /// Active replacement per original operation in this history snapshot.
+    pub fn active_replacements(&self) -> BTreeMap<OpId, OpId> {
+        self.st.active_replacements()
+    }
+
     /// Borrow only publishable transactions. Rebuild from current evidence after
     /// reorgs, without cloning old results or scanning the history once per send.
     pub fn pending_transactions(&self) -> BTreeMap<OpId, &[u8]> {
@@ -132,16 +147,41 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         state::arr33(&self.st.sends.get(&state::hex(op))?.fin.as_ref()?.excess).ok()
     }
 
+    /// Payments the verified chain shows as mined below the kept blocks, now.
+    /// The search of old outputs marks such a payment as contested when it
+    /// left no change; this explains it. Not written: a changed chain takes
+    /// it back at once.
+    pub fn set_mined_in_history(&mut self, ops: impl IntoIterator<Item = OpId>) {
+        self.mined_in_history = ops.into_iter().collect();
+    }
+
+    /// Whether an unexplained conflict stops new payments.
+    pub(crate) fn contested(&self) -> bool {
+        self.st.any_contested(&self.mined_in_history)
+            || self.st.sends.values().any(|s| !self.history_checked.contains(&s.op)
+                && self.st.dead_by_inference(s, &self.mined_in_history))
+    }
+
+    /// Payments whose kernel was looked for in the verified history to the
+    /// end, whatever came of it. A payment the search of old outputs merely
+    /// took for dead holds new ones back until then: it may have been paid.
+    /// Afterwards nothing more can be learned, and it holds nothing.
+    pub fn set_history_checked(&mut self, ops: impl IntoIterator<Item = OpId>) {
+        self.history_checked = ops.into_iter().collect();
+    }
+
+    /// Whether [`SendStatus::Dead`] rests only on what the search of old
+    /// outputs did not show, not on a conflict seen in a block.
+    pub fn send_death_inferred(&self, op: &OpId) -> bool {
+        self.st.sends.get(&state::hex(op)).is_some_and(|s| self.st.dead_by_inference(s, &self.mined_in_history))
+    }
+
     /// Signed outgoing payments whose kernel fell before the retained blocks
     /// and for which neither a body nor an old change output already suffices.
     /// The excess is for local matching only, never for a request to a peer.
     pub fn historical_kernel_candidates(&self) -> impl Iterator<Item = (OpId, u64, [u8; 33])> + '_ {
         self.st.sends.values().filter_map(|send| {
-            if send.cancelled || send.released || send.kernel_height.is_some()
-                || send.r_height >= self.st.continuous_since
-                || (send.conflict_height.is_some() && !send.conflict_from_archive)
-                || send.inputs.iter().any(|input| self.st.known_output(input).is_some_and(|output| output.spent.is_none()))
-            {
+            if !self.st.historical_candidate(send) {
                 return None;
             }
             let signed = send.fin.as_ref()?;
@@ -152,6 +192,13 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// The block an incoming payment's kernel was seen in, if it was (K190).
     pub fn incoming_kernel_height(&self, slate_id: &SlateId) -> Option<u64> {
         self.st.drafts.get(&state::hex(slate_id))?.kernel_height
+    }
+
+    /// The block by which an incoming payment was in the chain, when its own
+    /// block passed while the wallet was away and the search for old outputs
+    /// found its money. An upper bound; no exact height is known.
+    pub fn incoming_found_by(&self, slate_id: &SlateId) -> Option<u64> {
+        self.st.receipt_found_by(self.st.drafts.get(&state::hex(slate_id))?)
     }
 
     /// Public excess of the receive reply or finalized invoice. An unanswered
@@ -240,28 +287,12 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         })
     }
 
-    /// Row for an own output that has no deal record (stateless receive,
-    /// restore): never above S3.
-    pub fn unrecorded_output_row(&self, commit: &[u8; 33], chain: ChainState) -> Option<Row> {
-        self.st.unrecorded_row(commit, chain)
-    }
-
     /// Commitments of unspent own outputs with their values.
     pub fn unspent(&self) -> Vec<([u8; 33], u64)> {
         self.st.unspent()
     }
 
     // ----- broadcast bookkeeping ----------------------------------------
-
-    /// The transactions of the invoices this wallet issued and completed
-    /// whose kernel it has not seen in a block: slate id and transaction.
-    /// The payer signs an invoice first and never has the transaction; the
-    /// one who issued the invoice completes it, and it is theirs to hand
-    /// to the network. An invoice that was given up is not among them.
-    pub fn invoices_to_broadcast(&self) -> Vec<(SlateId, Vec<u8>)> {
-        self.pending_invoice_transactions().into_iter()
-            .map(|(id, tx)| (id, tx.to_vec())).collect()
-    }
 
     /// Record the outcome of handing the finalized transaction to a node. An
     /// unknown outcome (timeout, dropped connection) is not a failure: the

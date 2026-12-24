@@ -13,19 +13,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     /// Send a text message to a contact (K121): the text is sealed for the
     /// contact without the network and written to the journal with its
     /// envelope in one frame; the delivery round publishes it. Returns the
-    /// message id. `at` is the sender's clock, for showing only.
-    pub fn message_send(
-        &mut self,
-        to: [u8; 32],
-        text: &str,
-        at: u64,
-        seal: &mut dyn FnMut(&str) -> Result<Envelope, String>,
-    ) -> Result<[u8; 32], CoreError> {
-        self.send_with_group_choice(to, text, at, false, seal)
-    }
-
-    /// Only group creation, a deliberate edit or an exit may change the
-    /// recipients. A draft must still match the choice when it is sealed.
+    /// message id. `at` is the sender's clock, for showing only. Only group
+    /// creation, a deliberate edit or an exit may change the recipients
+    /// (`group_choice`). A draft must still match the choice when it is sealed.
     pub fn send_with_group_choice(
         &mut self,
         to: [u8; 32],
@@ -266,16 +256,6 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         let secret = self.address_secret()?;
         let key = ed25519_dalek::SigningKey::from_bytes(&secret);
         slates::slatepack_decode(text, Some(&key))
-    }
-
-    /// Slate JSON as Slatepack text encrypted for `address`, naming this
-    /// wallet's address as the sender.
-    pub fn slatepack_encode_for(
-        &self,
-        slate: &[u8],
-        address: [u8; 32],
-    ) -> Result<String, CoreError> {
-        slates::slatepack_encode(slate, Some(self.receive_address()?), Some(address))
     }
 
     /// Public key of the account's receive address (index 0), as used in

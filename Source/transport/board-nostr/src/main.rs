@@ -824,10 +824,7 @@ const RESEND_TRIES: u8 = 8;
 const MAX_RESEND: usize = 32;
 
 async fn send(client: &Client, event: &Event) -> Delivery {
-    match tokio::time::timeout(WRITE_BUDGET, client.send_event(event)).await {
-        Ok(Ok(output)) if output.value == event.id && output.success.values().any(|status| status.is_ack()) => Delivery::Accepted,
-        _ => Delivery::Unknown,
-    }
+    if send_output(client, event).await.is_empty() { Delivery::Unknown } else { Delivery::Accepted }
 }
 
 fn main() -> ExitCode {

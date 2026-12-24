@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.6.2 · Платежи, восстановление и касса / Payments, recovery and the till
+
+[Заметки к выпуску](Documents/RELEASE-0.6.2.md#ru) · [Release notes](Documents/RELEASE-0.6.2.md#en) · [v0.5.6 → v0.6.2](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.6...v0.6.2) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.2)
+
+Одно поле «Кому», ожидание платежа до 7 дней, восстановление из файла переноса, режим кассы и сделки на доске. Интерфейс переведён на турецкий и испанский. Исправлено 62 ошибки, найденные при проверке собственного кода. Профиль, восстановленный из файла с прежними платежами, версия 0.5.6 не откроет.
+
+One "To" field, payments that wait up to 7 days, restoring from a transfer file, a till mode and deals on the board. The interface is now also in Turkish and Spanish. 62 faults found in a review of our own code were fixed. A profile restored from a file with earlier payments cannot be opened in 0.5.6.
+
 ## 0.5.6 · Визитки v2, связь и синхронизация / Contact cards v2, connectivity and sync
 
 [Заметки к выпуску](Documents/RELEASE-0.5.6.md#ru) · [Release notes](Documents/RELEASE-0.5.6.md#en) · [v0.5.5 → v0.5.6](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.5...v0.5.6) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.6)

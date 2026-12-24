@@ -3,6 +3,9 @@
 #[path = "../../../test-support/checked.rs"]
 mod checked;
 use checked::{Checked, TestFailure, TestResult};
+#[path = "../../../test-support/temp.rs"]
+mod temp;
+use temp::Temp;
 
 use fly_mailbox_nostr::store::{ReplyStore, StoreError, StoredReply, MAX_REPLIES};
 use fly_mailbox_nostr::{Connecting, Connector, NostrMailbox, Timing, SharedNote, RECONNECT_AFTER, RECONNECT_MAX};
@@ -296,19 +299,9 @@ impl Connector for Loopback {
     }
 }
 
-struct Temp(PathBuf);
 impl Temp {
     fn new(tag: &str) -> TestResult<Temp> {
-        let mut r = [0u8; 8];
-        getrandom::getrandom(&mut r).checked()?;
-        let p = std::env::temp_dir().join(format!("fly-mailbox-{tag}-{}", u64::from_le_bytes(r)));
-        std::fs::create_dir_all(&p).checked()?;
-        Ok(Temp(p))
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
+        Temp::make("fly-mailbox", tag, None)
     }
 }
 /// Ask until a message is there.
@@ -394,6 +387,32 @@ fn a_message_crosses_and_the_reply_comes_back() -> TestResult {
     a.done(&back.id);
     assert!(a.next_incoming().is_none());
     assert!(a.next_incoming().is_none());
+    Ok(())
+}
+
+/// A payment may wait for the whole configured window. Chat keeps its own
+/// short one: a conversation tells a repeated message apart only among the
+/// messages it still keeps, so a relay must not return a week of them.
+#[test]
+fn a_week_for_payments_does_not_lengthen_chat() -> TestResult {
+    let relay = Relay::start()?;
+    let (a, b) = (Keys::generate(), Keys::generate());
+    let (first, second) = (Temp::new("week-a")?, Temp::new("week-b")?);
+    let week = Duration::from_secs(7 * 24 * 60 * 60);
+    let mut sender = mailbox(&a, &[&b], &relay.url, &first, Timing { delivery_window: week, ..timing() })?;
+    let to = b.public_key().to_bytes();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).checked()?.as_secs();
+    let payment = sender.seal(&to, S1).checked()?;
+    let chat = sender.seal(&to, &format!("{}hello", fly_paycore_mailbox::MESSAGE_PREFIX)).checked()?;
+    let near = |deadline: u64, window: Duration| {
+        let end = now.saturating_add(window.as_secs());
+        (end.saturating_sub(2)..=end.saturating_add(5)).contains(&deadline)
+    };
+    assert!(near(payment.expires_at, week), "a payment waits a week");
+    assert!(near(chat.expires_at, fly_mailbox_nostr::CHAT_WINDOW), "chat keeps its short window");
+    // one second over the protocol's limit is refused when the mailbox is made
+    let over = Timing { delivery_window: week.saturating_add(Duration::from_secs(1)), ..timing() };
+    assert!(mailbox(&a, &[&b], &relay.url, &second, over).is_err());
     Ok(())
 }
 
@@ -761,21 +780,25 @@ fn the_reply_store_is_create_only_bounded_and_authenticated() -> TestResult {
     while n < MAX_REPLIES {
         let slot = id.first_chunk_mut::<8>().checked()?;
         *slot = u64::try_from(n).checked()?.checked_add(100).checked()?.to_le_bytes();
-        store.put(&id, &reply).checked()?;
+        let mut other = reply.clone();
+        other.contact[0] = u8::try_from(n / 100).checked()?;
+        store.put(&id, &other).checked()?;
         n = n.checked_add(1).checked()?;
     }
     assert!(matches!(store.put(&[0xEE; 32], &reply), Err(StoreError::Full)));
     assert_eq!(store.get(&[7; 32]).checked()?, Some(reply.clone()), "a full store lost a reply");
-    assert_eq!(store.get(&id).checked()?, Some(reply));
+    assert_eq!(store.get(&id).checked()?.map(|kept| kept.envelope), Some(reply.envelope));
     Ok(())
 }
 
-/// The session constructor used by these tests cannot leave the machine.
+/// Both test constructors are restricted to the local machine.
 #[test]
 fn the_test_connector_reaches_loopback_only() -> TestResult {
     use fly_nostr::nostr::contact_session::SessionError;
     let (alice, bob) = (Keys::generate(), Keys::generate());
     let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().checked()?;
+    let wait = Duration::from_secs(1);
+    let note = Note::default();
     for relay in [
         "ws://relay.example",
         "wss://relay.example",
@@ -786,13 +809,10 @@ fn the_test_connector_reaches_loopback_only() -> TestResult {
         "http://127.0.0.1:7000",
         "not a url",
     ] {
-        let r = rt.block_on(ContactSession::connect_loopback(
-            alice.clone(),
-            bob.public_key(),
-            relay,
-            Duration::from_secs(1),
-        ));
-        assert_eq!(r.err(), Some(SessionError::InvalidInput), "{relay}");
+        let plain = rt.block_on(ContactSession::connect_loopback(alice.clone(), bob.public_key(), relay, wait));
+        assert_eq!(plain.err(), Some(SessionError::InvalidInput), "{relay}");
+        let noted = rt.block_on(ContactSession::connect_loopback_noted(alice.clone(), bob.public_key(), relay, wait, &note));
+        assert_eq!(noted.err(), Some(SessionError::InvalidInput), "{relay}");
     }
     Ok(())
 }
@@ -1095,6 +1115,7 @@ fn a_message_goes_to_every_relay_and_arrives_once() -> TestResult {
     let payment = a.seal(&bob.public_key().to_bytes(), S1).checked()?;
     assert_eq!(a.publish(&payment), Published::Accepted);
     assert_eq!((r1.stored()?.len(), r2.stored()?.len()), (2, 1));
+    assert_eq!(a.notice(), None, "every relay works: nothing to note");
     // one relay silent: still taken, and nothing to say
     r1.set(DOWN);
     let second = a.seal(&bob.public_key().to_bytes(), "GSTEXT1\nsecond").checked()?;
@@ -1106,12 +1127,21 @@ fn a_message_goes_to_every_relay_and_arrives_once() -> TestResult {
     assert_eq!(a.publish_chat(&third), Published::Unknown);
     let said = a.problem().checked()?;
     assert!(said.starts_with("relay "), "{said}");
+    assert_eq!(a.notice(), None, "a role without a relay is the problem's to say");
     // a relay where nobody listens next to a working one
     let dc = Temp::new("mc")?;
     r2.set(UP);
     // (not NOBODY: its knocks are counted by another test)
     let mut c = mailbox_at(&alice, &[&bob], &["ws://127.0.0.1:2", r2.url.as_str()], wait, &dc, timing())?;
     assert_eq!(c.publish_chat(&third), Published::Accepted);
+    assert_eq!(c.problem(), None);
+    // the relay that refused the connection is noted apart, and delivery is not called hindered
+    let until = std::time::Instant::now().checked_add(Duration::from_secs(5)).checked()?;
+    while c.notice().is_none() && std::time::Instant::now() < until {
+        let _ = c.next_incoming();
+    }
+    let noted = c.notice().checked()?;
+    assert!(noted.starts_with("1 of 2 relays: relay "), "{noted}");
     assert_eq!(c.problem(), None);
     Ok(())
 }
@@ -1467,6 +1497,7 @@ fn chat_and_payments_use_only_their_configured_relays() -> TestResult {
     let second = a.seal(&to, S1).checked()?;
     assert_eq!(a.publish(&second), Published::Unknown);
     assert!(a.problem().checked()?.starts_with("Payments: "));
+    assert_eq!(a.notice(), None, "the pipe carries the note, and a failed role is not a note");
     chat.set(REFUSING);
     let other = a.seal(&to, &format!("{MESSAGE_PREFIX}other")).checked()?;
     assert_eq!(a.publish_chat(&other), Published::Unknown);

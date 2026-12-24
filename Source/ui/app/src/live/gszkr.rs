@@ -482,14 +482,7 @@ pub(super) fn render(app: &App, data: &Value, mode: i32) {
     ui.set_checked(
         count("checked")
             .filter(|&ts| ts > 0)
-            .map(|ts| {
-                format!(
-                    "{} {:02}:{:02} UTC",
-                    civil_date(ts),
-                    ts / 3600 % 24,
-                    ts / 60 % 60
-                )
-            })
+            .map(|ts| format!("{} {}", civil_date(ts), crate::sync::clock(ts)))
             .unwrap_or_else(|| "—".to_string())
             .into(),
     );

@@ -215,6 +215,22 @@ impl Book {
         }
     }
 
+    /// Give only previously successful named peers a head start. Keep a
+    /// control slot free for DNS answers arriving during local verification.
+    pub(super) fn restart_dials(
+        &self, pool: &[Candidate], route: &crate::net::Route, now: Instant,
+    ) -> Vec<SocketAddr> {
+        if !self.automatic || !matches!(route, crate::net::Route::Native) {
+            return Vec::new();
+        }
+        let wall = unix_now();
+        self.select(pool, now, false, super::TARGET_PEERS.saturating_sub(1))
+            .into_iter()
+            .filter(|&addr| self.permitted(addr, route) && self.entries.get(&addr)
+                .is_some_and(|e| !e.data_only && e.successes > 0 && e.fresh(wall)))
+            .collect()
+    }
+
     // Recovery entries are for data downloads only. Recheck at poll time,
     // including for connections that have outlived their original DNS entry.
     pub(super) fn survey_fresh(&self, c: &Candidate, wall: u64) -> bool {
@@ -491,6 +507,39 @@ mod tests {
 
     fn peer(n: u16) -> SocketAddr {
         SocketAddr::from(([8, 8, 8, 8], n))
+    }
+
+    #[test]
+    fn restart_respects_the_route_roles_backoff_and_dns_slot() {
+        let dir = tempfile::tempdir().unwrap();
+        let now = Instant::now();
+        let wall = unix_now();
+        let direct = &crate::net::Route::Native;
+        let mut book = Book::open(dir.path(), Net::Test, false, &[], now);
+        for i in 1..=4 {
+            book.connected(peer(i), false, wall, now);
+        }
+        book.referred(peer(5));
+        book.connected(peer(6), false, wall.saturating_sub(8 * DAY), now);
+        let mut pool = Vec::new();
+        book.warm(&mut pool, now);
+        let chosen = book.restart_dials(&pool, direct, now);
+        assert_eq!(chosen.len(), super::super::TARGET_PEERS.saturating_sub(1));
+        assert!(chosen.iter().all(|a| a.port() <= 4));
+        for c in &mut pool {
+            match c.addr.port() {
+                1 => c.dropped = true,
+                2 => c.state = Try::Pending,
+                3 => c.next_try = later(now, Duration::from_secs(1)),
+                _ => {}
+            }
+        }
+        assert_eq!(book.restart_dials(&pool, direct, now), vec![peer(4)]);
+        book.automatic = false;
+        assert!(book.restart_dials(&pool, direct, now).is_empty());
+        book.automatic = true;
+        book.tor = true;
+        assert!(book.restart_dials(&pool, direct, now).is_empty());
     }
 
     #[test]

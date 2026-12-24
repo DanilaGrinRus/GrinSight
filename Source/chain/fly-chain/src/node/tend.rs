@@ -168,14 +168,21 @@ impl Node {
     pub(super) fn carry_out(&mut self, todo: Vec<Do>) {
         let mut failed = Vec::new();
         for item in todo {
-            if !self.refresh_post_gate() || !self.at_tip() { return; }
+            let ready = self.refresh_post_gate() && self.at_tip();
+            // A try through Tor counts as under way until its end is told,
+            // so one that cannot start now is ended below, not dropped.
+            if !ready && !matches!(item, Do::Send { .. }) { continue; }
             match item {
                 Do::Stem { to, tx } => {
                     if !self.follow.as_ref().is_some_and(|f| crate::post::fits(&tx, f.live()).is_ok()) { continue; }
                     let sent = self.control_links().find(|l| l.addr == to)
                         .map(|link| link.peer.send_stem_transaction(&tx).is_ok());
                     match sent {
-                        Some(true) => self.outbox.transmitted(&tx, Instant::now()),
+                        Some(true) => {
+                            let tag = self.outbox.source_tag(to, self.onion(to));
+                            self.outbox.stem_given(&tx, tag);
+                            self.outbox.transmitted(&tx, Instant::now());
+                        }
                         Some(false) => failed.push(to),
                         None => {}
                     }
@@ -192,6 +199,13 @@ impl Node {
                     if sent { self.outbox.transmitted(&tx, Instant::now()); }
                 }
                 Do::Send { key, tx, fluff, turn } => {
+                    // Checked before the sending thread opens connections
+                    // for it. Held back here it never takes the direct way.
+                    let held = if ready { crate::post::held_back(&tx, self.follow.as_ref().map(|f| f.live())) } else { Some(crate::send::HELD) };
+                    if let Some(why) = held {
+                        let _ = self.outbox.sent(&key, Err(crate::send::Failed::held(why)), Instant::now(), &[]);
+                        continue;
+                    }
                     // the nodes it may go to: those this program knows of
                     let nodes = posting_nodes(&self.candidates);
                     let job = crate::send::Job {

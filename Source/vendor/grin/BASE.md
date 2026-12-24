@@ -15,7 +15,7 @@ It was found by comparing this folder with the last 60 commits of `master`;
   `PATCHES.md` explains the changes by purpose; the patch is the complete list.
   Since 0.5.2B-ref every changed file has a row in `PATCHES.md`.
 - `OMITTED.txt` — upstream files of these crates not copied here (tests,
-  test data, fuzz targets): 67 files.
+  test data, fuzz targets): 78 files.
 - `p2p/src/header_proof.rs` exists only here.
 
 Check, with a checkout of upstream at hand:

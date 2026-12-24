@@ -177,11 +177,13 @@ impl Drop for PartialCreation {
 }
 
 fn start_partial(temp: &Temp, phase: &str) -> TestResult<PartialCreation> {
+    start_stopped(temp, phase, "host.profile.create",
+        json!({"password": PROFILE_PASSWORD, "network": "automated", "test": {"creation_stop": phase}}))
+}
+
+fn start_stopped(temp: &Temp, phase: &str, method: &str, params: Value) -> TestResult<PartialCreation> {
     let mut child = PartialCreation(Proc::start(HOST_TEST, &temp.0, "p", None)?);
-    child.0.send(&json!({
-        "jsonrpc": "2.0", "id": 1, "method": "host.profile.create",
-        "params": {"password": PROFILE_PASSWORD, "network": "automated", "test": {"creation_stop": phase}},
-    }).to_string())?;
+    child.0.send(&json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).to_string())?;
     wait_for("profile creation stage", || {
         Ok(child.0.events.lock().checked()?.iter().any(|event| {
             event.get("method").and_then(Value::as_str) == Some("host.test_creation_stage")
@@ -325,5 +327,46 @@ fn corrupt_and_unowned_creation_markers_are_quarantined_without_deleting_directo
             assert_eq!(fs::read(path.join("saved")).checked()?, b"pre-existing");
         }
     }
+    Ok(())
+}
+
+#[test]
+fn a_kill_while_a_copy_is_restored_leaves_no_profile_and_the_restore_can_be_repeated() -> TestResult {
+    const FILE_PASSWORD: &str = "synthetic-transfer-password";
+    let source = Temp::new("transfer-source")?;
+    let file = source.0.join("move.gst");
+    let mut host = Proc::start(HOST_TEST, &source.0, "p", None)?;
+    let phrase = create(&mut host, PROFILE_PASSWORD, &[])?;
+    host.ok("host.unlock", json!({"password": PROFILE_PASSWORD}))?;
+    host.ok("paycore.identity.create", json!({}))?;
+    host.ok("paycore.contacts.set", json!({
+        "key": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798", "name": "Bob"
+    }))?;
+    host.ok("host.profile.export_transfer", json!({
+        "password": PROFILE_PASSWORD, "new_password": FILE_PASSWORD, "repeat_password": FILE_PASSWORD, "path": file
+    }))?;
+    let _ = host.end()?;
+    let request = json!({
+        "password": PROFILE_PASSWORD, "network": "automated", "mnemonic": phrase,
+        "transfer_password": FILE_PASSWORD, "transfer_path": file
+    });
+
+    let temp = Temp::new("transfer-target")?;
+    let mut stopped = request.clone();
+    stopped.as_object_mut().checked()?.insert("test".into(), json!({"creation_stop": "after_transfer"}));
+    let child = start_stopped(&temp, "after_transfer", "host.profile.restore_transfer", stopped)?;
+    drop(child);
+
+    let profile_dir = temp.0.join("p");
+    let mut reopened = Proc::start(HOST_TEST, &temp.0, "p", None)?;
+    assert_eq!(reopened.status()?.get("profile"), Some(&json!("none")));
+    assert_eq!(marker_count(&profile_dir)?, 0);
+    let left = fs::read_dir(&profile_dir).checked()?.filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir())).count();
+    assert_eq!(left, 0);
+    let taken = reopened.ok("host.profile.restore_transfer", request)?;
+    assert_eq!(taken.get("contacts"), Some(&json!(1)));
+    reopened.ok("host.unlock", json!({"password": PROFILE_PASSWORD}))?;
+    let _ = reopened.end()?;
     Ok(())
 }

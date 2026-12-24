@@ -6,14 +6,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.FileObserver;
 import android.view.WindowManager;
-import java.lang.ref.WeakReference;
 
 /**
  * The window: Slint draws it from libfly_ui.so. Before it, the core service
  * is started; the window connects to the wallet process the service keeps.
  */
 public class FlyActivity extends NativeActivity {
-    private static WeakReference<FlyActivity> active = new WeakReference<>(null);
     private ContactCardIntents contactCards;
     private FileExports exports;
     private ScreenGuard screens;
@@ -54,7 +52,6 @@ public class FlyActivity extends NativeActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        active = new WeakReference<>(this);
         // A directory has one watch descriptor in the Android observer thread.
         // Register it once. Ignore callbacks queued by a previous foreground run.
         fileEvents = new FileObserver(getFilesDir().getAbsolutePath(),
@@ -63,6 +60,7 @@ public class FlyActivity extends NativeActivity {
                 runOnUiThread(() -> {
                     if (fileEvents != this) return;
                     screens.changed(path);
+                    if ((event & FileObserver.CREATE) != 0 && TillSound.ASK.equals(path)) TillSound.ring(getFilesDir());
                     if ((event & FileObserver.MOVED_TO) != 0) {
                         exports.moved(path);
                         contactCards.moved(path);
@@ -90,7 +88,6 @@ public class FlyActivity extends NativeActivity {
         screens.pause();
         contactCards.pause();
         exports.pause();
-        if (active.get() == this) active.clear();
         super.onPause();
     }
 
@@ -111,12 +108,5 @@ public class FlyActivity extends NativeActivity {
         exports.destroy();
         if (isFinishing()) contactCards.finish();
         super.onDestroy();
-    }
-
-    static boolean confirmUpdate(Intent approval) {
-        FlyActivity activity = active.get();
-        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
-        activity.startActivity(approval);
-        return true;
     }
 }

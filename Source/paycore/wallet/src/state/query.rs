@@ -30,6 +30,7 @@ impl State {
             old: None,
             conversations: Conversations::default(),
             group_choices: BTreeMap::new(),
+            past_payments: Vec::new(),
         }
     }
 
@@ -81,7 +82,7 @@ impl State {
     /// of 1 to `MAX_MESSAGE_LEN` bytes, an id seen once; when there are more
     /// than `MAX_MESSAGES_PER_CONTACT` besides own messages still waiting for
     /// a relay, the oldest of the others goes (K122).
-    pub(super) fn message_push(&mut self, contact: &[u8], m: MessageRec) -> Result<(), CoreError> {
+    pub(crate) fn message_push(&mut self, contact: &[u8], m: MessageRec) -> Result<(), CoreError> {
         let k = hex(contact);
         if contact.len() != 32 || !self.contacts.contains_key(&k) {
             return Err(CoreError::Refused("not a contact"));
@@ -149,13 +150,33 @@ impl State {
     /// own - no change, no collecting, nothing received. Such a wallet goes
     /// on above; this one hands out below, so no key is given twice.
     pub(crate) fn highest_standard_index(&self) -> Option<u32> {
-        self.outputs
-            .values()
-            .filter_map(|o| match own_path(&o.key_id) {
-                Some(KeyPath::Legacy { account, index }) if account == self.account && index < fly_paycore_keys::ledger::LEGACY_RESERVED => Some(index),
-                _ => None,
-            })
+        self.outputs.values().filter_map(|o| self.standard_index(&o.key_id)).max()
+    }
+
+    /// The standard index `m/a/0/n` of a key this wallet hands out itself.
+    fn standard_index(&self, key_id: &[u8]) -> Option<u32> {
+        match own_path(key_id) {
+            Some(KeyPath::Legacy { account, index }) if account == self.account && index < fly_paycore_keys::ledger::LEGACY_RESERVED => Some(index),
+            _ => None,
+        }
+    }
+
+    /// The same among the wallet's own records, given up ones included: a
+    /// key handed out in a payment that is in no block yet is on no output,
+    /// and a counter made known anew must still go past it.
+    pub(crate) fn highest_recorded_standard_index(&self) -> Option<u32> {
+        let changes = self.sends.values().filter_map(|s| s.change.as_ref().map(|(key_id, _, _)| key_id));
+        self.drafts.values().map(|d| &d.key_id).chain(changes)
+            .filter_map(|key_id| self.standard_index(key_id))
             .max()
+    }
+
+    /// Whether an output with this commitment was seen on the chain, or was
+    /// already promised in one of the wallet's own records.
+    pub(crate) fn commitment_known(&self, commit: &[u8]) -> bool {
+        self.outputs.contains_key(&hex(commit))
+            || self.drafts.values().any(|d| d.commit == commit)
+            || self.sends.values().any(|s| s.change.as_ref().is_some_and(|(_, _, change)| change == commit))
     }
 
     /// K7 for standard paths across copies of one seed: an output on the
@@ -280,21 +301,81 @@ impl State {
         }
     }
 
-    pub(crate) fn any_contested(&self) -> bool {
-        self.sends.values().filter(|s| Self::in_flight(s) && s.conflict_height.is_some()).any(|s| {
-            // Either half of a replacement can win. Its confirmed kernel explains
-            // the other half's conflict until a rollback removes that evidence.
-            let original_confirmed = s.replaces.and_then(|op| self.sends.get(&hex(&op)))
-                .is_some_and(|original| original.kernel_height.is_some() && original.inputs == s.inputs);
-            let replacement_confirmed = self.sends.values()
-                .any(|other| other.replaces == Some(s.op) && other.kernel_height.is_some());
-            !(original_confirmed || replacement_confirmed)
-        })
+    /// `mined`: payments whose kernel the verified chain shows below the kept
+    /// blocks. They explain only a conflict the search of old outputs
+    /// assumed, never one witnessed in a block.
+    pub(crate) fn any_contested(&self, mined: &BTreeSet<OpId>) -> bool {
+        self.sends.values()
+            .any(|s| Self::in_flight(s) && s.conflict_height.is_some() && !self.conflict_explained(s, mined))
+    }
+
+    fn conflict_explained(&self, s: &SendRec, mined: &BTreeSet<OpId>) -> bool {
+        if s.conflict_from_archive && (mined.contains(&s.op)
+            || self.sends.values().any(|other| mined.contains(&other.op)
+                && (other.replaces == Some(s.op) || s.replaces == Some(other.op)) && other.inputs == s.inputs))
+        {
+            return true;
+        }
+        // Either half of a replacement can win. Its confirmed kernel explains
+        // the other half's conflict until a rollback removes that evidence.
+        let original_confirmed = s.replaces.and_then(|op| self.sends.get(&hex(&op)))
+            .is_some_and(|original| original.kernel_height.is_some() && original.inputs == s.inputs);
+        let replacement_confirmed = self.sends.values()
+            .any(|other| other.replaces == Some(s.op) && other.kernel_height.is_some());
+        original_confirmed || replacement_confirmed
+    }
+
+    /// A signed payment counted as dead only because the search of old
+    /// outputs did not show its inputs. Its own transaction may have spent
+    /// them in the blocks the wallet missed: without change, nothing it left
+    /// on the chain says so. Only its kernel can tell.
+    pub(crate) fn dead_by_inference(&self, s: &SendRec, mined: &BTreeSet<OpId>) -> bool {
+        s.dead && s.conflict_from_archive && self.historical_candidate(s) && !self.conflict_explained(s, mined)
+    }
+
+    /// A signed payment whose kernel may lie before the retained blocks.
+    pub(crate) fn historical_candidate(&self, send: &SendRec) -> bool {
+        send.fin.is_some() && !send.cancelled && !send.released && send.kernel_height.is_none()
+            && send.r_height < self.continuous_since
+            && (send.conflict_height.is_none() || send.conflict_from_archive)
+            && !send.inputs.iter().any(|input| self.known_output(input).is_some_and(|output| output.spent.is_none()))
     }
 
     /// K197: the payment under way that replaces this one, if there is one.
     pub(crate) fn replaced_by(&self, op: &OpId) -> Option<OpId> {
         self.sends.values().find(|x| Self::in_flight(x) && x.replaces == Some(*op)).map(|x| x.op)
+    }
+
+    /// Whether a payment that replaces this one is under way or confirmed. A
+    /// cancelled or dead one makes room for another.
+    pub(crate) fn replacement_stands(&self, op: &OpId) -> bool {
+        self.sends.values().any(|x| x.replaces == Some(*op) && !x.cancelled && !x.dead)
+    }
+
+    /// Whether these inputs exclude every payment under way that `op`, now
+    /// replaced itself, was made to replace.
+    pub(crate) fn excludes_the_replaced(&self, op: &OpId, inputs: &[OutputRec]) -> bool {
+        let mut seen = BTreeSet::new();
+        let mut next = self.sends.get(&hex(op)).and_then(|s| s.replaces);
+        while let Some(op) = next.filter(|op| seen.insert(*op)) {
+            let Some(old) = self.sends.get(&hex(&op)) else { break };
+            if Self::in_flight(old) && !inputs.iter().any(|input| old.inputs.contains(&input.commit)) {
+                return false;
+            }
+            next = old.replaces;
+        }
+        true
+    }
+
+    /// Bulk equivalent of replaced_by, including its first-match ordering.
+    pub(crate) fn active_replacements(&self) -> BTreeMap<OpId, OpId> {
+        let mut result = BTreeMap::new();
+        for s in self.sends.values().filter(|s| Self::in_flight(s)) {
+            if let Some(original) = s.replaces {
+                result.entry(original).or_insert(s.op);
+            }
+        }
+        result
     }
 
     pub(crate) fn open_drafts(&self) -> usize {
@@ -303,6 +384,7 @@ impl State {
             // After I2 has been chosen the issuer cannot accept another
             // answer. Keep the record for replay, publication and tracking.
             .filter(|d| !d.abandoned && !d.bound && d.armed.is_none() && d.fin.is_none())
+            .filter(|d| self.receipt_found_by(d).is_none())
             .count()
     }
 
@@ -312,6 +394,8 @@ impl State {
             // A chosen invoice response survives until settlement or review.
             // It cannot be abandoned and must not interrupt other expirations.
             .filter(|d| !d.abandoned && !d.bound && d.armed.is_none())
+            // Its money is here: there is nothing left to give up.
+            .filter(|d| self.receipt_found_by(d).is_none())
             .filter(|d| {
                 d.created
                     .map(|c| now.saturating_sub(c) >= ttl)

@@ -38,8 +38,8 @@ fn journal_shows(line: &OpLine, filter: i32, who: &str, query: &str) -> bool {
         4 => !line.contact.is_empty() && line.contact == who,
         _ => false,
     };
-    kind && (query.is_empty() || format!("{} {} {} {} {}", line.who, line.sub, line.amount, line.block, line.contact)
-        .to_lowercase().contains(query.trim().to_lowercase().as_str()))
+    kind && (query.is_empty() || fly_paycore_board_pipe::lower(&format!("{} {} {} {} {}", line.who, line.sub, line.amount, line.block, line.contact))
+        .contains(fly_paycore_board_pipe::lower(query).as_str()))
 }
 
 /// Audit 30 A1: whether no earlier line of the day of line `at` is seen
@@ -74,7 +74,8 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         expire_signed_notice(app, Instant::now(), &view.incoming);
     }
     if !view.contacts_known {
-        (view.contacts, view.links) = with(|f| (f.contacts.clone(), f.links.clone()));
+        (view.contacts, view.links, view.reach) =
+            with(|f| (f.contacts.clone(), f.links.clone(), f.reach.clone()));
     }
     with(|f| HistoryCache::update(&mut f.history_cache, &mut view));
     app.set_history_stale(!view.history_loaded);
@@ -105,6 +106,8 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         let now = waiting::show(app, f, &view, waits);
         people::show_list(app, f, &mut view, payments, now)
     });
+    super::till::show(app, &view);
+    super::deals::show(app, &view);
     // Refresh the second window only after releasing the wallet state.
     address_book::refresh(app);
     if let Some(seen) = fresh_unread {

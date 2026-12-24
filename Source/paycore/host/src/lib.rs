@@ -54,6 +54,7 @@ use fly_paycore_bridge::runner::{Runner, RunnerError};
 use fly_paycore_bridge::MAX_REQUEST_LEN;
 use fly_paycore_guard_os::Origin;
 use fly_paycore_store::GuardCheck;
+use fly_paycore_wallet::transfer::{Restored, WalletSnapshot};
 use fly_paycore_wallet::{Broadcast, ChainState};
 use grin_keychain::ExtKeychain;
 use profile::{Network, ProfileError, Secrets};
@@ -76,6 +77,8 @@ mod board_identity;
 mod module_file;
 mod modules;
 mod senders;
+mod till;
+mod deals;
 mod other_coins;
 #[cfg(feature = "exchange-orkoswap")]
 mod exchange;
@@ -253,6 +256,9 @@ struct HostParams {
     exchange_route: Option<connection::ServiceRoute>,
     route_profile: Option<u8>,
     verified_relays: Option<Vec<String>>,
+    /// `host.profile.restore_transfer`: the copy and the password of that file.
+    transfer_password: Option<Secret>,
+    transfer_path: Option<PathBuf>,
     #[serde(default)]
     test: Option<Value>,
 }
@@ -330,6 +336,7 @@ impl From<Fail> for HostFail {
             Fail::GuardDamaged => fail(-32044, "guard", "damaged"),
             Fail::NoJournal => fail(-32047, "no_journal", ""),
             Fail::BusyOtherCopy => fail(-32054, "busy_other_copy", ""),
+            Fail::OtherWallet => fail(-32056, "transfer_other_wallet", ""),
             Fail::Other(why) => fail(-32049, "profile_io", &why),
         }
     }
@@ -708,7 +715,6 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
     let direct_post = setup.allow_automated && args.direct_post;
     let tor_off = tor.clone();
     let chain = args.chain.map(|(program, peers)| chain::ChainProgram {
-        inside: None,
         program,
         peers,
         retry: setup.transport_retry,
@@ -734,7 +740,7 @@ fn places(args: Args, setup: &Setup, device_key: Option<Zeroizing<[u8; 32]>>) ->
 }
 
 struct OpenWallet {
-    contact_display: Mutex<Option<contact_v2::Display>>,
+    contact_display: Arc<Mutex<Option<contact_v2::Display>>>,
     witnesses: module_file::RouteWitnesses,
     contact_slot: contact_v2::Slot,
     runner: Runner,
@@ -964,10 +970,7 @@ impl Host {
             Some(wallet) => Some(wallet.network),
             None => profile::network(&self.places.profile).ok(),
         }.map(Network::name);
-        let chain: chain::ChainReport = match self.chain_report.lock() {
-            Ok(r) => r.clone(),
-            Err(poisoned) => poisoned.into_inner().clone(),
-        };
+        let chain: chain::ChainReport = self.chain_report.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
         json!({
             "api_version": HOST_API_VERSION,
             "profile": state,
@@ -1000,15 +1003,13 @@ impl Host {
                 "error": chain.error,
                 "problem": chain.problem,
                 "starts": chain.starts,
+                "failures": chain.failures,
             },
         })
     }
 
     fn transport_status(&self) -> Value {
-        let report = match self.report.lock() {
-            Ok(r) => r.clone(),
-            Err(poisoned) => poisoned.into_inner().clone(),
-        };
+        let report = self.report.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
         let nostr = self.places.nostr.as_ref();
         let launcher = nostr.filter(|nostr| nostr.enabled).map(|nostr| &nostr.launcher);
         let active = launcher.map(Launcher::active_relays);
@@ -1033,7 +1034,9 @@ impl Host {
                 else { "both" }
             }),
             "problem": report.problem,
+            "notice": report.notice,
             "starts": report.starts,
+            "failures": report.failures,
         })
     }
 
@@ -1544,8 +1547,10 @@ impl Host {
 
     /// Make the journal and then the profile file of a new profile around
     /// `seed`. The profile stays locked. `restored`: the seed was brought
-    /// by the user and may have a history.
-    fn make_profile(&mut self, p: &HostParams, seed: Zeroizing<Vec<u8>>, restored: bool) -> Result<(), HostFail> {
+    /// by the user and may have a history. `copy`: what a transfer file adds.
+    fn make_profile(&mut self, p: &HostParams, seed: Zeroizing<Vec<u8>>, restored: bool, copy: Option<WalletSnapshot>)
+        -> Result<Option<Restored>, HostFail>
+    {
         self.check_profile_replacement()?;
         let lease = self.lease()?;
         if profile::exists(&self.places.profile) {
@@ -1571,19 +1576,21 @@ impl Host {
             None => Value::Null,
         };
         let board_settings = board::settings(&self.places, &secrets);
+        #[cfg(feature = "exchange-orkoswap")]
+        let exchange_settings = exchange::settings(&self.places, &secrets);
         session::creation::checkpoint(&extra, "after_marker");
         // on a thread of its own: the chain selection of that thread and
         // the keychain end with it
         let made = thread::Builder::new()
             .name("paycore-create".into())
             .spawn(move || {
-                session::create(&secrets, &places, &setup, &extra, restored, pending)
-                    .map(|profile| (profile, extra))
+                session::create(&secrets, &places, &setup, &extra, restored, copy.as_ref(), pending)
+                    .map(|(profile, taken)| (profile, taken, extra))
             })
             .map_err(|_| fail(-32049, "profile_io", "no thread"))?
             .join()
             .map_err(|_| fail(-32049, "profile_io", "creation failed"))?;
-        let (unpublished, extra) = made?;
+        let (unpublished, taken, extra) = made?;
         session::creation::checkpoint(&extra, "before_vault");
         if self.connection_on_disk.is_some() {
             connection::initialize_new(&self.places.profile, &lease).map_err(profile_io)?;
@@ -1594,9 +1601,13 @@ impl Host {
         if board_settings.and_then(board::initialize_new).is_err() {
             eprintln!("fly-paycore-host: new profile saved with classifieds unavailable");
         }
+        #[cfg(feature = "exchange-orkoswap")]
+        if exchange_settings.and_then(exchange::initialize_new).is_err() {
+            eprintln!("fly-paycore-host: new profile saved with the exchange off");
+        }
         session::creation::checkpoint(&extra, "after_vault");
         unpublished.published();
-        Ok(())
+        Ok(taken)
     }
 
     fn unlock_secrets(&self, lease: &profile::Lease, pass: &[u8]) -> Result<(Secrets, fly_paycore_bridge::PersonRoutes, Option<contact_v2::Display>), HostFail> {
@@ -1648,12 +1659,12 @@ impl Host {
         }
         let network = secrets.network;
         let instance = secrets.instance;
-        let other_addresses = other_coins::at_unlock(&secrets.seed);
         let words = word_count(&secrets.seed);
         let reset = p.reset_guard.unwrap_or(false);
         let (places, setup, report, out) = (self.places.clone(), self.setup, self.report.clone(), self.out.clone());
         let chain_report = self.chain_report.clone();
-        let slot: Arc<Mutex<Option<Result<Opened, Fail>>>> = Arc::new(Mutex::new(None));
+        type Opening = Result<(Opened, Option<other_coins::Addresses>), Fail>;
+        let slot: Arc<Mutex<Option<Opening>>> = Arc::new(Mutex::new(None));
         let told = slot.clone();
         let transfer = transfer::Slot::default();
         let worker_slot = transfer.clone();
@@ -1661,9 +1672,12 @@ impl Host {
         let contact_worker = contact_slot.clone();
         let started = Runner::start_with_services(
             move || {
-                let (bridge, outcome) = match session::open(&secrets, &places, &setup, reset, &report, &chain_report, routes) {
+                let (session, addresses) = other_coins::alongside_open(&secrets.seed, || {
+                    session::open(&secrets, &places, &setup, reset, &report, &chain_report, routes)
+                });
+                let (bridge, outcome) = match session {
                     Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
-                        contact_worker))), Ok(opened)),
+                        contact_worker))), Ok((opened, addresses))),
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1676,14 +1690,14 @@ impl Host {
         );
         let outcome = slot.lock().ok().and_then(|mut s| s.take());
         match (started, outcome) {
-            (Ok(runner), Some(Ok(opened))) => {
+            (Ok(runner), Some(Ok((opened, other_addresses)))) => {
                 if opened.nostr_settings_changed {
                     if let Some(nostr) = self.places.nostr.as_mut() {
                         nostr.enabled = false;
                     }
                 }
                 self.runner = Some(OpenWallet {
-                    contact_display: Mutex::new(display),
+                    contact_display: Arc::new(Mutex::new(display)),
                     contact_slot,
                     transfer,
                     runner, lease, network, instance, short_password: short_password(&p.password),
@@ -1716,7 +1730,6 @@ impl Host {
     fn checkpoint_tool(&self, operation: &str, unavailable: &'static str) -> Result<Command, HostFail> {
         let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
         let program = self.places.chain.as_ref()
-            .filter(|c| c.inside.is_none())
             .ok_or_else(|| fail(-32033, unavailable, ""))?;
         let mut command = Command::new(&program.program);
         command.arg(operation).arg(wallet.network.name())
@@ -1737,25 +1750,15 @@ impl Host {
         Ok(command)
     }
 
-    fn restore_release_checkpoint(&mut self) -> Result<Value, HostFail> {
-        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
-        if wallet.network == Network::Automated {
-            return Err(fail(-32033, "release_checkpoint_unavailable", ""));
-        }
-        let instance = wallet.instance;
-        let _lease = self.lease()?;
-        self.lock();
-        session::archive_chain(&self.places.profile, &instance)
-            .map_err(|_| fail(-32033, "release_checkpoint_refused_locked", ""))?;
-        Ok(json!({"release_selected": true, "locked": true}))
-    }
-
     fn host_call(&mut self, method: &str, id: &Value, line: &str) -> Zeroizing<String> {
         if let Some(op) = method.strip_prefix("host.contact_v2.") {
             return answer(id, contact_v2::rpc::call(self, op, line));
         }
         if method == "host.profile.export_transfer" {
             return answer(id, transfer::export(self, line));
+        }
+        if method == "host.profile.verify_transfer" {
+            return answer(id, transfer::verify(self, line));
         }
         let request: HostRequest = match serde_json::from_str(line) {
             Ok(r) => r,
@@ -1781,15 +1784,16 @@ impl Host {
             )),
             "host.profile.create" => match new_seed(p.word_count) {
                 Ok(seed) => {
-                    let made = self.make_profile(&p, seed.clone(), false);
-                    match made.and_then(|()| phrase_answer(id, &seed)) {
+                    let made = self.make_profile(&p, seed.clone(), false, None);
+                    match made.and_then(|_| phrase_answer(id, &seed)) {
                         Ok(line) => return line,
                         Err(e) => Err(e),
                     }
                 }
                 Err(e) => Err(e),
             },
-            "host.profile.restore" => self.restore(&p).map(|()| json!({})),
+            "host.profile.restore" => self.restore(&p, None).map(|_| json!({})),
+            "host.profile.restore_transfer" => transfer::restore(self, &p),
             "host.profile.complete_backup" => self.lease()
                 .and_then(|lease| complete_backup(&self.places, &self.setup, &lease, &p))
                 .map(|()| json!({})),
@@ -1828,7 +1832,6 @@ impl Host {
             "host.profile.change_password" => self.change_password(&p).map(|()| json!({})),
             "host.profile.delete" => self.delete(&p).map(|()| json!({})),
             "host.unlock" => self.unlock(&p),
-            "host.restore_release_checkpoint" => self.restore_release_checkpoint(),
             "host.previous_chain" => self.previous_chain(),
             "host.delete_previous_chain" => self.delete_previous_chain(&p),
             "host.export_preserved_checkpoint" => self.export_preserved_checkpoint(&p),
@@ -1872,7 +1875,7 @@ impl Host {
         answer(id, result)
     }
 
-    fn restore(&mut self, p: &HostParams) -> Result<(), HostFail> {
+    fn restore(&mut self, p: &HostParams, copy: Option<WalletSnapshot>) -> Result<Option<Restored>, HostFail> {
         let Some(Secret(phrase)) = &p.mnemonic else {
             return Err(bad_params("mnemonic: missing"));
         };
@@ -1883,7 +1886,7 @@ impl Host {
         let seed = Zeroizing::new(
             grin_keychain::mnemonic::to_entropy(&words).map_err(|_| fail(-32046, "bad_mnemonic", ""))?,
         );
-        self.make_profile(p, seed, true)
+        self.make_profile(p, seed, true, copy)
     }
 
     fn profile_for_session(&self, pass: &[u8]) -> Result<Secrets, HostFail> {

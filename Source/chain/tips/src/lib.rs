@@ -29,6 +29,7 @@ pub mod asked;
 pub mod claims;
 pub mod date;
 mod deadline;
+mod exchange;
 pub mod generation;
 pub mod http;
 pub mod memory;

@@ -16,7 +16,7 @@
 //! A copy is joined with the book, never put in its place: a contact removed
 //! from the book stays in the copy, and a later look offers it again.
 //! Fields and cards a later version adds are passed over, not refused.
-use crate::profile::{hex, Network};
+use crate::profile::{hex, is_lower_hex, Network};
 use base64::engine::general_purpose::{GeneralPurpose, PAD};
 use base64::{alphabet, Engine as _};
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
@@ -157,15 +157,11 @@ pub(crate) fn open(keys: &Keys, content: &str) -> Option<Plain> {
     (plain.v == VERSION).then_some(plain)
 }
 
-fn is_hex64(text: &str) -> bool {
-    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
-
 /// A card of the copy: a short printable name, a key, an address or none.
 pub(crate) fn valid_card(card: &Card) -> bool {
     let name = card.n.trim();
     !name.is_empty() && name.chars().count() <= MAX_NAME && !name.chars().any(char::is_control)
-        && is_hex64(&card.k) && (card.a.is_empty() || is_hex64(&card.a))
+        && is_lower_hex(&card.k, 64) && (card.a.is_empty() || is_lower_hex(&card.a, 64))
 }
 
 /// The local cards with those only the remote copy has: what is written

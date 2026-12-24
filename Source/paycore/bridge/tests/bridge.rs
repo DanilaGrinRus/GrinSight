@@ -2,6 +2,9 @@
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
+#[path = "support/chain.rs"]
+mod chain;
+use chain::{kc, Chain};
 
 use fly_paycore_bridge::ports::{Broadcaster, ChainView, Clock, JsonCodec, Ports};
 use fly_paycore_bridge::{Bridge, MAX_REQUEST_LEN};
@@ -9,13 +12,13 @@ use fly_paycore_keys::path::KeyPath;
 use fly_paycore_store::sim::{Fault, Sim, SimDir, SimGuard};
 use fly_paycore_store::{Identity, RootKey};
 use fly_paycore_wallet::{Advance, Broadcast, ChainState, Core};
-use grin_core::core::transaction::{Transaction, Weighting};
+use grin_core::core::transaction::Transaction;
 use grin_core::global::{self, ChainTypes};
 use grin_core::libtx::proof::{self, ProofBuilder};
 use grin_core::ser;
 use grin_keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
 use serde_json::{json, Value};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 const GRIN: u64 = 1_000_000_000;
@@ -43,7 +46,8 @@ impl Clock for Time {
     }
 }
 type TipRef = Rc<RefCell<Option<(u64, [u8; 32])>>>;
-struct View(bool, TipRef);
+/// The last field: after how many looks the chain process selects another block.
+struct View(bool, TipRef, Rc<Cell<Option<u32>>>);
 impl ChainView for View {
     fn payment_basis(&self) -> fly_paycore_bridge::ports::PaymentBasis {
         fly_paycore_bridge::ports::PaymentBasis {
@@ -61,6 +65,12 @@ impl ChainView for View {
         3
     }
     fn selected_tip(&self) -> Option<(u64, [u8; 32])> {
+        if let Some(looks) = self.2.get() {
+            self.2.set(looks.checked_sub(1));
+            if looks == 0 {
+                if let Some(tip) = self.1.borrow_mut().as_mut() { tip.1 = [0xee; 32]; }
+            }
+        }
         *self.1.borrow()
     }
     fn rangeproofs_authenticated(&self) -> bool {
@@ -73,11 +83,16 @@ struct Wallet {
     posted: Rc<RefCell<Vec<Vec<u8>>>>,
     answer: Rc<RefCell<Broadcast>>,
     selected: TipRef,
+    tip_moves: Rc<Cell<Option<u32>>>,
     _sim: Sim,
 }
 
-fn kc(seed: u8) -> TestResult<ExtKeychain> {
-    Ok(ExtKeychain::from_seed(&[seed; 32], true).checked()?)
+impl Wallet {
+    fn apply(&mut self, a: &Advance) -> TestResult {
+        self.b.core_mut().chain_advance(a).checked()?;
+        *self.selected.borrow_mut() = Some((a.height, a.hash));
+        Ok(())
+    }
 }
 
 fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
@@ -103,13 +118,14 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
     let posted = Rc::new(RefCell::new(Vec::new()));
     let answer = Rc::new(RefCell::new(Broadcast::Accepted));
     let selected = TipRef::default();
+    let tip_moves = Rc::new(Cell::new(None));
     let ports = Ports {
         broadcaster: Box::new(Net {
             posted: posted.clone(),
             answer: answer.clone(),
         }),
         clock: Box::new(Time(Some(1_000))),
-        chain: Box::new(View(rp_authenticated, selected.clone())),
+        chain: Box::new(View(rp_authenticated, selected.clone(), tip_moves.clone())),
         codec: Box::new(JsonCodec),
         mailbox: None,
     };
@@ -118,78 +134,9 @@ fn wallet(seed: u8, rp_authenticated: bool) -> TestResult<Wallet> {
         posted,
         answer,
         selected,
+        tip_moves,
         _sim: sim,
     })
-}
-
-/// A toy chain that tells every wallet the same facts.
-struct Chain {
-    height: u64,
-    pos: u64,
-}
-impl Chain {
-    fn push(&mut self, mut a: Advance, wallets: &mut [&mut Wallet]) -> TestResult {
-        self.height = self.height.checked_add(1).checked()?;
-        a.height = self.height;
-        a.hash = [self.height.to_le_bytes().first().copied().unwrap_or_default(); 32];
-        for w in wallets.iter_mut() {
-            w.b.core_mut().chain_advance(&a).checked()?;
-            *w.selected.borrow_mut() = Some((a.height, a.hash));
-        }
-        Ok(())
-    }
-    fn fund(&mut self, seed: u8, values: &[u64], wallets: &mut [&mut Wallet]) -> TestResult {
-        let k = kc(seed)?;
-        let builder = ProofBuilder::new(&k);
-        let mut a = Advance::default();
-        for (n, v) in values.iter().enumerate() {
-            let key = KeyPath::Legacy {
-                account: 0,
-                index: u32::try_from(n).checked()?,
-            }
-            .to_identifier();
-            let commit = k.commit(*v, &key, SwitchCommitmentType::Regular).checked()?;
-            let rp = proof::create(
-                &k,
-                &builder,
-                *v,
-                &key,
-                SwitchCommitmentType::Regular,
-                commit,
-                None,
-            )
-            .checked()?;
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((commit, rp, self.pos, false));
-        }
-        self.push(a, wallets)?;
-        Ok(())
-    }
-    fn mine(&mut self, tx: &[u8], wallets: &mut [&mut Wallet]) -> TestResult {
-        let tx: Transaction = ser::deserialize(
-            &mut &tx[..],
-            ser::ProtocolVersion::local(),
-            ser::DeserializationMode::default(),
-        )
-        .checked()?;
-        tx.validate(Weighting::AsTransaction).checked()?;
-        let mut a = Advance::default();
-        for o in tx.outputs() {
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((o.commitment(), o.proof, self.pos, false));
-        }
-        let ins: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
-        a.inputs = ins.iter().map(|c| c.commitment()).collect();
-        a.kernels = tx.kernels().iter().map(|k| k.excess).collect();
-        self.push(a, wallets)?;
-        Ok(())
-    }
-    fn empty(&mut self, n: u64, wallets: &mut [&mut Wallet]) -> TestResult {
-        for _ in 0..n {
-            self.push(Advance::default(), wallets)?;
-        }
-        Ok(())
-    }
 }
 
 fn rpc(w: &mut Wallet, method: &str, params: Value) -> TestResult<Result<Value, Value>> {
@@ -230,6 +177,38 @@ fn fee_fixture_input(wallet: &mut Wallet, amount: u64) -> TestResult<Value> {
     let output = listed.get("outputs").and_then(Value::as_array).checked()?.iter()
         .find(|row| row.get("amount").and_then(Value::as_str) == Some(amount.as_str())).checked()?;
     Ok(output.get("commit").checked()?.clone())
+}
+
+fn history_reserves(w: &mut Wallet) -> TestResult<Vec<u64>> {
+    let tail = w.b.core().journal_tail();
+    let history = rpc(w, "paycore.history", json!({}))?.checked()?;
+    let mut reserves = history["sends"].as_array().checked()?.iter()
+        .map(|row| fee_fixture_number(row, "reserved"))
+        .collect::<TestResult<Vec<_>>>()?;
+    assert_eq!(w.b.core().journal_tail(), tail);
+    assert_eq!(reserves.iter().sum::<u64>(), w.b.core().balance().reserved);
+    reserves.sort_unstable();
+    Ok(reserves)
+}
+
+#[test]
+fn history_reports_reserved_inputs_until_cancellation_and_omits_unknown_values() -> TestResult {
+    let (mut w, _, _) = pair()?;
+    let input = fee_fixture_input(&mut w, 3 * GRIN)?;
+    let send = rpc(&mut w, "paycore.send.prepare", json!({"amount": GRIN, "inputs": [input]}))?.checked()?;
+    assert_eq!(history_reserves(&mut w)?, [3 * GRIN]);
+    rpc(&mut w, "paycore.send.cancel", json!({"op": send["op"]}))?.checked()?;
+    assert_eq!(history_reserves(&mut w)?, [0]);
+
+    let next = rpc(&mut w, "paycore.send.prepare", json!({"amount": GRIN, "inputs": [input]}))?.checked()?;
+    assert_eq!(history_reserves(&mut w)?, [0, 3 * GRIN]);
+    w.b.core_mut().chain_reanchor(10, [10; 32]).checked()?;
+    let history = rpc(&mut w, "paycore.history", json!({}))?.checked()?;
+    let rows = history["sends"].as_array().checked()?;
+    let active = rows.iter().find(|r| r["op"] == next["op"]).checked()?;
+    assert!(active.get("reserved").is_none(), "waiting for the archive is not a release");
+    assert_eq!(rows.iter().find(|r| r["op"] == send["op"]).checked()?["reserved"], "0");
+    Ok(())
 }
 
 #[test]
@@ -522,6 +501,22 @@ fn check_archive_publication(reanchor: bool, unspent: bool, search: KernelSearch
             commit: commit.0, proof: proof.proof.get(..proof.plen).checked()?.to_vec(), pos: 1, coinbase: false,
         });
     }
+    // the wallet's other output is still there: a new payment has what to spend
+    let spare = matches!(search, KernelSearch::Complete) && !unspent && !reanchor;
+    if spare {
+        let k = kc(1)?;
+        let key = KeyPath::Legacy { account: 0, index: 1 }.to_identifier();
+        let switch = SwitchCommitmentType::Regular;
+        let value = 3u64.saturating_mul(GRIN);
+        let commit = k.commit(value, &key, switch).checked()?;
+        let proof = proof::create(&k, &ProofBuilder::new(&k), value, &key, switch, commit, None).checked()?;
+        live.push(fly_paycore_bridge::chain_port::OutputFact {
+            commit: commit.0, proof: proof.proof.get(..proof.plen).checked()?.to_vec(), pos: 2, coinbase: false,
+        });
+    }
+    let next_payment = |wallet: &mut Wallet| -> TestResult<Result<Value, Value>> {
+        rpc(wallet, "paycore.send.quote", json!({"amount": GRIN}))
+    };
     let excess = match search {
         KernelSearch::PartialMiss => [0; 33],
         _ => a.b.core().send_result(&op).checked()?.excess,
@@ -564,6 +559,8 @@ fn check_archive_publication(reanchor: bool, unspent: bool, search: KernelSearch
     rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
     assert_eq!(queries.borrow().len(), 1, "awaits explicit consent");
     assert_blocked(&mut a)?;
+    let refused = next_payment(&mut a)?.checked_error()?;
+    assert!(refused.pointer("/data/reason").and_then(Value::as_str).is_some_and(|why| why.contains("contested")), "{refused}");
     rpc(&mut a, "paycore.history.download_kernel", json!({"op": op_field, "bytes": AUTOMATIC_BYTES.saturating_add(1)}))?.checked()?;
     rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
     rpc(&mut a, "paycore.chain.sync", json!({}))?.checked()?;
@@ -592,10 +589,81 @@ fn check_archive_publication(reanchor: bool, unspent: bool, search: KernelSearch
     assert_eq!(status.get("kernel_from_history").and_then(Value::as_bool), Some(true));
     assert_eq!(a.b.core().send_kernel_height(&op), None, "journal keeps its existing format");
     assert_blocked(&mut a)?;
+    if spare {
+        assert!(next_payment(&mut a)?.is_ok(), "the proved payment stops nothing");
+        let draft = rpc(&mut a, "paycore.send.prepare", json!({"amount": GRIN}))?.checked()?;
+        rpc(&mut a, "paycore.send.cancel", json!({"op": draft.get("op")}))?.checked()?;
+    }
 
     *a.selected.borrow_mut() = Some((tip.height, [0x41; 32]));
     let status = rpc(&mut a, "paycore.send.status", json!({"op": op_field}))?.checked()?;
     assert_ne!(status.get("state").and_then(Value::as_str), Some("confirmed"));
+    assert!(next_payment(&mut a)?.is_err(), "without a current history it is contested again");
+    if spare {
+        // COIN-3: R_UNDO blocks later the core counts it as dead. Only the
+        // search of old outputs says so, and the window must not.
+        for height in tip.height.saturating_add(1)..=tip.height.saturating_add(fly_paycore_wallet::R_UNDO) {
+            let hash = [height.to_le_bytes().first().copied().unwrap_or_default(); 32];
+            a.b.core_mut().chain_advance(&Advance { height, hash, ..Advance::default() }).checked()?;
+        }
+        *a.selected.borrow_mut() = a.b.core().tip();
+        assert_eq!(a.b.core().send_status(&op), Some(fly_paycore_wallet::SendStatus::Dead));
+        let state = |wallet: &mut Wallet| -> TestResult<Value> {
+            let history = rpc(wallet, "paycore.history", json!({}))?.checked()?;
+            let status = rpc(wallet, "paycore.send.status", json!({"op": op_field}))?.checked()?;
+            // the cancelled draft above is listed too, in the order of random ids
+            let listed = history.get("sends").and_then(Value::as_array).checked()?.iter()
+                .find(|row| row.get("op") == Some(&json!(op_field)))
+                .and_then(|row| row.get("state")).checked()?.clone();
+            assert_eq!(status.get("state"), Some(&listed));
+            Ok(listed)
+        };
+        assert_eq!(state(&mut a)?, "confirmed");
+        assert!(next_payment(&mut a)?.is_ok());
+        *a.selected.borrow_mut() = Some((tip.height, [0x41; 32]));
+        assert_eq!(state(&mut a)?, "contested");
+        assert!(next_payment(&mut a)?.is_ok(), "its kernel was looked for: a new block stops nothing");
+        // the proof is in memory only: another chain layer, as after a restart
+        a.b.set_chain_feed(Box::new(KernelFeed {
+            search, reanchor: false, unavailable_once: false, live: Vec::new(),
+            tip, excess, queries: queries.clone(), pending: None,
+        }));
+        assert_eq!(state(&mut a)?, "contested", "not said to have failed");
+        assert!(next_payment(&mut a)?.is_err(), "it may have been paid");
+    }
+    Ok(())
+}
+
+/// COIN-4: the history says by which block a payment came whose own block
+/// the wallet missed, and when that is deep enough.
+#[test]
+fn a_receipt_found_by_the_search_is_told_with_an_upper_bound() -> TestResult {
+    let (mut a, mut b, _) = pair()?;
+    let p = rpc(&mut a, "paycore.send.prepare", json!({"amount": GRIN}))?.checked()?;
+    let s2 = rpc(&mut b, "paycore.receive.draft", json!({"slate": p.get("slate")}))?.checked()?;
+    let fin = rpc(&mut a, "paycore.send.finalize", json!({"op": p.get("op"), "slate": s2.get("slate")}))?.checked()?;
+    let tx = unhex(fin.get("tx").and_then(Value::as_str).checked()?)?;
+    let tx: Transaction = ser::deserialize(&mut tx.as_slice(), ser::ProtocolVersion::local(), ser::DeserializationMode::default()).checked()?;
+    let core = b.b.core_mut();
+    core.chain_reanchor_extending(10, [10; 32]).checked()?;
+    let outputs = tx.outputs().iter().zip(20u64..).map(|(o, pos)| (o.commitment(), o.proof, pos, false)).collect();
+    core.old_apply(&fly_paycore_wallet::OldPiece {
+        piece: 0, last: true, pieces: 1, before: 10, at: (10, [10; 32]), outputs, bare: None,
+    }).checked()?;
+    *b.selected.borrow_mut() = Some((10, [10; 32]));
+    let told = |w: &mut Wallet| -> TestResult<(Option<u64>, Option<bool>)> {
+        let history = rpc(w, "paycore.history", json!({}))?.checked()?;
+        let row = history.pointer("/incoming/0").checked()?;
+        assert_eq!(row.get("kernel_height"), Some(&Value::Null));
+        Ok((row.get("found_by_height").and_then(Value::as_u64), row.get("found_settled").and_then(Value::as_bool)))
+    };
+    assert_eq!(told(&mut b)?, (Some(10), Some(false)));
+    for height in [11u8, 12] {
+        b.b.core_mut().chain_advance(&Advance { height: height.into(), hash: [height; 32], ..Advance::default() }).checked()?;
+    }
+    assert_eq!(told(&mut b)?, (Some(10), Some(false)), "not at the selected tip");
+    *b.selected.borrow_mut() = Some((12, [12; 32]));
+    assert_eq!(told(&mut b)?, (Some(10), Some(true)), "three confirmations at least");
     Ok(())
 }
 
@@ -810,6 +878,10 @@ fn payments_through_json_only() -> TestResult {
     let again = rpc(&mut a, "paycore.invoice.review", json!({"slate": (*inv.get("slate").checked()?)}))?.checked()?;
     assert_eq!((again.get("paid_op").checked()?, again.get("fee").checked()?, again.get("amount").checked()?), (paid.get("op").checked()?, review.get("fee").checked()?, review.get("amount").checked()?));
     let before = a.b.core().journal_tail();
+    // Reopening an I1 only needs read access to the stored I2.
+    let saved = rpc(&mut a, "paycore.send.result", json!({"op": again["paid_op"]}))?.checked()?;
+    assert!(saved["slate"] == paid["slate"]);
+    assert_eq!(a.b.core().journal_tail(), before);
     for args in [json!({"op": paid["op"], "plan": true}), json!({"op": paid["op"], "quote": {}})] {
         let error = rpc(&mut a, "paycore.send.take_back", args)?.checked_error()?;
         assert_eq!((error["code"].as_i64(), kind(&error)?), (Some(-32601), "method_not_found"));
@@ -961,6 +1033,7 @@ fn the_owner_chooses_what_is_spent() -> TestResult {
     // recipient: the 3 is held, the marked 5 is not touched
     let to = (*rpc(&mut b, "paycore.address", json!({}))?.checked()?.get("address").checked()?).clone();
     let p = prepare(&mut a, json!({"inputs": [three], "proof_to": to}))?.checked()?;
+    assert_eq!(history_reserves(&mut a)?, [3 * GRIN]);
     assert_eq!(balance(&mut a)?, (s("0"), s("3000000000"), s("5000000000")));
     assert_eq!(refused(&mut a, json!({"inputs": [three]}))?, "a chosen output cannot be spent now");
     assert_eq!((*(*list(&mut a)?.get(1).checked()?).get("state").checked()?), "reserved");
@@ -969,6 +1042,7 @@ fn the_owner_chooses_what_is_spent() -> TestResult {
     assert_eq!((*(*fin.get("payment_proof").checked()?).get("receiver_address").checked()?), to);
     chain.mine(&unhex((*fin.get("tx").checked()?).as_str().checked()?)?, &mut [&mut a, &mut b])?;
     let after = list(&mut a)?;
+    assert_eq!(history_reserves(&mut a)?, [0]);
     assert_eq!(after.len(), 2, "the marked coin and the change");
     assert_eq!(((*after.get(0).checked()?).get("commit").checked()?, (*after.get(0).checked()?).get("kept").checked()?), (&five, &json!(true)));
     let change: u64 = (*(*after.get(1).checked()?).get("amount").checked()?).as_str().checked()?.parse().checked()?;
@@ -987,6 +1061,7 @@ fn the_owner_chooses_what_is_spent() -> TestResult {
     // a late lock chooses its inputs when it is signed: a mark set in
     // between is honoured then, and nothing is signed
     let late = rpc(&mut a, "paycore.send.prepare", json!({"amount": 4 * GRIN, "late": true}))?.checked()?;
+    assert!(history_reserves(&mut a)?.iter().all(|&amount| amount == 0));
     rpc(&mut a, "paycore.outputs.keep", json!({"commit": five, "on": true}))?.checked()?;
     let s2 = rpc(&mut b, "paycore.receive.draft", json!({"slate": (*late.get("slate").checked()?)}))?.checked()?;
     let signed = a.b.core().signatures_made();
@@ -1405,6 +1480,31 @@ fn collecting_without_a_receive_slot_cancels_only_the_unsigned_self_payment() ->
     let again = rpc(&mut a, "paycore.outputs.collect", json!({"plan": true}))?.checked()?;
     assert_eq!(again, quote);
     Ok(())
+}
+
+/// Another block is selected at any moment of the collecting: when it is
+/// cancelled, the reply the wallet made to itself is given up with it.
+#[test]
+fn collecting_cancelled_by_a_new_tip_leaves_no_open_receipt() -> TestResult {
+    let mut cancelled = 0;
+    for looks in 0..60 {
+        let (mut a, _b, _chain) = pair()?;
+        let quote = rpc(&mut a, "paycore.outputs.collect", json!({"plan": true}))?.checked()?;
+        a.tip_moves.set(Some(looks));
+        let out = rpc(&mut a, "paycore.outputs.collect", json!({"quote": quote}))?;
+        if a.tip_moves.take().is_some() {
+            assert!(out.is_ok() && cancelled > 0, "no change of the tip was tried");
+            return Ok(());
+        }
+        let Err(error) = out else { continue };
+        if kind(&error)? != "collect_cancelled" { continue; }
+        cancelled += 1;
+        assert_eq!(a.b.core().balance().reserved, 0);
+        for n in 0..fly_paycore_wallet::MAX_OPEN_DRAFTS {
+            assert!(rpc(&mut a, "paycore.invoice.issue", json!({"amount": GRIN}))?.is_ok(), "{looks}: place {n} is taken");
+        }
+    }
+    panic!("the collecting never finished")
 }
 
 /// K196: whatever fails while outputs are being collected, they are not
@@ -1980,6 +2080,11 @@ fn paid_invoice_return_keeps_the_reserve_until_one_kernel_wins() -> TestResult {
         assert_eq!(payer.b.core().journal_tail(), before);
         let returned = rpc(&mut payer, "paycore.invoice.return", json!({"op": paid["op"], "quote": quote}))?.checked()?;
         let replacement = json!({"op": returned["op"]});
+        assert_eq!(history_reserves(&mut payer)?, [0, 8 * GRIN]);
+        let history = rpc(&mut payer, "paycore.history", json!({}))?.checked()?;
+        let rows = history["sends"].as_array().checked()?;
+        assert_eq!(rows.iter().find(|s| s["op"] == paid["op"]).checked()?["replaced_by"], returned["op"]);
+        assert_eq!(rows.iter().find(|s| s["op"] == returned["op"]).checked()?["replaces"], paid["op"]);
         assert!(rpc(&mut payer, "paycore.invoice.return", request.clone())?.is_err());
         assert_eq!(status(&mut payer, &original)?["reserve"], true);
         let tx = if invoice_wins {
@@ -1996,6 +2101,7 @@ fn paid_invoice_return_keeps_the_reserve_until_one_kernel_wins() -> TestResult {
         let lost = status(&mut payer, loser)?;
         assert_eq!(lost["state"], "dead");
         assert_eq!(lost["reserve"], false);
+        assert_eq!(history_reserves(&mut payer)?, [0, 0]);
         assert!(payer.b.core().pending_transactions().is_empty());
         assert!(rpc(&mut payer, "paycore.invoice.return", request)?.is_err());
     }

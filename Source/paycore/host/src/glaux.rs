@@ -14,6 +14,7 @@ use invitations::Issued;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::SocketAddr;
@@ -361,6 +362,21 @@ impl Glaux {
     fn refresh_offline_inbox(&mut self) {
         self.offline_inbox = GlauxMailbox::offline_inbox(&self.dir, &self.identity, false)
             .map_or((false, Some("inbox_read_retry")), |(_, status)| status);
+    }
+
+    /// `invitations` holds every GlauxMail contact of the wallet except those
+    /// whose channel is switched off. A sender in neither group was removed.
+    /// The mail of a switched off contact, or of one whose invitation cannot
+    /// be read, stays. After an error the next update or start tries again.
+    fn retire_removed(&mut self, invitations: &[([u8; 32], String)]) {
+        let known: BTreeSet<[u8; 32]> = invitations.iter().map(|(key, _)| *key).collect();
+        let identity = &self.identity;
+        let removed = |from: &[u8; 32]| !known.contains(from) && identity.channel_open(from);
+        if let Some(mailbox) = &self.mailbox {
+            let _ = mailbox.retire(removed);
+        } else if let Ok(Some(status)) = GlauxMailbox::retire_offline(&self.dir, identity, removed) {
+            self.offline_inbox = status;
+        }
     }
 
     fn invitation_contact(&self, endpoint: SocketAddr) -> Invite {
@@ -967,6 +983,8 @@ impl GlauxControl for Glaux {
             self.ensure_punch();
         }
         self.sync_reach();
+        // Last, so that no frame of a removed contact is admitted afterwards.
+        self.retire_removed(invitations);
     }
 }
 
@@ -1190,6 +1208,40 @@ mod invitation_tests {
         signed.signature = hex(&bob.identity.sign_invite(&signing_bytes(INVITE_DOMAIN_V2, &signed.invite).checked()?));
         let invalid = format!("{NO_EXPIRY_PREFIX}{}", serde_json::to_string(&signed).checked()?);
         assert!(alice.inspect_invite(&invalid).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn only_a_removed_contact_loses_its_waiting_mail() -> TestResult {
+        use fly_paycore_bridge::{ContactChannel, PersonRoutes};
+        for listening in [false, true] {
+            let (_directory, mut alice, bob) = pair()?;
+            let card = format!("{NO_EXPIRY_PREFIX}{}", serde_json::to_string(&v2_card(&bob)?).checked()?);
+            let key = alice.parse_invite(&card, None).checked()?.1.key;
+            let id = crate::glaux_transport::plant_mail(&alice.dir, &bob.identity, &alice.identity, b"GSTEXT1\nwaiting").checked()?;
+            let waiting = alice.dir.join("glaux-mail-v1").join("inbox").join(format!("{}.pending", hex(&id)));
+            if listening {
+                let address = std::net::TcpListener::bind("127.0.0.1:0").checked()?.local_addr().checked()?;
+                alice.configure(true, &address.to_string(), "").checked()?;
+            }
+            assert_eq!(alice.active(), listening);
+            alice.update_contacts(&[(key, card)]);
+            assert!(waiting.is_file());
+            alice.update_contacts(&[(key, format!("{LEGACY_PREFIX}{{}}"))]);
+            assert!(waiting.is_file(), "an unreadable invitation is still a contact");
+            // The bridge leaves a switched off contact out of the list.
+            let mut routes = PersonRoutes::default();
+            assert!(routes.bind(key, ContactChannel {
+                owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false,
+                id: [5; 32], glaux: true, active: false, checked: false, moved: false,
+            }));
+            alice.set_person_routes(&routes);
+            alice.update_contacts(&[]);
+            assert!(waiting.is_file(), "an inactive contact keeps its mail");
+            alice.set_person_routes(&PersonRoutes::default());
+            alice.update_contacts(&[]);
+            assert!(!waiting.exists() && waiting.with_extension("done").is_file());
+        }
         Ok(())
     }
 

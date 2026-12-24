@@ -277,18 +277,6 @@ impl Card {
     pub fn link(&self) -> String {
         format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(&self.raw))
     }
-    /// Never republish a personal destination accidentally.
-    pub fn board_link(&self) -> Result<String> {
-        if self.channels.i2p.is_some() {
-            return Err("personal address on public board");
-        }
-        Ok(self.link())
-    }
-    /// Full URI in byte mode. The viewer must add four white modules on every edge.
-    pub fn qr(&self) -> Result<QrCode> {
-        Ok(self.present(None)?.1)
-    }
-
     pub(super) fn present(&self, invitation: Option<[u8; 16]>) -> Result<(String, QrCode)> {
         let mut link = self.link();
         if let Some(code) = invitation {

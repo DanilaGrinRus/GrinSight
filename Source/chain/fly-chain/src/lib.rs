@@ -25,14 +25,16 @@ pub use bootstrap::{decline_genesis_transfer, genesis_transfer_status};
 pub use bootstrap::{pack_checkpoint, pack_profile_checkpoint};
 pub use bootstrap::{apply_checkpoint, archive_waypoint, checkpoint_from_other_start, preview_checkpoint, CheckpointInfo, CheckpointKind};
 pub mod feed;
+mod files;
 pub mod follow;
+mod greeting;
 pub mod net;
 pub mod node;
 pub mod old;
 pub mod post;
 pub mod probe;
 mod route_probe;
-pub use route_probe::{probe_node, probe_node_checked};
+pub use route_probe::probe_node_checked;
 pub mod schedule;
 pub mod send;
 pub mod state;
@@ -46,8 +48,13 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+/// Bytes that do not hold what they should, saying why.
+pub(crate) fn invalid_because(why: impl Into<String>) -> std::io::Error {
+    std::io::Error::new(std::io::ErrorKind::InvalidData, why.into())
+}
+
 /// Version advertised to peers over Tor. Must match the UI version.
-pub const GRINSIGHT_VERSION: &str = "0.5.6";
+pub const GRINSIGHT_VERSION: &str = "0.6.2";
 
 /// Only proxied handshakes identify GrinSight to avoid linking a direct IP to a wallet.
 pub fn tor_agent() -> String {

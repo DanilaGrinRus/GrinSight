@@ -57,7 +57,7 @@ async fn reach_relays(scratch: &Path, bridges: &str, urls: Vec<(u16, Url)>, time
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub(super) enum Policy { First, Full, Quick }
+pub(super) enum Policy { Full, Quick }
 
 const GRACE: Duration = Duration::from_secs(4);
 type Attempts = tokio::task::JoinSet<(u16, Result<(), &'static str>)>;
@@ -71,7 +71,6 @@ async fn collect(mut attempts: Attempts, mut deadline: tokio::time::Instant, pol
             Ok((_, Err(reason))) => { failures.insert(reason); }
             Err(_) => { failures.insert("relay task interrupted"); }
         }
-        if policy == Policy::First && mask != 0 { break; }
         // Allow other handshakes to finish. Never extend the original budget.
         if policy == Policy::Quick && mask.count_ones() == 2 {
             deadline = deadline.min(tokio::time::Instant::now() + GRACE);
@@ -172,11 +171,7 @@ pub(super) fn run(scratch: &Path, bridge_file: &Path, seconds: &OsStr, policy: P
             0
         }
     };
-    let mut output = std::io::stdout().lock();
-    let all = policy != Policy::First;
-    if (all && writeln!(output, "relay-mask {result}").is_ok())
-        || (!all && result != 0 && output.write_all(b"relay-ready\n").is_ok())
-    {
+    if writeln!(std::io::stdout().lock(), "relay-mask {result}").is_ok() {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(1)

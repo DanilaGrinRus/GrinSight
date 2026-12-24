@@ -266,6 +266,9 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let before = self.contact_keys();
         self.core.contact_remove(&key)?;
         self.invalidate_contact_phrase(&key);
+        // Its open requests can no longer be answered; they must not hold
+        // back a transfer file or a change of contacts.
+        self.approvals.retain(|item| item.from != key);
         self.update_glaux_contacts();
         self.update_nostr_contacts(before);
         Ok(json!({}))

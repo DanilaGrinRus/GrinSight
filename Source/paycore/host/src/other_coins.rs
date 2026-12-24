@@ -26,6 +26,29 @@ pub(crate) struct Addresses {
     solana: String,
 }
 
+/// Run the independent address derivation while the journal and guard are checked.
+/// Borrow the already unlocked seed only within this scope. On thread exhaustion
+/// the same work runs inline, and no background job survives a failed open.
+pub(crate) fn alongside_open<T>(entropy: &[u8], open: impl FnOnce() -> T) -> (T, Option<Addresses>) {
+    if entropy.len() != 32 {
+        return (open(), None);
+    }
+    std::thread::scope(|scope| {
+        let task = std::thread::Builder::new()
+            .name("public-addresses".into())
+            .spawn_scoped(scope, || at_unlock(entropy));
+        let result = open();
+        let addresses = match task {
+            Ok(worker) => match worker.join() {
+                Ok(addresses) => addresses,
+                Err(reason) => std::panic::resume_unwind(reason),
+            },
+            Err(_) => at_unlock(entropy),
+        };
+        (result, addresses)
+    })
+}
+
 pub(crate) fn at_unlock(entropy: &[u8]) -> Option<Addresses> {
     let seed = bip39_seed(entropy).ok()?;
     let tron = tron_address(&tron_leaf(seed.as_ref()).ok()?)?;

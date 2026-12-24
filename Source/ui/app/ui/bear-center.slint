@@ -384,7 +384,7 @@ export component BearMap inherits Rectangle {
                     }
                     if i == 2 || i == 5: VerticalLayout {
                         alignment: center;
-                        Btn { width: 42px; size: S; inset: 4px; text: @tr("Off");
+                        Btn { min-width: 42px; size: S; inset: 4px; text: @tr("Off");
                             accessible-label: item.title + " · " + @tr("Off");
                             clicked => { root.editing = -1; ConnectionCheck.disable-service(i); }
                         }

@@ -1,6 +1,6 @@
 import { FormError, Divider, Card, Btn, Heading, Muted, Logo, Ground, Ask, Explained, Icons, Icon, IconBtn, BtnKind, Segmented, Segment } from "parts.slint";
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Files, Qr, Back, Words, Help } from "theme.slint";
+import { Theme, Device, Files, Qr, Back, Words, Help, CopyIn } from "theme.slint";
 import { WordPad, WordSlot } from "word-pad.slint";
 
 // Keep the editor in password mode even while previewing. In particular,
@@ -1304,6 +1304,11 @@ export component RestorePage inherits Rectangle {
                 text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + @tr("After unlocking, the wallet finds its money in the chain by itself — this can take a while.");
                 horizontal-alignment: center;
             }
+            // the page came back from the system's window: said where the owner looks first
+            if CopyIn.available && CopyIn.open && CopyIn.system-picker && CopyIn.path != "": Muted {
+                text: @tr("The file is chosen. Now type the words and the passwords.");
+                color: Theme.state-ok; horizontal-alignment: center; wrap: word-wrap;
+            }
             WordCountChoice { count <=> root.count; enabled: !root.busy; }
             if !root.own-keys && !Device.phone: restore-grid := WordGrid {
                 enabled: !root.busy;
@@ -1369,6 +1374,44 @@ export component RestorePage inherits Rectangle {
                 password: root.pw1;
                 enabled: !root.busy;
                 checked <=> root.allow-short-password;
+            }
+            if CopyIn.available: WalletCheckBox {
+                text: @tr("I also have a transfer file (.gst)");
+                enabled: !root.busy && !CopyIn.choosing;
+                checked <=> CopyIn.open;
+            }
+            if CopyIn.available && CopyIn.open: Muted {
+                text: @tr("Contacts, messages, groups and past payments come from the file. Network settings, the board, the exchange and the GlauxMail key do not. Coins come from the words.");
+                wrap: word-wrap;
+            }
+            // the system's window puts the wallet away, and a page put away forgets its words
+            if CopyIn.available && CopyIn.open && CopyIn.system-picker: Muted {
+                text: CopyIn.path != "" ? @tr("The file is chosen.")
+                    : @tr("Choose the file first. While you choose, this page closes and forgets what was typed; then it comes back by itself.");
+                color: CopyIn.path != "" ? Theme.state-ok : Theme.warn; wrap: word-wrap;
+            }
+            if CopyIn.available && CopyIn.open && CopyIn.system-picker: Btn {
+                text: CopyIn.path != "" ? @tr("Choose another file") : @tr("Choose the file");
+                enabled: !root.busy && !CopyIn.choosing; clicked => { CopyIn.choose(); }
+            }
+            if CopyIn.available && CopyIn.open && !CopyIn.system-picker: HorizontalLayout {
+                spacing: 8px;
+                Field { hint: @tr("Transfer file (.gst)"); text <=> CopyIn.path; enabled: !root.busy && !CopyIn.choosing; horizontal-stretch: 1; }
+                Btn { text: @tr("Choose"); enabled: !root.busy && !CopyIn.choosing; clicked => { CopyIn.choose(); } }
+            }
+            if CopyIn.available && CopyIn.open: Field {
+                label: @tr("File password"); password-field: true; enabled: !root.busy;
+                text <=> CopyIn.password;
+            }
+            if CopyIn.available && CopyIn.open: WalletCheckBox {
+                text: @tr("Bring the settings of the window too");
+                detail: @tr("Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name.");
+                enabled: !root.busy;
+                checked <=> CopyIn.settings;
+            }
+            if CopyIn.available && CopyIn.open: Muted {
+                text: Theme.caution + @tr("Do not go on using the old device with the same words: the two wallets do not know of each other's payments.");
+                color: Theme.warn; wrap: word-wrap;
             }
             Btn {
                 kind: primary;

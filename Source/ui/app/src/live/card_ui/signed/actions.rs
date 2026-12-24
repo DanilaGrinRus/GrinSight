@@ -86,6 +86,8 @@ pub(crate) struct Pending {
     link: Zeroizing<String>,
     record: Zeroizing<String>,
     note: String,
+    /// False only for a move of someone who is no contact here.
+    known: bool,
 }
 
 fn endpoints(value: &Value) -> Option<(String, String, String)> {
@@ -96,15 +98,38 @@ fn endpoints(value: &Value) -> Option<(String, String, String)> {
     Some((from.to_owned(), to.to_owned(), format!("Unix · {time}")))
 }
 
+/// The saved contact a move is about: its name and whether the words were
+/// compared. An inner `None`: no contact of this wallet has the old identity.
+fn mover(movement: &Value) -> Option<Option<(String, bool)>> {
+    let known = movement.get("known")?;
+    if known.is_null() { return Some(None); }
+    let name = foreign_line(known.get("name")?.as_str()?, 64);
+    if name.changed || name.cut || name.text.is_empty() { return None; }
+    Some(Some((name.text, known.get("checked")?.as_bool()?)))
+}
+
 fn inspect(client: &Client, testnet: bool, kind: i32, link: Zeroizing<String>, record: Zeroizing<String>, password: Zeroizing<String>) -> Option<Pending> {
+    let mut known = true;
     let (from, to, note) = if kind == 3 {
         if !link.starts_with(PREFIX) || link.len() > contact_card::LINK_MAX || record.len() != 274 { return None; }
         let mut v = client.call_secrets("host.contact_v2.preview", json!({}),
             &[("link",link.as_str()),("record",record.as_str())],SLOW).ok()?;
-        let (from,to,stamp) = endpoints(&v.as_object_mut()?.remove("move")?)?;
+        let movement = v.as_object_mut()?.remove("move")?;
+        let (from,to,stamp) = endpoints(&movement)?;
+        let person = mover(&movement)?;
+        known = person.is_some();
+        let (person, compared) = person.unwrap_or_default();
         let card = read(&v, testnet)?;
         if card.id != to || card.merge.is_some() || card.upgrade { return None; }
-        (from,to, format!("{}\n{}\n{}", card.name, stamp, card.details))
+        let mut lines = vec![
+            fill(tr("This moves your saved contact “{}”.", "Переезжает ваш сохранённый контакт «{}»."), &[&person]),
+            fill(tr("The name in the new card: {}.", "Имя в новой визитке: {}."), &[&card.name]),
+        ];
+        if compared {
+            lines.push(tr("You compared the six words with this contact. After the move compare them again.",
+                "Шесть слов с этим контактом сверены. После переезда сверьте их заново.").to_string());
+        }
+        (from,to, format!("{}\n{}\n{}", lines.join("\n"), stamp, card.details))
     } else {
         if !(1..=1024).contains(&password.len()) { return None; }
         let v = client.call_secret("host.contact_v2.identity", json!({}), "password", &password, SLOW).ok()?;
@@ -122,7 +147,7 @@ fn inspect(client: &Client, testnet: bool, kind: i32, link: Zeroizing<String>, r
             _ => return None,
         }
     };
-    Some(Pending {kind,from,to,link,record,note})
+    Some(Pending {kind,from,to,link,record,note,known})
 }
 
 fn sign(client: &Client, p: Pending, password: Zeroizing<String>) -> Option<String> {
@@ -169,6 +194,10 @@ fn relocate(app: &App, kind: i32, link: &str, record: &str, password: &str, cons
             if !issue::current_tool(app, 3, &ticket) { return; }
             app.set_sheet_busy(false);
             let Some(p) = result else { return invalid(app) };
+            if !p.known {
+                return sheet_error(app, tr("No contact of this wallet has the old ID, or this contact has moved already. Nothing was changed.",
+                    "Контакта с прежним ID в этом кошельке нет, или он уже переехал. Ничего не изменено."));
+            }
             app.set_contact_v2_from(p.from.as_str().into());
             app.set_contact_v2_to(p.to.as_str().into());
             app.set_contact_v2_note(p.note.as_str().into());
@@ -201,5 +230,14 @@ mod tests {
         assert!(endpoints(&v).is_some());
         v["to"] = v["from"].clone();
         assert!(endpoints(&v).is_none());
+    }
+
+    #[test]
+    fn a_move_must_say_whose_record_it_changes() {
+        assert_eq!(mover(&json!({"known":{"name":"Ana","checked":true}})), Some(Some(("Ana".into(), true))));
+        assert_eq!(mover(&json!({"known":null})), Some(None));
+        for unclear in [json!({}), json!({"known":{"name":"","checked":true}}), json!({"known":{"name":"Ana"}}), json!({"known":{"name":"a\u{202e}b","checked":true}})] {
+            assert_eq!(mover(&unclear), None, "{unclear}");
+        }
     }
 }

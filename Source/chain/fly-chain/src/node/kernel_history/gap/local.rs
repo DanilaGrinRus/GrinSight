@@ -1,7 +1,7 @@
 //! Untrusted local M5 suffix. Position comes from H, not from disk. No
 //! persisted flag, excess or frontier can complete the verification.
 use super::{checked_count, BlockHeader, Frontier, Stop, TxKernel, BATCH};
-use crate::node::rolling::KERNELS;
+use crate::node::{invalid_data as invalid, rolling::KERNELS};
 use fly_chain_headers::hash_bytes;
 use grin_core::ser::{self, ProtocolVersion};
 use std::{
@@ -11,9 +11,7 @@ use std::{
 };
 
 const LIMIT: u64 = 64 * 1024 * 1024;
-fn invalid() -> io::Error {
-    io::ErrorKind::InvalidData.into()
-}
+
 pub(super) fn prefix(h: &BlockHeader, a: &BlockHeader) -> [u8; 72] {
     let mut b = [0; 72];
     b[..8].copy_from_slice(b"GSKSUF01");

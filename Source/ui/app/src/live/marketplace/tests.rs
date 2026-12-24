@@ -3,9 +3,7 @@ use crate::checked::{Checked, TestResult};
 
 #[test]
 fn hidden_authors_use_full_keys_and_invalidate_both_views() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
     let key = "a".repeat(64);
@@ -48,9 +46,7 @@ fn opening_an_offline_exchange_respects_the_background_poll_without_blocking_add
 
 #[test]
 fn deposit_destination_is_private_and_bound_to_the_selected_request() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_page(1);
     let m = app.global::<Marketplace>();
@@ -94,9 +90,7 @@ fn deposit_destination_is_private_and_bound_to_the_selected_request() -> Result<
 
 #[test]
 fn switching_board_conversation_clears_rows_and_restores_only_its_draft() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
     let listing = "aa".repeat(32);
@@ -128,9 +122,7 @@ fn switching_board_conversation_clears_rows_and_restores_only_its_draft() -> Res
 /// answer never gets it; the buttons come back with the next session.
 #[test]
 fn a_session_ended_during_a_question_gives_the_ask_again_buttons_back() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
     // what the two buttons set before they ask the wallet
@@ -142,13 +134,25 @@ fn a_session_ended_during_a_question_gives_the_ask_again_buttons_back() -> Resul
     Ok(())
 }
 
+/// The saved and the new names of one wallet's contacts leave with it.
+#[test]
+fn names_of_contacts_are_not_shown_in_the_next_wallet() -> TestResult {
+    crate::keys_tests::window().checked()?;
+    let app = App::new().checked()?;
+    let m = app.global::<Marketplace>();
+    m.set_names_asked(true);
+    m.set_contact_updates(model(vec![crate::ui::ContactUpdate { key: "ab".repeat(32).into(), name: "Alice".into(), now: "Alicia".into() }]));
+    crate::live::end_session(Some(&app));
+    assert_eq!(slint::Model::row_count(&m.get_contact_updates()), 0);
+    assert!(!m.get_names_asked());
+    Ok(())
+}
+
 #[test]
 fn switching_wallets_clears_backup_logs_and_late_exports() -> Result<(), Box<dyn std::error::Error>> {
     use crate::live::{begin_export, end_session, finish_export, scoped_callback};
     use crate::ui::{BearJournal, ConnectionCheck, Files};
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     app.set_page(1);
     let backup = app.global::<Marketplace>();
@@ -301,9 +305,7 @@ fn all_deposit_spellings_deduct_the_fee_from_the_amount() {
 /// a yes or a no. The funds no order holds come under a key of their own.
 #[test]
 fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
     m.set_login_open(true);
@@ -343,6 +345,13 @@ fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() -> Result<(), B
         assert!(m.get_can_recheck_funding() && m.get_funding_draft_id().is_empty());
         assert!(!m.get_can_confirm_deposit() && !m.get_can_cancel_deposit());
     }
+    let mut told = std::collections::BTreeSet::new();
+    for receipt in [Value::Null, json!("failed"), json!("needs_review")] {
+        status["operation"] = json!({"kind":"withdrawal","stage":"submitted","receipt":receipt});
+        show_exchange(&app, &status);
+        told.insert(m.get_exchange_operation().to_string());
+    }
+    assert_eq!(told.len(), 3, "a failed withdrawal is not shown as one on its way");
     show_exchange(&app, &json!({"available":true}));
     assert!(m.get_exchange_available() && !m.get_signed_in());
     assert!(STATE.with_borrow(|s| s.free.is_empty()));
@@ -351,14 +360,61 @@ fn whether_the_exchange_can_be_used_is_not_read_from_its_funds() -> Result<(), B
     Ok(())
 }
 
+/// A withdrawal or an order without an answer can be closed only when the
+/// wallet process says so, and the window tells what is missing until then.
+#[test]
+fn an_unanswered_request_is_closed_only_when_the_host_allows_it() -> Result<(), Box<dyn std::error::Error>> {
+    crate::keys_tests::window()?;
+    let app = App::new()?;
+    let m = app.global::<Marketplace>();
+    let mut status = json!({"available":true,"enabled":true,"phase":"ready","signed_in":true,
+        "placed":{"state":"unknown"},
+        "operation":{"kind":"withdrawal","stage":"unknown","close_after":61},
+        "order_close":{"market":"GRIN-BTC","side":"sell","price":"0.0000003","qty":"4","check":null,"complete":null,"wait":61}});
+    let refused = |status: &Value, action: &str| {
+        m.set_exchange_error("".into());
+        m.set_exchange_requesting(false);
+        show_exchange(&app, status);
+        exchange_action(&app, action, "", "", "");
+        m.get_exchange_error() == "invalid"
+    };
+    assert!(refused(&status, "funding_close") && refused(&status, "order_close"));
+    assert!(!m.get_can_close_funding() && !m.get_close_funding_wait().is_empty());
+    assert!(m.get_order_close() == "wait" && !m.get_order_close_wait().is_empty());
+    assert!(m.get_order_close_terms().contains("0.0000003 BTC"));
+    status["operation"]["close_after"] = json!(0);
+    status["order_close"]["wait"] = json!(0);
+    assert!(!refused(&status, "funding_close") && refused(&status, "order_close"));
+    assert!(m.get_can_close_funding() && m.get_close_funding_wait().is_empty() && !m.get_close_funding_held());
+    assert_eq!(m.get_order_close(), "check");
+    status["order_close"]["check"] = json!("listed");
+    assert!(refused(&status, "order_close"));
+    assert_eq!(m.get_order_close(), "listed");
+    status["order_close"]["check"] = json!("clear");
+    status["order_close"]["complete"] = json!(false);
+    assert!(!refused(&status, "order_close"));
+    assert_eq!(m.get_order_close(), "cut");
+    status["order_close"]["complete"] = json!(true);
+    assert!(!refused(&status, "order_close"));
+    assert_eq!(m.get_order_close(), "clear");
+    status["operation"] = json!({"kind":"withdrawal","stage":"cancelled","closed":true});
+    status["order_close"] = Value::Null;
+    status["placed"] = json!({"state":"closed_unproved"});
+    assert!(refused(&status, "funding_close") && refused(&status, "order_close"));
+    assert_eq!(m.get_placed_state(), "closed");
+    let closed = m.get_exchange_operation();
+    status["operation"]["closed"] = json!(false);
+    show_exchange(&app, &status);
+    assert!(closed != m.get_exchange_operation(), "a closed withdrawal is not told as a cancelled one");
+    Ok(())
+}
+
 /// A3.9: a deposit that waits for the exchange stays waiting while the
 /// window's own request is in flight. Taken then, it would be dropped by the
 /// busy check without a word.
 #[test]
 fn a_waiting_deposit_is_not_taken_while_the_window_is_busy() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     let m = app.global::<Marketplace>();
     // the exchange is signed in and cannot take a deposit this moment
@@ -471,6 +527,17 @@ fn board_glaux5_shows_i2p_and_optional_ip_before_acceptance_without_raw_json() -
     assert_eq!(mixed.text.as_str(), format!("Ada\nI2P · {address}\nIP · [::1]:9000"));
     assert!(message(json!({"i2p":"invalid"})).is_none());
     assert!(message(json!({"i2p":address,"endpoint":"host:9000"})).is_none());
+    Ok(())
+}
+
+#[test]
+fn an_accepted_card_tells_the_other_name_its_contact_got() -> TestResult {
+    let id = "ab".repeat(32);
+    let row = || display_message(&json!({"id":id,"kind":"text","text":"Alice","incoming":true}), true);
+    let names = BTreeMap::from([(id.clone(), "Alice · q3k9xz".to_owned())]);
+    let told = with_saved_name(row().checked()?, &names).text;
+    assert!(told.starts_with("Alice\n") && told.contains("Alice · q3k9xz"), "{told}");
+    assert_eq!(with_saved_name(row().checked()?, &BTreeMap::new()).text, "Alice");
     Ok(())
 }
 

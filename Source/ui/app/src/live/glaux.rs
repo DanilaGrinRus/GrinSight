@@ -268,6 +268,7 @@ pub(super) fn clear(app: &App) {
 }
 
 pub(super) fn can_deliver(app: &App, c: &ContactRec) -> bool {
+    if !c.channel_active { return false; }
     if c.glaux {
         can_chat(app, c) && !app.global::<Settings>().get_by_hand()
     } else {
@@ -281,6 +282,7 @@ fn paused(app: &App) -> bool {
 }
 
 pub(super) fn can_chat(app: &App, c: &ContactRec) -> bool {
+    if !c.channel_active { return false; }
     if c.glaux {
         let g = app.global::<Glaux>();
         !c.needs_signed_invite && g.get_enabled() && !paused(app)
@@ -978,11 +980,7 @@ fn invitation_line(value: &Value) -> Option<slint::SharedString> {
 }
 
 fn invitation_time(seconds: u64) -> String {
-    let day = super::civil_date(seconds);
-    let minutes = seconds.checked_div(60).unwrap_or(0);
-    let hours = minutes.checked_div(60).unwrap_or(0).checked_rem(24).unwrap_or(0);
-    let minutes = minutes.checked_rem(60).unwrap_or(0);
-    format!("{day} {hours:02}:{minutes:02}")
+    format!("{} {}", super::civil_date(seconds), crate::files::hm(seconds))
 }
 
 #[cfg(test)]
@@ -994,11 +992,9 @@ mod tests {
     #[test]
     fn delivery_opens_glaux_before_enabling_it_on_desktop_and_phone() -> Result<(), Box<dyn std::error::Error>> {
         use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
         let case = "live::glaux::tests::delivery_opens_glaux_before_enabling_it_on_desktop_and_phone";
-        if !crate::package01_tests::in_layout_test_process(case)? { return Ok(()); }
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        crate::package01_tests::own_process!(case);
+        let window = crate::keys_tests::window()?;
         for (phone, width) in [(false, 1280), (true, 360)] {
             let app = App::new()?;
             crate::set_language(&app, "en");
@@ -1124,9 +1120,7 @@ mod tests {
 
     #[test]
     fn payment_delivery_is_rechecked_for_the_contact_at_the_send_boundary() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+        crate::keys_tests::window()?;
         let app = App::new()?;
         crate::set_language(&app, "en");
         let make = |glaux, needs_signed_invite| ContactRec {
@@ -1137,7 +1131,7 @@ mod tests {
             address: None,
             checked: false, phrase: super::super::contact_phrase::Phrase::Idle,
             glaux,
-            needs_signed_invite,
+            channel_active: true, needs_signed_invite,
             glaux_route: Default::default(),
         };
         let nostr = make(false, false);

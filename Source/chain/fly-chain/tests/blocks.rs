@@ -401,7 +401,10 @@ fn more_nodes_are_asked_while_there_is_much_to_fetch() -> TestResult {
     let now = connected(&nodes)?;
     let probes = nodes.iter().map(Node::requests).sum::<usize>();
     assert!(probes <= 1, "repeated header requests with a local tip: {probes}");
-    assert_eq!(now.iter().sum::<usize>(), 6 + 3 + probes, "unexpected handshake: {now:?}");
+    // The survey starts 1.5 s in, just as this run ends: its session may be
+    // closed before the request it was opened for is sent.
+    let extra = now.iter().sum::<usize>().checked_sub(6 + 3).checked()?;
+    assert!((probes..=1).contains(&extra), "unexpected handshake: {now:?} probes={probes}\n{}", run.out);
     Ok(())
 }
 

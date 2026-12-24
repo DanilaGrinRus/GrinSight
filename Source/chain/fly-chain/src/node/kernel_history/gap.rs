@@ -3,6 +3,7 @@
 //! already covered by M5. A checkpoint here
 //! advances the excess sum only at the end of a matching block.
 use grin_util::secp::pedersen::Commitment;
+use grin_util::ToHex;
 use fly_chain_state::tally::extend_kernel;
 use super::{archive_height, id, tip, GapStatus, Node, Requests, KERNEL_SEGMENT_HEIGHT};
 use crate::state::{Arrived, STORAGE_RETRY};
@@ -200,7 +201,7 @@ impl Gap {
         peaks: &[Hash],
         archive: &BlockHeader,
     ) -> Self {
-        let key: String = tip(base).hash.iter().map(|b| format!("{b:02x}")).collect();
+        let key = tip(base).hash.to_hex();
         let mut gap = Self {
             base: base.clone(),
             archive: archive.clone(),

@@ -57,7 +57,7 @@ use std::time::{Duration, Instant};
 pub const ASK_GAP: Duration = Duration::from_millis(250);
 /// The largest message that is read past instead of ending the session.
 const MAX_OTHER_MESSAGE: u64 = 8 * 1024 * 1024;
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
+pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
 const HEADER_TIMEOUT: Duration = Duration::from_secs(20);
 const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(6);
 
@@ -313,21 +313,25 @@ impl Session {
     pub(crate) fn connect_within(route: &crate::net::Route, addr: SocketAddr, genesis: [u8; 32], work: u64, height: u64, within: Duration) -> Result<Session, String> {
         let began = Instant::now();
         let conn = route.connect(&addr, within).map_err(|e| format!("no connection ({})", e.kind()))?;
-        Self::handshake_on(conn, addr, genesis, work, height, began, route.is_tor())
+        Self::handshake_on(conn, addr, genesis, work, height, began, crate::greeting::WITHIN)
     }
 
-    // The survey keeps a cancellation handle to the routed socket before
-    // entering the vendor handshake, whose per-read timeout alone is not
-    // a deadline for an entire exchange.
-    pub(crate) fn handshake_on(mut conn: TcpStream, addr: SocketAddr, genesis: [u8; 32], work: u64, height: u64, began: Instant, via_tor: bool) -> Result<Session, String> {
+    // The survey and the prefetch keep a cancellation handle to the routed
+    // socket before entering the vendor handshake. Its per-read timeout alone
+    // is no deadline for the whole exchange, so `within` closes the socket.
+    pub(crate) fn handshake_on(mut conn: TcpStream, addr: SocketAddr, genesis: [u8; 32], work: u64, height: u64, began: Instant, within: Duration) -> Result<Session, String> {
         let genesis = Hash::from_vec(&genesis);
         let handshake = crate::handshake(genesis);
         let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
         let work = Difficulty::from_num(work.max(1));
+        // The vendor handshake chooses the name it gives by the same comparison.
+        let proxied = conn.peer_addr().is_ok_and(|socket| socket != addr);
+        let limit = crate::greeting::Limit::over(&conn, within).map_err(|e| format!("no connection ({})", e.kind()))?;
         let info = handshake
             .initiate_to(Capabilities::UNKNOWN, work, nowhere, PeerAddr(addr), &mut conn)
             .map_err(|e| {
                 match e {
+                    _ if limit.passed() => "no answer to the handshake in time",
                     grin_p2p::Error::GenesisMismatch { .. } => "a node of another chain",
                     // a node closes a second connection from an address it still holds one from
                     grin_p2p::Error::Connection(_) | grin_p2p::Error::ConnectionClose => "the node closed the connection during the handshake",
@@ -338,6 +342,7 @@ impl Session {
                 }
                 .to_string()
             })?;
+        drop(limit);
         let remote_work = info.total_difficulty().to_num();
         let version = ProtocolVersion::local();
         // The vendor handshake owns the TcpStream directly. Count its two
@@ -351,7 +356,7 @@ impl Session {
             total_difficulty: work,
             sender_addr: nowhere,
             receiver_addr: info.addr,
-            user_agent: handshake.agent_for(via_tor),
+            user_agent: handshake.agent_for(proxied),
         }, version).unwrap_or(0);
         let received = frame_size(&Shake {
             version: info.version,
@@ -383,10 +388,6 @@ impl Session {
         traffic.receive(received);
         traffic.send(sent);
         self.traffic = Some(traffic);
-    }
-
-    pub(crate) fn cancel_socket(&self) -> io::Result<TcpStream> {
-        self.conn.try_clone()
     }
 
     /// Ask for a numerical height before the first GetHeaders request.
@@ -660,6 +661,18 @@ mod bootstrap_tests {
 
     fn size<T: ser::Writeable>(body: &T) -> io::Result<u64> {
         frame_size(body, ProtocolVersion::local()).ok_or_else(|| io::Error::other("fixture frame size"))
+    }
+
+    #[test]
+    fn a_node_that_drips_its_handshake_is_left_at_the_deadline() -> io::Result<()> {
+        let net = fly_chain_headers::Net::Automated;
+        net.enter();
+        let (addr, node) = crate::greeting::fixture::dripping()?;
+        let began = Instant::now();
+        let ended = Session::handshake_on(TcpStream::connect(addr)?, addr, net.genesis_hash(), 1, 0, began, Duration::from_millis(200));
+        assert!(began.elapsed() < Duration::from_millis(1_400));
+        assert_eq!(ended.err().as_deref(), Some("no answer to the handshake in time"));
+        node.join().map_err(|_| io::Error::other("node panicked"))
     }
 
     #[test]

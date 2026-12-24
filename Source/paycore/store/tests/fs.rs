@@ -2,6 +2,9 @@
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestResult};
+#[path = "../../../test-support/temp.rs"]
+mod temp;
+use temp::Temp;
 
 use fly_paycore_store::{
     CommitError, FileGuard, FsDir, Guard, GuardCheck, GuardValue, Identity, OpenError, RootKey,
@@ -11,25 +14,15 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-struct Temp(PathBuf);
 impl Temp {
     fn new(tag: &str) -> TestResult<Temp> {
-        let mut r = [0u8; 8];
-        getrandom::getrandom(&mut r).checked()?;
-        let p = std::env::temp_dir().join(format!("fly-paycore-{tag}-{}", u64::from_le_bytes(r)));
-        fs::create_dir_all(p.join("os")).checked()?;
-        Ok(Temp(p))
+        Temp::make("fly-paycore", tag, Some("os"))
     }
     fn wallet(&self) -> PathBuf {
         self.0.join("wallet")
     }
     fn guard(&self) -> TestResult<FileGuard> {
         FileGuard::new(&self.0.join("os").join("guard"), [7u8; 32]).checked()
-    }
-}
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

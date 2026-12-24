@@ -2,6 +2,7 @@
 //! branch. It cannot replace a user's imported anchor or bypass chain startup.
 use super::{range_history::Candidate, zerorisk::VerifiedPair, Node};
 use fly_chain_headers::{hash_bytes, Net};
+use grin_util::ToHex;
 use serde_json::{json, Value};
 use std::{
     net::SocketAddr,
@@ -902,12 +903,7 @@ impl Node {
         let session = &self.points;
         let pair = self.active_boundary();
         let height = pair.map(|pair| pair.header().height);
-        let hash = pair.map(|pair| {
-            hash_bytes(pair.header())
-                .iter()
-                .map(|v| format!("{v:02x}"))
-                .collect::<String>()
-        });
+        let hash = pair.map(|pair| hash_bytes(pair.header()).to_hex());
         let source = if pair.is_none() {
             "none"
         } else if session

@@ -1,7 +1,7 @@
 //! One contact's Nostr session: gift-wrapped payment and chat messages sealed
 //! offline, published to one relay over Tor (or a chosen direct route) and
 //! received from it. Storage of what is sent and received is the caller's.
-//! It is not a production inbox, payment processor or user interface.
+//! The mailbox coordinates sessions across relays and hands messages to the wallet.
 use std::{collections::{HashSet, VecDeque}, time::Duration};
 use fly_tor::SharedTor;
 use ::nostr::prelude::{FinalizeEvent as _, FinalizeUnsignedEvent as _, FinalizeEventAsync as _, GiftWrapBuilder};
@@ -51,8 +51,21 @@ const DELIVERY_TTL_SECS: u64 = 15 * 60;
 pub const MAX_DELIVERY_TTL: u64 = 7 * 24 * 60 * 60;
 const MAX_PENDING: usize = 256;
 const MAX_SEEN: usize = 4096;
+/// A relay answers with its newest events only, as many as it allows. An
+/// answer shorter than this is taken for the whole inbox; after a longer one
+/// the older events are asked for as well, page by page.
+const FULL_PAGE: usize = 100;
+const MAX_PAGES: usize = 8;
+/// The time all older pages may take. What did not come by then is asked for
+/// again when the session is opened anew.
+const PAGES_WAIT: Duration = Duration::from_secs(10);
+/// How far back an envelope that still waits can be dated: the longest
+/// delivery window, and the two days NIP-59 may move its time back.
+const INBOX_SPAN: u64 = MAX_DELIVERY_TTL + 2 * 24 * 60 * 60;
 /// Maximum number of unacknowledged deliveries transferred to the mailbox per contact.
-pub const MAX_DEFERRED: usize = 8;
+/// A payment waits a week for the owner's decision, and at the limit nothing more
+/// is read from this contact, replies and chat included: room for a week of them.
+pub const MAX_DEFERRED: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SessionError { InvalidInput, Expired, ConnectionFailed, SubscriptionFailed, Timeout, Closed, EncryptionFailed,
@@ -285,6 +298,27 @@ impl Backlog {
     }
 }
 
+/// What the relay has listed so far: which events, and how far back.
+#[derive(Default)]
+struct Listing {
+    ids: HashSet<EventId>,
+    oldest: Option<u64>,
+    /// Events in the answer now being read.
+    page: usize,
+}
+
+impl Listing {
+    /// Take note of an event; `false` if it was listed before, or is more
+    /// than all the pages asked for can hold.
+    fn add(&mut self, event: &Event) -> bool {
+        self.page = self.page.saturating_add(1);
+        if self.ids.len() >= 4 * MAX_PENDING * (MAX_PAGES + 1) { return false; }
+        let at = event.created_at.as_secs();
+        self.oldest = Some(self.oldest.map_or(at, |oldest| oldest.min(at)));
+        self.ids.insert(event.id)
+    }
+}
+
 impl ContactSession {
     /// Connect for an explicitly direct messenger. Cleartext WebSocket is
     /// limited to a local test relay; onion names must never reach system DNS.
@@ -320,34 +354,34 @@ impl ContactSession {
     /// Contact identity must already be authenticated by the caller.
     pub async fn connect(tor: SharedTor, keys: Keys, contact: PublicKey, relay: &str, timeout: Duration)
         -> Result<Self, SessionError> {
-        if !valid_timeout(timeout) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
-        let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
-        tor_transport::destination(&relay, timeout).map_err(|_| SessionError::InvalidInput)?;
-        let client = tor_transport::client(tor, keys.clone());
-        Self::connect_client(client, keys, contact, relay, timeout).await
+        Self::connect_tor(tor, keys, contact, relay, timeout, None).await
     }
 
     /// [`ContactSession::connect`] that also leaves in `note` how far it
     /// got and what the relay said (see [`Note`]).
     pub async fn connect_noted(tor: SharedTor, keys: Keys, contact: PublicKey, relay: &str, timeout: Duration, note: &Note)
         -> Result<Self, SessionError> {
+        Self::connect_tor(tor, keys, contact, relay, timeout, Some(note)).await
+    }
+
+    async fn connect_tor(tor: SharedTor, keys: Keys, contact: PublicKey, relay: &str, timeout: Duration,
+        note: Option<&Note>) -> Result<Self, SessionError> {
         if !valid_timeout(timeout) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
         let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
         tor_transport::destination(&relay, timeout).map_err(|_| SessionError::InvalidInput)?;
         let client = tor_transport::client(tor, keys.clone());
-        Self::connect_client_noted(client, keys, contact, relay, timeout, Some(note)).await
+        Self::connect_client_noted(client, keys, contact, relay, timeout, note).await
     }
 
+    #[cfg(any(test, feature = "loopback-testing"))]
     async fn connect_client(client: Client, keys: Keys, contact: PublicKey, relay: Url, timeout: Duration)
         -> Result<Self, SessionError> {
         Self::connect_client_noted(client, keys, contact, relay, timeout, None).await
     }
 
-    /// `connect_client` that also says, in `note`, how far it got and what
-    /// the relay answered. A relay that closes the subscription asking for
-    /// authentication (NIP-42) is not a failure yet: the client answers the
-    /// challenge with the profile's key and sends the subscription again,
-    /// so the wait goes on until the stored events end or the time is up.
+    /// Report progress and relay responses when a note is supplied.
+    /// When a relay requests authentication (NIP-42), answer with the
+    /// profile's key and repeat the subscription within the same deadline.
     async fn connect_client_noted(client: Client, keys: Keys, contact: PublicKey, relay: Url, timeout: Duration,
         note: Option<&Note>) -> Result<Self, SessionError> {
         let mut incoming = client.raw_notifications();
@@ -376,6 +410,7 @@ impl ContactSession {
         set_note(note, "waiting for the relay's stored events", "");
         let subscription = output.value;
         let mut backlog = Backlog::default();
+        let mut listing = Listing::default();
         // Set once the relay has asked for authentication: when to send the
         // subscription again, and the pause that led there. The client
         // answers the challenge by itself; whether it also repeats the
@@ -394,6 +429,7 @@ impl ContactSession {
                             again = Some((tokio::time::Instant::now().checked_add(next).ok_or(SessionError::Timeout)?, next));
                             // the relay starts over; so does the backlog
                             backlog = Backlog::default();
+                            listing = Listing::default();
                             // The SDK rejects a second subscription with an existing ID.
                             // Repeat just the REQ while keeping the tracked subscription.
                             let request = ClientMessage::req(subscription.clone(), [filter.clone()]);
@@ -407,7 +443,7 @@ impl ContactSession {
                         if id.as_ref() == &subscription => return Ok(()),
                     Some(RelayMessage::Event { subscription_id, event })
                         if subscription_id.as_ref() == &subscription => {
-                        backlog.push(event.into_owned(), &keys, &contact).await;
+                        if listing.add(&event) { backlog.push(event.into_owned(), &keys, &contact).await; }
                     },
                     Some(RelayMessage::Closed { subscription_id, message })
                         if subscription_id.as_ref() == &subscription => {
@@ -430,6 +466,43 @@ impl ContactSession {
                 }
             }
         }).await.map_err(|_| SessionError::Timeout)??;
+        // Pages that do not come leave the session with what the relay did list.
+        let deadline = tokio::time::Instant::now().checked_add(PAGES_WAIT.min(timeout)).ok_or(SessionError::Timeout)?;
+        let since = Timestamp::now().as_secs().saturating_sub(INBOX_SPAN);
+        let mut asked = None;
+        for _ in 0..MAX_PAGES {
+            let Some(oldest) = listing.oldest.filter(|oldest| listing.page >= FULL_PAGE && *oldest > since) else { break };
+            // Events of one second can be split between two pages, so that
+            // second is asked for again, and stepped over only the next time.
+            let until = if asked == Some(oldest) { oldest.saturating_sub(1) } else { oldest };
+            asked = Some(oldest);
+            let known = listing.ids.len();
+            listing.page = 0;
+            let older = filter.clone().since(Timestamp::from_secs(since)).until(Timestamp::from_secs(until));
+            let request = client.subscribe(ReqTarget::single(relay.as_str(), [older]));
+            let Ok(Ok(output)) = tokio::time::timeout_at(deadline, request).await else { break };
+            let page = output.value;
+            let whole = loop {
+                // Only the wait is cut short: an event being taken in is not lost.
+                let Ok(received) = tokio::time::timeout_at(deadline, incoming.recv()).await else { break false };
+                match relay_message(received.map_err(recv_error)?)? {
+                    Some(RelayMessage::EndOfStoredEvents(id)) if id.as_ref() == &page => break true,
+                    // new mail can come under the first subscription meanwhile
+                    Some(RelayMessage::Event { subscription_id, event })
+                        if subscription_id.as_ref() == &page || subscription_id.as_ref() == &subscription => {
+                        if listing.add(&event) { backlog.push(event.into_owned(), &keys, &contact).await; }
+                    },
+                    Some(RelayMessage::Closed { subscription_id, .. }) if subscription_id.as_ref() == &page => break false,
+                    Some(RelayMessage::Closed { subscription_id, message }) if subscription_id.as_ref() == &subscription => {
+                        set_note(note, "the relay closed the subscription", &message);
+                        return Err(SessionError::SubscriptionFailed);
+                    },
+                    _ => (),
+                }
+            };
+            let _ = tokio::time::timeout(Duration::from_secs(1), client.unsubscribe(&page)).await;
+            if !whole || (listing.ids.len() == known && until < oldest) { break; }
+        }
         set_note(note, "", "");
         ensure_active(&relay_state)?;
         Ok(Self { client, keys, contact, relay, subscription, incoming, pending: backlog.pending, uncommitted: None,
@@ -662,16 +735,20 @@ impl ContactSession {
         })
     }
 
-    /// A session without Tor to a relay on this machine: `ws://` and a
-    /// numeric loopback address, nothing else. Exists only with the feature
-    /// "loopback-testing"; it cannot be pointed at the network.
     #[cfg(feature = "loopback-testing")]
-    pub async fn connect_loopback(keys: Keys, contact: PublicKey, relay: &str, timeout: Duration)
-        -> Result<Self, SessionError> {
+    fn loopback_relay(keys: &Keys, contact: PublicKey, relay: &str, timeout: Duration) -> Result<Url, SessionError> {
         if !valid_timeout(timeout) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
         let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
         let loopback = relay.host_str().and_then(|h| h.parse::<std::net::IpAddr>().ok()).is_some_and(|ip| ip.is_loopback());
         if relay.scheme() != "ws" || !loopback { return Err(SessionError::InvalidInput); }
+        Ok(relay)
+    }
+
+    /// A test session limited to `ws://` with a numeric loopback address.
+    #[cfg(feature = "loopback-testing")]
+    pub async fn connect_loopback(keys: Keys, contact: PublicKey, relay: &str, timeout: Duration)
+        -> Result<Self, SessionError> {
+        let relay = Self::loopback_relay(&keys, contact, relay, timeout)?;
         let client = session_builder(None).build();
         Self::connect_client(client, keys, contact, relay, timeout).await
     }
@@ -682,10 +759,7 @@ impl ContactSession {
     #[cfg(feature = "loopback-testing")]
     pub async fn connect_loopback_noted(keys: Keys, contact: PublicKey, relay: &str, timeout: Duration, note: &Note)
         -> Result<Self, SessionError> {
-        if !valid_timeout(timeout) || contact == keys.public_key() { return Err(SessionError::InvalidInput); }
-        let relay = Url::parse(relay).map_err(|_| SessionError::InvalidInput)?;
-        let loopback = relay.host_str().and_then(|h| h.parse::<std::net::IpAddr>().ok()).is_some_and(|ip| ip.is_loopback());
-        if relay.scheme() != "ws" || !loopback { return Err(SessionError::InvalidInput); }
+        let relay = Self::loopback_relay(&keys, contact, relay, timeout)?;
         let client = session_builder(Some(keys.clone())).build();
         Self::connect_client_noted(client, keys, contact, relay, timeout, Some(note)).await
     }
@@ -716,6 +790,9 @@ mod tests {
         published: Arc<Mutex<Vec<String>>>,
         published_events: Arc<Mutex<Vec<String>>>,
         acknowledge: Arc<AtomicBool>,
+        /// The most events in one answer, newest first; 0 gives them all.
+        page: usize,
+        asked: Arc<Mutex<usize>>,
     }
     impl fmt::Debug for FakeRelay { fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str("FakeRelay") } }
     struct FakeSink { relay: FakeRelay, tx: UnboundedSender<Message> }
@@ -725,8 +802,16 @@ mod tests {
         fn start_send(self: Pin<&mut Self>, item: Message) -> Result<(), Self::Error> {
             if let Message::Text(text) = item {
                 match ClientMessage::from_json(&text) {
-                    Ok(ClientMessage::Req { subscription_id, .. }) => {
-                        for event in &self.relay.backlog {
+                    Ok(ClientMessage::Req { subscription_id, filters }) => {
+                        if let Ok(mut asked) = self.relay.asked.lock() { *asked += 1; }
+                        let mut stored: Vec<&Event> = self.relay.backlog.iter().collect();
+                        if self.relay.page > 0 {
+                            let until = filters.iter().filter_map(|filter| filter.until).max();
+                            stored.retain(|event| until.is_none_or(|until| event.created_at <= until));
+                            stored.sort_by_key(|event| std::cmp::Reverse(event.created_at));
+                            stored.truncate(self.relay.page);
+                        }
+                        for event in stored {
                             let json = format!("[\"EVENT\",\"{}\",{}]", subscription_id, event.as_json());
                             self.tx.send(Message::Text(json)).map_err(|_| TransportError::transport(std::io::Error::other("test relay stopped")))?;
                         }
@@ -987,6 +1072,33 @@ mod tests {
         assert!(session.pending.len() <= MAX_PENDING);
         assert_eq!(session.receive(Duration::from_secs(5)).await, Ok("known".to_owned()));
         session.close().await;
+        Ok(())
+    }
+
+    // The relay gives no more than 150 events at a time, and newer mail of
+    // strangers stands before the contact's.
+    #[tokio::test]
+    async fn an_older_message_is_found_behind_the_newest_page() -> TestResult {
+        let alice = Keys::generate();
+        let bob = Keys::generate();
+        let known = super::super::wrapv3::wrap(&alice, &bob.public_key(), "known".to_owned(), vec![]).checked()?;
+        let first = known.created_at.as_secs();
+        for strangers in [90u64, 400] {
+            let mut backlog = vec![known.clone()];
+            for i in 0..strangers {
+                backlog.push(EventBuilder::new(Kind::GiftWrap, format!("stranger {i}")).tag(Tag::public_key(bob.public_key()))
+                    .custom_created_at(Timestamp::from_secs(first + 1 + i / 60)).finalize(&Keys::generate()).checked()?);
+            }
+            let relay = FakeRelay { backlog, page: 150, ..Default::default() };
+            let asked = relay.asked.clone();
+            let client = ClientBuilder::new().websocket_transport(relay).build();
+            let mut session = ContactSession::connect_client(client, bob.clone(), alice.public_key(),
+                Url::parse("wss://relay.example").checked()?, Duration::from_secs(20)).await.checked()?;
+            assert_eq!(session.receive(Duration::from_secs(3)).await, Ok("known".to_owned()));
+            let asked = *asked.lock().checked()?;
+            assert!(if strangers == 90 { asked == 1 } else { asked > 2 && asked <= 1 + MAX_PAGES }, "{strangers}: {asked}");
+            session.close().await;
+        }
         Ok(())
     }
 

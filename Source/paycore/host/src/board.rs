@@ -3,7 +3,7 @@ mod transfer;
 pub(crate) use transfer::BoardSnapshot;
 
 use crate::board_identity;
-use crate::connection::{Way, DEFAULT_RELAYS};
+use crate::connection::{local_seconds as now, Way, DEFAULT_RELAYS};
 use crate::module_file::{ModuleDirectGrant, ModuleFile};
 use crate::profile::{hex, Secrets};
 use crate::session::{HostBridge, Places};
@@ -18,7 +18,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet, VecDeque},
     path::{Path, PathBuf},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+    time::{Duration, Instant},
 };
 
 const MAX_ACTIVE: usize = 20;
@@ -38,6 +38,8 @@ const INBOX_POLL: Duration = Duration::from_secs(8);
 const FEED_POLL: Duration = Duration::from_secs(45);
 const FEED_RETRY: Duration = Duration::from_secs(10);
 const RESTART: Duration = Duration::from_secs(10);
+/// The longest pause before a failed board process is started again.
+const LONGEST_RESTART: Duration = Duration::from_secs(120);
 const DOMAIN: &[u8] = b"GrinSight classifieds v1";
 /// 0.5.2B: an own contact is renewed when it has less than this left.
 const RENEW_AHEAD: u64 = 3 * 24 * 3600;
@@ -273,6 +275,10 @@ enum Job {
 #[derive(Default)]
 struct Diag {
     restarts: u32,
+    /// Failures in a row: the process did not start, did not become ready,
+    /// or stopped by itself before it had worked for five minutes.
+    failures: u32,
+    ready_since: Option<Instant>,
     pauses: u32,
     last_pause: &'static str,
     job_since: Option<Instant>,
@@ -350,7 +356,7 @@ fn renewal_due(own: &BTreeMap<String, Own>, feed: &[Listing], time: u64) -> Opti
 }
 
 /// 0.5.2B: the contacts of the wallet by key: the name and the address.
-fn contact_names(list: &Value) -> BTreeMap<String, (String, Option<String>)> {
+pub(super) fn contact_names(list: &Value) -> BTreeMap<String, (String, Option<String>)> {
     list.get("contacts").and_then(Value::as_array).into_iter().flatten().filter_map(|contact| {
         let key = contact.get("key").and_then(Value::as_str)?;
         let name = contact.get("name").and_then(Value::as_str).unwrap_or_default();
@@ -359,10 +365,10 @@ fn contact_names(list: &Value) -> BTreeMap<String, (String, Option<String>)> {
     }).collect()
 }
 
-/// Whether another contact already goes by this name (letter case and outer spaces aside).
-fn taken_by_another(names: &BTreeMap<String, (String, Option<String>)>, key: &str, name: &str) -> bool {
-    let wanted = name.trim().to_lowercase();
-    names.iter().any(|(other, (taken, _))| other != key && taken.trim().to_lowercase() == wanted)
+/// Whether another contact already goes by a name that reads the same.
+pub(super) fn taken_by_another(names: &BTreeMap<String, (String, Option<String>)>, key: &str, name: &str) -> bool {
+    let wanted = crate::board_contact::name_as_read(name);
+    names.iter().any(|(other, (taken, _))| other != key && crate::board_contact::name_as_read(taken) == wanted)
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -373,16 +379,13 @@ pub(super) fn settings(places: &Places, secrets: &Secrets) -> std::io::Result<Mo
     ModuleFile::new(directory(&places.profile, &secrets.instance), &secrets.root, DOMAIN, MAX_STORE)
 }
 
-/// A new profile waits for an explicit service choice. Never overwrite
-/// an existing directory or change the saved choice of an older profile.
-/// Direct grants, the publishing key and contact backups remain separate.
+/// A new profile starts with the board on. Never overwrite an existing
+/// directory or change the saved choice of an older profile. Direct grants,
+/// the publishing key and contact backups remain separate: without Tor the
+/// board still asks before it shows this device's address.
 pub(super) fn initialize_new(file: ModuleFile) -> std::io::Result<()> {
     crate::session::create_directory(file.directory(), false)?;
-    file.save(&Saved::default())
-}
-
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_secs())
+    file.save(&Saved { enabled: true, ..Saved::default() })
 }
 
 pub(super) fn hash_bytes(text: &str) -> Option<[u8; 32]> {
@@ -667,6 +670,9 @@ impl Service {
         self.stopped(reason);
         self.diag.feed = None;
         self.diag.job_since = None;
+        // A pause by the settings or the owner is not a failure of the process.
+        self.diag.failures = 0;
+        self.diag.ready_since = None;
         self.process = Process::Off;
         if self.in_flight.take().is_some_and(|job| self.saved.backup.wants_job(&job)) {
             self.backup_failed();
@@ -693,7 +699,7 @@ impl Service {
             self.diag.feed = Some((Instant::now(), "lost".to_owned()));
         }
         self.diag.job_since = None;
-        self.process = Process::Failed(Instant::now());
+        self.failed();
         self.feed_read = [Some(false); 2];
         // The replacement process cannot answer a request sent to its predecessor.
         // Preserve jobs still in the queue. An interrupted write may have reached the relay.
@@ -702,6 +708,15 @@ impl Service {
             Some(job) if self.saved.backup.wants_job(&job) => self.backup_failed(),
             _ => {}
         }
+    }
+
+    /// The process did not start, or stopped by itself.
+    fn failed(&mut self) {
+        if self.diag.ready_since.take().is_some_and(|since| since.elapsed() >= crate::chain::STEADY) {
+            self.diag.failures = 0;
+        }
+        self.diag.failures = self.diag.failures.saturating_add(1);
+        self.process = Process::Failed(Instant::now());
     }
 
     fn advance_connection(&mut self) {
@@ -716,19 +731,28 @@ impl Service {
                 self.connection_lost();
             }
             Process::Starting(starting) => match starting.poll() {
-                Some(Ok(link)) => self.process = Process::Ready(link),
+                Some(Ok(link)) => {
+                    self.process = Process::Ready(link);
+                    self.diag.ready_since = Some(Instant::now());
+                }
                 Some(Err(_)) => self.connection_lost(),
                 None => {}
             },
             Process::Off | Process::Failed(_) => {
-                if matches!(self.process, Process::Failed(at) if at.elapsed() < RESTART) { return; }
-                self.process = if crate::private_dir(Path::new(&config.data_dir)).is_ok() {
-                    PipeBoard::spawn_begin(program, config).map(Process::Starting)
-                        .unwrap_or_else(|_| Process::Failed(Instant::now()))
+                let wait = crate::chain::pause(RESTART, self.diag.failures, LONGEST_RESTART);
+                if matches!(self.process, Process::Failed(at) if at.elapsed() < wait) { return; }
+                let started = if crate::private_dir(Path::new(&config.data_dir)).is_ok() {
+                    PipeBoard::spawn_begin(program, config).ok()
                 } else {
-                    Process::Failed(Instant::now())
+                    None
                 };
-                if matches!(self.process, Process::Starting(_)) { self.diag.restarts = self.diag.restarts.saturating_add(1); }
+                match started {
+                    Some(starting) => {
+                        self.process = Process::Starting(starting);
+                        self.diag.restarts = self.diag.restarts.saturating_add(1);
+                    }
+                    None => self.failed(),
+                }
             }
             Process::Ready(_) => {}
         }
@@ -765,7 +789,7 @@ impl Service {
             "feed_read":self.feed_read.get(usize::from(self.selected_scope)).copied().flatten(), "feed_others":self.selected_scope,
             "unseen": self.saved.unseen(),
             "diag": {
-                "restarts": self.diag.restarts, "pauses": self.diag.pauses, "last_pause": self.diag.last_pause,
+                "restarts": self.diag.restarts, "failures": self.diag.failures, "pauses": self.diag.pauses, "last_pause": self.diag.last_pause,
                 "wanted": self.wanted_feed.get(usize::from(self.selected_scope)).copied().unwrap_or(false),
                 "job": self.in_flight.as_ref().map(job_name),
                 "job_secs": self.diag.job_since.map(|since| since.elapsed().as_secs()),
@@ -1374,7 +1398,15 @@ impl Service {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("GlauxMail");
             let preview = through_bridge(bridge, "host.glaux.preview", json!({"invite":message.text}))?;
             let endpoint = preview.get("endpoint").and_then(Value::as_str).ok_or_else(|| bad_params("offer"))?;
-            through_bridge(bridge, "host.glaux.add", json!({"invite":message.text,"name":name,"endpoint":endpoint,"direct_endpoint":preview.get("direct_endpoint")}))
+            // every such offer comes with the same name, so the second one needs a mark too
+            let key = preview.get("key").and_then(Value::as_str).ok_or_else(|| bad_params("offer"))?;
+            let names = contact_names(&through_bridge(bridge, "paycore.contacts.list", json!({}))?);
+            let saved_as = crate::board_contact::distinct_name(&names, key, name)?;
+            through_bridge(bridge, "host.glaux.add", json!({"invite":message.text,"name":saved_as,"endpoint":endpoint,"direct_endpoint":preview.get("direct_endpoint")}))
+                .map(|mut reply| {
+                    if saved_as != name { crate::board_contact::tell_saved_as(&mut reply, &saved_as); }
+                    reply
+                })
         } else { Ok(json!({})) }?;
         message.reviewed = true;
         if person && kind == Some(MessageKind::ContactCard) {

@@ -6,6 +6,7 @@ use mailbox_route::Route;
 
 pub(super) struct Approval {
     pub id: [u8; 32],
+    pub from: [u8; 32],
     pub fingerprint: [u8; 32],
     pub relay_accepted: bool,
 }
@@ -251,6 +252,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if expected_glaux.is_some_and(|id| *id != envelope.event_id || Route::of(&envelope) != Route::Glaux) {
             return Ok(None);
         }
+        // An unknown outcome alone can mean the local worker is unavailable
+        // or a recipient has been removed. Only mark an actual pending
+        // publication or a completed dial for this exact envelope.
+        let settling = match Route::of(&envelope) {
+            Route::Nostr => self.mailboxes.nostr.as_ref().and_then(|m| m.publishing_payment())
+                == Some(envelope.event_id),
+            Route::Glaux => self.mailboxes.glaux.as_ref().and_then(|m| m.payment_dial(&envelope.event_id))
+                == Some(true),
+        };
         let wait = self.publish_wait.entry(*op).or_insert_with(|| PublishWait::new(at, &envelope));
         let outcome = wait.publish(
             &mut self.mailboxes, &envelope, false, self.ports.clock.confirmed_time(), at, self.publish_retry,
@@ -278,7 +288,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if !polling_retry {
             self.core.delivery_note(op, note)?;
         }
-        Ok(Some(json!({"op": hex(op), "delivery": self.core.delivery_status(op).map(delivery_name)})))
+        let mut item = json!({"op": hex(op), "delivery": self.core.delivery_status(op).map(delivery_name)});
+        if settling && outcome == Published::Unknown {
+            if let Some(fields) = item.as_object_mut() {
+                fields.insert("network_attempt".into(), Value::Bool(true));
+            }
+        }
+        Ok(Some(item))
     }
 
     /// Publish the envelopes that still wait for a relay. Each envelope is
@@ -461,7 +477,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             let Some(msg) = self.mailboxes.next_incoming() else {
                 break;
             };
-            let (mut kind, ack, mut extra) = self.handle_incoming(&msg, &mut per_sender)?;
+            let (mut kind, ack, mut extra) = match self.handle_incoming(&msg, &mut per_sender) {
+                Ok(handled) => handled,
+                // What this round has done already is told first; the message
+                // stays with its transport and fails again in the next round.
+                Err(_) if !events.is_empty() => break,
+                Err(e) => return Err(e),
+            };
             if ack && kind == "payment_answered" {
                 if self.finish_payment(&msg.id).is_err() {
                     // Keep the local output link for the saved envelope.
@@ -649,7 +671,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                         if self.approvals.len() >= MAX_TRACKED_SENDERS {
                             self.approvals.pop_front();
                         }
-                        self.approvals.push_back(Approval { id: msg.id, fingerprint, relay_accepted: false });
+                        self.approvals.push_back(Approval { id: msg.id, from: msg.from, fingerprint, relay_accepted: false });
                         let mut fields = vec![("slate", Value::String(msg.text.clone()))];
                         if let Some(deadline) = self.mailboxes.for_reply(&msg.id).ok()
                             .and_then(|m| m.incoming_info(&msg.id).ok()).and_then(|(_, deadline)| deadline)
@@ -667,7 +689,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                             return Ok(("deferred", false, vec![("reason", "auto_receive_busy".into())]));
                         }
                         let addresses = self.delivery_addresses(&msg.from)?;
-                        let (reply, output) = match self.automatic_reply_with_output(&slate, self.min_auto_amount)
+                        let (reply, output) = match self.automatic_reply_with_output(&slate, 0)
                         {
                             Ok(s2) => s2,
                             Err(CoreError::BadSlate(_)) => {

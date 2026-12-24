@@ -514,6 +514,12 @@ pub(crate) fn timestamp() -> Option<u64> {
     SystemTime::now().duration_since(UNIX_EPOCH).ok().map(|elapsed| elapsed.as_secs()).filter(|now| *now > 0)
 }
 
+/// Local wall time for service metadata. Zero means unavailable.
+/// Payment decisions use the chain's confirmed clock.
+pub(crate) fn local_seconds() -> u64 {
+    timestamp().unwrap_or_default()
+}
+
 fn uses_app_layout(profile: &Path) -> bool {
     profile.file_name().is_some_and(|name| name == "profile")
 }

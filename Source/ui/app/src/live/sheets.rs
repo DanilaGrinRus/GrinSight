@@ -37,6 +37,37 @@ pub(super) fn sheet_error(app: &App, message: impl Into<SharedString>) {
     app.set_sheet_error(message.into());
 }
 
+/// The opening of a sheet that asked the wallet for something. A sheet can
+/// be closed while the wallet works, and an answer may touch only the sheet
+/// that asked for it. For sheets that show one payment its id tells the same.
+pub(super) struct Asker {
+    sheet: i32,
+    turn: u64,
+}
+
+impl Asker {
+    pub(super) fn now(app: &App) -> Self {
+        Self { sheet: app.get_sheet(), turn: with(|f| f.sheet_turn) }
+    }
+
+    /// Whether the same opening of that sheet still stands.
+    pub(super) fn is_open(&self, app: &App) -> bool {
+        app.get_sheet() == self.sheet && with(|f| f.sheet_turn) == self.turn
+    }
+
+    /// Takes off the busy mark this question put on. Closing a sheet takes it
+    /// off already, so after that a mark belongs to another question.
+    pub(super) fn release(&self, app: &App) {
+        if with(|f| f.sheet_turn) == self.turn { app.set_sheet_busy(false); }
+    }
+}
+
+/// A refusal is said in the sheet that asked (`open`), or, once it is gone,
+/// in the line above the payments: never in the sheet of something else.
+pub(super) fn answer_error(app: &App, open: bool, message: impl Into<SharedString>) {
+    if open { sheet_error(app, message); } else { app.set_wait_note(message.into()); }
+}
+
 /// Names a payment's recipient by О8: a contact only for the very address
 /// stored for it.
 pub(super) fn who_of(f: &Flow, to_address: Option<&str>) -> (String, String, Vec<SharedString>) {
@@ -157,13 +188,18 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
     let Some(client) = client() else { return };
     let slate = flow.slate.clone();
     app.set_sheet_busy(true);
+    let asker = Asker::now(app);
     spawn(
         app,
         move || client.call("paycore.slate.read", json!({ "slate": slate }), QUICK),
         move |app, read| {
             let read = match read {
                 Ok(r) => r,
-                Err(e) => return sheet_error(app, say(&e)),
+                Err(e) => {
+                    let open = asker.is_open(app);
+                    asker.release(app);
+                    return answer_error(app, open, say(&e));
+                }
             };
             match read.get("stage").and_then(Value::as_str) {
                 Some("S1") => {}
@@ -181,7 +217,7 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
                     return sheet_error(app, tr("This is a recipient's reply. It goes into the send window.", "Это ответ получателя. Его вставляют в окне отправки."));
                 }
                 // O64: the payer's answer to an invoice this wallet made
-                Some("I2") => return finish_invoice(app, None, flow.slate),
+                Some("I2") => return finish_invoice(app, asker, None, flow.slate),
                 _ => return sheet_error(app, tr("This is not a payment that can be accepted", "Это не платёж, который можно принять")),
             }
             let Some(value) = read.get("amount").and_then(Value::as_str).and_then(|a| a.parse::<u64>().ok()) else {
@@ -209,6 +245,38 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
     );
 }
 
+enum InvoiceRead {
+    Request(Value),
+    New(InvoiceNumbers),
+    Saved(Value),
+    Malformed,
+}
+
+// The core has matched the complete I1. A missing saved I2 must never
+// turn this read into an instruction to pay.
+fn read_slate_invoice(review: &Value, saved: impl FnOnce(&str) -> Result<Value, CallError>) -> Result<InvoiceRead, CallError> {
+    let Some(numbers) = invoice_numbers(review) else { return Ok(InvoiceRead::Malformed) };
+    match numbers.paid_op.as_deref() {
+        Some(op) => saved(op).map(InvoiceRead::Saved),
+        None => Ok(InvoiceRead::New(numbers)),
+    }
+}
+
+#[test]
+fn paid_slate_invoice_only_reads_its_recorded_reply() {
+    let op = "00112233445566778899aabbccddeeff";
+    let numbers = |paid_op: Value| json!({"amount":"100", "fee":"2", "ttl_cutoff_height":0, "paid_op":paid_op});
+    let review = numbers(json!(op));
+    let saved = read_slate_invoice(&review, |id| {
+        assert_eq!(id, op);
+        Ok(json!({"slate":"saved"}))
+    });
+    assert!(matches!(saved, Ok(InvoiceRead::Saved(v)) if v.get("slate").and_then(Value::as_str) == Some("saved")));
+    assert!(matches!(read_slate_invoice(&review, |_| Err(CallError::Gone)), Err(CallError::Gone)));
+    assert!(matches!(read_slate_invoice(&numbers(json!("")), |_| Err(CallError::Gone)), Ok(InvoiceRead::Malformed)));
+    assert!(matches!(read_slate_invoice(&numbers(Value::Null), |_| Err(CallError::Gone)), Ok(InvoiceRead::New(_))));
+}
+
 /// Asks the wallet what paying the invoice takes and opens the window that
 /// shows it. The numbers are the wallet's own, not read from the text here.
 pub(super) fn open_invoice(app: &App, slate: String) {
@@ -218,16 +286,17 @@ pub(super) fn open_invoice(app: &App, slate: String) {
     let asked = slate.clone();
     let request = payment_request::is_request(&asked);
     app.set_inv_address(SharedString::new());
-    app.set_inv_finished(false);
+    app.set_inv_recorded_op(SharedString::new());
     app.set_inv_resume(false);
     app.set_inv_request(request);
     spawn(
         app,
         move || {
             let review = if request {
-                client.call("paycore.request.review", json!({ "request": asked }), QUICK)
+                client.call("paycore.request.review", json!({ "request": asked }), QUICK).map(InvoiceRead::Request)
             } else {
                 client.call("paycore.invoice.review", json!({ "slate": asked }), QUICK)
+                    .and_then(|v| read_slate_invoice(&v, |op| client.call("paycore.send.result", json!({ "op": op }), QUICK)))
             };
             let wait = client.call("paycore.wallet.chain_status", json!({}), QUICK)
                 .as_ref().map(SigningWait::read).unwrap_or_default();
@@ -255,16 +324,13 @@ pub(super) fn open_invoice(app: &App, slate: String) {
                     return sheet_error(app, if request { payment_request::error(&e) } else { say_invoice(&e) });
                 }
             };
-            if request { return payment_request::reviewed(app, slate, &review); }
-            let Some(shown) = invoice_numbers(&review) else {
-                return sheet_error(app, tr("Cannot verify the invoice's details", "Не удалось проверить данные счёта"));
+            let shown = match review {
+                InvoiceRead::Request(v) => return payment_request::reviewed(app, slate, &v),
+                InvoiceRead::Saved(v) => return show_invoice_reply(app, &v, true),
+                InvoiceRead::Malformed => return sheet_error(app, tr("Cannot verify the invoice's details", "Не удалось проверить данные счёта")),
+                InvoiceRead::New(numbers) => numbers,
             };
             let flow = InvoiceFlow { request_id: None, existing_op: None, slate, amount: shown.amount, fee: shown.fee };
-            if shown.paid {
-                // paid by this wallet already: nothing to agree to, the
-                // wallet gives the stored reply and signs nothing
-                return pay_invoice(app, flow, true);
-            }
             app.set_inv_amount(amount(shown.amount).into());
             app.set_inv_fee(amount(shown.fee).into());
             app.set_inv_total(amount(shown.total).into());
@@ -299,7 +365,7 @@ pub(super) struct InvoiceNumbers {
     pub(super) fee: u64,
     pub(super) total: u64,
     pub(super) cutoff: u64,
-    pub(super) paid: bool,
+    pub(super) paid_op: Option<String>,
 }
 
 pub(super) fn invoice_numbers(review: &Value) -> Option<InvoiceNumbers> {
@@ -311,9 +377,9 @@ pub(super) fn invoice_numbers(review: &Value) -> Option<InvoiceNumbers> {
         fee,
         total: amount.checked_add(fee)?,
         cutoff: review.get("ttl_cutoff_height")?.as_u64()?,
-        paid: match review.get("paid_op")? {
-            Value::Null => false,
-            Value::String(op) if !op.is_empty() => true,
+        paid_op: match review.get("paid_op")? {
+            Value::Null => None,
+            Value::String(op) if op.len() == 32 && op.bytes().all(|b| b.is_ascii_hexdigit()) => Some(op.clone()),
             _ => return None,
         },
     })
@@ -339,10 +405,10 @@ pub(super) fn invoice_reply_title(again: bool) -> &'static str {
     }
 }
 
-/// Prepares the payer's reply or returns its previously saved bytes.
-pub(super) fn pay_invoice(app: &App, flow: InvoiceFlow, again: bool) {
-    if !again && (app.get_sheet() != 10 || app.get_sheet_busy()) { return; }
-    if !again && !app.get_signing_wait().is_empty() {
+/// Only reached after the payer agrees to the displayed numbers.
+pub(super) fn pay_invoice(app: &App, flow: InvoiceFlow) {
+    if app.get_sheet() != 10 || app.get_sheet_busy() { return; }
+    if flow.existing_op.is_none() && !app.get_signing_wait().is_empty() {
         // a new block is coming in: the agreement is taken now and kept until the block is in
         // only the wait the window called short: any other reason keeps the button closed
         if app.get_signing_soon() {
@@ -365,22 +431,27 @@ pub(super) fn pay_invoice(app: &App, flow: InvoiceFlow, again: bool) {
             move || client.call(method, params, SIGN)
         },
         move |app, paid| {
+            let open = app.get_sheet() == 10 && with(|f| f.invoice.as_ref() == Some(&flow));
             refresh(app);
-            let reply = match paid {
-                Ok(paid) if flow.request_id.is_some() => return payment_request::paid(app, &flow, &paid),
-                Ok(paid) => text(&paid, "slate").filter(|reply| !reply.is_empty()),
-                Err(e) if signing_wait_error(&e) => return wait_for_signing_chain(app),
-                Err(e) if flow.request_id.is_some() => return sheet_error(app, payment_request::error(&e)),
-                Err(e) => return sheet_error(app, say_invoice(&e)),
-            };
-            let Some(reply) = reply else {
-                return sheet_error(app, tr("The wallet gave no reply to pass on. Read the invoice again", "Кошелёк не выдал ответ для передачи. Прочитайте счёт ещё раз"));
-            };
-            with(|f| f.invoice = None);
-            let note = tr("Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice.", "Отправьте этот текст тому, кто выставил счёт. Он завершит платёж и отправит его в сеть; до тех пор деньги остаются в резерве. Если текст потерян, прочитайте тот же счёт ещё раз: кошелёк выдаст этот ответ снова и дважды не заплатит.");
-            show_out(app, invoice_reply_title(again), note, &reply, false);
+            match paid {
+                Ok(paid) if flow.request_id.is_some() => payment_request::paid(app, &flow, &paid),
+                Ok(paid) if open => show_invoice_reply(app, &paid, false),
+                Ok(_) => app.set_wait_note(tr("You agreed to an invoice, and its issuer still needs your reply. Paste the same invoice in “Receive” again: the wallet gives the reply and pays nothing twice.", "Вы согласились оплатить счёт, и тому, кто его выставил, ещё нужен ваш ответ. Вставьте тот же счёт в «Получить» ещё раз: кошелёк выдаст ответ и дважды не заплатит.").into()),
+                Err(e) if signing_wait_error(&e) => if open { wait_for_signing_chain(app) },
+                Err(e) if flow.request_id.is_some() => answer_error(app, open, payment_request::error(&e)),
+                Err(e) => answer_error(app, open, say_invoice(&e)),
+            }
         },
     );
+}
+
+fn show_invoice_reply(app: &App, paid: &Value, again: bool) {
+    let Some(reply) = text(paid, "slate").filter(|reply| !reply.is_empty()) else {
+        return sheet_error(app, tr("The wallet gave no reply to pass on. Read the invoice again", "Кошелёк не выдал ответ для передачи. Прочитайте счёт ещё раз"));
+    };
+    with(|f| f.invoice = None);
+    let note = tr("Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice.", "Отправьте этот текст тому, кто выставил счёт. Он завершит платёж и отправит его в сеть; до тех пор деньги остаются в резерве. Если текст потерян, прочитайте тот же счёт ещё раз: кошелёк выдаст этот ответ снова и дважды не заплатит.");
+    show_out(app, invoice_reply_title(again), note, &reply, false);
 }
 
 pub(super) fn close_sheet(app: &App) {
@@ -391,6 +462,7 @@ pub(super) fn close_sheet(app: &App) {
         f.deferred = None;
         f.deferred_at = None;
     });
+    deals::send_closed();
     card_ui::reset(app);
     app.set_sheet_busy(false);
     app.set_sheet_error(SharedString::new());
@@ -489,13 +561,18 @@ pub(super) fn wire_sheets(app: &App) {
         let Some(client) = client() else { return };
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
+        let op = flow.op.clone();
         spawn(
             &app,
-            move || client.call("paycore.onion.send", json!({ "op": flow.op }), QUICK).map(|_| flow.op),
+            move || client.call("paycore.onion.send", json!({ "op": flow.op }), QUICK),
             move |app, out| {
+                // another payment's text may be open by now: its title and state are its own
+                if app.get_sheet() != 2 || !app.get_out_can_tor() || !with(|f| f.send.as_ref().is_some_and(|shown| shown.op == op)) {
+                    return refresh(app);
+                }
                 app.set_sheet_busy(false);
                 match out {
-                    Ok(op) => {
+                    Ok(_) => {
                         app.set_out_title(tr("Payment sent over Tor", "Платёж отправлен через Tor").into());
                         app.set_out_note(TOR_SENT_NOTE().into());
                         app.set_out_waiting(true);
@@ -505,6 +582,18 @@ pub(super) fn wire_sheets(app: &App) {
                 }
             },
         );
+    });
+
+    // 0.6.0: the steps of a payment say "your signature is needed": the button
+    // under them opens the same review as «Waiting for you». Nothing is signed here.
+    let weak = app.as_weak();
+    app.on_op_sign(move |index| {
+        let Some(app) = weak.upgrade() else { return };
+        let Some(line) = usize::try_from(index).ok().and_then(|i| app.get_all_ops().row_data(i)) else { return };
+        let Some(op) = with(|f| op_to_sign(&line, &f.waits, &f.contact_cards)) else { return };
+        app.set_sheet_error(SharedString::new());
+        app.set_wait_note(SharedString::new());
+        open_sign(&app, SendFlow { op, slate_id: None }, None);
     });
 
     // 0.5.3B: a payment Tor did not take, sent over Tor again from its line
@@ -603,6 +692,8 @@ pub(super) fn wire_sheets(app: &App) {
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
         let ack_client = client.clone();
+        let whom = with(|f| usize::try_from(to).ok().or_else(|| usize::try_from(app.get_send_to()).ok()).and_then(|i| f.contacts.get(i)).map(|c| c.key.clone()));
+        let for_deal = deals::sending(value, whom.as_deref());
         spawn(
             &app,
             move || {
@@ -652,6 +743,11 @@ pub(super) fn wire_sheets(app: &App) {
             move |app, (cancelled, out)| {
                 note_command(app, crate::sync::Kind::PaymentCommand, &out);
                 let current = with(|f| take_send_attempt(&mut f.send_attempt, &attempt)) && app.get_sheet() == 1;
+                match &out {
+                    Ok(SendSubmission::Prepared(op, ..)) => deals::prepared(for_deal, op),
+                    Err(_) if current => deals::not_sent(for_deal),
+                    _ => {}
+                }
                 if cancelled && current {
                     with(|f| f.retry = None);
                     app.set_send_contact_retry(false);
@@ -765,7 +861,7 @@ pub(super) fn wire_sheets(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         // O64: the answer to an invoice made here
         if let Some(id) = with(|f| f.issued.clone()) {
-            return finish_invoice(&app, Some(id), reply.trim().to_string());
+            return finish_invoice(&app, Asker::now(&app), Some(id), reply.trim().to_string());
         }
         let Some(flow) = with(|f| f.send.clone()) else { return sheet_error(&app, tr("No payment this replies to", "Нет платежа, на который это ответ")) };
         let Some(client) = client() else { return };
@@ -868,30 +964,75 @@ pub(super) fn sign_payment(app: &App, flow: SendFlow, direct: bool) {
     let Some(client) = client() else { return };
     app.set_sheet_busy(true);
     app.set_sheet_error(SharedString::new());
+    let signed = flow.op.clone();
     spawn(
         app,
         move || {
             client.call("paycore.send.finalize_held", json!({ "op": flow.op }), SIGN)?;
             // a failed hand-over is retried by the wallet itself
             let _ = client.call("paycore.send.broadcast", resend_params(&flow.op, direct), SIGN);
-            Ok::<_, CallError>(flow.op)
+            Ok::<_, CallError>(())
         },
-        move |app, out| match out {
-            Ok(op) => {
-                with(|f| {
+        move |app, out| {
+            let same = with(|f| f.send.as_ref().is_some_and(|shown| shown.op == signed));
+            // the window may be closed by now, or show another payment
+            let open = same && app.get_sheet() == 3;
+            match out {
+                Ok(()) => {
                     // the window's payment is forgotten only if it is the one that was signed
-                    if f.send.as_ref().is_some_and(|shown| shown.op == op) {
-                        f.send = None;
+                    if same { with(|f| f.send = None); }
+                    if open { close_sheet(app); }
+                    refresh(app);
+                }
+                Err(e) if signing_wait_error(&e) => if open { wait_for_signing_chain(app) } else { refresh(app) },
+                Err(e) => {
+                    if open {
+                        app.set_sign_can_cancel(!matches!(&e, CallError::Rpc { name, message, .. } if name == "unknown_outcome" || (name == "refused" && message == "signing session ended; start a new exchange")));
+                    } else {
+                        refresh(app);
                     }
-                });
-                close_sheet(app);
-                refresh(app);
-            }
-            Err(e) if signing_wait_error(&e) => wait_for_signing_chain(app),
-            Err(e) => {
-                app.set_sign_can_cancel(!matches!(&e, CallError::Rpc { name, message, .. } if name == "unknown_outcome" || (name == "refused" && message == "signing session ended; start a new exchange")));
-                sheet_error(app, say(&e));
+                    answer_error(app, open, say(&e));
+                }
             }
         },
     );
+}
+
+/// The payment whose review before signing may be opened from its steps:
+/// the steps say the move is the owner's, and the wallet itself lists the
+/// payment among those that wait for the signature: in "Waiting for you", or
+/// on the card of a payment to a contact. A line alone decides nothing.
+fn op_to_sign(line: &crate::ui::OpLine, waits: &[Wait], cards: &[crate::ui::ContactPayment]) -> Option<String> {
+    if !line.has_steps || line.step_3.state != payment_steps::YOURS || line.operation_id.is_empty() {
+        return None;
+    }
+    let op = line.operation_id.as_str();
+    (waits.iter().any(|wait| matches!(wait, Wait::Sign(waiting) if waiting == op))
+        || cards.iter().any(|card| card.sign && card.op == op)).then(|| op.to_string())
+}
+
+#[cfg(test)]
+mod sign_from_steps_tests {
+    use super::*;
+
+    #[test]
+    fn the_review_opens_only_for_a_payment_the_wallet_lists_for_signing() {
+        let step = |state| crate::ui::PaymentStep { text: "x".into(), state };
+        let line = crate::ui::OpLine { has_steps: true, step_3: step(payment_steps::YOURS), operation_id: "a".into(), ..Default::default() };
+        let waits = [Wait::Sent("b".into()), Wait::Sign("a".into())];
+        assert_eq!(op_to_sign(&line, &waits, &[]).as_deref(), Some("a"));
+        let card = |op: &str, sign| crate::ui::ContactPayment { op: op.into(), sign, ..Default::default() };
+        assert_eq!(op_to_sign(&line, &[], &[card("b", true), card("a", true)]).as_deref(), Some("a"), "shown as a card instead");
+        assert!(op_to_sign(&line, &[], &[card("a", false), card("b", true)]).is_none());
+        assert!(op_to_sign(&line, &[Wait::Sign("b".into()), Wait::Sent("a".into())], &[]).is_none(), "the wallet does not wait for this signature");
+        assert!(op_to_sign(&line, &[], &[]).is_none());
+        for other in [
+            crate::ui::OpLine { has_steps: false, ..line.clone() },
+            crate::ui::OpLine { step_3: step(payment_steps::WAITING), ..line.clone() },
+            crate::ui::OpLine { step_3: step(payment_steps::DONE), ..line.clone() },
+            crate::ui::OpLine { operation_id: "".into(), ..line.clone() },
+        ] {
+            assert!(op_to_sign(&other, &waits, &[card("a", true)]).is_none());
+        }
+    }
 }

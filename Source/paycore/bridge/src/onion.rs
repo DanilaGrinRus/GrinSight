@@ -369,6 +369,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             self.onion.sends.remove(op);
             return Ok(None);
         }
+        // Only a failed remote exchange reported by the onion service is
+        // evidence about delivery. A wallet's refusal or local validation
+        // error must not penalize this address.
+        let transport_failure = result.is_err();
         let held = match result.and_then(|body| posted_slate(&body)) {
             Err(why) => Err(why),
             Ok(s2) => match fly_paycore_wallet::slate_stage(&s2) {
@@ -386,7 +390,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         match held {
             Err(why) => {
                 self.onion.sends.insert(*op, Sending::Failed(why));
-                Ok(Some(json!({ "kind": "tor_failed", "op": hex(op) })))
+                Ok(Some(json!({ "kind": "tor_failed", "op": hex(op), "transport_failure": transport_failure })))
             }
             Ok(()) => {
                 self.onion.sends.remove(op);

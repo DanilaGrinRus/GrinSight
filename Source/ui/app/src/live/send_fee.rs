@@ -340,9 +340,7 @@ fn quote_rejects_numbers_that_do_not_match_the_form() {
 
 #[test]
 fn fee_edits_invalidate_the_previous_result_without_waiting() -> Result<(), Box<dyn std::error::Error>> {
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     attach(&app);
     app.set_sheet(1);

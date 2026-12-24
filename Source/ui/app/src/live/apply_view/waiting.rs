@@ -33,7 +33,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
                 let row = view.sends.iter().find(|s| &s.op == op);
                 let who = row.map_or_else(|| tr("Payment", "Платёж").into(), |row| payee(f, row));
                 let value = row.map_or(0, |s| s.amount);
-                Waiting { who: who.into(), what: fill(tr("has not replied to the payment of {} GRIN yet — the money is reserved", "ещё не ответил на платёж {} GRIN — деньги в резерве"), &[&amount(value)]).into(), action: tr("Cancel the payment", "Отменить платёж").into(), second: "".into() }
+                Waiting { who: who.into(), what: sent_words(value, row.and_then(|row| row.delivery_until), now).into(), action: tr("Cancel the payment", "Отменить платёж").into(), second: "".into() }
             }
             Wait::Locked { amount: value, session_expired, .. } => {
                 let what = if *session_expired {
@@ -77,4 +77,44 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
     f.waits = waits;
     app.set_waiting(model(rows));
     now
+}
+
+/// What is said of a payment sent to a contact who has not replied: until
+/// when the request waits, or that it no longer does. The reserve stays in
+/// both cases, and the row's action gives it back.
+fn sent_words(value: u64, until: Option<u64>, now: u64) -> String {
+    match until {
+        Some(until) if now < until => fill(
+            tr("has not replied to the payment of {} GRIN yet — the request waits until {}, the money is reserved", "ещё не ответил на платёж {} GRIN — запрос ждёт до {}, деньги в резерве"),
+            &[&amount(value), &chat::chat_time(until, now)],
+        ),
+        Some(until) => fill(
+            tr("has not replied to the payment of {} GRIN — the request expired on {}, the money stays reserved; cancel the payment to free it", "не ответил на платёж {} GRIN — запрос истёк {}, деньги остаются в резерве; отмените платёж, чтобы их освободить"),
+            &[&amount(value), &chat::chat_time(until, now)],
+        ),
+        None => fill(tr("has not replied to the payment of {} GRIN yet — the money is reserved", "ещё не ответил на платёж {} GRIN — деньги в резерве"), &[&amount(value)]),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sent_payment_says_until_when_its_request_waits() {
+        let now: u64 = 1_800_000_000;
+        let week = now.saturating_add(7 * 24 * 60 * 60);
+        let waiting = sent_words(1_500_000_000, Some(week), now);
+        assert!(waiting.contains(&chat::chat_time(week, now)), "{waiting}");
+        assert!(waiting.contains("waits until") || waiting.contains("ждёт до"), "{waiting}");
+        let over = sent_words(1_500_000_000, Some(now), now);
+        assert!(over.contains("expired") || over.contains("истёк"), "{over}");
+        assert!(over.contains(&chat::chat_time(now, now)), "{over}");
+        // an older host gives no deadline: the row keeps its earlier words
+        let plain = sent_words(1_500_000_000, None, now);
+        assert!(!plain.contains("until") && !plain.contains("expired"), "{plain}");
+        for words in [&waiting, &over, &plain] {
+            assert!(words.contains("1.5"), "{words}");
+        }
+    }
 }

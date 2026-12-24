@@ -264,10 +264,7 @@ fn import_reply(reply: &Value, files: &PairFiles) -> Result<Value, HostFail> {
 }
 
 fn hex_digest(text: &str) -> bool {
-    text.len() == 64
-        && text
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    profile::is_lower_hex(text, 64)
 }
 
 pub(super) fn file_start_disabled() -> HostFail {
@@ -311,7 +308,7 @@ impl Host {
         let instance = &wallet.instance;
         let (copies, bytes) = session::previous_chain::inventory(profile, instance)
             .map_err(|_| fail(-32033, "previous_chain_unavailable", ""))?;
-        let export = self.places.chain.as_ref().is_some_and(|c| c.inside.is_none())
+        let export = self.places.chain.is_some()
             && session::previous_chain::published_pairs(profile, instance, wallet.network.name())
                 .is_ok_and(|pairs| !pairs.is_empty());
         Ok(json!({"copies": copies, "bytes": bytes, "can_export": export}))

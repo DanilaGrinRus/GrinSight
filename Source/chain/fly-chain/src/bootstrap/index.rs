@@ -3,7 +3,7 @@
 //! The verifier snapshot is the publication point for an index prefix.
 
 use super::{atomic, compact, invalid};
-use fly_chain_headers::Net;
+use fly_chain_headers::{chain::redirected, Net};
 use grin_core::{core::hash::HashWriter, ser::Writer};
 use std::{
     fs::{self, File, OpenOptions},
@@ -130,12 +130,8 @@ fn regular(path: &Path) -> io::Result<()> {
     if !meta.is_file() {
         return Err(invalid("genesis index or snapshot is not a regular file"));
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes() & 0x400 != 0 {
-            return Err(invalid("genesis index or snapshot is a reparse point"));
-        }
+    if redirected(&meta) {
+        return Err(invalid("genesis index or snapshot is a reparse point"));
     }
     Ok(())
 }

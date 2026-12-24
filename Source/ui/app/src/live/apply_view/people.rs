@@ -15,7 +15,7 @@ pub(super) fn chat_payments(app: &App, view: &View, coming: bool, now: u64) -> (
         }
         f.history_catching_up
     });
-    let mut payments = plaques(&view.sends, view.history_tip, now);
+    let mut payments = plaques(&view.sends, view.history_tip, view.k_conf, now);
     received_plaques(&mut payments, &view.received, &view.incoming, view.history_tip, view.k_conf, history_catching_up, now);
     // A cached history keeps the row visible, but cannot certify an ask as paid.
     if !view.history_loaded || history_catching_up {
@@ -40,8 +40,8 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
     if let Ok(index) = usize::try_from(app.get_send_to()) {
         // A refresh must not silently change the proof address or
         // turn a reviewed contact payment into a manual payment.
-        fn destination(c: &ContactRec) -> (&str, Option<&str>, bool, bool, glaux::Route) {
-            (&c.key, c.address.as_deref(), c.glaux, c.needs_signed_invite, c.glaux_route)
+        fn destination(c: &ContactRec) -> (&str, Option<&str>, bool, bool, bool, glaux::Route) {
+            (&c.key, c.address.as_deref(), c.glaux, c.channel_active, c.needs_signed_invite, c.glaux_route)
         }
         let previous = f.contacts.get(index);
         let current = view.contacts.get(index);
@@ -74,6 +74,7 @@ pub(super) fn keep_choices(app: &App, f: &mut Flow, view: &View, full: String) {
     }
     f.contacts = view.contacts.clone();
     f.links.clone_from(&view.links);
+    f.reach.clone_from(&view.reach);
     if app.get_sheet() == 6 {
         let stored = app.get_contact_stored_address();
         let editing = f.contacts.iter().find(|c| f.edit_key.as_deref() == Some(c.key.as_str())
@@ -96,6 +97,13 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     ));
     app.set_needs_signed_invite(model(f.contacts.iter().map(|c| c.needs_signed_invite).collect()));
     app.set_contact_names(model(f.contacts.iter().map(|c| SharedString::from(c.shown.as_str())).collect()));
+    // 0.6.0: Send offers first the contacts the owner paid last
+    let keys: Vec<&str> = f.contacts.iter().map(|c| c.key.as_str()).collect();
+    app.set_send_recent(model(recent_payees(&view.sends, &keys, |key| {
+        // the linked GlauxMail record of a person is shown as the person
+        let mail = f.contacts.iter().any(|c| c.glaux && c.key == key);
+        f.links.get(key).filter(|_| mail).map_or(key, String::as_str)
+    })));
     // O63: the contacts a payment to whom is in a block
     let paid: std::collections::BTreeSet<String> = view.sends.iter().filter(|row| row.state == "confirmed").filter_map(|row| row.to.clone()).collect();
     f.plaques = payments;
@@ -106,16 +114,12 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     if view.contacts_known {
         seen_map.retain(|key, _| contacts.iter().any(|c| &c.key == key));
     }
-    let mut activity = Vec::with_capacity(contacts.len());
     let mixed_routes = contacts.iter().any(|contact| contact.glaux);
-    let mut rows: Vec<_> = contacts.iter().enumerate().map(|(index, c)| {
+    let mut rows: Vec<_> = contacts.iter().map(|c| {
         let shown = foreign_line(&c.raw_name, NAME_CHARS);
         let summary = summaries.and_then(|rows| rows.iter().find(|s| s.key == c.key));
         let received = summary.map_or_else(|| summaries.map(|_| 0), |s| s.received);
         let unread = received.map_or(0, |count| unread(seen_map, &c.key, count));
-        if let Ok(index) = i32::try_from(index) {
-            activity.push((unread == 0, std::cmp::Reverse(summary.map(|s| s.last_at)), index));
-        }
         let talk = summary.map(|s| fill(tr("{} messages", "сообщений: {}"), &[&s.count.to_string()]));
         let time = summary.map(|s| when(s.last_at, now)).unwrap_or_default();
         let last = if c.needs_signed_invite {
@@ -165,21 +169,51 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     app.set_contacts(model(rows));
     // 0.5.3B: the keys go with the list: the window must not read the state again from here
     address_book::set_keys(contacts);
-    activity.sort_unstable();
-    // More than ever fit: the card shows as many as it has room for.
-    let routes = app.global::<crate::ui::ContactRoutes>().get_rows();
-    let mut visible = Vec::new();
-    for (_, _, index) in activity {
-        let primary = routes.row_data(index as usize).filter(|r| r.glaux && r.peer >= 0)
-            .map_or(index, |r| r.peer);
-        if !visible.contains(&primary) { visible.push(primary); }
-        if visible.len() == 8 { break; }
-    }
-    app.set_recent_contacts(model(visible));
     let chat_index = open_chat.as_ref()
         .and_then(|key| contacts.iter().position(|contact| &contact.key == key))
         .and_then(|index| i32::try_from(index).ok())
         .unwrap_or(-1);
     app.set_chat_index(chat_index);
     fresh_unread
+}
+
+/// How many contacts Send offers before the owner types a name.
+const RECENT_PAYEES: usize = 5;
+
+/// The places in the contact list of those the owner paid last, newest
+/// first. A payment counts from its preparation, whatever became of it: the
+/// owner meant to pay this contact. Payees that are no contacts are left out.
+fn recent_payees<'a>(sends: &'a [SendRow], keys: &[&str], person: impl Fn(&'a str) -> &'a str) -> Vec<i32> {
+    let mut paid: Vec<(u64, usize)> = Vec::new();
+    for row in sends {
+        let Some(place) = row.to.as_deref().map(&person).and_then(|key| keys.iter().position(|known| *known == key)) else { continue };
+        let at = row.made.unwrap_or_default();
+        match paid.iter_mut().find(|(_, known)| *known == place) {
+            Some((latest, _)) => *latest = (*latest).max(at),
+            None => paid.push((at, place)),
+        }
+    }
+    paid.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    paid.into_iter().take(RECENT_PAYEES).filter_map(|(_, place)| i32::try_from(place).ok()).collect()
+}
+
+#[cfg(test)]
+mod recent_tests {
+    use super::*;
+
+    #[test]
+    fn send_offers_the_contacts_paid_last_newest_first() {
+        let pay = |to: Option<&str>, made: Option<u64>| SendRow { to: to.map(str::to_string), made, ..SendRow::default() };
+        let keys = ["anna", "paul", "shop", "mira", "nina", "max", "ilya"];
+        assert!(recent_payees(&[], &keys, |key| key).is_empty(), "nobody was paid: the list keeps its own order");
+        let sends = [
+            pay(Some("shop"), Some(100)), pay(Some("anna"), Some(300)), pay(Some("shop"), Some(250)),
+            pay(None, Some(400)), pay(Some("gone"), Some(500)), pay(Some("paul"), None),
+        ];
+        assert_eq!(recent_payees(&sends, &keys, |key| key), [0, 2, 1], "the latest payment to each, no payment by hand, no stranger");
+        let many: Vec<SendRow> = keys.iter().zip(1_u64..).map(|(key, at)| pay(Some(key), Some(at))).collect();
+        fn linked(key: &str) -> &str { if key == "shop" { "anna" } else { key } }
+        assert_eq!(recent_payees(&sends, &keys, linked), [0, 1], "a person paid by both ways is named once, by the first record");
+        assert_eq!(recent_payees(&many, &keys, |key| key), [6, 5, 4, 3, 2]);
+    }
 }

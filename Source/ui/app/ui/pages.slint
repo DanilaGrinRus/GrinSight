@@ -34,10 +34,25 @@ export global PayRequest {
     callback cancel(string);
 }
 
-export enum PaymentPhase { none, cancelled, syncing, recorded, review, sign, signing, tor-failed, relayed, queued, reply, issuer, accepted, broadcast, confirming, abandoned, invoice, reply-saved, pending, found, external }
+export enum PaymentPhase { none, cancelled, syncing, recorded, review, sign, signing, tor-failed, relayed, queued, reply, issuer, accepted, broadcast, confirming, abandoned, invoice, reply-saved, pending, found, external, copied }
+
+// 0.6.0: one step of a payment's way. state: 0 ahead, 1 done, 2 under way
+// and the owner's move, 3 under way and somebody else is waited for, 4 the
+// step the payment stopped at.
+export struct PaymentStep { text: string, state: int }
 
 export struct OpLine {
     phase: PaymentPhase,
+    // the way of an ordinary outgoing payment, when it has one: always five
+    // steps. Plain fields, not a list: two rows with the same way are equal.
+    has-steps: bool,
+    step-1: PaymentStep,
+    step-2: PaymentStep,
+    step-3: PaymentStep,
+    step-4: PaymentStep,
+    step-5: PaymentStep,
+    // what is with the money of this payment and whether it can be cancelled
+    steps-note: string,
     who: string,
     sub: string,
     amount: string,
@@ -54,6 +69,7 @@ export struct OpLine {
     kernel-excess: string,
     slate-id: string,
     operation-id: string,
+    reserved: string,
     can-return: bool,
     can-close-signing: bool,
     output-commit: string,
@@ -117,6 +133,7 @@ export component PaymentDiagnostics inherits Rectangle {
                 root.phase == PaymentPhase.pending ? @tr("No block yet. Check with the sender if the payment is delayed.") :
                 root.phase == PaymentPhase.found ? @tr("Output found on chain. No matching payment record in this wallet.") :
                 root.phase == PaymentPhase.external ? @tr("Total spent in this block. Check the wallet that made the payment for details.") :
+                root.phase == PaymentPhase.copied ? @tr("A record from the transfer file. It does not change the balance; the coins are found in the chain.") :
                 "";
         }
         if root.hint != "": Muted { text: root.hint; font-size: 13px; wrap: word-wrap; }
@@ -381,7 +398,7 @@ export component ChatBox inherits VerticalLayout {
                                 if l.kind == 4 && !l.mine: Btn { size: S; kind: primary; text: @tr("Pay…"); clicked => { PayRequest.pay(l.link); } }
                                 if l.kind == 4 && !l.mine: Btn { size: S; text: @tr("Decline"); clicked => { PayRequest.decline(l.link); } }
                                 if l.kind == 4 && l.mine: Btn { size: S; text: @tr("Cancel the request"); clicked => { PayRequest.cancel(l.link); } }
-                                VerticalLayout { alignment: center; Text { text: l.state != "" ? l.when + " · " + l.state : l.when; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; } }
+                                VerticalLayout { alignment: center; Text { text: l.state != "" ? l.when + " · " + l.state : l.when; color: l.warn ? Theme.warn : Theme.muted; font-size: 12px; wrap: word-wrap; } }
                             }
                         }
                     }
@@ -1283,48 +1300,117 @@ export component ProfileTransferSheet inherits Sheet {
     in property <string> error;
     in property <string> done-note;
     in-out property <string> path;
+    // 0.5.9: 0 saves a new file, 1 checks one that is there
+    in-out property <int> mode;
+    // what the check found: the lines to show, and whether the file is of another wallet
+    in property <[string]> found;
+    in property <bool> found-other;
+    in property <string> last-note;
+    // the exchange part cannot be read: a file without it only on the owner's word
+    in property <bool> exchange-unread;
+    in-out property <bool> without-exchange;
     callback choose();
     callback save(string, string, string, string);
+    callback choose-existing();
+    callback check(string, string);
+    callback mode-changed();
+    // the passwords, held here: a field that is not shown has no name to ask
+    private property <string> wallet-password;
+    private property <string> file-password;
+    private property <string> file-password-again;
     title: @tr("Profile transfer file");
     title-icon: Icons.file-text;
     can-close: !root.busy;
     row-spacing: 8px;
-    Muted {
+    Segmented {
+        Row {
+            Segment { text: @tr("Save a copy"); enabled: !root.busy; selected: root.mode == 0; clicked => { root.mode = 0; root.wallet-password = ""; root.file-password = ""; root.file-password-again = ""; root.mode-changed(); } }
+            Segment { text: @tr("Check a copy"); enabled: !root.busy; selected: root.mode == 1; clicked => { root.mode = 1; root.wallet-password = ""; root.file-password = ""; root.file-password-again = ""; root.mode-changed(); } }
+        }
+    }
+    if root.mode == 0: Muted {
         text: @tr("Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret.");
+        wrap: word-wrap;
+    }
+    if root.mode == 1: Muted {
+        text: @tr("The file is opened with its password and read. Nothing is written and this wallet is not changed.");
         wrap: word-wrap;
     }
     Muted {
         text: @tr("Keep your recovery words. You still need them to recover your coins.");
         color: Theme.warn; wrap: word-wrap;
     }
+    if root.last-note != "": Muted { text: root.last-note; wrap: word-wrap; }
     if !root.system-picker: HorizontalLayout {
         spacing: 8px;
-        Field { hint: @tr("New local file (.gst)"); text <=> root.path; enabled: !root.busy; input-height: 42px; horizontal-stretch: 1; }
-        Btn { text: @tr("Choose"); enabled: !root.busy; clicked => { root.choose(); } }
+        Field {
+            hint: root.mode == 1 ? @tr("Transfer file (.gst)") : @tr("New local file (.gst)");
+            text <=> root.path; enabled: !root.busy; input-height: 42px; horizontal-stretch: 1;
+        }
+        Btn { text: @tr("Choose"); enabled: !root.busy; clicked => { if (root.mode == 1) { root.choose-existing(); } else { root.choose(); } } }
     }
-    wallet := Field {
+    if root.system-picker && root.mode == 1: Muted {
+        text: root.path != "" ? @tr("The file is chosen. Enter its password.")
+            : @tr("The wallet locks while you choose the file. Unlock it, and this window comes back.");
+        color: root.path != "" ? Theme.state-ok : Theme.muted; wrap: word-wrap;
+    }
+    if root.system-picker && root.mode == 1: Btn {
+        text: root.path != "" ? @tr("Choose another file") : @tr("Choose the file");
+        enabled: !root.busy; clicked => { root.choose-existing(); }
+    }
+    if root.mode == 0: Field {
         label: @tr("Wallet password"); password-field: true; enabled: !root.busy; input-height: 42px;
-        accepted => { first.focus-it(); }
+        text <=> root.wallet-password;
     }
-    first := Field {
+    Field {
         label: @tr("File password"); password-field: true; enabled: !root.busy; input-height: 42px;
-        accepted => { second.focus-it(); }
+        text <=> root.file-password;
     }
-    second := Field { label: @tr("Once more"); password-field: true; enabled: !root.busy; input-height: 42px; }
-    Muted {
+    if root.mode == 0: Field {
+        label: @tr("Once more"); password-field: true; enabled: !root.busy; input-height: 42px;
+        text <=> root.file-password-again;
+    }
+    if root.mode == 0: Muted {
         text: @tr("Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8.");
         wrap: word-wrap;
     }
     if root.error != "": Muted { text: root.error; color: Theme.warn; wrap: char-wrap; }
+    if root.mode == 0 && root.exchange-unread: WalletCheckBox {
+        text: @tr("Save without the exchange");
+        detail: @tr("Its sign-in and any unfinished order, deposit or withdrawal will not be in the file.");
+        enabled: !root.busy;
+        checked <=> root.without-exchange;
+    }
     if root.done-note != "": Muted { text: root.done-note; color: Theme.state-ok; wrap: word-wrap; }
-    Btn {
+    if root.mode == 1 && root.found.length > 0: Card {
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            for line[i] in root.found: Text {
+                text: line;
+                color: i == 0 ? (root.found-other ? Theme.warn : Theme.state-ok) : Theme.text;
+                font-size: 14px;
+                font-weight: i == 0 ? 600 : 400;
+                wrap: word-wrap;
+            }
+        }
+    }
+    if root.mode == 0: Btn {
         kind: primary; busy: root.busy; busy-text: @tr("Saving…"); text: @tr("Save to a file");
-        enabled: !root.busy && (root.system-picker || root.path != "") && wallet.text != "" && first.text != "" && second.text != "";
+        enabled: !root.busy && (!root.exchange-unread || root.without-exchange) && (root.system-picker || root.path != "") && root.wallet-password != "" && root.file-password != "" && root.file-password-again != "";
         clicked => {
-            root.save(wallet.text, first.text, second.text, root.path);
-            wallet.clear();
-            first.clear();
-            second.clear();
+            root.save(root.wallet-password, root.file-password, root.file-password-again, root.path);
+            root.wallet-password = "";
+            root.file-password = "";
+            root.file-password-again = "";
+        }
+    }
+    if root.mode == 1: Btn {
+        kind: primary; busy: root.busy; busy-text: @tr("Checking…"); text: @tr("Check the file");
+        enabled: !root.busy && root.path != "" && root.file-password != "";
+        clicked => {
+            root.check(root.file-password, root.path);
+            root.file-password = "";
         }
     }
 }

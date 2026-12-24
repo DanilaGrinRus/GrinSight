@@ -98,6 +98,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     && !self.core.send_locked(&op) && self.core.armed_at(&op).is_none()
                     && self.core.send_cancel(&op).is_ok()
                 {
+                    // The inputs are free either way; a reply left behind only takes a place.
+                    let _ = self.core.give_up_own_draft(&op, &prepared.s1);
                     return Err(fail(-32026, "collect_cancelled", "unsigned collection cancelled"));
                 }
                 return Err(err);
@@ -109,11 +111,11 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     pub(super) fn rpc_history(&mut self) -> Result<Value, Fail> {
         let basis = self.wallet_basis();
         let history_is_current = self.history_is_current(basis.state);
-        let sends: Vec<Value> = self
-            .core
-            .sends()
+        let outgoing = self.core.sends_with_reservations();
+        let replacements = self.core.active_replacements();
+        let sends: Vec<Value> = outgoing
             .into_iter()
-            .map(|(op, st, amount, fee)| {
+            .map(|(op, st, amount, fee, reserved)| {
                 let observed = self.core.send_kernel_height(&op);
                 let excess = self.core.send_kernel_excess(&op);
                 let historical = (history_is_current && observed.is_none())
@@ -123,12 +125,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 } else {
                     (0, 0, 0)
                 };
-                json!({
+                let mut row = json!({
                     "op": hex(&op),
                     "state": if historical.is_some() { "confirmed" } else { self.outgoing_state(&op, st) },
                     "amount": amount.to_string(),
                     "fee": fee.to_string(),
                     "delivery": self.core.delivery_status(&op).map(delivery_name),
+                    "delivery_expires_at": self.core.delivery_deadline(&op),
                     "reply_held": self.core.send_held(&op).is_some() || self.core.send_waiting_for_chain(&op),
                     "reply_needs_signature": self.reply_needs_signature(&op),
                     "auto_finalizing_seconds": historical.is_none().then(|| self.auto_finalizing_seconds(&op, st)).flatten(),
@@ -155,16 +158,22 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "broadcast_accepted": accepted > 0,
                     "broadcast_pending": unknown > 0 && rejected == 0,
                     "replaces": self.core.send_replaces(&op).map(|id| hex(&id)),
-                    "replaced_by": self.core.send_replaced_by(&op).map(|id| hex(&id)),
+                    "replaced_by": replacements.get(&op).map(|id| hex(id)),
                     "made_height": self.core.send_made_height(&op),
                     "signed": excess.is_some(),
-                })
+                });
+                if let Some(value) = reserved {
+                    row["reserved"] = Value::String(value.to_string());
+                }
+                row
             })
             .collect();
+        drop(replacements);
         let drafts = self.core.incomings();
         let incoming: Vec<Value> = drafts.into_iter()
             .map(|(id, value, abandoned)| {
                 let evidence = self.core.observe_incoming(&id, basis.state, basis.k_conf);
+                let found_by = self.core.incoming_found_by(&id);
                 let request = self.core.incoming_request(&id);
                 let fee = request.as_deref()
                     .and_then(|s1| fly_paycore_wallet::slate_summary(s1).ok())
@@ -186,6 +195,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "signature_unknown": self.core.invoice_signature_unknown(&id),
                     "can_close_signing": self.core.invoice_can_close_interrupted(&id),
                     "kernel_height": self.core.incoming_kernel_height(&id),
+                    // its block passed while the wallet was away and the search
+                    // found the money: in the chain by this block, and whether
+                    // that is deep enough for "received"
+                    "found_by_height": found_by,
+                    "found_settled": found_by.is_some_and(|by| basis.state == fly_paycore_wallet::ChainState::AtTip
+                        && self.core.tip_height().and_then(|tip| tip.checked_sub(by))
+                            .is_some_and(|above| above.saturating_add(1) >= basis.k_conf)),
                     "kernel_excess": self.core.incoming_kernel_excess(&id).map(|e| hex(&e)),
                     "made_height": self.core.incoming_made_height(&id),
                     "reply_kept": self.core.incoming_reply(&id).is_some(),
@@ -219,11 +235,34 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .into_iter()
             .map(|(height, value, outputs)| json!({ "height": height, "amount": value.to_string(), "outputs": outputs }))
             .collect();
+        // payments of a copy this profile was restored from: shown, not counted
+        let past: Vec<Value> = self
+            .core
+            .past_payments()
+            .iter()
+            .map(|p| {
+                json!({
+                    "op": p.op,
+                    "slate_id": p.slate_id,
+                    "incoming": p.incoming,
+                    "invoice": p.invoice,
+                    "amount": p.amount.to_string(),
+                    "fee": p.fee.map(|fee| fee.to_string()),
+                    "at": p.at,
+                    "contact": p.contact,
+                    "recipient": p.recipient,
+                    "excess": p.excess,
+                    "height": p.height,
+                    "height_bound": p.height_bound,
+                    "proof": p.proof.is_some(),
+                })
+            })
+            .collect();
         let k_conf = basis.k_conf;
         // Time for sender notes must describe this exact, fully scanned snapshot.
         let receipt_time = if basis.signing_tip().is_some() && !self.core.old_search_running()
             && (self.feed.is_none() || self.at_tip) { basis.confirmed_time } else { None };
-        Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "spent_elsewhere": spent_elsewhere,
+        Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "spent_elsewhere": spent_elsewhere, "past": past,
             "at_tip": basis.state == fly_paycore_wallet::ChainState::AtTip, "receipt_time": receipt_time,
             "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
     }

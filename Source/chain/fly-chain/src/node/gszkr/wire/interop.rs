@@ -11,9 +11,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
+use grin_util::ToHex;
 
 struct Case {
     data: Value,
@@ -38,7 +36,7 @@ impl Case {
             assert!(size > 0 && size <= FILE_LIMIT as u64);
             *out = fs::read(path)?;
             assert_eq!(
-                hex(&Sha256::digest(&out)),
+                Sha256::digest(&out).to_hex(),
                 expected["sha256"].as_str().unwrap()
             );
         }
@@ -48,13 +46,13 @@ impl Case {
     fn check_catalog(&self, offer: Offer) {
         let suffix = offer.version as u8;
         assert_eq!(
-            hex(&offer.catalog()),
+            offer.catalog().to_hex(),
             self.data[format!("catalog_v{suffix}_hex")]
                 .as_str()
                 .unwrap()
         );
         assert_eq!(
-            hex(&offer.id),
+            offer.id.to_hex(),
             self.data[format!("pair_id_v{suffix}")].as_str().unwrap()
         );
     }
@@ -79,7 +77,7 @@ impl Case {
         let header = pair.header();
         let expected = &self.data["check"];
         assert_eq!(expected["height"], header.height);
-        assert_eq!(expected["hash"], hex(&fly_chain_headers::hash_bytes(header)));
+        assert_eq!(expected["hash"], fly_chain_headers::hash_bytes(header).to_hex());
         assert_eq!(expected["work"], header.pow.total_difficulty.to_num());
         assert_eq!(expected["kernels"], pair.kernels());
         assert_eq!(expected["leaves"], header.output_mmr_count());
@@ -142,7 +140,7 @@ impl Case {
                 "GSZKR H={} v{} catalog={} all four parts match",
                 offer.height,
                 version as u8,
-                hex(&offer.id)
+                offer.id.to_hex()
             );
         }
         Ok(())
@@ -220,13 +218,13 @@ fn check_catalogs(fixture: &Fixture) -> io::Result<()> {
 
 use std::{
     io::BufRead,
-    process::{Child, Command, Stdio},
+    process::{Child, ChildStdout, Command, Stdio},
     sync::mpsc,
-    thread,
+    thread::{self, JoinHandle},
 };
 
 // Only the child started by this test is stopped, including on assertion failures.
-struct Worker(Child);
+pub(super) struct Worker(pub(super) Child);
 impl Drop for Worker {
     fn drop(&mut self) {
         if !matches!(self.0.try_wait(), Ok(Some(_))) {
@@ -234,6 +232,25 @@ impl Drop for Worker {
         }
         let _ = self.0.wait();
     }
+}
+
+/// The event a started worker reports once it serves. Drop the worker before
+/// joining the returned reader: it ends only with the worker's output.
+pub(super) fn serving(stdout: ChildStdout) -> io::Result<(Value, JoinHandle<()>)> {
+    let (send, recv) = mpsc::channel();
+    let reader = thread::spawn(move || {
+        for line in io::BufReader::new(stdout).lines().map_while(Result::ok) {
+            if let Ok(event) = serde_json::from_str::<Value>(&line) {
+                if event["event"] == "serving" {
+                    let _ = send.send(event);
+                }
+            }
+        }
+    });
+    let event = recv
+        .recv_timeout(Duration::from_secs(45))
+        .map_err(io::Error::other)?;
+    Ok((event, reader))
 }
 
 fn command(exe: &Path) -> Command {
@@ -250,20 +267,7 @@ fn reference_server(exe: &Path, case: &Case, pair: &VerifiedPair) -> io::Result<
             .stdout(Stdio::piped())
             .spawn()?,
     );
-    let stdout = child.0.stdout.take().unwrap();
-    let (send, recv) = mpsc::channel();
-    let reader = thread::spawn(move || {
-        for line in io::BufReader::new(stdout).lines().map_while(Result::ok) {
-            if let Ok(event) = serde_json::from_str::<Value>(&line) {
-                if event["event"] == "serving" {
-                    let _ = send.send(event);
-                }
-            }
-        }
-    });
-    let event = recv
-        .recv_timeout(Duration::from_secs(45))
-        .map_err(io::Error::other)?;
+    let (event, reader) = serving(child.0.stdout.take().unwrap())?;
     let addr: SocketAddr = event["listen"]
         .as_str()
         .unwrap()
@@ -340,7 +344,7 @@ fn both_directions(fixture: &Fixture) -> io::Result<()> {
     assert!(exe.is_absolute());
     let mut hash = Sha256::new();
     io::copy(&mut fs::File::open(&exe)?, &mut hash)?;
-    assert_eq!(hex(&hash.finalize()), fixture.sha256);
+    assert_eq!(hash.finalize().to_hex(), fixture.sha256);
     each_case(fixture, |case| {
         let (pair, range) = case.verified()?;
         reference_server(&exe, &case, &pair)?;

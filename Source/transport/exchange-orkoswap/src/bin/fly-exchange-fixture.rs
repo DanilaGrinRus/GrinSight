@@ -27,7 +27,7 @@ impl Api for Loopback {
         tokio::time::timeout(Duration::from_secs(3), async {
             let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, self.0))
                 .await
-                .map_err(|_| Failure::Unavailable)?;
+                .map_err(|_| Failure::NotSent)?;
             account_request(stream, call).await
         })
         .await

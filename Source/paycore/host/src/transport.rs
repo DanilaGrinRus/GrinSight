@@ -3,13 +3,17 @@
 //! unknown. Restart only after the previous process has released its files.
 use fly_paycore_bridge::pipe::{Config, PipeMailbox, Starting};
 use fly_paycore_bridge::ports::{Envelope, Incoming, Mailbox, Published, TransportSpec};
+use crate::chain::update;
 use crate::connection::Way;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// How long a sealed message may wait at relays, in seconds.
-const DELIVERY_WINDOW_SECS: u32 = 15 * 60;
+/// How long a sealed payment message (a request or its reply) may wait at
+/// relays, in seconds: the longest the protocol allows. Chat keeps its own
+/// short window in the transport. The signing rules do not depend on this:
+/// a payment whose sender locked the wallet still cannot be signed.
+const DELIVERY_WINDOW_SECS: u32 = 7 * 24 * 60 * 60;
 /// Longest wait for a relay to acknowledge, in milliseconds.
 const PUBLISH_TIMEOUT_MS: u32 = 20_000;
 /// How long one contact is polled for a message, in milliseconds.
@@ -79,18 +83,21 @@ pub struct Report {
     /// What the running transport says is in its way (the relay cannot be
     /// reached, the relay refused and why), if anything. Words to show.
     pub problem: Option<String>,
+    /// What hinders a transport that still gets through: some of its relays
+    /// do not answer. Words to show; nothing is decided on them.
+    pub notice: Option<String>,
+    /// Failures in a row: the process did not start, did not become ready,
+    /// or stopped by itself before it had worked for five minutes.
+    pub failures: u32,
 }
+
+/// The longest pause before a failed transport is started again. Shorter
+/// than for the chain process: a start can fail for the network alone, and
+/// the owner should not wait long after the network is back.
+const LONGEST_PAUSE: Duration = Duration::from_secs(120);
 
 /// Shared between the worker, which writes it, and the interface's thread.
 pub type SharedReport = Arc<Mutex<Report>>;
-
-fn update(report: &SharedReport, change: impl FnOnce(&mut Report)) {
-    let mut slot = match report.lock() {
-        Ok(slot) => slot,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    change(&mut slot);
-}
 
 enum Stage {
     Starting(Starting),
@@ -112,6 +119,10 @@ pub struct HostMailbox {
     report: SharedReport,
     /// Nostr route and bridge revision at launch.
     turn: u64,
+    /// Failures in a row, see `Report::failures`.
+    failures: u32,
+    /// When the running helper became ready.
+    ready_since: Option<Instant>,
 }
 
 impl HostMailbox {
@@ -143,6 +154,8 @@ impl HostMailbox {
             stage: Stage::Down(Instant::now()),
             report,
             turn: 0,
+            failures: 0,
+            ready_since: None,
         };
         if launcher.invalid_preferences {
             mailbox.stage = Stage::Off;
@@ -161,6 +174,9 @@ impl HostMailbox {
     /// Stop the helper while the selected route is unavailable.
     fn rest(&mut self) {
         self.stage = Stage::Off;
+        // Resting is the owner's choice, not a failure of the helper.
+        self.failures = 0;
+        self.ready_since = None;
         let reason = if self.launcher.off.way() == Some(Way::Pending) {
             "a network connection has not been selected"
         } else {
@@ -170,6 +186,8 @@ impl HostMailbox {
             r.phase = Phase::Down;
             r.error = Some(reason.to_string());
             r.problem = None;
+            r.notice = None;
+            r.failures = 0;
         });
     }
 
@@ -199,19 +217,33 @@ impl HostMailbox {
                     r.phase = Phase::Starting;
                     r.error = None;
                     r.problem = None;
+                    r.notice = None;
                     r.starts = r.starts.saturating_add(1);
                 });
             }
-            Err(why) => self.down(why),
+            Err(why) => self.fail(why),
         }
     }
 
+    /// The helper did not start, or stopped by itself.
+    fn fail(&mut self, why: String) {
+        if self.ready_since.is_some_and(|since| since.elapsed() >= crate::chain::STEADY) {
+            self.failures = 0;
+        }
+        self.failures = self.failures.saturating_add(1);
+        let failures = self.failures;
+        self.down(why);
+        update(&self.report, |r| r.failures = failures);
+    }
+
     fn down(&mut self, why: String) {
+        self.ready_since = None;
         self.stage = Stage::Down(Instant::now());
         update(&self.report, |r| {
             r.phase = Phase::Down;
             r.error = Some(why.chars().take(200).collect());
             r.problem = None;
+            r.notice = None;
         });
     }
 
@@ -226,6 +258,10 @@ impl HostMailbox {
                 && crate::chain::nostr_turn(&self.launcher.off) != self.turn => {
                 // Drop the old helper before opening its files on the new route.
                 self.stage = Stage::Down(Instant::now());
+                // A new route is a new start: earlier failures do not count against it.
+                self.failures = 0;
+                self.ready_since = None;
+                update(&self.report, |r| r.failures = 0);
                 self.launch();
             }
             _ => {}
@@ -237,20 +273,21 @@ impl HostMailbox {
                 Some(Ok(mut mailbox)) => {
                     mailbox.split_publications();
                     self.stage = Stage::Ready(mailbox);
+                    self.ready_since = Some(Instant::now());
                     if !self.contacts_pending {
                         update(&self.report, |r| r.phase = Phase::Ready);
                     }
                 }
-                Some(Err(why)) => self.down(why),
+                Some(Err(why)) => self.fail(why),
             },
             Stage::Ready(mailbox) => {
                 mailbox.poll_publication();
                 if !mailbox.alive() {
-                    self.down("the transport stopped".to_string());
+                    self.fail("the transport stopped".to_string());
                 }
             }
             Stage::Down(since) => {
-                if since.elapsed() >= self.launcher.retry {
+                if since.elapsed() >= crate::chain::pause(self.launcher.retry, self.failures, LONGEST_PAUSE) {
                     self.launch();
                 }
             }
@@ -305,12 +342,16 @@ impl HostMailbox {
         let Some(mailbox) = self.live() else { return Published::Busy };
         let result = send(mailbox);
         let problem = mailbox.problem();
-        self.tell(problem);
+        let notice = if problem.is_none() { mailbox.notice() } else { None };
+        self.tell(problem, notice);
         result
     }
 
-    fn tell(&mut self, problem: Option<String>) {
-        update(&self.report, |r| r.problem = problem);
+    fn tell(&mut self, problem: Option<String>, notice: Option<String>) {
+        update(&self.report, |r| {
+            r.problem = problem;
+            r.notice = notice;
+        });
     }
 }
 
@@ -407,7 +448,8 @@ impl Mailbox for HostMailbox {
         }
         if incoming.is_none() {
             let problem = mailbox.problem();
-            self.tell(problem);
+            let notice = if problem.is_none() { mailbox.notice() } else { None };
+            self.tell(problem, notice);
         }
         incoming
     }
@@ -488,6 +530,12 @@ mod tests {
         let seen = |r: &SharedReport| r.lock().map(|report| report.clone()).checked();
         assert_eq!((seen(&report)?.phase, seen(&report)?.starts), (Phase::Down, 0));
         assert_eq!(seen(&report)?.error.as_deref(), Some("the transport process could not be started"));
+        assert_eq!(seen(&report)?.failures, 1, "a program that is not there is a failure");
+        let half = Duration::from_secs(30);
+        assert_eq!(
+            [1, 2, 3, 4, 40].map(|n| crate::chain::pause(half, n, LONGEST_PAUSE).as_secs()), [30, 60, 120, 120, 120],
+            "the pause doubles with every failure in a row up to two minutes",
+        );
         let envelope = Envelope {
             event_id: [5; 32],
             bytes: vec![6; 10],

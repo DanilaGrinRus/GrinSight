@@ -7,11 +7,9 @@
 //! transport) or through a Tor that already works. TLS is to
 //! `bridges.torproject.org` itself, checked against the compiled-in
 //! authorities, whatever carries it.
+use crate::exchange::{exchange, Fault};
 use rustls::pki_types::ServerName;
-use rustls::{ClientConfig, ClientConnection, RootCertStore, StreamOwned};
-use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// The service's host, for TLS and HTTP.
@@ -59,50 +57,26 @@ pub struct Bridges {
     pub country: Option<String>,
 }
 
-fn config() -> Result<Arc<ClientConfig>, MoatError> {
-    let mut roots = RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    let provider = Arc::new(crate::tls::tls_provider());
-    let mut config = ClientConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()
-        .map_err(|_| MoatError::Connect)?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
-    config.resumption = rustls::client::Resumption::disabled();
-    Ok(Arc::new(config))
+impl From<Fault> for MoatError {
+    fn from(fault: Fault) -> Self {
+        match fault {
+            Fault::Connect => MoatError::Connect,
+            Fault::Late => MoatError::Late,
+            Fault::Large => MoatError::Answer,
+        }
+    }
 }
 
 /// One request to the service over `socket`: `path` under `/moat`, with the
 /// JSON `body`; the body of a 200 answer.
 fn post(socket: TcpStream, path: &str, body: &str, deadline: Instant) -> Result<Vec<u8>, MoatError> {
-    let socket = crate::deadline::Socket(socket, deadline);
-    let failure = |error| if crate::deadline::late(&error) { MoatError::Late } else { MoatError::Connect };
     let name = ServerName::try_from(HOST).map_err(|_| MoatError::Connect)?;
-    let connection = ClientConnection::new(config()?, name).map_err(|_| MoatError::Connect)?;
-    let mut tls = StreamOwned::new(connection, socket);
     // HTTP/1.0: the answer ends with the connection, never in chunks
     let request = format!(
         "POST /moat{path} HTTP/1.0\r\nHost: {HOST}\r\nContent-Type: application/vnd.api+json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    tls.write_all(request.as_bytes()).map_err(failure)?;
-    tls.flush().map_err(failure)?;
-    let mut answer = Vec::new();
-    let mut chunk = [0u8; 8192];
-    loop {
-        if Instant::now() >= deadline { return Err(MoatError::Late); }
-        match tls.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(n) => {
-                answer.extend_from_slice(chunk.get(..n).unwrap_or_default());
-                if answer.len() > MOST {
-                    return Err(MoatError::Answer);
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-            Err(e) => return Err(failure(e)),
-        }
-    }
+    let answer = exchange(socket, name, request.as_bytes(), MOST, deadline)?;
     match crate::http::close_response(&answer) {
         Some((200, body)) => Ok(body.to_vec()),
         _ => Err(MoatError::Answer),

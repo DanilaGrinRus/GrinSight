@@ -109,7 +109,6 @@ pub(super) fn saved_point_height(reply: &Value) -> Option<u64> {
 pub(super) enum NetworkChange {
     Tor(bool),
     Nostr(bool),
-    Direct(bool),
 }
 
 impl NetworkChange {
@@ -117,7 +116,6 @@ impl NetworkChange {
         let (name, on) = match self {
             Self::Tor(on) => ("tor", on),
             Self::Nostr(on) => ("nostr", on),
-            Self::Direct(on) => ("direct", on),
         };
         (name, if on { "on" } else { "off" })
     }
@@ -234,7 +232,6 @@ pub(super) fn publish_network(app: &App, configuration: crate::NetworkConfigurat
     settings.set_apply_error(SharedString::new());
     app.set_tor_on(!policy.tor_off);
     app.set_nostr_on(!policy.nostr_off);
-    app.set_direct_post(policy.direct);
 }
 
 pub(super) fn network_failed(app: &App, why: &str) {

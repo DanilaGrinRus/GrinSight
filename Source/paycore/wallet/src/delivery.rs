@@ -18,7 +18,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         contact: [u8; 32],
         seal: &mut dyn FnMut(&[u8]) -> Result<Envelope, String>,
     ) -> Result<Prepared, CoreError> {
-        if late && self.st.any_contested() {
+        if late && self.contested() {
             return Err(CoreError::Refused("a contested operation exists"));
         }
         // before a slate exists or the transport is asked for anything
@@ -275,6 +275,14 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
         self.commit_sealed(Event::Cancelled { op: *op })?;
         Ok(())
+    }
+
+    /// When the sealed request of an operation stops waiting for its
+    /// recipient (Unix seconds), if it has automatic delivery. A reply to a
+    /// request the recipient already took may still come after it.
+    pub fn delivery_deadline(&self, op: &OpId) -> Option<u64> {
+        let d = self.st.sends.get(&state::hex(op))?.delivery.as_ref()?;
+        (d.expires_at != 0).then_some(d.expires_at)
     }
 
     /// The contact an operation's S1 was sent to, if it has automatic
@@ -548,7 +556,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         s2: &[u8],
         before_arm: impl FnOnce() -> Result<(), CoreError>,
     ) -> Result<(Sealed, SendRec), CoreError> {
-        if self.st.any_contested() {
+        if self.contested() {
             return Err(CoreError::Refused("a contested operation exists"));
         }
         let picked = self
@@ -561,7 +569,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
                 .keychain
                 .commit(picked.change, &id, SwitchCommitmentType::Regular)
                 .map_err(|_| CoreError::Build)?;
-            if self.st.outputs.contains_key(&state::hex(&commit.0)) {
+            if self.st.commitment_known(&commit.0) {
                 return Err(CoreError::RepeatedCommitment);
             }
             Some((id.to_bytes().to_vec(), picked.change, commit.0.to_vec()))

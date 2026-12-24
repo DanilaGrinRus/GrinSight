@@ -33,7 +33,9 @@
 //! through Tor go out over those connections, from this computer's
 //! address: as a stem to one of them, and when the stem's time is up
 //! announced to all of them, after which one at a time is asked whether it
-//! holds it.
+//! holds it, and it is announced again every so often until one does. The
+//! node the stem went to can hand it straight back without passing it on,
+//! so its word alone does not stop the announcement.
 //!
 //! This program does not remember what it sent when it is started again:
 //! a list of the wallet's transactions is not left on disk. The wallet
@@ -56,7 +58,8 @@ use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
 /// Transactions kept track of at a time. When there is no room, one that
-/// is in a block makes way; if none is, a new transaction is not taken.
+/// is in a block makes way, or else one whose inputs are gone from the
+/// verified chain; if there is neither, a new transaction is not taken.
 pub const MAX_SENT: usize = 16;
 
 mod observation;
@@ -69,6 +72,17 @@ pub const ASK_EVERY: Duration = Duration::from_secs(if cfg!(feature = "test-net"
 /// Between two announcements through Tor of a transaction no node has
 /// handed back.
 pub const RESEND_EVERY: Duration = Duration::from_secs(if cfg!(feature = "test-net") { 2 } else { 300 });
+/// Between two announcements over this program's own connections of a
+/// transaction no node was found to hold: the first can be lost, and nodes
+/// connected later have not heard of it.
+pub const ANNOUNCE_EVERY: Duration = Duration::from_secs(if cfg!(feature = "test-net") { 5 } else { 300 });
+/// How long a node's word that it holds a directly sent transaction is
+/// relied on while the transaction is in no block.
+pub const SEEN_FOR: Duration = Duration::from_secs(30 * 60);
+/// Said when a new transaction is not taken for want of room.
+pub const FULL: &str = "too many transactions are waiting to be confirmed";
+/// Said when the inputs of a transaction are not in the verified chain.
+pub const SPENT: &str = "the coins it spends are no longer in the verified chain, another transaction may have spent them";
 /// After a try through Tor failed, before the next.
 pub const RETRY_AFTER: Duration = Duration::from_secs(if cfg!(feature = "test-net") { 1 } else { 60 });
 
@@ -191,12 +205,31 @@ pub fn in_chain(tx: &Transaction, live: &Live) -> bool {
         && inputs.iter().all(|input| live.unspent(&input.commitment().0).is_none())
 }
 
+/// Whether an input of `tx` is gone from the verified state and `tx` is not
+/// what took it. It can be mined only if the chain turns.
+fn spent_elsewhere(tx: &Transaction, live: &Live) -> bool {
+    let inputs: Vec<CommitWrapper> = tx.inputs().into();
+    inputs.iter().any(|input| live.unspent(&input.commitment().0).is_none()) && !in_chain(tx, live)
+}
+
+/// Why `tx` is not to be handed to the sending thread now, in words, or
+/// `None` if it may go.
+pub fn held_back(tx: &Transaction, live: Option<&Live>) -> Option<&'static str> {
+    let Some(live) = live else { return Some(crate::send::HELD) };
+    match fits(tx, live) {
+        Ok(()) => None,
+        Err(Refusal::Input) if spent_elsewhere(tx, live) => Some(SPENT),
+        Err(_) => Some(crate::send::HELD),
+    }
+}
+
 /// Where a transaction that was sent stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Stage {
     /// Given to one node as a stem transaction.
     Stem { at: Instant },
-    /// Announced by this program.
+    /// Announced by this program; `at` is when it last was over its own
+    /// connections, or first was through Tor.
     Open { at: Instant, asked: Option<Instant> },
 }
 
@@ -345,6 +378,8 @@ pub struct Outbox {
     /// Whether that trouble was a failure of Tor, and not a node's refusal
     /// or this program holding the transaction back.
     trouble_tor: bool,
+    /// The last new transaction was not taken: there was no room.
+    turned_away: bool,
 }
 
 impl Outbox {
@@ -404,13 +439,24 @@ impl Outbox {
 
     /// Why a transaction is not out, in words, while it is not.
     pub fn trouble(&self) -> Option<&str> {
+        let tried = self.try_trouble();
+        // a failure of Tor is said first: the owner can answer it
+        if self.turned_away && !(self.trouble_tor && tried.is_some())
+            && self.sent.len() >= MAX_SENT && self.sent.iter().all(|sent| sent.mined.is_none()) {
+            return Some(FULL);
+        }
+        tried
+    }
+
+    /// Why the last try through Tor did not send, while that matters.
+    fn try_trouble(&self) -> Option<&str> {
         self.trouble.as_deref().filter(|_| self.sent.iter().any(|sent| matches!(sent.route, Route::Tor { .. }) && sent.mined.is_none() && !sent.seen))
     }
 
     /// Whether the trouble said by [`trouble`](Self::trouble) is Tor's: only
     /// then is the owner asked about the direct way.
     pub fn tor_trouble(&self) -> bool {
-        self.trouble_tor && self.trouble().is_some()
+        self.trouble_tor && self.try_trouble().is_some()
     }
 
     /// Whether any transaction is kept track of that is not in a block.
@@ -494,12 +540,17 @@ impl Outbox {
             return (Posted::Rejected, None);
         }
         if self.sent.len() >= MAX_SENT {
-            // the one longest in a block makes way
-            let Some(oldest) = (0..self.sent.len()).filter(|at| self.sent.get(*at).is_some_and(|sent| sent.mined.is_some())).min_by_key(|at| self.sent.get(*at).and_then(|sent| sent.mined)) else {
+            // the one longest in a block makes way; or the oldest whose
+            // inputs are gone - not before room is needed, because a turn
+            // of the chain can bring them back
+            let mined = (0..self.sent.len()).filter(|at| self.sent.get(*at).is_some_and(|sent| sent.mined.is_some())).min_by_key(|at| self.sent.get(*at).and_then(|sent| sent.mined));
+            let Some(oldest) = mined.or_else(|| self.sent.iter().position(|sent| spent_elsewhere(&sent.tx, live))) else {
+                self.turned_away = true;
                 return (Posted::Unknown, None);
             };
             self.sent.remove(oldest);
         }
+        self.turned_away = false;
         let mut sent = Sent {
             observation: Default::default(),
             excesses: known,
@@ -551,6 +602,12 @@ impl Outbox {
     /// of Tor: the transaction stays with Tor and is tried again.
     pub fn sent(&mut self, key: &[[u8; 33]], result: Result<(), crate::send::Failed>, now: Instant, peers: &[SocketAddr]) -> Option<Do> {
         let direct = self.direct();
+        // Tor still keeps another payment back: a try this program held back
+        // itself must not hide the reason the owner can answer.
+        let tor_keeps_another = self.trouble_tor && self.trouble.is_some() && self.sent.iter().any(|other| {
+            other.excesses != key && !other.not_tor && !other.seen && other.mined.is_none()
+                && matches!(other.route, Route::Tor { failed: Some(_), .. } | Route::Tor { busy: true, .. })
+        });
         let sent = self.sent.iter_mut().find(|sent| sent.excesses == key)?;
         let Route::Tor { tries, .. } = sent.route else {
             return None;
@@ -586,6 +643,9 @@ impl Outbox {
                         return Some(todo);
                     }
                 }
+                if failed.cause == crate::send::Cause::Held && tor_keeps_another {
+                    return None;
+                }
                 self.trouble_tor = failed.cause == crate::send::Cause::Tor;
                 self.trouble = Some(failed.why);
                 None
@@ -608,9 +668,15 @@ impl Outbox {
                 continue;
             }
             // Every match must be complete within this single verified transaction.
+            sent.observation.add(source, received, crate::node::clock_ms() / 60_000);
+            // The node that got the stem can hand it back without passing
+            // it on: that does not show that the network has it.
+            if sent.observation.echo(source) {
+                continue;
+            }
             any |= !sent.seen;
             sent.seen = true;
-            sent.observation.add(source, received, crate::node::clock_ms() / 60_000);
+            sent.observation.seen(received);
         }
         any
     }
@@ -643,12 +709,19 @@ impl Outbox {
     /// announced, and so again every so often. Over this program's own
     /// connections `peers`: a stem whose time is up is announced to all of
     /// them; an announced transaction no node was found to hold is asked
-    /// for, one node at a time.
+    /// for, one node at a time, and announced again every so often. One that
+    /// a node held long ago and that is in no block is treated so again.
     pub fn tend(&mut self, now: Instant, peers: &[SocketAddr]) -> Vec<Do> {
         let mut due = Vec::new();
         if self.paused { return due; }
         let direct = self.direct();
         for sent in &mut self.sent {
+            // Only on the direct way: a node reached through Tor refuses a
+            // transaction it still holds, which would look like trouble.
+            if sent.seen && sent.route == Route::Direct && (direct || sent.direct)
+                && !peers.is_empty() && sent.observation.stale(now) {
+                sent.seen = false;
+            }
             if sent.mined.is_some() || sent.seen {
                 continue;
             }
@@ -695,6 +768,16 @@ impl Outbox {
             }
             match sent.stage {
                 Stage::Stem { at } if now.saturating_duration_since(at) >= STEM_FOR => {
+                    sent.stage = Stage::Open { at: now, asked: None };
+                    due.push(Do::Announce {
+                        to: peers.to_vec(),
+                        tx: Box::new(sent.tx.clone()),
+                    });
+                }
+                // only after a question since the last announcement had
+                // its time to be answered
+                Stage::Open { at, asked: Some(asked) } if now.saturating_duration_since(asked) >= ASK_EVERY
+                    && now.saturating_duration_since(at) >= ANNOUNCE_EVERY => {
                     sent.stage = Stage::Open { at: now, asked: None };
                     due.push(Do::Announce {
                         to: peers.to_vec(),

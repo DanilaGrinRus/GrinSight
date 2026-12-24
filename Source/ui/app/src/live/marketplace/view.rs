@@ -163,22 +163,12 @@ pub(super) fn book(detail: &Value, asset: &str) -> Option<Book> {
     })
 }
 
-fn clock(seconds: u64) -> String {
-    let part = |unit: u64, wrap: u64| {
-        seconds
-            .checked_div(unit)
-            .and_then(|value| value.checked_rem(wrap))
-            .unwrap_or(0)
-    };
-    format!("{:02}:{:02}:{:02}", part(3_600, 24), part(60, 60), part(1, 60))
-}
-
 /// When something happened: the UTC clock within a day, otherwise how many
 /// days ago.
 pub(super) fn when(time: u64, now: u64) -> String {
     let age = now.saturating_sub(time);
     if age < DAY {
-        clock(time)
+        crate::files::hms(time)
     } else {
         let days = age.checked_div(DAY).unwrap_or(0);
         tr("{} d ago", "{} дн. назад").replace("{}", &days.to_string())

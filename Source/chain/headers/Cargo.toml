@@ -35,8 +35,5 @@ required-features = ["testkit"]
 name = "make_hints"
 required-features = ["history-proof"]
 
-[[example]]
-name = "genesis_bench"
-required-features = ["testkit"]
 
 [workspace]

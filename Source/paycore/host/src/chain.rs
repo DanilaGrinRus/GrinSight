@@ -26,19 +26,9 @@ const TEMPORARY_SYNC_LEASE: Duration = Duration::from_secs(120);
 /// Confirmations asked for while the chain layer cannot name its own number.
 const DEFAULT_K_CONF: u64 = 10;
 
-/// A chain layer that runs inside this program instead of in a process of
-/// its own: given the configuration and the longest wait for one answer, it
-/// starts the layer and hands back the conversation with it. It speaks the
-/// same protocol, over a pair of streams that never leave the program, so
-/// everything said about the chain process holds for it.
-pub type Inside = fn(&Config, Duration) -> Result<Starting, String>;
-
 /// The chain program as the host was started with it.
 #[derive(Clone)]
 pub struct ChainProgram {
-    /// A chain layer run inside this program instead of a process (the
-    /// host's tests use one); then `program` names nothing.
-    pub inside: Option<Inside>,
     /// The chain program.
     pub program: PathBuf,
     /// Peers or nodes the user named.
@@ -247,8 +237,6 @@ pub fn bridges_changed(switch: &TorSwitch) {
 /// The chain program together with what the open profile adds.
 #[derive(Clone)]
 pub struct ChainLauncher {
-    /// The chain layer inside this program, if that is where it runs.
-    pub inside: Option<Inside>,
     /// The chain program.
     pub program: PathBuf,
     /// Peers or nodes the user named.
@@ -269,82 +257,14 @@ pub struct ChainLauncher {
     pub tor_off: TorSwitch,
 }
 
-/// The reading end of a stream that never leaves the program. It ends when
-/// the writing end is dropped.
-pub struct Incoming {
-    from: std::sync::mpsc::Receiver<Vec<u8>>,
-    rest: std::collections::VecDeque<u8>,
-}
-
-/// The writing end of a stream that never leaves the program. Writing fails
-/// once the reading end is dropped.
-pub struct Outgoing {
-    to: std::sync::mpsc::Sender<Vec<u8>>,
-}
-
-impl std::io::Read for Incoming {
-    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        if buf.is_empty() {
-            return Ok(0);
+impl ChainLauncher {
+    fn starting_digest(&self) -> Result<Option<[u8; 32]>, String> {
+        if bootstrap::selected(Path::new(&self.data_dir), self.network).map_err(|e| e.to_string())? {
+            return Ok(None);
         }
-        if self.rest.is_empty() {
-            match self.from.recv() {
-                Ok(bytes) => self.rest.extend(bytes),
-                // the other end is gone: the stream is over
-                Err(_) => return Ok(0),
-            }
-        }
-        let mut taken = 0usize;
-        for slot in buf.iter_mut() {
-            let Some(byte) = self.rest.pop_front() else { break };
-            *slot = byte;
-            taken = taken.saturating_add(1);
-        }
-        Ok(taken)
+        self.own_point.as_ref().map_or(Ok(None), |point| point.approved_digest())
+            .map_err(|_| crate::own_point::REFUSED.to_owned())
     }
-}
-
-impl std::io::Write for Outgoing {
-    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        if buf.is_empty() {
-            return Ok(0);
-        }
-        self.to
-            .send(buf.to_vec())
-            .map(|()| buf.len())
-            .map_err(|_| std::io::Error::new(std::io::ErrorKind::BrokenPipe, "nobody reads this any more"))
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
-    }
-}
-
-fn stream() -> (Outgoing, Incoming) {
-    let (to, from) = std::sync::mpsc::channel();
-    (Outgoing { to }, Incoming { from, rest: std::collections::VecDeque::new() })
-}
-
-/// Start a chain layer inside this program: `make` builds it from the
-/// configuration, on a thread of its own, and that thread answers the
-/// wallet as the chain process does (`serve`) until the wallet lets go of
-/// the conversation. `ended` runs on that thread when it is over. This is
-/// what an [`Inside`] function is made of.
-pub fn serve_inside<F, M, E>(config: &Config, timeout: Duration, make: M, ended: E) -> Result<Starting, String>
-where
-    F: ChainFeed,
-    M: FnOnce(Config) -> Result<F, String> + Send + 'static,
-    E: FnOnce() + Send + 'static,
-{
-    let (to_layer, mut asked) = stream();
-    let (mut answers, from_layer) = stream();
-    std::thread::Builder::new()
-        .name("fly-chain-inside".into())
-        .spawn(move || {
-            let _ = fly_paycore_bridge::chain_pipe::serve(&mut asked, &mut answers, make);
-            ended();
-        })
-        .map_err(|_| "the chain layer could not be started".to_string())?;
-    PipeChain::connect_begin(from_layer, to_layer, config, timeout)
 }
 
 /// The state of the chain process as last seen by the worker.
@@ -358,12 +278,33 @@ pub struct ChainReport {
     pub problem: Option<String>,
     /// How many times a process has been started for this profile session.
     pub starts: u32,
+    /// How many times in a row the process failed to start or stopped early.
+    pub failures: u32,
+}
+
+/// Said when the chain process was let go because it did not answer a
+/// request in time. The window knows these words.
+pub const CHAIN_SILENT: &str = "the chain process did not answer in time";
+
+/// The longest pause before a failed chain process is started again.
+const LONGEST_PAUSE: Duration = Duration::from_secs(300);
+/// A process that worked this long before it stopped did not fail to start.
+pub(crate) const STEADY: Duration = Duration::from_secs(300);
+
+/// The pause before the next start: the set one after the first failure,
+/// doubled with every further one in a row, and no longer than `longest`
+/// unless the set pause itself is longer.
+pub(crate) fn pause(retry: Duration, failures: u32, longest: Duration) -> Duration {
+    let doublings = failures.saturating_sub(1).min(16);
+    retry.saturating_mul(2u32.saturating_pow(doublings)).min(longest.max(retry))
 }
 
 /// Shared between the worker, which writes it, and the interface's thread.
 pub type SharedChainReport = Arc<Mutex<ChainReport>>;
 
-fn update(report: &SharedChainReport, change: impl FnOnce(&mut ChainReport)) {
+/// Changes the report of the chain or of the transport. A report is only
+/// shown, so one left by a thread that panicked holding it is still used.
+pub(crate) fn update<T>(report: &Mutex<T>, change: impl FnOnce(&mut T)) {
     let mut slot = match report.lock() {
         Ok(slot) => slot,
         Err(poisoned) => poisoned.into_inner(),
@@ -373,7 +314,7 @@ fn update(report: &SharedChainReport, change: impl FnOnce(&mut ChainReport)) {
 
 enum Stage {
     Starting(Starting),
-    Ready(PipeChain),
+    Ready(PipeChain, Instant),
     Down(Instant),
 }
 
@@ -387,6 +328,8 @@ pub struct HostChain {
     /// The change of the bridges the running process was started under (K201).
     turn: u64,
     problem_due: bool,
+    /// Failures in a row; they lengthen the pause before the next start.
+    failures: u32,
 }
 
 impl HostChain {
@@ -400,6 +343,7 @@ impl HostChain {
             told_off: false,
             turn: 0,
             problem_due: false,
+            failures: 0,
         };
         chain.launch();
         chain
@@ -417,20 +361,10 @@ impl HostChain {
             self.down("a network connection has not been selected".into());
             return;
         }
-        let own_point_digest = match bootstrap::selected(
-            Path::new(&self.launcher.data_dir),
-            self.launcher.network,
-        ) {
-            Ok(true) => None,
-            Ok(false) => match self.launcher.own_point.as_ref().map_or(Ok(None), |point| point.approved_digest()) {
-                Ok(digest) => digest,
-                Err(_) => {
-                    self.down(crate::own_point::REFUSED.into());
-                    return;
-                }
-            },
+        let own_point_digest = match self.launcher.starting_digest() {
+            Ok(digest) => digest,
             Err(why) => {
-                self.down(why.to_string());
+                self.down(why);
                 return;
             }
         };
@@ -447,11 +381,7 @@ impl HostChain {
             sync_over_tor: route.as_ref().is_some_and(crate::connection::Route::chain_sync_over_tor),
             tor_bridges: route.map_or_else(crate::tor_bridges::text, |selected| selected.bridges),
         };
-        let begun = match self.launcher.inside {
-            Some(inside) => inside(&config, CALL_TIMEOUT),
-            None => PipeChain::spawn_begin(&self.launcher.program, &config, CALL_TIMEOUT),
-        };
-        match begun {
+        match PipeChain::spawn_begin(&self.launcher.program, &config, CALL_TIMEOUT) {
             Ok(starting) => {
                 self.stage = Stage::Starting(starting);
                 update(&self.report, |r| {
@@ -461,8 +391,19 @@ impl HostChain {
                     r.starts = r.starts.saturating_add(1);
                 });
             }
-            Err(why) => self.down(why),
+            Err(why) => self.fail(why, None),
         }
+    }
+
+    /// The process did not start, or stopped by itself after `lived`.
+    fn fail(&mut self, why: String, lived: Option<Duration>) {
+        if lived.is_some_and(|lived| lived >= STEADY) {
+            self.failures = 0;
+        }
+        self.failures = self.failures.saturating_add(1);
+        let failures = self.failures;
+        self.down(why);
+        update(&self.report, |r| r.failures = failures);
     }
 
     fn down(&mut self, why: String) {
@@ -491,24 +432,29 @@ impl HostChain {
             // the old one first, to its end: two at once would contend for
             // the same files, and the new one would be the one to lose
             self.stage = Stage::Down(Instant::now());
+            // A new route is a new start: earlier failures do not count against it.
+            self.failures = 0;
+            update(&self.report, |r| r.failures = 0);
             self.launch();
         }
         match &mut self.stage {
             Stage::Starting(starting) => match starting.poll() {
                 None => {}
                 Some(Ok(chain)) => {
-                    self.stage = Stage::Ready(chain);
+                    self.stage = Stage::Ready(chain, Instant::now());
                     update(&self.report, |r| r.phase = Phase::Ready);
                 }
-                Some(Err(why)) => self.down(why),
+                Some(Err(why)) => self.fail(why, None),
             },
-            Stage::Ready(chain) => {
+            Stage::Ready(chain, since) => {
                 if !chain.alive() {
-                    self.down("the chain process stopped".to_string());
+                    let lived = since.elapsed();
+                    let why = if chain.went_silent() { CHAIN_SILENT } else { "the chain process stopped" };
+                    self.fail(why.to_string(), Some(lived));
                 }
             }
             Stage::Down(since) => {
-                if since.elapsed() >= self.launcher.retry {
+                if since.elapsed() >= pause(self.launcher.retry, self.failures, LONGEST_PAUSE) {
                     self.launch();
                 }
             }
@@ -516,13 +462,13 @@ impl HostChain {
         // K193: the switch moved while the process runs - it is told, and
         // told again at the next call if it did not take it up
         let want = tor_is_off(&self.launcher.tor_off);
-        if let Stage::Ready(chain) = &mut self.stage {
+        if let Stage::Ready(chain, _) = &mut self.stage {
             if self.launcher.tor_off.way().is_none() && want != self.told_off && chain.set_tor(want) {
                 self.told_off = want;
             }
         }
         match &mut self.stage {
-            Stage::Ready(chain) => Some(chain),
+            Stage::Ready(chain, _) => Some(chain),
             _ => None,
         }
     }
@@ -663,7 +609,7 @@ impl ChainFeed for HostChain {
             if route.payments_allowed() && route.chain_turn() == self.turn
                 && (route.way().is_some() || tor_is_off(route) == self.told_off)
             {
-                if let Stage::Ready(chain) = &mut self.stage {
+                if let Stage::Ready(chain, _) = &mut self.stage {
                     return chain.checkpoint_control(request);
                 }
             }
@@ -865,6 +811,9 @@ impl ChainView for Link {
 
 
 #[cfg(test)]
+mod process_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::checked::{Checked, TestResult};
@@ -899,8 +848,8 @@ mod tests {
     #[test]
     fn a_chain_that_is_not_there_is_never_spoken_for() -> TestResult {
         let report = SharedChainReport::default();
+        let switch = TorSwitch::default();
         let launcher = ChainLauncher {
-            inside: None,
             program: std::env::temp_dir().join("no-such-chain-program"),
             peers: Vec::new(),
             data_dir: String::new(),
@@ -909,11 +858,18 @@ mod tests {
             genesis: [7; 32],
             retry: Duration::from_secs(3600),
             direct_post: false,
-            tor_off: TorSwitch::default(),
+            tor_off: switch.clone(),
         };
         let mut link = Link::start(launcher, report.clone());
         let seen = |r: &SharedChainReport| r.lock().map(|report| report.clone()).checked();
         assert_eq!((seen(&report)?.phase, seen(&report)?.starts), (Phase::Down, 0));
+        assert_eq!(seen(&report)?.failures, 1, "a program that cannot be started is a failure");
+        let half = Duration::from_secs(30);
+        assert_eq!(
+            [1, 2, 3, 4, 5, 40].map(|n| pause(half, n, LONGEST_PAUSE).as_secs()), [30, 60, 120, 240, 300, 300],
+            "each failure in a row doubles the pause, up to five minutes",
+        );
+        assert_eq!(pause(Duration::from_secs(3600), 3, LONGEST_PAUSE).as_secs(), 3600, "a longer set pause is kept");
         assert_eq!(seen(&report)?.error.as_deref(), Some("the chain process could not be started"));
         assert!(link.status().is_none());
         assert!(matches!(link.next(None), Err(Unknown)));
@@ -930,83 +886,15 @@ mod tests {
         assert_eq!(link.k_conf(), DEFAULT_K_CONF);
         // not started again before its pause is over
         assert_eq!(seen(&report)?.starts, 0);
+        // the owner changes the route: started at once, and counted anew
+        link.0.borrow_mut().failures = 5;
+        switch.chain_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        assert!(link.status().is_none());
+        assert_eq!(seen(&report)?.failures, 1, "failures of the former route are not counted against the new one");
         drop(link);
         assert_eq!(seen(&report)?.phase, Phase::None);
         assert!(seen(&report)?.error.is_none());
         Ok(())
-    }
-
-    struct Fixed;
-    impl ChainFeed for Fixed {
-        fn checkpoint_control(&mut self, request: &str) -> Result<String, String> {
-            Ok(request.to_string())
-        }
-        fn status(&mut self) -> Option<Status> {
-            Some(Status { level: Level::Behind, tip: None, selected: None, confirmed_time: None, k_conf: 12, rangeproofs_authenticated: false, provisional: true })
-        }
-        fn next(&mut self, _: Option<Tip>) -> Result<Step, Unknown> {
-            Ok(Step::Nothing)
-        }
-        fn post(&mut self, _: &[u8]) -> Posted {
-            Posted::Rejected
-        }
-        fn post_direct(&mut self, _: &[u8]) -> Posted {
-            Posted::Accepted
-        }
-        fn set_tor(&mut self, off: bool) -> bool {
-            // the first turn is not taken up: it has to be said again
-            let n = TURNS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            if n > 0 {
-                SWITCH.store(if off { 1 } else { 2 }, std::sync::atomic::Ordering::SeqCst);
-            }
-            n > 0
-        }
-    }
-
-    static TURNS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    static SWITCH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-    static ENDED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-
-    fn inside_fixed(config: &Config, timeout: Duration) -> Result<Starting, String> {
-        // only the layer that started counts its end: the tests run side by side
-        let counted = config.network == 3;
-        serve_inside(
-            config,
-            timeout,
-            |config: Config| if config.network == 3 { Ok(Fixed) } else { Err("another network".to_string()) },
-            move || {
-                if counted {
-                    ENDED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                }
-            },
-        )
-    }
-
-    fn inside(network: u8) -> ChainLauncher {
-        ChainLauncher {
-            inside: Some(inside_fixed),
-            program: PathBuf::new(),
-            peers: Vec::new(),
-            data_dir: String::new(),
-            own_point: None,
-            network,
-            genesis: [7; 32],
-            retry: Duration::from_secs(3600),
-            direct_post: false,
-            tor_off: TorSwitch::default(),
-        }
-    }
-
-    fn until(mut done: impl FnMut() -> TestResult<bool>) -> TestResult<bool> {
-        let began = Instant::now();
-        while began.elapsed() < Duration::from_secs(20) {
-            if done()? {
-                return Ok(true);
-            }
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        Ok(false)
     }
 
     /// 0.5.4A: a route change moves the turn of the helpers it names and
@@ -1089,124 +977,7 @@ mod tests {
     }
 
     #[test]
-    fn tx_observation_never_restarts_a_worker_or_changes_routes() -> TestResult {
-        let root = tempfile::tempdir().checked()?;
-        let mut launcher = inside(3);
-        launcher.inside = Some(|config, timeout| serve_inside(config, timeout, |_| Ok(Fixed), || {}));
-        launcher.data_dir = root.path().to_string_lossy().to_string();
-        launcher.retry = Duration::ZERO;
-        let report = SharedChainReport::default();
-        let mut link = Link::start(launcher, report.clone());
-        let request = serde_json::json!({"action":"tx_observation","kernel":"09".repeat(33)}).to_string();
-        assert!(until(|| Ok(link.status().is_some()))?);
-        assert_eq!(link.checkpoint_control(&request), Ok(request.clone()));
-        let starts = report.lock().checked()?.starts;
-        let mut worker = link.0.borrow_mut();
-        let turn = worker.turn;
-        worker.turn = turn.wrapping_add(1);
-        assert_eq!(worker.checkpoint_control(&request), Err(NO_CHAIN_NOW.into()));
-        worker.turn = turn;
-        worker.stage = Stage::Down(Instant::now());
-        assert_eq!(worker.checkpoint_control(&request), Err(NO_CHAIN_NOW.into()));
-        assert_eq!(report.lock().checked()?.starts, starts);
-        Ok(())
-    }
-
-    #[test]
-    fn temporary_sync_allows_reports_but_not_peer_or_checkpoint_changes() -> TestResult {
-        fn fixed(config: &Config, timeout: Duration) -> Result<Starting, String> {
-            serve_inside(config, timeout, |_| Ok(Fixed), || {})
-        }
-        let root = tempfile::tempdir().checked()?;
-        let route = TorSet::managed(Route::pending_answered(0));
-        let mut launcher = inside(3);
-        launcher.inside = Some(fixed);
-        launcher.data_dir = root.path().to_string_lossy().to_string();
-        launcher.tor_off = route.clone();
-        let mut link = Link::start(launcher, SharedChainReport::default());
-        let reports = [
-            r#"{"action":"status","wallet_ready_at":null}"#,
-            r#"{"action":"status","wallet_ready_at":[3,[]],"peer_addresses":true}"#,
-            r#"{"action":"peers","replace":false,"reveal":true,"min_kib":32,"max_ms":350}"#,
-        ];
-        for report in reports {
-            assert_eq!(link.checkpoint_control(report), Err(NO_CHAIN_NOW.into()));
-        }
-        route.set_temporary_sync(true);
-        assert!(until(|| Ok(link.status().is_some()))?);
-        let deadline = *route.temporary_sync.lock().checked()?;
-        for report in reports {
-            assert_eq!(link.checkpoint_control(report), Ok(report.to_string()));
-        }
-        for denied in [
-            r#"{"action":"tx_observation","kernel":"09"}"#,
-            r#"{"action":"peers","replace":true,"min_kib":32,"max_ms":350}"#,
-            r#"{"action":"peers","replace":false,"onions":""}"#,
-            r#"{"action":"peers","replace":false,"onions":null}"#,
-            r#"{"action":"peers","replace":"false"}"#,
-            r#"{"action":"peers"}"#,
-            r#"{"action":"status","replace":true}"#,
-            r#"{"action":"export"}"#,
-            r#"{"action":"retry_genesis_transfer"}"#,
-            r#"{"action":"apply"}"#,
-            r#"{"action":"old_search_committed","extra":true}"#,
-            "invalid",
-        ] {
-            assert_eq!(link.checkpoint_control(denied), Err(NO_CHAIN_NOW.into()), "{denied}");
-        }
-        assert_eq!(*route.temporary_sync.lock().checked()?, deadline);
-        *route.temporary_sync.lock().checked()? = Some(Instant::now());
-        for report in reports {
-            assert_eq!(link.checkpoint_control(report), Err(NO_CHAIN_NOW.into()));
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn temporary_direct_sync_rejects_both_transaction_posts_with_chain_ready() -> TestResult {
-        fn fixed(config: &Config, timeout: Duration) -> Result<Starting, String> {
-            serve_inside(config, timeout, |_| Ok(Fixed), || {})
-        }
-
-        let root = tempfile::tempdir().checked()?;
-        let route = TorSet::managed(Route::pending(0));
-        let mut launcher = inside(3);
-        launcher.inside = Some(fixed);
-        launcher.data_dir = root.path().to_string_lossy().to_string();
-        launcher.tor_off = route.clone();
-        let mut link = Link::start(launcher, SharedChainReport::default());
-        assert!(link.status().is_none());
-        route.set_temporary_sync(true);
-        assert!(until(|| Ok(link.status().is_some()))?);
-        assert!(matches!(link.post(b"synthetic tx"), Posted::Unknown));
-        assert!(matches!(link.post_direct(b"synthetic tx"), Posted::Unknown));
-        assert!(!link.unattended_receive_allowed());
-        assert!(matches!(link.payment_basis().signing_block, Some(SigningWait::Connection)));
-
-        // A lost Android window cannot renew the deadline by polling status.
-        *route.temporary_sync.lock().checked()? = Some(Instant::now());
-        assert!(!route.temporary_sync());
-        assert!(link.status().is_none());
-        let selected = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
-        route.replace_route(selected);
-        assert!(!route.temporary_sync());
-        assert!(until(|| Ok(link.status().is_some()))?);
-        assert!(matches!(link.post(b"synthetic tx"), Posted::Rejected));
-        assert!(matches!(link.post_direct(b"synthetic tx"), Posted::Rejected));
-        Ok(())
-    }
-
-    #[test]
     fn an_explicit_genesis_choice_does_not_read_the_unused_owned_point() -> TestResult {
-        fn genesis_chain(config: &Config, timeout: Duration) -> Result<Starting, String> {
-            serve_inside(config, timeout, |config| {
-                if config.own_point_digest.is_some() {
-                    return Err("genesis must not have an owned point digest".into());
-                }
-                Ok(Fixed)
-            }, || {})
-        }
-
         let root = tempfile::tempdir().checked()?;
         let profile = root.path().join("profile");
         let secrets = crate::profile::Secrets {
@@ -1224,10 +995,15 @@ mod tests {
         let bad_receipt = b"damaged point receipt";
         std::fs::write(&marker, bad_receipt).checked()?;
         let launcher = ChainLauncher {
-            inside: Some(genesis_chain),
+            program: root.path().join("no-such-chain-program"),
+            peers: Vec::new(),
             data_dir: data.to_str().checked()?.into(),
             own_point: Some(Arc::new(crate::own_point::OwnPoint::new(&profile, &secrets).checked()?)),
-            ..inside(secrets.network.tag())
+            network: secrets.network.tag(),
+            genesis: [7; 32],
+            retry: Duration::from_secs(3600),
+            direct_post: false,
+            tor_off: TorSwitch::default(),
         };
         let report = SharedChainReport::default();
         let fallback = Link::start(launcher.clone(), report.clone());
@@ -1235,10 +1011,8 @@ mod tests {
         drop(fallback);
 
         bootstrap::schedule(&data, secrets.network.tag()).checked()?;
-        let mut genesis = Link::start(launcher.clone(), report.clone());
-        assert!(until(|| Ok(genesis.status().is_some()))?);
+        assert_eq!(launcher.starting_digest(), Ok(None));
         assert_eq!(std::fs::read(&marker).checked()?, bad_receipt);
-        drop(genesis);
 
         std::fs::write(data.join("genesis-automated-v1.intent"), b"damaged choice").checked()?;
         let refused = Link::start(launcher, report.clone());
@@ -1248,84 +1022,6 @@ mod tests {
         );
         assert_eq!(std::fs::read(marker).checked()?, bad_receipt);
         drop(refused);
-        Ok(())
-    }
-
-    /// A chain layer inside the program is asked exactly as the chain
-    /// process is: nothing is said for it before it reports ready, its own
-    /// answers come through afterwards, and letting go of it ends it.
-    #[test]
-    fn a_chain_layer_inside_the_program_is_asked_like_the_process() -> TestResult {
-        let report = SharedChainReport::default();
-        let seen = |r: &SharedChainReport| r.lock().map(|report| report.clone()).checked();
-        let before = ENDED.load(std::sync::atomic::Ordering::SeqCst);
-        let launcher = inside(3);
-        let switch = launcher.tor_off.clone();
-        let mut link = Link::start(launcher, report.clone());
-        assert_eq!(seen(&report)?.starts, 1);
-        assert!(until(|| Ok(link.status().is_some()))?, "{:?}", seen(&report)?);
-        assert_eq!(seen(&report)?.phase, Phase::Ready);
-        assert_eq!(link.k_conf(), 12);
-        let got = link.next(Some(Tip { height: 5, hash: [5; 32] }));
-        assert!(matches!(got, Ok(Step::Nothing)), "{got:?}");
-        // the layer's own answer, not a cautious one made up for it
-        assert!(matches!(link.post_tx(b"tx"), Broadcast::Rejected));
-        // K193: the owner's switch, turned while the layer runs, is told to
-        // it - again if it did not take it up - and once when it has
-        let said = |n: u32| SWITCH.load(std::sync::atomic::Ordering::SeqCst) == n;
-        assert!(said(0), "nothing is said while the switch is as it was at the start");
-        switch.store(true, std::sync::atomic::Ordering::SeqCst);
-        let _ = link.status();
-        assert!(said(0), "the layer did not take the first turn up");
-        let _ = link.status();
-        assert!(said(1));
-        let turns = TURNS.load(std::sync::atomic::Ordering::SeqCst);
-        let _ = link.status();
-        assert_eq!(TURNS.load(std::sync::atomic::Ordering::SeqCst), turns, "said once");
-        switch.store(false, std::sync::atomic::Ordering::SeqCst);
-        let _ = link.status();
-        assert!(said(2));
-        // K192: the agreement to the direct way reaches the layer as such
-        assert!(matches!(link.post_tx_direct(b"tx"), Broadcast::Accepted));
-        assert!(matches!(link.post_tx(b"tx"), Broadcast::Rejected), "the agreement was for that one");
-        assert!(ENDED.load(std::sync::atomic::Ordering::SeqCst) >= before);
-        // K201: while the bridges are as they were, nothing is started anew;
-        // changed, the layer that ran on the old lines is let go and a new
-        // one started at once - once
-        let starts = seen(&report)?.starts;
-        let _ = link.status();
-        assert_eq!(seen(&report)?.starts, starts, "no change, no new start");
-        let ended = ENDED.load(std::sync::atomic::Ordering::SeqCst);
-        bridges_changed(&switch);
-        let _ = link.status();
-        assert_eq!(seen(&report)?.starts, starts.saturating_add(1), "started anew at once, without the pause between tries");
-        assert!(until(|| Ok(ENDED.load(std::sync::atomic::Ordering::SeqCst) > ended))?, "the layer on the old lines is let go");
-        assert!(until(|| Ok(link.status().is_some()))?, "{:?}", seen(&report)?);
-        let _ = link.status();
-        assert_eq!(seen(&report)?.starts, starts.saturating_add(1), "and once");
-        let before = ENDED.load(std::sync::atomic::Ordering::SeqCst);
-        drop(link);
-        assert!(until(|| Ok(ENDED.load(std::sync::atomic::Ordering::SeqCst) > before))?, "the layer goes on after the wallet let go of it");
-        assert_eq!(seen(&report)?.phase, Phase::None);
-        Ok(())
-    }
-
-    /// A layer that refuses to start is down with its own words, and is
-    /// spoken for as cautiously as a process that is not there.
-    #[test]
-    fn a_chain_layer_inside_that_refuses_is_down() -> TestResult {
-        let report = SharedChainReport::default();
-        let seen = |r: &SharedChainReport| r.lock().map(|report| report.clone()).checked();
-        let mut link = Link::start(inside(1), report.clone());
-        assert!(until(|| {
-            let _ = link.status();
-            Ok(seen(&report)?.phase == Phase::Down)
-        })?);
-        assert_eq!(seen(&report)?.error.as_deref(), Some("the chain process did not start: another network"));
-        assert!(link.status().is_none());
-        assert!(matches!(link.next(None), Err(Unknown)));
-        assert!(matches!(link.post_tx(b"tx"), Broadcast::Unknown));
-        assert_eq!(link.k_conf(), DEFAULT_K_CONF);
         Ok(())
     }
 }

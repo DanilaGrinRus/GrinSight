@@ -159,12 +159,6 @@ pub enum Request {
     WithdrawCancel {
         finish_key: Secret,
     },
-    WithdrawAddress {
-        asset: String,
-        amount: Amount,
-        address: Secret,
-        totp: Secret,
-    },
     OpenOrders {
         market: String,
     },
@@ -320,7 +314,8 @@ pub enum Response {
         slatepack: Secret,
     },
     /// The helper stopped during the read-only checks, before withdraw/start,
-    /// or before the only POST of withdraw/finish: nothing was written.
+    /// or before the only POST of withdraw/finish, or could not connect for
+    /// that POST: nothing was written.
     WithdrawalNotStarted { code: ErrorCode },
     Withdrawal {
         offer: WithdrawalOffer,

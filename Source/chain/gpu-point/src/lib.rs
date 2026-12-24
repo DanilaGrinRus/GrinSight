@@ -62,12 +62,6 @@ impl VerifiedEndpoint {
             .try_into()
             .expect("context commitment field")
     }
-
-    /// Check the complete endpoint of the first release point, including the
-    /// commitment to the unpacked context.
-    pub fn is_hf1(&self) -> bool {
-        self.authenticated == receipt::HF1_ENDPOINT
-    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -153,10 +153,7 @@ impl Drop for Reply {
 }
 
 fn digest_id(id: &str) -> bool {
-    id.len() == 64
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    crate::profile::is_lower_hex(id, 64)
 }
 
 fn blocked(id: &str) -> String {

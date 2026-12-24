@@ -6,6 +6,7 @@
 //! Nothing is written to disk and nothing leaves the window unless the owner
 //! copies it. At most `LIMIT` lines are kept, the oldest go first.
 
+use crate::files::hms;
 use crate::ui::{App, LogRow};
 use slint::{Model, ComponentHandle, ModelRc, VecModel};
 use std::cell::RefCell;
@@ -67,15 +68,11 @@ impl Log {
     pub(crate) fn len(&self) -> usize { self.lines.len() }
 }
 
-fn time(at: u64) -> String {
-    format!("{:02}:{:02}:{:02}", at / 3600 % 24, at / 60 % 60, at % 60)
-}
-
 fn when(line: &Line) -> String {
     if line.count > 1 && line.last != line.first {
-        format!("{} {}–{} UTC", crate::live::civil_date(line.first), time(line.first), time(line.last))
+        format!("{} {}–{} UTC", crate::live::civil_date(line.first), hms(line.first), hms(line.last))
     } else {
-        format!("{} {} UTC", crate::live::civil_date(line.last), time(line.last))
+        crate::report_time(line.last)
     }
 }
 
@@ -92,10 +89,6 @@ pub(crate) fn text(log: &Log) -> String {
 
 thread_local! {
     static LOG: RefCell<Log> = RefCell::new(Log::default());
-}
-
-fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 fn show(app: &App, log: &Log) {
@@ -119,7 +112,7 @@ pub(crate) fn clear_session(app: &App) {
 /// Notes an error of the window and shows the log.
 pub(crate) fn note(app: &App, source: &str, text: &str) {
     LOG.with_borrow_mut(|log| {
-        if log.note(now(), source, text) { show(app, log); }
+        if log.note(crate::live::unix_now(), source, text) { show(app, log); }
     });
 }
 
@@ -157,7 +150,7 @@ impl NetworkBatch {
     fn new(app: &App) -> Self {
         Self {
             history: app.global::<crate::ui::BearJournal>().get_history(),
-            at: now(),
+            at: crate::live::unix_now(),
             added: Vec::new(),
         }
     }
@@ -171,7 +164,7 @@ impl NetworkBatch {
         if self.history.iter().find(|r| r.source.as_str() == source)
             .is_some_and(|r| r.text.as_str() == text && r.count == flags && r.peers.as_str() == peers) { return; }
         self.added.push(LogRow {
-            when: format!("{} {} UTC", crate::live::civil_date(self.at), time(self.at)).into(),
+            when: crate::report_time(self.at).into(),
             source: source.into(), text: text.into(), count: flags, peers: peers.into(),
         });
     }

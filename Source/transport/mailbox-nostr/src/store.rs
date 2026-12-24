@@ -16,6 +16,8 @@ use zeroize::Zeroizing;
 
 /// Maximum number of active replies. Retired request IDs are replay guards.
 pub const MAX_REPLIES: usize = 512;
+/// How many of them one contact may take, so that no contact leaves the others without a reply.
+pub const MAX_REPLIES_PER_CONTACT: usize = 128;
 /// Largest stored reply: two keys, a deadline and one envelope.
 pub const MAX_REPLY_LEN: usize = 72 + fly_nostr::nostr::contact_session::MAX_ENVELOPE_JSON;
 const NONCE_LEN: usize = 24;
@@ -29,7 +31,7 @@ const RETIRED: &str = "expired";
 /// Why a reply could not be stored.
 #[derive(Debug)]
 pub enum StoreError {
-    /// The limit of stored replies is reached.
+    /// The limit of stored replies is reached, for all or for this contact.
     Full,
     /// The file system refused.
     Io(io::ErrorKind),
@@ -48,6 +50,8 @@ mod tests {
         for n in 0..MAX_REPLIES {
             let mut id = [0; 32];
             id[..8].copy_from_slice(&u64::try_from(n)?.to_le_bytes());
+            let mut record = record.clone();
+            record.contact[0] = u8::try_from(n / MAX_REPLIES_PER_CONTACT)?;
             store.put_for_request(&id, &record, None).map_err(|e| io::Error::other(format!("{e:?}")))?;
         }
         assert!(store.is_full()?);
@@ -57,11 +61,38 @@ mod tests {
         assert!(!reopened.is_full()?, "expired answers still occupy every active reply slot");
         assert_eq!(reopened.expiry_floor(), 81);
         let marker = reopened.get(&[0; 32])?.ok_or_else(invalid)?;
-        assert_eq!((marker.contact, marker.deadline, marker.envelope.as_str()), (record.contact, 0, RETIRED));
+        assert_eq!((marker.contact[1], marker.deadline, marker.envelope.as_str()), (24, 0, RETIRED));
         assert!(matches!(reopened.put(&[0; 32], &record), Err(StoreError::Io(io::ErrorKind::AlreadyExists))));
         let new = StoredReply { deadline: 130, ..record };
         reopened.put_for_request(&[9; 32], &new, Some(115)).map_err(|e| io::Error::other(format!("{e:?}")))?;
         assert_eq!(reopened.get(&[9; 32])?, Some(new));
+        Ok(())
+    }
+
+    #[test]
+    fn one_contact_does_not_take_the_room_of_the_others() -> Result<(), Box<dyn std::error::Error>> {
+        let directory = tempfile::tempdir()?;
+        let mut store = ReplyStore::open(directory.path(), [29; 32])?;
+        let reply = |contact| StoredReply { contact: [contact; 32], deadline: 80, envelope: "synthetic".into() };
+        let id = |n: usize| -> Result<[u8; 32], std::num::TryFromIntError> {
+            let mut id = [0; 32];
+            id[..8].copy_from_slice(&u64::try_from(n)?.to_le_bytes());
+            Ok(id)
+        };
+        for n in 0..MAX_REPLIES_PER_CONTACT {
+            store.put_for_request(&id(n)?, &reply(1), Some(90)).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        }
+        let next = id(MAX_REPLIES_PER_CONTACT)?;
+        assert!(matches!(store.put_for_request(&next, &reply(1), Some(90)), Err(StoreError::Full)));
+        assert!(!store.is_full()?, "the store itself has room");
+        store.put_for_request(&[7; 32], &reply(2), Some(90)).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        store.put_for_request(&[8; 32], &StoredReply::refusal([1; 32]), Some(90)).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        // counted from the files again after a restart, and free once the week is over
+        drop(store);
+        store = ReplyStore::open(directory.path(), [29; 32])?;
+        assert!(matches!(store.put_for_request(&next, &reply(1), Some(90)), Err(StoreError::Full)));
+        store.reclaim_confirmed(90)?;
+        store.put_for_request(&next, &reply(1), Some(190)).map_err(|e| io::Error::other(format!("{e:?}")))?;
         Ok(())
     }
 
@@ -171,6 +202,9 @@ pub struct ReplyStore {
     dir: PathBuf,
     key: Zeroizing<[u8; 32]>,
     expiry_floor: u64,
+    /// Live replies by contact. The files are sealed, so they are counted
+    /// once, when first needed, and again after some were let go.
+    live: std::cell::RefCell<Option<std::collections::HashMap<[u8; 32], usize>>>,
 }
 
 fn invalid() -> io::Error {
@@ -219,6 +253,7 @@ impl ReplyStore {
             dir: dir.to_path_buf(),
             key: Zeroizing::new(key),
             expiry_floor: 0,
+            live: std::cell::RefCell::new(None),
         };
         match File::open(dir.join(FLOOR_FILE)) {
             Ok(mut file) => {
@@ -332,6 +367,25 @@ impl ReplyStore {
         Ok(false)
     }
 
+    /// Live replies kept for one contact.
+    fn live_for(&self, contact: &[u8; 32]) -> io::Result<usize> {
+        let mut live = self.live.borrow_mut();
+        if live.is_none() {
+            let mut counted = std::collections::HashMap::new();
+            for entry in fs::read_dir(&self.dir)? {
+                let path = entry?.path();
+                if !path.to_string_lossy().ends_with(SUFFIX) { continue; }
+                // A file that cannot be read counts in the total only.
+                let Ok((_, reply, _)) = self.open_file(&path) else { continue };
+                if reply.deadline == 0 { continue; }
+                let n: &mut usize = counted.entry(reply.contact).or_default();
+                *n = n.saturating_add(1);
+            }
+            *live = Some(counted);
+        }
+        Ok(live.as_ref().and_then(|counted| counted.get(contact)).copied().unwrap_or_default())
+    }
+
     /// The reply stored for an incoming message, if any. A file that cannot
     /// be opened with this key is an error, not "nothing stored".
     pub fn get(&self, incoming: &[u8; 32]) -> io::Result<Option<StoredReply>> {
@@ -359,10 +413,19 @@ impl ReplyStore {
         if path.exists() {
             return Err(StoreError::Io(io::ErrorKind::AlreadyExists));
         }
-        if self.is_full().map_err(io_err)? {
+        // A refusal takes no room of a live reply and is kept at the limit too.
+        if reply.declined() {
+            return self.write_record(incoming, reply, request_deadline, false);
+        }
+        if self.is_full().map_err(io_err)? || self.live_for(&reply.contact).map_err(io_err)? >= MAX_REPLIES_PER_CONTACT {
             return Err(StoreError::Full);
         }
-        self.write_record(incoming, reply, request_deadline, false)
+        self.write_record(incoming, reply, request_deadline, false)?;
+        if let Some(counted) = self.live.borrow_mut().as_mut() {
+            let n = counted.entry(reply.contact).or_default();
+            *n = n.saturating_add(1);
+        }
+        Ok(())
     }
 
     fn write_record(&self, incoming: &[u8; 32], reply: &StoredReply, request_deadline: Option<u64>, retire: bool) -> Result<(), StoreError> {
@@ -397,6 +460,7 @@ impl ReplyStore {
     /// even after restart. An unlimited request keeps a durable replay guard.
     pub(crate) fn reclaim_confirmed(&mut self, time: u64) -> io::Result<()> {
         let pressure = self.is_full()?;
+        *self.live.borrow_mut() = None;
         for entry in fs::read_dir(&self.dir)? {
             let path = entry?.path();
             if !path.to_string_lossy().ends_with(SUFFIX) {

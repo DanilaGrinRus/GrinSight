@@ -1,7 +1,7 @@
 //! 0.5.3 (D7): signs outside the letters (box drawing «╙╓», a heart, a smile)
 //! typed with Alt and the number pad get into a message and are drawn.
 
-use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
+use slint::platform::software_renderer::MinimalSoftwareWindow;
 use slint::platform::{Key, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, PhysicalSize, SharedString};
 
@@ -29,20 +29,15 @@ slint::slint! {
 }
 
 fn ink(window: &MinimalSoftwareWindow, rows: std::ops::Range<usize>) -> usize {
-    let (width, height) = (400usize, 120usize);
-    let mut frame = vec![PremultipliedRgbaColor::default(); width * height];
-    window.request_redraw();
-    window.draw_if_needed(|renderer| { renderer.render(&mut frame, width); });
+    let width = 400usize;
+    let frame = crate::keys_tests::draw(window);
     frame[rows.start * width..rows.end * width].iter().filter(|p| p.red < 128 && p.alpha > 0).count()
 }
 
 #[test]
 fn signs_typed_with_alt_are_kept_and_drawn() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("glyphs_tests::signs_typed_with_alt_are_kept_and_drawn")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("glyphs_tests::signs_typed_with_alt_are_kept_and_drawn");
+    let window = crate::keys_tests::window()?;
     let probe = GlyphProbe::new()?;
     window.set_size(PhysicalSize::new(400, 120));
     probe.show()?;

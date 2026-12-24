@@ -3,8 +3,6 @@
 use crate::checked::TestFailure;
 use crate::ui::{App, Onboarding};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
-use slint::platform::software_renderer::{MinimalSoftwareWindow, PremultipliedRgbaColor, RepaintBufferType};
-use slint::platform::WindowAdapter;
 use slint::{ComponentHandle, PhysicalSize};
 
 fn press(app: &App, name: &str) -> crate::checked::TestResult<()> {
@@ -21,12 +19,9 @@ fn shown(app: &App, name: &str) -> bool {
 
 #[test]
 fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("onboarding_tests::phone_starts_with_direct_sync_only_and_remembers_tor")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("onboarding_tests::phone_starts_with_direct_sync_only_and_remembers_tor");
     use crate::ui::{Device, ConnectionCheck, SetupStage};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     let wizard = app.global::<Onboarding>();
@@ -38,12 +33,7 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     assert!(!check.get_setup_chain_tor() && wizard.get_sync_now() && !wizard.get_pending());
     app.show()?;
     window.set_size(PhysicalSize::new(390, 1000));
-    let paint = || {
-        let size = window.size();
-        let mut frame = vec![PremultipliedRgbaColor::default(); size.width.saturating_mul(size.height) as usize];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     wizard.set_open(true);
     wizard.set_step(3);
     paint();
@@ -105,11 +95,8 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
 
 #[test]
 fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_first_start_leads_from_the_greeting_to_creating_a_wallet")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("onboarding_tests::the_first_start_leads_from_the_greeting_to_creating_a_wallet");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     let created = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -121,11 +108,7 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
     // scrolled away keeps its old state until it is drawn
     for (width, height) in [(1100u32, 1000u32), (360, 1600)] {
         window.set_size(PhysicalSize::new(width, height));
-        let paint = || {
-            let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
-            window.request_redraw();
-            window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
-        };
+        let paint = || { crate::keys_tests::draw(&window); };
         onboarding.set_open(true);
         onboarding.set_pending(false);
         onboarding.set_step(0);
@@ -197,20 +180,13 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
 
 #[test]
 fn the_new_wallet_asks_the_interface_first_and_switches_it_at_once() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_new_wallet_asks_the_interface_first_and_switches_it_at_once")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("onboarding_tests::the_new_wallet_asks_the_interface_first_and_switches_it_at_once");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.show()?;
     window.set_size(PhysicalSize::new(1100, 760));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1100 * 760];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     let onboarding = app.global::<Onboarding>();
     onboarding.set_interface_due(true);
     onboarding.set_ways_due(true);
@@ -230,11 +206,8 @@ fn the_new_wallet_asks_the_interface_first_and_switches_it_at_once() -> Result<(
 
 #[test]
 fn the_new_wallet_shows_the_three_ways_once_with_its_own_state() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_new_wallet_shows_the_three_ways_once_with_its_own_state")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("onboarding_tests::the_new_wallet_shows_the_three_ways_once_with_its_own_state");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     let keys = std::rc::Rc::new(std::cell::Cell::new(0));
@@ -242,11 +215,7 @@ fn the_new_wallet_shows_the_three_ways_once_with_its_own_state() -> Result<(), B
     app.on_make_identity(move || counted.set(counted.get() + 1));
     app.show()?;
     window.set_size(PhysicalSize::new(1100, 760));
-    let paint = || {
-        let mut frame = vec![PremultipliedRgbaColor::default(); 1100 * 760];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 1100); });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     let onboarding = app.global::<Onboarding>();
     onboarding.set_ways_due(true);
     app.set_address_full("grin1example".into());
@@ -272,11 +241,8 @@ fn the_new_wallet_shows_the_three_ways_once_with_its_own_state() -> Result<(), B
 
 #[test]
 fn ways_footer_stays_above_phone_navigation() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("onboarding_tests::ways_footer_stays_above_phone_navigation")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("onboarding_tests::ways_footer_stays_above_phone_navigation");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.global::<crate::ui::Device>().set_phone(true);
@@ -302,9 +268,7 @@ fn ways_footer_stays_above_phone_navigation() -> Result<(), Box<dyn std::error::
         edges.bottom = bottom;
         edges.right = right;
         inner.set_window_item_safe_area(edges);
-        let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
+        crate::keys_tests::draw(&window);
         let done = ElementHandle::find_by_accessible_label(&app, "Got it")
             .find(|e| matches!(e.accessible_role(), Some(AccessibleRole::Button)))
             .ok_or("missing ways footer")?;
@@ -321,11 +285,8 @@ fn ways_footer_stays_above_phone_navigation() -> Result<(), Box<dyn std::error::
 
 #[test]
 fn the_name_in_the_header_renames_the_wallet() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_name_in_the_header_renames_the_wallet")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("onboarding_tests::the_name_in_the_header_renames_the_wallet");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     let saved = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
@@ -333,12 +294,7 @@ fn the_name_in_the_header_renames_the_wallet() -> Result<(), Box<dyn std::error:
     app.on_rename_wallet(move |name| kept.borrow_mut().push(name.to_string()));
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 800));
-    let paint = || {
-        let size = window.size();
-        let mut frame = vec![PremultipliedRgbaColor::default(); (size.width * size.height) as usize];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     let wallets = app.global::<crate::ui::Wallets>();
     wallets.set_names(crate::model(vec!["".into(), "Savings".into()]));
     app.set_page(1);
@@ -390,21 +346,13 @@ fn the_window_says_its_words_in_every_language() {
 /// step again, in Прибор and in Лента; the cards end in the setup.
 #[test]
 fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_header_leads_to_the_cards_and_the_setup_again")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("onboarding_tests::the_header_leads_to_the_cards_and_the_setup_again");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.show()?;
     window.set_size(PhysicalSize::new(1500, 900));
-    let paint = || {
-        let size = window.size();
-        let mut frame = vec![PremultipliedRgbaColor::default(); (size.width * size.height) as usize];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     let welcome = app.global::<crate::ui::Welcome>();
     app.set_page(1);
     app.set_sheet(0);
@@ -443,21 +391,13 @@ fn the_contacts_open_as_an_address_book_in_a_window_of_its_own() {
 /// window: its 520 px limit is drawn inside, not set on the column.
 #[test]
 fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("onboarding_tests::the_stream_fills_a_wide_window_while_the_chain_gauge_shows")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("onboarding_tests::the_stream_fills_a_wide_window_while_the_chain_gauge_shows");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.show()?;
     window.set_size(PhysicalSize::new(1640, 1000));
-    let paint = || {
-        let size = window.size();
-        let mut frame = vec![PremultipliedRgbaColor::default(); (size.width * size.height) as usize];
-        window.request_redraw();
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, size.width as usize); });
-    };
+    let paint = || { crate::keys_tests::draw(&window); };
     app.set_page(1);
     app.set_sheet(0);
     for at in [1.0f32, 0.5] {
@@ -481,11 +421,8 @@ fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Bo
 /// a narrow one.
 #[test]
 fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("onboarding_tests::a_new_wallet_is_made_in_a_small_window_over_the_open_one")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("onboarding_tests::a_new_wallet_is_made_in_a_small_window_over_the_open_one");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     let made = std::rc::Rc::new(std::cell::RefCell::new(Vec::<String>::new()));
@@ -496,11 +433,7 @@ fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<
     app.set_page(1);
     for (width, height) in [(1100u32, 760u32), (360, 900)] {
         window.set_size(PhysicalSize::new(width, height));
-        let paint = || {
-            let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
-            window.request_redraw();
-            window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
-        };
+        let paint = || { crate::keys_tests::draw(&window); };
         new.set_step(0);
         new.set_open(true);
         paint();
@@ -532,11 +465,8 @@ fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<
 /// conversation, wide and narrow.
 #[test]
 fn groups_are_listed_made_and_read_in_their_window() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("onboarding_tests::groups_are_listed_made_and_read_in_their_window")? {
-        return Ok(());
-    }
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    crate::package01_tests::own_process!("onboarding_tests::groups_are_listed_made_and_read_in_their_window");
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.show()?;
@@ -547,11 +477,7 @@ fn groups_are_listed_made_and_read_in_their_window() -> Result<(), Box<dyn std::
     groups.on_open_group(move |i| seen.set(i));
     for (width, height) in [(1100u32, 760u32), (360, 900)] {
         window.set_size(PhysicalSize::new(width, height));
-        let paint = || {
-            let mut frame = vec![PremultipliedRgbaColor::default(); (width * height) as usize];
-            window.request_redraw();
-            window.draw_if_needed(|renderer| { renderer.render(&mut frame, width as usize); });
-        };
+        let paint = || { crate::keys_tests::draw(&window); };
         groups.set_list(std::rc::Rc::new(slint::VecModel::from(vec![crate::ui::GroupRow { unread: 0, name: "Friends".into(), members: "Ann, Bob".into(), when: "today".into() }])).into());
         groups.set_view(0);
         groups.set_open(true);
@@ -585,22 +511,14 @@ fn groups_are_listed_made_and_read_in_their_window() -> Result<(), Box<dyn std::
 
 #[test]
 fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("onboarding_tests::setup_separates_network_choices_and_waits_for_consent")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("onboarding_tests::setup_separates_network_choices_and_waits_for_consent");
     use crate::ui::{ConnectionCheck, Marketplace, Welcome};
-    let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+    let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.show()?;
     window.set_size(PhysicalSize::new(940, 840));
-    let paint = || {
-        slint::platform::update_timers_and_animations();
-        window.request_redraw();
-        let mut frame = vec![PremultipliedRgbaColor::default(); 940 * 840];
-        window.draw_if_needed(|renderer| { renderer.render(&mut frame, 940); });
-    };
+    let paint = || crate::keys_tests::paint(&window);
     let check = app.global::<ConnectionCheck>();
     let welcome = app.global::<Welcome>();
     let market = app.global::<Marketplace>();

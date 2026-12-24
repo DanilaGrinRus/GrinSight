@@ -76,6 +76,10 @@ export global ConnectionCheck {
     in property <int> relay-answered;
     in property <int> relay-total;
     out property <bool> asking: setup-stage == SetupStage.automatic || setup-stage == SetupStage.sync;
+    // The first-start window has answered already and the answer is being
+    // saved: the question is not drawn for that moment. A refusal shows it.
+    in property <bool> wizard-answers;
+    out property <bool> question: asking && !(root.wizard-answers && root.busy);
     out property <bool> has-card: setup-stage != SetupStage.hidden && !asking;
     callback automatic(bool);
     callback sync-during-check(bool);

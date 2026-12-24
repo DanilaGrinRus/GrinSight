@@ -4,9 +4,8 @@ use super::*;
 fn suspend_revokes_only_the_temporary_reader_and_rejects_stale_approvals() -> TestResult {
     let tmp = Temp::new("suspend-reader")?;
     let chain = Chain::new(&tmp.0)?;
-    let mut args = Command::new(HOST_TEST);
-    args.arg("--managed-test-route").arg("--profile").arg(tmp.0.join("p"))
-        .arg("--guard-dir").arg(tmp.0.join("p-guard"))
+    let mut args = host_command(HOST_TEST, &tmp.0, "p");
+    args.arg("--managed-test-route")
         .arg("--chain").arg(CHAIN).arg("--chain-peer").arg(chain.peer()?)
         .arg("--transport").arg(STUB).arg("--relay").arg(tmp.relay()?);
     let mut host = Proc::spawn(args)?;
@@ -104,7 +103,7 @@ fn a_profile_opens_only_with_its_password() -> TestResult {
     let mut h = Proc::start(HOST_TEST, &t.0, "p", None)?;
     let st = h.status()?;
     assert_eq!((&(*st.get_or_null("profile")), &(*st.get_or_null("network"))), (&json!("none"), &Value::Null));
-    assert_eq!((*st.get_or_null("transport")), json!({"available": false, "configured": false, "route_settings": null, "direct_chat": false, "socks_chat": false, "payments_without_tor": false, "relay_count": 0, "chat_relay_count": 0, "phase": "none", "error": null, "problem": null, "problem_channel": null, "starts": 0}));
+    assert_eq!((*st.get_or_null("transport")), json!({"available": false, "configured": false, "route_settings": null, "direct_chat": false, "socks_chat": false, "payments_without_tor": false, "relay_count": 0, "chat_relay_count": 0, "phase": "none", "error": null, "problem": null, "notice": null, "problem_channel": null, "starts": 0, "failures": 0}));
     assert_eq!(h.kind("paycore.balance", json!({}))?, "locked");
     assert_eq!(h.kind("host.unlock", json!({"password": "pw one"}))?, "no_profile");
     assert_eq!(h.kind("host.profile.create", json!({"password": "", "network": "automated"}))?, "invalid_params");
@@ -286,6 +285,38 @@ fn a_moved_or_rolled_back_profile_is_noticed() -> TestResult {
     );
     h.ok("host.lock", json!({}))?;
 
+    // a good key beside a value that is cut short, or altered at its full
+    // length: noticed, left alone, and replaced only on request
+    for cut in [true, false] {
+        let key_before = std::fs::read(&key).checked()?;
+        // values of earlier keys stay in the directory; the newest is in use
+        let mut values = Vec::new();
+        for entry in std::fs::read_dir(&guard).checked()? {
+            let path = entry.checked()?.path();
+            if path.extension().is_some_and(|e| e == "dat") {
+                values.push((std::fs::metadata(&path).checked()?.modified().checked()?, path));
+            }
+        }
+        values.sort();
+        let value = values.pop().checked()?.1;
+        let mut damaged = std::fs::read(&value).checked()?;
+        if cut {
+            damaged.truncate(damaged.len() / 2);
+        } else {
+            *damaged.last_mut().checked()? ^= 1;
+        }
+        std::fs::write(&value, &damaged).checked()?;
+        let e = h.call("host.unlock", json!({"password": "pw"}))?.checked_error()?;
+        assert_eq!((&(*e.get_or_null("message")), &(*(*e.get_or_null("data")).get_or_null("reason"))), (&json!("guard"), &json!("damaged")), "cut: {cut}");
+        assert_eq!(std::fs::read(&key).checked()?, key_before, "the key is left as it was");
+        assert_eq!(std::fs::read(&value).checked()?, damaged, "and so is the value");
+        let opened = h.ok("host.unlock", json!({"password": "pw", "reset_guard": true}))?;
+        assert_eq!(opened, json!({"guard": "missing", "guard_key": "reset", "recovered": true, "word_count": 24}), "cut: {cut}");
+        h.ok("host.lock", json!({}))?;
+        assert_eq!((*h.ok("host.unlock", json!({"password": "pw"}))?.get_or_null("guard")), "match");
+        h.ok("host.lock", json!({}))?;
+    }
+
     // the guard is gone altogether: the profile came from elsewhere
     std::fs::rename(&guard, t.0.join("guard-moved")).checked()?;
     let opened = h.ok("host.unlock", json!({"password": "pw"}))?;
@@ -380,8 +411,8 @@ fn backup_actions_belong_to_the_open_wallet() -> TestResult {
 /// service starts it.
 #[cfg(not(windows))]
 fn with_device_key(base: &Path, first_line: &str) -> TestResult<Proc> {
-    let mut command = Command::new(HOST_TEST);
-    command.arg("--profile").arg(base.join("p")).arg("--guard-dir").arg(base.join("p-guard")).arg("--device-key-stdin");
+    let mut command = host_command(HOST_TEST, base, "p");
+    command.arg("--device-key-stdin");
     let mut h = Proc::spawn(command)?;
     let stdin = h.stdin.as_mut().checked()?;
     stdin.write_all(first_line.as_bytes()).checked()?;
@@ -464,8 +495,8 @@ fn the_device_key_binds_the_guard() -> TestResult {
         let (code, said) = with_device_key(&t.0, wrong)?.end()?;
         assert_eq!((code, said.trim()), (2, "fly-paycore-host: the first line must be the device key"), "{wrong}");
     }
-    let mut command = Command::new(HOST_TEST);
-    command.arg("--profile").arg(t.0.join("p")).arg("--guard-dir").arg(t.0.join("p-guard")).arg("--device-key-stdin");
+    let mut command = host_command(HOST_TEST, &t.0, "p");
+    command.arg("--device-key-stdin");
     let (code, said) = Proc::spawn(command)?.end()?;
     assert_eq!((code, said.trim()), (2, "fly-paycore-host: the first line must be the device key"), "no line at all");
     Ok(())

@@ -1,4 +1,5 @@
 use crate::checked::{Checked, TestFailure, TestResult};
+use crate::package01_tests::{button, by_id as element};
 use crate::sync::{self, Journal, Kind, Trouble};
 use crate::ui::{App, Device, Files, Glaux, Help, Qr, Settings};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
@@ -63,12 +64,6 @@ impl Screen {
     }
 }
 
-fn element(app: &App, id: &str) -> TestResult<ElementHandle> {
-    ElementHandle::find_by_element_id(app, id)
-        .next()
-        .ok_or_else(|| TestFailure::new(format_args!("expected an element with id {id:?}")))
-}
-
 fn problems_button(app: &App) -> TestResult<ElementHandle> {
     // a phone keeps the problems in the list under «More»
     if app.global::<Device>().get_phone() {
@@ -76,12 +71,6 @@ fn problems_button(app: &App) -> TestResult<ElementHandle> {
         return element(app, "PhoneMore::problems-row");
     }
     element(app, "WalletActions::problems-button")
-}
-
-fn button(app: &App, label: &str) -> TestResult<ElementHandle> {
-    ElementHandle::find_by_accessible_label(app, label)
-        .find(|element| matches!(element.accessible_role(), Some(AccessibleRole::Button | AccessibleRole::RadioButton)))
-        .ok_or_else(|| TestFailure::new(format_args!("expected an action labelled {label:?}")))
 }
 
 fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {
@@ -102,9 +91,7 @@ fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {
 /// is reached: its tile, the phone's «Contacts» and the board's tab.
 #[test]
 fn replies_waiting_on_the_board_are_counted_where_the_board_is_reached() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::replies_waiting_on_the_board_are_counted_where_the_board_is_reached")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::replies_waiting_on_the_board_are_counted_where_the_board_is_reached");
     let screen = Screen::new()?;
     let app = screen.open(360)?;
     crate::set_language(&app, "en");
@@ -142,9 +129,7 @@ fn a_board_reply_notifies_the_window_without_a_payment() -> Result<(), Box<dyn s
     use std::collections::VecDeque;
     use std::sync::Mutex;
 
-    if !crate::package01_tests::in_layout_test_process("card_tests::a_board_reply_notifies_the_window_without_a_payment")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::a_board_reply_notifies_the_window_without_a_payment");
     let screen = Screen::new()?;
     let app = screen.open(360)?;
     crate::set_language(&app, "en");
@@ -192,9 +177,7 @@ fn a_board_reply_notifies_the_window_without_a_payment() -> Result<(), Box<dyn s
 /// password; both from "Password and words".
 #[test]
 fn the_message_key_is_shown_and_brought_under_the_password() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::the_message_key_is_shown_and_brought_under_the_password")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::the_message_key_is_shown_and_brought_under_the_password");
     let screen = Screen::new()?;
     let app = screen.open(360)?;
     crate::set_language(&app, "en");
@@ -257,9 +240,7 @@ fn the_message_key_is_shown_and_brought_under_the_password() -> Result<(), Box<d
 /// file of the wallet's folder, and a file of that folder fills the editor.
 #[test]
 fn a_contact_card_goes_to_a_file_and_comes_back_from_one() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::a_contact_card_goes_to_a_file_and_comes_back_from_one")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::a_contact_card_goes_to_a_file_and_comes_back_from_one");
     let screen = Screen::new()?;
     let app = screen.open(360)?;
     crate::set_language(&app, "en");
@@ -308,9 +289,7 @@ fn a_contact_card_goes_to_a_file_and_comes_back_from_one() -> Result<(), Box<dyn
 
 #[test]
 fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card");
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
     crate::set_language(&app, "ru");
@@ -383,11 +362,37 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     Ok(())
 }
 
+/// 0.6.1: the move of an identity is reached from the contacts window and
+/// names the contact it is about before anything can be signed.
+#[test]
+fn a_move_is_reached_from_the_contacts_window_and_waits_for_consent() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("card_tests::a_move_is_reached_from_the_contacts_window_and_waits_for_consent");
+    let screen = Screen::new()?;
+    let app = screen.open(360)?;
+    crate::set_language(&app, "en");
+    let asked = std::rc::Rc::new(std::cell::Cell::new(0));
+    let seen = asked.clone();
+    app.on_contact_v2_show_tool(move |tool| seen.set(tool));
+    app.set_sheet(6);
+    app.set_contact_v2_available(true);
+    screen.paint(360);
+    button(&app, "Move identity")?.invoke_accessible_default_action();
+    assert_eq!(asked.get(), 3);
+    app.set_contact_v2_tool(3);
+    screen.paint(360);
+    button(&app, "Contact")?.invoke_accessible_default_action();
+    app.set_contact_v2_from("a".repeat(64).into());
+    app.set_contact_v2_to("b".repeat(64).into());
+    app.set_contact_v2_note("This moves your saved contact “Ana”.".into());
+    screen.paint(360);
+    assert!(ElementHandle::find_by_accessible_label(&app, "This moves your saved contact “Ana”.").next().is_some());
+    assert_eq!(button(&app, "Apply move")?.accessible_enabled(), Some(false), "no password and no consent yet");
+    Ok(())
+}
+
 #[test]
 fn personal_v2_defaults_do_not_follow_the_owner_into_publication() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::personal_v2_defaults_do_not_follow_the_owner_into_publication")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::personal_v2_defaults_do_not_follow_the_owner_into_publication");
     let screen = Screen::new()?;
     let app = screen.open(360)?;
     crate::set_language(&app, "en");
@@ -444,9 +449,7 @@ fn personal_v2_defaults_do_not_follow_the_owner_into_publication() -> Result<(),
 
 #[test]
 fn permanent_card_checks_copy_and_share_and_hides_revoked_qr() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::permanent_card_checks_copy_and_share_and_hides_revoked_qr")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::permanent_card_checks_copy_and_share_and_hides_revoked_qr");
     let screen = Screen::new()?;
     let app = screen.open(360)?;
     crate::set_language(&app, "en");
@@ -505,9 +508,7 @@ fn permanent_card_checks_copy_and_share_and_hides_revoked_qr() -> Result<(), Box
 
 #[test]
 fn signed_card_ui_keeps_the_legacy_card_and_never_auto_sends() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::signed_card_ui_keeps_the_legacy_card_and_never_auto_sends")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::signed_card_ui_keeps_the_legacy_card_and_never_auto_sends");
     let screen = Screen::new()?;
     let app = screen.open(360)?;
     crate::set_language(&app, "en");
@@ -548,9 +549,7 @@ fn signed_card_ui_keeps_the_legacy_card_and_never_auto_sends() -> Result<(), Box
 
 #[test]
 fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::contact_card_clipboard_prefills_before_the_owner_saves")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::contact_card_clipboard_prefills_before_the_owner_saves");
     let screen = Screen::new()?;
     let app = screen.open(360)?;
     crate::set_language(&app, "en");
@@ -690,9 +689,7 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
 
 #[test]
 fn qr_renders_only_the_outgoing_slatepack_and_is_absent_from_wallet_word_entry() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::qr_renders_only_the_outgoing_slatepack_and_is_absent_from_wallet_word_entry")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::qr_renders_only_the_outgoing_slatepack_and_is_absent_from_wallet_word_entry");
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
     crate::set_language(&app, "en");
@@ -726,9 +723,7 @@ fn qr_renders_only_the_outgoing_slatepack_and_is_absent_from_wallet_word_entry()
 
 #[test]
 fn the_phone_wallet_shares_both_public_details_from_the_balance() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::the_phone_wallet_shares_both_public_details_from_the_balance")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::the_phone_wallet_shares_both_public_details_from_the_balance");
     let screen = Screen::new()?;
     let app = screen.open(360)?;
     crate::set_language(&app, "ru");
@@ -736,7 +731,8 @@ fn the_phone_wallet_shares_both_public_details_from_the_balance() -> Result<(), 
     app.set_phrase(KEY.into());
     app.set_identity_made(true);
     app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
-    screen.window.set_size(PhysicalSize::new(360, 640));
+    // 0.6.0: the shortcut sits under the amount, so the details open one row lower
+    screen.window.set_size(PhysicalSize::new(360, 700));
     screen.paint(360);
     assert_eq!(app.get_phone_tab(), 0);
     let shortcut = element(&app, "PhoneBalance::my-details")?;
@@ -744,7 +740,7 @@ fn the_phone_wallet_shares_both_public_details_from_the_balance() -> Result<(), 
     let position = shortcut.absolute_position();
     let size = shortcut.size();
     assert!(position.x >= 0. && position.x + size.width <= 360.);
-    assert!(position.y >= 0. && position.y + size.height <= 640.);
+    assert!(position.y >= 0. && position.y + size.height <= 700.);
     let shots = std::env::var_os("GRINSIGHT_TEST_PHONE_DETAILS_SHOTS").map(std::path::PathBuf::from);
     if let Some(dir) = &shots { crate::snapshot::draw(&screen.window, &dir.join("wallet.bmp"))?; }
     shortcut.mock_single_click(PointerEventButton::Left);
@@ -792,9 +788,7 @@ fn the_phone_wallet_shares_both_public_details_from_the_balance() -> Result<(), 
 
 #[test]
 fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch");
     let screen = Screen::new()?;
     let directory = tempfile::tempdir()?;
     for (width, lang, address, key, qr, hide_qr, key_qr, qr_file, create_key) in [
@@ -928,10 +922,75 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
 }
 
 #[test]
-fn collapsed_problems_keep_an_older_open_problem_and_its_restart_action() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::collapsed_problems_keep_an_older_open_problem_and_its_restart_action")? {
-        return Ok(());
+fn a_choice_advice_and_a_new_block_are_not_problems_and_a_real_one_is_named() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("card_tests::a_choice_advice_and_a_new_block_are_not_problems_and_a_real_one_is_named");
+    let screen = Screen::new()?;
+    for width in [1280, 360] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        let trouble = |kind| Trouble { kind, detail: String::new() };
+        let shown = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
+        app.set_verified_good(true);
+        app.set_verified_calm(true);
+        // a short password and shared files are advice, silent relays are not a fault
+        app.set_short_password(true);
+        app.set_storage_shared(true);
+        let mut journal = Journal::default();
+        journal.note(10, &[trouble(Kind::RelaysPartly), trouble(Kind::DeliveryDown)]);
+        crate::show_problems(&app, &journal);
+        screen.paint(width);
+        assert_eq!(app.get_active_problems(), 0);
+        assert!(shown("Everything works"), "{width}");
+        // a block is being added: the word stays
+        app.set_verified_good(false);
+        app.set_verified_chip("NEW BLOCK".into());
+        screen.paint(width);
+        assert!(shown("Everything works") && !shown("NEW BLOCK"), "{width}");
+        // the sign of a button without words stands in its middle
+        if width == 1280 {
+            let problems = button(&app, "Problems")?;
+            let middle = |e: &ElementHandle| e.absolute_position().x + e.size().width / 2.;
+            let sign = ElementHandle::find_by_element_type_name(&app, "Icon")
+                .find(|icon| icon.absolute_position().x >= problems.absolute_position().x
+                    && icon.absolute_position().x < problems.absolute_position().x + problems.size().width
+                    && (icon.absolute_position().y - problems.absolute_position().y).abs() < problems.size().height)
+                .ok_or("no sign")?;
+            assert!((middle(&sign) - middle(&problems)).abs() <= 1., "{} {}", middle(&sign), middle(&problems));
+        }
+        // the advice is still there for the owner who opens the window
+        app.set_sheet(19);
+        screen.paint(width);
+        assert!(button(&app, "Change the password").is_ok() && button(&app, "Check access").is_ok(), "{width}");
+        app.set_sheet(0);
+        // the owner's choice to stay offline is named, not counted, and pressing it offers the way back
+        journal.note(15, &[trouble(Kind::OfflineConnection)]);
+        crate::show_problems(&app, &journal);
+        screen.paint(width);
+        assert_eq!(app.get_active_problems(), 0);
+        button(&app, sync::words(Kind::OfflineConnection).0)?.invoke_accessible_default_action();
+        screen.paint(width);
+        if width == 1280 {
+            assert_eq!(app.get_sheet(), 19);
+            assert!(button(&app, "Check again").is_ok());
+        }
+        app.set_sheet(0);
+        app.set_phone_status(false);
+        // a real problem is named in the header, and pressing it opens the explanation
+        journal.note(20, &[trouble(Kind::NoPeers), trouble(Kind::RelaysPartly)]);
+        crate::show_problems(&app, &journal);
+        screen.paint(width);
+        assert_eq!(app.get_active_problems(), 1);
+        button(&app, sync::words(Kind::NoPeers).0)?.invoke_accessible_default_action();
+        screen.paint(width);
+        if width == 1280 { assert_eq!(app.get_sheet(), 19); } else { assert!(app.get_phone_status()); }
+        app.hide()?;
     }
+    Ok(())
+}
+
+#[test]
+fn collapsed_problems_keep_an_older_open_problem_and_its_restart_action() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("card_tests::collapsed_problems_keep_an_older_open_problem_and_its_restart_action");
     let screen = Screen::new()?;
     let width = 1280;
     let app = screen.open(width)?;
@@ -989,9 +1048,7 @@ fn collapsed_problems_keep_an_older_open_problem_and_its_restart_action() -> Res
 
 #[test]
 fn report_groups_errors_and_copies_only_the_visible_summary() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::report_groups_errors_and_copies_only_the_visible_summary")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::report_groups_errors_and_copies_only_the_visible_summary");
     let screen = Screen::new()?;
     for width in [360, 1280] {
         let app = screen.open(width)?;
@@ -1036,12 +1093,10 @@ fn report_groups_errors_and_copies_only_the_visible_summary() -> Result<(), Box<
 
 #[test]
 fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::details_delivery_and_help_fit_with_the_seven_languages")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::details_delivery_and_help_fit_with_the_seven_languages");
     let screen = Screen::new()?;
     for width in [900, 360] {
-        for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
+        for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
             let app = screen.open(width)?;
             crate::set_language(&app, lang);
             app.global::<Glaux>().set_available(true);
@@ -1085,14 +1140,12 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
 
 #[test]
 fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::help_opens_the_visual_guide_in_each_wallet_language")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::help_opens_the_visual_guide_in_each_wallet_language");
     use slint::Model;
     let screen = Screen::new()?;
     for width in [1280, 360] {
         let app = screen.open(width)?;
-        for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
+        for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
             crate::set_language(&app, lang);
             screen.paint(width);
             let id = if width == 360 { "PhoneMore::help-row" } else { "WalletActions::wallet-guide-compact" };
@@ -1132,9 +1185,7 @@ fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn s
 
 #[test]
 fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::conversation_compares_in_place_and_reports_the_phrase_result")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::conversation_compares_in_place_and_reports_the_phrase_result");
     let screen = Screen::new()?;
     for (width, page) in [(1280, 4), (360, 4)] {
         let app = screen.open(width)?;
@@ -1234,9 +1285,7 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
 
 #[test]
 fn the_newest_message_is_in_view_after_each_new_line() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::the_newest_message_is_in_view_after_each_new_line")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::the_newest_message_is_in_view_after_each_new_line");
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
     app.set_page(4);
@@ -1269,9 +1318,7 @@ fn the_newest_message_is_in_view_after_each_new_line() -> Result<(), Box<dyn std
 
 #[test]
 fn reading_older_messages_keeps_the_new_arrival_unread_until_scrolling_back() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::reading_older_messages_keeps_the_new_arrival_unread_until_scrolling_back")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::reading_older_messages_keeps_the_new_arrival_unread_until_scrolling_back");
     let screen = Screen::new()?;
     let width = 800;
     let app = screen.open(width)?;
@@ -1363,9 +1410,7 @@ fn reading_older_messages_keeps_the_new_arrival_unread_until_scrolling_back() ->
 
 #[test]
 fn a_long_word_does_not_move_chat_or_history_off_screen() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::a_long_word_does_not_move_chat_or_history_off_screen")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::a_long_word_does_not_move_chat_or_history_off_screen");
     let screen = Screen::new()?;
     let long = "2".repeat(300);
     for width in [360, 390, 430, 1280] {
@@ -1409,9 +1454,7 @@ fn a_long_word_does_not_move_chat_or_history_off_screen() -> Result<(), Box<dyn 
 
 #[test]
 fn chat_draft_waits_for_success_in_the_same_conversation() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::chat_draft_waits_for_success_in_the_same_conversation")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::chat_draft_waits_for_success_in_the_same_conversation");
     let screen = Screen::new()?;
     let width = 360;
     let app = screen.open(width)?;
@@ -1487,9 +1530,7 @@ fn chat_draft_waits_for_success_in_the_same_conversation() -> Result<(), Box<dyn
 
 #[test]
 fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable");
     let screen = Screen::new()?;
     let width = 1280;
     let app = screen.open(width)?;
@@ -1499,7 +1540,6 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
         unread: if name == "Boris" { 2 } else { 0 },
         ..Default::default()
     }).collect()));
-    app.set_recent_contacts(crate::model(vec![1, 0]));
     let called = Rc::new(Cell::new(-1));
     let observed = called.clone();
     let weak = app.as_weak();
@@ -1594,9 +1634,7 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
 
 #[test]
 fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::desktop_chat_starts_in_view_with_a_full_payment_history")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::desktop_chat_starts_in_view_with_a_full_payment_history");
     let screen = Screen::new()?;
     for width in [1280, 2240] {
         let app = screen.open(width)?;
@@ -1653,11 +1691,7 @@ fn desktop_chat_starts_in_view_with_a_full_payment_history() -> Result<(), Box<d
 #[test]
 fn history_tabs_filter_without_changing_payment_actions() -> Result<(), Box<dyn std::error::Error>>
 {
-    if !crate::package01_tests::in_layout_test_process(
-        "card_tests::history_tabs_filter_without_changing_payment_actions",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::history_tabs_filter_without_changing_payment_actions");
     let screen = Screen::new()?;
     for (width, row_id) in [
         (360, "OpsPage::narrow-operation"),
@@ -1763,9 +1797,7 @@ fn history_tabs_filter_without_changing_payment_actions() -> Result<(), Box<dyn 
 
 #[test]
 fn output_selection_stays_compact_and_separate_from_the_spending_mark() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::output_selection_stays_compact_and_separate_from_the_spending_mark")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::output_selection_stays_compact_and_separate_from_the_spending_mark");
     let screen = Screen::new()?;
     for width in [360, 1280] {
         let app = screen.open(width)?;
@@ -1828,9 +1860,7 @@ fn output_selection_stays_compact_and_separate_from_the_spending_mark() -> Resul
 
 #[test]
 fn desktop_overview_stays_in_place_across_sync_and_balance_changes() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::desktop_overview_stays_in_place_across_sync_and_balance_changes")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::desktop_overview_stays_in_place_across_sync_and_balance_changes");
     let screen = Screen::new()?;
     for width in [1140, 1280] {
         let app = screen.open(width)?;
@@ -1880,9 +1910,7 @@ fn desktop_overview_stays_in_place_across_sync_and_balance_changes() -> Result<(
 
 #[test]
 fn desktop_shows_every_sync_stage_without_inner_scrolling() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::desktop_shows_every_sync_stage_without_inner_scrolling")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::desktop_shows_every_sync_stage_without_inner_scrolling");
     let screen = Screen::new()?;
     for width in [980, 1140, 1280] {
         let app = screen.open(width)?;
@@ -1935,9 +1963,7 @@ fn desktop_shows_every_sync_stage_without_inner_scrolling() -> Result<(), Box<dy
 
 #[test]
 fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::access_warning_and_long_path_actions_fit_without_losing_the_path")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::access_warning_and_long_path_actions_fit_without_losing_the_path");
     let screen = Screen::new()?;
     let path = format!("C:\\GrinSight\\{}\\profile.json", "Имя_папки_без_пробелов".repeat(21));
     for (width, stacked) in [(360, true), (1280, false)] {
@@ -2010,9 +2036,7 @@ fn access_warning_and_long_path_actions_fit_without_losing_the_path() -> Result<
 
 #[test]
 fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_keeps_the_connection_card_one_press_away")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::instrument_keeps_the_connection_card_one_press_away");
     let screen = Screen::new()?;
     for width in [1280u16, 360] {
         let app = screen.open(width)?;
@@ -2305,12 +2329,22 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             let observed = power.clone();
             app.on_switch_tor(move |on| observed.set(Some(on)));
             screen.paint(width);
-            element(&app, "Dashboard::flow-tor")?.invoke_accessible_default_action();
+            // 0.6.0: the header has one way to the network center; Tor is switched there
+            let tor_menu = |app: &App| -> Result<(), Box<dyn std::error::Error>> {
+                button(app, "Network center")?.invoke_accessible_default_action();
+                screen.paint(width);
+                button(app, "Tor bridges")?.invoke_accessible_default_action();
+                screen.paint(width);
+                ElementHandle::find_by_accessible_label(app, "Tor").find(|e| e.accessible_role() == Some(AccessibleRole::Checkbox))
+                    .ok_or("no Tor switch")?.invoke_accessible_default_action();
+                Ok(())
+            };
+            tor_menu(&app)?;
             screen.paint(width);
             button(&app, "Automatically")?.invoke_accessible_default_action();
             screen.paint(width);
             assert_eq!(power.take(), Some(true));
-            element(&app, "Dashboard::flow-tor")?.invoke_accessible_default_action();
+            tor_menu(&app)?;
             screen.paint(width);
             button(&app, "Choose manually")?.invoke_accessible_default_action();
             screen.paint(width);
@@ -2350,9 +2384,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
 
 #[test]
 fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_send_keeps_the_route_in_one_row_and_frames_the_fee")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::instrument_send_keeps_the_route_in_one_row_and_frames_the_fee");
     let screen = Screen::new()?;
     for width in [1280u16, 360] {
         let app = screen.open(width)?;
@@ -2362,6 +2394,8 @@ fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(),
         app.set_tor_address(true);
         app.set_send_to(-1);
         app.set_sheet(1);
+        // 0.6.0: the row of ways is one press away; this test is of that row
+        app.set_send_ways_open(true);
         screen.paint(width);
         let row: Vec<_> = ["SendSheet::route-contact", "SendSheet::route-address", "SendSheet::route-hand"].into_iter().map(|id| element(&app, id)).collect::<TestResult<_>>()?;
         for pair in row.windows(2) {
@@ -2389,11 +2423,7 @@ fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(),
 
 #[test]
 fn flow_chat_chooses_a_contact_explicitly_and_folds_from_the_name() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "card_tests::flow_chat_chooses_a_contact_explicitly_and_folds_from_the_name",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::flow_chat_chooses_a_contact_explicitly_and_folds_from_the_name");
     let screen = Screen::new()?;
     let app = screen.open(1040)?;
     crate::set_language(&app, "en");
@@ -2453,9 +2483,7 @@ fn flow_chat_chooses_a_contact_explicitly_and_folds_from_the_name() -> Result<()
 
 #[test]
 fn flow_receive_switches_methods_and_opens_a_contact_request() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::flow_receive_switches_methods_and_opens_a_contact_request")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::flow_receive_switches_methods_and_opens_a_contact_request");
     let screen = Screen::new()?;
     for width in [1280u16, 360] {
         let app = screen.open(width)?;
@@ -2496,9 +2524,7 @@ fn flow_receive_switches_methods_and_opens_a_contact_request() -> Result<(), Box
 
 #[test]
 fn instrument_receive_shows_one_of_three_at_a_time() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_receive_shows_one_of_three_at_a_time")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::instrument_receive_shows_one_of_three_at_a_time");
     let screen = Screen::new()?;
     for width in [1280u16, 360] {
         let app = screen.open(width)?;
@@ -2547,9 +2573,7 @@ fn instrument_receive_shows_one_of_three_at_a_time() -> Result<(), Box<dyn std::
 
 #[test]
 fn instrument_send_to_a_contact_is_whom_how_much_and_send() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_send_to_a_contact_is_whom_how_much_and_send")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::instrument_send_to_a_contact_is_whom_how_much_and_send");
     let screen = Screen::new()?;
     for width in [1280u16, 360] {
         let app = screen.open(width)?;
@@ -2575,9 +2599,7 @@ fn instrument_send_to_a_contact_is_whom_how_much_and_send() -> Result<(), Box<dy
 
 #[test]
 fn instrument_network_window_has_tor_and_nostr_as_tabs() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_network_window_has_tor_and_nostr_as_tabs")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::instrument_network_window_has_tor_and_nostr_as_tabs");
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
     crate::set_language(&app, "en");
@@ -2603,9 +2625,7 @@ fn instrument_network_window_has_tor_and_nostr_as_tabs() -> Result<(), Box<dyn s
 
 #[test]
 fn hidden_authors_can_be_restored_from_a_narrow_or_wide_window() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::hidden_authors_can_be_restored_from_a_narrow_or_wide_window")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::hidden_authors_can_be_restored_from_a_narrow_or_wide_window");
     let screen = Screen::new()?;
     for width in [360, 1280] {
         let app = screen.open(width)?;
@@ -2635,9 +2655,7 @@ fn hidden_authors_can_be_restored_from_a_narrow_or_wide_window() -> Result<(), B
 
 #[test]
 fn one_ip_question_covers_explicit_choices_until_reset() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::one_ip_question_covers_explicit_choices_until_reset")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::one_ip_question_covers_explicit_choices_until_reset");
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
     crate::set_language(&app, "en");
@@ -2681,9 +2699,7 @@ fn one_ip_question_covers_explicit_choices_until_reset() -> Result<(), Box<dyn s
 
 #[test]
 fn cancelling_a_route_in_the_main_window_never_dispatches_it() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::cancelling_a_route_in_the_main_window_never_dispatches_it")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::cancelling_a_route_in_the_main_window_never_dispatches_it");
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
     crate::set_language(&app, "en");
@@ -2739,9 +2755,7 @@ fn cancelling_a_route_in_the_main_window_never_dispatches_it() -> Result<(), Box
 
 #[test]
 fn the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet");
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
     crate::set_language(&app, "en");
@@ -2802,11 +2816,7 @@ fn the_chain_sync_switch_sits_in_the_tor_window_and_asks_the_wallet() -> Result<
 
 #[test]
 fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "card_tests::instrument_communication_sits_under_payments_with_tabs_on_its_frame",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::instrument_communication_sits_under_payments_with_tabs_on_its_frame");
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
     crate::set_language(&app, "en");
@@ -2923,11 +2933,7 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
 
 #[test]
 fn instrument_payments_filter_in_place_and_open_in_full() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "card_tests::instrument_payments_filter_in_place_and_open_in_full",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::instrument_payments_filter_in_place_and_open_in_full");
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
     crate::set_language(&app, "en");
@@ -2978,11 +2984,7 @@ fn instrument_payments_filter_in_place_and_open_in_full() -> Result<(), Box<dyn 
 
 #[test]
 fn all_payments_open_the_filtered_record_and_its_identifiers() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "card_tests::all_payments_open_the_filtered_record_and_its_identifiers",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::all_payments_open_the_filtered_record_and_its_identifiers");
     let screen = Screen::new()?;
     let kernel = format!("08{}", "ac".repeat(32));
     for width in [360, 1280] {
@@ -3039,11 +3041,7 @@ fn all_payments_open_the_filtered_record_and_its_identifiers() -> Result<(), Box
 /// first line that is seen, so that no payment stands under another day.
 #[test]
 fn the_journal_names_the_day_of_every_line_left_by_a_filter() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process(
-        "card_tests::the_journal_names_the_day_of_every_line_left_by_a_filter",
-    )? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::the_journal_names_the_day_of_every_line_left_by_a_filter");
     let screen = Screen::new()?;
     for width in [360, 1280] {
         let app = screen.open(width)?;
@@ -3112,9 +3110,7 @@ fn the_journal_names_the_day_of_every_line_left_by_a_filter() -> Result<(), Box<
 
 #[test]
 fn instrument_payments_do_not_stretch_details_and_contacts() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::instrument_payments_do_not_stretch_details_and_contacts")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::instrument_payments_do_not_stretch_details_and_contacts");
     let screen = Screen::new()?;
     for (width, height) in [(1100, 720), (1280, 900), (1600, HEIGHT)] {
         let app = screen.open(width)?;
@@ -3172,9 +3168,7 @@ fn instrument_payments_do_not_stretch_details_and_contacts() -> Result<(), Box<d
 /// and does not pass to another payment.
 #[test]
 fn cancelling_a_contact_payment_asks_first() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::cancelling_a_contact_payment_asks_first")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::cancelling_a_contact_payment_asks_first");
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
     crate::set_language(&app, "en");
@@ -3236,9 +3230,7 @@ fn cancelling_a_contact_payment_asks_first() -> Result<(), Box<dyn std::error::E
 /// The question and its two answers fit the card on a phone in the wallet's languages.
 #[test]
 fn the_cancel_question_fits_a_phone() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::the_cancel_question_fits_a_phone")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::the_cancel_question_fits_a_phone");
     let screen = Screen::new()?;
     let app = screen.open(360)?;
     app.set_contact_payments(crate::model(vec![crate::ui::ContactPayment {
@@ -3279,9 +3271,7 @@ fn the_cancel_question_fits_a_phone() -> Result<(), Box<dyn std::error::Error>> 
 /// before them does not come back.
 #[test]
 fn a_closed_step_of_a_payment_does_not_bring_the_form_back() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::a_closed_step_of_a_payment_does_not_bring_the_form_back")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::a_closed_step_of_a_payment_does_not_bring_the_form_back");
     let screen = Screen::new()?;
     let width = 1280;
     let app = screen.open(width)?;
@@ -3315,9 +3305,7 @@ fn a_closed_step_of_a_payment_does_not_bring_the_form_back() -> Result<(), Box<d
 
 #[test]
 fn center_owns_keyboard_until_escape() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::center_owns_keyboard_until_escape")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::center_owns_keyboard_until_escape");
     use slint::platform::{Key, WindowEvent};
     let screen = Screen::new()?;
     let app = screen.open(1280)?;
@@ -3353,9 +3341,7 @@ fn center_owns_keyboard_until_escape() -> Result<(), Box<dyn std::error::Error>>
 
 #[test]
 fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::balance_eye_keeps_the_wallet_usable_and_the_header_fits")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::balance_eye_keeps_the_wallet_usable_and_the_header_fits");
     let screen = Screen::new()?;
     for (width, flow) in [(360, false), (760, true), (1120, true), (1280, true)] {
         let app = screen.open(width)?;
@@ -3399,7 +3385,8 @@ fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<d
                 previous = right;
             }
             let mut previous = 0.;
-            for label in ["Network center", "Waiting for the public nodes", "Hide personal data", "Lock"] {
+            // 0.6.0: with problems listed the header says so in one word
+            for label in ["Network center", "There are problems", "Hide personal data", "Lock"] {
                 let action = button(&app, label)?;
                 let left = action.absolute_position().x;
                 let right = left + action.size().width;
@@ -3454,9 +3441,7 @@ fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<d
 
 #[test]
 fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::privacy_keeps_the_wallet_open_and_paints_no_personal_data")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::privacy_keeps_the_wallet_open_and_paints_no_personal_data");
     let screen = Screen::new()?;
     for width in [1280u16, 360] {
         let app = screen.open(width)?;
@@ -3475,7 +3460,8 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
         lamps.set_nostr_tone(1);
         screen.paint(width);
         if width == 360 {
-            button(&app, "ПРОВЕРЕНО")?.invoke_accessible_default_action();
+            // 0.6.0: a finished check with nothing in Problems is one word on a phone
+            button(&app, "Всё работает")?.invoke_accessible_default_action();
             assert!(app.get_phone_status());
             app.set_phone_status(false);
             screen.paint(width);
@@ -3513,10 +3499,7 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
         assert!(app.get_private_screen() && !app.get_chat_pane_visible() && !app.get_board_thread_visible());
         assert_eq!(app.get_page(), 1);
         let paint = || {
-            let mut frame = vec![PremultipliedRgbaColor::default(); usize::from(width) * usize::from(HEIGHT)];
-            screen.window.request_redraw();
-            screen.window.draw_if_needed(|renderer| { renderer.render(&mut frame, usize::from(width)); });
-            frame.into_iter().map(|p| [p.red, p.green, p.blue, p.alpha]).collect::<Vec<_>>()
+            crate::keys_tests::draw(&screen.window).into_iter().map(|p| [p.red, p.green, p.blue, p.alpha]).collect::<Vec<_>>()
         };
         let covered = paint();
         app.set_balance("0.123".into());
@@ -3556,9 +3539,7 @@ pub(crate) use crate::language::PALETTES;
 
 #[test]
 fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::aurora_is_selectable_and_reversible")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::aurora_is_selectable_and_reversible");
     use crate::ui::{Theme, ThemeName, Tint};
     let screen = Screen::new()?;
     for width in [1280u16, 360] {
@@ -3651,9 +3632,7 @@ fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error
 
 #[test]
 fn raised_button_keeps_its_target_and_opens_receive_on_release() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::raised_button_keeps_its_target_and_opens_receive_on_release")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::raised_button_keeps_its_target_and_opens_receive_on_release");
     use crate::ui::{Theme, ThemeName, Tint};
     use slint::platform::{PointerEventButton, WindowEvent};
     let screen = Screen::new()?;
@@ -3681,9 +3660,7 @@ fn raised_button_keeps_its_target_and_opens_receive_on_release() -> Result<(), B
 
 #[test]
 fn deleting_a_contact_and_clearing_the_chat_keep_separate_confirmations() -> Result<(), Box<dyn std::error::Error>> {
-    if !crate::package01_tests::in_layout_test_process("card_tests::deleting_a_contact_and_clearing_the_chat_keep_separate_confirmations")? {
-        return Ok(());
-    }
+    crate::package01_tests::own_process!("card_tests::deleting_a_contact_and_clearing_the_chat_keep_separate_confirmations");
     let screen = Screen::new()?;
     for width in [360, 1280] {
         let app = screen.open(width)?;

@@ -5,130 +5,31 @@
 #[path = "../../../test-support/checked.rs"]
 mod checked;
 use checked::{Checked, TestResult};
+#[path = "support/chain.rs"]
+mod chain;
 #[path = "support/signing.rs"]
 mod signing;
+use chain::{create, id, kc, net, open, parse, root, Chain, C, MATURITY};
 use signing::FixtureSigning;
 
 use fly_paycore_keys::ledger::{legacy_after_search, LEGACY_RESERVED};
 use fly_paycore_keys::path::KeyPath;
 use fly_paycore_keys::scan::rewind;
-use fly_paycore_store::sim::Sim;
-use fly_paycore_store::{Identity, RootKey};
-use fly_paycore_wallet::{Advance, Core, CoreError};
-use grin_core::core::transaction::{Transaction, Weighting};
-use grin_core::global::{self, ChainTypes};
-use grin_core::libtx::proof::{self, ProofBuilder};
-use grin_core::ser;
-use grin_keychain::{ExtKeychain, Keychain, SwitchCommitmentType};
+use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim};
+use fly_paycore_wallet::{Advance, CoreError};
 
-type C = Core<fly_paycore_store::sim::SimDir, fly_paycore_store::sim::SimGuard, ExtKeychain>;
-
-const MATURITY: u64 = 3;
 const GRIN: u64 = 1_000_000_000;
 
-fn net() {
-    global::set_local_chain_type(ChainTypes::AutomatedTesting);
-}
-fn id() -> Identity {
-    Identity { network: 2, genesis: [7; 32], instance: [9; 16] }
-}
-fn root() -> RootKey {
-    RootKey::new([0x42; 32])
-}
-fn kc(seed: u8) -> TestResult<ExtKeychain> {
-    Ok(ExtKeychain::from_seed(&[seed; 32], true).checked()?)
-}
-fn create(sim: &Sim, seed: u8) -> TestResult<C> {
-    Ok(Core::create(sim.dir(), sim.guard(), &root(), id(), kc(seed)?, 0, MATURITY).checked()?)
-}
-fn open(sim: &Sim, seed: u8) -> TestResult<(C, fly_paycore_wallet::OpenReport)> {
-    Ok(Core::open(sim.dir(), sim.guard(), &root(), id(), kc(seed)?, MATURITY).checked()?)
-}
-
-fn fixture_hash(height: u64) -> [u8; 32] {
-    let [low, high, ..] = height.to_le_bytes();
-    let mut result = [low; 32];
-    result[1] = high;
-    result
-}
-
-struct Chain {
-    height: u64,
-    pos: u64,
-    legacy: u32,
-}
-impl Chain {
-    fn new() -> Chain {
-        Chain { height: 0, pos: 0, legacy: 0 }
+/// Plain outputs for `seed` on stateless paths: they move no counter, unlike
+/// those of `Chain::fund`.
+fn fund(chain: &mut Chain, wallets: &mut [&mut C], seed: u8, values: &[u64]) -> TestResult {
+    let mut keys = vec![];
+    for _ in values {
+        chain.legacy = chain.legacy.checked_add(1).checked()?;
+        keys.push(KeyPath::stateless(0, chain.legacy, 7, 7).checked()?);
     }
-    fn block(&mut self, a: &mut Advance) -> TestResult {
-        self.height = self.height.checked_add(1).checked()?;
-        a.height = self.height;
-        a.hash = fixture_hash(self.height);
-        Ok(())
-    }
-    /// Plain outputs for `seed` on stateless paths: they move no counter.
-    fn fund(&mut self, wallets: &mut [&mut C], seed: u8, values: &[u64]) -> TestResult {
-        let mut keys = vec![];
-        for _ in values {
-            self.legacy = self.legacy.checked_add(1).checked()?;
-            keys.push(KeyPath::stateless(0, self.legacy, 7, 7).checked()?);
-        }
-        self.fund_on(wallets, seed, values, &keys)
-    }
-    /// Outputs for `seed` on the given paths (a standard index: the same
-    /// words used in grin-wallet or on another device).
-    fn fund_on(&mut self, wallets: &mut [&mut C], seed: u8, values: &[u64], keys: &[KeyPath]) -> TestResult {
-        let k = kc(seed)?;
-        let b = ProofBuilder::new(&k);
-        let mut a = Advance::default();
-        for (v, path) in values.iter().zip(keys) {
-            let key = path.to_identifier();
-            let commit = k.commit(*v, &key, SwitchCommitmentType::Regular).checked()?;
-            let rp = proof::create(&k, &b, *v, &key, SwitchCommitmentType::Regular, commit, None).checked()?;
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((commit, rp, self.pos, false));
-        }
-        self.block(&mut a)?;
-        for w in wallets.iter_mut() {
-            w.chain_advance(&a).checked()?;
-        }
-        Ok(())
-    }
-    fn mine(&mut self, wallets: &mut [&mut C], tx: &[u8]) -> TestResult {
-        let tx = parse(tx)?;
-        let mut a = Advance::default();
-        for o in tx.outputs() {
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((o.commitment(), o.proof, self.pos, false));
-        }
-        let ins: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
-        a.inputs = ins.iter().map(|c| c.commitment()).collect();
-        a.kernels = tx.kernels().iter().map(|k| k.excess).collect();
-        self.block(&mut a)?;
-        for w in wallets.iter_mut() {
-            w.chain_advance(&a).checked()?;
-        }
-        Ok(())
-    }
-    fn empty(&mut self, wallets: &mut [&mut C], n: u64) -> TestResult {
-        for _ in 0..n {
-            let mut a = Advance::default();
-            self.block(&mut a)?;
-            for w in wallets.iter_mut() {
-                w.chain_advance(&a).checked()?;
-            }
-        }
-        Ok(())
-    }
-}
-
-fn parse(tx: &[u8]) -> TestResult<Transaction> {
-    let tx: Transaction =
-        ser::deserialize(&mut &tx[..], ser::ProtocolVersion::local(), ser::DeserializationMode::default())
-            .checked()?;
-    tx.validate(Weighting::AsTransaction).checked()?;
-    Ok(tx)
+    chain.fund_on(wallets, seed, values, &keys)?;
+    Ok(())
 }
 
 /// The paths of the outputs of `tx` that the words `seed` open, as anyone
@@ -153,8 +54,8 @@ fn pair(sa: &Sim, sb: &Sim) -> TestResult<(C, C, Chain)> {
     let mut a = create(sa, 1)?;
     let mut b = create(sb, 2)?;
     let mut chain = Chain::new();
-    chain.fund(&mut [&mut a, &mut b], 1, &[5 * GRIN, 4 * GRIN, 3 * GRIN])?;
-    chain.fund(&mut [&mut a, &mut b], 2, &[2 * GRIN])?;
+    fund(&mut chain, &mut [&mut a, &mut b], 1, &[5 * GRIN, 4 * GRIN, 3 * GRIN])?;
+    fund(&mut chain, &mut [&mut a, &mut b], 2, &[2 * GRIN])?;
     chain.empty(&mut [&mut a, &mut b], MATURITY)?;
     Ok((a, b, chain))
 }
@@ -285,6 +186,45 @@ fn a_restore_forgets_the_counter_until_it_is_raised_again() -> TestResult {
     Ok(())
 }
 
+/// COIN-1: after a recovery the counter starts past what the chain shows,
+/// and a key promised from there in a payment still in no block is known only
+/// to the wallet's own records. A second recovery must go past that key too.
+#[test]
+fn a_second_recovery_does_not_hand_out_recorded_keys_again() -> TestResult {
+    let (sa, sb) = (Sim::new(), Sim::new());
+    let (mut a, mut b, mut chain) = pair(&sa, &sb)?;
+    a.standard_keys_from(0).checked()?;
+    let recover = |mut a: C, image: &fly_paycore_store::sim::DiskImage| -> TestResult<C> {
+        // something the copy does not know: the guard sees the rollback
+        a.invoice_issue(GRIN / 16, None).checked()?;
+        drop(a);
+        sa.restore_disk(image);
+        let (a, report) = open(&sa, 1)?;
+        assert!(report.recovered);
+        assert_eq!(a.branches().legacy_next(), None);
+        Ok(a)
+    };
+    let image = sa.disk_image();
+    let mut a = recover(a, &image)?;
+    chain.empty(&mut [&mut a, &mut b], 1)?;
+    assert!(a.standard_keys_settle().checked()?);
+    let first = legacy_after_search(None);
+    assert_eq!(a.branches().legacy_next(), Some(first));
+
+    // an invoice and the change of a payment, both in no block; both given up
+    let (invoice, _) = a.invoice_issue(GRIN, None).checked()?;
+    let p = a.send_prepare(GRIN, 0, None, false).checked()?;
+    a.draft_abandon(&invoice).checked()?;
+    a.send_cancel(&p.op).checked()?;
+    assert_eq!(a.branches().legacy_next(), Some(first + 2));
+    let image = sa.disk_image();
+    let mut a = recover(a, &image)?;
+    chain.empty(&mut [&mut a, &mut b], 1)?;
+    assert!(a.standard_keys_settle().checked()?);
+    assert_eq!(a.branches().legacy_next(), Some(legacy_after_search(Some(first + 1))));
+    Ok(())
+}
+
 /// The counter is not made known while the search for old outputs runs.
 #[test]
 fn the_counter_waits_for_the_search() -> TestResult {
@@ -298,10 +238,10 @@ fn the_counter_waits_for_the_search() -> TestResult {
     Ok(())
 }
 
-/// The last standard key is m/0/0/65535; after it the wallet refuses,
-/// and does not fall back to a branch.
+/// The last standard key is m/0/0/65535; after it new outputs take the
+/// random branch, so the wallet can still receive, invoice and pay.
 #[test]
-fn used_up_standard_keys_are_refused() -> TestResult {
+fn used_up_standard_keys_give_way_to_the_branch() -> TestResult {
     let (sa, sb) = (Sim::new(), Sim::new());
     let (mut a, mut b, _chain) = pair(&sa, &sb)?;
     assert!(matches!(b.standard_keys_from(LEGACY_RESERVED + 1), Err(CoreError::Refused(_))));
@@ -311,14 +251,20 @@ fn used_up_standard_keys_are_refused() -> TestResult {
     b.receive_draft(&p.s1, None).checked()?;
     assert_eq!(b.branches().legacy_next(), Some(LEGACY_RESERVED));
     let p = a.send_prepare(GRIN, 0, None, false).checked()?;
-    let tail = b.journal_tail();
-    assert!(matches!(
-        b.receive_draft(&p.s1, None),
-        Err(CoreError::Refused("the standard keys m/0/0/n are used up"))
-    ));
-    assert!(matches!(b.invoice_issue(GRIN, None), Err(CoreError::Refused(_))));
-    assert_eq!(b.journal_tail(), tail, "a refusal writes nothing");
-    assert_eq!(b.branches().next_index(), branch_next, "no fallback to the branch");
+    assert_eq!(b.branches().next_index(), branch_next, "the last standard key left the branch alone");
+    b.receive_draft(&p.s1, None).checked()?;
+    b.invoice_issue(GRIN, None).checked()?;
+    assert_eq!(b.branches().next_index(), branch_next + 2, "one branch key for each output");
+    assert_eq!(b.branches().legacy_next(), Some(LEGACY_RESERVED), "the counter stays at its end");
+    a.standard_keys_from(LEGACY_RESERVED).checked()?;
+    let own = a.branches().next_index();
+    a.send_prepare(GRIN, 0, None, false).checked()?;
+    assert_eq!(a.branches().next_index(), own + 1, "so does the change of a payment");
+    // the journal replays the same way
+    drop(b);
+    let (b, _) = open(&sb, 2)?;
+    assert_eq!(b.branches().next_index(), branch_next + 2);
+    assert_eq!(b.branches().legacy_next(), Some(LEGACY_RESERVED));
     Ok(())
 }
 
@@ -374,6 +320,33 @@ fn standard_keys_used_elsewhere_move_the_counter() -> TestResult {
     let fin = a.send_finalize(&p.op, &s2).checked()?;
     assert_eq!(paths(&fin.tx, 1)?, [std_path(legacy_after_search(Some(5)))]);
     Ok(())
+}
+
+/// The machine stops at any write while a block shows a standard key used
+/// elsewhere: once the block is taken, the counter is past that key.
+#[test]
+fn a_stop_between_a_block_and_the_counter_is_made_good_at_opening() -> TestResult {
+    let mut taken = 0;
+    for write in 0..60 {
+        let (sa, sb) = (Sim::new(), Sim::new());
+        let (mut a, _b, mut chain) = pair(&sa, &sb)?;
+        a.standard_keys_from(0).checked()?;
+        let before = a.tip_height();
+        sa.set_fault(Some(Fault::CrashBefore(sa.ops() + write)));
+        let done = chain.fund_on(&mut [&mut a], 1, &[GRIN], &[std_path(0)]);
+        drop(a);
+        if !sa.crashed() {
+            assert!(done.is_ok() && taken > 0, "no stop after the block was tried");
+            return Ok(());
+        }
+        sa.reboot(Reboot { data: DataLoss::LoseAll, keep_dir_changes: true });
+        let (a, _) = open(&sa, 1)?;
+        if a.tip_height() != before {
+            taken += 1;
+            assert_eq!(a.branches().legacy_next(), Some(legacy_after_search(Some(0))), "write {write}");
+        }
+    }
+    panic!("the block was never taken whole")
 }
 
 /// Step 4: the wallet's own choice of inputs spends first what other

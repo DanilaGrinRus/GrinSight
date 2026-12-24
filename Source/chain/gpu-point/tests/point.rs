@@ -164,13 +164,8 @@ fn advances_the_local_anchor_only_after_grin_consensus() -> Result<(), Box<dyn E
             .is_err());
         assert_eq!(anchor.point().tip().height, 40);
         anchor.append(&header, 2_000_000_000)?;
-        assert!(!anchor.consider_branch([header.as_slice()], 2_000_000_000)?);
         assert_eq!(anchor.point().tip().height, 41);
-        assert!(anchor.consider_branch([header.as_slice(), second.as_slice()], 2_000_000_000)?);
-        assert_eq!(anchor.point().tip().height, 42);
-        assert!(anchor
-            .stage_chain(directory.path(), anchor.point().tip(), 2_000_000_000)?
-            .is_none());
+        anchor.append(&second, 2_000_000_000)?;
         assert_eq!(anchor.point().tip().height, 42);
     }
     drop(store);

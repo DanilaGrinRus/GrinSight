@@ -82,15 +82,16 @@ impl State {
     }
 }
 
-fn exchange_shown(m: &Marketplace<'_>) -> bool {
-    m.get_right() == 2 || (m.get_modules_shown() == 2 && m.get_modules_open())
+fn exchange_shown(app: &App, m: &Marketplace<'_>) -> bool {
+    // the till counts a price in other money by the last trade
+    super::super::till::open(app) || m.get_right() == 2 || (m.get_modules_shown() == 2 && m.get_modules_open())
         || (m.get_apart_open() && m.get_apart_exchange())
 }
 
 pub(super) fn poll(app: &App, m: &Marketplace<'_>) {
     let foreground = m.get_exchange_open();
     if m.get_exchange_ready()
-        && (foreground || exchange_shown(m) || app.get_page() == 1)
+        && (foreground || exchange_shown(app, m) || app.get_page() == 1)
         && STATE.with_borrow(|state| {
             state.refresh != Refresh::Idle
                 || unix_now().saturating_sub(state.exchange_loaded_at) >= if foreground { 6 } else { 10 }
@@ -116,13 +117,13 @@ pub(super) fn refresh_exchange(app: &App, manual: bool) {
         return;
     }
     let now = unix_now();
-    if let Some((method, params)) = next_read(&m, now) {
+    if let Some((method, params)) = next_read(app, &m, now) {
         STATE.with_borrow_mut(|state| state.exchange_loaded_at = now);
         exchange_call(app, method, params, false);
     }
 }
 
-fn next_read(m: &Marketplace<'_>, now: u64) -> Option<(&'static str, Value)> {
+fn next_read(app: &App, m: &Marketplace<'_>, now: u64) -> Option<(&'static str, Value)> {
     let foreground = m.get_exchange_open();
     let snapshot = || ("host.exchange.snapshot", json!({ "foreground": foreground }));
     let book = |market: &str| {
@@ -130,7 +131,7 @@ fn next_read(m: &Marketplace<'_>, now: u64) -> Option<(&'static str, Value)> {
     };
 
     // Only the price tile needs data when no exchange view is visible.
-    if !foreground && !exchange_shown(m) {
+    if !foreground && !exchange_shown(app, m) {
         let due = STATE.with_borrow_mut(|state| {
             state.refresh = Refresh::Idle;
             state.snapshot_due(now, PERIOD_SECS)

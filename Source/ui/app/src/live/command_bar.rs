@@ -11,6 +11,158 @@ pub(super) fn clear_session(app: &App) {
     commands.set_switch_ask(0);
     commands.set_settings_pane(-1);
     commands.set_invoice_amount(SharedString::new());
+    commands.set_picture_note(SharedString::new());
+    // the answer of a window of files still open belongs to the session that ended
+    commands.set_picture_busy(false);
+    let pasted = app.global::<crate::ui::Pasted>();
+    pasted.set_address(SharedString::new());
+    pasted.set_payment(SharedString::new());
+    pasted.set_invite(SharedString::new());
+}
+
+/// 0.5.9: what the line says of a pasted text it recognised: what it is and
+/// what picking the row opens. `None` for words to search by. The rows of
+/// texts that only mean something inside a conversation open nothing.
+pub(super) fn pasted_hit(text: &str) -> Option<crate::ui::CommandHit> {
+    use crate::recognise::What;
+    let (title, note, id) = match crate::recognise::what(text) {
+        What::Nothing => return None,
+        What::Address => (tr("A Grin address", "Адрес Grin"), tr("open “Send” to this address", "открыть «Отправить» на этот адрес"), "paste"),
+        What::Card => (tr("A contact card", "Визитка контакта"), tr("show it before adding to People", "показать перед добавлением в «Люди»"), "paste"),
+        What::PaymentText => (tr("A payment text", "Текст платежа"), tr("read it and show the payment before anything is signed", "прочитать и показать платёж до подписи"), "paste"),
+        What::RequestReply => (tr("A reply to your payment request", "Ответ на вашу просьбу о платеже"), tr("open “Receive” with this text", "открыть «Получить» с этим текстом"), "paste"),
+        What::MailInvite => (tr("A GlauxMail invitation", "Приглашение GlauxMail"), tr("open GlauxMail to check it", "открыть GlauxMail для проверки"), "paste"),
+        What::Ask => (tr("A payment ask from a conversation", "Просьба о платеже из переписки"), tr("answer it in the conversation with that person", "ответьте на неё в разговоре с этим человеком"), "paste-note"),
+        What::AskAnswer => (tr("An answer to a payment ask", "Ответ на просьбу о платеже"), tr("it is read in the conversation it came in", "он читается в разговоре, где пришёл"), "paste-note"),
+        What::GroupMessage => (tr("A group message", "Сообщение группы"), tr("it is read in the conversation of the group", "оно читается в разговоре группы"), "paste-note"),
+    };
+    Some(crate::ui::CommandHit { title: title.into(), note: note.into(), id: id.into() })
+}
+
+/// 0.5.9: the window that reads a recognised text opens with it. Nothing is
+/// sent: every one of these windows shows what it read and waits.
+fn open_pasted(app: &App, text: &str) {
+    use crate::recognise::What;
+    let text = text.trim();
+    let pasted = app.global::<crate::ui::Pasted>();
+    match crate::recognise::what(text) {
+        What::Address => app.invoke_send_to_pasted(text.into()),
+        What::Card => {
+            super::card_ui::reset(app);
+            app.set_sheet(6);
+            app.invoke_contact_paste_card(text.into());
+        }
+        // The reading answers with the window that shows the payment; the
+        // text is not kept in "Receive", which that window replaces.
+        What::PaymentText => {
+            app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            let Some(client) = client() else { return };
+            let (slate, text) = (text.trim().to_string(), SharedString::from(text));
+            app.set_sheet(4);
+            app.set_sheet_busy(true);
+            spawn(app, move || client.call("paycore.slate.read", json!({ "slate": slate }), QUICK), move |app, read| {
+                if app.get_sheet() != 4 { return; }
+                app.set_sheet_busy(false);
+                if signs_at_once(read.as_ref().ok()) {
+                    app.set_sheet(0);
+                    app.global::<crate::ui::Pasted>().set_payment(text);
+                    app.set_sheet(4);
+                } else {
+                    app.invoke_receive_read(text);
+                }
+            });
+        }
+        // Reading this one makes the reply at once: the owner presses "Read" in the window.
+        What::RequestReply => {
+            app.global::<crate::ui::InvoiceFor>().set_name(SharedString::new());
+            pasted.set_payment(text.into());
+            app.set_sheet(4);
+        }
+        What::MailInvite => {
+            pasted.set_invite(text.into());
+            app.global::<crate::ui::Glaux>().invoke_open();
+            if app.get_sheet() != 18 {
+                // GlauxMail did not open: nothing is left for a later opening
+                pasted.set_invite(SharedString::new());
+            }
+        }
+        What::Ask | What::AskAnswer | What::GroupMessage | What::Nothing => {}
+    }
+}
+
+/// Reading the payer's answer to an invoice signs the payment. Picked from
+/// the line it is only put into the window: the owner presses "Read" there.
+fn signs_at_once(read: Option<&Value>) -> bool {
+    read.and_then(|read| read.get("stage")).and_then(Value::as_str) == Some("I2")
+}
+
+#[cfg(test)]
+mod paste_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_answer_to_an_invoice_waits_for_the_owner_to_read_it() {
+        assert!(signs_at_once(Some(&json!({"stage": "I2"}))));
+        for stage in ["S1", "S2", "I1", "I3", ""] {
+            assert!(!signs_at_once(Some(&json!({ "stage": stage }))), "{stage}");
+        }
+        assert!(!signs_at_once(None));
+    }
+}
+
+/// 0.5.9: what a picture held. Only a text this wallet knows by its shape
+/// goes into the line: a code can hold any words, and words are commands.
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
+fn picture_read(app: &App, read: Result<String, crate::qr_read::Why>) {
+    use crate::qr_read::Why;
+    let commands = app.global::<crate::ui::Commands>();
+    commands.set_picture_busy(false);
+    if app.get_page() != 1 || app.get_sheet() != 0 { return; }
+    let note = match read {
+        Ok(text) if crate::recognise::what(&text) != crate::recognise::What::Nothing => {
+            commands.set_picture_note(SharedString::new());
+            commands.set_text(text.trim().into());
+            commands.set_selected(0);
+            commands.set_open(true);
+            return;
+        }
+        Ok(_) => tr("The code was read, but it is not an address, a card or a payment of Grin.", "Код прочитан, но это не адрес, не визитка и не платёж Grin."),
+        Err(Why::File) => tr("The picture could not be opened.", "Картинку не удалось открыть."),
+        Err(Why::Picture) => tr("This is not a PNG or JPEG picture, or it is damaged.", "Это не картинка PNG или JPEG, либо она повреждена."),
+        Err(Why::Large) => tr("The picture is too large. Cut out the part with the code.", "Картинка слишком большая. Вырежьте часть с кодом."),
+        Err(Why::NoCode) => tr("No QR code was read in the picture. Try a sharper one, with a light border around the code.", "QR-код на картинке не прочитан. Попробуйте более чёткую, со светлой рамкой вокруг кода."),
+        Err(Why::Several) => tr("There are several different codes in the picture. Leave one of them.", "На картинке несколько разных кодов. Оставьте один."),
+    };
+    commands.set_text(SharedString::new());
+    commands.set_picture_note(note.into());
+    commands.set_open(true);
+}
+
+#[cfg(not(any(target_os = "android", target_os = "macos")))]
+fn wire_picture(app: &App) {
+    use crate::export::Choice;
+    let commands = app.global::<crate::ui::Commands>();
+    commands.set_can_picture(true);
+    let weak = app.as_weak();
+    commands.on_picture(move || {
+        let Some(app) = weak.upgrade() else { return };
+        let commands = app.global::<crate::ui::Commands>();
+        if app.get_page() != 1 || app.get_sheet() != 0 || commands.get_picture_busy() { return; }
+        commands.set_picture_note(SharedString::new());
+        commands.set_picture_busy(true);
+        let kind = tr("Pictures", "Картинки");
+        if let Some(dir) = crate::export::fixed_folder() {
+            return picture_read(&app, crate::qr_read::file(&dir.join("qr.png")));
+        }
+        spawn(&app, move || match crate::export::choose_existing(&["png", "jpg", "jpeg"], kind) {
+            Choice::Path(path) => Some(crate::qr_read::file(&path)),
+            Choice::Cancelled => None,
+            Choice::Unavailable => Some(Err(crate::qr_read::Why::File)),
+        }, |app, read| match read {
+            Some(read) => picture_read(app, read),
+            None => app.global::<crate::ui::Commands>().set_picture_busy(false),
+        });
+    });
 }
 
 /// Contact names in display order, excluding the trailing link entries.
@@ -26,6 +178,10 @@ pub(super) fn contact_names() -> Vec<String> {
 pub(super) fn command_hits(text: &str) -> Vec<crate::ui::CommandHit> {
     use crate::commands::Command;
     let hit = |title: String, note: &str, id: String| crate::ui::CommandHit { title: title.into(), note: note.into(), id: id.into() };
+    // a pasted text is read whole, before its words are taken for a command
+    if let Some(pasted) = pasted_hit(text) {
+        return vec![pasted];
+    }
     let names = contact_names();
     let mut hits = Vec::new();
     let read = crate::commands::parse(text, &names);
@@ -49,6 +205,15 @@ pub(super) fn command_hits(text: &str) -> Vec<crate::ui::CommandHit> {
     hits
 }
 
+/// What this wallet's line finds: the till is a place only where it is switched on.
+fn hits_here(app: &App, text: &str) -> Vec<crate::ui::CommandHit> {
+    let mut hits = command_hits(text);
+    if !app.global::<crate::ui::Settings>().get_till_enabled() {
+        hits.retain(|hit| hit.id != "till");
+    }
+    hits
+}
+
 /// 0.5.2A: one of the line's finds, picked: the window it names opens, or
 /// the part of the settings; a command opens its window to check it.
 pub(super) fn pick_place(app: &App, id: &str) {
@@ -59,13 +224,20 @@ pub(super) fn pick_place(app: &App, id: &str) {
         run_command(app, &text);
         return;
     }
+    if id == "paste-note" {
+        return;
+    }
     if app.get_page() != 1 || app.get_sheet() != 0 || app.get_sheet_busy() {
         return;
     }
+    let typed = commands.get_text();
     commands.set_open(false);
     commands.set_text(SharedString::new());
     commands.set_selected(0);
     app.set_sheet_error(SharedString::new());
+    if id == "paste" {
+        return open_pasted(app, &typed);
+    }
     let modules = |view: i32| {
         let m = app.global::<crate::ui::Marketplace>();
         m.set_modules_view(view);
@@ -93,6 +265,7 @@ pub(super) fn pick_place(app: &App, id: &str) {
             commands.set_invoice_amount(SharedString::new());
             app.set_sheet(4);
         }
+        "till" if app.global::<crate::ui::Settings>().get_till_enabled() => app.set_sheet(29),
         "contacts" => app.invoke_address_book(),
         "my-contact" => app.set_sheet(23),
         "message-key" => app.set_sheet(26),
@@ -122,7 +295,15 @@ pub(super) fn pick_place(app: &App, id: &str) {
 pub(crate) fn wire_commands(app: &App) {
     let commands = app.global::<crate::ui::Commands>();
     commands.on_printable(|text| crate::commands::printable(&text));
-    commands.on_search(|text| model(command_hits(&text)));
+    let weak = app.as_weak();
+    commands.on_search(move |text| model(weak.upgrade().map(|app| hits_here(&app, &text)).unwrap_or_default()));
+    #[cfg(not(any(target_os = "android", target_os = "macos")))]
+    wire_picture(app);
+    app.global::<crate::ui::Pasted>().on_kind(|text| match crate::recognise::what(&text) {
+        crate::recognise::What::Address => 1,
+        crate::recognise::What::PaymentText | crate::recognise::What::RequestReply => 2,
+        _ => 0,
+    });
     let weak = app.as_weak();
     commands.on_pick(move |id| {
         if let Some(app) = weak.upgrade() {
@@ -133,16 +314,10 @@ pub(crate) fn wire_commands(app: &App) {
     commands.on_enter(move || {
         let Some(app) = weak.upgrade() else { return };
         let commands = app.global::<crate::ui::Commands>();
-        let hits = command_hits(&commands.get_text());
+        let hits = hits_here(&app, &commands.get_text());
         let chosen = usize::try_from(commands.get_selected()).unwrap_or(0).min(hits.len().saturating_sub(1));
         if let Some(hit) = hits.get(chosen) {
             pick_place(&app, &hit.id);
-        }
-    });
-    let weak = app.as_weak();
-    commands.on_run(move |text| {
-        if let Some(app) = weak.upgrade() {
-            run_command(&app, &text);
         }
     });
     let weak = app.as_weak();
@@ -256,5 +431,32 @@ pub(super) fn switch_after_lock(app: &App, number: u32, mode: OpenMode) {
     }
     if !app.get_busy() {
         app.set_switching(SharedString::new());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 0.5.9: a pasted text is one row that says what it is; words are searched as before.
+    #[test]
+    fn a_pasted_text_is_one_row_and_words_are_still_searched() {
+        let address = "grin1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7zyv4m";
+        for (text, id) in [
+            (address, "paste"),
+            ("grinsight:contact?v=2&d=AAAA", "paste"),
+            ("BEGINSLATEPACK. abc. ENDSLATEPACK.", "paste"),
+            ("GRINSIGHT-REQUEST-S1-1:abc", "paste"),
+            ("glaux3:abc", "paste"),
+            ("grinsight:ask?v=1&id=1&a=5", "paste-note"),
+            ("grinsight-group 1 {}", "paste-note"),
+        ] {
+            let hits = command_hits(text);
+            assert_eq!(hits.len(), 1, "{text}");
+            let hit = hits.first().map(|hit| (hit.id.to_string(), hit.title.is_empty(), hit.note.is_empty()));
+            assert_eq!(hit, Some((id.to_string(), false, false)), "{text}");
+        }
+        assert!(pasted_hit("Tor").is_none() && pasted_hit("pay Anna 1.5").is_none());
+        assert!(command_hits("Tor").iter().all(|hit| hit.id != "paste" && hit.id != "paste-note"));
     }
 }

@@ -4,15 +4,18 @@
 #[path = "../../../test-support/checked_with_errors.rs"]
 mod checked;
 use checked::{Checked, CheckedError, TestFailure, TestResult};
+#[path = "support/chain.rs"]
+mod chain;
 #[path = "support/signing.rs"]
 mod signing;
 #[path = "support/transfer.rs"]
 mod transfer;
+use chain::{create, fixture_hash, id, kc, net, open, root, Chain, C, MATURITY};
 use signing::FixtureSigning;
 
 use fly_paycore_keys::path::{classify, KeyPath};
-use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim, SimDir, SimGuard};
-use fly_paycore_store::{GuardCheck, Identity, RootKey};
+use fly_paycore_store::sim::{DataLoss, Fault, Reboot, Sim};
+use fly_paycore_store::{GuardCheck, Identity};
 use fly_paycore_wallet::{
     Advance, ChainState, Core, CoreError, DeliveryNote, DeliveryStatus, Envelope, Finalized, OpId, Row,
     SendPricing, SendStatus, SendTerms, MAX_ENVELOPE_LEN, MAX_OPEN_DRAFTS, R_UNDO,
@@ -29,8 +32,6 @@ use grin_wallet_libwallet::{
     SlateVersion, SlatepackAddress, VersionedSlate, WalletBackend,
 };
 use std::collections::HashMap;
-
-type C = Core<SimDir, SimGuard, ExtKeychain>;
 
 trait FixturePayments {
     fn send_finalize_held(&mut self, op: &OpId) -> Result<Finalized, CoreError>;
@@ -53,31 +54,7 @@ impl FixturePayments for C {
     }
 }
 
-const MATURITY: u64 = 3;
 const GRIN: u64 = 1_000_000_000;
-
-fn net() {
-    global::set_local_chain_type(ChainTypes::AutomatedTesting);
-}
-fn id() -> Identity {
-    Identity {
-        network: 2,
-        genesis: [7; 32],
-        instance: [9; 16],
-    }
-}
-fn root() -> RootKey {
-    RootKey::new([0x42; 32])
-}
-fn kc(seed: u8) -> TestResult<ExtKeychain> {
-    Ok(ExtKeychain::from_seed(&[seed; 32], true).checked()?)
-}
-fn create(sim: &Sim, seed: u8) -> TestResult<C> {
-    Ok(Core::create(sim.dir(), sim.guard(), &root(), id(), kc(seed)?, 0, MATURITY).checked()?)
-}
-fn open(sim: &Sim, seed: u8) -> TestResult<(C, fly_paycore_wallet::OpenReport)> {
-    Ok(Core::open(sim.dir(), sim.guard(), &root(), id(), kc(seed)?, MATURITY).checked()?)
-}
 
 /// Inspect authenticated test frames only while no wallet instance is open.
 fn journal_event(sim: &Sim, kind: &str) -> TestResult<Option<serde_json::Value>> {
@@ -90,106 +67,6 @@ fn journal_event(sim: &Sim, kind: &str) -> TestResult<Option<serde_json::Value>>
         }
     }
     Ok(None)
-}
-
-/// A toy chain: only what the wallets need to be told.
-fn fixture_hash(height: u64) -> [u8; 32] {
-    let [low, high, ..] = height.to_le_bytes();
-    let mut result = [low; 32];
-    let [_, second, ..] = &mut result;
-    *second = high;
-    result
-}
-
-struct Chain {
-    height: u64,
-    pos: u64,
-    legacy: u32,
-}
-impl Chain {
-    fn new() -> Chain {
-        Chain {
-            height: 0,
-            pos: 0,
-            legacy: 0,
-        }
-    }
-    fn block(&mut self, a: &mut Advance) -> TestResult {
-        self.height = self.height.checked_add(1).checked()?;
-        a.height = self.height;
-        a.hash = fixture_hash(self.height);
-        Ok(())
-    }
-    /// Give `seed` plain outputs of the given values on old-style paths.
-    fn fund(&mut self, wallets: &mut [&mut C], seed: u8, values: &[u64]) -> TestResult<Vec<Commitment>> {
-        let k = kc(seed)?;
-        let b = ProofBuilder::new(&k);
-        let mut a = Advance::default();
-        let mut commits = vec![];
-        for v in values {
-            let key = KeyPath::Legacy {
-                account: 0,
-                index: self.legacy,
-            }
-            .to_identifier();
-            self.legacy = self.legacy.checked_add(1).checked()?;
-            let commit = k.commit(*v, &key, SwitchCommitmentType::Regular).checked()?;
-            let rp = proof::create(
-                &k,
-                &b,
-                *v,
-                &key,
-                SwitchCommitmentType::Regular,
-                commit,
-                None,
-            )
-            .checked()?;
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((commit, rp, self.pos, false));
-            commits.push(commit);
-        }
-        self.block(&mut a)?;
-        for w in wallets.iter_mut() {
-            w.chain_advance(&a).checked()?;
-        }
-        Ok(commits)
-    }
-    fn advance_of(&mut self, tx: &[u8]) -> TestResult<Advance> {
-        let tx: Transaction = ser::deserialize(
-            &mut &tx[..],
-            ser::ProtocolVersion::local(),
-            ser::DeserializationMode::default(),
-        )
-        .checked()?;
-        tx.validate(Weighting::AsTransaction).checked()?;
-        let mut a = Advance::default();
-        for o in tx.outputs() {
-            self.pos = self.pos.checked_add(1).checked()?;
-            a.outputs.push((o.commitment(), o.proof, self.pos, false));
-        }
-        let ins: Vec<grin_core::core::transaction::CommitWrapper> = tx.inputs().into();
-        a.inputs = ins.iter().map(|c| c.commitment()).collect();
-        a.kernels = tx.kernels().iter().map(|k| k.excess).collect();
-        self.block(&mut a)?;
-        Ok(a)
-    }
-    fn mine(&mut self, wallets: &mut [&mut C], tx: &[u8]) -> TestResult {
-        let a = self.advance_of(tx)?;
-        for w in wallets.iter_mut() {
-            w.chain_advance(&a).checked()?;
-        }
-        Ok(())
-    }
-    fn empty(&mut self, wallets: &mut [&mut C], n: u64) -> TestResult {
-        for _ in 0..n {
-            let mut a = Advance::default();
-            self.block(&mut a)?;
-            for w in wallets.iter_mut() {
-                w.chain_advance(&a).checked()?;
-            }
-        }
-        Ok(())
-    }
 }
 
 // ----- the real grin-wallet library as counterparty -----------------------
@@ -356,7 +233,7 @@ fn send_quotes_match_preparation_with_one_to_twenty_inputs() -> TestResult {
                 let quote = core.send_quote(&terms).checked()?;
                 assert_eq!(sim.ops(), before);
                 assert_eq!((quote.amount, quote.fee, quote.debit), (receive, fee, debit));
-                let payment = core.send_prepare_priced(terms, (quote.amount, quote.fee), 0, None, None).checked()?;
+                let payment = core.send_prepare_priced_intent(terms, (quote.amount, quote.fee), 0, None, None, None).checked()?;
                 let s1 = fly_paycore_wallet::slate_summary(&payment.s1).checked()?;
                 assert_eq!((s1.amount, s1.fee), (receive, fee));
                 core.send_cancel(&payment.op).checked()?;
@@ -379,7 +256,7 @@ fn send_quotes_follow_input_count_and_small_output_gathering() -> TestResult {
     core.set_gather(1);
     let gathered = core.send_quote(&terms(2 * GRIN)).checked()?;
     assert_eq!(gathered.fee, grin_core::libtx::tx_fee(2, 2, 1));
-    let prepared = core.send_prepare_priced(terms(2 * GRIN), (gathered.amount, gathered.fee), 0, None, None).checked()?;
+    let prepared = core.send_prepare_priced_intent(terms(2 * GRIN), (gathered.amount, gathered.fee), 0, None, None, None).checked()?;
     let s1 = fly_paycore_wallet::slate_summary(&prepared.s1).checked()?;
     assert_eq!((s1.amount, s1.fee), (gathered.amount, gathered.fee));
     Ok(())
@@ -440,11 +317,6 @@ fn send_to_grin_wallet_both_receive_modes() -> TestResult {
             .checked()?
             .0,
             change.0
-        );
-        // a record bound by joint inclusion has no "unrecorded" row
-        assert_eq!(
-            core.unrecorded_output_row(&change.0, ChainState::AtTip),
-            None
         );
     }
     Ok(())
@@ -1098,6 +970,9 @@ fn contested_operation_replacement_and_death() -> TestResult {
         let unrelated = core.send_prepare(GRIN / 2, 0, None, true).checked()?;
         core.send_cancel(&unrelated.op).checked()?;
     }
+    // a replacement given up before signing makes room for another
+    let given_up = core.send_prepare(GRIN / 2, 0, Some(p.op), false).checked()?;
+    core.send_cancel(&given_up.op).checked()?;
     let r = core.send_prepare(GRIN / 2, 0, Some(p.op), false).checked()?;
     let s2r = to_json(
         &foreign::receive_tx_stateless(&mut other.w, None, &from_json(&r.s1)?, None, None, false)
@@ -1111,6 +986,13 @@ fn contested_operation_replacement_and_death() -> TestResult {
     )
     .checked()?;
     let insr: Vec<grin_core::core::transaction::CommitWrapper> = txr.inputs().into();
+    // the first replacement is signed: a second one need not share an input with it
+    let tail = core.journal_tail();
+    assert!(matches!(
+        core.send_prepare(GRIN / 2, 0, Some(p.op), false),
+        Err(CoreError::Refused("this payment is already being replaced"))
+    ));
+    assert_eq!(core.journal_tail(), tail, "nothing was reserved or written");
     let shared = insr
         .iter()
         .filter(|c| ins.iter().any(|d| d.commitment() == c.commitment()))
@@ -1320,7 +1202,7 @@ fn payment_proof_for_another_address_is_refused() -> TestResult {
     ));
     core.set_auto_receive(true, true).checked()?;
     assert!(matches!(
-        core.receive_stateless(&s1, 0),
+        core.receive_stateless_with_output(&s1, 0),
         Err(CoreError::BadSlate(_))
     ));
     Ok(())
@@ -1519,7 +1401,7 @@ fn stateless_receive_writes_nothing_and_is_found_by_scan() -> TestResult {
 
     assert!(
         matches!(
-            core.receive_stateless(&s1_bytes, 0),
+            core.receive_stateless_with_output(&s1_bytes, 0),
             Err(CoreError::Refused(_))
         ),
         "off by default"
@@ -1544,11 +1426,11 @@ fn stateless_receive_writes_nothing_and_is_found_by_scan() -> TestResult {
         })
         .collect::<TestResult<Vec<_>>>()?;
     assert!(matches!(
-        core.receive_stateless(&s1_bytes, 2 * GRIN + 1),
+        core.receive_stateless_with_output(&s1_bytes, 2 * GRIN + 1),
         Err(CoreError::Refused(_))
     ));
-    let a = core.receive_stateless(&s1_bytes, 2 * GRIN).checked()?;
-    let b = core.receive_stateless(&s1_bytes, 0).checked()?;
+    let (a, _) = core.receive_stateless_with_output(&s1_bytes, 2 * GRIN).checked()?;
+    let (b, _) = core.receive_stateless_with_output(&s1_bytes, 0).checked()?;
     assert_ne!(a, b, "no replay record: every answer uses a fresh output");
     assert_eq!(core.journal_tail(), tail);
     for (n, bytes) in &files {
@@ -1561,14 +1443,6 @@ fn stateless_receive_writes_nothing_and_is_found_by_scan() -> TestResult {
     chain.empty(&mut [&mut core], 10)?;
     assert_eq!(core.balance().spendable, 2 * GRIN);
     let &(commit, _) = core.unspent().first().checked()?;
-    assert_eq!(
-        core.unrecorded_output_row(&commit, ChainState::AtTip),
-        Some(Row::S3)
-    );
-    assert_eq!(
-        core.unrecorded_output_row(&commit, ChainState::Behind),
-        Some(Row::S2)
-    );
     assert_eq!(
         core.incoming_row(s1.id.as_bytes(), ChainState::AtTip, 3),
         None,
@@ -1616,7 +1490,7 @@ fn reintroduced_stateless_output_keeps_its_reserve_at_the_new_pmmr_position_afte
 
     receiver.set_auto_receive(true, true).checked()?;
     let incoming = sender.send_prepare(2 * GRIN, 0, None, false).checked()?;
-    let reply = receiver.receive_stateless(&incoming.s1, 0).checked()?;
+    let (reply, _) = receiver.receive_stateless_with_output(&incoming.s1, 0).checked()?;
     let incoming = sender.send_finalize(&incoming.op, &reply).checked()?;
     let mut first = chain.advance_of(&incoming.tx)?;
     for (_, _, position, _) in &mut first.outputs {
@@ -1636,7 +1510,6 @@ fn reintroduced_stateless_output_keeps_its_reserve_at_the_new_pmmr_position_afte
 
     receiver.chain_rollback(fork_height).checked()?;
     assert!(receiver.outputs().is_empty());
-    assert_eq!(receiver.unrecorded_output_row(&commit, ChainState::AtTip), None);
     chain.height = fork_height;
     chain.pos = fork_leaves;
     // An unrelated output on the replacement branch shifts the position of
@@ -1709,15 +1582,13 @@ fn rollback_of_a_confirmed_stateless_spend_restores_the_reserve_and_removes_chan
     receiver.set_auto_receive(true, true).checked()?;
 
     let incoming = sender.send_prepare(2 * GRIN, 0, None, false).checked()?;
-    let reply = receiver.receive_stateless(&incoming.s1, 0).checked()?;
+    let (reply, _) = receiver.receive_stateless_with_output(&incoming.s1, 0).checked()?;
     let incoming = sender.send_finalize(&incoming.op, &reply).checked()?;
     chain.mine(&mut [&mut receiver], &incoming.tx)?;
     let (common_height, common_leaves) = (chain.height, chain.pos);
     let common_tip = receiver.tip().checked()?;
     let [(input, input_value)] = receiver.unspent().try_into().checked()?;
     assert_eq!(input_value, 2 * GRIN);
-    let receipt = |wallet: &C| wallet.unrecorded_output_row(&input, ChainState::AtTip);
-    assert_eq!(receipt(&receiver), Some(Row::S3));
 
     let spend = receiver.send_prepare(GRIN, 0, None, false).checked()?;
     let mut payee = lw(7, chain.height)?;
@@ -1732,10 +1603,8 @@ fn rollback_of_a_confirmed_stateless_spend_restores_the_reserve_and_removes_chan
     assert_ne!(change, input);
     assert!(change_value > 0);
     assert_eq!(receiver.balance().spendable, change_value);
-    assert_eq!(receipt(&receiver), Some(Row::S3));
 
     let assert_reverted = |wallet: &C| -> TestResult {
-        assert_eq!(receipt(wallet), Some(Row::S3));
         assert_eq!(wallet.send_status(&spend.op), Some(SendStatus::Finalized));
         assert_eq!(wallet.send_result(&spend.op).as_ref(), Some(&signed));
         assert_eq!(wallet.unspent(), vec![(input, input_value)]);
@@ -1769,7 +1638,6 @@ fn rollback_of_a_confirmed_stateless_spend_restores_the_reserve_and_removes_chan
     assert_eq!(receiver.journal_tail(), tail);
 
     chain.mine(&mut [&mut receiver], &signed.tx)?;
-    assert_eq!(receipt(&receiver), Some(Row::S3));
     assert_eq!(receiver.send_status(&spend.op), Some(SendStatus::Confirmed));
     assert_eq!(receiver.unspent(), vec![(change, change_value)]);
     assert_eq!(receiver.balance().spendable, change_value);
@@ -2373,9 +2241,6 @@ fn late_lock_reserves_only_when_arming() -> TestResult {
         }
     }
     assert!(found_change);
-    for (c, _) in &unspent {
-        assert_eq!(core.unrecorded_output_row(c, ChainState::AtTip), None);
-    }
     Ok(())
 }
 
@@ -2509,28 +2374,22 @@ fn crash_at_every_operation_of_late_finalize() -> TestResult {
     Ok(())
 }
 
-fn save_trace(t: &fly_paycore_wallet::trace::Trace) -> TestResult<String> {
-    let text = serde_json::to_string_pretty(&t.to_json()).checked()?;
-    // nothing that looks like a key, commitment or slate may be in a trace
+/// What the core shows about a payment carries no keys, commitments or slates.
+fn no_binary(o: &fly_paycore_wallet::trace::Observation) -> TestResult {
+    let text = serde_json::to_string(&o.to_json()).checked()?;
     let longest_hex = text
         .split(|c: char| !c.is_ascii_hexdigit())
         .map(|w| w.len())
         .max()
         .unwrap_or(0);
-    assert!(longest_hex < 16, "a trace must not carry binary material");
-    if let Ok(dir) = std::env::var("PAYCORE_TRACE_DIR") {
-        let name = (*t.to_json().get("scenario").checked()?).as_str().checked()?.to_string();
-        std::fs::write(format!("{dir}/{name}.json"), &text).checked()?;
-    }
-    Ok(text)
+    assert!(longest_hex < 16, "an observation must not carry binary material");
+    Ok(())
 }
 
-/// Э8: scenarios exported in the `grinsight.wallet.trace.v1` envelope with
-/// the fields the payment core owns.
+/// Э8: what the core shows about a payment through reorg, crash and restart,
+/// in the fields the payment core owns.
 #[test]
-fn traces_are_exported_for_the_wallet_model() -> TestResult {
-    use fly_paycore_wallet::trace::{Trace, OWNED_FIELDS, SCHEMA};
-    use serde_json::json;
+fn observations_follow_reorg_crash_and_restart() -> TestResult {
     // outgoing: reorg, crash, restart (the model's scenario "a")
     let Setup {
         sim,
@@ -2538,15 +2397,12 @@ fn traces_are_exported_for_the_wallet_model() -> TestResult {
         mut core,
     } = funded(1, &[2 * GRIN, 2 * GRIN, 5 * GRIN])?;
     let p = core.send_prepare(6 * GRIN, 0, None, false).checked()?;
-    let mut t = Trace::new(
-        "paycore_send_reorg_crash_restart",
-        &core.observe_send(&p.op).checked()?,
-    );
+    no_binary(&core.observe_send(&p.op).checked()?)?;
     let mut other = lw(2, chain.height)?;
     let fin = core
         .send_finalize(&p.op, &lw_s2(&mut other, &p.s1)?)
         .checked()?;
-    t.step("finalize", json!({}), &core.observe_send(&p.op).checked()?);
+    no_binary(&core.observe_send(&p.op).checked()?)?;
     let tx: Transaction = ser::deserialize(
         &mut &fin.tx[..],
         ser::ProtocolVersion::local(),
@@ -2562,12 +2418,10 @@ fn traces_are_exported_for_the_wallet_model() -> TestResult {
     core.chain_advance(&a).checked()?;
     let contested = core.observe_send(&p.op).checked()?;
     assert!(contested.conflict && contested.reserve);
-    t.step("block", json!({"foreign_spend_of_input": true}), &contested);
     core.chain_rollback(chain.height - 1).checked()?;
     chain.height -= 1;
     let restored = core.observe_send(&p.op).checked()?;
     assert!(!restored.conflict && restored.reserve);
-    t.step("reorg", json!({"depth": 1}), &restored);
     drop(core);
     sim.reboot(Reboot {
         data: DataLoss::LoseAll,
@@ -2575,21 +2429,10 @@ fn traces_are_exported_for_the_wallet_model() -> TestResult {
     });
     let (mut core, _) = open(&sim, 1)?;
     assert_eq!(core.observe_send(&p.op).checked()?, restored);
-    t.step(
-        "crash_restart",
-        json!({}),
-        &core.observe_send(&p.op).checked()?,
-    );
     chain.mine(&mut [&mut core], &fin.tx)?;
     let done = core.observe_send(&p.op).checked()?;
     assert!(done.spent && !done.reserve && done.status == "confirmed");
-    t.step("block", json!({"includes_kernel": true}), &done);
-    let text = save_trace(&t)?;
-    let doc: serde_json::Value = serde_json::from_str(&text).checked()?;
-    assert_eq!((*doc.get("schema").checked()?), SCHEMA);
-    assert_eq!((*doc.get("tick_seconds").checked()?), 15);
-    assert_eq!((*doc.get("steps").checked()?).as_array().checked()?.len(), 5);
-    assert_eq!((*doc.get("result").checked()?), (*(*(*doc.get("steps").checked()?).get(4).checked()?).get("expected").checked()?));
+    no_binary(&done)?;
 
     // incoming with a draft: S4 -> S6 -> S8 -> reorg -> S4
     let sim = Sim::new();
@@ -2602,33 +2445,19 @@ fn traces_are_exported_for_the_wallet_model() -> TestResult {
     let id = *s1.id.as_bytes();
     let s2 = core.receive_draft(&to_json(&s1)?, Some(1_000)).checked()?;
     let obs = |c: &C| c.observe_incoming(&id, ChainState::AtTip, 3).checked();
-    let mut t = Trace::new("paycore_incoming_confirm_reorg", &obs(&core)?);
+    let mut rules = vec![obs(&core)?.status_rule];
     owner::tx_lock_outputs(&mut sender.w, None, &s1).checked()?;
     let s3 = owner::finalize_tx(&mut sender.w, None, &from_json(&s2)?).checked()?;
     chain.mine(&mut [&mut core], &tx_bytes(&s3)?)?;
-    t.step("block", json!({"includes_kernel": true}), &obs(&core)?);
+    rules.push(obs(&core)?.status_rule);
     chain.empty(&mut [&mut core], 2)?;
-    t.step("block", json!({"count": 2}), &obs(&core)?);
+    rules.push(obs(&core)?.status_rule);
     core.chain_rollback(chain.height - 3).checked()?;
-    t.step("reorg", json!({"depth": 3}), &obs(&core)?);
-    let text = save_trace(&t)?;
-    let doc: serde_json::Value = serde_json::from_str(&text).checked()?;
-    let steps = doc.get("steps").and_then(serde_json::Value::as_array).checked()?;
-    let initial = doc.pointer("/initial/status_rule").and_then(serde_json::Value::as_str).checked()?;
-    let mut rules = vec![initial];
-    for step in steps {
-        rules.push(step.pointer("/expected/status_rule").and_then(serde_json::Value::as_str).checked()?);
-    }
-    assert_eq!(rules, ["S4", "S6", "S8", "S4"]);
-
-    // comparison with a model step looks only at the fields the core owns
-    let ours = obs(&core)?;
-    let model = json!({"status": "not_confirmed", "status_rule": "S4", "known": true,
-        "spent": false, "reserve": false, "mode": "lite", "claim": "none", "snapshot": 7});
-    assert!(ours.mismatches(&model).is_empty());
-    let model = json!({"status": "confirmed", "status_rule": "S8", "known": true, "mode": "full"});
-    assert_eq!(ours.mismatches(&model), ["status", "status_rule"]);
-    assert_eq!(OWNED_FIELDS.len(), 6);
+    let last = obs(&core)?;
+    no_binary(&last)?;
+    rules.push(last.status_rule);
+    assert_eq!(rules, [Some(Row::S4), Some(Row::S6), Some(Row::S8), Some(Row::S4)]);
+    assert_eq!(last.status, "not_confirmed");
     Ok(())
 }
 
@@ -2719,7 +2548,7 @@ fn damaged_slates_never_panic_or_leave_traces() -> TestResult {
             let bal = core.balance();
             let signs = core.signatures_made();
             let r = match kind {
-                0 => core.receive_stateless(&bad, 0).map(|_| ()),
+                0 => core.receive_stateless_with_output(&bad, 0).map(|_| ()),
                 1 => core.receive_draft(&bad, Some(1_000)).map(|_| ()),
                 _ => core.invoice_pay(&bad, GRIN).map(|_| ()),
             };
@@ -4128,7 +3957,7 @@ fn slatepack_text_carries_a_payment_both_ways() -> TestResult {
 
     // encrypted by us for them: only they can read it, and it names no one else
     let r = core.send_prepare(GRIN / 2, 0, None, false).checked()?;
-    let sealed = core.slatepack_encode_for(&r.s1, theirs).checked()?;
+    let sealed = fly_paycore_wallet::slatepack_encode_between(&r.s1, core.receive_address().checked()?, theirs).checked()?;
     assert!(grin_unpack(&sealed, None)?.is_none());
     assert!(matches!(
         core.slatepack_decode(&sealed),
@@ -4426,7 +4255,7 @@ fn glaux_messages_and_delivery_do_not_require_a_nostr_identity() -> TestResult {
     core.contact_set_glaux(key, "Bob", "authenticated invite", None).checked()?;
     assert!(core.identity().is_none());
     let mut chat = Sealing::new(7);
-    let id = core.message_send(key, "hello", 8, &mut |text| chat.seal(text.as_bytes())).checked()?;
+    let id = core.send_with_group_choice(key, "hello", 8, false, &mut |text| chat.seal(text.as_bytes())).checked()?;
     assert!(core.message_received(key, [9;32], "hi", 10).checked()?);
     let mut delivery = Sealing::new(11);
     let p = core.send_prepare_delivery(GRIN, 0, None, false, key, &mut |s| delivery.seal(s)).checked()?;
@@ -4485,7 +4314,7 @@ fn group_choice_survives_clear_trim_restart_and_identity_change() -> TestResult 
     let (mut wallet, _) = open(&sim, 1)?;
     assert_eq!(wallet.group_choices(), saved);
     let mut seal = Sealing::new(205);
-    assert!(wallet.message_send(c, &first, 4, &mut |s| seal.seal(s.as_bytes())).is_err());
+    assert!(wallet.send_with_group_choice(c, &first, 4, false, &mut |s| seal.seal(s.as_bytes())).is_err());
     assert_eq!(seal.calls, 0);
     wallet.identity_create(true).checked()?;
     assert_eq!(wallet.group_choices(), serde_json::json!({}));

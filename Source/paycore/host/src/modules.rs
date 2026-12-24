@@ -1,6 +1,8 @@
 //! Wallet-scoped process lifetimes and RPC dispatch for optional modules.
 mod history;
+mod reach;
 
+use crate::connection::local_seconds as now;
 use crate::profile::Secrets;
 use crate::session::{HostBridge, Places};
 use crate::{answer, HostFail};
@@ -14,6 +16,9 @@ pub(super) struct Modules {
     requests: crate::chat_requests::Service,
     board: crate::board::Service,
     senders: crate::senders::Service,
+    till: crate::till::Service,
+    deals: crate::deals::Service,
+    reach: reach::Reach,
     history: history::Snapshots,
     #[cfg(feature = "exchange-orkoswap")]
     exchange: crate::exchange::Service,
@@ -39,6 +44,9 @@ impl Modules {
             requests: crate::chat_requests::Service::new(places, secrets),
             board: crate::board::Service::with_witness(places, secrets, witnesses.board),
             senders: crate::senders::Service::new(places, secrets),
+            till: crate::till::Service::new(places, secrets),
+            deals: crate::deals::Service::new(places, secrets),
+            reach: reach::Reach::new(places, secrets),
             history: history::Snapshots::default(),
             #[cfg(feature = "exchange-orkoswap")]
             exchange: crate::exchange::Service::with_witness(places, secrets, witnesses.exchange),
@@ -52,7 +60,7 @@ impl ProfileServices<HostBridge> for Modules {
         let params = request.params.map_or("null", RawValue::get);
         let result: Result<Value, HostFail> =
             if request.method == "host.transfer.capture" {
-                self.transfer.capture(|root, dir| {
+                self.transfer.capture(|root, dir, without_exchange| {
                     let mut wallet = bridge.transfer_snapshot()?;
                     let automatic = self.senders.complete_transfer(&mut wallet)?;
                     Ok(crate::transfer::Snapshot {
@@ -60,12 +68,14 @@ impl ProfileServices<HostBridge> for Modules {
                         automatic,
                         board: self.board.transfer_snapshot()?,
                         #[cfg(feature = "exchange-orkoswap")]
-                        exchange: Some(self.exchange.transfer_snapshot()?),
+                        exchange: self.exchange.transfer_section(without_exchange)?,
                         #[cfg(not(feature = "exchange-orkoswap"))]
-                        exchange: None,
+                        exchange: { let _ = without_exchange; None },
                         glaux: crate::glaux::transfer_snapshot(root, dir)?,
                     })
                 })
+            } else if request.method == "host.transfer.changes" {
+                self.transfer.compare(|copy| bridge.core().transfer_changes(copy))
             } else if request.method == "host.contact_commit" {
                 self.contact_slot.run(bridge).map_err(crate::bad_params).map(|_| Value::Null)
             } else if request.method == "host.contact_legacy" {
@@ -82,6 +92,10 @@ impl ProfileServices<HostBridge> for Modules {
                 serde_json::from_str(params)
                     .map_err(|_| crate::bad_params("params"))
                     .and_then(|params| self.requests.call(bridge, params, now()))
+            } else if let Some(method) = request.method.strip_prefix("host.till.") {
+                self.till.call(bridge, method, params, now())
+            } else if let Some(method) = request.method.strip_prefix("host.deals.") {
+                self.deals.call(bridge, method, params, now())
             } else if let Some(method) = request.method.strip_prefix("host.board.") {
                 serde_json::from_str(params)
                     .map_err(|_| crate::bad_params("params"))
@@ -103,6 +117,16 @@ impl ProfileServices<HostBridge> for Modules {
                         Err(crate::bad_params("exchange unavailable in this build"))
                     }
                 }
+            } else if request.method == "paycore.contacts.list" {
+                let raw = bridge.call(line);
+                return Some(self.reach.decorate(&raw, now()).unwrap_or(raw));
+            } else if matches!(request.method,
+                "paycore.send.prepare" | "paycore.onion.send" | "paycore.messages.send"
+                | "paycore.delivery.pump" | "paycore.delivery.receive" | "paycore.onion.pump")
+            {
+                let raw = bridge.call(line);
+                self.reach.called(bridge, request.method, params, &raw, now());
+                return Some(raw);
             } else if request.method == "paycore.history" {
                 let args: Value = serde_json::from_str(params).ok()?;
                 if let Some(cursor) = args.get("cursor") {
@@ -132,6 +156,7 @@ impl ProfileServices<HostBridge> for Modules {
     }
 
     fn poll(&mut self, _bridge: &mut HostBridge) -> Vec<String> {
+        self.reach.poll();
         self.requests.poll(_bridge, now());
         let events = self.board.poll();
         #[cfg(feature = "exchange-orkoswap")]
@@ -140,7 +165,13 @@ impl ProfileServices<HostBridge> for Modules {
     }
 
     fn observe(&mut self, _bridge: &mut HostBridge, note: &str) {
-        self.senders.observe(note, now());
+        let Ok(note) = serde_json::from_str::<Value>(note) else { return };
+        if note.get("method").and_then(Value::as_str) != Some("paycore.event") { return; }
+        let Some(source) = note.pointer("/params/source").and_then(Value::as_str) else { return };
+        let Some(event) = note.pointer("/params/event") else { return };
+        let at = now();
+        self.reach.event(source, event, at);
+        if source == "events" { self.senders.observe_event(event, at); }
     }
 
     fn pause_network(&mut self) {
@@ -160,8 +191,4 @@ impl ProfileServices<HostBridge> for Modules {
             self.exchange.pause();
         }
     }
-}
-
-fn now() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs())
 }

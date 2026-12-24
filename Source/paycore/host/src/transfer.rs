@@ -1,14 +1,13 @@
 //! Profile migration is deliberately separate from book, backup and identity RPCs.
 //! The runner returns only an acknowledgement. The one-use slot is never serialized.
 mod file;
-#[cfg(test)]
 mod reader;
 mod settings;
 #[cfg(test)]
 mod tests;
 
 use crate::{bad_params, fail, Host, HostFail, Network, Secret};
-use fly_paycore_wallet::transfer::WalletSnapshot;
+use fly_paycore_wallet::transfer::{Changes, WalletSnapshot};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -17,6 +16,7 @@ use zeroize::Zeroizing;
 
 const VERSION: &str = "0.5.5";
 const LIMIT: usize = 64 * 1024 * 1024;
+const CHANGES: &str = r#"{"jsonrpc":"2.0","id":0,"method":"host.transfer.changes"}"#;
 const CAPTURE: &str = r#"{"jsonrpc":"2.0","id":0,"method":"host.transfer.capture"}"#;
 
 #[derive(Deserialize)]
@@ -31,6 +31,10 @@ struct Params {
     new_password: Secret,
     repeat_password: Secret,
     path: PathBuf,
+    /// The owner confirmed a file without the exchange, after
+    /// `transfer_exchange_unreadable`. Changes nothing when it can be read.
+    #[serde(default)]
+    without_exchange: bool,
 }
 
 impl Params {
@@ -47,6 +51,19 @@ impl Params {
         }
         Ok(())
     }
+}
+
+#[derive(Deserialize)]
+struct CheckRequest {
+    params: CheckParams,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CheckParams {
+    /// The password of the file, not of the profile.
+    transfer_password: Secret,
+    path: PathBuf,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -123,8 +140,12 @@ impl Document {
 }
 
 enum State {
-    Requested(Zeroizing<[u8; 32]>, PathBuf),
+    /// The root, the messages' folder, and whether an unreadable exchange is left out.
+    Requested(Zeroizing<[u8; 32]>, PathBuf, bool),
     Done(Result<Box<Snapshot>, String>),
+    /// A checked copy waiting to be compared, then what came of it.
+    Compare(Box<WalletSnapshot>),
+    Compared(Option<Changes>),
 }
 
 #[derive(Clone, Default)]
@@ -133,13 +154,13 @@ pub(super) struct Slot(Arc<Mutex<Option<State>>>);
 impl Slot {
     pub(super) fn capture(
         &self,
-        snapshot: impl FnOnce(&[u8; 32], &Path) -> Result<Snapshot, String>,
+        snapshot: impl FnOnce(&[u8; 32], &Path, bool) -> Result<Snapshot, String>,
     ) -> Result<Value, HostFail> {
         let mut state = self.0.lock().map_err(|_| invalid())?;
-        let Some(State::Requested(root, dir)) = state.take() else {
+        let Some(State::Requested(root, dir, without_exchange)) = state.take() else {
             return Err(invalid());
         };
-        *state = Some(State::Done(snapshot(&root, &dir).map(Box::new)));
+        *state = Some(State::Done(snapshot(&root, &dir, without_exchange).map(Box::new)));
         Ok(Value::Null)
     }
 
@@ -147,9 +168,10 @@ impl Slot {
         &self,
         root: Zeroizing<[u8; 32]>,
         dir: PathBuf,
+        without_exchange: bool,
         call: impl FnOnce() -> Result<String, crate::RunnerError>,
     ) -> Result<Box<Snapshot>, HostFail> {
-        *self.0.lock().map_err(|_| invalid())? = Some(State::Requested(root, dir));
+        *self.0.lock().map_err(|_| invalid())? = Some(State::Requested(root, dir, without_exchange));
         let result = call();
         let state = self.0.lock().map_err(|_| invalid())?.take();
         result?;
@@ -160,11 +182,70 @@ impl Slot {
     }
 }
 
+impl Slot {
+    /// The worker's half of `changes`: only a copy put here by the check is compared.
+    pub(super) fn compare(
+        &self,
+        changes: impl FnOnce(&WalletSnapshot) -> Option<Changes>,
+    ) -> Result<Value, HostFail> {
+        let mut state = self.0.lock().map_err(|_| invalid())?;
+        let Some(State::Compare(copy)) = state.take() else {
+            return Err(invalid());
+        };
+        *state = Some(State::Compared(changes(&copy)));
+        Ok(Value::Null)
+    }
+
+    /// What the open wallet has and this copy does not. Nothing when the copy
+    /// is of another wallet or the wallet did not answer: the check of the
+    /// file itself does not depend on it.
+    fn changes(
+        &self,
+        copy: WalletSnapshot,
+        call: impl FnOnce() -> Result<String, crate::RunnerError>,
+    ) -> Option<Changes> {
+        *self.0.lock().ok()? = Some(State::Compare(Box::new(copy)));
+        let answered = call().is_ok();
+        match self.0.lock().ok()?.take() {
+            Some(State::Compared(found)) if answered => found,
+            _ => None,
+        }
+    }
+}
+
+/// Restore from the words and add what a copy of the same wallet holds. Only
+/// where no profile is yet; a refusal or a crash leaves none behind.
+pub(super) fn restore(host: &mut Host, p: &crate::HostParams) -> Result<Value, HostFail> {
+    if crate::profile::exists(&host.places.profile) {
+        return Err(crate::ProfileError::Exists.into());
+    }
+    let (Some(Secret(password)), Some(path)) = (&p.transfer_password, &p.transfer_path) else {
+        return Err(bad_params("transfer_password or transfer_path: missing"));
+    };
+    let bytes = file::source(path)?;
+    let document = reader::read(bytes.as_slice(), host.network(p)?, password)
+        .map_err(|why| fail(-32056, why.kind(), ""))?;
+    let automatic = document.snapshot.automatic.len();
+    let window = document.settings.into_window();
+    let taken = host.restore(p, Some(document.snapshot.wallet))?.ok_or_else(invalid)?;
+    let mut found = json!(taken);
+    if let Some(fields) = found.as_object_mut() {
+        // told, because these are in the file and not in the new profile
+        fields.insert("automatic_left".into(), json!(automatic));
+        fields.insert("window".into(), json!(window));
+    }
+    Ok(found)
+}
+
 fn invalid() -> HostFail {
     fail(-32056, "transfer_invalid", "")
 }
 
 fn refusal(issue: String) -> HostFail {
+    #[cfg(feature = "exchange-orkoswap")]
+    if issue == crate::exchange::UNREADABLE {
+        return fail(-32056, "transfer_exchange_unreadable", "");
+    }
     // Only locally constructed codes and bounded, non-secret operation identifiers.
     if let Some((kind, ids)) = issue.split_once(':') {
         if kind == "order" && ids.bytes().all(|b| b.is_ascii_digit()) && ids.parse::<u64>().is_ok()
@@ -212,9 +293,11 @@ pub(super) fn export(host: &Host, line: &str) -> Result<Value, HostFail> {
     let network = wallet.network;
     let snapshot = wallet
         .transfer
-        .read(secrets.root.clone(), dir, || wallet.runner.call(CAPTURE))?;
+        .read(secrets.root.clone(), dir, params.without_exchange, || wallet.runner.call(CAPTURE))?;
     drop(secrets);
-    let settings = settings::read(&host.places.profile, wallet.own_point.as_deref())?;
+    let own = host.places.profile.join(crate::session::ui_directory(&wallet.instance))
+        .join(if matches!(network, crate::profile::Network::Main) { "main.txt" } else { "test.txt" });
+    let settings = settings::read(&host.places.profile, Some(&own), wallet.own_point.as_deref())?;
     let created = crate::connection::timestamp().ok_or_else(invalid)?;
     let document = Document {
         header: Header {
@@ -229,4 +312,42 @@ pub(super) fn export(host: &Host, line: &str) -> Result<Value, HostFail> {
     let sealed = file::seal(&document, network, params.new_password.0.as_bytes())?;
     file::publish(&path, |f| std::io::Write::write_all(f, &sealed))?;
     Ok(json!({"bytes": sealed.len()}))
+}
+
+/// Read a transfer file with its password and say what is in it. Nothing is
+/// written anywhere and the open profile is not touched: the answer holds
+/// the header, the wallet's address and counts, never names, messages or keys.
+/// `since` counts what this wallet got after the copy; null for another wallet.
+pub(super) fn verify(host: &Host, line: &str) -> Result<Value, HostFail> {
+    let wallet = host
+        .runner
+        .as_ref()
+        .filter(|_| !host.window_suspended)
+        .ok_or_else(|| fail(-32040, "locked", ""))?;
+    let CheckRequest { params } = serde_json::from_str(line).map_err(|_| bad_params("transfer"))?;
+    let bytes = file::source(&params.path)?;
+    let document = reader::read(bytes.as_slice(), wallet.network, &params.transfer_password.0)
+        .map_err(|why| fail(-32056, why.kind(), ""))?;
+    let Document { header, snapshot, settings: _ } = document;
+    let w = &snapshot.wallet;
+    let mut found = json!({
+        "bytes": bytes.len(),
+        "version": header.version,
+        "network": header.network,
+        "created": header.created,
+        "address": w.address,
+        "messenger": w.nostr.is_some(),
+        "contacts": w.contacts.len(),
+        "messages": w.messages.len(),
+        "groups": w.groups.len(),
+        "payments": w.payments.len(),
+        "kept": w.kept.len(),
+        "automatic": snapshot.automatic.len(),
+        "since": null,
+    });
+    let since = wallet.transfer.changes(snapshot.wallet, || wallet.runner.call(CHANGES));
+    if let Some(place) = found.get_mut("since") {
+        *place = json!(since);
+    }
+    Ok(found)
 }

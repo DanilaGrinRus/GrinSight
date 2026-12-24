@@ -99,6 +99,36 @@ pub(super) fn destination(path: &Path, places: &crate::Places) -> Result<PathBuf
     new_file(dir.join(path.file_name().ok_or_else(path_error)?))
 }
 
+/// The bytes of a transfer file to check: a regular local `.gst` file, not a
+/// link, no longer than a file the host could have written.
+pub(super) fn source(path: &Path) -> Result<Vec<u8>, HostFail> {
+    use std::io::Read;
+    let unread = |_| fail(-32056, "transfer_read", "");
+    if !crate::checkpoints::local_import_path(path)
+        || !path
+            .extension()
+            .is_some_and(|s| s.eq_ignore_ascii_case("gst"))
+    {
+        return Err(path_error());
+    }
+    let meta = path.symlink_metadata().map_err(unread)?;
+    if !meta.is_file() {
+        return Err(path_error());
+    }
+    // header, body, seal
+    let most = u64::try_from(LIMIT).unwrap_or(u64::MAX).saturating_add(62 + 16);
+    if meta.len() > most {
+        return Err(fail(-32056, "transfer_damaged", ""));
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .map_err(unread)?
+        .take(most.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(unread)?;
+    Ok(bytes)
+}
+
 fn new_file(file: PathBuf) -> Result<PathBuf, HostFail> {
     if !file
         .symlink_metadata()

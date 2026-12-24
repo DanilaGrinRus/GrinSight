@@ -48,7 +48,6 @@ fn updates_keep_one_person_private_address_and_identity_but_not_changed_grants()
     let row = book.lookup(id)?.ok_or("missing contact")?;
     assert_eq!(row.destination, None);
     assert!(row.checked && !row.auto_glaux && row.auto_nostr);
-    assert!(book.incoming(id, c.channels().signing, true).is_err());
     assert_eq!(book.words(id)?, words);
     assert!(book
         .accept(&card(17)?, Evidence::MutualQr, &legacy, true)
@@ -109,11 +108,15 @@ fn move_requires_unbroken_chain_and_keeps_history_without_old_permissions() -> R
     assert!(book.relocate(&movement(7, 8)?, &c, &old).is_err());
     assert!(book.relocate(&movement(7, 6)?, &card(6)?, &old).is_err());
     assert!(book.lookup(a.id())?.ok_or("contact")?.checked);
+    book.reserve_nostr(a.id(), a.serial())?;
+    assert!(book.routes()?.get(&a.channels().nostr).ok_or("missing route")?.active);
     book.relocate(&movement(7, 8)?, &b, &old)?;
     book.relocate(&movement(7, 8)?, &b, &old)?;
+    // the old channel stays in the history and is closed; those of the new
+    // identity are not proven by it
+    assert!(!book.routes()?.get(&a.channels().nostr).ok_or("missing history")?.active);
+    assert!(book.routes()?.get(&b.channels().nostr).is_none_or(|route| !route.active));
     assert!(book.accept(&a, Evidence::MutualQr, &old, true).is_err());
-    assert!(book.incoming(a.id(), a.channels().nostr, false).is_err());
-    assert!(book.incoming(b.id(), b.channels().nostr, false).is_err());
     assert!(book.relocate(&movement(7, 9)?, &c, &old).is_err());
     book.relocate(&movement(8, 9)?, &c, &old)?;
     assert!(book.relocate(&movement(9, 7)?, &a, &old).is_err());
@@ -121,7 +124,7 @@ fn move_requires_unbroken_chain_and_keeps_history_without_old_permissions() -> R
         let view = book.lookup(id)?.ok_or("missing history")?;
         assert_eq!(view.card, c);
         assert!(view.moved && !view.checked && !view.auto_glaux && !view.auto_nostr);
-        assert_eq!(view.references, &[[11; 32]]);
+        assert_eq!(view.references, &[[11; 32], a.channels().nostr]);
     }
     Ok(())
 }

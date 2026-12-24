@@ -15,8 +15,7 @@ fn signing_wait_uses_the_wallet_reason_and_missing_evidence_waits() {
 fn spending_buttons_wait_and_only_the_user_initiates_signing() -> Result<(), Box<dyn std::error::Error>> {
     use i_slint_backend_testing::{AccessibleRole, ElementHandle};
     use std::{cell::Cell, rc::Rc};
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_live(true);
@@ -63,8 +62,7 @@ fn spending_buttons_wait_and_only_the_user_initiates_signing() -> Result<(), Box
 #[cfg(feature = "layout-audit")]
 #[test]
 fn a_signature_asked_while_a_block_comes_in_is_made_when_the_block_is_in() -> Result<(), Box<dyn std::error::Error>> {
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(slint::platform::software_renderer::RepaintBufferType::NewBuffer);
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
     app.set_live(true);
@@ -156,7 +154,7 @@ fn a_signature_asked_while_a_block_comes_in_is_made_when_the_block_is_in() -> Re
     app.set_sheet_busy(false);
     with(|f| { f.send = None; f.invoice = Some(invoice("one", 100)); });
     said(&app, SigningWait::CatchUp, chain("behind", 115, 116));
-    pay_invoice(&app, invoice("one", 100), false);
+    pay_invoice(&app, invoice("one", 100));
     assert!(matches!(pending(), Some(Deferred::Pay(_))));
     assert!(app.get_sheet_busy());
     // another invoice in the window, or the same text with other numbers
@@ -168,7 +166,7 @@ fn a_signature_asked_while_a_block_comes_in_is_made_when_the_block_is_in() -> Re
         app.set_sheet_busy(false);
         with(|f| f.invoice = Some(invoice("one", 100)));
         said(&app, SigningWait::CatchUp, chain("behind", 116, 117));
-        pay_invoice(&app, invoice("one", 100), false);
+        pay_invoice(&app, invoice("one", 100));
         assert!(pending().is_some());
     }
     said(&app, SigningWait::Ready, chain("at_tip", 117, 117));
@@ -177,7 +175,7 @@ fn a_signature_asked_while_a_block_comes_in_is_made_when_the_block_is_in() -> Re
     // a window that is left takes its agreement with it, whatever way it is left
     said(&app, SigningWait::CatchUp, chain("behind", 117, 118));
     app.set_sheet_busy(false);
-    pay_invoice(&app, invoice("one", 100), false);
+    pay_invoice(&app, invoice("one", 100));
     assert!(pending().is_some());
     close_sheet(&app);
     assert!(pending().is_none());
@@ -259,7 +257,7 @@ fn recipient_and_chat_keep_foreign_text_notices() {
         ("DeskЯ\t3", tr("Text adjusted · look-alike letters", "Текст изменён · похожие буквы")),
     ] {
         let mut f = Flow::default();
-        f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, glaux_route: Default::default(), npub: String::new(), key: String::new(), shown: foreign_text(words, 80).text,
+        f.contacts.push(ContactRec { glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(), npub: String::new(), key: String::new(), shown: foreign_text(words, 80).text,
             raw_name: words.into(), address: Some(addr.clone()), checked: false, phrase: contact_phrase::Phrase::Idle });
         let (_, note, groups) = who_of(&f, Some(&addr));
         assert_eq!(note, expected);
@@ -278,7 +276,7 @@ fn resumed_signing_displays_the_persisted_recipient() {
     let key = [7u8; 32];
     let addr = address_of_key(&key, true);
     let mut f = Flow::default();
-    f.contacts.push(ContactRec { glaux: false, needs_signed_invite: false, glaux_route: Default::default(), npub: String::new(), key: String::new(), shown: "Alice".into(),
+    f.contacts.push(ContactRec { glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(), npub: String::new(), key: String::new(), shown: "Alice".into(),
         raw_name: "Alice".into(), address: Some(addr.clone()), checked: false, phrase: contact_phrase::Phrase::Idle });
     let flow = SendFlow { op: "fixture".into(), slate_id: None };
     let review = json!({"op": "fixture", "receiver_address": hex(&key)});

@@ -161,6 +161,8 @@ fn genesis_details_show_disk_shortfall_and_progress_without_a_paused_eta() {
     assert_eq!(disk.value, "Need about 0.82 GB, 0.11 GB free");
     assert_eq!(disk.tone, 2);
     assert_eq!(value(&stages(&facts), "Paused for disk space"), disk);
+    // the pause needs the owner: it is a trouble too, with the same numbers
+    assert_eq!(troubles(&facts), vec![Trouble { kind: Kind::DiskSpace, detail: disk.value.clone() }]);
     assert_eq!(value(&rows(&facts), "Block headers").value, "Verified 300 of about 2 000 headers");
 
     facts.genesis = GenesisDetails::read(&state("migrating"));
@@ -283,7 +285,7 @@ fn sampled_history_wording_uses_the_reported_count_and_bound_in_each_language() 
     let sample = ready(serde_json::json!({"points": 420, "minimum_work_basis_points": 8_095}));
     let mut words = std::collections::BTreeSet::new();
     for (locale, bound) in [
-        ("en", "80.95"), ("ru", "80,95"), ("de", "80,95"), ("fr", "80,95"),
+        ("en", "80.95"), ("ru", "80,95"), ("de", "80,95"), ("fr", "80,95"), ("tr", "80,95"), ("es", "80,95"),
         ("ja", "80.95"), ("ko", "80.95"), ("zh", "80.95"),
     ] {
         crate::language::set(locale);
@@ -335,6 +337,17 @@ fn held_chain_files_are_a_trouble_of_their_own() {
     assert_eq!(troubles(&held), vec![Trouble { kind: Kind::ChainHeld, detail: String::new() }]);
     let other = Facts { answered: true, chain: part("down", "no disk space"), ..Facts::default() };
     assert_eq!(troubles(&other), vec![Trouble { kind: Kind::ChainDown, detail: "no disk space".into() }]);
+    let mut failing = other.clone();
+    failing.chain.failures = 2;
+    assert_eq!(troubles(&failing).first().map(|t| t.kind), Some(Kind::ChainDown), "two failures are still a restart");
+    failing.chain.failures = 3;
+    assert_eq!(troubles(&failing), vec![Trouble { kind: Kind::ChainFailing, detail: "no disk space".into() }]);
+    // a process let go for silence is named apart from one that stopped by itself
+    let mut silent = Facts { answered: true, chain: part("down", "the chain process did not answer in time"), ..Facts::default() };
+    assert_eq!(troubles(&silent), vec![Trouble { kind: Kind::ChainSilent, detail: String::new() }]);
+    assert!(!restart_offered(Kind::ChainSilent) && words(Kind::ChainSilent).0 != words(Kind::ChainDown).0);
+    silent.chain.failures = 3;
+    assert_eq!(troubles(&silent).first().map(|t| t.kind), Some(Kind::ChainFailing), "repeated, it is a process that does not start");
     // the chain process itself stays up and says it as its state: the same trouble
     let up = Facts { answered: true, chain: Part { configured: true, phase: "ready".into(), problem: "another chain process has the header file open".into(), ..Part::default() }, ..Facts::default() };
     assert_eq!(troubles(&up), vec![Trouble { kind: Kind::ChainHeld, detail: String::new() }]);
@@ -342,6 +355,7 @@ fn held_chain_files_are_a_trouble_of_their_own() {
     let unset = Facts { answered: true, chain: Part { problem: "another chain process has the header file open".into(), ..Part::default() }, ..Facts::default() };
     assert_eq!(troubles(&unset), vec![Trouble { kind: Kind::NoChain, detail: String::new() }]);
     assert!(words(Kind::ChainHeld).1.contains("Restart the wallet"));
+    assert!(restart_offered(Kind::ChainFailing) && words(Kind::ChainFailing).1.contains("Restart the wallet"));
     let offered: Vec<bool> = [Kind::NoAnswer, Kind::ChainHeld, Kind::ChainDown, Kind::NoChain, Kind::NotSent, Kind::DeliveryDown, Kind::DeliveryProblem, Kind::AddressTor, Kind::TorSend].into_iter().map(restart_offered).collect();
     assert_eq!(offered, [true, true, false, false, false, false, false, false, false]);
 }
@@ -357,6 +371,17 @@ fn a_doubt_about_tor_is_said_before_signing() {
     let waiting = Facts { chain: Part { problem: format!("{NOT_SENT}Tor did not start; headers verified to 5"), ..part("ready") }, ..well.clone() };
     assert_eq!(tor_doubt(&waiting), Some("An earlier payment could not be sent through Tor and is still waiting"));
     let down = Facts { transport: part("down"), ..well.clone() };
+    // a delivery process that only restarts keeps its old name; from three failures in a row it is named
+    let named = |failures| troubles(&Facts { transport: Part { failures, ..part("down") }, ..well.clone() }).iter().map(|t| t.kind).collect::<Vec<_>>();
+    assert_eq!((named(2), named(3)), (vec![Kind::DeliveryDown], vec![Kind::DeliveryFailing]));
+    assert!(!restart_offered(Kind::DeliveryFailing) && words(Kind::DeliveryFailing).1.contains("Slatepack"));
+    // relays that do not answer while others do are a notice, not a hindrance, and only of a working process
+    let partly = Facts { transport_notice: "1 of 2 relays: relay.example: the relay did not answer in time".into(), ..well.clone() };
+    assert_eq!(troubles(&partly), vec![Trouble { kind: Kind::RelaysPartly, detail: partly.transport_notice.clone() }]);
+    assert_eq!(tor_doubt(&partly), None);
+    let hindered = Facts { transport: Part { problem: "the relay did not answer in time".into(), ..part("ready") }, ..partly.clone() };
+    assert_eq!(troubles(&hindered).iter().map(|t| t.kind).collect::<Vec<_>>(), vec![Kind::DeliveryProblem]);
+    assert!(troubles(&Facts { transport: part("down"), ..partly.clone() }).iter().all(|t| t.kind != Kind::RelaysPartly));
     let failed = Facts { onion: part("failed"), ..well.clone() };
     assert_eq!((tor_doubt(&down), tor_doubt(&failed)), (Some("Tor is not working on this device now"), Some("Tor is not working on this device now")));
     // a part that is not set up says nothing of Tor
@@ -505,6 +530,31 @@ fn too_many_key_branches_are_a_trouble() {
     assert!(words(Kind::KeysElsewhere).1.contains("same words"));
 }
 
+/// The line of services in the error report holds fixed words and counts:
+/// what a process or another wallet wrote cannot get into it.
+#[test]
+fn the_services_line_of_the_report_takes_no_foreign_words() {
+    let mut f = Facts {
+        answered: true,
+        chain: Part { configured: true, phase: "ready".into(), starts: 2, failures: 1, error: "C:\\Users\\someone\\wallet".into(), problem: "peer 203.0.113.7 said hello".into() },
+        transport: Part { configured: true, phase: "wss://relay.example".into(), starts: 5, failures: 3, error: "npub1secret".into(), problem: "relay.example refused".into() },
+        onion: Part { configured: true, phase: "listening".into(), problem: "abcdefabcdefabcd.onion".into(), ..Part::default() },
+        ..Facts::default()
+    };
+    f.transport_notice = "1 of 2 relays: relay.example".into();
+    let line = services_line(&f);
+    assert_eq!(line, "chain ready, starts 2, failures 1; delivery other, starts 5, failures 3; Tor listening");
+    f.tor_off = true;
+    f.transport.configured = false;
+    assert_eq!(services_line(&f), "chain ready, starts 2, failures 1; delivery not set up; Tor off");
+    let mut journal = Journal::default();
+    journal.note_observed(1, &[], &f);
+    assert_eq!(journal.services, services_line(&f));
+    // silence of the host keeps the last known line
+    journal.note_observed(2, &[], &Facts::default());
+    assert_eq!(journal.services, services_line(&f));
+}
+
 /// Every trouble has a name and a line of help, in both languages.
 #[test]
 fn every_trouble_has_help() {
@@ -531,9 +581,34 @@ fn archive_retries_report_the_attempt_and_the_local_stop() {
     ).to_string()]);
 }
 
+/// A service that fails again and again is one trouble until it works,
+/// also while the next attempt is under way.
+#[test]
+fn a_failing_service_stays_named_while_it_is_started_again() {
+    for chain in [false, true] {
+        let facts = |phase: &str, failures, error: &str| {
+            let part = Part { configured: true, phase: phase.into(), failures, error: error.into(), ..Part::default() };
+            let well = Part { configured: true, phase: "ready".into(), ..Part::default() };
+            let (chain_part, transport) = if chain { (part, well) } else { (well, part) };
+            Facts { answered: true, chain: chain_part, transport, ..Facts::default() }
+        };
+        let kind = if chain { Kind::ChainFailing } else { Kind::DeliveryFailing };
+        let mut journal = Journal::default();
+        let mut note = |at, facts: &Facts| {
+            journal.note_observed(at, &troubles(facts), facts);
+            (journal.active_count(), journal.headline(), journal.len())
+        };
+        assert_eq!(note(1, &facts("starting", 2, "")).0, 0, "two failures are still a restart");
+        assert_eq!(note(2, &facts("down", 3, "no answer")), (1, Some(kind), 1));
+        assert_eq!(note(3, &facts("starting", 3, "")), (1, Some(kind), 1));
+        assert_eq!(note(4, &facts("down", 4, "no answer")), (1, Some(kind), 1));
+        assert_eq!(note(5, &facts("ready", 4, "")), (0, None, 1));
+    }
+}
+
 #[test]
 fn the_journal_keeps_what_happened() {
-    let down = Trouble { kind: Kind::ChainDown, detail: "exit 1".into() };
+    let down = Trouble { kind: Kind::ChainFailing, detail: "exit 1".into() };
     let mut journal = Journal::default();
     journal.note(10, std::slice::from_ref(&down));
     journal.note(20, std::slice::from_ref(&down));
@@ -689,8 +764,26 @@ fn report_excludes_deliberately_disabled_connections_and_normal_sync_progress() 
     let mut current = troubles(&f);
     current.push(Trouble { kind: Kind::OfflineConnection, detail: String::new() });
     journal.note_observed(1, &current, &f);
-    assert_eq!(journal.active_count(), 1); // offline shortcut is still available
+    assert_eq!(journal.active_count(), 0); // the owner's choice is not a problem
+    assert_eq!(journal.headline(), Some(Kind::OfflineConnection)); // but the header names it
+    assert!(journal.newest().any(|e| e.open)); // and its shortcut is still available
     assert!(journal.report().is_empty());
+}
+
+#[test]
+fn only_what_needs_the_owner_is_counted_and_named() {
+    let trouble = |kind| Trouble { kind, detail: String::new() };
+    let mut journal = Journal::default();
+    let mended = [Kind::RelayProbeFallback, Kind::RelaysPartly, Kind::ChainDown, Kind::ChainSilent,
+        Kind::DeliveryDown, Kind::BranchBudget].map(trouble);
+    journal.note(1, &mended);
+    assert_eq!((journal.active_count(), journal.headline()), (0, None));
+    assert_eq!(journal.len(), mended.len()); // the log keeps them
+    // the same process that failed several times in a row does need the owner
+    journal.note(2, &[trouble(Kind::NoPeers), trouble(Kind::ChainFailing), trouble(Kind::RelaysPartly)]);
+    assert_eq!((journal.active_count(), journal.headline()), (2, Some(Kind::ChainFailing)));
+    journal.note(3, &[]);
+    assert_eq!((journal.active_count(), journal.headline()), (0, None));
 }
 
 /// The chain process's account of itself is shown statement by
@@ -756,8 +849,8 @@ fn direct_chat_is_distinct_from_transaction_delivery_and_requires_nostr() {
 fn the_state_of_tor_is_explicit() {
     let (messages, transactions) = tor_lines(&at_tip(), false);
     assert_eq!(messages, ("Chat service ready. Messages use Tor.".to_string(), true));
-    assert_eq!(transactions, ("Tor for transactions: connects when you send; never directly".to_string(), true));
-    assert!(tor_lines(&at_tip(), true).1 .0.contains("you allowed it"));
+    assert_eq!(transactions, "Tor for transactions: connects when you send; never directly");
+    assert!(tor_lines(&at_tip(), true).1.contains("you allowed it"));
     let mut f = at_tip();
     f.transport.phase = "starting".into();
     assert_eq!(tor_lines(&f, false).0, ("Tor for messages: connecting…".to_string(), false));
@@ -770,12 +863,14 @@ fn the_state_of_tor_is_explicit() {
     assert_eq!(tor_lines(&f, false).0 .0, "Tor for messages: not set up — payments go by hand");
     let mut f = at_tip();
     f.chain.problem = "a transaction is not sent: Tor: no route; tried again, never from this computer's address without your agreement; headers verified to 10 from a release starting point (5)".into();
-    assert_eq!(tor_lines(&f, false).1, ("Tor for transactions: the last sending failed, trying again — see Problems".to_string(), false));
+    assert_eq!(tor_lines(&f, false).1, "Tor for transactions: the last sending failed, trying again — see Problems");
     assert_eq!(
         troubles(&f),
         vec![Trouble { kind: Kind::NotSent, detail: "Tor: no route; tried again, never from this computer's address without your agreement".into() }]
     );
-    assert!(!tor_lines(&Facts::default(), false).0 .1 && !tor_lines(&Facts::default(), false).1 .1);
+    let (messages, transactions) = tor_lines(&Facts::default(), false);
+    assert!(!messages.1);
+    assert_eq!(transactions, "Tor for transactions: the network check is missing");
 }
 
 /// О22: the Tor for the wallet's address says where it stands, and a
@@ -909,6 +1004,9 @@ fn trouble_is_marked_and_what_is_not_a_stage_is_kept_as_said() {
     assert_eq!(stage(&f, "Tip"), ("public node node.example names more work than is verified here".into(), 2));
     let f = chain_says("headers verified to 5 from a point (1); blocks applied to 3; this computer's clock is far from the time of public nodes: check the clock");
     assert_eq!(stage(&f, "Tip").1, 2);
+    // a wrong clock is the owner's to set right: named as a trouble
+    assert_eq!(troubles(&f), vec![Trouble { kind: Kind::ClockFar, detail: String::new() }]);
+    assert!(troubles(&Facts { chain: Part { phase: "down".into(), ..f.chain.clone() }, ..f.clone() }).iter().all(|t| t.kind != Kind::ClockFar));
     // not a stage: kept as it was said, and no stage is made of it
     let mut f = chain_says("the transaction was not sent: no node took it; headers verified to 5 from a point (1); blocks applied to the tip, 5; the tip is confirmed by public nodes; signs: one, two");
     f.selected_height = Some(5);
@@ -957,17 +1055,17 @@ fn what_the_owner_switched_off_is_said_so() {
     // the programs are not started: the wallet process says "not configured"
     let bare = Facts { transport: Part::default(), onion: Part::default(), ..on.clone() };
     let no_tor = Facts { tor_off: true, ..bare.clone() };
-    let ((messages, _), (transactions, well)) = tor_lines(&no_tor, false);
+    let ((messages, _), transactions) = tor_lines(&no_tor, false);
     assert!(messages.contains("do not work without Tor"), "{messages}");
-    assert!(transactions.contains("switched off") && transactions.contains("the node sees your address") && !well, "{transactions}");
+    assert!(transactions.contains("switched off") && transactions.contains("the node sees your address"), "{transactions}");
     assert!(address_line(&no_tor).0.contains("does not work without Tor"));
     assert_eq!(tor_tones(&no_tor), (0, 2, 0));
     // the consent to the direct way does not soften it
-    assert_eq!(tor_lines(&no_tor, true).1 .0, transactions);
+    assert_eq!(tor_lines(&no_tor, true).1, transactions);
     let no_nostr = Facts { nostr_off: true, transport: Part::default(), ..on.clone() };
-    let ((messages, _), (transactions, well)) = tor_lines(&no_nostr, false);
+    let ((messages, _), transactions) = tor_lines(&no_nostr, false);
     assert!(messages.contains("Nostr") && messages.contains("switched off"), "{messages}");
-    assert!(transactions.contains("never directly") && well, "{transactions}");
+    assert!(transactions.contains("never directly"), "{transactions}");
     assert_eq!(tor_tones(&no_nostr), (0, 1, 1));
     // both off: Nostr is said as switched off, not as waiting for Tor
     let both = Facts { nostr_off: true, ..no_tor };
@@ -1053,4 +1151,18 @@ fn partial_timing_data_preserves_zero_and_missing_stages() {
     }));
     // The one-line report requires both peer count and byte count.
     assert_eq!(phase_summary(&value), None);
+}
+
+#[test]
+fn the_details_name_what_an_owner_reads_and_never_fold_a_warning() {
+    let mut f = at_tip();
+    let (rows, timeline) = detail_rows(&f);
+    let (main, rest) = split_rows(&rows, timeline);
+    assert_eq!(main.len() + rest.len() + timeline, rows.len()); // nothing is lost or said twice
+    assert!(main.iter().any(|row| row.label == tr("Wallet", "Кошелёк")));
+    assert!(rest.iter().any(|row| row.label == tr("Chosen tip", "Выбранная вершина")));
+    assert!(rest.iter().all(|row| row.tone != 2));
+    f.confirmed_time = None;
+    let (rows, timeline) = detail_rows(&f);
+    assert!(split_rows(&rows, timeline).0.iter().any(|row| row.label == tr("Time", "Время") && row.tone == 2));
 }

@@ -6,6 +6,7 @@ use crate::node::{
 };
 use fly_chain_headers::Net;
 use grin_core::core::BlockHeader;
+use grin_util::ToHex;
 use serde_json::{json, Value};
 use std::{io, path::PathBuf, sync::mpsc::SyncSender, thread::JoinHandle};
 
@@ -318,7 +319,7 @@ impl Node {
             let [m3, m51] = hashes(a, b);
             let mut response = json!({
                 "kind":"gspair51", "height":pair.header().height,
-                "hash":fly_chain_headers::hash_bytes(pair.header()).iter().map(|b|format!("{b:02x}")).collect::<String>(),
+                "hash":fly_chain_headers::hash_bytes(pair.header()).to_hex(),
                 "bytes":a.len(), "kernel_bytes":b.len(), "m3_sha256":m3,"m51_sha256":m51,
             });
             if let Some(candidate) = &range {

@@ -1,7 +1,7 @@
 //! Local device state after this installation verified headers from its own genesis.
 use super::{atomic, confirm_replace, invalid, replace_file, Anchor};
 use fly_chain_headers::{
-    chain::{HeaderChain, OpenError},
+    chain::{redirected, HeaderChain, OpenError},
     checkpoint, Net,
 };
 use grin_core::{core::hash::HashWriter, ser::Writer};
@@ -11,6 +11,8 @@ use std::{
     io::{self, Read},
     path::{Path, PathBuf},
 };
+
+pub(super) use crate::files::exists;
 
 pub(super) const NAME: &str = "autonomous-compact-v1.bin";
 pub(super) const SEAL: &str = "autonomous-compact-required-v1";
@@ -35,14 +37,6 @@ pub(super) fn digest(bytes: &[u8]) -> io::Result<[u8; 32]> {
         .map_err(|_| invalid("invalid digest length"))
 }
 
-pub(super) fn exists(path: &Path) -> io::Result<bool> {
-    match fs::symlink_metadata(path) {
-        Ok(_) => Ok(true),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(e),
-    }
-}
-
 pub(super) fn unlink_file(path: &Path) -> io::Result<()> {
     let meta = match fs::symlink_metadata(path) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
@@ -55,12 +49,8 @@ pub(super) fn unlink_file(path: &Path) -> io::Result<()> {
     if !dir.is_dir() || !meta.is_file() {
         return Err(invalid("unexpected bootstrap data path"));
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if (dir.file_attributes() | meta.file_attributes()) & 0x400 != 0 {
-            return Err(invalid("bootstrap data path is a reparse point"));
-        }
+    if redirected(&dir) || redirected(&meta) {
+        return Err(invalid("bootstrap data path is a reparse point"));
     }
     fs::remove_file(path)
 }

@@ -465,7 +465,7 @@ fn incoming(id: &str, sender: &str, message_id: &str, outer_id: &str) -> Respons
 }
 
 #[test]
-fn fresh_board_waits_for_explicit_choice_and_cannot_override_existing_settings() -> TestResult {
+fn fresh_board_is_on_over_tor_asks_for_direct_and_cannot_override_existing_settings() -> TestResult {
     let (home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
     std::fs::create_dir(&places.profile).checked()?;
     // Absent settings on an upgraded profile never activate a service.
@@ -473,21 +473,20 @@ fn fresh_board_waits_for_explicit_choice_and_cannot_override_existing_settings()
     initialize_new(settings(&places, &secrets).checked()?).checked()?;
     let mut board = Service::new(&places, &secrets);
     board.program = Some(home.path().join("would-start-board"));
-    assert!(!board.saved.enabled && !board.damaged);
+    assert!(board.saved.enabled && !board.damaged);
     assert!(board.saved.own.is_empty() && !board.saved.backup.enabled);
     assert!(!board.direct_grant.allowed() && !board.direct_only.allowed());
     assert!(board.config().is_none());
     let tor = crate::connection::Route::tor(Way::Tor, String::new(), 2, None).checked()?;
+    // Neither route profile that would show the address starts without consent.
     places.tor.replace_route(tor.select_profile(crate::connection::RouteProfile::Address, 3, 10).checked()?);
     assert!(board.config().is_none());
-    assert_eq!(board.status().get("phase").and_then(Value::as_str), Some("off"));
+    assert_eq!(board.status().get("phase").and_then(Value::as_str), Some("consent"));
     places.tor.replace_route(crate::connection::Route::direct(4, 1, false).checked()?);
     assert!(board.config().is_none());
     places.tor.replace_route(tor.select_profile(crate::connection::RouteProfile::AllTor, 5, 10).checked()?);
-    assert!(board.config().is_none());
+    assert!(matches!(board.config().map(|c| c.route), Some(Route::Tor { .. })));
     board.program = None;
-    // Simulate a pre-existing, enabled 0.5.5 board. Reopening keeps the user's choice.
-    success(board.configure(&json!({"enabled":true,"confirmed":true})))?;
     let mut board = Service::new(&places, &secrets);
     board.program = Some(home.path().join("would-start-board"));
     assert!(matches!(board.config().map(|c| c.route), Some(Route::Tor { .. })));
@@ -811,6 +810,25 @@ fn an_unconfirmed_withdrawal_is_kept_until_both_writes_are_accepted() -> TestRes
     sold.created_at = sold.created_at.saturating_add(2);
     reopened.published(&id, Edit::Withdraw, sold, Delivery::Accepted, Some(Delivery::Accepted));
     assert!(reopened.saved.own.get(&id).checked()?.archived);
+    Ok(())
+}
+
+#[test]
+fn failures_of_the_board_process_in_a_row_lengthen_its_pause_and_a_pause_clears_them() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut service = Service::new(&places, &secrets);
+    service.connection_lost();
+    service.connection_lost();
+    assert_eq!(service.diag.failures, 2);
+    assert_eq!(
+        [0, 1, 2, 3, 4, 5, 40].map(|n| crate::chain::pause(RESTART, n, LONGEST_RESTART).as_secs()), [10, 10, 20, 40, 80, 120, 120],
+    );
+    // a process that worked for five minutes before it stopped did not fail to start
+    service.diag.ready_since = Instant::now().checked_sub(crate::chain::STEADY);
+    service.connection_lost();
+    assert_eq!(service.diag.failures, 1);
+    service.pause();
+    assert_eq!(service.diag.failures, 0);
     Ok(())
 }
 

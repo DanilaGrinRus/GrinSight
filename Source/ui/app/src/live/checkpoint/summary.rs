@@ -387,7 +387,6 @@ mod tests {
 
     #[test]
     fn m51_sheet_shows_verified_history_and_independent_sync_status_in_both_languages() -> Result<(), Box<dyn std::error::Error>> {
-        use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
         const NAME: &str = "live::checkpoint::summary::tests::m51_sheet_shows_verified_history_and_independent_sync_status_in_both_languages";
         // Slint and Rust locale are process-wide. Isolate this rendering
         // test from readers of the default English language.
@@ -399,8 +398,7 @@ mod tests {
                 "{} {}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
             return Ok(());
         }
-        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-        slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window.clone())))?;
+        let window = crate::keys_tests::window()?;
         let app = App::new()?;
         let status = json!({"height":4149868,"export_kind":"gspoint",
             "gpu_point":{"state":"current","proof_height":4149868,"selected_height":4149869,

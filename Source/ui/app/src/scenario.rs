@@ -183,10 +183,10 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     run.check("node preferences are saved without installing a trust point", saved == "https://node.example.org:3413\n" && !own_dir.join("own-point.json").exists() && app.get_sheet_error().is_empty(), &app.get_security_note());
     app.set_sheet(0);
     let connection = app.global::<ui::ConnectionCheck>();
-    app.invoke_direct_changed(true);
+    connection.invoke_ask_direct();
     run.check("the offline managed host does not offer or enable a direct connection",
         connection.get_managed() && !connection.get_available() && !connection.get_open()
-            && !direct() && !app.get_direct_post() && live::answers(), "");
+            && !direct() && live::answers(), "");
 
     let nostr = app.get_nostr_on();
     let before = std::fs::read(&preferences).map_err(|e| e.to_string())?;
@@ -265,7 +265,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     connection.invoke_begin();
     run.check("a locked wallet cannot start a connection check or show setup", !connection.get_busy()
         && !connection.get_open() && connection.get_setup_stage() == ui::SetupStage::Hidden
-        && !app.get_direct_post() && live::profile_locked_at_host(), "");
+        && live::profile_locked_at_host(), "");
 
     // The profile has a wallet instance before its first chain process starts.
     let profile = Path::new(args_a.iter().position(|a| a == "--profile")
@@ -317,8 +317,10 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     let offline = run.pump(&app, QUICK, |_| connection.get_setup_stage() == ui::SetupStage::Offline);
     run.check("declining direct access keeps the wallet open and offline", offline && app.get_page() == 1
         && !connection.get_direct_active() && connection.get_pending(), &connection.get_error());
-    let retry = run.pump(&app, QUICK, |a| a.get_problems().iter().any(|p| p.open && p.retry_connection));
-    run.check("the offline problem offers another connection check", retry, "");
+    let retry = run.pump(&app, QUICK, |a| a.get_problems().iter().any(|p| p.retry_connection && !p.open));
+    // the owner's own choice keeps its way back and is not marked as a problem; this
+    // wallet runs without a chain program, so the header names that instead
+    run.check("the owner's offline choice offers another connection check and is not a problem", retry, app.get_state_note().as_str());
     run.check("unlock clears the elapsed indicator on the dashboard", app.get_opening_elapsed().is_empty()
         && !app.get_opening_loading() && !app.get_busy(), "");
     run.check("own nodes are in the chain folder before the unlock", std::fs::read_to_string(chain_dir.join("own-nodes.txt")).unwrap_or_default() == "https://node.example.org:3413\n", "");

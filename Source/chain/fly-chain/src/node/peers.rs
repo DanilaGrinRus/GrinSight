@@ -1,6 +1,7 @@
 //! Peer connections, request routing and fork probes.
 
 use super::*;
+use crate::greeting;
 
 // Rank a whole advancing batch, not the first 32 headers. Give an unknown
 // peer a turn if the current one takes longer than the request interval.
@@ -544,14 +545,9 @@ impl Node {
                         _ => "no connection",
                     }.to_string()
                 })
-                .and_then(|conn| {
-                    // this process listens nowhere; it says so
-                    let nowhere = PeerAddr(SocketAddr::new(Ipv4Addr::UNSPECIFIED.into(), 0));
-                    Peer::connect_to(conn, Capabilities::UNKNOWN, Difficulty::from_num(work), nowhere, PeerAddr(addr), &handshake, adapter)
-                        .map(Arc::new)
-                        .map_err(|e| handshake_error(&e).to_string())
-                });
-            let _ = events.send(Event::Connected { origin, addr, peer, ticket, heard, header_gap });
+                .and_then(|conn| greeting::greet(conn, addr, work, &handshake, adapter, greeting::WITHIN).map(Arc::new));
+            let finished = Instant::now();
+            let _ = events.send(Event::Connected { origin, addr, peer, ticket, heard, header_gap, finished });
         });
         if let Some(c) = self.candidate(addr) {
             c.dialing_since = spawned.is_ok().then(Instant::now);

@@ -9,6 +9,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
     pub fn delivery_request(&self, s1: &[u8]) -> Result<([u8; 32], bool), CoreError> {
         let id = slates::slate_id_of(s1)?;
         let fingerprint = sha(s1);
+        if self.received_before_restore(&id) {
+            return Err(CoreError::Conflict);
+        }
         let Some(draft) = self.st.drafts.get(&state::hex(&id)) else {
             return Ok((fingerprint, false));
         };
@@ -45,6 +48,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     pub(crate) fn receive_parsed_draft(&mut self, s1: &[u8], parsed: slates::ParsedS1, confirmed_time: Option<u64>, request_id: Option<[u8; 32]>) -> Result<Vec<u8>, CoreError> {
         let key = state::hex(&parsed.slate_id);
+        if self.received_before_restore(&parsed.slate_id) {
+            return Err(CoreError::Conflict);
+        }
         if let Some(id) = request_id {
             if self.st.drafts.values().any(|d| d.request_id == Some(id) && d.slate_id != parsed.slate_id) {
                 return Err(CoreError::Conflict);
@@ -127,12 +133,9 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
 
     /// Receive without state (unattended receive, grin-wallet issue 844).
     /// Writes nothing. Only available while unattended receive is switched on.
-    pub fn receive_stateless(&self, s1: &[u8], min_amount: u64) -> Result<Vec<u8>, CoreError> {
-        self.receive_stateless_with_output(s1, min_amount).map(|(reply, _)| reply)
-    }
-
-    /// A local delivery service can follow this exact output after replying.
-    /// Only the S2 goes to the sender. No draft is created for this path.
+    /// Returns the S2 and the commitment of the new output, which a local
+    /// delivery service can follow after replying. Only the S2 goes to the
+    /// sender. No draft is created for this path.
     pub fn receive_stateless_with_output(&self, s1: &[u8], min_amount: u64) -> Result<(Vec<u8>, [u8; 33]), CoreError> {
         if self.st.auto_receive.is_none() {
             return Err(CoreError::Refused("unattended receive is off"));

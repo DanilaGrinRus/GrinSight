@@ -48,6 +48,10 @@ impl PersonRoutes {
     pub fn get(&self, key: &[u8; 32]) -> Option<&ContactChannel> {
         self.0.get(key)
     }
+    /// Forget the keys which are not contacts of the wallet any more.
+    pub(super) fn keep(&mut self, contact: impl Fn(&[u8; 32]) -> bool) {
+        self.0.retain(|key, _| contact(key));
+    }
     pub(super) fn permits(&self, key: &[u8; 32], glaux: bool) -> bool {
         self.get(key).is_none_or(|c| c.active && c.glaux == glaux)
     }

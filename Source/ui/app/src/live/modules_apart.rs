@@ -1,7 +1,7 @@
 //! Detached desktop window for the board and exchange. The main window
 //! owns the handlers. Both windows keep their own Slint globals.
 use crate::ui::{App, ConnectionCheck, Device, Marketplace, ModulesApart, Settings, Theme};
-use crate::ui::{BoardMessage, BookLevel, ExchangeLine, ExchangeQuote, Listing, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow};
+use crate::ui::{BoardMessage, BookLevel, DealOffer, DealRow, ExchangeLine, ExchangeQuote, Listing, ListingDraft, MarketTrade, OpenOrderRow, OrderDraft, OwnTradeRow, SavedSearch};
 use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
 use std::time::Duration;
@@ -52,14 +52,15 @@ shared_fields!(Board {
     publish_state: SharedString => get_publish_state, set_publish_state;
     publication_token: SharedString => get_publication_token, set_publication_token;
     feed_state: SharedString => get_feed_state, set_feed_state;
-    feed_people: i32 => get_feed_people, set_feed_people;
     board_diag: SharedString => get_board_diag, set_board_diag;
     tor_waiting: bool => get_tor_waiting, set_tor_waiting;
     relays_asked: bool => get_relays_asked, set_relays_asked;
     people: bool => get_people, set_people;
     compose_kind: SharedString => get_compose_kind, set_compose_kind;
+    listing_draft: ListingDraft => get_listing_draft, set_listing_draft;
+    compose_form: ListingDraft => get_compose_form, set_compose_form;
+    compose_again: bool => get_compose_again, set_compose_again;
     tab: i32 => get_tab, set_tab;
-    panel: i32 => get_panel, set_panel;
     modules_view: i32 => get_modules_view, set_modules_view;
     price_line: SharedString => get_price_line, set_price_line;
     others: bool => get_others, set_others;
@@ -95,6 +96,21 @@ shared_fields!(Board {
     glaux_format: SharedString => get_glaux_format, set_glaux_format;
     glaux_available: bool => get_glaux_available, set_glaux_available;
     glaux_confirm: bool => get_glaux_confirm, set_glaux_confirm;
+    deals: ModelRc<DealRow> => get_deals, set_deals;
+    deal_form: bool => get_deal_form, set_deal_form;
+    all_deals: ModelRc<DealRow> => get_all_deals, set_all_deals;
+    deals_open: bool => get_deals_open, set_deals_open;
+    deals_to_file: bool => get_deals_to_file, set_deals_to_file;
+    deals_note: SharedString => get_deals_note, set_deals_note;
+    searches: ModelRc<SavedSearch> => get_searches, set_searches;
+    deal_sum: SharedString => get_deal_sum, set_deal_sum;
+    deal_terms: SharedString => get_deal_terms, set_deal_terms;
+    deal_pays: bool => get_deal_pays, set_deal_pays;
+    deal_busy: bool => get_deal_busy, set_deal_busy;
+    deal_error: SharedString => get_deal_error, set_deal_error;
+    deal_said: SharedString => get_deal_said, set_deal_said;
+    deal_linking: SharedString => get_deal_linking, set_deal_linking;
+    deal_offers: ModelRc<DealOffer> => get_deal_offers, set_deal_offers;
 });
 
 shared_fields!(Exchange {
@@ -128,6 +144,12 @@ shared_fields!(Exchange {
     draft: OrderDraft => get_draft, set_draft;
     order_draft_id: SharedString => get_order_draft_id, set_order_draft_id;
     can_recheck_funding: bool => get_can_recheck_funding, set_can_recheck_funding;
+    can_close_funding: bool => get_can_close_funding, set_can_close_funding;
+    close_funding_wait: SharedString => get_close_funding_wait, set_close_funding_wait;
+    close_funding_held: bool => get_close_funding_held, set_close_funding_held;
+    order_close: SharedString => get_order_close, set_order_close;
+    order_close_wait: SharedString => get_order_close_wait, set_order_close_wait;
+    order_close_terms: SharedString => get_order_close_terms, set_order_close_terms;
     placed_state: SharedString => get_placed_state, set_placed_state;
     placed_filled: SharedString => get_placed_filled, set_placed_filled;
     placed_resting: SharedString => get_placed_resting, set_placed_resting;
@@ -142,11 +164,8 @@ shared_fields!(Exchange {
     exchange_worker_busy: bool => get_exchange_worker_busy, set_exchange_worker_busy;
     exchange_error: SharedString => get_exchange_error, set_exchange_error;
     exchange_operation: SharedString => get_exchange_operation, set_exchange_operation;
-    exchange_direction: SharedString => get_exchange_direction, set_exchange_direction;
-    exchange_amount: SharedString => get_exchange_amount, set_exchange_amount;
     exchange_progress: i32 => get_exchange_progress, set_exchange_progress;
     exchange_deposit_confirmed: bool => get_exchange_deposit_confirmed, set_exchange_deposit_confirmed;
-    exchange_funds_held: bool => get_exchange_funds_held, set_exchange_funds_held;
     signed_in: bool => get_signed_in, set_signed_in;
     remembered_exchange_login: bool => get_remembered_exchange_login, set_remembered_exchange_login;
     exchange_logout_status: SharedString => get_exchange_logout_status, set_exchange_logout_status;
@@ -159,8 +178,6 @@ shared_fields!(Exchange {
     can_confirm_deposit: bool => get_can_confirm_deposit, set_can_confirm_deposit;
     can_cancel_deposit: bool => get_can_cancel_deposit, set_can_cancel_deposit;
     can_withdraw: bool => get_can_withdraw, set_can_withdraw;
-    deposit_open: bool => get_deposit_open, set_deposit_open;
-    withdraw_open: bool => get_withdraw_open, set_withdraw_open;
     funding_reason: SharedString => get_funding_reason, set_funding_reason;
     funding_form: i32 => get_funding_form, set_funding_form;
     funding_pending: SharedString => get_funding_pending, set_funding_pending;
@@ -173,7 +190,6 @@ shared_fields!(Review {
     withdraw_fee_expected: SharedString => get_withdraw_fee_expected, set_withdraw_fee_expected;
     withdraw_fee_offered: SharedString => get_withdraw_fee_offered, set_withdraw_fee_offered;
     withdraw_fee_cancelled: bool => get_withdraw_fee_cancelled, set_withdraw_fee_cancelled;
-    order_review: SharedString => get_order_review, set_order_review;
     can_confirm_order: bool => get_can_confirm_order, set_can_confirm_order;
     can_confirm_withdraw: bool => get_can_confirm_withdraw, set_can_confirm_withdraw;
     can_cancel_withdraw: bool => get_can_cancel_withdraw, set_can_cancel_withdraw;
@@ -326,7 +342,7 @@ fn open(app: &App) {
     let a = window.global::<Marketplace>();
     // Each window needs its own feed filter callback.
     window.global::<crate::ui::Find>().on_matches(|name, part| {
-        name.to_lowercase().contains(part.trim().to_lowercase().as_str())
+        fly_paycore_board_pipe::lower(&name).contains(fly_paycore_board_pipe::lower(&part).as_str())
     });
     a.set_apart_capable(true);
     a.set_apart_open(true);
@@ -399,9 +415,18 @@ fn forward(window: &ModulesApart) {
         dispatch(|m| m.invoke_thread_action(action, value, confirmed))
     });
     view.on_glaux_settings(|| dispatch(|m| m.invoke_glaux_settings()));
+    view.on_deals_load(|| dispatch(|m| m.invoke_deals_load()));
+    view.on_deals_save(|| dispatch(|m| m.invoke_deals_save()));
+    view.on_search_keep(|| dispatch(|m| m.invoke_search_keep()));
+    view.on_search_use(|index| dispatch(|m| m.invoke_search_use(index)));
+    view.on_search_drop(|index| dispatch(|m| m.invoke_search_drop(index)));
+    view.on_keep_draft(|draft| dispatch(|m| m.invoke_keep_draft(draft)));
+    view.on_mark_sold(|listing, sold| dispatch(|m| m.invoke_mark_sold(listing, sold)));
+    view.on_deal_start(|| dispatch(|m| m.invoke_deal_start()));
+    view.on_deal_make(|| dispatch(|m| m.invoke_deal_make()));
+    view.on_deal_action(|action, id, payment| dispatch(|m| m.invoke_deal_action(action, id, payment)));
 
     view.on_exchange_refresh(|| dispatch(|m| m.invoke_exchange_refresh()));
-    view.on_exchange_market(|market| dispatch(|m| m.invoke_exchange_market(market)));
     view.on_listing_quote(|price, quote| with_main(|m| m.invoke_listing_quote(price, quote)));
     view.on_exchange_pick(|market| dispatch(|m| m.invoke_exchange_pick(market)));
     view.on_funding_share(|kind, typed| with_main(|m| m.invoke_funding_share(kind, typed)));
@@ -476,53 +501,24 @@ pub(super) fn wire(app: &App) {
 mod tests {
     use super::*;
     use crate::checked::Checked;
+    use crate::keys_tests::{Drawn, MADE, Windows};
     use slint::Model;
-    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-    use slint::platform::{Platform, WindowAdapter};
+    use slint::platform::WindowAdapter;
     use std::rc::Rc;
-
-    /// A window of its own for every component, as on a computer.
-    struct Windows;
-
-    impl Platform for Windows {
-        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-            Ok(MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer))
-        }
-    }
-
-    thread_local! {
-        static MADE: RefCell<Vec<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(Vec::new()) };
-    }
-
-    /// Like `Windows`, and keeps every window it makes to draw it.
-    struct Drawn;
-
-    impl Platform for Drawn {
-        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
-            let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
-            MADE.with_borrow_mut(|made| made.push(window.clone()));
-            Ok(window)
-        }
-    }
 
     /// Runs the timers and `changed` handlers as the event loop does, then
     /// draws every window that is on the screen.
     fn frames(count: usize) {
-        use slint::platform::software_renderer::PremultipliedRgbaColor;
         for _ in 0..count {
             slint::platform::update_timers_and_animations();
             let windows = MADE.with_borrow(Clone::clone);
             for window in windows {
                 if !window.window().is_visible() { continue; }
-                let mut size = window.window().size();
+                let size = window.window().size();
                 if size.width == 0 || size.height == 0 {
-                    size = slint::PhysicalSize::new(1100, 780);
-                    window.set_size(size);
+                    window.set_size(slint::PhysicalSize::new(1100, 780));
                 }
-                let width = size.width as usize;
-                let mut frame = vec![PremultipliedRgbaColor::default(); width * size.height as usize];
-                window.request_redraw();
-                window.draw_if_needed(|renderer| { renderer.render(&mut frame, width); });
+                crate::keys_tests::draw(&window);
             }
             std::thread::sleep(Duration::from_millis(25));
         }
@@ -539,9 +535,7 @@ mod tests {
 
     #[test]
     fn request_counter_opens_the_inbox_and_buttons_use_the_local_id() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::request_counter_opens_the_inbox_and_buttons_use_the_local_id")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::request_counter_opens_the_inbox_and_buttons_use_the_local_id");
         use crate::ui::{ChatRequestRow, ChatRequests};
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
@@ -597,9 +591,7 @@ mod tests {
 
     #[test]
     fn feed_filters_toggle_switch_and_clear_when_the_board_disappears() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::feed_filters_toggle_switch_and_clear_when_the_board_disappears")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::feed_filters_toggle_switch_and_clear_when_the_board_disappears");
         use i_slint_backend_testing::ElementHandle;
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
@@ -666,9 +658,7 @@ mod tests {
 
     #[test]
     fn gszkr_session_panel() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::gszkr_session_panel")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::gszkr_session_panel");
         use crate::ui::Gszkr;
         use i_slint_backend_testing::ElementHandle;
         use serde_json::json;
@@ -757,9 +747,7 @@ mod tests {
 
     #[test]
     fn tx_observation_card() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::tx_observation_card")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::tx_observation_card");
         use crate::live::{apply_view::apply_with_history_cutoff, tx_observation, SendRow, View};
         use i_slint_backend_testing::ElementHandle;
         use serde_json::json;
@@ -836,9 +824,7 @@ mod tests {
 
     #[test]
     fn outside_spend_stays_open_while_pointing_at_technical_details() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::outside_spend_stays_open_while_pointing_at_technical_details")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::outside_spend_stays_open_while_pointing_at_technical_details");
         use i_slint_backend_testing::ElementHandle;
         use slint::platform::{PointerEventButton, WindowEvent};
         slint::platform::set_platform(Box::new(Drawn))?;
@@ -869,6 +855,22 @@ mod tests {
         poll();
         frames(2);
         assert!(ElementHandle::find_by_accessible_label(&app, "Kernel ID is unavailable for this record.").next().is_some());
+        // 0.5.9: payments from a transfer file are lines of the past only
+        app.set_op_detail(-1);
+        crate::live::apply_view::apply_with_history_cutoff(&app, crate::live::View {
+            history_loaded: true, history_tip: Some(120),
+            past: vec![
+                crate::live::PastRow { op: "a".into(), incoming: true, value: 1_000_000_000, height: Some(100), ..Default::default() },
+                crate::live::PastRow { op: "b".into(), value: 2_000_000_000, fee: Some(500_000_000), height: Some(110), height_bound: true, ..Default::default() },
+            ],
+            ..Default::default()
+        }, 0);
+        frames(2);
+        let lines: Vec<_> = slint::Model::iter(&app.get_all_ops()).collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines.iter().all(|line| line.sub.starts_with("From the copy") && line.phase == crate::ui::PaymentPhase::Copied && !line.has_steps));
+        assert!(lines.first().is_some_and(|line| line.amount.starts_with("−2.5") && line.block == "—" && line.seen_by == "110"));
+        assert!(lines.get(1).is_some_and(|line| line.amount.starts_with("+1") && line.block == "100"));
         if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
             app.set_op_detail(-1);
             frames(2);
@@ -899,9 +901,7 @@ mod tests {
 
     #[test]
     fn balance_sync_tracks_the_search_and_keeps_one_row_on_phone_and_desktop() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::balance_sync_tracks_the_search_and_keeps_one_row_on_phone_and_desktop")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::balance_sync_tracks_the_search_and_keeps_one_row_on_phone_and_desktop");
         use crate::sync::{Facts, Part, Search, Steps};
         use crate::ui::{Gauge, Money};
         use i_slint_backend_testing::ElementHandle;
@@ -931,6 +931,9 @@ mod tests {
             refresh(&facts, false);
             let row = ElementHandle::find_by_element_id(&app, id).next().ok_or("balance status row")?;
             let height = row.size().height;
+            // 0.6.0: on a phone a finished check is said by the word above the card, and the row gives its place up;
+            // on a desktop the row is emptied and keeps its place, so that the buttons do not move
+            let done_height = if width == 360 { 0. } else { height };
             assert!(height > 0. && !gauge.get_elapsed().is_empty());
             assert_eq!(gauge.get_stage(), "Сбор состояния сети");
             facts.state = Some("at_tip".into());
@@ -947,11 +950,18 @@ mod tests {
             assert!(!app.get_verified_good());
             refresh(&facts, false);
             assert!(app.get_verified_good() && gauge.get_elapsed().is_empty());
-            assert_eq!(row.size().height, height);
+            assert_eq!(row.size().height, done_height);
             facts.state = Some("behind".into());
             facts.selected_height = Some(13);
             refresh(&facts, false);
             assert!(!app.get_verified_good() && !gauge.get_timing());
+            // the next block on its way in changes nothing for the owner: the row stays empty
+            assert!(app.get_verified_calm() && app.get_verified_chip() == "НОВЫЙ БЛОК");
+            assert_eq!(row.size().height, done_height);
+            // a wallet that really fell behind says so again
+            facts.selected_height = Some(400);
+            refresh(&facts, false);
+            assert!(!app.get_verified_calm() && app.get_verified_chip() == "ДОГОНЯЕТ", "{}", app.get_verified_chip());
             assert_eq!(row.size().height, height);
             app.hide()?;
         }
@@ -960,9 +970,7 @@ mod tests {
 
     #[test]
     fn desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::desktop_feed_shows_live_routes_and_keeps_quiet_journals_accessible");
         use crate::ui::{Activity, Commands, Gauge};
         use i_slint_backend_testing::ElementHandle;
         slint::platform::set_platform(Box::new(Drawn))?;
@@ -978,7 +986,6 @@ mod tests {
         app.set_network("TESTNET".into());
         app.set_verified_good(true);
         app.set_verified_chip("ПРОВЕРЕНО".into());
-        app.global::<Gauge>().set_at_tip(true);
         app.global::<Gauge>().set_clock("7 с".into());
         let mut facts = crate::sync::Facts { answered: true, ..Default::default() };
         facts.transport.configured = true;
@@ -1028,7 +1035,8 @@ mod tests {
         };
         crate::live::show_money(&app, Some((7_500_000_000, 0, 0, 0, false)));
         frames(3);
-        assert!(has("Синхронизировано за 7 с") && has("Неполадки · 2"));
+        // 0.6.0: with problems listed the header says so instead of the time the check took
+        assert!(has("Есть неполадки") && has("Неполадки · 2"));
         assert!(!has("в резерве 0.00") && !has("созревает 0.00"));
         assert!(!has("Переписка · 3"));
         capture("quiet.bmp")?;
@@ -1158,9 +1166,7 @@ mod tests {
 
     #[test]
     fn activity_opens_the_named_module_without_consent_or_reading_another_feed() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::activity_opens_the_named_module_without_consent_or_reading_another_feed")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::activity_opens_the_named_module_without_consent_or_reading_another_feed");
         use i_slint_backend_testing::ElementHandle;
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
@@ -1277,9 +1283,7 @@ mod tests {
     /// windows together, and nothing in it stops the wallet.
     #[test]
     fn board_and_exchange_opens_and_every_part_draws() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::board_and_exchange_opens_and_every_part_draws")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::board_and_exchange_opens_and_every_part_draws");
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         super::super::marketplace::wire(&app);
@@ -1316,12 +1320,11 @@ mod tests {
         m.set_register_open(false);
         sync();
         assert!(window.window().is_visible());
-        for (what, set) in [
+        for (_sheet, set) in [
             ("sign in", (|a: &Marketplace<'_>| a.set_login_open(true)) as fn(&Marketplace<'_>)),
             ("how it works", |a| { a.set_login_open(false); a.set_explain_open(true); }),
             ("terminal", |a| { a.set_explain_open(false); a.set_exchange_open(true); }),
         ] {
-            eprintln!("sheet {what}");
             set(&a);
             frames(8);
         }
@@ -1342,15 +1345,13 @@ mod tests {
     /// folder for its pictures.
     #[test]
     fn the_board_window_shows_the_feed() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::the_board_window_shows_the_feed")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::the_board_window_shows_the_feed");
         use i_slint_backend_testing::ElementHandle;
         slint::platform::set_platform(Box::new(Drawn))?;
         let app = App::new()?;
         super::super::marketplace::wire(&app);
         wire(&app);
-        app.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+        app.global::<crate::ui::Find>().on_matches(|name, part| fly_paycore_board_pipe::lower(&name).contains(fly_paycore_board_pipe::lower(&part).as_str()));
         app.set_page(1);
         app.set_live(true);
         let m = app.global::<Marketplace>();
@@ -1418,9 +1419,7 @@ mod tests {
     /// handlers with its latest state, and Close takes the window away.
     #[test]
     fn the_modules_window_and_the_main_window_keep_one_state() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::the_modules_window_and_the_main_window_keep_one_state")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::the_modules_window_and_the_main_window_keep_one_state");
         slint::platform::set_platform(Box::new(Windows))?;
         let app = App::new()?;
         wire(&app);
@@ -1454,17 +1453,12 @@ mod tests {
         a.set_category("services".into());
         a.invoke_reload_board();
         assert_eq!(seen.borrow().as_str(), "services");
-        m.set_feed_people(1);
-        sync();
-        assert_eq!(a.get_feed_people(), 1);
         a.invoke_choose_scope(true);
         assert!(m.get_others());
         assert_eq!(m.get_feed().row_count(), 0);
-        assert_eq!(m.get_feed_people(), 0);
         assert_eq!(m.get_feed_state(), "loading");
-        a.invoke_all_listings();
+        a.invoke_choose_scope(false);
         assert!(!m.get_others());
-        assert!(m.get_category().is_empty());
         // and what the wallet sets in the main window comes to the window
         m.set_board_error("busy".into());
         sync();
@@ -1489,9 +1483,7 @@ mod tests {
     /// conversation, as the main window does.
     #[test]
     fn the_board_window_gets_the_queue_of_new_conversations() -> Result<(), Box<dyn std::error::Error>> {
-        if !crate::package01_tests::in_layout_test_process("live::modules_apart::tests::the_board_window_gets_the_queue_of_new_conversations")? {
-            return Ok(());
-        }
+        crate::package01_tests::own_process!("live::modules_apart::tests::the_board_window_gets_the_queue_of_new_conversations");
         slint::platform::set_platform(Box::new(Windows))?;
         let app = App::new()?;
         wire(&app);

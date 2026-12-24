@@ -1,5 +1,116 @@
 use super::*;
 
+// The local reads ahead of the first dashboard. Values and IDs are synthetic.
+// Exclude fixture generation, RPC serialization, password checks and networking.
+#[test]
+#[ignore = "manual timing of the wallet read path on a large profile"]
+fn large_profile_dashboard_reads() {
+    use std::{hint::black_box, time::Instant};
+    let mut state = State::new(0);
+    for n in 0..1024u64 {
+        let mut input = out(1, 100);
+        let mut change = out(2, 20);
+        for coin in [&mut input, &mut change] {
+            coin.commit[..8].copy_from_slice(&n.to_be_bytes());
+        }
+        let mut payment = send(0, false, vec![input.commit.clone()], 79, 1);
+        payment.op = u128::from(n).to_be_bytes();
+        payment.slate_id = payment.op;
+        match n % 4 {
+            0 | 1 => {
+                payment.kernel_height = Some(2);
+                input.spent = Some(2);
+                payment.change = Some((change.key_id.clone(), change.value, change.commit.clone()));
+            }
+            2 => {
+                payment.cancelled = true;
+                input.spent = Some(3);
+            }
+            _ => {
+                state.kept.insert(hex(&change.commit));
+            }
+        }
+        state.outputs.insert(hex(&input.commit), input);
+        state.outputs.insert(hex(&change.commit), change);
+        state.sends.insert(hex(&payment.op), payment);
+    }
+    for round in 0..6 {
+        let start = Instant::now();
+        let balance = black_box(state.balance(1440));
+        let unspent = black_box(state.unspent_outputs(1440));
+        let found = black_box(state.unrecorded());
+        let spent = black_box(state.spent_elsewhere());
+        let elapsed = start.elapsed().as_micros();
+        assert_eq!(balance, Balance { spendable: 768 * 20, reserved: 256 * 100, immature: 0, kept: 256 * 20 });
+        assert_eq!(unspent.len(), 1280);
+        assert_eq!(found.len(), 1536);
+        assert_eq!(spent, [(3, 256 * 100, 256)]);
+        println!("dashboard_reads round={round} us={elapsed} outputs=2048 sends=1024");
+    }
+}
+
+#[test]
+fn dashboard_reads_match_individual_reservations_across_replacements() -> Result<(), CoreError> {
+    let mut state = State::new(0);
+    for n in 1..=10u8 {
+        let mut coin = out(n, n.into());
+        coin.spent = (n <= 6).then_some(if n < 5 { 2 } else { 3 });
+        coin.coinbase = n == 8;
+        state.outputs.insert(hex(&coin.commit), coin);
+    }
+    for n in 1..=7u8 {
+        let mut s = send(n, false, vec![vec![n; 33]], 1, 0);
+        s.kernel_height = (n == 1).then_some(2);
+        s.fin = (2..=5).contains(&n).then(|| FinalRec {
+            tx: vec![], excess: vec![], s3: vec![], proof: None,
+        });
+        s.conflict_height = (n == 3).then_some(2);
+        s.cancelled = n == 4;
+        s.dead = n == 5;
+        if n == 1 { s.change = Some((vec![], 9, vec![9; 33])); }
+        state.sends.insert(hex(&s.op), s);
+    }
+    let draft = DraftRec {
+        request_id: None, slate_id: [10; 16], s1_fp: vec![], s1: vec![], s2: vec![],
+        key_id: vec![], commit: vec![10; 33], value: 10, excess: vec![], r_height: 1,
+        binding_interrupted: false, created: None, branch: 0, index: 0, abandoned: false,
+        key_reused: false, kernel_height: None, bound: false, bound_spent: None,
+        invoice: None, legacy_context: (), session_expired: false, armed: None, fin: None,
+    };
+    state.drafts.insert(hex(&draft.slate_id), draft);
+    assert_eq!(state.spent_elsewhere(), [(3, 11, 2), (2, 7, 2)]);
+    assert_eq!(state.unrecorded().iter().map(|o| o.value).collect::<Vec<_>>(), (1..=8u64).collect::<Vec<_>>());
+
+    let mut replacement = send(11, false, vec![vec![7; 33]], 1, 0);
+    replacement.replaces = Some([7; 16]);
+    state.sends.insert(hex(&replacement.op), replacement);
+    state.kept.insert(hex(&[7; 33]));
+    // Both payments hold the same output. Only the last cancellation
+    // releases the reserve, leaving the user's original mark in place.
+    for cancelled in [None, Some(7), Some(11)] {
+        if let Some(n) = cancelled {
+            state.sends.get_mut(&hex(&[n; 16])).ok_or(CoreError::Corrupt)?.cancelled = true;
+        }
+        let replacements = state.active_replacements();
+        for s in state.sends.values() {
+            assert_eq!(replacements.get(&s.op).copied(), state.replaced_by(&s.op));
+        }
+        let held = state.reserved_by(&[7; 33]).is_some();
+        assert_eq!(held, cancelled != Some(11));
+        assert_eq!(state.balance(1440), Balance {
+            spendable: 19, immature: 8, reserved: if held { 7 } else { 0 }, kept: if held { 0 } else { 7 },
+        });
+        let unspent = state.unspent_outputs(1440);
+        assert_eq!(unspent.len(), 4);
+        for (o, reserved, immature, kept) in unspent {
+            assert_eq!(reserved, state.reserved_by(&o.commit).is_some());
+            assert_eq!(immature, !state.mature(o, 1440));
+            assert_eq!(kept, state.is_kept(&o.commit));
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn old_contact_event_and_snapshot_keep_their_encoding() {
     let key = vec![3u8; 32];

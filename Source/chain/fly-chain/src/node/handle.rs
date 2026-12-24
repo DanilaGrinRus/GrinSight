@@ -2,6 +2,18 @@
 
 use super::*;
 
+/// The link whose data an event carries. A ping's answer counts as much as a
+/// block: either one came through an open stream.
+fn carried(event: &Event) -> Option<(SocketAddr, &Arc<std::sync::atomic::AtomicBool>)> {
+    match event {
+        Event::HeaderReply { from, ticket, .. } => Some((*from, ticket)),
+        Event::Headers { from, ticket, .. } | Event::DataReply { from, ticket, .. }
+            | Event::Seen { from, ticket, .. } | Event::Segment { from, ticket, .. }
+            | Event::Block { from, ticket, .. } => Some((*from, ticket.as_ref()?)),
+        _ => None,
+    }
+}
+
 impl Node {
     fn current_link(&self, from: SocketAddr, ticket: Option<Arc<std::sync::atomic::AtomicBool>>) -> bool {
         ticket.is_some_and(|ticket| self.links.iter().any(|link| {
@@ -10,9 +22,12 @@ impl Node {
     }
 
     pub(super) fn handle(&mut self, event: Event) {
+        if carried(&event).is_some_and(|(from, ticket)| self.current_link(from, Some(Arc::clone(ticket)))) {
+            self.route.link_progress();
+        }
         match event {
             Event::Resolved { origin, addrs, operator } => self.resolved(&origin, addrs, operator),
-            Event::Connected { origin, addr, peer, ticket, heard, header_gap } => {
+            Event::Connected { origin, addr, peer, ticket, heard, header_gap, finished } => {
                 if !Arc::ptr_eq(&origin, &self.discovery.origin)
                     || !self.candidates.iter().any(|c| c.addr == addr && c.state == Try::Pending && !c.dropped)
                 {
@@ -88,6 +103,9 @@ impl Node {
                         self.last_failed_addr = None;
                         if self.onion(addr).is_none() {
                             self.book.connected(addr, bulk_only, named_unix, now);
+                        }
+                        if peer.is_connected() && !header_gap.load(Ordering::Acquire) {
+                            self.stages.handshake(finished);
                         }
                         self.links.push(Link {
                             survey_lane: Default::default(),
@@ -305,10 +323,14 @@ impl Node {
                 self.tell_watch();
                 let _ = reply.try_send(answer);
             }
-            Event::AuthorizePost { origin, key, reply } => {
+            Event::AuthorizePost { origin, key, stem_to, reply } => {
                 let allowed = Arc::ptr_eq(&origin, &self.discovery.origin)
                     && self.refresh_post_gate() && self.at_tip()
                     && self.follow.as_ref().is_some_and(|f| self.outbox.permitted_now(&key, f.live()));
+                if let Some(to) = stem_to.filter(|_| allowed) {
+                    let tag = self.outbox.source_tag(to, self.onion(to));
+                    self.outbox.stem_goes(&key, tag);
+                }
                 let _ = reply.try_send(allowed);
             }
             Event::Sent { origin, key, result } => {
@@ -389,8 +411,7 @@ impl Node {
                         return;
                     };
                     match self.old.arrived(from, block, segment, follow.live()) {
-                        Came::Taken => self.route.archive_progress(),
-                        Came::Unasked => {}
+                        Came::Taken | Came::Unasked => {}
                         Came::Pushy => self.leave(from, false, "segments nobody asked for"),
                         Came::Invalid => {
                             self.remark = Some((
@@ -410,8 +431,7 @@ impl Node {
                     self.peer_swap.recovered("pibd", reason);
                 }
                 match outcome {
-                    Took::Taken => self.route.archive_progress(),
-                    Took::Unasked | Took::Retry | Took::Fault | Took::Restarted | Took::Storage => {}
+                    Took::Taken | Took::Unasked | Took::Retry | Took::Fault | Took::Restarted | Took::Storage => {}
                     Took::Pushy => self.leave(from, false, "segments nobody asked for"),
                     Took::Invalid => {
                         self.remark = Some((
@@ -423,5 +443,37 @@ impl Node {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use grin_p2p::PeerAddr;
+    use std::sync::mpsc;
+
+    /// Not only archive pieces keep the shared Tor client: during block
+    /// catch-up the links carry blocks and answers to pings.
+    #[test]
+    fn blocks_and_ping_answers_count_as_data_of_their_link() -> Result<(), Box<dyn std::error::Error>> {
+        use grin_p2p::types::NetAdapter;
+        Net::Automated.enter();
+        let (events, inbox) = mpsc::sync_channel(2);
+        let base = Adapter::new(Net::Automated, events, Arc::default(), Arc::default(), Arc::default());
+        let addr = SocketAddr::from(([127, 0, 0, 1], 9));
+        let id = Arc::new(AtomicBool::new(false));
+        let is_ours = |event: &Event| carried(event)
+            .is_some_and(|(from, ticket)| from == addr && Arc::ptr_eq(ticket, &id));
+        for bulk_only in [false, true] {
+            let link = base.connection(addr, Arc::clone(&id), bulk_only, true);
+            link.peer_difficulty(PeerAddr(addr), Difficulty::from_num(1), 1);
+            assert!(is_ours(&inbox.try_recv()?));
+        }
+        let block = |ticket| Event::Block { ticket, from: addr, block: Box::default() };
+        assert!(is_ours(&block(Some(Arc::clone(&id)))));
+        assert!(carried(&block(None)).is_none());
+        // Local work says nothing about the network.
+        assert!(carried(&Event::CheckedBodies(Arc::default())).is_none());
+        Ok(())
     }
 }

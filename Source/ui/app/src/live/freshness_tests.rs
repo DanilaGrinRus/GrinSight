@@ -180,10 +180,7 @@ fn fresh_and_returning_profiles_show_local_blocks_separately_from_quorum_and_tim
         return Ok(());
     };
     assert!(locale == "ru" || locale == "en");
-    let window = slint::platform::software_renderer::MinimalSoftwareWindow::new(
-        slint::platform::software_renderer::RepaintBufferType::NewBuffer,
-    );
-    slint::platform::set_platform(Box::new(crate::keys_tests::Plain(window)))?;
+    crate::keys_tests::window()?;
     let release = "a release starting point (4115520)";
     let returning = "a locally saved point: headers checked from network genesis (4122000)";
     for history in [release, returning] {

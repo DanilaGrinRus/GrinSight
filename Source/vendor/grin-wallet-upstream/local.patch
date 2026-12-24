@@ -57,26 +57,22 @@ diff -ruN a2/grin-wallet-upstream/Cargo.toml b2/grin-wallet-upstream/Cargo.toml
 -serde_json = "1"
 -easy-jsonrpc-mw = "0.5.4"
 \ No newline at end of file
-+members = ["libwallet", "config", "util"]
++members = ["libwallet", "util"]
 +resolver = "2"
-diff -ruN a2/grin-wallet-upstream/config/Cargo.toml b2/grin-wallet-upstream/config/Cargo.toml
---- a2/grin-wallet-upstream/config/Cargo.toml
-+++ b2/grin-wallet-upstream/config/Cargo.toml
-@@ -20,8 +20,8 @@
- 
- ##### Grin Imports
- 
--grin_core = { path = "../grin/core"}
--grin_util = { path = "../grin/util"}
-+grin_core = { path = "../../grin/core"}
-+grin_util = { path = "../../grin/util"}
- 
- #####
- 
 diff -ruN a2/grin-wallet-upstream/libwallet/Cargo.toml b2/grin-wallet-upstream/libwallet/Cargo.toml
 --- a2/grin-wallet-upstream/libwallet/Cargo.toml
 +++ b2/grin-wallet-upstream/libwallet/Cargo.toml
-@@ -32,7 +32,7 @@
+@@ -9,9 +9,6 @@
+ exclude = ["**/*.grin", "**/*.grin2"]
+ edition = "2021"
+ 
+-[features]
+-mwixnet-test = []
+-
+ [dependencies]
+ blake2-rfc = "0.2"
+ rand = "0.6"
+@@ -32,24 +29,21 @@
  regex = "1.3"
  sha2 = "0.10.0"
  bs58 = "0.3"
@@ -85,7 +81,15 @@ diff -ruN a2/grin-wallet-upstream/libwallet/Cargo.toml b2/grin-wallet-upstream/l
  curve25519-dalek = "5"
  bech32 = "0.7"
  byteorder = "1.3"
-@@ -47,9 +47,9 @@
+ num-bigint = "0.2"
+ 
+-#mwixnet onion
+-chacha20 = "0.8.1"
+-hmac = { version = "0.12.0", features = ["std"]}
++# chacha20, hmac and grin_wallet_config went with the removed parts: REMOVED.md
+ 
+ grin_wallet_util = { path = "../util", version = "5.5.1" }
+-grin_wallet_config = { path = "../config", version = "5.5.1" }
  
  ##### Grin Imports
  
@@ -102,14 +106,10 @@ diff -ruN a2/grin-wallet-upstream/libwallet/Cargo.toml b2/grin-wallet-upstream/l
 diff -ruN a2/grin-wallet-upstream/libwallet/src/api_impl/foreign.rs b2/grin-wallet-upstream/libwallet/src/api_impl/foreign.rs
 --- a2/grin-wallet-upstream/libwallet/src/api_impl/foreign.rs
 +++ b2/grin-wallet-upstream/libwallet/src/api_impl/foreign.rs
-@@ -136,6 +136,98 @@
+@@ -140,6 +140,98 @@
+ 	Ok(ret_slate)
+ }
  
- 	ret_slate.state = SlateState::Standard2;
- 	update_tx_slate_state(w, keychain_mask, &parent_key_id, &ret_slate)?;
-+
-+	Ok(ret_slate)
-+}
-+
 +/// Receive a tx as recipient without persisting anything.
 +///
 +/// Builds the same Standard2 response as [`receive_tx`], but the wallet
@@ -198,12 +198,163 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/api_impl/foreign.rs b2/grin-wall
 +	ret_slate.remove_other_sigdata(&keychain, &context.sec_nonce, &context.sec_key)?;
 +
 +	ret_slate.state = SlateState::Standard2;
++
++	Ok(ret_slate)
++}
++
+ /// Receive a tx that this wallet has issued
+ pub fn finalize_tx<C, K>(
+ 	w: &mut WalletBackend<C, K>,
+diff -ruN a2/grin-wallet-upstream/libwallet/src/api_impl/owner.rs b2/grin-wallet-upstream/libwallet/src/api_impl/owner.rs
+--- a2/grin-wallet-upstream/libwallet/src/api_impl/owner.rs
++++ b2/grin-wallet-upstream/libwallet/src/api_impl/owner.rs
+@@ -20,10 +20,10 @@
+ use crate::api_impl::foreign::finalize_tx as foreign_finalize;
+ use crate::grin_core::core::amount_to_hr_string;
+ use crate::grin_core::core::hash::Hashed;
+-use crate::grin_core::core::{FeeFields, Output, OutputFeatures, Transaction};
++use crate::grin_core::core::{Output, OutputFeatures, Transaction};
+ use crate::grin_core::libtx::proof;
+ use crate::grin_keychain::ViewKey;
+-use crate::grin_util::secp::{key::SecretKey, pedersen::Commitment};
++use crate::grin_util::secp::key::SecretKey;
+ use crate::grin_util::Mutex;
+ use crate::grin_util::ToHex;
+ use crate::util::OnionV3Address;
+@@ -35,7 +35,6 @@
+ use crate::types::{AcctPathMapping, NodeClient, TxLogEntry, WalletInfo};
+ use crate::{
+ 	address,
+-	mwixnet::{create_onion, ComSignature, Hop, MixnetReqCreationParams, SwapReq},
+ 	wallet_lock, BuiltOutput, Error, InitTxArgs, IssueInvoiceTxArgs, NodeHeightResult,
+ 	OutputCommitMapping, PaymentProof, RetrieveTxQueryArgs, ScannedBlockInfo, Slatepack,
+ 	SlatepackAddress, Slatepacker, SlatepackerArgs, TxLogEntryType, ViewWallet, WalletBackend,
+@@ -45,7 +44,6 @@
+ use ed25519_dalek::SigningKey as DalekSecretKey;
+ use ed25519_dalek::Verifier;
+ use ed25519_dalek::VerifyingKey as DalekPublicKey;
+-use x25519_dalek::{PublicKey as xPublicKey, StaticSecret};
  
- 	Ok(ret_slate)
+ use std::convert::{TryFrom, TryInto};
+ use std::sync::mpsc::Sender;
+@@ -1450,104 +1448,4 @@
+ 	})
  }
+ 
+-/// Create MXMixnet request
+-pub fn create_mwixnet_req<C, K>(
+-	w: &mut WalletBackend<C, K>,
+-	keychain_mask: Option<&SecretKey>,
+-	params: &MixnetReqCreationParams,
+-	commitment: &Commitment,
+-	lock_output: bool,
+-	use_test_rng: bool,
+-) -> Result<SwapReq, Error>
+-where
+-	C: NodeClient,
+-	K: Keychain,
+-{
+-	let parent_key_id = w.parent_key_id();
+-	let keychain = w.keychain(keychain_mask)?;
+-	let outputs = updater::retrieve_outputs(w, keychain_mask, false, None, Some(&parent_key_id))?;
+-
+-	let mut output = None;
+-	for o in &outputs {
+-		if o.commit == *commitment {
+-			output = Some(o.output.clone());
+-			break;
+-		}
+-	}
+-
+-	if output.is_none() {
+-		return Err(Error::GenericError(String::from("output not found")));
+-	}
+-
+-	let amount = output.clone().unwrap().value;
+-	let input_blind = keychain.derive_key(
+-		amount,
+-		&output.clone().unwrap().key_id,
+-		SwitchCommitmentType::Regular,
+-	)?;
+-
+-	let mut server_pubkeys = vec![];
+-	for i in 0..params.server_keys.len() {
+-		server_pubkeys.push(xPublicKey::from(&StaticSecret::from(
+-			params.server_keys[i].0,
+-		)));
+-	}
+-
+-	let fee = grin_core::libtx::tx_fee(1, 1, 1);
+-	let new_amount = amount - (fee * server_pubkeys.len() as u64);
+-	let new_output = build_output(w, keychain_mask, OutputFeatures::Plain, new_amount)?;
+-	let secp = keychain.secp();
+-
+-	let mut blind_sum = new_output
+-		.blind
+-		.split(&BlindingFactor::from_secret_key(input_blind.clone()), &secp)?;
+-
+-	let hops = server_pubkeys
+-		.iter()
+-		.enumerate()
+-		.map(|(i, &p)| {
+-			if (i + 1) == server_pubkeys.len() {
+-				Hop {
+-					server_pubkey: p.clone(),
+-					excess: blind_sum.secret_key(&secp).unwrap(),
+-					fee: FeeFields::from(fee as u32),
+-					rangeproof: Some(new_output.output.proof.clone()),
+-				}
+-			} else {
+-				let hop_excess;
+-				if use_test_rng {
+-					hop_excess = BlindingFactor::zero();
+-				} else {
+-					hop_excess = BlindingFactor::rand(&secp);
+-				}
+-				blind_sum = blind_sum.split(&hop_excess, &secp).unwrap();
+-				Hop {
+-					server_pubkey: p.clone(),
+-					excess: hop_excess.secret_key(&secp).unwrap(),
+-					fee: FeeFields::from(fee as u32),
+-					rangeproof: None,
+-				}
+-			}
+-		})
+-		.collect();
+-
+-	let onion = create_onion(&commitment, &hops, use_test_rng).unwrap();
+-	let comsig = ComSignature::sign(
+-		amount,
+-		&input_blind,
+-		&onion.serialize().unwrap(),
+-		use_test_rng,
+-	)
+-	.unwrap();
+-
+-	// Lock output if requested
+-	if lock_output {
+-		let mut batch = w.batch(keychain_mask)?;
+-		let mut update_output = batch.get(&output.as_ref().unwrap().key_id, &None)?;
+-		update_output.lock();
+-		batch.lock_output(&mut update_output)?;
+-		batch.commit()?;
+-	}
+-
+-	Ok(SwapReq { comsig, onion })
+-}
++// GrinSight: removed here, see REMOVED.md: create_mwixnet_req.
 diff -ruN a2/grin-wallet-upstream/libwallet/src/api_impl/types.rs b2/grin-wallet-upstream/libwallet/src/api_impl/types.rs
 --- a2/grin-wallet-upstream/libwallet/src/api_impl/types.rs
 +++ b2/grin-wallet-upstream/libwallet/src/api_impl/types.rs
+@@ -28,7 +28,7 @@
+ use grin_keychain::Keychain;
+ use grin_util::secp::SecretKey;
+ 
+-pub use crate::mwixnet::{Hop, MixnetReqCreationParams, SwapReq};
++// GrinSight: removed here, see REMOVED.md: the mwixnet types.
+ 
+ /// Type for storing amounts (in nanogrins).
+ /// Serializes as a string but can deserialize from a string or u64.
 @@ -407,3 +407,13 @@
  		assert!(args.refresh_outputs_from_node);
  	}
@@ -221,11 +372,10 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/api_impl/types.rs b2/grin-wallet
 diff -ruN a2/grin-wallet-upstream/libwallet/src/error.rs b2/grin-wallet-upstream/libwallet/src/error.rs
 --- a2/grin-wallet-upstream/libwallet/src/error.rs
 +++ b2/grin-wallet-upstream/libwallet/src/error.rs
-@@ -288,6 +288,15 @@
- 	/// Transaction has expired it's TTL
+@@ -289,6 +289,15 @@
  	#[error("Transaction Expired")]
  	TransactionExpired,
-+
+ 
 +	/// Amount is below the minimum this wallet accepts in a stateless receive
 +	#[error("Amount {amount} is below the minimum of {minimum} accepted by this wallet")]
 +	ReceiveAmountTooLow {
@@ -234,9 +384,24 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/error.rs b2/grin-wallet-upstream
 +		/// Configured minimum
 +		minimum: u64,
 +	},
- 
++
  	/// Kernel features args don't exist
  	#[error("Kernel Features Arg {0} missing")]
+ 	KernelFeaturesMissing(String),
+@@ -338,12 +347,7 @@
+ 	GenericError(String),
+ }
+ 
+-impl From<grin_wallet_config::ConfigError> for Error {
+-	fn from(error: grin_wallet_config::ConfigError) -> Error {
+-		Error::GenericError(format!("{}", error))
+-	}
+-}
+-
++// GrinSight: removed here, see REMOVED.md: the conversion of a config error.
+ impl From<grin_store::Error> for Error {
+ 	fn from(error: grin_store::Error) -> Error {
+ 		Error::Backend(format!("{}", error))
 diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/keys.rs b2/grin-wallet-upstream/libwallet/src/internal/keys.rs
 --- a2/grin-wallet-upstream/libwallet/src/internal/keys.rs
 +++ b2/grin-wallet-upstream/libwallet/src/internal/keys.rs
@@ -474,12 +639,10 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/scan.rs b2/grin-wallet-
 diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/selection.rs b2/grin-wallet-upstream/libwallet/src/internal/selection.rs
 --- a2/grin-wallet-upstream/libwallet/src/internal/selection.rs
 +++ b2/grin-wallet-upstream/libwallet/src/internal/selection.rs
-@@ -310,6 +310,38 @@
- 	batch.commit()?;
- 
+@@ -312,6 +312,38 @@
  	Ok((key_id, context, t))
-+}
-+
+ }
+ 
 +/// Stateless counterpart of [`build_recipient_output`].
 +///
 +/// Adds a recipient output to the slate using a key from the stateless
@@ -510,20 +673,18 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/selection.rs b2/grin-wa
 +	context.fee = slate.fee_fields.as_opt();
 +
 +	Ok((key_id, context))
- }
- 
++}
++
  /// Builds a transaction to send to someone from the HD seed associated with the
+ /// wallet and the amount to send. Handles reading through the wallet data file,
+ /// selecting outputs to spend and building the change.
 diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/tx.rs b2/grin-wallet-upstream/libwallet/src/internal/tx.rs
 --- a2/grin-wallet-upstream/libwallet/src/internal/tx.rs
 +++ b2/grin-wallet-upstream/libwallet/src/internal/tx.rs
-@@ -237,6 +237,31 @@
- 		batch.save_tx_log_entry(tx.clone(), &parent_key_id)?;
- 		batch.commit()?;
- 	}
-+
-+	Ok(context)
-+}
-+
+@@ -241,6 +241,31 @@
+ 	Ok(context)
+ }
+ 
 +/// Add receiver output to the slate and sign, without touching the wallet
 +/// database. Stateless counterpart of [`add_output_to_slate`] for the
 +/// recipient of a standard (non-invoice) transaction.
@@ -545,13 +706,34 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/internal/tx.rs b2/grin-wallet-up
 +
 +	// perform partial sig
 +	slate.fill_round_2(keychain, &context.sec_key, &context.sec_nonce)?;
- 
- 	Ok(context)
- }
++
++	Ok(context)
++}
++
+ /// Create context, without adding inputs to slate
+ pub fn create_late_lock_context<C, K>(
+ 	wallet: &mut WalletBackend<C, K>,
 diff -ruN a2/grin-wallet-upstream/libwallet/src/lib.rs b2/grin-wallet-upstream/libwallet/src/lib.rs
 --- a2/grin-wallet-upstream/libwallet/src/lib.rs
 +++ b2/grin-wallet-upstream/libwallet/src/lib.rs
-@@ -68,9 +68,10 @@
+@@ -22,7 +22,7 @@
+ #![deny(unused_mut)]
+ #![warn(missing_docs)]
+ 
+-use grin_wallet_config as config;
++// GrinSight: removed here, see REMOVED.md: the config crate and mwixnet.
+ 
+ use grin_core;
+ use grin_keychain;
+@@ -48,7 +48,6 @@
+ mod backend;
+ mod error;
+ mod internal;
+-pub mod mwixnet;
+ mod slate;
+ pub mod slate_versions;
+ pub mod slatepack;
+@@ -68,9 +67,10 @@
  pub use api_impl::types::{
  	Amount, BlockFees, BuiltOutput, InitTxArgs, InitTxSendArgs, IssueInvoiceTxArgs,
  	NodeHeightResult, OutputCommitMapping, PaymentProof, RetrieveTxQueryArgs,
@@ -563,6 +745,40 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/lib.rs b2/grin-wallet-upstream/l
  pub use internal::scan::scan;
  pub use internal::updater::{
  	map_wallet_outputs, refresh_outputs, retrieve_info, retrieve_outputs, retrieve_txs,
+diff -ruN a2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs b2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs
+--- a2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs
++++ b2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs
+@@ -400,7 +400,7 @@
+ 			.and_then(|bytes: Vec<u8>| {
+ 				let b = <[u8; 64]>::try_from(bytes.as_slice())
+ 					.map_err(|_| Error::custom("invalid signature length"))?;
+-				DalekSignature::try_from(b).map_err(|err| Error::custom(err.to_string()))
++				Ok(DalekSignature::from(b))
+ 			})
+ 	}
+ }
+@@ -436,9 +436,7 @@
+ 				.and_then(|bytes: Vec<u8>| {
+ 					let b = <[u8; 64]>::try_from(bytes.as_slice())
+ 						.map_err(|_| Error::custom("invalid signature length"))?;
+-					DalekSignature::try_from(b)
+-						.map(Some)
+-						.map_err(|err| Error::custom(err.to_string()))
++					Ok(Some(DalekSignature::from(b)))
+ 				}),
+ 			None => Ok(None),
+ 		})
+@@ -475,9 +473,7 @@
+ 				.and_then(|bytes: Vec<u8>| {
+ 					let b = <[u8; 64]>::try_from(bytes.as_slice())
+ 						.map_err(|_| Error::custom("invalid signature length"))?;
+-					DalekSignature::try_from(b)
+-						.map(Some)
+-						.map_err(|err| Error::custom(err.to_string()))
++					Ok(Some(DalekSignature::from(b)))
+ 				}),
+ 			None => Ok(None),
+ 		})
 diff -ruN a2/grin-wallet-upstream/libwallet/src/slatepack/types.rs b2/grin-wallet-upstream/libwallet/src/slatepack/types.rs
 --- a2/grin-wallet-upstream/libwallet/src/slatepack/types.rs
 +++ b2/grin-wallet-upstream/libwallet/src/slatepack/types.rs
@@ -646,6 +862,42 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/slatepack/types.rs b2/grin-walle
  	let mut encrypted = vec![];
  	let mut writer = encryptor.wrap_output(&mut encrypted)?;
  	writer.write_all(plaintext)?;
+diff -ruN a2/grin-wallet-upstream/libwallet/src/types.rs b2/grin-wallet-upstream/libwallet/src/types.rs
+--- a2/grin-wallet-upstream/libwallet/src/types.rs
++++ b2/grin-wallet-upstream/libwallet/src/types.rs
+@@ -15,7 +15,6 @@
+ //! Types and traits that should be provided by a wallet
+ //! implementation
+ 
+-use crate::config::{TorConfig, WalletConfig};
+ use crate::error::Error;
+ use crate::grin_core::core::hash::Hash;
+ use crate::grin_core::core::FeeFields;
+@@ -23,7 +22,6 @@
+ use crate::grin_core::libtx::{aggsig, secp_ser};
+ use crate::grin_core::{global, ser};
+ use crate::grin_keychain::{Identifier, Keychain};
+-use crate::grin_util::logger::LoggingConfig;
+ use crate::grin_util::secp::key::{PublicKey, SecretKey};
+ use crate::grin_util::secp::{pedersen, Secp256k1};
+ use crate::grin_util::{ToHex, ZeroingString};
+@@ -66,15 +64,7 @@
+ 	/// default is assumed to be ~/.grin/main/wallet_data (or testnet equivalent)
+ 	fn get_top_level_directory(&self) -> Result<String, Error>;
+ 
+-	/// Output a grin-wallet.toml file into the current top-level system wallet directory
+-	fn create_config(
+-		&self,
+-		chain_type: &global::ChainTypes,
+-		file_name: &str,
+-		wallet_config: Option<WalletConfig>,
+-		logging_config: Option<LoggingConfig>,
+-		tor_config: Option<TorConfig>,
+-	) -> Result<(), Error>;
++	// GrinSight: removed here, see REMOVED.md: create_config.
+ 
+ 	///
+ 	fn create_wallet(
 diff -ruN a2/grin-wallet-upstream/util/Cargo.toml b2/grin-wallet-upstream/util/Cargo.toml
 --- a2/grin-wallet-upstream/util/Cargo.toml
 +++ b2/grin-wallet-upstream/util/Cargo.toml
@@ -657,37 +909,3 @@ diff -ruN a2/grin-wallet-upstream/util/Cargo.toml b2/grin-wallet-upstream/util/C
 +grin_util = { path = "../../grin/util"}
  
  ######
-diff -ruN a2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs b2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs
---- a2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs
-+++ b2/grin-wallet-upstream/libwallet/src/slate_versions/ser.rs
-@@ -400,7 +400,7 @@
- 			.and_then(|bytes: Vec<u8>| {
- 				let b = <[u8; 64]>::try_from(bytes.as_slice())
- 					.map_err(|_| Error::custom("invalid signature length"))?;
--				DalekSignature::try_from(b).map_err(|err| Error::custom(err.to_string()))
-+				Ok(DalekSignature::from(b))
- 			})
- 	}
- }
-@@ -436,9 +436,7 @@
- 				.and_then(|bytes: Vec<u8>| {
- 					let b = <[u8; 64]>::try_from(bytes.as_slice())
- 						.map_err(|_| Error::custom("invalid signature length"))?;
--					DalekSignature::try_from(b)
--						.map(Some)
--						.map_err(|err| Error::custom(err.to_string()))
-+					Ok(Some(DalekSignature::from(b)))
- 				}),
- 			None => Ok(None),
- 		})
-@@ -475,9 +473,7 @@
- 				.and_then(|bytes: Vec<u8>| {
- 					let b = <[u8; 64]>::try_from(bytes.as_slice())
- 						.map_err(|_| Error::custom("invalid signature length"))?;
--					DalekSignature::try_from(b)
--						.map(Some)
--						.map_err(|err| Error::custom(err.to_string()))
-+					Ok(Some(DalekSignature::from(b)))
- 				}),
- 			None => Ok(None),
- 		})

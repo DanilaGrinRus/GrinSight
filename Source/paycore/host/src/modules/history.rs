@@ -3,7 +3,7 @@ use crate::{bad_params, HostFail};
 use serde_json::{json, Value};
 use std::collections::VecDeque;
 
-const COLUMNS: [&str; 4] = ["sends", "incoming", "found", "received_from"];
+const COLUMNS: [&str; 5] = ["sends", "incoming", "found", "received_from", "past"];
 const ROWS: usize = 64;
 
 #[derive(Default)]
@@ -20,7 +20,7 @@ impl Snapshots {
         for name in COLUMNS {
             let rows = match fields.remove(name) {
                 Some(Value::Array(rows)) => rows,
-                None if name == "received_from" => Vec::new(),
+                None if matches!(name, "received_from" | "past") => Vec::new(),
                 _ => return Err(bad_params("invalid history column")),
             };
             columns.push((name, rows.into_iter()));
