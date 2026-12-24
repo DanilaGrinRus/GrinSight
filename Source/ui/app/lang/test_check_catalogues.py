@@ -2,6 +2,7 @@
 import contextlib
 import io
 import json
+import struct
 from pathlib import Path
 import tempfile
 import unittest
@@ -85,6 +86,24 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(check.entries("ru"), ({"Runtime": "Runtime"}, set()))
         self.assertEqual(check.entries("de"), ({"Runtime": "Runtime"}, {"Runtime"}))
 
+
+    def test_a_sign_the_font_lacks_is_told(self):
+        def table(*groups):
+            body = struct.pack(">HHIII", 12, 0, 16 + 12 * len(groups), 0, len(groups))
+            body += b"".join(struct.pack(">III", first, last, 1) for first, last in groups)
+            cmap = struct.pack(">HHHHI", 0, 1, 3, 10, 12) + body
+            return b"OTTO" + struct.pack(">HHHH", 1, 0, 0, 0) + struct.pack(">4sIII", b"cmap", 0, 28, len(cmap)) + cmap
+        font = self.app / "fonts/test.otf"
+        font.parent.mkdir(parents=True, exist_ok=True)
+        self.catalogues(["\u77ff\u6c60"])
+        font.write_bytes(table((0x77FF, 0x77FF), (0x6C60, 0x6C61)))
+        self.assertEqual(check.font_signs(font), {0x77FF, 0x6C60, 0x6C61})
+        check.font_check(font, ("de",))
+        font.write_bytes(table((0x6C60, 0x6C61)))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), self.assertRaises(SystemExit):
+            check.font_check(font, ("de",))
+        self.assertIn("77ff", err.getvalue())
 
 if __name__ == "__main__":
     unittest.main()
