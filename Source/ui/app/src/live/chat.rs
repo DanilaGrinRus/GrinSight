@@ -223,7 +223,7 @@ pub(super) fn received_plaques(out: &mut std::collections::BTreeMap<String, Vec<
             id: got.slate_id.clone(), at, text, state, warn, incoming: true, value: got.value,
             confirmed: !catching_up && !got.slate_id.is_empty() && row.is_some_and(|r| {
                 r.value == got.value && (r.status == "confirmed" && confirmations(r.kernel_height, tip).is_some()
-                    || r.kernel_height.is_none() && r.found_settled)
+                    || r.found_settled)
             }),
         });
     }

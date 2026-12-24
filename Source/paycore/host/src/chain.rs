@@ -743,6 +743,11 @@ impl Clock for Link {
     }
 }
 
+/// A chain with a verdict that nothing still has to confirm.
+fn known_chain(status: &Status) -> bool {
+    !status.provisional && matches!(status.level, Level::AtTip | Level::Behind)
+}
+
 fn payment_state(status: &Status) -> ChainState {
     match status.level {
         // "at the tip" counts only for a layer that has selected a tip
@@ -759,8 +764,7 @@ impl ChainView for Link {
     fn draft_allowed(&self) -> bool {
         // A missing quorum can delay signing while a checked local wallet
         // still prepares a manual draft. No such allowance for unverified history.
-        self.now().is_some_and(|status| !status.provisional
-            && matches!(status.level, Level::AtTip | Level::Behind))
+        self.now().as_ref().is_some_and(known_chain)
     }
     fn unattended_receive_allowed(&self) -> bool {
         if !self.payments_allowed() { return false; }
@@ -773,6 +777,9 @@ impl ChainView for Link {
         }
         self.0.try_borrow().is_ok_and(|chain|
             fly_paycore_bridge::chain_port::bootstrap::no_waypoint(std::path::Path::new(&chain.launcher.data_dir)))
+    }
+    fn payout_receive_allowed(&self) -> bool {
+        self.payments_allowed() && self.draft_allowed()
     }
     fn payment_basis(&self) -> PaymentBasis {
         let network_pending = !self.payments_allowed();
@@ -817,6 +824,17 @@ mod process_tests;
 mod tests {
     use super::*;
     use crate::checked::{Checked, TestResult};
+
+    #[test]
+    fn a_payout_needs_a_chain_that_is_known_and_not_provisional() {
+        for level in [Level::AtTip, Level::Behind, Level::Unknown, Level::WaypointConflict] {
+            for provisional in [false, true] {
+                let status = Status { level, tip: None, selected: None, confirmed_time: None, k_conf: 0,
+                    rangeproofs_authenticated: true, provisional };
+                assert_eq!(known_chain(&status), !provisional && matches!(level, Level::AtTip | Level::Behind), "{status:?}");
+            }
+        }
+    }
 
     #[test]
     fn gszkr_rejects_legacy_downloads_even_in_share_mode() {

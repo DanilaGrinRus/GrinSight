@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.6.4 · Майнерам и кассе / For miners and the till
+
+[Заметки к выпуску](Documents/RELEASE-0.6.4.md#ru) · [Release notes](Documents/RELEASE-0.6.4.md#en) · [v0.6.3 → v0.6.4](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.3...v0.6.4)
+
+Касса может сама принимать оплату открытых заказов. Для майнеров есть раздел с выплатами пула, настройками и расчётом дохода. Оба автоприёма выключены, пока вы не включите их паролем. Исправлено 27 ошибок, найденных при проверке всех сценариев, и пропавшие знаки в китайском, японском и корейском.
+
+The till can accept payments for open orders by itself. Miners get a section with pool payouts, settings and an income estimate. Both kinds of automatic acceptance stay off until you turn them on with your password. We fixed 27 faults found while checking every scenario, and the missing characters in Chinese, Japanese and Korean.
+
 ## 0.6.3 · Касса и сделки / Till and deals
 
 [Заметки к выпуску](Documents/RELEASE-0.6.3.md#ru) · [Release notes](Documents/RELEASE-0.6.3.md#en) · [v0.6.2 → v0.6.3](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.2...v0.6.3)

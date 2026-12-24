@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import struct
 import sys
 from pathlib import Path
 
@@ -137,6 +138,44 @@ def prune(unused):
         path.write_bytes((text.replace("\n", "\r\n") if crlf else text).encode("utf8"))
 
 
+def font_signs(path):
+    """The signs an OpenType font draws, from its Unicode cmap (formats 4 and 12)."""
+    data = path.read_bytes()
+    signs = set()
+    for index in range(struct.unpack(">H", data[4:6])[0]):
+        tag, _, start, _ = struct.unpack(">4sIII", data[12 + 16 * index:28 + 16 * index])
+        if tag != b"cmap":
+            continue
+        for table in range(struct.unpack(">H", data[start + 2:start + 4])[0]):
+            record = start + 4 + 8 * table
+            at = start + struct.unpack(">I", data[record + 4:record + 8])[0]
+            kind = struct.unpack(">H", data[at:at + 2])[0]
+            if kind == 4:
+                count = struct.unpack(">H", data[at + 6:at + 8])[0] // 2
+                ends = struct.unpack(f">{count}H", data[at + 14:at + 14 + 2 * count])
+                starts = struct.unpack(f">{count}H", data[at + 16 + 2 * count:at + 16 + 4 * count])
+                for first, last in zip(starts, ends):
+                    signs.update(range(first, min(last, 0xFFFE) + 1))
+            elif kind == 12:
+                for group in range(struct.unpack(">I", data[at + 12:at + 16])[0]):
+                    first, last, _ = struct.unpack(">III", data[at + 16 + 12 * group:at + 28 + 12 * group])
+                    signs.update(range(first, last + 1))
+    return signs
+
+
+def font_check(path, languages=("zh", "ja", "ko")):
+    """Every East Asian sign of the texts must be in the font that ships with
+    the window: a system without such a font would leave a gap in the words."""
+    signs = font_signs(path)
+    for lang in languages:
+        shown = "".join(entries(lang)[0].values())
+        # emoji come from the system's own font
+        lost = sorted({c for c in shown if 0x2E80 <= ord(c) <= 0xFFFF and ord(c) not in signs})
+        if lost:
+            print(lang, "not in the font, run fonts/prepare_cjk.py:", ascii("".join(lost)), file=sys.stderr)
+            raise SystemExit(1)
+
+
 def catalogue_check(static_keys, dynamic_keys, *, write):
     # Explicit translation calls always win, even in code whose surrounding
     # quotes a generic literal scanner cannot parse.
@@ -180,6 +219,7 @@ def main():
     static_keys = keys(STATIC, (APP / "ui").glob("*.slint"))
     dynamic_keys = keys(DYNAMIC, product_sources())
     catalogue_check(static_keys, dynamic_keys, write="--prune" in sys.argv)
+    font_check(APP / "fonts" / "WalletCJK.otf")
 
 
 if __name__ == "__main__":

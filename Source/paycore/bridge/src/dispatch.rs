@@ -95,6 +95,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "paycore.onion.send" => self.onion_send(&p.bytes::<16>("op")?),
             "paycore.onion.pump" => self.onion_pump(),
             "paycore.onion.accept" => self.onion_accept(p.amount("id")?, &p.bytes::<16>("slate_id")?),
+            "paycore.onion.payouts" => self.rpc_onion_payouts(p),
             "paycore.onion.decline" => self.rpc_onion_decline(p),
 
             // ----- receiving

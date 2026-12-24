@@ -324,12 +324,19 @@ pub(super) fn wire_options(app: &App, notes: Notes) {
         }
         let Some(client) = client() else { return };
         app.set_point_busy(true);
+        app.set_wait_note(SharedString::new());
         spawn(&app, move || client.call("host.make_own_point", json!({}), QUICK), |app, out| {
             app.set_point_busy(false);
             if out.as_ref().ok().and_then(saved_point_height).is_some() {
                 own_notes(app);
                 with(|f| f.point_made = true);
                 refresh(app);
+            } else {
+                app.set_wait_note(match &out {
+                    Err(why) => say(why),
+                    Ok(_) => tr("Could not confirm that the wallet saved its starting point. Check Details and try again.",
+                        "Сохранение своей точки не подтверждено. Проверьте «Подробнее» и повторите.").into(),
+                }.into());
             }
         });
     });

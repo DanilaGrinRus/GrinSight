@@ -269,6 +269,9 @@ pub struct Unrecorded {
     pub coinbase: bool,
     /// The block that spent it, if it is spent.
     pub spent: Option<u64>,
+    /// Its key is one of those drawn for a reply made with no record: a
+    /// contact's automatic payment or a payout (ADR-068).
+    pub automatic: bool,
 }
 
 /// Balance by category, in nanogrin.

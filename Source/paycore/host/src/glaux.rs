@@ -1233,7 +1233,7 @@ mod invitation_tests {
             let mut routes = PersonRoutes::default();
             assert!(routes.bind(key, ContactChannel {
                 owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false,
-                id: [5; 32], glaux: true, active: false, checked: false, moved: false,
+                id: [5; 32], glaux: true, active: false, checked: false, moved: false, address: None,
             }));
             alice.set_person_routes(&routes);
             alice.update_contacts(&[]);

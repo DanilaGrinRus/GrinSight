@@ -9,14 +9,17 @@
 //!
 //! What arrives at this wallet's own onion service is anybody's text: who
 //! sent it is not known and cannot be. It is read with every limit of
-//! this file and answered with a signature only after the user approves.
+//! this file and answered with a signature only after the user approves,
+//! or while the owner has payouts taken by themselves (`payouts.rs`).
+mod payouts;
+
 use crate::{fail, hex, Bridge, Fail};
 use fly_paycore_onion_pipe::{plain_text, Event, Onion, Phase};
 use fly_paycore_store::{Dir, Guard};
 use fly_paycore_wallet::{slate_summary, CoreError, SlateStage};
 use grin_keychain::Keychain;
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
 /// Smallest payment taken through Tor, in nanogrin (0.001 GRIN). An output
@@ -26,6 +29,10 @@ pub const ONION_MIN_AMOUNT: u64 = 1_000_000;
 /// Payments from senders the wallet does not answer by itself that may
 /// wait for the user's word at once. More are refused.
 pub const ONION_MAX_ASKS: usize = 3;
+/// Places apart from those for payments of exactly the sum of an open order
+/// of the till: filling the others no longer shuts it. Whoever guesses a sum
+/// can tell it by trial and hold its one place while his connection lasts.
+pub const ONION_MAX_EXPECTED: usize = 4;
 /// How long such a payment waits for the user. The sender's wallet waits
 /// for the answer in an open connection and gives up on its own; after
 /// this long the answer would reach nobody.
@@ -63,6 +70,8 @@ struct Ask {
     amount: u64,
     sender: Option<[u8; 32]>,
     since: Instant,
+    /// It holds one of the places of [`ONION_MAX_EXPECTED`].
+    expected: bool,
 }
 
 /// The bridge's side of the Onion port.
@@ -72,6 +81,9 @@ pub(crate) struct Side {
     error: Option<String>,
     sends: BTreeMap<[u8; 16], Sending>,
     asks: Vec<Ask>,
+    payouts: payouts::Payouts,
+    /// The exact sums of the open orders of the till; `None`: they cannot be read.
+    expected: Option<BTreeSet<u64>>,
     min_amount: u64,
     hold: Duration,
     post_within: Duration,
@@ -85,6 +97,8 @@ impl Default for Side {
             error: None,
             sends: BTreeMap::new(),
             asks: Vec::new(),
+            payouts: payouts::Payouts::default(),
+            expected: Some(BTreeSet::new()),
             min_amount: ONION_MIN_AMOUNT,
             hold: ONION_HOLD,
             post_within: ONION_POST_WITHIN,
@@ -217,6 +231,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.onion.post_within = post_within;
     }
 
+    /// The sums the open orders of the till wait for. A payment of such a sum
+    /// has a place of its own and is never taken as a payout. `None`: there may
+    /// be orders nobody can name, so no payment is taken as a payout.
+    pub fn set_onion_expected(&mut self, sums: Option<BTreeSet<u64>>) {
+        self.onion.expected = sums;
+    }
+
     fn is_contact_address(&self, address: &[u8; 32]) -> bool {
         self.core.contacts().iter().any(|c| c.address.as_ref() == Some(address))
     }
@@ -266,6 +287,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "min_amount": self.onion.min_amount.to_string(),
             "sends": sends,
             "asks": asks,
+            "payouts": self.payouts_told(),
         })
     }
 
@@ -450,9 +472,16 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         if self.onion.asks.iter().any(|ask| ask.slate_id == summary.id) {
             return refuse(&rpc, "this payment already waits for the owner of the wallet");
         }
+        if let Some(decided) = self.payout_request(id, &rpc, &slate, &summary) {
+            return decided;
+        }
         // Foreign receive_tx authenticates no sender. Only the owner can
         // approve a direct request, even when its claimed address is saved.
-        if self.onion.asks.len() >= ONION_MAX_ASKS {
+        // One place for each expected sum; a second payment of it takes an ordinary one.
+        let expected = self.onion.expected.as_ref().is_some_and(|sums| sums.contains(&summary.amount))
+            && !self.onion.asks.iter().any(|ask| ask.expected && ask.amount == summary.amount);
+        let most = if expected { ONION_MAX_EXPECTED } else { ONION_MAX_ASKS };
+        if self.onion.asks.iter().filter(|ask| ask.expected == expected).count() >= most {
             return refuse(&rpc, "the wallet is busy, try again later");
         }
         self.onion.asks.push(Ask {
@@ -463,6 +492,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             amount: summary.amount,
             sender: summary.sender,
             since: Instant::now(),
+            expected,
         });
         (None, json!({ "kind": "needs_approval", "via": "tor", "id": id, "slate_id": hex(&summary.id) }))
     }

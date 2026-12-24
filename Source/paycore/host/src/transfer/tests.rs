@@ -70,6 +70,7 @@ fn host(dir: &Path) -> Result<Host, String> {
         },
         runner: None,
         window_suspended: false,
+        payouts_on: false,
         report: Default::default(),
         chain_report: Default::default(),
         connection_on_disk,

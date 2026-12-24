@@ -306,6 +306,25 @@ impl Service {
             self.match_outputs(notes.as_array_mut()?, found, tip, now);
         }
         result.insert("received_from".into(), notes);
+        // What is left as automatic came from nobody the wallet knows: a payout.
+        // Notes older than the list of outputs name only a sum: each takes the
+        // oldest money of that sum. This is for the list of payouts, no proof.
+        let mut unlinked: Vec<&str> = self.saved.got.iter()
+            .filter(|got| got.auto && !self.outputs.iter().any(|out| out.note.slate_id == got.slate_id))
+            .map(|got| got.amount.as_str()).collect();
+        for coin in result.get_mut("found").and_then(Value::as_array_mut).into_iter().flatten().rev() {
+            if coin.get("automatic").and_then(Value::as_bool) != Some(true) { continue; }
+            let linked = coin.get("commit").and_then(Value::as_str)
+                .is_some_and(|commit| self.outputs.iter().any(|out| out.commit == commit));
+            let noted = if linked { None } else {
+                coin.get("amount").and_then(Value::as_str).and_then(|sum| unlinked.iter().position(|noted| *noted == sum))
+            };
+            if let Some(at) = noted { unlinked.swap_remove(at); }
+            let of_contact = linked || noted.is_some();
+            if let (true, Some(fields)) = (of_contact, coin.as_object_mut()) {
+                fields.insert("automatic".into(), false.into());
+            }
+        }
         Some(data.to_string())
     }
 
@@ -393,6 +412,28 @@ mod tests {
         let snapshot: Value = serde_json::from_str(&service.decorate_history(&raw.to_string()).ok_or("no history")?)?;
         assert!(snapshot.pointer("/result/incoming/0/from").is_none(), "a matching slate is not the automatic reply");
         snapshot.pointer("/result/received_from/0").cloned().ok_or_else(|| "missing sender".into())
+    }
+
+    #[test]
+    fn the_automatic_payment_of_a_contact_is_no_payout() -> Checked {
+        let home = tempfile::tempdir()?;
+        let mut service = Service::open(home.path().join("senders"), &[5u8; 32]);
+        let commit = "08".repeat(33);
+        service.observe(&auto_event(false, Some(&commit), Some(80))?, 80);
+        let raw = json!({"result": {"tip_height": 120, "receipt_time": 90, "incoming": [], "found": [
+            {"commit": commit, "amount": "250", "height": 100, "by_search": false, "coinbase": false, "automatic": true},
+            {"commit": "09".repeat(33), "amount": "51", "height": 101, "by_search": false, "coinbase": false, "automatic": true}]}});
+        let told: Value = serde_json::from_str(&service.decorate_history(&raw.to_string()).ok_or("no history")?)?;
+        assert_eq!(told.pointer("/result/found/0/automatic"), Some(&json!(false)));
+        assert_eq!(told.pointer("/result/found/1/automatic"), Some(&json!(true)));
+        // a note made before outputs were kept: one payment of its sum, the oldest
+        service.outputs.clear();
+        let coin = |n: &str, height: u64| json!({"commit": n.repeat(33), "amount": "250", "height": height, "by_search": false, "coinbase": false, "automatic": true});
+        let raw = json!({"result": {"tip_height": 120, "receipt_time": 90, "incoming": [], "found": [coin("0a", 110), coin("08", 100)]}});
+        let told: Value = serde_json::from_str(&service.decorate_history(&raw.to_string()).ok_or("no history")?)?;
+        assert_eq!(told.pointer("/result/found/0/automatic"), Some(&json!(true)));
+        assert_eq!(told.pointer("/result/found/1/automatic"), Some(&json!(false)));
+        Ok(())
     }
 
     #[test]

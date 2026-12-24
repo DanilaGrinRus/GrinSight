@@ -109,3 +109,103 @@ fn the_notes_of_the_board_are_kept_by_the_real_host() -> TestResult {
     }
     Ok(())
 }
+
+/// Payouts are switched on with the password only, taken with nobody at the
+/// screen, and off again after the wallet was closed (ADR-068).
+#[test]
+fn payouts_are_taken_until_the_wallet_is_closed() -> TestResult {
+    let t = Temp::new("payouts-host")?;
+    let mut pool = Proc::with_onion(HOST_TEST, &t.0, "pool")?;
+    let mut miner = Proc::with_onion(HOST_TEST, &t.0, "miner")?;
+    create(&mut pool, "password of the pool", &[5 * GRIN, 3 * GRIN])?;
+    create(&mut miner, PASS, &[])?;
+    let on = |password: &str, least: &str| json!({"on": true, "min_amount": least, "password": password});
+    assert_eq!(miner.kind("host.miner.payouts", on(PASS, "1000000000"))?, "locked");
+    pool.ok("host.unlock", json!({"password": "password of the pool"}))?;
+    miner.ok("host.unlock", json!({"password": PASS}))?;
+    wait_for("both Tor processes", || {
+        Ok(*pool.ok("paycore.onion.status", json!({}))?.get_or_null("phase") == "listening"
+            && *miner.ok("paycore.onion.status", json!({}))?.get_or_null("phase") == "listening")
+    })?;
+    let is_on = |miner: &mut Proc| -> TestResult<Value> {
+        Ok(miner.ok("paycore.onion.status", json!({}))?.get_or_null("payouts").get_or_null("on").clone())
+    };
+    // past the password there is no way
+    assert_eq!(miner.kind("paycore.onion.payouts", json!({"on": true, "min_amount": "1000000000"}))?, "method_not_found");
+    assert!(miner.call("host.miner.payouts", on("another password", "1000000000"))?.is_err());
+    assert!(miner.call("host.miner.payouts", json!({"on": true, "min_amount": "1000000000"}))?.is_err());
+    assert!(miner.call("host.miner.payouts", on(PASS, "999999999"))?.is_err());
+    assert_eq!(is_on(&mut miner)?, false);
+    miner.ok("host.miner.payouts", on(PASS, "1000000000"))?;
+    assert_eq!(is_on(&mut miner)?, true);
+
+    let to = miner.ok("paycore.address", json!({}))?.get_or_null("address").clone();
+    let sent = pool.ok("paycore.send.prepare", json!({"amount": GRIN.to_string(), "proof_to": to}))?;
+    pool.ok("paycore.onion.send", json!({"op": sent.get_or_null("op")}))?;
+    wait_for("the reply to the payout", || {
+        let state = pool.ok("paycore.send.status", json!({"op": sent.get_or_null("op")}))?;
+        Ok(*state.get_or_null("reply_held") == true || *state.get_or_null("state") != "prepared")
+    })?;
+    assert_eq!(*miner.ok("paycore.onion.status", json!({}))?.get_or_null("asks"), json!([]));
+
+    miner.ok("host.lock", json!({}))?;
+    miner.ok("host.unlock", json!({"password": PASS}))?;
+    assert_eq!(is_on(&mut miner)?, false, "a closed wallet opens with payouts off");
+    miner.ok("host.miner.payouts", on(PASS, "2000000000"))?;
+    miner.ok("host.miner.payouts", json!({"on": false}))?;
+    assert_eq!(is_on(&mut miner)?, false);
+    // the window of a phone was left: the wallet goes on, payouts do not
+    miner.ok("host.miner.payouts", on(PASS, "1000000000"))?;
+    miner.ok("host.window.suspend", json!({}))?;
+    assert_eq!(*miner.ok("host.unlock", json!({"password": PASS}))?.get_or_null("resumed"), true);
+    assert_eq!(is_on(&mut miner)?, false);
+    Ok(())
+}
+
+/// With the password the till takes the payment of an open order by itself,
+/// with no request of the window in between, and no other sum (ADR-068).
+#[test]
+fn the_till_accepts_an_open_order_by_itself_until_the_wallet_is_closed() -> TestResult {
+    let t = Temp::new("till-auto-host")?;
+    let mut buyer = Proc::with_onion(HOST_TEST, &t.0, "buyer")?;
+    let mut shop = Proc::with_onion(HOST_TEST, &t.0, "shop")?;
+    create(&mut buyer, "password of the buyer", &[5 * GRIN, 3 * GRIN])?;
+    create(&mut shop, PASS, &[])?;
+    buyer.ok("host.unlock", json!({"password": "password of the buyer"}))?;
+    shop.ok("host.unlock", json!({"password": PASS}))?;
+    wait_for("both Tor processes", || {
+        Ok(*buyer.ok("paycore.onion.status", json!({}))?.get_or_null("phase") == "listening"
+            && *shop.ok("paycore.onion.status", json!({}))?.get_or_null("phase") == "listening")
+    })?;
+    assert!(shop.call("host.till.auto", json!({"on": true}))?.is_err());
+    assert!(shop.call("host.till.auto", json!({"on": true, "password": "another password"}))?.is_err());
+    let on = |shop: &mut Proc| -> TestResult<bool> {
+        Ok(*shop.ok("paycore.onion.status", json!({}))?.get_or_null("payouts").get_or_null("till") == true)
+    };
+    assert!(!on(&mut shop)?);
+    let made = shop.ok("host.till.open", json!({"amount": GRIN.to_string(), "comment": "coffee"}))?;
+    shop.ok("host.till.auto", json!({"on": true, "password": PASS}))?;
+    assert!(on(&mut shop)?);
+    let to = shop.ok("paycore.address", json!({}))?.get_or_null("address").clone();
+    let mut pay = |amount: &Value| -> TestResult<Value> {
+        let sent = buyer.ok("paycore.send.prepare", json!({"amount": amount, "proof_to": to}))?;
+        buyer.ok("paycore.onion.send", json!({"op": sent.get_or_null("op")}))?;
+        Ok(sent.get_or_null("op").clone())
+    };
+    pay(&json!("1500000000"))?;
+    pay(made.get_or_null("amount"))?;
+    wait_for("the order to be paid by itself", || {
+        let list = shop.ok("host.till.list", json!({}))?;
+        Ok(!list.get_or_null("orders").get_or_null(0).get_or_null("slate_id").is_null())
+    })?;
+    let asks = shop.ok("paycore.onion.status", json!({}))?.get_or_null("asks").as_array().checked()?.clone();
+    assert!(asks.iter().all(|ask| *ask.get_or_null("amount") == "1500000000"), "{asks:?}");
+    let order = shop.ok("host.till.list", json!({}))?.get_or_null("orders").get_or_null(0).clone();
+    assert_eq!(*order.get_or_null("unsure"), true);
+    let again = shop.ok("host.till.release", json!({"order": order.get_or_null("id")}))?;
+    assert!(again.get_or_null("slate_id").is_null());
+    shop.ok("host.lock", json!({}))?;
+    shop.ok("host.unlock", json!({"password": PASS}))?;
+    assert!(!on(&mut shop)?, "a closed wallet opens with this off");
+    Ok(())
+}

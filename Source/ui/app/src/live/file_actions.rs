@@ -42,6 +42,7 @@ pub(super) fn finish_export(app: &App, request: i32, note: String) {
 
 pub(super) fn wire_files(app: &App) {
     let files = app.global::<crate::ui::Files>();
+    files.set_reachable(!cfg!(target_os = "android"));
     files.on_save(|text| {
         let Some(dir) = slatepack_dir() else {
             return tr("The wallet's folder is not known", "Папка кошелька неизвестна").into();

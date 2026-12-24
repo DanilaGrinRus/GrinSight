@@ -8,6 +8,7 @@ mod people;
 mod signing;
 mod standing;
 mod waiting;
+pub(super) use self::waiting::sent_words;
 
 pub(crate) use self::host_notes::take_notes;
 
@@ -107,6 +108,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         people::show_list(app, f, &mut view, payments, now)
     });
     super::till::show(app, &view);
+    super::miner::show(app, &view);
     super::deals::show(app, &view);
     // Refresh the second window only after releasing the wallet state.
     address_book::refresh(app);

@@ -715,7 +715,7 @@ export component ContactSheet inherits Sheet {
         }
     }
     // 0.5.0: a card someone saved as a file and passed on, from the wallet's folder
-    if !root.editing: Btn {
+    if !root.editing && Files.reachable: Btn {
         size: S;
         text: root.card-picking ? @tr("Close the list") : @tr("From a file");
         enabled: !root.busy;

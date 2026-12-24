@@ -49,6 +49,8 @@ const COMPLETED_SHOW: Duration = Duration::from_secs(4);
 enum Progress {
     Queued,
     AwaitingReply,
+    /// The request ran out with no reply; the money waits for a cancel.
+    Lapsed,
     ReplyRouteDown,
     Signing,
     Broadcasting,
@@ -73,6 +75,8 @@ impl Progress {
             "prepared" if row.held && view.signing_wait != SigningWait::Ready => Some(Self::CheckChain),
             "prepared" if row.held => Some(Self::Signing),
             "prepared" if attempt.rejected => Some(Self::Rejected),
+            "prepared" if row.delivery.as_deref() == Some("expired")
+                || row.delivery_until.is_some_and(|until| until <= super::unix_now()) => Some(Self::Lapsed),
             "prepared" if row.delivery.as_deref() == Some("relay_accepted") => {
                 // Relay acknowledgement only confirms publication. The route
                 // can disappear while the recipient's answer is still pending.
@@ -133,6 +137,7 @@ impl Progress {
             Self::Queued | Self::AwaitingReply => fill(
                 tr("Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed.",
                    "Не запирайте кошелёк, пока {} не ответит: без этого ответ не подписать."), &[who]),
+            Self::Lapsed => format!("{who} {}", super::apply_view::sent_words(row.amount, row.delivery_until, super::unix_now())),
             Self::DeliveryIssue | Self::ReplyRouteDown => tr("Delivery is delayed. Check Nostr in Problems. The funds remain reserved.",
                                       "Доставка задерживается. Проверьте Nostr в «Неполадках». Сумма остаётся в резерве.").into(),
             Self::DeliveryTor => tr("Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved.",
@@ -159,7 +164,7 @@ impl Progress {
         };
         let step = match self {
             Self::Queued | Self::DeliveryIssue => 1,
-            Self::AwaitingReply | Self::ReplyRouteDown => 2,
+            Self::AwaitingReply | Self::ReplyRouteDown | Self::Lapsed => 2,
             Self::Signing | Self::Broadcasting | Self::InNetwork | Self::CheckChain | Self::Manual | Self::Rejected => 3,
             Self::InBlock => 4,
             _ => 0,
@@ -186,7 +191,7 @@ impl Progress {
             retry: self == Self::Expired && retry_available,
             cancel_expired: self == Self::Expired,
             can_cancel,
-            reserve_note: !matches!(self, Self::Expired | Self::InBlock | Self::DeliveryTor | Self::DeliveryIssue | Self::ReplyRouteDown),
+            reserve_note: !matches!(self, Self::Expired | Self::Lapsed | Self::InBlock | Self::DeliveryTor | Self::DeliveryIssue | Self::ReplyRouteDown),
         }
     }
 }
@@ -355,6 +360,11 @@ fn progress_distinguishes_the_relay_tip_and_chain_receipts() -> crate::checked::
     assert_eq!(Progress::of(&row, &mut attempt, &view, time, false), Some(Progress::AwaitingReply));
     view.transport_ready = true;
     assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::AwaitingReply));
+    row.delivery_until = Some(super::unix_now().saturating_sub(1));
+    let lapsed = Progress::of(&row, &mut attempt, &view, time, true).checked()?;
+    assert_eq!(lapsed, Progress::Lapsed);
+    let card = lapsed.card(&row, "DB", "Nostr", "", false);
+    assert!(card.can_cancel && !card.reserve_note && card.warning.starts_with("DB "));
     row.held = true;
     view.signing_wait = SigningWait::CatchUp;
     assert_eq!(Progress::of(&row, &mut attempt, &view, time, true), Some(Progress::CheckChain));

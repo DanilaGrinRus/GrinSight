@@ -29,6 +29,15 @@ pub struct ContactChannel {
     pub checked: bool,
     /// The profile has an authenticated change of identity.
     pub moved: bool,
+    /// The Grin address of the accepted card, which the comparison covers.
+    pub address: Option<[u8; 32]>,
+}
+
+impl ContactChannel {
+    /// Whether the comparison of the cards covers paying this address.
+    pub(crate) fn vouches_for(&self, address: Option<[u8; 32]>) -> bool {
+        self.checked && (address.is_none() || address == self.address)
+    }
 }
 
 /// Per-session view, never a source for wallet reconstruction.
@@ -78,6 +87,11 @@ impl PersonRoutes {
 }
 
 impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
+    /// The person of the signed book this contact belongs to.
+    pub fn person_id(&self, key: &[u8; 32]) -> Option<[u8; 32]> {
+        self.mailboxes.people.get(key).map(|channel| channel.id)
+    }
+
     /// Materialize a newly approved route without overwriting a wallet record.
     /// The address book must already have committed its authenticated reference.
     pub fn enable_person_i2p(
@@ -162,6 +176,7 @@ fn contact_v2_filters_allow_only_the_reviewed_transport_and_never_restore_retire
         glaux: false,
         checked: false,
         moved: false,
+        address: None,
     };
     assert!(routes.bind(key, channel.clone()));
     assert!(!routes.allows_automatic(&key));

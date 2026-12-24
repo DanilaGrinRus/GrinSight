@@ -38,7 +38,7 @@ mod historical_kernel;
 mod transfer;
 mod contact_phrase;
 pub mod ports;
-pub use onion::{OnionFactory, ONION_HOLD, ONION_MAX_ASKS, ONION_MIN_AMOUNT, ONION_POST_WITHIN};
+pub use onion::{OnionFactory, ONION_HOLD, ONION_MAX_ASKS, ONION_MAX_EXPECTED, ONION_MIN_AMOUNT, ONION_POST_WITHIN};
 pub mod runner;
 // 0.5.3: the methods of `Bridge`, by what they do; each file holds one `impl Bridge`.
 mod setup;
@@ -123,6 +123,9 @@ pub const MAX_INCOMING_TEXT: usize = 96 * 1024;
 // New automatic S2 attempts per unlocked profile, shared by both mailboxes.
 const AUTO_REPLY_INTERVAL: Duration = Duration::from_millis(250);
 const AUTO_REPLY_BURST: u32 = 8;
+/// Smallest threshold the owner may set for payouts taken by themselves, in
+/// nanogrin (1 GRIN): each output a stranger makes costs them that much.
+pub const PAYOUT_MIN_THRESHOLD: u64 = 1_000_000_000;
 const AUTO_RECEIVE_CHAIN: &str = "the chain is unavailable for automatic receive";
 
 #[derive(Default)]

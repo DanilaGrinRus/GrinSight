@@ -243,6 +243,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             "receiver_address": review.receiver.map(|key| hex(&key)),
             "can_cancel": !self.core.send_waiting_for_chain(&op),
             "request_id": self.core.send_request_id(&op).map(|id| hex(&id)),
+            "to_contact": self.core.delivery_contact(&op).is_some(),
             "slate_id": hex(&review.id), "slate": slate }))
     }
 

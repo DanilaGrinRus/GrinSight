@@ -68,7 +68,7 @@ fn accept_qr(host: &Host, wallet: &OpenWallet, p: AcceptQr) -> Result<Value> {
         &p.password,
         p.confirm_upgrade,
         move |_, draft, s, bridge| {
-            let old = legacy::approved(bridge, &card, s, &p.merge_token)?;
+            let old = legacy::approved(bridge, &card, s, &p.merge_token, &[])?;
             draft
                 .book()
                 .accept(&card, Evidence::MutualQr, &old, !p.merge_token.is_empty())?;
@@ -76,7 +76,11 @@ fn accept_qr(host: &Host, wallet: &OpenWallet, p: AcceptQr) -> Result<Value> {
                 .book()
                 .lookup(card.id())?
                 .ok_or("contact unavailable")?;
-            Ok(json!({"id":hex::encode(card.id()), "checked":saved.checked,"accepted":true}))
+            // The working contact keeps its own address until the owner changes it.
+            let c = card.channels();
+            let behind = c.grin.is_some() && bridge.core().contacts().iter()
+                .any(|known| saved.references.contains(&known.key) && known.address.is_some() && known.address != c.grin);
+            Ok(json!({"id":hex::encode(card.id()), "checked":saved.checked,"accepted":true,"address_behind":behind}))
         },
     )
 }

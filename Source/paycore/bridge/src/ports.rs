@@ -121,6 +121,11 @@ pub trait ChainView {
     }
     /// Whether the current device's checkpoint policy permits a fresh automatic S2.
     fn unattended_receive_allowed(&self) -> bool { true }
+    /// Whether a payment from an unknown sender may be answered with nobody
+    /// at the screen (ADR-068): the route is permitted and the chain is known
+    /// and not provisional. Stricter than for contacts; a provider that does
+    /// not say so does not permit it.
+    fn payout_receive_allowed(&self) -> bool { false }
     /// Until a provider implements a coherent snapshot it cannot confirm a receipt.
     fn payment_basis(&self) -> PaymentBasis {
         PaymentBasis { state: ChainState::Unknown, selected: None, confirmed_time: None, k_conf: self.k_conf(), signing_block: None }

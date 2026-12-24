@@ -140,6 +140,43 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         if self.st.auto_receive.is_none() {
             return Err(CoreError::Refused("unattended receive is off"));
         }
+        self.build_stateless(s1, min_amount)
+    }
+
+    /// The same for a payment that came to the wallet's address through Tor
+    /// (ADR-068). The switch of the contacts neither permits nor forbids it:
+    /// the caller holds the owner's own permission, which ends with the
+    /// session and is never written down.
+    pub fn receive_payout(&self, s1: &[u8], min_amount: u64) -> Result<(Vec<u8>, [u8; 33]), CoreError> {
+        self.build_stateless(s1, min_amount)
+    }
+
+    /// The reply this wallet already gave to exactly this request, while it
+    /// still stands. `None`: the payment is new here. An error: its number is
+    /// known, but the reply was given up, has run out, is paid already, its
+    /// key is used, or the number belongs to something else.
+    pub fn standing_reply(&self, s1: &[u8], confirmed_time: Option<u64>) -> Result<Option<Vec<u8>>, CoreError> {
+        let id = slates::slate_id_of(s1)?;
+        if self.received_before_restore(&id) {
+            return Err(CoreError::Conflict);
+        }
+        let Some(d) = self.st.drafts.get(&state::hex(&id)) else {
+            return Ok(None);
+        };
+        let ran_out = confirmed_time.zip(d.created)
+            .is_some_and(|(now, made)| now.saturating_sub(made) >= DRAFT_TTL_SECS);
+        // After a new anchor a paid draft is not bound: its kernel or its
+        // output on the chain says the same.
+        let paid = d.bound || d.kernel_height.is_some() || self.st.known_output(&d.commit).is_some();
+        if d.invoice.is_some() || d.abandoned || d.key_reused || paid || ran_out
+            || d.s2.is_empty() || d.s1_fp.as_slice() != sha(s1)
+        {
+            return Err(CoreError::Conflict);
+        }
+        Ok(Some(d.s2.clone()))
+    }
+
+    fn build_stateless(&self, s1: &[u8], min_amount: u64) -> Result<(Vec<u8>, [u8; 33]), CoreError> {
         let parsed = slates::parse_s1(s1, self.st.tip.as_ref().map(|t| t.0))?;
         if parsed.amount < min_amount {
             return Err(CoreError::Refused("amount below the configured minimum"));

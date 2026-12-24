@@ -1,8 +1,8 @@
 # GrinSight · Документация / Documentation
 
-[Русский](../README.ru.md) · [English](../README.md) · [Скачать 0.6.3 / Download 0.6.3](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.3)
+[Русский](../README.ru.md) · [English](../README.md) · [Скачать 0.6.4 / Download 0.6.4](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.4)
 
-## Кошелёк 0.6.3 / Using 0.6.3
+## Кошелёк 0.6.4 / Using 0.6.4
 
 | Русский | English |
 | --- | --- |
@@ -18,6 +18,7 @@
 
 | Статус / Status | Русский | English |
 | --- | --- | --- |
+| 0.6.4 · Выпущена / Released | [Майнерам и кассе](RELEASE-0.6.4.md#ru) | [For miners and the till](RELEASE-0.6.4.md#en) |
 | 0.6.3 · Выпущена / Released | [Касса и сделки исправлены](RELEASE-0.6.3.md#ru) | [Till and deals fixed](RELEASE-0.6.3.md#en) |
 | 0.6.2 · Выпущена / Released | [Платежи, восстановление и касса](RELEASE-0.6.2.md#ru) | [Payments, recovery and the till](RELEASE-0.6.2.md#en) |
 | 0.5.6 · Выпущена / Released | [Визитки v2, связь и синхронизация](RELEASE-0.5.6.md#ru) | [Contact cards v2, connectivity and sync](RELEASE-0.5.6.md#en) |

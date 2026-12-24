@@ -160,6 +160,7 @@ fn temporary_sync_blocks_both_posts_until_the_route_is_saved() -> TestResult {
     assert_eq!(link.post(tx), Posted::Unknown);
     assert_eq!(link.post_direct(tx), Posted::Unknown);
     assert!(!link.unattended_receive_allowed());
+    assert!(!link.payout_receive_allowed());
     assert!(matches!(link.payment_basis().signing_block, Some(SigningWait::Connection)));
 
     let saved = Route::tor(Way::Tor, String::new(), 1, None).checked()?;
@@ -169,6 +170,9 @@ fn temporary_sync_blocks_both_posts_until_the_route_is_saved() -> TestResult {
     assert_eq!(link.post(tx), Posted::Rejected);
     assert_eq!(link.post_direct(tx), Posted::Rejected);
     assert!(link.unattended_receive_allowed());
+    // a stranger's payment asks for a chain that is known, not only for a route
+    assert_eq!(link.payout_receive_allowed(), link.status().is_some_and(|s|
+        !s.provisional && matches!(s.level, Level::AtTip | Level::Behind)));
     assert_eq!(report(&link)?.starts, 1);
     Ok(())
 }

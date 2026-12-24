@@ -29,6 +29,18 @@ pub(crate) enum What {
 /// The longest text looked at: more than any of the formats takes.
 const LONGEST: usize = 64 * 1024;
 
+/// The payment text without the words around it, as it comes out of a
+/// messenger. A text with two of them is left whole: the wallet refuses it
+/// rather than pick one for the owner.
+pub(crate) fn pack(text: &str) -> &str {
+    const BEGIN: &str = "BEGINSLATEPACK.";
+    const END: &str = "ENDSLATEPACK.";
+    let text = text.trim();
+    let (Some(from), Some(to)) = (text.find(BEGIN), text.find(END)) else { return text };
+    if from > to || text.matches(BEGIN).count() != 1 || text.matches(END).count() != 1 { return text; }
+    text.get(from..to.saturating_add(END.len())).unwrap_or(text)
+}
+
 fn one_word(text: &str) -> bool {
     !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric())
 }
@@ -85,6 +97,18 @@ mod tests {
     use super::*;
 
     const ADDRESS: &str = "grin1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7zyv4m";
+
+    #[test]
+    fn a_payment_text_is_taken_out_of_the_words_around_it() {
+        let one = "BEGINSLATEPACK. abc def. ENDSLATEPACK.";
+        assert_eq!(pack(&format!("sent to you:\n{one}\nthanks")), one);
+        assert_eq!(pack(one), one);
+        for whole in ["ENDSLATEPACK. a BEGINSLATEPACK.", "BEGINSLATEPACK. cut off", "GRINSIGHT-REQUEST-1:abc", ""] {
+            assert_eq!(pack(whole), whole);
+        }
+        let two = format!("{one} {one}");
+        assert_eq!(pack(&two), two);
+    }
 
     #[test]
     fn every_format_is_told_by_its_shape() {

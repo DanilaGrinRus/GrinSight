@@ -28,6 +28,9 @@ pub(super) fn say(err: &CallError) -> String {
             "busy_other_copy" => tr("The wallet is open in another copy of GrinSight, possibly an older version. Close it and try again.", "Кошелёк открыт в другой копии GrinSight, возможно прежней версии. Закройте её и повторите").into(),
             "new_password_too_short" => new_password_minimum().into(),
             "locked" => tr("The wallet is locked", "Кошелёк закрыт").into(),
+            // the main screen accepts the payment of an order through the till
+            "till_not_accepted" => tr("The payment was not accepted. Ask the buyer to send it again.", "Платёж не принят. Попросите покупателя отправить его ещё раз.").into(),
+            "till_not_saved" => tr("The order could not be saved. Nothing was accepted.", "Заказ не удалось сохранить. Ничего не принято.").into(),
             "busy" => tr("The wallet is busy, try again in a minute", "Кошелёк занят, попробуйте через минуту").into(),
             "insufficient_funds" => tr("Not enough money with the fee", "Не хватает средств с учётом комиссии").into(),
             "fee_consumes_amount" => tr("The amount must be greater than the network fee", "Сумма должна быть больше комиссии сети").into(),
@@ -212,6 +215,13 @@ pub(super) fn refused(reason: &str) -> &'static str {
         "there are not two outputs to collect" => tr("There is nothing to collect: fewer than two outputs can be spent now", "Собирать нечего: сейчас можно потратить меньше двух выходов"),
         "the outputs would not pay the fee of collecting them" => tr("These outputs hold less than the fee of collecting them", "В этих выходах меньше, чем комиссия за их сбор"),
         "a chosen output is not an unspent output of this wallet" => tr("One of the chosen outputs is no longer in the wallet: open the list again", "Одного из выбранных выходов в кошельке уже нет: откройте список заново"),
+        "too many open drafts" => tr("16 incoming payments or invoices are not finished, and the wallet takes no more. Cancel one you no longer need in “All payments” and try again.", "Не завершено 16 входящих платежей или счетов, больше кошелёк не берёт. Отмените ненужный во «Всех операциях» и повторите."),
+        "invoice was abandoned" => tr("You cancelled this invoice here. Nothing was signed. Issue a new one.", "Этот счёт вы здесь отменили. Ничего не подписано. Выставьте новый."),
+        "a payment to this contact still waits for its reply" => tr("A payment to this contact still waits for the reply. Wait for it or cancel the payment first.", "Платёж этому контакту ещё ждёт ответа. Дождитесь его или сначала отмените платёж."),
+        "contact is not usable" => tr("This contact cannot be saved: the name is too long or the key is damaged. Shorten the name and check the key.", "Контакт не сохранить: имя слишком длинное или ключ повреждён. Сократите имя и проверьте ключ."),
+        "that is this wallet's own key" => tr("This is the key of this wallet, not of a contact.", "Это ключ этого кошелька, а не контакта."),
+        "too many contacts" => tr("The contact list is full. Delete a contact you no longer need.", "Список контактов заполнен. Удалите ненужный контакт."),
+        "the mark belongs to the signed card" => tr("This mark comes from the signed card. Take it off in “Saved cards”: compare the words there and answer that they differ.", "Эта отметка — от подписанной визитки. Снимите её в «Визитках»: сверьте там слова и ответьте, что они не совпали."),
         _ => tr("The wallet will not do this now: for example, the chain is not verified yet or the payment is closed", "Кошелёк сейчас этого не делает: например, цепь ещё не проверена или платёж уже закрыт"),
     }
 }
@@ -241,7 +251,8 @@ pub(super) fn say_tor(err: &CallError) -> String {
 /// [`say`] for an invoice, where the same names mean something narrower.
 pub(super) fn say_invoice(err: &CallError) -> String {
     match err {
-        CallError::Rpc { name, message, .. } if name == "refused" && message == "signing session ended; start a new exchange" => say(err),
+        CallError::Rpc { name, message, .. } if name == "refused" && matches!(message.as_str(),
+            "signing session ended; start a new exchange" | "the invoice needs too many small outputs" | "invoice was abandoned" | "too many open drafts") => say(err),
         CallError::Rpc { name, .. } => match name.as_str() {
             "bad_slate" => tr("The invoice failed the check: it is damaged, of a kind this wallet does not pay, or its time has run out", "Счёт не прошёл проверку: он повреждён, такие счета кошелёк не оплачивает или его срок истёк").into(),
             "conflict" => tr("This wallet already prepared a reply to a different invoice with this number", "Кошелёк уже подготовил ответ на другой счёт с тем же номером").into(),

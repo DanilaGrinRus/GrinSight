@@ -102,6 +102,8 @@ pub(super) fn review_recipient(f: &Flow, flow: &SendFlow, review: &Value, testne
 /// the reply in the journal. An already held reply is claimed for manual signing.
 pub(super) fn open_sign(app: &App, flow: SendFlow, reply: Option<String>) {
     let Some(client) = client() else { return };
+    let asker = Asker::now(app);
+    app.set_wait_note(SharedString::new());
     app.set_sheet_busy(true);
     let op = flow.op.clone();
     spawn(
@@ -120,11 +122,20 @@ pub(super) fn open_sign(app: &App, flow: SendFlow, reply: Option<String>) {
             Ok((review, status, wait))
         },
         move |app, result| {
+            // Asked from the main screen or the details of a payment there is
+            // no sheet of its own to say it in.
+            let refuse = |why: String| {
+                let sheet = app.get_sheet();
+                let open = asker.is_open(app) && !matches!(sheet, 0 | 21);
+                asker.release(app);
+                if sheet == 21 { app.global::<crate::ui::OpCancel>().set_error(why.as_str().into()); }
+                answer_error(app, open, why);
+            };
             let (review, status, wait) = match result {
                 Ok(values) => values,
-                Err(e) => return sheet_error(app, say(&e)),
+                Err(e) => return refuse(say(&e)),
             };
-            let invalid = || sheet_error(app, tr("Cannot verify signing details", "Не удалось проверить данные для подписи"));
+            let invalid = || refuse(tr("Cannot verify signing details", "Не удалось проверить данные для подписи").into());
             let testnet = match status.get("network").and_then(Value::as_str) {
                 Some("test") => true,
                 Some("main") => false,
@@ -135,6 +146,8 @@ pub(super) fn open_sign(app: &App, flow: SendFlow, reply: Option<String>) {
             let Some(total) = sent.checked_add(fee) else { return invalid() };
             let details = with(|f| review_recipient(f, &flow, &review, testnet));
             let Some((who, note, groups)) = details else { return invalid() };
+            // the owner has opened something else meanwhile: it is not covered
+            if !asker.is_open(app) && app.get_sheet() != 0 { return asker.release(app); }
             with(|f| {
                 app.set_sign_amount(amount(sent).into());
                 app.set_sign_fee(amount(fee).into());
@@ -745,6 +758,8 @@ pub(super) fn wire_sheets(app: &App) {
                 let current = with(|f| take_send_attempt(&mut f.send_attempt, &attempt)) && app.get_sheet() == 1;
                 match &out {
                     Ok(SendSubmission::Prepared(op, ..)) => deals::prepared(for_deal, op),
+                    // Whom the recovered payment goes to is not told: the
+                    // deal offers it for linking, and Pay asks first.
                     Err(_) if current => deals::not_sent(for_deal),
                     _ => {}
                 }
@@ -861,11 +876,11 @@ pub(super) fn wire_sheets(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         // O64: the answer to an invoice made here
         if let Some(id) = with(|f| f.issued.clone()) {
-            return finish_invoice(&app, Asker::now(&app), Some(id), reply.trim().to_string());
+            return finish_invoice(&app, Asker::now(&app), Some(id), crate::recognise::pack(&reply).to_string());
         }
         let Some(flow) = with(|f| f.send.clone()) else { return sheet_error(&app, tr("No payment this replies to", "Нет платежа, на который это ответ")) };
         let Some(client) = client() else { return };
-        let reply = reply.trim().to_string();
+        let reply = crate::recognise::pack(&reply).to_string();
         if reply.is_empty() {
             return sheet_error(&app, tr("Paste the recipient's reply", "Вставьте ответ получателя"));
         }

@@ -65,7 +65,7 @@ use session::{Fail, Opened, Places};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 mod glaux;
 mod glaux_transport;
 mod backup;
@@ -259,6 +259,9 @@ struct HostParams {
     /// `host.profile.restore_transfer`: the copy and the password of that file.
     transfer_password: Option<Secret>,
     transfer_path: Option<PathBuf>,
+    /// `host.miner.payouts`: take payouts by themselves, from this sum in nanogrin.
+    on: Option<bool>,
+    min_amount: Option<String>,
     #[serde(default)]
     test: Option<Value>,
 }
@@ -751,6 +754,8 @@ struct OpenWallet {
     short_password: bool,
     own_point: Option<Arc<own_point::OwnPoint>>,
     other_addresses: Option<other_coins::Addresses>,
+    /// Raised while the window is locked: nothing is accepted by itself.
+    held: Arc<AtomicBool>,
 }
 
 struct Host {
@@ -761,6 +766,8 @@ struct Host {
     // The Android service may keep the worker alive without an authorised window.
     // The flag belongs to this process only. A fresh process always starts locked.
     window_suspended: bool,
+    /// Payouts were switched on in this session and have not been switched off.
+    payouts_on: bool,
     report: SharedReport,
     chain_report: chain::SharedChainReport,
     /// The last saved value we observed while holding the profile lease.
@@ -836,6 +843,10 @@ fn creation_password(p: &HostParams, setup: &Setup) -> Result<Zeroizing<Vec<u8>>
 fn short_password(p: &Option<Secret>) -> bool {
     p.as_ref().is_some_and(|Secret(text)| text.chars().count() < profile::MIN_NEW_PASSWORD_CHARS)
 }
+
+/// The wallet process's own switch for payouts. The window reaches it only
+/// through `host.miner.payouts`, which asks for the password.
+const PAYOUTS: &str = "paycore.onion.payouts";
 
 /// 0.5.0: the message key (Nostr identity) leaves or enters the wallet only
 /// for the password, as the 24 words are shown. The window asks the host;
@@ -1628,6 +1639,9 @@ impl Host {
             if let Some(wallet) = &self.runner {
                 *wallet.contact_display.lock().map_err(|_| bad_params("display unavailable"))? = display;
             }
+            // The window was locked: payouts are not on again by themselves.
+            self.end_payouts()?;
+            if let Some(wallet) = &self.runner { wallet.held.store(false, Ordering::SeqCst); }
             self.window_suspended = false;
             return Ok(json!({"resumed": true, "word_count": word_count(&secrets.seed)}));
         }
@@ -1670,14 +1684,19 @@ impl Host {
         let worker_slot = transfer.clone();
         let contact_slot = contact_v2::Slot::default();
         let contact_worker = contact_slot.clone();
+        let held = Arc::new(AtomicBool::new(false));
+        let worker_held = held.clone();
         let started = Runner::start_with_services(
             move || {
                 let (session, addresses) = other_coins::alongside_open(&secrets.seed, || {
                     session::open(&secrets, &places, &setup, reset, &report, &chain_report, routes)
                 });
                 let (bridge, outcome) = match session {
-                    Ok((bridge, opened)) => (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
-                        contact_worker))), Ok((opened, addresses))),
+                    Ok((mut bridge, opened)) => {
+                        bridge.set_payouts_hold(worker_held);
+                        (Ok((bridge, modules::Modules::new(&places, &secrets, worker_slot, opened.witnesses,
+                            contact_worker))), Ok((opened, addresses)))
+                    }
                     Err(why) => (Err(String::new()), Err(why)),
                 };
                 if let Ok(mut slot) = told.lock() {
@@ -1704,6 +1723,7 @@ impl Host {
                     witnesses: opened.witnesses,
                     own_point: opened.own_point,
                     other_addresses,
+                    held,
                 });
                 Ok(json!({
                     "guard": guard_name(opened.guard),
@@ -1719,6 +1739,7 @@ impl Host {
 
     fn lock(&mut self) {
         self.window_suspended = false;
+        self.payouts_on = false;
         if let Some(wallet) = self.runner.take() {
             // returns when the worker, the core and the transport are gone
             wallet.runner.stop();
@@ -1770,8 +1791,12 @@ impl Host {
             "host.window.suspend" => {
                 self.window_suspended = self.runner.is_some();
                 if let Some(wallet) = &self.runner {
+                    // before the call below: a busy wallet may not hear that one
+                    wallet.held.store(true, Ordering::SeqCst);
                     wallet.contact_display.lock().unwrap_or_else(|e| e.into_inner()).take();
                 }
+                // A busy wallet keeps the mark, and the next unlock tries again.
+                let _ = self.end_payouts();
                 self.stop_temporary_sync().map(|()| self.status())
             }
             "host.status" => {
@@ -1829,6 +1854,10 @@ impl Host {
                     Err(e) => Err(e),
                 }
             }
+            "host.miner.payouts" | "host.till.auto" => match self.miner_payouts(id, &p, method == "host.till.auto") {
+                Ok(text) => return Zeroizing::new(text),
+                Err(e) => Err(e),
+            },
             "host.profile.change_password" => self.change_password(&p).map(|()| json!({})),
             "host.profile.delete" => self.delete(&p).map(|()| json!({})),
             "host.unlock" => self.unlock(&p),
@@ -1904,6 +1933,45 @@ impl Host {
         Ok(opened)
     }
 
+    /// Payouts, or payments of the till's open orders, taken through Tor with
+    /// nobody at the screen (ADR-068); one of the two at a time. On only
+    /// for the password; off at once and without it. Nothing is saved: a
+    /// closed wallet opens with this off.
+    fn miner_payouts(&mut self, id: &Value, p: &HostParams, till: bool) -> Result<String, HostFail> {
+        if self.runner.is_none() {
+            return Err(fail(-32040, "locked", ""));
+        }
+        let on = p.on.ok_or_else(|| bad_params("on"))?;
+        let params = if on {
+            let params = if till { json!({"on": true, "till": true}) } else {
+                json!({"on": true, "min_amount": p.min_amount.as_deref().ok_or_else(|| bad_params("min_amount"))?})
+            };
+            let pass = password(&p.password, "password")?;
+            self.profile_for_session(&pass)?;
+            params
+        } else {
+            // only its own: hiding the page of one does not end the other
+            json!({"on": false, "till": till})
+        };
+        // marked before the call: an answer that is lost must not hide them
+        self.payouts_on |= on;
+        self.payouts_call(id, params)
+    }
+
+    fn payouts_call(&self, id: &Value, params: Value) -> Result<String, HostFail> {
+        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
+        let line = json!({"jsonrpc": "2.0", "id": id, "method": PAYOUTS, "params": params}).to_string();
+        wallet.runner.call(&line).map_err(HostFail::from)
+    }
+
+    fn end_payouts(&mut self) -> Result<(), HostFail> {
+        if self.payouts_on {
+            self.payouts_call(&Value::Null, json!({"on": false}))?;
+            self.payouts_on = false;
+        }
+        Ok(())
+    }
+
     fn change_password(&mut self, p: &HostParams) -> Result<(), HostFail> {
         let lease = self.lease()?;
         let old = password(&p.password, "password")?;
@@ -1973,6 +2041,9 @@ impl Host {
         if identity_direct(method) {
             return answer(&id, Err(fail(-32601, "method_not_found", "the message key moves with the password: host.identity.*")));
         }
+        if method == PAYOUTS {
+            return answer(&id, Err(fail(-32601, "method_not_found", "payouts are switched with the password: host.miner.payouts")));
+        }
         match &self.runner {
             None => answer(&id, Err(fail(-32040, "locked", ""))),
             Some(wallet) => match wallet.runner.call(line) {
@@ -1989,6 +2060,8 @@ impl Host {
 /// missing from this list is unreachable, whatever its own tests say:
 /// `tests/host/window_methods.rs` asks for every method of the window.
 fn wallet_module(method: &str) -> bool {
+    // asks for the password, which only the outer host can check
+    if method == "host.till.auto" { return false; }
     method == "host.chat_requests"
         || ["host.glaux.", "host.board.", "host.exchange.", "host.book.", "host.till.", "host.deals."]
             .iter().any(|prefix| method.starts_with(prefix))
@@ -2106,6 +2179,7 @@ where
         out: Out { lines, dropped },
         runner: None,
         window_suspended: false,
+        payouts_on: false,
         report: Arc::new(Mutex::new(Report::default())),
         chain_report: Arc::new(Mutex::new(chain::ChainReport::default())),
         connection_on_disk,

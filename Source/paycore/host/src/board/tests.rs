@@ -134,7 +134,7 @@ fn a_read_reply_evicted_from_history_stays_read_across_restart() -> TestResult {
     let at = now().saturating_sub(150);
     let message = |i: u64| Chat {
         id: format!("{i:064x}"), kind: MessageKind::Text, text: "test".into(), incoming: true,
-        created_at: at.saturating_add(i), delivery: None, retry_envelope: None, reviewed: false, unseen: false,
+        created_at: at.saturating_add(i), delivery: None, retry_envelope: None, reviewed: false, accepted: false, unseen: false,
     };
     listing.threads.insert(sender.clone(), (0..100).map(message).collect());
     board.saved.own.insert(id.clone(), listing);
@@ -146,6 +146,34 @@ fn a_read_reply_evicted_from_history_stays_read_across_restart() -> TestResult {
     assert_eq!(retained.len(), 100);
     assert_eq!(retained.first().checked()?.id, message(1).id);
     assert_eq!(restored.saved.unseen(), 0);
+    Ok(())
+}
+
+/// The card a deal is paid by is the last one the owner took: a declined card
+/// may name anybody, also a person who is in the address book already.
+#[test]
+fn a_declined_card_is_not_the_card_of_the_conversation() -> TestResult {
+    let (_home, places, secrets) = fixture(crate::connection::Route::pending(1))?;
+    let mut board = Service::new(&places, &secrets);
+    let (id, sender) = ("a".repeat(64), "b".repeat(64));
+    let mut listing = own(&id, &"c".repeat(64), now())?;
+    let card = |i: u64, reviewed: bool, accepted: bool| Chat {
+        id: format!("{i:064x}"), kind: MessageKind::ContactCard, text: format!("card {i}"), incoming: true,
+        created_at: now(), delivery: None, retry_envelope: None, reviewed, accepted, unseen: false,
+    };
+    listing.threads.insert(sender.clone(), vec![card(1, true, false)]);
+    board.saved.own.insert(id.clone(), listing);
+    let told = |board: &Service| -> TestResult<Value> {
+        Ok(success(board.thread(&json!({"id": id, "thread": sender})))?.pointer("/threads/0/card").checked()?.clone())
+    };
+    assert_eq!(told(&board)?, Value::Null);
+    let messages = board.saved.own.get_mut(&id).checked()?.threads.get_mut(&sender).checked()?;
+    messages.extend([card(2, true, true), card(3, true, false), card(4, false, false)]);
+    assert_eq!(told(&board)?, json!("card 2"), "a card declined later changes nothing");
+    let saved = board.saved.clone();
+    success(board.store(saved))?;
+    drop(board);
+    assert_eq!(told(&Service::new(&places, &secrets))?, json!("card 2"));
     Ok(())
 }
 
@@ -178,7 +206,7 @@ fn only_an_unexpired_board_invitation_can_reuse_the_original_envelope() -> TestR
         assert!(!live_board_invitation(&wire, expires));
         let row = Chat {
             id: "d".repeat(64), kind: MessageKind::GlauxOffer, text: wire, incoming: false, created_at: at,
-            delivery: Some(Delivery::Unknown), retry_envelope: Some("saved".into()), reviewed: false, unseen: false,
+            delivery: Some(Delivery::Unknown), retry_envelope: Some("saved".into()), reviewed: false, accepted: false, unseen: false,
         };
         board.saved.favorites.insert(listing.clone(), Favorite {
             view: view(&listing, &author, now()), key: Key([3;32]), messages: vec![row],
@@ -402,7 +430,7 @@ fn local_bookmark_survives_restart_without_a_reply_or_a_key() -> TestResult {
     let mut reply = next.checked()?;
     reply.messages.push(Chat {
         id: "d".repeat(64), kind: MessageKind::Text, text: "test".into(), incoming: true,
-        created_at: now(), delivery: None, retry_envelope: None, reviewed: false, unseen: true,
+        created_at: now(), delivery: None, retry_envelope: None, reviewed: false, accepted: false, unseen: true,
     });
     saved.favorites.insert(id.clone(), reply);
     saved.own.insert("f".repeat(64), own(&"f".repeat(64), &"e".repeat(64), now())?);
@@ -974,6 +1002,7 @@ fn board_host_replies_are_bounded_and_offer_a_cursor_for_remaining_content() -> 
         delivery: None,
         retry_envelope: None,
         reviewed: false,
+        accepted: false,
         unseen: false,
     }).collect();
     for rank in 0..10 {
@@ -1136,7 +1165,7 @@ fn overflow_waits_for_explicit_admission_across_restart() -> TestResult {
     board.saved.own.insert(id.clone(), row);
     let sender = "b".repeat(64);
     let msg = Chat { id:"f".repeat(64), kind:MessageKind::Text, text:"test".into(), incoming:true,
-        created_at:now(), delivery:None, retry_envelope:None, reviewed:false, unseen:true };
+        created_at:now(), delivery:None, retry_envelope:None, reviewed:false, accepted:false, unseen:true };
     assert!(success(board.append(&id, &sender, msg.clone()))?);
     assert!(!success(board.append(&id, &sender, msg.clone()))?);
     drop(board);
