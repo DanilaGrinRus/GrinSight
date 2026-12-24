@@ -158,6 +158,7 @@ impl ProfileServices<HostBridge> for Modules {
     fn poll(&mut self, _bridge: &mut HostBridge) -> Vec<String> {
         self.reach.poll();
         self.requests.poll(_bridge, now());
+        self.till.poll(_bridge);
         let events = self.board.poll();
         #[cfg(feature = "exchange-orkoswap")]
         self.exchange.poll(_bridge);

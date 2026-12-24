@@ -47,6 +47,9 @@ impl ChainView for View {
     fn rangeproofs_authenticated(&self) -> bool {
         true
     }
+    fn payout_receive_allowed(&self) -> bool {
+        true
+    }
 }
 
 fn fund(core: &mut HostCore, keychain: &ExtKeychain, extra: &Value) -> Result<(), String> {

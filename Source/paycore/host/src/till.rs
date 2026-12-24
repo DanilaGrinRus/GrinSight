@@ -11,6 +11,7 @@ use crate::session::{HostBridge, Places};
 use crate::{bad_params, fail, HostFail};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 const DOMAIN: &[u8] = b"GrinSight till orders v1";
@@ -69,6 +70,9 @@ trait Wallet {
     fn accept(&mut self, ask: u64, slate_id: &str) -> Result<Value, HostFail>;
     /// Whether the wallet has a record of this incoming payment. `None`: it did not say.
     fn has(&mut self, slate_id: &str) -> Option<bool>;
+    /// The sums of the open orders: payments of them have places of their own.
+    /// `None`: the file cannot be read.
+    fn expect(&mut self, sums: Option<BTreeSet<u64>>);
 }
 
 impl Wallet for HostBridge {
@@ -89,6 +93,10 @@ impl Wallet for HostBridge {
             Err(kind) if kind == "not_found" => Some(false),
             Err(_) => None,
         }
+    }
+
+    fn expect(&mut self, sums: Option<BTreeSet<u64>>) {
+        self.set_onion_expected(sums);
     }
 }
 
@@ -131,6 +139,8 @@ pub(super) struct Service {
     saved: Saved,
     /// Bindings left by an earlier run were compared with the wallet.
     compared: bool,
+    /// The wallet was told the sums of the orders as they are now.
+    told: bool,
 }
 
 pub(super) fn directory(profile: &Path, instance: &[u8; 16]) -> PathBuf {
@@ -150,13 +160,38 @@ impl Service {
         // a file that cannot be read is left alone: nothing is written over it
         let file = ModuleFile::new(directory, root, DOMAIN, MAX_STORE).ok();
         match file.as_ref().map(|file| file.load::<Saved>()) {
-            Some(Ok(saved)) => Self { file, saved, compared: false },
-            _ => Self { file: None, saved: Saved::default(), compared: false },
+            Some(Ok(saved)) => Self { file, saved, compared: false, told: false },
+            _ => Self { file: None, saved: Saved::default(), compared: false, told: false },
         }
     }
 
     pub(super) fn call(&mut self, bridge: &mut HostBridge, method: &str, params: &str, now: u64) -> Result<Value, HostFail> {
-        self.run(bridge, method, params, now)
+        let answer = self.run(bridge, method, params, now);
+        self.tell(bridge);
+        answer
+    }
+
+    /// Also without a window: the orders of an earlier session wait for their
+    /// payments as soon as the wallet is open.
+    pub(super) fn poll(&mut self, bridge: &mut HostBridge) {
+        self.step(bridge);
+    }
+
+    fn step(&mut self, wallet: &mut impl Wallet) {
+        if self.file.is_some() {
+            // not done yet: tried again at the next step
+            let _ = self.compare(wallet);
+        }
+        self.tell(wallet);
+    }
+
+    fn tell(&mut self, wallet: &mut impl Wallet) {
+        if !self.told {
+            // An order bound before the comparison may turn out to be open.
+            wallet.expect(self.file.is_some().then(|| self.saved.orders.iter()
+                .filter(|o| o.open() || (!self.compared && !o.cancelled)).map(|o| o.amount).collect()));
+            self.told = true;
+        }
     }
 
     fn run(&mut self, wallet: &mut impl Wallet, method: &str, params: &str, now: u64) -> Result<Value, HostFail> {
@@ -190,6 +225,7 @@ impl Service {
         self.file.as_ref().ok_or(()).and_then(|file| file.save(&next).map_err(|_| ()))
             .map_err(|()| fail(-32070, "till_not_saved", ""))?;
         self.saved = next;
+        self.told = false;
         Ok(())
     }
 
@@ -213,7 +249,7 @@ impl Service {
         }
         if changed {
             // two orders may have the same sum now: the later one is moved
-            let mut taken = std::collections::BTreeSet::new();
+            let mut taken = BTreeSet::new();
             for order in next.orders.iter_mut().filter(|o| o.open()) {
                 if !taken.insert(order.amount) {
                     order.amount = free_sum(order.asked, &taken).ok_or_else(|| fail(-32070, "till_same_sums", ""))?;
@@ -223,6 +259,7 @@ impl Service {
             self.keep(next)?;
         }
         self.compared = true;
+        self.told = false;
         Ok(())
     }
 
@@ -295,7 +332,7 @@ impl Service {
     }
 }
 
-fn free_sum(asked: u64, taken: &std::collections::BTreeSet<u64>) -> Option<u64> {
+fn free_sum(asked: u64, taken: &BTreeSet<u64>) -> Option<u64> {
     (0..=MAX_STEPS).filter_map(|n| asked.checked_add(n.checked_mul(STEP)?)).find(|sum| !taken.contains(sum))
 }
 
@@ -313,6 +350,7 @@ mod tests {
         /// The acceptance fails before (`Some(false)`) or after (`Some(true)`) the wallet noted it.
         fails: Option<bool>,
         silent: bool,
+        expected: Option<BTreeSet<u64>>,
     }
 
     impl Wallet for Fake {
@@ -324,6 +362,9 @@ mod tests {
             if self.fails != Some(false) { self.has.push(slate_id.to_owned()); }
             if self.fails.is_some() { return Err(fail(-32070, "till_not_accepted", "")); }
             Ok(json!({"slate": "reply", "slate_id": slate_id, "reply_queued": true}))
+        }
+        fn expect(&mut self, sums: Option<BTreeSet<u64>>) {
+            self.expected = sums;
         }
         fn has(&mut self, slate_id: &str) -> Option<bool> {
             (!self.silent).then(|| self.has.iter().any(|s| s == slate_id))
@@ -357,6 +398,8 @@ mod tests {
         let (a, a_sum) = order(&mut till, &mut wallet, 5 * GRIN / 2, " coffee ")?;
         let (b, b_sum) = order(&mut till, &mut wallet, 5 * GRIN / 2, "tea")?;
         assert_eq!((a_sum, b_sum), (2_500_000_000, 2_500_001_000));
+        till.tell(&mut wallet);
+        assert_eq!(wallet.expected, Some(BTreeSet::from([a_sum, b_sum])));
         wallet.waiting = vec![(1, "s-b".into(), b_sum), (2, "s-a".into(), a_sum), (3, "s-c".into(), GRIN)];
         assert_eq!(refused(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 1})).as_deref(), Some("till_other_sum"));
         assert_eq!(refused(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 3})).as_deref(), Some("till_other_sum"));
@@ -366,6 +409,8 @@ mod tests {
         assert_eq!((paid["order"]["slate_id"].as_str(), paid["reply_queued"].as_bool()), (Some("s-b"), Some(true)));
         ok(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 2}))?;
         assert_eq!(bound(&mut till, &mut wallet)?, [Some("s-b".into()), Some("s-a".into())]);
+        till.tell(&mut wallet);
+        assert_eq!(wallet.expected, Some(BTreeSet::new()), "a paid order waits for nothing");
         // the same code paid again is no second payment of the order
         wallet.waiting = vec![(4, "s-a2".into(), a_sum)];
         assert_eq!(refused(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 4})).as_deref(), Some("till_paid"));
@@ -420,9 +465,13 @@ mod tests {
         drop(again);
         let mut later = till(dir.path());
         wallet.silent = true;
+        later.step(&mut wallet);
+        assert_eq!(wallet.expected, Some(BTreeSet::from([sum])), "a bound order may be open: its sum is kept for it");
         assert_eq!(bound(&mut later, &mut wallet)?, [None, Some("s2".into())], "a silent wallet lets nothing go");
         wallet.silent = false;
         assert_eq!(bound(&mut later, &mut wallet)?, [None, None]);
+        later.step(&mut wallet);
+        assert_eq!(wallet.expected.as_ref().map(BTreeSet::len), Some(2));
         let list = ok(&mut later, &mut wallet, "list", json!({}))?;
         assert_ne!(list["orders"][0]["amount"], list["orders"][1]["amount"], "open orders never share a sum");
         assert_eq!(list["orders"][0]["number"], json!(2));
@@ -446,6 +495,8 @@ mod tests {
         assert!(!sealed.windows(4).any(|w| w == "яя".as_bytes()), "the comment is not in the open");
         std::fs::write(&path, b"damaged").checked()?;
         let mut broken = till(dir.path());
+        broken.step(&mut wallet);
+        assert_eq!(wallet.expected, None, "orders that cannot be read are not taken for none");
         assert_eq!(refused(&mut broken, &mut wallet, "list", json!({})).as_deref(), Some("till_unavailable"));
         assert_eq!(refused(&mut broken, &mut wallet, "open", json!({"amount": "5"})).as_deref(), Some("till_unavailable"));
         assert_eq!(std::fs::read(&path).checked()?, b"damaged");

@@ -143,4 +143,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.onion_decline(p.amount("id")?);
         Ok(json!({}))
     }
+
+    pub(super) fn rpc_onion_payouts(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
+        let threshold = if p.flag("on")? { Some(p.amount("min_amount")?) } else { None };
+        self.set_payouts(threshold)?;
+        Ok(json!({ "payouts": self.payouts_told() }))
+    }
 }

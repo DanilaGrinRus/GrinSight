@@ -259,6 +259,9 @@ struct HostParams {
     /// `host.profile.restore_transfer`: the copy and the password of that file.
     transfer_password: Option<Secret>,
     transfer_path: Option<PathBuf>,
+    /// `host.miner.payouts`: take payouts by themselves, from this sum in nanogrin.
+    on: Option<bool>,
+    min_amount: Option<String>,
     #[serde(default)]
     test: Option<Value>,
 }
@@ -761,6 +764,8 @@ struct Host {
     // The Android service may keep the worker alive without an authorised window.
     // The flag belongs to this process only. A fresh process always starts locked.
     window_suspended: bool,
+    /// Payouts were switched on in this session and have not been switched off.
+    payouts_on: bool,
     report: SharedReport,
     chain_report: chain::SharedChainReport,
     /// The last saved value we observed while holding the profile lease.
@@ -836,6 +841,10 @@ fn creation_password(p: &HostParams, setup: &Setup) -> Result<Zeroizing<Vec<u8>>
 fn short_password(p: &Option<Secret>) -> bool {
     p.as_ref().is_some_and(|Secret(text)| text.chars().count() < profile::MIN_NEW_PASSWORD_CHARS)
 }
+
+/// The wallet process's own switch for payouts. The window reaches it only
+/// through `host.miner.payouts`, which asks for the password.
+const PAYOUTS: &str = "paycore.onion.payouts";
 
 /// 0.5.0: the message key (Nostr identity) leaves or enters the wallet only
 /// for the password, as the 24 words are shown. The window asks the host;
@@ -1628,6 +1637,8 @@ impl Host {
             if let Some(wallet) = &self.runner {
                 *wallet.contact_display.lock().map_err(|_| bad_params("display unavailable"))? = display;
             }
+            // The window was locked: payouts are not on again by themselves.
+            self.end_payouts()?;
             self.window_suspended = false;
             return Ok(json!({"resumed": true, "word_count": word_count(&secrets.seed)}));
         }
@@ -1719,6 +1730,7 @@ impl Host {
 
     fn lock(&mut self) {
         self.window_suspended = false;
+        self.payouts_on = false;
         if let Some(wallet) = self.runner.take() {
             // returns when the worker, the core and the transport are gone
             wallet.runner.stop();
@@ -1772,6 +1784,8 @@ impl Host {
                 if let Some(wallet) = &self.runner {
                     wallet.contact_display.lock().unwrap_or_else(|e| e.into_inner()).take();
                 }
+                // A busy wallet keeps the mark, and the next unlock tries again.
+                let _ = self.end_payouts();
                 self.stop_temporary_sync().map(|()| self.status())
             }
             "host.status" => {
@@ -1829,6 +1843,10 @@ impl Host {
                     Err(e) => Err(e),
                 }
             }
+            "host.miner.payouts" => match self.miner_payouts(id, &p) {
+                Ok(text) => return Zeroizing::new(text),
+                Err(e) => Err(e),
+            },
             "host.profile.change_password" => self.change_password(&p).map(|()| json!({})),
             "host.profile.delete" => self.delete(&p).map(|()| json!({})),
             "host.unlock" => self.unlock(&p),
@@ -1904,6 +1922,41 @@ impl Host {
         Ok(opened)
     }
 
+    /// Payouts through Tor taken with nobody at the screen (ADR-068). On only
+    /// for the password; off at once and without it. Nothing is saved: a
+    /// closed wallet opens with this off.
+    fn miner_payouts(&mut self, id: &Value, p: &HostParams) -> Result<String, HostFail> {
+        if self.runner.is_none() {
+            return Err(fail(-32040, "locked", ""));
+        }
+        let on = p.on.ok_or_else(|| bad_params("on"))?;
+        let params = if on {
+            let least = p.min_amount.as_deref().ok_or_else(|| bad_params("min_amount"))?;
+            let pass = password(&p.password, "password")?;
+            self.profile_for_session(&pass)?;
+            json!({"on": true, "min_amount": least})
+        } else {
+            json!({"on": false})
+        };
+        // marked before the call: an answer that is lost must not hide them
+        self.payouts_on |= on;
+        self.payouts_call(id, params)
+    }
+
+    fn payouts_call(&self, id: &Value, params: Value) -> Result<String, HostFail> {
+        let wallet = self.runner.as_ref().ok_or_else(|| fail(-32040, "locked", ""))?;
+        let line = json!({"jsonrpc": "2.0", "id": id, "method": PAYOUTS, "params": params}).to_string();
+        wallet.runner.call(&line).map_err(HostFail::from)
+    }
+
+    fn end_payouts(&mut self) -> Result<(), HostFail> {
+        if self.payouts_on {
+            self.payouts_call(&Value::Null, json!({"on": false}))?;
+            self.payouts_on = false;
+        }
+        Ok(())
+    }
+
     fn change_password(&mut self, p: &HostParams) -> Result<(), HostFail> {
         let lease = self.lease()?;
         let old = password(&p.password, "password")?;
@@ -1972,6 +2025,9 @@ impl Host {
         }
         if identity_direct(method) {
             return answer(&id, Err(fail(-32601, "method_not_found", "the message key moves with the password: host.identity.*")));
+        }
+        if method == PAYOUTS {
+            return answer(&id, Err(fail(-32601, "method_not_found", "payouts are switched with the password: host.miner.payouts")));
         }
         match &self.runner {
             None => answer(&id, Err(fail(-32040, "locked", ""))),
@@ -2106,6 +2162,7 @@ where
         out: Out { lines, dropped },
         runner: None,
         window_suspended: false,
+        payouts_on: false,
         report: Arc::new(Mutex::new(Report::default())),
         chain_report: Arc::new(Mutex::new(chain::ChainReport::default())),
         connection_on_disk,

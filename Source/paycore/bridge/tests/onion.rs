@@ -7,6 +7,8 @@ use checked::{Checked, CheckedError, TestFailure, TestResult};
 #[path = "support/chain.rs"]
 mod chain;
 use chain::{kc, Chain};
+#[path = "onion/payouts.rs"]
+mod payouts;
 
 use fly_paycore_bridge::onion_pipe::{Event, Onion, Phase, State};
 use fly_paycore_bridge::chain_port::{ChainFeed, Posted, Step, Unknown};
@@ -147,6 +149,9 @@ impl ChainView for View {
     }
     fn selected_tip(&self) -> Option<(u64, [u8; 32])> {
         self.0.get()
+    }
+    fn payout_receive_allowed(&self) -> bool {
+        self.0.get().is_some()
     }
 }
 
