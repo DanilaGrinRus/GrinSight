@@ -38,8 +38,8 @@ fn journal_shows(line: &OpLine, filter: i32, who: &str, query: &str) -> bool {
         4 => !line.contact.is_empty() && line.contact == who,
         _ => false,
     };
-    kind && (query.is_empty() || format!("{} {} {} {} {}", line.who, line.sub, line.amount, line.block, line.contact)
-        .to_lowercase().contains(query.trim().to_lowercase().as_str()))
+    kind && (query.is_empty() || fly_paycore_board_pipe::lower(&format!("{} {} {} {} {}", line.who, line.sub, line.amount, line.block, line.contact))
+        .contains(fly_paycore_board_pipe::lower(query).as_str()))
 }
 
 /// Audit 30 A1: whether no earlier line of the day of line `at` is seen

@@ -33,8 +33,8 @@ pub(crate) fn coverage(rows: &mut [ContactEndpoint]) {
 
 pub(crate) fn wire(app: &App) {
     app.global::<People>().on_filter_list(|contacts, routes, groups, count, chats, query, filter| {
-        let query = query.trim().to_lowercase();
-        let matches = |s: &str| query.is_empty() || s.to_lowercase().contains(&query);
+        let query = fly_paycore_board_pipe::lower(&query);
+        let matches = |s: &str| query.is_empty() || fly_paycore_board_pipe::lower(s).contains(&query);
         let mut all = 0i32;
         let mut verified = 0i32;
         let mut hidden = 0i32;

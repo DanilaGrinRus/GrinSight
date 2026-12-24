@@ -243,7 +243,7 @@ pub(crate) fn open(app: &App) -> bool {
     }
     let Ok(window) = AddressBookWindow::new() else { return false };
     sync_look(app, &window);
-    window.global::<Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+    window.global::<Find>().on_matches(|name, part| fly_paycore_board_pipe::lower(&name).contains(fly_paycore_board_pipe::lower(&part).as_str()));
     window.set_contacts(people(app));
     show_people(app, &window);
     // opened by a press, not from inside the refresh: the state can be read here

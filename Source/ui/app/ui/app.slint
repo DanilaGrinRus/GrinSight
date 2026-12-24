@@ -2376,7 +2376,12 @@ export component App inherits Window {
                             LanguageButton { code: "ja"; text: "日本語"; }
                             LanguageButton { code: "de"; text: "Deutsch"; }
                         }
-                        LanguageButton { code: "fr"; text: "Français"; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            LanguageButton { code: "fr"; text: "Français"; }
+                            LanguageButton { code: "tr"; text: "Türkçe"; }
+                        }
+                        LanguageButton { code: "es"; text: "Español"; }
                     }
                 }
             }

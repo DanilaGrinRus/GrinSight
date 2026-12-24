@@ -20,6 +20,8 @@ pub(super) fn capture(dir: &Path, renderer: &str) -> Result<(), Box<dyn std::err
         "ja" => "メイン",
         "ko" => "기본",
         "zh" => "主账户",
+        "tr" => "Ana cüzdan",
+        "es" => "Principal",
         _ => "Main",
     };
     app.set_wallet_name(name.into());

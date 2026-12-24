@@ -218,7 +218,7 @@ fn narrow_amount_shortcuts_only_fill_the_input() -> UiResult {
     window.set_size(PhysicalSize::new(320, 640));
     by_id(&app, "SendSheet::send-next")?.invoke_accessible_default_action();
     slint::platform::update_timers_and_animations();
-    for lang in ["ru", "en", "de", "fr", "ja", "ko", "zh"] {
+    for lang in ["ru", "en", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
         crate::set_language(&app, lang);
         let field = by_id(&app, "SendSheet::send-share-field")?;
         let mut right = field.absolute_position().x + field.size().width;

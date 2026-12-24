@@ -546,7 +546,7 @@ export component SendSheet inherits Sheet {
             root.share = "";
             root.share-valid = true;
             let previous = root.previous-amount;
-            let comma = Settings.language == "ru" || Settings.language == "de" || Settings.language == "fr";
+            let comma = Settings.language == "ru" || Settings.language == "de" || Settings.language == "fr" || Settings.language == "tr" || Settings.language == "es";
             let prefix = comma ? "0," : "0.";
             let decimal = value == "0" && previous == "";
             // A second, explicit separator replaces the automatic one.

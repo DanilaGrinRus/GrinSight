@@ -2377,7 +2377,7 @@ fn settings_blocked_words(unreadable: Option<&str>) -> String {
 pub(crate) fn wire_qr(app: &App) {
     app.global::<crate::ui::Qr>().on_picture(|text| qr_picture(&text));
     card_ui::wire_owner(app);
-    app.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+    app.global::<crate::ui::Find>().on_matches(|name, part| fly_paycore_board_pipe::lower(&name).contains(fly_paycore_board_pipe::lower(&part).as_str()));
     let weak = app.as_weak();
     app.on_op_heads_day(move |at, filter, who, query| {
         let (Some(app), Ok(at)) = (weak.upgrade(), usize::try_from(at)) else { return false };

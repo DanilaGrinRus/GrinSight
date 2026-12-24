@@ -6,7 +6,7 @@ use crate::ui::{
     OrderDraft, OwnTradeRow, Settings,
 };
 use crate::{fill, model, tr};
-use fly_paycore_board_pipe::{listing_body_limit, location_tag, place_suggestions, reply_fits,
+use fly_paycore_board_pipe::{listing_body_limit, location_tag, lower, place_suggestions, reply_fits,
     valid_listing_tag, MAX_REPLY_BYTES, MAX_REPLY_CHARS};
 use fly_safe_display::{amount, foreign_line, foreign_text, parse_amount, NAME_CHARS};
 use slint::{Model, SharedString};
@@ -1378,7 +1378,7 @@ struct Draft<'a> {
 
 fn canonical_tag(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    let tag = trimmed.strip_prefix('#').unwrap_or(trimmed).to_lowercase();
+    let tag = trimmed.strip_prefix('#').unwrap_or(trimmed).replace('İ', "i").to_lowercase();
     (valid_listing_tag(&tag) && tag != "grin" && tag != "grinsight" && category(&tag).is_none()).then_some(tag)
 }
 
@@ -1402,18 +1402,18 @@ pub(super) struct Wanted {
 impl Wanted {
     pub(super) fn new(words: &str, place: &str, category: &str) -> Self {
         Self {
-            words: words.trim().to_lowercase(),
+            words: lower(words),
             tag: location_tag(place).unwrap_or_default(),
-            place: place.trim().to_lowercase(),
+            place: lower(place),
             category: category.into(),
         }
     }
 
     pub(super) fn fits(&self, row: &Listing) -> bool {
         (self.category.is_empty() || row.category == self.category.as_str())
-            && (self.words.is_empty() || row.search.to_lowercase().contains(&self.words))
+            && (self.words.is_empty() || lower(&row.search).contains(&self.words))
             && (self.place.is_empty() || (!self.tag.is_empty() && row.place_tag == self.tag.as_str())
-                || row.place.to_lowercase().contains(&self.place))
+                || lower(&row.place).contains(&self.place))
     }
 }
 

@@ -285,7 +285,7 @@ fn sampled_history_wording_uses_the_reported_count_and_bound_in_each_language() 
     let sample = ready(serde_json::json!({"points": 420, "minimum_work_basis_points": 8_095}));
     let mut words = std::collections::BTreeSet::new();
     for (locale, bound) in [
-        ("en", "80.95"), ("ru", "80,95"), ("de", "80,95"), ("fr", "80,95"),
+        ("en", "80.95"), ("ru", "80,95"), ("de", "80,95"), ("fr", "80,95"), ("tr", "80,95"), ("es", "80,95"),
         ("ja", "80.95"), ("ko", "80.95"), ("zh", "80.95"),
     ] {
         crate::language::set(locale);

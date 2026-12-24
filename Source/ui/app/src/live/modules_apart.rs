@@ -342,7 +342,7 @@ fn open(app: &App) {
     let a = window.global::<Marketplace>();
     // Each window needs its own feed filter callback.
     window.global::<crate::ui::Find>().on_matches(|name, part| {
-        name.to_lowercase().contains(part.trim().to_lowercase().as_str())
+        fly_paycore_board_pipe::lower(&name).contains(fly_paycore_board_pipe::lower(&part).as_str())
     });
     a.set_apart_capable(true);
     a.set_apart_open(true);
@@ -1351,7 +1351,7 @@ mod tests {
         let app = App::new()?;
         super::super::marketplace::wire(&app);
         wire(&app);
-        app.global::<crate::ui::Find>().on_matches(|name, part| name.to_lowercase().contains(part.trim().to_lowercase().as_str()));
+        app.global::<crate::ui::Find>().on_matches(|name, part| fly_paycore_board_pipe::lower(&name).contains(fly_paycore_board_pipe::lower(&part).as_str()));
         app.set_page(1);
         app.set_live(true);
         let m = app.global::<Marketplace>();

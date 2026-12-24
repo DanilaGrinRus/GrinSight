@@ -20,7 +20,7 @@ const INVOICE: &[&str] = &["счёт", "счет", "выставить", "зап
 const RECEIVE: &[&str] = &["получить", "получи", "принять", "receive", "address", "адрес"];
 
 fn words(text: &str) -> Vec<String> {
-    text.to_lowercase()
+    fly_paycore_board_pipe::lower(text)
         .replace('ё', "е")
         .split(|c: char| c.is_whitespace() || c == '«' || c == '»' || c == '"' || c == '→')
         .filter(|w| !w.is_empty())
@@ -47,7 +47,7 @@ fn amount(word: &str) -> Option<String> {
 }
 
 fn plain(name: &str) -> String {
-    name.to_lowercase().replace('ё', "е").chars().filter(|c| c.is_alphanumeric()).collect()
+    fly_paycore_board_pipe::lower(name).replace('ё', "е").chars().filter(|c| c.is_alphanumeric()).collect()
 }
 
 /// The contact a word names: the whole name, or its stem when a Russian
@@ -217,7 +217,7 @@ pub(crate) fn places(text: &str) -> Vec<Place> {
         return Vec::new();
     }
     let mut found: Vec<(usize, usize, Place)> = every_place().into_iter().enumerate().filter_map(|(i, p)| {
-        let title = p.title.to_lowercase().replace('ё', "е");
+        let title = fly_paycore_board_pipe::lower(p.title).replace('ё', "е");
         let score = asked.iter().filter(|w| fits(w, p.words) || (w.chars().count() >= 3 && title.contains(*w))).count();
         (score > 0).then_some((score, i, p))
     }).collect();

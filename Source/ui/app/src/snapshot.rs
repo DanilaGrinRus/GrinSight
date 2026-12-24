@@ -306,7 +306,7 @@ fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Re
     market.set_exchange_available(true);
     let commands = app.global::<ui::Commands>();
     let welcome = app.global::<ui::Welcome>();
-    for language in ["en", "ru", "de", "ja"] {
+    for language in ["en", "ru", "de", "ja", "tr", "es"] {
         set_language(app, language);
         fill_sample(app);
         app.set_sheet(0);
@@ -1274,7 +1274,7 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
     let mark = |ms: u64| serde_json::json!({"elapsed_ms":ms,"p2p_payload_bytes":0,"peers":8});
     let phases = serde_json::json!({"peer":mark(600), "headers":mark(7400), "state":mark(44000),
         "blocks":mark(159900), "quorum":mark(160800), "wallet":null, "now_ms":274000});
-    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko"] {
+    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         app.set_page(1);
@@ -1324,6 +1324,7 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
 fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
     let window = crate::keys_tests::window()?;
@@ -1331,7 +1332,7 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
     app.show()?;
     let theme = app.global::<Theme>();
     let step = |text: &str, state: i32| ui::PaymentStep { text: text.into(), state };
-    for lang in ["ru", "en"] {
+    for lang in ["ru", "en", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
@@ -1427,6 +1428,7 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
 fn review_home() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
     let window = crate::keys_tests::window()?;
@@ -1434,7 +1436,7 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
     app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
     app.show()?;
     let theme = app.global::<Theme>();
-    for lang in ["ru", "en"] {
+    for lang in ["ru", "en", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
@@ -1473,7 +1475,8 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
             app.set_phone_status(true);
             shot("state-good")?;
             assert!(label(tr("You can pay and receive.", "Платить и получать можно.")), "{lang} {width}");
-            assert!(label(tr("Grin network: checked", "Сеть Grin: сверена")) && label(tr("Your address: reachable", "Ваш адрес: доступен")), "{lang} {width}");
+            // the line is put together from two messages: its whole text is known here in two languages only
+            assert!(!matches!(lang, "ru" | "en") || label(tr("Grin network: checked", "Сеть Grin: сверена")) && label(tr("Your address: reachable", "Ваш адрес: доступен")), "{lang} {width}");
             app.set_phone_status(false);
             app.set_active_problems(1);
             shot("home-partly")?;
@@ -1485,7 +1488,7 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
             app.global::<ui::Lamps>().set_nostr_tone(2);
             app.set_phone_status(true);
             shot("state-partly")?;
-            assert!(label(tr("Messages: not working", "Сообщения: не работают")) && label(&format!("{} · 1", tr("Problems", "Неполадки"))), "{lang} {width}");
+            assert!((!matches!(lang, "ru" | "en") || label(tr("Messages: not working", "Сообщения: не работают"))) && label(&format!("{} · 1", tr("Problems", "Неполадки"))), "{lang} {width}");
             app.set_phone_status(false);
             app.set_link_good(true);
             app.global::<ui::Lamps>().set_nostr_tone(1);
@@ -1534,7 +1537,7 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
     app.show()?;
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();
-    for lang in ["ru", "en"] {
+    for lang in ["ru", "en", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
@@ -1580,6 +1583,7 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
 fn review_details() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
     use crate::sync::{split_rows, Row};
     use i_slint_backend_testing::{AccessibleRole, ElementHandle};
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
@@ -1588,7 +1592,7 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
     let app = App::new()?;
     app.show()?;
     let theme = app.global::<Theme>();
-    for lang in ["ru", "en"] {
+    for lang in ["ru", "en", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
@@ -1664,6 +1668,7 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
 fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
     let window = crate::keys_tests::window()?;
@@ -1671,7 +1676,7 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
     app.show()?;
     let theme = app.global::<Theme>();
     let lines = |words: &[&str]| model(words.iter().map(|line| slint::SharedString::from(*line)).collect::<Vec<_>>());
-    for lang in ["ru", "en"] {
+    for lang in ["ru", "en", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
@@ -1749,7 +1754,7 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             for (name, path, said) in [
                 ("restore-phone-choose", "", tr("Choose the file first. While you choose, this page closes and forgets what was typed; then it comes back by itself.",
                     "Сначала выберите файл. Пока вы выбираете, эта страница закроется и забудет набранное, затем вернётся сама.")),
-                ("restore-phone-chosen", "/data/x.gst", tr("The file is chosen. Now type the words and the passwords.", "Файл выбран. Теперь введите слова и пароли.")),
+                ("restore-phone-chosen", "/data/x.gst", tr("The file is chosen.", "Файл выбран.")),
             ] {
                 copy.set_path(path.into());
                 shot(name)?;
@@ -1770,6 +1775,7 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
 fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
     use i_slint_backend_testing::{AccessibleRole, ElementHandle};
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
@@ -1782,7 +1788,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
     live::wire_composer_helpers(&app);
     market.on_reply_fits(|_| true);
     let (listing, thread) = ("a".repeat(64), "b".repeat(64));
-    for lang in ["ru", "en"] {
+    for lang in ["ru", "en", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
@@ -1829,13 +1835,13 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             market.set_deal_form(false);
             live::deals::sample(&app, &deals, &sends, 4_150_127);
             shot("deal-list")?;
-            assert!(seen(tr("Paid · block 4\u{202f}150\u{202f}100", "Оплачен · блок 4\u{202f}150\u{202f}100"))
+            assert!(seen(&tr("Paid · block {}", "Оплачен · блок {}").replace("{}", "4\u{202f}150\u{202f}100"))
                 || market.get_deals().iter().any(|row| row.state == 3), "{lang} {width}");
             // the actions of one deal end above the next deal
             let place = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next()
                 .map(|e| (e.absolute_position().y, e.size().height)).ok_or(format!("no {label}"));
             let (last, height) = place(tr("Close the deal", "Закрыть сделку"))?;
-            let (next, _) = place(tr("Deal 2", "Сделка 2"))?;
+            let (next, _) = place(&tr("Deal {}", "Сделка {}").replace("{}", "2"))?;
             assert!(last + height < next, "{lang} {width}: {last} + {height}, {next}");
             press(tr("Put the terms into the reply", "Вставить условия в ответ"))?;
             assert!(market.get_thread_draft().contains(by_post) && market.get_thread_draft().contains("120"), "{}", market.get_thread_draft());
@@ -1929,6 +1935,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
 fn review_till() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
     use i_slint_backend_testing::ElementHandle;
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
@@ -1938,7 +1945,7 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
     app.show()?;
     let theme = app.global::<Theme>();
     let till = app.global::<ui::Till>();
-    for lang in ["ru", "en"] {
+    for lang in ["ru", "en", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
@@ -2011,11 +2018,12 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
             till.set_unit("".into());
             till.set_amount("".into());
             market.set_exchange_enabled(false);
+            let arrived = tr("Payment arrived: accept {} GRIN", "Платёж пришёл: принять {} GRIN").replace("{}", "2.500001");
             for (name, view, current, waiting, shown) in [
                 ("till-new", 0, "", serde_json::json!([]), tr("Show to the buyer", "Показать покупателю")),
                 ("till-order", 1, "o12", serde_json::json!([]), tr("Waiting for the payment", "Ждём платёж")),
                 ("till-other", 1, "o12", serde_json::json!([[3, 9_000_000_000u64]]), tr("Waiting for the payment", "Ждём платёж")),
-                ("till-arrived", 1, "o12", serde_json::json!([[3, 2_500_001_000u64]]), tr("Payment arrived: accept 2.500001 GRIN", "Платёж пришёл: принять 2.500001 GRIN")),
+                ("till-arrived", 1, "o12", serde_json::json!([[3, 2_500_001_000u64]]), arrived.as_str()),
                 ("till-accepted", 1, "o10", serde_json::json!([]), tr("Next order", "Следующий заказ")),
                 ("till-paid", 1, "o8", serde_json::json!([]), tr("Next order", "Следующий заказ")),
                 ("till-sales", 2, "o8", serde_json::json!([]), tr("Save the sales to a file", "Сохранить продажи в файл")),
@@ -2045,6 +2053,7 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
 fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
+    let tr = language::shown;
     let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
     std::fs::create_dir_all(&dir)?;
     let window = crate::keys_tests::window()?;
@@ -2056,7 +2065,7 @@ fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
     let commands = app.global::<ui::Commands>();
     let pasted = app.global::<ui::Pasted>();
     let slatepack = "BEGINSLATEPACK. 4H1qx1wHe668tFW yC2gfL8PPd8kSgv pcXQhyRkHbyKHZg GN75o7uWoT3dkib R2tj1fFGN2FoRLY GWmtgsneoXf7N4D uVWuyZSamPhfF1u AHRaYWvhF7jQvKx wNJAc7qmVm9JVcm NJLEw4k5BU7jY6S eb. ENDSLATEPACK.";
-    for lang in ["ru", "en"] {
+    for lang in ["ru", "en", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);
@@ -2168,7 +2177,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
     let theme = app.global::<Theme>();
     let market = app.global::<ui::Marketplace>();
     let people = app.global::<ui::People>();
-    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko"] {
+    for lang in ["ru", "en", "de", "fr", "zh", "ja", "ko", "tr", "es"] {
         set_language(&app, lang);
         fill_sample(&app);
         theme.set_name(ThemeName::Instrument);

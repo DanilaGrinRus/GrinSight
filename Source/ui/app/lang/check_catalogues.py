@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
-LANGUAGES = ("de", "fr", "zh", "ko", "ja")
+LANGUAGES = ("de", "fr", "zh", "ko", "ja", "tr", "es")
 QUOTED = r'"(?:[^"\\]|\\.)*"'
 STATIC = re.compile(r"@tr\(\s*(" + QUOTED + ")")
 DYNAMIC = re.compile(r"\b(?:tr|note)\(\s*(?:&?\w+\s*,\s*)?(" + QUOTED + r")\s*,\s*(" + QUOTED + ")")

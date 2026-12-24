@@ -568,7 +568,7 @@ fn contact_picker_and_its_controls_fit_a_phone_in_seven_languages() -> Result<()
     let screen = Screen::new()?;
     let (width, height) = (360, 720);
     let app = screen.show(true, width, height)?;
-    for language in ["", "ru", "de", "fr", "zh", "ja", "ko"] {
+    for language in ["", "ru", "de", "fr", "zh", "ja", "ko", "tr", "es"] {
         slint::select_bundled_translation(language)?;
         app.global::<Settings>().set_language(if language.is_empty() { "en" } else { language }.into());
         screen.draw(width, height);
@@ -704,7 +704,7 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
     screen.amount(&app)?;
     // Exercise a wide fee line while switching all static layout strings.
     app.set_send_quote_line("Netzwerkgebühr 0.023 GRIN · Empfänger erhält 999.977 · Abbuchung 1000.00".into());
-    for language in ["", "ru", "de", "fr", "zh", "ja", "ko"] {
+    for language in ["", "ru", "de", "fr", "zh", "ja", "ko", "tr", "es"] {
         slint::select_bundled_translation(language)?;
         app.global::<Settings>().set_language(if language.is_empty() { "en" } else { language }.into());
         screen.draw(width, height);

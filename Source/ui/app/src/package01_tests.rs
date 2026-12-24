@@ -459,7 +459,7 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
     for width in [360u16, 1280] {
         window.set_size(PhysicalSize::new(u32::from(width), 800));
         if width == 360 { by_id(&app, "PhoneBalance::my-details")?.invoke_accessible_default_action(); }
-        for language in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
+        for language in ["en", "ru", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
             crate::set_language(&app, language);
             let action = by_id(&app, "BalanceTools::scan")?;
             let x = action.absolute_position().x;
@@ -571,7 +571,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
     app.set_files_path(path.clone().into());
     app.set_guard_path(r"C:\fixture\guard".into());
     app.show()?;
-    for language in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
+    for language in ["en", "ru", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
         crate::set_language(&app, language);
         for (width, height) in [(1280u16, 704u16), (744, 640), (360, 640)] {
             window.set_size(PhysicalSize::new(u32::from(width), u32::from(height)));

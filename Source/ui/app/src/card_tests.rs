@@ -1096,7 +1096,7 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
     crate::package01_tests::own_process!("card_tests::details_delivery_and_help_fit_with_the_seven_languages");
     let screen = Screen::new()?;
     for width in [900, 360] {
-        for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
+        for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
             let app = screen.open(width)?;
             crate::set_language(&app, lang);
             app.global::<Glaux>().set_available(true);
@@ -1145,7 +1145,7 @@ fn help_opens_the_visual_guide_in_each_wallet_language() -> Result<(), Box<dyn s
     let screen = Screen::new()?;
     for width in [1280, 360] {
         let app = screen.open(width)?;
-        for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh"] {
+        for lang in ["en", "ru", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
             crate::set_language(&app, lang);
             screen.paint(width);
             let id = if width == 360 { "PhoneMore::help-row" } else { "WalletActions::wallet-guide-compact" };

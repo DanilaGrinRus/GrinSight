@@ -30,6 +30,10 @@ final class GenesisNotice {
                     "제네시스부터 검증", "저장된 기록 변환", "일시 중지", "블록 헤더");
             case "ja": return new GenesisNotice("ウォレット稼働中 · 開いてロック",
                     "ジェネシスから検証", "保存済み履歴を変換", "一時停止", "ブロックヘッダー");
+            case "tr": return new GenesisNotice("Cüzdan çalışıyor · kilitlemek için açın",
+                    "Genesis’ten beri denetleniyor", "Kayıtlı geçmiş dönüştürülüyor", "duraklatıldı", "Blok başlığı");
+            case "es": return new GenesisNotice("Monedero en marcha · ábrelo para bloquearlo",
+                    "Comprobando desde genesis", "Convirtiendo el historial guardado", "en pausa", "Cabecera");
             default: return new GenesisNotice("Wallet process running · open to lock",
                     "Checking from genesis", "Converting saved history", "paused", "Header");
         }

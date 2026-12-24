@@ -302,7 +302,7 @@ export component OnboardingWindow inherits Rectangle {
     // the main button of each step: on, then create on the last
     private property <string> forward-text:
         Onboarding.step == 0 ? (Settings.language == "ru" ? "Продолжить" : Settings.language == "de" ? "Weiter" : Settings.language == "fr" ? "Continuer"
-            : Settings.language == "zh" ? "继续" : Settings.language == "ko" ? "계속" : Settings.language == "ja" ? "続ける" : "Continue")
+            : Settings.language == "zh" ? "继续" : Settings.language == "ko" ? "계속" : Settings.language == "ja" ? "続ける" : Settings.language == "tr" ? "Devam" : Settings.language == "es" ? "Continuar" : "Continue")
         : Onboarding.step == 2 ? (Onboarding.card < 2 ? @tr("Next") : @tr("To the setup"))
         : Onboarding.setup-only ? @tr("Done")
         : @tr("Create a wallet");
@@ -326,6 +326,8 @@ export component OnboardingWindow inherits Rectangle {
         { code: "zh", name: "简体中文" },
         { code: "ko", name: "한국어" },
         { code: "ja", name: "日本語" },
+        { code: "tr", name: "Türkçe" },
+        { code: "es", name: "Español" },
     ];
     background: Theme.bg;
     accessible-role: groupbox;
@@ -392,13 +394,13 @@ export component OnboardingWindow inherits Rectangle {
                         spacing: 18px;
                         Text { text: "Language · Язык"; color: Theme.text; font-size: 30px; font-weight: 700; wrap: word-wrap; accessible-role: none; }
                         Muted { text: @tr("You can change it later in Settings."); }
-                        for row in (root.wide ? [[0, 1, 2], [3, 4, 5], [6]] : [[0, 1], [2, 3], [4, 5], [6]]): HorizontalLayout {
+                        for row in (root.wide ? [[0, 1, 2], [3, 4, 5], [6, 7, 8]] : [[0, 1], [2, 3], [4, 5], [6, 7], [8]]): HorizontalLayout {
                             spacing: 10px;
                             alignment: stretch;
                             for i in row: Pick {
                                 title: root.languages[i].name;
                                 sub: root.languages[i].code.to-uppercase();
-                                font: i >= 4 ? "Wallet CJK" : Settings.font-family;
+                                font: i >= 4 && i <= 6 ? "Wallet CJK" : Settings.primary-font;
                                 chosen: Settings.language == root.languages[i].code;
                                 clicked => { Settings.language = root.languages[i].code; }
                             }

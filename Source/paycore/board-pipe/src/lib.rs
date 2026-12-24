@@ -32,7 +32,7 @@ pub fn board_icon(name: &str) -> &'static str {
     });
     ICONS.iter().copied().find(|item| *item == name).unwrap_or("other")
 }
-pub use places::{has_wallet_reference, location_tag, place_suggestions, valid_listing_tag};
+pub use places::{has_wallet_reference, location_tag, lower, place_suggestions, valid_listing_tag};
 
 pub const MAX_FRAME: usize = 256 * 1024;
 pub const MAX_EVENT: usize = 8 * 1024;
@@ -73,6 +73,8 @@ pub fn listing_warning(locale: &str) -> &'static str {
         "ja" => "この掲載内容と投稿者は第三者の確認を受けていません。",
         "ko" => "이 게시글과 작성자는 확인되지 않았습니다.",
         "zh" => "这条信息和发布者未经核验。",
+        "es" => "Nadie ha comprobado este anuncio ni a su autor.",
+        "tr" => "Bu ilanı ve sahibini kimse doğrulamadı.",
         _ => "No one has checked this listing or its author.",
     }
 }
