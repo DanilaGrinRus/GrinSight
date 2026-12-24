@@ -2,18 +2,18 @@
 
 [First steps](HOW_IT_WORKS_EN.md) · [How verification works](PROOFS_EN.md) · [Русский](VERIFY_RU.md)
 
-**GrinSight 0.6.3.** The publisher signs a list of release files. The proof inside GrinSight covers Grin header history. You can check both without a password, recovery words or a wallet.
+**GrinSight 0.6.4.** The publisher signs a list of release files. The proof inside GrinSight covers Grin header history. You can check both without a password, recovery words or a wallet.
 
 ## 1. Did you download the expected file?
 
-From the [0.6.3 release](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.3), download your package, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`. Open a terminal in that folder.
+From the [0.6.4 release](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.4), download your package, `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`. Open a terminal in that folder.
 
 | System | Example for one file |
 | --- | --- |
-| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.3-windows-x64-setup.exe` |
-| macOS | `shasum -a 256 GrinSight-0.6.3-macos-arm64.dmg` |
-| Linux | `sha256sum GrinSight-0.6.3-linux-amd64.deb` |
-| Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.3-android-arm64.apk` |
+| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.4-windows-x64-setup.exe` |
+| macOS | `shasum -a 256 GrinSight-0.6.4-macos-arm64.dmg` |
+| Linux | `sha256sum GrinSight-0.6.4-linux-amd64.deb` |
+| Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.4-android-arm64.apk` |
 
 Substitute the name of the package you downloaded. Compare all 64 characters with the line for **that exact file** in `SHA256SUMS.txt`. Letter case does not matter. If they differ, stop and check that the package and list are from the same release.
 
@@ -21,7 +21,7 @@ Substitute the name of the package you downloaded. Compare all 64 characters wit
 
 A matching checksum alone cannot protect you if the list was replaced too. Check the signature with a public key you trust. Compare the key below with a copy you obtained independently. If you get both the list and the key from one place for the first time, you still rely on that source.
 
-This is the public Ed25519 key from [the v0.6.3 source](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.3/Source/update/src/lib.rs). Save these three lines as plain text in `grinsight-release-ed25519.pem`. Keep the original downloaded list unchanged.
+This is the public Ed25519 key from [the v0.6.4 source](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.4/Source/update/src/lib.rs). Save these three lines as plain text in `grinsight-release-ed25519.pem`. Keep the original downloaded list unchanged.
 
 ```text
 -----BEGIN PUBLIC KEY-----
@@ -40,7 +40,7 @@ Expect `Signature Verified Successfully`. If verification fails, do not run the 
 <a id="point"></a>
 ## 3. Can I check ZeroRisk separately?
 
-Yes. The app checks it automatically. To run the verifier yourself, get Rust, Cargo, your platform's build tools and [the v0.6.3 source archive](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.3.zip). Extract the archive. Open a terminal at the repository root, **next to the Source directory**. Cargo may download dependencies on the first build.
+Yes. The app checks it automatically. To run the verifier yourself, get Rust, Cargo, your platform's build tools and [the v0.6.4 source archive](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.4.zip). Extract the archive. Open a terminal at the repository root, **next to the Source directory**. Cargo may download dependencies on the first build.
 
 ```sh
 cargo run --locked --manifest-path Source/chain/history-verify/Cargo.toml -- Source/chain/fly-chain/src/node/GrinSight-Mainnet-4149868.gsz

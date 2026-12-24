@@ -1,6 +1,10 @@
 # GrinSight releases
 
-[0.6.3](RELEASE-0.6.3.md#en) · [Compare source](../CHANGELOG.md) · [0.6.3 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+[0.6.4](RELEASE-0.6.4.md#en) · [Compare source](../CHANGELOG.md) · [0.6.4 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+
+## GrinSight 0.6.4
+
+The till can accept payments for open orders by itself. Miners get a section with pool payouts, settings and an income estimate. Both kinds of automatic acceptance stay off until you turn them on with your password. We fixed 27 faults found while checking every scenario, and the missing characters in Chinese, Japanese and Korean. [Details](RELEASE-0.6.4.md#en)
 
 ## GrinSight 0.6.3
 
