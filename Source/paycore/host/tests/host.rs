@@ -56,6 +56,9 @@ mod messenger;
 #[path = "host/transport_payments.rs"]
 mod transport_payments;
 
+#[path = "host/window_methods.rs"]
+mod window_methods;
+
 #[path = "host/program_input.rs"]
 mod program_input;
 
