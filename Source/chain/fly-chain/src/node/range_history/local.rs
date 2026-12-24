@@ -40,6 +40,12 @@ type Proofs = Segment<RangeProof>;
 type Checked = Result<Value, &'static str>;
 const HEIGHT: u8 = 11;
 const WIDTH: u64 = 1 << HEIGHT;
+/// New outputs after the proof that this device checks by itself, spent ones
+/// included: 360,448, about 208 days of blocks at 1.2 outputs each. On Mainnet a year of them, 670,000,
+/// left 64,000 live, each with 0.7 KB to hold and half a millisecond to check
+/// on a PC. Beyond this the window says that the proof is out of date.
+const MAX_TAIL: u64 = 176 * WIDTH;
+const READ_AT_ONCE: usize = 4;
 
 #[derive(Default)]
 pub(in crate::node) struct Local {
@@ -58,6 +64,8 @@ struct Run {
     digest: [u8; 32],
     schedule: Schedule<Id>,
     cache: Cache,
+    /// Not yet looked for on this device; what is not there goes to `todo`.
+    unread: VecDeque<Id>,
     todo: VecDeque<Id>,
     received: BTreeMap<u64, Proofs>,
     worker: Option<JoinHandle<Checked>>,
@@ -70,7 +78,7 @@ struct Run {
     suffix: Option<Arc<Vec<Proofs>>>,
 }
 fn ids(start: u64, end: u64) -> Result<VecDeque<Id>, &'static str> {
-    if start > end || end > u64::from(u32::MAX) || end.saturating_sub(start) > 65536 {
+    if start > end || end > u64::from(u32::MAX) || end.saturating_sub(start) > MAX_TAIL {
         return Err("m6_tail_unavailable");
     }
     if start == end {
@@ -115,7 +123,7 @@ impl Run {
                 return Err("m6_bitmap");
             }
         }
-        let todo = ids(r.output_mmr_count(), a.output_mmr_count())?;
+        let unread = ids(r.output_mmr_count(), a.output_mmr_count())?;
         let bitmap = Arc::new(
             snapshot
                 .0
@@ -133,7 +141,8 @@ impl Run {
             digest: Sha256::digest(p.raw()).into(),
             schedule: Schedule::new(),
             cache,
-            todo,
+            unread,
+            todo: VecDeque::new(),
             received: BTreeMap::new(),
             worker: None,
             result: None,
@@ -176,10 +185,13 @@ impl Run {
                 .all(|(_, pf)| pf.plen == SINGLE_BULLET_PROOF_SIZE)
             && rangeproof_segment_holds(s, &self.snapshot.0.header, &self.bitmap)
     }
+    /// A few segments at a time: each is read and hashed on the node's thread.
     fn reuse(&mut self, old: &mut Old) {
-        let (_, tail) = self.snapshot.as_ref();
-        let hash = self.snapshot.0.header.hash();
-        for id in self.todo.iter().copied() {
+        let snapshot = self.snapshot.clone();
+        let tail = &snapshot.1;
+        let hash = snapshot.0.header.hash();
+        for _ in 0..READ_AT_ONCE {
+            let Some(id) = self.unread.pop_front() else { return };
             let segment = tail
                 .proof
                 .as_ref()
@@ -194,9 +206,10 @@ impl Run {
                 }
                 self.received.insert(id.idx, segment);
                 self.reused = self.reused.saturating_add(1);
+            } else {
+                self.todo.push_back(id);
             }
         }
-        self.todo.retain(|id| !self.received.contains_key(&id.idx));
     }
     fn progress(
         &mut self,
@@ -252,7 +265,7 @@ impl Run {
         }
         if let Some(control) = self.control.as_mut() {
             self.worker = control.dispatch(&self.snapshot, &self.bitmap, &mut self.received)?;
-        } else if self.result.is_none() && self.todo.is_empty() {
+        } else if self.result.is_none() && self.unread.is_empty() && self.todo.is_empty() {
             let snapshot = self.snapshot.clone();
             let r = self.r.clone();
             let point = p.clone();
@@ -354,10 +367,7 @@ impl Ranges {
                 return;
             };
             match Run::start(&self.root, snap.clone(), p, chain, follow) {
-                Ok(mut run) => {
-                    run.reuse(old);
-                    local.run = Some(run);
-                }
+                Ok(run) => local.run = Some(run),
                 Err(e) => {
                     local.reason = Some(e);
                     return;
@@ -365,6 +375,7 @@ impl Ranges {
             }
         }
         if let Some(run) = local.run.as_mut() {
+            run.reuse(old);
             if let Err(e) = run.progress(p, chain, follow) {
                 run.error = Some(e);
             }
@@ -459,7 +470,7 @@ impl Ranges {
         fields.insert("policy".into(), json!("optional"));
         fields.insert("m6_ms".into(), json!(p.verify_ms));
         fields.insert("generation".into(), json!(run.generation));
-        fields.insert("remaining".into(), json!(run.todo.len()));
+        fields.insert("remaining".into(), json!(run.todo.len().saturating_add(run.unread.len())));
         let control = run
             .control
             .as_ref()

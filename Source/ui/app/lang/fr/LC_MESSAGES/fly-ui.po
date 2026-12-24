@@ -12321,3 +12321,27 @@ msgstr "Ce texte est trop long pour un seul code QR. Transmettez-le sous forme d
 #. runtime
 msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
 msgstr "Le portefeuille contient déjà un paiement de cette somme qui n'appartient à aucune transaction. S'il est pour celle-ci, rattachez-le. Sinon, appuyez encore une fois sur « Payer »."
+
+#. runtime
+msgid "Outputs newer than the proof"
+msgstr "Sorties postérieures à la preuve"
+
+#. runtime
+msgid "Verified on this device through block {}"
+msgstr "Vérifiées sur cet appareil jusqu’au bloc {}"
+
+#. runtime
+msgid "Checking on this device…"
+msgstr "Vérification sur cet appareil…"
+
+#. runtime
+msgid "Not verified: the built-in proof is out of date. Update the wallet."
+msgstr "Non vérifiées : la preuve intégrée est trop ancienne. Mettez le portefeuille à jour."
+
+#. runtime
+msgid "A range proof did not pass the check"
+msgstr "Une preuve d’intervalle n’a pas passé la vérification"
+
+#. runtime
+msgid "The check did not finish"
+msgstr "La vérification n’est pas terminée"

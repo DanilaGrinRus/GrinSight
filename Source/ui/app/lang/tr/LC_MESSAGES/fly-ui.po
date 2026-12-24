@@ -12321,3 +12321,27 @@ msgstr "Bu metin tek bir QR koduna sığmıyor. Metin olarak iletin."
 #. runtime
 msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
 msgstr "Cüzdanda bu tutarda, hiçbir anlaşmaya bağlı olmayan bir ödeme zaten var. Bu anlaşma içinse bağlayın. Değilse yeniden “Öde”ye basın."
+
+#. runtime
+msgid "Outputs newer than the proof"
+msgstr "Kanıttan sonraki çıktılar"
+
+#. runtime
+msgid "Verified on this device through block {}"
+msgstr "Bu cihazda {} bloğuna kadar doğrulandı"
+
+#. runtime
+msgid "Checking on this device…"
+msgstr "Bu cihazda denetleniyor…"
+
+#. runtime
+msgid "Not verified: the built-in proof is out of date. Update the wallet."
+msgstr "Doğrulanmadı: yerleşik kanıt eskidi. Cüzdanı güncelleyin."
+
+#. runtime
+msgid "A range proof did not pass the check"
+msgstr "Bir aralık kanıtı denetimi geçemedi"
+
+#. runtime
+msgid "The check did not finish"
+msgstr "Denetim tamamlanmadı"

@@ -4,8 +4,55 @@ use super::*;
 use crate::live::gszkr::{recovery, Bundle};
 use crate::sync::{spaced, Row};
 
+/// The outputs made after the built-in range proof, which this device checks
+/// by itself. Without this line the window would call them unverified when
+/// they are checked, and would not say why when they cannot be.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Newer {
+    Checked { from: u64, through: u64 },
+    Checking,
+    TooMany,
+    Refused,
+    Unfinished,
+}
+
+impl Newer {
+    fn read(local: &Value) -> Option<Self> {
+        let reason = local["reason"].as_str().unwrap_or_default();
+        Some(match local["stage"].as_str()? {
+            "verified" | "storing" => Self::Checked {
+                from: local["r"].as_u64()?,
+                through: local["a"].as_u64()?,
+            },
+            "segments" | "boundary" | "checking" => Self::Checking,
+            _ if reason == "m6_tail_unavailable" => Self::TooMany,
+            "refused" if reason == "m6_native_proof" => Self::Refused,
+            "refused" => Self::Unfinished,
+            _ => return None,
+        })
+    }
+
+    fn row(self) -> Row {
+        let (value, tone) = match self {
+            Self::Checked { through, .. } => (fill(
+                tr("Verified on this device through block {}", "Проверены на этом устройстве до блока {}"),
+                &[&spaced(through)],
+            ), 1),
+            Self::Checking => (tr("Checking on this device…", "Проверяются на этом устройстве…").into(), 0),
+            Self::TooMany => (tr(
+                "Not verified: the built-in proof is out of date. Update the wallet.",
+                "Не проверены: встроенное доказательство устарело. Обновите кошелёк.",
+            ).into(), 2),
+            Self::Refused => (tr("A range proof did not pass the check", "Доказательство диапазона не прошло проверку").into(), 2),
+            Self::Unfinished => (tr("The check did not finish", "Проверка не завершена").into(), 2),
+        };
+        Row { label: tr("Outputs newer than the proof", "Выходы новее доказательства").into(), value, tone }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Coverage {
+    newer: Option<Newer>,
     current: bool,
     bound: bool,
     required: bool,
@@ -91,6 +138,7 @@ impl Coverage {
         }
         let hash = m5.get("sum_hash").and_then(Value::as_str);
         Some(Self {
+            newer: Newer::read(&ranges["local_m6"]),
             range_reason: ranges["reason"].as_str().unwrap_or_default().into(),
             ranges_ok: !ranges_required || ranges["ready"].as_bool() == Some(true),
             range_receipt: ranges["receipt_height"].as_u64(),
@@ -419,12 +467,15 @@ impl Coverage {
                 i32::from(self.range_receipt.is_some()),
             );
         } else {
+            // the check of newer outputs starts from this proof, itself verified
+            let checked = self.range_receipt.or(match self.newer {
+                Some(Newer::Checked { from, .. }) => Some(from),
+                _ => None,
+            });
             push(
                 &range_label,
-                self.range_receipt
-                    .map(spaced)
-                    .unwrap_or_else(|| tr("Not verified", "Не проверена").into()),
-                i32::from(self.range_receipt.is_some()),
+                checked.map(spaced).unwrap_or_else(|| tr("Not verified", "Не проверена").into()),
+                i32::from(checked.is_some()),
             );
         }
         if let Some(height) = self.range_native {
@@ -439,5 +490,8 @@ impl Coverage {
         }
         push(tr("Archive", "Архив"), number(self.archive), 0);
         push(tr("Network tip", "Вершина сети"), number(self.selected), 0);
+        if let Some(newer) = self.newer {
+            rows.push(newer.row());
+        }
     }
 }

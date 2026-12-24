@@ -60,7 +60,7 @@ pub(super) fn check(snap: &Snapshot, p: &Candidate, proofs: &[Proofs], verified:
     let mut follow = Follow::open(home.path(), snap.0.clone(), &chain).unwrap();
     let start = |f: &Follow| {
         let mut run = Run::start(home.path(), snap.clone(), p, &chain, f).unwrap();
-        run.todo.clear();
+        run.unread.clear();
         run.result = Some(verified.clone());
         run
     };

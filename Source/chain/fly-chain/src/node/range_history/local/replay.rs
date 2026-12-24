@@ -36,7 +36,8 @@ pub(in crate::node::range_history) fn check(
         digest: Sha256::digest(p.raw()).into(),
         schedule: Schedule::new(),
         cache: Cache::new(&root.path().join("local-m6-v1")),
-        todo: ids(r.output_mmr_count(), state.header.output_mmr_count()).unwrap(),
+        unread: ids(r.output_mmr_count(), state.header.output_mmr_count()).unwrap(),
+        todo: VecDeque::new(),
         received: BTreeMap::new(),
         worker: None,
         result: None,
@@ -110,6 +111,8 @@ fn intervals() {
     assert_eq!(ids(2048, 2048).unwrap().len(), 0);
     assert_eq!(ids(2048, 4096).unwrap(), [Id { height: 11, idx: 1 }]);
     assert_eq!(ids(2047, 4097).unwrap().len(), 3);
-    assert!(ids(0, 65537).is_err());
+    assert_eq!(ids(0, MAX_TAIL).unwrap().len(), 176);
+    assert_eq!(ids(1, MAX_TAIL + 1).unwrap().len(), 177);
+    assert_eq!(ids(0, MAX_TAIL + 1), Err("m6_tail_unavailable"));
     assert!(ids(2, 1).is_err());
 }

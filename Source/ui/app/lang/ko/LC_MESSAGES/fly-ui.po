@@ -12321,3 +12321,27 @@ msgstr "이 텍스트는 QR 코드 하나에 담기에 너무 깁니다. 텍스�
 #. runtime
 msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
 msgstr "지갑에 어느 거래에도 연결되지 않은 같은 금액의 결제가 이미 있습니다. 이 거래의 결제라면 연결하세요. 아니라면 “결제”를 다시 누르세요."
+
+#. runtime
+msgid "Outputs newer than the proof"
+msgstr "증명 이후의 새 출력"
+
+#. runtime
+msgid "Verified on this device through block {}"
+msgstr "이 기기에서 블록 {}까지 확인함"
+
+#. runtime
+msgid "Checking on this device…"
+msgstr "이 기기에서 확인 중…"
+
+#. runtime
+msgid "Not verified: the built-in proof is out of date. Update the wallet."
+msgstr "확인되지 않음: 내장된 증명이 오래되었습니다. 지갑을 업데이트하세요."
+
+#. runtime
+msgid "A range proof did not pass the check"
+msgstr "범위 증명 하나가 확인을 통과하지 못했습니다"
+
+#. runtime
+msgid "The check did not finish"
+msgstr "확인이 완료되지 않았습니다"

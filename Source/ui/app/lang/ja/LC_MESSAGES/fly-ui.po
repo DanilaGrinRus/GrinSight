@@ -12321,3 +12321,27 @@ msgstr "このテキストは 1 つの QR コードには長すぎます。テ�
 #. runtime
 msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
 msgstr "この金額で、どの取引にも関連付けられていない支払いがすでにウォレットにあります。この取引のものなら関連付けてください。違う場合は、もう一度「支払う」を押してください。"
+
+#. runtime
+msgid "Outputs newer than the proof"
+msgstr "証明以降の新しい出力"
+
+#. runtime
+msgid "Verified on this device through block {}"
+msgstr "この端末でブロック {} まで検証済み"
+
+#. runtime
+msgid "Checking on this device…"
+msgstr "この端末で検証中…"
+
+#. runtime
+msgid "Not verified: the built-in proof is out of date. Update the wallet."
+msgstr "未検証：内蔵の証明が古くなっています。ウォレットを更新してください。"
+
+#. runtime
+msgid "A range proof did not pass the check"
+msgstr "範囲証明の1つが検証に合格しませんでした"
+
+#. runtime
+msgid "The check did not finish"
+msgstr "検証は完了しませんでした"

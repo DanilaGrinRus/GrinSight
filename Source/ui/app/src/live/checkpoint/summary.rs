@@ -535,6 +535,24 @@ mod tests {
         ] {
             assert!(rows.iter().any(|r| r.label == label && r.value == value), "{label}");
         }
+        // the range row says what was checked, and why when it was not
+        for (local, proof, newer) in [
+            (json!({"stage":"verified","reason":null,"r":4149868,"a":4152240}), "4 149 868",
+                Some("Verified on this device through block 4 152 240")),
+            (json!({"stage":"segments","reason":null,"r":4149868,"a":4152240}), "Not verified", Some("Checking on this device…")),
+            (json!({"stage":"inactive","reason":"m6_tail_unavailable"}), "Not verified",
+                Some("Not verified: the built-in proof is out of date. Update the wallet.")),
+            (json!({"stage":"refused","reason":"m6_native_proof"}), "Not verified", Some("A range proof did not pass the check")),
+            (json!({"stage":"refused","reason":"m6_unusable_segment"}), "Not verified", Some("The check did not finish")),
+            (json!({"stage":"inactive","reason":"m6_waiting_archive"}), "Not verified", None),
+        ] {
+            let mut status = status.clone();
+            status["ranges"] = json!({"required":false,"ready":true,"receipt_height":null,"local_m6":local});
+            let rows = Summary::read(&status).rows();
+            let value = |label: &str| rows.iter().find(|r| r.label == label).map(|r| r.value.as_str());
+            assert_eq!(value("M6 · Range proof at block"), Some(proof));
+            assert_eq!(value("Outputs newer than the proof"), newer);
+        }
         let mut pending = status.clone();
         pending["ranges"] = json!({"required":true,"ready":false,"receipt_height":null});
         assert!(!Summary::read(&pending).kernels_cover(Some(4149869)));

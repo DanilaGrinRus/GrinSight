@@ -12321,3 +12321,27 @@ msgstr "文本太长，一个二维码放不下。请以文本形式发送。"
 #. runtime
 msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
 msgstr "钱包中已有一笔相同金额、未关联任何交易的付款。如果它属于此交易，请关联它。如果不是，请再次按“付款”。"
+
+#. runtime
+msgid "Outputs newer than the proof"
+msgstr "证明之后的新输出"
+
+#. runtime
+msgid "Verified on this device through block {}"
+msgstr "已在本设备上验证至区块 {}"
+
+#. runtime
+msgid "Checking on this device…"
+msgstr "正在本设备上验证…"
+
+#. runtime
+msgid "Not verified: the built-in proof is out of date. Update the wallet."
+msgstr "未验证：内置证明已过期。请更新钱包。"
+
+#. runtime
+msgid "A range proof did not pass the check"
+msgstr "有一个范围证明未通过验证"
+
+#. runtime
+msgid "The check did not finish"
+msgstr "验证未完成"
