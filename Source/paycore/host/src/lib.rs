@@ -1967,7 +1967,7 @@ impl Host {
                 self.runner.as_ref().map(|wallet| wallet.other_addresses.as_ref()),
                 |pass| self.profile_for_session(pass));
         }
-        if method.starts_with("host.") && method != "host.chat_requests" && !["host.glaux.", "host.board.", "host.exchange.", "host.book."].iter().any(|prefix| method.starts_with(prefix)) {
+        if method.starts_with("host.") && !wallet_module(method) {
             return self.host_call(method, &id, line);
         }
         if identity_direct(method) {
@@ -1982,6 +1982,16 @@ impl Host {
             },
         }
     }
+}
+
+/// Methods answered by the modules of the open wallet, on its own thread
+/// (`modules.rs`). Everything else under `host.` is answered here. A module
+/// missing from this list is unreachable, whatever its own tests say:
+/// `tests/host/window_methods.rs` asks for every method of the window.
+fn wallet_module(method: &str) -> bool {
+    method == "host.chat_requests"
+        || ["host.glaux.", "host.board.", "host.exchange.", "host.book.", "host.till.", "host.deals."]
+            .iter().any(|prefix| method.starts_with(prefix))
 }
 
 /// Numeric IDs belong to the UI. The foreground service has three read-only
