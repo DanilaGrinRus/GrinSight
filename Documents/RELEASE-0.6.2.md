@@ -5,6 +5,8 @@
 <a id="ru"></a>
 ## Русский
 
+> **Касса и сделки на доске в 0.6.2 не работают.** Исправлено в [0.6.3](RELEASE-0.6.3.md#ru).
+
 **Перед обновлением сохраните слова восстановления и копию профиля.** Обычный профиль 0.5.6 открывается как есть. Если вы восстановите кошелёк из файла переноса с прежними платежами, версия 0.5.6 этот профиль уже не откроет.
 
 ### Платежи
@@ -58,6 +60,8 @@
 
 <a id="en"></a>
 ## English
+
+> **The till and the deals of the board do not work in 0.6.2.** Fixed in [0.6.3](RELEASE-0.6.3.md#en).
 
 **Before upgrading, save your recovery words and a copy of your profile.** An ordinary 0.5.6 profile opens as it is. If you restore a wallet from a transfer file that holds earlier payments, version 0.5.6 can no longer open that profile.
 

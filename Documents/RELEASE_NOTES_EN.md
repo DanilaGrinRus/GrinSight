@@ -1,6 +1,10 @@
 # GrinSight releases
 
-[0.6.2](RELEASE-0.6.2.md#en) · [Compare source](../CHANGELOG.md) · [0.6.2 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+[0.6.3](RELEASE-0.6.3.md#en) · [Compare source](../CHANGELOG.md) · [0.6.3 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+
+## GrinSight 0.6.3
+
+In 0.6.2 the till and the deals of the board did not work: the wallet refused their requests. The draft of a listing, saved searches and the "Sold" mark were not kept. 0.6.3 fixes this. Ordinary payments were not affected. [Details](RELEASE-0.6.3.md#en)
 
 ## GrinSight 0.6.2
 

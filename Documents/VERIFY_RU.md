@@ -2,18 +2,18 @@
 
 [Первая установка](HOW_IT_WORKS_RU.md) · [Как работает проверка](PROOFS_RU.md) · [English](VERIFY_EN.md)
 
-**Для GrinSight 0.6.2.** Эти проверки отвечают на разные вопросы. Подпись относится к списку файлов выпуска. Доказательство внутри кошелька относится к истории заголовков Grin. Ни для одной проверки не нужны пароль, слова или настоящий кошелёк.
+**Для GrinSight 0.6.3.** Эти проверки отвечают на разные вопросы. Подпись относится к списку файлов выпуска. Доказательство внутри кошелька относится к истории заголовков Grin. Ни для одной проверки не нужны пароль, слова или настоящий кошелёк.
 
 ## 1. Совпадает ли скачанный файл с выпущенным?
 
-На [странице 0.6.2](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.2) скачайте пакет для вашей системы, `SHA256SUMS.txt` и `SHA256SUMS.txt.sig`. Откройте терминал в папке с ними.
+На [странице 0.6.3](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.3) скачайте пакет для вашей системы, `SHA256SUMS.txt` и `SHA256SUMS.txt.sig`. Откройте терминал в папке с ними.
 
 | Система | Пример для одного файла |
 | --- | --- |
-| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.2-windows-x64-setup.exe` |
-| macOS | `shasum -a 256 GrinSight-0.6.2-macos-arm64.dmg` |
-| Linux | `sha256sum GrinSight-0.6.2-linux-amd64.deb` |
-| Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.2-android-arm64.apk` |
+| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.3-windows-x64-setup.exe` |
+| macOS | `shasum -a 256 GrinSight-0.6.3-macos-arm64.dmg` |
+| Linux | `sha256sum GrinSight-0.6.3-linux-amd64.deb` |
+| Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.3-android-arm64.apk` |
 
 Если скачали другой пакет, подставьте его имя. Сравните все 64 знака результата со строкой **именно этого файла** в `SHA256SUMS.txt`. Регистр букв не важен. При несовпадении остановитесь и проверьте, что список и файл относятся к одному выпуску.
 
@@ -21,7 +21,7 @@
 
 Совпадение с подменённым списком не защищает от подмены файла. Подпись проверяется открытым ключом издателя. Сверьте ключ с ранее полученной доверенной копией. Если и ключ, и список впервые получены из одного места, остаётся доверие к этому источнику.
 
-Ниже открытый ключ Ed25519 из [исходников v0.6.2](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.2/Source/update/src/lib.rs). Сохраните три строки в текстовый файл `grinsight-release-ed25519.pem`. Оставьте скачанный список в исходном виде.
+Ниже открытый ключ Ed25519 из [исходников v0.6.3](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.3/Source/update/src/lib.rs). Сохраните три строки в текстовый файл `grinsight-release-ed25519.pem`. Оставьте скачанный список в исходном виде.
 
 ```text
 -----BEGIN PUBLIC KEY-----
@@ -40,7 +40,7 @@ openssl pkeyutl -verify -pubin -inkey grinsight-release-ed25519.pem -rawin -in S
 <a id="point"></a>
 ## 3. Можно ли проверить ZeroRisk отдельно?
 
-Да. Приложение делает это само. Для независимого запуска проверяющей программы понадобятся Rust, Cargo, средства сборки для вашей ОС и [исходники тега v0.6.2](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.2.zip). Распакуйте архив и откройте терминал в корне, **рядом с папкой Source**. При первой сборке Cargo может загрузить зависимости.
+Да. Приложение делает это само. Для независимого запуска проверяющей программы понадобятся Rust, Cargo, средства сборки для вашей ОС и [исходники тега v0.6.3](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.3.zip). Распакуйте архив и откройте терминал в корне, **рядом с папкой Source**. При первой сборке Cargo может загрузить зависимости.
 
 ```sh
 cargo run --locked --manifest-path Source/chain/history-verify/Cargo.toml -- Source/chain/fly-chain/src/node/GrinSight-Mainnet-4149868.gsz

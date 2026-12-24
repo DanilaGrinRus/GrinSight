@@ -8,7 +8,7 @@ Links point to the original tags, commits and changes between versions. Counts i
 
 ## 0.6.3 · Касса и сделки / Till and deals
 
-В разработке / In development.
+[Заметки к выпуску](Documents/RELEASE-0.6.3.md#ru) · [Release notes](Documents/RELEASE-0.6.3.md#en) · [v0.6.2 → v0.6.3](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.2...v0.6.3)
 
 В 0.6.2 касса и сделки на доске не работали: кошелёк отвечал на их запросы отказом. Не сохранялись и черновик объявления, поиски и отметка «Продано». Исправлено. Обычных платежей ошибка не касалась.
 
