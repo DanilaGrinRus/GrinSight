@@ -2733,7 +2733,16 @@ fn counterparty_half_is_checked_before_arming() -> TestResult {
         *value.get_mut("off").checked()? = offset;
         Ok(())
     };
+    // A letter outside ASCII takes two bytes, so the length is even and the
+    // hex reader, which cuts by bytes, used to cut it in half and panic.
+    let beyond_ascii = |at: &str| edit(&|v| { *v.pointer_mut(at).checked()? = "a\u{e9}a".into(); Ok(()) });
     let cases: Vec<(&str, Vec<u8>)> = vec![
+        ("xs beyond ASCII", beyond_ascii("/sigs/0/xs")?),
+        ("nonce beyond ASCII", beyond_ascii("/sigs/0/nonce")?),
+        ("part beyond ASCII", beyond_ascii("/sigs/0/part")?),
+        ("commitment beyond ASCII", beyond_ascii("/coms/0/c")?),
+        ("range proof beyond ASCII", beyond_ascii("/coms/0/p")?),
+        ("offset beyond ASCII", beyond_ascii("/off")?),
         ("damaged range proof", edit(&|v| flip(v.pointer_mut("/coms/0/p").checked()?, 200))?),
         ("another offset", edit(&|v| flip(v.get_mut("off").checked()?, 10))?),
         ("offset is not hex", edit(&|v| set_offset(v, "zz".into()))?),

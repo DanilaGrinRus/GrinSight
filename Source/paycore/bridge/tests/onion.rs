@@ -700,6 +700,8 @@ fn garbage_at_the_onion_service_is_refused_and_leaves_no_trace() -> TestResult {
         (json!({"method": "receive_tx", "params": {"slate": s1}}).to_string(), "the request holds no payment"),
         (json!({"method": "receive_tx", "params": [{"SECRET-MARKER": 1}]}).to_string(), "not a payment this wallet can read"),
         (receive_tx(&broken), "not a payment this wallet can read"),
+        // two bytes for one letter: the hex reader used to cut it and panic
+        (receive_tx(&json!({"sigs": [{"xs": "a\u{e9}a"}]})), "not a payment this wallet can read"),
         // an invoice asks this wallet to pay: never through here
         (receive_tx(&slate_of(&invoice)?), "this wallet takes payments only"),
         (receive_tx(&reply_as_payment), "this wallet takes payments only"),

@@ -374,7 +374,7 @@ impl Readable for SlatepackBin {
 					return Err(ser::Error::CorruptedData);
 				}
 			};
-			bytes_to_payload -= len;
+			bytes_to_payload = bytes_to_payload.checked_sub(len).ok_or(ser::Error::CorruptedData)?;
 			Some(addr)
 		} else {
 			None

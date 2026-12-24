@@ -24,6 +24,13 @@ fn to_json(slate: &Slate) -> Result<Vec<u8>, CoreError> {
     serde_json::to_vec(&v).map_err(|_| CoreError::Build)
 }
 
+/// Text of another person, read by the code of others. A fault found there
+/// refuses this one text; it must not end the wallet's thread with it.
+fn guarded<T>(read: impl FnOnce() -> Result<T, CoreError>) -> Result<T, CoreError> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(read))
+        .unwrap_or(Err(CoreError::BadSlate("cannot be parsed")))
+}
+
 fn from_json(bytes: &[u8]) -> Result<Slate, CoreError> {
     if bytes.len() > MAX_SLATE_LEN {
         return Err(CoreError::BadSlate("too large"));
@@ -44,7 +51,7 @@ fn from_json(bytes: &[u8]) -> Result<Slate, CoreError> {
             return Err(CoreError::BadSlate("kernel offset is not 32 bytes of hex"));
         }
     }
-    Slate::deserialize_upgrade(text).map_err(|_| CoreError::BadSlate("cannot be parsed"))
+    guarded(|| Slate::deserialize_upgrade(text).map_err(|_| CoreError::BadSlate("cannot be parsed")))
 }
 
 /// A JSON value in which no object repeats a key, at any depth.
@@ -839,7 +846,7 @@ pub(crate) fn check_i2<K: Keychain>(
     // a fee below the network's, repeated or unsorted inputs and outputs.
     let body = &reply.tx.as_ref().ok_or(CoreError::BadSlate("no payer inputs"))?.body;
     let least = grin_core::libtx::tx_fee(body.inputs.len(), body.outputs.len().saturating_add(1), 1);
-    if reply.fee_fields.fee() < least || body.validate_read(Weighting::AsTransaction).is_err() {
+    if reply.fee_fields.fee() >> reply.fee_fields.fee_shift() < least || body.validate_read(Weighting::AsTransaction).is_err() {
         return Err(CoreError::BadSlate("the payment could not enter a block"));
     }
     let (payee, payer) = match (i1.participant_data.first(), reply.participant_data.first()) {
@@ -990,12 +997,14 @@ pub(crate) fn slatepack_decode(
         recipients: vec![],
         dec_key: secret,
     });
-    let pack = packer
-        .deser_slatepack(text.as_bytes(), true)
-        .map_err(|_| CoreError::BadSlate("Slatepack cannot be read"))?;
-    let slate = packer
-        .get_slate(&pack)
-        .map_err(|_| CoreError::BadSlate("Slatepack holds no slate"))?;
+    let slate = guarded(|| {
+        let pack = packer
+            .deser_slatepack(text.as_bytes(), true)
+            .map_err(|_| CoreError::BadSlate("Slatepack cannot be read"))?;
+        packer
+            .get_slate(&pack)
+            .map_err(|_| CoreError::BadSlate("Slatepack holds no slate"))
+    })?;
     let json = to_json(&slate).map_err(|_| CoreError::BadSlate("Slatepack holds no slate"))?;
     from_json(&json)?;
     Ok(json)
@@ -1019,6 +1028,25 @@ mod invoice_replies {
             height: 1, pos: u64::from(n), bound: false, spent: None, old: false })
     }
 
+    /// Whoever writes a Slatepack also writes the length of its header. One
+    /// shorter than the sender's address used to end the wallet's thread.
+    #[test]
+    fn a_slatepack_header_shorter_than_its_address_is_refused() -> Tested {
+        use grin_wallet_libwallet::{SlatepackArmor, Slatepacker, SlatepackerArgs};
+        grin_core::global::set_local_chain_type(grin_core::global::ChainTypes::AutomatedTesting);
+        let sender = slatepack_address(&SigningKey::from_bytes(&[7; 32]).verifying_key().to_bytes()).map_err(told)?;
+        let packer = Slatepacker::new(SlatepackerArgs { sender: Some(sender), recipients: vec![], dec_key: None });
+        let pack = packer.create_slatepack(&Slate::blank(2, false)).map_err(told)?;
+        let mut bytes = SlatepackArmor::decode(packer.armor_slatepack(&pack).map_err(told)?.as_bytes()).map_err(told)?;
+        packer.deser_slatepack(&bytes, false).map_err(told)?;
+        // version 2, mode 1, flags 2, then the length
+        for length in [0u32, 1, 40] {
+            bytes.get_mut(5..9).ok_or("short")?.copy_from_slice(&length.to_be_bytes());
+            assert!(packer.deser_slatepack(&bytes, false).is_err(), "{length}");
+        }
+        Ok(())
+    }
+
     /// The payee's one signature is not spent on a reply that no block takes.
     #[test]
     fn a_reply_that_cannot_enter_a_block_is_refused_before_signing() -> Tested {
@@ -1034,6 +1062,13 @@ mod invoice_replies {
             let checked = check_i2(&payee, &issued.i1, &paid.i2, Some(1));
             assert_eq!(checked.is_ok(), taken, "fee {fee}: {checked:?}");
             assert!(taken || matches!(checked, Err(CoreError::BadSlate("the payment could not enter a block"))));
+            if taken {
+                // nodes divide the fee by its shift
+                let mut value: serde_json::Value = serde_json::from_slice(&paid.i2).map_err(told)?;
+                *value.get_mut("fee").ok_or("no fee")? = ((1u64 << 40) | fee).to_string().into();
+                let shifted = check_i2(&payee, &issued.i1, &serde_json::to_vec(&value).map_err(told)?, Some(1));
+                assert!(matches!(shifted, Err(CoreError::BadSlate("the payment could not enter a block"))), "{shifted:?}");
+            }
         }
         Ok(())
     }
