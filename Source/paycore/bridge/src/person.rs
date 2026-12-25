@@ -23,6 +23,8 @@ pub struct ContactChannel {
     pub id: [u8; 32],
     /// Transport kind, independent of the key's encoding.
     pub glaux: bool,
+    /// The accepted card names this key: not one kept for the history only.
+    pub current: bool,
     /// The host confirmed this channel on the current identity.
     pub active: bool,
     /// The owner compared the current identities.
@@ -92,12 +94,21 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.mailboxes.people.get(key).map(|channel| channel.id)
     }
 
-    /// Whether the contact keeps an address its person has left: the person
-    /// moved, and the card accepted since names another address or none. The
-    /// words of that address may be in other hands.
+    /// Whether the contact keeps an address its person has left by moving: the
+    /// words of that address may be in other hands. A record of the earlier
+    /// identity keeps such an address unless the accepted card names it too. In
+    /// a record of the present one the card decides, and where the card has no
+    /// address, the owner who typed it.
     pub(crate) fn left_address(&self, contact: &fly_paycore_wallet::Contact) -> bool {
-        contact.address.is_some()
-            && self.mailboxes.people.get(&contact.key).is_some_and(|person| person.moved && person.address != contact.address)
+        let people = &self.mailboxes.people;
+        let left = |key: &[u8; 32]| people.get(key).is_some_and(|person| {
+            person.moved && person.address != contact.address && (person.address.is_some() || !person.current)
+        });
+        contact.address.is_some() && match people.get(&contact.key) {
+            Some(_) => left(&contact.key),
+            // a record outside the book has the address of the one it is linked with
+            None => self.core.contact_linked_key(&contact.key).is_some_and(|key| left(&key)),
+        }
     }
 
     /// Whether contacts have this address and each of them has left it.
@@ -180,7 +191,7 @@ fn contact_v2_filters_allow_only_the_reviewed_transport_and_never_restore_retire
     let mut routes = PersonRoutes::default();
     let key = [7; 32];
     assert!(routes.permits(&key, false) && routes.permits(&key, true));
-    let mut channel = ContactChannel {
+    let mut channel = ContactChannel { current: true,
         owner: [3; 32],
         network: 1,
         encryption: [4; 32],

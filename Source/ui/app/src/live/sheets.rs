@@ -649,6 +649,10 @@ pub(super) fn wire_sheets(app: &App) {
                 if !glaux::can_deliver(&app, c) {
                     return Err(tr("Contact delivery is unavailable. Choose manual Slatepack or review the contact's connection.", "Доставка этому контакту недоступна. Выберите ручной Slatepack или проверьте соединение с контактом."));
                 }
+                // Its proof would name the address that was left: the payment could not be finished.
+                if contact_routes::left_address(f, c) {
+                    return Err(tr("This person moved to another identity and left this address. Pay the new contact, or put the new address into this one.", "Этот человек переехал и оставил этот адрес. Платите новому контакту или впишите новый адрес в этот."));
+                }
                 let mut params = contact_send_params(value, &c.key, auto_finalize);
                 let saved = contact_routes::address_for(f, c);
                 if let Some(key) = payment_address_key(saved, testnet)? {
@@ -662,7 +666,7 @@ pub(super) fn wire_sheets(app: &App) {
             if to == TO_ADDRESS && app.get_send_to() >= 0 {
                 // The old words may be in other hands: nothing goes to that address.
                 if f.contacts.get(app.get_send_to() as usize).is_some_and(|c| contact_routes::left_address(f, c)) {
-                    return Err(tr("This person moved to another identity. Pay the new contact, not this one.", "Этот человек переехал на другую личность. Платите новому контакту, а не этому."));
+                    return Err(tr("This person moved to another identity and left this address. Pay the new contact, or put the new address into this one.", "Этот человек переехал и оставил этот адрес. Платите новому контакту или впишите новый адрес в этот."));
                 }
                 let reviewed = f.contacts.get(app.get_send_to() as usize).and_then(|c| contact_routes::address_for(f, c));
                 if reviewed != Some(typed_address) {
@@ -684,7 +688,7 @@ pub(super) fn wire_sheets(app: &App) {
             }
             let key = key_of_address(&a).ok_or(tr("This is not a Grin wallet address", "Это не адрес кошелька Grin"))?;
             if contact_routes::only_a_left_address(f, &a.full) {
-                return Err(tr("This person moved to another identity. Pay the new contact, not this one.", "Этот человек переехал на другую личность. Платите новому контакту, а не этому."));
+                return Err(tr("This person moved to another identity and left this address. Pay the new contact, or put the new address into this one.", "Этот человек переехал и оставил этот адрес. Платите новому контакту или впишите новый адрес в этот."));
             }
             let who = who_of(f, Some(&a.full)).0;
             Ok((json!({ "amount": value.to_string(), "proof_to": hex(&key) }), Some((who, Some(a.full)))))

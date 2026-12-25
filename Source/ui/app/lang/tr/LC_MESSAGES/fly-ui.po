@@ -12350,8 +12350,8 @@ msgid "The outcome is unknown."
 msgstr "Sonuç bilinmiyor."
 
 #. runtime
-msgid "This person moved to another identity. Pay the new contact, not this one."
-msgstr "Bu kişi başka bir kimliğe taşındı. Bu kişiye değil, yeni kişiye ödeyin."
+msgid "This person moved to another identity and left this address. Pay the new contact, or put the new address into this one."
+msgstr "Bu kişi başka bir kimliğe taşındı ve bu adresi bıraktı. Yeni kişiye ödeyin veya bu kişiye yeni adresi yazın."
 
 #. runtime
 msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."

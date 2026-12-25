@@ -12350,8 +12350,8 @@ msgid "The outcome is unknown."
 msgstr "Der Ausgang ist unbekannt."
 
 #. runtime
-msgid "This person moved to another identity. Pay the new contact, not this one."
-msgstr "Diese Person ist zu einer anderen Identität gewechselt. Bezahlen Sie den neuen Kontakt, nicht diesen."
+msgid "This person moved to another identity and left this address. Pay the new contact, or put the new address into this one."
+msgstr "Diese Person ist zu einer anderen Identität gewechselt und nutzt diese Adresse nicht mehr. Bezahlen Sie den neuen Kontakt oder tragen Sie hier die neue Adresse ein."
 
 #. runtime
 msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."

@@ -12350,8 +12350,8 @@ msgid "The outcome is unknown."
 msgstr "결과를 알 수 없습니다."
 
 #. runtime
-msgid "This person moved to another identity. Pay the new contact, not this one."
-msgstr "이 사람은 다른 신원으로 옮겼습니다. 이 연락처가 아니라 새 연락처로 보내세요."
+msgid "This person moved to another identity and left this address. Pay the new contact, or put the new address into this one."
+msgstr "이 사람은 다른 신원으로 옮겼으며 이 주소를 더 이상 사용하지 않습니다. 새 연락처로 보내거나 이 연락처에 새 주소를 입력하세요."
 
 #. runtime
 msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."

@@ -581,19 +581,26 @@ fn a_prepared_payment_does_not_go_to_an_address_the_contact_has_left() -> TestRe
     let World { mut a, b, .. } = world()?;
     a.knows(7, &b)?;
     let p = prepare(&mut a, &b.address, GRIN)?;
-    let routes = |address: [u8; 32]| -> TestResult<fly_paycore_bridge::PersonRoutes> {
+    let routes = |current: bool, address: Option<[u8; 32]>| -> TestResult<fly_paycore_bridge::PersonRoutes> {
         let mut routes = fly_paycore_bridge::PersonRoutes::default();
         assert!(routes.bind([7; 32], fly_paycore_bridge::ContactChannel {
             owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false, id: [5; 32],
-            glaux: false, active: false, checked: false, moved: true, address: Some(address),
+            glaux: false, current, active: false, checked: false, moved: true, address,
         }));
         Ok(routes)
     };
-    a.b.set_person_routes(routes([9; 32])?);
-    let e = a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked_error()?;
-    assert_eq!(e["data"]["reason"], "the contact has left this address");
-    assert_eq!(send_state(&mut a, &p["op"])?["state"], "prepared");
-    a.b.set_person_routes(routes(b.address)?);
+    for (current, address) in [(true, Some([9; 32])), (false, Some([9; 32])), (false, None)] {
+        a.b.set_person_routes(routes(current, address)?);
+        let e = a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked_error()?;
+        assert_eq!(e["data"]["reason"], "the contact has left this address", "{current} {address:?}");
+        assert_eq!(send_state(&mut a, &p["op"])?["state"], "prepared");
+    }
+    let told = |a: &mut Wallet| -> TestResult<Value> { Ok(a.rpc("paycore.contacts.list", json!({}))?.checked()?["contacts"][0]["left_address"].clone()) };
+    assert_eq!(told(&mut a)?, true);
+    // the card of the present identity has no address: the owner typed this one
+    a.b.set_person_routes(routes(true, None)?);
+    assert_eq!(told(&mut a)?, false);
+    a.b.set_person_routes(routes(false, Some(b.address))?);
     a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked()?;
     Ok(())
 }

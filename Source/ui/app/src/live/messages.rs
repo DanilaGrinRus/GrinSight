@@ -236,7 +236,7 @@ pub(super) fn say_tor(err: &CallError) -> String {
             } else if message.contains("the sender no longer waits") {
                 tr("The sender's wallet no longer waits for the answer. Nothing was signed; ask them to send again", "Кошелёк отправителя уже не ждёт ответа. Ничего не подписано; попросите отправить ещё раз").into()
             } else if message.contains("has left this address") {
-                tr("This person moved to another identity. Pay the new contact, not this one.", "Этот человек переехал на другую личность. Платите новому контакту, а не этому.").into()
+                tr("This person moved to another identity and left this address. Pay the new contact, or put the new address into this one.", "Этот человек переехал и оставил этот адрес. Платите новому контакту или впишите новый адрес в этот.").into()
             } else if message.contains("names no address") {
                 tr("This payment names no address: it goes by hand", "В этом платеже нет адреса: он передаётся вручную").into()
             } else if message.contains("a reply is already here") {
