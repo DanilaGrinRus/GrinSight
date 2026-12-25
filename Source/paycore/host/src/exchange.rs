@@ -1989,9 +1989,9 @@ impl Service {
                         self.mark(funding::Stage::Cancelled);
                     } else if matches!(work, Some(Work::Deposit))
                         && matches!(code, ErrorCode::Rejected | ErrorCode::Unavailable | ErrorCode::Invalid
-                            | ErrorCode::SessionExpired | ErrorCode::RateLimited) {
-                        // a plain refusal, or the helper stopped before the POST (a loss after
-                        // it is OutcomeUnknown): no answer came back, nothing can be finalized
+                            | ErrorCode::ResponseInvalid | ErrorCode::SessionExpired | ErrorCode::RateLimited) {
+                        // a plain refusal, or the helper stopped before the POST (a loss or an
+                        // unreadable answer after it is OutcomeUnknown): nothing can be finalized
                         self.deposit_unsent(bridge);
                     } else if work.is_some_and(Work::funding) {
                         self.mark(funding::Stage::Unknown);
@@ -2468,7 +2468,7 @@ mod outcome_tests {
     #[test]
     fn a_refused_deposit_frees_the_prepared_payment() -> TestResult {
         for code in [ErrorCode::Rejected, ErrorCode::Unavailable, ErrorCode::Invalid,
-            ErrorCode::SessionExpired, ErrorCode::RateLimited] {
+            ErrorCode::ResponseInvalid, ErrorCode::SessionExpired, ErrorCode::RateLimited] {
             let (_home, mut service) = started(funding::Kind::Deposit, Some(OP))?;
             let mut wallet = Recorded::default();
             answer(&mut service, &mut wallet, Work::Deposit, Response::error(code));

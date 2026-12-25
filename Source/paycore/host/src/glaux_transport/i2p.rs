@@ -153,6 +153,9 @@ impl Router {
                         if stop.load(Ordering::Acquire) {
                             break;
                         }
+                        // The wait above has no limit: streams that ended
+                        // during it hold no place.
+                        serving.retain(|(_, _, job)| !job.is_finished());
                         // As for TCP: the last place is only for a current
                         // contact. Streams from other destinations, which can
                         // stay silent until the first-frame limit, never hold it.
