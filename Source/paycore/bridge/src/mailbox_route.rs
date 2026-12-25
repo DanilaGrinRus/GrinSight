@@ -97,7 +97,7 @@ mod tests {
         let (key, id) = ([1; 32], [2; 32]);
         let mut routes = Mailboxes::new(None);
         assert!(routes.permits_incoming(&id, &key));
-        assert!(routes.people.bind(key, crate::ContactChannel { current: true,
+        assert!(routes.people.bind(key, crate::ContactChannel {
             id: [5; 32], owner: [6; 32], network: 1, encryption: [7; 32],
             destination: None, i2p_only: false, glaux: true, active: true, checked: true, moved: false, address: None,
         }));

@@ -581,26 +581,42 @@ fn a_prepared_payment_does_not_go_to_an_address_the_contact_has_left() -> TestRe
     let World { mut a, b, .. } = world()?;
     a.knows(7, &b)?;
     let p = prepare(&mut a, &b.address, GRIN)?;
-    let routes = |current: bool, address: Option<[u8; 32]>| -> TestResult<fly_paycore_bridge::PersonRoutes> {
+    let routes = |id: u8, address: Option<[u8; 32]>| -> TestResult<fly_paycore_bridge::PersonRoutes> {
         let mut routes = fly_paycore_bridge::PersonRoutes::default();
         assert!(routes.bind([7; 32], fly_paycore_bridge::ContactChannel {
-            owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false, id: [5; 32],
-            glaux: false, current, active: false, checked: false, moved: true, address,
+            owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false, id: [id; 32],
+            glaux: false, active: false, checked: false, moved: id != 5, address,
         }));
         Ok(routes)
     };
-    for (current, address) in [(true, Some([9; 32])), (false, Some([9; 32])), (false, None)] {
-        a.b.set_person_routes(routes(current, address)?);
-        let e = a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked_error()?;
-        assert_eq!(e["data"]["reason"], "the contact has left this address", "{current} {address:?}");
-        assert_eq!(send_state(&mut a, &p["op"])?["state"], "prepared");
-    }
+    a.b.set_person_routes(routes(6, Some([9; 32]))?);
+    let e = a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked_error()?;
+    assert_eq!(e["data"]["reason"], "the contact has left this address");
+    assert_eq!(send_state(&mut a, &p["op"])?["state"], "prepared");
     let told = |a: &mut Wallet| -> TestResult<Value> { Ok(a.rpc("paycore.contacts.list", json!({}))?.checked()?["contacts"][0]["left_address"].clone()) };
     assert_eq!(told(&mut a)?, true);
-    // the card of the present identity has no address: the owner typed this one
-    a.b.set_person_routes(routes(true, None)?);
-    assert_eq!(told(&mut a)?, false);
-    a.b.set_person_routes(routes(false, Some(b.address))?);
+    // a card without an address says nothing about the one the owner typed
+    a.b.set_person_routes(routes(6, None)?);
+    assert_eq!(told(&mut a)?, Value::Null);
+    // the move itself: it waits for the payment, then takes the address out
+    let (before, now) = (routes(5, Some(b.address))?, routes(6, None)?);
+    a.b.set_person_routes(before.clone());
+    assert!(!a.b.person_transition_ready(&now));
+    assert!(a.b.person_transition_ready(&routes(6, Some(b.address))?), "the address stays");
+    let q = prepare(&mut a, &b.address, GRIN / 4)?;
+    a.rpc("paycore.send.cancel", json!({"op": q["op"]}))?.checked()?;
+    a.rpc("paycore.send.cancel", json!({"op": p["op"]}))?.checked()?;
+    assert!(a.b.person_transition_ready(&now));
+    assert!(a.b.forget_left_addresses(&before, &routes(6, Some(b.address))?));
+    assert_eq!(a.b.core().contacts()[0].address, Some(b.address));
+    assert!(a.b.forget_left_addresses(&before, &now));
+    let kept = a.b.core().contacts();
+    assert_eq!((kept[0].address, kept[0].name.as_str()), (None, "a contact"));
+    // what the owner types afterwards stays, whatever else changes
+    a.knows(7, &b)?;
+    a.b.set_person_routes(now.clone());
+    assert!(a.b.forget_left_addresses(&now, &now));
+    let p = prepare(&mut a, &b.address, GRIN)?;
     a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked()?;
     Ok(())
 }

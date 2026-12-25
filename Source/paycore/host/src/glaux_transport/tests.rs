@@ -48,7 +48,7 @@ fn contact_v2_encrypted_data_requires_both_layers_and_an_accepted_sender() -> Te
     let outer = a.data_at(&recipient, 1000, &damaged).checked()?;
     let bind = |owner, card: &crate::contact_v2::Card| {
         let mut routes = fly_paycore_bridge::PersonRoutes::default();
-        assert!(routes.bind(card.channels().signing, fly_paycore_bridge::ContactChannel { current: true,
+        assert!(routes.bind(card.channels().signing, fly_paycore_bridge::ContactChannel {
             owner, id: card.id(), glaux: true, active: true, moved: false, checked: false,
             network: 1, encryption: card.channels().encryption, destination: None, i2p_only: false, address: None,
         }));

@@ -721,7 +721,7 @@ mod inbox_recovery_tests {
             let mut routes = PersonRoutes::default();
             assert!(routes.bind(
                 sender.key(),
-                ContactChannel { current: true,
+                ContactChannel {
                     owner,
                     network: 1,
                     encryption: [9; 32],

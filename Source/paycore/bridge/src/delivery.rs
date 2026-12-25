@@ -578,6 +578,12 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             };
         }
         let auto_receive = self.core.auto_receive_since().is_some();
+        // Reading the text takes the square of its length, and a payment that
+        // waits for the owner is read again at every round.
+        if msg.text.trim_start().starts_with("BEGINSLATEPACK.") && msg.text.len() > MAX_INCOMING_SLATEPACK {
+            self.strike(&msg.from);
+            return dropped("too large");
+        }
         let slate = match self.decode_text(&msg.text) {
             Ok(s) => s,
             Err(_) => {

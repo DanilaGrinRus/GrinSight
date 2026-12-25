@@ -1146,7 +1146,7 @@ fn two_wallets_show_one_check_code() -> TestResult {
     let bytes = |v: &Value| -> TestResult<[u8; 32]> { unhex(v.as_str().checked()?)?.try_into().ok().checked() };
     let person = |compared: bool, moved: bool| -> TestResult<fly_paycore_bridge::PersonRoutes> {
         let mut routes = fly_paycore_bridge::PersonRoutes::default();
-        assert!(routes.bind(bytes(&key_b)?, fly_paycore_bridge::ContactChannel { current: true,
+        assert!(routes.bind(bytes(&key_b)?, fly_paycore_bridge::ContactChannel {
             owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false, id: [5; 32],
             glaux: false, active: true, checked: compared, moved, address: Some(bytes(&addr_b)?),
         }));

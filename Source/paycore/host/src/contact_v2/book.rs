@@ -120,7 +120,6 @@ impl Book {
                         i2p_only: glaux && row.i2p_enabled,
                         id: card.id(),
                         glaux,
-                        current: glaux || *key == c.nostr,
                         active,
                         checked: row.compared,
                         moved: !row.moves.is_empty(),

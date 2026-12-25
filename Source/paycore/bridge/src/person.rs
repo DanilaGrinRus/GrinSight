@@ -23,8 +23,6 @@ pub struct ContactChannel {
     pub id: [u8; 32],
     /// Transport kind, independent of the key's encoding.
     pub glaux: bool,
-    /// The accepted card names this key: not one kept for the history only.
-    pub current: bool,
     /// The host confirmed this channel on the current identity.
     pub active: bool,
     /// The owner compared the current identities.
@@ -94,15 +92,43 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.mailboxes.people.get(key).map(|channel| channel.id)
     }
 
-    /// Whether the contact keeps an address its person has left by moving: the
-    /// words of that address may be in other hands. A record of the earlier
-    /// identity keeps such an address unless the accepted card names it too. In
-    /// a record of the present one the card decides, and where the card has no
-    /// address, the owner who typed it.
+    /// The person of these keys has just moved: the words of the address the
+    /// contacts keep may be in other hands, so it is taken out of them and of
+    /// the records linked with them. An address the new card names stays.
+    pub fn forget_left_addresses(&mut self, before: &PersonRoutes, now: &PersonRoutes) -> bool {
+        let mut done = true;
+        for contact in self.left_by(before, now) {
+            let taken = if contact.glaux_invite.is_some() {
+                self.core.contact_edit_glaux(contact.key, &contact.name, None)
+            } else {
+                self.core.contact_set(contact.key, &contact.name, None)
+            };
+            done &= taken.is_ok();
+        }
+        done
+    }
+
+    /// The contacts with an address that the change from `before` to `now` leaves.
+    fn left_by(&self, before: &PersonRoutes, now: &PersonRoutes) -> Vec<fly_paycore_wallet::Contact> {
+        // the new address of a key whose person became another one
+        let moved = |key: &[u8; 32]| {
+            let (old, new) = (before.get(key)?, now.get(key)?);
+            (old.id != new.id).then_some(new.address)
+        };
+        let mut contacts = self.core.contacts();
+        contacts.retain(|contact| {
+            let to = moved(&contact.key).or_else(|| self.core.contact_linked_key(&contact.key).and_then(|key| moved(&key)));
+            contact.address.is_some() && to.is_some_and(|to| to != contact.address)
+        });
+        contacts
+    }
+
+    /// Whether the contact has another address than the card of a person who
+    /// moved. A move made by an earlier version left the old one in place.
     pub(crate) fn left_address(&self, contact: &fly_paycore_wallet::Contact) -> bool {
         let people = &self.mailboxes.people;
         let left = |key: &[u8; 32]| people.get(key).is_some_and(|person| {
-            person.moved && person.address != contact.address && (person.address.is_some() || !person.current)
+            person.moved && person.address.is_some() && person.address != contact.address
         });
         contact.address.is_some() && match people.get(&contact.key) {
             Some(_) => left(&contact.key),
@@ -170,8 +196,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     &expected == next
                 })
             });
+        // Over Tor a prepared payment waits for no contact, only for the address.
+        let left = self.left_by(current, proposed);
+        let prepared = !left.is_empty() && self.core.sends().iter().any(|(op, ..)| {
+            self.core.prepared_slate(op).is_ok_and(|slate| slate.receiver.is_some() && left.iter().any(|c| c.address == slate.receiver))
+        });
         revocations_only
-            || (self.approvals.is_empty()
+            || (!prepared && self.approvals.is_empty()
                 && self.core.message_pending().is_empty()
                 && self.core.delivery_contacts().is_empty()
                 && self.core.held_ops().is_empty())
@@ -191,7 +222,7 @@ fn contact_v2_filters_allow_only_the_reviewed_transport_and_never_restore_retire
     let mut routes = PersonRoutes::default();
     let key = [7; 32];
     assert!(routes.permits(&key, false) && routes.permits(&key, true));
-    let mut channel = ContactChannel { current: true,
+    let mut channel = ContactChannel {
         owner: [3; 32],
         network: 1,
         encryption: [4; 32],

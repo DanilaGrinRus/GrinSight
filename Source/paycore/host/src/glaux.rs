@@ -1231,7 +1231,7 @@ mod invitation_tests {
             assert!(waiting.is_file(), "an unreadable invitation is still a contact");
             // The bridge leaves a switched off contact out of the list.
             let mut routes = PersonRoutes::default();
-            assert!(routes.bind(key, ContactChannel { current: true,
+            assert!(routes.bind(key, ContactChannel {
                 owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false,
                 id: [5; 32], glaux: true, active: false, checked: false, moved: false, address: None,
             }));

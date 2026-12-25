@@ -17,14 +17,14 @@
 - Новый заказ не получит ту же сумму, что и заказ, оплата которого ещё не дошла до блока.
 - Разрешение на автоприём проверяется ещё раз прямо перед подписью.
 - Длинные списки заказов и сделок открываются целиком.
-- Кошелёк не даст заплатить через Tor на прежний адрес переехавшего контакта.
+- Когда контакт переезжает, кошелёк убирает его прежний адрес, чтобы на него не заплатили по ошибке.
 - Команда на главном экране никого не выбирает, если рядом с именем стоит незнакомое слово.
 - Раздел майнера не показывает даты и «Получено», пока кошелёк отстаёт от сети.
 
 ### Биржа и прямая почта
 
 - Заявка с неясным ответом больше не закрывает торговлю навсегда, а прежний перевод не подтверждает новый вывод.
-- Если вы отказались от депозита, его монеты освобождаются.
+- Если биржа отказала в депозите или до неё не дошёл запрос, монеты освобождаются сразу.
 - Пауза по требованию биржи не длится дольше часа.
 - Один собеседник или посторонний не займёт все места прямой почты и не раздует очередь.
 
@@ -62,14 +62,14 @@ This is a release of fixes. We advise everyone to update, and those who receive 
 - A new order never gets the same sum as an order whose payment has not reached a block yet.
 - The permission for automatic acceptance is checked once more right before signing.
 - Long lists of orders and deals open in full.
-- The wallet refuses to pay over Tor to the former address of a contact who has moved.
+- When a contact moves, the wallet takes out the former address so that nobody pays it by mistake.
 - A command on the main screen picks nobody if there is an unknown word next to the name.
 - The miner section shows no dates and no "Received" while the wallet is behind the network.
 
 ### Exchange and direct mail
 
 - An order with an unclear answer no longer closes trading for good, and an earlier transfer does not confirm a new withdrawal.
-- If you give up a deposit, its coins are released.
+- When the exchange refuses a deposit or the request did not reach it, the coins are released at once.
 - A pause asked for by the exchange lasts no longer than an hour.
 - One contact or a stranger can no longer take every place of direct mail or swell its queue.
 
