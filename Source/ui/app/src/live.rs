@@ -1053,6 +1053,10 @@ fn end_session(app: Option<&App>) {
     if let Some(app) = app {
         card_ui::clear_v2(app);
         marketplace::clear(app);
+        // The answers of this session are dropped, and with them the end of what it ran.
+        app.set_collect_busy(false);
+        app.set_return_busy(false);
+        app.set_point_busy(false);
         app.set_transfer_path(SharedString::new());
         app.global::<crate::ui::CopyIn>().set_choosing(false);
         crate::event_log::clear_session(app);

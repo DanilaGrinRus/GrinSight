@@ -453,7 +453,11 @@ mod sec_probe {
         stage.paint(1100, 760);
         assert_eq!(stage.clip(), "the owner's own text");
         crate::main_window_closing(&app);
+        app.set_collect_busy(true);
+        app.set_return_busy(true);
+        app.set_point_busy(true);
         end_session(Some(&app));
+        assert!(!app.get_collect_busy() && !app.get_return_busy() && !app.get_point_busy(), "a window left busy by the lock");
         assert_eq!(stage.clip(), "the owner's own text");
 
         // the main window closes with the sheet still open
