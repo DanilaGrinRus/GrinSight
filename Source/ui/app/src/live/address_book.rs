@@ -229,7 +229,11 @@ fn people(app: &App) -> slint::ModelRc<crate::ui::Contact> {
 /// Opens the window, or shows it again; `false` if none can be made here.
 pub(crate) fn open(app: &App) -> bool {
     if app.get_private_screen() { return false; }
-    if PARENT.with_borrow(Option::is_some) { return true; }
+    if let Some(child) = PARENT.with_borrow(|p| p.as_ref().map(|(_, child)| *child)) {
+        // The board it gave way to has its own window: the book can stand beside it.
+        if child != Child::Board || occupied(app) { return true; }
+        forget_return();
+    }
     let shown = OPEN.with_borrow(|o| o.as_ref().map(|w| {
         sync_look(app, w);
         w.set_contacts(people(app));

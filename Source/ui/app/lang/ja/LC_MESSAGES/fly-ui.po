@@ -181,8 +181,8 @@ msgid "An earlier payment could not be sent through Tor and is still waiting"
 msgstr "前の支払いは Tor 経由で送信できず、待機中です"
 
 #. runtime
-msgid "An earlier payment is contested: decide about it under “Waiting for you” first."
-msgstr "以前の支払いに食い違いがあります：先に「あなたの対応待ち」で判断してください。"
+msgid "An earlier payment is contested. If it stands under “Waiting for you”, decide about it there. Otherwise sending opens by itself in about 12 hours."
+msgstr "以前の支払いが競合しています。「あなたの対応待ち」にあれば、そこで決めてください。なければ、約12時間後に送金が自動で再開します。"
 
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
 msgstr "請求書には発行者が記載されません。受け取る予定のあった請求書だけに支払ってください。"
@@ -6543,8 +6543,8 @@ msgstr "スペースで区切った 12、18 または 24 語が必要です"
 msgid "Do you want to publish your contact?"
 msgstr "連絡先を公開しますか？"
 
-msgid "You can do it later too: Board, Address book, Publish my contact."
-msgstr "後からでもできます：掲示板 › アドレス帳 › 「連絡先を公開」。"
+msgid "You can do it later too: People, Address book, Publish my contact."
+msgstr "後からでもできます：人々 › アドレス帳 › 「連絡先を公開」。"
 
 msgid "Always send by hand"
 msgstr "常に手動で送金する"

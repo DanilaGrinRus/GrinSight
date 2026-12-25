@@ -639,7 +639,9 @@ fn wait_of(row: &SendRow) -> Option<Wait> {
     if row.state == "awaiting_chain" && row.held {
         return Some(Wait::Sign(row.op.clone()));
     }
-    if row.state != "prepared" {
+    // Unsigned, and another copy of the wallet spent its input.
+    let unsigned = row.state == "contested" && !row.signed && (row.locked || row.session_expired);
+    if row.state != "prepared" && !unsigned {
         return None;
     }
     Some(if row.locked || row.session_expired {
@@ -1057,6 +1059,8 @@ fn end_session(app: Option<&App>) {
         app.set_collect_busy(false);
         app.set_return_busy(false);
         app.set_point_busy(false);
+        app.set_profile_search_busy(false);
+        app.set_profile_search_note(SharedString::new());
         app.set_transfer_path(SharedString::new());
         app.global::<crate::ui::CopyIn>().set_choosing(false);
         crate::event_log::clear_session(app);
@@ -1522,6 +1526,7 @@ fn remove_contacts(app: &App, keys: Vec<String>) {
         app.set_chat_lines(model(Vec::new()));
     }
     app.set_sheet_error(SharedString::new());
+    let asker = Asker::now(app);
     spawn(
         app,
         move || {
@@ -1536,9 +1541,9 @@ fn remove_contacts(app: &App, keys: Vec<String>) {
             }
             stays
         },
-        |app, out| {
+        move |app, out| {
             if let Err(e) = out {
-                answer_error(app, app.get_sheet() != 0, say(&e));
+                answer_error(app, asker.is_open(app) && app.get_sheet() != 0, say(&e));
             }
             refresh(app);
         },

@@ -136,6 +136,8 @@ export component App inherits Window {
     in-out property <bool> storage-checking;
     callback check-storage();
     changed page => {
+        // the next login starts without the windows of this one
+        if root.page == 0 { root.incoming-open = false; Wallets.renaming = false; }
         if root.page == 0 {
             ConnectionCheck.cancel-review();
             BearJournal.clear-session();
@@ -812,6 +814,15 @@ export component App inherits Window {
     // O66: lock, start the wallet's processes anew, ask for the password again
     callback restart-wallet();
 
+    // A window over the main page: what is typed belongs to it, a password
+    // above all, and never to the command line underneath.
+    private property <bool> dialog-open: root.secret-on-screen || Commands.switch-ask > 0 || Wallets.renaming || NewWallet.open
+        || Groups.open || ChatRequests.open || Settings.choose-language || ReleaseNews.menu-open || root.storage-check-open
+        || ConnectionCheck.open || Onboarding.open || Onboarding.interface-due || Onboarding.ways-due || Activity.open >= 0 || Commands.guide
+        || (Marketplace.exchange-enabled && (Marketplace.exchange-open || Marketplace.exchange-dialog || Marketplace.login-open || Marketplace.register-open
+            || Marketplace.address-open || Marketplace.explain-open || Marketplace.funding-form != 0))
+        || (Marketplace.board-enabled && !Marketplace.apart-open && (Marketplace.compose || Marketplace.detail-id != "" || Marketplace.thread-listing != "" || Marketplace.glaux-confirm));
+
     // What is never captured, whatever the owner allowed: the page of the
     // password, making or restoring a wallet, the 24 words, the private key
     // of another coin, and the form that takes the exchange's password.
@@ -893,7 +904,7 @@ export component App inherits Window {
         if Marketplace.hidden-open && !Marketplace.apart-open { Marketplace.hidden-open = false; return true; }
         if root.page == 0 && Onboarding.setup-only { Onboarding.cancel-setup(); return true; }
         if Help.open { Help.open = false; return true; }
-        if root.incoming-open { root.incoming-open = false; return true; }
+        if root.incoming-open && root.sheet == 0 { root.incoming-open = false; return true; }
         if ConnectionCheck.center-open && !ConnectionCheck.open {
             ConnectionCheck.center-open = false;
             return true;
@@ -1003,14 +1014,14 @@ export component App inherits Window {
             if !Device.phone && root.page == 1 {
                 if event.text == Key.Escape {
                     if Help.open || WalletGuideData.open || ConnectionCheck.center-open || root.sheet != 0 || Marketplace.modules-open || Marketplace.exchange-dialog || root.incoming-open
-                        || root.menu-for >= 0 || root.remove-asking >= 0 || root.clear-asking >= 0 {
+                        || root.menu-for >= 0 || root.remove-asking >= 0 || root.clear-asking >= 0 || root.dialog-open {
                         return root.back-pressed() ? accept : reject;
                     }
                     if Commands.open { Commands.open = false; return accept; }
                     return reject;
                 }
                 // Keep editing shortcuts inside the foreground network panel.
-                if ConnectionCheck.center-open { return reject; }
+                if ConnectionCheck.center-open || root.dialog-open { return reject; }
                 if event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt
                     && root.sheet == 0 && !Help.open
                     && (event.text == "k" || event.text == "K" || event.text == "\u{0b}" || event.text == "л" || event.text == "Л"
@@ -1036,7 +1047,7 @@ export component App inherits Window {
         // Typing outside a field opens the command bar.
         key-pressed(event) => {
             if root.private-screen { return accept; }
-            if !Device.phone && root.page == 1 && root.sheet == 0 && !Help.open && !WalletGuideData.open
+            if !Device.phone && root.page == 1 && root.sheet == 0 && !root.dialog-open && !Help.open && !WalletGuideData.open
                 && !Marketplace.modules-open && !ConnectionCheck.center-open && !Welcome.open && !root.incoming-open
                 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && Commands.printable(event.text) {
                 Commands.text += event.text;
@@ -2471,7 +2482,7 @@ export component App inherits Window {
             address: root.address-full;
             has-key: root.identity-made;
             contacts: ContactRoutes.size(root.contacts.length);
-            tor-ready: root.tor-on && root.tor-address;
+            tor-ready: root.addr-good;
             open(n) => { root.quick-sheet(n); }
             make-key => { root.make-identity(); }
         }

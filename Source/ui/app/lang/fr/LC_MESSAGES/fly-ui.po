@@ -181,8 +181,8 @@ msgid "An earlier payment could not be sent through Tor and is still waiting"
 msgstr "Un paiement précédent n'a pas pu être envoyé via Tor et est toujours en attente"
 
 #. runtime
-msgid "An earlier payment is contested: decide about it under “Waiting for you” first."
-msgstr "Un paiement antérieur est contesté : décidez-en d’abord sous « En attente de votre action »."
+msgid "An earlier payment is contested. If it stands under “Waiting for you”, decide about it there. Otherwise sending opens by itself in about 12 hours."
+msgstr "Un paiement antérieur est contesté. S’il figure dans « En attente de votre action », décidez-y. Sinon, l’envoi se rouvrira de lui-même dans environ 12 heures."
 
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
 msgstr "Une facture ne dit pas qui l'a émise. Payez seulement une facture que vous attendiez."
@@ -6543,8 +6543,8 @@ msgstr "Il faut 12, 18 ou 24 mots séparés par des espaces"
 msgid "Do you want to publish your contact?"
 msgstr "Voulez-vous publier votre contact ?"
 
-msgid "You can do it later too: Board, Address book, Publish my contact."
-msgstr "Vous pourrez aussi le faire plus tard : Tableau, Carnet d’adresses, « Publier mon contact »."
+msgid "You can do it later too: People, Address book, Publish my contact."
+msgstr "Vous pourrez aussi le faire plus tard : Personnes, Carnet d’adresses, « Publier mon contact »."
 
 msgid "Always send by hand"
 msgstr "Toujours envoyer à la main"

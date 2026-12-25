@@ -143,7 +143,7 @@ export component ContactCardFace inherits Rectangle {
                                 clicked => { Settings.card-name = root.card-name; Settings.save(); root.editing = false; }
                             }
                         }
-                        if root.link == "": Muted {
+                        if root.plain-link == "": Muted {
                             text: Theme.caution + @tr("Enter a name of 1 to 40 characters without line breaks or control characters.");
                             color: Theme.warn;
                         }

@@ -1098,9 +1098,12 @@ fn nothing_prepared_is_left_without_a_way_out() {
     for (held, to) in [(false, None), (true, None), (false, Some("bb")), (true, Some("bb"))] {
         assert_eq!(kind(&row("prepared", held, true, to)), "locked", "{held} {to:?}");
     }
-    for state in ["cancelled", "released", "unknown", "finalized", "confirmed", "contested", "dead", ""] {
+    for state in ["cancelled", "released", "unknown", "finalized", "confirmed", "dead", ""] {
         assert_eq!(kind(&row(state, true, true, Some("bb"))), "none", "{state}");
     }
+    // unsigned, and its input is spent by another copy: it can only be given up
+    assert_eq!(kind(&row("contested", false, true, None)), "locked");
+    assert_eq!(kind(&SendRow { signed: true, ..row("contested", false, true, None) }), "none");
 }
 
 /// A payment from before a restore is neither "waiting for a reply"

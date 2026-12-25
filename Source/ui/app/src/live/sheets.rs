@@ -206,20 +206,26 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
         app,
         move || client.call("paycore.slate.read", json!({ "slate": slate }), QUICK),
         move |app, read| {
+            // Asked from the main screen there is no sheet to say it in.
+            let refuse = |why: String| {
+                let open = asker.is_open(app) && app.get_sheet() != 0;
+                asker.release(app);
+                answer_error(app, open, why);
+            };
             let read = match read {
                 Ok(r) => r,
-                Err(e) => {
-                    let open = asker.is_open(app);
-                    asker.release(app);
-                    return answer_error(app, open, say(&e));
-                }
+                Err(e) => return refuse(say(&e)),
             };
-            match read.get("stage").and_then(Value::as_str) {
+            let stage = read.get("stage").and_then(Value::as_str);
+            // The owner has closed the question or opened something else. The
+            // answer to an invoice needs no window: it is finished all the same.
+            if stage != Some("I2") && !asker.is_open(app) { return asker.release(app); }
+            match stage {
                 Some("S1") => {}
                 // an invoice is paid by its text; one that came as a message
                 // has no place to send the reply back to
                 Some("I1") if flow.id.is_none() => return open_invoice(app, flow.slate),
-                Some("I1") => return sheet_error(app, tr("This is an invoice. It is paid by its text: “Receive”, then paste the text.", "Это счёт на оплату. Он оплачивается по тексту: «Получить», затем вставьте текст.")),
+                Some("I1") => return refuse(tr("This is an invoice. It is paid by its text: “Receive”, then paste the text.", "Это счёт на оплату. Он оплачивается по тексту: «Получить», затем вставьте текст.").into()),
                 Some("S2") if flow.id.is_none() => {
                     let id = text(&read, "slate_id").filter(|id| !id.is_empty());
                     let op = with(|f| f.history_cache.as_ref()?.sends.iter().find(|row|
@@ -227,18 +233,18 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
                         !row.session_expired && matches!(row.state.as_str(), "prepared" | "awaiting_chain"))
                         .map(|row| row.op.clone()));
                     if let Some(op) = op { return open_sign(app, SendFlow { op, slate_id: id }, Some(flow.slate)); }
-                    return sheet_error(app, tr("This is a recipient's reply. It goes into the send window.", "Это ответ получателя. Его вставляют в окне отправки."));
+                    return refuse(tr("This is a recipient's reply. It goes into the send window.", "Это ответ получателя. Его вставляют в окне отправки.").into());
                 }
                 // O64: the payer's answer to an invoice this wallet made
                 Some("I2") => return finish_invoice(app, asker, None, flow.slate),
-                _ => return sheet_error(app, tr("This is not a payment that can be accepted", "Это не платёж, который можно принять")),
+                _ => return refuse(tr("This is not a payment that can be accepted", "Это не платёж, который можно принять").into()),
             }
             let Some(value) = read.get("amount").and_then(Value::as_str).and_then(|a| a.parse::<u64>().ok()) else {
-                return sheet_error(app, tr("The payment names no amount", "В платеже не указана сумма"));
+                return refuse(tr("The payment names no amount", "В платеже не указана сумма").into());
             };
             if flow.id.as_deref().and_then(tor_ask).is_some() {
                 let Some(slate_id) = text(&read, "slate_id") else {
-                    return sheet_error(app, tr("This is not a payment that can be accepted", "Это не платёж, который можно принять"));
+                    return refuse(tr("This is not a payment that can be accepted", "Это не платёж, который можно принять").into());
                 };
                 flow.tor_slate_id = Some(slate_id);
             }
@@ -902,6 +908,7 @@ pub(super) fn wire_sheets(app: &App) {
             return sheet_error(&app, tr("Paste the recipient's reply", "Вставьте ответ получателя"));
         }
         app.set_sheet_busy(true);
+        let asker = Asker::now(&app);
         let text_back = reply.clone();
         spawn(
             &app,
@@ -909,8 +916,13 @@ pub(super) fn wire_sheets(app: &App) {
             move |app, read| {
                 let read = match read {
                     Ok(r) => r,
-                    Err(e) => return sheet_error(app, say(&e)),
+                    Err(e) => {
+                        let open = asker.is_open(app);
+                        asker.release(app);
+                        return answer_error(app, open, say(&e));
+                    }
                 };
+                if !asker.is_open(app) { return asker.release(app); }
                 if read.get("stage").and_then(Value::as_str) != Some("S2") {
                     return sheet_error(app, tr("This is not the recipient's reply to a payment", "Это не ответ получателя на платёж"));
                 }

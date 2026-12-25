@@ -158,6 +158,8 @@ fn choose(app: &App, state: Search, launch: Arc<Launch>, index: i32, move_profil
     let Ok(index) = usize::try_from(index) else {
         return;
     };
+    checkpoint::interrupt_export(app);
+    end_session(Some(app));
     app.set_busy(true);
     app.set_profile_search_busy(true);
     app.set_profile_search_note(
@@ -167,8 +169,6 @@ fn choose(app: &App, state: Search, launch: Arc<Launch>, index: i32, move_profil
         )
         .into(),
     );
-    checkpoint::interrupt_export(app);
-    end_session(Some(app));
     let notes: Option<Notes> = with(|flow| {
         flow.client = None;
         flow.notes.clone()

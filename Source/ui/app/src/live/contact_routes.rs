@@ -349,14 +349,17 @@ pub(super) fn wire(app: &App) {
             let Some(client) = client() else { return };
             app.set_sheet_busy(true);
             app.set_sheet_error(SharedString::new());
+            let asker = Asker::now(&app);
             spawn(
                 &app,
                 move || client.call("paycore.contacts.link", params, QUICK),
                 move |app, out| {
-                    app.set_sheet_busy(false);
+                    let open = asker.is_open(app);
+                    asker.release(app);
                     match out {
-                        Ok(_) => close_sheet(app),
-                        Err(e) => sheet_error(app, say(&e)),
+                        Ok(_) if open => close_sheet(app),
+                        Ok(_) => {}
+                        Err(e) => answer_error(app, open, say(&e)),
                     }
                     refresh(app);
                 },

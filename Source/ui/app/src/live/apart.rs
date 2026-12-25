@@ -252,7 +252,7 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
         let (Some(app), Some(index)) = (main.upgrade(), contact_index(&payer)) else { return };
         if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() {
             app.invoke_choose_payment(index);
-            if matches!(app.get_sheet(), 1 | 115) { let _ = app.show(); }
+            if matches!(app.get_sheet(), 1 | 115) { bring_forward(&app); }
         }
     });
     let main = app.as_weak();
@@ -266,6 +266,7 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
             app.set_page(1);
             app.set_sheet_error(SharedString::new());
             app.set_sheet(4);
+            bring_forward(&app);
         }
     });
     let editor = id.clone();
@@ -274,6 +275,7 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
         let (Some(app), Some(index)) = (main.upgrade(), contact_index(&editor)) else { return };
         if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() {
             app.invoke_contact_edit(index);
+            bring_forward(&app);
         }
     });
     let checker = id.clone();
@@ -554,6 +556,12 @@ impl MessageList {
             .filter(|_| lines.iter().any(|(out, _, words, _)| !*out && !super::groups::is_group(words)));
         Some(Self { lines, received })
     }
+}
+
+/// The main window, where a form asked for here has opened.
+fn bring_forward(app: &App) {
+    if app.window().is_minimized() { app.window().set_minimized(false); }
+    let _ = app.show();
 }
 
 #[cfg(test)]

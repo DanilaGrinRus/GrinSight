@@ -314,6 +314,14 @@ pub(super) fn wire_chat_reader(app: &App) {
     });
 }
 
+/// A moment as the clock on the wall shows it, for telling days apart.
+fn on_the_wall(at: u64) -> u64 {
+    use chrono::{Local, TimeZone};
+    let shift = i64::try_from(at).ok().and_then(|t| Local.timestamp_opt(t, 0).single())
+        .map_or(0, |t| i64::from(t.offset().local_minus_utc()));
+    at.saturating_add_signed(shift)
+}
+
 /// The day of a moment, for the line over a day's messages (O75).
 pub(super) fn day_words(at: u64, now: u64) -> String {
     let (day, today) = (at / 86_400, now / 86_400);
@@ -402,7 +410,9 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
     events.sort_by_key(|(at, _)| *at);
     let mut out = Vec::with_capacity(events.len().saturating_add(4));
     let mut last_day: Option<u64> = None;
+    let now = on_the_wall(now);
     for (at, line) in events {
+        let at = on_the_wall(at);
         if last_day != Some(at / 86_400) {
             last_day = Some(at / 86_400);
             out.push(ChatLine { mine: false, text: day_words(at, now).into(), when: SharedString::new(), state: SharedString::new(), warn: false, kind: 2, link: Default::default() });

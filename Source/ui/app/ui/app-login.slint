@@ -522,8 +522,9 @@ export component WalletSwitchSheet inherits Sheet {
     callback go(string);
     title: Wallets.title(root.number);
     card-width: 440px;
+    init => { secret.focus-it(); }
     Muted { text: @tr("The open wallet locks first. Then this one opens with its password."); }
-    Field {
+    secret := Field {
         label: @tr("Password");
         password-field: true;
         text <=> root.password;
@@ -809,7 +810,7 @@ export component Login inherits Rectangle {
             if !root.has-profile || !root.live: Btn { enabled: !root.busy; text: Device.phone ? @tr("Restore from words") : @tr("Restore a wallet from words"); clicked => { root.restore(); } }
             // nothing to choose from while there is no wallet at all
             if Wallets.available && root.live && (Wallets.list.length > 0 || Wallets.current > 1 || Wallets.current-unavailable || Wallets.archived.length > 0): WalletChooser {
-                enabled: !root.busy;
+                enabled: !root.busy && !root.profile-search-busy;
                 before-switch => { root.clear-login(); }
             }
             Btn { enabled: !root.busy; leading-icon: Icons.settings; text: root.options-open ? @tr("Hide options") : @tr("Options"); clicked => { root.options-open = !root.options-open; } }

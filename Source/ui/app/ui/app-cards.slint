@@ -1037,6 +1037,8 @@ export component ContactsSheet inherits Sheet {
     property <string> book-password;
     property <string> book-text;
     property <int> asking: -1;
+    // whom the question is about: the list may change under it
+    property <string> asking-name;
     property <bool> asking-all: false;
     property <bool> adding: false;
     property <string> keys;
@@ -1116,13 +1118,13 @@ export component ContactsSheet inherits Sheet {
                 }
                 if root.asking != i: VerticalLayout {
                     alignment: center;
-                    IconBtn { sign: Icons.trash; says: @tr("Delete") + " · " + c.name; enabled: !root.working; danger: true; clicked => { root.asking-all = false; root.asking = i; } }
+                    IconBtn { sign: Icons.trash; says: @tr("Delete") + " · " + c.name; enabled: !root.working; danger: true; clicked => { root.asking-all = false; root.asking-name = c.name; root.asking = i; } }
                 }
             }
             if root.asking != i && i < root.needs-signed-invite.length && root.needs-signed-invite[i]: Btn {
                 size: S; enabled: !root.working; text: @tr("Update invitation"); clicked => { root.renew(i); }
             }
-            if root.asking == i: HorizontalLayout {
+            if root.asking == i && root.asking-name == c.name: HorizontalLayout {
                 spacing: 8px;
                 Btn { danger-filled: true; enabled: !root.working; kind: danger; size: S; min-width: 0px; text: @tr("Delete with the conversation"); clicked => { root.asking = -1; root.remove(i); } }
                 Btn { size: S; text: @tr("No"); clicked => { root.asking = -1; } }

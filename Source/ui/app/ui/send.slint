@@ -254,8 +254,11 @@ export component SendSheet inherits Sheet {
             root.address = root.whom-line;
             root.whom-line = "";
         } else if root.whom-line != "" && Pasted.kind(root.whom-line) == 0 && root.contacts.length > 0 {
-            root.picker-query = root.whom-line;
+            // opening the list clears what it is filtered by: the text goes in after it
             if !root.picker-open { root.pick-contact(); }
+            root.picker-query = root.whom-line;
+        } else if root.whom-line == "" && root.one-field && !root.ways-open && root.picker-open {
+            root.close-picker();
         }
     }
     private property <bool> on1: !root.stepped || root.step == 1;
@@ -297,7 +300,8 @@ export component SendSheet inherits Sheet {
             text: Theme.caution + @tr("This is a payment text. It is read in “Receive”: paste it there.");
             color: Theme.warn; wrap: word-wrap;
         }
-        if root.unread && !root.picker-open && Pasted.kind(root.whom-line) != 2: Muted {
+        // no name is this long: it is an address with a part missing
+        if root.unread && (!root.picker-open || root.whom-line.character-count > 48) && Pasted.kind(root.whom-line) != 2: Muted {
             text: Theme.caution + @tr("This is neither a contact nor a whole address. Check it or clear the field.");
             color: Theme.warn; wrap: word-wrap;
         }

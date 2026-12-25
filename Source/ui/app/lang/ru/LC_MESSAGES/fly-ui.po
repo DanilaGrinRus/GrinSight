@@ -3051,8 +3051,8 @@ msgstr "Слова для восстановления возвращают де
 msgid "Do you want to publish your contact?"
 msgstr "Хотите опубликовать свой контакт?"
 
-msgid "You can do it later too: Board, Address book, Publish my contact."
-msgstr "Это можно сделать и позже: Доска, Адресная книга, «Опубликовать мой контакт»."
+msgid "You can do it later too: People, Address book, Publish my contact."
+msgstr "Это можно сделать и позже: Люди, Адресная книга, «Опубликовать мой контакт»."
 
 msgid "Always send by hand"
 msgstr "Всегда отправлять вручную"

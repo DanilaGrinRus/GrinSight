@@ -1316,8 +1316,11 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     });
     let restored = Rc::new(RefCell::new(Vec::<String>::new()));
     app.on_restore({
-        let restored = restored.clone();
-        move |words, _, _, _| restored.borrow_mut().push(words.to_string())
+        let (restored, weak) = (restored.clone(), app.as_weak());
+        move |words, _, _, _| {
+            restored.borrow_mut().push(words.to_string());
+            if let Some(app) = weak.upgrade() { app.set_busy(true); }
+        }
     });
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
@@ -1419,6 +1422,8 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     }
     button(&app, "Restore")?.invoke_accessible_default_action();
     assert_eq!(*restored.borrow(), ["zone zoo"]);
+    paint();
+    app.set_busy(false);
     paint();
     assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
     // the phone's keyboard stays available for those who paste, and says what it costs
@@ -1548,8 +1553,12 @@ fn on_a_computer_pasted_words_take_their_numbered_places() -> Result<(), Box<dyn
     app.global::<Device>().set_phone(false);
     let restored = Rc::new(RefCell::new(Vec::<String>::new()));
     app.on_restore({
-        let restored = restored.clone();
-        move |words, _, _, _| restored.borrow_mut().push(words.to_string())
+        let (restored, weak) = (restored.clone(), app.as_weak());
+        move |words, _, _, _| {
+            restored.borrow_mut().push(words.to_string());
+            // the first time it is refused at once, as for a mistake in the password
+            if let (Some(app), true) = (weak.upgrade(), restored.borrow().len() > 1) { app.set_busy(true); }
+        }
     });
     app.set_page(3);
     app.show()?;
@@ -1590,7 +1599,10 @@ fn on_a_computer_pasted_words_take_their_numbered_places() -> Result<(), Box<dyn
         paint();
     }
     button(&app, "Restore")?.invoke_accessible_default_action();
-    assert_eq!(*restored.borrow(), [list.join(" ")]);
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "24 / 24").next().is_some(), "a refusal leaves the words");
+    button(&app, "Restore")?.invoke_accessible_default_action();
+    assert_eq!(*restored.borrow(), [list.join(" "), list.join(" ")]);
     paint();
     assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
     app.hide()?;

@@ -1026,7 +1026,14 @@ export component CreatePage inherits Rectangle {
                     hint: @tr("Repeat the password");
                     password-field: true;
                     text <=> root.pw2;
-                    accepted => { root.make(root.pw1, root.pw2, root.allow-short-password); }
+                    accepted => {
+                        if !root.busy {
+                            root.error = "";
+                            root.make(root.pw1, root.pw2, root.allow-short-password);
+                            root.pw1 = "";
+                            root.pw2 = "";
+                        }
+                    }
                 }
                 Explained { small: true; title: @tr("Which characters a password may have"); words: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
                 ShortPasswordChoice {
@@ -1278,7 +1285,8 @@ export component RestorePage inherits Rectangle {
     changed cells => { root.words = Words.joined(root.cells); }
     // 0.5.2: 12, 18 or 24 words
     property <int> count: 24;
-    changed count => { root.cells = Words.resized(root.cells, root.count); }
+    // on the phone the words are not in the cells: new cells would erase them
+    changed count => { if !Device.phone { root.cells = Words.resized(root.cells, root.count); } }
     Ground { }
     restore-scroll := ScrollView {
         // Keep the wheel active in the margins as well as over the fields.
@@ -1423,11 +1431,14 @@ export component RestorePage inherits Rectangle {
                     if (!root.busy) {
                         root.error = "";
                         root.restore(root.words, root.pw1, root.pw2, root.allow-short-password);
-                        root.cells = Words.spread(root.cells, -1, "");
-                        root.words = "";
-                        root.typing = "";
-                        root.pw1 = "";
-                        root.pw2 = "";
+                        // refused at once, a mistake in the password for one: the words stay
+                        if root.busy {
+                            root.cells = Words.spread(root.cells, -1, "");
+                            root.words = "";
+                            root.typing = "";
+                            root.pw1 = "";
+                            root.pw2 = "";
+                        }
                     }
                 }
             }

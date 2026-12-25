@@ -229,7 +229,7 @@ export component CommandLine inherits HorizontalLayout {
                         }
                         if event.text == Key.DownArrow {
                             Commands.open = true;
-                            Commands.selected += 1;
+                            Commands.selected = min(Commands.selected + 1, max(0, Commands.search(Commands.text).length - 1));
                             return accept;
                         }
                         if event.text == Key.UpArrow {

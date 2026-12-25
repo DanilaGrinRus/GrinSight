@@ -3304,6 +3304,43 @@ fn a_closed_step_of_a_payment_does_not_bring_the_form_back() -> Result<(), Box<d
 }
 
 #[test]
+fn a_password_typed_at_once_never_lands_in_the_command_line() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("card_tests::a_password_typed_at_once_never_lands_in_the_command_line");
+    use slint::platform::{Key, WindowEvent};
+    let screen = Screen::new()?;
+    let app = screen.open(1280)?;
+    let commands = app.global::<crate::ui::Commands>();
+    let press = |text: slint::SharedString| {
+        app.window().dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+        app.window().dispatch_event(WindowEvent::KeyReleased { text });
+    };
+    let entered = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    commands.on_switch_wallet_with({
+        let entered = entered.clone();
+        move |number, password| entered.borrow_mut().push((number, password.to_string()))
+    });
+    commands.set_switch_ask(2);
+    screen.paint(1280);
+    for key in ["s", "e", "c"] { press(key.into()); }
+    assert!(commands.get_text().is_empty());
+    press(Key::Return.into());
+    assert_eq!(*entered.borrow(), [(2, "sec".to_string())], "the field had the focus from the start");
+    app.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Control.into() });
+    for key in ["k", "s", "r"] { press(key.into()); }
+    app.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Control.into() });
+    assert!(commands.get_text().is_empty());
+    assert_eq!(app.get_sheet(), 0, "no window opens under the question");
+    // a window over the page that has no field of its own
+    commands.set_switch_ask(0);
+    app.global::<crate::ui::NewWallet>().set_open(true);
+    screen.paint(1280);
+    press("z".into());
+    assert!(commands.get_text().is_empty());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn center_owns_keyboard_until_escape() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("card_tests::center_owns_keyboard_until_escape");
     use slint::platform::{Key, WindowEvent};

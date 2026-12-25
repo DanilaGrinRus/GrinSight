@@ -181,8 +181,8 @@ msgid "An earlier payment could not be sent through Tor and is still waiting"
 msgstr "上一笔付款未能通过 Tor 发送，仍在等待"
 
 #. runtime
-msgid "An earlier payment is contested: decide about it under “Waiting for you” first."
-msgstr "之前的一笔付款有争议：请先在“待您处理”中作出决定。"
+msgid "An earlier payment is contested. If it stands under “Waiting for you”, decide about it there. Otherwise sending opens by itself in about 12 hours."
+msgstr "之前的一笔付款存在冲突。如果它在“待您处理”中，请在那里决定。否则，约 12 小时后发送会自动恢复。"
 
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
 msgstr "账单未注明发出人。请只支付您预期收到的账单。"
@@ -6543,8 +6543,8 @@ msgstr "需要以空格分隔的 12、18 或 24 个单词"
 msgid "Do you want to publish your contact?"
 msgstr "要发布您的联系方式吗？"
 
-msgid "You can do it later too: Board, Address book, Publish my contact."
-msgstr "之后也可以：公告板 › 通讯录 › “发布我的联系方式”。"
+msgid "You can do it later too: People, Address book, Publish my contact."
+msgstr "之后也可以：联系人 › 通讯录 › “发布我的联系方式”。"
 
 msgid "Always send by hand"
 msgstr "始终手动发送"

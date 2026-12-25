@@ -1965,7 +1965,7 @@ export component BoardActionConfirmation inherits Sheet {
                 Marketplace.confirm-board(action, id);
                 return;
             }
-            if root.forgetting { Marketplace.board-action("forget", Marketplace.pending-id, false); }
+            if root.forgetting { Marketplace.board-action("forget", Marketplace.pending-id, true); }
             Marketplace.pending-action = "";
             Marketplace.pending-id = "";
             Marketplace.glaux-confirm = false;
@@ -2267,7 +2267,7 @@ export component PeopleOffer inherits Sheet {
         text: @tr("Your message key is ready. You can put a name and a few words about yourself in the address book of the board, so that people can write to you. Your key and wallet address are not published: you send your contact card yourself, in a private reply.");
     }
     MarketText {
-        text: @tr("You can do it later too: Board, Address book, Publish my contact.");
+        text: @tr("You can do it later too: People, Address book, Publish my contact.");
         color: Theme.muted;
         font-size: 13px;
     }

@@ -181,8 +181,8 @@ msgid "An earlier payment could not be sent through Tor and is still waiting"
 msgstr "Önceki bir ödeme Tor üzerinden gönderilemedi ve hâlâ bekliyor"
 
 #. runtime
-msgid "An earlier payment is contested: decide about it under “Waiting for you” first."
-msgstr "Önceki bir ödeme ihtilaflı: önce “Sizi bekleyenler” bölümünde onunla ilgili karar verin."
+msgid "An earlier payment is contested. If it stands under “Waiting for you”, decide about it there. Otherwise sending opens by itself in about 12 hours."
+msgstr "Önceki bir ödeme ihtilaflı. “Sizi bekleyenler” altında duruyorsa orada karar verin. Yoksa gönderme yaklaşık 12 saat içinde kendiliğinden açılır."
 
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
 msgstr "Bir faturada onu kimin düzenlediği yazmaz. Yalnızca beklediğiniz faturayı ödeyin."
@@ -6543,8 +6543,8 @@ msgstr "Boşlukla ayrılmış 12, 18 veya 24 kelime gerekiyor"
 msgid "Do you want to publish your contact?"
 msgstr "Kişi kaydınızı yayımlamak ister misiniz?"
 
-msgid "You can do it later too: Board, Address book, Publish my contact."
-msgstr "Bunu sonra da yapabilirsiniz: İlan panosu, Adres defteri, Kişi kaydımı yayımla."
+msgid "You can do it later too: People, Address book, Publish my contact."
+msgstr "Bunu sonra da yapabilirsiniz: Kişiler, Adres defteri, Kişi kaydımı yayımla."
 
 msgid "Always send by hand"
 msgstr "Her zaman elle gönder"

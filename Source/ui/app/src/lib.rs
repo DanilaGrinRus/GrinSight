@@ -179,7 +179,7 @@ pub(crate) fn copy_note(made: u64, now: u64) -> String {
     if made == 0 {
         return tr("No copy of this wallet has been checked yet.", "Проверенной копии этого кошелька ещё нет.").to_string();
     }
-    let days = now.saturating_sub(made).checked_div(86_400).unwrap_or(0);
+    let days = (now / 86_400).saturating_sub(made / 86_400);
     let date = live::civil_date(made);
     match days {
         0 => fill(tr("Last checked copy: made {}, today.", "Последняя проверенная копия создана {}, сегодня."), &[&date]),

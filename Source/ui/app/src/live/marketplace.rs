@@ -602,7 +602,7 @@ fn load_contact_updates(app: &App) {
 }
 
 fn backup_note(state: &str, saved_at: u64, found_at: u64) -> String {
-    let date = |at: u64| if at == 0 { String::new() } else { crate::sync::clock(at) };
+    let date = |at: u64| if at == 0 { String::new() } else { format!("{} {}", super::civil_date(at), crate::sync::clock(at)) };
     match state {
         "idle" | "saved" if saved_at > 0 => tr("The copy was last written {}.", "Копия последний раз записана {}.").replace("{}", &date(saved_at)),
         "idle" | "saved" => tr("No copy written yet.", "Копия ещё не записана.").to_owned(),

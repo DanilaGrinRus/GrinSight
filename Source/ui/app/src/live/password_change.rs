@@ -76,19 +76,25 @@ pub(super) fn wire(app: &App) {
         let first = Zeroizing::new(first.to_string());
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
+        let asker = Asker::now(&app);
         spawn(&app, move || {
             let done = client.call_secrets("host.profile.change_password", json!({}),
                 &[("password", old.as_str()), ("new_password", first.as_str())], SLOW);
             drop(old);
             confirm(done, || client.call_secret("host.profile.verify_password", json!({}), "password", first.as_str(), SLOW))
         }, move |app, result| {
-            app.set_sheet_busy(false);
+            let open = asker.is_open(app);
+            asker.release(app);
             match result {
-                Err(CallError::Timeout | CallError::Gone) => app.set_sheet_error(uncertain().into()),
+                Err(CallError::Timeout | CallError::Gone) => answer_error(app, open, uncertain()),
                 response => {
                     match response {
-                        Ok(_) => app.set_security_note(tr("The password is changed.", "Пароль изменён.").into()),
-                        Err(e) => app.set_sheet_error(say(&e).into()),
+                        Ok(_) => {
+                            let done = tr("The password is changed.", "Пароль изменён.");
+                            app.set_security_note(done.into());
+                            if !open { app.set_wait_note(done.into()); }
+                        }
+                        Err(e) => answer_error(app, open, say(&e)),
                     }
                     clear(&dir);
                 }

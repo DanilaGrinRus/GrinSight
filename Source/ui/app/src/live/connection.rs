@@ -1997,6 +1997,10 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
                 let mut state = state.borrow_mut();
                 state.bridge_draft = None;
                 state.center_draft = None;
+                // A route now stands: the card about having none has nothing to say.
+                if target != Route::Pending && matches!(state.setup, Some(SetupStage::Offline | SetupStage::Failed)) {
+                    state.setup = None;
+                }
                 if let Some(proof) = proof {
                     state.outcome = Some(proof.outcome());
                     if proof.kind == CheckKind::Setup {
