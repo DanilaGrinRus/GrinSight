@@ -27,7 +27,7 @@ import { NewWallet, NewWalletSheet } from "new-wallet.slint";
 import { Groups, GroupsSheet, GroupRow, GroupLine, PickRow } from "groups.slint";
 import { ModulesWindow, ModulesApart } from "modules.slint";
 import { Welcome, WelcomeSheet } from "welcome.slint";
-import { Onboarding, OnboardingWindow, WaysSheet, InterfaceSheet } from "onboarding.slint";
+import { Onboarding, OnboardingWindow, WaysSheet } from "onboarding.slint";
 import { MySheet } from "my.slint";
 import { CommandsGuide } from "commands-guide.slint";
 import { RenameWalletSheet } from "wallet-name.slint";
@@ -826,7 +826,7 @@ export component App inherits Window {
     // above all, and never to the command line underneath.
     private property <bool> dialog-open: root.secret-on-screen || Commands.switch-ask > 0 || Wallets.renaming || NewWallet.open
         || Groups.open || ChatRequests.open || Settings.choose-language || ReleaseNews.menu-open || root.storage-check-open
-        || ConnectionCheck.open || Onboarding.open || Onboarding.interface-due || Onboarding.ways-due || Activity.open >= 0 || Commands.guide
+        || ConnectionCheck.open || Onboarding.open || Onboarding.ways-open || Activity.open >= 0 || Commands.guide
         || (Marketplace.exchange-enabled && (Marketplace.exchange-open || Marketplace.exchange-dialog || Marketplace.login-open || Marketplace.register-open
             || Marketplace.address-open || Marketplace.explain-open || Marketplace.funding-form != 0))
         || (Marketplace.board-enabled && !Marketplace.apart-open && (Marketplace.compose || Marketplace.detail-id != "" || Marketplace.thread-listing != "" || Marketplace.glaux-confirm));
@@ -878,14 +878,12 @@ export component App inherits Window {
     // The system Back key. True: the wallet took it. False: the system may close the app.
     // The same opening as the dashboard's own buttons, for the desktop keys.
     function prepare-wallet() {
-        Onboarding.interface-due = !Device.phone;
         Onboarding.open = false;
         Onboarding.for-wallet = max(1, Wallets.current);
         Onboarding.pending = true;
         Onboarding.key-due = Onboarding.nostr;
         Onboarding.key-quiet = Onboarding.nostr && !Onboarding.publish;
         Onboarding.answered = true;
-        Onboarding.ways-due = true;
         Settings.save();
     }
 
@@ -2476,13 +2474,7 @@ export component App inherits Window {
         if root.page == 1 && !Marketplace.apart-open && Marketplace.glaux-confirm: GlauxOfferConfirmation { visible: !ConnectionCheck.center-open;}
         if root.page == 1 && root.sheet == 0 && Marketplace.people-offer && Marketplace.board-available && !Marketplace.compose && !Welcome.open: PeopleOffer { visible: !ConnectionCheck.center-open;}
         // Keep onboarding overlays within the system-bar and keyboard insets.
-        if root.page == 1 && root.sheet == 0 && Onboarding.interface-due && !ConnectionCheck.open: InterfaceSheet {
-            x: 0px;
-            y: 0px;
-            width: parent.width;
-            height: parent.height;
-        }
-        if root.page == 1 && root.sheet == 0 && Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && !ConnectionCheck.open: WaysSheet {
+        if root.page == 1 && root.sheet == 0 && Onboarding.ways-open && !Marketplace.compose && !ConnectionCheck.open: WaysSheet {
             x: 0px;
             y: 0px;
             width: parent.width;
@@ -2494,7 +2486,7 @@ export component App inherits Window {
             open(n) => { root.quick-sheet(n); }
             make-key => { root.make-identity(); }
         }
-        if root.page == 1 && root.sheet == 0 && Welcome.open && !Onboarding.open && !Onboarding.ways-due && !Onboarding.interface-due && !Marketplace.compose && !ConnectionCheck.open: WelcomeSheet {
+        if root.page == 1 && root.sheet == 0 && Welcome.open && !Onboarding.open && !Onboarding.ways-open && !Marketplace.compose && !ConnectionCheck.open: WelcomeSheet {
             visible: !ConnectionCheck.center-open;
             x: 0px;
             y: 0px;
@@ -2537,6 +2529,7 @@ export component App inherits Window {
                 else if n == -3 { Glaux.open(); }
                 // 0.5.2B-ref: the first window, again, from Help
                 else if n == -4 { Welcome.step = 0; Welcome.open = true; }
+                else if n == -6 { root.sheet = 0; Onboarding.ways-open = true; }
                 else if n == -5 { root.settings-show-payments = true; root.sheet = 16; }
                 else if n > 0 {
                     root.sheet-error = "";

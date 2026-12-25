@@ -173,14 +173,12 @@ pub(super) fn open_wallet_with(app: &App, number: u32, notes: &Notes, mode: Open
 // route or publishing prompt to another wallet.
 fn discard_other_setup(app: &App, number: i32) {
     let wizard = app.global::<crate::ui::Onboarding>();
-    if wizard.get_for_wallet() == number || !(wizard.get_pending() || wizard.get_interface_due() || wizard.get_key_due() || wizard.get_ways_due()) {
+    if wizard.get_for_wallet() == number || !(wizard.get_pending() || wizard.get_key_due()) {
         return;
     }
     wizard.set_pending(false);
     wizard.set_redo(false);
     wizard.set_key_due(false);
-    wizard.set_ways_due(false);
-    wizard.set_interface_due(false);
     wizard.set_publish(false);
     wizard.set_mode(wizard.get_default_mode());
     wizard.set_chain_tor(false);

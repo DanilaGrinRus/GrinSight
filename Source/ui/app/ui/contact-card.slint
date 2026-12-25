@@ -66,7 +66,7 @@ export component ContactCardFace inherits Rectangle {
     private property <bool> editing;
     VerticalLayout {
         if root.key == "": Muted {
-            text: @tr("Create a Nostr message key in My details to make a contact card.");
+            text: @tr("Create a Nostr message key first: the button is in “My contact card” on the main screen.");
         }
         if root.key != "": VerticalLayout {
             spacing: 14px;

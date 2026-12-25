@@ -65,9 +65,9 @@ export component RequisitesCard inherits Card {
         spacing: root.narrow ? 6px : 4px;
         if !root.public-only: HorizontalLayout {
             spacing: 6px;
-            if root.embedded: Heading { text: @tr("My details"); font-size: 16px; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
+            if root.embedded: Heading { text: @tr("My contact card"); font-size: 16px; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
             if !root.embedded: requisites-heading := FoldHeading {
-                title: @tr("My details");
+                title: @tr("My contact card");
                 title-size: 16px;
                 title-weight: 700;
                 collapsed: root.collapsed;
@@ -77,17 +77,8 @@ export component RequisitesCard inherits Card {
             if root.embedded: IconBtn { sign: Icons.close; says: @tr("Close"); clicked => { root.dismiss(); } }
             VerticalLayout {
                 alignment: center;
-                IconBtn {
-                    width: Device.phone ? 44px : 32px;
-                    sign: Icons.contact-card;
-                    says: @tr("My contact card");
-                    clicked => { root.show-contact-card(); }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
                 requisites-help := Ask {
-                    title: @tr("My details");
+                    title: @tr("My contact card");
                     text: @tr("Wallet address (grin1): share it to get paid. Copy it or show its QR code.")
                         + "\n\n" + @tr("Message key (npub1): copy it and share it so a contact can save you.")
                         + "\n\n" + @tr("Card button: your contact card, one link or QR code with your name, wallet address and message key. Whoever opens it can save you as a contact in one step.")
@@ -99,6 +90,10 @@ export component RequisitesCard inherits Card {
                         + "\n\n" + @tr("Auto-receive: when on, payments from verified Nostr contacts can be accepted automatically. Other payments still need your approval.");
                 }
             }
+        }
+        if !root.public-only: HorizontalLayout {
+            alignment: start;
+            show-card := Btn { size: S; kind: BtnKind.tonal; leading-icon: Icons.qr; text: @tr("Show the card and its QR code"); clicked => { root.show-contact-card(); } }
         }
         AddressLine {
             groups: root.address-groups;

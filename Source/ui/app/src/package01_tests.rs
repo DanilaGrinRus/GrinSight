@@ -640,6 +640,8 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
         assert!(!settings, "Recovery imports contacts only");
         observed.borrow_mut().push(text.to_string());
     });
+    assert!(button(&app, "Save the contact book…").is_err());
+    button(&app, "Other copies")?.invoke_accessible_default_action();
     button(&app, "Save the contact book…")?.invoke_accessible_default_action();
     assert!(saved.get());
     assert!(button(&app, "Add these contacts").is_err());
@@ -739,6 +741,8 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                     recovery.invoke_accessible_default_action();
                     paint();
                     assert_eq!(recovery.accessible_checked(), Some(true));
+                    by_id(&app, "SettingsSheet::other-copies")?.invoke_accessible_default_action();
+                    paint();
                     assert!(by_id(&app, "SettingsSheet::tile").is_err());
                     close = dismiss.absolute_position();
                 } else {

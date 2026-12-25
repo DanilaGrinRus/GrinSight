@@ -1,6 +1,6 @@
-import { FormError, Divider, Btn, Muted, Icons, Segmented, Segment, FilterChips, FilterChip } from "parts.slint";
+import { FormError, Divider, Btn, Muted, Icons, Segmented, Segment, Choice, BtnKind } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
-import { Theme, Device, Settings, InvoiceFor, Pasted } from "theme.slint";
+import { Theme, Device, Settings, InvoiceFor, Pasted, Find } from "theme.slint";
 import { Field, QrView, TextBox, AddressLine, Sheet } from "flows.slint";
 
 // A Slatepack text to pass on, and — when an answer is expected — a place
@@ -44,7 +44,7 @@ export component SlateSheet inherits Sheet {
         }
     }
     Muted { text: root.note; font-size: 14px; }
-    if root.needs-session: Muted { text: @tr("Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."); font-size: 12px; }
+    if root.needs-session: Muted { text: @tr("Do not close or lock the wallet until this payment is signed."); font-size: 12px; }
     TextBox { label: @tr("Pass on this text"); read-only: true; with-files: true; with-qr: true; text: root.out; }
     if root.can-tor: Btn { busy: root.busy; busy-text: @tr("Sending…"); text: @tr("Send over Tor to the address"); clicked => { if (!root.busy) { root.tor(); } } }
     if root.resend-route-note != "": Muted { text: root.resend-route-note; font-size: 13px; wrap: word-wrap; }
@@ -108,7 +108,12 @@ export component ReceiveSheet inherits Sheet {
         }
     }
     private property <bool> wide: root.width >= 620px;
-    private property <bool> request: InvoiceFor.name != "" && !root.standard;
+    private property <string> who;
+    // The wallet takes the way that works; a contact with neither a
+    // conversation nor an address can only be given an invoice.
+    private property <bool> reachable: InvoiceFor.by-chat || InvoiceFor.address != "";
+    private property <bool> request: InvoiceFor.name != "" && root.reachable && !root.standard;
+    function anyone() { root.tab = 2; InvoiceFor.name = ""; root.standard = false; root.who = ""; }
     title-icon: Icons.incoming-payment;
     title: root.tab == 2 && InvoiceFor.name != "" ? @tr("Ask for GRIN: {}", InvoiceFor.name) : @tr("Receive");
     close-icon: true;
@@ -155,32 +160,43 @@ export component ReceiveSheet inherits Sheet {
         spacing: 12px;
         VerticalLayout {
             spacing: 6px;
-            Text { text: @tr("Ask for a sum · from whom"); color: Theme.muted; font-size: 13px; font-weight: 600; }
-            FilterChips {
-                FilterChip {
-                    text: @tr("By hand");
-                    selected: InvoiceFor.name == "";
-                    enabled: !root.busy;
-                    clicked => { root.tab = 2; InvoiceFor.name = ""; root.standard = false; }
+            if InvoiceFor.name != "": HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    alignment: center; horizontal-stretch: 1; min-width: 0px;
+                    Muted { text: @tr("Whom to ask"); font-size: 13px; }
+                    Text { text: InvoiceFor.name; color: Theme.text; font-size: 17px; font-weight: 700; overflow: elide; }
                 }
-                for name[i] in root.contacts: FilterChip {
-                    text: ContactRoutes.peer(i) >= 0
-                        ? name + (ContactRoutes.rows[i].glaux ? " · GlauxMail" : " · Nostr") : name;
-                    selected: InvoiceFor.name != "" && (i < ContactRoutes.rows.length
-                        ? InvoiceFor.contact-key == ContactRoutes.rows[i].key : InvoiceFor.name == name);
-                    enabled: !root.busy;
-                    clicked => { InvoiceFor.choose(i); }
+                VerticalLayout { alignment: center; change-person := Btn { size: S; text: @tr("Change"); enabled: !root.busy; clicked => { root.anyone(); } } }
+            }
+            if InvoiceFor.name == "" && root.contacts.length > 0: ask-whom := Field {
+                label: @tr("Whom to ask"); hint: @tr("Contact name");
+                plain: true; enabled: !root.busy; text <=> root.who;
+            }
+            if InvoiceFor.name == "" && root.contacts.length > 0: Flickable {
+                content-width: self.width;
+                content-height: people.preferred-height;
+                height: min(people.preferred-height, 190px);
+                people := VerticalLayout {
+                    width: parent.width;
+                    // a few at once; the name finds the others
+                    for name[i] in root.contacts: VerticalLayout {
+                        if i < ContactRoutes.size(root.contacts.length) && (root.who == "" ? i < 5 : Find.matches(name, root.who)): VerticalLayout {
+                            padding-bottom: 6px;
+                            person := Choice {
+                                text: name; enabled: !root.busy;
+                                clicked => { root.standard = false; root.who = ""; InvoiceFor.choose(i); }
+                            }
+                        }
+                    }
                 }
             }
+            if InvoiceFor.name == "" && root.contacts.length > 0: Muted { text: @tr("Choose nobody to make an invoice anyone can pay."); wrap: word-wrap; }
             if root.contacts.length == 0 && InvoiceFor.name == "": HorizontalLayout {
                 spacing: 10px;
                 Text { text: @tr("With a contact, the request goes to them in one press. No contacts yet."); color: Theme.muted; font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
                 VerticalLayout { alignment: center; Btn { size: S; kind: tonal; leading-icon: Icons.plus; text: @tr("Add a contact"); enabled: !root.busy; clicked => { root.add-contact(); } } }
             }
-        }
-        if InvoiceFor.name != "": Segmented {
-            ReceiveMethod { row: 0; col: 0; text: "GrinSight"; selected: !root.standard; enabled: !root.busy; clicked => { root.standard = false; } }
-            ReceiveMethod { row: 0; col: 1; text: "Slatepack"; selected: root.standard; enabled: !root.busy; clicked => { root.standard = true; } }
         }
         Field {
             hint: @tr("amount, GRIN");
@@ -190,7 +206,7 @@ export component ReceiveSheet inherits Sheet {
         Muted {
             text: root.request
                 ? (InvoiceFor.by-chat ? @tr("The request goes into your conversation with {}. They see the amount and pay it or decline; you can cancel it until it is paid.", InvoiceFor.name)
-                    : InvoiceFor.address == "" ? @tr("Add a wallet address to this contact or choose Slatepack.") : @tr("Send the request to this contact. They finish the payment after your reply."))
+                    : @tr("Send the request to this contact. They finish the payment after your reply."))
                 : (InvoiceFor.name != "" ? @tr("Make an invoice for {}: they pay it, you paste their answer here.", InvoiceFor.name)
                     : @tr("To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."));
             wrap: word-wrap;
@@ -200,8 +216,16 @@ export component ReceiveSheet inherits Sheet {
             kind: primary; size: L; busy: root.busy;
             leading-icon: root.request && InvoiceFor.by-chat ? Icons.send : Icons.ask;
             text: root.request && InvoiceFor.by-chat ? @tr("Send the request") : root.request ? @tr("Create request") : @tr("Make an invoice");
-            enabled: !root.busy && root.asked != "" && (!root.request || InvoiceFor.by-chat || InvoiceFor.address != "");
+            enabled: !root.busy && root.asked != "";
             clicked => { root.create(); }
+        }
+        if InvoiceFor.name != "" && root.reachable: HorizontalLayout {
+            alignment: start;
+            other-way := Btn {
+                size: S; kind: BtnKind.text; link-arrow: false; enabled: !root.busy;
+                text: root.standard ? @tr("Ask through GrinSight") : @tr("Another way: Slatepack text");
+                clicked => { root.standard = !root.standard; }
+            }
         }
         if Settings.till-enabled && InvoiceFor.name == "": Btn {
             text: @tr("Open the till"); enabled: !root.busy;

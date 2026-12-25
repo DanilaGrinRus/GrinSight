@@ -308,6 +308,15 @@ impl Screen {
         Ok(())
     }
 
+    /// Opens what an ordinary payment does not need.
+    fn options(&self, app: &App) -> TestResult<()> {
+        if element(app, "SendSheet::flow-outputs").is_err() {
+            element(app, "SendSheet::more-options")?.invoke_accessible_default_action();
+            slint::platform::update_timers_and_animations();
+        }
+        Ok(())
+    }
+
     fn submit(&self, app: &App) -> TestResult<()> {
         self.amount(app)?;
         let check = element(app, "SendSheet::send-check")?;
@@ -626,6 +635,7 @@ fn automatic_contact_signing_follows_settings_and_can_be_changed_per_payment() -
     assert!(bridge_check.get());
     element(&app, "SendSheet::send-next")?.invoke_accessible_default_action();
     screen.draw(390, 930);
+    screen.options(&app)?;
     let sign = "SendSheet::flow-sign";
     assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
     screen.submit(&app)?;
@@ -639,11 +649,13 @@ fn automatic_contact_signing_follows_settings_and_can_be_changed_per_payment() -
     app.set_send_to(1);
     screen.draw(390, 930);
     screen.amount(&app)?;
+    screen.options(&app)?;
     assert_eq!(element(&app, sign)?.accessible_checked(), Some(true));
     app.global::<Settings>().set_auto_finalize_contacts(false);
     app.set_send_to(0);
     screen.draw(390, 930);
     screen.amount(&app)?;
+    screen.options(&app)?;
     assert_eq!(element(&app, sign)?.accessible_checked(), Some(false));
     element(&app, sign)?.invoke_accessible_default_action();
     screen.submit(&app)?;
@@ -717,6 +729,7 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
     app.set_send_auto_fee(false);
     let button = "SendSheet::send-check";
     screen.amount(&app)?;
+    screen.options(&app)?;
     // Exercise a wide fee line while switching all static layout strings.
     app.set_send_quote_line("Netzwerkgebühr 0.023 GRIN · Empfänger erhält 999.977 · Abbuchung 1000.00".into());
     for language in ["", "ru", "de", "fr", "zh", "ja", "ko", "tr", "es"] {
@@ -787,6 +800,10 @@ fn hiding_gate_instructions_keeps_the_memo_and_fee_guard() -> Result<(), Box<dyn
     app.set_send_includes_fee(true);
     screen.draw(1000, 1800);
     let toggle = || element(&app, "SendSheet::memo-toggle");
+    assert!(toggle().is_err(), "an exchange is not part of the first step");
+    screen.amount(&app)?;
+    screen.options(&app)?;
+    screen.draw(1000, 1800);
     toggle()?.invoke_accessible_default_action();
     screen.draw(1000, 1800);
     let field = ElementHandle::find_by_accessible_label(&app, "Your MEMO on Gate")
@@ -871,6 +888,7 @@ fn typing_and_share_controls_fill_the_amount_without_submitting() -> Result<(), 
     }
     assert_eq!(app.get_send_amount().as_str(), "0,132512485");
 
+    screen.options(&app)?;
     element(&app, "SendSheet::send-share-ten")?.invoke_accessible_default_action();
     assert_eq!(app.get_send_amount().as_str(), "0.831287994");
     element(&app, "SendSheet::send-share-twenty-five")?.invoke_accessible_default_action();

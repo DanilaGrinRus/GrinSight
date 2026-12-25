@@ -689,8 +689,8 @@ msgstr "자동으로 다시 보냅니다. 연결을 확인하세요. 최근 결�
 msgid "Keep it reserved"
 msgstr "예약 유지"
 
-msgid "Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."
-msgstr "이 결제에 서명할 때까지 지갑을 잠금 해제 상태로 두세요. 닫거나 잠그면 서명 세션이 끝납니다."
+msgid "Do not close or lock the wallet until this payment is signed."
+msgstr "이 결제에 서명할 때까지 지갑을 닫거나 잠그지 마세요."
 
 msgid "Key copied"
 msgstr "키를 복사했습니다"
@@ -812,9 +812,6 @@ msgstr "더 보기"
 
 msgid "My bridges"
 msgstr "내 브리지"
-
-msgid "My details"
-msgstr "내 정보"
 
 #. runtime
 msgid "NETWORK UNKNOWN"
@@ -1977,8 +1974,8 @@ msgid "Tor for messages: not set up — payments go by hand"
 msgstr "메시지용 Tor: 설정되지 않았습니다. 결제는 수동으로 전달합니다."
 
 #. runtime
-msgid "Tor for messages: not started — create a message key under My details"
-msgstr "메시지용 Tor: 시작되지 않았습니다. ‘내 정보’에서 메시지 키를 만드세요."
+msgid "Tor for messages: not started — create a message key under My contact card"
+msgstr "메시지용 Tor: 시작되지 않았습니다. ‘내 연락처 카드’에서 메시지 키를 만드세요."
 
 #. runtime
 msgid "Tor for messages: not working — see Problems"
@@ -2350,8 +2347,8 @@ msgid "contested — check it"
 msgstr "불일치 — 확인하세요"
 
 #. runtime
-msgid "create a message key first (My details)"
-msgstr "먼저 메시지 키를 만드세요 (내 정보)"
+msgid "create a message key first (My contact card)"
+msgstr "먼저 메시지 키를 만드세요 (내 연락처 카드)"
 
 #. runtime
 msgid "cut short"
@@ -2875,8 +2872,8 @@ msgid "Chat service ready. Messages use Tor."
 msgstr "채팅 서비스가 준비되었습니다. 메시지는 Tor를 사용합니다."
 
 #. runtime
-msgid "Create a message key under My details to start chat."
-msgstr "채팅하려면 내 정보에서 메시지 키를 만드세요."
+msgid "Create a message key under My contact card to start chat."
+msgstr "채팅하려면 ‘내 연락처 카드’에서 메시지 키를 만드세요."
 
 #. runtime
 msgid "Connecting directly to the chat relay…"
@@ -4060,8 +4057,8 @@ msgstr "카드는 짧은 텍스트입니다. GrinSight가 있는 사람은 이�
 msgid "Could not open Android sharing. You can copy the link."
 msgstr "Android 공유 창을 열지 못했습니다. 링크를 복사할 수 있습니다."
 
-msgid "Create a Nostr message key in My details to make a contact card."
-msgstr "연락처 카드를 만들려면 ‘내 정보’에서 Nostr 메시지 키를 생성하세요."
+msgid "Create a Nostr message key first: the button is in “My contact card” on the main screen."
+msgstr "먼저 Nostr 메시지 키를 만드세요. 버튼은 기본 화면의 ‘내 연락처 카드’에 있습니다."
 
 msgid "Current address"
 msgstr "현재 주소"
@@ -5736,10 +5733,6 @@ msgstr "GrinSight 요청, 답변 또는 Slatepack을 붙여넣으세요"
 msgid "Read payment text"
 msgstr "결제 텍스트 읽기"
 
-#. runtime
-msgid "Add a wallet address to this contact or choose Slatepack."
-msgstr "이 연락처에 지갑 주소를 추가하거나 Slatepack을 선택하세요."
-
 msgid "Send the request to this contact. They finish the payment after your reply."
 msgstr "이 연락처에 요청을 보내세요. 상대방이 내 답변을 받으면 결제를 완료합니다."
 
@@ -5880,8 +5873,8 @@ msgstr "“받기”를 누르면 grin1 주소와 QR 코드를 보여 주거나 
 msgid "Where is my address?"
 msgstr "내 주소는 어디에 있나요?"
 
-msgid "My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
-msgstr "내 정보에 grin1 주소, 공개 Nostr 키와 그 QR 코드가 있습니다. 돈을 보내 줄 사람에게 알려 주세요. 비밀 정보가 아닙니다."
+msgid "My contact card holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
+msgstr "‘내 연락처 카드’에 grin1 주소, 공개 Nostr 키와 그 QR 코드가 있습니다. 돈을 보내 줄 사람에게 알려 주세요. 비밀 정보가 아닙니다."
 
 msgid "How are payments delivered?"
 msgstr "결제는 어떻게 전달되나요?"
@@ -7422,8 +7415,8 @@ msgstr "Gate는 모든 사용자의 GRIN을 한 주소로 받습니다. 누구�
 msgid "1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."
 msgstr "1. Gate에서 자산 → 입금 → GRIN을 열고 grin1… 주소와 MEMO를 복사하세요."
 
-msgid "2. Paste Gate's address above as the recipient."
-msgstr "2. 위의 받는 주소에 Gate 주소를 붙여 넣으세요."
+msgid "2. Paste Gate's address as the recipient."
+msgstr "2. 받는 주소로 Gate 주소를 붙여 넣으세요."
 
 msgid "3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."
 msgstr "3. 금액은 정수 GRIN, 점, MEMO입니다: MEMO가 722413이고 약 10 GRIN이면 10.722413입니다. 아래에 MEMO를 입력하면 지갑이 금액을 채웁니다."
@@ -7661,12 +7654,6 @@ msgstr "첫 메시지를 쓰세요"
 msgid "The message is too long for a group: shorten it"
 msgstr "그룹에 보내기에는 메시지가 너무 깁니다. 줄여 주세요"
 
-msgid "Your name on the contact card"
-msgstr "명함에 표시될 이름"
-
-msgid "Classic"
-msgstr "클래식"
-
 msgid "My contacts"
 msgstr "내 연락처"
 
@@ -7881,9 +7868,6 @@ msgstr "· Tor로 전달 실패: {}"
 msgid "you pass the text on yourself"
 msgstr "텍스트를 직접 전달"
 
-msgid "Journal"
-msgstr "기록"
-
 msgid "The reply"
 msgstr "답장"
 
@@ -7899,9 +7883,6 @@ msgstr "예"
 
 msgid "Next: check"
 msgstr "다음: 확인"
-
-msgid "Ask for a sum · from whom"
-msgstr "금액 요청 · 누구에게"
 
 msgid "Every operation of this wallet"
 msgstr "이 지갑의 모든 작업"
@@ -8029,17 +8010,8 @@ msgstr "알림이 켜져 있습니다"
 msgid "Not published"
 msgstr "게시되지 않음"
 
-msgid "Journal: contacts"
-msgstr "기록: 연락처"
-
 msgid "Nothing yet in this session."
 msgstr "이번 세션에는 아직 없습니다."
-
-msgid "Journal: listings"
-msgstr "기록: 게시물"
-
-msgid "Journal: address book"
-msgstr "기록: 주소록"
 
 msgid "Compare new contacts"
 msgstr "새 연락처 확인"
@@ -10957,9 +10929,6 @@ msgstr "코인은 파일에 없습니다. 복구 단어로 복원합니다."
 msgid "Type or paste the path of the .gst file."
 msgstr ".gst 파일의 경로를 입력하거나 붙여 넣으세요."
 
-msgid "Save an encrypted copy or check one"
-msgstr "암호화된 사본을 저장하거나 확인"
-
 #. runtime
 msgid "No copy of this wallet has been checked yet."
 msgstr "이 지갑의 사본을 아직 확인하지 않았습니다."
@@ -12395,8 +12364,8 @@ msgstr "숨김 및 차단"
 msgid "Nothing waits for you."
 msgstr "처리할 항목이 없습니다."
 
-msgid "The journal lasts until the wallet is closed. Accepted payments stay in “All payments”."
-msgstr "기록은 지갑을 닫을 때까지 유지됩니다. 수락한 결제는 “모든 결제”에 남습니다."
+msgid "The list lasts until the wallet is closed. Accepted payments stay in “All payments”."
+msgstr "목록은 지갑을 닫을 때까지 유지됩니다. 수락한 결제는 “모든 결제”에 남습니다."
 
 msgid "Your decisions"
 msgstr "내 결정"
@@ -12412,3 +12381,43 @@ msgstr "연락처 카드"
 #. runtime
 msgid "Over Tor"
 msgstr "Tor를 통해"
+
+msgid "Decisions"
+msgstr "결정"
+
+msgid "More options"
+msgstr "추가 옵션"
+
+msgid "Fewer options"
+msgstr "옵션 숨기기"
+
+msgid "Whom to ask"
+msgstr "요청할 상대"
+
+msgid "Choose nobody to make an invoice anyone can pay."
+msgstr "아무도 선택하지 않으면 누구나 결제할 수 있는 청구서를 만듭니다."
+
+msgid "Another way: Slatepack text"
+msgstr "다른 방법: Slatepack 텍스트"
+
+msgid "Ask through GrinSight"
+msgstr "GrinSight로 요청"
+
+msgid "Other copies"
+msgstr "다른 사본"
+
+msgid "Hide other copies"
+msgstr "다른 사본 숨기기"
+
+msgid "For experts"
+msgstr "전문가용"
+
+msgid "Hide technical details"
+msgstr "기술 정보 숨기기"
+
+msgid "Show the card and its QR code"
+msgstr "카드와 QR 코드 보기"
+
+#. runtime
+msgid "Add a wallet address to this contact or choose Slatepack."
+msgstr "이 연락처에 지갑 주소를 추가하거나 Slatepack을 선택하세요."

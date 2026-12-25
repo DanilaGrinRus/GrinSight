@@ -2464,7 +2464,7 @@ fn name_note(c: &ContactRec, ready: bool, nostr_on: bool) -> &'static str {
     } else if !nostr_on {
         tr("Nostr is turned off.", "Nostr выключен.")
     } else if !ready {
-        tr("create a message key first (My details)", "сначала создайте ключ для сообщений («Мои реквизиты»)")
+        tr("create a message key first (My contact card)", "сначала создайте ключ для сообщений («Моя визитка»)")
     } else {
         ""
     }

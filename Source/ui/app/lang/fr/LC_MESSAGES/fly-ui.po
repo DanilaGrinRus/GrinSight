@@ -689,8 +689,8 @@ msgstr "Le portefeuille renvoie automatiquement le paiement. Vérifiez la connex
 msgid "Keep it reserved"
 msgstr "Maintenir la réserve"
 
-msgid "Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."
-msgstr "Gardez le portefeuille déverrouillé jusqu’à la signature du paiement. Fermer ou verrouiller le portefeuille met fin à la session de signature."
+msgid "Do not close or lock the wallet until this payment is signed."
+msgstr "Ne fermez pas et ne verrouillez pas le portefeuille avant la signature du paiement."
 
 msgid "Key copied"
 msgstr "Clé copiée"
@@ -812,9 +812,6 @@ msgstr "Plus"
 
 msgid "My bridges"
 msgstr "Mes ponts"
-
-msgid "My details"
-msgstr "Mes coordonnées"
 
 #. runtime
 msgid "NETWORK UNKNOWN"
@@ -1977,8 +1974,8 @@ msgid "Tor for messages: not set up — payments go by hand"
 msgstr "Tor pour les messages : non configuré. Les paiements se transmettent à la main."
 
 #. runtime
-msgid "Tor for messages: not started — create a message key under My details"
-msgstr "Tor pour les messages : non démarré. Créez une clé de message dans « Mes coordonnées »."
+msgid "Tor for messages: not started — create a message key under My contact card"
+msgstr "Tor pour les messages : non démarré. Créez une clé de message dans « Ma carte de contact »."
 
 #. runtime
 msgid "Tor for messages: not working — see Problems"
@@ -2350,8 +2347,8 @@ msgid "contested — check it"
 msgstr "contesté — vérifiez"
 
 #. runtime
-msgid "create a message key first (My details)"
-msgstr "créez d’abord une clé de message (Mes coordonnées)"
+msgid "create a message key first (My contact card)"
+msgstr "créez d’abord une clé de message (Ma carte de contact)"
 
 #. runtime
 msgid "cut short"
@@ -2875,8 +2872,8 @@ msgid "Chat service ready. Messages use Tor."
 msgstr "Service de chat prêt. Les messages passent par Tor."
 
 #. runtime
-msgid "Create a message key under My details to start chat."
-msgstr "Pour discuter, créez une clé de message dans vos coordonnées."
+msgid "Create a message key under My contact card to start chat."
+msgstr "Pour discuter, créez une clé de message dans « Ma carte de contact »."
 
 #. runtime
 msgid "Connecting directly to the chat relay…"
@@ -4060,8 +4057,8 @@ msgstr "La carte est un court texte. Une personne qui a GrinSight le colle, le p
 msgid "Could not open Android sharing. You can copy the link."
 msgstr "Impossible d’ouvrir le menu de partage Android. Vous pouvez copier le lien."
 
-msgid "Create a Nostr message key in My details to make a contact card."
-msgstr "Créez une clé de messagerie Nostr dans « Mes coordonnées » pour créer une carte de contact."
+msgid "Create a Nostr message key first: the button is in “My contact card” on the main screen."
+msgstr "Créez d’abord une clé de messagerie Nostr : le bouton est dans « Ma carte de contact » sur l’écran principal."
 
 msgid "Current address"
 msgstr "Adresse actuelle"
@@ -5725,10 +5722,6 @@ msgstr "Collez une demande GrinSight, sa réponse ou un Slatepack"
 msgid "Read payment text"
 msgstr "Lire le texte du paiement"
 
-#. runtime
-msgid "Add a wallet address to this contact or choose Slatepack."
-msgstr "Ajoutez une adresse de portefeuille à ce contact ou choisissez Slatepack."
-
 msgid "Send the request to this contact. They finish the payment after your reply."
 msgstr "Envoyez la demande à ce contact. Il finalisera le paiement après votre réponse."
 
@@ -5880,8 +5873,8 @@ msgstr "Appuyez sur « Recevoir » pour afficher votre adresse grin1 et son code
 msgid "Where is my address?"
 msgstr "Où est mon adresse ?"
 
-msgid "My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
-msgstr "Mes coordonnées contiennent votre adresse grin1, votre clé Nostr publique et leurs codes QR. Donnez-les à qui vous paie : elles ne sont pas secrètes."
+msgid "My contact card holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
+msgstr "« Ma carte de contact » contient votre adresse grin1, votre clé Nostr publique et leurs codes QR. Donnez-les à qui vous paie : elles ne sont pas secrètes."
 
 msgid "How are payments delivered?"
 msgstr "Comment les paiements sont-ils livrés ?"
@@ -7422,8 +7415,8 @@ msgstr "Gate reçoit les GRIN de tous ses utilisateurs à une seule adresse. Ell
 msgid "1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."
 msgstr "1. Sur Gate, ouvrez Actifs → Dépôt → GRIN et copiez l’adresse grin1… et votre MEMO."
 
-msgid "2. Paste Gate's address above as the recipient."
-msgstr "2. Collez l’adresse de Gate ci-dessus comme destinataire."
+msgid "2. Paste Gate's address as the recipient."
+msgstr "2. Indiquez l’adresse de Gate comme destinataire."
 
 msgid "3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."
 msgstr "3. Le montant, c’est des GRIN entiers, un point, votre MEMO : avec le MEMO 722413 et environ 10 GRIN, c’est 10.722413. Saisissez le MEMO ci-dessous, le portefeuille écrit le montant."
@@ -7661,12 +7654,6 @@ msgstr "Écrivez le premier message"
 msgid "The message is too long for a group: shorten it"
 msgstr "Le message est trop long pour un groupe : raccourcissez-le"
 
-msgid "Your name on the contact card"
-msgstr "Votre nom sur la carte de contact"
-
-msgid "Classic"
-msgstr "Classique"
-
 msgid "My contacts"
 msgstr "Mes contacts"
 
@@ -7881,9 +7868,6 @@ msgstr "· n’ont pas passé Tor : {}"
 msgid "you pass the text on yourself"
 msgstr "vous transmettez le texte vous-même"
 
-msgid "Journal"
-msgstr "Journal"
-
 msgid "The reply"
 msgstr "La réponse"
 
@@ -7899,9 +7883,6 @@ msgstr "oui"
 
 msgid "Next: check"
 msgstr "Suivant : vérifier"
-
-msgid "Ask for a sum · from whom"
-msgstr "Demander une somme · à qui"
 
 msgid "Every operation of this wallet"
 msgstr "Toutes les opérations de ce portefeuille"
@@ -8029,17 +8010,8 @@ msgstr "Avis activés"
 msgid "Not published"
 msgstr "Non publié"
 
-msgid "Journal: contacts"
-msgstr "Journal : contacts"
-
 msgid "Nothing yet in this session."
 msgstr "Rien encore dans cette session."
-
-msgid "Journal: listings"
-msgstr "Journal : annonces"
-
-msgid "Journal: address book"
-msgstr "Journal : carnet d’adresses"
 
 msgid "Compare new contacts"
 msgstr "Vérifier les nouveaux"
@@ -10957,9 +10929,6 @@ msgstr "Les pièces ne sont pas dans le fichier : elles se restaurent à partir 
 msgid "Type or paste the path of the .gst file."
 msgstr "Saisissez ou collez le chemin du fichier .gst."
 
-msgid "Save an encrypted copy or check one"
-msgstr "Enregistrer une copie chiffrée ou en vérifier une"
-
 #. runtime
 msgid "No copy of this wallet has been checked yet."
 msgstr "Aucune copie de ce portefeuille n’a encore été vérifiée."
@@ -12395,8 +12364,8 @@ msgstr "Masqués et bloqués"
 msgid "Nothing waits for you."
 msgstr "Rien n’attend votre décision."
 
-msgid "The journal lasts until the wallet is closed. Accepted payments stay in “All payments”."
-msgstr "Le journal dure jusqu’à la fermeture du portefeuille. Les paiements acceptés restent dans « Tous les paiements »."
+msgid "The list lasts until the wallet is closed. Accepted payments stay in “All payments”."
+msgstr "La liste dure jusqu’à la fermeture du portefeuille. Les paiements acceptés restent dans « Tous les paiements »."
 
 msgid "Your decisions"
 msgstr "Vos décisions"
@@ -12412,3 +12381,43 @@ msgstr "carte de contact"
 #. runtime
 msgid "Over Tor"
 msgstr "Par Tor"
+
+msgid "Decisions"
+msgstr "Décisions"
+
+msgid "More options"
+msgstr "Plus d’options"
+
+msgid "Fewer options"
+msgstr "Moins d’options"
+
+msgid "Whom to ask"
+msgstr "À qui demander"
+
+msgid "Choose nobody to make an invoice anyone can pay."
+msgstr "Ne choisissez personne pour créer une facture que n’importe qui peut payer."
+
+msgid "Another way: Slatepack text"
+msgstr "Autre moyen : texte Slatepack"
+
+msgid "Ask through GrinSight"
+msgstr "Demander par GrinSight"
+
+msgid "Other copies"
+msgstr "Autres copies"
+
+msgid "Hide other copies"
+msgstr "Masquer les autres copies"
+
+msgid "For experts"
+msgstr "Pour les experts"
+
+msgid "Hide technical details"
+msgstr "Masquer les détails techniques"
+
+msgid "Show the card and its QR code"
+msgstr "Afficher la carte et son code QR"
+
+#. runtime
+msgid "Add a wallet address to this contact or choose Slatepack."
+msgstr "Ajoutez une adresse de portefeuille à ce contact ou choisissez Slatepack."

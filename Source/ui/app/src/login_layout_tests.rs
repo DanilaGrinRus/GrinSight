@@ -603,7 +603,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     let paint = || { crate::keys_tests::draw(&window); };
     let exists = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
     paint();
-    button(&app, "My details")?.invoke_accessible_default_action();
+    button(&app, "My contact card")?.invoke_accessible_default_action();
     paint();
     button(&app, "GlauxMail")?.invoke_accessible_default_action();
     paint();

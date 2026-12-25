@@ -168,10 +168,7 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         press(&app, "Create a Nostr key: one click")?;
         press(&app, "Create a wallet")?;
         assert!(!onboarding.get_open() && onboarding.get_pending() && onboarding.get_key_due() && onboarding.get_key_quiet());
-        assert!(onboarding.get_answered() && onboarding.get_ways_due());
-        // 0.5.3B: then, on a computer, the interface and the card name, before the three ways
-        assert!(onboarding.get_interface_due());
-        onboarding.set_interface_due(false);
+        assert!(onboarding.get_answered() && !onboarding.get_ways_open());
     }
     assert_eq!(created.get(), 2);
     app.hide()?;
@@ -179,34 +176,8 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
 }
 
 #[test]
-fn the_new_wallet_asks_the_interface_first_and_switches_it_at_once() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("onboarding_tests::the_new_wallet_asks_the_interface_first_and_switches_it_at_once");
-    let window = crate::keys_tests::window()?;
-    let app = App::new()?;
-    crate::set_language(&app, "en");
-    app.show()?;
-    window.set_size(PhysicalSize::new(1100, 760));
-    let paint = || { crate::keys_tests::draw(&window); };
-    let onboarding = app.global::<Onboarding>();
-    onboarding.set_interface_due(true);
-    onboarding.set_ways_due(true);
-    app.set_page(1);
-    app.set_sheet(0);
-    paint();
-    assert!(shown(&app, "My contact card"));
-    assert!(!shown(&app, "Three ways to pay"));
-    assert!(!shown(&app, "Classic") && !shown(&app, "Adaptive"));
-    press(&app, "Done")?;
-    paint();
-    assert!(!onboarding.get_interface_due());
-    assert!(shown(&app, "Three ways to pay"));
-    app.hide()?;
-    Ok(())
-}
-
-#[test]
-fn the_new_wallet_shows_the_three_ways_once_with_its_own_state() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("onboarding_tests::the_new_wallet_shows_the_three_ways_once_with_its_own_state");
+fn the_three_ways_stand_with_the_state_of_this_wallet() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("onboarding_tests::the_three_ways_stand_with_the_state_of_this_wallet");
     let window = crate::keys_tests::window()?;
     let app = App::new()?;
     crate::set_language(&app, "en");
@@ -217,7 +188,7 @@ fn the_new_wallet_shows_the_three_ways_once_with_its_own_state() -> Result<(), B
     window.set_size(PhysicalSize::new(1100, 760));
     let paint = || { crate::keys_tests::draw(&window); };
     let onboarding = app.global::<Onboarding>();
-    onboarding.set_ways_due(true);
+    onboarding.set_ways_open(true);
     app.set_address_full("grin1example".into());
     app.set_page(1);
     app.set_sheet(0);
@@ -226,12 +197,12 @@ fn the_new_wallet_shows_the_three_ways_once_with_its_own_state() -> Result<(), B
     assert!(shown(&app, "Three ways to pay"));
     press(&app, "Create a Nostr key")?;
     assert_eq!(keys.get(), 1);
-    assert!(onboarding.get_ways_due());
+    assert!(onboarding.get_ways_open());
     // the second way opens the wallet's own key and closes for good
     press(&app, "My key and QR code")?;
     paint();
     assert_eq!(app.get_sheet(), 4);
-    assert!(!onboarding.get_ways_due());
+    assert!(!onboarding.get_ways_open());
     app.set_sheet(0);
     paint();
     assert!(!shown(&app, "My key and QR code"));
@@ -249,7 +220,7 @@ fn ways_footer_stays_above_phone_navigation() -> Result<(), Box<dyn std::error::
     app.show()?;
     let onboarding = app.global::<Onboarding>();
     onboarding.set_answered(true);
-    onboarding.set_ways_due(true);
+    onboarding.set_ways_open(true);
     app.set_page(1);
     app.set_sheet(0);
 
@@ -278,7 +249,7 @@ fn ways_footer_stays_above_phone_navigation() -> Result<(), Box<dyn std::error::
         assert!(size.width > 0. && pos.x >= 0. && pos.x + size.width <= width as f32 - right);
     }
     press(&app, "Got it")?;
-    assert!(!onboarding.get_ways_due());
+    assert!(!onboarding.get_ways_open());
     app.hide()?;
     Ok(())
 }

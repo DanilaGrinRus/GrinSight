@@ -165,9 +165,6 @@ msgstr "Часть файлов входящих не прошла провер�
 msgid "Archive damaged messages"
 msgstr "Архивировать повреждённые сообщения"
 
-msgid "My details"
-msgstr "Мои реквизиты"
-
 msgid "Back"
 msgstr "Назад"
 
@@ -747,8 +744,8 @@ msgstr "Все контакты"
 msgid "To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "Чтобы запросить GRIN, передайте счёт плательщику. Держите кошелёк открытым, пока не вставите ответ и не завершите счёт."
 
-msgid "Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."
-msgstr "Держите кошелёк открытым до подписания платежа. Закрытие или блокировка завершат сеанс подписи."
+msgid "Do not close or lock the wallet until this payment is signed."
+msgstr "Не закрывайте и не блокируйте кошелёк, пока платёж не подписан."
 
 msgid "Make an invoice"
 msgstr "Выставить счёт"
@@ -1144,7 +1141,7 @@ msgid "Contact list"
 msgstr "Контакты"
 
 msgid "Problem log"
-msgstr "Журнал"
+msgstr "Список неполадок"
 
 msgid "Allow a short password"
 msgstr "Разрешить простой пароль"
@@ -1461,8 +1458,8 @@ msgstr "Скопировать визитку"
 msgid "The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."
 msgstr "Визитка — короткий текст. Человек с GrinSight вставляет его, берёт из файла или сканирует QR-код телефоном; сайт не нужен."
 
-msgid "Create a Nostr message key in My details to make a contact card."
-msgstr "Создайте ключ сообщений Nostr в «Моих реквизитах», чтобы сделать визитку."
+msgid "Create a Nostr message key first: the button is in “My contact card” on the main screen."
+msgstr "Сначала создайте ключ сообщений Nostr: кнопка в «Моей визитке» на главной."
 
 msgid "Current address"
 msgstr "Текущий адрес"
@@ -2562,9 +2559,6 @@ msgstr "Вставьте запрос GrinSight, ответ на него или
 msgid "Read payment text"
 msgstr "Прочитать текст платежа"
 
-msgid "Add a wallet address to this contact or choose Slatepack."
-msgstr "Добавьте контакту адрес кошелька или выберите Slatepack."
-
 msgid "Send the request to this contact. They finish the payment after your reply."
 msgstr "Передайте запрос контакту. Получив ваш ответ, он завершит платёж."
 
@@ -2631,8 +2625,8 @@ msgstr "Нажмите «Получить», чтобы показать адр�
 msgid "Where is my address?"
 msgstr "Где мой адрес?"
 
-msgid "My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
-msgstr "В «Моих реквизитах» — ваш адрес grin1, публичный ключ Nostr и их QR-коды. Давайте их тем, кто вам платит: они не секретны."
+msgid "My contact card holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
+msgstr "В «Моей визитке» — ваш адрес grin1, публичный ключ Nostr и их QR-коды. Давайте их тем, кто вам платит: они не секретны."
 
 msgid "How are payments delivered?"
 msgstr "Как доставляются платежи?"
@@ -3328,22 +3322,22 @@ msgid "The open wallet is locked; this one opens with its password."
 msgstr "Открытый кошелёк закрыт; этот открывается своим паролем."
 
 msgid "Hi! Glad you dropped by."
-msgstr "Привет! Рад, что заглянул."
+msgstr "Здравствуйте! Рады, что вы заглянули."
 
 msgid "This is a wallet for Grin. A couple of minutes and it is ready: three short windows, then the wallet is created or restored from its words."
 msgstr "Это кошелёк для Grin. Пара минут — и он готов: три коротких окна, потом кошелёк создаётся или восстанавливается по словам."
 
 msgid "Do you already know Grin?"
-msgstr "Ты уже знаком с Grin?"
+msgstr "Вы уже знакомы с Grin?"
 
 msgid "Yes, I do"
-msgstr "Да, знаком"
+msgstr "Да"
 
 msgid "straight to the setup"
 msgstr "сразу к настройке"
 
 msgid "No, tell me"
-msgstr "Нет, расскажи"
+msgstr "Нет, расскажите"
 
 msgid "3 cards, about a minute"
 msgstr "3 карточки, около минуты"
@@ -3382,7 +3376,7 @@ msgid "And what is grin1…?"
 msgstr "А что такое grin1…?"
 
 msgid "Not an address in the chain but a key to reach you over Tor: another wallet finds yours by it. The chain never sees it."
-msgstr "Не адрес в блокчейне, а ключ, чтобы достучаться до тебя через Tor: по нему другой кошелёк находит твой. В цепочке его нет."
+msgstr "Не адрес в блокчейне, а ключ, чтобы связаться с вами через Tor: по нему другой кошелёк находит ваш. В цепочке его нет."
 
 msgid "The 24 words are the money. Whoever knows the words owns the coins; lose the words and the coins are lost."
 msgstr "24 слова — это и есть деньги. Кто знает слова, тот владеет монетами; потерял слова — потерял монеты."
@@ -3397,19 +3391,19 @@ msgid "What Tor gives"
 msgstr "Что даёт Tor"
 
 msgid "nodes and relays don't see your IP address"
-msgstr "ноды и релеи не видят твой IP-адрес"
+msgstr "ноды и релеи не видят ваш IP-адрес"
 
 msgid "the other side doesn't see where you are either"
-msgstr "собеседник тоже не видит, где ты"
+msgstr "собеседник тоже не видит, где вы"
 
 msgid "your provider sees only that you use Tor"
-msgstr "провайдер видит только, что ты пользуешься Tor"
+msgstr "провайдер видит только, что вы пользуетесь Tor"
 
 msgid "What Tor does not give"
 msgstr "Чего Tor не даёт"
 
 msgid "the receiver still knows the amount and that it came from you"
-msgstr "получатель всё равно знает сумму и что платил ты"
+msgstr "получатель всё равно знает сумму и что платили вы"
 
 msgid "it does not protect an infected computer"
 msgstr "не защитит заражённый компьютер"
@@ -3421,25 +3415,25 @@ msgid "Three ways to pay"
 msgstr "Три способа заплатить"
 
 msgid "The wallet can do all three; you choose for each payment."
-msgstr "Кошелёк умеет все три; выбираешь для каждого платежа."
+msgstr "Кошелёк умеет все три; способ выбирается для каждого платежа."
 
 msgid "To a contact"
 msgstr "Контакту"
 
 msgid "Pick a person from the list: the wallets agree by themselves through encrypted messages."
-msgstr "Выбираешь человека из списка — кошельки договариваются сами через зашифрованные сообщения."
+msgstr "Выберите человека из списка: кошельки договорятся сами через зашифрованные сообщения."
 
 msgid "By grin1…"
 msgstr "По grin1…"
 
 msgid "Paste the receiver's key: the payment goes straight to their wallet while it is online."
-msgstr "Вставляешь ключ получателя — платёж идёт прямо к его кошельку, пока тот в сети."
+msgstr "Вставьте ключ получателя: платёж идёт прямо к его кошельку, пока тот в сети."
 
 msgid "As text (Slatepack)"
 msgstr "Текстом (Slatepack)"
 
 msgid "Copy a block of text and pass it any way: a messenger, mail. It always works."
-msgstr "Копируешь блок текста и пересылаешь как угодно: мессенджер, почта. Работает всегда."
+msgstr "Скопируйте блок текста и перешлите как угодно: мессенджер, почта. Работает всегда."
 
 msgid "by hand"
 msgstr "вручную"
@@ -3490,7 +3484,7 @@ msgid "blocks wait until Tor is checked: 1–2 minutes"
 msgstr "блоки ждут проверки Tor: 1–2 минуты"
 
 msgid "Next come the 24 words. The words are the money: write them on paper and show them to no one."
-msgstr "Дальше будут 24 слова. Слова — это деньги: запиши их на бумаге и никому не показывай."
+msgstr "Дальше будут 24 слова. Слова — это деньги: запишите их на бумаге и никому не показывайте."
 
 msgid "Skip the cards"
 msgstr "Пропустить карточки"
@@ -3505,13 +3499,13 @@ msgid "My key and QR code"
 msgstr "Мой ключ и QR-код"
 
 msgid "This is how they stand on your wallet now. Each opens its own window."
-msgstr "Так они выглядят на твоём кошельке сейчас. Каждый открывает своё окно."
+msgstr "Так они выглядят на вашем кошельке сейчас. Каждый открывает своё окно."
 
 msgid "Tor is still connecting; until then payments go as text."
 msgstr "Tor ещё подключается; пока платежи идут текстом."
 
 msgid "The key is ready. Add the first contact: send them your card, or take theirs."
-msgstr "Ключ готов. Добавь первый контакт: отправь свою карточку или возьми чужую."
+msgstr "Ключ готов. Добавьте первый контакт: отправьте свою визитку или возьмите чужую."
 
 msgid "Your wallet takes payments to this key over Tor while it is open."
 msgstr "Пока кошелёк открыт, он принимает платежи на этот ключ через Tor."
@@ -3520,10 +3514,10 @@ msgid "The key is ready. Contacts: {}"
 msgstr "Ключ готов. Контактов: {}"
 
 msgid "Works always: copy the text and pass it any way, then paste the answer."
-msgstr "Работает всегда: копируешь текст, передаёшь как угодно, потом вставляешь ответ."
+msgstr "Работает всегда: скопируйте текст, передайте как угодно, потом вставьте ответ."
 
 msgid "No Nostr key yet: create it, and contacts can write and pay to you."
-msgstr "Ключа Nostr пока нет: создай его, и контакты смогут писать и платить тебе."
+msgstr "Ключа Nostr пока нет: создайте его, и контакты смогут писать и платить вам."
 
 msgid "Create a Nostr key"
 msgstr "Создать ключ Nostr"
@@ -3561,8 +3555,8 @@ msgstr "Gate принимает GRIN всех пользователей на о
 msgid "1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."
 msgstr "1. На Gate откройте «Активы» → «Пополнить» → GRIN и скопируйте адрес grin1… и ваш MEMO."
 
-msgid "2. Paste Gate's address above as the recipient."
-msgstr "2. Вставьте адрес Gate выше как адрес получателя."
+msgid "2. Paste Gate's address as the recipient."
+msgstr "2. Адресом получателя укажите адрес Gate."
 
 msgid "3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."
 msgstr "3. Сумма — это целые GRIN, точка и ваш MEMO: при MEMO 722413 и примерно 10 GRIN это 10.722413. Введите MEMO ниже — кошелёк сам подставит сумму."
@@ -3710,9 +3704,6 @@ msgstr "Первое сообщение"
 
 msgid "Create and send"
 msgstr "Создать и отправить"
-
-msgid "Your name on the contact card"
-msgstr "Ваше имя на визитке"
 
 msgid "My contacts"
 msgstr "Мои контакты"
@@ -3930,9 +3921,6 @@ msgstr "текст передаёте сами"
 msgid "Amount"
 msgstr "Сумма"
 
-msgid "Journal"
-msgstr "Журнал"
-
 msgid "The reply"
 msgstr "Ответ"
 
@@ -3947,9 +3935,6 @@ msgstr "да"
 
 msgid "Next: check"
 msgstr "Далее: проверка"
-
-msgid "Ask for a sum · from whom"
-msgstr "Запросить сумму · у кого"
 
 msgid "Every operation of this wallet"
 msgstr "Все операции этого кошелька"
@@ -3982,7 +3967,7 @@ msgid "Servers that keep Nostr messages. The wallet listens on all of its list; 
 msgstr "Серверы, где хранятся сообщения Nostr. Кошелёк слушает все релеи своего списка; платёж контакта дойдёт, если у вас есть хотя бы один общий релей."
 
 msgid "Sync log"
-msgstr "Журнал синхронизации"
+msgstr "Синхронизация"
 
 msgid "Use saved bridges"
 msgstr "Взять из запаса"
@@ -4036,7 +4021,7 @@ msgid "Leave"
 msgstr "Покинуть"
 
 msgid "Notices are off: they are kept in the journals, no counters"
-msgstr "Уведомления выключены: они копятся в журналах, без счётчиков"
+msgstr "Уведомления выключены: они копятся в списках, без счётчиков"
 
 msgid "Listings"
 msgstr "Объявления"
@@ -4047,17 +4032,8 @@ msgstr "Уведомления включены"
 msgid "Not published"
 msgstr "Не опубликовано"
 
-msgid "Journal: contacts"
-msgstr "Журнал: контакты"
-
 msgid "Nothing yet in this session."
 msgstr "В этом сеансе пока ничего."
-
-msgid "Journal: listings"
-msgstr "Журнал: объявления"
-
-msgid "Journal: address book"
-msgstr "Журнал: адресная книга"
 
 msgid "Compare new contacts"
 msgstr "Сверять новых"
@@ -4153,7 +4129,7 @@ msgid "Add a contact by key (npub1…)."
 msgstr "Добавьте контакт по ключу npub1…"
 
 msgid "Notification history"
-msgstr "Журнал уведомлений"
+msgstr "Прошлые уведомления"
 
 msgid "Synced in {}"
 msgstr "Синхронизировано за {}"
@@ -5673,9 +5649,6 @@ msgstr "Файл переноса (.gst)"
 msgid "Check the file"
 msgstr "Проверить файл"
 
-msgid "Save an encrypted copy or check one"
-msgstr "Сохранить зашифрованную копию или проверить её"
-
 msgid "Everything works"
 msgstr "Всё работает"
 
@@ -6438,8 +6411,8 @@ msgstr "Скрытые и заблокированные"
 msgid "Nothing waits for you."
 msgstr "Ничего не ждёт вашего решения."
 
-msgid "The journal lasts until the wallet is closed. Accepted payments stay in “All payments”."
-msgstr "Журнал хранится до закрытия кошелька. Принятые платежи остаются в «Все платежи»."
+msgid "The list lasts until the wallet is closed. Accepted payments stay in “All payments”."
+msgstr "Список хранится до закрытия кошелька. Принятые платежи остаются в «Все операции»."
 
 msgid "Your decisions"
 msgstr "Ваши решения"
@@ -6449,3 +6422,39 @@ msgstr "Запрос на переписку"
 
 msgid "Look"
 msgstr "Посмотреть"
+
+msgid "Decisions"
+msgstr "Решения"
+
+msgid "More options"
+msgstr "Дополнительно"
+
+msgid "Fewer options"
+msgstr "Скрыть дополнительное"
+
+msgid "Whom to ask"
+msgstr "У кого"
+
+msgid "Choose nobody to make an invoice anyone can pay."
+msgstr "Никого не выбирайте, чтобы выставить счёт, который может оплатить любой."
+
+msgid "Another way: Slatepack text"
+msgstr "Другой способ: текст Slatepack"
+
+msgid "Ask through GrinSight"
+msgstr "Запросить через GrinSight"
+
+msgid "Other copies"
+msgstr "Другие копии"
+
+msgid "Hide other copies"
+msgstr "Скрыть другие копии"
+
+msgid "For experts"
+msgstr "Для опытных"
+
+msgid "Hide technical details"
+msgstr "Скрыть технические подробности"
+
+msgid "Show the card and its QR code"
+msgstr "Показать визитку и QR-код"

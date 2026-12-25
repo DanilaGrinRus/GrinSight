@@ -689,8 +689,8 @@ msgstr "钱包会自动重发。请检查连接。在“最近的交易”中打
 msgid "Keep it reserved"
 msgstr "保持预留"
 
-msgid "Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."
-msgstr "在签署这笔付款之前，请保持钱包解锁。关闭或锁定钱包会结束签名会话。"
+msgid "Do not close or lock the wallet until this payment is signed."
+msgstr "在签署这笔付款之前，请勿关闭或锁定钱包。"
 
 msgid "Key copied"
 msgstr "密钥已复制"
@@ -812,9 +812,6 @@ msgstr "更多"
 
 msgid "My bridges"
 msgstr "我的网桥"
-
-msgid "My details"
-msgstr "我的收款信息"
 
 #. runtime
 msgid "NETWORK UNKNOWN"
@@ -1977,8 +1974,8 @@ msgid "Tor for messages: not set up — payments go by hand"
 msgstr "消息 Tor：未设置，付款需手动交付。"
 
 #. runtime
-msgid "Tor for messages: not started — create a message key under My details"
-msgstr "消息 Tor：未启动，请在“我的收款信息”中创建消息密钥。"
+msgid "Tor for messages: not started — create a message key under My contact card"
+msgstr "消息 Tor：未启动，请在“我的名片”中创建消息密钥。"
 
 #. runtime
 msgid "Tor for messages: not working — see Problems"
@@ -2350,8 +2347,8 @@ msgid "contested — check it"
 msgstr "有争议 — 请检查"
 
 #. runtime
-msgid "create a message key first (My details)"
-msgstr "请先创建消息密钥（我的收款信息）"
+msgid "create a message key first (My contact card)"
+msgstr "请先创建消息密钥（我的名片）"
 
 #. runtime
 msgid "cut short"
@@ -2875,8 +2872,8 @@ msgid "Chat service ready. Messages use Tor."
 msgstr "聊天服务已就绪。消息通过 Tor 传输。"
 
 #. runtime
-msgid "Create a message key under My details to start chat."
-msgstr "请在「我的信息」中创建消息密钥以开始聊天。"
+msgid "Create a message key under My contact card to start chat."
+msgstr "请在“我的名片”中创建消息密钥以开始聊天。"
 
 #. runtime
 msgid "Connecting directly to the chat relay…"
@@ -4060,8 +4057,8 @@ msgstr "名片是一段短文本。有 GrinSight 的人可以粘贴它、从文�
 msgid "Could not open Android sharing. You can copy the link."
 msgstr "无法通过 Android 发送。您可以复制链接。"
 
-msgid "Create a Nostr message key in My details to make a contact card."
-msgstr "要制作名片，请在“我的信息”中创建 Nostr 消息密钥。"
+msgid "Create a Nostr message key first: the button is in “My contact card” on the main screen."
+msgstr "请先创建 Nostr 消息密钥：按钮在主屏幕的“我的名片”中。"
 
 msgid "Current address"
 msgstr "当前地址"
@@ -5725,10 +5722,6 @@ msgstr "粘贴 GrinSight 请求、回复或 Slatepack"
 msgid "Read payment text"
 msgstr "读取付款文本"
 
-#. runtime
-msgid "Add a wallet address to this contact or choose Slatepack."
-msgstr "请为此联系人添加钱包地址，或选择 Slatepack。"
-
 msgid "Send the request to this contact. They finish the payment after your reply."
 msgstr "请将请求发送给此联系人。收到您的回复后，对方即可完成付款。"
 
@@ -5880,8 +5873,8 @@ msgstr "点击“收款”可显示你的 grin1 地址及其二维码，或请�
 msgid "Where is my address?"
 msgstr "我的地址在哪里？"
 
-msgid "My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
-msgstr "“我的信息”中有你的 grin1 地址、Nostr 公钥及其二维码。把它们交给付款给你的人：它们不是秘密。"
+msgid "My contact card holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
+msgstr "“我的名片”中有你的 grin1 地址、Nostr 公钥及其二维码。把它们交给付款给你的人：它们不是秘密。"
 
 msgid "How are payments delivered?"
 msgstr "付款如何送达？"
@@ -7422,8 +7415,8 @@ msgstr "Gate 用同一个地址接收所有用户的 GRIN，并按金额识别�
 msgid "1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."
 msgstr "1. 在 Gate 打开 资产 → 充值 → GRIN，复制 grin1… 地址和您的 MEMO。"
 
-msgid "2. Paste Gate's address above as the recipient."
-msgstr "2. 将 Gate 的地址粘贴到上方的收款地址。"
+msgid "2. Paste Gate's address as the recipient."
+msgstr "2. 将 Gate 的地址填为收款地址。"
 
 msgid "3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."
 msgstr "3. 金额 = 整数 GRIN + 小数点 + 您的 MEMO：MEMO 为 722413、约 10 GRIN 时即 10.722413。在下方输入 MEMO，钱包会自动填写金额。"
@@ -7661,12 +7654,6 @@ msgstr "请写第一条消息"
 msgid "The message is too long for a group: shorten it"
 msgstr "消息对群组来说太长，请缩短"
 
-msgid "Your name on the contact card"
-msgstr "名片上的名字"
-
-msgid "Classic"
-msgstr "经典"
-
 msgid "My contacts"
 msgstr "我的联系人"
 
@@ -7881,9 +7868,6 @@ msgstr "· 未能通过 Tor：{}"
 msgid "you pass the text on yourself"
 msgstr "由您自己转交文本"
 
-msgid "Journal"
-msgstr "日志"
-
 msgid "The reply"
 msgstr "回复"
 
@@ -7899,9 +7883,6 @@ msgstr "是"
 
 msgid "Next: check"
 msgstr "下一步：核对"
-
-msgid "Ask for a sum · from whom"
-msgstr "请求金额 · 向谁"
 
 msgid "Every operation of this wallet"
 msgstr "此钱包的全部操作"
@@ -8029,17 +8010,8 @@ msgstr "通知已开启"
 msgid "Not published"
 msgstr "未发布"
 
-msgid "Journal: contacts"
-msgstr "日志：联系人"
-
 msgid "Nothing yet in this session."
 msgstr "本次会话中还没有内容。"
-
-msgid "Journal: listings"
-msgstr "日志：分类信息"
-
-msgid "Journal: address book"
-msgstr "日志：通讯录"
 
 msgid "Compare new contacts"
 msgstr "核对新联系人"
@@ -10957,9 +10929,6 @@ msgstr "文件中没有币：它们通过恢复助记词恢复。"
 msgid "Type or paste the path of the .gst file."
 msgstr "请输入或粘贴 .gst 文件的路径。"
 
-msgid "Save an encrypted copy or check one"
-msgstr "保存加密副本或检查副本"
-
 #. runtime
 msgid "No copy of this wallet has been checked yet."
 msgstr "尚未检查过此钱包的副本。"
@@ -12395,8 +12364,8 @@ msgstr "已隐藏和已屏蔽"
 msgid "Nothing waits for you."
 msgstr "没有待您处理的事项。"
 
-msgid "The journal lasts until the wallet is closed. Accepted payments stay in “All payments”."
-msgstr "记录保留到钱包关闭为止。已接受的付款保留在“所有付款”中。"
+msgid "The list lasts until the wallet is closed. Accepted payments stay in “All payments”."
+msgstr "列表保留到钱包关闭为止。已接受的付款保留在“所有付款”中。"
 
 msgid "Your decisions"
 msgstr "你的决定"
@@ -12412,3 +12381,43 @@ msgstr "名片"
 #. runtime
 msgid "Over Tor"
 msgstr "通过 Tor"
+
+msgid "Decisions"
+msgstr "决定"
+
+msgid "More options"
+msgstr "更多选项"
+
+msgid "Fewer options"
+msgstr "收起选项"
+
+msgid "Whom to ask"
+msgstr "向谁请求"
+
+msgid "Choose nobody to make an invoice anyone can pay."
+msgstr "不选择任何人，即可创建任何人都能支付的账单。"
+
+msgid "Another way: Slatepack text"
+msgstr "其他方式：Slatepack 文本"
+
+msgid "Ask through GrinSight"
+msgstr "通过 GrinSight 请求"
+
+msgid "Other copies"
+msgstr "其他副本"
+
+msgid "Hide other copies"
+msgstr "隐藏其他副本"
+
+msgid "For experts"
+msgstr "供专业用户"
+
+msgid "Hide technical details"
+msgstr "隐藏技术详情"
+
+msgid "Show the card and its QR code"
+msgstr "显示名片和二维码"
+
+#. runtime
+msgid "Add a wallet address to this contact or choose Slatepack."
+msgstr "请为此联系人添加钱包地址，或选择 Slatepack。"

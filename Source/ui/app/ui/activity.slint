@@ -271,8 +271,8 @@ export component ActivityJournal inherits Sheet {
     in property <[ContactPayment]> payments;
     callback payment-action(string, int);
     private property <int> asked: root.waiting.length + ChatRequests.incoming.length;
-    title: Activity.open == 0 ? @tr("Journal: address book") : Activity.open == 1 ? @tr("Journal: contacts")
-        : Activity.open == 2 ? @tr("Journal: listings") : @tr("Events");
+    title: Activity.open == 0 ? @tr("Address book") : Activity.open == 1 ? @tr("Contacts")
+        : Activity.open == 2 ? @tr("Listings") : @tr("Events");
     card-width: 520px;
     close-icon: true;
     close => { Activity.open = -1; }
@@ -281,7 +281,7 @@ export component ActivityJournal inherits Sheet {
         for part in [3, 4]: event-tab := Btn {
             size: S; horizontal-stretch: 1;
             kind: Activity.open == part ? tonal : outline;
-            text: part == 3 ? @tr("Waiting for you") + (root.asked > 0 ? " · " + root.asked : "") : @tr("Journal");
+            text: part == 3 ? @tr("Waiting for you") + (root.asked > 0 ? " · " + root.asked : "") : @tr("Decisions");
             clicked => { Activity.open = part; }
         }
     }
@@ -371,7 +371,7 @@ export component ActivityJournal inherits Sheet {
         }
     }
     if Activity.open == 4: Text {
-        text: @tr("The journal lasts until the wallet is closed. Accepted payments stay in “All payments”.");
+        text: @tr("The list lasts until the wallet is closed. Accepted payments stay in “All payments”.");
         color: Theme.muted; font-size: 12px; wrap: word-wrap;
     }
     if Activity.open == 3: VerticalLayout {

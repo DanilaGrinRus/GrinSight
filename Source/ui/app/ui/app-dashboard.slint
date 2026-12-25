@@ -545,8 +545,8 @@ export component Dashboard inherits Rectangle {
                                     size: S;
                                     kind: root.phone-details ? tonal : outline;
                                     leading-icon: Icons.contact-card;
-                                    text: feed-pane.feed-space < 370px ? "" : @tr("My details");
-                                    accessible-label: @tr("My details");
+                                    text: feed-pane.feed-space < 370px ? "" : @tr("My contact card");
+                                    accessible-label: @tr("My contact card");
                                     accessible-checkable: true;
                                     accessible-checked: root.phone-details;
                                     clicked => {
@@ -603,9 +603,6 @@ export component Dashboard inherits Rectangle {
                                 // 0.5.3B: the two main actions, larger
                                 flow-send := Btn { kind: primary; size: L; height: 56px; width: feed-pane.action-width; inset: 6px; text: @tr("Send"); leading-icon: Icons.outgoing-payment; clicked => { root.open(1); } }
                                 flow-receive := Btn { kind: outline; size: L; height: 56px; width: feed-pane.action-width; inset: 6px; text: @tr("Receive"); leading-icon: Icons.incoming-payment; clicked => { InvoiceFor.name = ""; root.open(4); } }
-                                // 0.5.3B: the contact card beside the two ways money moves:
-                                // it is what is given to be paid
-                                flow-card := IconBtn { width: 56px; glyph-size: 26px; ink: Theme.accent; sign: Icons.contact-card; says: @tr("My contact card"); clicked => { root.open(23); } }
                             }
                         }
                     }
@@ -642,7 +639,7 @@ export component Dashboard inherits Rectangle {
                         if root.board-filter: feed-board := FilterPill { kind: 4; selection <=> root.flow-kind; sign: FlowSigns.board; says: @tr("Board"); }
                         Rectangle { horizontal-stretch: 1; }
                         // 0.5.3B: every operation, as in Classic
-                        VerticalLayout { alignment: center; flow-journal := Btn { size: S; kind: outline; leading-icon: Icons.file-text; text: feed-pane.feed-space < 420px ? "" : @tr("Journal"); accessible-label: @tr("Journal"); clicked => { root.open(21); } } }
+                        VerticalLayout { alignment: center; flow-journal := Btn { size: S; kind: outline; leading-icon: Icons.file-text; text: feed-pane.feed-space < 420px ? "" : @tr("All payments"); accessible-label: @tr("All payments"); clicked => { root.open(21); } } }
                     }
                     flow-feed := ScrollView {
                         private property <int> filter: root.flow-kind;

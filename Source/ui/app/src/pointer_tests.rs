@@ -135,7 +135,7 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     app.show()?;
     window.set_size(PhysicalSize::new(360, 800));
     for (name, sheet) in [("Send", 1), ("Receive", 4), ("Find coins", 22)] {
-        if sheet == 22 { click(&app, "My details")?; }
+        if sheet == 22 { click(&app, "My contact card")?; }
         click(&app, name)?;
         assert_eq!(app.get_sheet(), sheet, "{name}");
         if sheet == 4 {
@@ -150,8 +150,8 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
         }
         dismiss(&app, 0)?;
     }
-    if control(&app, "My details")?.accessible_checked() == Some(true) {
-        click(&app, "My details")?;
+    if control(&app, "My contact card")?.accessible_checked() == Some(true) {
+        click(&app, "My contact card")?;
     }
     app.set_verified_chip("In sync".into());
     for (action, sheet) in [("Manage coins", 13), ("Rescan old wallet outputs", 22)] {
@@ -270,6 +270,8 @@ fn narrow_amount_shortcuts_only_fill_the_input() -> UiResult {
     app.show()?;
     window.set_size(PhysicalSize::new(320, 640));
     by_id(&app, "SendSheet::send-next")?.invoke_accessible_default_action();
+    slint::platform::update_timers_and_animations();
+    by_id(&app, "SendSheet::more-options")?.invoke_accessible_default_action();
     slint::platform::update_timers_and_animations();
     for lang in ["ru", "en", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
         crate::set_language(&app, lang);
@@ -438,7 +440,6 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     window.set_size(PhysicalSize::new(1024, 720));
     for (id, sheet) in [
         ("flow-add-contact", 6),
-        ("flow-card", 23),
         ("flow-receive", 4),
         ("flow-send", 1),
     ] {

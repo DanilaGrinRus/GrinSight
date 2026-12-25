@@ -36,16 +36,13 @@ export global Onboarding {
     in-out property <bool> key-due;
     // the key made from here asks to publish the contact only if chosen
     in-out property <bool> key-quiet;
-    // after the first unlock: the three ways to pay, on this very wallet
-    in-out property <bool> ways-due;
+    // the three ways to pay, on this very wallet: opened from Help
+    in-out property <bool> ways-open;
     // 0.5.3B: the window opened again from the options of the password page:
     // the choices only, then «Done»
     in-out property <bool> setup-only;
     // and the wallet that exists already takes them at its next unlock
     in-out property <bool> redo;
-    // 0.5.3B: after a wallet was made or restored, on a computer: which
-    // interface, and the name on the contact card
-    in-out property <bool> interface-due;
     out property <bool> direct: root.mode == 1;
     out property <bool> chain: root.mode == 0 || (root.mode == 2 && root.chain-tor);
 
@@ -490,7 +487,7 @@ export component OnboardingWindow inherits Rectangle {
                     if Onboarding.step == 3: VerticalLayout {
                         spacing: 6px;
                         // 0.5.3B: the interface and the card name are asked after the
-                        // wallet is made (InterfaceSheet); here only the connection, in one screen
+                        // wallet is made; here only the connection, in one screen
                         Heading { text: @tr("How should the wallet go online?"); font-size: 20px; wrap: word-wrap; }
                         if root.wide: HorizontalLayout {
                             spacing: 8px;
@@ -666,8 +663,7 @@ component LiveWay inherits Rectangle {
     }
 }
 
-// 0.5.3: once, after the first unlock of a wallet made from the first-start
-// window: the three ways to pay with what this wallet has now, each a step
+// From Help: the three ways to pay with what this wallet has now, each a step
 // away from its own window.
 export component WaysSheet inherits Rectangle {
     in property <string> address;
@@ -678,7 +674,7 @@ export component WaysSheet inherits Rectangle {
     callback open(int);
     callback make-key();
     private property <bool> wide: root.width >= 640px;
-    function done() { Onboarding.ways-due = false; Settings.save(); }
+    function done() { Onboarding.ways-open = false; }
     background: #05060899;
     accessible-role: groupbox;
     accessible-label: @tr("Three ways to pay");
@@ -756,34 +752,3 @@ export component WaysSheet inherits Rectangle {
     }
 }
 
-// 0.5.3B: once, after a wallet was made or restored from the first-start
-// window, on a computer: which interface, switched at once as it is
-// picked, and the name on the contact card (made up until it is given).
-export component InterfaceSheet inherits Rectangle {
-    private property <bool> wide: root.width >= 640px;
-    function done() { Onboarding.interface-due = false; Settings.save(); }
-    background: #05060899;
-    accessible-role: groupbox;
-    accessible-label: @tr("My contact card");
-    TouchArea { }
-    Rectangle {
-        width: root.wide ? min(720px, root.width - 48px) : root.width;
-        height: card.preferred-height;
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
-        background: Theme.bg;
-        border-radius: root.wide ? Theme.corner(20px) : 0px;
-        border-width: root.wide ? 1px : 0px;
-        border-color: Theme.line-strong;
-        card := VerticalLayout {
-            padding: 28px;
-            spacing: 14px;
-            Heading { text: @tr("My contact card"); font-size: 26px; wrap: word-wrap; }
-            Field { label: @tr("Your name on the contact card"); text <=> Settings.card-name; }
-            HorizontalLayout {
-                alignment: end;
-                Btn { kind: BtnKind.primary; min-width: 160px; text: @tr("Done"); clicked => { root.done(); } }
-            }
-        }
-    }
-}

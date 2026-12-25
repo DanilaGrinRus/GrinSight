@@ -199,7 +199,7 @@ fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
     }
     // after the first unlock: the three ways on the new wallet
     onboarding.set_open(false);
-    onboarding.set_ways_due(true);
+    onboarding.set_ways_open(true);
     fill_sample(app);
     app.set_page(1);
     app.set_sheet(0);
@@ -1648,6 +1648,7 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
             shot("details")?;
             let has = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
             assert!(!has("M5 · kernels") && !has(tr("Save all checkpoints", "Сохранить все точки")), "{lang} {width}");
+            press(tr("For experts", "Для опытных"))?;
             press(tr("What the program reports", "Что сообщает программа"))?;
             shot("details-technical")?;
             assert!(has("M5 · kernels"), "{lang} {width}");

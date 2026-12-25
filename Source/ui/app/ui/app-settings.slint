@@ -1,6 +1,6 @@
 import { Miner } from "miner-state.slint";
 import { Till } from "till.slint";
-import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError } from "parts.slint";
+import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError, BtnKind } from "parts.slint";
 // Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
 
 import { Theme, Tint, Device, Settings, Glaux, Files, Help, Lamps } from "theme.slint";
@@ -89,6 +89,7 @@ export component SyncSheet inherits Sheet {
     callback import-zerorisk(bool, bool);
     property <bool> confirm-delete: false;
     property <bool> raw: false;
+    property <bool> expert: false;
     property <bool> files: false;
     private property <bool> has-files: root.can-save-proofs || root.zerorisk-import || root.previous-chain != "";
     // an answer or a question about files is never left behind a button
@@ -125,7 +126,15 @@ export component SyncSheet inherits Sheet {
         }
     }
     if root.rows.length > 0 || root.words.length > 0 || root.has-files: Divider {}
-    if root.rows.length > 0 || root.words.length > 0 || root.has-files: VerticalLayout {
+    if root.rows.length > 0 || root.words.length > 0 || root.has-files: HorizontalLayout {
+        alignment: start;
+        experts := Btn {
+            size: S; kind: BtnKind.text; link-arrow: false;
+            text: root.expert ? @tr("Hide technical details") : @tr("For experts");
+            clicked => { root.expert = !root.expert; if !root.expert { root.raw = false; root.files = false; } }
+        }
+    }
+    if (root.expert || root.files-shown) && (root.rows.length > 0 || root.words.length > 0 || root.has-files): VerticalLayout {
         spacing: 8px;
         if root.rows.length > 0 || root.words.length > 0: Btn {
             wrap-label: true; elide-label: true;
@@ -404,6 +413,7 @@ export component SettingsSheet inherits Sheet {
         }
         Commands.settings-pane = -1;
     }
+    private property <bool> more-copies;
     private property <bool> narrow: root.width < 670px;
     private property <int> category-columns: !root.narrow ? 1 : root.width < 500px ? 2 : 3;
     private property <bool> compact-palette: root.width < 520px || (!root.narrow && root.width < 750px);
@@ -781,6 +791,23 @@ export component SettingsSheet inherits Sheet {
                 spacing: 16px;
                 Text { text: @tr("The recovery words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."); color: Theme.muted; font-size: 13px; wrap: word-wrap; }
                 RowGroup {
+                    LinkRow {
+                        sign: RowSigns.folder;
+                        title: @tr("Save a copy");
+                        detail: @tr("Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret.")
+                            + (root.copy-note != "" ? "\n" + root.copy-note : "");
+                        clicked => { if !root.book-busy { root.open(28); } }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    other-copies := Btn {
+                        size: S; kind: BtnKind.text; link-arrow: false;
+                        text: root.more-copies ? @tr("Hide other copies") : @tr("Other copies");
+                        clicked => { root.more-copies = !root.more-copies; }
+                    }
+                }
+                if root.more-copies: RowGroup {
                     caption: @tr("Message key");
                     LinkRow {
                         sign: Icons.key;
@@ -790,20 +817,13 @@ export component SettingsSheet inherits Sheet {
                         clicked => { root.open(26); }
                     }
                 }
-                RowGroup {
+                if root.more-copies: RowGroup {
                     caption: @tr("Contact book");
                     LinkRow {
                         sign: RowSigns.book;
                         title: @tr("Save the contact book…");
                         detail: @tr("One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again.");
                         clicked => { root.save-book(); }
-                    }
-                    RowLine { }
-                    LinkRow {
-                        sign: RowSigns.folder;
-                        title: @tr("Profile transfer file");
-                        detail: root.copy-note != "" ? @tr("Save an encrypted copy or check one") + " · " + root.copy-note : @tr("Save an encrypted copy or check one");
-                        clicked => { if !root.book-busy { root.open(28); } }
                     }
                     RowLine { }
                     book-action := LinkRow {
@@ -828,7 +848,7 @@ export component SettingsSheet inherits Sheet {
                 if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 13px; wrap: word-wrap; }
                 // 0.5.2B: a sealed copy of the cards on Nostr, which the words bring back
                 if root.live && !root.backup-ready: BackupStatus { }
-                if root.backup-ready: RowGroup {
+                if root.backup-ready && root.more-copies: RowGroup {
                     caption: @tr("A copy on Nostr");
                     SwitchRow {
                         sign: RowSigns.cloud;

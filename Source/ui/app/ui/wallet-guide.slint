@@ -12,7 +12,8 @@ export struct GuideTopic {
     answer: string,
     action: string,
     // >0 a sheet of the main window; -1 the modules window, -2 the
-    // exchange, -3 GlauxMail, -4 the first window, -5 the payment settings;
+    // exchange, -3 GlauxMail, -4 the first window, -5 the payment settings,
+    // -6 the three ways to pay;
     // 0 nothing to show
     go: int,
     shown: bool,
@@ -39,8 +40,13 @@ export global WalletGuideData {
         },
         {
             title: @tr("Where is my address?"),
-            answer: @tr("My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."),
-            action: @tr("My details"), go: 23, shown: true,
+            answer: @tr("My contact card holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."),
+            action: @tr("My contact card"), go: 23, shown: true,
+        },
+        {
+            title: @tr("Three ways to pay"),
+            answer: @tr("This is how they stand on your wallet now. Each opens its own window."),
+            action: @tr("Three ways to pay"), go: -6, shown: true,
         },
         {
             title: @tr("How are payments delivered?"),

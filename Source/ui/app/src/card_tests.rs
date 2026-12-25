@@ -783,7 +783,7 @@ fn the_phone_wallet_shares_both_public_details_from_the_balance() -> Result<(), 
     screen.paint(360);
     assert_eq!(app.get_phone_tab(), 0);
     let shortcut = element(&app, "PhoneBalance::my-details")?;
-    assert_eq!(shortcut.accessible_label().as_deref(), Some("Мои реквизиты"));
+    assert_eq!(shortcut.accessible_label().as_deref(), Some("Моя визитка"));
     let position = shortcut.absolute_position();
     let size = shortcut.size();
     assert!(position.x >= 0. && position.x + size.width <= 360.);
@@ -1641,7 +1641,7 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     assert_eq!(pending_action.get(), Some((0, false)));
     // what was decided stands in the journal beside it
     events.set_decisions(crate::model(vec![crate::ui::DecisionRow { accepted: false, who: "Chris".into(), what: "2 GRIN".into(), when: "now".into() }]));
-    button(&app, "Journal")?.invoke_accessible_default_action();
+    button(&app, "Decisions")?.invoke_accessible_default_action();
     screen.paint(width);
     assert!(ElementHandle::find_by_accessible_label(&app, "Declined · Chris · 2 GRIN").next().is_some());
     events.set_open(3);
@@ -2463,6 +2463,9 @@ fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(),
         screen.paint(width);
         button(&app, "Next")?.invoke_accessible_default_action();
         screen.paint(width);
+        assert!(element(&app, "SendSheet::flow-outputs").is_err());
+        element(&app, "SendSheet::more-options")?.invoke_accessible_default_action();
+        screen.paint(width);
         let block = element(&app, "SendSheet::flow-outputs")?;
         let panel = element(&app, "Sheet::panel")?;
         assert!(block.absolute_position().x >= panel.absolute_position().x);
@@ -2569,8 +2572,13 @@ fn flow_receive_switches_methods_and_opens_a_contact_request() -> Result<(), Box
         app.global::<crate::ui::InvoiceFor>().set_name("Анна".into());
         app.set_sheet(4);
         screen.paint(width);
-        button(&app, "Slatepack")?;
-        button(&app, "Вручную")?.invoke_accessible_default_action();
+        // no conversation and no address: only an invoice is possible, and it is offered by itself
+        button(&app, "Выставить счёт")?;
+        assert!(element(&app, "ReceiveSheet::other-way").is_err());
+        element(&app, "ReceiveSheet::change-person")?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(app.global::<crate::ui::InvoiceFor>().get_name(), "");
+        assert_eq!(ElementHandle::find_by_element_id(&app, "ReceiveSheet::person").count(), 3);
         screen.paint(width);
         button(&app, "Выставить счёт")?;
         app.hide()?;
@@ -2605,11 +2613,11 @@ fn instrument_receive_shows_one_of_three_at_a_time() -> Result<(), Box<dyn std::
         app.global::<crate::ui::Commands>().set_invoice_amount("1".into());
         app.set_sheet(4);
         screen.paint(width);
-        assert_eq!(button(&app, "Create request")?.accessible_enabled(), Some(false));
+        assert!(button(&app, "Create request").is_err());
         app.global::<crate::ui::InvoiceFor>().set_address(fly_safe_display::address_of_key(&[7; 32], true).into());
         screen.paint(width);
         assert_eq!(button(&app, "Create request")?.accessible_enabled(), Some(true));
-        button(&app, "Slatepack")?.invoke_accessible_default_action();
+        element(&app, "ReceiveSheet::other-way")?.invoke_accessible_default_action();
         screen.paint(width);
         button(&app, "Make an invoice")?;
         // A phone opens a conversation on page 4, away from the dashboard.
@@ -2646,8 +2654,9 @@ fn instrument_send_to_a_contact_is_whom_how_much_and_send() -> Result<(), Box<dy
         element(&app, "SendSheet::send-amount-field")?;
         button(&app, "Next: check")?;
         assert!(element(&app, "SendSheet::route-bar").is_err());
+        element(&app, "SendSheet::more-options")?.invoke_accessible_default_action();
+        screen.paint(width);
         element(&app, "SendSheet::flow-auto-fee")?;
-        assert!(element(&app, "SendSheet::all-options-button").is_err());
         app.hide()?;
     }
     Ok(())
@@ -3469,7 +3478,7 @@ fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<d
                 assert!((x - positions.first().checked()?).abs() <= 1., "right edges at {width}px: {positions:?}");
             }
             let mut previous = 0.;
-            for id in ["Dashboard::flow-send", "Dashboard::flow-receive", "Dashboard::flow-card"] {
+            for id in ["Dashboard::flow-send", "Dashboard::flow-receive"] {
                 let action = element(&app, id)?;
                 let left = action.absolute_position().x;
                 let right = left + action.size().width;
@@ -3559,7 +3568,7 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
             app.set_phone_status(false);
             screen.paint(width);
             let details = element(&app, "PhoneBalance::my-details")?;
-            assert_eq!(details.accessible_label().as_deref(), Some("Мои реквизиты"));
+            assert_eq!(details.accessible_label().as_deref(), Some("Моя визитка"));
             details.invoke_accessible_default_action();
             screen.paint(width);
             assert_eq!(details.accessible_checked(), Some(true));
