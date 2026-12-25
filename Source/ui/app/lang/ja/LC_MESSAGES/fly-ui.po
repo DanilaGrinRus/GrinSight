@@ -271,9 +271,6 @@ msgstr "ブロック"
 msgid "Bridges"
 msgstr "ブリッジ"
 
-msgid "Bridges, for where Tor is blocked"
-msgstr "Tor が遮断されている場合のブリッジ"
-
 #. runtime
 msgid "Broken address"
 msgstr "無効なアドレス"
@@ -857,9 +854,6 @@ msgstr "直接接続の前にもう一度確認する"
 msgid "Hide this author's listings and contact cards"
 msgstr "この投稿者の広告と連絡先カードを非表示にする"
 
-msgid "GlauxMail reception"
-msgstr "GlauxMail の受信"
-
 msgid "No hidden authors"
 msgstr "非表示の投稿者はいません"
 
@@ -880,9 +874,6 @@ msgstr "投稿者のすべての広告と公開連絡先カードを非表示に
 
 msgid "Unhide"
 msgstr "再表示"
-
-msgid "Stop suggesting a return to Tor"
-msgstr "Tor への切り替えを提案しない"
 
 msgid "The hidden list is full. Unhide an author to make room."
 msgstr "非表示リストがいっぱいです。投稿者を再表示して空きを作ってください。"
@@ -2775,9 +2766,6 @@ msgstr "単語"
 msgid "working"
 msgstr "稼働中"
 
-msgid "you have paid them · check code not compared"
-msgstr "支払い実績あり · 照合コード未確認"
-
 msgid "you have paid them: a payment is in a block"
 msgstr "支払い実績あり · 支払いはブロックに収録済み"
 
@@ -3773,9 +3761,6 @@ msgstr "ウォレットから出力の集約計画が返されませんでした
 msgid "Auto"
 msgstr "自動"
 
-msgid "Connection and relay addresses for Nostr"
-msgstr "Nostr の接続とリレーアドレス"
-
 msgid "Stop"
 msgstr "停止"
 
@@ -4228,9 +4213,6 @@ msgstr "Tor に戻る"
 
 msgid "Changing this setting opens a confirmation for the wallet's whole connection."
 msgstr "確認するとウォレット全体の接続が変わります。"
-
-msgid "Don't ask again, work directly"
-msgstr "直接接続を続ける・再確認しない"
 
 msgid "Not now"
 msgstr "後で"
@@ -6019,9 +6001,6 @@ msgstr "内蔵チェックポイント。そこまでの履歴はゼロ知識証
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "ウォレットは以前のフォルダーを使い続けます。他のウォレットプロファイルも共有しています。操作は不要です。"
 
-msgid "details match · confirm it"
-msgstr "情報が一致 · 確認してください"
-
 msgid "The automatic check passed"
 msgstr "自動確認に成功しました"
 
@@ -6046,23 +6025,8 @@ msgstr "鍵を表示して別のウォレットへ移す、または別のウォ
 msgid "Bring the key from another wallet"
 msgstr "別のウォレットから鍵を持ってくる"
 
-msgid "Contact book"
-msgstr "連絡先帳"
-
 msgid "Save the contact book…"
 msgstr "連絡先帳を保存…"
-
-msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
-msgstr "連絡先のカードを1つのファイルにまとめます：名前、メッセージ用の鍵、ウォレットアドレス。秘密は含みません。確認済みの印は含まれないため、戻した後にウォレットが再度照合します。"
-
-msgid "Bring a contact book"
-msgstr "連絡先帳を戻す"
-
-msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
-msgstr "保存した連絡先帳のテキスト、または連絡先カードを1行に1つ貼り付けてください。既にウォレットにある連絡先はそのままです。"
-
-msgid "Contact cards (grinsight:contact?…)"
-msgstr "連絡先カード (grinsight:contact?…)"
 
 msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
 msgstr "別のウォレットで：「設定」→「復元」→「メッセージ用の鍵」→「別のウォレットから鍵を持ってくる」。この鍵を持つ人はあなたとしてメッセージを読み書きできますが、資金は動かせません。"
@@ -6659,9 +6623,6 @@ msgstr "はじめに"
 
 msgid "Start"
 msgstr "始める"
-
-msgid "Now the wallet works without Tor."
-msgstr "現在、ウォレットは Tor なしで動作しています。"
 
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "まずメッセージ鍵が必要です。これがあると他の人があなたに連絡できます。"
@@ -10616,9 +10577,6 @@ msgstr "照合済み"
 msgid "Contact not verified"
 msgstr "未照合"
 
-msgid "Partially verified"
-msgstr "一部照合済み"
-
 msgid "Verified contacts"
 msgstr "照合済み"
 
@@ -12421,3 +12379,24 @@ msgstr "カードと QR コードを表示"
 #. runtime
 msgid "Add a wallet address to this contact or choose Slatepack."
 msgstr "この連絡先にウォレットアドレスを追加するか、Slatepack を選んでください。"
+
+msgid "Tor, bridges, Nostr relays, GlauxMail, the board and the exchange are set in one place."
+msgstr "Tor、ブリッジ、Nostr リレー、GlauxMail、掲示板、取引所は一か所で設定します。"
+
+msgid "Save the contacts to a file or bring them back from one"
+msgstr "連絡先をファイルに保存、またはファイルから復元"
+
+msgid "Share my contact"
+msgstr "自分の連絡先を共有"
+
+msgid "Online for crypto"
+msgstr "オンライン・暗号資産払い"
+
+msgid "Online barter"
+msgstr "オンライン物々交換"
+
+msgid "Barter in person"
+msgstr "対面での物々交換"
+
+msgid "How the deal goes (optional)"
+msgstr "取引の方法（任意）"

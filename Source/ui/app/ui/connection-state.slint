@@ -99,7 +99,6 @@ export global ConnectionCheck {
     in property <bool> temporary-sync;
     out property <bool> chain-pending: pending && !temporary-sync;
     in property <bool> migrated-without-tor;
-    in property <bool> no-ask;
     in property <ConnectionStage> stage;
     in property <string> error;
     in property <string> error-target;
@@ -124,7 +123,6 @@ export global ConnectionCheck {
     callback confirm-direct();
     callback return-tor();
     callback not-now();
-    callback remember-direct(bool);
     // the Grin chain through Tor too; otherwise only payments and messages
     in-out property <bool> sync-over-tor;
     in property <bool> uses-tor;

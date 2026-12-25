@@ -1289,7 +1289,7 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         show_phase(2, false, false);
         // 0.5.2: the shield tells that the details matched, and the wallet
         // offers to confirm the automatic check in one step
-        let status = "details match · confirm it";
+        let status = "Compare the check code";
         assert!(!ElementHandle::find_by_accessible_label(&app, "✓ Contact verified").any(|_| true));
         button(&app, status)?.invoke_accessible_default_action();
         assert_eq!(&*compared.borrow(), &[1, 1]);
@@ -2672,10 +2672,15 @@ fn instrument_network_window_has_tor_and_nostr_as_tabs() -> Result<(), Box<dyn s
     let weak = app.as_weak();
     app.on_open_tor(move || { if let Some(app) = weak.upgrade() { app.set_sheet(12); } });
     screen.paint(1280);
-    // the gear by «Check» opens the network window on its Tor tab
+    // the gear by «Check» opens the network center, where all of it is
     element(&app, "Dashboard::flow-details")?.invoke_accessible_default_action();
     screen.paint(1280);
     element(&app, "RequisitesCard::requisites-network")?.invoke_accessible_default_action();
+    screen.paint(1280);
+    let center = app.global::<crate::ui::ConnectionCheck>();
+    assert!(center.get_center_open() && app.get_sheet() == 0);
+    center.set_center_open(false);
+    app.invoke_open_tor();
     screen.paint(1280);
     assert_eq!(app.get_sheet(), 12);
     element(&app, "NetworkTabs::nostr-tab")?.invoke_accessible_default_action();

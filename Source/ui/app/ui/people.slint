@@ -270,7 +270,7 @@ export component PeoplePage inherits Rectangle {
     private property <bool> menu-open;
     private property <bool> verified: root.valid && ContactRoutes.rows[root.selected].fully-verified;
     private property <string> verification: root.verified ? "✓ " + @tr("Contact verified")
-        : root.valid && ContactRoutes.rows[root.selected].partial ? @tr("Partially verified") : @tr("Contact not verified");
+        : @tr("Contact not verified");
     private property <bool> blocked: root.valid && ContactRoutes.rows[root.selected].blocked;
     function close-popover() { root.filters = false; root.adding = false; root.picking = false; root.menu-open = false; }
     private property <bool> picking;

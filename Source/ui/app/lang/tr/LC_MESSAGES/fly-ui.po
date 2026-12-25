@@ -271,9 +271,6 @@ msgstr "Bloklar"
 msgid "Bridges"
 msgstr "Köprüler"
 
-msgid "Bridges, for where Tor is blocked"
-msgstr "Tor’un engellendiği yerler için köprüler"
-
 #. runtime
 msgid "Broken address"
 msgstr "Hatalı adres"
@@ -857,9 +854,6 @@ msgstr "Doğrudan bağlanmadan önce yeniden sor"
 msgid "Hide this author's listings and contact cards"
 msgstr "Bu yazarın ilanlarını ve kartvizitlerini gizle"
 
-msgid "GlauxMail reception"
-msgstr "GlauxMail ile alma"
-
 msgid "No hidden authors"
 msgstr "Gizlenen yazar yok"
 
@@ -880,9 +874,6 @@ msgstr "Bir yazarı gizlediğinizde ilanları ve herkese açık kartvizitleri de
 
 msgid "Unhide"
 msgstr "Yeniden göster"
-
-msgid "Stop suggesting a return to Tor"
-msgstr "Tor’a dönmeyi önerme"
 
 msgid "The hidden list is full. Unhide an author to make room."
 msgstr "Gizlenenler listesi dolu. Yer açmak için bir yazarı yeniden gösterin."
@@ -2775,9 +2766,6 @@ msgstr "kelime"
 msgid "working"
 msgstr "çalışıyor"
 
-msgid "you have paid them · check code not compared"
-msgstr "ona ödeme yaptınız · doğrulama kodu karşılaştırılmadı"
-
 msgid "you have paid them: a payment is in a block"
 msgstr "ona ödeme yaptınız: bir ödeme blokta"
 
@@ -3773,9 +3761,6 @@ msgstr "Cüzdan bir birleştirme planı vermedi."
 msgid "Auto"
 msgstr "Otomatik"
 
-msgid "Connection and relay addresses for Nostr"
-msgstr "Nostr bağlantısı ve röle adresleri"
-
 msgid "Stop"
 msgstr "Durdur"
 
@@ -4228,9 +4213,6 @@ msgstr "Tor’a dön"
 
 msgid "Changing this setting opens a confirmation for the wallet's whole connection."
 msgstr "Bu ayarı değiştirince cüzdanın tüm bağlantısı için bir onay penceresi açılır."
-
-msgid "Don't ask again, work directly"
-msgstr "Bir daha sorma, doğrudan çalış"
 
 msgid "Not now"
 msgstr "Şimdi değil"
@@ -6019,9 +6001,6 @@ msgstr "Yerleşik denetim noktası. Bu noktaya kadar olan geçmişi sıfır bilg
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "Cüzdan önceki klasöründe kalıyor: diğer cüzdan profilleri de onu kullanıyor. Yapmanız gereken bir şey yok."
 
-msgid "details match · confirm it"
-msgstr "bilgiler eşleşti · onaylayın"
-
 msgid "The automatic check passed"
 msgstr "Otomatik denetim başarılı"
 
@@ -6046,23 +6025,8 @@ msgstr "Başka bir cüzdana taşımak için anahtarı gösterin veya oradan bir 
 msgid "Bring the key from another wallet"
 msgstr "Anahtarı başka bir cüzdandan getir"
 
-msgid "Contact book"
-msgstr "Kişi defteri"
-
 msgid "Save the contact book…"
 msgstr "Kişi defterini kaydet…"
-
-msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
-msgstr "Kişilerinizin kartvizitlerini içeren tek bir dosya: adlar, mesaj anahtarları ve cüzdan adresleri. İçinde gizli bir şey yoktur. Doğrulama işaretleri dosyada yer almaz: defter geri getirildikten sonra cüzdanlar yeniden karşılaştırma yapar."
-
-msgid "Bring a contact book"
-msgstr "Kişi defteri getir"
-
-msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
-msgstr "Kayıtlı bir defterin metnini veya her satırda bir tane olacak şekilde kartvizitleri yapıştırın. Cüzdanda zaten bulunan kişiler olduğu gibi kalır."
-
-msgid "Contact cards (grinsight:contact?…)"
-msgstr "Kartvizitler (grinsight:contact?…)"
 
 msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
 msgstr "Diğer cüzdanda: “Ayarlar” → “Kurtarma” → “Mesaj anahtarı” → “Başka bir cüzdandan anahtar getir”. Bu anahtara sahip olan herkes sizin adınıza mesaj okur ve yazar; anahtar para aktaramaz."
@@ -6659,9 +6623,6 @@ msgstr "Başlarken"
 
 msgid "Start"
 msgstr "Başla"
-
-msgid "Now the wallet works without Tor."
-msgstr "Şu anda cüzdan Tor olmadan çalışıyor."
 
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "Önce cüzdana bir mesaj anahtarı gerekiyor: onunla insanlar size yazabilir."
@@ -10616,9 +10577,6 @@ msgstr "Kişi doğrulandı"
 msgid "Contact not verified"
 msgstr "Kişi doğrulanmadı"
 
-msgid "Partially verified"
-msgstr "Kısmen doğrulandı"
-
 msgid "Verified contacts"
 msgstr "Doğrulanan kişiler"
 
@@ -12421,3 +12379,24 @@ msgstr "Kartı ve QR kodunu göster"
 #. runtime
 msgid "Add a wallet address to this contact or choose Slatepack."
 msgstr "Bu kişiye bir cüzdan adresi ekleyin veya Slatepack seçin."
+
+msgid "Tor, bridges, Nostr relays, GlauxMail, the board and the exchange are set in one place."
+msgstr "Tor, köprüler, Nostr röleleri, GlauxMail, ilan panosu ve borsa tek yerden ayarlanır."
+
+msgid "Save the contacts to a file or bring them back from one"
+msgstr "Kişileri bir dosyaya kaydedin veya dosyadan geri alın"
+
+msgid "Share my contact"
+msgstr "Kişi bilgimi paylaş"
+
+msgid "Online for crypto"
+msgstr "Çevrimiçi, kriptoyla"
+
+msgid "Online barter"
+msgstr "Çevrimiçi takas"
+
+msgid "Barter in person"
+msgstr "Yüz yüze takas"
+
+msgid "How the deal goes (optional)"
+msgstr "Anlaşma nasıl yapılır (isteğe bağlı)"

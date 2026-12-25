@@ -619,6 +619,9 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     });
     paint();
     assert_eq!(button(&app, "Enable listener")?.accessible_enabled(), Some(false));
+    assert!(!exists("I2P only") && !exists("Set the address by hand"));
+    button(&app, "More options")?.invoke_accessible_default_action();
+    paint();
     ElementHandle::find_by_accessible_label(&app, "I2P only").next().checked()?.invoke_accessible_default_action();
     paint();
     assert_eq!(button(&app, "Enable listener")?.accessible_enabled(), Some(true));

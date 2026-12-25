@@ -179,6 +179,7 @@ fn listing(value: &Value) -> Option<Listing> {
         unseen: count(value, "unseen"),
         // set on screen: this runs in a worker, away from the marks
         marked_sold: false,
+        way: way_of(&own_tags.join(",")).into(),
         tags: own_tags.join(",").into(),
     })
 }
@@ -1027,6 +1028,7 @@ pub(super) fn clear(app: &App) {
     m.set_others(false);
     m.set_external_count(-1);
     m.set_category("".into());
+    m.set_way("".into());
     m.set_board_search("".into());
     m.set_board_place("".into());
     m.set_board_sort(0);
@@ -1373,6 +1375,20 @@ fn retry_publication(app: &App, confirmed: bool) {
     board_call(app, "host.board.publish", params, true);
 }
 
+/// How a deal goes, kept as an ordinary hashtag: earlier versions and other
+/// programs show it as one, and nothing in the format of a listing changes.
+const WAYS: [&str; 3] = ["online-crypto", "online-barter", "offline-barter"];
+
+fn way_of(tags: &str) -> &'static str {
+    tag_values(tags).find_map(|tag| WAYS.into_iter().find(|way| *way == tag)).unwrap_or("")
+}
+
+/// One way at most; none for "" and for a word that is not one of them.
+fn set_way(tags: &str, way: &str) -> String {
+    let way = WAYS.into_iter().find(|known| *known == way);
+    way.into_iter().chain(tag_values(tags).filter(|tag| !WAYS.contains(tag))).collect::<Vec<_>>().join(",")
+}
+
 struct Draft<'a> {
     title: &'a str,
     text: &'a str,
@@ -1436,10 +1452,13 @@ pub(super) fn wire_board_rows(m: &Marketplace<'_>) {
     m.on_search_at(|searches, words, place, category| searches.iter()
         .position(|s| s.words == words.trim() && s.place == place.trim() && s.category == category)
         .and_then(|at| i32::try_from(at).ok()).unwrap_or(-1));
-    m.on_board_rows(|rows, search, place, category, people, others, saved, sort| {
+    m.on_way_of(|tags| way_of(&tags).into());
+    m.on_set_way(|tags, way| set_way(&tags, &way).into());
+    m.on_board_rows(|rows, search, place, category, way, people, others, saved, sort| {
         let wanted = Wanted::new(&search, &place, if people { "" } else { &category });
         let mut visible: Vec<_> = rows.iter().filter(|row| {
-            (saved || others == row.external) && (people == (row.category == "people")) && wanted.fits(row)
+            (saved || others == row.external) && (people == (row.category == "people"))
+                && (people || way.is_empty() || row.way == way) && wanted.fits(row)
         }).collect();
         visible.sort_by_cached_key(|row| {
             let price = if sort == 0 { Some(0) } else { parse_amount(&row.price).ok() };
@@ -2258,3 +2277,17 @@ fn wire_exchange(app: &App) {
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn a_way_of_dealing_is_one_ordinary_hashtag() {
+    assert_eq!(set_way("bike,riga", "offline-barter"), "offline-barter,bike,riga");
+    assert_eq!(set_way("bike,offline-barter,online-crypto", "online-barter"), "online-barter,bike");
+    assert_eq!(set_way("offline-barter,bike", ""), "bike");
+    assert_eq!(set_way("bike", "elsewhere"), "bike");
+    assert_eq!((way_of("bike,online-crypto"), way_of("bike"), way_of("")), ("online-crypto", "", ""));
+    for way in WAYS {
+        assert_eq!(canonical_tag(way).as_deref(), Some(way), "the board takes it as a hashtag");
+    }
+    let row = listing(&json!({"id":"ab".repeat(32),"title":"Bike","text":"x","category":"swap","tags":["offline-barter","riga"]}));
+    assert_eq!(row.map(|r| (r.way.to_string(), r.tags.to_string())), Some(("offline-barter".into(), "offline-barter,riga".into())));
+}

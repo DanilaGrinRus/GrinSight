@@ -271,9 +271,6 @@ msgstr "Blöcke"
 msgid "Bridges"
 msgstr "Brücken"
 
-msgid "Bridges, for where Tor is blocked"
-msgstr "Brücken, falls Tor blockiert ist"
-
 #. runtime
 msgid "Broken address"
 msgstr "Ungültige Adresse"
@@ -857,9 +854,6 @@ msgstr "Vor direkter Verbindung erneut fragen"
 msgid "Hide this author's listings and contact cards"
 msgstr "Anzeigen und Kontaktkarten dieses Autors ausblenden"
 
-msgid "GlauxMail reception"
-msgstr "Empfang über GlauxMail"
-
 msgid "No hidden authors"
 msgstr "Keine ausgeblendeten Autoren"
 
@@ -880,9 +874,6 @@ msgstr "Alle Anzeigen und öffentlichen Kontaktkarten des Autors werden ausgeble
 
 msgid "Unhide"
 msgstr "Einblenden"
-
-msgid "Stop suggesting a return to Tor"
-msgstr "Rückkehr zu Tor nicht mehr vorschlagen"
 
 msgid "The hidden list is full. Unhide an author to make room."
 msgstr "Die Liste ist voll. Blenden Sie einen Autor wieder ein, um Platz zu schaffen."
@@ -2775,9 +2766,6 @@ msgstr "Wort"
 msgid "working"
 msgstr "läuft"
 
-msgid "you have paid them · check code not compared"
-msgstr "Sie haben an diesen Kontakt gezahlt · Prüfcode nicht verglichen"
-
 msgid "you have paid them: a payment is in a block"
 msgstr "Sie haben an diesen Kontakt gezahlt · Zahlung in einem Block"
 
@@ -3773,9 +3761,6 @@ msgstr "Die Wallet hat keinen Plan zum Zusammenführen zurückgegeben."
 msgid "Auto"
 msgstr "Auto"
 
-msgid "Connection and relay addresses for Nostr"
-msgstr "Verbindung und Relay-Adressen für Nostr"
-
 msgid "Stop"
 msgstr "Stoppen"
 
@@ -4228,9 +4213,6 @@ msgstr "Zurück zu Tor"
 
 msgid "Changing this setting opens a confirmation for the wallet's whole connection."
 msgstr "Die Bestätigung ändert die Verbindung für das gesamte Wallet."
-
-msgid "Don't ask again, work directly"
-msgstr "Nicht erneut fragen, direkt arbeiten"
 
 msgid "Not now"
 msgstr "Jetzt nicht"
@@ -6019,9 +6001,6 @@ msgstr "Eingebauter Prüfpunkt. Der Zero-Knowledge-Beweis deckt die Geschichte b
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "Die Wallet behält ihren bisherigen Ordner: Andere Wallet-Profile nutzen ihn mit. Nichts zu tun."
 
-msgid "details match · confirm it"
-msgstr "Angaben stimmen überein · bestätigen"
-
 msgid "The automatic check passed"
 msgstr "Die automatische Prüfung war erfolgreich"
 
@@ -6046,23 +6025,8 @@ msgstr "Den Schlüssel zeigen, um ihn in eine andere Wallet zu bringen, oder ein
 msgid "Bring the key from another wallet"
 msgstr "Den Schlüssel aus einer anderen Wallet holen"
 
-msgid "Contact book"
-msgstr "Kontaktbuch"
-
 msgid "Save the contact book…"
 msgstr "Kontaktbuch speichern…"
-
-msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
-msgstr "Eine Datei mit den Karten Ihrer Kontakte: Namen, Nachrichtenschlüssel und Wallet-Adressen. Sie enthält nichts Geheimes. Die Prüfhäkchen sind nicht enthalten: Nach dem Zurückholen gleichen die Wallets erneut ab."
-
-msgid "Bring a contact book"
-msgstr "Kontaktbuch zurückholen"
-
-msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
-msgstr "Fügen Sie den Text eines gespeicherten Buchs oder Kontaktkarten ein, eine pro Zeile. Kontakte, die die Wallet schon hat, bleiben unverändert."
-
-msgid "Contact cards (grinsight:contact?…)"
-msgstr "Kontaktkarten (grinsight:contact?…)"
 
 msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
 msgstr "In der anderen Wallet: „Einstellungen“ → „Wiederherstellung“ → „Nachrichtenschlüssel“ → „Schlüssel aus einer anderen Wallet holen“. Wer diesen Schlüssel hat, liest und schreibt Nachrichten als Sie; Geld bewegt er nicht."
@@ -6659,9 +6623,6 @@ msgstr "Erste Schritte"
 
 msgid "Start"
 msgstr "Loslegen"
-
-msgid "Now the wallet works without Tor."
-msgstr "Die Wallet arbeitet gerade ohne Tor."
 
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "Zuerst braucht die Wallet einen Nachrichtenschlüssel: Damit können andere Ihnen schreiben."
@@ -10616,9 +10577,6 @@ msgstr "Abgeglichen"
 msgid "Contact not verified"
 msgstr "Nicht abgeglichen"
 
-msgid "Partially verified"
-msgstr "Teilweise abgeglichen"
-
 msgid "Verified contacts"
 msgstr "Abgeglichen"
 
@@ -12421,3 +12379,24 @@ msgstr "Karte und QR-Code zeigen"
 #. runtime
 msgid "Add a wallet address to this contact or choose Slatepack."
 msgstr "Ergänzen Sie die Wallet-Adresse dieses Kontakts oder wählen Sie Slatepack."
+
+msgid "Tor, bridges, Nostr relays, GlauxMail, the board and the exchange are set in one place."
+msgstr "Tor, Brücken, Nostr-Relays, GlauxMail, das Anzeigenbrett und die Börse werden an einer Stelle eingestellt."
+
+msgid "Save the contacts to a file or bring them back from one"
+msgstr "Kontakte in eine Datei speichern oder daraus wiederherstellen"
+
+msgid "Share my contact"
+msgstr "Meinen Kontakt teilen"
+
+msgid "Online for crypto"
+msgstr "Online gegen Krypto"
+
+msgid "Online barter"
+msgstr "Online-Tausch"
+
+msgid "Barter in person"
+msgstr "Tausch vor Ort"
+
+msgid "How the deal goes (optional)"
+msgstr "So läuft das Geschäft ab (optional)"

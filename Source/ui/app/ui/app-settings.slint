@@ -10,7 +10,7 @@ import { ReleaseNews, ReleaseOption } from "wallet-header.slint";
 export { ReleaseOption }
 import { ConnectionCheck } from "connection.slint";
 import { Commands } from "flow.slint";
-import { Marketplace, BackupStatus, ModuleSettings } from "marketplace.slint";
+import { Marketplace, BackupStatus } from "marketplace.slint";
 import { SyncRow } from "app-types.slint";
 import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns } from "setting-rows.slint";
 
@@ -352,16 +352,10 @@ export enum SettingsCategory { appearance, security, network, payments, recovery
 
 export component SettingsSheet inherits Sheet {
     in property <bool> wallet-page;
-    in property <bool> modules-available;
-    in property <bool> tor-on;
-    in property <bool> nostr-on;
-    callback switch-tor(bool);
-    callback switch-nostr(bool);
     in property <bool> auto-on;
     in property <bool> auto-known;
     callback open(int);
-    callback bridges();
-    callback relays();
+    callback network-center();
     callback check-access();
     in property <string> version;
     in property <bool> live;
@@ -385,12 +379,6 @@ export component SettingsSheet inherits Sheet {
     in property <bool> book-busy;
     // 0.5.9: what is known of the last checked copy of this wallet
     in property <string> copy-note;
-    in property <string> book-note;
-    in property <bool> book-good;
-    callback save-book();
-    callback add-book(string);
-    property <bool> book-adding;
-    property <string> book-text;
     property <bool> backup-asking;
     property <bool> backup-leaving;
     property <bool> backup-ready: Marketplace.backup-available;
@@ -596,45 +584,13 @@ export component SettingsSheet inherits Sheet {
             // ── Connection
             if root.category == SettingsCategory.network: VerticalLayout {
                 spacing: 16px;
+                Text { text: @tr("Tor, bridges, Nostr relays, GlauxMail, the board and the exchange are set in one place."); color: Theme.muted; font-size: 13px; wrap: word-wrap; }
                 RowGroup {
-                    caption: "Tor";
-                    if root.wallet-page && ConnectionCheck.managed: SwitchRow {
-                        sign: Icons.shield;
-                        title: "Tor";
-                        on: root.tor-on;
-                        enabled: !ConnectionCheck.busy && !ConnectionCheck.pending;
-                        detail: @tr("Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor.");
-                        toggled(v) => { root.switch-tor(v); }
-                    }
-                    if root.wallet-page && ConnectionCheck.managed: RowLine { }
-                    if ConnectionCheck.available: LinkRow {
+                    center-row := LinkRow {
                         sign: RowSigns.network;
-                        title: @tr("Check the connection");
-                        detail: ConnectionCheck.status;
-                        busy: ConnectionCheck.busy;
-                        clicked => { ConnectionCheck.begin(); }
-                    }
-                    if ConnectionCheck.ip-acknowledged: RowLine { }
-                    if ConnectionCheck.ip-acknowledged: LinkRow {
-                        sign: Icons.shield;
-                        title: @tr("Ask again before connecting directly");
-                        detail: @tr("Reset the IP warning for this wallet. Current routes stay unchanged.");
-                        clicked => { ConnectionCheck.remember-ip(false); }
-                    }
-                    if ConnectionCheck.available && ConnectionCheck.direct-active: RowLine { }
-                    if ConnectionCheck.available && ConnectionCheck.direct-active: LinkRow {
-                        sign: Icons.shield;
-                        title: @tr("Back to Tor");
-                        detail: ConnectionCheck.offer;
-                        danger: true;
-                        clicked => { ConnectionCheck.return-tor(); }
-                    }
-                    if ConnectionCheck.available && ConnectionCheck.direct-active: RowLine { }
-                    if ConnectionCheck.available && ConnectionCheck.direct-active: SwitchRow {
-                        title: @tr("Stop suggesting a return to Tor");
-                        on: ConnectionCheck.no-ask;
-                        warn: true;
-                        toggled(v) => { ConnectionCheck.remember-direct(v); }
+                        title: @tr("Network center");
+                        detail: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr;
+                        clicked => { root.network-center(); }
                     }
                     if ConnectionCheck.available: RowLine { }
                     if ConnectionCheck.available: SwitchRow {
@@ -644,59 +600,13 @@ export component SettingsSheet inherits Sheet {
                         on: ConnectionCheck.blocked;
                         toggled(v) => { ConnectionCheck.choose(v, false); }
                     }
-                    if ConnectionCheck.available: RowLine { }
-                    LinkRow {
-                        sign: Icons.bridge;
-                        title: @tr("Tor bridges");
-                        detail: @tr("Bridges, for where Tor is blocked");
-                        clicked => { root.bridges(); }
+                    if ConnectionCheck.ip-acknowledged: RowLine { }
+                    if ConnectionCheck.ip-acknowledged: LinkRow {
+                        sign: Icons.shield;
+                        title: @tr("Ask again before connecting directly");
+                        detail: @tr("Reset the IP warning for this wallet. Current routes stay unchanged.");
+                        clicked => { ConnectionCheck.remember-ip(false); }
                     }
-                }
-                if ConnectionCheck.available && ConnectionCheck.failed(""): Text { text: ConnectionCheck.error; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
-                RowGroup {
-                    caption: "Nostr";
-                    if root.wallet-page: SwitchRow {
-                        sign: Icons.relay; title: "Nostr";
-                        detail: @tr("Nostr · chats and contact payments") + " · " + (ConnectionCheck.pending ? @tr("Offline") : ConnectionCheck.nostr-direct ? @tr("Directly") : @tr("through Tor"));
-                        on: root.nostr-on;
-                        enabled: !ConnectionCheck.busy;
-                        toggled(v) => { root.switch-nostr(v); }
-                    }
-                    if root.wallet-page: RowLine { }
-                    LinkRow {
-                        sign: Icons.relay;
-                        title: @tr("Nostr relays");
-                        detail: @tr("Connection and relay addresses for Nostr");
-                        clicked => { root.relays(); }
-                    }
-                    RowLine { }
-                    LinkRow {
-                        sign: Icons.file-text;
-                        title: @tr("Sync log");
-                        detail: @tr("How far the wallet has checked the network, and what its programs say");
-                        clicked => { root.open(15); }
-                    }
-                }
-                if root.wallet-page && Glaux.available: RowGroup {
-                    caption: "GlauxMail";
-                    SwitchRow {
-                        sign: Icons.shield; title: @tr("GlauxMail reception");
-                        detail: ConnectionCheck.glaux-paused ? @tr("Paused by profile") : !Glaux.known ? @tr("Listener state unknown")
-                            : Glaux.enabled ? @tr("Listening") : Glaux.configured-enabled ? @tr("Reception is enabled but inactive.") : @tr("Listener off");
-                        on: Glaux.configured-enabled || Glaux.enabled;
-                        enabled: Glaux.known && !Glaux.busy && !ConnectionCheck.busy;
-                        toggled(v) => {
-                            if v { Glaux.open(); }
-                            else { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise, Glaux.route); }
-                        }
-                    }
-                    RowLine { }
-                    LinkRow { sign: RowSigns.network; title: @tr("GlauxMail settings"); clicked => { Glaux.open(); } }
-                    if Glaux.feedback != "": Text { text: Glaux.feedback; color: Theme.warn; wrap: word-wrap; font-size: 13px; }
-                }
-                if root.modules-available && (Marketplace.board-available || Marketplace.exchange-available): RowGroup {
-                    caption: @tr("Modules");
-                    VerticalLayout { padding: 12px; ModuleSettings { heading: false; } }
                 }
             }
 
@@ -818,34 +728,13 @@ export component SettingsSheet inherits Sheet {
                     }
                 }
                 if root.more-copies: RowGroup {
-                    caption: @tr("Contact book");
                     LinkRow {
                         sign: RowSigns.book;
-                        title: @tr("Save the contact book…");
-                        detail: @tr("One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again.");
-                        clicked => { root.save-book(); }
-                    }
-                    RowLine { }
-                    book-action := LinkRow {
-                        sign: Icons.plus;
-                        title: @tr("Bring a contact book");
-                        detail: @tr("Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are.");
-                        clicked => { root.book-adding = !root.book-adding; }
-                    }
-                    if root.book-adding: VerticalLayout {
-                        padding: 12px;
-                        spacing: 8px;
-                        TextBox { label: @tr("Contact cards (grinsight:contact?…)"); hint: "grinsight:contact?…"; text <=> root.book-text; box-height: 110px; }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Btn { kind: primary; busy: root.book-busy; busy-text: @tr("Saving…"); text: @tr("Add these contacts"); horizontal-stretch: 1;
-                                clicked => { if (!root.book-busy) { root.add-book(root.book-text); } } }
-                            Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-adding = false; root.book-text = ""; } }
-                        }
+                        title: @tr("Address book");
+                        detail: @tr("Save the contacts to a file or bring them back from one");
+                        clicked => { root.open(14); }
                     }
                 }
-                if Files.export-kind == "book" && Files.export-note != "": Text { text: Files.export-note; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-                if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 13px; wrap: word-wrap; }
                 // 0.5.2B: a sealed copy of the cards on Nostr, which the words bring back
                 if root.live && !root.backup-ready: BackupStatus { }
                 if root.backup-ready && root.more-copies: RowGroup {

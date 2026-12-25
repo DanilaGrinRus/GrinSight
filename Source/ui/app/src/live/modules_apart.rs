@@ -66,6 +66,7 @@ shared_fields!(Board {
     others: bool => get_others, set_others;
     external_count: i32 => get_external_count, set_external_count;
     category: SharedString => get_category, set_category;
+    way: SharedString => get_way, set_way;
     board_search: SharedString => get_board_search, set_board_search;
     board_place: SharedString => get_board_place, set_board_place;
     board_sort: i32 => get_board_sort, set_board_sort;

@@ -271,9 +271,6 @@ msgstr "블록"
 msgid "Bridges"
 msgstr "브리지"
 
-msgid "Bridges, for where Tor is blocked"
-msgstr "Tor가 차단된 곳을 위한 브리지"
-
 #. runtime
 msgid "Broken address"
 msgstr "잘못된 주소"
@@ -857,9 +854,6 @@ msgstr "직접 연결 전에 다시 묻기"
 msgid "Hide this author's listings and contact cards"
 msgstr "이 작성자의 광고 및 연락처 카드 숨기기"
 
-msgid "GlauxMail reception"
-msgstr "GlauxMail 수신"
-
 msgid "No hidden authors"
 msgstr "숨긴 작성자가 없습니다"
 
@@ -880,9 +874,6 @@ msgstr "작성자의 모든 광고와 공개 연락처 카드가 숨겨집니다
 
 msgid "Unhide"
 msgstr "다시 표시"
-
-msgid "Stop suggesting a return to Tor"
-msgstr "Tor 재사용 제안 끄기"
 
 msgid "The hidden list is full. Unhide an author to make room."
 msgstr "숨긴 목록이 가득 찼습니다. 작성자 한 명을 다시 표시해 공간을 확보하세요."
@@ -2775,9 +2766,6 @@ msgstr "단어"
 msgid "working"
 msgstr "작동 중"
 
-msgid "you have paid them · check code not compared"
-msgstr "결제한 연락처 · 확인 코드 미비교"
-
 msgid "you have paid them: a payment is in a block"
 msgstr "결제한 연락처 · 결제가 블록에 포함됨"
 
@@ -3773,9 +3761,6 @@ msgstr "지갑에서 출력 통합 계획을 반환하지 않았습니다."
 msgid "Auto"
 msgstr "자동"
 
-msgid "Connection and relay addresses for Nostr"
-msgstr "Nostr 연결 및 릴레이 주소"
-
 msgid "Stop"
 msgstr "중지"
 
@@ -4228,9 +4213,6 @@ msgstr "Tor로 돌아가기"
 
 msgid "Changing this setting opens a confirmation for the wallet's whole connection."
 msgstr "확인하면 지갑 전체의 연결이 변경됩니다."
-
-msgid "Don't ask again, work directly"
-msgstr "다시 묻지 않고 직접 연결"
 
 msgid "Not now"
 msgstr "나중에"
@@ -6019,9 +6001,6 @@ msgstr "내장 체크포인트. 그 지점까지의 기록은 영지식 증명�
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "지갑은 이전 폴더를 계속 사용합니다. 다른 지갑 프로필도 함께 사용합니다. 할 일은 없습니다."
 
-msgid "details match · confirm it"
-msgstr "정보 일치 · 확인해 주세요"
-
 msgid "The automatic check passed"
 msgstr "자동 확인을 통과했습니다"
 
@@ -6046,23 +6025,8 @@ msgstr "키를 표시해 다른 지갑으로 옮기거나, 그곳에서 키를 �
 msgid "Bring the key from another wallet"
 msgstr "다른 지갑에서 키 가져오기"
 
-msgid "Contact book"
-msgstr "연락처 목록"
-
 msgid "Save the contact book…"
 msgstr "연락처 목록 저장…"
-
-msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
-msgstr "연락처 카드를 한 파일에 담습니다: 이름, 메시지 키, 지갑 주소. 비밀은 들어 있지 않습니다. 확인 표시는 포함되지 않으므로, 목록을 되돌린 뒤 지갑이 다시 대조합니다."
-
-msgid "Bring a contact book"
-msgstr "연락처 목록 되돌리기"
-
-msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
-msgstr "저장한 목록의 텍스트나 연락처 카드를 한 줄에 하나씩 붙여 넣으세요. 이미 지갑에 있는 연락처는 그대로 둡니다."
-
-msgid "Contact cards (grinsight:contact?…)"
-msgstr "연락처 카드 (grinsight:contact?…)"
 
 msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
 msgstr "다른 지갑에서: 「설정」 → 「복구」 → 「메시지 키」 → 「다른 지갑에서 키 가져오기」. 이 키를 가진 사람은 당신으로서 메시지를 읽고 쓸 수 있지만, 자금은 옮기지 못합니다."
@@ -6659,9 +6623,6 @@ msgstr "시작하기"
 
 msgid "Start"
 msgstr "시작"
-
-msgid "Now the wallet works without Tor."
-msgstr "지금 지갑은 Tor 없이 작동합니다."
 
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "먼저 메시지 키가 필요합니다. 이 키가 있어야 다른 사람이 연락할 수 있습니다."
@@ -10616,9 +10577,6 @@ msgstr "확인됨"
 msgid "Contact not verified"
 msgstr "미확인"
 
-msgid "Partially verified"
-msgstr "일부 확인됨"
-
 msgid "Verified contacts"
 msgstr "확인됨"
 
@@ -12421,3 +12379,24 @@ msgstr "카드와 QR 코드 보기"
 #. runtime
 msgid "Add a wallet address to this contact or choose Slatepack."
 msgstr "이 연락처에 지갑 주소를 추가하거나 Slatepack을 선택하세요."
+
+msgid "Tor, bridges, Nostr relays, GlauxMail, the board and the exchange are set in one place."
+msgstr "Tor, 브리지, Nostr 릴레이, GlauxMail, 게시판, 거래소를 한곳에서 설정합니다."
+
+msgid "Save the contacts to a file or bring them back from one"
+msgstr "연락처를 파일로 저장하거나 파일에서 복원"
+
+msgid "Share my contact"
+msgstr "내 연락처 공유"
+
+msgid "Online for crypto"
+msgstr "온라인 · 코인"
+
+msgid "Online barter"
+msgstr "온라인 물물교환"
+
+msgid "Barter in person"
+msgstr "직접 만나 물물교환"
+
+msgid "How the deal goes (optional)"
+msgstr "거래 방식 (선택)"

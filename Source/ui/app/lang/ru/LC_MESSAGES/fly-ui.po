@@ -78,9 +78,6 @@ msgstr "Снова спрашивать перед прямым подключе
 msgid "Hide this author's listings and contact cards"
 msgstr "Скрыть объявления и визитки автора"
 
-msgid "GlauxMail reception"
-msgstr "Приём через GlauxMail"
-
 msgid "No hidden authors"
 msgstr "Скрытых авторов нет"
 
@@ -101,9 +98,6 @@ msgstr "Вы скрываете все объявления и публичны�
 
 msgid "Unhide"
 msgstr "Показать снова"
-
-msgid "Stop suggesting a return to Tor"
-msgstr "Не предлагать вернуться к Tor"
 
 msgid "The hidden list is full. Unhide an author to make room."
 msgstr "Список скрытых авторов заполнен. Верните одного автора, чтобы скрыть другого."
@@ -795,9 +789,6 @@ msgstr "Язык"
 msgid "Hide what the program reports"
 msgstr "Скрыть, что сообщает программа"
 
-msgid "Bridges, for where Tor is blocked"
-msgstr "Мосты — там, где Tor блокируют"
-
 msgid "How far the wallet has checked the network, and what its programs say"
 msgstr "Насколько кошелёк проверил сеть и что говорят его программы"
 
@@ -809,9 +800,6 @@ msgstr "Контактов пока нет."
 
 msgid "Actions on the contact"
 msgstr "Действия с контактом"
-
-msgid "you have paid them · check code not compared"
-msgstr "вы ему платили · код не сверен"
 
 msgid "Find a contact"
 msgstr "Найти контакт"
@@ -1230,9 +1218,6 @@ msgstr "Загружаем данные кошелька…"
 msgid "Auto"
 msgstr "Авто"
 
-msgid "Connection and relay addresses for Nostr"
-msgstr "Соединение и адреса релеев Nostr"
-
 msgid "Stop"
 msgstr "Остановить"
 
@@ -1553,9 +1538,6 @@ msgstr "Вернуться на Tor"
 
 msgid "Changing this setting opens a confirmation for the wallet's whole connection."
 msgstr "Подтверждение изменит маршрут всего кошелька."
-
-msgid "Don't ask again, work directly"
-msgstr "Больше не спрашивать, работать напрямую"
 
 msgid "Not now"
 msgstr "Не сейчас"
@@ -2703,9 +2685,6 @@ msgstr "В этом сеансе ошибок нет."
 msgid "Open the board or exchange from the main screen. Each listing has its own keys. You choose when to share your contact details."
 msgstr "Откройте доску объявлений или биржу с главного экрана. У каждого объявления свои ключи. Вы сами решаете, когда делиться своими контактами."
 
-msgid "details match · confirm it"
-msgstr "реквизиты совпали · подтвердите"
-
 msgid "The automatic check passed"
 msgstr "Автоматическая проверка прошла"
 
@@ -2730,23 +2709,8 @@ msgstr "Показать ключ, чтобы перенести его в др�
 msgid "Bring the key from another wallet"
 msgstr "Принести ключ из другого кошелька"
 
-msgid "Contact book"
-msgstr "Книга контактов"
-
 msgid "Save the contact book…"
 msgstr "Сохранить книгу контактов…"
-
-msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
-msgstr "Один файл с карточками ваших контактов: имена, ключи для сообщений и адреса кошельков. Секретов в нём нет. Отметок сверки в нём нет: после возврата книги кошельки сверятся заново."
-
-msgid "Bring a contact book"
-msgstr "Вернуть книгу контактов"
-
-msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
-msgstr "Вставьте текст сохранённой книги или карточки контактов, по одной в строке. Контакты, которые уже есть в кошельке, не меняются."
-
-msgid "Contact cards (grinsight:contact?…)"
-msgstr "Карточки контактов (grinsight:contact?…)"
 
 msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
 msgstr "В другом кошельке: «Настройки» → «Восстановление» → «Ключ для сообщений» → «Принести ключ из другого кошелька». Кто знает этот ключ, читает и пишет сообщения от вашего имени; деньги он не двигает."
@@ -3143,9 +3107,6 @@ msgstr "Начало работы"
 
 msgid "Start"
 msgstr "Начать"
-
-msgid "Now the wallet works without Tor."
-msgstr "Сейчас кошелёк работает без Tor."
 
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "Сначала кошельку нужен ключ сообщений: с ним вам смогут писать."
@@ -5601,9 +5562,6 @@ msgstr "Сверен"
 msgid "Contact not verified"
 msgstr "Не сверен"
 
-msgid "Partially verified"
-msgstr "Сверен не полностью"
-
 msgid "Verified contacts"
 msgstr "Сверенные"
 
@@ -6458,3 +6416,24 @@ msgstr "Скрыть технические подробности"
 
 msgid "Show the card and its QR code"
 msgstr "Показать визитку и QR-код"
+
+msgid "Tor, bridges, Nostr relays, GlauxMail, the board and the exchange are set in one place."
+msgstr "Tor, мосты, релеи Nostr, GlauxMail, доска и биржа настраиваются в одном месте."
+
+msgid "Save the contacts to a file or bring them back from one"
+msgstr "Сохранить контакты в файл или вернуть их из файла"
+
+msgid "Share my contact"
+msgstr "Поделиться контактом"
+
+msgid "Online for crypto"
+msgstr "Онлайн за крипту"
+
+msgid "Online barter"
+msgstr "Онлайн-бартер"
+
+msgid "Barter in person"
+msgstr "Офлайн-бартер"
+
+msgid "How the deal goes (optional)"
+msgstr "Как проходит сделка (необязательно)"

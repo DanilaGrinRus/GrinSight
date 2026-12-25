@@ -631,26 +631,11 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
         "Return to the release checkpoint", "Verify from the first block myself"] {
         assert!(button(&app, gone).is_err(), "{gone} is still offered");
     }
-    let saved = Rc::new(Cell::new(false));
-    let observed = saved.clone();
-    app.on_contacts_save_book(move |messages, own, password, key, wallet| observed.set(!messages && !own && password.is_empty() && !key && wallet.is_empty()));
-    let added = Rc::new(RefCell::new(Vec::<String>::new()));
-    let observed = added.clone();
-    app.on_contacts_add_book(move |text, _, _, settings| {
-        assert!(!settings, "Recovery imports contacts only");
-        observed.borrow_mut().push(text.to_string());
-    });
-    assert!(button(&app, "Save the contact book…").is_err());
+    assert!(button(&app, "Message key").is_err());
     button(&app, "Other copies")?.invoke_accessible_default_action();
-    button(&app, "Save the contact book…")?.invoke_accessible_default_action();
-    assert!(saved.get());
-    assert!(button(&app, "Add these contacts").is_err());
-    button(&app, "Bring a contact book")?.invoke_accessible_default_action();
-    button(&app, "Add these contacts")?.invoke_accessible_default_action();
-    assert_eq!(*added.borrow(), [String::new()]);
-    app.set_contact_book_good(true);
-    app.set_contact_book_note("Added: 2. Already in the wallet: 1.".into());
-    assert!(ElementHandle::find_by_accessible_label(&app, "Added: 2. Already in the wallet: 1.").next().is_some());
+    // the book is saved and brought back in its own window
+    assert!(button(&app, "Save the contact book…").is_err());
+    button(&app, "Address book")?;
     // the message key moved here from "Password and words"
     button(&app, "Message key")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 26);
@@ -683,7 +668,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
         for (width, height) in [(1280u16, 704u16), (744, 640), (360, 640)] {
             window.set_size(PhysicalSize::new(u32::from(width), u32::from(height)));
             let paint = || { crate::keys_tests::draw(&window); };
-            for (sheet, last_id) in [(16, "SettingsSheet::book-action"), (7, "SecuritySheet::delete-button")] {
+            for (sheet, last_id) in [(16, "SettingsSheet::other-copies"), (7, "SecuritySheet::delete-button")] {
                 app.set_sheet(sheet);
                 paint();
                 let panel = by_id(&app, "Sheet::panel")?;
@@ -846,14 +831,13 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
         button(&app, "Close")?.invoke_accessible_default_action();
         button(&app, "Settings")?.invoke_accessible_default_action();
         button(&app, "Connection")?.invoke_accessible_default_action();
-        button(&app, "Tor bridges")?.invoke_accessible_default_action();
-        assert_eq!(app.get_sheet(), 12);
-        button(&app, "Close")?.invoke_accessible_default_action();
-        button(&app, "Settings")?.invoke_accessible_default_action();
-        button(&app, "Connection")?.invoke_accessible_default_action();
-        button(&app, "Sync log")?.invoke_accessible_default_action();
-        assert_eq!(app.get_sheet(), 15);
-        button(&app, "Close")?.invoke_accessible_default_action();
+        for gone in ["Tor bridges", "Nostr relays", "Sync log", "GlauxMail settings"] {
+            assert!(button(&app, gone).is_err(), "{gone} is set in the network center");
+        }
+        by_id(&app, "SettingsSheet::center-row")?.invoke_accessible_default_action();
+        let center = app.global::<crate::ui::ConnectionCheck>();
+        assert_eq!((app.get_sheet(), app.get_page(), center.get_center_open()), (0, 1, true));
+        center.set_center_open(false);
     }
     app.hide()?;
     Ok(())
@@ -896,7 +880,7 @@ fn connection_check_keeps_the_underlying_settings_visible_after_stop() -> Result
         .last()
         .ok_or_else(|| TestFailure::new("missing control \"Connection\""))?
         .invoke_accessible_default_action();
-    button(&app, "Check the connection")?.invoke_accessible_default_action();
+    check.invoke_begin();
     assert!(check.get_open());
     for action in ["Skip this way", "Stop"] {
         let control = button(&app, action)?;
@@ -906,7 +890,7 @@ fn connection_check_keeps_the_underlying_settings_visible_after_stop() -> Result
     button(&app, "Stop")?.invoke_accessible_default_action();
     assert!(!check.get_open());
     assert_eq!(app.get_sheet(), 16);
-    button(&app, "Tor bridges")?;
+    by_id(&app, "SettingsSheet::center-row")?;
     app.hide()?;
     Ok(())
 }

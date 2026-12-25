@@ -352,10 +352,7 @@ export component ContactState inherits Text {
     private property <bool> inconsistent: root.c.mismatch || root.c.phrase == 3;
     text: root.note != "" ? root.note
         : root.inconsistent ? Theme.caution + @tr("check code does not match — check the address")
-        : root.partial ? @tr("Partially verified")
-        : root.c.checked ? (root.show-tick ? "✓ " : "") + @tr("Contact verified")
-        : root.c.phrase == 2 ? @tr("details match · confirm it")
-        : root.c.traded ? @tr("you have paid them · check code not compared")
+        : root.c.checked && !root.partial ? (root.show-tick ? "✓ " : "") + @tr("Contact verified")
         : @tr("Contact not verified");
     color: root.inconsistent ? Theme.warn : root.note != "" || root.partial ? Theme.muted : root.c.checked ? Theme.state-ok : Theme.muted;
     font-size: 13px;
@@ -701,6 +698,10 @@ export component GlauxSheet inherits Sheet {
     property <string> peer-invite;
     property <int> invite-days: 7;
     property <bool> listing-invitations;
+    // The route, the wallet's own address and the servers wait here. An
+    // unfinished change keeps them in sight; warnings never hide with them.
+    private property <bool> opened;
+    private property <bool> more: root.opened || root.changed-route || root.by-hand;
     // The listener's own addresses: shown when chosen, or when already set by hand.
     property <bool> by-hand: Glaux.known && !Glaux.auto && Glaux.listen != "";
     property <string> stun-servers: Glaux.stun;
@@ -755,6 +756,8 @@ export component GlauxSheet inherits Sheet {
         }
         if Glaux.known && !root.paused: VerticalLayout {
             spacing: 4px;
+            if root.more: VerticalLayout {
+                spacing: 4px;
             for item in [
                 { id: "auto", title: @tr("I2P, then direct") },
                 { id: "i2p", title: @tr("I2P only") },
@@ -762,6 +765,7 @@ export component GlauxSheet inherits Sheet {
             ]: Choice {
                 text: item.title; chosen: root.route == item.id; enabled: !Glaux.busy;
                 clicked => { root.route = item.id; Glaux.allow-beside-tor = false; }
+            }
             }
             if root.route != "direct": Muted {
                 text: Glaux.i2p-help;
@@ -778,7 +782,7 @@ export component GlauxSheet inherits Sheet {
                 wrap: word-wrap;
             }
             if root.route == "direct": Muted { text: Theme.caution + @tr("GlauxMail connects directly. Contacts with an invitation can see your IP."); color: Theme.warn; wrap: word-wrap; }
-            if Glaux.i2p-ready && !root.paused: Muted { text: Glaux.i2p; wrap: char-wrap; }
+            if root.more && Glaux.i2p-ready && !root.paused: Muted { text: Glaux.i2p; wrap: char-wrap; }
         }
         if Glaux.known && Glaux.configured-enabled && !Glaux.enabled: Muted {
             text: @tr("Reception is enabled but inactive."); color: Theme.muted; wrap: word-wrap;
@@ -800,13 +804,13 @@ export component GlauxSheet inherits Sheet {
             color: Glaux.reach == "searching" ? Theme.muted : Theme.warn;
             wrap: word-wrap;
         }
-        if root.ip-only && Glaux.also != "": Muted {
+        if root.more && root.ip-only && Glaux.also != "": Muted {
             text: @tr("Also in the invitation") + ": " + Glaux.also; wrap: word-wrap;
         }
-        if root.ip-only: Muted {
+        if root.more && root.ip-only: Muted {
             text: @tr("Contacts in the same local network are found by themselves."); wrap: word-wrap;
         }
-        if root.ip-only && Glaux.punch != "" && Glaux.punch != "off": Muted {
+        if root.ip-only && (root.more || Glaux.punch == "no_stun") && Glaux.punch != "" && Glaux.punch != "off": Muted {
             text: Glaux.punch == "ready" ? @tr("NAT punching is ready: when no address answers, the wallets agree over Nostr and connect directly over UDP") + " (" + Glaux.outside-udp + ")."
                 : Glaux.punch == "no_contacts" ? @tr("NAT punching is ready for contacts whose invitation was made by version 0.5.1 or later.")
                 : Glaux.punch == "no_signal" ? @tr("NAT punching waits for the Nostr connection.")
@@ -846,7 +850,16 @@ export component GlauxSheet inherits Sheet {
             text: @tr("Stop listener"); enabled: !Glaux.busy && !ConnectionCheck.busy;
             clicked => { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise, Glaux.route); }
         }
-        if Glaux.known && !root.paused && root.direct: ToggleChip {
+        if Glaux.known && !root.paused: HorizontalLayout {
+            alignment: start;
+            Btn {
+                size: S; kind: BtnKind.text; link-arrow: false;
+                text: root.more ? @tr("Fewer options") : @tr("More options");
+                enabled: !root.changed-route;
+                clicked => { root.opened = !root.opened; }
+            }
+        }
+        if root.more && Glaux.known && !root.paused && root.direct: ToggleChip {
             text: @tr("Set the address by hand");
             selected: root.by-hand;
             min-width: 0px;
@@ -879,12 +892,15 @@ export component GlauxSheet inherits Sheet {
         if Glaux.enabled: VerticalLayout {
             spacing: 6px;
             if Glaux.can-invite && !root.paused: Muted { text: @tr("Create invitation") + " · " + Glaux.invite-format; }
-            Muted { text: @tr("Invitation validity"); }
-            Segmented {
-                Row {
-                    Segment { text: @tr("1 day"); selected: root.invite-days == 1; clicked => { root.invite-days = 1; } }
-                    Segment { text: @tr("7 days"); selected: root.invite-days == 7; clicked => { root.invite-days = 7; } }
-                    Segment { text: @tr("30 days"); selected: root.invite-days == 30; clicked => { root.invite-days = 30; } }
+            if root.more: VerticalLayout {
+                spacing: 6px;
+                Muted { text: @tr("Invitation validity"); }
+                Segmented {
+                    Row {
+                        Segment { text: @tr("1 day"); selected: root.invite-days == 1; clicked => { root.invite-days = 1; } }
+                        Segment { text: @tr("7 days"); selected: root.invite-days == 7; clicked => { root.invite-days = 7; } }
+                        Segment { text: @tr("30 days"); selected: root.invite-days == 30; clicked => { root.invite-days = 30; } }
+                    }
                 }
             }
             Btn {
@@ -899,7 +915,16 @@ export component GlauxSheet inherits Sheet {
         }
         if root.visible-invite: TextBox { label: @tr("Your invitation"); read-only: true; text: Glaux.invite; box-height: 58px; }
         if root.visible-invite && Glaux.invite-expiry != "": Muted { text: @tr("Expires") + ": " + Glaux.invite-expiry + " UTC"; }
-        Btn {
+        HorizontalLayout {
+            alignment: start;
+            Btn {
+                size: S; kind: BtnKind.text; link-arrow: false;
+                text: root.more ? @tr("Fewer options") : @tr("More options");
+                enabled: !root.changed-route;
+                clicked => { root.opened = !root.opened; }
+            }
+        }
+        if root.more: Btn {
             text: @tr("My invitations");
             enabled: !Glaux.busy;
             clicked => {
@@ -907,7 +932,7 @@ export component GlauxSheet inherits Sheet {
                 if root.listing-invitations { Glaux.list-invitations(); }
             }
         }
-        if root.listing-invitations: VerticalLayout {
+        if root.more && root.listing-invitations: VerticalLayout {
             spacing: 5px;
             if Glaux.invitations.length == 0 && !Glaux.busy: Muted { text: @tr("No invitations to show."); }
             for item in Glaux.invitations: Muted { text: item; }

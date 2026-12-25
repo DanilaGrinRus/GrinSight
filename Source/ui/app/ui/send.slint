@@ -332,7 +332,7 @@ export component SendSheet inherits Sheet {
     }
     if root.on1 && (!root.by-hand && !root.retrying && root.contacts.length > 0): VerticalLayout {
         spacing: 8px;
-        Text { text: root.recent.length > 0 ? @tr("Paid recently") : @tr("To"); color: Theme.muted; font-size: 13px; font-weight: 600; }
+        Text { text: root.recent.length > 0 ? @tr("Paid recently") : @tr("Contact list"); color: Theme.muted; font-size: 13px; font-weight: 600; }
         HorizontalLayout {
             spacing: 8px;
             alignment: start;

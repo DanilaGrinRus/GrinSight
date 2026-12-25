@@ -294,7 +294,7 @@ fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::T
     let settings = app.split("component SettingsSheet inherits Sheet").nth(1).checked()?.split("\n}\n").next().checked()?;
     // 0.5.2: Recovery keeps the message key and the contact book; of the
     // checkpoint tools only what earlier versions left behind is undone there
-    let actions = ["save-book", "remove-waypoint", "decline-transfer", "retry-transfer"];
+    let actions = ["remove-waypoint", "decline-transfer", "retry-transfer"];
     for action in actions {
         assert!(settings.contains(&format!("root.{action}()")));
         assert!(!sync.contains(action));
@@ -305,7 +305,7 @@ fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::T
     // 0.5.2B: and "Look for a copy on Nostr"
     assert!(settings.contains("Marketplace.backup(\"look\", false)"));
     // 0.5.3B: each action is a row that says what it does under its name
-    assert!(settings.matches("LinkRow {").count() >= actions.len() + 2, "the actions, “Bring a contact book” and the copy on Nostr");
+    assert!(settings.matches("LinkRow {").count() >= actions.len() + 2, "the actions, the book and the copy on Nostr");
     assert!(settings.matches("detail: @tr(").count() >= actions.len() + 2);
     Ok(())
 }

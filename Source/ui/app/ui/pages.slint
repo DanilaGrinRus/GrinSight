@@ -554,7 +554,6 @@ component ChatPeople inherits Card {
 export component ContactPhraseFeedback inherits Text {
     in property <int> phrase;
     text: root.phrase == 1 ? @tr("Checking the phrase…")
-        : root.phrase == 2 ? @tr("details match · confirm it")
         : root.phrase == 3 ? @tr("check code does not match — check the address")
         : root.phrase == 4 ? @tr("The phrase check timed out")
         : root.phrase == 5 ? @tr("The phrase check is unavailable")
@@ -612,7 +611,7 @@ export component ContactCheckAction inherits Rectangle {
     }
     if !root.active-result: IconBtn {
         sign: Icons.shield;
-        says: root.checked ? @tr("Contact verified") : root.phrase == 2 ? @tr("details match · confirm it") : @tr("Compare the check code");
+        says: root.checked ? @tr("Contact verified") : @tr("Compare the check code");
         ink: root.checked ? Theme.state-ok : root.phrase == 2 ? Theme.accent : transparent;
         clicked => { root.compare(); }
     }

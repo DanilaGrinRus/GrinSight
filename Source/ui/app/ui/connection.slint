@@ -201,15 +201,6 @@ export component ConnectionReturnOffer inherits VerticalLayout {
         Btn { size: S; text: @tr("Back to Tor"); clicked => { ConnectionCheck.return-tor(); } }
         Btn { size: S; text: @tr("Not now"); clicked => { ConnectionCheck.not-now(); } }
     }
-    WalletCheckBox {
-        text: @tr("Don't ask again, work directly");
-        changed checked => {
-            if self.checked {
-                ConnectionCheck.remember-direct(true);
-                if !ConnectionCheck.no-ask { self.checked = false; }
-            }
-        }
-    }
 }
 
 export component ConnectionCheckSheet inherits Sheet {
@@ -285,7 +276,7 @@ export component ConnectionCheckSheet inherits Sheet {
             FreshBridge {}
         }
         if ConnectionCheck.direct-active: Btn {
-            text: @tr("Back to Tor"); kind: primary;
+            text: @tr("Back to Tor");
             clicked => { ConnectionCheck.return-tor(); }
         }
         Btn { text: @tr("Done"); clicked => { ConnectionCheck.stop(); } }

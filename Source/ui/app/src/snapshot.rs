@@ -418,7 +418,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_board_enabled(true);
             market.set_board_phase("ready".into());
             market.set_board_route("tor".into());
-            let listing = ui::Listing { marked_sold: false, tags: "".into(),
+            let listing = ui::Listing { marked_sold: false, way: "".into(), tags: "".into(),
                 author: Default::default(),
                 id: id.clone(),
                 title: tr("Office lamp", "Настольная лампа").into(),
@@ -1836,6 +1836,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
                 Ok(())
             };
             shot("deal-none")?;
+            assert!(!seen(tr("Send my card", "Отправить мою визитку")), "{lang} {width}");
             press(tr("Make a deal", "Оформить сделку"))?;
             assert_eq!((market.get_deal_sum().as_str(), market.get_deal_pays()), ("120", true), "the listing fills the deal in");
             shot("deal-new")?;
@@ -1847,6 +1848,8 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             // the actions of one deal end above the next deal
             let place = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next()
                 .map(|e| (e.absolute_position().y, e.size().height)).ok_or(format!("no {label}"));
+            press(tr("More options", "Дополнительно"))?;
+            slint::platform::update_timers_and_animations();
             let (last, height) = place(tr("Close the deal", "Закрыть сделку"))?;
             let (next, _) = place(&tr("Deal {}", "Сделка {}").replace("{}", "2"))?;
             assert!(last + height < next, "{lang} {width}: {last} + {height}, {next}");

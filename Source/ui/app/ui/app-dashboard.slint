@@ -370,7 +370,7 @@ export component Dashboard inherits Rectangle {
         width: parent.width;
         height: parent.height;
         private property <length> feed-space: root.width - flow-rail.width - root.people-width - 2 * root.gutter - 1px;
-        private property <length> action-width: max(0px, (self.feed-space - 76px) / 2);
+        private property <length> action-width: max(0px, (self.feed-space - 10px) / 2);
         Rectangle {
             x: flow-rail.width;
             y: 0px;
@@ -1293,11 +1293,6 @@ export component Dashboard inherits Rectangle {
             if ConnectionCheck.error != "": Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
             if Lamps.tor-tone == 2 && Lamps.tor-hint != "": Muted { text: Lamps.tor-hint; }
             if Lamps.nostr-tone == 2 && Lamps.nostr-hint != "": Muted { text: Lamps.nostr-hint; }
-            if ConnectionCheck.direct-active: HorizontalLayout {
-                spacing: 12px;
-                Text { text: @tr("Now the wallet works without Tor."); color: Theme.muted; font-size: 14px; vertical-alignment: center; horizontal-stretch: 1; }
-                Btn { wrap-label: true; size: S; kind: primary; text: @tr("Back to Tor"); enabled: !ConnectionCheck.busy; clicked => { ConnectionCheck.return-tor(); } }
-            }
             // 0.5.3B: the two lamps are the tiles of Tor and Nostr inside the card
             if root.checks: network-overview := LinkCard {
                 bare: true;

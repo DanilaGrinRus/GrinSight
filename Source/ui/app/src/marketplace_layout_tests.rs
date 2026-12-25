@@ -45,12 +45,12 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
         saved, row("Desk", "10", "30", "buy"), row("Chair", "", "40", "sell"),
         row("Other", "1", "10", "people"),
     ]));
-    let sorted = |order| m.invoke_board_rows(m.get_feed(), "".into(), "".into(), "".into(), false, false, false, order)
+    let sorted = |order| m.invoke_board_rows(m.get_feed(), "".into(), "".into(), "".into(), "".into(), false, false, false, order)
         .iter().map(|r| r.title.to_string()).collect::<Vec<_>>();
     assert_eq!(sorted(0), ["Chair", "Desk", "Lamp"]);
     assert_eq!(sorted(1), ["Lamp", "Desk", "Chair"]);
     assert_eq!(sorted(2), ["Desk", "Lamp", "Chair"]);
-    assert_eq!(m.invoke_board_rows(m.get_feed(), " LAM ".into(), "oslo".into(), "sell".into(),
+    assert_eq!(m.invoke_board_rows(m.get_feed(), " LAM ".into(), "oslo".into(), "sell".into(), "".into(),
         false, false, false, 0).row_count(), 1);
     app.show()?;
     let paint = |width: u32| {

@@ -271,9 +271,6 @@ msgstr "区块"
 msgid "Bridges"
 msgstr "网桥"
 
-msgid "Bridges, for where Tor is blocked"
-msgstr "网桥：用于 Tor 被封锁的地方"
-
 #. runtime
 msgid "Broken address"
 msgstr "无效地址"
@@ -857,9 +854,6 @@ msgstr "直接连接前再次询问"
 msgid "Hide this author's listings and contact cards"
 msgstr "隐藏此作者的广告和名片"
 
-msgid "GlauxMail reception"
-msgstr "通过 GlauxMail 接收"
-
 msgid "No hidden authors"
 msgstr "没有已隐藏的作者"
 
@@ -880,9 +874,6 @@ msgstr "隐藏作者会隐藏其所有广告和公开名片。已保存的联系
 
 msgid "Unhide"
 msgstr "恢复显示"
-
-msgid "Stop suggesting a return to Tor"
-msgstr "不再建议切回 Tor"
 
 msgid "The hidden list is full. Unhide an author to make room."
 msgstr "隐藏列表已满。请恢复显示一位作者以腾出空间。"
@@ -2775,9 +2766,6 @@ msgstr "单词"
 msgid "working"
 msgstr "运行中"
 
-msgid "you have paid them · check code not compared"
-msgstr "您曾向对方付款 · 尚未比对校验码"
-
 msgid "you have paid them: a payment is in a block"
 msgstr "您曾向对方付款 · 付款已纳入区块"
 
@@ -3773,9 +3761,6 @@ msgstr "钱包未返回输出合并方案。"
 msgid "Auto"
 msgstr "自动"
 
-msgid "Connection and relay addresses for Nostr"
-msgstr "Nostr 连接和中继地址"
-
 msgid "Stop"
 msgstr "停止"
 
@@ -4228,9 +4213,6 @@ msgstr "返回 Tor"
 
 msgid "Changing this setting opens a confirmation for the wallet's whole connection."
 msgstr "确认后将更改整个钱包的连接。"
-
-msgid "Don't ask again, work directly"
-msgstr "不再询问，使用直连"
 
 msgid "Not now"
 msgstr "暂不"
@@ -6019,9 +6001,6 @@ msgstr "内置检查点。其之前的历史由零知识证明覆盖。"
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "钱包继续使用原来的文件夹：其他钱包配置文件也在使用它。无需任何操作。"
 
-msgid "details match · confirm it"
-msgstr "信息一致 · 请确认"
-
 msgid "The automatic check passed"
 msgstr "自动核对已通过"
 
@@ -6046,23 +6025,8 @@ msgstr "显示密钥以带到另一个钱包，或从那里带来密钥"
 msgid "Bring the key from another wallet"
 msgstr "从另一个钱包带来密钥"
 
-msgid "Contact book"
-msgstr "联系人簿"
-
 msgid "Save the contact book…"
 msgstr "保存联系人簿…"
-
-msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
-msgstr "一个文件，包含联系人的名片：名称、消息密钥和钱包地址。其中不含任何机密。核对标记不在其中：恢复联系人簿后，钱包会重新核对。"
-
-msgid "Bring a contact book"
-msgstr "导入联系人簿"
-
-msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
-msgstr "粘贴已保存联系人簿的文本，或每行一张联系人名片。钱包中已有的联系人保持不变。"
-
-msgid "Contact cards (grinsight:contact?…)"
-msgstr "联系人名片 (grinsight:contact?…)"
 
 msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
 msgstr "在另一个钱包中：“设置” → “恢复” → “消息密钥” → “从另一个钱包带来密钥”。拥有此密钥的人可以以您的身份读写消息；它不能转移资金。"
@@ -6659,9 +6623,6 @@ msgstr "开始使用"
 
 msgid "Start"
 msgstr "开始"
-
-msgid "Now the wallet works without Tor."
-msgstr "钱包当前未使用 Tor。"
 
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "钱包首先需要一个消息密钥：有了它，别人才能给您写信。"
@@ -10616,9 +10577,6 @@ msgstr "已核对"
 msgid "Contact not verified"
 msgstr "未核对"
 
-msgid "Partially verified"
-msgstr "部分核对"
-
 msgid "Verified contacts"
 msgstr "已核对"
 
@@ -12421,3 +12379,24 @@ msgstr "显示名片和二维码"
 #. runtime
 msgid "Add a wallet address to this contact or choose Slatepack."
 msgstr "请为此联系人添加钱包地址，或选择 Slatepack。"
+
+msgid "Tor, bridges, Nostr relays, GlauxMail, the board and the exchange are set in one place."
+msgstr "Tor、网桥、Nostr 中继、GlauxMail、公告板和交易所都在一处设置。"
+
+msgid "Save the contacts to a file or bring them back from one"
+msgstr "将联系人保存到文件或从文件恢复"
+
+msgid "Share my contact"
+msgstr "分享我的联系方式"
+
+msgid "Online for crypto"
+msgstr "线上 · 加密货币"
+
+msgid "Online barter"
+msgstr "线上易货"
+
+msgid "Barter in person"
+msgstr "线下易货"
+
+msgid "How the deal goes (optional)"
+msgstr "交易方式（可选）"
