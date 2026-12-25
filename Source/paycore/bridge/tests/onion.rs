@@ -299,6 +299,7 @@ fn arrive(tor: &Rc<RefCell<Tor>>, at: &Wallet, body: &str) -> TestResult<u64> {
     let mut tor = tor.borrow_mut();
     tor.next = tor.next.checked_add(1).checked()?;
     let id = tor.next;
+    tor.back.insert(id, ([0xee; 32], [0; 16]));
     tor.events.get_mut(&at.address).checked()?.push_back(Event::Request { id, body: body.to_string() });
     Ok(id)
 }
@@ -551,6 +552,49 @@ fn no_more_than_three_payments_wait_for_the_user() -> TestResult {
     a.rpc("paycore.onion.send", json!({"op": (*(*prepared.get(3).checked()?).get("op").checked()?)}))?.checked()?;
     assert_eq!(b.pump()?, vec!["needs_approval"]);
     assert_eq!(b.sim.ops(), ops, "a payment nobody approved was written");
+    Ok(())
+}
+
+/// A sender who has left holds no place, and his payment may come again.
+#[test]
+fn a_sender_who_left_frees_the_place() -> TestResult {
+    let World { tor, mut a, mut b, .. } = world()?;
+    let mut ids = Vec::new();
+    let mut slates = Vec::new();
+    for _ in 0..ONION_MAX_ASKS {
+        slates.push(slate_of(&prepare(&mut a, &b.address, GRIN / 4)?)?);
+        ids.push(arrive(&tor, &b, &receive_tx(slates.last().checked()?))?);
+    }
+    assert_eq!(b.pump()?, vec!["needs_approval"; ONION_MAX_ASKS]);
+    tor.borrow_mut().back.remove(ids.first().checked()?);
+    assert_eq!(b.status()?["asks"].as_array().checked()?.len(), ONION_MAX_ASKS - 1);
+    assert_eq!(b.pump()?, vec!["ask_expired"]);
+    arrive(&tor, &b, &receive_tx(slates.first().checked()?))?;
+    assert_eq!(b.pump()?, vec!["needs_approval"]);
+    Ok(())
+}
+
+/// A payment prepared before the person moved is not sent to the address
+/// that person has left; the address of the accepted card is paid as before.
+#[test]
+fn a_prepared_payment_does_not_go_to_an_address_the_contact_has_left() -> TestResult {
+    let World { mut a, b, .. } = world()?;
+    a.knows(7, &b)?;
+    let p = prepare(&mut a, &b.address, GRIN)?;
+    let routes = |address: [u8; 32]| -> TestResult<fly_paycore_bridge::PersonRoutes> {
+        let mut routes = fly_paycore_bridge::PersonRoutes::default();
+        assert!(routes.bind([7; 32], fly_paycore_bridge::ContactChannel {
+            owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false, id: [5; 32],
+            glaux: false, active: false, checked: false, moved: true, address: Some(address),
+        }));
+        Ok(routes)
+    };
+    a.b.set_person_routes(routes([9; 32])?);
+    let e = a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked_error()?;
+    assert_eq!(e["data"]["reason"], "the contact has left this address");
+    assert_eq!(send_state(&mut a, &p["op"])?["state"], "prepared");
+    a.b.set_person_routes(routes(b.address)?);
+    a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked()?;
     Ok(())
 }
 

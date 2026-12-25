@@ -12,9 +12,7 @@ fn switch(w: &mut Wallet, least: Option<u64>) -> TestResult<Result<Value, Value>
 
 /// A request whose sender is still connected.
 fn connected(tor: &Rc<RefCell<Tor>>, at: &Wallet, slate: &Value) -> TestResult<u64> {
-    let id = arrive(tor, at, &receive_tx(slate))?;
-    tor.borrow_mut().back.insert(id, ([0xee; 32], [0; 16]));
-    Ok(id)
+    arrive(tor, at, &receive_tx(slate))
 }
 
 /// The same request under another number: what it costs a stranger to ask.
@@ -129,7 +127,8 @@ fn what_is_small_or_comes_without_a_known_chain_waits_for_the_owner() -> TestRes
     assert_eq!(b.pump()?, vec!["payout_answered"]);
     // nobody waits for the answer any more: nothing is signed
     let signed = b.signatures();
-    arrive(&tor, &b, &receive_tx(&empty(&slate, 4, 2 * GRIN)?))?;
+    let gone = arrive(&tor, &b, &receive_tx(&empty(&slate, 4, 2 * GRIN)?))?;
+    tor.borrow_mut().back.remove(&gone);
     assert_eq!(b.pump()?, vec!["dropped"]);
     assert_eq!(b.signatures(), signed);
     Ok(())

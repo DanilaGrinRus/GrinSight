@@ -75,7 +75,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 if let Some(person) = self.mailboxes.people.get(&c.key) {
                     if let Some(fields) = record.as_object_mut() {
                         fields.insert("person_id".into(), hex(&person.id).into());
-                        fields.insert("person_moved".into(), person.moved.into());
+                        fields.insert("left_address".into(), self.left_address(c).into());
                         let local_route = c.glaux_invite.as_deref() == Some(crate::PERSON_I2P);
                         let active = person.i2p_only == local_route
                             && self.mailboxes.people.permits(&c.key, c.glaux_invite.is_some());

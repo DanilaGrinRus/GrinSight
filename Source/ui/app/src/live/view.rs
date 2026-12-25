@@ -48,7 +48,7 @@ pub(super) struct View {
     pub(super) history_tip: Option<u64>,
     pub(super) contacts: Vec<ContactRec>,
     pub(super) links: contact_routes::Links,
-    /// Contacts whose person moved to another identity: their address is not paid.
+    /// Contacts with an address their person has left by moving: it is not paid.
     pub(super) moved: std::collections::BTreeSet<String>,
     pub(super) reach: HashMap<String, channel_health::Reach>,
     pub(super) contacts_known: bool,
@@ -601,7 +601,7 @@ pub(super) fn gather_from(
                     view.reach.insert(key.clone(), samples);
                 }
             }
-            if contact.get("person_moved").and_then(Value::as_bool) == Some(true) {
+            if contact.get("left_address").and_then(Value::as_bool) == Some(true) {
                 view.moved.insert(key.clone());
             }
             view.contacts.push(ContactRec {

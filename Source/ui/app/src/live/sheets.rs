@@ -661,7 +661,7 @@ pub(super) fn wire_sheets(app: &App) {
             let typed_address = typed_address.trim();
             if to == TO_ADDRESS && app.get_send_to() >= 0 {
                 // The old words may be in other hands: nothing goes to that address.
-                if f.contacts.get(app.get_send_to() as usize).is_some_and(|c| f.moved.contains(&c.key)) {
+                if f.contacts.get(app.get_send_to() as usize).is_some_and(|c| contact_routes::left_address(f, c)) {
                     return Err(tr("This person moved to another identity. Pay the new contact, not this one.", "Этот человек переехал на другую личность. Платите новому контакту, а не этому."));
                 }
                 let reviewed = f.contacts.get(app.get_send_to() as usize).and_then(|c| contact_routes::address_for(f, c));
@@ -683,6 +683,9 @@ pub(super) fn wire_sheets(app: &App) {
                 return Err(if testnet { tr("This is a Mainnet address, the wallet is on Testnet", "Это адрес Mainnet, а кошелёк в Testnet") } else { tr("This is a Testnet address, the wallet is on Mainnet", "Это адрес Testnet, а кошелёк в Mainnet") });
             }
             let key = key_of_address(&a).ok_or(tr("This is not a Grin wallet address", "Это не адрес кошелька Grin"))?;
+            if contact_routes::only_a_left_address(f, &a.full) {
+                return Err(tr("This person moved to another identity. Pay the new contact, not this one.", "Этот человек переехал на другую личность. Платите новому контакту, а не этому."));
+            }
             let who = who_of(f, Some(&a.full)).0;
             Ok((json!({ "amount": value.to_string(), "proof_to": hex(&key) }), Some((who, Some(a.full)))))
         }) {

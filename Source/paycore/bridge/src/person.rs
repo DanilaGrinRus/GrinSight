@@ -92,6 +92,21 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.mailboxes.people.get(key).map(|channel| channel.id)
     }
 
+    /// Whether the contact keeps an address its person has left: the person
+    /// moved, and the card accepted since names another address or none. The
+    /// words of that address may be in other hands.
+    pub(crate) fn left_address(&self, contact: &fly_paycore_wallet::Contact) -> bool {
+        contact.address.is_some()
+            && self.mailboxes.people.get(&contact.key).is_some_and(|person| person.moved && person.address != contact.address)
+    }
+
+    /// Whether contacts have this address and each of them has left it.
+    pub(crate) fn only_a_left_address(&self, address: &[u8; 32]) -> bool {
+        let contacts = self.core.contacts();
+        let mut left = contacts.iter().filter(|c| c.address.as_ref() == Some(address)).map(|c| self.left_address(c)).peekable();
+        left.peek().is_some() && left.all(|left| left)
+    }
+
     /// Materialize a newly approved route without overwriting a wallet record.
     /// The address book must already have committed its authenticated reference.
     pub fn enable_person_i2p(
