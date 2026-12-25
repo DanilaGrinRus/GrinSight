@@ -76,6 +76,11 @@ pub(in crate::node::range_history) fn check(
     );
     assert!(local.arrived(b, hash, &proofs[0], &mut old));
     assert!(!local.needs_segments());
+    // late answers are let through, a stream of them is not
+    local.run.as_mut().unwrap().passed = true;
+    let let_through = (0..100).filter(|_| local.arrived(a, hash, &proofs[0], &mut old)).count();
+    assert!((1..50).contains(&let_through), "{let_through}");
+    local.run.as_mut().unwrap().passed = false;
     local.cancel("m6_generation");
     assert!(!local.arrived(b, hash, &proofs[0], &mut old));
     let mut restored = make();

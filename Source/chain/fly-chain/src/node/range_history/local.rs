@@ -589,8 +589,9 @@ impl Local {
             return true;
         }
         let Some(sent) = run.schedule.take_reply(peer, id) else {
-            // asked for before the archive of the nodes moved on
-            return run.passed;
+            // Asked for before the archive of the nodes moved on. More than the
+            // few that can be on their way are strays like any other.
+            return run.passed && !run.schedule.stray(peer);
         };
         let size = crate::schedule::payload_bytes(segment);
         let now = Instant::now();
