@@ -4850,8 +4850,8 @@ msgstr "Yatırma: borsa bir Slatepack ile yanıt verir. Cüzdan tutarı kontrol 
 msgid "Deposits need chain confirmation. Order execution depends on matching orders."
 msgstr "Yatırma için zincirde onay gerekir. Emrin gerçekleşmesi karşı emirlere bağlıdır."
 
-msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
-msgstr "Gerçekleşme: kısmi gerçekleşmeleri izleyin. Kalan kısım süre dolunca iptal edilir."
+msgid "Execution: watch partial fills. The remainder waits in the book until you cancel it."
+msgstr "Gerçekleşme: kısmi gerçekleşmeleri izleyin. Kalan kısım siz iptal edene kadar defterde bekler."
 
 msgid "How long does it take?"
 msgstr "Ne kadar sürer?"
@@ -5315,8 +5315,8 @@ msgstr "Serbest bakiyeden alınacak"
 msgid "The connection to OrkoSwap is not available."
 msgstr "OrkoSwap bağlantısı kullanılamıyor."
 
-msgid "The exchange did not accept the order."
-msgstr "Borsa emri kabul etmedi."
+msgid "The exchange refused the request."
+msgstr "Borsa isteği reddetti."
 
 msgid "The order is placed."
 msgstr "Emir verildi."
@@ -12345,3 +12345,18 @@ msgstr "Bir aralık kanıtı denetimi geçemedi"
 #. runtime
 msgid "The check did not finish"
 msgstr "Denetim tamamlanmadı"
+
+msgid "The outcome is unknown."
+msgstr "Sonuç bilinmiyor."
+
+#. runtime
+msgid "This person moved to another identity. Pay the new contact, not this one."
+msgstr "Bu kişi başka bir kimliğe taşındı. Bu kişiye değil, yeni kişiye ödeyin."
+
+#. runtime
+msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."
+msgstr "Ücret tutardan düşülüyor: satıcı {} GRIN alır, bu anlaşmadakinden az. Bunu kapatın veya bakiye ekleyin."
+
+#. runtime
+msgid "Not verified: waiting for a newer archive of the chain"
+msgstr "Doğrulanmadı: zincirin daha yeni bir arşivi bekleniyor"

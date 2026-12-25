@@ -4850,8 +4850,8 @@ msgstr "입금. 거래소가 Slatepack으로 응답합니다. 지갑이 금액�
 msgid "Deposits need chain confirmation. Order execution depends on matching orders."
 msgstr "입금은 체인 확인이 필요합니다. 주문 체결은 매칭되는 주문에 따라 달라집니다."
 
-msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
-msgstr "체결. 일부 체결을 확인할 수 있습니다. 남은 주문은 기한에 취소됩니다."
+msgid "Execution: watch partial fills. The remainder waits in the book until you cancel it."
+msgstr "체결. 일부 체결을 확인할 수 있습니다. 남은 주문은 취소할 때까지 호가창에 남습니다."
 
 msgid "How long does it take?"
 msgstr "얼마나 걸리나요?"
@@ -5315,8 +5315,8 @@ msgstr "가용 자금에서 차감"
 msgid "The connection to OrkoSwap is not available."
 msgstr "OrkoSwap에 연결할 수 없습니다."
 
-msgid "The exchange did not accept the order."
-msgstr "거래소가 주문을 받아들이지 않았습니다."
+msgid "The exchange refused the request."
+msgstr "거래소가 요청을 거부했습니다."
 
 msgid "The order is placed."
 msgstr "주문이 접수되었습니다."
@@ -12345,3 +12345,18 @@ msgstr "범위 증명 하나가 확인을 통과하지 못했습니다"
 #. runtime
 msgid "The check did not finish"
 msgstr "확인이 완료되지 않았습니다"
+
+msgid "The outcome is unknown."
+msgstr "결과를 알 수 없습니다."
+
+#. runtime
+msgid "This person moved to another identity. Pay the new contact, not this one."
+msgstr "이 사람은 다른 신원으로 옮겼습니다. 이 연락처가 아니라 새 연락처로 보내세요."
+
+#. runtime
+msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."
+msgstr "수수료가 금액에서 차감됩니다. 판매자가 받는 금액은 {} GRIN으로 거래 금액보다 적습니다. 이 설정을 끄거나 잔액을 추가하세요."
+
+#. runtime
+msgid "Not verified: waiting for a newer archive of the chain"
+msgstr "확인되지 않음: 더 새로운 체인 아카이브를 기다리는 중"

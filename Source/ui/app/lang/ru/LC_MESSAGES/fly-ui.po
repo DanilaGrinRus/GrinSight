@@ -1989,8 +1989,8 @@ msgstr "Ввод. Биржа отвечает Slatepack, кошелёк свер
 msgid "Deposits need chain confirmation. Order execution depends on matching orders."
 msgstr "Ввод ждёт подтверждения в цепи. Скорость исполнения зависит от встречных заявок."
 
-msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
-msgstr "Исполнение. Частичное видно, остаток отменяется в срок."
+msgid "Execution: watch partial fills. The remainder waits in the book until you cancel it."
+msgstr "Исполнение: частичное видно сразу, остаток ждёт в книге, пока вы его не отмените."
 
 msgid "How long does it take?"
 msgstr "Сколько ждать?"
@@ -2343,8 +2343,8 @@ msgstr "Спишется из свободных средств"
 msgid "The connection to OrkoSwap is not available."
 msgstr "Нет соединения с OrkoSwap."
 
-msgid "The exchange did not accept the order."
-msgstr "Биржа не приняла заявку."
+msgid "The exchange refused the request."
+msgstr "Биржа отклонила запрос."
 
 msgid "The order is placed."
 msgstr "Заявка поставлена."
@@ -6425,3 +6425,6 @@ msgstr "Если покупатель не оплатил, откройте за
 
 msgid "This text is too long for one QR code. Pass it on as text."
 msgstr "Текст не помещается в один QR-код. Передайте его текстом."
+
+msgid "The outcome is unknown."
+msgstr "Исход неизвестен."

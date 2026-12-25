@@ -4850,8 +4850,8 @@ msgstr "Depósito: el mercado responde con un Slatepack. El monedero comprueba e
 msgid "Deposits need chain confirmation. Order execution depends on matching orders."
 msgstr "Los depósitos necesitan confirmación en la cadena. La ejecución de las órdenes depende de que haya órdenes que coincidan."
 
-msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
-msgstr "Ejecución: sigue las ejecuciones parciales. El resto se cancela al vencer el plazo."
+msgid "Execution: watch partial fills. The remainder waits in the book until you cancel it."
+msgstr "Ejecución: sigue las ejecuciones parciales. El resto espera en el libro hasta que lo canceles."
 
 msgid "How long does it take?"
 msgstr "¿Cuánto tarda?"
@@ -5315,8 +5315,8 @@ msgstr "Se toma de los fondos libres"
 msgid "The connection to OrkoSwap is not available."
 msgstr "La conexión con OrkoSwap no está disponible."
 
-msgid "The exchange did not accept the order."
-msgstr "El mercado no aceptó la orden."
+msgid "The exchange refused the request."
+msgstr "El mercado rechazó la solicitud."
 
 msgid "The order is placed."
 msgstr "La orden está creada."
@@ -12345,3 +12345,18 @@ msgstr "Una prueba de rango no superó la verificación"
 #. runtime
 msgid "The check did not finish"
 msgstr "La verificación no terminó"
+
+msgid "The outcome is unknown."
+msgstr "El resultado es desconocido."
+
+#. runtime
+msgid "This person moved to another identity. Pay the new contact, not this one."
+msgstr "Esta persona se mudó a otra identidad. Paga al contacto nuevo, no a este."
+
+#. runtime
+msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."
+msgstr "La comisión se descuenta del importe: el vendedor recibiría {} GRIN, menos de lo acordado. Desactívalo o añade fondos."
+
+#. runtime
+msgid "Not verified: waiting for a newer archive of the chain"
+msgstr "Sin verificar: a la espera de un archivo más reciente de la cadena"

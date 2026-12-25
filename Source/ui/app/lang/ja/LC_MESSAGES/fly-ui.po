@@ -4850,8 +4850,8 @@ msgstr "入金。取引所が Slatepack で応答します。ウォレットが�
 msgid "Deposits need chain confirmation. Order execution depends on matching orders."
 msgstr "入金にはチェーン上の確認が必要です。注文の成立は相手の注文次第です。"
 
-msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
-msgstr "約定。部分約定を確認できます。残りは期限に取り消されます。"
+msgid "Execution: watch partial fills. The remainder waits in the book until you cancel it."
+msgstr "約定。部分約定を確認できます。残りは取り消すまで板に残ります。"
 
 msgid "How long does it take?"
 msgstr "どのくらい待ちますか？"
@@ -5315,8 +5315,8 @@ msgstr "利用可能残高から拘束"
 msgid "The connection to OrkoSwap is not available."
 msgstr "OrkoSwap に接続できません。"
 
-msgid "The exchange did not accept the order."
-msgstr "取引所が注文を受け付けませんでした。"
+msgid "The exchange refused the request."
+msgstr "取引所がリクエストを拒否しました。"
 
 msgid "The order is placed."
 msgstr "注文を出しました。"
@@ -12345,3 +12345,18 @@ msgstr "範囲証明の1つが検証に合格しませんでした"
 #. runtime
 msgid "The check did not finish"
 msgstr "検証は完了しませんでした"
+
+msgid "The outcome is unknown."
+msgstr "結果は不明です。"
+
+#. runtime
+msgid "This person moved to another identity. Pay the new contact, not this one."
+msgstr "この相手は別の身元に移行しました。この連絡先ではなく、新しい連絡先に支払ってください。"
+
+#. runtime
+msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."
+msgstr "手数料が金額から引かれます。売り手が受け取るのは {} GRIN で、取引の金額より少なくなります。設定をオフにするか、残高を追加してください。"
+
+#. runtime
+msgid "Not verified: waiting for a newer archive of the chain"
+msgstr "未検証：より新しいチェーンのアーカイブを待っています"

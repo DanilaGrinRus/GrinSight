@@ -148,6 +148,7 @@ fn send(app: &App, password: SharedString, invitation: SharedString, confirmed: 
     }, move |app, result| {
         if !current(app, &link) { return; }
         app.set_sheet_busy(false);
+        let behind = result.as_ref().is_ok_and(|v| v.get("address_behind").and_then(Value::as_bool) == Some(true));
         let success = result.is_ok_and(|v| if action == Action::Request {
             v.get("queued").and_then(Value::as_bool) == Some(true)
         } else { v.get("accepted").and_then(Value::as_bool) == Some(!decline) });
@@ -165,6 +166,7 @@ fn send(app: &App, password: SharedString, invitation: SharedString, confirmed: 
         let note = match action {
             Action::Decline => tr("Request declined.", "Запрос отклонён."),
             Action::Request => tr("Request queued. The contact has not been added yet.", "Запрос в очереди. Контакт пока не добавлен."),
+            _ if behind => address_behind(),
             _ => tr("Contact saved. Compare the six words separately.", "Контакт сохранён. Сверьте шесть слов отдельно."),
         };
         app.set_contact_v2_own(SharedString::new());

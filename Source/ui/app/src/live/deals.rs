@@ -211,6 +211,11 @@ pub(super) fn sending(value: u64, to: Option<&str>) -> Option<Paying> {
     PAGE.with_borrow_mut(|page| page.paying.take_if(|paying| fits(paying, value, to)))
 }
 
+/// Whether the send window was opened by a deal for this sum and person.
+pub(super) fn pays_now(value: u64, to: Option<&str>) -> bool {
+    PAGE.with_borrow(|page| page.paying.as_ref().is_some_and(|paying| fits(paying, value, to)))
+}
+
 fn fits(paying: &Paying, value: u64, to: Option<&str>) -> bool {
     // by hand, or to an address, the window names no contact
     paying.amount == value && (paying.to.is_none() || to.is_none() || paying.to.as_deref() == to)
@@ -445,7 +450,18 @@ fn say_deal(err: &CallError) -> String {
 
 pub(super) fn load(app: &App) {
     let Some(client) = client() else { return };
-    spawn(app, move || client.call("host.deals.list", json!({}), QUICK), |app, reply| {
+    spawn(app, move || {
+        let mut told = client.call("host.deals.list", json!({}), QUICK)?;
+        loop {
+            let before = told.get("next").cloned().unwrap_or_default();
+            if before.is_null() { return Ok(told); }
+            let mut page = client.call("host.deals.list", json!({"before": before}), QUICK)?;
+            if let (Some(rows), Some(more)) = (told.get_mut("deals").and_then(Value::as_array_mut), page.get_mut("deals").and_then(Value::as_array_mut)) {
+                rows.append(more);
+            }
+            if let Some(fields) = told.as_object_mut() { fields.insert("next".into(), page.get("next").cloned().unwrap_or_default()); }
+        }
+    }, |app, reply: Result<Value, CallError>| {
         let m = app.global::<Marketplace>();
         m.set_deal_busy(false);
         match reply {

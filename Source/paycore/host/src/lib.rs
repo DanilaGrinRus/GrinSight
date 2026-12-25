@@ -1741,6 +1741,8 @@ impl Host {
         self.window_suspended = false;
         self.payouts_on = false;
         if let Some(wallet) = self.runner.take() {
+            // nothing more is accepted by itself while the worker ends
+            wallet.held.store(true, Ordering::SeqCst);
             // returns when the worker, the core and the transport are gone
             wallet.runner.stop();
             self.places.tor.set_temporary_sync(false);

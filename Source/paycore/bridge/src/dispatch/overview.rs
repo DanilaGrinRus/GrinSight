@@ -262,11 +262,17 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             .collect();
         let k_conf = basis.k_conf;
         // Time for sender notes must describe this exact, fully scanned snapshot.
-        let receipt_time = if basis.signing_tip().is_some() && !self.core.old_search_running()
-            && (self.feed.is_none() || self.at_tip) { basis.confirmed_time } else { None };
+        let receipt_time = self.receipt_time();
         Ok(json!({ "sends": sends, "incoming": incoming, "found": found, "spent_elsewhere": spent_elsewhere, "past": past,
             "at_tip": basis.state == fly_paycore_wallet::ChainState::AtTip, "receipt_time": receipt_time,
             "k_conf": k_conf, "gather": self.core.gathers(), "tip_height": self.core.tip_height() }))
+    }
+
+    /// Confirmed network time, only while every block and old output was read.
+    pub fn receipt_time(&self) -> Option<u64> {
+        let basis = self.wallet_basis();
+        if basis.signing_tip().is_some() && !self.core.old_search_running()
+            && (self.feed.is_none() || self.at_tip) { basis.confirmed_time } else { None }
     }
 
     pub(super) fn rpc_history_download_kernel(&mut self, p: &Params<'_>) -> Result<Value, Fail> {

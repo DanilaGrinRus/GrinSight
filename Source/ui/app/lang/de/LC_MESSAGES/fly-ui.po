@@ -4850,8 +4850,8 @@ msgstr "Einzahlung. Die Börse antwortet mit einem Slatepack. Die Wallet prüft 
 msgid "Deposits need chain confirmation. Order execution depends on matching orders."
 msgstr "Einzahlungen brauchen eine Bestätigung in der Blockchain. Aufträge werden ausgeführt, sobald passende Gegenaufträge vorliegen."
 
-msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
-msgstr "Ausführung. Teilausführungen sind sichtbar. Der Rest wird zum Ablauf storniert."
+msgid "Execution: watch partial fills. The remainder waits in the book until you cancel it."
+msgstr "Ausführung: Teilausführungen sind sichtbar. Der Rest bleibt im Orderbuch, bis Sie ihn stornieren."
 
 msgid "How long does it take?"
 msgstr "Wie lange dauert es?"
@@ -5315,8 +5315,8 @@ msgstr "Wird vom freien Guthaben belegt"
 msgid "The connection to OrkoSwap is not available."
 msgstr "Die Verbindung zu OrkoSwap ist nicht verfügbar."
 
-msgid "The exchange did not accept the order."
-msgstr "Die Börse hat die Order nicht angenommen."
+msgid "The exchange refused the request."
+msgstr "Die Börse hat die Anfrage abgelehnt."
 
 msgid "The order is placed."
 msgstr "Die Order ist aufgegeben."
@@ -12345,3 +12345,18 @@ msgstr "Ein Bereichsnachweis hat die Prüfung nicht bestanden"
 #. runtime
 msgid "The check did not finish"
 msgstr "Die Prüfung wurde nicht abgeschlossen"
+
+msgid "The outcome is unknown."
+msgstr "Der Ausgang ist unbekannt."
+
+#. runtime
+msgid "This person moved to another identity. Pay the new contact, not this one."
+msgstr "Diese Person ist zu einer anderen Identität gewechselt. Bezahlen Sie den neuen Kontakt, nicht diesen."
+
+#. runtime
+msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."
+msgstr "Die Gebühr wird vom Betrag abgezogen: Der Verkäufer bekäme {} GRIN, weniger als im Geschäft vereinbart. Schalten Sie das aus oder laden Sie Guthaben auf."
+
+#. runtime
+msgid "Not verified: waiting for a newer archive of the chain"
+msgstr "Nicht geprüft: warten auf ein neueres Archiv der Kette"

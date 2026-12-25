@@ -169,6 +169,18 @@ struct Keep {
     draft: Option<Draft>,
 }
 
+/// Deals told in one answer: the window drops a line over 1 MiB, and a deal
+/// with long terms takes up to 3 KB.
+const PAGE: usize = 200;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct List {
+    /// Only the deals made before the one with this number.
+    #[serde(default)]
+    before: Option<u32>,
+}
+
 pub(super) struct Service {
     file: Option<ModuleFile>,
     saved: Saved,
@@ -215,8 +227,19 @@ impl Service {
         }
         let bad = |_| bad_params("params");
         match method {
-            "list" => Ok(json!({"deals": self.saved.deals.iter().rev().map(Deal::told).collect::<Vec<_>>(),
-                "sold": self.saved.sold, "draft": self.saved.draft, "searches": self.saved.searches})),
+            "list" => {
+                let asked: List = serde_json::from_str(params).map_err(bad)?;
+                let mut rest = self.saved.deals.iter().rev().filter(|d| asked.before.is_none_or(|n| d.number < n));
+                let page: Vec<&Deal> = rest.by_ref().take(PAGE).collect();
+                let next = rest.next().and(page.last()).map(|d| d.number);
+                let mut told = json!({"deals": page.into_iter().map(Deal::told).collect::<Vec<_>>(), "next": next});
+                if let (None, Some(fields)) = (asked.before, told.as_object_mut()) {
+                    fields.insert("sold".into(), json!(self.saved.sold));
+                    fields.insert("draft".into(), json!(self.saved.draft));
+                    fields.insert("searches".into(), json!(self.saved.searches));
+                }
+                Ok(told)
+            }
             // the owner's word about an own listing; withdrawing it is the board's matter
             "mark" => {
                 let asked: Mark = serde_json::from_str(params).map_err(bad)?;

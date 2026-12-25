@@ -158,7 +158,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             // Only the owner of the stored address can supply the check to coverage().
             address_verified: c.channel_active && c.checked && !row.mismatch && c.address.is_some(),
             pay_ready: can_pay(app, c),
-            tor_ready,
+            tor_ready: tor_ready && !f.moved.contains(&c.key),
             route: if c.glaux { glaux_route.clone() } else { nostr_route.clone() },
             reason: if !c.channel_active {
                 tr("Unavailable", "Недоступно").into()
@@ -277,7 +277,7 @@ pub(super) fn wire(app: &App) {
         let Some(i) = with(|f| {
             let (i, c) = f.contacts.iter().enumerate().find(|(_, c)| c.key == key.as_str())?;
             let allowed = if tor {
-                tor_enabled(&app) && address_for(f, c).is_some_and(|a| !a.is_empty())
+                tor_enabled(&app) && !f.moved.contains(&c.key) && address_for(f, c).is_some_and(|a| !a.is_empty())
             } else {
                 can_pay(&app, c)
             };

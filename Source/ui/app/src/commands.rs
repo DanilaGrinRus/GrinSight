@@ -57,8 +57,9 @@ fn stems(word: &str, names: &[String]) -> Vec<usize> {
         let length = name.chars().count();
         if length < 3 || word.chars().count() < 3 { return false; }
         let stem: String = name.chars().take(length.saturating_sub(1)).collect();
-        // a short name may lose its ending, not gain a whole other word
-        word.starts_with(&stem) && word.chars().count() <= length.saturating_add(length.saturating_sub(2).min(2)) || name.starts_with(word)
+        // a name may change its ending, not become a whole other name ("Annika" is not "Anna")
+        let same = word.chars().zip(name.chars()).take_while(|(a, b)| a == b).count();
+        word.starts_with(&stem) && word.chars().count().saturating_sub(same) <= 2 || name.starts_with(word)
     }).map(|(i, _)| i).collect()
 }
 
@@ -125,7 +126,13 @@ pub(crate) fn parse(text: &str, names: &[String]) -> Option<Command> {
     }
     let found = contact_in(&all, names);
     let sum = sum_in(&all, found.as_ref().map(|(_, at)| at));
-    let named = found.map(|(i, _)| i);
+    // "Anna Jones" is not the Anna of the list: a word beside the name that
+    // means nothing here belongs to it, and the owner picks in the window.
+    let named = found.filter(|(_, run)| {
+        let other = |at: Option<usize>| at.and_then(|at| all.get(at))
+            .is_some_and(|w| !is_command(w) && !w.starts_with(|c: char| c.is_ascii_digit()) && !plain(w).is_empty());
+        !other(run.start.checked_sub(1)) && !other(Some(run.end))
+    }).map(|(i, _)| i);
     let has = |list: &[&str]| all.iter().any(|w| list.contains(&w.as_str()));
     if has(PAY) {
         return Some(Command::Pay { to: named, amount: sum });
@@ -382,6 +389,11 @@ mod tests {
         assert_eq!(named("Bill", &list(&["Bill"])), Some(0));
         // both fit: nobody is chosen for the owner
         assert_eq!(pay("pay Ann 5", &["Anna", "Anneke"]), (None, five()));
+        assert_eq!(pay("pay Anna Jones 5", &["Anna Smith"]), (None, five()));
+        assert_eq!(pay("pay Anna Smith 5", &["Anna"]), (None, five()));
+        assert_eq!(pay("pay Annika 5", &["Anna"]), (None, five()));
+        assert_eq!(pay("pay Anna 5 for coffee", &["Anna"]), (Some(0), five()));
+        assert_eq!(pay("заплати 5 Иваном", &["Иван"]), (Some(0), five()));
         assert_eq!(pay("pay Anna and Pavel 5", &["Anna", "Pavel"]), (None, five()));
     }
 

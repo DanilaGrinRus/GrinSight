@@ -57,6 +57,14 @@ fn recipient(text: &str) -> Result<Key> {
         .try_into()
         .map_err(|_| "recipient length")
 }
+/// Whether a working contact of this person still has another address than the
+/// card: it keeps its own until the owner changes it.
+fn address_behind(draft: &mut Draft, card: &Card, bridge: &crate::HostBridge) -> Result<bool> {
+    let saved = draft.book().lookup(card.id())?.ok_or("contact unavailable")?;
+    let c = card.channels();
+    Ok(c.grin.is_some() && bridge.core().contacts().iter()
+        .any(|known| saved.references.contains(&known.key) && known.address.is_some() && known.address != c.grin))
+}
 fn accept_qr(host: &Host, wallet: &OpenWallet, p: AcceptQr) -> Result<Value> {
     if !p.confirm_mutual {
         return Err("mutual QR confirmation required");
@@ -72,15 +80,13 @@ fn accept_qr(host: &Host, wallet: &OpenWallet, p: AcceptQr) -> Result<Value> {
             draft
                 .book()
                 .accept(&card, Evidence::MutualQr, &old, !p.merge_token.is_empty())?;
-            let saved = draft
+            let checked = draft
                 .book()
                 .lookup(card.id())?
-                .ok_or("contact unavailable")?;
-            // The working contact keeps its own address until the owner changes it.
-            let c = card.channels();
-            let behind = c.grin.is_some() && bridge.core().contacts().iter()
-                .any(|known| saved.references.contains(&known.key) && known.address.is_some() && known.address != c.grin);
-            Ok(json!({"id":hex::encode(card.id()), "checked":saved.checked,"accepted":true,"address_behind":behind}))
+                .ok_or("contact unavailable")?
+                .checked;
+            let behind = address_behind(draft, &card, bridge)?;
+            Ok(json!({"id":hex::encode(card.id()), "checked":checked,"accepted":true,"address_behind":behind}))
         },
     )
 }

@@ -21,6 +21,9 @@ const MAX_COMMENT: usize = 200;
 /// The step that keeps the sums of two open orders apart: 0.000001 GRIN.
 const STEP: u64 = 1000;
 const MAX_STEPS: u64 = 999;
+/// Orders told in one answer: the window drops a line over 1 MiB, and an order
+/// with two long texts takes up to 2 KB.
+const PAGE: usize = 400;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -213,6 +216,14 @@ struct Cancel {
     order: String,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct List {
+    /// Only the orders made before the one with this number.
+    #[serde(default)]
+    before: Option<u32>,
+}
+
 pub(super) struct Service {
     file: Option<ModuleFile>,
     saved: Saved,
@@ -220,6 +231,8 @@ pub(super) struct Service {
     compared: bool,
     /// The wallet was told the sums of the orders as they are now.
     told: bool,
+    /// Bound payments that were not in the chain when it was told.
+    awaited: Vec<String>,
     /// Requests tried by itself and refused by the till: not tried at every step.
     tried: BTreeSet<u64>,
     /// How many requests for an order the wallet itself refused in this
@@ -245,8 +258,8 @@ impl Service {
         // a file that cannot be read is left alone: nothing is written over it
         let file = ModuleFile::new(directory, root, DOMAIN, MAX_STORE).ok();
         match file.as_ref().map(|file| file.load::<Saved>()) {
-            Some(Ok(saved)) => Self { file, saved, compared: false, told: false, tried: BTreeSet::new(), refused: BTreeMap::new() },
-            _ => Self { file: None, saved: Saved::default(), compared: false, told: false, tried: BTreeSet::new(), refused: BTreeMap::new() },
+            Some(Ok(saved)) => Self { file, saved, compared: false, told: false, awaited: Vec::new(), tried: BTreeSet::new(), refused: BTreeMap::new() },
+            _ => Self { file: None, saved: Saved::default(), compared: false, told: false, awaited: Vec::new(), tried: BTreeSet::new(), refused: BTreeMap::new() },
         }
     }
 
@@ -355,12 +368,16 @@ impl Service {
     }
 
     fn tell(&mut self, wallet: &mut impl Wallet) {
+        if self.awaited.iter().any(|id| wallet.stand(id) != Stand::Waiting) { self.told = false; }
         if !self.told {
             // An order bound before the comparison may turn out to be open. One
             // bound to a payment that is not in the chain may still be paid by
             // its buyer: that is no payout of a pool.
-            wallet.expect(self.file.is_some().then(|| self.saved.orders.iter()
-                .filter(|o| o.open() || o.unsure || (!self.compared && !o.cancelled)).map(|o| o.amount).collect()));
+            self.awaited = self.saved.orders.iter().filter(|o| !o.cancelled && !o.unsure)
+                .filter_map(|o| o.slate_id.clone()).filter(|id| wallet.stand(id) == Stand::Waiting).collect();
+            let sums = self.saved.orders.iter()
+                .filter(|o| may_be_paid(o, wallet) || (!self.compared && !o.cancelled)).map(|o| o.amount).collect();
+            wallet.expect(self.file.is_some().then_some(sums));
             self.told = true;
         }
     }
@@ -372,8 +389,14 @@ impl Service {
         self.compare(wallet)?;
         let bad = |_| bad_params("params");
         match method {
-            "list" => Ok(json!({"orders": self.saved.orders.iter().rev().map(Order::told).collect::<Vec<_>>()})),
-            "open" => self.open(serde_json::from_str(params).map_err(bad)?, now),
+            "list" => {
+                let asked: List = serde_json::from_str(params).map_err(bad)?;
+                let mut rest = self.saved.orders.iter().rev().filter(|o| asked.before.is_none_or(|n| o.number < n));
+                let page: Vec<&Order> = rest.by_ref().take(PAGE).collect();
+                let next = rest.next().and(page.last()).map(|o| o.number);
+                Ok(json!({"orders": page.into_iter().map(Order::told).collect::<Vec<_>>(), "next": next}))
+            }
+            "open" => self.open(wallet, serde_json::from_str(params).map_err(bad)?, now),
             "accept" => self.take(wallet, &serde_json::from_str(params).map_err(bad)?, false),
             "release" => {
                 let asked: Cancel = serde_json::from_str(params).map_err(bad)?;
@@ -449,7 +472,7 @@ impl Service {
         Ok(())
     }
 
-    fn open(&mut self, asked: Open, now: u64) -> Result<Value, HostFail> {
+    fn open(&mut self, wallet: &impl Wallet, asked: Open, now: u64) -> Result<Value, HostFail> {
         let sum = asked.amount.parse::<u64>().ok().filter(|n| *n > 0).ok_or_else(|| bad_params("amount"))?;
         // the wallet takes nothing smaller over Tor: such an order could never be paid
         if sum < fly_paycore_bridge::ONION_MIN_AMOUNT { return Err(fail(-32070, "till_too_small", "")); }
@@ -464,7 +487,7 @@ impl Service {
             return Err(fail(-32070, "till_full", ""));
         }
         // The sum of a payment that may stay away is not given to another order.
-        let taken = self.saved.orders.iter().filter(|o| o.open() || o.unsure).map(|o| o.amount).collect();
+        let taken = self.saved.orders.iter().filter(|o| may_be_paid(o, wallet)).map(|o| o.amount).collect();
         let amount = free_sum(sum, &taken).ok_or_else(|| fail(-32070, "till_same_sums", ""))?;
         let number = self.saved.last.checked_add(1).ok_or_else(|| fail(-32070, "till_full", ""))?;
         let order = Order { id: hex::encode(*crate::random::<16>()?), number, amount, asked: sum, comment: comment.to_owned(),
@@ -506,6 +529,11 @@ impl Service {
             next
         };
         self.keep(bind(&self.saved, Some(slate_id.clone())))?;
+        // The window may have been locked while the file was written.
+        if by_itself && !wallet.may_accept() {
+            self.unbind(bind(&self.saved, None))?;
+            return Err(fail(-32070, "till_not_accepted", ""));
+        }
         match wallet.accept(asked.ask, &slate_id) {
             Ok(mut answer) => {
                 let told = self.saved.orders.get(at).map(Order::told).unwrap_or(Value::Null);
@@ -520,12 +548,24 @@ impl Service {
                         let n = self.refused.entry(asked.order.clone()).or_default();
                         *n = n.saturating_add(1);
                     }
-                    self.keep(bind(&self.saved, None))?;
+                    self.unbind(bind(&self.saved, None))?;
                 }
                 Err(why)
             }
         }
     }
+
+    /// Takes a binding back. If that cannot be written, the order stays bound to
+    /// a payment the wallet does not have: it is compared again at the next step.
+    fn unbind(&mut self, next: Saved) -> Result<(), HostFail> {
+        self.keep(next).inspect_err(|_| self.compared = false)
+    }
+}
+
+/// An order whose buyer may still send a payment of its sum: it is open, or
+/// the payment it is bound to is not in the chain yet and may stay away.
+fn may_be_paid(order: &Order, wallet: &impl Wallet) -> bool {
+    !order.cancelled && (order.unsure || order.slate_id.as_ref().is_none_or(|id| wallet.stand(id) == Stand::Waiting))
 }
 
 /// Two open orders may have one sum after one of them was opened again: the
@@ -605,7 +645,7 @@ mod tests {
     fn a_payment_accepted_on_the_main_screen_pays_its_order() -> TestResult {
         let dir = tempfile::tempdir().checked()?;
         let (mut service, mut wallet) = (till(dir.path()), Fake::default());
-        assert!(service.open(Open { amount: "500000".into(), comment: String::new(), worth: String::new() }, 100).is_err(), "too small for the wallet");
+        assert!(service.open(&wallet, Open { amount: "500000".into(), comment: String::new(), worth: String::new() }, 100).is_err(), "too small for the wallet");
         let order = ok(&mut service, &mut wallet, "open", json!({"amount": GRIN.to_string()}))?;
         wallet.waiting = vec![(1, "aa".into(), GRIN), (2, "bb".into(), 2 * GRIN)];
         let shown = |id: u64, slate: &str| json!({"id": id, "slate_id": slate}).to_string();
@@ -657,7 +697,11 @@ mod tests {
         ok(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 2}))?;
         assert_eq!(bound(&mut till, &mut wallet)?, [Some("s-b".into()), Some("s-a".into())]);
         till.tell(&mut wallet);
-        assert_eq!(wallet.expected, Some(BTreeSet::new()), "a paid order waits for nothing");
+        assert_eq!(wallet.expected, Some(BTreeSet::from([a_sum, b_sum])), "a payment that is not in the chain may be sent anew");
+        assert_eq!(order(&mut till, &mut wallet, 5 * GRIN / 2, "")?.1, 2_500_002_000, "and is no payment of another order");
+        wallet.in_chain.extend(["s-a".into(), "s-b".into()]);
+        till.tell(&mut wallet);
+        assert_eq!(wallet.expected, Some(BTreeSet::from([2_500_002_000])), "a paid order waits for nothing");
         // the same code paid again is no second payment of the order
         wallet.waiting = vec![(4, "s-a2".into(), a_sum)];
         assert_eq!(refused(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 4})).as_deref(), Some("till_paid"));
@@ -802,7 +846,8 @@ mod tests {
         wallet.waiting = vec![(1, "s1".into(), sum)];
         ok(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 1}))?;
         assert_eq!(listed(&mut till, &mut wallet, &a)?["unsure"], json!(false), "taken by hand");
-        // taken by hand, its sum went to another order meanwhile
+        // taken by hand, its payment stayed away, and its sum went to another order
+        wallet.away.push("s1".into());
         let (b, other) = order(&mut till, &mut wallet, GRIN, "tea")?;
         assert_eq!(other, sum);
         ok(&mut till, &mut wallet, "release", json!({"order": a}))?;
@@ -855,6 +900,7 @@ mod tests {
         let mut again = till(dir.path());
         assert_eq!(bound(&mut again, &mut wallet)?, [Some("s2".into())]);
         // the program ended between the note and the acceptance
+        wallet.away.push("s2".into());
         let (_, other) = order(&mut again, &mut wallet, GRIN, "two")?;
         assert_eq!(other, sum);
         wallet.has.clear();
@@ -871,6 +917,26 @@ mod tests {
         let list = ok(&mut later, &mut wallet, "list", json!({}))?;
         assert_ne!(list["orders"][0]["amount"], list["orders"][1]["amount"], "open orders never share a sum");
         assert_eq!(list["orders"][0]["number"], json!(2));
+        Ok(())
+    }
+
+    #[test]
+    fn a_full_till_is_told_in_lines_the_window_reads() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let (mut till, mut wallet) = (till(dir.path()), Fake::default());
+        till.saved.orders = (1..=5000).map(|number| Order { id: format!("{number:032}"), number, amount: GRIN, asked: GRIN,
+            comment: "🙂".repeat(MAX_COMMENT), at: 1, worth: "🙂".repeat(MAX_COMMENT), slate_id: Some(format!("{number:032}")),
+            cancelled: false, unsure: false, earlier: vec!["0".repeat(32); MAX_TRIES] }).collect();
+        till.compared = true;
+        let (mut seen, mut before) = (Vec::new(), Value::Null);
+        loop {
+            let page = ok(&mut till, &mut wallet, "list", json!({"before": before}))?;
+            assert!(page.to_string().len() < 1 << 20);
+            seen.extend(page["orders"].as_array().checked()?.iter().filter_map(|o| o["number"].as_u64()));
+            before = page["next"].clone();
+            if before.is_null() { break; }
+        }
+        assert_eq!(seen, (1..=5000).rev().collect::<Vec<_>>());
         Ok(())
     }
 

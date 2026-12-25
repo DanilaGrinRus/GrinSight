@@ -660,6 +660,10 @@ pub(super) fn wire_sheets(app: &App) {
             }
             let typed_address = typed_address.trim();
             if to == TO_ADDRESS && app.get_send_to() >= 0 {
+                // The old words may be in other hands: nothing goes to that address.
+                if f.contacts.get(app.get_send_to() as usize).is_some_and(|c| f.moved.contains(&c.key)) {
+                    return Err(tr("This person moved to another identity. Pay the new contact, not this one.", "Этот человек переехал на другую личность. Платите новому контакту, а не этому."));
+                }
                 let reviewed = f.contacts.get(app.get_send_to() as usize).and_then(|c| contact_routes::address_for(f, c));
                 if reviewed != Some(typed_address) {
                     return Err(tr("Reopen the contact and check both addresses.", "Откройте контакт заново и сверьте оба адреса."));
@@ -691,6 +695,13 @@ pub(super) fn wire_sheets(app: &App) {
         if !send_fee::approve(&app, value, &mut params) {
             return;
         }
+        let whom = with(|f| usize::try_from(to).ok().or_else(|| usize::try_from(app.get_send_to()).ok()).and_then(|i| f.contacts.get(i)).map(|c| c.key.clone()));
+        // The fee may have come out of the sum: what is sent, not what was typed, pays a deal.
+        let real = text(&params, "expected_amount").and_then(|sum| sum.parse().ok()).unwrap_or(value);
+        if real != value && deals::pays_now(value, whom.as_deref()) {
+            return sheet_error(&app, fill(tr("The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds.",
+                "Комиссия вычитается из суммы: продавец получит {} GRIN, меньше, чем в сделке. Отключите это или пополните кошелёк."), &[&amount(real)]));
+        }
         let delivered = params.get("deliver_to").is_some();
         let auto_contact = delivered && auto_finalize;
         let retry = with(|f| f.retry.clone());
@@ -705,7 +716,6 @@ pub(super) fn wire_sheets(app: &App) {
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
         let ack_client = client.clone();
-        let whom = with(|f| usize::try_from(to).ok().or_else(|| usize::try_from(app.get_send_to()).ok()).and_then(|i| f.contacts.get(i)).map(|c| c.key.clone()));
         let for_deal = deals::sending(value, whom.as_deref());
         spawn(
             &app,

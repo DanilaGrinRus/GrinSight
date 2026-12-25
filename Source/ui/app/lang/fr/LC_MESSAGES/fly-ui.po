@@ -4850,8 +4850,8 @@ msgstr "Dépôt. La plateforme répond avec un Slatepack. Le portefeuille vérif
 msgid "Deposits need chain confirmation. Order execution depends on matching orders."
 msgstr "Un dépôt attend la confirmation sur la chaîne. L’exécution dépend des ordres correspondants."
 
-msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
-msgstr "Exécution. Suivez les exécutions partielles. Le solde de l’ordre est annulé à l’échéance."
+msgid "Execution: watch partial fills. The remainder waits in the book until you cancel it."
+msgstr "Exécution : suivez les exécutions partielles. Le solde reste dans le carnet jusqu’à ce que vous l’annuliez."
 
 msgid "How long does it take?"
 msgstr "Combien de temps faut-il ?"
@@ -5315,8 +5315,8 @@ msgstr "Prélevé sur les fonds libres"
 msgid "The connection to OrkoSwap is not available."
 msgstr "La connexion à OrkoSwap est indisponible."
 
-msgid "The exchange did not accept the order."
-msgstr "La plateforme n’a pas accepté l’ordre."
+msgid "The exchange refused the request."
+msgstr "La plateforme a refusé la demande."
 
 msgid "The order is placed."
 msgstr "L’ordre est passé."
@@ -12345,3 +12345,18 @@ msgstr "Une preuve d’intervalle n’a pas passé la vérification"
 #. runtime
 msgid "The check did not finish"
 msgstr "La vérification n’est pas terminée"
+
+msgid "The outcome is unknown."
+msgstr "Le résultat est inconnu."
+
+#. runtime
+msgid "This person moved to another identity. Pay the new contact, not this one."
+msgstr "Cette personne a changé d’identité. Payez le nouveau contact, pas celui-ci."
+
+#. runtime
+msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."
+msgstr "Les frais sont déduits du montant : le vendeur recevrait {} GRIN, moins que prévu dans la transaction. Désactivez cette option ou ajoutez des fonds."
+
+#. runtime
+msgid "Not verified: waiting for a newer archive of the chain"
+msgstr "Non vérifiées : en attente d’une archive plus récente de la chaîne"

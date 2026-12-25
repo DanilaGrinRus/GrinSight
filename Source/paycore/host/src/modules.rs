@@ -62,7 +62,7 @@ impl ProfileServices<HostBridge> for Modules {
             if request.method == "host.transfer.capture" {
                 self.transfer.capture(|root, dir, without_exchange| {
                     let mut wallet = bridge.transfer_snapshot()?;
-                    let automatic = self.senders.complete_transfer(&mut wallet)?;
+                    let automatic = self.senders.complete_transfer(&mut wallet, bridge.receipt_time())?;
                     Ok(crate::transfer::Snapshot {
                         wallet,
                         automatic,

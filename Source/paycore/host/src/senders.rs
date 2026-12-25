@@ -105,7 +105,7 @@ pub(crate) fn validate_receipts(notes: &[Receipt], wallet: &fly_paycore_wallet::
 }
 
 impl Service {
-    pub(super) fn complete_transfer(&self, wallet: &mut fly_paycore_wallet::transfer::WalletSnapshot)
+    pub(super) fn complete_transfer(&self, wallet: &mut fly_paycore_wallet::transfer::WalletSnapshot, now: Option<u64>)
         -> Result<Vec<Receipt>, String>
     {
         let invalid = "invalid:senders";
@@ -126,7 +126,12 @@ impl Service {
         for out in &self.outputs {
             let note = &out.note;
             let amount = note.amount.parse::<u64>().map_err(|_| invalid)?;
-            if out.pending || observed.get(out.commit.as_str()) != Some(&amount) {
+            let came = observed.get(out.commit.as_str()) == Some(&amount);
+            // Never paid within the week a payment may take: only the name of
+            // its sender stays behind. If it is paid after all, it is found.
+            if !came && now.zip(out.since).is_some_and(|(now, since)|
+                now.saturating_sub(since) >= fly_paycore_wallet::DRAFT_TTL_SECS) { continue; }
+            if out.pending || !came {
                 return Err(format!("payment:{}", note.slate_id));
             }
             receipts.push(Receipt { slate_id: note.slate_id.clone(), contact: note.from.clone(),
@@ -451,17 +456,20 @@ mod tests {
         };
         let mut service = open();
         service.observe(&auto_event(true, Some(&commit), Some(80))?, 80);
-        assert!(service.complete_transfer(&mut wallet).is_err());
+        assert!(service.complete_transfer(&mut wallet, Some(80)).is_err());
         service.observe(&auto_event(false, Some(&commit), Some(90))?, 90);
         drop(service);
         let service = open();
-        let mut receipts = service.complete_transfer(&mut wallet)?;
+        let mut receipts = service.complete_transfer(&mut wallet, None)?;
         assert_eq!(receipts.len(), 1);
         validate_receipts(&receipts, &wallet)?;
         receipts.first_mut().ok_or("receipt")?.amount = 251;
         assert!(validate_receipts(&receipts, &wallet).is_err());
         wallet.unrecorded.first_mut().ok_or("output")?.commit = "09".repeat(33);
-        assert!(service.complete_transfer(&mut wallet).is_err());
+        assert!(service.complete_transfer(&mut wallet, None).is_err(), "the clock is not known");
+        let week = fly_paycore_wallet::DRAFT_TTL_SECS;
+        assert!(service.complete_transfer(&mut wallet, Some(90 + week - 1)).is_err());
+        assert!(service.complete_transfer(&mut wallet, Some(90 + week))?.is_empty(), "never paid");
         Ok(())
     }
 

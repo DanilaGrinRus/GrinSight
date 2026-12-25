@@ -4850,8 +4850,8 @@ msgstr "充值。交易所通过 Slatepack 回复，钱包核对金额后完成�
 msgid "Deposits need chain confirmation. Order execution depends on matching orders."
 msgstr "充值需要链上确认。成交时间取决于是否有匹配的订单。"
 
-msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
-msgstr "成交。可查看部分成交情况，未成交部分到期取消。"
+msgid "Execution: watch partial fills. The remainder waits in the book until you cancel it."
+msgstr "成交。可查看部分成交情况，未成交部分会留在订单簿中，直到您取消。"
 
 msgid "How long does it take?"
 msgstr "需要等多久？"
@@ -5315,8 +5315,8 @@ msgstr "将占用可用资金"
 msgid "The connection to OrkoSwap is not available."
 msgstr "无法连接 OrkoSwap。"
 
-msgid "The exchange did not accept the order."
-msgstr "交易所未接受该委托。"
+msgid "The exchange refused the request."
+msgstr "交易所拒绝了请求。"
 
 msgid "The order is placed."
 msgstr "委托已提交。"
@@ -12345,3 +12345,18 @@ msgstr "有一个范围证明未通过验证"
 #. runtime
 msgid "The check did not finish"
 msgstr "验证未完成"
+
+msgid "The outcome is unknown."
+msgstr "结果未知。"
+
+#. runtime
+msgid "This person moved to another identity. Pay the new contact, not this one."
+msgstr "此人已迁移到另一个身份。请向新联系人付款，而不是此联系人。"
+
+#. runtime
+msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."
+msgstr "手续费从金额中扣除：卖家只能收到 {} GRIN，少于交易约定的金额。请关闭此选项或充值。"
+
+#. runtime
+msgid "Not verified: waiting for a newer archive of the chain"
+msgstr "未验证：正在等待更新的链归档"

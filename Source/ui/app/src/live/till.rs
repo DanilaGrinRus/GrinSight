@@ -339,14 +339,21 @@ fn load(app: &App) {
 /// failure is not told and an action of the seller that runs is not ended.
 fn read_orders(app: &App, quiet: bool) {
     let Some(client) = client() else { return };
-    spawn(app, move || client.call("host.till.list", json!({}), QUICK), move |app, reply| {
+    spawn(app, move || {
+        let (mut rows, mut before) = (Vec::new(), Value::Null);
+        loop {
+            let mut page = client.call("host.till.list", json!({"before": before}), QUICK)?;
+            if let Some(more) = page.get_mut("orders").and_then(Value::as_array_mut) { rows.append(more); }
+            before = page.get("next").cloned().unwrap_or_default();
+            if before.is_null() { return Ok(rows); }
+        }
+    }, move |app, reply: Result<Vec<Value>, CallError>| {
         if !open(app) { return; }
         let till = app.global::<Till>();
         if !quiet { till.set_busy(false); }
         match reply {
-            Ok(reply) => {
-                let orders = reply.get("orders").and_then(Value::as_array).map(|rows| rows.iter().filter_map(Order::read).collect());
-                PAGE.with_borrow_mut(|page| page.orders = orders.unwrap_or_default());
+            Ok(rows) => {
+                PAGE.with_borrow_mut(|page| page.orders = rows.iter().filter_map(Order::read).collect());
                 paint(app);
             }
             Err(_) if quiet => {}
@@ -438,8 +445,12 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     till.on_load(move || {
         let Some(app) = weak.upgrade() else { return };
-        app.global::<Till>().set_error(SharedString::new());
-        load(&app);
+        let till = app.global::<Till>();
+        till.set_error(SharedString::new());
+        // an action of the seller that runs is ended by its own answer only
+        let busy = till.get_busy();
+        till.set_busy(true);
+        read_orders(&app, busy);
         refresh(&app);
     });
     let weak = app.as_weak();

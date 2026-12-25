@@ -153,19 +153,20 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
             let merge = !p.merge_token.is_empty();
             draft.receive_with_merge(identity, &bytes, sender, &old, merge)?;
             if event.is_reply() {
-                return Ok(None);
+                return Ok((None, address_behind(draft, event.sender(), bridge)?));
             }
             let peer = event.sender().id();
             let id = event.request_id();
             draft.decide(identity, peer, id, own, &old, merge)?;
             let response = outgoing(draft, id, peer)?.ok_or("missing response")?;
-            Ok(Some(response))
+            Ok((Some(response), address_behind(draft, event.sender(), bridge)?))
         },
     )?;
-    if let Some(response) = result {
+    let (response, behind) = result;
+    if let Some(response) = response {
         submit(wallet, response, "", &p.id)?;
     } else {
         close()?;
     }
-    Ok(json!({"accepted":true}))
+    Ok(json!({"accepted":true,"address_behind":behind}))
 }

@@ -734,6 +734,7 @@ struct Flow {
     ask: [usize; 3],
     contacts: Vec<ContactRec>,
     links: contact_routes::Links,
+    moved: std::collections::BTreeSet<String>,
     reach: HashMap<String, channel_health::Reach>,
     // Saved by stable key, resolved against the latest list only after other dialogs close.
     pending_comparisons: VecDeque<String>,

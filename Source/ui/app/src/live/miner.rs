@@ -26,6 +26,16 @@ struct Page {
     rows: Vec<FoundRow>,
     tip: Option<u64>,
     k_conf: u64,
+    /// The wallet has read up to the tip. Without it a block of long ago looks
+    /// like today's, and what a reorganisation did is not known.
+    current: bool,
+}
+
+impl Page {
+    /// The tip days are counted from.
+    fn dated_tip(&self) -> Option<u64> {
+        self.tip.filter(|_| self.current)
+    }
 }
 
 thread_local! {
@@ -40,11 +50,16 @@ pub(crate) fn least_kept(typed: &str) -> Option<String> {
 /// A number as people type it: digits with a point or a comma.
 fn number(typed: &str) -> Option<f64> {
     let typed = typed.trim();
-    // "2,800" may be two thousand eight hundred or less than three: not guessed
-    if typed.split_once(',').is_some_and(|(whole, rest)| rest.len() == 3 && !matches!(whole, "" | "0")) {
+    // "2,800" and "2.800" may be two thousand eight hundred or less than three: not guessed
+    if typed.split_once([',', '.']).is_some_and(|(whole, rest)| rest.len() == 3 && !matches!(whole, "" | "0")) {
         return None;
     }
-    let typed = typed.replace(',', ".").replace([' ', '\u{202f}', '\u{a0}'], "");
+    digits(typed)
+}
+
+/// A number whose point is known to be a point: the rate of the exchange.
+fn digits(typed: &str) -> Option<f64> {
+    let typed = typed.trim().replace(',', ".").replace([' ', '\u{202f}', '\u{a0}'], "");
     let plain = !typed.is_empty() && typed.len() <= 16 && typed.bytes().any(|b| b.is_ascii_digit())
         && typed.bytes().all(|b| b.is_ascii_digit() || b == b'.');
     typed.parse::<f64>().ok().filter(|n| plain && n.is_finite())
@@ -73,8 +88,14 @@ fn graphs_a_block(difficulty: f64) -> f64 {
     difficulty * 42.0 / 16384.0
 }
 
-/// A sum of money or coins: two places, and four for a small one.
+/// A sum of money or coins: two places, four for a small one, and three
+/// digits that say something for a very small one (a price in BTC).
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bounded below
 fn sum(n: f64) -> String {
+    if n != 0.0 && n.abs() < 0.01 {
+        let places = (2.0 - n.abs().log10().floor()).clamp(4.0, 12.0) as usize;
+        return format!("{n:.places$}");
+    }
     if n.abs() < 1.0 { format!("{n:.4}") } else { format!("{n:.2}") }
 }
 
@@ -82,12 +103,12 @@ fn sum(n: f64) -> String {
 /// what its electricity costs. Empty fields leave their lines out.
 fn income(speed: &str, watts: &str, kwh: &str, price: &str, difficulty: f64) -> MinerIncome {
     let mut told = MinerIncome::default();
-    let mut read = |typed: &str| {
-        let n = number(typed);
+    let mut read = |typed: &str, as_number: fn(&str) -> Option<f64>| {
+        let n = as_number(typed);
         told.wrong |= n.is_none() && !typed.trim().is_empty();
         n
     };
-    let (speed, watts, kwh, price) = (read(speed), read(watts), read(kwh), read(price));
+    let (speed, watts, kwh, price) = (read(speed, number), read(watts, number), read(kwh, number), read(price, digits));
     let Some(speed) = speed.filter(|n| *n > 0.0 && !told.wrong && difficulty > 0.0) else { return told };
     let coins = speed * 86_400.0 / graphs_a_block(difficulty) * 60.0;
     told.grin_day = sum(coins).into();
@@ -138,12 +159,12 @@ fn within(rows: &[FoundRow], tip: Option<u64>, days: u64) -> u64 {
 }
 
 fn settled(row: &FoundRow, page: &Page) -> bool {
-    row.by_search || confirmations(Some(row.height), page.tip).is_some_and(|have| have >= page.k_conf)
+    row.by_search || page.current && confirmations(Some(row.height), page.tip).is_some_and(|have| have >= page.k_conf)
 }
 
 fn words(row: &FoundRow, page: &Page) -> String {
-    if row.by_search {
-        return found_words(row, page.tip, page.k_conf, false).0;
+    if row.by_search || !page.current {
+        return found_words(row, page.tip, page.k_conf, !page.current).0;
     }
     let have = confirmations(Some(row.height), page.tip).unwrap_or(0);
     if settled(row, page) {
@@ -157,18 +178,20 @@ fn paint(app: &App) {
     let miner = app.global::<Miner>();
     let now = chat::unix_now();
     PAGE.with_borrow(|page| {
+        let tip = page.dated_tip();
         let shown: Vec<_> = page.rows.iter().take(SHOWN).map(|row| {
             MinerPayout {
                 amount: amount(row.value).into(),
-                made: came(row, page.tip, now).map(|at| format!("≈ {}", chat::civil_date(at))).unwrap_or_default().into(),
+                made: came(row, tip, now).map(|at| format!("≈ {}", chat::civil_date(at))).unwrap_or_default().into(),
                 words: words(row, page).into(),
                 settled: settled(row, page),
             }
         }).collect();
         miner.set_more(i32::try_from(page.rows.len().saturating_sub(shown.len())).unwrap_or(i32::MAX));
         miner.set_payouts(model(shown));
-        miner.set_day(amount(within(&page.rows, page.tip, 1)).into());
-        miner.set_month(amount(within(&page.rows, page.tip, 30)).into());
+        let total = |days| if page.current { amount(within(&page.rows, tip, days)) } else { "…".into() };
+        miner.set_day(total(1).into());
+        miner.set_month(total(30).into());
     });
 }
 
@@ -185,7 +208,8 @@ pub(super) fn show(app: &App, view: &View) {
     if let Some(difficulty) = view.difficulty { show_difficulty(&miner, difficulty); }
     let mut rows: Vec<_> = view.found.iter().filter(|row| row.payout && !row.coinbase).cloned().collect();
     rows.sort_by_key(|row| std::cmp::Reverse(row.height));
-    PAGE.with_borrow_mut(|page| *page = Page { rows, tip: view.history_tip, k_conf: view.k_conf });
+    let current = view.history_at_tip.unwrap_or(view.sync.state.as_deref() == Some("at_tip"));
+    PAGE.with_borrow_mut(|page| *page = Page { rows, tip: view.history_tip, k_conf: view.k_conf, current });
     paint(app);
 }
 
@@ -240,7 +264,7 @@ fn table(page: &Page, now: u64) -> String {
     let head = [tr("Sum, GRIN", "Сумма, GRIN"), tr("About when (UTC)", "Примерно когда (UTC)"), tr("Block", "Блок"),
         tr("Found by the search", "Найдена поиском"), tr("State", "Состояние"), tr("Output", "Выход"), "", ""];
     csv(head, page.rows.iter().map(|row| [
-        plain(row.value), came(row, page.tip, now).map(chat::civil_date).unwrap_or_default(), if row.by_search { String::new() } else { row.height.to_string() },
+        plain(row.value), came(row, page.dated_tip(), now).map(chat::civil_date).unwrap_or_default(), if row.by_search { String::new() } else { row.height.to_string() },
         if row.by_search { tr("yes", "да") } else { "" }.to_string(), words(row, page), row.commit.clone(),
         String::new(), String::new(),
     ]))
@@ -304,7 +328,7 @@ pub(super) fn wire(app: &App) {
 pub(crate) fn sample(app: &App, sums: &[(u64, u64)]) {
     PAGE.with_borrow_mut(|page| *page = Page {
         rows: sums.iter().map(|(value, height)| FoundRow { value: *value, height: *height, payout: true, ..FoundRow::default() }).collect(),
-        tip: Some(4_150_130), k_conf: 10,
+        tip: Some(4_150_130), k_conf: 10, current: true,
     });
     let miner = app.global::<Miner>();
     miner.on_income(|speed, watts, kwh, price, difficulty| income(&speed, &watts, &kwh, &price, f64::from(difficulty)));
@@ -331,11 +355,13 @@ mod tests {
         assert!(one.loss && one.result == "0.3621", "{one:?}");
         assert!(!income("1", "300", "0.1", "0.04", 84_753_289.0).loss);
         assert_eq!(income("1", "300", "0", "", 84_753_289.0).break_even, "", "free power has no limit");
-        for (speed, wrong) in [("", false), ("0", false), ("x", true), ("1.2.3", true), ("-1", true), ("2,800", true), ("1e9", true), (".", true)] {
+        for (speed, wrong) in [("", false), ("0", false), ("x", true), ("1.2.3", true), ("-1", true), ("2,800", true), ("2.800", true), ("1e9", true), (".", true)] {
             let told = income(speed, "", "", "", 84_753_289.0);
             assert_eq!((told.wrong, told.grin_day.as_str()), (wrong, ""), "{speed}");
         }
         assert_eq!(income("1", "", "", "", 0.0).grin_day, "");
+        assert!(!income("1", "300", "0.1", "1.234", 84_753_289.0).wrong, "the rate comes with a point");
+        assert_eq!((sum(0.000000312), sum(0.0302), sum(0.0)), ("0.000000312".into(), "0.0302".into(), "0.0000".into()));
         assert_eq!((number("0,015"), number("2 800"), number("36,5")), (Some(0.015), Some(2800.0), Some(36.5)));
     }
 
@@ -361,7 +387,7 @@ mod tests {
         assert_eq!(within(&rows, None, 30), 0);
         // found by the search after the words were typed in: an old payout, not today's
         let old = FoundRow { by_search: true, ..row(17, 10_000) };
-        let page = Page { rows: vec![old.clone()], tip: Some(10_000), k_conf: 10 };
+        let page = Page { rows: vec![old.clone()], tip: Some(10_000), k_conf: 10, current: true };
         assert_eq!((within(&page.rows, page.tip, 30), came(&old, page.tip, 1_797_950_000)), (0, None));
         assert!(settled(&old, &page) && words(&old, &page).contains("10"));
         assert_eq!(moment(90, Some(100), 10_000), Some(9_400));
@@ -379,7 +405,13 @@ mod tests {
 
     #[test]
     fn the_file_holds_every_payout() {
-        let page = Page { rows: vec![row(51 * GRIN, 95), row(GRIN, 10)], tip: Some(100), k_conf: 10 };
+        let mut page = Page { rows: vec![row(51 * GRIN, 95), row(GRIN, 10)], tip: Some(100), k_conf: 10, current: true };
+        // behind the tip nothing is dated and nothing is final
+        let dated = chat::civil_date(1_797_950_000);
+        assert!(table(&page, 1_797_950_000).contains(&dated) && settled(&page.rows[1], &page));
+        page.current = false;
+        assert!(!table(&page, 1_797_950_000).contains(&dated) && !settled(&page.rows[1], &page));
+        page.current = true;
         let file = table(&page, 1_797_950_000);
         assert_eq!(file.lines().count(), 3);
         assert!(file.contains("\"51.00\"") && file.contains("\"95\"") && file.contains("08ab"), "{file}");
