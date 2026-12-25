@@ -382,7 +382,7 @@ export global Settings {
     pure public function tile-name(id:int) -> string {
         return Math.abs(id) == 1 ? @tr("Waiting for you") : Math.abs(id) == 2 ? @tr("People")
             : Math.abs(id) == 3 ? @tr("Board") : Math.abs(id) == 4 ? @tr("Exchange service")
-            : Math.abs(id) == 7 ? @tr("Till") : @tr("For miners");
+            : Math.abs(id) == 7 ? @tr("Point of sale") : @tr("For miners");
     }
     // The till and the miner section are off until the owner turns them on.
     pure public function tile-on(id:int) -> bool {

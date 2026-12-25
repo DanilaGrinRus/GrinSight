@@ -11227,7 +11227,7 @@ msgid "There are several different codes in the picture. Leave one of them."
 msgstr "Resimde birkaç farklı kod var. Yalnızca birini bırakın."
 
 #. runtime
-msgid "Till"
+msgid "Point of sale"
 msgstr "Kasa"
 
 msgid "Current order"
@@ -11255,7 +11255,7 @@ msgstr "Ne için (müşteri görür)"
 msgid "Show to the buyer"
 msgstr "Müşteriye göster"
 
-msgid "Open the till"
+msgid "Open the point of sale"
 msgstr "Kasayı aç"
 
 msgid "Close with no payment"
@@ -11333,7 +11333,7 @@ msgid "The order could not be saved. Nothing was accepted."
 msgstr "Sipariş kaydedilemedi. Hiçbir şey kabul edilmedi."
 
 #. runtime
-msgid "The till holds 5,000 orders and takes no more."
+msgid "The point of sale holds 5,000 orders and takes no more."
 msgstr "Kasada 5000 sipariş var, daha fazlası alınmaz."
 
 #. runtime
@@ -11383,7 +11383,7 @@ msgstr "Ödeme no"
 msgid "For sellers"
 msgstr "Satıcılar için"
 
-msgid "Turn on till mode"
+msgid "Turn on point of sale mode"
 msgstr "Kasa modunu aç"
 
 #. runtime
@@ -11996,7 +11996,7 @@ msgid "Found by the search"
 msgstr "Aramayla bulundu"
 
 #. runtime
-msgid "The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout."
+msgid "The orders of the point of sale cannot be read. Payouts stay off so that no order is taken for a payout."
 msgstr "Kasa siparişleri okunamıyor. Bir sipariş ödemesi havuz ödemesi sanılmasın diye otomatik kabul kapalı kalıyor."
 
 #. runtime
@@ -12079,10 +12079,10 @@ msgstr "Ödemeler ulaşmaz"
 msgid "Payments of open orders are accepted by themselves."
 msgstr "Açık siparişlerin ödemeleri kendiliğinden kabul edilir."
 
-msgid "The till will accept payments after the chain check"
+msgid "The point of sale will accept payments after the chain check"
 msgstr "Kasa, zincir kontrolünden sonra kabul eder"
 
-msgid "The till accepts payments by itself"
+msgid "The point of sale accepts payments by itself"
 msgstr "Kasa ödemeleri kendisi kabul ediyor"
 
 msgid "Payments cannot arrive"
@@ -12097,7 +12097,7 @@ msgstr "Basmadan kabul et"
 msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
 msgstr "Tam olarak açık siparişin tutarındaki ödeme hemen kabul edilir. Diğer tutarlar yine onayınızı bekler. Cüzdan kilitlendikten sonra yeniden açın."
 
-msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgid "Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off."
 msgstr "Madenci ödemeleri ile kasadan yalnızca biri açık olabilir. Bunu açınca diğeri kapanır."
 
 msgid "Open the order again"
@@ -12204,10 +12204,10 @@ msgstr "Ücret tutardan düşülüyor: satıcı {} GRIN alır, bu anlaşmadakind
 msgid "Not verified: waiting for a newer archive of the chain"
 msgstr "Doğrulanmadı: zincirin daha yeni bir arşivi bekleniyor"
 
-msgid "The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgid "The point of sale is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the point of sale tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
 msgstr "Kasa satıcılar içindir. “Ayarlar” → “Ödemeler” → “Satıcılar için” bölümünden açın. Tutarı girin ve müşteriye QR kodlu ekranı gösterin. Müşteri Tor destekli bir Grin cüzdanından öder ve tam bu tutarı gönderir: kasa siparişleri buna göre ayırır. Ödeme gelince “Kabul et” düğmesine basın: müşterinin cüzdanı yaklaşık 40 saniye bekler. Malı, siparişte “Ödendi” yazınca teslim edin; bu yalnızca zincirdeki onaylardan sonra görünür. Her seferinde basmamak için “Basmadan kabul et…” seçeneğini açın. Bunun için parolanız gerekir ve her girişten sonra yeniden açmanız gerekir."
 
-msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the point of sale. Do not run miners on the computer with your wallet."
 msgstr "GrinSight madencilik yapmaz ve madencilik programı başlatmaz. Bu bölüm, bir madencilik havuzunun size ödediğini alır. “Ayarlar” → “Ödemeler” → “Madenciler için” bölümünden açın. “Havuzlar” 2Miners, Grinium, lepool ve G2Pool ayarlarını, “Programlar” neyle madencilik yapılacağını gösterir; “Gelir” elektrikten sonra kalanı tahmin eder. Havuz yanıtı bir dakikadan az bekler: “Ödemeleri otomatik kabul et” seçeneğini açın ve cüzdanı açık tutun. Bunun için parolanız gerekir ve her girişten sonra yeniden açmanız gerekir. Aynı anda yalnızca biri açık olabilir: madenci ödemeleri veya kasa. Cüzdanınızın bulunduğu bilgisayarda madencilik programı çalıştırmayın."
 
 msgid "Messages and payments"
@@ -12412,3 +12412,15 @@ msgstr "Birini ekleyin ya da insanların sizi bulmasını sağlayın."
 
 msgid "People will find you by name and write to you. Your key and address are not published."
 msgstr "İnsanlar sizi adınızla bulup yazabilir. Anahtarınız ve adresiniz yayımlanmaz."
+
+msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
+msgstr "İlan panosunun Tor olmadan çalışması için izniniz gerekiyor: röleleri IP adresinizi görür. Bağlantı merkezinde izin verebilirsiniz."
+
+msgid "Turn on the board"
+msgstr "İlan panosunu aç"
+
+msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
+msgstr "İlan panosu ve borsa açıksa onlar da doğrudan bağlanır ve IP adresinizi görür. Her birini bağlantı merkezinden kapatabilirsiniz."
+
+msgid "always on"
+msgstr "her zaman görünür"

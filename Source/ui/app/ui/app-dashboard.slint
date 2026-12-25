@@ -30,7 +30,8 @@ import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCa
 import { WalletNameButton } from "wallet-name.slint";
 import { RowSigns } from "setting-rows.slint";
 import { GuideSigns } from "guide-buttons.slint";
-import { ActivityBlock, ModuleTile } from "activity.slint";
+import { Activity, ActivityBlock, ModuleTile } from "activity.slint";
+import { ChatRequests } from "request-state.slint";
 import { PayoutsOn } from "miner.slint";
 
 // One presentation for both notices. The layouts only choose the anchor.
@@ -55,6 +56,7 @@ component PaymentNotices inherits VerticalLayout {
 
 component HomeTiles inherits VerticalLayout {
     in property <[Waiting]> waiting;
+    private property <int> pending: root.waiting.length + ChatRequests.incoming.length;
     in property <bool> after-people;
     out property <int> people-slot: Settings.home-tiles[0] == 2 || Settings.home-tiles[0] == -2 ? 0
         : Settings.home-tiles[1] == 2 || Settings.home-tiles[1] == -2 ? 1
@@ -73,18 +75,27 @@ component HomeTiles inherits VerticalLayout {
     for entry[i] in Settings.home-tiles: VerticalLayout {
         private property <int> tile: root.compact || (i > root.people-slot) == root.after-people ? entry : 0;
         spacing: 0px;
-        if (tile == 1 || tile == -1) && root.waiting.length > 0: Rectangle {
+        if tile == 1 || tile == -1: Rectangle {
             background: Theme.card;
-            border-width: 1px; border-color: Theme.accent; border-radius: 14px;
+            border-width: 1px; border-color: root.pending > 0 ? Theme.accent : Theme.line; border-radius: 14px;
             height: review-box.preferred-height;
             review-box := VerticalLayout {
                 padding: 12px; spacing: 6px;
                 HorizontalLayout {
-                    Text { text: @tr("Waiting for you") + " · " + root.waiting.length; font-size: 13px; color: Theme.text; horizontal-stretch: 1; overflow: elide; }
-                    Text { text: root.waiting[0].who; color: Theme.text; font-weight: 600; overflow: elide; }
+                    spacing: 8px;
+                    Text { text: @tr("Waiting for you") + (root.pending > 0 ? " · " + root.pending : ""); font-size: 13px; color: Theme.text; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
+                    if root.pending > 0: Text { text: root.waiting.length > 0 ? root.waiting[0].who : ChatRequests.incoming[0].name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; }
+                    if root.pending == 0: home-decisions := Btn { size: S; kind: text; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
                 }
-                Text { text: root.waiting[0].what; color: Theme.text; wrap: word-wrap; }
-                Btn { size: S; kind: primary; text: @tr("Review"); clicked => { root.review(); } }
+                Text {
+                    text: root.waiting.length > 0 ? root.waiting[0].what : root.pending > 0 ? @tr("Chat request") : @tr("Nothing waits for you.");
+                    color: root.pending > 0 ? Theme.text : Theme.muted; font-size: root.pending > 0 ? 14px : 13px; wrap: word-wrap;
+                }
+                if root.pending > 0: HorizontalLayout {
+                    spacing: 8px;
+                    Btn { size: S; kind: primary; horizontal-stretch: 1; text: @tr("Review"); clicked => { root.review(); } }
+                    Btn { size: S; kind: outline; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
+                }
             }
         }
         if !root.compact && (tile == 3 || tile == 4): VerticalLayout {
@@ -101,7 +112,7 @@ component HomeTiles inherits VerticalLayout {
                 loaded: ModuleHealth.board-read;
                 detail: ModuleHealth.board;
                 route: Marketplace.board-route;
-                clicked => { Marketplace.open-service(1); }
+                clicked => { if self.permission { Marketplace.network-center(5); } else { Marketplace.open-service(1); } }
             }
             if tile == 4 && Marketplace.exchange-enabled: ModuleTile {
                 sign: FlowSigns.exchange;
@@ -115,14 +126,14 @@ component HomeTiles inherits VerticalLayout {
                 loaded: ModuleHealth.exchange-read;
                 detail: ModuleHealth.exchange;
                 route: Marketplace.exchange-route;
-                clicked => { Marketplace.open-service(2); }
+                clicked => { if self.permission { Marketplace.network-center(2); } else { Marketplace.open-service(2); } }
             }
         }
         if tile >= 7 && Settings.tile-on(tile): VerticalLayout {
             padding-top: 10px;
             mode-tile := Btn {
                 kind: outline; size: S; min-height: 46px;
-                text: tile == 7 ? @tr("Till") : @tr("Miner payouts");
+                text: tile == 7 ? @tr("Point of sale") : @tr("Miner payouts");
                 leading-icon: tile == 7 ? RowSigns.till : RowSigns.miner;
                 clicked => { root.open(tile == 7 ? 29 : 30); }
             }
@@ -588,7 +599,7 @@ export component Dashboard inherits Rectangle {
                             flow-sync-place := BalanceSync {
                                 visible: !root.settled || Money.searching;
                                 search-progress: root.search-progress;
-                                verified: root.verified-good;
+                                verified: root.settled;
                                 status: root.sync-readiness;
                                 details => { root.open(15); }
                             }
@@ -1016,7 +1027,7 @@ export component Dashboard inherits Rectangle {
                             height: root.settled && !Money.searching ? 0px : 32px;
                             visible: !root.settled || Money.searching;
                             search-progress: root.search-progress;
-                            verified: root.verified-good;
+                            verified: root.settled;
                             status: root.sync-readiness;
                             details => { root.open(15); }
                         }
@@ -1221,10 +1232,10 @@ export component Dashboard inherits Rectangle {
         }
     }
     // Use the same current host and wallet evidence for the map and its footer.
-    private property <bool> center-ready: !ConnectionCheck.chain-pending && root.verified-good && Lamps.chain-verified;
+    private property <bool> center-ready: !ConnectionCheck.chain-pending && root.settled && Lamps.chain-verified;
     private property <string> center-status: ConnectionCheck.chain-pending ? @tr("Not checked")
         : !Lamps.chain-running ? @tr("No connection")
-        : root.verified-good && !root.center-ready ? @tr("Checking…") : root.sync-readiness;
+        : root.settled && !root.center-ready ? @tr("Checking…") : root.sync-readiness;
     if root.link-open: connection-window := CenterFrame {
         tab: root.tab;
         masked: root.tab == 3 ? root.peers-masked : root.masked;
@@ -1290,7 +1301,7 @@ export component Dashboard inherits Rectangle {
                 center-map := BearMap {
                     room: connection-window.map-room;
                     masked: root.masked; network: root.network; address: root.address-full;
-                    addr-tone: root.addr-tone; ready: root.verified-good; progress: root.verified;
+                    addr-tone: root.addr-tone; ready: root.settled; progress: root.verified;
                     inspect(i) => {
                         if i == 0 || i == 6 { root.navigate(1); }
                         else if i == 1 { root.navigate(2); }

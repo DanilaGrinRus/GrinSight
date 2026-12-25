@@ -82,6 +82,7 @@ export component LoginConnectionQuestion inherits VerticalLayout {
         color: Theme.warn; wrap: word-wrap;
     }
     if root.first && !ConnectionCheck.ip-acknowledged: Muted { text: ConnectionCheck.ip-notice; }
+    if root.first: Muted { text: ConnectionCheck.services-notice; wrap: word-wrap; }
     if ConnectionCheck.failed(""): Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
     if root.first: WaysToCheck {}
     if root.first: HorizontalLayout {
@@ -169,6 +170,7 @@ export component ConnectionSetupCard inherits Card {
             && !(ConnectionCheck.can-resume-direct-sync && ConnectionCheck.offer-address-start && !ConnectionCheck.setup-chain-tor): Muted {
             color: Theme.warn; text: Theme.caution + ConnectionCheck.ip-notice; wrap: word-wrap;
         }
+        if ConnectionCheck.setup-stage == SetupStage.failed: Muted { text: ConnectionCheck.services-notice; wrap: word-wrap; }
         if ConnectionCheck.setup-stage == SetupStage.failed: Btn {
             text: @tr("Work without Tor"); clicked => { ConnectionCheck.automatic(false); }
         }
@@ -306,6 +308,7 @@ export component ConnectionCheckSheet inherits Sheet {
         if ConnectionCheck.ip-acknowledged: Muted {
             text: @tr("Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor."); wrap: word-wrap;
         }
+        Muted { text: ConnectionCheck.services-notice; wrap: word-wrap; }
         Btn { kind: primary; text: @tr("Work directly"); clicked => { ConnectionCheck.confirm-direct(); } }
         Btn { text: @tr("Cancel"); clicked => { ConnectionCheck.stop(); } }
     }

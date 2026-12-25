@@ -4,7 +4,7 @@
 
 ## GrinSight 0.6.5
 
-A stranger who knows the address could stop an open wallet with a malformed payment. On Linux, payments to an address over Tor did not work. Both faults are fixed, together with faults in the till, deals, the exchange and direct mail. Please update.
+A stranger who knows the address could stop an open wallet with a malformed payment. On Linux, payments to an address over Tor did not work. Both faults are fixed. One button now adds a contact, the wallet chooses the way of a payment by itself, and everything that waits for your decision is on the main screen. Please update.
 
 ## GrinSight 0.6.4
 

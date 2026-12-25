@@ -236,6 +236,18 @@ fn only_a_confirmed_current_contact_counts_as_published() -> TestResult {
 }
 
 #[test]
+fn working_directly_allows_a_service_once_and_never_turns_one_on() {
+    // on, already allowed, asks for the permission, busy
+    assert_eq!(direct_step(true, false, true, false), (false, true));
+    assert_eq!(direct_step(true, false, true, true), (true, false), "a busy service is asked again later");
+    assert_eq!(direct_step(true, false, false, false), (true, false), "the old route is still being left");
+    assert_eq!(direct_step(true, true, false, false), (false, false));
+    for asks in [false, true] {
+        assert_eq!(direct_step(false, false, asks, false), (false, false), "a service that is off stays off");
+    }
+}
+
+#[test]
 fn direct_grant_requires_both_the_explicit_button_and_the_current_route() {
     let ordinary = json!({"enabled":true, "confirmed":true});
     assert_eq!(module_enable(true, false, false, true), Some(ordinary));

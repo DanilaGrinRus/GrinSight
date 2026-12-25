@@ -20,7 +20,7 @@ export component PayoutsOn inherits VerticalLayout {
             size: S; kind: text; ink: root.reachable && line.ready ? Theme.state-ok : Theme.warn;
             text: !root.reachable ? (Miner.on ? @tr("Payouts cannot arrive") : @tr("Payments cannot arrive"))
                 : Miner.on ? (Miner.ready ? @tr("Payouts are accepted by themselves") : @tr("Payouts will be accepted after the chain check"))
-                : Till.auto-ready ? @tr("The till accepts payments by itself") : @tr("The till will accept payments after the chain check");
+                : Till.auto-ready ? @tr("The point of sale accepts payments by itself") : @tr("The point of sale will accept payments after the chain check");
             clicked => { if Miner.on { root.clicked(); } else { root.till-clicked(); } }
         }
     }
@@ -176,7 +176,7 @@ export component MinerSheet inherits Sheet {
         if Miner.on: Words { text: @tr("From {} GRIN. Smaller payments wait for you.", Miner.least); }
         if Miner.on && !Miner.ready: Muted { text: Theme.caution + @tr("The chain is not checked yet. Until then every payment waits for you."); color: Theme.warn; }
         if !Miner.on: Words { text: @tr("A pool pays at any hour and waits less than a minute. When this is on, you do not have to press Accept."); }
-        if !Miner.on && Till.auto: Muted { text: @tr("Only one can be on, miner payouts or the till. Turning this on turns the other one off."); color: Theme.warn; }
+        if !Miner.on && Till.auto: Muted { text: @tr("Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off."); color: Theme.warn; }
         if !Miner.on: Field {
             label: @tr("Smallest payout, GRIN"); plain: true; text <=> Miner.least; enabled: !Miner.busy;
             accepted => { Miner.turn-on(Miner.least, Miner.password); }

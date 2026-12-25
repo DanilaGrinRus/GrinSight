@@ -223,7 +223,7 @@ pub(super) fn say_miner(err: &CallError) -> String {
     match err {
         CallError::Rpc { name, .. } if name == "wrong_password" => tr("Wrong password", "Неверный пароль").into(),
         CallError::Rpc { name, message, .. } if name == "refused" && message.contains("till") =>
-            tr("The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout.",
+            tr("The orders of the point of sale cannot be read. Payouts stay off so that no order is taken for a payout.",
                 "Заказы кассы не читаются. Автоприём остаётся выключен, чтобы оплата заказа не ушла в выплаты.").into(),
         CallError::Rpc { name, message, .. } if name == "refused" && message.contains("range proofs") =>
             tr("The wallet has not checked the chain yet. Try again in a few minutes.",

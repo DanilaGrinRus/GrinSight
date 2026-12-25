@@ -96,7 +96,7 @@ export component TillSheet inherits Sheet {
     in property <string> address;
     in property <bool> reachable;
     init => { Till.load(); }
-    title: @tr("Till");
+    title: @tr("Point of sale");
     title-icon: Icons.incoming-payment;
     full-page: true;
     close-icon: true;
@@ -145,7 +145,7 @@ export component TillSheet inherits Sheet {
         clicked => { Till.make(Till.amount, Till.comment); }
     }
     if Till.view == 0 && Till.auto: Muted {
-        text: Till.auto-ready ? @tr("Payments of open orders are accepted by themselves.") : @tr("The till will accept payments after the chain check");
+        text: Till.auto-ready ? @tr("Payments of open orders are accepted by themselves.") : @tr("The point of sale will accept payments after the chain check");
         color: Till.auto-ready ? Theme.state-ok : Theme.warn; font-size: 14px;
     }
     if Till.view == 0 && Till.auto: Btn { text: @tr("Turn off"); busy: Till.busy; clicked => { Till.auto-off(); } }
@@ -156,7 +156,7 @@ export component TillSheet inherits Sheet {
             spacing: 10px;
             Heading { text: @tr("Accept without pressing"); }
             Muted { text: @tr("A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."); }
-            if Miner.on: Muted { text: @tr("Only one can be on, miner payouts or the till. Turning this on turns the other one off."); color: Theme.warn; }
+            if Miner.on: Muted { text: @tr("Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off."); color: Theme.warn; }
             Field {
                 label: @tr("Wallet password"); password-field: true; text <=> Till.password; enabled: !Till.busy;
                 accepted => { Till.auto-on(Till.password); }

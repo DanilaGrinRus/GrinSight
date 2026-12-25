@@ -36,13 +36,15 @@ Wait for **Verified**. On the first run the wallet downloads and checks network 
 
 ### Contact cards and channels
 
-New wallets default to direct sync and direct Nostr. Peers and relays can see your IP. Tor starts in parallel for address payments and transaction broadcasts. If you need sync over Tor, choose the all-Tor profile during setup.
+New wallets default to direct sync and direct Nostr. Peers and relays can see your IP, and so can the board and the exchange: you can turn each off in the network center. Tor starts in parallel for address payments and transaction broadcasts. If you need sync over Tor, choose the all-Tor profile during setup.
 
 Open People and choose which details to share on your personal card. Creating a card or changing its contents requires your password. Once saved, the card opens directly to a QR code while your wallet is unlocked. You can rotate the code in the ⋯ menu. The old code will stop accepting new requests.
 
 **Back up your profile before switching to v2 contact cards.** Once you confirm the switch, 0.5.5 can no longer open that profile.
 
-Compare six words with the other person over an independent channel. Check that the details you plan to use are verified. Chat supports Nostr and GlauxMail. To pay, choose Send and select a channel. Auto prefers Nostr, then a Grin address over Tor and finally GlauxMail. Check the status of any existing payment before trying again.
+To add a person, paste their contact card and press **Add**. You can write to them at once; the address for payments appears after they reply.
+
+Compare six words with the other person over an independent channel. Check that the details you plan to use are verified. Chat supports Nostr and GlauxMail. To pay, press Send and choose the person: the wallet takes a channel by itself, and you can change it on the same screen. It prefers Nostr, then a Grin address over Tor and finally GlauxMail. Check the status of any existing payment before trying again.
 
 <a id="recovery"></a>
 ## I restored my wallet and see zero
@@ -67,9 +69,9 @@ Before signing, check the amount the recipient gets and the total leaving your w
 
 **How long a payment waits.** A payment to a contact over Nostr waits for the recipient for up to 7 days. Keep your own wallet open until the reply arrives: after closing or locking it the payment can no longer be signed, and you have to cancel it and send again.
 
-### Till
+### Point of sale
 
-Turn it on in Settings → Operations → Turn on till mode, then open Receive → Open the till. Enter the amount and show the buyer the screen with the QR code. When a payment of exactly that amount arrives, press Accept: the buyer's wallet waits about 40 seconds for the answer. Hand over the goods once it says "Paid", which appears only after confirmations on the chain.
+Turn it on in Settings → Payments → For sellers → Turn on point of sale mode, then open Receive → Open the point of sale. Enter the amount and show the buyer the screen with the QR code. When a payment of exactly that amount arrives, press Accept: the buyer's wallet waits about 40 seconds for the answer. Hand over the goods once it says "Paid", which appears only after confirmations on the chain.
 
 ## My connection dropped during payment
 

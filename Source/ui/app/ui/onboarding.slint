@@ -521,6 +521,7 @@ export component OnboardingWindow inherits Rectangle {
                             text: ConnectionCheck.ip-notice;
                             font-size: 13px; color: Theme.warn; wrap: word-wrap;
                         }
+                        if Onboarding.direct || Onboarding.mode == 3: Text { text: ConnectionCheck.services-notice; font-size: 13px; color: Theme.warn; wrap: word-wrap; }
                         if !Onboarding.direct: HorizontalLayout {
                             alignment: start;
                             Btn { text: @tr("Tor bridges"); kind: BtnKind.text; clicked => { root.advanced = !root.advanced; } }

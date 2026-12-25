@@ -819,6 +819,9 @@ struct Flow {
     /// stood at the tip with its money found (O47).
     opened_at: Option<Instant>,
     synced_after: Option<u64>,
+    /// When the money on screen was last of a fully checked chain, and that money.
+    checked_at: Option<Instant>,
+    checked_balance: Option<(u64, u64, u64, bool)>,
     last_chain_refresh: Option<Instant>,
     /// Height at first observation sets the lower bound of the progress gauge.
     gauge_start: Option<u64>,

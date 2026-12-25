@@ -183,7 +183,7 @@ export component RequisitesCard inherits Card {
                 clicked => { Marketplace.publish-contact(); }
             }
             if Marketplace.show-publish-wait: publish-wait := Muted {
-                text: Marketplace.board-wait; font-size: 13px; wrap: word-wrap;
+                text: Marketplace.board-phase == "consent" ? Marketplace.board-permission : Marketplace.board-wait; font-size: 13px; wrap: word-wrap;
             }
         }
         if root.public-only && root.identity-made: Btn {

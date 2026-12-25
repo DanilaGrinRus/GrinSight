@@ -426,7 +426,7 @@ export component WelcomeSheet inherits Rectangle {
                                     // why publishing waits, said instead of a grey button
                                     if Marketplace.board-phase != "ready": MarketText {
                                         text: Marketplace.board-phase == "starting" ? @tr("Connecting…")
-                                            : Marketplace.board-phase == "consent" ? @tr("Network center")
+                                            : Marketplace.board-phase == "consent" ? Marketplace.board-permission
                                             : Marketplace.tor-waiting && Marketplace.board-route != "direct" ? @tr("Waiting for Tor: it is still starting. The board connects once it is up.")
                                             : Marketplace.board-reason == "board_direct_relays" ? Marketplace.error-text("board_direct_relays")
                                             : @tr("Classifieds are offline.");

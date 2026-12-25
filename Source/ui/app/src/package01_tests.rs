@@ -470,7 +470,7 @@ fn the_till_and_the_miners_have_tiles_that_turn_them_on() -> Result<(), Box<dyn 
         slint::platform::update_timers_and_animations();
         let tiles = || ElementHandle::find_by_element_id(&app, "HomeTiles::mode-tile").collect::<Vec<_>>();
         assert!(tiles().is_empty(), "off: nothing of them on the main screen");
-        for (name, sheet) in [("Till", 29), ("For miners", 30)] {
+        for (name, sheet) in [("Point of sale", 29), ("For miners", 30)] {
             app.set_sheet(16);
             slint::platform::update_timers_and_animations();
             let row = || ElementHandle::find_by_element_id(&app, "SettingsSheet::home-tile")
@@ -519,6 +519,44 @@ fn hiding_the_people_tile_closes_the_open_conversation() -> Result<(), Box<dyn s
     Ok(())
 }
 
+/// What waits for the owner has its place on the main screen also while it
+/// is empty, with the way to the decisions already made.
+#[test]
+fn the_waiting_tile_is_always_there_and_leads_to_the_decisions() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::the_waiting_tile_is_always_there_and_leads_to_the_decisions");
+    use i_slint_backend_testing::ElementHandle;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let settings = app.global::<crate::ui::Settings>();
+    for width in [360, 1280] {
+        window.set_size(PhysicalSize::new(width, 1600));
+        for order in [[1, 2, 3, 4, 7, 8], [2, 3, 1, 4, 7, 8]] {
+            settings.set_home_tiles(crate::model(order.to_vec()));
+            app.global::<crate::ui::Activity>().set_open(-1);
+            app.set_waiting(crate::model(Vec::new()));
+            crate::keys_tests::draw(&window);
+            assert!(ElementHandle::find_by_accessible_label(&app, "Nothing waits for you.").next().is_some(), "{width} {order:?}");
+            ElementHandle::find_by_accessible_label(&app, "Decisions").next().ok_or("no way to the decisions")?
+                .invoke_accessible_default_action();
+            assert_eq!(app.global::<crate::ui::Activity>().get_open(), 4, "{width} {order:?}");
+            app.global::<crate::ui::Activity>().set_open(-1);
+            app.set_waiting(crate::model(vec![crate::ui::Waiting {
+                who: "Anna".into(), what: "has sent you a payment".into(), action: "Accept payment".into(), second: "Decline payment".into(),
+            }]));
+            crate::keys_tests::draw(&window);
+            ElementHandle::find_by_accessible_label(&app, "Review").next().ok_or("nothing to review")?
+                .invoke_accessible_default_action();
+            assert_eq!(app.global::<crate::ui::Activity>().get_open(), 3, "{width} {order:?}");
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
 #[test]
 fn help_leads_to_the_till_and_the_miner_section() -> Result<(), Box<dyn std::error::Error>> {
     own_process!("package01_tests::help_leads_to_the_till_and_the_miner_section");
@@ -532,7 +570,7 @@ fn help_leads_to_the_till_and_the_miner_section() -> Result<(), Box<dyn std::err
     window.set_size(PhysicalSize::new(1280, 800));
     let guide = app.global::<crate::ui::WalletGuideData>();
     let settings = app.global::<crate::ui::Settings>();
-    for (title, on_sheet, switch) in [("Till", 29, "Turn on till mode"), ("For miners", 30, "Show the page of miner payouts")] {
+    for (title, on_sheet, switch) in [("Point of sale", 29, "Turn on point of sale mode"), ("For miners", 30, "Show the page of miner payouts")] {
         let topic = guide.get_topics().iter().position(|t| t.title == title && t.shown).checked()?;
         for on in [false, true] {
             settings.set_till_enabled(on);

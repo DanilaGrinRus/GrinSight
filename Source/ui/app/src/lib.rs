@@ -371,7 +371,8 @@ fn tile_order(s: &str) -> Option<[i32; 6]> {
         if !(1..=8).contains(&id) || seen.iter().any(|v: &i32| v.abs() == id) {
             return None;
         }
-        seen.push(value);
+        // what waits for the owner is always shown; only its place is chosen
+        seen.push(if id == 1 { 1 } else { value });
     }
     if seen.len() != 6 { return None; }
     // an order saved before 0.6.5 keeps its places
@@ -384,8 +385,8 @@ fn tile_order(s: &str) -> Option<[i32; 6]> {
 
 #[test]
 fn tile_order_rejects_missing_duplicate_or_unrecognized_ids() {
-    assert_eq!(tile_order("-8,3,2,-1,4,7"), Some([-8,3,2,-1,4,7]));
-    assert_eq!(tile_order("-6,3,2,-1,4,5"), Some([3,2,-1,4,7,8]));
+    assert_eq!(tile_order("-8,3,2,-1,4,7"), Some([-8,3,2,1,4,7]));
+    assert_eq!(tile_order("-6,3,2,-1,4,5"), Some([3,2,1,4,7,8]));
     for invalid in ["1,2", "1,2,3,4,5,6,7", "1,2,3,-2,5,6", "-2147483648,2,3,4,5,6", "0,2,3,4,5,6", "1,2,3,5,7,8", "1,2,3,4,7,9"] {
         assert!(tile_order(invalid).is_none());
     }
@@ -999,6 +1000,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         if from >= list.len() { return; }
         if delta == 0 {
             let Some(tile) = list.get_mut(from) else { return };
+            if tile.abs() == 1 { return; }
             let Some(toggled) = tile.checked_neg() else { return };
             *tile = toggled;
         } else {
@@ -1157,7 +1159,8 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
         && !facts.transport.problem.is_empty() { facts.problem_channel.as_str() } else { "" }.into());
     lamps.set_nostr_route(if tone == 1 { route } else { "" }.into());
     lamps.set_chain_running(facts.answered && facts.chain.configured && facts.chain.phase == "ready");
-    lamps.set_chain_verified(facts.verified_sync());
+    // a block on its way in does not take the word back
+    lamps.set_chain_verified(facts.verified_sync() || app.get_verified_calm());
     lamps.set_nostr_tone(tone);
     lamps.set_nostr(words.into());
     lamps.set_nostr_hint(hint.into());

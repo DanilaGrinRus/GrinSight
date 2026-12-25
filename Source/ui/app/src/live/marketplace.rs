@@ -29,6 +29,8 @@ struct State {
     /// The withdrawal asked for next is of a sold listing.
     selling: bool,
     status_pending: bool,
+    /// The owner chose to work without Tor: the board, then the exchange, still to be allowed.
+    direct_wanted: [bool; 2],
     feed_pending: bool,
     feed_invalidated: bool,
     people_pending: bool,
@@ -971,6 +973,7 @@ pub(super) fn tick(app: &App) {
                     }));
                 }
             }
+            grant_direct(app);
             let g = app.global::<Glaux>();
             m.set_glaux_available(g.get_available());
             if m.get_glaux_route() != g.get_route() || m.get_glaux_format() != g.get_invite_format() { m.set_glaux_confirm(false); }
@@ -992,6 +995,53 @@ pub(super) fn tick(app: &App) {
             exchange_refresh::poll(app, &m);
         },
     );
+}
+
+/// The choice to work without Tor, or with Tor for address payments only,
+/// names the board and the exchange, so it allows both. Called only for that choice, never by a status or a retry.
+pub(super) fn allow_direct(app: &App) {
+    STATE.with_borrow_mut(|state| state.direct_wanted = [true; 2]);
+    tick(app);
+}
+
+/// Whether working without Tor would open a service that is not direct yet.
+pub(super) fn direct_adds_a_service(app: &App) -> bool {
+    let m = app.global::<Marketplace>();
+    (m.get_board_available() && m.get_board_enabled() && m.get_board_route() != "direct")
+        || (m.get_exchange_available() && m.get_exchange_enabled() && m.get_exchange_route() != "direct")
+}
+
+/// What to do with a permission still wanted: (keep waiting, give it now).
+/// A service that is off stays off.
+fn direct_step(on: bool, allowed: bool, asks: bool, busy: bool) -> (bool, bool) {
+    if !on || allowed { return (false, false); }
+    let now = asks && !busy;
+    (!now, now)
+}
+
+fn grant_direct(app: &App) {
+    let wanted = STATE.with_borrow(|state| state.direct_wanted);
+    if wanted == [false; 2] { return; }
+    match super::connection::services_direct() {
+        Some(true) => {}
+        // the way is still being checked
+        None => return,
+        Some(false) => {
+            STATE.with_borrow_mut(|state| state.direct_wanted = [false; 2]);
+            return;
+        }
+    }
+    let m = app.global::<Marketplace>();
+    let steps = [
+        direct_step(m.get_board_available() && m.get_board_enabled(),
+            m.get_board_route() == "direct" && m.get_direct_allowed(), m.get_board_phase() == "consent",
+            m.get_board_busy() || m.get_publish_state() == "working"),
+        direct_step(m.get_exchange_available() && m.get_exchange_enabled(),
+            m.get_exchange_route() == "direct", m.get_exchange_reason() == "exchange_direct_consent", m.get_exchange_busy()),
+    ];
+    STATE.with_borrow_mut(|state| state.direct_wanted = [wanted[0] && steps[0].0, wanted[1] && steps[1].0]);
+    if wanted[0] && steps[0].1 { configure(app, "direct", true, true); }
+    if wanted[1] && steps[1].1 { configure(app, "exchange-direct", true, true); }
 }
 
 pub(super) fn clear(app: &App) {

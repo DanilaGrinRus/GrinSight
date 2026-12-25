@@ -315,7 +315,7 @@ export component ContactCardFace inherits Rectangle {
                     horizontal-stretch: 1;
                 }
             }
-            if Marketplace.show-publish-wait: Muted { text: Marketplace.board-wait; font-size: 12px; }
+            if Marketplace.show-publish-wait: Muted { text: Marketplace.board-phase == "consent" ? Marketplace.board-permission : Marketplace.board-wait; font-size: 12px; wrap: word-wrap; }
             if root.file-note != "": Muted { text: root.file-note; font-size: 12px; }
             if Files.export-kind == "qr" && Files.export-note != "": Muted { text: Files.export-note; font-size: 12px; }
             Muted { text: @tr("The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."); font-size: 12px; }

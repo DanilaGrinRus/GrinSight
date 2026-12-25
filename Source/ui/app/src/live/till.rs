@@ -318,7 +318,7 @@ fn say_till(err: &CallError) -> String {
     match name.as_str() {
         "till_unavailable" => tr("The orders could not be read. The wallet itself works.", "Заказы не удалось прочитать. Сам кошелёк работает."),
         "till_not_saved" => tr("The order could not be saved. Nothing was accepted.", "Заказ не удалось сохранить. Ничего не принято."),
-        "till_full" => tr("The till holds 5,000 orders and takes no more.", "В кассе 5000 заказов, больше она не принимает."),
+        "till_full" => tr("The point of sale holds 5,000 orders and takes no more.", "В кассе 5000 заказов, больше она не принимает."),
         "till_same_sums" => tr("Too many open orders of this sum. Close some of them.", "Слишком много открытых заказов на эту сумму. Закройте часть из них."),
         "till_too_small" => tr("The smallest sum of an order is 0.001 GRIN.", "Наименьшая сумма заказа — 0,001 GRIN."),
         "till_gone" => tr("The buyer's wallet no longer waits. Ask them to send the payment again.", "Кошелёк покупателя больше не ждёт. Попросите отправить платёж ещё раз."),

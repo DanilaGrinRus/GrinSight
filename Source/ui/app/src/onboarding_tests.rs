@@ -55,7 +55,7 @@ fn phone_starts_with_direct_sync_only_and_remembers_tor() -> Result<(), Box<dyn 
     app.set_page(0);
     check.set_setup_stage(SetupStage::Sync);
     let direct_notice = |action: &str| format!(
-        "!  {action} · Direct sync and Nostr\nTor · Address payments only\n{}", check.get_ip_notice()
+        "!  {action} · Direct sync and Nostr\nTor · Address payments only\n{}\n{}", check.get_ip_notice(), check.get_services_notice()
     );
     for (phone, width) in [(true, 390), (false, 1100)] {
         app.global::<Device>().set_phone(phone);

@@ -14,6 +14,8 @@ export global ConnectionCheck {
     callback remember-ip(bool);
     out property <bool> known-direct: root.ip-acknowledged && root.route-revision != "";
     out property <string> ip-notice: @tr("This wallet will remember your choice for direct connections. Nodes, relays and services can see your IP. Reset in Settings.");
+    // Working without Tor covers both services at once; the choice names them
+    out property <string> services-notice: @tr("The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center.");
     private property <string> reviewed-revision;
     out property <RouteChange> request;
     out property <bool> reviewing: root.request != RouteChange.none;
@@ -21,7 +23,8 @@ export global ConnectionCheck {
     public function cancel-review() { root.request = RouteChange.none; }
     public function review(action: RouteChange) {
         if !root.reviewing && !root.busy {
-            if root.known-direct && root.apply-route(action, root.ip-acknowledged) { return; }
+            // This profile also opens the board and the exchange: its window names them
+            if action != RouteChange.address && root.known-direct && root.apply-route(action, root.ip-acknowledged) { return; }
             root.reviewed-revision = root.route-revision;
             root.request = action;
         }
@@ -69,7 +72,7 @@ export global ConnectionCheck {
     public pure function start-notice(action: string, fallback: string) -> string {
         if !root.offer-address-start || root.setup-chain-tor { return fallback; }
         return action + " · " + @tr("Direct sync and Nostr") + "\n"
-            + @tr("Tor") + " · " + @tr("Address payments only") + "\n" + root.ip-notice;
+            + @tr("Tor") + " · " + @tr("Address payments only") + "\n" + root.ip-notice + "\n" + root.services-notice;
     }
     in property <bool> setup-interrupted;
     in property <string> setup-way;

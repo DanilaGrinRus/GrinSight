@@ -88,6 +88,9 @@ fn presses_on_the_people_page_never_reach_the_feed_under_it() -> UiResult {
     for (x, y) in grid() {
         app.set_sheet(0);
         people.set_open(false);
+        app.global::<crate::ui::Activity>().set_open(-1);
+        app.global::<crate::ui::Marketplace>().set_modules_open(false);
+        app.global::<crate::ui::ConnectionCheck>().set_center_open(false);
         slint::platform::update_timers_and_animations();
         press(x, y);
         if opened() { reached = true; break; }
@@ -96,7 +99,10 @@ fn presses_on_the_people_page_never_reach_the_feed_under_it() -> UiResult {
     app.window().dispatch_event(WindowEvent::KeyPressed { text: slint::platform::Key::Escape.into() });
     app.window().dispatch_event(WindowEvent::KeyReleased { text: slint::platform::Key::Escape.into() });
     app.set_sheet(0);
+    app.set_op_detail(-1);
+    app.global::<crate::ui::Activity>().set_open(-1);
     slint::platform::update_timers_and_animations();
+    assert!(!opened(), "nothing is open before the page is checked");
     for (x, y) in grid() {
         app.set_sheet(0);
         people.set_open(true);

@@ -11227,7 +11227,7 @@ msgid "There are several different codes in the picture. Leave one of them."
 msgstr "Hay varios códigos distintos en la imagen. Deja solo uno."
 
 #. runtime
-msgid "Till"
+msgid "Point of sale"
 msgstr "Caja"
 
 msgid "Current order"
@@ -11255,7 +11255,7 @@ msgstr "Concepto (el comprador lo ve)"
 msgid "Show to the buyer"
 msgstr "Mostrar al comprador"
 
-msgid "Open the till"
+msgid "Open the point of sale"
 msgstr "Abrir la caja"
 
 msgid "Close with no payment"
@@ -11333,7 +11333,7 @@ msgid "The order could not be saved. Nothing was accepted."
 msgstr "No se pudo guardar el pedido. No se aceptó nada."
 
 #. runtime
-msgid "The till holds 5,000 orders and takes no more."
+msgid "The point of sale holds 5,000 orders and takes no more."
 msgstr "La caja contiene 5000 pedidos y no admite más."
 
 #. runtime
@@ -11383,7 +11383,7 @@ msgstr "ID del pago"
 msgid "For sellers"
 msgstr "Para vendedores"
 
-msgid "Turn on till mode"
+msgid "Turn on point of sale mode"
 msgstr "Activar el modo caja"
 
 #. runtime
@@ -11996,7 +11996,7 @@ msgid "Found by the search"
 msgstr "Encontrado en la búsqueda"
 
 #. runtime
-msgid "The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout."
+msgid "The orders of the point of sale cannot be read. Payouts stay off so that no order is taken for a payout."
 msgstr "No se pueden leer los pedidos de la caja. La aceptación automática sigue desactivada para que el pago de un pedido no se tome por un cobro de minería."
 
 #. runtime
@@ -12079,10 +12079,10 @@ msgstr "Los cobros no llegarán"
 msgid "Payments of open orders are accepted by themselves."
 msgstr "Los pagos de pedidos abiertos se aceptan solos."
 
-msgid "The till will accept payments after the chain check"
+msgid "The point of sale will accept payments after the chain check"
 msgstr "La caja aceptará pagos tras comprobar la cadena"
 
-msgid "The till accepts payments by itself"
+msgid "The point of sale accepts payments by itself"
 msgstr "La caja acepta pagos sola"
 
 msgid "Payments cannot arrive"
@@ -12097,7 +12097,7 @@ msgstr "Aceptar sin pulsar"
 msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
 msgstr "Un pago por el importe exacto de un pedido abierto se aceptará al momento. Otros importes te seguirán esperando. Tras bloquear el monedero, vuelve a activarlo."
 
-msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgid "Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off."
 msgstr "Solo puede estar activo uno: los cobros de minería o la caja. Al activar esto, se desactiva el otro."
 
 msgid "Open the order again"
@@ -12204,10 +12204,10 @@ msgstr "La comisión se descuenta del importe: el vendedor recibiría {} GRIN, m
 msgid "Not verified: waiting for a newer archive of the chain"
 msgstr "Sin verificar: a la espera de un archivo más reciente de la cadena"
 
-msgid "The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgid "The point of sale is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the point of sale tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
 msgstr "La caja es para vendedores. Actívala en “Ajustes” → “Pagos” → “Para vendedores”. Escribe el importe y muestra al comprador la pantalla con el código QR. El comprador paga desde un monedero Grin con Tor y envía exactamente ese importe: así distingue la caja los pedidos. Cuando llegue el pago, pulsa “Aceptar”: el monedero del comprador espera unos 40 segundos. Entrega la mercancía cuando el pedido diga “Pagado”, que solo aparece tras las confirmaciones en la cadena. Para no pulsar cada vez, activa “Aceptar sin pulsar…”. Necesita tu contraseña y hay que activarlo de nuevo después de cada inicio de sesión."
 
-msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the point of sale. Do not run miners on the computer with your wallet."
 msgstr "GrinSight no mina ni inicia mineros. Esta sección recibe lo que te paga un pool de minería. Actívala en “Ajustes” → “Pagos” → “Para mineros”. “Pools” muestra la configuración de 2Miners, Grinium, lepool y G2Pool, “Programas” indica con qué minar, “Ingresos” estima lo que queda tras pagar la electricidad. Un pool espera la respuesta menos de un minuto: activa “Aceptar cobros automáticamente” y mantén el monedero abierto. Necesita tu contraseña y hay que activarlo de nuevo después de cada inicio de sesión. Solo puede estar activo uno a la vez: los cobros de minería o la caja. No ejecutes mineros en el ordenador donde está tu monedero."
 
 msgid "Messages and payments"
@@ -12412,3 +12412,15 @@ msgstr "Añade a alguien o deja que te encuentren."
 
 msgid "People will find you by name and write to you. Your key and address are not published."
 msgstr "Te encontrarán por tu nombre y te escribirán. Tu clave y tu dirección no se publican."
+
+msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
+msgstr "El tablón necesita su permiso para funcionar sin Tor: sus relés verán su IP. Puede permitirlo en el centro de conexión."
+
+msgid "Turn on the board"
+msgstr "Activar el tablón"
+
+msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
+msgstr "Los anuncios y el exchange, si están activados, también se conectarán directamente y verán su IP. Puede desactivar cada uno en el centro de conexión."
+
+msgid "always on"
+msgstr "siempre visible"

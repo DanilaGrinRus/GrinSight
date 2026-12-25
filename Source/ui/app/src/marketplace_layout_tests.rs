@@ -302,6 +302,23 @@ fn only_a_board_grant_allows_direct_actions_without_repeat_prompts(
     assert!(!m.get_direct_allowed());
     paint();
     assert!(button(&app, "Allow direct classifieds").is_err());
+    // the board that waits for a permission says so and leads to it
+    m.set_modules_open(false);
+    m.set_tab(0);
+    app.global::<Device>().set_phone(false);
+    window.set_size(PhysicalSize::new(1280, 1400));
+    paint();
+    assert!(button(&app, "Board · Off").is_err());
+    requested.set(0);
+    button(&app, "Board · Permission needed")?.invoke_accessible_default_action();
+    assert_eq!(requested.get(), 5);
+    assert_eq!(configured.borrow().as_slice(), &[] as &[(String, bool)]);
+    assert!(!m.get_modules_open(), "the way to the permission, not the board");
+    check.set_center_open(false);
+    app.global::<Device>().set_phone(true);
+    window.set_size(PhysicalSize::new(360, 800));
+    m.invoke_open_service(1);
+    paint();
     m.invoke_confirm_board("extend".into(), "listing".into());
     assert!(sent.borrow().is_empty());
     m.set_direct_allowed(true);

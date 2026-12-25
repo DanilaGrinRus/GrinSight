@@ -1987,7 +1987,7 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
             app.global::<ui::Commands>().set_invoice_amount("1".into());
             app.set_sheet(4);
             draw(&window, &dir.join(format!("{lang}-aurora-1440-receive-till-{on}.bmp")))?;
-            assert_eq!((found(), seen(tr("Open the till", "Открыть кассу"))), (on, on), "{lang}");
+            assert_eq!((found(), seen(tr("Open the point of sale", "Открыть кассу"))), (on, on), "{lang}");
             app.set_sheet(29);
             draw(&window, &dir.join("till-gate.bmp"))?;
             assert_eq!(seen(tr("Show to the buyer", "Показать покупателю")), on, "{lang}");
@@ -1996,10 +1996,10 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet(16);
             app.set_live(true);
             draw(&window, &dir.join(format!("{lang}-aurora-1440-settings-till-{on}.bmp")))?;
-            let name = tr("Turn on till mode", "Включить режим кассы");
+            let name = tr("Turn on point of sale mode", "Включить режим кассы");
             let switch = || ElementHandle::find_by_accessible_label(&app, name).find(|item| item.accessible_checkable() == Some(true));
             assert_eq!(switch().ok_or("the switch of the till")?.accessible_checked(), Some(on), "{lang}");
-            assert_eq!(seen(tr("Open the till", "Открыть кассу")), on, "{lang}: the way to the till");
+            assert_eq!(seen(tr("Open the point of sale", "Открыть кассу")), on, "{lang}: the way to the till");
             switch().ok_or("the switch of the till")?.invoke_accessible_default_action();
             assert_eq!(settings.get_till_enabled(), !on, "{lang}: a press changes it");
             settings.set_till_enabled(on);

@@ -11227,7 +11227,7 @@ msgid "There are several different codes in the picture. Leave one of them."
 msgstr "画像に異なるコードが複数あります。1つだけ残してください。"
 
 #. runtime
-msgid "Till"
+msgid "Point of sale"
 msgstr "レジ"
 
 msgid "Current order"
@@ -11255,7 +11255,7 @@ msgstr "内容（購入者に表示されます）"
 msgid "Show to the buyer"
 msgstr "購入者に見せる"
 
-msgid "Open the till"
+msgid "Open the point of sale"
 msgstr "レジを開く"
 
 msgid "Close with no payment"
@@ -11333,7 +11333,7 @@ msgid "The order could not be saved. Nothing was accepted."
 msgstr "注文を保存できませんでした。何も受け取っていません。"
 
 #. runtime
-msgid "The till holds 5,000 orders and takes no more."
+msgid "The point of sale holds 5,000 orders and takes no more."
 msgstr "レジの注文が 5,000 件に達したため、これ以上追加できません。"
 
 #. runtime
@@ -11383,7 +11383,7 @@ msgstr "支払い ID"
 msgid "For sellers"
 msgstr "販売者向け"
 
-msgid "Turn on till mode"
+msgid "Turn on point of sale mode"
 msgstr "レジモードを有効にする"
 
 #. runtime
@@ -11996,7 +11996,7 @@ msgid "Found by the search"
 msgstr "検索で発見"
 
 #. runtime
-msgid "The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout."
+msgid "The orders of the point of sale cannot be read. Payouts stay off so that no order is taken for a payout."
 msgstr "レジの注文を読み込めません。注文の支払いを報酬と取り違えないよう、報酬の自動受取はオフのままです。"
 
 #. runtime
@@ -12079,10 +12079,10 @@ msgstr "支払いは届きません"
 msgid "Payments of open orders are accepted by themselves."
 msgstr "受付中の注文への支払いは自動で受け取られます。"
 
-msgid "The till will accept payments after the chain check"
+msgid "The point of sale will accept payments after the chain check"
 msgstr "チェーンの検証後にレジが受け取りを始めます"
 
-msgid "The till accepts payments by itself"
+msgid "The point of sale accepts payments by itself"
 msgstr "レジが自動で受け取ります"
 
 msgid "Payments cannot arrive"
@@ -12097,7 +12097,7 @@ msgstr "押さずに受け取る"
 msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
 msgstr "受付中の注文とちょうど同じ金額の支払いはすぐに受け取られます。それ以外の金額は、これまでどおり承認を待ちます。ウォレットをロックした後は、もう一度オンにしてください。"
 
-msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgid "Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off."
 msgstr "マイニング報酬とレジは、どちらか一方だけオンにできます。これをオンにすると、もう一方はオフになります。"
 
 msgid "Open the order again"
@@ -12204,10 +12204,10 @@ msgstr "手数料が金額から引かれます。売り手が受け取るのは
 msgid "Not verified: waiting for a newer archive of the chain"
 msgstr "未検証：より新しいチェーンのアーカイブを待っています"
 
-msgid "The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgid "The point of sale is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the point of sale tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
 msgstr "レジは販売者向けの機能です。「設定」→「取引」→「販売者向け」で有効にします。金額を入力し、QR コードの画面を購入者に見せてください。購入者は Tor に対応した Grin ウォレットから、ちょうどその金額を送ります。レジは金額で注文を区別します。支払いが届いたら「承認」を押してください。購入者のウォレットは約 40 秒待ちます。注文に「支払い済み」と表示されたら商品を渡してください。この表示はチェーンで承認された後にだけ出ます。毎回押したくない場合は「押さずに受け取る…」を有効にします。パスワードが必要で、ログインのたびに改めて有効にする必要があります。"
 
-msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the point of sale. Do not run miners on the computer with your wallet."
 msgstr "GrinSight はマイニングを行わず、マイニングソフトも起動しません。ここではマイニングプールからの報酬を受け取ります。「設定」→「取引」→「マイニングする人向け」で有効にします。「プール」には 2Miners、Grinium、lepool、G2Pool の設定、「マイニングソフト」には使う機器やソフトの説明があり、「収益」では電気代を引いた残りの目安が分かります。プールが応答を待つのは 1 分未満です。「報酬を自動で受け取る」を有効にし、ウォレットを開いたままにしてください。パスワードが必要で、ログインのたびに改めて有効にする必要があります。同時に有効にできるのは、マイニング報酬かレジのどちらか一つです。ウォレットのあるコンピューターでマイニングソフトを動かさないでください。"
 
 msgid "Messages and payments"
@@ -12412,3 +12412,15 @@ msgstr "相手を追加するか、見つけてもらいましょう。"
 
 msgid "People will find you by name and write to you. Your key and address are not published."
 msgstr "名前で見つけて連絡してもらえます。キーとアドレスは公開されません。"
+
+msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
+msgstr "掲示板を Tor なしで使うには許可が必要です。リレーにあなたの IP が見えます。ネットワークセンターで許可できます。"
+
+msgid "Turn on the board"
+msgstr "掲示板をオンにする"
+
+msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
+msgstr "掲示板と取引所がオンの場合は、どちらも直接接続になり、あなたの IP が見えます。それぞれネットワークセンターでオフにできます。"
+
+msgid "always on"
+msgstr "常に表示"

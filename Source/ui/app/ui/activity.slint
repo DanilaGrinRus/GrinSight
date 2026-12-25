@@ -56,9 +56,9 @@ export component ModuleTile inherits Rectangle {
     callback clicked();
     private property <bool> good: root.available && root.active && root.ready && !root.trouble && !root.permission;
     private property <color> ink: !root.available || !root.active ? Theme.muted
-        : root.good ? (root.loaded ? Theme.state-ok : Theme.muted) : root.starting || root.permission ? Theme.muted : Theme.warn;
+        : root.good ? (root.loaded ? Theme.state-ok : Theme.muted) : root.permission ? Theme.accent : root.starting ? Theme.muted : Theme.warn;
     private property <string> status: !root.available ? @tr("Unavailable")
-        : !root.active ? @tr("Off") : root.permission ? @tr("Off")
+        : !root.active ? @tr("Off") : root.permission ? @tr("Permission needed")
         : root.starting ? @tr("Connecting…") : root.trouble ? @tr("Check status")
         : !root.good ? @tr("No connection")
         : root.route == "direct" ? @tr("Direct") : root.route == "tor" ? @tr("via Tor") : @tr("Ready to use");

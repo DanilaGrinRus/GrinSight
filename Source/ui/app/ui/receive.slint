@@ -228,7 +228,7 @@ export component ReceiveSheet inherits Sheet {
             }
         }
         if Settings.till-enabled && InvoiceFor.name == "": Btn {
-            text: @tr("Open the till"); enabled: !root.busy;
+            text: @tr("Open the point of sale"); enabled: !root.busy;
             clicked => { root.till(); }
         }
     }

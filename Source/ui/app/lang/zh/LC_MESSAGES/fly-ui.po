@@ -11227,7 +11227,7 @@ msgid "There are several different codes in the picture. Leave one of them."
 msgstr "图片中有多个不同的二维码。请只保留一个。"
 
 #. runtime
-msgid "Till"
+msgid "Point of sale"
 msgstr "收银台"
 
 msgid "Current order"
@@ -11255,7 +11255,7 @@ msgstr "用途（买家可见）"
 msgid "Show to the buyer"
 msgstr "向买家展示"
 
-msgid "Open the till"
+msgid "Open the point of sale"
 msgstr "打开收银台"
 
 msgid "Close with no payment"
@@ -11333,7 +11333,7 @@ msgid "The order could not be saved. Nothing was accepted."
 msgstr "无法保存订单。未接受任何付款。"
 
 #. runtime
-msgid "The till holds 5,000 orders and takes no more."
+msgid "The point of sale holds 5,000 orders and takes no more."
 msgstr "收银台已有 5,000 个订单，无法再添加。"
 
 #. runtime
@@ -11383,7 +11383,7 @@ msgstr "付款编号"
 msgid "For sellers"
 msgstr "面向卖家"
 
-msgid "Turn on till mode"
+msgid "Turn on point of sale mode"
 msgstr "开启收银台模式"
 
 #. runtime
@@ -11996,7 +11996,7 @@ msgid "Found by the search"
 msgstr "通过搜索找到"
 
 #. runtime
-msgid "The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout."
+msgid "The orders of the point of sale cannot be read. Payouts stay off so that no order is taken for a payout."
 msgstr "无法读取收银台的订单。自动接收将保持关闭，以免把订单付款误当作矿池打款。"
 
 #. runtime
@@ -12079,10 +12079,10 @@ msgstr "无法收到打款"
 msgid "Payments of open orders are accepted by themselves."
 msgstr "未完成订单的付款会自动接收。"
 
-msgid "The till will accept payments after the chain check"
+msgid "The point of sale will accept payments after the chain check"
 msgstr "检查链之后收银台开始收款"
 
-msgid "The till accepts payments by itself"
+msgid "The point of sale accepts payments by itself"
 msgstr "收银台自动收款"
 
 msgid "Payments cannot arrive"
@@ -12097,7 +12097,7 @@ msgstr "免点按收款"
 msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
 msgstr "金额与未完成订单完全一致的付款会立即接收。其他金额仍等您处理。钱包锁定后请重新开启。"
 
-msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgid "Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off."
 msgstr "矿池打款与收银台只能开启一个。开启此项会关闭另一个。"
 
 msgid "Open the order again"
@@ -12204,10 +12204,10 @@ msgstr "手续费从金额中扣除：卖家只能收到 {} GRIN，少于交易�
 msgid "Not verified: waiting for a newer archive of the chain"
 msgstr "未验证：正在等待更新的链归档"
 
-msgid "The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgid "The point of sale is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the point of sale tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
 msgstr "收银台供卖家使用。请在“设置”→“交易”→“面向卖家”中开启。输入金额，向买家展示带二维码的屏幕。买家用支持 Tor 的 Grin 钱包付款，并准确发送该金额：收银台靠金额区分订单。付款到达后点击“接受”：买家的钱包大约等待 40 秒。订单显示“已付款”后再交付商品，该字样只在链上确认后才会出现。如果不想每次点击，请开启“免点按收款…”。这需要输入密码，并且每次登录后都要重新开启。"
 
-msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the point of sale. Do not run miners on the computer with your wallet."
 msgstr "GrinSight 不挖矿，也不启动挖矿软件。这里用于接收矿池付给你的款项。请在“设置”→“交易”→“矿工专用”中开启。“矿池”显示 2Miners、Grinium、lepool 和 G2Pool 的设置，“挖矿软件”说明用什么挖矿，“收益”估算扣除电费后的剩余。矿池等待应答不到一分钟：请开启“自动接收打款”并保持钱包打开。这需要输入密码，并且每次登录后都要重新开启。矿池打款和收银台同一时间只能开启一个。不要在存放钱包的电脑上运行挖矿软件。"
 
 msgid "Messages and payments"
@@ -12412,3 +12412,15 @@ msgstr "添加联系人，或让别人找到你。"
 
 msgid "People will find you by name and write to you. Your key and address are not published."
 msgstr "别人可以按名字找到你并给你写信。你的密钥和地址不会公开。"
+
+msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
+msgstr "公告板在不使用 Tor 时需要您的许可：其中继会看到您的 IP。可在网络中心允许。"
+
+msgid "Turn on the board"
+msgstr "开启公告板"
+
+msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
+msgstr "公告板和交易所如已开启，也会直接连接并看到您的 IP。可在网络中心分别关闭。"
+
+msgid "always on"
+msgstr "始终显示"

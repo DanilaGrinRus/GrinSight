@@ -690,7 +690,7 @@ export component App inherits Window {
     in property <string> incoming;
     in property <string> verified;
     in property <string> verified-chip: root.live ? @tr("CHECKING") : @tr("VERIFIED");
-    out property <string> sync-readiness: root.verified-good ? @tr("Ready to use") : root.verified-chip;
+    out property <string> sync-readiness: root.verified-good || root.verified-calm ? @tr("Ready to use") : root.verified-chip;
     in property <bool> verified-good: !root.live;
     in property <[string]> address-groups;
     in property <string> phrase;
@@ -2632,7 +2632,7 @@ export component App inherits Window {
         width: root.width - root.safe-area-insets.left - root.safe-area-insets.right;
         height: root.height - root.safe-area-insets.top - root.safe-area-insets.bottom;
         active: root.page == 1 || root.page == 4 || root.page == 5;
-        verified: root.verified-good && Lamps.chain-verified;
+        verified: (root.verified-good || root.verified-calm) && Lamps.chain-verified;
         reveal => { root.cover(false); }
         lock => { root.leave(); }
     }

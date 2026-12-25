@@ -5703,7 +5703,7 @@ msgstr "Язык, вид, правила платежей, в том числе 
 msgid "QR code from a picture"
 msgstr "QR-код из картинки"
 
-msgid "Till"
+msgid "Point of sale"
 msgstr "Касса"
 
 msgid "Current order"
@@ -5730,7 +5730,7 @@ msgstr "За что (покупатель это видит)"
 msgid "Show to the buyer"
 msgstr "Показать покупателю"
 
-msgid "Open the till"
+msgid "Open the point of sale"
 msgstr "Открыть кассу"
 
 msgid "Close with no payment"
@@ -5766,7 +5766,7 @@ msgstr "На ваш адрес пришёл платёж на другую су�
 msgid "For sellers"
 msgstr "Для продавцов"
 
-msgid "Turn on till mode"
+msgid "Turn on point of sale mode"
 msgstr "Включить режим кассы"
 
 msgid "I am paid"
@@ -6243,10 +6243,10 @@ msgstr "Выплаты не дойдут"
 msgid "Payments of open orders are accepted by themselves."
 msgstr "Оплата открытых заказов принимается сама."
 
-msgid "The till will accept payments after the chain check"
+msgid "The point of sale will accept payments after the chain check"
 msgstr "Касса начнёт принимать после проверки цепи"
 
-msgid "The till accepts payments by itself"
+msgid "The point of sale accepts payments by itself"
 msgstr "Касса принимает оплату сама"
 
 msgid "Payments cannot arrive"
@@ -6261,7 +6261,7 @@ msgstr "Принимать без нажатия"
 msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
 msgstr "Платёж ровно на сумму открытого заказа примется сразу. Другие суммы по-прежнему ждут вас. После блокировки кошелька включите заново."
 
-msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgid "Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off."
 msgstr "Работает что-то одно: выплаты майнера или касса. Если включить это, другое выключится."
 
 msgid "Open the order again"
@@ -6276,10 +6276,10 @@ msgstr "Текст не помещается в один QR-код. Переда
 msgid "The outcome is unknown."
 msgstr "Исход неизвестен."
 
-msgid "The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgid "The point of sale is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the point of sale tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
 msgstr "Касса нужна продавцам. Включите её: «Настройки» → «Операции» → «Для продавцов». Введите сумму и покажите покупателю экран с QR-кодом. Покупатель платит из кошелька Grin с Tor и отправляет ровно эту сумму: по ней касса различает заказы. Когда платёж придёт, нажмите «Принять»: кошелёк покупателя ждёт около 40 секунд. Отдавайте товар, когда у заказа появится «Оплачен»: это слово видно только после подтверждений в цепи. Чтобы не нажимать каждый раз, включите «Принимать без нажатия…». Для этого нужен пароль, и после каждого входа включать надо заново."
 
-msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the point of sale. Do not run miners on the computer with your wallet."
 msgstr "GrinSight сам не майнит и не запускает майнеры. Этот раздел принимает то, что вам платит пул. Включите его: «Настройки» → «Операции» → «Для майнеров». «Пулы» показывают настройки 2Miners, Grinium, lepool и G2Pool, «Программы» подсказывают, чем майнить, «Доход» оценивает, что останется после оплаты электричества. Пул ждёт ответа меньше минуты: включите «Автоприём выплат» и держите кошелёк открытым. Для этого нужен пароль, и после каждого входа включать надо заново. Одновременно работает что-то одно: выплаты майнера или касса. Не запускайте майнеры на компьютере с кошельком."
 
 msgid "Messages and payments"
@@ -6449,3 +6449,15 @@ msgstr "Добавьте человека или дайте людям найт�
 
 msgid "People will find you by name and write to you. Your key and address are not published."
 msgstr "Люди найдут вас по имени и напишут. Ключ и адрес не публикуются."
+
+msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
+msgstr "Доске нужно ваше согласие на работу без Tor: её релеи увидят ваш IP. Разрешить можно в центре связи."
+
+msgid "Turn on the board"
+msgstr "Включить доску"
+
+msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
+msgstr "Доска и биржа, если они включены, тоже будут работать напрямую и увидят ваш IP. Каждую можно выключить в центре связи."
+
+msgid "always on"
+msgstr "всегда на экране"

@@ -607,6 +607,55 @@ fn contact_confirmations_and_invoice_target_do_not_cross_refresh_or_lock() -> Re
     Ok(())
 }
 
+/// The owner saw the zero vanish and the words change with every block.
+#[test]
+fn a_new_block_leaves_the_money_and_the_words_as_they_were() -> Result<(), Box<dyn std::error::Error>> {
+    crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    let view = |state: Option<&str>, wallet: u64, selected: u64, balance| {
+        let mut v = View { signing_wait: SigningWait::Ready, balance, ..View::default() };
+        v.sync.answered = true;
+        v.sync.status_answered = state.is_some();
+        v.sync.chain.configured = true;
+        v.sync.chain.phase = "ready".into();
+        v.sync.state = state.map(Into::into);
+        v.sync.wallet_height = state.map(|_| wallet);
+        v.sync.selected_height = state.map(|_| selected);
+        v.sync.confirmed_time = state.map(|_| 1);
+        v
+    };
+    let zero = Some((0, 0, 0, false));
+    let money = app.global::<crate::ui::Money>();
+    let lamps = app.global::<crate::ui::Lamps>();
+    let settled = || app.get_verified_good() || app.get_verified_calm();
+    // before the first finished check a zero is not said
+    apply(&app, view(Some("behind"), 19, 20, zero));
+    assert!(!money.get_known() && !settled());
+    apply(&app, view(Some("at_tip"), 20, 20, zero));
+    assert!(money.get_known() && app.get_verified_good());
+    let said = app.get_balance();
+    for (what, next) in [
+        ("a block behind", view(Some("behind"), 20, 21, zero)),
+        ("no answer", view(None, 0, 0, None)),
+        ("the money not read", view(Some("behind"), 20, 21, None)),
+        ("nobody answered", View { signing_wait: SigningWait::Ready, ..View::default() }),
+    ] {
+        apply(&app, next);
+        assert!(money.get_known() && settled() && lamps.get_chain_verified(), "{what}");
+        assert_eq!(app.get_balance(), said, "{what}");
+        assert!(!app.get_verified_good(), "{what}: nothing is certified ahead of the check");
+    }
+    apply(&app, view(Some("at_tip"), 21, 21, zero));
+    assert!(app.get_verified_good() && app.get_balance() == said);
+    // far behind is said at once, and an old zero with it is not
+    apply(&app, view(Some("behind"), 21, 40, zero));
+    assert!(!settled() && !money.get_known() && !lamps.get_chain_verified());
+    Ok(())
+}
+
 #[test]
 fn hidden_zero_keeps_current_search_progress_without_previous_totals() -> Result<(), Box<dyn std::error::Error>> {
     crate::keys_tests::window()?;

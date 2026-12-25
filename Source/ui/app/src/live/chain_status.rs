@@ -112,6 +112,21 @@ pub(crate) fn new_block(watch: &mut BlockWatch, sync: &crate::sync::Facts, now: 
     }
 }
 
+/// The other short gaps around a block, once the chain was fully checked:
+/// the wallet gave no answer in this round, or it stands at the tip and only
+/// the kernels of the newest block are still being compared. Words on screen
+/// only: signing asks the wallet process itself.
+pub(crate) fn between_checks(sync: &crate::sync::Facts, since_checked: Option<Duration>) -> bool {
+    let within = |hold: Duration| since_checked.is_some_and(|age| age <= hold);
+    match sync.state.as_deref() {
+        None => within(CHAIN_HOLD),
+        Some("at_tip") => within(BLOCK_HOLD) && sync.chain.configured && sync.chain.phase == "ready"
+            && sync.confirmed_time.is_some() && sync.selected_height.is_some() && sync.wallet_height == sync.selected_height
+            && !sync.checkpoint.kernels_cover(sync.selected_height),
+        Some(_) => false,
+    }
+}
+
 /// A block on its way in is a calm state only while the wallet itself has
 /// no other reason to keep the pen down. A comparison it asks for, a time
 /// it has lost or a recovery is said at once, by its own mark and words: the

@@ -523,7 +523,10 @@ export component SettingsSheet inherits Sheet {
                                 }
                             }
                         }
-                        home-tile := Btn { size: S; kind: Settings.tile-on(id) ? tonal : text; link-arrow: false; text: Settings.tile-name(id); horizontal-stretch: 1;
+                        home-tile := Btn { size: S; kind: Settings.tile-on(id) ? tonal : text; link-arrow: false; horizontal-stretch: 1;
+                            // what waits for the owner is always on the main screen
+                            enabled: Math.abs(id) != 1;
+                            text: Settings.tile-name(id) + (Math.abs(id) == 1 ? " · " + @tr("always on") : "");
                             accessible-checkable: true; accessible-checked: Settings.tile-on(id);
                             clicked => { Settings.toggle-tile(i, id); }
                         }
@@ -668,14 +671,14 @@ export component SettingsSheet inherits Sheet {
                     caption: @tr("For sellers");
                     SwitchRow {
                         sign: RowSigns.till;
-                        title: @tr("Turn on till mode");
+                        title: @tr("Turn on point of sale mode");
                         on: Settings.till-enabled;
                         toggled(v) => { Settings.till-enabled = v; Settings.save(); if !v { Till.auto-off(); } }
                     }
                     if Settings.till-enabled: RowLine { }
                     if Settings.till-enabled: LinkRow {
                         sign: RowSigns.coins;
-                        title: @tr("Open the till");
+                        title: @tr("Open the point of sale");
                         clicked => { root.open(29); }
                     }
                 }

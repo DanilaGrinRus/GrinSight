@@ -18,7 +18,7 @@
 
 | Статус / Status | Русский | English |
 | --- | --- | --- |
-| 0.6.5 · Выпущена / Released | [Безопасность и Linux](RELEASE-0.6.5.md#ru) | [Security and Linux](RELEASE-0.6.5.md#en) |
+| 0.6.5 · Выпущена / Released | [Безопасность и простой интерфейс](RELEASE-0.6.5.md#ru) | [Security and a simpler interface](RELEASE-0.6.5.md#en) |
 | 0.6.4 · Выпущена / Released | [Майнерам и кассе](RELEASE-0.6.4.md#ru) | [For miners and the till](RELEASE-0.6.4.md#en) |
 | 0.6.3 · Выпущена / Released | [Касса и сделки исправлены](RELEASE-0.6.3.md#ru) | [Till and deals fixed](RELEASE-0.6.3.md#en) |
 | 0.6.2 · Выпущена / Released | [Платежи, восстановление и касса](RELEASE-0.6.2.md#ru) | [Payments, recovery and the till](RELEASE-0.6.2.md#en) |

@@ -197,6 +197,8 @@ fn fresh_and_returning_profiles_show_local_blocks_separately_from_quorum_and_tim
             Wallet::BothLost,
             Wallet::NoReply,
         ] {
+            // one missed answer right after a check keeps the screen; here the check is long ago
+            if matches!(lost, Wallet::NoReply) { with(|f| f.checked_at = None); }
             refresh(&app, history, POSITIVE_REPORT, lost);
             assert_window(&app, lost)?;
             if history == returning {

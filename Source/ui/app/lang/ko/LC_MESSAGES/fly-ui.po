@@ -11227,7 +11227,7 @@ msgid "There are several different codes in the picture. Leave one of them."
 msgstr "사진에 서로 다른 코드가 여러 개 있습니다. 하나만 남기세요."
 
 #. runtime
-msgid "Till"
+msgid "Point of sale"
 msgstr "계산대"
 
 msgid "Current order"
@@ -11255,7 +11255,7 @@ msgstr "내용 (구매자에게 보임)"
 msgid "Show to the buyer"
 msgstr "구매자에게 보여주기"
 
-msgid "Open the till"
+msgid "Open the point of sale"
 msgstr "계산대 열기"
 
 msgid "Close with no payment"
@@ -11333,7 +11333,7 @@ msgid "The order could not be saved. Nothing was accepted."
 msgstr "주문을 저장할 수 없습니다. 아무것도 받지 않았습니다."
 
 #. runtime
-msgid "The till holds 5,000 orders and takes no more."
+msgid "The point of sale holds 5,000 orders and takes no more."
 msgstr "계산대에 주문이 5,000개 있어 더 받을 수 없습니다."
 
 #. runtime
@@ -11383,7 +11383,7 @@ msgstr "결제 ID"
 msgid "For sellers"
 msgstr "판매자용"
 
-msgid "Turn on till mode"
+msgid "Turn on point of sale mode"
 msgstr "계산대 모드 켜기"
 
 #. runtime
@@ -11996,7 +11996,7 @@ msgid "Found by the search"
 msgstr "검색으로 찾음"
 
 #. runtime
-msgid "The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout."
+msgid "The orders of the point of sale cannot be read. Payouts stay off so that no order is taken for a payout."
 msgstr "계산대의 주문을 읽을 수 없습니다. 주문 결제가 지급금으로 처리되지 않도록 자동 수락을 꺼 둡니다."
 
 #. runtime
@@ -12079,10 +12079,10 @@ msgstr "지급을 받을 수 없음"
 msgid "Payments of open orders are accepted by themselves."
 msgstr "열린 주문의 결제는 자동으로 수락됩니다."
 
-msgid "The till will accept payments after the chain check"
+msgid "The point of sale will accept payments after the chain check"
 msgstr "체인 확인 후 계산대가 결제를 수락합니다"
 
-msgid "The till accepts payments by itself"
+msgid "The point of sale accepts payments by itself"
 msgstr "계산대가 자동으로 수락합니다"
 
 msgid "Payments cannot arrive"
@@ -12097,7 +12097,7 @@ msgstr "누르지 않고 수락"
 msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
 msgstr "열린 주문 금액과 정확히 같은 결제는 바로 수락됩니다. 다른 금액은 계속 직접 수락해야 합니다. 지갑을 잠근 뒤에는 다시 켜세요."
 
-msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgid "Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off."
 msgstr "채굴 지급금과 계산대 중 하나만 켤 수 있습니다. 이것을 켜면 다른 쪽은 꺼집니다."
 
 msgid "Open the order again"
@@ -12204,10 +12204,10 @@ msgstr "수수료가 금액에서 차감됩니다. 판매자가 받는 금액은
 msgid "Not verified: waiting for a newer archive of the chain"
 msgstr "확인되지 않음: 더 새로운 체인 아카이브를 기다리는 중"
 
-msgid "The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgid "The point of sale is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the point of sale tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
 msgstr "계산대는 판매자를 위한 기능입니다. “설정” → “거래 내역” → “판매자용”에서 켜세요. 금액을 입력하고 QR 코드 화면을 구매자에게 보여 주세요. 구매자는 Tor를 지원하는 Grin 지갑에서 정확히 그 금액을 보냅니다. 계산대는 금액으로 주문을 구별합니다. 결제가 도착하면 “수락”을 누르세요. 구매자의 지갑은 약 40초 동안 기다립니다. 주문에 “결제됨”이 표시되면 상품을 건네세요. 이 표시는 체인에서 승인된 뒤에만 나타납니다. 매번 누르지 않으려면 “누르지 않고 수락…”을 켜세요. 비밀번호가 필요하며, 로그인할 때마다 다시 켜야 합니다."
 
-msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the point of sale. Do not run miners on the computer with your wallet."
 msgstr "GrinSight는 채굴하지 않으며 채굴 프로그램도 실행하지 않습니다. 이 기능은 채굴 풀이 지급하는 금액을 받습니다. “설정” → “거래 내역” → “채굴자용”에서 켜세요. “풀”에는 2Miners, Grinium, lepool, G2Pool의 설정이 있고, “채굴 프로그램”은 무엇으로 채굴할지 알려 주며, “수익”은 전기료를 뺀 금액을 추정합니다. 풀은 응답을 1분도 기다리지 않습니다. “지급금 자동 수락”을 켜고 지갑을 열어 두세요. 비밀번호가 필요하며, 로그인할 때마다 다시 켜야 합니다. 채굴 지급금과 계산대 중 한 번에 하나만 켤 수 있습니다. 지갑이 있는 컴퓨터에서 채굴 프로그램을 실행하지 마세요."
 
 msgid "Messages and payments"
@@ -12412,3 +12412,15 @@ msgstr "사람을 추가하거나 다른 사람이 나를 찾게 하세요."
 
 msgid "People will find you by name and write to you. Your key and address are not published."
 msgstr "사람들이 이름으로 찾아 메시지를 보낼 수 있습니다. 키와 주소는 공개되지 않습니다."
+
+msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
+msgstr "게시판을 Tor 없이 사용하려면 허용이 필요합니다. 릴레이가 내 IP를 볼 수 있습니다. 네트워크 센터에서 허용하세요."
+
+msgid "Turn on the board"
+msgstr "게시판 켜기"
+
+msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
+msgstr "게시판과 거래소가 켜져 있으면 함께 직접 연결되며 내 IP를 볼 수 있습니다. 네트워크 센터에서 각각 끌 수 있습니다."
+
+msgid "always on"
+msgstr "항상 표시"

@@ -769,6 +769,16 @@ pub(super) fn available() -> bool {
 
 pub(super) fn managed() -> bool { STATE.with(|state| state.borrow().status.is_some()) }
 
+/// Whether the chosen way takes the board and the exchange out of Tor;
+/// nothing while no way stands yet.
+pub(super) fn services_direct() -> Option<bool> {
+    STATE.with(|state| {
+        let state = state.borrow();
+        let status = state.status.as_ref().filter(|status| status.route != Route::Pending)?;
+        Some(status.direct() || status.address_profile())
+    })
+}
+
 pub(super) fn direct() -> Option<bool> {
     STATE.with(|state| state.borrow().status.as_ref().map(HostStatus::direct))
 }
@@ -1604,6 +1614,7 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
         if matches!(decision, Decision::Direct { .. }) || address_start || (onboarding && confirmed) {
             global.invoke_remember_ip(true);
         }
+        if address_start || (onboarding && profile == Some(2)) { super::marketplace::allow_direct(app); }
         if onboarding {
             let wizard = app.global::<crate::ui::Onboarding>();
             wizard.set_pending(false);
@@ -1612,6 +1623,7 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
         }
         match decision {
             Decision::Direct { .. } => {
+                super::marketplace::allow_direct(app);
                 STATE.with(|state| state.borrow_mut().setup = Some(SetupStage::DirectNotice));
                 global.set_open(false);
             }
@@ -1988,7 +2000,10 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
                     state.outcome = None;
                 }
             });
-            if target == Route::Direct { check.set_open(false); }
+            if target == Route::Direct {
+                check.set_open(false);
+                super::marketplace::allow_direct(app);
+            }
             if app.get_page() != 0 { refresh(app); }
         } else {
             STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::ApplyFailed));
@@ -2033,7 +2048,8 @@ fn select_direct(app: &App, wallet_choice: bool) {
     stop(app);
     check.set_open(true);
     STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::ConfirmDirect));
-    if wallet_choice && check.get_known_direct() {
+    // An older answer about the IP did not name the board and the exchange.
+    if wallet_choice && check.get_known_direct() && !super::marketplace::direct_adds_a_service(app) {
         confirm_direct(app);
         return;
     }
@@ -2065,7 +2081,10 @@ fn set_route_profile(app: &App, id: i32, accepted: bool) {
     spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
         app.global::<ConnectionCheck>().set_busy(false);
         match result.ok().as_ref().and_then(HostStatus::read).filter(|s| matches!(s.route, Route::Tor(_)) && s.route_profile == id) {
-            Some(status) => update(app, status),
+            Some(status) => {
+                update(app, status);
+                if id == 2 { super::marketplace::allow_direct(app); }
+            }
             None => route_error(app, "profile"),
         }
         show(app);

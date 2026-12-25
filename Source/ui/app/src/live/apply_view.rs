@@ -52,16 +52,19 @@ pub(super) fn heads_journal_day(lines: &slint::ModelRc<OpLine>, at: usize, filte
         .all(|earlier| !journal_shows(&earlier, filter, who, query))
 }
 
-fn visible_amount(available: u64, at_tip: bool, searching: bool) -> bool {
-    available != 0 || (at_tip && !searching)
+/// A zero is said only of a checked chain. Once it was, the block that comes
+/// next does not take the zero off the screen.
+fn visible_amount(available: u64, at_tip: bool, steady: bool, searching: bool) -> bool {
+    available != 0 || ((at_tip || steady) && !searching)
 }
 
 #[test]
 fn checkpoint_unknown_balance_is_not_a_verified_zero() {
-    assert!(!visible_amount(0, false, false));
-    assert!(!visible_amount(0, true, true));
-    assert!(visible_amount(0, true, false));
-    assert!(visible_amount(7, false, true)); // previous amount, with a height
+    assert!(!visible_amount(0, false, false, false));
+    assert!(!visible_amount(0, true, true, true));
+    assert!(visible_amount(0, true, false, false));
+    assert!(visible_amount(0, false, true, false)); // a new block after a checked zero
+    assert!(visible_amount(7, false, false, true)); // previous amount, with a height
 }
 
 pub(super) fn apply(app: &App, view: View) {
@@ -86,6 +89,9 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     view.sync.legacy_bridges_unreadable = connection::bridge_import_warning();
     with(|f| steady_chain(&mut f.chain_seen, &mut view.sync, Instant::now()));
     let coming = signing::step(app, &view);
+    // What the screen says between two finished checks stays as it was.
+    let steady = with(|f| f.synced_after.is_some()
+        && (coming || between_checks(&view.sync, f.checked_at.map(|at| at.elapsed()))));
     if let Some(shared) = view.storage_shared {
         app.set_storage_shared(shared);
     }
@@ -95,9 +101,9 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
     glaux::show(app, view.glaux.as_ref());
     tor_step(app, &view);
     app.set_network(match view.testnet { Some(true) => "TESTNET", Some(false) => "MAINNET", None => tr("NETWORK UNKNOWN", "СЕТЬ НЕ ОПРЕДЕЛЕНА") }.into());
-    let (current_balance, searching) = standing::show_balance(app, &view);
+    let (current_balance, searching) = standing::show_balance(app, &view, steady);
     let full = standing::show_address(app, &view);
-    standing::show_chain(app, &view, current_balance, searching, coming);
+    standing::show_chain(app, &view, current_balance, searching, coming || steady);
     standing::show_connection(app, &view);
     let now = unix_now();
     let (history_catching_up, payments) = people::chat_payments(app, &view, coming, now);

@@ -200,8 +200,10 @@ export global Marketplace {
         : root.board-phase == "ready" ? ""
         : root.tor-waiting && root.board-route != "direct" ? @tr("waiting for Tor")
         : root.board-phase == "starting" ? @tr("connecting to Nostr…")
-        : root.board-phase == "consent" ? @tr("Network center")
+        : root.board-phase == "consent" ? @tr("Permission needed")
         : @tr("the Nostr relays do not answer");
+    // Working without Tor is allowed for the board separately: say so, not "off"
+    out property <string> board-permission: @tr("The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center.");
     // 0.5.3: the relays were just asked again; the button rests a few seconds
     in-out property <bool> relays-asked;
     in-out property <string> board-phase;
@@ -1410,7 +1412,7 @@ export component BoardPanel inherits Card {
             }
         }
         if Marketplace.board-enabled && Marketplace.people: MarketHeading { text: @tr("People"); }
-        if Marketplace.board-enabled && Marketplace.board-wait != "": MarketText {
+        if Marketplace.board-enabled && Marketplace.board-wait != "" && Marketplace.board-phase != "consent": MarketText {
             text: Marketplace.board-wait; color: Theme.muted; font-size: 12px;
         }
         // 0.5.3: the board switched off: one card in the middle, the button
@@ -1456,7 +1458,7 @@ export component BoardPanel inherits Card {
         if Marketplace.board-enabled && Marketplace.board-phase != "ready": MarketText {
             text: (Marketplace.board-phase == "starting" || Marketplace.board-phase == "unavailable") && Marketplace.tor-waiting && Marketplace.board-route != "direct" ? @tr("Waiting for Tor: it is still starting. The board connects once it is up.")
                 : Marketplace.board-phase == "starting" ? @tr("Connecting…")
-                : Marketplace.board-phase == "consent" ? @tr("Network center")
+                : Marketplace.board-phase == "consent" ? Marketplace.board-permission
                 : Marketplace.board-reason == "board_direct_relays" ? Marketplace.error-text("board_direct_relays")
                 : @tr("Classifieds are offline.");
             color: Theme.muted;
@@ -1715,7 +1717,7 @@ export component BoardCompose inherits Sheet {
     HorizontalLayout { alignment: end; ModuleRoute { service: 5; } }
     if Marketplace.board-phase != "ready" && Marketplace.publish-state != "working": MarketText {
         text: Marketplace.board-phase == "starting" ? @tr("Connecting…")
-            : Marketplace.board-phase == "consent" ? @tr("Network center")
+            : Marketplace.board-phase == "consent" ? Marketplace.board-permission
             : Marketplace.tor-waiting && Marketplace.board-route != "direct" ? @tr("Waiting for Tor: it is still starting. The board connects once it is up.")
             : Marketplace.board-reason == "board_direct_relays" ? Marketplace.error-text("board_direct_relays")
             : @tr("Classifieds are offline.");
@@ -1927,7 +1929,8 @@ export component RouteConfirmation inherits Sheet {
         text: @tr("During the deal, the funds are held by the exchange. This is not an atomic swap.") + " " + @tr("We have not confirmed an independent audit of OrkoSwap.");
     }
     if root.address: MarketText { text: @tr("Direct sync and Nostr") + ". " + @tr("Transaction broadcast and address payments use Tor."); }
-    if (root.address || root.custom) && Marketplace.exchange-available: MarketText {
+    if root.address: MarketText { text: ConnectionCheck.services-notice; color: Theme.warn; }
+    if root.custom && Marketplace.exchange-available: MarketText {
         text: @tr("Without Tor, OrkoSwap and your internet provider see your device's address.");
         color: Theme.warn;
     }
@@ -2295,7 +2298,8 @@ export component BoardStart inherits VerticalLayout {
         kind: root.listed ? BtnKind.outline : BtnKind.primary; wrap-label: true; min-width: 0px;
         leading-icon: Icons.announce;
         text: Marketplace.own-contact == "checking" ? @tr("Checking the board…")
-            : root.listed ? @tr("Show my contact") : @tr("Publish my contact");
+            : root.listed ? @tr("Show my contact") : root.has-key && Marketplace.board-enabled && Marketplace.board-phase == "consent" ? @tr("Turn on the board")
+            : @tr("Publish my contact");
         enabled: !root.has-key || Marketplace.can-open-publication;
         clicked => {
             // a new key offers the publication by itself
@@ -2305,7 +2309,7 @@ export component BoardStart inherits VerticalLayout {
         }
     }
     MarketText {
-        text: Marketplace.show-publish-wait ? Marketplace.board-wait
+        text: Marketplace.show-publish-wait ? (Marketplace.board-phase == "consent" ? Marketplace.board-permission : Marketplace.board-wait)
             : Marketplace.own-contact == "error" ? @tr("The board did not answer: try again.")
             : root.listed ? @tr("Your contact is already in the address book of the board.")
             : @tr("People will find you by name and write to you. Your key and address are not published.");
