@@ -69,15 +69,22 @@ fn net_arg(name: &str, automated: bool) -> Option<Net> {
 /// Started by the wallet process.
 fn pipe() -> ExitCode {
     let stop = Arc::new(AtomicBool::new(false));
-    let mut worker = None;
+    let mut watch = None;
     let served = serve(&mut std::io::stdin().lock(), &mut std::io::stdout().lock(), |config: Config| {
         let net = Net::from_tag(config.network).ok_or("a network this program does not know")?;
         let (view, events, handle) = fly_chain::start_wallet(net, config.genesis, PathBuf::from(config.data_dir), config.peers, fly_chain::Sending { direct_post: config.direct_post, tor_off: config.tor_off, tor_bridges: config.tor_bridges, sync_over_tor: config.sync_over_tor, roll_after: None }, config.own_point_digest, stop.clone())?;
-        worker = Some(handle);
+        // A worker that panicked would leave its last view to be told for
+        // ever: this program ends, and the wallet process starts it again.
+        let stopping = stop.clone();
+        watch = Some(std::thread::spawn(move || {
+            if handle.join().is_err() && !stopping.load(Ordering::Relaxed) {
+                std::process::exit(3);
+            }
+        }));
         Ok(Feed::new(view, events))
     });
     stop.store(true, Ordering::Relaxed);
-    if let Some(handle) = worker {
+    if let Some(handle) = watch {
         let _ = handle.join();
     }
     if served.is_ok() {
