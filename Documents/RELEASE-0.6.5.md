@@ -28,6 +28,10 @@
 - Пауза по требованию биржи не длится дольше часа.
 - Один собеседник или посторонний не займёт все места прямой почты и не раздует очередь.
 
+### Отправка без Tor
+
+- Нода, которая запрашивала платёж сразу после извещения, иногда получала отказ, и отправка могла задержаться на несколько минут. Исправлено.
+
 ### Проверка цепи
 
 - В подробностях синхронизации видно, проверены ли выходы, которые появились после встроенного доказательства. Если доказательство устарело, кошелёк так и скажет.
@@ -68,6 +72,10 @@ This is a release of fixes. We advise everyone to update, and those who receive 
 - If you give up a deposit, its coins are released.
 - A pause asked for by the exchange lasts no longer than an hour.
 - One contact or a stranger can no longer take every place of direct mail or swell its queue.
+
+### Sending without Tor
+
+- A node that asked for a payment right after the announcement was sometimes refused, and sending could be delayed by several minutes. Fixed.
 
 ### Chain verification
 
