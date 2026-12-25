@@ -211,7 +211,11 @@ impl TryFrom<&Chat> for Reply {
 }
 
 fn conversation(rows: &[Chat]) -> Result<Vec<Reply>, String> {
-    rows.iter().map(Reply::try_from).collect()
+    // A reply no relay ever confirmed can no longer be sent again: past its
+    // window it would only hold the file back for ever.
+    let cutoff = super::now().saturating_sub(fly_paycore_board_pipe::REPLY_WINDOW);
+    rows.iter().filter(|row| row.delivery != Some(Delivery::Unknown) || row.created_at >= cutoff)
+        .map(Reply::try_from).collect()
 }
 
 fn pending(job: &Job) -> bool {
@@ -604,6 +608,40 @@ mod tests {
             },
         );
         Ok(src)
+    }
+
+    #[test]
+    fn a_reply_never_confirmed_leaves_the_file_after_its_week() -> Result<(), String> {
+        let mut src = sample()?;
+        let unknown = |at| Chat { id: "05".repeat(32), kind: MessageKind::Text, text: "?".into(), incoming: false, created_at: at,
+            delivery: Some(Delivery::Unknown), retry_envelope: None, reviewed: false, accepted: false, unseen: false };
+        let rows = |src: &mut Saved, at| {
+            for rows in src.own.values_mut().flat_map(|own| own.threads.values_mut()) {
+                rows.retain(|m| m.incoming);
+                rows.push(unknown(at));
+            }
+        };
+        rows(&mut src, crate::board::now());
+        assert!(BoardSnapshot::from_saved(&src, BTreeMap::new()).is_err(), "it may still be sent again");
+        rows(&mut src, 101);
+        BoardSnapshot::from_saved(&src, BTreeMap::new())?;
+        Ok(())
+    }
+
+    #[test]
+    fn conversations_never_outgrow_the_file_they_lie_in() -> Result<(), String> {
+        let mut src = sample()?;
+        for rows in src.own.values_mut().flat_map(|own| own.threads.values_mut()) {
+            for n in 0..10u64 {
+                rows.push(Chat { id: format!("{n:064x}"), kind: MessageKind::Text, text: "x".repeat(100), incoming: n != 0,
+                    created_at: 200 + n, delivery: None, retry_envelope: None, reviewed: false, accepted: false, unseen: false });
+            }
+        }
+        src.trim_threads(400, 205);
+        let left: Vec<u64> = src.own.values().flat_map(|own| own.threads.values()).flatten().map(|m| m.created_at).collect();
+        assert_eq!(left, [200, 207, 208, 209], "the owner's own words stay, the oldest of the others go");
+        assert_eq!(src.retired_replies.len(), 2, "only what a relay may still bring is remembered");
+        Ok(())
     }
 
     #[test]

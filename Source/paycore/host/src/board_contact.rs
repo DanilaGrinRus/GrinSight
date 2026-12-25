@@ -92,8 +92,13 @@ pub(super) fn distinct_name(
     key: &str,
     name: &str,
 ) -> Result<String, HostFail> {
+    // The book counts bytes: a Cyrillic name of 40 letters has to be cut. It is
+    // compared whole first, and what is left of it once more.
     if !taken_by_another(names, key, name) {
-        return Ok(name.to_owned());
+        let fits = name.get(..name.floor_char_boundary(fly_paycore_wallet::MAX_CONTACT_NAME)).unwrap_or_default().trim_end();
+        if fits.len() == name.len() || !taken_by_another(names, key, fits) {
+            return Ok(fits.to_owned());
+        }
     }
     let bytes = hash_bytes(key).ok_or_else(|| bad_params("card key"))?;
     let npub = fly_paycore_wallet::npub_encode(&bytes).map_err(|_| bad_params("card key"))?;
@@ -343,6 +348,17 @@ mod same_name_tests {
             assert!(saved.contains(" \u{b7} "));
             assert!(saved.chars().count() <= NAME_SHOWN && saved.len() <= fly_paycore_wallet::MAX_CONTACT_NAME);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_long_cyrillic_name_of_nobody_else_is_cut_to_fit_the_book() -> TestResult {
+        let other = "02".repeat(32);
+        let (_, saved) = accept(&"\u{0436}".repeat(40), &[(other.as_str(), "Bob")])?;
+        assert_eq!(saved, "\u{0436}".repeat(32));
+        // cut, it would read as another contact: it is marked
+        let (_, saved) = accept(&"\u{0436}".repeat(40), &[(other.as_str(), "\u{0436}".repeat(32).as_str())])?;
+        assert!(saved.contains(" \u{b7} ") && saved.len() <= fly_paycore_wallet::MAX_CONTACT_NAME);
         Ok(())
     }
 

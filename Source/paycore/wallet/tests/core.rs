@@ -840,6 +840,7 @@ fn rollback_locks_prepared_operations() -> TestResult {
     branch.block(&mut projected)?;
     assert!(core.chain_advance(&projected).is_ok());
     assert_eq!(core.send_status(&p.op), Some(SendStatus::Contested));
+    assert!(core.send_locked(&p.op), "an unsigned contested payment is still the owner's to give up");
     let contested = core.journal_tail();
     assert!(core.send_cancel(&p.op).is_err());
     assert_eq!(core.journal_tail(), contested);

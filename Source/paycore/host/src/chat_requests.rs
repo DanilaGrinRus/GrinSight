@@ -471,7 +471,8 @@ impl Saved {
         if mode == self.mode {
             return Ok(());
         }
-        let pending = self.items.iter().filter(|i| i.phase == Phase::Incoming);
+        // Signed requests have their own window and stay in it whatever the mode.
+        let pending = self.items.iter().filter(|i| i.phase == Phase::Incoming && !i.packet.v2());
         let handles = confirmed.as_array().map(Vec::as_slice).unwrap_or_default();
         if !pending.map(|i| Some(i.handle.as_str())).eq(handles.iter().map(Value::as_str)) {
             return Err(bad_params("incoming_changed"));
@@ -496,7 +497,7 @@ impl Saved {
             return Ok(());
         }
         for i in &mut self.items {
-            if i.phase == Phase::Incoming {
+            if i.phase == Phase::Incoming && !i.packet.v2() {
                 i.close()
             }
         }

@@ -27,6 +27,9 @@ const MAX_FAVORITES: usize = 100;
 const MAX_BOOKMARKS: usize = 100;
 const MAX_HIDDEN: usize = 1000;
 const MAX_MESSAGES: usize = 100;
+/// The text kept of all conversations under the owner's listings: the file
+/// they lie in must never grow past what can be written.
+const MAX_THREADS_TEXT: usize = 6 * 1024 * 1024;
 const MAX_RETIRED_REPLIES: usize = 4096;
 const MAX_THREADS: usize = 50;
 // Above the automatic limit each new thread needs the owner's consent.
@@ -246,6 +249,28 @@ impl Own {
 }
 
 impl Saved {
+    /// Lets the oldest messages of strangers go until the text of all
+    /// conversations under the owner's listings fits `limit`. They are
+    /// remembered as retired, so that a relay does not bring them back.
+    fn trim_threads(&mut self, limit: usize, cutoff: u64) {
+        let mut size: usize = self.own.values().flat_map(|own| own.threads.values()).flatten()
+            .map(|m| m.text.len()).fold(0, usize::saturating_add);
+        if size <= limit { return; }
+        let mut old: Vec<(u64, String, usize)> = self.own.values().flat_map(|own| own.threads.values()).flatten()
+            .filter(|m| m.incoming).map(|m| (m.created_at, m.id.clone(), m.text.len())).collect();
+        old.sort_unstable();
+        let mut gone = BTreeSet::new();
+        for (at, id, len) in old {
+            if size <= limit { break; }
+            size = size.saturating_sub(len);
+            if at >= cutoff && self.retired_replies.len() < MAX_RETIRED_REPLIES { self.retired_replies.insert(id.clone(), at); }
+            gone.insert(id);
+        }
+        for messages in self.own.values_mut().flat_map(|own| own.threads.values_mut()) {
+            messages.retain(|m| !gone.contains(&m.id));
+        }
+    }
+
     fn unseen(&self) -> usize {
         let own: usize = self.own.values().map(Own::unseen).sum();
         let favorites: usize = self.favorites.values().map(|item| unseen(&item.messages)).sum();
@@ -1440,7 +1465,7 @@ impl Service {
             // 0.5.2B-ref: the author of a listing chooses its title. A title that is
             // the name of another contact is never offered: accepting it would
             // make two contacts look alike in the list the owner pays from.
-            (now != name && *now != link.offered && !now.trim().is_empty() && !taken_by_another(&names, key, now))
+            (now != name && *now != link.offered && !now.trim().is_empty() && now.len() <= 64 && !taken_by_another(&names, key, now))
                 .then(|| json!({"key":key, "name":name, "now":now}))
         }).collect();
         Ok(json!({"updates":updates}))
@@ -1674,6 +1699,7 @@ impl Service {
         let incoming = message.incoming;
         messages.push(message);
         messages.sort_by_key(|message| message.created_at);
+        saved.trim_threads(MAX_THREADS_TEXT, cutoff);
         self.store(saved)?;
         Ok(notify && incoming)
     }
@@ -1807,8 +1833,13 @@ impl Service {
     /// 0.5.2B: the cards of the book, as a copy holds them.
     fn book_cards(bridge: &mut HostBridge) -> Result<Vec<crate::backup::Card>, HostFail> {
         let list = through_bridge(bridge, "paycore.contacts.list", json!({}))?;
+        // The copy is of Nostr contacts: a GlauxMail one comes back by its invitation only.
+        let glaux: BTreeSet<&str> = list.get("contacts").and_then(Value::as_array).into_iter().flatten()
+            .filter(|c| c.get("transport").and_then(Value::as_str) == Some("glaux"))
+            .filter_map(|c| c.get("key").and_then(Value::as_str)).collect();
         let mut cards: Vec<crate::backup::Card> = contact_names(&list).into_iter()
-            .map(|(k, (n, a))| crate::backup::Card { n: n.chars().take(40).collect(), k, a: a.unwrap_or_default() })
+            .filter(|(k, _)| !glaux.contains(k.as_str()))
+            .map(|(k, (n, a))| crate::backup::Card { n: n.chars().take(40).collect::<String>().trim_end().to_owned(), k, a: a.unwrap_or_default() })
             .filter(crate::backup::valid_card).collect();
         cards.sort_by(|a, b| a.k.cmp(&b.k));
         Ok(cards)
@@ -2035,13 +2066,21 @@ impl Service {
             "restore" => {
                 let book = Self::book_cards(bridge)?;
                 let missing: Vec<_> = self.backup.found.iter().filter(|card| !book.iter().any(|known| known.k == card.k)).cloned().collect();
+                let mut refused = Vec::new();
                 for card in &missing {
                     let mut add = json!({"key":card.k, "name":card.n});
                     if let (false, Some(map)) = (card.a.is_empty(), add.as_object_mut()) { map.insert("address".into(), json!(card.a)); }
-                    through_bridge(bridge, "paycore.contacts.add", add)?;
+                    // One the book refuses does not keep the others from coming back.
+                    if let Err(error) = through_bridge(bridge, "paycore.contacts.add", add) {
+                        refused.push((card.clone(), error));
+                    }
                 }
-                self.backup.found.clear();
-                if self.backup.state == "found" { self.backup.state = ""; }
+                let none = !missing.is_empty() && refused.len() == missing.len();
+                let (left, mut errors): (Vec<_>, Vec<_>) = refused.into_iter().unzip();
+                // Those left out are still counted as found and not in the book.
+                self.backup.found = left;
+                if none { if let Some(error) = errors.pop() { return Err(error); } }
+                if self.backup.found.is_empty() && self.backup.state == "found" { self.backup.state = ""; }
             }
             _ => {}
         }

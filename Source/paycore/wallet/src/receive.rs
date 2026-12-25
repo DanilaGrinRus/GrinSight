@@ -58,7 +58,8 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
         if let Some(d) = self.st.drafts.get(&key) {
             // same request again: the same bytes, no new signature
-            return if d.s1_fp == sha(s1).to_vec() && request_id.is_none_or(|id| d.request_id == Some(id)) {
+            // one given up is not handed out again: its sender starts anew
+            return if !d.abandoned && !d.key_reused && d.s1_fp == sha(s1).to_vec() && request_id.is_none_or(|id| d.request_id == Some(id)) {
                 Ok(d.s2.clone())
             } else {
                 Err(CoreError::Conflict)

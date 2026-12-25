@@ -383,7 +383,8 @@ impl State {
             .values()
             // After I2 has been chosen the issuer cannot accept another
             // answer. Keep the record for replay, publication and tracking.
-            .filter(|d| !d.abandoned && !d.bound && d.armed.is_none() && d.fin.is_none())
+            // One that is in a block takes no place either.
+            .filter(|d| !d.abandoned && !d.bound && d.kernel_height.is_none() && d.armed.is_none() && d.fin.is_none())
             .filter(|d| self.receipt_found_by(d).is_none())
             .count()
     }
@@ -393,7 +394,7 @@ impl State {
             .values()
             // A chosen invoice response survives until settlement or review.
             // It cannot be abandoned and must not interrupt other expirations.
-            .filter(|d| !d.abandoned && !d.bound && d.armed.is_none())
+            .filter(|d| !d.abandoned && !d.bound && d.kernel_height.is_none() && d.armed.is_none())
             // Its money is here: there is nothing left to give up.
             .filter(|d| self.receipt_found_by(d).is_none())
             .filter(|d| {

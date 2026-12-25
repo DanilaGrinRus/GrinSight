@@ -21,7 +21,7 @@ pub fn valid_listing_tag(tag: &str) -> bool {
         && tag.chars().count() <= 32
         && tag
             .chars()
-            .all(|c| c == '-' || c == '_' || c.is_numeric() || c.is_lowercase())
+            .all(|c| c == '-' || c == '_' || c.is_numeric() || (c.is_alphabetic() && !c.is_uppercase()))
         && !has_wallet_reference(tag)
 }
 
@@ -241,6 +241,11 @@ mod tests {
         }
         assert_eq!(location_tag(" My-Place ").as_deref(), Some("my-place"));
         assert_eq!(location_tag("two words"), None);
+        // letters that know no case are letters too
+        for spelling in ["中古", "중고", "横浜市民"] {
+            assert_eq!(location_tag(spelling).as_deref(), Some(spelling));
+        }
+        assert!(super::valid_listing_tag("кофе") && !super::valid_listing_tag("Кофе"));
         // the letters İ and ı of Turkish are the same place as i
         for spelling in ["İstanbul", "istanbul", "ISTANBUL", "ıstanbul"] {
             assert_eq!(location_tag(spelling).as_deref(), Some("istanbul"));
