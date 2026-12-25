@@ -342,6 +342,15 @@ export global Qr {
     pure callback picture(string) -> image;
 }
 
+// Icons as ready pictures. On some graphics drivers Skia draws text and
+// pictures but silently loses small outlines, so the program draws the
+// outline itself. A window nobody has prepared keeps drawing outlines.
+export global Glyphs {
+    in property <bool> ready;
+    // outline, side of its square view box, side and line in physical pixels
+    pure callback picture(string, float, float, float) -> image;
+}
+
 // O75: finding a contact by a part of its name, as the program compares
 // words (letter case and Cyrillic included).
 export global Find {

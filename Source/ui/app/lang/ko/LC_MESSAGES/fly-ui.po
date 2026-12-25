@@ -5862,8 +5862,8 @@ msgstr "보기"
 msgid "Is my wallet ready?"
 msgstr "지갑을 사용할 준비가 되었나요?"
 
-msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
-msgstr "메인 화면 위쪽의 표시가 알려 줍니다. 확인됨: 지갑이 최신 블록까지 체인을 확인했고 공개 노드가 이를 확인했습니다. 따라잡는 중 또는 검색 중: 기다려 주세요. 잔액이 아직 바뀔 수 있고, 보내기는 최신 블록에 도달하면 열립니다. 동기화 세부 정보에서 각 단계와 지갑이 무엇을 기다리는지 볼 수 있습니다."
+msgid "The word at the top of the main screen says it. “Everything works”: the wallet has checked the chain to the newest block. “There are problems”: press it to see what to do. While the chain is still being checked, wait: the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "메인 화면 위쪽의 표시가 알려 줍니다. “모두 정상”: 지갑이 최신 블록까지 체인을 검증했습니다. “문제가 있습니다”: 누르면 무엇을 해야 하는지 볼 수 있습니다. 체인을 검증하는 동안에는 기다려 주세요. 잔액이 아직 바뀔 수 있고, 보내기는 최신 블록에 도달하면 열립니다. “동기화 세부 정보”에서 각 단계와 지갑이 무엇을 기다리는지 볼 수 있습니다."
 
 msgid "How do I send GRIN?"
 msgstr "GRIN은 어떻게 보내나요?"
@@ -5874,8 +5874,8 @@ msgstr "보내기를 누르고 연락처를 고르거나 grin1 주소를 붙여 
 msgid "How do I receive GRIN?"
 msgstr "GRIN은 어떻게 받나요?"
 
-msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
-msgstr "받기를 누르면 grin1 주소와 QR 코드를 보여 주거나 정해진 금액을 요청할 수 있습니다. 지갑이 열려 있는 동안 도착한 결제는 자동으로 받습니다. 텍스트로 온 결제는 받기에 붙여 넣으세요."
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment to your address over Tor waits for you under “Waiting for you”: look at it and accept it. The sender's wallet waits about 40 seconds, so keep yours open. Payments from verified contacts over Nostr can be accepted by themselves. A payment that comes as a text is pasted into Receive."
+msgstr "“받기”를 누르면 grin1 주소와 QR 코드를 보여 주거나 정해진 금액을 요청할 수 있습니다. Tor로 내 주소에 온 결제는 “처리 대기”에 나타납니다. 확인하고 수락하세요. 보낸 사람의 지갑은 약 40초 동안 기다리므로 내 지갑을 열어 두세요. 확인된 연락처가 Nostr로 보낸 결제는 자동으로 수락될 수 있습니다. 텍스트로 온 결제는 “받기”에 붙여 넣으세요."
 
 msgid "Where is my address?"
 msgstr "내 주소는 어디에 있나요?"
@@ -5886,8 +5886,8 @@ msgstr "내 정보에 grin1 주소, 공개 Nostr 키와 그 QR 코드가 있습�
 msgid "How are payments delivered?"
 msgstr "결제는 어떻게 전달되나요?"
 
-msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
-msgstr "메인 화면의 결제 전달에서 방식을 정합니다. Tor는 연락처나 grin1 주소로의 결제를 자동으로 전달합니다. Nostr는 선택했을 때 연락처에 사용됩니다. GlauxMail은 지갑에서 지갑으로 바로 갑니다. 직접 전달은 모든 결제를 직접 넘겨줄 텍스트로 만듭니다. 방식이 작동하지 않으면 지갑이 스위치 아래에 알려 줍니다."
+msgid "The wallet chooses the way by itself: to a contact usually over Nostr, to a grin1 address over Tor. Over Tor the recipient's wallet must be open; over Nostr a payment waits for the recipient for up to 7 days. To choose yourself, open “Another way of delivery” in Send. By hand makes the payment a text you pass on yourself."
+msgstr "전달 방식은 지갑이 스스로 고릅니다. 연락처에는 보통 Nostr, grin1 주소에는 Tor를 씁니다. Tor를 쓰려면 받는 사람의 지갑이 열려 있어야 하고, Nostr에서는 결제가 받는 사람을 최대 7일까지 기다립니다. 직접 고르려면 “보내기”에서 “다른 전달 방식”을 여세요. “수동”은 결제를 직접 넘겨줄 텍스트로 만듭니다."
 
 msgid "What is GlauxMail?"
 msgstr "GlauxMail이란?"
@@ -12360,3 +12360,9 @@ msgstr "수수료가 금액에서 차감됩니다. 판매자가 받는 금액은
 #. runtime
 msgid "Not verified: waiting for a newer archive of the chain"
 msgstr "확인되지 않음: 더 새로운 체인 아카이브를 기다리는 중"
+
+msgid "The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgstr "계산대는 판매자를 위한 기능입니다. “설정” → “거래 내역” → “판매자용”에서 켜세요. 금액을 입력하고 QR 코드 화면을 구매자에게 보여 주세요. 구매자는 Tor를 지원하는 Grin 지갑에서 정확히 그 금액을 보냅니다. 계산대는 금액으로 주문을 구별합니다. 결제가 도착하면 “수락”을 누르세요. 구매자의 지갑은 약 40초 동안 기다립니다. 주문에 “결제됨”이 표시되면 상품을 건네세요. 이 표시는 체인에서 승인된 뒤에만 나타납니다. 매번 누르지 않으려면 “누르지 않고 수락…”을 켜세요. 비밀번호가 필요하며, 로그인할 때마다 다시 켜야 합니다."
+
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
+msgstr "GrinSight는 채굴하지 않으며 채굴 프로그램도 실행하지 않습니다. 이 기능은 채굴 풀이 지급하는 금액을 받습니다. “설정” → “거래 내역” → “채굴자용”에서 켜세요. “풀”에는 2Miners, Grinium, lepool, G2Pool의 설정이 있고, “채굴 프로그램”은 무엇으로 채굴할지 알려 주며, “수익”은 전기료를 뺀 금액을 추정합니다. 풀은 응답을 1분도 기다리지 않습니다. “지급금 자동 수락”을 켜고 지갑을 열어 두세요. 비밀번호가 필요하며, 로그인할 때마다 다시 켜야 합니다. 채굴 지급금과 계산대 중 한 번에 하나만 켤 수 있습니다. 지갑이 있는 컴퓨터에서 채굴 프로그램을 실행하지 마세요."

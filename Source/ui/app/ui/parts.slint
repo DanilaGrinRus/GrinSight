@@ -1,4 +1,4 @@
-import { Theme, Device, Help, Settings, OpCancel } from "theme.slint";
+import { Theme, Glyphs, Device, Help, Settings, OpCancel } from "theme.slint";
 
 export component Card inherits Rectangle {
     in property <color> edge: Theme.line;
@@ -8,34 +8,45 @@ export component Card inherits Rectangle {
     border-color: edge;
 }
 
-export component Icon inherits Path {
-    in property <string> sign;
+// A square line drawing in one colour, see Glyphs
+export component Drawing inherits Rectangle {
+    in property <string> outline;
+    in property <float> box: 24;
     in property <color> tint: Theme.text;
     in property <length> size: 16px;
+    in property <length> stroke-width: 2px;
     width: root.size;
     height: root.size;
-    viewbox-width: 24;
-    viewbox-height: 24;
-    commands: root.sign;
-    stroke: root.tint;
-    stroke-width: 2px;
-    stroke-line-cap: round;
-    fill: transparent;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.box;
+        viewbox-height: root.box;
+        commands: Glyphs.ready ? "" : root.outline;
+        stroke: root.tint;
+        stroke-width: root.stroke-width;
+        stroke-line-cap: round;
+        fill: transparent;
+    }
+    Image {
+        width: 100%;
+        height: 100%;
+        image-fit: fill;
+        source: Glyphs.ready ? Glyphs.picture(root.outline, root.box, root.size / 1phx, root.stroke-width / 1phx) : @image-url("");
+        colorize: root.tint;
+    }
+}
+
+export component Icon inherits Drawing {
+    in property <string> sign;
+    outline: root.sign;
 }
 
 // The sign of Grin, the half smile ツ, drawn: none of the bundled fonts carries the character
-export component GrinSign inherits Path {
-    in property <color> tint: Theme.text;
-    in property <length> size: 36px;
-    width: root.size;
-    height: root.size;
-    viewbox-width: 24;
-    viewbox-height: 24;
-    commands: "M 4.5 7.5 L 6.5 11.5 M 9.5 6 L 11.5 10 M 19.5 6 C 19 13.5 14.5 18.5 7 20.5";
-    stroke: root.tint;
+export component GrinSign inherits Drawing {
+    size: 36px;
+    outline: "M 4.5 7.5 L 6.5 11.5 M 9.5 6 L 11.5 10 M 19.5 6 C 19 13.5 14.5 18.5 7 20.5";
     stroke-width: root.size * 0.105;
-    stroke-line-cap: round;
-    fill: transparent;
     accessible-role: text;
     accessible-label: "GRIN";
 }

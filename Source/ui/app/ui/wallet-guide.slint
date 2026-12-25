@@ -3,7 +3,7 @@
 // Nothing here is a picture of the screen, so it does not go out of date
 // when the screen changes, and every word is translated like the rest.
 import { ScrollView } from "std-widgets.slint";
-import { Theme, Device, Glaux } from "theme.slint";
+import { Theme, Device, Glaux, Settings } from "theme.slint";
 import { Btn, BtnKind, Card, Heading } from "parts.slint";
 import { Marketplace } from "marketplace.slint";
 
@@ -12,7 +12,8 @@ export struct GuideTopic {
     answer: string,
     action: string,
     // >0 a sheet of the main window; -1 the modules window, -2 the
-    // exchange, -3 GlauxMail, -4 the first window; 0 nothing to show
+    // exchange, -3 GlauxMail, -4 the first window, -5 the payment settings;
+    // 0 nothing to show
     go: int,
     shown: bool,
 }
@@ -23,7 +24,7 @@ export global WalletGuideData {
     out property <[GuideTopic]> topics: [
         {
             title: @tr("Is my wallet ready?"),
-            answer: @tr("The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."),
+            answer: @tr("The word at the top of the main screen says it. “Everything works”: the wallet has checked the chain to the newest block. “There are problems”: press it to see what to do. While the chain is still being checked, wait: the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."),
             action: @tr("Sync details"), go: 15, shown: true,
         },
         {
@@ -33,7 +34,7 @@ export global WalletGuideData {
         },
         {
             title: @tr("How do I receive GRIN?"),
-            answer: @tr("Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."),
+            answer: @tr("Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment to your address over Tor waits for you under “Waiting for you”: look at it and accept it. The sender's wallet waits about 40 seconds, so keep yours open. Payments from verified contacts over Nostr can be accepted by themselves. A payment that comes as a text is pasted into Receive."),
             action: @tr("Receive"), go: 4, shown: true,
         },
         {
@@ -43,7 +44,7 @@ export global WalletGuideData {
         },
         {
             title: @tr("How are payments delivered?"),
-            answer: @tr("Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."),
+            answer: @tr("The wallet chooses the way by itself: to a contact usually over Nostr, to a grin1 address over Tor. Over Tor the recipient's wallet must be open; over Nostr a payment waits for the recipient for up to 7 days. To choose yourself, open “Another way of delivery” in Send. By hand makes the payment a text you pass on yourself."),
             action: @tr("Network: Tor and Nostr"), go: 20, shown: true,
         },
         {
@@ -70,6 +71,17 @@ export global WalletGuideData {
             title: @tr("Exchange via OrkoSwap"),
             answer: @tr("OrkoSwap holds your funds while you trade. This is not an atomic swap. Use “Look at the market” without signing in. “Register” shows the address to open in Tor Browser. Confirm your email and enable 2FA there, then sign in here to trade, deposit or withdraw."),
             action: "OrkoSwap", go: -2, shown: Marketplace.exchange-available,
+        },
+        // both are off at first: until then the button leads to their switch
+        {
+            title: @tr("Till"),
+            answer: @tr("The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."),
+            action: Settings.till-enabled ? @tr("Open the till") : @tr("Settings"), go: Settings.till-enabled ? 29 : -5, shown: true,
+        },
+        {
+            title: @tr("For miners"),
+            answer: @tr("GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."),
+            action: Settings.miner-enabled ? @tr("Open miner payouts") : @tr("Settings"), go: Settings.miner-enabled ? 30 : -5, shown: true,
         },
         {
             title: @tr("Chat works, but contact payments are unavailable"),

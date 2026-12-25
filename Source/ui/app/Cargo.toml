@@ -38,6 +38,8 @@ fly-update = { path = "../../update" }
 qrcodegen = "1.8"
 serde_json = "1"
 url = "2"
+# Icons drawn by the program (already in the build, through Slint).
+zeno = { version = "0.3.3", default-features = false, features = ["eval", "std"] }
 tempfile = "3"
 zeroize = "1"
 

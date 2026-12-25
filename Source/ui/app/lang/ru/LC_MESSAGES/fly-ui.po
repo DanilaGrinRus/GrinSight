@@ -2613,8 +2613,8 @@ msgstr "Показать"
 msgid "Is my wallet ready?"
 msgstr "Готов ли кошелёк к работе?"
 
-msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
-msgstr "Это показывает отметка вверху главного экрана. ПРОВЕРЕНО: кошелёк проверил цепь до самого нового блока, и публичные ноды это подтвердили. ДОГОНЯЕТ или ИДЁТ ПОИСК: подождите, баланс ещё может измениться, а отправка откроется на самом новом блоке. «Детали синхронизации» показывают каждый этап и чего ждёт кошелёк."
+msgid "The word at the top of the main screen says it. “Everything works”: the wallet has checked the chain to the newest block. “There are problems”: press it to see what to do. While the chain is still being checked, wait: the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "Это видно по слову вверху главного экрана. «Всё работает»: кошелёк проверил цепь до последнего блока. «Есть неполадки»: нажмите, чтобы узнать, что делать. Пока цепь ещё проверяется, подождите: баланс может измениться, а отправка откроется на последнем блоке. «Детали синхронизации» показывают каждый этап и чего ждёт кошелёк."
 
 msgid "How do I send GRIN?"
 msgstr "Как отправить GRIN?"
@@ -2625,8 +2625,8 @@ msgstr "Нажмите «Отправить», выберите контакт �
 msgid "How do I receive GRIN?"
 msgstr "Как получить GRIN?"
 
-msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
-msgstr "Нажмите «Получить», чтобы показать адрес grin1 и его QR-код или запросить определённую сумму. Платёж, пришедший, пока кошелёк открыт, принимается сам. Платёж, пришедший текстом, вставьте в «Получить»."
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment to your address over Tor waits for you under “Waiting for you”: look at it and accept it. The sender's wallet waits about 40 seconds, so keep yours open. Payments from verified contacts over Nostr can be accepted by themselves. A payment that comes as a text is pasted into Receive."
+msgstr "Нажмите «Получить», чтобы показать адрес grin1 и его QR-код или запросить определённую сумму. Платёж на ваш адрес через Tor появится в «Ждут вас»: посмотрите и примите его. Кошелёк отправителя ждёт около 40 секунд, поэтому держите свой открытым. Платежи от подтверждённых контактов через Nostr могут приниматься сами. Платёж, пришедший текстом, вставьте в «Получить»."
 
 msgid "Where is my address?"
 msgstr "Где мой адрес?"
@@ -2637,8 +2637,8 @@ msgstr "В «Моих реквизитах» — ваш адрес grin1, пуб
 msgid "How are payments delivered?"
 msgstr "Как доставляются платежи?"
 
-msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
-msgstr "Способ задаёт «Доставка платежей» на главном экране. Tor сам доставляет платёж контакту или на адрес grin1. Nostr используется для контактов, если вы его выбрали. GlauxMail идёт напрямую от кошелька к кошельку. «Вручную» делает каждый платёж текстом, который вы передаёте сами. Если способ перестал работать, кошелёк пишет об этом под переключателем."
+msgid "The wallet chooses the way by itself: to a contact usually over Nostr, to a grin1 address over Tor. Over Tor the recipient's wallet must be open; over Nostr a payment waits for the recipient for up to 7 days. To choose yourself, open “Another way of delivery” in Send. By hand makes the payment a text you pass on yourself."
+msgstr "Способ кошелёк выбирает сам: контакту обычно через Nostr, на адрес grin1 через Tor. Для Tor кошелёк получателя должен быть открыт, а через Nostr платёж ждёт получателя до 7 дней. Чтобы выбрать самому, откройте в «Отправить» «Другой способ доставки». «Вручную» превращает платёж в текст, который вы передаёте сами."
 
 msgid "What is GlauxMail?"
 msgstr "Что такое GlauxMail?"
@@ -6428,3 +6428,9 @@ msgstr "Текст не помещается в один QR-код. Переда
 
 msgid "The outcome is unknown."
 msgstr "Исход неизвестен."
+
+msgid "The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgstr "Касса нужна продавцам. Включите её: «Настройки» → «Операции» → «Для продавцов». Введите сумму и покажите покупателю экран с QR-кодом. Покупатель платит из кошелька Grin с Tor и отправляет ровно эту сумму: по ней касса различает заказы. Когда платёж придёт, нажмите «Принять»: кошелёк покупателя ждёт около 40 секунд. Отдавайте товар, когда у заказа появится «Оплачен»: это слово видно только после подтверждений в цепи. Чтобы не нажимать каждый раз, включите «Принимать без нажатия…». Для этого нужен пароль, и после каждого входа включать надо заново."
+
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
+msgstr "GrinSight сам не майнит и не запускает майнеры. Этот раздел принимает то, что вам платит пул. Включите его: «Настройки» → «Операции» → «Для майнеров». «Пулы» показывают настройки 2Miners, Grinium, lepool и G2Pool, «Программы» подсказывают, чем майнить, «Доход» оценивает, что останется после оплаты электричества. Пул ждёт ответа меньше минуты: включите «Автоприём выплат» и держите кошелёк открытым. Для этого нужен пароль, и после каждого входа включать надо заново. Одновременно работает что-то одно: выплаты майнера или касса. Не запускайте майнеры на компьютере с кошельком."

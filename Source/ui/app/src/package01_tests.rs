@@ -449,6 +449,43 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
 }
 
 #[test]
+fn help_leads_to_the_till_and_the_miner_section() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::help_leads_to_the_till_and_the_miner_section");
+    use slint::Model;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 800));
+    let guide = app.global::<crate::ui::WalletGuideData>();
+    let settings = app.global::<crate::ui::Settings>();
+    for (title, on_sheet, switch) in [("Till", 29, "Turn on till mode"), ("For miners", 30, "Show the page of miner payouts")] {
+        let topic = guide.get_topics().iter().position(|t| t.title == title && t.shown).checked()?;
+        for on in [false, true] {
+            settings.set_till_enabled(on);
+            settings.set_miner_enabled(on);
+            guide.set_chosen(i32::try_from(topic)?);
+            guide.set_open(true);
+            slint::platform::update_timers_and_animations();
+            by_id(&app, "TopicAnswer::guide-show")?.invoke_accessible_default_action();
+            slint::platform::update_timers_and_animations();
+            assert!(!guide.get_open());
+            // off: the page of settings that holds the switch; on: the place itself
+            assert_eq!(app.get_sheet(), if on { on_sheet } else { 16 });
+            if !on {
+                assert!(ElementHandle::find_by_accessible_label(&app, switch).next().is_some(), "{switch}");
+            }
+            app.set_sheet(0);
+            slint::platform::update_timers_and_animations();
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box<dyn std::error::Error>> {
     own_process!("package01_tests::output_rescan_is_by_the_balance_and_requires_confirmation");
     let window = crate::keys_tests::window()?;

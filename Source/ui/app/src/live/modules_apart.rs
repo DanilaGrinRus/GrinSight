@@ -340,6 +340,7 @@ fn open(app: &App) {
         m.set_modules_open(true);
         return;
     };
+    crate::glyphs::wire(&window.global());
     let a = window.global::<Marketplace>();
     // Each window needs its own feed filter callback.
     window.global::<crate::ui::Find>().on_matches(|name, part| {

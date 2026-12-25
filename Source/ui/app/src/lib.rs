@@ -75,6 +75,7 @@ mod desktop_renderer;
 mod live;
 mod people_filter;
 mod qr;
+mod glyphs;
 #[cfg(not(any(target_os = "android", target_os = "macos")))]
 mod qr_read;
 mod release_news;
@@ -1749,6 +1750,7 @@ fn run_window(args: &Args) {
         eprintln!("GrinSight: the window cannot be made");
         std::process::exit(1);
     };
+    glyphs::wire(&app.global());
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
     #[cfg(windows)]
     secret_clipboard::wire(&app);

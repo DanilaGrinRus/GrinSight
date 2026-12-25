@@ -5862,8 +5862,8 @@ msgstr "显示"
 msgid "Is my wallet ready?"
 msgstr "我的钱包准备好了吗？"
 
-msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
-msgstr "主屏幕顶部的标记会告诉你。“已验证”：钱包已将链检查到最新区块，并得到公共节点确认。“追赶中”或“搜索中”：请稍候，余额仍可能变化，到达最新区块后才可发送。同步详情显示每个阶段以及钱包正在等待什么。"
+msgid "The word at the top of the main screen says it. “Everything works”: the wallet has checked the chain to the newest block. “There are problems”: press it to see what to do. While the chain is still being checked, wait: the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "主屏幕顶部的文字会告诉你。“一切正常”：钱包已将链验证到最新区块。“存在问题”：点击即可查看该怎么做。链仍在验证时请稍候：余额仍可能变化，到达最新区块后才可发送。“同步详情”显示每个阶段以及钱包正在等待什么。"
 
 msgid "How do I send GRIN?"
 msgstr "如何发送 GRIN？"
@@ -5874,8 +5874,8 @@ msgstr "点击“发送”，选择联系人或粘贴 grin1 地址，输入金�
 msgid "How do I receive GRIN?"
 msgstr "如何接收 GRIN？"
 
-msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
-msgstr "点击“接收”可显示你的 grin1 地址及其二维码，或请求指定金额。钱包打开时到达的付款会自动接收。以文本形式收到的付款请粘贴到“接收”中。"
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment to your address over Tor waits for you under “Waiting for you”: look at it and accept it. The sender's wallet waits about 40 seconds, so keep yours open. Payments from verified contacts over Nostr can be accepted by themselves. A payment that comes as a text is pasted into Receive."
+msgstr "点击“收款”可显示你的 grin1 地址及其二维码，或请求指定金额。通过 Tor 发到你地址的付款会出现在“待您处理”中：请查看并接受。付款方的钱包大约等待 40 秒，因此请保持你的钱包打开。已验证联系人通过 Nostr 发来的付款可能会自动接受。以文本形式收到的付款请粘贴到“收款”中。"
 
 msgid "Where is my address?"
 msgstr "我的地址在哪里？"
@@ -5886,8 +5886,8 @@ msgstr "“我的信息”中有你的 grin1 地址、Nostr 公钥及其二维�
 msgid "How are payments delivered?"
 msgstr "付款如何送达？"
 
-msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
-msgstr "主屏幕上的“付款送达”决定方式。Tor 会自动把付款送到联系人或 grin1 地址。选择 Nostr 时，它用于联系人。GlauxMail 在钱包之间直接传送。“手动”会把每笔付款变成需要你自己转交的文本。某种方式失效时，钱包会在开关下方提示。"
+msgid "The wallet chooses the way by itself: to a contact usually over Nostr, to a grin1 address over Tor. Over Tor the recipient's wallet must be open; over Nostr a payment waits for the recipient for up to 7 days. To choose yourself, open “Another way of delivery” in Send. By hand makes the payment a text you pass on yourself."
+msgstr "钱包会自动选择方式：付给联系人通常走 Nostr，付到 grin1 地址走 Tor。使用 Tor 时收款方的钱包必须打开；通过 Nostr，付款最多等待收款方 7 天。想自己选择，请在“发送”中打开“其他送达方式”。“手动”会把付款变成需要你自己转交的文本。"
 
 msgid "What is GlauxMail?"
 msgstr "什么是 GlauxMail？"
@@ -12360,3 +12360,9 @@ msgstr "手续费从金额中扣除：卖家只能收到 {} GRIN，少于交易�
 #. runtime
 msgid "Not verified: waiting for a newer archive of the chain"
 msgstr "未验证：正在等待更新的链归档"
+
+msgid "The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgstr "收银台供卖家使用。请在“设置”→“交易”→“面向卖家”中开启。输入金额，向买家展示带二维码的屏幕。买家用支持 Tor 的 Grin 钱包付款，并准确发送该金额：收银台靠金额区分订单。付款到达后点击“接受”：买家的钱包大约等待 40 秒。订单显示“已付款”后再交付商品，该字样只在链上确认后才会出现。如果不想每次点击，请开启“免点按收款…”。这需要输入密码，并且每次登录后都要重新开启。"
+
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
+msgstr "GrinSight 不挖矿，也不启动挖矿软件。这里用于接收矿池付给你的款项。请在“设置”→“交易”→“矿工专用”中开启。“矿池”显示 2Miners、Grinium、lepool 和 G2Pool 的设置，“挖矿软件”说明用什么挖矿，“收益”估算扣除电费后的剩余。矿池等待应答不到一分钟：请开启“自动接收打款”并保持钱包打开。这需要输入密码，并且每次登录后都要重新开启。矿池打款和收银台同一时间只能开启一个。不要在存放钱包的电脑上运行挖矿软件。"

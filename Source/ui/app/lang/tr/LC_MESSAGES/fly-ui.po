@@ -5862,8 +5862,8 @@ msgstr "Göster"
 msgid "Is my wallet ready?"
 msgstr "Cüzdanım hazır mı?"
 
-msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
-msgstr "Ana ekranın üstündeki işaret bunu gösterir. DOĞRULANDI: cüzdan zinciri en yeni bloğa kadar denetledi ve genel düğümler bunu doğruladı. YETİŞİYOR veya ARANIYOR: bekleyin, bakiye hâlâ değişebilir; gönderme en yeni bloğa ulaşınca açılır. “Eşitleme ayrıntıları” her aşamayı ve cüzdanın neyi beklediğini gösterir."
+msgid "The word at the top of the main screen says it. “Everything works”: the wallet has checked the chain to the newest block. “There are problems”: press it to see what to do. While the chain is still being checked, wait: the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "Bunu ana ekranın üstündeki sözcük gösterir. “Her şey çalışıyor”: cüzdan zinciri en yeni bloğa kadar denetledi. “Sorunlar var”: ne yapacağınızı görmek için üzerine basın. Zincir hâlâ denetlenirken bekleyin: bakiye değişebilir, gönderme en yeni bloğa ulaşınca açılır. “Eşitleme ayrıntıları” her aşamayı ve cüzdanın neyi beklediğini gösterir."
 
 msgid "How do I send GRIN?"
 msgstr "Nasıl GRIN gönderirim?"
@@ -5874,8 +5874,8 @@ msgstr "“Gönder” düğmesine basın, bir kişi seçin veya bir grin1 adresi
 msgid "How do I receive GRIN?"
 msgstr "Nasıl GRIN alırım?"
 
-msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
-msgstr "grin1 adresinizi ve QR kodunu göstermek ya da belirli bir tutar istemek için “Al” düğmesine basın. Cüzdan açıkken gelen ödeme kendiliğinden kabul edilir. Metin olarak gelen ödeme “Al” penceresine yapıştırılır."
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment to your address over Tor waits for you under “Waiting for you”: look at it and accept it. The sender's wallet waits about 40 seconds, so keep yours open. Payments from verified contacts over Nostr can be accepted by themselves. A payment that comes as a text is pasted into Receive."
+msgstr "grin1 adresinizi ve QR kodunu göstermek ya da belirli bir tutar istemek için “Al” düğmesine basın. Tor üzerinden adresinize gelen ödeme “Sizi bekleyenler” bölümünde görünür: bakın ve kabul edin. Gönderenin cüzdanı yaklaşık 40 saniye bekler, bu yüzden cüzdanınızı açık tutun. Doğrulanmış kişilerden Nostr üzerinden gelen ödemeler kendiliğinden kabul edilebilir. Metin olarak gelen ödeme “Al” penceresine yapıştırılır."
 
 msgid "Where is my address?"
 msgstr "Adresim nerede?"
@@ -5886,8 +5886,8 @@ msgstr "“Bilgilerim” bölümünde grin1 adresiniz, herkese açık Nostr anah
 msgid "How are payments delivered?"
 msgstr "Ödemeler nasıl teslim edilir?"
 
-msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
-msgstr "Yolu, ana ekrandaki “Ödeme teslimi” belirler. Tor, bir kişiye veya grin1 adresine yapılan ödemeyi kendiliğinden iletir. Nostr, siz seçtiğinizde kişiler için kullanılır. GlauxMail doğrudan cüzdandan cüzdana gider. “Elle” seçeneği her ödemeyi kendiniz ileteceğiniz bir metne dönüştürür. Bir yol çalışmaz olursa cüzdan bunu seçim düğmesinin altında yazar."
+msgid "The wallet chooses the way by itself: to a contact usually over Nostr, to a grin1 address over Tor. Over Tor the recipient's wallet must be open; over Nostr a payment waits for the recipient for up to 7 days. To choose yourself, open “Another way of delivery” in Send. By hand makes the payment a text you pass on yourself."
+msgstr "Yolu cüzdan kendisi seçer: bir kişiye genellikle Nostr, grin1 adresine Tor üzerinden. Tor için alıcının cüzdanı açık olmalıdır; Nostr üzerinden ödeme alıcıyı 7 güne kadar bekler. Kendiniz seçmek için “Gönder” penceresinde “Başka bir teslim yolu” seçeneğini açın. “Elle”, ödemeyi kendiniz ileteceğiniz bir metne dönüştürür."
 
 msgid "What is GlauxMail?"
 msgstr "GlauxMail nedir?"
@@ -12360,3 +12360,9 @@ msgstr "Ücret tutardan düşülüyor: satıcı {} GRIN alır, bu anlaşmadakind
 #. runtime
 msgid "Not verified: waiting for a newer archive of the chain"
 msgstr "Doğrulanmadı: zincirin daha yeni bir arşivi bekleniyor"
+
+msgid "The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgstr "Kasa satıcılar içindir. “Ayarlar” → “Ödemeler” → “Satıcılar için” bölümünden açın. Tutarı girin ve müşteriye QR kodlu ekranı gösterin. Müşteri Tor destekli bir Grin cüzdanından öder ve tam bu tutarı gönderir: kasa siparişleri buna göre ayırır. Ödeme gelince “Kabul et” düğmesine basın: müşterinin cüzdanı yaklaşık 40 saniye bekler. Malı, siparişte “Ödendi” yazınca teslim edin; bu yalnızca zincirdeki onaylardan sonra görünür. Her seferinde basmamak için “Basmadan kabul et…” seçeneğini açın. Bunun için parolanız gerekir ve her girişten sonra yeniden açmanız gerekir."
+
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
+msgstr "GrinSight madencilik yapmaz ve madencilik programı başlatmaz. Bu bölüm, bir madencilik havuzunun size ödediğini alır. “Ayarlar” → “Ödemeler” → “Madenciler için” bölümünden açın. “Havuzlar” 2Miners, Grinium, lepool ve G2Pool ayarlarını, “Programlar” neyle madencilik yapılacağını gösterir; “Gelir” elektrikten sonra kalanı tahmin eder. Havuz yanıtı bir dakikadan az bekler: “Ödemeleri otomatik kabul et” seçeneğini açın ve cüzdanı açık tutun. Bunun için parolanız gerekir ve her girişten sonra yeniden açmanız gerekir. Aynı anda yalnızca biri açık olabilir: madenci ödemeleri veya kasa. Cüzdanınızın bulunduğu bilgisayarda madencilik programı çalıştırmayın."

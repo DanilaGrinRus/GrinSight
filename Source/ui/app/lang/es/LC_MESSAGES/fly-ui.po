@@ -5862,8 +5862,8 @@ msgstr "Mostrar"
 msgid "Is my wallet ready?"
 msgstr "¿Está listo mi monedero?"
 
-msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
-msgstr "Lo dice la marca en la parte superior de la pantalla principal. VERIFICADO: el monedero ha comprobado la cadena hasta el bloque más reciente y los nodos públicos lo confirmaron. SINCRONIZANDO o BUSCANDO: espera, el saldo aún puede cambiar, y el envío se abre al llegar al bloque más reciente. “Detalles de sincronización” muestra cada etapa y a qué espera el monedero."
+msgid "The word at the top of the main screen says it. “Everything works”: the wallet has checked the chain to the newest block. “There are problems”: press it to see what to do. While the chain is still being checked, wait: the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "Lo dice la palabra en la parte superior de la pantalla principal. “Todo funciona”: el monedero ha comprobado la cadena hasta el bloque más reciente. “Hay problemas”: púlsalo para ver qué hacer. Mientras la cadena aún se comprueba, espera: el saldo todavía puede cambiar, y el envío se abre al llegar al bloque más reciente. “Detalles de sincronización” muestra cada etapa y a qué espera el monedero."
 
 msgid "How do I send GRIN?"
 msgstr "¿Cómo envío GRIN?"
@@ -5874,8 +5874,8 @@ msgstr "Pulsa “Enviar”, elige un contacto o pega una dirección grin1, escri
 msgid "How do I receive GRIN?"
 msgstr "¿Cómo recibo GRIN?"
 
-msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
-msgstr "Pulsa “Recibir” para mostrar tu dirección grin1 y su código QR, o para pedir un importe concreto. Un pago que llega con el monedero abierto se acepta solo. Un pago que llega como texto se pega en “Recibir”."
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment to your address over Tor waits for you under “Waiting for you”: look at it and accept it. The sender's wallet waits about 40 seconds, so keep yours open. Payments from verified contacts over Nostr can be accepted by themselves. A payment that comes as a text is pasted into Receive."
+msgstr "Pulsa “Recibir” para mostrar tu dirección grin1 y su código QR, o para pedir un importe concreto. Un pago a tu dirección por Tor aparece en “Pendiente de ti”: míralo y acéptalo. El monedero del remitente espera unos 40 segundos, así que mantén el tuyo abierto. Los pagos de contactos verificados por Nostr pueden aceptarse solos. Un pago que llega como texto se pega en “Recibir”."
 
 msgid "Where is my address?"
 msgstr "¿Dónde está mi dirección?"
@@ -5886,8 +5886,8 @@ msgstr "“Mis datos” contiene tu dirección grin1, tu clave pública de Nostr
 msgid "How are payments delivered?"
 msgstr "¿Cómo se entregan los pagos?"
 
-msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
-msgstr "“Entrega de pagos”, en la pantalla principal, define la vía. Tor lleva por sí solo un pago a un contacto o a una dirección grin1. Nostr se usa para los contactos cuando lo eliges. GlauxMail va directamente de monedero a monedero. “Manual” convierte cada pago en un texto que pasas tú. Cuando una vía deja de funcionar, el monedero lo indica debajo del selector."
+msgid "The wallet chooses the way by itself: to a contact usually over Nostr, to a grin1 address over Tor. Over Tor the recipient's wallet must be open; over Nostr a payment waits for the recipient for up to 7 days. To choose yourself, open “Another way of delivery” in Send. By hand makes the payment a text you pass on yourself."
+msgstr "El monedero elige la vía por sí mismo: a un contacto normalmente por Nostr, a una dirección grin1 por Tor. Con Tor, el monedero del destinatario debe estar abierto; por Nostr, un pago espera al destinatario hasta 7 días. Para elegir tú, abre “Otra forma de entrega” en “Enviar”. “Manual” convierte el pago en un texto que pasas tú."
 
 msgid "What is GlauxMail?"
 msgstr "¿Qué es GlauxMail?"
@@ -12360,3 +12360,9 @@ msgstr "La comisión se descuenta del importe: el vendedor recibiría {} GRIN, m
 #. runtime
 msgid "Not verified: waiting for a newer archive of the chain"
 msgstr "Sin verificar: a la espera de un archivo más reciente de la cadena"
+
+msgid "The till is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the till tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgstr "La caja es para vendedores. Actívala en “Ajustes” → “Pagos” → “Para vendedores”. Escribe el importe y muestra al comprador la pantalla con el código QR. El comprador paga desde un monedero Grin con Tor y envía exactamente ese importe: así distingue la caja los pedidos. Cuando llegue el pago, pulsa “Aceptar”: el monedero del comprador espera unos 40 segundos. Entrega la mercancía cuando el pedido diga “Pagado”, que solo aparece tras las confirmaciones en la cadena. Para no pulsar cada vez, activa “Aceptar sin pulsar…”. Necesita tu contraseña y hay que activarlo de nuevo después de cada inicio de sesión."
+
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
+msgstr "GrinSight no mina ni inicia mineros. Esta sección recibe lo que te paga un pool de minería. Actívala en “Ajustes” → “Pagos” → “Para mineros”. “Pools” muestra la configuración de 2Miners, Grinium, lepool y G2Pool, “Programas” indica con qué minar, “Ingresos” estima lo que queda tras pagar la electricidad. Un pool espera la respuesta menos de un minuto: activa “Aceptar cobros automáticamente” y mantén el monedero abierto. Necesita tu contraseña y hay que activarlo de nuevo después de cada inicio de sesión. Solo puede estar activo uno a la vez: los cobros de minería o la caja. No ejecutes mineros en el ordenador donde está tu monedero."

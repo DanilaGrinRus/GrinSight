@@ -1,4 +1,4 @@
-import { Divider, Btn, BtnKind, Muted, Icons, IconBtn } from "parts.slint";
+import { Drawing, Divider, Btn, BtnKind, Muted, Icons, IconBtn } from "parts.slint";
 import { Device, Theme, Files, Settings } from "theme.slint";
 import { Marketplace } from "marketplace.slint";
 import { ChatRequests } from "request-state.slint";
@@ -18,14 +18,11 @@ component GrinMedallion inherits Rectangle {
         border-width: 2.6px;
         border-color: #101010;
     }
-    Path {
-        width: 52px; height: 52px;
-        viewbox-width: 52; viewbox-height: 52;
-        commands: "M 12 24 L 15 15 L 18 21 L 21 15 L 24 24 M 28 15 L 31 24 L 34 18 L 37 24 L 40 15 M 12 29 C 16 42 36 42 40 29";
-        stroke: #101010;
+    Drawing {
+        size: 52px; box: 52;
+        outline: "M 12 24 L 15 15 L 18 21 L 21 15 L 24 24 M 28 15 L 31 24 L 34 18 L 37 24 L 40 15 M 12 29 C 16 42 36 42 40 29";
+        tint: #101010;
         stroke-width: 2.8px;
-        stroke-line-cap: round;
-        fill: transparent;
     }
 }
 

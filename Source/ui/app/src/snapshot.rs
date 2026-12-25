@@ -986,6 +986,12 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         wallet_guide.set_open(true);
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("wallet-guide.bmp"))?;
+        for (topic, name) in [(2, "receive"), (4, "delivery"), (10, "till"), (11, "miners")] {
+            wallet_guide.set_chosen(topic);
+            slint::platform::update_timers_and_animations();
+            draw(&window, &dir.join(format!("wallet-guide-{name}.bmp")))?;
+        }
+        wallet_guide.set_chosen(0);
         wallet_guide.set_open(false);
         app.set_sheet(0);
         // with Tor switched off by the owner (O42): the main screen and the options

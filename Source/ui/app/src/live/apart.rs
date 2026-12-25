@@ -195,6 +195,7 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
         Opened::New | Opened::No => {}
     }
     let Ok(window) = ChatWindow::new() else { return Opened::No };
+    crate::glyphs::wire(&window.global());
     sync_theme(app, &window);
     connect_notices(app, &window);
     let owner = app.as_weak();
