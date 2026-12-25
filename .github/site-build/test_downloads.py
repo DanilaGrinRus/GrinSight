@@ -39,6 +39,7 @@ class Downloads(unittest.TestCase):
                 source = (build.SITE / page).read_text(encoding="utf-8")
                 html = build.render(source, ver, packages, page == "index.html")
                 self.assertEqual(html.count('class="platform"'), 4)
+                self.assertEqual(html.count(f'data-release-notes href="{build.BASE}/blob/v{ver}/Documents/RELEASE-{ver}.md#'), 1)
                 self.assertEqual("glibc 2.28" in html, ver == "0.5.5")
                 self.assertEqual("PKGBUILD.compat" in html, ver == "0.5.6")
                 for name, (digest, _) in packages.items():

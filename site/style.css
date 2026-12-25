@@ -115,7 +115,7 @@ details{border-bottom:1px solid #1615122e}
 summary{cursor:pointer;gap:16px;list-style:none;padding:22px 0;line-height:1.35;font-weight:780;font-size:clamp(18px,1.55vw,23px);letter-spacing:-.025em}
 summary::-webkit-details-marker{display:none}
 summary .icon:last-child,.os-pick .icon:last-child{margin-left:auto;width:21px}
-details[open] summary .icon:last-child{transform:rotate(45deg)}
+details[open]>summary .icon:last-child{transform:rotate(45deg)}
 .answer{margin:0 32px 28px 0}
 .answer h3{font-size:17px;margin:18px 0 5px;color:var(--black)}
 .answer ul{padding-left:1.2rem}
@@ -320,3 +320,14 @@ body:has(dialog[open]){overflow:hidden}
 @media(max-width:600px){
   .hero:before{background-image:image-set(url(expedition-1280.webp) type("image/webp"),url(expedition.png) type("image/png"))}
 }
+#links a{white-space:nowrap}
+.steps a,.answer li a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.older>.answer{margin:0}
+.older summary{color:var(--black)}
+.older details:last-child{border-bottom:0}
+.missing{padding-block:clamp(48px,9vw,120px)}
+.missing h1{font-size:clamp(36px,5vw,68px)}
+.missing p{color:var(--muted);font-size:18px;line-height:1.6;margin-bottom:26px}
+.missing p{max-width:42rem}
+.missing .actions{flex-wrap:wrap;gap:14px;margin-bottom:44px}
+.missing .btn:not(.dark){background:var(--yellow)}

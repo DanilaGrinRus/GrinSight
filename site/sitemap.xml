@@ -50,4 +50,14 @@
     <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/academy/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/academy/"/>
   </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/stories/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/stories/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/stories/"/>
+  </url>
+  <url>
+    <loc>https://danilagrinrus.github.io/GrinSight/en/stories/</loc>
+    <xhtml:link rel="alternate" hreflang="ru" href="https://danilagrinrus.github.io/GrinSight/stories/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://danilagrinrus.github.io/GrinSight/en/stories/"/>
+  </url>
 </urlset>

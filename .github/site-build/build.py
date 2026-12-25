@@ -158,6 +158,10 @@ def render(html, ver, packages, ru):
                   lambda m: m[0].replace(old, ver), html)
     for tail in (f"releases/tag/v{old}", f"archive/refs/tags/v{old}.zip", f"blob/v{old}/NOTICE.md"):
         html = html.replace(BASE + "/" + tail, BASE + "/" + tail.replace(old, ver))
+    # The notes are taken at the tag: they are there as soon as the release is.
+    notes = f'data-release-notes href="{BASE}/blob/v{old}/Documents/RELEASE-{old}.md#'
+    require(html.count(notes) == 1, "Missing link to the release notes")
+    html = html.replace(notes, notes.replace(old, ver))
     if ver != old:
         # Only the download UI tracks latest. Preserve dated lessons and changelog.
         html = html.replace('href="#new" class="version"', f'href="{tag_url}" class="version"')

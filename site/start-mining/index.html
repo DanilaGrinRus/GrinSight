@@ -84,40 +84,40 @@
         <option value="asia">Азия</option>
       </select></label>
     </div>
-    <p>Выбери ближайший сервер. Перед запуском сверь настройки с <a href="https://grin.2miners.com/help">инструкцией пула</a>, а порог выплаты и комиссию с <a href="https://2miners.com/grin-mining-pool">текущими условиями</a>.</p>
+    <p>Выберите ближайший сервер. Перед запуском сверьте настройки с <a href="https://grin.2miners.com/help">инструкцией пула</a>, а порог выплаты и комиссию с <a href="https://2miners.com/grin-mining-pool">текущими условиями</a>.</p>
     <div class="pool-columns">
       <article class="pool-data">
         <h3>iPollo · Grin32</h3>
         <code data-url>stratum+tcp://grin.2miners.com:3030</code>
-        <p>Если поля раздельные, введи в Host <b data-host>grin.2miners.com</b> и в Port <b>3030</b>. В Worker или Username вставь полный публичный адрес grin1… из кошелька. Пароль пула <b>x</b>.</p>
+        <p>Если поля раздельные, введите в Host <b data-host>grin.2miners.com</b> и в Port <b>3030</b>. В Worker или Username вставьте полный публичный адрес grin1… из кошелька. Пароль пула <b>x</b>.</p>
         <button type="button" data-copy="url" hidden>Скопировать URL пула</button>
       </article>
       <article class="pool-data">
         <h3>Windows · lolMiner</h3>
         <code data-command>lolMiner.exe --coin GRIN-C32 --pool grin.2miners.com:3030 --user YOUR_ADDRESS.rig01</code>
-        <p>В текстовом редакторе замени только <b>YOUR_ADDRESS</b> на свой полный адрес. Оставь точку и имя устройства. Запусти одной строкой в cmd из папки <a href="https://github.com/Lolliedieb/lolMiner-releases/releases">lolMiner</a>.</p>
+        <p>В текстовом редакторе замените только <b>YOUR_ADDRESS</b> на свой полный адрес. Оставьте точку и имя устройства. Запустите одной строкой в cmd из папки <a href="https://github.com/Lolliedieb/lolMiner-releases/releases">lolMiner</a>.</p>
         <button type="button" data-copy="command" hidden>Скопировать шаблон</button>
       </article>
     </div>
     <div role="status"></div>
-    <p>Вводить адрес на этой странице не нужно. Не передавай пулу или майнеру слова восстановления, приватный ключ или пароль кошелька.</p>
+    <p>Вводить адрес на этой странице не нужно. Не передавайте пулу или майнеру слова восстановления, приватный ключ или пароль кошелька.</p>
   </section>
   <details class="grin-reading" open>
     <summary>Как проверить выплату</summary>
-    <p>В поиске на <a href="https://grin.2miners.com/">grin.2miners.com</a> введи адрес без .rig01. Проверь активность устройства, последнюю принятую шару и накопленную сумму. Адрес в настройках майнера определяет получателя. Уже накопленный баланс при смене адреса не переносится.</p>
-    <p>В примере показаны комиссия 1% и минимальная выплата 50 GRIN. Условия могут измениться. При достижении порога пул инициирует выплату по своему расписанию. Держи кошелёк открытым и подключённым к Tor.</p>
-    <p><b>GRIM.</b> Пул рекомендует этот кошелёк. На вкладке Transport включи Tor и дождись Connected. <a href="https://2miners.com/blog/how-to-use-the-grin-wallet-a-step-by-step-guide-for-cryptocurrency-miners/">Инструкция 2Miners</a> · <a href="https://gri.mw/">GRIM</a></p>
-    <p><b>GrinSight.</b> В разделе «Получить» открой «Мой адрес». Входящий платёж через Tor требует ручного подтверждения. Проверь направление и сумму в уведомлении. Автоприём от контактов Nostr здесь не действует. Совместимость с выплатами 2Miners на реальном переводе мы не проверяли.</p>
-    <p>Сверь запись в Payouts с поступлением в кошельке с учётом комиссии за перевод. Дождись подтверждений. Если платёж не проходит, сохрани статус и время попытки и свяжись с поддержкой пула.</p>
+    <p>В поиске на <a href="https://grin.2miners.com/">grin.2miners.com</a> введите адрес без .rig01. Проверьте активность устройства, последнюю принятую шару и накопленную сумму. Адрес в настройках майнера определяет получателя. Уже накопленный баланс при смене адреса не переносится.</p>
+    <p>В примере показаны комиссия 1% и минимальная выплата 50 GRIN. Условия могут измениться. При достижении порога пул инициирует выплату по своему расписанию. Держите кошелёк открытым и подключённым к Tor.</p>
+    <p><b>GRIM.</b> Пул рекомендует этот кошелёк. На вкладке Transport включите Tor и дождитесь Connected. <a href="https://2miners.com/blog/how-to-use-the-grin-wallet-a-step-by-step-guide-for-cryptocurrency-miners/">Инструкция 2Miners</a> · <a href="https://gri.mw/">GRIM</a></p>
+    <p><b>GrinSight.</b> Включите в настройках раздел майнера: там адрес для пула, список выплат и расчёт дохода. Обычно платёж через Tor нужно принять вручную. В этом разделе можно включить автоприём от выбранной суммы, паролем и заново после каждого входа. Отправителя кошелёк проверить не может, поэтому примет платёж от любого, кто знает адрес. Настоящую выплату 2Miners мы ещё не проверяли: начните с маленькой суммы.</p>
+    <p>Сверьте запись в Payouts с поступлением в кошельке с учётом комиссии за перевод. Дождитесь подтверждений. Если платёж не проходит, сохраните статус и время попытки и свяжитесь с поддержкой пула.</p>
   </details>
   <details class="grin-reading">
     <summary>Оборудование и расход электроэнергии</summary>
-    <p>Указаны паспортные значения Cuckatoo32. Расход за сутки рассчитан при постоянной номинальной мощности. Для реальной оценки умножь измеренный расход на свой тариф.</p>
+    <p>Указаны паспортные значения Cuckatoo32. Расход за сутки рассчитан при постоянной номинальной мощности. Для реальной оценки умножьте измеренный расход на свой тариф.</p>
     <ul>
       <li><a href="https://ipollo.com/pages/g1-mini-instructions">iPollo G1 Mini</a> · 1,2 графа/с · 120 Вт · 2,88 кВт·ч в сутки</li>
       <li><a href="https://ipollo.com/pages/product-support">iPollo G1</a> · 36 графов/с · 2 800 Вт · 67,2 кВт·ч в сутки</li>
     </ul>
-    <p>Для видеокарты проверь поддержку GRIN-C32 в конкретной версии программы и совместимость с твоими драйверами. Условия для ASIC и GPU различаются.</p>
+    <p>Для видеокарты проверьте поддержку GRIN-C32 в конкретной версии программы и совместимость с вашими драйверами. Условия для ASIC и GPU различаются.</p>
     <p>В ролике показаны учебные схемы интерфейсов. Майнинг и выплаты на реальных устройствах не запускались.</p>
   </details>
   <a class="grin-feature mining-feature" href="../grin-mining/">
@@ -130,7 +130,7 @@
 </main>
 <dialog id="viewer" aria-label="Просмотр"><button class="dismiss" aria-label="Закрыть"><svg class="icon" aria-hidden="true"><use href="#icon-x"/></svg></button><div class="media"></div></dialog>
 <script src="../stories.js?v=6" defer></script>
-<script src="../mining-settings.js?v=1" defer></script>
+<script src="../mining-settings.js?v=2" defer></script>
 <div hidden><img src="https://hwqth.goatcounter.com/count?p=/GrinSight/start-mining/" alt="" width="1" height="1" referrerpolicy="no-referrer"></div>
 </body>
 </html>
