@@ -37,6 +37,17 @@
 - В подробностях синхронизации видно, проверены ли выходы, которые появились после встроенного доказательства. Если доказательство устарело, кошелёк так и скажет.
 - Предел таких выходов поднят. При нынешней скорости сети его хватит примерно до июля 2027 года.
 
+### Окно, восстановление и копии
+
+- Пароль другого кошелька, набранный сразу после щелчка по нему, больше не попадает в строку команд.
+- Ошибка в пароле при восстановлении не стирает введённые слова, а на телефоне их не стирает и смена числа слов.
+- Файл переноса больше не блокируется навсегда из-за ответа, получение которого никто не подтвердил.
+- Контакты из копии возвращаются все, даже если адресная книга не приняла один из них.
+- Оспоренный неподписанный платёж можно закрыть в «Ждут вас», он не запрещает отправку.
+- На Android снова виден список монет, если их очень много.
+- Если Tor не запустился, один платёж больше не задерживает остальные на несколько минут.
+- На доске работают теги и места на японском, китайском, корейском и других языках без заглавных букв.
+
 ### Обновление
 
 Профиль 0.6.4 открывается как есть. Форматы файлов не менялись.
@@ -81,6 +92,17 @@ This is a release of fixes. We advise everyone to update, and those who receive 
 
 - The synchronization details show whether the outputs newer than the built-in proof are verified. If the proof is out of date, the wallet says so.
 - The limit on such outputs is higher. At the present pace of the network it lasts until about July 2027.
+
+### Window, restoring and copies
+
+- The password of another wallet, typed right after clicking it, no longer lands in the command line.
+- A mistake in the password no longer erases the words typed for restoring; on a phone, neither does changing the number of words.
+- The transfer file is no longer blocked for good by a reply whose receipt nobody confirmed.
+- All contacts come back from a copy, even if the address book refuses one of them.
+- A contested unsigned payment can be closed under “Waiting for you” and does not block sending.
+- On Android the list of coins shows again when there are very many of them.
+- When Tor does not start, one payment no longer holds the others back for minutes.
+- Tags and places on the board work in Japanese, Chinese, Korean and other scripts without capital letters.
 
 ### Updating
 
