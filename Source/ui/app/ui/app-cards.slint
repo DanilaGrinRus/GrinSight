@@ -26,66 +26,6 @@ component SectionGlyph inherits Rectangle {
 }
 
 
-export component WaitCard inherits Card {
-    in property <[Waiting]> waiting;
-    in property <bool> narrow;
-    in property <string> note;
-    callback act(int, bool);
-    edge: Theme.accent;
-    VerticalLayout {
-        padding: 18px;
-        spacing: 10px;
-        alignment: start;
-        HorizontalLayout {
-            Heading { text: @tr("Waiting for you"); horizontal-stretch: 1; }
-            Chip { text: root.waiting.length; fg: Theme.on-accent; fill: Theme.accent; height: 24px; }
-        }
-        // what the wallet refused when asked from this list
-        if root.note != "": Text { text: root.note; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
-        for w[i] in root.waiting: Rectangle {
-            background: Theme.bg;
-            border-radius: Theme.corner(12px);
-          // a layout around the two forms, so the row takes their height
-          VerticalLayout {
-            if !root.narrow: HorizontalLayout {
-                padding: 10px;
-                spacing: 10px;
-                Text { text: w.who + " " + w.what; color: Theme.text; font-size: 14px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-                Btn { kind: tonal; size: S; text: w.action; clicked => { root.act(i, true); } }
-                if w.second != "": Btn { size: S; text: w.second; clicked => { root.act(i, false); } }
-            }
-            // a phone: who, a line about it, and the one thing to do; the other way out is smaller, under them
-            if root.narrow && Device.phone: HorizontalLayout {
-                padding: 10px;
-                spacing: 10px;
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 2px;
-                    horizontal-stretch: 1;
-                    min-width: 0px;
-                    Text { text: w.who; color: Theme.text; font-size: 15px; font-weight: 600; wrap: word-wrap; }
-                    Text { text: w.what; color: Theme.muted; font-size: 13px; wrap: word-wrap; }
-                    if w.second != "": HorizontalLayout {
-                        alignment: start;
-                        Btn { kind: text; size: S; text: w.second; horizontal-stretch: 0; clicked => { root.act(i, false); } }
-                    }
-                }
-                VerticalLayout { alignment: center; Btn { kind: tonal; size: S; text: w.action; horizontal-stretch: 0; clicked => { root.act(i, true); } } }
-            }
-            if root.narrow && !Device.phone: VerticalLayout {
-                padding: 10px;
-                spacing: 8px;
-                Text { text: w.who + " " + w.what; color: Theme.text; font-size: 14px; wrap: word-wrap; }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Btn { kind: tonal; text: w.action; horizontal-stretch: 1; clicked => { root.act(i, true); } }
-                    if w.second != "": Btn { text: w.second; horizontal-stretch: 1; clicked => { root.act(i, false); } }
-                }
-            }
-          }
-        }
-    }
-}
 
 export component RequisitesCard inherits Card {
     in property <bool> public-only;

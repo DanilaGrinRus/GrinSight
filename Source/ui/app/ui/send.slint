@@ -1,7 +1,7 @@
 import { FormError, Divider, Card, Btn, Choice, Heading, Muted, Ask, Explained, OutLine, Icons, Icon, BtnKind, Segmented, Segment, ToggleChip } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
-import { PaymentMethods } from "people.slint";
-import { Theme, Device, Settings, Glaux, Find, Pasted } from "theme.slint";
+import { PaymentMethods, PayRoute } from "people.slint";
+import { Theme, Device, Settings, Glaux, Find, Lamps, Pasted } from "theme.slint";
 import { Field, Sheet } from "flows.slint";
 
 global PaymentContactRoute {
@@ -128,9 +128,26 @@ export component SendSheet inherits Sheet {
             root.choose-contact(i);
             return;
         }
+        let way = PayRoute.best(i, root.address-up);
+        if way != "" {
+            root.take(PayRoute.endpoint(i, way), way == "Tor");
+            return;
+        }
         if !root.picker-open { root.pick-contact(); }
         root.method-index = i;
         root.method-key = ContactRoutes.rows[i].key;
+    }
+    // The person and the way are known: on to the amount.
+    function take(i: int, tor: bool) {
+        root.opening-key = tor ? ContactRoutes.rows[i].key : "";
+        root.advance = root.to != i;
+        root.choose-contact(i);
+        root.over-tor = tor;
+        if !root.advance { root.go-on(); }
+    }
+    private property <bool> advance;
+    function go-on() {
+        if root.stepped && root.selected-delivery && !root.check-code-mismatch { root.step = 2; }
     }
     in-out property <string> picker-query;
     callback close-picker();
@@ -158,8 +175,14 @@ export component SendSheet inherits Sheet {
             && ContactRoutes.rows[root.to].key == root.opening-key {
             root.over-tor = true;
         }
+        if root.to >= 0 { root.go-on(); }
     }
     private property <string> contact-channel: root.over-tor ? @tr("grin1 over Tor") : PaymentContactRoute.label(root.contact-glaux);
+    private property <bool> nostr-direct: root.contact-chosen && !root.over-tor && !root.contact-glaux && Lamps.nostr-payment-route == "direct";
+    private property <bool> by-itself: root.contact-chosen && PayRoute.chosen(root.to) == ""
+        && PayRoute.automatic(root.to, root.address-up) == (root.over-tor ? "Tor" : root.contact-glaux ? "GlauxMail" : "Nostr");
+    private property <bool> known-person: root.to < ContactRoutes.rows.length
+        && PayRoute.checked(root.to, root.over-tor ? "Tor" : root.contact-glaux ? "GlauxMail" : "Nostr");
     private property <string> contact-reason: root.over-tor
         ? (root.tor-address && root.saved-address != "" ? "" : @tr("Delivery to a grin1 address requires Tor. Choose a delivery method again."))
         : root.contact-chosen
@@ -174,6 +197,7 @@ export component SendSheet inherits Sheet {
         }
         root.sign-automatically = Settings.auto-finalize-contacts;
         if root.stepped { root.step = 1; }
+        if root.advance { root.advance = false; root.go-on(); }
         if root.to >= 0 { root.whom-line = ""; }
     }
     in property <bool> retrying;
@@ -357,7 +381,7 @@ export component SendSheet inherits Sheet {
             clicked => { root.close-picker(); root.to = -1; }
         }
     }
-    if root.on1 && (root.contact-chosen && !root.by-hand): chosen-contact := Rectangle {
+    if (root.on1 || root.on2) && (root.contact-chosen && !root.by-hand): chosen-contact := Rectangle {
         accessible-role: groupbox;
         accessible-label: @tr("To a contact: {} · {}", root.contacts[root.to], root.contact-channel);
         border-width: 1px;
@@ -381,9 +405,9 @@ export component SendSheet inherits Sheet {
                 alignment: center;
                 horizontal-stretch: 1;
                 Text { text: root.contacts[root.to]; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
-                Muted { text: root.contact-channel; font-size: 12px; }
+                Muted { text: root.contact-channel + (root.by-itself ? " · " + @tr("Auto") : ""); font-size: 12px; }
             }
-            VerticalLayout { alignment: center; Btn { size: S; kind: text; link-arrow: false; text: @tr("Change"); enabled: !root.busy && !root.retrying; clicked => { root.pick-contact(); } } }
+            VerticalLayout { alignment: center; Btn { size: S; kind: text; link-arrow: false; text: @tr("Change"); enabled: !root.busy && !root.retrying; clicked => { root.step = 1; root.pick-contact(); } } }
         }
     }
     if root.on1: VerticalLayout {
@@ -415,9 +439,7 @@ export component SendSheet inherits Sheet {
                     let other = ContactRoutes.peer(root.method-index);
                     let i = key == root.method-key ? root.method-index : other;
                     if i < 0 || i >= root.contacts.length || ContactRoutes.rows[i].key != key { return; }
-                    root.opening-key = tor ? key : "";
-                    root.choose-contact(i);
-                    root.over-tor = tor;
+                    root.take(i, tor);
                 }
             }
             Btn { text: @tr("Back"); clicked => { root.method-index = -1; root.method-key = ""; } }
@@ -436,7 +458,7 @@ export component SendSheet inherits Sheet {
             add-contact => { root.close-picker(); root.add-contact(); }
         }
         if root.contact-chosen && !root.by-hand && !root.retrying && !root.picker-open
-            && (root.other-key >= 0 || root.saved-address != ""): Segmented {
+            && (root.ways-open || !root.one-field) && (root.other-key >= 0 || root.saved-address != ""): Segmented {
             if !root.contact-glaux || root.other-key >= 0: channel-nostr := Segment {
                 row: 0; col: 0; text: "Nostr"; selected: !root.contact-glaux && !root.over-tor;
                 enabled: !root.busy;
@@ -471,6 +493,19 @@ export component SendSheet inherits Sheet {
                 enabled: !root.busy;
                 clicked => { root.tor-bridges(); }
             }
+        }
+    }
+    if (root.on1 || root.on2) && root.one-field && root.selected-delivery && !root.listing: VerticalLayout {
+        spacing: 4px;
+        way-note := Muted {
+            text: root.over-tor ? @tr("The recipient's wallet must be open now.")
+                : root.contact-glaux ? @tr("The payment goes straight from wallet to wallet.")
+                : @tr("The payment waits for the recipient for up to 7 days.") + (root.nostr-direct ? " " + @tr("The relay sees your IP address.") : "");
+            wrap: word-wrap;
+        }
+        if !root.known-person && !root.check-code-mismatch: Muted {
+            text: @tr("You have not compared the six words with this contact yet. Do it before a large payment.");
+            wrap: word-wrap;
         }
     }
     // how it goes, said in a line while the ways are folded

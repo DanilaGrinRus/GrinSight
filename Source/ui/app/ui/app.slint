@@ -1,5 +1,5 @@
 import { Divider, Card, Btn, Chip, Heading, Muted, BearMark, OutLine, Icons, IconBtn, MenuItem, OpCancelLine, Choice } from "parts.slint";
-import { People, PaymentMethods } from "people.slint";
+import { People, PaymentMethods, PayRoute } from "people.slint";
 export { People, PeopleFilter } from "people.slint";
 import { PrivacyView } from "privacy.slint";
 import { ProfileTransferSheet, ChatPage, ChatRead, PayRequest, ChatWindow, OpsPage, SecuritySheet, MessageKeySheet, PathLine, WordsSheet, KeySheet, OwnSheet, TorSheet, ChatLine, OpLine, PaymentPhase, PaymentStep, PaymentDiagnostics, OperationGlyph } from "pages.slint";
@@ -42,7 +42,7 @@ import { ExchangeSheet, ExchangeLoginSheet, ExchangeRegisterSheet, ExchangeExpla
 import { ProfileSearchRow, StorageAccessRow, Waiting, Op, Contact, SyncRow, Problem, LogRow, ProblemReportRow } from "app-types.slint";
 import { SyncSheet, LanguageButton, SettingsSection, SettingsSheet } from "app-settings.slint";
 import { ProblemsCard, RelayOptions, StorageWarning, StorageAccessSheet, WalletSwitchSheet, Login, OutputScanSheet } from "app-login.slint";
-import { WaitCard, GlauxSheet, ContactsSheet, OpFact } from "app-cards.slint";
+import { GlauxSheet, ContactsSheet, OpFact } from "app-cards.slint";
 import { Dashboard } from "app-dashboard.slint";
 import { AddressBookWindow, GoblinRow } from "address-book.slint";
 
@@ -64,7 +64,7 @@ export { ContactPayment, GoblinRow }
 import { Activity, ActivityJournal } from "activity.slint";
 import { NoticeFeed, NoticeStack } from "notice-popups.slint";
 export { NoticeFeed, NoticeGroup, NoticeItem } from "notice-popups.slint";
-export { Activity, NoticeRow } from "activity.slint";
+export { Activity, NoticeRow, DecisionRow } from "activity.slint";
 export { StandardKeys }
 export { Commands, CommandHit, Welcome, Onboarding, Pasted }
 export { OtherCoins, OtherCoinsError }
@@ -137,7 +137,7 @@ export component App inherits Window {
     callback check-storage();
     changed page => {
         // the next login starts without the windows of this one
-        if root.page == 0 { root.incoming-open = false; Wallets.renaming = false; }
+        if root.page == 0 { Wallets.renaming = false; }
         if root.page == 0 {
             ConnectionCheck.cancel-review();
             BearJournal.clear-session();
@@ -337,6 +337,11 @@ export component App inherits Window {
     in property <[string]> contact-v2-inbox;
     in property <int> contact-v2-incoming;
     in property <string> contact-v2-own;
+    // the wallet's own card for the one it answers: "", "loading", "ready", "missing"
+    in property <string> contact-v2-own-state;
+    // the saved record is the same person's Nostr contact alone: the card completes it
+    in property <bool> contact-v2-same;
+    callback contact-v2-add(string, string, bool);
     in property <string> contact-v2-result;
     callback contact-v2-read(int);
     callback contact-v2-prepare(string);
@@ -576,8 +581,12 @@ export component App inherits Window {
         }
         root.payment-index = i;
         root.payment-key = ContactRoutes.rows[i].key;
-        root.sheet = 115;
+        // the way is chosen by the wallet; the list opens when there is none
+        let way = root.way-to-pay(i);
+        if way != "" { ContactRoutes.payment(ContactRoutes.rows[PayRoute.endpoint(i, way)].key, way == "Tor"); }
+        if root.sheet == 0 { root.sheet = 115; }
     }
+    public pure function way-to-pay(i: int) -> string { return PayRoute.best(i, root.addr-good); }
     callback contact-remove(int);
     callback contacts-remove-all();
     callback contacts-add-list(string, string);
@@ -796,7 +805,6 @@ export component App inherits Window {
     changed log-cancel => { if root.log-cancel != "" { root.log-note(@tr("Payments"), root.log-cancel); } }
     callback act(int, bool);
     // 0.5.2: the window with everything incoming
-    in-out property <bool> incoming-open;
     callback leave();
     out property <bool> private-screen;
     private property <bool> alerts-paused: root.private-screen || root.secret-on-screen || root.sheet-busy
@@ -904,7 +912,7 @@ export component App inherits Window {
         if Marketplace.hidden-open && !Marketplace.apart-open { Marketplace.hidden-open = false; return true; }
         if root.page == 0 && Onboarding.setup-only { Onboarding.cancel-setup(); return true; }
         if Help.open { Help.open = false; return true; }
-        if root.incoming-open && root.sheet == 0 { root.incoming-open = false; return true; }
+        if Activity.open >= 0 { Activity.open = -1; return true; }
         if ConnectionCheck.center-open && !ConnectionCheck.open {
             ConnectionCheck.center-open = false;
             return true;
@@ -1013,7 +1021,7 @@ export component App inherits Window {
             // Desktop keys: Ctrl+S send, Ctrl+R receive, Esc closes what is open.
             if !Device.phone && root.page == 1 {
                 if event.text == Key.Escape {
-                    if Help.open || WalletGuideData.open || ConnectionCheck.center-open || root.sheet != 0 || Marketplace.modules-open || Marketplace.exchange-dialog || root.incoming-open
+                    if Help.open || WalletGuideData.open || ConnectionCheck.center-open || root.sheet != 0 || Marketplace.modules-open || Marketplace.exchange-dialog || Activity.open >= 0
                         || root.menu-for >= 0 || root.remove-asking >= 0 || root.clear-asking >= 0 || root.dialog-open {
                         return root.back-pressed() ? accept : reject;
                     }
@@ -1048,7 +1056,7 @@ export component App inherits Window {
         key-pressed(event) => {
             if root.private-screen { return accept; }
             if !Device.phone && root.page == 1 && root.sheet == 0 && !root.dialog-open && !Help.open && !WalletGuideData.open
-                && !Marketplace.modules-open && !ConnectionCheck.center-open && !Welcome.open && !root.incoming-open
+                && !Marketplace.modules-open && !ConnectionCheck.center-open && !Welcome.open && Activity.open < 0
                 && !event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta && Commands.printable(event.text) {
                 Commands.text += event.text;
                 Commands.selected = 0;
@@ -1177,7 +1185,7 @@ export component App inherits Window {
             contact-payments: root.contact-payments;
             contact-payment-action(op, which) => { root.contact-payment-action(op, which); }
             wait-note: root.wait-note;
-            incoming-all => { root.incoming-open = true; }
+            incoming-all => { Activity.open = 3; }
             signed-notice: root.signed-notice;
             contacts: root.contacts;
             unread-contacts: root.unread-contacts;
@@ -1572,21 +1580,6 @@ export component App inherits Window {
             busy: root.busy;
             close => { Commands.switch-ask = 0; }
             go(password) => { Commands.switch-wallet-with(Commands.switch-ask, password); }
-        }
-        if root.page == 1 && root.sheet == 0 && root.incoming-open: Sheet {
-            title: @tr("Notifications");
-            close => { root.incoming-open = false; }
-            if root.waiting.length == 0 && root.contact-payments.length == 0: Muted { text: @tr("No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."); }
-            if root.waiting.length > 0: WaitCard {
-                waiting: root.waiting;
-                note: root.wait-note;
-                narrow: true;
-                act(i, yes) => { root.act(i, yes); }
-            }
-            for payment in root.contact-payments: ContactPaymentCard {
-                payment: payment;
-                action(op, which) => { root.contact-payment-action(op, which); }
-            }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 0 && Glaux.channel-ask: Sheet {
             title: "GlauxMail";
@@ -2137,6 +2130,10 @@ export component App inherits Window {
             result: root.contact-v2-result;
             prepare(link) => { root.contact-v2-prepare(link); }
             legacy: root.contact-v2-legacy;
+            same: root.contact-v2-same;
+            own-state: root.contact-v2-own-state;
+            add(pw, code, send) => { root.contact-v2-add(pw, code, send); }
+            make-card => { if !root.sheet-busy { root.finish-sheet(); root.sheet = 23; } }
             mail(pw, code, send, upgrade, decline, merge) => { root.contact-v2-mail(pw, code, send, upgrade, decline, merge); }
             save-card(password, mutual, upgrade, merge) => { root.contact-v2-accept(password, mutual, upgrade, merge); }
             close => { root.finish-sheet(); }
@@ -2275,6 +2272,17 @@ export component App inherits Window {
                             root.menu-for = -1;
                             root.open-chat(contact);
                             root.contact-compare(contact);
+                        }
+                    }
+                    // a person with both channels: one choice for messages and payments
+                    for m in ContactRoutes.peer(root.menu-for) >= 0 ? [0, 2, 1] : []: way-item := MenuItem {
+                        sign: ContactRoutes.rows[root.menu-for].mode == m ? Icons.tick : m == 0 ? Icons.retry : m == 1 ? Icons.send : Icons.relay;
+                        text: @tr("Messages and payments") + " · " + (m == 0 ? @tr("Auto") : m == 1 ? @tr("GlauxMail only") : @tr("Nostr only"));
+                        clicked => {
+                            let contact = root.menu-for;
+                            root.menu-for = -1;
+                            ContactRoutes.prefer(ContactRoutes.rows[contact].key, m);
+                            if root.chat-inline || root.page == 4 { root.open-chat(ContactRoutes.preferred(contact)); }
                         }
                     }
                     MenuItem { sign: Icons.edit; text: @tr("Change the contact's details"); clicked => { root.contact-edit(root.menu-for); root.menu-for = -1; } }
@@ -2584,6 +2592,10 @@ export component App inherits Window {
             set-auto(v) => { root.set-auto(v); }
             waiting: root.waiting;
             act-waiting(i) => { root.act(i, true); }
+            decline-waiting(i) => { root.act(i, false); }
+            note: root.wait-note;
+            payments: root.contact-payments;
+            payment-action(op, which) => { root.contact-payment-action(op, which); }
         }
         if !root.alerts-paused && Activity.open < 0 && NoticeFeed.floating.length > 0: NoticeStack {
             width: min(400px, max(0px, parent.width - 16px));

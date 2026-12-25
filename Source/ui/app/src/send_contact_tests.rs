@@ -11,7 +11,7 @@ const CONTACT_OPTION: &str = "SendSheet::route-contact";
 const PICKER: &str = "SendContactPicker::picker-card";
 
 #[test]
-fn contact_entry_recommends_only_a_ready_verified_endpoint() -> Result<(), Box<dyn std::error::Error>> {
+fn the_wallet_names_the_way_and_asks_only_when_there_is_none() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::{ContactEndpoint, ContactRoutes, Lamps};
     let screen = Screen::new()?;
     let app = screen.show(true, 360, 800)?;
@@ -38,7 +38,18 @@ fn contact_entry_recommends_only_a_ready_verified_endpoint() -> Result<(), Box<d
         .find(|e| e.accessible_label().is_some_and(|label| label.starts_with(s)));
     screen.draw(360,800);
     assert_eq!(app.get_sheet(), 115);
-    assert!(button("Auto · Nostr").is_none());
+    // the way was ready: Send was asked for at once; the list shows because nobody opened it here
+    assert_eq!(*result.borrow(), [("a".to_string(), false)]);
+    result.borrow_mut().clear();
+    assert!(button("Auto · Nostr").and_then(|e| e.accessible_label()).is_some_and(|s| s.contains("Contact not verified")));
+    // words that did not match stop the automatic choice
+    routes.set_rows(crate::model(vec![ContactEndpoint { mismatch: true, ..row.clone() }]));
+    screen.draw(360,800);
+    assert!(button("Auto · Unavailable").is_some());
+    // a checked channel comes before an unchecked one
+    routes.set_rows(crate::model(vec![ContactEndpoint { address_verified: true, ..row.clone() }]));
+    screen.draw(360,800);
+    assert!(button("Auto · Tor").is_some());
     routes.set_rows(crate::model(vec![ContactEndpoint { verified: true, ..row.clone() }]));
     screen.draw(360,800);
     assert!(button("Auto · Nostr").is_some(), "choices: {:?}",
@@ -69,7 +80,9 @@ fn contact_entry_recommends_only_a_ready_verified_endpoint() -> Result<(), Box<d
     lamps.set_nostr_tone(1);
     routes.set_rows(linked(true, 1));
     screen.draw(360,800);
-    assert!(button("Auto · Nostr").and_then(|e| e.accessible_label()).is_some_and(|s| s.contains("Payment priority")));
+    assert!(button("Auto · Nostr").and_then(|e| e.accessible_label()).is_some_and(|s| s.contains("Recommended")));
+    // the owner's choice for this person is the one marked, and the one paid by
+    assert!(app.invoke_way_to_pay(0) == "GlauxMail");
     lamps.set_nostr_tone(3);
     screen.draw(360,800);
     assert!(button("Auto · Tor").is_some());
@@ -80,24 +93,25 @@ fn contact_entry_recommends_only_a_ready_verified_endpoint() -> Result<(), Box<d
     g.set_problem("GlauxMail: no authenticated receipt from the contact".into());
     screen.draw(360,800);
     assert!(button("GlauxMail · Check status").is_some());
-    assert!(button("Auto · No verified channel ready").is_some());
+    assert!(button("Auto · Nostr · Service not confirmed").is_some());
     g.set_problem("".into());
     screen.draw(360,800);
     assert!(button("Auto · GlauxMail").is_some());
     routes.set_rows(linked(false, 0));
     screen.draw(360,800);
-    assert!(button("Auto · No verified channel ready").is_some());
+    assert!(button("Auto · GlauxMail").and_then(|e| e.accessible_label()).is_some_and(|s| s.contains("Contact not verified")));
     lamps.set_tor_tone(1);
     routes.set_rows(crate::model(vec![ContactEndpoint { verified: true, ..row.clone() }]));
     lamps.set_nostr_tone(3);
     screen.draw(360,800);
-    assert!(button("Auto · Nostr").is_none());
-    assert!(button("Auto · Tor").is_none());
+    // Tor works while Nostr is still starting
+    assert!(button("Auto · Tor").is_some());
     routes.set_rows(crate::model(vec![ContactEndpoint { address_verified: true, ..row.clone() }]));
     screen.draw(360,800);
     assert!(result.borrow().is_empty());
     button("Auto · Tor").ok_or("missing Tor choice")?.invoke_accessible_default_action();
     assert_eq!(*result.borrow(), [("a".to_string(), true)]);
+    routes.on_payment(|_, _| {});
     app.invoke_choose_payment(0);
     screen.draw(360,800);
     let manual = Rc::new(std::cell::Cell::new(0));
@@ -115,7 +129,7 @@ fn contact_entry_recommends_only_a_ready_verified_endpoint() -> Result<(), Box<d
 }
 
 #[test]
-fn picking_a_person_inside_send_uses_the_same_recommendation_without_sending() -> Result<(), Box<dyn std::error::Error>> {
+fn picking_a_person_inside_send_goes_on_to_the_amount_without_sending() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::{ContactEndpoint, ContactRoutes, Lamps};
     let screen = Screen::new()?;
     for (phone, w, h) in [(true, 360, 810), (false, 1280, 960)] {
@@ -142,19 +156,20 @@ fn picking_a_person_inside_send_uses_the_same_recommendation_without_sending() -
         screen.draw(w, h);
         labelled(&app, "Alicia")?.invoke_accessible_default_action();
         screen.draw(w, h);
-        let automatic = || ElementHandle::find_by_element_id(&app, "PaymentMethods::method-choice")
-            .find(|e| e.accessible_label().is_some_and(|s| s.starts_with("Auto · Tor")));
-        assert!(automatic().is_some());
-        routes.set_rows(crate::model(vec![ContactEndpoint { key: "changed".into(), ..row.clone() }]));
-        screen.draw(w, h);
-        assert!(automatic().is_none());
-        routes.set_rows(crate::model(vec![row]));
-        screen.draw(w, h);
-        automatic().ok_or("missing recommended payment route")?.invoke_accessible_default_action();
-        screen.draw(w, h);
+        assert!(element(&app, "PaymentMethods::method-choice").is_err(), "no question about the way");
+        element(&app, "SendSheet::send-amount-field")?;
         assert_eq!(app.get_send_to(), 0);
         assert_eq!(app.get_send_amount(), "1.25");
         assert!(element(&app, "SendSheet::chosen-contact")?.accessible_label().is_some_and(|s| s.contains("grin1 over Tor")));
+        assert!(element(&app, "SendSheet::way-note")?.accessible_label().is_none_or(|s| s.contains("open now")));
+        // no way at all: only then the list is shown
+        app.set_send_to(-1);
+        screen.draw(w, h);
+        routes.set_rows(crate::model(vec![ContactEndpoint { mismatch: true, ..row }]));
+        screen.draw(w, h);
+        labelled(&app, "Alicia")?.invoke_accessible_default_action();
+        screen.draw(w, h);
+        element(&app, "PaymentMethods::method-choice")?;
         assert!(!sent.get());
         app.hide()?;
     }

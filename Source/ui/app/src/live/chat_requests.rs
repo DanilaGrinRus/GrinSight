@@ -62,7 +62,10 @@ fn valid_sender(text: &str) -> bool {
 
 pub(super) fn apply_poll(app: &App, status: Option<Value>) {
     match status {
-        Some(value) => apply(app, value),
+        Some(value) => {
+            with(|f| f.introductions = super::card_ui::introductions(&value));
+            apply(app, value);
+        }
         None => {
             // Keep the invitation identity and the one-issue latch, but suspend
             // the QR and all exports of this code until its quota is known.
@@ -231,6 +234,10 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
     ui.set_busy(true);
     ui.set_failed(false);
     let accepting = string(&params, "action") == "accept";
+    let decided = matches!(string(&params, "action"), "accept" | "decline" | "block").then(|| {
+        let id = string(&params, "id").to_owned();
+        ui.get_incoming().iter().find(|row| row.token == id.as_str()).map(|row| row.name)
+    }).flatten();
     spawn(
         app,
         move || match code {
@@ -242,6 +249,7 @@ fn dispatch(app: &App, params: Value, code: Option<Zeroizing<String>>) {
             ui.set_busy(false);
             match result {
                 Ok(status) => {
+                    if let Some(who) = &decided { super::notices::decided(app, accepting, who, tr("chat request", "запрос на переписку")); }
                     if let Some(key) = status.get("added_key").and_then(Value::as_str) {
                         if accepting { super::notices::grouped::accepted(key); }
                         super::contact_phrase::after_add(app, key.to_owned());

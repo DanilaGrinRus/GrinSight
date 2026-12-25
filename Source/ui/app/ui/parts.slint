@@ -87,6 +87,7 @@ component BtnFace inherits Rectangle {
     in property <string> leading-icon;
     in property <bool> busy;
     in property <bool> link-arrow;
+    in property <string> arrow-sign: Icons.chevron;
     in property <bool> wrap-label;
     in property <bool> elide-label;
     in property <string> font-family;
@@ -166,7 +167,7 @@ component BtnFace inherits Rectangle {
     if root.link-arrow: Icon {
         x: min(parent.width - root.inset - self.width, caption.x + (caption.width + label.preferred-width) / 2 + 4px);
         y: (parent.height - self.height) / 2 + root.travel;
-        sign: Icons.chevron;
+        sign: root.arrow-sign;
         tint: root.foreground;
         size: 14px;
     }
@@ -188,6 +189,7 @@ export component Btn inherits Rectangle {
     in property <bool> elide-label;
     in property <bool> hold-to-activate;
     in property <bool> link-arrow: root.kind == BtnKind.text;
+    in property <string> arrow-sign: Icons.chevron;
     in property <bool> danger-filled;
     in property <bool> danger-quiet;
     in property <color> ink: Theme.text;
@@ -250,6 +252,7 @@ export component Btn inherits Rectangle {
         leading-icon: root.leading-icon;
         busy: root.busy;
         link-arrow: root.link-arrow;
+        arrow-sign: root.arrow-sign;
         wrap-label: root.wrap-label;
         elide-label: root.elide-label;
         font-family: root.font-family;
@@ -700,6 +703,8 @@ export global Icons {
     out property <string> help-sign: "M 21 12 C 21 17 17 21 12 21 C 7 21 3 17 3 12 C 3 7 7 3 12 3 C 17 3 21 7 21 12 Z M 9 9 C 9 6 15 6 15 9 C 15 11 12 11 12 13 M 12 16 L 12 16.3";
     out property <string> send: "M 4 12 L 20 4 L 14 20 L 11.5 13.5 Z M 11.5 13.5 L 20 4";
     out property <string> chevron: "M 9 6 L 15 12 L 9 18";
+    out property <string> chevron-down: "M 6 9 L 12 15 L 18 9";
+    out property <string> chevron-up: "M 6 15 L 12 9 L 18 15";
     out property <string> file-text: "M 6 3 L 15 3 L 19 7 L 19 21 L 6 21 Z M 9 11 L 16 11 M 9 15 L 16 15";
     out property <string> close: "M 6 6 L 18 18 M 18 6 L 6 18";
     out property <string> eye: "M 2 12 C 7 3 17 3 22 12 C 17 21 7 21 2 12 Z M 15 12 A 3 3 0 1 1 9 12 A 3 3 0 1 1 15 12";

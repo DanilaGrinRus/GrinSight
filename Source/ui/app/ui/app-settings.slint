@@ -525,9 +525,9 @@ export component SettingsSheet inherits Sheet {
                                 }
                             }
                         }
-                        Btn { size: S; kind: id > 0 ? tonal : text; text: Settings.tile-name(id); horizontal-stretch: 1;
-                            accessible-checkable: true; accessible-checked: id > 0;
-                            clicked => { Settings.adjust-tile(i,0); }
+                        home-tile := Btn { size: S; kind: Settings.tile-on(id) ? tonal : text; link-arrow: false; text: Settings.tile-name(id); horizontal-stretch: 1;
+                            accessible-checkable: true; accessible-checked: Settings.tile-on(id);
+                            clicked => { Settings.toggle-tile(i, id); }
                         }
                         IconBtn { sign: "M 5 14 L 12 7 L 19 14"; says: @tr("Move up") + " · " + Settings.tile-name(id);
                             enabled: i > 0; clicked => { Settings.adjust-tile(i,-1); } }
@@ -747,7 +747,7 @@ export component SettingsSheet inherits Sheet {
                 if root.live: RowGroup {
                     caption: @tr("For sellers");
                     SwitchRow {
-                        sign: RowSigns.receive;
+                        sign: RowSigns.till;
                         title: @tr("Turn on till mode");
                         on: Settings.till-enabled;
                         toggled(v) => { Settings.till-enabled = v; Settings.save(); if !v { Till.auto-off(); } }
@@ -762,7 +762,7 @@ export component SettingsSheet inherits Sheet {
                 if root.live: RowGroup {
                     caption: @tr("For miners");
                     SwitchRow {
-                        sign: RowSigns.receive;
+                        sign: RowSigns.miner;
                         title: @tr("Show the page of miner payouts");
                         on: Settings.miner-enabled;
                         toggled(v) => { Settings.miner-enabled = v; Settings.save(); if !v { Miner.turn-off(); } }

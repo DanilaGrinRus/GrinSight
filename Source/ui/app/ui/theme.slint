@@ -377,12 +377,24 @@ export global Help {
 }
 
 export global Settings {
-    in-out property <[int]> home-tiles: [1,2,3,4,-5,-6];
+    in-out property <[int]> home-tiles: [1,2,3,4,7,8];
     callback adjust-tile(int,int);
     pure public function tile-name(id:int) -> string {
         return Math.abs(id) == 1 ? @tr("Waiting for you") : Math.abs(id) == 2 ? @tr("People")
             : Math.abs(id) == 3 ? @tr("Board") : Math.abs(id) == 4 ? @tr("Exchange service")
-            : Math.abs(id) == 5 ? @tr("Network center") : @tr("My details");
+            : Math.abs(id) == 7 ? @tr("Till") : @tr("For miners");
+    }
+    // The till and the miner section are off until the owner turns them on.
+    pure public function tile-on(id:int) -> bool {
+        return id > 0 && (id != 7 || root.till-enabled) && (id != 8 || root.miner-enabled);
+    }
+    public function toggle-tile(i:int, id:int) {
+        let hidden-by-mode = id > 0 && !root.tile-on(id);
+        if !root.tile-on(id) {
+            if Math.abs(id) == 7 { root.till-enabled = true; }
+            if Math.abs(id) == 8 { root.miner-enabled = true; }
+        }
+        if hidden-by-mode { root.save(); } else { root.adjust-tile(i, 0); }
     }
 
     in-out property <string> language: "en";

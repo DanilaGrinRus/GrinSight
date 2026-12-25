@@ -254,11 +254,19 @@ impl Saved {
         Ok(())
     }
 
-    fn status(&self) -> Result<Value, HostFail> {
+    fn status(&self, net: Network) -> Result<Value, HostFail> {
+        let mut introductions = Vec::new();
         let mut incoming = Vec::new();
         let mut outgoing = Vec::new();
         for item in &self.items {
-            if item.packet.v2() { continue; }
+            if item.packet.v2() {
+                if item.phase == Phase::Incoming {
+                    if let Some(event) = item.packet.intro(net, item.peer) {
+                        introductions.push(json!({"id":item.handle,"reply":event.is_reply(),"name":event.sender().channels().name}));
+                    }
+                }
+                continue;
+            }
             if item.phase == Phase::Incoming {
                 incoming.push(json!({"id":item.handle,"npub":npub(&item.peer)?,"name":item.name,"address":item.address,"text":item.packet.text}));
             } else if item.outbound() {
@@ -281,7 +289,7 @@ impl Saved {
         Ok(json!({
             "mode":self.mode, "epoch":self.epoch, "cards":cards,
             "cards_full":self.separate.len() >= MAX_SEPARATE && self.separate.iter().all(|c| c.limit.remaining(c.used) != Some(0)),
-            "incoming":incoming, "outgoing":outgoing,
+            "incoming":incoming, "outgoing":outgoing, "introductions":introductions,
             "blocked":blocked, "ready":true,
             "blocked_contacts": self.blocked_chat.iter().map(|k| crate::profile::hex(k)).collect::<Vec<_>>()
         }))
@@ -687,7 +695,7 @@ impl Service {
         }
         bridge.set_blocked_chat(&self.state()?.blocked_chat);
         if action == "status" {
-            return self.state()?.status();
+            return self.state()?.status(self.net);
         }
         let mut d = self.state()?.clone();
         let mut issued = None;
@@ -729,7 +737,7 @@ impl Service {
         } else {
             None
         };
-        let mut status = self.state()?.status()?;
+        let mut status = self.state()?.status(self.net)?;
         let fields = status.as_object_mut().ok_or_else(|| bad_params("status"))?;
         if let Some(key) = added {
             fields.insert("added_key".into(), key.into());

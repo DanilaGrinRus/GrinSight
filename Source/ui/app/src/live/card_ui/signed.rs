@@ -6,7 +6,7 @@ mod issue;
 mod actions;
 mod update;
 pub(crate) use actions::{Pending, Person, Routes};
-pub(crate) use mail::check_v2;
+pub(crate) use mail::{check_v2, introductions, open_introduction};
 
 const PREFIX: &str = "grinsight:contact?v=2&d=";
 
@@ -31,6 +31,8 @@ fn reset_review(app: &App) {
     app.set_contact_v2_grin(SharedString::new());
     app.set_contact_v2_i2p(false);
     app.set_contact_v2_own(SharedString::new());
+    app.set_contact_v2_own_state(SharedString::new());
+    app.set_contact_v2_same(false);
     app.set_contact_v2_result(SharedString::new());
     app.set_contact_v2_open(false);
     app.set_contact_v2_legacy(SharedString::new());
@@ -69,6 +71,8 @@ struct Preview {
     invited: bool,
     upgrade: bool,
     legacy: String,
+    /// The only saved record is this person's own Nostr contact.
+    same: bool,
     merge: Option<Zeroizing<String>>,
 }
 
@@ -113,6 +117,7 @@ fn read(value: &Value, testnet: bool) -> Option<Preview> {
     let update = update::words(value.get("saved"), serial)?;
     let refused = value.pointer("/saved/order").and_then(Value::as_str).is_some_and(|order| matches!(order, "older" | "conflict"));
     let mut legacy = Vec::new();
+    let mut nostr_only = true;
     if let Some(rows) = value.get("legacy") {
         for row in rows.as_array()? {
             let name = foreign_line(row["name"].as_str()?, 64);
@@ -122,6 +127,7 @@ fn read(value: &Value, testnet: bool) -> Option<Preview> {
                 "glaux" => "GlauxMail",
                 _ => return None,
             };
+            nostr_only &= channel == "Nostr";
             legacy.push(format!("{channel} · {}", name.text));
         }
     }
@@ -136,6 +142,7 @@ fn read(value: &Value, testnet: bool) -> Option<Preview> {
         i2p: value["i2p"].as_bool()?,
         invited: value.get("has_invitation").map_or(Some(false), Value::as_bool)?,
         upgrade: value.get("upgrade_required")?.as_bool()?,
+        same: nostr_only && legacy.len() == 1,
         legacy: legacy.join("\n"), merge })
 }
 
@@ -201,6 +208,7 @@ fn begin(app: &App, text: &str, testnet: bool, source: Option<(String, bool)>) {
                 f.card_v2_review = Some((card.id.clone(), card.upgrade));
                 f.card_v2_merge = card.merge;
             });
+            app.set_contact_v2_same(card.same);
             app.set_contact_v2_legacy(card.legacy.into());
             app.set_contact_v2_name(card.name.into());
             app.set_contact_v2_id(card.id.into());
@@ -212,8 +220,10 @@ fn begin(app: &App, text: &str, testnet: bool, source: Option<(String, bool)>) {
             app.set_contact_v2_grin(card.grin.into());
             app.set_contact_v2_invite(card.invited);
             app.set_contact_v2_upgrade(card.upgrade);
-            app.set_contact_v2_incoming(source.map_or(0, |(_, reply)| if reply { 2 } else { 1 }));
+            let incoming = source.map_or(0, |(_, reply)| if reply { 2 } else { 1 });
+            app.set_contact_v2_incoming(incoming);
             app.set_contact_v2_open(true);
+            if incoming != 2 { mail::own_card(app); }
         },
     );
 }
@@ -263,12 +273,15 @@ pub(super) fn wire(app: &App) {
             if let Some(compared) = result.as_ref().ok().and_then(|v| accepted(v, &id)) {
                 if result.as_ref().is_ok_and(|v| v.get("address_behind").and_then(Value::as_bool) == Some(true)) {
                     app.set_contact_v2_result(address_behind().into());
+                } else if !compared && result.as_ref().is_ok_and(mail::connected) {
+                    app.set_contact_v2_result(mail::ready_words().into());
                 } else if compared {
                     app.set_contact_v2_result(tr("The contact is updated. The six-word check of this contact stays.",
                         "Контакт обновлён. Сверка шести слов с этим контактом сохраняется.").into());
                 }
                 with(|f| { f.card_v2 = None; f.card_v2_review = None; f.card_v2_merge = None; f.card_v2_own = None; });
                 app.set_contact_v2_saved(true);
+                refresh(app);
                 return;
             }
             let reason = match result {

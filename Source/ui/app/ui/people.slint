@@ -80,40 +80,71 @@ component PersonRow inherits Rectangle {
     hit := TouchArea { enabled: root.usable; mouse-cursor: pointer; clicked => { root.pick(); } }
 }
 
+// The way a payment to a person takes. One rule for the conversation, Send and
+// the list of ways: the owner's own choice for this person, else the first
+// channel that works. Words that did not match stop the automatic choice.
+export global PayRoute {
+    public pure function endpoint(contact: int, channel: string) -> int {
+        return channel == "Tor" ? contact : ContactRoutes.endpoint(contact, channel == "GlauxMail");
+    }
+    public pure function allowed(contact: int, channel: string) -> bool {
+        let i = root.endpoint(contact, channel);
+        return i >= 0 && i < ContactRoutes.rows.length && !Settings.by-hand
+            && (channel == "Tor" ? ContactRoutes.address(i) != "" && ContactRoutes.rows[i].tor-ready
+                : ContactRoutes.rows[i].pay-ready);
+    }
+    public pure function checked(contact: int, channel: string) -> bool {
+        let i = root.endpoint(contact, channel);
+        return i >= 0 && i < ContactRoutes.rows.length && (channel == "Tor"
+            ? ContactRoutes.rows[i].address-verified : ContactRoutes.rows[i].verified);
+    }
+    public pure function ready(contact: int, channel: string, address-up: bool) -> bool {
+        if !root.allowed(contact, channel) { return false; }
+        if channel == "Tor" { return address-up && Lamps.tor-tone == 1; }
+        if channel == "Nostr" { return Lamps.nostr-payment-route != ""; }
+        return Glaux.known && Glaux.enabled && Glaux.problem == "" && Glaux.i2p-ready
+            && ContactRoutes.rows[root.endpoint(contact, channel)].i2p;
+    }
+    // 1: works and is checked, 2: works, 3: may be used, still starting
+    pure function fits(contact: int, channel: string, address-up: bool, level: int) -> bool {
+        // Direct GlauxMail shows the IP to the contact: only the owner picks it.
+        return level == 3 ? root.allowed(contact, channel) && (channel != "GlauxMail" || ContactRoutes.rows[root.endpoint(contact, channel)].i2p)
+            : root.ready(contact, channel, address-up) && (level == 2 || root.checked(contact, channel));
+    }
+    pure function at(contact: int, address-up: bool, level: int) -> string {
+        return ContactRoutes.payment-choice(contact, root.fits(contact, "Nostr", address-up, level),
+            root.fits(contact, "Tor", address-up, level), root.fits(contact, "GlauxMail", address-up, level));
+    }
+    public pure function automatic(contact: int, address-up: bool) -> string {
+        if contact < 0 || contact >= ContactRoutes.rows.length || ContactRoutes.rows[contact].mismatch { return ""; }
+        let checked = root.at(contact, address-up, 1);
+        if checked != "" { return checked; }
+        let works = root.at(contact, address-up, 2);
+        return works != "" ? works : root.at(contact, address-up, 3);
+    }
+    // the owner's choice for this person; empty while it is Auto
+    public pure function chosen(contact: int) -> string {
+        if ContactRoutes.peer(contact) < 0 { return ""; }
+        return ContactRoutes.rows[contact].mode == 1 ? "GlauxMail" : ContactRoutes.rows[contact].mode == 2 ? "Nostr" : "";
+    }
+    public pure function best(contact: int, address-up: bool) -> string {
+        let own = root.chosen(contact);
+        if own == "" { return root.automatic(contact, address-up); }
+        return root.allowed(contact, own) && !ContactRoutes.rows[contact].mismatch ? own : "";
+    }
+}
+
 export component PaymentMethods inherits VerticalLayout {
     in property <int> contact;
     in property <bool> address-up;
     callback choose(string, bool);
     callback manual();
-    pure function endpoint(channel: string) -> int {
-        return channel == "Tor" ? root.contact : ContactRoutes.endpoint(root.contact, channel == "GlauxMail");
-    }
-    pure function allowed(channel: string) -> bool {
-        let i = root.endpoint(channel);
-        return i >= 0 && i < ContactRoutes.rows.length && !Settings.by-hand
-            && (channel == "Tor" ? ContactRoutes.address(i) != "" && ContactRoutes.rows[i].tor-ready
-                : ContactRoutes.rows[i].pay-ready);
-    }
-    pure function checked(channel: string) -> bool {
-        let i = root.endpoint(channel);
-        return i >= 0 && i < ContactRoutes.rows.length && (channel == "Tor"
-            ? ContactRoutes.rows[i].address-verified : ContactRoutes.rows[i].verified);
-    }
-    pure function ready(channel: string) -> bool {
-        if !root.allowed(channel) { return false; }
-        if channel == "Tor" { return root.address-up && Lamps.tor-tone == 1; }
-        if channel == "Nostr" { return Lamps.nostr-payment-route != ""; }
-        return Glaux.known && Glaux.enabled && Glaux.problem == "" && Glaux.i2p-ready
-            && ContactRoutes.rows[root.endpoint(channel)].i2p;
-    }
-    private property <int> chat-index: ContactRoutes.preferred(root.contact);
-    private property <string> chat: !ContactRoutes.chat-ready(root.chat-index) ? "" : ContactRoutes.rows[root.chat-index].glaux ? "GlauxMail" : "Nostr";
-    pure function eligible(channel: string) -> bool {
-        return channel != "" && root.ready(channel) && root.checked(channel);
-    }
-    // A chat override never changes the priority of a one-off automatic payment.
-    private property <string> best: ContactRoutes.payment-choice(root.contact,
-        root.eligible("Nostr"), root.eligible("Tor"), root.eligible("GlauxMail"));
+    private property <string> best: PayRoute.automatic(root.contact, root.address-up);
+    private property <string> own: PayRoute.chosen(root.contact);
+    pure function endpoint(channel: string) -> int { return PayRoute.endpoint(root.contact, channel); }
+    pure function allowed(channel: string) -> bool { return PayRoute.allowed(root.contact, channel); }
+    pure function checked(channel: string) -> bool { return PayRoute.checked(root.contact, channel); }
+    pure function ready(channel: string) -> bool { return PayRoute.ready(root.contact, channel, root.address-up); }
     pure function stats(channel: string) -> string {
         let i = root.endpoint(channel);
         if i < 0 || i >= ContactRoutes.rows.length { return ""; }
@@ -135,14 +166,13 @@ export component PaymentMethods inherits VerticalLayout {
             + " · " + (root.checked(channel) ? @tr("Contact verified") : @tr("Contact not verified"));
     }
     pure function automatic-status(direct: bool) -> string {
-        if root.best == "" { return @tr("No verified channel ready"); }
-        let selected = root.best + " · " + (direct ? @tr("IP may be visible") : @tr("Recommended"));
-        if (root.best != "Nostr" && root.eligible("Nostr")) || (root.best == "GlauxMail" && root.eligible("Tor")) {
-            return selected + "\n" + (root.eligible("Nostr") ? "Nostr" : "Tor") + " · " + @tr("Recent failure");
+        if root.best == "" { return @tr("Unavailable"); }
+        let selected = root.best + " · " + (direct ? @tr("IP may be visible") : root.ready(root.best) ? @tr("Recommended") : @tr("Service not confirmed"))
+            + (root.checked(root.best) ? "" : " · " + @tr("Contact not verified"));
+        if (root.best != "Nostr" && root.ready("Nostr")) || (root.best == "GlauxMail" && root.ready("Tor")) {
+            return selected + "\n" + (root.ready("Nostr") ? "Nostr" : "Tor") + " · " + @tr("Recent failure");
         }
-        if root.chat == "" || root.chat == root.best { return selected; }
-        return selected + "\n" + (root.eligible(root.chat) ? @tr("Payment priority") :
-            root.chat + " — " + (!root.checked(root.chat) ? @tr("Contact not verified") : @tr("Unavailable")));
+        return selected;
     }
     spacing: 4px;
     for name[i] in [@tr("Auto"), "Nostr", "Tor · grin1", "GlauxMail", @tr("Manual text")]: method-choice := PersonRow {
@@ -150,18 +180,18 @@ export component PaymentMethods inherits VerticalLayout {
         label: name;
         private property <bool> direct: i != 4 && self.usable && (self.channel == "Nostr"
             ? Lamps.nostr-payment-route == "direct" : self.channel == "GlauxMail" && !ContactRoutes.rows[root.endpoint(self.channel)].i2p);
-        warning: self.direct || (i == 3 && Glaux.enabled && Glaux.problem != "");
+        warning: (i == 3 && Glaux.enabled && Glaux.problem != "");
         sign: i == 0 ? Icons.retry : i == 1 ? Icons.relay : i == 2 ? Icons.shield : i == 3 ? Icons.send : Icons.edit;
         usable: i == 4 || (self.channel != "" && root.allowed(self.channel));
         multiline: true;
-        chosen: i == 0 && self.usable;
+        chosen: self.usable && (root.own == "" ? i == 0 : i > 0 && i < 4 && self.channel == root.own);
         suffix: self.chosen ? "✓" : "";
         detail: (i == 4 ? "Slatepack" : i == 0 ? root.automatic-status(self.direct) : root.status(self.channel))
             + (i != 0 && self.direct ? " · " + @tr("IP may be visible") : "")
             + (i > 0 && i < 4 ? root.stats(self.channel) : "");
         pick => {
             if i == 4 { root.manual(); }
-            else if self.usable && (i != 0 || root.eligible(self.channel)) {
+            else if self.usable {
                 root.choose(ContactRoutes.rows[root.endpoint(self.channel)].key, self.channel == "Tor");
             }
         }
@@ -180,6 +210,14 @@ component BookGroup inherits Rectangle {
 
 component BookRow inherits PersonRow {
     suffix: "›";
+}
+
+// A part of the address book that opens in place.
+component BookPart inherits PersonRow {
+    in property <bool> opened;
+    sign: root.opened ? Icons.chevron-down : Icons.chevron;
+    accessible-expandable: true;
+    accessible-expanded: root.opened;
 }
 
 component MailEntry inherits PersonRow {
@@ -237,6 +275,7 @@ export component PeoplePage inherits Rectangle {
     function close-popover() { root.filters = false; root.adding = false; root.picking = false; root.menu-open = false; }
     private property <bool> picking;
     private property <bool> full-address;
+    private property <int> book-part;
     private property <int> target: root.valid ? ContactRoutes.preferred(root.selected) : -1;
     private property <int> mode: root.valid ? ContactRoutes.rows[root.selected].mode : 0;
     private property <bool> write-ready: ContactRoutes.chat(root.target) && ContactRoutes.rows[root.target].available
@@ -244,8 +283,8 @@ export component PeoplePage inherits Rectangle {
     pure function route-warning(i: int) -> bool {
         if !ContactRoutes.chat(i) { return false; }
         let r = ContactRoutes.rows[i];
-        if r.glaux { return Glaux.enabled && (Glaux.problem != "" || (r.available && !r.i2p) || (r.i2p && Glaux.i2p-failed)); }
-        return r.chat-down || ContactRoutes.direct-risk(i);
+        if r.glaux { return Glaux.enabled && (Glaux.problem != "" || (r.i2p && Glaux.i2p-failed)); }
+        return r.chat-down;
     }
     pure function route-info(i: int) -> string {
         if !ContactRoutes.chat(i) { return @tr("Details missing"); }
@@ -297,6 +336,9 @@ export component PeoplePage inherits Rectangle {
     function act(action: string, token: string) {
         ChatRequests.show(false); ChatRequests.act(action, token);
     }
+    // The main screen stays under this page: nothing pressed or turned in an
+    // empty place may reach its payments and buttons.
+    TouchArea { scroll-event(event) => { accept } }
     HorizontalLayout {
         if !root.compact || (!root.detail && !root.creating): VerticalLayout {
             width: root.compact ? root.width : min(430px, root.width * 0.4);
@@ -469,28 +511,26 @@ export component PeoplePage inherits Rectangle {
                             Muted { text: "" + ContactRoutes.size(root.contacts.length); }
                         }
                         BookGroup {
-                            heading: @tr("Find and add");
-                            BookRow { sign: Icons.plus; label: @tr("Add a list"); detail: @tr("Keys and addresses"); pick => { root.book(3); } }
+                            BookRow { sign: Icons.plus; label: @tr("Add contact"); detail: @tr("Contact card, key or address"); pick => { root.open(6); } }
                             BookRow { sign: Icons.find; label: @tr("Find by name"); detail: "Goblin · " + @tr("alice@service"); pick => { ContactRoutes.goblin(); } }
                             BookRow { sign: Icons.announce; label: @tr("From board"); detail: @tr("Published contacts"); pick => { root.board(); } }
-                            BookRow { sign: Icons.contact-card; label: @tr("Publish my contact"); detail: @tr("Classifieds"); pick => { Marketplace.publish-contact(); } }
                         }
+                        // Seldom needed: one part is open at a time.
                         BookGroup {
-                            heading: @tr("Save and restore");
-                            BookRow { sign: Icons.incoming-payment; label: @tr("Export book"); detail: @tr("With or without a password"); pick => { root.book(1); } }
-                            BookRow { sign: Icons.outgoing-payment; label: @tr("Import book"); detail: @tr("File or text"); pick => { root.book(2); } }
-                            if Marketplace.backup-available: BookRow { sign: Icons.relay; label: @tr("Look for a copy on Nostr"); detail: @tr("Restore missing contacts"); pick => { root.book(0); Marketplace.backup("look", false); } }
-                            BookRow { sign: Icons.file-text; label: @tr("Transfer file") + " · .gst"; detail: @tr("Transfer profile data"); pick => { root.open(28); } }
-                            BookRow { sign: Icons.retry; label: @tr("Ask the board again"); detail: @tr("Refresh names"); pick => { root.book(0); Marketplace.refresh-names(); } }
-                            BookRow { sign: Icons.relay; label: @tr("Ask relays again"); detail: "Nostr"; pick => { Marketplace.ask-relays(); } }
-                        }
-                        BookGroup {
-                            heading: @tr("Settings");
-                            BookRow { sign: Icons.contact-card; label: @tr("My card and keys"); detail: @tr("Share contact details"); pick => { root.open(23); } }
-                            BookRow { sign: Icons.eye-off; label: @tr("Hidden"); detail: @tr("This session"); pick => { root.back(); root.query = ""; root.filter = 3; } }
-                            BookRow { sign: Icons.eye-off; label: @tr("Hidden authors"); detail: @tr("Classifieds"); pick => { Marketplace.board-action("hidden","",false); } }
-                            BookRow { sign: Icons.lock; label: @tr("Blocked"); detail: @tr("Requests"); pick => { ChatRequests.show(false); } }
-                            BookRow { sign: Icons.trash; destructive: true; label: @tr("Delete all contacts"); detail: @tr("Confirmation required"); pick => { root.book(4); } }
+                            book-copy := BookPart { label: @tr("Copy of the book"); opened: root.book-part == 1; pick => { root.book-part = self.opened ? 0 : 1; } }
+                            if root.book-part == 1: BookRow { sign: Icons.incoming-payment; label: @tr("Export book"); detail: @tr("With or without a password"); pick => { root.book(1); } }
+                            if root.book-part == 1: BookRow { sign: Icons.outgoing-payment; label: @tr("Import book"); detail: @tr("File or text"); pick => { root.book(2); } }
+                            if root.book-part == 1 && Marketplace.backup-available: BookRow { sign: Icons.relay; label: @tr("Look for a copy on Nostr"); detail: @tr("Restore missing contacts"); pick => { root.book(0); Marketplace.backup("look", false); } }
+                            book-hidden := BookPart { label: @tr("Hidden and blocked"); opened: root.book-part == 2; pick => { root.book-part = self.opened ? 0 : 2; } }
+                            if root.book-part == 2: BookRow { sign: Icons.eye-off; label: @tr("Hidden"); detail: @tr("This session"); pick => { root.back(); root.query = ""; root.filter = 3; } }
+                            if root.book-part == 2: BookRow { sign: Icons.eye-off; label: @tr("Hidden authors"); detail: @tr("Classifieds"); pick => { Marketplace.board-action("hidden","",false); } }
+                            if root.book-part == 2: BookRow { sign: Icons.lock; label: @tr("Blocked"); detail: @tr("Requests"); pick => { ChatRequests.show(false); } }
+                            book-more := BookPart { label: @tr("More"); opened: root.book-part == 3; pick => { root.book-part = self.opened ? 0 : 3; } }
+                            if root.book-part == 3: BookRow { sign: Icons.plus; label: @tr("Add a list"); detail: @tr("Keys and addresses"); pick => { root.book(3); } }
+                            if root.book-part == 3: BookRow { sign: Icons.contact-card; label: @tr("Publish my contact"); detail: @tr("Classifieds"); pick => { Marketplace.publish-contact(); } }
+                            if root.book-part == 3: BookRow { sign: Icons.retry; label: @tr("Ask the board again"); detail: @tr("Refresh names"); pick => { root.book(0); Marketplace.refresh-names(); } }
+                            if root.book-part == 3: BookRow { sign: Icons.relay; label: @tr("Ask relays again"); detail: "Nostr"; pick => { Marketplace.ask-relays(); } }
+                            if root.book-part == 3: BookRow { sign: Icons.trash; destructive: true; label: @tr("Delete all contacts"); detail: @tr("Confirmation required"); pick => { root.book(4); } }
                         }
                     }
                     if !root.creating && root.tab == 1 && root.valid: VerticalLayout {
@@ -612,7 +652,7 @@ export component PeoplePage inherits Rectangle {
                     width: parent.visible-width; height: self.preferred-height; spacing: 4px;
                     HorizontalLayout {
                         Heading { horizontal-stretch: 1; vertical-alignment: center;
-                            text: root.filters ? @tr("Who to show") : root.adding ? @tr("Add contact") : root.menu-open ? @tr("More") : @tr("Chat via"); }
+                            text: root.filters ? @tr("Who to show") : root.adding ? @tr("Add contact") : root.menu-open ? @tr("More") : @tr("Messages and payments"); }
                         close-popover-button := IconBtn { sign: Icons.close; says: @tr("Close"); clicked => { root.close-popover(); } }
                     }
                     if root.filters: VerticalLayout {

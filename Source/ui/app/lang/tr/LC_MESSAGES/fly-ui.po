@@ -6945,9 +6945,6 @@ msgstr "Sizden {} GRIN istiyor"
 msgid "Notifications"
 msgstr "Bildirimler"
 
-msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
-msgstr "Bildirim yok. Kişilerden gelen ödemeler ve aşamaları, ödeme istekleri ve ilanlara gelen yanıtlar burada görünür."
-
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "Oluşturduğunuz fatura olduğu gibi. Size ödeme yapacak kişiye iletin ve yanıtını aşağıya yapıştırın; ya da henüz ödenmemişken ödemeler bölümünden iptal edin."
@@ -10000,12 +9997,6 @@ msgstr "Aktarım dosyası kaydedildi. Parolasını ayrı bir yerde saklayın."
 msgid "Checkpoint proofs verified."
 msgstr "Denetim noktasının kanıtları doğrulandı."
 
-msgid "Chat via"
-msgstr "Sohbet yolu"
-
-msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
-msgstr "İki kişi kaydını da kaydedin. Nostr kişisini düzenleyip “GlauxMail kişisi bağla” seçeneğini seçin."
-
 msgid "Phone"
 msgstr "Telefon"
 
@@ -10195,12 +10186,6 @@ msgstr "İmza geçerli"
 msgid "Identity not verified"
 msgstr "Kimlik doğrulanmadı"
 
-msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
-msgstr "v2 adres defterine kaydedildi. Mesaj gönderilmedi. Altı kelimeyi ayrıca karşılaştırın."
-
-msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
-msgstr "Buraya yalnızca yüz yüze QR kodlarını karşılıklı okuttuktan sonra kaydedin. Tek başına bağlantı yeterli değildir."
-
 msgid "We scanned each other’s QR codes"
 msgstr "Birbirimizin QR kodunu okuttuk"
 
@@ -10268,35 +10253,14 @@ msgstr "Lütfen bekleyin…"
 msgid "Decline request"
 msgstr "İsteği reddet"
 
-msgid "Accept contact"
-msgstr "Kişiyi kabul et"
-
-msgid "Send request via Nostr"
-msgstr "İsteği Nostr ile gönder"
-
 msgid "Hide details"
 msgstr "Ayrıntıları gizle"
 
 msgid "Show signed details"
 msgstr "İmzalı bilgileri göster"
 
-msgid "Mutual QR"
-msgstr "Karşılıklı QR"
-
-msgid "Paste my signed v2 card"
-msgstr "İmzalı v2 kartvizitimi yapıştır"
-
 msgid "Invitation code (if required)"
 msgstr "Davet kodu (gerekiyorsa)"
-
-msgid "Discard this request without adding a contact"
-msgstr "Kişi eklemeden bu isteği reddet"
-
-msgid "Save this reply as a contact"
-msgstr "Bu yanıtı kişi olarak kaydet"
-
-msgid "Send my displayed card to this person via Nostr"
-msgstr "Yukarıdaki kartvizitimi bu kişiye Nostr ile gönder"
 
 msgid "Existing contacts"
 msgstr "Mevcut kişiler"
@@ -10479,9 +10443,6 @@ msgstr "Borsa"
 msgid "Add GlauxMail to active contacts"
 msgstr "GlauxMail’i etkin kişilere ekle"
 
-msgid "Add only"
-msgstr "Yalnızca ekle"
-
 #. runtime
 msgid "Changes saved. Reopen the latest card to see its channels."
 msgstr "Değişiklikler kaydedildi. Kanallarını görmek için en yeni kartviziti yeniden açın."
@@ -10508,9 +10469,6 @@ msgstr "Bağlantıda var"
 
 msgid "Invitation"
 msgstr "Davet"
-
-msgid "Invitation included in the link."
-msgstr "Davet bağlantıya eklendi."
 
 msgid "Key and relays"
 msgstr "Anahtar ve röleler"
@@ -10539,12 +10497,6 @@ msgstr "Bu adres, ne zaman çevrimiçi olduğunuzu belli edebilir."
 
 msgid "Via I2P"
 msgstr "I2P üzerinden"
-
-msgid "Without a code, the request only reaches people who accept requests from everyone."
-msgstr "Kod olmadan istek yalnızca herkesten istek kabul edenlere ulaşır."
-
-msgid "You received a card"
-msgstr "Bir kartvizit aldınız"
 
 msgid "Add contact"
 msgstr "Kişi ekle"
@@ -10576,20 +10528,11 @@ msgstr "IP görünebilir"
 msgid "Import book"
 msgstr "Defteri içe aktar"
 
-msgid "My card and keys"
-msgstr "Kartvizitim ve anahtarlar"
-
 msgid "Nostr only"
 msgstr "Yalnızca Nostr"
 
 msgid "Requests"
 msgstr "İstekler"
-
-msgid "Save and restore"
-msgstr "Kaydet ve geri yükle"
-
-msgid "Transfer file"
-msgstr "Aktarım dosyası"
 
 msgid "Who can contact me first"
 msgstr "Bana ilk kim yazabilir"
@@ -10665,9 +10608,6 @@ msgstr "Dosya veya metin"
 msgid "Filters"
 msgstr "Filtreler"
 
-msgid "Find and add"
-msgstr "Bul ve ekle"
-
 msgid "Keys and addresses"
 msgstr "Anahtarlar ve adresler"
 
@@ -10688,12 +10628,6 @@ msgstr "İste"
 
 msgid "Restore missing contacts"
 msgstr "Eksik kişileri geri yükle"
-
-msgid "Share contact details"
-msgstr "İletişim bilgilerini paylaş"
-
-msgid "Transfer profile data"
-msgstr "Profil verilerini aktar"
 
 msgid "With or without a password"
 msgstr "Parolalı veya parolasız"
@@ -10734,14 +10668,8 @@ msgstr "Ana listede gizli"
 msgid "{} of {}"
 msgstr "{} / {}"
 
-msgid "No verified channel ready"
-msgstr "Hazır doğrulanmış kanal yok"
-
 msgid "Manual text"
 msgstr "Metni elle ilet"
-
-msgid "Payment priority"
-msgstr "Ödeme önceliği"
 
 msgid "Open in a separate window"
 msgstr "Ayrı pencerede aç"
@@ -12366,3 +12294,121 @@ msgstr "Kasa satıcılar içindir. “Ayarlar” → “Ödemeler” → “Sat�
 
 msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
 msgstr "GrinSight madencilik yapmaz ve madencilik programı başlatmaz. Bu bölüm, bir madencilik havuzunun size ödediğini alır. “Ayarlar” → “Ödemeler” → “Madenciler için” bölümünden açın. “Havuzlar” 2Miners, Grinium, lepool ve G2Pool ayarlarını, “Programlar” neyle madencilik yapılacağını gösterir; “Gelir” elektrikten sonra kalanı tahmin eder. Havuz yanıtı bir dakikadan az bekler: “Ödemeleri otomatik kabul et” seçeneğini açın ve cüzdanı açık tutun. Bunun için parolanız gerekir ve her girişten sonra yeniden açmanız gerekir. Aynı anda yalnızca biri açık olabilir: madenci ödemeleri veya kasa. Cüzdanınızın bulunduğu bilgisayarda madencilik programı çalıştırmayın."
+
+msgid "Messages and payments"
+msgstr "Mesajlar ve ödemeler"
+
+msgid "The recipient's wallet must be open now."
+msgstr "Alıcının cüzdanı şu anda açık olmalıdır."
+
+msgid "The payment goes straight from wallet to wallet."
+msgstr "Ödeme doğrudan cüzdandan cüzdana gider."
+
+msgid "The payment waits for the recipient for up to 7 days."
+msgstr "Ödeme alıcıyı 7 güne kadar bekler."
+
+msgid "The relay sees your IP address."
+msgstr "Röle IP adresinizi görür."
+
+msgid "You have not compared the six words with this contact yet. Do it before a large payment."
+msgstr "Bu kişiyle altı kelimeyi henüz karşılaştırmadınız. Büyük bir ödemeden önce bunu yapın."
+
+msgid "Continue via {}"
+msgstr "{} üzerinden devam et"
+
+msgid "Make my card"
+msgstr "Kartımı oluştur"
+
+msgid "Make or update your contact card so that this person can add you back."
+msgstr "Bu kişinin de sizi ekleyebilmesi için kartvizitinizi oluşturun veya güncelleyin."
+
+msgid "New card of a contact"
+msgstr "Bir kişinin yeni kartı"
+
+msgid "Send my card back"
+msgstr "Karşılık olarak kartımı gönder"
+
+msgid "Then you can write and pay each other."
+msgstr "Böylece birbirinize yazabilir ve ödeme yapabilirsiniz."
+
+msgid "This completes your contact: {}"
+msgstr "Kişinizi tamamlar: {}"
+
+msgid "This person will not know that you added them."
+msgstr "Bu kişi, onu eklediğinizi bilmeyecek."
+
+msgid "Turn on Nostr to answer this request."
+msgstr "Bu isteği yanıtlamak için Nostr’u açın."
+
+msgid "Wants to be in your contacts"
+msgstr "Kişilerinize eklenmek istiyor"
+
+msgid "Your card was answered"
+msgstr "Kartınıza yanıt geldi"
+
+#. runtime
+msgid "Contact added, but your card was not sent. Check Nostr and open the card again."
+msgstr "Kişi eklendi ama kartınız gönderilmedi. Nostr’u denetleyin ve kartı yeniden açın."
+
+#. runtime
+msgid "Contact added, your card is on its way. The answer will appear in “Waiting for you”."
+msgstr "Kişi eklendi, kartınız yolda. Yanıt “Sizi bekleyenler” bölümünde görünecek."
+
+#. runtime
+msgid "Contact added. This person does not know about you until you send your card."
+msgstr "Kişi eklendi. Kartınızı gönderene kadar bu kişi sizden haberdar olmaz."
+
+#. runtime
+msgid "Done: you can write and pay each other. Compare the six words before a large payment."
+msgstr "Tamam: birbirinize yazabilir ve ödeme yapabilirsiniz. Büyük bir ödemeden önce altı kelimeyi karşılaştırın."
+
+#. runtime
+msgid "The contact was not added. Check the card and try again."
+msgstr "Kişi eklenmedi. Kartı denetleyip yeniden deneyin."
+
+#. runtime
+msgid "answered your contact card"
+msgstr "kartvizitinize yanıt verdi"
+
+#. runtime
+msgid "wants to be in your contacts"
+msgstr "kişilerinize eklenmek istiyor"
+
+msgid "Accepted"
+msgstr "Kabul edildi"
+
+msgid "Contact card, key or address"
+msgstr "Kartvizit, anahtar veya adres"
+
+msgid "Copy of the book"
+msgstr "Defterin kopyası"
+
+msgid "Declined"
+msgstr "Reddedildi"
+
+msgid "Events"
+msgstr "Olaylar"
+
+msgid "Hidden and blocked"
+msgstr "Gizlenenler ve engellenenler"
+
+msgid "Nothing waits for you."
+msgstr "Sizi bekleyen bir şey yok."
+
+msgid "The journal lasts until the wallet is closed. Accepted payments stay in “All payments”."
+msgstr "Günlük, cüzdan kapanana kadar tutulur. Kabul edilen ödemeler “Tüm ödemeler” bölümünde kalır."
+
+msgid "Your decisions"
+msgstr "Kararlarınız"
+
+#. runtime
+msgid "chat request"
+msgstr "sohbet isteği"
+
+#. runtime
+msgid "contact card"
+msgstr "kartvizit"
+
+#. runtime
+msgid "Over Tor"
+msgstr "Tor üzerinden"

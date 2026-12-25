@@ -359,26 +359,34 @@ fn save_settings(path: &Path, text: &str) -> std::io::Result<()> {
 
 type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 
-const DEFAULT_TILES: [i32; 6] = [1, 2, 3, 4, -5, -6];
+/// 1 waiting, 2 people, 3 board, 4 exchange, 7 till, 8 miners; a minus hides it.
+/// 5 and 6 were the network center and the card: both have a button of their own.
+const DEFAULT_TILES: [i32; 6] = [1, 2, 3, 4, 7, 8];
 
 fn tile_order(s: &str) -> Option<[i32; 6]> {
-    let mut values = [0; 6];
-    let mut keys = s.split(',');
-    for i in 0..values.len() {
-        let value = keys.next()?.parse::<i32>().ok()?;
+    let mut seen = Vec::new();
+    for word in s.split(',').take(7) {
+        let value = word.parse::<i32>().ok()?;
         let id = value.checked_abs()?;
-        if !(1..=6).contains(&id) || values.iter().any(|v: &i32| v.abs() == id) {
+        if !(1..=8).contains(&id) || seen.iter().any(|v: &i32| v.abs() == id) {
             return None;
         }
-        *values.get_mut(i)? = value;
+        seen.push(value);
     }
-    keys.next().is_none().then_some(values)
+    if seen.len() != 6 { return None; }
+    // an order saved before 0.6.5 keeps its places
+    seen.retain(|v| !matches!(v.abs(), 5 | 6));
+    for id in [7, 8] {
+        if !seen.iter().any(|v| v.abs() == id) { seen.push(id); }
+    }
+    seen.try_into().ok()
 }
 
 #[test]
 fn tile_order_rejects_missing_duplicate_or_unrecognized_ids() {
-    assert_eq!(tile_order("-6,3,2,-1,4,5"), Some([-6,3,2,-1,4,5]));
-    for invalid in ["1,2", "1,2,3,4,5,6,7", "1,2,3,-2,5,6", "-2147483648,2,3,4,5,6", "0,2,3,4,5,6"] {
+    assert_eq!(tile_order("-8,3,2,-1,4,7"), Some([-8,3,2,-1,4,7]));
+    assert_eq!(tile_order("-6,3,2,-1,4,5"), Some([3,2,-1,4,7,8]));
+    for invalid in ["1,2", "1,2,3,4,5,6,7", "1,2,3,-2,5,6", "-2147483648,2,3,4,5,6", "0,2,3,4,5,6", "1,2,3,5,7,8", "1,2,3,4,7,9"] {
         assert!(tile_order(invalid).is_none());
     }
 }

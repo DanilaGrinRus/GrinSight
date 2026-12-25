@@ -28,6 +28,7 @@ import { FoldHeading } from "app-login.slint";
 import { ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
 import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCard, LinkCard, FirstSteps } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
+import { RowSigns } from "setting-rows.slint";
 import { GuideSigns } from "guide-buttons.slint";
 import { ActivityBlock, ModuleTile } from "activity.slint";
 import { PayoutsOn } from "miner.slint";
@@ -60,12 +61,13 @@ component HomeTiles inherits VerticalLayout {
         : Settings.home-tiles[2] == 2 || Settings.home-tiles[2] == -2 ? 2
         : Settings.home-tiles[3] == 2 || Settings.home-tiles[3] == -2 ? 3
         : Settings.home-tiles[4] == 2 || Settings.home-tiles[4] == -2 ? 4 : 5;
-    in property <string> status;
-    in property <string> address;
     in property <bool> compact;
     callback review();
-    callback network();
-    callback card();
+    callback open(int);
+    // the owner took the people off the main screen: an open conversation goes too
+    callback people-hidden();
+    property <bool> people-on: Settings.home-tiles[root.people-slot] == 2;
+    changed people-on => { if !root.people-on { root.people-hidden(); } }
     spacing: 0px;
     vertical-stretch: 0;
     for entry[i] in Settings.home-tiles: VerticalLayout {
@@ -116,16 +118,13 @@ component HomeTiles inherits VerticalLayout {
                 clicked => { Marketplace.open-service(2); }
             }
         }
-        if tile >= 5: VerticalLayout {
+        if tile >= 7 && Settings.tile-on(tile): VerticalLayout {
             padding-top: 10px;
-            Btn {
+            mode-tile := Btn {
                 kind: outline; size: S; min-height: 46px;
-                text: Settings.tile-name(tile) + (tile == 5 ? " · " + root.status : tile == 6 ? " · " + root.address : "");
-                leading-icon: tile == 5 ? GuideSigns.network : Icons.contact-card;
-                clicked => {
-                    if tile == 5 { root.network(); }
-                    else { root.card(); }
-                }
+                text: tile == 7 ? @tr("Till") : @tr("Miner payouts");
+                leading-icon: tile == 7 ? RowSigns.till : RowSigns.miner;
+                clicked => { root.open(tile == 7 ? 29 : 30); }
             }
         }
     }
@@ -765,13 +764,11 @@ export component Dashboard inherits Rectangle {
                             BalanceTools { open(n) => { root.open(n); } }
                         }
                         before-people := HomeTiles {
+                            people-hidden => { root.close-chat(); }
                             waiting: root.waiting;
                             compact: false;
-                            status: root.verified-chip;
-                            address: root.address-groups.length > 0 ? root.address-groups[0] + "…" : "";
                             review => { root.incoming-all(); }
-                            network => { root.link-open = true; }
-                            card => { root.open(23); }
+                            open(n) => { root.open(n); }
                         }
                         if root.flow-chat || Settings.home-tiles[before-people.people-slot] == 2: VerticalLayout {
                             spacing: 10px;
@@ -901,11 +898,8 @@ export component Dashboard inherits Rectangle {
                         HomeTiles {
                             waiting: root.waiting;
                             compact: false; after-people: true;
-                            status: root.verified-chip;
-                            address: root.address-groups.length > 0 ? root.address-groups[0] + "…" : "";
                             review => { root.incoming-all(); }
-                            network => { root.link-open = true; }
-                            card => { root.open(23); }
+                            open(n) => { root.open(n); }
                         }
                         flow-activity := ActivityBlock {}
                         if !(root.flow-chat || root.contacts.length == 0): Rectangle { vertical-stretch: 1; }
@@ -1075,11 +1069,8 @@ export component Dashboard inherits Rectangle {
                     HomeTiles {
                             waiting: root.waiting;
                             compact: true;
-                            status: root.verified-chip;
-                            address: root.address-groups.length > 0 ? root.address-groups[0] + "…" : "";
                             review => { root.incoming-all(); }
-                            network => { root.link-open = true; }
-                            card => { root.open(23); }
+                            open(n) => { root.open(n); }
                         }
                     CommandLine { compact: root.width < 980px; horizontal-stretch: 1; }
                     if Commands.open: CommandPanel {

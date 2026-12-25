@@ -6945,9 +6945,6 @@ msgstr "{} GRIN을 요청합니다"
 msgid "Notifications"
 msgstr "알림"
 
-msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
-msgstr "알림이 없습니다. 연락처의 결제와 그 단계, 결제 요청, 광고 답장이 여기에 표시됩니다."
-
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "발행한 그대로의 청구서입니다. 지불하는 사람에게 전달하고 답장을 아래에 붙여 넣으세요. 결제되기 전에는 결제 목록에서 취소할 수 있습니다."
@@ -10000,12 +9997,6 @@ msgstr "이전 파일을 저장했습니다. 비밀번호를 별도로 보관하
 msgid "Checkpoint proofs verified."
 msgstr "체크포인트 증명을 검증했습니다."
 
-msgid "Chat via"
-msgstr "채널"
-
-msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
-msgstr "두 연락처를 저장한 후 Nostr 연락처를 편집하여 GlauxMail 연락처를 연결하세요."
-
 msgid "Phone"
 msgstr "휴대전화"
 
@@ -10195,12 +10186,6 @@ msgstr "유효한 서명"
 msgid "Identity not verified"
 msgstr "신원 미확인"
 
-msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
-msgstr "주소록 v2에 저장했습니다. 메시지를 보내지 않았습니다. 단어 6개를 따로 비교하세요."
-
-msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
-msgstr "직접 만나 서로의 QR 코드를 스캔한 경우에만 저장하세요. 링크만으로는 충분하지 않습니다."
-
 msgid "We scanned each other’s QR codes"
 msgstr "서로의 QR 코드를 스캔했습니다"
 
@@ -10268,35 +10253,14 @@ msgstr "잠시 기다려 주세요…"
 msgid "Decline request"
 msgstr "요청 거절"
 
-msgid "Accept contact"
-msgstr "연락처 수락"
-
-msgid "Send request via Nostr"
-msgstr "Nostr로 요청 보내기"
-
 msgid "Hide details"
 msgstr "세부 정보 숨기기"
 
 msgid "Show signed details"
 msgstr "서명된 정보 보기"
 
-msgid "Mutual QR"
-msgstr "서로 QR 스캔"
-
-msgid "Paste my signed v2 card"
-msgstr "내 서명된 v2 명함 붙여넣기"
-
 msgid "Invitation code (if required)"
 msgstr "초대 코드(필요한 경우)"
-
-msgid "Discard this request without adding a contact"
-msgstr "연락처를 추가하지 않고 요청 거절"
-
-msgid "Save this reply as a contact"
-msgstr "답변한 사람을 연락처에 저장"
-
-msgid "Send my displayed card to this person via Nostr"
-msgstr "표시된 내 명함을 Nostr로 상대방에게 보내기"
 
 msgid "Existing contacts"
 msgstr "기존 연락처"
@@ -10479,9 +10443,6 @@ msgstr "거래소"
 msgid "Add GlauxMail to active contacts"
 msgstr "GlauxMail을 연락처에 추가"
 
-msgid "Add only"
-msgstr "추가만 하기"
-
 #. runtime
 msgid "Changes saved. Reopen the latest card to see its channels."
 msgstr "변경 사항을 저장했습니다. 최신 명함을 다시 열어 채널을 확인하세요."
@@ -10508,9 +10469,6 @@ msgstr "링크에 포함됨"
 
 msgid "Invitation"
 msgstr "초대"
-
-msgid "Invitation included in the link."
-msgstr "링크에 초대가 포함되어 있습니다."
 
 msgid "Key and relays"
 msgstr "키 및 릴레이"
@@ -10539,12 +10497,6 @@ msgstr "이 주소를 통해 온라인 상태가 노출될 수 있습니다."
 
 msgid "Via I2P"
 msgstr "I2P 경유"
-
-msgid "Without a code, the request only reaches people who accept requests from everyone."
-msgstr "코드가 없으면 모든 사람의 요청을 허용하는 상대에게만 전달됩니다."
-
-msgid "You received a card"
-msgstr "받은 명함"
 
 msgid "Add contact"
 msgstr "연락처 추가"
@@ -10576,20 +10528,11 @@ msgstr "IP가 노출될 수 있음"
 msgid "Import book"
 msgstr "주소록 가져오기"
 
-msgid "My card and keys"
-msgstr "내 명함과 키"
-
 msgid "Nostr only"
 msgstr "Nostr만"
 
 msgid "Requests"
 msgstr "요청"
-
-msgid "Save and restore"
-msgstr "저장 및 복원"
-
-msgid "Transfer file"
-msgstr "이전 파일"
 
 msgid "Who can contact me first"
 msgstr "먼저 연락할 수 있는 사람"
@@ -10665,9 +10608,6 @@ msgstr "파일 또는 텍스트"
 msgid "Filters"
 msgstr "필터"
 
-msgid "Find and add"
-msgstr "찾아 추가"
-
 msgid "Keys and addresses"
 msgstr "키와 주소"
 
@@ -10688,12 +10628,6 @@ msgstr "요청"
 
 msgid "Restore missing contacts"
 msgstr "누락된 연락처 복원"
-
-msgid "Share contact details"
-msgstr "연락처 공유"
-
-msgid "Transfer profile data"
-msgstr "프로필 데이터 이전"
 
 msgid "With or without a password"
 msgstr "비밀번호 선택 사항"
@@ -10734,14 +10668,8 @@ msgstr "기본 목록에서 숨김"
 msgid "{} of {}"
 msgstr "{} / {}"
 
-msgid "No verified channel ready"
-msgstr "사용 가능한 확인된 채널 없음"
-
 msgid "Manual text"
 msgstr "텍스트 직접 전달"
-
-msgid "Payment priority"
-msgstr "결제 우선순위: Nostr → Tor → GlauxMail"
 
 msgid "Open in a separate window"
 msgstr "별도 창에서 열기"
@@ -12366,3 +12294,121 @@ msgstr "계산대는 판매자를 위한 기능입니다. “설정” → “�
 
 msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
 msgstr "GrinSight는 채굴하지 않으며 채굴 프로그램도 실행하지 않습니다. 이 기능은 채굴 풀이 지급하는 금액을 받습니다. “설정” → “거래 내역” → “채굴자용”에서 켜세요. “풀”에는 2Miners, Grinium, lepool, G2Pool의 설정이 있고, “채굴 프로그램”은 무엇으로 채굴할지 알려 주며, “수익”은 전기료를 뺀 금액을 추정합니다. 풀은 응답을 1분도 기다리지 않습니다. “지급금 자동 수락”을 켜고 지갑을 열어 두세요. 비밀번호가 필요하며, 로그인할 때마다 다시 켜야 합니다. 채굴 지급금과 계산대 중 한 번에 하나만 켤 수 있습니다. 지갑이 있는 컴퓨터에서 채굴 프로그램을 실행하지 마세요."
+
+msgid "Messages and payments"
+msgstr "메시지와 결제"
+
+msgid "The recipient's wallet must be open now."
+msgstr "지금 받는 사람의 지갑이 열려 있어야 합니다."
+
+msgid "The payment goes straight from wallet to wallet."
+msgstr "결제는 지갑에서 지갑으로 바로 전달됩니다."
+
+msgid "The payment waits for the recipient for up to 7 days."
+msgstr "결제는 받는 사람을 최대 7일까지 기다립니다."
+
+msgid "The relay sees your IP address."
+msgstr "릴레이가 내 IP 주소를 볼 수 있습니다."
+
+msgid "You have not compared the six words with this contact yet. Do it before a large payment."
+msgstr "이 연락처와 아직 여섯 단어를 비교하지 않았습니다. 큰 금액을 보내기 전에 비교하세요."
+
+msgid "Continue via {}"
+msgstr "{}(으)로 계속"
+
+msgid "Make my card"
+msgstr "내 명함 만들기"
+
+msgid "Make or update your contact card so that this person can add you back."
+msgstr "이 사람도 나를 추가할 수 있도록 연락처 카드를 만들거나 업데이트하세요."
+
+msgid "New card of a contact"
+msgstr "연락처의 새 명함"
+
+msgid "Send my card back"
+msgstr "내 명함도 보내기"
+
+msgid "Then you can write and pay each other."
+msgstr "그러면 서로 메시지와 결제를 보낼 수 있습니다."
+
+msgid "This completes your contact: {}"
+msgstr "내 연락처를 보완합니다: {}"
+
+msgid "This person will not know that you added them."
+msgstr "이 사람은 내가 추가한 것을 알 수 없습니다."
+
+msgid "Turn on Nostr to answer this request."
+msgstr "이 요청에 답하려면 Nostr를 켜세요."
+
+msgid "Wants to be in your contacts"
+msgstr "연락처에 추가되기를 원합니다"
+
+msgid "Your card was answered"
+msgstr "내 명함에 대한 답장"
+
+#. runtime
+msgid "Contact added, but your card was not sent. Check Nostr and open the card again."
+msgstr "연락처를 추가했지만 명함은 보내지 못했습니다. Nostr를 확인하고 명함을 다시 여세요."
+
+#. runtime
+msgid "Contact added, your card is on its way. The answer will appear in “Waiting for you”."
+msgstr "연락처를 추가했고 명함을 보내는 중입니다. 답장은 “처리 대기”에 표시됩니다."
+
+#. runtime
+msgid "Contact added. This person does not know about you until you send your card."
+msgstr "연락처를 추가했습니다. 명함을 보내기 전까지 이 사람은 나를 알지 못합니다."
+
+#. runtime
+msgid "Done: you can write and pay each other. Compare the six words before a large payment."
+msgstr "완료: 서로 메시지와 결제를 보낼 수 있습니다. 큰 금액을 보내기 전에 여섯 단어를 비교하세요."
+
+#. runtime
+msgid "The contact was not added. Check the card and try again."
+msgstr "연락처를 추가하지 못했습니다. 명함을 확인하고 다시 시도하세요."
+
+#. runtime
+msgid "answered your contact card"
+msgstr "내 연락처 카드에 답했습니다"
+
+#. runtime
+msgid "wants to be in your contacts"
+msgstr "연락처에 추가되기를 원합니다"
+
+msgid "Accepted"
+msgstr "수락함"
+
+msgid "Contact card, key or address"
+msgstr "연락처 카드, 키 또는 주소"
+
+msgid "Copy of the book"
+msgstr "주소록 사본"
+
+msgid "Declined"
+msgstr "거절함"
+
+msgid "Events"
+msgstr "이벤트"
+
+msgid "Hidden and blocked"
+msgstr "숨김 및 차단"
+
+msgid "Nothing waits for you."
+msgstr "처리할 항목이 없습니다."
+
+msgid "The journal lasts until the wallet is closed. Accepted payments stay in “All payments”."
+msgstr "기록은 지갑을 닫을 때까지 유지됩니다. 수락한 결제는 “모든 결제”에 남습니다."
+
+msgid "Your decisions"
+msgstr "내 결정"
+
+#. runtime
+msgid "chat request"
+msgstr "대화 요청"
+
+#. runtime
+msgid "contact card"
+msgstr "연락처 카드"
+
+#. runtime
+msgid "Over Tor"
+msgstr "Tor를 통해"

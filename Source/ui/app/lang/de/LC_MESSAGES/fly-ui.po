@@ -6945,9 +6945,6 @@ msgstr "Bittet Sie um {} GRIN"
 msgid "Notifications"
 msgstr "Benachrichtigungen"
 
-msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
-msgstr "Keine Benachrichtigungen. Hier erscheinen Zahlungen von Kontakten und ihre Schritte, Zahlungsanfragen und Antworten auf Anzeigen."
-
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
 msgstr "Die Rechnung, wie Sie sie ausgestellt haben. Geben Sie sie dem Zahler und fügen Sie seine Antwort unten ein; oder stornieren Sie sie in den Zahlungen, solange sie nicht bezahlt ist."
@@ -10000,12 +9997,6 @@ msgstr "Die Datei wurde gespeichert. Bewahren Sie das Passwort getrennt auf."
 msgid "Checkpoint proofs verified."
 msgstr "Nachweise des Prüfpunkts bestätigt."
 
-msgid "Chat via"
-msgstr "Kanal"
-
-msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
-msgstr "Beide Kontakte speichern. Im Nostr-Kontakt den GlauxMail-Kontakt verknüpfen."
-
 msgid "Phone"
 msgstr "Telefon"
 
@@ -10195,12 +10186,6 @@ msgstr "Signatur gültig"
 msgid "Identity not verified"
 msgstr "Identität nicht überprüft"
 
-msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
-msgstr "Karte im Adressbuch v2 gespeichert. Keine Nachricht versandt. Vergleichen Sie die sechs Wörter separat."
-
-msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
-msgstr "Speichern Sie die Karte hier nur nach einem persönlichen QR-Austausch. Ein Link allein reicht nicht."
-
 msgid "We scanned each other’s QR codes"
 msgstr "Wir haben gegenseitig unsere QR-Codes gescannt"
 
@@ -10268,35 +10253,14 @@ msgstr "Bitte warten…"
 msgid "Decline request"
 msgstr "Anfrage ablehnen"
 
-msgid "Accept contact"
-msgstr "Kontakt annehmen"
-
-msgid "Send request via Nostr"
-msgstr "Anfrage über Nostr senden"
-
 msgid "Hide details"
 msgstr "Details ausblenden"
 
 msgid "Show signed details"
 msgstr "Signierte Daten anzeigen"
 
-msgid "Mutual QR"
-msgstr "Gegenseitiger QR-Austausch"
-
-msgid "Paste my signed v2 card"
-msgstr "Meine signierte v2-Karte einfügen"
-
 msgid "Invitation code (if required)"
 msgstr "Einladungscode (falls erforderlich)"
-
-msgid "Discard this request without adding a contact"
-msgstr "Anfrage verwerfen, ohne einen Kontakt hinzuzufügen"
-
-msgid "Save this reply as a contact"
-msgstr "Absender dieser Antwort speichern"
-
-msgid "Send my displayed card to this person via Nostr"
-msgstr "Meine angezeigte Karte über Nostr an diese Person senden"
 
 msgid "Existing contacts"
 msgstr "Vorhandene Kontakte"
@@ -10479,9 +10443,6 @@ msgstr "Börse"
 msgid "Add GlauxMail to active contacts"
 msgstr "GlauxMail zu Kontakten hinzufügen"
 
-msgid "Add only"
-msgstr "Nur hinzufügen"
-
 #. runtime
 msgid "Changes saved. Reopen the latest card to see its channels."
 msgstr "Änderungen gespeichert. Öffne die aktuelle Karte erneut, um die Kanäle zu sehen."
@@ -10508,9 +10469,6 @@ msgstr "Im Link enthalten"
 
 msgid "Invitation"
 msgstr "Einladung"
-
-msgid "Invitation included in the link."
-msgstr "Einladung im Link enthalten."
 
 msgid "Key and relays"
 msgstr "Schlüssel und Relais"
@@ -10539,12 +10497,6 @@ msgstr "Diese Adresse kann verraten, wann du online bist."
 
 msgid "Via I2P"
 msgstr "Über I2P"
-
-msgid "Without a code, the request only reaches people who accept requests from everyone."
-msgstr "Ohne Code kommt die Anfrage nur an, wenn die Person Anfragen von allen zulässt."
-
-msgid "You received a card"
-msgstr "Karte erhalten"
 
 msgid "Add contact"
 msgstr "Kontakt hinzufügen"
@@ -10576,20 +10528,11 @@ msgstr "IP eventuell sichtbar"
 msgid "Import book"
 msgstr "Adressbuch importieren"
 
-msgid "My card and keys"
-msgstr "Meine Karte und Schlüssel"
-
 msgid "Nostr only"
 msgstr "Nur Nostr"
 
 msgid "Requests"
 msgstr "Anfragen"
-
-msgid "Save and restore"
-msgstr "Sichern und wiederherstellen"
-
-msgid "Transfer file"
-msgstr "Übertragungsdatei"
 
 msgid "Who can contact me first"
 msgstr "Wer mich zuerst anschreiben darf"
@@ -10665,9 +10608,6 @@ msgstr "Datei oder Text"
 msgid "Filters"
 msgstr "Filter"
 
-msgid "Find and add"
-msgstr "Suchen und hinzufügen"
-
 msgid "Keys and addresses"
 msgstr "Schlüssel und Adressen"
 
@@ -10688,12 +10628,6 @@ msgstr "Anfordern"
 
 msgid "Restore missing contacts"
 msgstr "Fehlende Kontakte wiederherstellen"
-
-msgid "Share contact details"
-msgstr "Kontaktdaten teilen"
-
-msgid "Transfer profile data"
-msgstr "Profildaten übertragen"
 
 msgid "With or without a password"
 msgstr "Mit oder ohne Passwort"
@@ -10734,14 +10668,8 @@ msgstr "In der Hauptliste ausgeblendet"
 msgid "{} of {}"
 msgstr "{} von {}"
 
-msgid "No verified channel ready"
-msgstr "Kein abgeglichener Kanal bereit"
-
 msgid "Manual text"
 msgstr "Text manuell übergeben"
-
-msgid "Payment priority"
-msgstr "Zahlungspriorität: Nostr → Tor → GlauxMail"
 
 msgid "Open in a separate window"
 msgstr "In einem eigenen Fenster öffnen"
@@ -12366,3 +12294,121 @@ msgstr "Die Kasse ist für Verkäufer. Schalten Sie sie unter „Einstellungen�
 
 msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
 msgstr "GrinSight schürft nicht und startet keine Miner. Dieser Bereich nimmt an, was Ihnen ein Mining-Pool auszahlt. Schalten Sie ihn unter „Einstellungen“ → „Zahlungen“ → „Für Miner“ ein. „Pools“ zeigt die Einstellungen von 2Miners, Grinium, lepool und G2Pool, „Programme“ sagt, womit man schürft, „Ertrag“ schätzt, was nach den Stromkosten übrig bleibt. Ein Pool wartet weniger als eine Minute auf eine Antwort: Schalten Sie „Auszahlungen automatisch annehmen“ ein und lassen Sie die Wallet geöffnet. Dafür ist Ihr Passwort nötig, und nach jeder Anmeldung müssen Sie es erneut einschalten. Es kann immer nur eines aktiv sein: Miner-Auszahlungen oder die Kasse. Starten Sie keine Miner auf dem Computer mit Ihrer Wallet."
+
+msgid "Messages and payments"
+msgstr "Nachrichten und Zahlungen"
+
+msgid "The recipient's wallet must be open now."
+msgstr "Die Wallet des Empfängers muss jetzt geöffnet sein."
+
+msgid "The payment goes straight from wallet to wallet."
+msgstr "Die Zahlung geht direkt von Wallet zu Wallet."
+
+msgid "The payment waits for the recipient for up to 7 days."
+msgstr "Die Zahlung wartet bis zu 7 Tage auf den Empfänger."
+
+msgid "The relay sees your IP address."
+msgstr "Das Relay sieht Ihre IP-Adresse."
+
+msgid "You have not compared the six words with this contact yet. Do it before a large payment."
+msgstr "Sie haben die sechs Wörter mit diesem Kontakt noch nicht verglichen. Tun Sie das vor einer größeren Zahlung."
+
+msgid "Continue via {}"
+msgstr "Weiter über {}"
+
+msgid "Make my card"
+msgstr "Meine Karte erstellen"
+
+msgid "Make or update your contact card so that this person can add you back."
+msgstr "Erstellen oder aktualisieren Sie Ihre Kontaktkarte, damit diese Person Sie ebenfalls hinzufügen kann."
+
+msgid "New card of a contact"
+msgstr "Neue Karte eines Kontakts"
+
+msgid "Send my card back"
+msgstr "Meine Karte zurücksenden"
+
+msgid "Then you can write and pay each other."
+msgstr "Dann können Sie einander schreiben und bezahlen."
+
+msgid "This completes your contact: {}"
+msgstr "Ergänzt Ihren Kontakt: {}"
+
+msgid "This person will not know that you added them."
+msgstr "Diese Person erfährt nicht, dass Sie sie hinzugefügt haben."
+
+msgid "Turn on Nostr to answer this request."
+msgstr "Schalten Sie Nostr ein, um diese Anfrage zu beantworten."
+
+msgid "Wants to be in your contacts"
+msgstr "Möchte in Ihre Kontakte"
+
+msgid "Your card was answered"
+msgstr "Antwort auf Ihre Karte"
+
+#. runtime
+msgid "Contact added, but your card was not sent. Check Nostr and open the card again."
+msgstr "Kontakt hinzugefügt, aber Ihre Karte wurde nicht gesendet. Prüfen Sie Nostr und öffnen Sie die Karte erneut."
+
+#. runtime
+msgid "Contact added, your card is on its way. The answer will appear in “Waiting for you”."
+msgstr "Kontakt hinzugefügt, Ihre Karte ist unterwegs. Die Antwort erscheint unter „Wartet auf Sie“."
+
+#. runtime
+msgid "Contact added. This person does not know about you until you send your card."
+msgstr "Kontakt hinzugefügt. Diese Person weiß nichts von Ihnen, bis Sie Ihre Karte senden."
+
+#. runtime
+msgid "Done: you can write and pay each other. Compare the six words before a large payment."
+msgstr "Fertig: Sie können einander schreiben und bezahlen. Vergleichen Sie vor einer größeren Zahlung die sechs Wörter."
+
+#. runtime
+msgid "The contact was not added. Check the card and try again."
+msgstr "Der Kontakt wurde nicht hinzugefügt. Prüfen Sie die Karte und versuchen Sie es erneut."
+
+#. runtime
+msgid "answered your contact card"
+msgstr "hat auf Ihre Kontaktkarte geantwortet"
+
+#. runtime
+msgid "wants to be in your contacts"
+msgstr "möchte in Ihre Kontakte"
+
+msgid "Accepted"
+msgstr "Angenommen"
+
+msgid "Contact card, key or address"
+msgstr "Kontaktkarte, Schlüssel oder Adresse"
+
+msgid "Copy of the book"
+msgstr "Kopie des Buchs"
+
+msgid "Declined"
+msgstr "Abgelehnt"
+
+msgid "Events"
+msgstr "Ereignisse"
+
+msgid "Hidden and blocked"
+msgstr "Ausgeblendet und blockiert"
+
+msgid "Nothing waits for you."
+msgstr "Nichts wartet auf Sie."
+
+msgid "The journal lasts until the wallet is closed. Accepted payments stay in “All payments”."
+msgstr "Das Protokoll bleibt, bis die Wallet geschlossen wird. Angenommene Zahlungen bleiben unter „Alle Zahlungen“."
+
+msgid "Your decisions"
+msgstr "Ihre Entscheidungen"
+
+#. runtime
+msgid "chat request"
+msgstr "Chatanfrage"
+
+#. runtime
+msgid "contact card"
+msgstr "Kontaktkarte"
+
+#. runtime
+msgid "Over Tor"
+msgstr "Über Tor"

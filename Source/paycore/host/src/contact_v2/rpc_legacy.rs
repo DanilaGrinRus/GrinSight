@@ -43,7 +43,12 @@ pub(super) fn preview(wallet: &OpenWallet, card: &Card, response: &mut Value) ->
     // The one who moves may keep the message key: their own contact is no
     // stranger to merge with.
     let mover = response.pointer("/move/from").and_then(Value::as_str).map(str::to_owned);
-    rows.retain(|row| mover.is_none() || row.get("person").and_then(Value::as_str) != mover.as_deref());
+    let same = hex::encode(card.id());
+    rows.retain(|row| {
+        let person = row.get("person").and_then(Value::as_str);
+        // Nor is the person of this card, met again.
+        person != Some(same.as_str()) && (mover.is_none() || person != mover.as_deref())
+    });
     for row in rows.iter_mut() {
         if let Some(fields) = row.as_object_mut() { fields.remove("person"); }
     }

@@ -449,6 +449,74 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
 }
 
 #[test]
+fn the_till_and_the_miners_have_tiles_that_turn_them_on() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::the_till_and_the_miners_have_tiles_that_turn_them_on");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let settings = app.global::<crate::ui::Settings>();
+    let saved = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = saved.clone();
+    settings.on_save(move || count.set(count.get() + 1));
+    for (width, phone) in [(1280, false), (360, true)] {
+        app.global::<crate::ui::Device>().set_phone(phone);
+        window.set_size(PhysicalSize::new(width, 900));
+        settings.set_till_enabled(false);
+        settings.set_miner_enabled(false);
+        app.set_sheet(0);
+        slint::platform::update_timers_and_animations();
+        let tiles = || ElementHandle::find_by_element_id(&app, "HomeTiles::mode-tile").collect::<Vec<_>>();
+        assert!(tiles().is_empty(), "off: nothing of them on the main screen");
+        for (name, sheet) in [("Till", 29), ("For miners", 30)] {
+            app.set_sheet(16);
+            slint::platform::update_timers_and_animations();
+            let row = || ElementHandle::find_by_element_id(&app, "SettingsSheet::home-tile")
+                .find(|e| e.accessible_label().is_some_and(|l| l == name)).checked();
+            assert_eq!(row()?.accessible_checked(), Some(false));
+            row()?.invoke_accessible_default_action();
+            slint::platform::update_timers_and_animations();
+            assert_eq!(row()?.accessible_checked(), Some(true));
+            assert_eq!(if sheet == 29 { settings.get_till_enabled() } else { settings.get_miner_enabled() }, true);
+            app.set_sheet(0);
+            slint::platform::update_timers_and_animations();
+            tiles().last().checked()?.invoke_accessible_default_action();
+            slint::platform::update_timers_and_animations();
+            assert_eq!(app.get_sheet(), sheet);
+        }
+    }
+    assert_eq!(saved.get(), 4);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn hiding_the_people_tile_closes_the_open_conversation() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::hiding_the_people_tile_closes_the_open_conversation");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 900));
+    slint::platform::update_timers_and_animations();
+    let closed = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = closed.clone();
+    app.on_chat_closed(move || count.set(count.get() + 1));
+    let settings = app.global::<crate::ui::Settings>();
+    // another order of the tiles closes nothing, taking the people off does
+    for (tiles, expected) in [([2, 1, 3, 4, 7, 8], 0), ([-2, 1, 3, 4, 7, 8], 1), ([1, -2, 3, 4, 7, 8], 1), ([1, 2, 3, 4, 7, 8], 1)] {
+        settings.set_home_tiles(crate::model(tiles.to_vec()));
+        slint::platform::update_timers_and_animations();
+        assert_eq!(closed.get(), expected, "{tiles:?}");
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn help_leads_to_the_till_and_the_miner_section() -> Result<(), Box<dyn std::error::Error>> {
     own_process!("package01_tests::help_leads_to_the_till_and_the_miner_section");
     use slint::Model;

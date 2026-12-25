@@ -77,7 +77,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
         .iter()
         .zip(rows.iter())
         .enumerate()
-        .map(|(i, (c, row))| (&c.key, (i, c, row.unread, row.traded)))
+        .map(|(i, (c, row))| (&c.key, (i, c, row.unread, row.traded, row.mismatch || row.phrase == 3)))
         .collect();
     let routes = app.global::<ContactRoutes>();
     // A choice lives only in this unlocked profile and only for the
@@ -115,9 +115,9 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
         // The channel switch shows its own unread count. The book shows both.
         let unread = row.unread;
         let other = f.links.get(&c.key).and_then(|key| index.get(key)).copied();
-        let peer = other.map(|(_, contact, _, _)| contact);
+        let peer = other.map(|(_, contact, ..)| contact);
         let addr = c.address.as_deref().or_else(|| peer?.address.as_deref());
-        if let Some((_, _, peer_unread, peer_traded)) = other.filter(|_| !c.glaux) {
+        if let Some((_, _, peer_unread, peer_traded, _)) = other.filter(|_| !c.glaux) {
             row.unread = unread.saturating_add(peer_unread);
             row.traded |= peer_traded;
             if !row.attention {
@@ -169,6 +169,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             fully_verified: false, partial: false,
             // Only the owner of the stored address can supply the check to coverage().
             address_verified: c.channel_active && c.checked && !row.mismatch && c.address.is_some(),
+            mismatch: row.mismatch || row.phrase == 3 || other.is_some_and(|(.., wrong)| wrong),
             pay_ready: can_pay(app, c),
             tor_ready: tor_ready && !left_address(f, c),
             route: if c.glaux { glaux_route.clone() } else { nostr_route.clone() },

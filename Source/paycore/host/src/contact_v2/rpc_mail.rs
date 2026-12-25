@@ -61,21 +61,30 @@ fn submit(wallet: &OpenWallet, item: Outbound, code: &str, id: &str) -> Result<(
 
 pub(super) fn send(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value> {
     let p: Send = request(line)?;
-    require_nostr(host)?;
-    if !p.confirm_send || (!p.code.is_empty() && !crate::chat_requests::valid_id(&p.code)) {
+    if !p.confirm_send {
         return Err("confirm introduction and code");
     }
-    let own = Card::parse(&p.own_link, wallet.network)?;
-    let (peer, invitation) = Card::parse_invitation(&p.link, wallet.network)?;
+    introduce(host, wallet, &p.link, &p.own_link, p.code, &p.password)?;
+    Ok(json!({"queued":true}))
+}
+
+/// Queue the owner's card for the person of `link`. The caller has the owner's word.
+pub(super) fn introduce(host: &Host, wallet: &OpenWallet, link: &str, own_link: &str, code: String, password: &Secret) -> Result<()> {
+    require_nostr(host)?;
+    if !code.is_empty() && !crate::chat_requests::valid_id(&code) {
+        return Err("confirm introduction and code");
+    }
+    let own = Card::parse(own_link, wallet.network)?;
+    let (peer, invitation) = Card::parse_invitation(link, wallet.network)?;
     let code = match invitation {
-        Some(_) if !p.code.is_empty() => return Err("duplicate invitation code"),
+        Some(_) if !code.is_empty() => return Err("duplicate invitation code"),
         Some(raw) => hex::encode(raw),
-        None => p.code,
+        None => code,
     };
     check_own_nostr(wallet, &own)?;
     let item = super::super::vault::with_lease(
         &wallet.lease,
-        p.password.0.as_bytes(),
+        password.0.as_bytes(),
         host.setup.kdf_min_log_n,
         (wallet.network, wallet.instance),
         false,
@@ -84,8 +93,7 @@ pub(super) fn send(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Value
             outgoing(draft, id, peer.id())?.ok_or("outgoing request")
         },
     )?;
-    submit(wallet, item, &code, "")?;
-    Ok(json!({"queued":true}))
+    submit(wallet, item, &code, "")
 }
 
 pub(super) fn inbox(wallet: &OpenWallet) -> Result<Value> {
@@ -143,30 +151,34 @@ pub(super) fn decide(host: &Host, wallet: &OpenWallet, line: &str) -> Result<Val
         check_own_nostr(wallet, &card)?;
         Some(card)
     };
+    let sender_card = Card::parse(&p.link, wallet.network)?;
     let result = super::super::slot::change(
         host,
         wallet,
         &p.password,
         p.confirm_upgrade,
         move |identity, draft, secrets, bridge| {
-            let old = legacy::approved(bridge, event.sender(), secrets, &p.merge_token, &[])?;
+            let known = connect::known(draft, event.sender())?;
+            let old = legacy::approved(bridge, event.sender(), secrets, &p.merge_token, &known)?;
             let merge = !p.merge_token.is_empty();
             draft.receive_with_merge(identity, &bytes, sender, &old, merge)?;
             if event.is_reply() {
-                return Ok((None, address_behind(draft, event.sender(), bridge)?));
+                let behind = address_behind(draft, event.sender(), bridge)?;
+                return Ok((None, behind, connect::reserve(draft, event.sender(), bridge)));
             }
             let peer = event.sender().id();
             let id = event.request_id();
             draft.decide(identity, peer, id, own, &old, merge)?;
             let response = outgoing(draft, id, peer)?.ok_or("missing response")?;
-            Ok((Some(response), address_behind(draft, event.sender(), bridge)?))
+            let behind = address_behind(draft, event.sender(), bridge)?;
+            Ok((Some(response), behind, connect::reserve(draft, event.sender(), bridge)))
         },
     )?;
-    let (response, behind) = result;
+    let (response, behind, open) = result;
     if let Some(response) = response {
         submit(wallet, response, "", &p.id)?;
     } else {
         close()?;
     }
-    Ok(json!({"accepted":true,"address_behind":behind}))
+    connect::finish(wallet, json!({"accepted":true,"address_behind":behind}), open.then_some(sender_card))
 }

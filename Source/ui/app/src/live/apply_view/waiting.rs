@@ -16,6 +16,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
         }
     }
     waits.extend(f.incoming.iter().cloned().map(Wait::Incoming));
+    waits.extend(f.introductions.iter().map(|(id, reply, name)| Wait::Card { id: id.clone(), reply: *reply, name: name.clone() }));
     let rows: Vec<Waiting> = waits
         .iter()
         .map(|w| match w {
@@ -43,6 +44,12 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
                 };
                 Waiting { who: tr("Payment", "Платёж").into(), what: fill(what, &[&amount(*value)]).into(), action: tr("Review payment", "Проверить платёж").into(), second: "".into() }
             }
+            Wait::Card { reply, name, .. } => Waiting {
+                who: name.as_str().into(),
+                what: if *reply { tr("answered your contact card", "ответ на вашу визитку") } else { tr("wants to be in your contacts", "просит добавить в контакты") }.into(),
+                action: tr("Look", "Посмотреть").into(),
+                second: "".into(),
+            },
             Wait::Point(gap) => Waiting { who: tr("Starting point", "Стартовая точка").into(), what: fill(tr("is {} blocks below the checked chain — with a new one the wallet opens faster next time", "на {} блоков ниже проверенной цепи — с новой кошелёк в следующий раз откроется быстрее"), &[&crate::sync::spaced(*gap)]).into(), action: tr("Make a new point", "Сделать новую точку").into(), second: "".into() },
             Wait::KernelHistory { op, bytes } => {
                 let who = view.sends.iter().find(|row| &row.op == op).map_or_else(

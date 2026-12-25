@@ -136,8 +136,10 @@ impl Book {
     pub(super) fn reserve_nostr(&mut self, id: Key, serial: u64) -> Result<Card> {
         let row = self.active(id)?.ok_or("unknown identity")?;
         let card = Card::parse(&row.card, self.network)?;
-        if !row.nostr_proven || !row.compared || card.serial() != serial {
-            return Err("review and compare this identity first");
+        // ADR-071: the channel needs its own proof, not the six words. They
+        // still decide the mark and every automatic acceptance.
+        if !row.nostr_proven || card.serial() != serial {
+            return Err("review this identity first");
         }
         let key = card.channels().nostr;
         if !row.links.contains(&key) {

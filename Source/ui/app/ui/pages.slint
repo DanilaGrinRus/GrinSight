@@ -3,7 +3,7 @@ import { Divider, Card, Btn, Heading, Muted, Ground, Ask, Explained, Icons, Icon
 // windows for the password and the words.
 import { NoticeStack, NoticeFeed, NoticeBell } from "notice-popups.slint";
 import { PrivacyNotice } from "privacy.slint";
-import { ContactRoutes, ChatChannels } from "contact-routes.slint";
+import { ContactRoutes } from "contact-routes.slint";
 import { Theme, Device, Settings, Glaux, Find } from "theme.slint";
 import { Field, Sheet, TextBox, PasswordAdvice, NetworkTabs, WalletCheckBox } from "flows.slint";
 import { ConnectionCheck } from "connection.slint";
@@ -455,11 +455,12 @@ export component ChatBox inherits VerticalLayout {
         compare => { root.peer-check-compare(); }
         dismiss => { root.peer-check-dismiss(); }
     }
-    if ContactRoutes.chat(root.channel-index): ChatChannels {
-        current: root.channel-index;
-        busy: root.busy || root.has-draft;
-        choose(i) => { root.channel(i); }
-        edit => { root.edit-route(); }
+    // The way is chosen in the contact's menu. Here only a word that the
+    // automatic choice has another one that works now.
+    if ContactRoutes.better(root.channel-index) >= 0 && !root.busy && !root.has-draft: better-way := Btn {
+        size: S; kind: text; link-arrow: false;
+        text: @tr("Continue via {}", ContactRoutes.rows[ContactRoutes.better(root.channel-index)].glaux ? "GlauxMail" : "Nostr");
+        clicked => { root.channel(ContactRoutes.better(root.channel-index)); }
     }
     if root.can-write: HorizontalLayout {
         spacing: 8px;

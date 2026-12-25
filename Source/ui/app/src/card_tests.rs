@@ -548,6 +548,53 @@ fn signed_card_ui_keeps_the_legacy_card_and_never_auto_sends() -> Result<(), Box
 }
 
 #[test]
+fn a_card_from_a_link_is_added_with_one_button() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("card_tests::a_card_from_a_link_is_added_with_one_button");
+    let screen = Screen::new()?;
+    for width in [360, 1280] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        app.set_nostr_on(true);
+        let added = Rc::new(RefCell::new(Vec::new()));
+        let log = added.clone();
+        app.on_contact_v2_add(move |password, code, share| log.borrow_mut().push((password.to_string(), code.to_string(), share)));
+        app.set_sheet(6);
+        app.set_contact_v2_id("a".repeat(64).into());
+        app.set_contact_v2_name("Ana".into());
+        app.set_contact_v2_invite(true);
+        app.set_contact_v2_open(true);
+        // the own card is still being read: the button must not send silently without it
+        app.set_contact_v2_own_state("loading".into());
+        screen.paint(width);
+        assert_eq!(button(&app, "Add")?.accessible_enabled(), Some(false));
+        app.set_contact_v2_own_state("ready".into());
+        app.set_contact_v2_own("My card".into());
+        screen.paint(width);
+        // sending the own card needs the password
+        assert_eq!(button(&app, "Add")?.accessible_enabled(), Some(false));
+        ElementHandle::find_by_accessible_label(&app, "Send my card back").next().checked()?.invoke_accessible_default_action();
+        screen.paint(width);
+        assert_eq!(button(&app, "Add")?.accessible_enabled(), Some(true));
+        // a card the wallet refuses is never added
+        app.set_contact_v2_refused(true);
+        screen.paint(width);
+        assert_eq!(button(&app, "Add")?.accessible_enabled(), Some(false));
+        app.set_contact_v2_refused(false);
+        screen.paint(width);
+        button(&app, "Add")?.invoke_accessible_default_action();
+        assert_eq!(*added.borrow(), [(String::new(), String::new(), false)]);
+        // a request: the same window, and it can be declined
+        app.set_contact_v2_incoming(1);
+        screen.paint(width);
+        button(&app, "Decline")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "Decline request")?;
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
 fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("card_tests::contact_card_clipboard_prefills_before_the_owner_saves");
     let screen = Screen::new()?;
@@ -1588,15 +1635,24 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     screen.paint(width);
     button(&app, "Review")?.invoke_accessible_default_action();
     screen.paint(width);
-    assert!(app.get_incoming_open());
-    button(&app, "Accept payment")?.invoke_accessible_default_action();
-    assert_eq!(pending_action.get(), Some((0, true)));
+    let events = app.global::<crate::ui::Activity>();
+    assert_eq!(events.get_open(), 3);
     button(&app, "Decline payment")?.invoke_accessible_default_action();
     assert_eq!(pending_action.get(), Some((0, false)));
+    // what was decided stands in the journal beside it
+    events.set_decisions(crate::model(vec![crate::ui::DecisionRow { accepted: false, who: "Chris".into(), what: "2 GRIN".into(), when: "now".into() }]));
+    button(&app, "Journal")?.invoke_accessible_default_action();
+    screen.paint(width);
+    assert!(ElementHandle::find_by_accessible_label(&app, "Declined · Chris · 2 GRIN").next().is_some());
+    events.set_open(3);
+    screen.paint(width);
+    button(&app, "Accept payment")?.invoke_accessible_default_action();
+    assert_eq!(pending_action.get(), Some((0, true)));
+    assert_eq!(events.get_open(), -1);
     assert_eq!(app.get_chat_index(), 2);
     app.set_waiting(crate::model(Vec::new()));
     screen.paint(width);
-    app.set_incoming_open(false);
+    events.set_open(-1);
     assert_eq!(app.get_chat_index(), 2);
 
     app.set_tor_on(true);
@@ -3185,7 +3241,7 @@ fn cancelling_a_contact_payment_asks_first() -> Result<(), Box<dyn std::error::E
     };
     app.set_contact_payments(crate::model(vec![payment("first")]));
     screen.paint(1280);
-    app.set_incoming_open(true);
+    app.global::<crate::ui::Activity>().set_open(3);
     screen.paint(1280);
     // Classic also shows the full payment card on the dashboard.
     button(&app, "Cancel the payment")?;
@@ -3214,7 +3270,7 @@ fn cancelling_a_contact_payment_asks_first() -> Result<(), Box<dyn std::error::E
     button(&app, "Yes")?.invoke_accessible_default_action();
     screen.paint(1280);
     assert_eq!(*asked.borrow(), vec![("second".to_string(), 1)]);
-    app.set_incoming_open(true);
+    app.global::<crate::ui::Activity>().set_open(3);
     screen.paint(1280);
     let cancel = ElementHandle::find_by_accessible_label(&app, "Cancel the payment")
         .filter(|e| e.accessible_role() == Some(AccessibleRole::Button))

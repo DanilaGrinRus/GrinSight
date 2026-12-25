@@ -1,4 +1,4 @@
-import { Divider, IconBtn, Btn, BtnKind, BtnSize, Icon, Icons, CountBadge } from "parts.slint";
+import { Divider, Heading, IconBtn, Btn, BtnKind, BtnSize, Icon, Icons, CountBadge } from "parts.slint";
 // 0.5.3B: what goes on around the conversations, in a block of its own under
 // them: the board and a publication, the notices of the address book, of the
 // contacts and of the listings, what waits for the owner, and three switches.
@@ -10,6 +10,10 @@ import { Marketplace, ModuleRoute } from "marketplace.slint";
 import { Sheet } from "flows.slint";
 import { NoticeFeed } from "notice-popups.slint";
 import { Waiting } from "app-types.slint";
+import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
+
+// What the owner accepted or declined in this session.
+export struct DecisionRow { accepted: bool, who: string, what: string, when: string }
 
 export struct NoticeRow {
     // 0 the address book, 1 a contact, 2 the listings
@@ -20,11 +24,13 @@ export struct NoticeRow {
 
 export global Activity {
     in-out property <[NoticeRow]> journal;
+    in-out property <[DecisionRow]> decisions;
     // notices not seen yet, by kind
     in-out property <int> book;
     in-out property <int> contacts;
     in-out property <int> board;
-    // the journal open: -1 none, 0..2 a kind of notice, 3 what waits for you, 4 journal chooser
+    // the journal open: -1 none, 0..2 a kind of notice; the center of events:
+    // 3 what waits for you, 4 the journal
     in-out property <int> open: -1;
     // a kind of notice opened: its notices are seen, and put in `journal`
     callback seen(int);
@@ -260,13 +266,39 @@ export component ActivityJournal inherits Sheet {
     private property <bool> expanded;
     in property <[Waiting]> waiting;
     callback act-waiting(int);
+    callback decline-waiting(int);
+    in property <string> note;
+    in property <[ContactPayment]> payments;
+    callback payment-action(string, int);
+    private property <int> asked: root.waiting.length + ChatRequests.incoming.length;
     title: Activity.open == 0 ? @tr("Journal: address book") : Activity.open == 1 ? @tr("Journal: contacts")
-        : Activity.open == 2 ? @tr("Journal: listings") : Activity.open == 3 ? @tr("Waiting for you") : @tr("Notification history");
+        : Activity.open == 2 ? @tr("Journal: listings") : @tr("Events");
     card-width: 520px;
     close-icon: true;
     close => { Activity.open = -1; }
+    if Activity.open >= 3: HorizontalLayout {
+        spacing: 8px;
+        for part in [3, 4]: event-tab := Btn {
+            size: S; horizontal-stretch: 1;
+            kind: Activity.open == part ? tonal : outline;
+            text: part == 3 ? @tr("Waiting for you") + (root.asked > 0 ? " · " + root.asked : "") : @tr("Journal");
+            clicked => { Activity.open = part; }
+        }
+    }
     if Activity.open == 4: VerticalLayout {
         spacing: 8px;
+        if Activity.decisions.length > 0: Heading { text: @tr("Your decisions"); font-size: 14px; }
+        for d in Activity.decisions: HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout { alignment: center; Icon { sign: d.accepted ? Icons.tick : Icons.close; size: 16px; tint: d.accepted ? Theme.state-ok : Theme.muted; } }
+            decision := Text {
+                text: (d.accepted ? @tr("Accepted") : @tr("Declined")) + " · " + d.who + (d.what != "" ? " · " + d.what : "");
+                color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; min-width: 0px;
+                accessible-role: text; accessible-label: self.text;
+            }
+            Text { text: d.when; color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+        }
+        if NoticeFeed.groups.length > 0: Heading { text: @tr("Notifications"); font-size: 14px; }
         activity-options := Btn {
             size: S; kind: outline; leading-icon: Icons.settings;
             text: @tr("Activity settings");
@@ -284,11 +316,7 @@ export component ActivityJournal inherits Sheet {
                 toggled(v) => { Settings.notices-muted = !v; Settings.save(); }
             }
         }
-        if root.waiting.length > 0: Btn {
-            text: @tr("Waiting for you") + " · " + root.waiting.length;
-            clicked => { Activity.open = 3; }
-        }
-        if NoticeFeed.groups.length == 0: Text {
+        if NoticeFeed.groups.length == 0 && Activity.decisions.length == 0: Text {
             text: @tr("Nothing yet in this session."); color: Theme.muted; font-size: 13px;
         }
         for group in NoticeFeed.groups: VerticalLayout {
@@ -342,12 +370,35 @@ export component ActivityJournal inherits Sheet {
             }
         }
     }
+    if Activity.open == 4: Text {
+        text: @tr("The journal lasts until the wallet is closed. Accepted payments stay in “All payments”.");
+        color: Theme.muted; font-size: 12px; wrap: word-wrap;
+    }
     if Activity.open == 3: VerticalLayout {
-        spacing: 6px;
-        for w[i] in root.waiting: HorizontalLayout {
-            spacing: 10px;
-            Text { text: w.who + " · " + w.what; color: Theme.text; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
-            if w.action != "": VerticalLayout { alignment: center; Btn { size: BtnSize.S; kind: BtnKind.primary; text: w.action; clicked => { Activity.open = -1; root.act-waiting(i); } } }
+        spacing: 10px;
+        if root.note != "": Text { text: root.note; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+        if root.asked == 0 && root.payments.length == 0: Text { text: @tr("Nothing waits for you."); color: Theme.muted; font-size: 13px; }
+        for w[i] in root.waiting: VerticalLayout {
+            spacing: 6px;
+            Text { text: w.who; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+            Text { text: w.what; color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px; alignment: start;
+                if w.action != "": event-act := Btn { size: BtnSize.S; kind: BtnKind.primary; text: w.action; clicked => { Activity.open = -1; root.act-waiting(i); } }
+                if w.second != "": event-second := Btn { size: BtnSize.S; text: w.second; clicked => { root.decline-waiting(i); } }
+            }
+            Divider {}
+        }
+        for r in ChatRequests.incoming: VerticalLayout {
+            spacing: 6px;
+            Text { text: r.name; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+            Text { text: @tr("Chat request") + (r.message != "" ? " · " + r.message : ""); color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            HorizontalLayout { alignment: start; Btn { size: BtnSize.S; kind: BtnKind.primary; text: @tr("Look"); clicked => { Activity.open = -1; ChatRequests.show(false); } } }
+            Divider {}
+        }
+        for payment in root.payments: ContactPaymentCard {
+            payment: payment;
+            action(op, which) => { root.payment-action(op, which); }
         }
     }
 }

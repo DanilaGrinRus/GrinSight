@@ -140,6 +140,8 @@ fn preview_never_writes_and_mutual_qr_needs_both_confirmations() -> Result<()> {
         preview()?.get("upgrade_required"),
         Some(&Value::Bool(false))
     );
+    // the same person again: nothing to merge and no second contact
+    assert_eq!(preview()?.get("legacy"), Some(&serde_json::json!([])));
     assert_eq!(accept(true, false, password)?, result);
     let call = |op: &str, params: Value| {
         rpc(
@@ -217,12 +219,13 @@ fn mutual_qr_creates_only_explicit_local_i2p_route_and_survives_restart() -> Res
     assert!(enable(true, "1").is_err());
     let after = call("routes", auth)?;
     assert_eq!(after.get("active_glaux"), Some(&json!(true)));
-    assert_eq!(after.get("active_nostr"), Some(&json!(false)));
+    // ADR-071: an exchange in person opens the conversation by itself
+    assert_eq!(after.get("active_nostr"), Some(&json!(true)));
     assert_eq!(after.get("checked"), Some(&json!(false)));
     let list = rpc(root, Some(password), "paycore.contacts.list", json!({}))?;
-    assert_eq!(list.pointer("/contacts/0/glaux_route"), Some(&json!("i2p")));
-    assert_eq!(list.pointer("/contacts/0/person_id"), Some(&json!(id)));
-    assert_eq!(list.pointer("/contacts/0/checked"), Some(&json!(false)));
+    let rows = list.get("contacts").and_then(Value::as_array).ok_or("contacts")?;
+    assert_eq!(rows.iter().filter(|c| c.get("glaux_route") == Some(&json!("i2p"))).count(), 1);
+    assert!(rows.len() == 2 && rows.iter().all(|c| c.get("person_id") == Some(&json!(id)) && c.get("checked") == Some(&json!(false))));
     Ok(())
 }
 
@@ -322,12 +325,10 @@ fn explicit_enablement_is_chat_only_survives_restart_and_never_replaces_existing
         call("list", json!({"password":password}))?.pointer("/contacts/0/id"),
         Some(&json!(id))
     );
-    assert!(enable(true, "1").is_err());
-    let phrase = call("words", auth.clone())?;
-    call(
-        "compare",
-        json!({"password":password,"id":id,"words":phrase.get("words"),"confirmed":true}),
-    )?;
+    // ADR-071: accepted means connected; the six words are not asked for first
+    assert_eq!(call("routes", auth.clone())?.get("active_nostr"), Some(&json!(true)));
+    // a removed contact comes back only by the owner's word, for this very card
+    rpc(root, Some(password), "paycore.contacts.remove", json!({"key":hex::encode(c.channels().nostr)}))?;
     assert!(enable(false, "1").is_err());
     assert!(enable(true, "2").is_err());
     assert_eq!(
@@ -350,6 +351,52 @@ fn explicit_enablement_is_chat_only_survives_restart_and_never_replaces_existing
             .map(Vec::len),
         Some(1)
     );
+    Ok(())
+}
+
+#[test]
+fn one_step_adds_a_contact_without_the_unproven_address_and_the_proof_completes_it() -> Result<()> {
+    use serde_json::json;
+    let tmp = tempfile::tempdir().map_err(|_| "temp")?;
+    let root = tmp.path();
+    let password = "one step password";
+    launch(root, "host.profile.create", json!({"password":password,"network":"test"}))?;
+    let call = |method: &str, params: Value| rpc(root, Some(password), method, params);
+    let contacts = || -> Result<Vec<Value>> {
+        call("paycore.contacts.list", json!({}))?.get("contacts").and_then(Value::as_array).cloned().ok_or("contacts")
+    };
+    let (link, own) = (card(7)?.link(), card(8)?.link());
+    let add = |params: Value| call("host.contact_v2.add", params);
+    // nothing without the owner's word, the right network and the right password
+    assert!(add(json!({"link":link,"confirm_add":false})).is_err());
+    assert!(add(json!({"link":link.replace("d=", "d=A"),"confirm_add":true})).is_err());
+    assert!(add(json!({"link":link,"confirm_add":true,"own_link":own,"password":"wrong"})).is_err());
+    assert!(add(json!({"link":link,"confirm_add":true,"own_link":own})).is_err());
+    assert!(contacts()?.is_empty());
+    let first = add(json!({"link":link,"confirm_add":true,"own_link":own,"password":password}))?;
+    // there is no relay in this test: the contact stays, the card is not sent, and both are said
+    assert_eq!((first.get("new"), first.get("queued")), (Some(&json!(true)), Some(&json!(false))));
+    let rows = contacts()?;
+    assert_eq!(rows.len(), 1);
+    let row = rows.first().ok_or("row")?;
+    assert_eq!(row.get("chat_only"), Some(&json!(true)), "nothing from it is accepted by itself");
+    assert_eq!(row.get("checked"), Some(&json!(false)));
+    assert!(row.get("address").is_none_or(Value::is_null), "the address waits for the signed reply");
+    // again: no second contact
+    assert_eq!(add(json!({"link":link,"confirm_add":true}))?.get("new"), Some(&json!(false)));
+    assert_eq!(contacts()?.len(), 1);
+    // the proof of the channel completes the same contact
+    let token = call("host.contact_v2.preview", json!({"link":link}))?
+        .get("merge_token").and_then(Value::as_str).ok_or("token")?.to_owned();
+    let done = call("host.contact_v2.accept_qr",
+        json!({"link":link,"confirm_mutual":true,"confirm_upgrade":true,"password":password,"merge_token":token}))?;
+    assert_eq!(done.get("connected"), Some(&json!(true)));
+    let rows = contacts()?;
+    assert_eq!(rows.len(), 1);
+    let row = rows.first().ok_or("row")?;
+    assert_eq!(row.get("address"), Some(&json!(hex::encode(card(7)?.channels().grin.ok_or("address")?))));
+    assert_eq!(row.get("person_id"), Some(&json!(hex::encode(card(7)?.id()))));
+    assert_eq!((row.get("chat_only"), row.get("checked")), (Some(&json!(true)), Some(&json!(false))));
     Ok(())
 }
 

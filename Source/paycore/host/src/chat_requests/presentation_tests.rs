@@ -61,7 +61,7 @@ fn contact_v2_two_hundred_views_recover_an_interrupted_invitation_and_use_one_sl
     let state = service.state().ok().checked()?.clone();
     assert_eq!(state.separate.len(), 1);
     assert!(!state
-        .status()
+        .status(Network::Test)
         .ok()
         .checked()?
         .to_string()

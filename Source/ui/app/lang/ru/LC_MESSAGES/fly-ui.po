@@ -3228,9 +3228,6 @@ msgstr "Запрос уйдёт в ваш разговор с {}. Контакт
 msgid "Notifications"
 msgstr "Уведомления"
 
-msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
-msgstr "Уведомлений нет. Здесь появятся платежи от контактов и их этапы, запросы платежа и отклики на объявления."
-
 msgid "The open wallet locks first. Then this one opens with its password."
 msgstr "Сначала запирается открытый кошелёк. Затем этот открывается своим паролем."
 
@@ -5110,12 +5107,6 @@ msgstr "Пароль файла"
 msgid "Use a different password for the file. At least 12 characters, up to 512 bytes in UTF-8."
 msgstr "Пароль файла должен отличаться от пароля кошелька. Минимум 12 символов, максимум 512 байт в UTF-8."
 
-msgid "Chat via"
-msgstr "Как связываться"
-
-msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
-msgstr "Сохраните оба контакта. В карточке Nostr нажмите «Привязать контакт GlauxMail»."
-
 msgid "Phone"
 msgstr "Телефон"
 
@@ -5273,12 +5264,6 @@ msgstr "Подпись верна"
 msgid "Identity not verified"
 msgstr "Личность не сверена"
 
-msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
-msgstr "Визитка сохранена в книге v2. Сообщения не отправлялись. Сверьте шесть слов отдельно."
-
-msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
-msgstr "Сохраняйте здесь только после личного обмена QR-кодами. Одной ссылки недостаточно."
-
 msgid "We scanned each other’s QR codes"
 msgstr "Мы отсканировали QR-коды друг друга"
 
@@ -5294,35 +5279,14 @@ msgstr "Подождите…"
 msgid "Decline request"
 msgstr "Отклонить запрос"
 
-msgid "Accept contact"
-msgstr "Принять контакт"
-
-msgid "Send request via Nostr"
-msgstr "Отправить запрос по Nostr"
-
 msgid "Hide details"
 msgstr "Скрыть подробности"
 
 msgid "Show signed details"
 msgstr "Показать реквизиты подписи"
 
-msgid "Mutual QR"
-msgstr "Обмен QR"
-
-msgid "Paste my signed v2 card"
-msgstr "Вставить мою визитку v2"
-
 msgid "Invitation code (if required)"
 msgstr "Код приглашения, если нужен"
-
-msgid "Discard this request without adding a contact"
-msgstr "Отклонить запрос без добавления контакта"
-
-msgid "Save this reply as a contact"
-msgstr "Сохранить ответившего в контакты"
-
-msgid "Send my displayed card to this person via Nostr"
-msgstr "Отправить этому человеку мою визитку выше по Nostr"
 
 msgid "Existing contacts"
 msgstr "Уже в контактах"
@@ -5477,9 +5441,6 @@ msgstr "Биржа"
 msgid "Add GlauxMail to active contacts"
 msgstr "Добавить GlauxMail в контакты"
 
-msgid "Add only"
-msgstr "Только добавить"
-
 msgid "For older versions"
 msgstr "Для старых версий"
 
@@ -5497,9 +5458,6 @@ msgstr "В ссылке"
 
 msgid "Invitation"
 msgstr "Приглашение"
-
-msgid "Invitation included in the link."
-msgstr "Приглашение уже в ссылке."
 
 msgid "Key and relays"
 msgstr "Ключ и реле"
@@ -5528,12 +5486,6 @@ msgstr "По этому адресу можно узнать, когда вы в
 
 msgid "Via I2P"
 msgstr "Через I2P"
-
-msgid "Without a code, the request only reaches people who accept requests from everyone."
-msgstr "Без кода запрос дойдёт, только если человек принимает запросы от всех."
-
-msgid "You received a card"
-msgstr "Вам передали визитку"
 
 msgid "Add contact"
 msgstr "Добавить контакт"
@@ -5565,20 +5517,11 @@ msgstr "IP может быть виден"
 msgid "Import book"
 msgstr "Загрузить книгу"
 
-msgid "My card and keys"
-msgstr "Моя визитка и ключи"
-
 msgid "Nostr only"
 msgstr "Только Nostr"
 
 msgid "Requests"
 msgstr "Запросы"
-
-msgid "Save and restore"
-msgstr "Сохранение и восстановление"
-
-msgid "Transfer file"
-msgstr "Файл переноса"
 
 msgid "Who can contact me first"
 msgstr "Кто может писать первым"
@@ -5646,9 +5589,6 @@ msgstr "Файл или текст"
 msgid "Filters"
 msgstr "Фильтры"
 
-msgid "Find and add"
-msgstr "Найти и добавить"
-
 msgid "Keys and addresses"
 msgstr "Ключи и адреса"
 
@@ -5669,12 +5609,6 @@ msgstr "Запросить"
 
 msgid "Restore missing contacts"
 msgstr "Вернуть недостающие контакты"
-
-msgid "Share contact details"
-msgstr "Поделиться реквизитами"
-
-msgid "Transfer profile data"
-msgstr "Перенести данные профиля"
 
 msgid "With or without a password"
 msgstr "С паролем или без"
@@ -5715,14 +5649,8 @@ msgstr "В общем списке не видны"
 msgid "{} of {}"
 msgstr "{} из {}"
 
-msgid "No verified channel ready"
-msgstr "Нет готового сверенного канала"
-
 msgid "Manual text"
 msgstr "Текстом вручную"
-
-msgid "Payment priority"
-msgstr "Приоритет оплаты: Nostr → Tor → GlauxMail"
 
 msgid "Open in a separate window"
 msgstr "Открыть в отдельном окне"
@@ -6434,3 +6362,90 @@ msgstr "Касса нужна продавцам. Включите её: «На�
 
 msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the till. Do not run miners on the computer with your wallet."
 msgstr "GrinSight сам не майнит и не запускает майнеры. Этот раздел принимает то, что вам платит пул. Включите его: «Настройки» → «Операции» → «Для майнеров». «Пулы» показывают настройки 2Miners, Grinium, lepool и G2Pool, «Программы» подсказывают, чем майнить, «Доход» оценивает, что останется после оплаты электричества. Пул ждёт ответа меньше минуты: включите «Автоприём выплат» и держите кошелёк открытым. Для этого нужен пароль, и после каждого входа включать надо заново. Одновременно работает что-то одно: выплаты майнера или касса. Не запускайте майнеры на компьютере с кошельком."
+
+msgid "Messages and payments"
+msgstr "Сообщения и платежи"
+
+msgid "The recipient's wallet must be open now."
+msgstr "Кошелёк получателя должен быть сейчас открыт."
+
+msgid "The payment goes straight from wallet to wallet."
+msgstr "Платёж идёт напрямую от кошелька к кошельку."
+
+msgid "The payment waits for the recipient for up to 7 days."
+msgstr "Платёж ждёт получателя до 7 дней."
+
+msgid "The relay sees your IP address."
+msgstr "Реле видит ваш IP-адрес."
+
+msgid "You have not compared the six words with this contact yet. Do it before a large payment."
+msgstr "Вы ещё не сверили с этим контактом шесть слов. Сделайте это перед крупным платежом."
+
+msgid "Continue via {}"
+msgstr "Продолжить через {}"
+
+msgid "Make my card"
+msgstr "Сделать визитку"
+
+msgid "Make or update your contact card so that this person can add you back."
+msgstr "Сделайте или обновите свою визитку, чтобы этот человек мог добавить вас в ответ."
+
+msgid "New card of a contact"
+msgstr "Новая визитка контакта"
+
+msgid "Send my card back"
+msgstr "Отправить в ответ мою визитку"
+
+msgid "Then you can write and pay each other."
+msgstr "Тогда вы сможете писать и платить друг другу."
+
+msgid "This completes your contact: {}"
+msgstr "Визитка дополнит ваш контакт: {}"
+
+msgid "This person will not know that you added them."
+msgstr "Этот человек не узнает, что вы его добавили."
+
+msgid "Turn on Nostr to answer this request."
+msgstr "Чтобы ответить на просьбу, включите Nostr."
+
+msgid "Wants to be in your contacts"
+msgstr "Просьба добавить в контакты"
+
+msgid "Your card was answered"
+msgstr "Ответ на вашу визитку"
+
+msgid "Contact saved. Compare the six words separately."
+msgstr "Контакт сохранён. Сверьте шесть слов отдельно."
+
+msgid "Accepted"
+msgstr "Принято"
+
+msgid "Contact card, key or address"
+msgstr "Визитка, ключ или адрес"
+
+msgid "Copy of the book"
+msgstr "Копия книги"
+
+msgid "Declined"
+msgstr "Отклонено"
+
+msgid "Events"
+msgstr "События"
+
+msgid "Hidden and blocked"
+msgstr "Скрытые и заблокированные"
+
+msgid "Nothing waits for you."
+msgstr "Ничего не ждёт вашего решения."
+
+msgid "The journal lasts until the wallet is closed. Accepted payments stay in “All payments”."
+msgstr "Журнал хранится до закрытия кошелька. Принятые платежи остаются в «Все платежи»."
+
+msgid "Your decisions"
+msgstr "Ваши решения"
+
+msgid "Chat request"
+msgstr "Запрос на переписку"
+
+msgid "Look"
+msgstr "Посмотреть"
