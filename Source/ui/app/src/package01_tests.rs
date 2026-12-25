@@ -460,7 +460,7 @@ fn the_till_and_the_miners_have_tiles_that_turn_them_on() -> Result<(), Box<dyn 
     let settings = app.global::<crate::ui::Settings>();
     let saved = std::rc::Rc::new(std::cell::Cell::new(0));
     let count = saved.clone();
-    settings.on_save(move || count.set(count.get() + 1));
+    settings.on_save(move || { count.set(count.get() + 1); true });
     for (width, phone) in [(1280, false), (360, true)] {
         app.global::<crate::ui::Device>().set_phone(phone);
         window.set_size(PhysicalSize::new(width, 900));
@@ -506,9 +506,12 @@ fn hiding_the_people_tile_closes_the_open_conversation() -> Result<(), Box<dyn s
     let count = closed.clone();
     app.on_chat_closed(move || count.set(count.get() + 1));
     let settings = app.global::<crate::ui::Settings>();
+    crate::keys_tests::draw(&window);
     // another order of the tiles closes nothing, taking the people off does
     for (tiles, expected) in [([2, 1, 3, 4, 7, 8], 0), ([-2, 1, 3, 4, 7, 8], 1), ([1, -2, 3, 4, 7, 8], 1), ([1, 2, 3, 4, 7, 8], 1)] {
         settings.set_home_tiles(crate::model(tiles.to_vec()));
+        slint::platform::update_timers_and_animations();
+        crate::keys_tests::draw(&window);
         slint::platform::update_timers_and_animations();
         assert_eq!(closed.get(), expected, "{tiles:?}");
     }

@@ -2284,6 +2284,40 @@ export component GlauxOfferConfirmation inherits Sheet {
 }
 
 // 0.5.2: after a message key was made: an offer to stand in the address book
+// An empty list of people says what to do: be found, or look who can be
+// found. Publishing always goes through the form and its preview.
+export component BoardStart inherits VerticalLayout {
+    in property <bool> has-key;
+    callback make-key();
+    private property <bool> listed: Marketplace.own-contact == "yes";
+    spacing: 8px;
+    start-publish := Btn {
+        kind: root.listed ? BtnKind.outline : BtnKind.primary; wrap-label: true; min-width: 0px;
+        leading-icon: Icons.announce;
+        text: Marketplace.own-contact == "checking" ? @tr("Checking the board…")
+            : root.listed ? @tr("Show my contact") : @tr("Publish my contact");
+        enabled: !root.has-key || Marketplace.can-open-publication;
+        clicked => {
+            // a new key offers the publication by itself
+            if !root.has-key { root.make-key(); }
+            else if root.listed || !Marketplace.board-enabled { Marketplace.open-service(1); if root.listed { Marketplace.pick(2); } }
+            else { Marketplace.publish-contact(); }
+        }
+    }
+    MarketText {
+        text: Marketplace.show-publish-wait ? Marketplace.board-wait
+            : Marketplace.own-contact == "error" ? @tr("The board did not answer: try again.")
+            : root.listed ? @tr("Your contact is already in the address book of the board.")
+            : @tr("People will find you by name and write to you. Your key and address are not published.");
+        color: Marketplace.own-contact == "error" ? Theme.warn : Theme.muted; font-size: 12px; horizontal-alignment: center;
+    }
+    start-browse := Btn {
+        size: S; wrap-label: true; min-width: 0px; leading-icon: Icons.find;
+        text: @tr("See all published contacts");
+        clicked => { Marketplace.open-service(1); Marketplace.people = true; Marketplace.choose-scope(false); }
+    }
+}
+
 export component PeopleOffer inherits Sheet {
     title: @tr("Do you want to publish your contact?");
     close => { Marketplace.people-offer = false; }

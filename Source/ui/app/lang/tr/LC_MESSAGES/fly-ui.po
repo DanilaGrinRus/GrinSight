@@ -8224,9 +8224,6 @@ msgstr "İzin gerekiyor"
 msgid "Unavailable"
 msgstr "Kullanılamıyor"
 
-msgid "Add a contact by key (npub1…)."
-msgstr "Anahtarla kişi ekleyin (npub1…)."
-
 msgid "Notification history"
 msgstr "Bildirim geçmişi"
 
@@ -10419,9 +10416,6 @@ msgstr "Eklenmedi"
 msgid "Public keys"
 msgstr "Açık anahtarlar"
 
-msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
-msgstr "QR kodunu telefonunuzun kamerasıyla okutup bağlantıyı GrinSight’ta açın veya kartviziti buraya yapıştırın."
-
 msgid "Show in person"
 msgstr "Yüz yüze göster"
 
@@ -10445,9 +10439,6 @@ msgstr "Sohbetler"
 
 msgid "Export book"
 msgstr "Defteri dışa aktar"
-
-msgid "From board"
-msgstr "İlan panosundan"
 
 msgid "GlauxMail only"
 msgstr "Yalnızca GlauxMail"
@@ -10549,9 +10540,6 @@ msgstr "Yalnızca mesajlar. Ödemeler etkilenmez."
 
 msgid "Name, key or address"
 msgstr "Ad, anahtar veya adres"
-
-msgid "Published contacts"
-msgstr "Yayımlanan kişiler"
 
 msgid "Refresh names"
 msgstr "Adları yenile"
@@ -12400,3 +12388,27 @@ msgstr "Yüz yüze takas"
 
 msgid "How the deal goes (optional)"
 msgstr "Anlaşma nasıl yapılır (isteğe bağlı)"
+
+msgid "Find on the board"
+msgstr "Panoda bul"
+
+msgid "Enter a key or address"
+msgstr "Anahtar veya adres gir"
+
+msgid "Other ways"
+msgstr "Diğer yollar"
+
+msgid "Hide other ways"
+msgstr "Diğer yolları gizle"
+
+msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
+msgstr "Kart, kişinizden gelen bir bağlantıdır. QR kodu da onu açar: telefon kamerasıyla tarayın."
+
+msgid "See all published contacts"
+msgstr "Yayımlanan tüm kişileri gör"
+
+msgid "Add a person, or let people find you."
+msgstr "Birini ekleyin ya da insanların sizi bulmasını sağlayın."
+
+msgid "People will find you by name and write to you. Your key and address are not published."
+msgstr "İnsanlar sizi adınızla bulup yazabilir. Anahtarınız ve adresiniz yayımlanmaz."

@@ -2202,6 +2202,8 @@ export component App inherits Window {
             inbox: root.contact-v2-inbox;
             review-request(i) => { root.contact-v2-read(i); }
             show-tool(i) => { root.contact-v2-show-tool(i); }
+            board => { root.finish-sheet(); root.sheet = 0; root.page = 1; Marketplace.open-service(1); Marketplace.people = true; Marketplace.choose-scope(false); }
+            goblin => { root.finish-sheet(); root.sheet = 0; ContactRoutes.goblin(); }
             close => { root.finish-sheet(); }
             add(n, k, a) => { root.contact-add(n, k, a); }
         }

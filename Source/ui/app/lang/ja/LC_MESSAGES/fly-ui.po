@@ -8224,9 +8224,6 @@ msgstr "同意が必要"
 msgid "Unavailable"
 msgstr "利用不可"
 
-msgid "Add a contact by key (npub1…)."
-msgstr "公開鍵（npub1…）で連絡先を追加できます。"
-
 msgid "Notification history"
 msgstr "通知履歴"
 
@@ -10419,9 +10416,6 @@ msgstr "含まれません"
 msgid "Public keys"
 msgstr "公開鍵"
 
-msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
-msgstr "スマホのカメラでQRコードを読み取り、GrinSightでリンクを開くか、ここに名刺を貼り付けてください。"
-
 msgid "Show in person"
 msgstr "直接見せる"
 
@@ -10445,9 +10439,6 @@ msgstr "チャット"
 
 msgid "Export book"
 msgstr "アドレス帳を保存"
-
-msgid "From board"
-msgstr "掲示板から"
 
 msgid "GlauxMail only"
 msgstr "GlauxMail のみ"
@@ -10549,9 +10540,6 @@ msgstr "メッセージのみ。支払いには影響しません。"
 
 msgid "Name, key or address"
 msgstr "名前、鍵、アドレス"
-
-msgid "Published contacts"
-msgstr "公開された連絡先"
 
 msgid "Refresh names"
 msgstr "名前を更新"
@@ -12400,3 +12388,27 @@ msgstr "対面での物々交換"
 
 msgid "How the deal goes (optional)"
 msgstr "取引の方法（任意）"
+
+msgid "Find on the board"
+msgstr "掲示板で探す"
+
+msgid "Enter a key or address"
+msgstr "キーまたはアドレスを入力"
+
+msgid "Other ways"
+msgstr "その他の方法"
+
+msgid "Hide other ways"
+msgstr "その他の方法を隠す"
+
+msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
+msgstr "カードは相手から届くリンクです。QR コードでも開けます。スマートフォンのカメラで読み取ってください。"
+
+msgid "See all published contacts"
+msgstr "公開中の連絡先をすべて見る"
+
+msgid "Add a person, or let people find you."
+msgstr "相手を追加するか、見つけてもらいましょう。"
+
+msgid "People will find you by name and write to you. Your key and address are not published."
+msgstr "名前で見つけて連絡してもらえます。キーとアドレスは公開されません。"

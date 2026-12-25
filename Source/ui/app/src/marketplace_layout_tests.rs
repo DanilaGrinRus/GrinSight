@@ -375,7 +375,7 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     paint();
     input(&app, "Listing title")?.set_accessible_value("Used camera");
     input(&app, "Description")?.set_accessible_value("Still works.");
-    input(&app, "Price in GRIN")?.set_accessible_value("120");
+    in_scroll(&app, "Price in GRIN", input, &paint)?.set_accessible_value("120");
     // Selecting an icon and editing the preview never publish a listing.
     paint();
     assert_eq!(m.invoke_board_icons().row_count(), 40);
@@ -1249,7 +1249,6 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
         assert!(control.size().height >= 36., "{name} is too small to press");
     }
     assert!(button(&app, "Settings").is_err());
-    assert!(button(&app, "My contact card").is_err());
     assert!(ElementHandle::find_by_accessible_label(&app, "v0.4.9").next().is_none());
     button(&app, "Payments")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 21);
@@ -1263,7 +1262,7 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     for name in ["Connection", "Details", "Problems", "Manage coins", "Settings", "Help"] {
         assert!(inside(&button(&app, name)?), "{name} leaves the screen");
     }
-    button(&app, "My contact card")?;
+    button(&app, "Show the card and its QR code")?;
     assert!(button(&app, "Send").is_err());
     button(&app, "Settings")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 16);

@@ -4086,9 +4086,6 @@ msgstr "Нужно согласие"
 msgid "Unavailable"
 msgstr "Недоступно"
 
-msgid "Add a contact by key (npub1…)."
-msgstr "Добавьте контакт по ключу npub1…"
-
 msgid "Notification history"
 msgstr "Прошлые уведомления"
 
@@ -5412,9 +5409,6 @@ msgstr "Не включён"
 msgid "Public keys"
 msgstr "Открытые ключи"
 
-msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
-msgstr "Наведите камеру телефона на QR-код и откройте ссылку в GrinSight или вставьте визитку сюда."
-
 msgid "Show in person"
 msgstr "Показать лично"
 
@@ -5438,9 +5432,6 @@ msgstr "Беседы"
 
 msgid "Export book"
 msgstr "Сохранить книгу"
-
-msgid "From board"
-msgstr "С доски"
 
 msgid "GlauxMail only"
 msgstr "Только GlauxMail"
@@ -5534,9 +5525,6 @@ msgstr "Только сообщения. Платежи продолжат по�
 
 msgid "Name, key or address"
 msgstr "Имя, ключ или адрес"
-
-msgid "Published contacts"
-msgstr "Опубликованные контакты"
 
 msgid "Refresh names"
 msgstr "Обновить имена"
@@ -6437,3 +6425,27 @@ msgstr "Офлайн-бартер"
 
 msgid "How the deal goes (optional)"
 msgstr "Как проходит сделка (необязательно)"
+
+msgid "Find on the board"
+msgstr "Найти на доске"
+
+msgid "Enter a key or address"
+msgstr "Ввести ключ или адрес"
+
+msgid "Other ways"
+msgstr "Другие способы"
+
+msgid "Hide other ways"
+msgstr "Скрыть другие способы"
+
+msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
+msgstr "Визитка — это ссылка от вашего контакта. QR-код тоже подойдёт: наведите на него камеру телефона."
+
+msgid "See all published contacts"
+msgstr "Посмотреть все опубликованные контакты"
+
+msgid "Add a person, or let people find you."
+msgstr "Добавьте человека или дайте людям найти вас."
+
+msgid "People will find you by name and write to you. Your key and address are not published."
+msgstr "Люди найдут вас по имени и напишут. Ключ и адрес не публикуются."

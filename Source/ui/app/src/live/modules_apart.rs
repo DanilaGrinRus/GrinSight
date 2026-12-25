@@ -1004,7 +1004,7 @@ mod tests {
             facts.nostr_off = off;
             crate::show_sync(&app, &facts, &Default::default());
             frames(2);
-            assert!(has(&format!("Добавьте контакт по ключу npub1…\nNostr · {route}")), "{route}");
+            assert!(has(&format!("Добавьте человека или дайте людям найти вас.\nNostr · {route}")), "{route}");
         }
         let market = app.global::<Marketplace>();
         market.set_board_available(true);
@@ -1049,12 +1049,12 @@ mod tests {
         frames(3);
         assert!(has("в резерве 0.50") && has("созревает 0.25"));
         assert!(has("Переписка · 3"));
-        let book = ElementHandle::find_by_element_id(&app, "ConversationCard::narrow-book").next().ok_or("narrow address book")?;
+        let book = ElementHandle::find_by_element_id(&app, "ConversationCard::people-start").next().ok_or("what to do with no people")?;
         let chat = ElementHandle::find_by_element_id(&app, "Dashboard::flow-conversation").next().ok_or("chat panel")?;
         assert!(book.absolute_position().x >= chat.absolute_position().x);
         assert!(book.absolute_position().x + book.size().width <= chat.absolute_position().x + chat.size().width);
         capture("notices.bmp")?;
-        press(&app, "Журнал уведомлений · 0")?;
+        press(&app, "Прошлые уведомления · 0")?;
         frames(2);
         assert_eq!(seen.get(), -1);
         assert_eq!(activity.get_open(), 4);
@@ -1063,7 +1063,7 @@ mod tests {
         activity.set_open(-1);
         app.global::<Settings>().set_notices_muted(true);
         frames(2);
-        assert!(!has("Переписка · 3") && has("Журнал уведомлений · 0"));
+        assert!(!has("Переписка · 3") && has("Прошлые уведомления · 0"));
         app.global::<Commands>().set_open(true);
         press(&app, "Что умеет строка")?;
         assert!(app.global::<Commands>().get_guide() && !app.global::<Commands>().get_open());
@@ -1210,7 +1210,7 @@ mod tests {
         }
         let journal = app.global::<crate::ui::Activity>();
         crate::live::notices::wire(&app);
-        press(&app, "Журнал уведомлений · 0")?;
+        press(&app, "Прошлые уведомления · 0")?;
         frames(3);
         assert_eq!(journal.get_open(), 4);
         press(&app, "Настройки активности")?;

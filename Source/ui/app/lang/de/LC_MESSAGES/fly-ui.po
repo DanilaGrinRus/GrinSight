@@ -8224,9 +8224,6 @@ msgstr "Zustimmung nötig"
 msgid "Unavailable"
 msgstr "Nicht verfügbar"
 
-msgid "Add a contact by key (npub1…)."
-msgstr "Kontakt per Schlüssel (npub1…) hinzufügen."
-
 msgid "Notification history"
 msgstr "Benachrichtigungsverlauf"
 
@@ -10419,9 +10416,6 @@ msgstr "Nicht enthalten"
 msgid "Public keys"
 msgstr "Öffentliche Schlüssel"
 
-msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
-msgstr "Scanne den QR-Code mit der Handykamera und öffne den Link in GrinSight oder füge die Karte hier ein."
-
 msgid "Show in person"
 msgstr "Persönlich zeigen"
 
@@ -10445,9 +10439,6 @@ msgstr "Chats"
 
 msgid "Export book"
 msgstr "Adressbuch exportieren"
-
-msgid "From board"
-msgstr "Vom Markt"
 
 msgid "GlauxMail only"
 msgstr "Nur GlauxMail"
@@ -10549,9 +10540,6 @@ msgstr "Nur Nachrichten. Zahlungen bleiben möglich."
 
 msgid "Name, key or address"
 msgstr "Name, Schlüssel oder Adresse"
-
-msgid "Published contacts"
-msgstr "Öffentliche Kontakte"
 
 msgid "Refresh names"
 msgstr "Namen aktualisieren"
@@ -12400,3 +12388,27 @@ msgstr "Tausch vor Ort"
 
 msgid "How the deal goes (optional)"
 msgstr "So läuft das Geschäft ab (optional)"
+
+msgid "Find on the board"
+msgstr "Auf dem Anzeigenbrett finden"
+
+msgid "Enter a key or address"
+msgstr "Schlüssel oder Adresse eingeben"
+
+msgid "Other ways"
+msgstr "Andere Wege"
+
+msgid "Hide other ways"
+msgstr "Andere Wege ausblenden"
+
+msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
+msgstr "Die Karte ist ein Link von Ihrem Kontakt. Auch ein QR-Code öffnet sie: Scannen Sie ihn mit der Handykamera."
+
+msgid "See all published contacts"
+msgstr "Alle veröffentlichten Kontakte ansehen"
+
+msgid "Add a person, or let people find you."
+msgstr "Fügen Sie jemanden hinzu oder lassen Sie sich finden."
+
+msgid "People will find you by name and write to you. Your key and address are not published."
+msgstr "Andere finden Sie per Namen und schreiben Ihnen. Schlüssel und Adresse werden nicht veröffentlicht."

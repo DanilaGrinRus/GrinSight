@@ -270,7 +270,7 @@ fn send_offers_first_the_contacts_paid_last() -> Result<(), Box<dyn std::error::
         app.set_send_ways_open(false);
         app.set_send_to(-1);
         screen.draw(width, height);
-        labelled(&app, "To")?;
+        labelled(&app, "Contact list")?;
         labelled(&app, "Ed")?;
         assert!(labelled(&app, "Flo").is_err() && labelled(&app, "Paid recently").is_err(), "the first five at width {width}");
         app.set_send_recent(crate::model(vec![6, 2]));

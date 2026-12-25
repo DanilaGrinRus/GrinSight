@@ -1,6 +1,7 @@
-import { FormError, Divider, Btn, Heading, Muted, Icons, Icon, IconBtn, Segment, ContactPeerHint } from "parts.slint";
+import { FormError, Divider, Btn, Heading, Muted, Icons, Icon, IconBtn, Segment, ContactPeerHint, BtnKind, BtnSize } from "parts.slint";
 import { ChatRequests } from "request-state.slint";
 import { ContactRoutes, LinkChannels } from "contact-routes.slint";
+import { Marketplace } from "marketplace.slint";
 import { Theme, Device, Files, Settings, Glaux } from "theme.slint";
 import { Field, QrView, Sheet, WalletCheckBox } from "flows.slint";
 
@@ -664,6 +665,14 @@ export component ContactSheet inherits Sheet {
     in property <[string]> inbox;
     callback review-request(int);
     callback show-tool(int);
+    callback board();
+    callback goblin();
+    // The fields are for a card already read and for the one who types a key;
+    // a refused save leaves them in place.
+    private property <bool> by-hand;
+    init => { if root.name != "" || root.npub != "" || root.address != "" { root.by-hand = true; } }
+    private property <bool> form: root.editing || root.card-filled || root.by-hand || root.duplicate != "";
+    private property <bool> other-ways;
     // 0.5.0: the files of the wallet's folder a card can be taken from
     private property <bool> card-picking: false;
     private property <[string]> card-files;
@@ -673,7 +682,7 @@ export component ContactSheet inherits Sheet {
     in property <string> previous-address;
     in property <bool> can-update-address;
     private property <bool> confirming-update: false;
-    changed npub => { root.confirming-update = false; }
+    changed npub => { root.confirming-update = false; if root.npub != "" { root.by-hand = true; } }
     changed previous-address => { root.confirming-update = false; }
     changed address => { root.confirming-update = false; }
     // O64: a contact that is there already is changed in the same window:
@@ -701,12 +710,15 @@ export component ContactSheet inherits Sheet {
     in-out property <bool> comparing;
     private property <bool> check-only: root.comparing && root.editing;
     title: root.check-only ? @tr("Compare the check code") : root.editing ? @tr("Change the contact") : @tr("New contact");
-    if !root.editing && !root.card-filled: Muted {
-        text: @tr("Scan the QR with your phone camera and open the link in GrinSight, or paste the card here.");
-        wrap: word-wrap;
+    // Three ways that serve almost everybody, the most used first
+    if !root.editing && !root.form && Marketplace.board-available: board-way := Btn {
+        kind: BtnKind.primary; size: BtnSize.L; leading-icon: Icons.announce;
+        text: @tr("Find on the board"); enabled: !root.busy;
+        clicked => { root.board(); }
     }
-    if !root.editing: Btn {
-        size: S;
+    if !root.editing: paste-way := Btn {
+        kind: root.form || Marketplace.board-available ? BtnKind.outline : BtnKind.primary; size: root.form ? BtnSize.S : BtnSize.L;
+        leading-icon: Icons.contact-card;
         text: @tr("Paste contact card");
         enabled: !root.busy;
         clicked => {
@@ -716,8 +728,31 @@ export component ContactSheet inherits Sheet {
             card-clipboard.text = "";
         }
     }
+    if !root.editing && !root.form: key-way := Btn {
+        size: BtnSize.L; leading-icon: Icons.key;
+        text: @tr("Enter a key or address"); enabled: !root.busy;
+        clicked => { root.by-hand = true; }
+    }
+    if !root.editing && !root.form: Muted {
+        text: @tr("The card is a link from your contact. A QR code opens it too: scan it with the phone camera."); wrap: word-wrap; font-size: 12px;
+    }
+    // what somebody has already sent comes before the seldom used ways
+    if !root.editing && root.signed-ready && root.inbox.length > 0: VerticalLayout {
+        spacing: 6px;
+        for item[i] in root.inbox: Btn {
+            size: S; enabled: !root.busy; text: item; clicked => { root.review-request(i); }
+        }
+    }
+    if !root.editing && !root.card-filled: HorizontalLayout {
+        alignment: start;
+        more-ways := Btn {
+            size: S; kind: BtnKind.text; link-arrow: false;
+            text: root.other-ways ? @tr("Hide other ways") : @tr("Other ways");
+            clicked => { root.other-ways = !root.other-ways; root.card-picking = false; }
+        }
+    }
     // 0.5.0: a card someone saved as a file and passed on, from the wallet's folder
-    if !root.editing && Files.reachable: Btn {
+    if !root.editing && root.other-ways && Files.reachable: Btn {
         size: S;
         text: root.card-picking ? @tr("Close the list") : @tr("From a file");
         enabled: !root.busy;
@@ -725,7 +760,7 @@ export component ContactSheet inherits Sheet {
             if (root.card-picking) { root.card-picking = false; } else { root.card-files = Files.list(); root.card-picking = true; }
         }
     }
-    if !root.editing && root.card-picking: VerticalLayout {
+    if !root.editing && root.other-ways && root.card-picking: VerticalLayout {
         spacing: 4px;
         if root.card-files.length == 0: Muted { text: @tr("No files yet. Put a .txt or .slatepack file into this folder: ") + Files.folder; font-size: 12px; }
         for name[i] in root.card-files: Btn {
@@ -737,15 +772,12 @@ export component ContactSheet inherits Sheet {
             }
         }
     }
-    if !root.editing && root.signed-ready: VerticalLayout {
+    if !root.editing && root.other-ways: VerticalLayout {
         spacing: 6px;
-        Btn { size: S; enabled: !root.busy; text: @tr("Signed requests via Nostr"); clicked => { root.review-request(-1); } }
-        Btn { size: S; enabled: !root.busy; text: @tr("My contact card"); clicked => { root.show-tool(1); } }
-        Btn { size: S; enabled: !root.busy; text: @tr("Saved cards"); clicked => { root.show-tool(2); } }
-        Btn { size: S; enabled: !root.busy; text: @tr("Move identity"); clicked => { root.show-tool(3); } }
-        for item[i] in root.inbox: Btn {
-            size: S; enabled: !root.busy; text: item; clicked => { root.review-request(i); }
-        }
+        Btn { size: S; enabled: !root.busy; text: @tr("Find by name") + " · Goblin"; clicked => { root.goblin(); } }
+        if root.signed-ready: Btn { size: S; enabled: !root.busy; text: @tr("Saved cards"); clicked => { root.show-tool(2); } }
+        if root.signed-ready: Btn { size: S; enabled: !root.busy; text: @tr("Signed requests via Nostr"); clicked => { root.review-request(-1); } }
+        if root.signed-ready: Btn { size: S; enabled: !root.busy; text: @tr("Move identity"); clicked => { root.show-tool(3); } }
     }
     card-clipboard := TextInput { width: 0px; height: 0px; visible: false; }
     if root.card-filled: Heading { text: @tr("Filled in from a contact card"); font-size: 15px; wrap: word-wrap; }
@@ -762,11 +794,11 @@ export component ContactSheet inherits Sheet {
     if root.duplicate != "": Muted { text: root.duplicate; }
     if root.editing && !root.check-only: Muted { text: @tr("The name and the wallet address can be changed. The message key cannot: with another key it is another contact — add that one and delete this."); }
     if root.check-only: Heading { text: root.name; font-size: 16px; wrap: word-wrap; }
-    if root.duplicate == "" && !root.check-only: Field { label: @tr("Name"); hint: @tr("what you call them"); text <=> root.name; }
-    if !root.editing && root.duplicate == "": Field { label: @tr("Message key"); hint: "npub1…"; plain: true; with-paste: true; text <=> root.npub; }
+    if root.form && root.duplicate == "" && !root.check-only: Field { label: @tr("Name"); hint: @tr("what you call them"); text <=> root.name; }
+    if root.form && !root.editing && root.duplicate == "": Field { label: @tr("Message key"); hint: "npub1…"; plain: true; with-paste: true; text <=> root.npub; }
     grin-address-field := Field {
         // comparing: the field is in the way unless the address is still to be saved
-        private property <bool> wanted: root.duplicate == "" && !(root.check-only && root.can-compare);
+        private property <bool> wanted: root.form && root.duplicate == "" && !(root.check-only && root.can-compare);
         visible: self.wanted;
         min-height: self.wanted ? self.preferred-height : 0px;
         max-height: self.wanted ? 1000px : 0px;
@@ -935,7 +967,7 @@ export component ContactSheet inherits Sheet {
         }
     }
     if root.error != "": FormError { text: root.error; }
-    if root.duplicate == "" && !(root.check-only && root.can-compare): Btn {
+    if root.form && root.duplicate == "" && !(root.check-only && root.can-compare): Btn {
         kind: primary;
         size: L;
         busy: root.busy;

@@ -1866,6 +1866,9 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             assert_eq!((app.get_sheet(), app.get_send_amount().as_str(), app.get_send_to()), (1, "120", -1), "{lang} {width}");
             app.set_sheet(0);
             shot("closed")?;
+            // the conversation was drawn anew: what is seldom needed is folded again
+            if !seen(tr("Link the payment", "Привязать платёж")) { press(tr("More options", "Дополнительно"))?; }
+            slint::platform::update_timers_and_animations();
             press(tr("Link the payment", "Привязать платёж"))?;
             shot("deal-link")?;
             // one payment is free: the other two of the same sum belong to their deals

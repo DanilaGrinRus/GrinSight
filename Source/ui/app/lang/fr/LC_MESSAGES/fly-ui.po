@@ -8224,9 +8224,6 @@ msgstr "Accord requis"
 msgid "Unavailable"
 msgstr "Indisponible"
 
-msgid "Add a contact by key (npub1…)."
-msgstr "Ajoutez un contact avec sa clé (npub1…)."
-
 msgid "Notification history"
 msgstr "Historique des notifications"
 
@@ -10419,9 +10416,6 @@ msgstr "Non inclus"
 msgid "Public keys"
 msgstr "Clés publiques"
 
-msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
-msgstr "Scannez le code QR avec votre téléphone et ouvrez le lien dans GrinSight, ou collez la carte ici."
-
 msgid "Show in person"
 msgstr "En personne"
 
@@ -10445,9 +10439,6 @@ msgstr "Discussions"
 
 msgid "Export book"
 msgstr "Exporter le carnet"
-
-msgid "From board"
-msgstr "Du tableau"
 
 msgid "GlauxMail only"
 msgstr "GlauxMail uniquement"
@@ -10549,9 +10540,6 @@ msgstr "Uniquement les messages. Les paiements restent possibles."
 
 msgid "Name, key or address"
 msgstr "Nom, clé ou adresse"
-
-msgid "Published contacts"
-msgstr "Contacts publiés"
 
 msgid "Refresh names"
 msgstr "Actualiser les noms"
@@ -12400,3 +12388,27 @@ msgstr "Troc en personne"
 
 msgid "How the deal goes (optional)"
 msgstr "Comment se fait l’échange (facultatif)"
+
+msgid "Find on the board"
+msgstr "Trouver sur le tableau"
+
+msgid "Enter a key or address"
+msgstr "Saisir une clé ou une adresse"
+
+msgid "Other ways"
+msgstr "Autres moyens"
+
+msgid "Hide other ways"
+msgstr "Masquer les autres moyens"
+
+msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
+msgstr "La carte est un lien envoyé par votre contact. Un code QR l’ouvre aussi : scannez-le avec l’appareil photo du téléphone."
+
+msgid "See all published contacts"
+msgstr "Voir tous les contacts publiés"
+
+msgid "Add a person, or let people find you."
+msgstr "Ajoutez quelqu’un ou laissez-vous trouver."
+
+msgid "People will find you by name and write to you. Your key and address are not published."
+msgstr "On vous trouvera par votre nom et on vous écrira. Votre clé et votre adresse ne sont pas publiées."

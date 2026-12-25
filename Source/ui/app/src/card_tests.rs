@@ -256,7 +256,7 @@ fn a_contact_card_goes_to_a_file_and_comes_back_from_one() -> Result<(), Box<dyn
     });
     app.set_phone_tab(3);
     screen.paint(360);
-    button(&app, "My contact card")?.invoke_accessible_default_action();
+    button(&app, "Show the card and its QR code")?.invoke_accessible_default_action();
     screen.paint(360);
     button(&app, "QR code to a file")?;
     button(&app, "To a file")?.invoke_accessible_default_action();
@@ -274,6 +274,9 @@ fn a_contact_card_goes_to_a_file_and_comes_back_from_one() -> Result<(), Box<dyn
     });
     app.global::<Files>().on_load(move |_| format!("{other}\n").into());
     app.set_sheet(6);
+    screen.paint(360);
+    assert!(button(&app, "From a file").is_err() && button(&app, "Save contact").is_err(), "only the main ways at first");
+    button(&app, "Other ways")?.invoke_accessible_default_action();
     screen.paint(360);
     button(&app, "From a file")?.invoke_accessible_default_action();
     assert_eq!(listed.get(), 1);
@@ -375,6 +378,8 @@ fn a_move_is_reached_from_the_contacts_window_and_waits_for_consent() -> Result<
     app.on_contact_v2_show_tool(move |tool| seen.set(tool));
     app.set_sheet(6);
     app.set_contact_v2_available(true);
+    screen.paint(360);
+    button(&app, "Other ways")?.invoke_accessible_default_action();
     screen.paint(360);
     button(&app, "Move identity")?.invoke_accessible_default_action();
     assert_eq!(asked.get(), 3);
@@ -611,7 +616,7 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     // The contact card is also available under «More».
     app.set_phone_tab(3);
     screen.paint(360);
-    button(&app, "My contact card")?.invoke_accessible_default_action();
+    button(&app, "Show the card and its QR code")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 23);
     screen.paint(360);
     button(&app, "Copy the card")?.invoke_accessible_default_action();
@@ -2649,8 +2654,7 @@ fn instrument_send_to_a_contact_is_whom_how_much_and_send() -> Result<(), Box<dy
         app.set_send_to(0);
         app.set_sheet(1);
         screen.paint(width);
-        button(&app, "Next")?.invoke_accessible_default_action();
-        screen.paint(width);
+        // the person is known already: nothing stands between them and the amount
         element(&app, "SendSheet::send-amount-field")?;
         button(&app, "Next: check")?;
         assert!(element(&app, "SendSheet::route-bar").is_err());
@@ -3808,6 +3812,107 @@ fn deleting_a_contact_and_clearing_the_chat_keep_separate_confirmations() -> Res
         assert_eq!(removed.get(), Some(1));
         assert_eq!(cleared.get(), None);
         assert_eq!(app.get_remove_asking(), -1);
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_new_contact_begins_with_three_ways_and_the_fields_come_when_asked() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("card_tests::a_new_contact_begins_with_three_ways_and_the_fields_come_when_asked");
+    let screen = Screen::new()?;
+    for width in [1280u16, 360] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        let market = app.global::<crate::ui::Marketplace>();
+        market.set_board_available(true);
+        app.set_contact_v2_available(true);
+        app.set_sheet(6);
+        screen.paint(width);
+        let top = |label: &str| -> TestResult<f32> { Ok(button(&app, label)?.absolute_position().y) };
+        assert!(top("Find on the board")? < top("Paste contact card")? && top("Paste contact card")? < top("Enter a key or address")?);
+        if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+            crate::set_language(&app, "ru");
+            screen.paint(width);
+            crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("new-contact-{width}.bmp")))?;
+            crate::set_language(&app, "en");
+            screen.paint(width);
+        }
+        for hidden in ["Save contact", "From a file", "Saved cards", "Move identity", "Signed requests via Nostr"] {
+            assert!(button(&app, hidden).is_err(), "{hidden} at {width}px");
+        }
+        button(&app, "Other ways")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "Saved cards")?;
+        button(&app, "Enter a key or address")?.invoke_accessible_default_action();
+        screen.paint(width);
+        button(&app, "Save contact")?;
+        app.set_sheet(0);
+        screen.paint(width);
+        app.set_sheet(6);
+        screen.paint(width);
+        button(&app, "Find on the board")?.invoke_accessible_default_action();
+        assert_eq!((app.get_sheet(), app.get_page()), (0, 1));
+        assert!(market.get_people() && market.get_modules_open(), "the board opens on people");
+        app.hide()?;
+    }
+    Ok(())
+}
+
+#[test]
+fn an_empty_list_of_people_offers_to_be_found_and_to_look_around() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("card_tests::an_empty_list_of_people_offers_to_be_found_and_to_look_around");
+    let screen = Screen::new()?;
+    for width in [1280u16, 360] {
+        let app = screen.open(width)?;
+        crate::set_language(&app, "en");
+        app.set_contacts(crate::model(Vec::new()));
+        app.set_contact_names(crate::model(Vec::new()));
+        app.set_live(true);
+        let market = app.global::<crate::ui::Marketplace>();
+        market.set_board_available(true);
+        market.set_board_enabled(true);
+        market.set_board_phase("ready".into());
+        let keys = Rc::new(Cell::new(0));
+        let made = keys.clone();
+        app.on_make_identity(move || made.set(made.get() + 1));
+        let asked = Rc::new(Cell::new(0));
+        let seen = asked.clone();
+        market.on_check_own_contact(move || seen.set(seen.get() + 1));
+        app.set_identity_made(false);
+        screen.paint(width);
+        if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+            crate::set_language(&app, "ru");
+            screen.paint(width);
+            crate::snapshot::draw(&screen.window, &std::path::Path::new(&dir).join(format!("no-people-{width}.bmp")))?;
+            crate::set_language(&app, "en");
+            screen.paint(width);
+        }
+        let shown: &[&str] = if width == 360 { &["Publish my contact", "See all published contacts"] }
+            else { &["Publish my contact", "See all published contacts", "Add a contact"] };
+        for &label in shown {
+            let item = button(&app, label)?;
+            assert!(item.absolute_position().x >= 0. && item.absolute_position().x + item.size().width <= f32::from(width), "{label} at {width}px");
+        }
+        // without a key there is nothing to publish yet: the key comes first
+        element(&app, "BoardStart::start-publish")?.invoke_accessible_default_action();
+        assert_eq!((keys.get(), asked.get()), (1, 0));
+        app.set_identity_made(true);
+        screen.paint(width);
+        element(&app, "BoardStart::start-publish")?.invoke_accessible_default_action();
+        assert_eq!((keys.get(), asked.get()), (1, 1), "the board is asked, nothing is sent");
+        assert!(!market.get_compose());
+        market.set_own_contact("yes".into());
+        screen.paint(width);
+        assert!(button(&app, "Show my contact").is_ok() && button(&app, "Publish my contact").is_err());
+        element(&app, "BoardStart::start-browse")?.invoke_accessible_default_action();
+        assert!(market.get_people() && market.get_modules_open());
+        // the page of people says the same instead of an empty list
+        market.set_modules_open(false);
+        app.global::<crate::ui::People>().set_open(true);
+        screen.paint(width);
+        let offers = ElementHandle::find_by_element_id(&app, "BoardStart::start-browse").count();
+        assert!(offers >= 2, "{offers} at {width}px");
         app.hide()?;
     }
     Ok(())

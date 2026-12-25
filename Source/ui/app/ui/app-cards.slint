@@ -11,7 +11,7 @@ import { ChatBox, ChatRead, ChatLine, ContactCheckAction, ContactPhraseFeedback,
 import { AddressLine, Sheet, TextBox, Field, QrView } from "flows.slint";
 import { ConnectionCheck, ConnectionReturnOffer } from "connection.slint";
 import { FlowSigns } from "flow.slint";
-import { Marketplace, BackupStatus, ModuleSettings } from "marketplace.slint";
+import { Marketplace, BackupStatus, ModuleSettings, BoardStart } from "marketplace.slint";
 import { Waiting, Contact, SyncRow } from "app-types.slint";
 import { FoldHeading, Toggle } from "app-login.slint";
 import { StatusCell } from "app-status.slint";
@@ -287,6 +287,8 @@ export component Avatar inherits Rectangle {
 // O75: the contacts on a phone: a line each, its time and what is new;
 // "⋯" opens the actions on it from the bottom of the screen.
 export component ContactsCard inherits Card {
+    in property <bool> has-key;
+    callback make-key();
     in property <[Contact]> contacts;
     callback open(int);
     callback chat(int);
@@ -307,7 +309,9 @@ export component ContactsCard inherits Card {
             text: @tr("Chat requests") + (ChatRequests.incoming.length > 0 ? " · " + ChatRequests.incoming.length : "");
             clicked => { ChatRequests.show(false); }
         }
-        if root.contacts.length == 0: Muted { text: @tr("No contacts yet."); font-size: 14px; }
+        if root.contacts.length == 0: Muted { text: @tr("Add a person, or let people find you."); font-size: 14px; wrap: word-wrap; }
+        if root.contacts.length == 0 && Marketplace.board-available: BoardStart { has-key: root.has-key; make-key => { root.make-key(); } }
+        if root.contacts.length == 0: first-person := Btn { kind: Marketplace.board-available ? BtnKind.outline : BtnKind.primary; text: @tr("Add a contact"); leading-icon: Icons.plus; clicked => { root.open(6); } }
         for c[i] in root.contacts: Rectangle {
             visible: i < ContactRoutes.size(root.contacts.length);
             height: self.visible ? 64px : 0px;
@@ -390,6 +394,8 @@ export component ConversationCard inherits Card {
     in property <bool> choosing-contact;
     callback collapse();
     // A folded draft belongs to its contact, never to the next list slot.
+    in property <bool> has-key;
+    callback make-key();
     private property <string> folded-key;
     private property <string> folded-draft;
     changed chat-key => { if root.chat-key == "" { root.inline-draft = ""; } }
@@ -450,22 +456,25 @@ export component ConversationCard inherits Card {
                     ? (Lamps.nostr != "" ? Lamps.nostr : @tr("Unavailable"))
                     : Lamps.nostr-route == "direct" ? @tr("Direct")
                     : Lamps.nostr-route == "socks5" ? "SOCKS5" : @tr("via Tor");
-                text: (root.contacts.length == 0 ? @tr("Add a contact by key (npub1…).")
+                text: (root.contacts.length == 0 ? @tr("Add a person, or let people find you.")
                     : @tr("Choose a contact to open the conversation.")) + "\nNostr · " + self.route;
                 accessible-role: text;
                 accessible-label: self.text;
                 font-size: root.width < 400px ? 13px : 14px;
                 horizontal-alignment: center;
             }
-            // 0.5.2: an empty place says what to do first
-            // 0.5.3B: and the address book beside it, in every interface
+            // An empty place says what to do: be found, look who can be found, or add someone
+            if root.contacts.length == 0 && Marketplace.board-available: HorizontalLayout {
+                alignment: center;
+                people-start := BoardStart { width: min(320px, root.width - 32px); has-key: root.has-key; make-key => { root.make-key(); } }
+            }
             HorizontalLayout {
                 alignment: center;
                 spacing: 8px;
-                if root.contacts.length == 0: first-contact := Btn { kind: primary; text: @tr("Add a contact"); leading-icon: Icons.plus; clicked => { root.open(6); } }
-                if !Device.phone && (root.width >= 400px || root.contacts.length > 0): Btn { text: @tr("Address book"); clicked => { root.open(14); } }
+                if root.contacts.length == 0: first-contact := Btn { kind: Marketplace.board-available ? BtnKind.outline : BtnKind.primary; text: @tr("Add a contact"); leading-icon: Icons.plus; clicked => { root.open(6); } }
+                if !Device.phone && (root.contacts.length > 0 || (!Marketplace.board-available && root.width >= 400px)): Btn { text: @tr("Address book"); clicked => { root.open(14); } }
             }
-            if !Device.phone && root.width < 400px && root.contacts.length == 0: HorizontalLayout {
+            if !Device.phone && root.width < 400px && root.contacts.length == 0 && !Marketplace.board-available: HorizontalLayout {
                 alignment: center;
                 narrow-book := Btn { text: @tr("Address book"); clicked => { root.open(14); } }
             }

@@ -1,4 +1,4 @@
-import { Divider, Card, Btn, Chip, Muted, Ground, Icons, IconBtn, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
+import { Divider, Card, Btn, Chip, Heading, Muted, Ground, Icons, IconBtn, GrinSign, BtnKind, OpCancelLine, CountBadge } from "parts.slint";
 import { People, PeoplePage } from "people.slint";
 import { PrivacyButton, BalanceEye } from "privacy.slint";
 import { ContactRoutes } from "contact-routes.slint";
@@ -21,7 +21,7 @@ import { ConnectionCheck, ConnectionReturnOffer, ConnectionSetupCard } from "con
 import { Welcome } from "welcome.slint";
 import { Commands, CommandPanel, FlowRail, CommandLine, WayTile, FeedRow, NoteRow, FilterPill, FlowSigns } from "flow.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
-import { Marketplace, CommunicationTabs, BoardPanel } from "marketplace.slint";
+import { Marketplace, CommunicationTabs, BoardPanel, BoardStart } from "marketplace.slint";
 import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
 import { FoldHeading } from "app-login.slint";
@@ -868,6 +868,8 @@ export component Dashboard inherits Rectangle {
                             }
                             if !root.flow-chat && ContactRoutes.size(root.contacts.length) > 5: HorizontalLayout { alignment: end; Btn { size: S; kind: text; text: @tr("All contacts") + " · " + ContactRoutes.size(root.contacts.length); clicked => { root.open(14); } } }
                             flow-conversation := ConversationCard {
+                                has-key: root.identity-made;
+                                make-key => { root.make-identity(); }
                                 compact-empty: true;
                                 choosing-contact: root.choosing-chat && ContactRoutes.size(root.contacts.length) > 1;
                                 collapse => { root.choosing-chat = false; root.close-chat(); }
@@ -1061,6 +1063,14 @@ export component Dashboard inherits Rectangle {
                     add-contact => { root.open(6); }
                     receive => { InvoiceFor.name = ""; root.open(4); }
                 }
+                if root.in-main && root.compact-nav && root.contacts.length == 0 && Marketplace.board-available: Card {
+                    VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        Heading { text: @tr("People"); font-size: 16px; }
+                        BoardStart { has-key: root.identity-made; make-key => { root.make-identity(); } }
+                    }
+                }
                 if root.in-main: VerticalLayout {
                     spacing: 6px;
                     HomeTiles {
@@ -1116,11 +1126,13 @@ export component Dashboard inherits Rectangle {
                 }
                 if Marketplace.board-available && root.in-contacts: CommunicationTabs {}
                 if Marketplace.board-available && Marketplace.tab != 0 && root.in-contacts: BoardPanel { personal: Marketplace.tab == 2; }
-                if (!Marketplace.board-available || Marketplace.tab == 0) && root.in-contacts: ContactsCard { contacts: root.contacts; open(n) => { root.open(n); } chat(i) => { root.chat(i); } menu(i) => { root.contact-menu(i); } }
+                if (!Marketplace.board-available || Marketplace.tab == 0) && root.in-contacts: ContactsCard { has-key: root.identity-made; make-key => { root.make-identity(); } contacts: root.contacts; open(n) => { root.open(n); } chat(i) => { root.chat(i); } menu(i) => { root.contact-menu(i); } }
             }
         }
     }
         if People.open: PeoplePage {
+            has-key: root.identity-made;
+            make-key => { root.make-identity(); }
             x: root.narrow ? 0px : 100px;
             width: root.width - self.x;
             y: 0px;

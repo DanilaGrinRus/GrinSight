@@ -8224,9 +8224,6 @@ msgstr "需要授权"
 msgid "Unavailable"
 msgstr "不可用"
 
-msgid "Add a contact by key (npub1…)."
-msgstr "通过公钥 (npub1…) 添加联系人。"
-
 msgid "Notification history"
 msgstr "通知记录"
 
@@ -10419,9 +10416,6 @@ msgstr "未包含"
 msgid "Public keys"
 msgstr "公钥"
 
-msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
-msgstr "用手机相机扫描二维码并在 GrinSight 中打开链接，或在此粘贴名片。"
-
 msgid "Show in person"
 msgstr "当面出示"
 
@@ -10445,9 +10439,6 @@ msgstr "会话"
 
 msgid "Export book"
 msgstr "导出通讯录"
-
-msgid "From board"
-msgstr "来自公告板"
 
 msgid "GlauxMail only"
 msgstr "仅 GlauxMail"
@@ -10549,9 +10540,6 @@ msgstr "仅屏蔽消息，不影响付款。"
 
 msgid "Name, key or address"
 msgstr "姓名、密钥或地址"
-
-msgid "Published contacts"
-msgstr "已发布的联系人"
 
 msgid "Refresh names"
 msgstr "刷新名称"
@@ -12400,3 +12388,27 @@ msgstr "线下易货"
 
 msgid "How the deal goes (optional)"
 msgstr "交易方式（可选）"
+
+msgid "Find on the board"
+msgstr "在公告板上查找"
+
+msgid "Enter a key or address"
+msgstr "输入密钥或地址"
+
+msgid "Other ways"
+msgstr "其他方式"
+
+msgid "Hide other ways"
+msgstr "隐藏其他方式"
+
+msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
+msgstr "名片是联系人发来的链接。二维码也能打开它：用手机相机扫描即可。"
+
+msgid "See all published contacts"
+msgstr "查看所有已发布的联系人"
+
+msgid "Add a person, or let people find you."
+msgstr "添加联系人，或让别人找到你。"
+
+msgid "People will find you by name and write to you. Your key and address are not published."
+msgstr "别人可以按名字找到你并给你写信。你的密钥和地址不会公开。"

@@ -8224,9 +8224,6 @@ msgstr "Se necesita permiso"
 msgid "Unavailable"
 msgstr "No disponible"
 
-msgid "Add a contact by key (npub1…)."
-msgstr "Añade un contacto por clave (npub1…)."
-
 msgid "Notification history"
 msgstr "Historial de notificaciones"
 
@@ -10419,9 +10416,6 @@ msgstr "No incluido"
 msgid "Public keys"
 msgstr "Claves públicas"
 
-msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
-msgstr "Escanea el QR con la cámara del teléfono y abre el enlace en GrinSight, o pega la tarjeta aquí."
-
 msgid "Show in person"
 msgstr "Mostrar en persona"
 
@@ -10445,9 +10439,6 @@ msgstr "Chats"
 
 msgid "Export book"
 msgstr "Exportar libreta"
-
-msgid "From board"
-msgstr "Del tablón"
 
 msgid "GlauxMail only"
 msgstr "Solo GlauxMail"
@@ -10549,9 +10540,6 @@ msgstr "Solo mensajes. Los pagos no se ven afectados."
 
 msgid "Name, key or address"
 msgstr "Nombre, clave o dirección"
-
-msgid "Published contacts"
-msgstr "Contactos publicados"
 
 msgid "Refresh names"
 msgstr "Actualizar nombres"
@@ -12400,3 +12388,27 @@ msgstr "Trueque en persona"
 
 msgid "How the deal goes (optional)"
 msgstr "Cómo se hace el trato (opcional)"
+
+msgid "Find on the board"
+msgstr "Buscar en el tablón"
+
+msgid "Enter a key or address"
+msgstr "Introducir una clave o dirección"
+
+msgid "Other ways"
+msgstr "Otras formas"
+
+msgid "Hide other ways"
+msgstr "Ocultar otras formas"
+
+msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
+msgstr "La tarjeta es un enlace de tu contacto. También se abre con un código QR: escanéalo con la cámara del teléfono."
+
+msgid "See all published contacts"
+msgstr "Ver todos los contactos publicados"
+
+msgid "Add a person, or let people find you."
+msgstr "Añade a alguien o deja que te encuentren."
+
+msgid "People will find you by name and write to you. Your key and address are not published."
+msgstr "Te encontrarán por tu nombre y te escribirán. Tu clave y tu dirección no se publican."

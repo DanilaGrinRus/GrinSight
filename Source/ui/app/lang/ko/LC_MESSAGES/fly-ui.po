@@ -8224,9 +8224,6 @@ msgstr "동의 필요"
 msgid "Unavailable"
 msgstr "사용 불가"
 
-msgid "Add a contact by key (npub1…)."
-msgstr "키(npub1…)로 연락처를 추가하세요."
-
 msgid "Notification history"
 msgstr "알림 기록"
 
@@ -10419,9 +10416,6 @@ msgstr "포함되지 않음"
 msgid "Public keys"
 msgstr "공개 키"
 
-msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
-msgstr "휴대폰 카메라로 QR 코드를 스캔하고 GrinSight에서 링크를 열거나 여기에 명함을 붙여넣으세요."
-
 msgid "Show in person"
 msgstr "직접 보여주기"
 
@@ -10445,9 +10439,6 @@ msgstr "대화"
 
 msgid "Export book"
 msgstr "주소록 내보내기"
-
-msgid "From board"
-msgstr "게시판에서"
 
 msgid "GlauxMail only"
 msgstr "GlauxMail만"
@@ -10549,9 +10540,6 @@ msgstr "메시지만 차단합니다. 결제는 계속됩니다."
 
 msgid "Name, key or address"
 msgstr "이름, 키 또는 주소"
-
-msgid "Published contacts"
-msgstr "공개된 연락처"
 
 msgid "Refresh names"
 msgstr "이름 새로고침"
@@ -12400,3 +12388,27 @@ msgstr "직접 만나 물물교환"
 
 msgid "How the deal goes (optional)"
 msgstr "거래 방식 (선택)"
+
+msgid "Find on the board"
+msgstr "게시판에서 찾기"
+
+msgid "Enter a key or address"
+msgstr "키 또는 주소 입력"
+
+msgid "Other ways"
+msgstr "다른 방법"
+
+msgid "Hide other ways"
+msgstr "다른 방법 숨기기"
+
+msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
+msgstr "카드는 상대가 보낸 링크입니다. QR 코드로도 열 수 있습니다. 휴대폰 카메라로 스캔하세요."
+
+msgid "See all published contacts"
+msgstr "공개된 연락처 모두 보기"
+
+msgid "Add a person, or let people find you."
+msgstr "사람을 추가하거나 다른 사람이 나를 찾게 하세요."
+
+msgid "People will find you by name and write to you. Your key and address are not published."
+msgstr "사람들이 이름으로 찾아 메시지를 보낼 수 있습니다. 키와 주소는 공개되지 않습니다."

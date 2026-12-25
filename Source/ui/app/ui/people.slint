@@ -6,7 +6,7 @@ import { Contact } from "app-types.slint";
 import { ChatBox, ChatLine } from "pages.slint";
 import { ContactRoutes, ContactEndpoint } from "contact-routes.slint";
 import { Groups, GroupRow } from "groups.slint";
-import { Marketplace } from "marketplace.slint";
+import { Marketplace, BoardStart } from "marketplace.slint";
 import { ChatRequests } from "request-state.slint";
 import { ContactPayment, ContactPaymentCard } from "contact-payment.slint";
 
@@ -229,6 +229,8 @@ component MailEntry inherits PersonRow {
 }
 
 export component PeoplePage inherits Rectangle {
+    in property <bool> has-key;
+    callback make-key();
     in property <[Contact]> contacts;
     in property <int> current;
     in property <string> chat-key;
@@ -397,6 +399,12 @@ export component PeoplePage inherits Rectangle {
                 list := VerticalLayout {
                     y: 0px;
                     width: parent.visible-width; height: self.preferred-height; alignment: start; vertical-stretch: 0;
+                    if root.tab != 2 && root.contacts.length == 0 && Groups.list.length == 0: VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+                        Muted { text: @tr("Add a person, or let people find you."); wrap: word-wrap; }
+                        if Marketplace.board-available: BoardStart { has-key: root.has-key; make-key => { root.make-key(); } }
+                    }
                     if root.tab != 2: VerticalLayout {
                         alignment: start;
                         for g[i] in Groups.list: PersonRow {
@@ -513,7 +521,7 @@ export component PeoplePage inherits Rectangle {
                         BookGroup {
                             BookRow { sign: Icons.plus; label: @tr("Add contact"); detail: @tr("Contact card, key or address"); pick => { root.open(6); } }
                             BookRow { sign: Icons.find; label: @tr("Find by name"); detail: "Goblin · " + @tr("alice@service"); pick => { ContactRoutes.goblin(); } }
-                            BookRow { sign: Icons.announce; label: @tr("From board"); detail: @tr("Published contacts"); pick => { root.board(); } }
+                            BookRow { sign: Icons.announce; label: @tr("See all published contacts"); detail: @tr("Classifieds"); pick => { root.board(); } }
                         }
                         // Seldom needed: one part is open at a time.
                         BookGroup {
