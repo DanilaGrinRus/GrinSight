@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.6.5 · Безопасность и Linux / Security and Linux
+
+[Заметки к выпуску](Documents/RELEASE-0.6.5.md#ru) · [Release notes](Documents/RELEASE-0.6.5.md#en) · [v0.6.4 → v0.6.5](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.4...v0.6.5)
+
+Чужой человек, который знает адрес, мог остановить открытый кошелёк испорченным платежом. На Linux не работали платежи по адресу через Tor. Обе ошибки исправлены, вместе с ними ошибки кассы, сделок, биржи и прямой почты. Обновитесь.
+
+A stranger who knows the address could stop an open wallet with a malformed payment. On Linux, payments to an address over Tor did not work. Both faults are fixed, together with faults in the till, deals, the exchange and direct mail. Please update.
+
 ## 0.6.4 · Майнерам и кассе / For miners and the till
 
 [Заметки к выпуску](Documents/RELEASE-0.6.4.md#ru) · [Release notes](Documents/RELEASE-0.6.4.md#en) · [v0.6.3 → v0.6.4](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.3...v0.6.4)

@@ -132,7 +132,7 @@
 </section>
 <div class="band"><div class="wrap benefits"><a href="#guide"><svg class="icon" aria-hidden="true"><use href="#icon-key-round"/></svg><span><b>Your keys</b><small>Stored on your device</small></span></a><a href="#checks"><svg class="icon" aria-hidden="true"><use href="#icon-shield-check"/></svg><span><b>Chain checks</b><small>Built into the wallet</small></span></a><a href="#guide"><svg class="icon" aria-hidden="true"><use href="#icon-route"/></svg><span><b>Tor support</b><small>Choose your route</small></span></a><a href="https://github.com/DanilaGrinRus/GrinSight"><svg class="icon" aria-hidden="true"><use href="#icon-code-xml"/></svg><span><b>Open source</b><small>Explore on GitHub</small></span></a></div></div>
 <section class="wrap block showcase" id="views">
-  <div class="heading"><div><div class="label">GrinSight 0.6.4</div><h2>Inside the wallet</h2></div>
+  <div class="heading"><div><div class="label">GrinSight 0.6.5</div><h2>Inside the wallet</h2></div>
     <div class="switches" role="group" aria-label="Screenshots" hidden>
       <button type="button" aria-pressed="true" aria-controls="screen-flow" data-view="flow"><svg class="icon" aria-hidden="true"><use href="#icon-layout-dashboard"/></svg> Wallet</button>
       <button type="button" aria-pressed="false" aria-controls="screen-main" data-view="main"><svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg> Send</button>
@@ -142,21 +142,21 @@
   <div class="screens">
     <figure class="screen flow" id="screen-flow">
       <button class="enlarge" type="button" aria-label="Enlarge · wallet">
-        <img loading="lazy" width="1320" height="840" src="../shot-flow-en.png?v=0.6.4" alt="GrinSight 0.6.4 wallet with the balance, payment history and contacts">
+        <img loading="lazy" width="1320" height="840" src="../shot-flow-en.png?v=0.6.5" alt="GrinSight 0.6.5 wallet with the balance, payment history and contacts">
         <span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span>
       </button>
       <figcaption>See your balance and recent payments on the left. Open a conversation or review a payment request on the right.</figcaption>
     </figure>
     <figure class="screen main" id="screen-main">
       <button class="enlarge" type="button" aria-label="Enlarge · payment options">
-        <img loading="lazy" width="1440" height="900" src="../shot-main-en.png?v=0.6.4" alt="Choosing how to send GRIN to a contact using Nostr, Tor, GlauxMail or Slatepack">
+        <img loading="lazy" width="1440" height="900" src="../shot-main-en.png?v=0.6.5" alt="Choosing how to send GRIN to a contact using Nostr, Tor, GlauxMail or Slatepack">
         <span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span>
       </button>
       <figcaption>Type a name or paste an address. The wallet picks the delivery method; the others are behind a link.</figcaption>
     </figure>
     <figure class="screen phone" id="screen-phone">
       <button class="enlarge" type="button" aria-label="Enlarge · Android wallet">
-        <img loading="lazy" width="824" height="1824" src="../shot-phone-en.png?v=0.6.4" alt="GrinSight on Android with a payment request and recent transactions">
+        <img loading="lazy" width="824" height="1824" src="../shot-phone-en.png?v=0.6.5" alt="GrinSight on Android with a payment request and recent transactions">
         <span><svg class="icon" aria-hidden="true"><use href="#icon-maximize-2"/></svg></span>
       </button>
       <figcaption>See your balance, payment requests and recent transactions on one screen. The bottom bar opens People, the board and markets.</figcaption>
@@ -428,7 +428,8 @@
 <section class="block wrap pair" id="new">
   <div><div class="label">Release history</div><h2>What’s new</h2>
   <a class="text-link" href="https://github.com/DanilaGrinRus/GrinSight/releases">All releases <svg class="icon" aria-hidden="true"><use href="#icon-arrow-up-right"/></svg></a></div>
-  <div><details open><summary>Automatic till and a section for miners · 0.6.4<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><p>The till can accept payments for open orders by itself. Miners get a section with pool payouts, settings and an income estimate. Both kinds of automatic acceptance stay off until you turn them on with your password. We fixed 27 faults found while checking every scenario, and the missing characters in Chinese, Japanese and Korean.</p></div></details>
+  <div><details open><summary>Security and Tor on Linux · 0.6.5<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><p>A stranger who knows the address could stop an open wallet with a malformed payment. On Linux, payments to an address over Tor did not work. Both faults are fixed, together with faults in the till, deals, the exchange and direct mail. Please update.</p></div></details>
+  <details><summary>Automatic till and a section for miners · 0.6.4<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><p>The till can accept payments for open orders by itself. Miners get a section with pool payouts, settings and an income estimate. Both kinds of automatic acceptance stay off until you turn them on with your password. We fixed 27 faults found while checking every scenario, and the missing characters in Chinese, Japanese and Korean.</p></div></details>
   <details><summary>Till and deals fixed · 0.6.3<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><p>In 0.6.2 the till and the deals of the board did not work: the wallet refused their requests. The draft of a listing, saved searches and the &quot;Sold&quot; mark were not kept. 0.6.3 fixes this. Ordinary payments were not affected.</p></div></details>
   <details><summary>Payments, recovery and the till · 0.6.2<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><h3>Payments</h3><p>One "To" field: a name or an address, and the wallet picks the delivery method. A payment to a contact waits up to 7 days and is shown step by step. Paste a text or a QR code from a picture and the wallet tells you what it is.</p><h3>Recovery</h3><p>A .gst transfer file can now be restored: contacts, messages and past payments come back. The wallet finds your coins from the words.</p><h3>For sellers</h3><p>Till mode with a QR code and a table of sales is turned on in Settings. The board has deals, a "Sold" mark and saved searches.</p><h3>Languages</h3><p>The interface is now also in Turkish and Spanish, nine languages in all.</p><h3>Security</h3><p>62 faults found in a review of our own code were fixed. There has been no independent audit.</p><p><strong>Save your recovery words and a copy of your profile before upgrading.</strong></p><a href="https://github.com/DanilaGrinRus/GrinSight/blob/GrinSight/Documents/RELEASE-0.6.2.md#en">All changes</a></div></details>
     <details><summary>Contact cards, connectivity and sync · 0.5.6<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><p>One responsive interface for phones and computers, a channel picker for payments and earlier peer discovery. By default, sync connects directly while Tor starts for payments. Linux now has standard and compatibility builds.</p><p><strong>Back up your profile before switching to v2 contact cards.</strong> Once you confirm the switch, 0.5.5 will no longer open that profile.</p><a href="https://github.com/DanilaGrinRus/GrinSight/blob/GrinSight/Documents/RELEASE-0.5.6.md#en">Full release notes</a></div></details>
@@ -445,7 +446,7 @@
 <section class="block wrap pair" id="tested">
   <div><div class="label">Transparency</div><h2>Testing and limits</h2><p>There has not yet been an independent cryptographic audit.</p></div>
   <div><details open><summary>Tested<svg class="icon" aria-hidden="true"><use href="#icon-plus"/></svg></summary><div class="answer"><ul>
-      <li>The tests of the wallet, chain, delivery and interface pass on 0.6.4. Our own code was reviewed part by part, and every finding was checked again against the code.</li>
+      <li>The tests of the wallet, chain, delivery and interface pass on 0.6.5. Our own code was reviewed part by part, and every finding was checked again against the code.</li>
       <li>Restoring from a transfer file passed on an Android emulator without a network.</li>
       <li>Every release file is in the signed SHA-256 list.</li>
     </ul></div></details>

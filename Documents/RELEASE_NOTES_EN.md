@@ -1,6 +1,10 @@
 # GrinSight releases
 
-[0.6.4](RELEASE-0.6.4.md#en) · [Compare source](../CHANGELOG.md) · [0.6.4 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+[0.6.5](RELEASE-0.6.5.md#en) · [Compare source](../CHANGELOG.md) · [0.6.5 guide](HOW_IT_WORKS_EN.md) · [Русский](RELEASE_NOTES_RU.md)
+
+## GrinSight 0.6.5
+
+A stranger who knows the address could stop an open wallet with a malformed payment. On Linux, payments to an address over Tor did not work. Both faults are fixed, together with faults in the till, deals, the exchange and direct mail. Please update.
 
 ## GrinSight 0.6.4
 

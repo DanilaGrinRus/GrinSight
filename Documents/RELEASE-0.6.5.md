@@ -1,0 +1,85 @@
+# GrinSight 0.6.5
+
+[Скачать / Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5) · [0.6.4 → 0.6.5](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.4...v0.6.5)
+
+<a id="ru"></a>
+## Русский
+
+Это выпуск с исправлениями. Советуем обновиться всем, а тем, кто принимает платежи через Tor, сразу.
+
+### Главное
+
+- **Испорченный платёж останавливал кошелёк.** Человек, который знает ваш адрес, мог прислать через Tor испорченный запрос, и открытый кошелёк переставал работать до нового входа. То же мог сделать испорченный Slatepack. Монеты и ключи так получить нельзя. Теперь кошелёк отклоняет такие данные и работает дальше.
+- **Linux: платежи по адресу через Tor.** Ни приём, ни отправка не работали: Tor отказывался от папки кошелька из-за прав доступа. Исправлено. То же исправление действует на macOS, но там мы его не проверяли.
+
+### Касса, сделки и майнеры
+
+- Новый заказ не получит ту же сумму, что и заказ, оплата которого ещё не дошла до блока.
+- Разрешение на автоприём проверяется ещё раз прямо перед подписью.
+- Длинные списки заказов и сделок открываются целиком.
+- Кошелёк не даст заплатить через Tor на прежний адрес переехавшего контакта.
+- Команда на главном экране никого не выбирает, если рядом с именем стоит незнакомое слово.
+- Раздел майнера не показывает даты и «Получено», пока кошелёк отстаёт от сети.
+
+### Биржа и прямая почта
+
+- Заявка с неясным ответом больше не закрывает торговлю навсегда, а прежний перевод не подтверждает новый вывод.
+- Если вы отказались от депозита, его монеты освобождаются.
+- Пауза по требованию биржи не длится дольше часа.
+- Один собеседник или посторонний не займёт все места прямой почты и не раздует очередь.
+
+### Проверка цепи
+
+- В подробностях синхронизации видно, проверены ли выходы, которые появились после встроенного доказательства. Если доказательство устарело, кошелёк так и скажет.
+- Предел таких выходов поднят. При нынешней скорости сети его хватит примерно до июля 2027 года.
+
+### Обновление
+
+Профиль 0.6.4 открывается как есть. Форматы файлов не менялись.
+
+### Проверка и ограничения
+
+Тесты кошелька, цепи, доставки и интерфейса проходят на Windows и Linux, код для Android собирается. Вход в Mainnet проверен на Windows с пустым кошельком. Вживую пока не проверены автоприём в кассе, выплата пула, сделка со вторым человеком и восстановление на телефоне: начните с маленькой суммы. Независимого аудита не было.
+
+Известное ограничение: посторонний может на время занять места приёма через Tor, и платежи по адресу не пройдут, пока он не отключится. Украсть монеты так нельзя. Примите платёж через Nostr или Slatepack.
+
+<a id="en"></a>
+## English
+
+This is a release of fixes. We advise everyone to update, and those who receive payments over Tor to do it now.
+
+### Most important
+
+- **A malformed payment stopped the wallet.** A person who knows your address could send a malformed request over Tor, and an open wallet stopped working until the next sign-in. A malformed Slatepack could do the same. Coins and keys cannot be taken this way. The wallet now refuses such data and keeps working.
+- **Linux: payments to an address over Tor.** Neither receiving nor sending worked: Tor refused the wallet's folder because of its access rights. Fixed. The same fix applies on macOS, but we have not tested it there.
+
+### Till, deals and miners
+
+- A new order never gets the same sum as an order whose payment has not reached a block yet.
+- The permission for automatic acceptance is checked once more right before signing.
+- Long lists of orders and deals open in full.
+- The wallet refuses to pay over Tor to the former address of a contact who has moved.
+- A command on the main screen picks nobody if there is an unknown word next to the name.
+- The miner section shows no dates and no "Received" while the wallet is behind the network.
+
+### Exchange and direct mail
+
+- An order with an unclear answer no longer closes trading for good, and an earlier transfer does not confirm a new withdrawal.
+- If you give up a deposit, its coins are released.
+- A pause asked for by the exchange lasts no longer than an hour.
+- One contact or a stranger can no longer take every place of direct mail or swell its queue.
+
+### Chain verification
+
+- The synchronization details show whether the outputs newer than the built-in proof are verified. If the proof is out of date, the wallet says so.
+- The limit on such outputs is higher. At the present pace of the network it lasts until about July 2027.
+
+### Updating
+
+A 0.6.4 profile opens as it is. File formats have not changed.
+
+### Checks and limits
+
+The tests of the wallet, chain, delivery and interface pass on Windows and Linux, and the Android code builds. Sign-in on Mainnet was checked on Windows with an empty wallet. Automatic acceptance in the till, a pool payout, a deal with a second person and recovery on a phone have not been tried live yet: start with a small amount. There has been no independent audit.
+
+Known limit: a stranger can occupy the places for receiving over Tor for a while, and payments to your address do not arrive until they disconnect. Coins cannot be stolen this way. Receive the payment over Nostr or as a Slatepack.
