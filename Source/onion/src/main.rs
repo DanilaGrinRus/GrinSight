@@ -49,7 +49,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 #[cfg(test)]
 use tokio::io::AsyncReadExt;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use tokio::sync::{oneshot, Semaphore};
 use tokio::time::Instant;
 use tor_rtcompat::PreferredRuntime;
@@ -73,9 +73,11 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(75);
 const MAX_POSTS: usize = 4;
 /// Connections to the service served at once.
 const MAX_SERVED: usize = 8;
-/// Connections over one Tor circuit; more of them close the circuit. A wallet
-/// needs one, and one stranger must not take every place with a single circuit.
-const MAX_STREAMS: u32 = 2;
+/// Connections over one Tor circuit; one more closes the circuit with all of
+/// them. A wallet sends up to `MAX_POSTS` payments over one, and one stranger
+/// must not take every place with a single circuit.
+const MAX_STREAMS: u32 = 4;
+const _: () = assert!(MAX_STREAMS as usize == MAX_POSTS && MAX_POSTS < MAX_SERVED);
 /// Time budget for accepting a busy connection and flushing its short response.
 const BUSY_WITHIN: Duration = Duration::from_secs(2);
 const RESPONSE_WITHIN: Duration = Duration::from_secs(30);
@@ -477,9 +479,9 @@ where
         };
         let pending = PendingAnswer { wallet: &shared.wallet, id };
         count(|s| &mut s.taken);
-        let answer = tokio::time::timeout_at(deadline, receiver).await;
+        let answer = tokio::time::timeout_at(deadline, answer_unless_gone(&mut stream, receiver)).await;
         drop(pending);
-        let Ok(Ok(answer)) = answer else {
+        let Ok(Some(answer)) = answer else {
             // without an answer the connection just ends: the sender learns
             // nothing of why
             count(|s| &mut s.unanswered);
@@ -489,6 +491,21 @@ where
             return;
         }
     }
+}
+
+/// The wallet's answer, or nothing once the sender has left: its place and the
+/// question to the owner are not kept for nobody.
+async fn answer_unless_gone(
+    stream: &mut (impl tokio::io::AsyncBufRead + Unpin),
+    mut receiver: oneshot::Receiver<String>,
+) -> Option<String> {
+    tokio::select! {
+        biased;
+        answer = &mut receiver => return answer.ok(),
+        more = stream.fill_buf() => if more.map_or(true, |bytes| bytes.is_empty()) { return None; },
+    }
+    // the next request is there already: the sender waits
+    receiver.await.ok()
 }
 
 async fn reply_within(
@@ -1045,6 +1062,34 @@ mod tests {
             wallet.abort();
             let seen = held(&shared.seen).clone();
             assert_eq!(seen, Seen { taken: 2, ..Seen::default() });
+        });
+    }
+
+    /// A sender that leaves takes its request along: its place is free and the
+    /// owner is not asked for nobody.
+    #[test]
+    fn a_sender_that_left_is_not_waited_for() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+        let Ok(runtime) = runtime else {
+            assert!(runtime.is_ok());
+            return;
+        };
+        runtime.block_on(async {
+            let shared = Arc::new(Shared::default());
+            let (mut sender, ours) = tokio::io::duplex(64 * 1024);
+            let serving = tokio::spawn({
+                let shared = shared.clone();
+                async move { talk(&shared, ours).await }
+            });
+            assert!(sender.write_all(&http::request("abc.onion", "{}")).await.is_ok());
+            while held(&shared.wallet).waiting.is_empty() {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert!(!serving.is_finished(), "a sender that is there is waited for");
+            drop(sender);
+            assert!(tokio::time::timeout(Duration::from_secs(1), serving).await.is_ok());
+            assert!(held(&shared.wallet).waiting.is_empty());
         });
     }
 

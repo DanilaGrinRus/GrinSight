@@ -42,6 +42,10 @@ fn from_json(bytes: &[u8]) -> Result<Slate, CoreError> {
     // would look at one occurrence and this check at another.
     let Strict(probe) =
         serde_json::from_str(text).map_err(|_| CoreError::BadSlate("cannot be parsed"))?;
+    // It would also read a list as the fields in their order, unchecked here.
+    if !probe.is_object() {
+        return Err(CoreError::BadSlate("cannot be parsed"));
+    }
     if let Some(off) = probe.get("off") {
         let ok = off
             .as_str()
