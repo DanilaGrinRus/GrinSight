@@ -250,6 +250,18 @@ impl SentOrder {
         if let Some(id) = &self.exchange_id {
             orders.orders.retain(|row| row.id.to_string() == *id);
         }
+        // Its own number in the list is proof, whole list or not: that matters
+        // only for an order that is missing.
+        if let (Some(_), [row]) = (&self.exchange_id, orders.orders.as_slice()) {
+            if row.market == self.order.market && row.side == self.order.side && row.price == self.order.price
+                && row.original_qty == self.order.qty && row.qty_remaining.is_positive()
+            {
+                if let Some(filled) = self.order.qty.checked_sub(row.qty_remaining) {
+                    return Recovery::Recognized(fly_paycore_exchange_pipe::OrderStatus {
+                        id: Some(row.id), filled, remaining: row.qty_remaining });
+                }
+            }
+        }
         let result = fly_paycore_exchange_pipe::reconcile_submitted_order(
             &self.order, self.submitted_at, &orders, trades, now, false,
         );
@@ -1795,11 +1807,23 @@ impl Service {
                         .filter(|p| self.active_owner.as_ref() == Some(&p.owner)) {
                         let market = pending.order.market.clone();
                         self.recovery_orders = Some(page);
+                        // The trades may not come; the list alone says whether
+                        // the owner may close the order.
+                        self.order_check = self.saved.pending_order.as_ref().zip(self.recovery_orders.as_ref())
+                            .and_then(|(p, page)| p.close_check(page, self.recovery_asked_at));
                         let _ = self.start(Work::RecoverTrades, Request::OwnTrades { market });
                     }
                 }
                 (Some(Work::RecoverTrades), Ok(Response::OwnTrades { page })) => self.recover_order(&page),
                 (Some(Work::Orders), Ok(Response::Orders { orders, checked_at })) => {
+                    // The order is there after all: it is not to be closed as lost.
+                    if self.saved.pending_order.as_ref().is_some_and(|p| orders.iter().any(|row| match &p.exchange_id {
+                        Some(id) => row.id == *id,
+                        None => row.market == p.order.market && row.side == p.order.side
+                            && row.price == p.order.price && row.qty.is_none_or(|qty| qty == p.order.qty),
+                    })) && self.order_check.is_some() {
+                        self.order_check = Some(OrderCheck::Listed);
+                    }
                     self.orders = Some(json!({"list":orders,"checked_at":checked_at}));
                 }
                 (Some(Work::OwnTrades), Ok(Response::MyTrades { trades })) => {
@@ -2671,7 +2695,7 @@ mod outcome_tests {
         let (two, fee) = ("2".parse().checked()?, "0.1".parse().checked()?);
         let offer = WithdrawalOffer { slate_id: OP.into(), amount: two, fee, receive: "1.9".parse().checked()?,
             expires_at: 1300, slatepack: Secret::new("S1".into()), finish_key: Secret::new("k".into()) };
-        let mut check = |known| funding::check_offer(&mut Offered { known }, &offer, two, fee, 1000).ok();
+        let check = |known| funding::check_offer(&mut Offered { known }, &offer, two, fee, 1000).ok();
         assert_eq!(check(false).as_deref(), Some(OP));
         assert_eq!(check(true), None);
         Ok(())
@@ -2822,7 +2846,10 @@ mod outcome_tests {
         let row = |id| fly_paycore_exchange_pipe::CancelCandidate { id, market: order.market.clone(), side: order.side,
             price: order.price, original_qty: order.qty, qty_remaining: order.qty };
         let page = |orders| OrderPage { complete: false, checked_at: 0, orders };
-        service.recovery_orders = Some(page(vec![row(42)]));
+        // its number with other terms: it is there, but nothing is settled
+        let mut odd = row(42);
+        odd.original_qty = odd.original_qty.checked_add(odd.original_qty).checked()?;
+        service.recovery_orders = Some(page(vec![odd]));
         service.recover_order(&trades);
         assert_eq!(service.order_check, Some(OrderCheck::Listed));
         assert!(service.order_close(&sure).is_err(), "it still waits at the exchange");
@@ -2833,6 +2860,12 @@ mod outcome_tests {
         assert!(service.order_close(&json!({})).is_err(), "not without the owner's word");
         service.order_close(&sure).map_err(|e| e.kind)?;
         assert!(service.saved.pending_order.is_none());
+        // its number and its terms in the list are proof, whole list or not
+        pending(&mut service, Some("42"), now.saturating_sub(1000))?;
+        service.recovery_orders = Some(page(vec![row(42)]));
+        service.recover_order(&trades);
+        assert!(service.saved.pending_order.is_none());
+        assert_eq!(placed_state(&service), Some("placed"));
         Ok(())
     }
 }

@@ -666,7 +666,7 @@ export global Marketplace {
     public pure function error-text(code: string) -> string {
         if code == "rate_limited" { return @tr("Exchange requests are temporarily limited."); }
         if code == "session_expired" { return @tr("The exchange session expired. Sign in again."); }
-        if code == "outcome_unknown" { return @tr("The order outcome is unknown."); }
+        if code == "outcome_unknown" { return @tr("The outcome is unknown."); }
         if code == "funds_kept" { return @tr("Funds already deposited remain at OrkoSwap."); }
         if code == "invalid_listing" { return @tr("Check the listing title, price and tags."); }
         if code == "invalid" { return @tr("Check the amount and required details."); }
@@ -680,7 +680,7 @@ export global Marketplace {
         if code == "board_favorites_full" { return @tr("The saved listings limit has been reached."); }
         if code == "board_hidden_full" { return @tr("The hidden list is full. Unhide an author to make room."); }
         if code == "board_bookmarks_full" { return @tr("Remove a bookmark to save another listing."); }
-        if code == "rejected" { return @tr("The exchange did not accept the order."); }
+        if code == "rejected" { return @tr("The exchange refused the request."); }
         if code == "order_precision" { return @tr("Check the price and the quantity: the exchange takes fewer digits."); }
         if code == "order_funds" { return @tr("Not enough free funds at the exchange for this order."); }
         if code == "order_unavailable" { return @tr("Orders are unavailable right now."); }
