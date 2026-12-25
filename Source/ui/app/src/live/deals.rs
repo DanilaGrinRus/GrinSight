@@ -542,7 +542,7 @@ fn newest(m: &Marketplace<'_>, search: &Search) -> (usize, u64) {
     let wanted = marketplace::Wanted::new(&search.words, &search.place, &search.category);
     m.get_feed().iter().filter(|row| !row.external && row.category != "people" && wanted.fits(row))
         .filter_map(|row| row.created.parse::<u64>().ok())
-        .fold((0, search.seen), |(fresh, last), created| (fresh + usize::from(created > search.seen), last.max(created)))
+        .fold((0, search.seen), |(fresh, last), created| (fresh.saturating_add(usize::from(created > search.seen)), last.max(created)))
 }
 
 /// How many listings of the feed came since the owner last looked by each search.

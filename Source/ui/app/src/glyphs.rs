@@ -38,6 +38,7 @@ fn picture(outline: &str, view: f32, side: f32, line: f32) -> Image {
 }
 
 /// White, with the line in the alpha channel. The window adds the colour.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bounded below
 fn draw(outline: &str, view: f32, side: f32, line: f32) -> SharedPixelBuffer<Rgba8Pixel> {
     let pixels = (side.round() as u32).clamp(1, MAX_SIDE);
     let scale = pixels as f32 / view;
