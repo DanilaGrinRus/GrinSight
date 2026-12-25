@@ -54,7 +54,7 @@ pub(crate) fn invalid_because(why: impl Into<String>) -> std::io::Error {
 }
 
 /// Version advertised to peers over Tor. Must match the UI version.
-pub const GRINSIGHT_VERSION: &str = "0.6.4";
+pub const GRINSIGHT_VERSION: &str = "0.6.5";
 
 /// Only proxied handshakes identify GrinSight to avoid linking a direct IP to a wallet.
 pub fn tor_agent() -> String {
