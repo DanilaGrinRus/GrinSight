@@ -88,6 +88,10 @@ pub const LARGE_OUTPUT_HEIGHT: u8 = 15;
 /// The segments of the output MMR every node gives: 2048 leaves.
 pub const SMALL_OUTPUT_HEIGHT: u8 = OUTPUT_SEGMENT_HEIGHT;
 
+/// Outputs at the end of the archive whose segments are kept: what a wallet
+/// checks by itself after the proof it came with can be no longer than this.
+pub const TAIL_OUTPUTS: u64 = 360_448;
+
 /// Authenticated material otherwise lost when the trees are reduced to peaks.
 /// A replay rebuilds it from the same checked records, never a success flag.
 #[derive(Default)]
@@ -873,7 +877,7 @@ impl Collector {
         self.unspent.extend(found);
         // Bounded independently of chain age. Include the segment straddling
         // the start of the window. Neither the journal nor PIBD format changes.
-        let retained_segments = (65_536_u64 >> self.output_height).saturating_add(1);
+        let retained_segments = (TAIL_OUTPUTS >> self.output_height).saturating_add(1);
         if self.output_segments.saturating_sub(self.next_output) <= retained_segments {
             self.tail.outputs.push(kept.clone());
         }

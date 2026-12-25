@@ -375,6 +375,9 @@ impl Node {
                 // what was asked for the state that is collected anew goes there
                 if let Arrived::Rangeproof(segment) = &piece {
                     if self.ranges.local.arrived(from,block,segment,&mut self.old) {
+                        for addr in self.ranges.local.take_invalid() {
+                            self.leave(addr, true, "an invalid segment");
+                        }
                         return;
                     }
                     if self.follow.is_some() && self.rolling.is_none() {

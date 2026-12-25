@@ -47,6 +47,7 @@ pub(in crate::node::range_history) fn check(
         control: None,
         gap: None,
         suffix: None,
+        passed: false,
     };
     let mut old = Old::for_profile(root.path());
     let mut run = make();
@@ -67,6 +68,7 @@ pub(in crate::node::range_history) fn check(
     leaves[0].proof[0] ^= 1;
     let bad = Segment::from_parts(k, hp, hs, lp, leaves, pr);
     assert!(local.arrived(a, hash, &bad, &mut old));
+    assert_eq!(local.take_invalid(), [a]);
     assert!(local.needs_segments());
     assert_eq!(
         local.plan(now + std::time::Duration::from_secs(1), &[a, b]),
@@ -105,6 +107,46 @@ pub(in crate::node::range_history) fn check(
     assert_eq!(first.outputs[0].pos, 0);
     assert!(native::verify(&first.outputs));
     println!("R={} donor switched, late reply ignored, restart reverified, incomplete cache retried, early wallet handoff 50/34/0",r.height);
+}
+#[test]
+fn a_passed_archive_is_not_asked_for_and_nobody_is_blamed() {
+    let state = fly_chain_state::testkit::Source::mine(236).collect();
+    let height = state.header.height;
+    let id = Id { height: HEIGHT, idx: 0 };
+    let run = Run {
+        bitmap: Arc::new(state.bitmap.as_bitmap().unwrap()),
+        r: state.header.clone(),
+        snapshot: Arc::new((state, ArchiveTail::default())),
+        generation: 1,
+        digest: [0; 32],
+        schedule: Schedule::new(),
+        cache: Cache::new(tempfile::tempdir().unwrap().path()),
+        unread: VecDeque::new(),
+        todo: VecDeque::from([id]),
+        received: BTreeMap::new(),
+        worker: None,
+        result: None,
+        error: None,
+        started: Instant::now(),
+        reused: 0,
+        control: None,
+        gap: None,
+        suffix: None,
+        passed: false,
+    };
+    let mut local = Local { run: Some(run), ..Local::default() };
+    let peer = SocketAddr::from(([127, 0, 0, 1], 10001));
+    let now = Instant::now();
+    let late = now + std::time::Duration::from_secs(600);
+    local.serve_at(height);
+    assert_eq!(local.plan(now, &[peer]).len(), 1);
+    local.serve_at(height + 720);
+    assert!(!local.needs_segments() && local.outstanding(peer) == 0);
+    assert!(local.plan(late, &[peer]).is_empty() && local.expire(late).is_empty());
+    // the chain went back: the same archive is given out again
+    local.serve_at(height);
+    assert!(local.needs_segments());
+    assert_eq!(local.plan(late, &[peer]).len(), 1);
 }
 #[test]
 fn intervals() {

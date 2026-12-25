@@ -11,6 +11,8 @@ use crate::sync::{spaced, Row};
 enum Newer {
     Checked { from: u64, through: u64 },
     Checking,
+    /// The nodes no longer give out the archive it began with.
+    Waiting,
     TooMany,
     Refused,
     Unfinished,
@@ -25,6 +27,7 @@ impl Newer {
                 through: local["a"].as_u64()?,
             },
             "segments" | "boundary" | "checking" => Self::Checking,
+            "waiting" => Self::Waiting,
             _ if reason == "m6_tail_unavailable" => Self::TooMany,
             "refused" if reason == "m6_native_proof" => Self::Refused,
             "refused" => Self::Unfinished,
@@ -39,6 +42,7 @@ impl Newer {
                 &[&spaced(through)],
             ), 1),
             Self::Checking => (tr("Checking on this device…", "Проверяются на этом устройстве…").into(), 0),
+            Self::Waiting => (tr("Not verified: waiting for a newer archive of the chain", "Не проверены: ждут более нового архива цепи").into(), 0),
             Self::TooMany => (tr(
                 "Not verified: the built-in proof is out of date. Update the wallet.",
                 "Не проверены: встроенное доказательство устарело. Обновите кошелёк.",

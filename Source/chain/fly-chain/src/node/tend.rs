@@ -61,6 +61,7 @@ impl Node {
         }
         self.ranges.tick(&self.chain, follow, &mut self.old, now);
         self.ranges.local_tick(&self.chain, follow, self.fetch.as_ref(), &mut self.old);
+        self.ranges.local.serve_at(archive_height(self.chain.tip().height));
         if self.ranges.local.needs_gap() {
             let archives = self.links.iter()
                 .filter(|l| super::donors::Request::HistoricalBlock.eligible(l) && self.bulk_available(l.addr,now))

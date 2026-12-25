@@ -540,6 +540,7 @@ mod tests {
             (json!({"stage":"verified","reason":null,"r":4149868,"a":4152240}), "4 149 868",
                 Some("Verified on this device through block 4 152 240")),
             (json!({"stage":"segments","reason":null,"r":4149868,"a":4152240}), "Not verified", Some("Checking on this device…")),
+            (json!({"stage":"waiting","reason":null,"r":4149868,"a":4152240}), "Not verified", Some("Not verified: waiting for a newer archive of the chain")),
             (json!({"stage":"inactive","reason":"m6_tail_unavailable"}), "Not verified",
                 Some("Not verified: the built-in proof is out of date. Update the wallet.")),
             (json!({"stage":"refused","reason":"m6_native_proof"}), "Not verified", Some("A range proof did not pass the check")),
