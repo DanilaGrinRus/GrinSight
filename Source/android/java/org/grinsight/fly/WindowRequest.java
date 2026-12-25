@@ -14,6 +14,9 @@ final class WindowRequest extends ByteArrayOutputStream {
 
     enum Control { RESTART, TRACK, NONE }
 
+    /** Room for any line with a password: growing would leave copies behind. */
+    WindowRequest() { super(64 * 1024); }
+
     Control control() {
         boolean versionFirst = has(0, VERSION_FIRST);
         if (!versionFirst && !has(0, START)) return Control.NONE;

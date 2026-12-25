@@ -93,6 +93,13 @@ mod tests {
         assert!(matches!(store.put_for_request(&next, &reply(1), Some(90)), Err(StoreError::Full)));
         store.reclaim_confirmed(90)?;
         store.put_for_request(&next, &reply(1), Some(190)).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        // and so are requests that name no end of their own
+        for n in 0..MAX_REPLIES_PER_CONTACT {
+            store.put_for_request(&id(MAX_REPLIES_PER_CONTACT + 1 + n)?, &reply(3), None).map_err(|e| io::Error::other(format!("{e:?}")))?;
+        }
+        assert!(matches!(store.put_for_request(&[9; 32], &reply(3), None), Err(StoreError::Full)));
+        store.reclaim_confirmed(100)?;
+        store.put_for_request(&[9; 32], &reply(3), None).map_err(|e| io::Error::other(format!("{e:?}")))?;
         Ok(())
     }
 
@@ -460,7 +467,8 @@ impl ReplyStore {
     /// even after restart. An unlimited request keeps a durable replay guard.
     pub(crate) fn reclaim_confirmed(&mut self, time: u64) -> io::Result<()> {
         let pressure = self.is_full()?;
-        *self.live.borrow_mut() = None;
+        self.live_for(&[0; 32])?;
+        let held = self.live.borrow_mut().take().unwrap_or_default();
         for entry in fs::read_dir(&self.dir)? {
             let path = entry?.path();
             if !path.to_string_lossy().ends_with(SUFFIX) {
@@ -473,7 +481,8 @@ impl ReplyStore {
                     self.persist_floor(time)?;
                     fs::remove_file(path)?;
                 }
-                None if pressure && time > 0 && reply.deadline > 0 => {
+                // Room is needed in the store, or by this very contact.
+                None if (pressure || held.get(&reply.contact).is_some_and(|n| *n >= MAX_REPLIES_PER_CONTACT)) && time > 0 && reply.deadline > 0 => {
                     // Preserve the ID even if the original never expires.
                     // A zero deadline also makes old readers refuse publication.
                     self.persist_floor(time)?;
