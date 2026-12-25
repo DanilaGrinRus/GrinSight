@@ -783,6 +783,7 @@ fn a_contact_is_reached_where_it_was_heard_then_at_every_signed_address() -> Tes
     assert_eq!(mailbox.shared.routes(&b.key(), known), vec![dead, alive]);
     // The first address is silent: the next one answers.
     let dialed = GlauxMailbox::connect(None, Plan {
+        signalled: false,
         to: b.key(), routes: mailbox.shared.routes(&b.key(), known), recipient: b.recipient(),
         sam: None, closing: mailbox.shared.closing.clone(), revoked: known.revoked.clone(),
     }).checked()?;
@@ -822,9 +823,16 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
         Err(TestFailure::new("no free TCP/UDP port for the local fixture"))
     }
     let dead = reserve()?;
+    let signalled = |i: &GlauxIdentity| GlauxPeer { signal: Some([7; 32]), ..peer(i, dead) };
     let ax = dual_port()?;
-    let mut sender = GlauxMailbox::start_on(a.clone(), &[ax], vec![peer(&b, dead)], ad.path(), None, Some(Vec::new())).checked()?;
+    let mut sender = GlauxMailbox::start_on(a.clone(), &[ax], vec![signalled(&b)], ad.path(), None, Some(Vec::new())).checked()?;
     let bx = dual_port()?;
+    // A contact without a signal key is not waited for: it cannot be told.
+    let mute = GlauxMailbox::connect(sender.punch(), Plan {
+        to: b.key(), routes: vec![dead], recipient: b.recipient(), sam: None, signalled: false,
+        closing: sender.shared.closing.clone(), revoked: Arc::default(),
+    });
+    assert!(mute.is_err() && sender.punch().checked()?.take_signals().is_empty());
     let mut receiver = GlauxMailbox::start_on(b.clone(), &[bx], vec![peer(&a, dead)], bd.path(), None, Some(Vec::new())).checked()?;
     let (to_a, to_b) = (sender.punch().checked()?, receiver.punch().checked()?);
     // Both "outside" addresses are this computer's loopback, UDP on the listener's port.
@@ -889,7 +897,10 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
         arrived = receiver.next_incoming();
     }
     assert_eq!(arrived.checked()?.text, "S1 over a punched path");
-    // A stranger cannot ask for a punched path.
+    // One contact does not take every path, and none is taken for a stranger.
+    let outside = SocketAddr::from(([127, 0, 0, 1], ax.port()));
+    let taken = (10..20u8).filter(|n| receiver.accept_punch(a.key(), [*n; 16], outside)).count();
+    assert!((1..=2).contains(&taken), "{taken}");
     assert!(!receiver.accept_punch([9; 32], [1; 16], SocketAddr::from(([127, 0, 0, 1], ax.port()))));
     Ok(())
 }
@@ -904,7 +915,7 @@ fn exchange_funded_slatepacks_over_udp() -> TestResult {
     let dead_port = std::net::UdpSocket::bind("127.0.0.1:0").checked()?;
     let dead = dead_port.local_addr().checked()?;
     assert!(TcpStream::connect(dead).is_err());
-    let mut sender = GlauxMailbox::start_on(a.clone(), &[ax], vec![peer(&b, dead)], &fixture.join("sender-mail"), None, Some(vec![])).checked()?;
+    let mut sender = GlauxMailbox::start_on(a.clone(), &[ax], vec![GlauxPeer { signal: Some([7; 32]), ..peer(&b, dead) }], &fixture.join("sender-mail"), None, Some(vec![])).checked()?;
     let mut recipient = GlauxMailbox::start_on(b.clone(), &[bx], vec![peer(&a, dead)], &fixture.join("recipient-mail"), None, Some(vec![])).checked()?;
     let (pa, pb) = (sender.punch().checked()?, recipient.punch().checked()?);
     for (p, addr) in [(&pa, ax), (&pb, bx)] {

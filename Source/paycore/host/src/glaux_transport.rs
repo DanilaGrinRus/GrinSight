@@ -175,6 +175,8 @@ struct Plan {
     routes: Vec<SocketAddr>,
     sam: Option<(String, Arc<sam::Session>)>,
     closing: Arc<AtomicBool>,
+    /// The contact can be told of a punched path at all.
+    signalled: bool,
 }
 struct Dialed {
     revoked: Arc<AtomicBool>,
@@ -403,7 +405,7 @@ pub(crate) struct GlauxMailbox {
     sam_worker: Option<JoinHandle<()>>,
     calling: Option<JoinHandle<()>>,
     punch: Option<Arc<Punch>>,
-    answering: Vec<JoinHandle<()>>,
+    answering: Vec<([u8; 32], JoinHandle<()>)>,
     cursor: Option<[u8; 32]>,
     problem: Option<String>,
     inbox_scan_failed: bool,
@@ -648,11 +650,12 @@ impl GlauxMailbox {
             routes: shared.routes(to, peer),
             sam: peer.i2p.clone().zip(shared.router.as_ref().and_then(i2p::Router::session)),
             closing: shared.closing.clone(),
+            signalled: peer.signal.is_some(),
         })
     }
 
     fn connect(punch: Option<Arc<Punch>>, plan: Plan) -> io::Result<Dialed> {
-        let Plan { to, routes, recipient, sam, closing, revoked } = plan;
+        let Plan { to, routes, recipient, sam, closing, revoked, signalled } = plan;
         let cancelled = || closing.load(Ordering::Acquire) || revoked.load(Ordering::Acquire);
         if cancelled() { return Err(io::ErrorKind::ConnectionAborted.into()); }
         if let Some((address, session)) = sam {
@@ -689,7 +692,7 @@ impl GlauxMailbox {
                 Err(error) => failure = error,
             }
         }
-        if let Some(punch) = punch {
+        if let Some(punch) = punch.filter(|_| signalled) {
             if cancelled() { return Err(io::ErrorKind::ConnectionAborted.into()); }
             let path = punch.dial_current(to, &revoked)?;
             path.peer().ok_or_else(bad)?;
@@ -724,7 +727,12 @@ impl GlauxMailbox {
     }
     /// A contact offered a punched path: answer it and wait for its frame.
     pub(crate) fn accept_punch(&mut self, from: [u8; 32], session: [u8; 16], peer: SocketAddr) -> bool {
-        self.answering.retain(|worker| !worker.is_finished());
+        self.answering.retain(|(_, worker)| !worker.is_finished());
+        // One contact does not take every path (its next message may come while
+        // the last one ends), and a place stays free for this wallet's own dial.
+        if self.answering.iter().filter(|(contact, _)| *contact == from).count() >= 2 || self.answering.len().saturating_add(1) >= udp::MAX_SESSIONS {
+            return false;
+        }
         let known = self.peers().is_ok_and(|peers| peers.contains_key(&from));
         let Some(punch) = self.punch.as_ref().filter(|_| known) else { return false };
         let Ok(path) = punch.accept(from, session, peer) else { return false };
@@ -737,7 +745,7 @@ impl GlauxMailbox {
                 let _ = shared.receive_punched(path, from);
             }) {
             Ok(worker) => {
-                self.answering.push(worker);
+                self.answering.push((from, worker));
                 true
             }
             Err(_) => false,
@@ -1087,7 +1095,7 @@ impl Drop for GlauxMailbox {
         }
         // Punched paths end at once, so no worker waits on one.
         self.stop_punch();
-        for answering in std::mem::take(&mut self.answering) {
+        for (_, answering) in std::mem::take(&mut self.answering) {
             let _ = answering.join();
         }
         for (_, dial) in std::mem::take(&mut self.dialing) {

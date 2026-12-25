@@ -195,7 +195,10 @@ impl Store {
                 if hash(&bytes) != id {
                     return Err(bad());
                 }
-                Ok(self.identity.authenticate(&bytes, false)?.deadline <= self.confirmed)
+                // The stored answer lives longer: while it is here, it counts
+                // against its sender through this record.
+                Ok(self.identity.authenticate(&bytes, false)?.deadline <= self.confirmed
+                    && self.reply(&id)?.is_none_or(|e| e.expires_at <= self.confirmed))
             }
             Some("reply")
                 if !self.record(&id, "pending").try_exists()?

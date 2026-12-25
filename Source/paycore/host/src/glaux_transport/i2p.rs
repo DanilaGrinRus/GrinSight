@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 mod catalog;
 
 pub(super) const FIRST: Duration = Duration::from_secs(15);
+/// Streams of one destination served at once: one contact does not take every place.
+const PER_CALLER: usize = 2;
 pub(super) const FRAME: Duration = Duration::from_secs(45);
 const RETRY: Duration = Duration::from_secs(5);
 
@@ -60,7 +62,7 @@ impl Router {
 
     fn listen(&self, shared: &Arc<Shared>, port: u16, dir: PathBuf) {
         // Each incoming stream being served, and whether a current contact's address opened it.
-        let mut serving: Vec<(bool, JoinHandle<()>)> = Vec::new();
+        let mut serving: Vec<(bool, String, JoinHandle<()>)> = Vec::new();
         let stop = &shared.closing;
         let mut first_start = true;
         while !stop.load(Ordering::Acquire) {
@@ -121,7 +123,7 @@ impl Router {
                     let session = Arc::new(session);
                     let mut lost_listener = false;
                     while !stop.load(Ordering::Acquire) && session.alive() {
-                        serving.retain(|(_, job)| !job.is_finished());
+                        serving.retain(|(_, _, job)| !job.is_finished());
                         if serving.len() >= admission::MAX_ACTIVE {
                             thread::park_timeout(Duration::from_millis(100));
                             continue;
@@ -157,8 +159,9 @@ impl Router {
                         let contact = shared.peers.read().is_ok_and(|peers| {
                             peers.values().any(|peer| peer.i2p.as_deref() == Some(caller.as_str()))
                         });
-                        let others = serving.iter().filter(|(contact, _)| !contact).count();
-                        if !contact && others >= admission::GENERAL_SLOTS {
+                        let others = serving.iter().filter(|(contact, ..)| !contact).count();
+                        let same = serving.iter().filter(|(_, from, _)| *from == caller).count();
+                        if same >= PER_CALLER || !contact && others >= admission::GENERAL_SLOTS {
                             drop(stream);
                             continue;
                         }
@@ -170,7 +173,7 @@ impl Router {
                                     let _ = receive(&state, stream);
                                 })
                         {
-                            serving.push((contact, job));
+                            serving.push((contact, caller, job));
                         }
                     }
                     self.set(State::Unavailable);
@@ -203,7 +206,7 @@ impl Router {
                 });
             }
         }
-        for (_, job) in serving {
+        for (.., job) in serving {
             let _ = job.join();
         }
     }
