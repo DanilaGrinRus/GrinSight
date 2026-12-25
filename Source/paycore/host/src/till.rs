@@ -411,7 +411,7 @@ impl Service {
                 // Another order may have got this sum meanwhile, and its buyer
                 // may have it before the eyes: this one moves, not that one.
                 let taken: BTreeSet<u64> = next.orders.iter()
-                    .filter(|o| o.id != id && (o.open() || o.unsure)).map(|o| o.amount).collect();
+                    .filter(|o| o.id != id && (o.unsure || may_be_paid(o, wallet))).map(|o| o.amount).collect();
                 if let Some(order) = next.orders.iter_mut().find(|o| o.id == id && taken.contains(&o.amount)) {
                     order.amount = free_sum(order.asked, &taken).ok_or_else(|| fail(-32070, "till_same_sums", ""))?;
                 }
@@ -464,7 +464,7 @@ impl Service {
             }
         }
         if changed {
-            keep_sums_apart(&mut next.orders)?;
+            keep_sums_apart(&mut next.orders, wallet)?;
             self.keep(next)?;
         }
         self.compared = true;
@@ -569,9 +569,10 @@ fn may_be_paid(order: &Order, wallet: &impl Wallet) -> bool {
 }
 
 /// Two open orders may have one sum after one of them was opened again: the
-/// later one is moved.
-fn keep_sums_apart(orders: &mut [Order]) -> Result<(), HostFail> {
-    let mut taken: BTreeSet<u64> = orders.iter().filter(|o| o.unsure).map(|o| o.amount).collect();
+/// later one is moved. A sum that another order may still be paid is not taken.
+fn keep_sums_apart(orders: &mut [Order], wallet: &impl Wallet) -> Result<(), HostFail> {
+    let mut taken: BTreeSet<u64> = orders.iter()
+        .filter(|o| o.unsure || !o.open() && may_be_paid(o, wallet)).map(|o| o.amount).collect();
     for order in orders.iter_mut().filter(|o| o.open()) {
         if !taken.insert(order.amount) {
             order.amount = free_sum(order.asked, &taken).ok_or_else(|| fail(-32070, "till_same_sums", ""))?;
@@ -858,6 +859,25 @@ mod tests {
         assert_eq!(listed(&mut till, &mut wallet, &a)?["slate_id"], json!("s1"), "its late payment is not lost");
         assert_eq!(listed(&mut till, &mut wallet, &a)?["amount"], json!(sum.to_string()), "and pays the sum it was accepted for");
         assert_eq!(refused(&mut till, &mut wallet, "release", json!({"order": a})).as_deref(), Some("till_paid"));
+        Ok(())
+    }
+
+    /// The payment of the other order is not in the chain yet and its buyer may
+    /// send again: the order opened again does not get his sum.
+    #[test]
+    fn an_order_opened_again_takes_no_sum_that_is_still_awaited() -> TestResult {
+        let dir = tempfile::tempdir().checked()?;
+        let (mut till, mut wallet) = (till(dir.path()), Fake::default());
+        let (a, sum) = order(&mut till, &mut wallet, GRIN, "coffee")?;
+        wallet.waiting = vec![(1, "s1".into(), sum)];
+        ok(&mut till, &mut wallet, "accept", json!({"order": a, "ask": 1}))?;
+        wallet.away.push("s1".into());
+        let (b, same) = order(&mut till, &mut wallet, GRIN, "tea")?;
+        assert_eq!(same, sum);
+        wallet.waiting = vec![(2, "s2".into(), sum)];
+        ok(&mut till, &mut wallet, "accept", json!({"order": b, "ask": 2}))?;
+        ok(&mut till, &mut wallet, "release", json!({"order": a}))?;
+        assert_ne!(listed(&mut till, &mut wallet, &a)?["amount"], json!(sum.to_string()));
         Ok(())
     }
 

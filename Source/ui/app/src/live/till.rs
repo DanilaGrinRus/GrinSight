@@ -348,9 +348,9 @@ fn read_orders(app: &App, quiet: bool) {
             if before.is_null() { return Ok(rows); }
         }
     }, move |app, reply: Result<Vec<Value>, CallError>| {
-        if !open(app) { return; }
         let till = app.global::<Till>();
         if !quiet { till.set_busy(false); }
+        if !open(app) { return; }
         match reply {
             Ok(rows) => {
                 PAGE.with_borrow_mut(|page| page.orders = rows.iter().filter_map(Order::read).collect());
@@ -407,7 +407,7 @@ fn change(app: &App, method: &'static str, params: Value, wait: Duration, done: 
     till.set_note(SharedString::new());
     till.set_busy(true);
     spawn(app, move || client.call(method, params, wait), move |app, reply| {
-        if !open(app) { return; }
+        if !open(app) { return app.global::<Till>().set_busy(false); }
         match reply {
             Ok(reply) => done(app, &reply),
             Err(why) => app.global::<Till>().set_error(say_till(&why).into()),
