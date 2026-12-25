@@ -190,6 +190,9 @@ impl Node {
                 }
                 Do::Announce { to, tx } => {
                     if !self.follow.as_ref().is_some_and(|f| crate::post::fits(&tx, f.live()).is_ok()) { continue; }
+                    // A node told of it may ask at once: what may be given out
+                    // is said before the first of them hears of it.
+                    self.tell_watch();
                     let mut sent = false;
                     for link in self.control_links().filter(|l| to.contains(&l.addr)) {
                         match link.peer.send_transaction(&tx) {
