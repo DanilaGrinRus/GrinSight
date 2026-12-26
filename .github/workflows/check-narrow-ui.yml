@@ -1,0 +1,77 @@
+name: Check narrow Slint UI layouts
+on:
+  pull_request:
+    paths:
+      - 'Source/ui/**'
+      - '.github/workflows/check-narrow-ui.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: narrow-ui-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  narrow-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PYTHONDONTWRITEBYTECODE: '1'
+      RUSTUP_TOOLCHAIN: '1.99.1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check UI translation catalogues
+        run: |
+          set -euo pipefail
+          python3 Source/ui/app/lang/check_catalogues.py
+      - name: Install Linux font and windowing libraries for headless Slint tests
+        run: |
+          set -euo pipefail
+          sudo DEBIAN_FRONTEND=noninteractive apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            pkg-config \
+            libfontconfig1-dev \
+            libfreetype6-dev \
+            libxkbcommon-dev \
+            libwayland-dev \
+            libx11-dev \
+            libxcursor-dev \
+            libxrandr-dev \
+            libxi-dev \
+            libgl1-mesa-dev \
+            libegl1-mesa-dev \
+            fonts-dejavu-core
+      - name: Prepare locked offline Cargo registries
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo --version
+          for dir in Source/vendor-crates Source/ui/vendor-crates Source/transport/vendor-sets/nostr-tor; do
+            test ! -e "$dir" && test ! -L "$dir" || exit 1
+          done
+          export CARGO_HOME="$(mktemp -d "$RUNNER_TEMP/cargo.XXXXXXXX")"
+          python3 Source/tools-audit/release-cargo-sources.py prepare
+      - name: Run narrow-screen Slint layout checks (320 / 360 / 390 px, RU & EN)
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/grinsight-ui-narrow
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+        run: |
+          set -euo pipefail
+          (
+            cd Source/ui/app
+            cargo test --offline --locked --lib --features layout-audit -- \
+              --test-threads=4 \
+              narrow_layout_tests \
+              phone_login_and_contact_actions_stay_in_their_rows \
+              package01_header_fits_on_three_pages_in_each_language \
+              instrument_send_keeps_the_route_in_one_row_and_frames_the_fee \
+              the_russian_restore_title_wraps_at_320_pixels \
+              the_short_list_keeps_its_buttons_whole \
+              fee_controls_and_preview_fit_phone_and_require_a_quote
+          )
+          git diff --exit-code -- Source
