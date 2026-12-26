@@ -210,8 +210,8 @@ mod tests {
         assert!(built_in("no-such-kind").is_empty());
         let meek = built_in("meek");
         assert!(meek.len() == 1 && meek.iter().all(|l| l.starts_with("meek_lite ") && l.contains(" url=https://") && l.contains(" front=")));
-        // the fronts the Tor Project gives for China come first
-        assert!(snowflake.iter().all(|l| l.contains(" fronts=www.phpmyadmin.net,cdn.zk.mk,")));
+        // the bundle's fronts, and two more that answered (tor/README.md)
+        assert!(snowflake.iter().all(|l| l.contains(" fronts=app.datapacket.com,www.datapacket.com,www.phpmyadmin.net,cdn.kde.org ")));
         // no line of the lists names a program to start
         assert!(obfs4.iter().chain(snowflake.iter()).all(|l| !l.contains("exec") && !l.contains("ClientTransportPlugin")));
     }

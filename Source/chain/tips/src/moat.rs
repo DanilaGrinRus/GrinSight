@@ -17,8 +17,9 @@ pub const HOST: &str = "bridges.torproject.org";
 /// The CDN and its fronts that carry the request where the service is
 /// blocked, as Tor Browser has them (`extensions.torlauncher.bridgedb_targets`).
 pub const REFLECTOR: &str = "https://1723079976.rsc.cdn77.org";
-/// The fronts, tried in turn.
-pub const FRONTS: &[&str] = &["cdn.zk.mk", "www.cdn77.com"];
+/// The fronts, tried in turn. `cdn.zk.mk`, which Tor Browser 16.0.4 also names, has
+/// had a certificate for another name since at least 27.12.2026.
+pub const FRONTS: &[&str] = &["www.cdn77.com", "www.phpmyadmin.net"];
 /// The largest answer read.
 const MOST: usize = 256 * 1024;
 /// The most bridge lines taken from one answer.
