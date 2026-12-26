@@ -135,12 +135,8 @@ export global Theme {
     out property <color> route-direct-soft: root.light ? #0a6a66 : #63d3cb;
     out property <color> route-direct-well: root.light ? #0a6a6615 : #4fdbce15;
     // the signs of the board and the exchange, the kinds of listings, a sale
-    out property <color> module-board: root.light ? root.muted
-        : root.tint == Tint.forest ? root.muted
-        : root.aurora ? #62e2d5 : root.accent;
-    out property <color> module-swap: root.light ? root.muted
-        : root.tint == Tint.forest ? root.muted
-        : root.aurora ? #c3acff : root.accent;
+    out property <color> module-board: root.tint == Tint.honey ? root.accent : root.muted;
+    out property <color> module-swap: root.tint == Tint.honey ? root.accent : root.muted;
     out property <color> kind-services: root.light ? #6a3fb5 : #B48CFF;
     out property <color> kind-jobs: root.light ? #a84400 : #FF9A5A;
     out property <color> market-sell: root.light ? #b3262f : #FF8A8A;

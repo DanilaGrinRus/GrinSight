@@ -4,7 +4,7 @@ import { Divider, Heading, IconBtn, Btn, BtnKind, BtnSize, Icon, Icons, CountBad
 // contacts and of the listings, what waits for the owner, and three switches.
 // Each kind of notice has its journal; nothing here blocks the wallet.
 import { ChatRequests } from "request-state.slint";
-import { Theme, Settings } from "theme.slint";
+import { Theme, Tint, Settings } from "theme.slint";
 import { Switch, RowSigns } from "setting-rows.slint";
 import { Marketplace, ModuleRoute } from "marketplace.slint";
 import { Sheet } from "flows.slint";
@@ -64,6 +64,7 @@ export component ModuleTile inherits Rectangle {
         : root.route == "direct" ? @tr("Direct") : root.route == "tor" ? @tr("via Tor") : @tr("Ready to use");
     // Module colours identify the action. The dot and status describe connectivity.
     private property <color> accent: !root.available || !root.active ? Theme.muted
+        : root.raised && Theme.tint != Tint.honey ? Theme.text
         : root.sign == Icons.swap ? Theme.module-swap : Theme.module-board;
     private property <bool> raised: root.available && (area.has-hover || focus.has-focus);
     height: 72px;
