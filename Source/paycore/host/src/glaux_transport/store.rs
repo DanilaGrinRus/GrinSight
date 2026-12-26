@@ -34,6 +34,45 @@ const LIMIT: usize = 512;
 const SENDER_LIMIT: usize = 128;
 const RECORD_MAX: usize = MAX_FRAME + 128;
 
+/// A directory of GlauxMail: for its owner only and not a link.
+pub(super) fn private_mail_dir(path: &Path) -> io::Result<()> {
+    #[cfg(not(unix))]
+    let builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    let builder = {
+        use std::os::unix::fs::DirBuilderExt;
+        let mut builder = std::fs::DirBuilder::new();
+        builder.mode(0o700);
+        builder
+    };
+    match builder.create(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            let meta = std::fs::symlink_metadata(path)?;
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if meta.file_attributes() & 0x400 != 0 {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
+            }
+            if !meta.is_dir() || meta.is_symlink() {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            // made by an earlier version with the rights of the day
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if meta.permissions().mode() & 0o077 != 0 {
+                    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
+                }
+            }
+            Ok(())
+        }
+        Err(e) => Err(e),
+    }
+}
+
 pub(super) struct Store {
     inbox: PathBuf,
     replies: PathBuf,
@@ -52,17 +91,25 @@ pub(super) struct Store {
 impl Store {
     pub fn open(base: &Path, identity: GlauxIdentity) -> io::Result<Self> {
         let base = base.join("glaux-mail-v1");
-        fs::create_dir_all(&base)?;
+        if let Some(profile) = base.parent() {
+            fs::create_dir_all(profile)?;
+        }
+        private_mail_dir(&base)?;
         // The durable writes use tempfile's raw Win32 rename, which needs
         // the extended path spelling for deep profile folders.
         #[cfg(windows)]
         let base = base.canonicalize()?;
-        let lock = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(base.join("instance.lock"))?;
+        let mut options = OpenOptions::new();
+        options.read(true).write(true).create(true).truncate(false);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+            options.custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32);
+        }
+        let lock = options.open(base.join("instance.lock"))?;
         lock.try_lock()
             .map_err(|_| io::Error::other("GlauxMail storage is already in use"))?;
         let mut store = Self {
@@ -79,7 +126,7 @@ impl Store {
             _lock: lock,
         };
         for dir in [&store.inbox, &store.replies] {
-            fs::create_dir_all(dir)?;
+            private_mail_dir(dir)?;
             // The lock covers the full lifetime of all writers in this directory.
             for entry in fs::read_dir(dir)? {
                 let e = entry?;
@@ -429,7 +476,8 @@ impl Store {
     }
     fn move_to_archive(&self, id: &[u8; 32]) -> io::Result<()> {
         let dir = self.archive_dir(id);
-        fs::create_dir_all(&dir)?;
+        private_mail_dir(&self.inbox.join("archive"))?;
+        private_mail_dir(&dir)?;
         let archived = tempfile::Builder::new()
             .prefix("copy-")
             .tempdir_in(&dir)?
@@ -612,6 +660,29 @@ mod inbox_recovery_tests {
             500,
             b"original reply",
         )
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn mail_directories_are_private_and_a_link_is_refused() -> io::Result<()> {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        let mode = |path: &Path| -> io::Result<u32> { Ok(fs::metadata(path)?.permissions().mode() & 0o777) };
+        let receiver = GlauxIdentity::from_profile_root(&[18; 32])?;
+        let base = tempfile::tempdir()?;
+        let mail = base.path().join("glaux-mail-v1");
+        // as an earlier version left it
+        fs::create_dir(&mail)?;
+        fs::set_permissions(&mail, fs::Permissions::from_mode(0o755))?;
+        drop(Store::open(base.path(), receiver.clone())?);
+        for dir in [mail.clone(), mail.join("inbox"), mail.join("replies")] {
+            assert_eq!(mode(&dir)?, 0o700, "{}", dir.display());
+        }
+        assert_eq!(mode(&mail.join("instance.lock"))?, 0o600);
+
+        let linked = tempfile::tempdir()?;
+        symlink(&mail, linked.path().join("glaux-mail-v1"))?;
+        assert!(Store::open(linked.path(), receiver).is_err());
+        Ok(())
     }
 
     #[test]

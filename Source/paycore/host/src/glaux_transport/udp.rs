@@ -53,7 +53,8 @@ struct Route {
 #[derive(Default)]
 struct Table {
     sessions: BTreeMap<SessionId, Route>,
-    stun: BTreeMap<[u8; 12], Sender<SocketAddr>>,
+    // the server asked and who waits for its answer
+    stun: BTreeMap<[u8; 12], (SocketAddr, Sender<SocketAddr>)>,
 }
 
 /// The UDP socket of the listener and who may speak on it.
@@ -213,7 +214,7 @@ impl Hub {
             if self.closing.load(Ordering::Acquire) {
                 return None;
             }
-            table.stun.insert(transaction, answer);
+            table.stun.insert(transaction, (server, answer));
         }
         let mut request = vec![0x00, 0x01, 0x00, 0x00];
         request.extend_from_slice(&STUN_COOKIE);
@@ -256,7 +257,10 @@ fn deliver(table: &Mutex<Table>, packet: &[u8], from: SocketAddr) {
     if packet.get(4..8) == Some(&STUN_COOKIE[..]) {
         let transaction: Option<[u8; 12]> = packet.get(8..20).and_then(|t| t.try_into().ok());
         if let (Some(transaction), Some(address)) = (transaction, stun_address(packet)) {
-            if let Some(answer) = table.stun.remove(&transaction) {
+            if table.stun.get(&transaction).is_none_or(|(server, _)| *server != from) {
+                return;
+            }
+            if let Some((_, answer)) = table.stun.remove(&transaction) {
                 let _ = answer.send(address);
             }
         }
@@ -739,6 +743,26 @@ mod tests {
         let kept: Vec<Session> = (0..MAX_SESSIONS).filter_map(|_| hub.admit(new_session()?, None).ok()).collect();
         assert_eq!(kept.len(), MAX_SESSIONS);
         assert!(hub.admit(new_session().checked()?, None).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_stun_answer_counts_only_from_the_server_that_was_asked() -> TestResult {
+        let server = SocketAddr::from(([192, 0, 2, 1], 3478));
+        let stranger = SocketAddr::from(([192, 0, 2, 2], 3478));
+        let table = Mutex::new(Table::default());
+        let (answer, answers) = mpsc::channel();
+        table.lock().map_err(|_| "table")?.stun.insert([9; 12], (server, answer));
+        let mut packet = vec![0x01, 0x01, 0x00, 0x0c];
+        packet.extend_from_slice(&STUN_COOKIE);
+        packet.extend_from_slice(&[9; 12]);
+        // XOR-MAPPED-ADDRESS
+        packet.extend_from_slice(&[0x00, 0x20, 0x00, 0x08, 0x00, 0x01, 0x81, 0x3a, 0xea, 0x12, 0xd5, 0x45]);
+        assert!(stun_address(&packet).is_some());
+        deliver(&table, &packet, stranger);
+        assert!(answers.try_recv().is_err());
+        deliver(&table, &packet, server);
+        assert!(answers.try_recv().is_ok());
         Ok(())
     }
 

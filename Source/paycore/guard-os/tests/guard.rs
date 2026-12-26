@@ -375,3 +375,39 @@ mod windows {
         Ok(())
     }
 }
+
+/// An interrupted write leaves its temporary file. The next one replaces it.
+#[test]
+fn a_left_temporary_key_file_is_replaced() -> TestResult {
+    let t = Temp::new("left-tmp")?;
+    fs::create_dir_all(t.os()).checked()?;
+    fs::write(t.os().join("guard.key.tmp"), b"left by an interrupted write").checked()?;
+    let machine = Machine::new(9);
+    let (_guard, origin) = OsGuard::open(&t.os(), &machine).checked()?;
+    assert_eq!(origin, Origin::Created);
+    assert!(!t.os().join("guard.key.tmp").exists());
+    let (_guard, origin) = OsGuard::open(&t.os(), &machine).checked()?;
+    assert_ne!(origin, Origin::Created);
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn the_key_file_is_for_its_owner_only_and_not_a_link() -> TestResult {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let t = Temp::new("unix-key")?;
+    fs::create_dir_all(t.os()).checked()?;
+    let outside = t.wallet();
+    fs::write(&outside, b"must stay").checked()?;
+    symlink(&outside, t.os().join("guard.key.tmp")).checked()?;
+    let machine = Machine::new(9);
+    let _guard = OsGuard::open(&t.os(), &machine).checked()?;
+    assert_eq!(fs::read(&outside).checked()?, b"must stay");
+    let key = t.os().join("guard.key");
+    assert_eq!(fs::metadata(&key).checked()?.permissions().mode() & 0o777, 0o600);
+    let moved = t.os().join("moved.key");
+    fs::rename(&key, &moved).checked()?;
+    symlink(&moved, &key).checked()?;
+    assert!(matches!(OsGuard::open(&t.os(), &machine), Err(OpenError::Io(_))));
+    Ok(())
+}

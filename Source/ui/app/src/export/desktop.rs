@@ -62,7 +62,7 @@ pub(crate) fn choose_existing(endings: &[&str], kind_words: &str) -> Choice {
 /// The user's Downloads folder, if there is one.
 pub(crate) fn downloads() -> Option<PathBuf> {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
-    if let Ok(out) = std::process::Command::new("xdg-user-dir").arg("DOWNLOAD").output() {
+    if let Ok(out) = std::process::Command::new("/usr/bin/xdg-user-dir").arg("DOWNLOAD").output() {
         let dir = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
         if out.status.success() && dir.is_absolute() && dir.is_dir() {
             return Some(dir);
@@ -267,8 +267,8 @@ mod linux_dialog {
         let start = format!("{}/", start.to_string_lossy());
         let filter = endings.iter().map(|ending| format!("*.{ending}")).collect::<Vec<_>>().join(" ");
         let tries: [(&str, Vec<String>); 2] = [
-            ("zenity", vec!["--file-selection".into(), format!("--filename={start}"), format!("--file-filter={filter}")]),
-            ("kdialog", vec!["--getopenfilename".into(), start.clone(), filter.clone()]),
+            ("/usr/bin/zenity", vec!["--file-selection".into(), format!("--filename={start}"), format!("--file-filter={filter}")]),
+            ("/usr/bin/kdialog", vec!["--getopenfilename".into(), start.clone(), filter.clone()]),
         ];
         ask(tries)
     }
@@ -279,8 +279,8 @@ mod linux_dialog {
         let start = start.to_string_lossy().into_owned();
         let filter = format!("*.{}", export.ending);
         let tries: [(&str, Vec<String>); 2] = [
-            ("zenity", vec!["--file-selection".into(), "--save".into(), "--confirm-overwrite".into(), format!("--filename={start}"), format!("--file-filter={filter}")]),
-            ("kdialog", vec!["--getsavefilename".into(), start.clone(), filter.clone()]),
+            ("/usr/bin/zenity", vec!["--file-selection".into(), "--save".into(), "--confirm-overwrite".into(), format!("--filename={start}"), format!("--file-filter={filter}")]),
+            ("/usr/bin/kdialog", vec!["--getsavefilename".into(), start.clone(), filter.clone()]),
         ];
         ask(tries)
     }
