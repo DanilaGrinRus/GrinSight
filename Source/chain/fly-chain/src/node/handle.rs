@@ -110,7 +110,7 @@ impl Node {
                         self.links.push(Link {
                             survey_lane: Default::default(),
                             header_batch: None,
-                            bulk_only, discovery_ticket: ticket, addresses_after: None, last_bulk: None,
+                            bulk_only, discovery_ticket: ticket, addresses_after: None, pace: Default::default(),
                             addr,
                             peer,
                             work,

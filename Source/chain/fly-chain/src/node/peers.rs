@@ -42,8 +42,20 @@ impl Node {
         let Some(link) = self.links.iter().find(|l| l.addr == addr) else {
             return false;
         };
-        let gap_ok = link.last_bulk.is_none_or(|last| now.saturating_duration_since(last) >= REQUEST_GAP);
-        gap_ok && self.bulk_outstanding(link) < crate::schedule::PER_PEER
+        link.pace.ready(now) && self.bulk_outstanding(link) < crate::schedule::PER_PEER
+    }
+
+    /// The same for a block, which may follow the last request sooner but
+    /// leaves one of the peer's places to everything else.
+    pub(super) fn body_available(&self, addr: SocketAddr, now: Instant) -> bool {
+        self.links.iter().find(|l| l.addr == addr)
+            .is_some_and(|link| link.pace.body_ready(now) && self.bulk_outstanding(link) < crate::schedule::PER_PEER.saturating_sub(1))
+    }
+
+    pub(super) fn note_body_request(&mut self, addr: SocketAddr) {
+        if let Some(link) = self.links.iter_mut().find(|link| link.addr == addr) {
+            link.pace.note_body(Instant::now());
+        }
     }
 
     pub(super) fn bulk_outstanding(&self, link: &Link) -> usize {
@@ -65,13 +77,13 @@ impl Node {
     pub(super) fn note_header_request(&mut self, addr: SocketAddr) {
         if let Some(link) = self.links.iter_mut().find(|link| link.addr == addr) {
             link.survey_lane.request();
-            link.last_bulk = Some(Instant::now());
+            link.pace.note(Instant::now());
         }
     }
 
     pub(super) fn note_bulk_request(&mut self, addr: SocketAddr) {
         if let Some(link) = self.links.iter_mut().find(|link| link.addr == addr) {
-            link.last_bulk = Some(Instant::now());
+            link.pace.note(Instant::now());
         }
     }
 

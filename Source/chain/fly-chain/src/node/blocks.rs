@@ -175,7 +175,7 @@ impl Node {
         let capable = self.links.iter().filter(|l| request.eligible(l));
         let capacity = crate::follow::window(capable.clone().count());
         let peers: Vec<_> = capable
-            .filter(|l| self.bulk_available(l.addr, now))
+            .filter(|l| self.body_available(l.addr, now))
             .map(|l| l.addr)
             .collect();
         let plan = if let Some(follow) = self.follow.as_mut() {
@@ -206,7 +206,7 @@ impl Node {
             {
                 failed.push(addr);
             } else {
-                self.note_bulk_request(addr);
+                self.note_body_request(addr);
                 self.body_turn = false;
             }
         }
