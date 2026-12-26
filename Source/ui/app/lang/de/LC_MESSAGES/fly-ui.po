@@ -12446,3 +12446,15 @@ msgstr "Das ändert nur, was die Fenster zeigen. Keine Einstellung wird ein- ode
 #. runtime
 msgid "simple or detailed"
 msgstr "einfach oder ausführlich"
+
+msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
+msgstr "Ohne Tor kommen keine Zahlungen an die Adresse an. Sie können stattdessen einen Kontakt um GRIN bitten."
+
+msgid "Waiting for a payment. Keep the wallet open."
+msgstr "Warten auf eine Zahlung. Lassen Sie die Wallet geöffnet."
+
+msgid "Payments to the address are not arriving right now."
+msgstr "Zahlungen an die Adresse kommen gerade nicht an."
+
+msgid "Connecting… Payments to the address will arrive once Tor is ready."
+msgstr "Verbindung wird aufgebaut… Zahlungen an die Adresse kommen an, sobald Tor bereit ist."

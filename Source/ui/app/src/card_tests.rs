@@ -2554,6 +2554,7 @@ fn flow_receive_switches_methods_and_opens_a_contact_request() -> Result<(), Box
         crate::set_language(&app, "ru");
         app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
         app.global::<crate::ui::Theme>().set_tint(crate::ui::Tint::Honey);
+        app.global::<Settings>().set_detailed(true);
         app.set_contact_names(crate::model(vec!["Анна".into(), "Макс".into(), "Саша".into()]));
         app.global::<crate::ui::InvoiceFor>().set_name("".into());
         screen.window.set_size(PhysicalSize::new(u32::from(width), 780));
@@ -2600,6 +2601,7 @@ fn instrument_receive_shows_one_of_three_at_a_time() -> Result<(), Box<dyn std::
         crate::set_language(&app, "en");
         app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
         app.global::<crate::ui::InvoiceFor>().set_name("".into());
+        app.global::<Settings>().set_detailed(true);
         app.set_sheet(4);
         screen.paint(width);
         // the address first; the text and the invoice wait behind their tabs

@@ -1,7 +1,8 @@
 //! The view of the wallet, simple or detailed: kept, found, and changing nothing else.
-use crate::ui::{App, Commands, Settings};
+use crate::ui::{App, Commands, InvoiceFor, Settings, Theme, Tint};
 use i_slint_backend_testing::ElementHandle;
 use slint::{ComponentHandle, Model};
+use std::{cell::Cell, rc::Rc};
 
 #[test]
 fn the_view_is_kept_and_changes_no_other_setting() -> Result<(), Box<dyn std::error::Error>> {
@@ -45,6 +46,85 @@ fn the_view_is_kept_and_changes_no_other_setting() -> Result<(), Box<dyn std::er
     crate::live::wire_commands(&again);
     let found = again.global::<Commands>().invoke_search("detailed".into());
     assert_eq!(found.row_data(0).map(|hit| hit.id.to_string()).as_deref(), Some("view"));
+    app.hide()?;
+    Ok(())
+}
+
+/// Without tabs: the address, what the wallet's Tor really says of it, and
+/// two buttons. Each of them leads back, and nothing typed is lost.
+#[test]
+fn simple_receive_is_one_screen_with_the_real_state() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::simple_receive_is_one_screen_with_the_real_state");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_page(1);
+    app.set_address_full(fly_safe_display::address_of_key(&[7; 32], true).into());
+    app.global::<InvoiceFor>().set_name("".into());
+    app.show()?;
+    let checked = Rc::new(Cell::new(0));
+    let seen = checked.clone();
+    app.on_open_tor(move || seen.set(seen.get() + 1));
+    let has = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
+    let press = |text: &str| -> Result<(), Box<dyn std::error::Error>> {
+        crate::package01_tests::button(&app, text)?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        Ok(())
+    };
+    const STATES: [&str; 4] = [
+        "Waiting for a payment. Keep the wallet open.",
+        "Connecting… Payments to the address will arrive once Tor is ready.",
+        "Payments to the address are not arriving right now.",
+        "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead.",
+    ];
+    for width in [360u32, 1280] {
+        window.set_size(slint::PhysicalSize::new(width, 800));
+        app.set_sheet(4);
+        // (Tor is on, the address takes payments, its tone) and what is said
+        for (on, ready, tone, says) in [(true, true, 1, 0), (true, false, 3, 1), (true, false, 1, 1), (true, false, 2, 2), (false, false, 2, 3), (true, false, 0, 3)] {
+            app.set_tor_on(on);
+            app.set_addr_good(ready);
+            app.set_addr_tone(tone);
+            crate::keys_tests::draw(&window);
+            for (at, state) in STATES.iter().enumerate() {
+                assert_eq!(has(state), at == says, "{width}/{on}/{ready}/{tone}: {state}");
+            }
+            if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+                for (tint, language) in [(Tint::Aurora, "ru"), (Tint::Day, "de")] {
+                    app.global::<Theme>().set_tint(tint);
+                    crate::set_language(&app, language);
+                    crate::snapshot::draw(&window, &std::path::Path::new(&dir).join(format!("receive-{language}-{width}-{on}-{tone}.bmp")))?;
+                }
+                app.global::<Theme>().set_tint(Tint::Aurora);
+                crate::set_language(&app, "en");
+                crate::keys_tests::draw(&window);
+            }
+            assert_eq!(ElementHandle::find_by_element_id(&app, "ReceiveState::check-address").count(), usize::from(says == 2));
+        }
+        app.set_tor_on(true);
+        app.set_addr_tone(2);
+        crate::keys_tests::draw(&window);
+        assert!(has("Copy the address") && has("QR code"));
+        let before = checked.get();
+        press("Check the connection")?;
+        assert_eq!(checked.get(), before + 1);
+        for (way, action) in [("Payment text", "Read payment text"), ("Ask for GRIN", "Make an invoice")] {
+            press(way)?;
+            crate::package01_tests::button(&app, action)?;
+            assert!(!has("Copy the address"));
+            press("My address")?;
+            assert!(has("Copy the address"));
+        }
+        // the choice of the view while the window is open changes nothing in it
+        press("Payment text")?;
+        app.global::<Settings>().set_detailed(true);
+        crate::keys_tests::draw(&window);
+        crate::package01_tests::button(&app, "Read payment text")?;
+        app.global::<Settings>().set_detailed(false);
+        crate::keys_tests::draw(&window);
+        crate::package01_tests::button(&app, "Read payment text")?;
+        app.set_sheet(0);
+        crate::keys_tests::draw(&window);
+    }
     app.hide()?;
     Ok(())
 }

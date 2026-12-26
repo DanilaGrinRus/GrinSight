@@ -12446,3 +12446,15 @@ msgstr "Yalnızca pencerelerde görünenler değişir. Hiçbir ayar açılmaz ve
 #. runtime
 msgid "simple or detailed"
 msgstr "basit veya ayrıntılı"
+
+msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
+msgstr "Tor olmadan adrese ödeme gelmez. Bunun yerine bir kişiden GRIN isteyebilirsiniz."
+
+msgid "Waiting for a payment. Keep the wallet open."
+msgstr "Ödeme bekleniyor. Cüzdanı açık tutun."
+
+msgid "Payments to the address are not arriving right now."
+msgstr "Şu anda adrese ödeme gelmiyor."
+
+msgid "Connecting… Payments to the address will arrive once Tor is ready."
+msgstr "Bağlanılıyor… Tor hazır olunca adrese ödemeler gelecek."

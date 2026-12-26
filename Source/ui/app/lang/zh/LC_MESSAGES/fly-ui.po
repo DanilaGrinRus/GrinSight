@@ -12446,3 +12446,15 @@ msgstr "只改变窗口显示的内容，不会打开或关闭任何设置。"
 #. runtime
 msgid "simple or detailed"
 msgstr "简洁或详细"
+
+msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
+msgstr "不使用 Tor 时，发往地址的付款无法到达。您可以改为向联系人请求 GRIN。"
+
+msgid "Waiting for a payment. Keep the wallet open."
+msgstr "正在等待付款。请保持钱包打开。"
+
+msgid "Payments to the address are not arriving right now."
+msgstr "目前发往地址的付款无法到达。"
+
+msgid "Connecting… Payments to the address will arrive once Tor is ready."
+msgstr "正在连接… Tor 就绪后即可收到发往地址的付款。"

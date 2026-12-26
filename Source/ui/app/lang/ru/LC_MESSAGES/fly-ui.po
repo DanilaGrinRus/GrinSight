@@ -6478,3 +6478,15 @@ msgstr "Подробный"
 
 msgid "This changes only what the windows show. No setting is switched on or off."
 msgstr "Меняется только то, что видно в окнах. Ни одна настройка не включается и не выключается."
+
+msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
+msgstr "Без Tor платежи на адрес не приходят. Можно запросить GRIN у контакта."
+
+msgid "Waiting for a payment. Keep the wallet open."
+msgstr "Ждём платёж. Не закрывайте кошелёк."
+
+msgid "Payments to the address are not arriving right now."
+msgstr "Платежи на адрес сейчас не приходят."
+
+msgid "Connecting… Payments to the address will arrive once Tor is ready."
+msgstr "Подключаемся… Платежи на адрес начнут приходить, когда Tor будет готов."

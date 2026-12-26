@@ -12446,3 +12446,15 @@ msgstr "変わるのは画面に表示される内容だけです。設定がオ
 #. runtime
 msgid "simple or detailed"
 msgstr "シンプルまたは詳細"
+
+msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
+msgstr "Torなしではアドレスへの支払いは届きません。代わりに連絡先にGRINを請求できます。"
+
+msgid "Waiting for a payment. Keep the wallet open."
+msgstr "支払いを待っています。ウォレットを開いたままにしてください。"
+
+msgid "Payments to the address are not arriving right now."
+msgstr "現在、アドレスへの支払いは届きません。"
+
+msgid "Connecting… Payments to the address will arrive once Tor is ready."
+msgstr "接続中… Torの準備ができると、アドレスへの支払いが届くようになります。"

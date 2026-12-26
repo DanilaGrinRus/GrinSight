@@ -12446,3 +12446,15 @@ msgstr "창에 보이는 내용만 바뀝니다. 어떤 설정도 켜지거나 �
 #. runtime
 msgid "simple or detailed"
 msgstr "간단히 또는 자세히"
+
+msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
+msgstr "Tor 없이는 주소로 보낸 결제가 도착하지 않습니다. 대신 연락처에 GRIN을 요청할 수 있습니다."
+
+msgid "Waiting for a payment. Keep the wallet open."
+msgstr "결제를 기다리는 중입니다. 지갑을 열어 두세요."
+
+msgid "Payments to the address are not arriving right now."
+msgstr "지금은 주소로 보낸 결제가 도착하지 않습니다."
+
+msgid "Connecting… Payments to the address will arrive once Tor is ready."
+msgstr "연결 중… Tor가 준비되면 주소로 보낸 결제가 도착합니다."
