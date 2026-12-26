@@ -131,34 +131,34 @@ impl Progress {
         } else {
             tr("The recipient's reply", "Ответ получателя").to_owned()
         };
-        let signing = tr("We sign the reply", "Подпишем ответ сами");
+        let signing = tr("The wallet will confirm it itself", "Кошелёк подтвердит сам");
         let in_block = tr("In a block", "В блоке");
         let warning = match self {
             Self::Queued | Self::AwaitingReply => fill(
-                tr("Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed.",
-                   "Не запирайте кошелёк, пока {} не ответит: без этого ответ не подписать."), &[who]),
+                tr("Keep the wallet unlocked until {} replies: otherwise the payment cannot be confirmed.",
+                   "Не запирайте кошелёк, пока {} не ответит: иначе платёж не подтвердить."), &[who]),
             Self::Lapsed => format!("{who} {}", super::apply_view::sent_words(row.amount, row.delivery_until, super::unix_now())),
             Self::DeliveryIssue | Self::ReplyRouteDown => tr("Delivery is delayed. Check Nostr in Problems. The funds remain reserved.",
                                       "Доставка задерживается. Проверьте Nostr в «Неполадках». Сумма остаётся в резерве.").into(),
             Self::DeliveryTor => tr("Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved.",
                                      "Не доставлено: Tor не подключается. Платёж ждёт в очереди, деньги в резерве.").into(),
-            Self::BroadcastTor => tr("Signed but not sent to the network: Tor is not connecting. The wallet keeps trying.",
-                                      "Подписано, но не отправлено в сеть: Tor не подключается. Кошелёк пробует снова.").into(),
+            Self::BroadcastTor => tr("Not sent to the network yet: Tor is not connecting. The wallet keeps trying.",
+                                      "Платёж ещё не ушёл в сеть: Tor не подключается. Кошелёк пробует снова.").into(),
             Self::CheckChain => fill(
-                tr("{}'s reply has arrived. We sign it once the wallet has checked the network.",
-                   "Ответ {} получен. Подпишем, когда кошелёк проверит сеть."), &[who]),
+                tr("{}'s reply has arrived. The wallet will confirm it once it has checked the network.",
+                   "Ответ {} получен. Кошелёк подтвердит платёж, когда проверит сеть."), &[who]),
             Self::Expired => fill(
-                tr("The payment did not finish: the wallet was locked before signing {}'s reply. The money is reserved.",
-                   "Платёж не завершён: кошелёк запирался до подписи ответа {}. Деньги в резерве."), &[who]),
-            Self::Rejected => tr("The reply did not match this payment. Ask the contact for the correct reply before signing.",
-                                  "Ответ не соответствует этому платежу. Попросите у контакта правильный ответ перед подписью.").into(),
+                tr("The payment did not finish: the wallet was locked before {}'s reply was confirmed. The money is reserved.",
+                   "Платёж не завершён: кошелёк запирался до подтверждения ответа {}. Деньги в резерве."), &[who]),
+            Self::Rejected => tr("The reply did not match this payment. Ask the contact for the correct reply before confirming.",
+                                  "Ответ не соответствует этому платежу. Попросите у контакта правильный ответ, прежде чем подтверждать.").into(),
             _ => String::new(),
         };
         let status = match self {
-            Self::Broadcasting => tr("Signed · waiting for the network", "Подписано · ждём сеть").to_owned(),
-            Self::InNetwork => tr("Signed · in the network", "Подписано · в сети").to_owned(),
+            Self::Broadcasting => tr("Ready · waiting for the network", "Готов · ждём сеть").to_owned(),
+            Self::InNetwork => tr("On its way · in the network", "В пути · в сети").to_owned(),
             Self::InBlock => in_block.to_owned(),
-            Self::Expired => tr("Signing session ended", "Сеанс подписи завершён").to_owned(),
+            Self::Expired => tr("The exchange was cut short", "Обмен прервался").to_owned(),
             _ if !time.is_empty() => fill(tr("sending · {}", "отправка · {}"), &[time]),
             _ => tr("Payment", "Платёж").to_owned(),
         };

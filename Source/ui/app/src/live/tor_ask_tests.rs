@@ -66,7 +66,7 @@ fn a_refusal_with_a_known_reason_says_what_to_wait_for() {
 fn refusals_of_tor_are_said_plainly() {
     let refused = |message: &str| CallError::Rpc { code: -32011, name: "refused".into(), message: message.into() };
     assert!(say_tor(&refused("refused: Tor is not ready yet")).contains("still connecting"));
-    assert!(say_tor(&refused("the sender no longer waits")).contains("Nothing was signed"));
+    assert!(say_tor(&refused("the sender no longer waits")).contains("No payment was made"));
     assert!(say_tor(&refused("the payment names no address")).contains("by hand"));
     assert_eq!(say_tor(&refused("payment is not prepared")), say(&refused("payment is not prepared")));
     // O54: files held by another process are said as that; another failure names its step

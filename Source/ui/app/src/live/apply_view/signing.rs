@@ -21,7 +21,7 @@ pub(super) fn step(app: &App, view: &View) -> bool {
         } else if !with(|f| f.deferred_at.is_some_and(|given| given.fresh(Given::now()))) {
             // the same payment in the same window, but longer ago than the owner was told it would take
             drop_deferred();
-            sheet_error(app, tr("The block took longer than expected, so nothing was signed. Agree again.", "Блок шёл дольше обычного, поэтому ничего не подписано. Подтвердите ещё раз."));
+            sheet_error(app, tr("The block took longer than expected, so nothing was confirmed. Confirm again.", "Блок шёл дольше обычного, поэтому платёж не подтверждён. Подтвердите ещё раз."));
         } else if view.signing_wait == SigningWait::Ready {
             // taken before the wallet is asked, so a second look at the chain finds nothing to do again
             drop_deferred();

@@ -128,3 +128,30 @@ fn simple_receive_is_one_screen_with_the_real_state() -> Result<(), Box<dyn std:
     app.hide()?;
     Ok(())
 }
+
+/// A person confirms a payment and signs a card, an invitation or a move.
+/// "Confirmed" alone never stands for a payment: it would not say by whom,
+/// and the network has confirmations of its own.
+#[test]
+fn payments_are_confirmed_and_cards_are_signed() -> Result<(), Box<dyn std::error::Error>> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let ru = std::fs::read_to_string(root.join("lang/ru/LC_MESSAGES/fly-ui.po"))?.replace("\r\n", "\n");
+    for file in ["src/live/payment_steps.rs", "src/live/contact_payment.rs", "src/live/payment_request.rs", "src/live/till.rs",
+        "src/live/apply_view/waiting.rs", "src/live/apply_view/signing.rs", "src/live/sheets.rs", "src/live.rs"] {
+        let text = std::fs::read_to_string(root.join(file))?;
+        for (at, line) in text.lines().enumerate() {
+            assert!(!["подпис", "Подпис", "подпиш", "Подпиш"].iter().any(|word| line.contains(word)), "{file}:{}: {line}", at.saturating_add(1));
+        }
+    }
+    let mut about_cards = 0_usize;
+    for entry in ru.split("\n\n") {
+        let Some((_, said)) = entry.split_once("msgstr ") else { continue };
+        assert!(!said.contains("Платёж подтверждён") && !said.contains("платёж подтверждён"), "{entry}");
+        if ["подпис", "Подпис", "подпиш"].iter().any(|word| said.contains(word)) {
+            about_cards = about_cards.saturating_add(1);
+            assert!(["визитк", "приглашен", "бъявлен", "подписи", "предложен", "транзакци", "Подпись верна", "переезд", "запрос"].iter().any(|what| said.contains(what)), "{entry}");
+        }
+    }
+    assert!(about_cards >= 10, "cards, invitations and moves are still signed: {about_cards}");
+    Ok(())
+}

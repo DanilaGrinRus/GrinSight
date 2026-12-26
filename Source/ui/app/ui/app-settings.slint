@@ -648,8 +648,8 @@ export component SettingsSheet inherits Sheet {
                     RowLine { }
                     SwitchRow {
                         sign: RowSigns.sign-reply;
-                        title: @tr("Sign contacts' replies automatically");
-                        detail: @tr("checks the amount and fee in the reply, then signs");
+                        title: @tr("Confirm contacts' replies automatically");
+                        detail: @tr("checks the amount and fee in the reply, then confirms by itself");
                         on: Settings.auto-finalize-contacts;
                         toggled(v) => { Settings.auto-finalize-contacts = v; Settings.save(); }
                     }

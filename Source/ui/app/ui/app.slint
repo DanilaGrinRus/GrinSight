@@ -1360,7 +1360,7 @@ export component App inherits Window {
                     Btn {
                         kind: primary;
                         size: S;
-                        text: @tr("Review and sign");
+                        text: @tr("Review and confirm");
                         enabled: !root.sheet-busy;
                         clicked => { root.op-sign(root.op-detail); }
                     }
@@ -1429,7 +1429,7 @@ export component App inherits Window {
                     OpFact { label: @tr("Network fee"); value: root.return-fee + " GRIN"; }
                     Muted { color: Theme.warn; wrap: word-wrap; text: Theme.caution + @tr("Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."); }
                     Btn {
-                        text: @tr("Sign self-payment");
+                        text: @tr("Confirm self-payment");
                         enabled: !root.return-busy;
                         clicked => { root.return-payment(op-details.line.operation-id, true); }
                     }
@@ -1804,7 +1804,7 @@ export component App inherits Window {
             can-check-connection: root.out-can-resend && ConnectionCheck.available && !ConnectionCheck.direct-active;
             check-connection => { ConnectionCheck.begin(); }
             resend-route-note: !root.out-can-resend || !ConnectionCheck.managed ? ""
-                : ConnectionCheck.pending ? @tr("Waiting for a connection. The wallet keeps this signed payment in its queue.")
+                : ConnectionCheck.pending ? @tr("Waiting for a connection. The wallet keeps this payment in its queue.")
                 : ConnectionCheck.direct-active ? @tr("The wallet is sending directly. Grin nodes can see your IP address.")
                 : @tr("The wallet keeps trying to send the payment through the chosen Tor route.");
             can-request: root.out-can-request;

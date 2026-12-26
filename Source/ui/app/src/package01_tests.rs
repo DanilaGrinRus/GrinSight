@@ -73,7 +73,7 @@ fn phone_signing_requires_a_hold_for_pointer_input() -> Result<(), Box<dyn std::
     app.on_sign(move || count.set(count.get().saturating_add(1)));
     app.show()?;
     window.set_size(PhysicalSize::new(360, 720));
-    let sign = button(&app, "Sign and send")?;
+    let sign = button(&app, "Confirm and send")?;
     let origin = sign.absolute_position();
     let size = sign.size();
     let position = LogicalPosition::new(origin.x + size.width / 2., origin.y + size.height / 2.);
@@ -96,7 +96,7 @@ fn phone_signing_requires_a_hold_for_pointer_input() -> Result<(), Box<dyn std::
     app.set_signing_wait("".into());
     app.global::<Device>().set_phone(false);
     window.set_size(PhysicalSize::new(1280, 800));
-    button(&app, "Sign and send")?.mock_single_click(PointerEventButton::Left);
+    button(&app, "Confirm and send")?.mock_single_click(PointerEventButton::Left);
     assert_eq!(calls.get(), 3, "desktop signing still uses one click");
     app.hide()?;
     Ok(())

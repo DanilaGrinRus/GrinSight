@@ -117,13 +117,13 @@ export component PaymentDiagnostics inherits Rectangle {
                 root.phase == PaymentPhase.syncing ? @tr("Wait for the wallet to finish checking the chain.") :
                 root.phase == PaymentPhase.recorded ? @tr("Recorded on chain. No further action needed.") :
                 root.phase == PaymentPhase.review ? @tr("Check the chain and confirm with the other party before repeating this payment.") :
-                root.phase == PaymentPhase.sign ? @tr("Reply received. Review and sign it in the wallet.") :
-                root.phase == PaymentPhase.signing ? @tr("Reply received. Keep the wallet unlocked for signing.") :
+                root.phase == PaymentPhase.sign ? @tr("Reply received. Review and confirm the payment in the wallet.") :
+                root.phase == PaymentPhase.signing ? @tr("Reply received. Keep the wallet unlocked until the payment is confirmed by you or by the wallet.") :
                 root.phase == PaymentPhase.tor-failed ? @tr("Check Tor, then retry the same payment or share its Slatepack.") :
                 root.phase == PaymentPhase.relayed ? @tr("Delivery acknowledged. Waiting for the recipient to reply.") :
                 root.phase == PaymentPhase.queued ? @tr("Waiting for delivery confirmation. Check the connection.") :
                 root.phase == PaymentPhase.reply ? @tr("Waiting for a reply. For manual payments, exchange Slatepacks with the recipient.") :
-                root.phase == PaymentPhase.issuer ? @tr("Make sure the invoice issuer has your signed reply.") :
+                root.phase == PaymentPhase.issuer ? @tr("Make sure the invoice issuer has your reply.") :
                 root.phase == PaymentPhase.accepted ? @tr("A node accepted the transaction. Wait for inclusion in a block.") :
                 root.phase == PaymentPhase.broadcast ? @tr("No broadcast receipt yet. Check connectivity before taking further action.") :
                 root.phase == PaymentPhase.confirming ? @tr("In a block. Wait for the wallet to confirm receipt.") :

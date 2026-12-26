@@ -908,7 +908,7 @@ mod sec_probe {
         let (stage, app) = sheets_stage()?;
         for other in [true, false] {
             // sent to the network again
-            show_out(&app, "Signed payment", "", "A", false);
+            show_out(&app, "Final text of the payment", "", "A", false);
             with(|f| f.resend = Some("a".into()));
             app.set_out_can_resend(true);
             answer_waits(&stage, |_| Ok(json!({ "outcome": "accepted" })), || app.invoke_out_resend(false))?;

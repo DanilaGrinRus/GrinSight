@@ -81,10 +81,10 @@ pub(super) fn wire(app: &App) {
         spawn(&app, move || client.call("paycore.outputs.collect", preview.execution(), SIGN), move |app, out| {
             app.set_collect_busy(false);
             match out {
-                Ok(_) => app.set_collect_done(tr("Signed. The outputs are held until the payment is in a block; it has its line in the payments.", "Подписано. Выходы заняты, пока платёж не попадёт в блок; у него своя строка в платежах.").into()),
+                Ok(_) => app.set_collect_done(tr("You confirmed. The outputs are held until the payment is in a block; it has its line in the payments.", "Вы подтвердили. Выходы заняты, пока платёж не попадёт в блок; у него своя строка в платежах.").into()),
                 Err(CallError::Rpc { name, .. }) if name == "collect_cancelled" => sheet_error(app, tr(
-                    "The collection was cancelled before signing. The outputs are available again.",
-                    "Сбор отменён до подписи. Выходы снова доступны.")),
+                    "The collection was cancelled before you confirmed it. The outputs are available again.",
+                    "Сбор отменён до подтверждения. Выходы снова доступны.")),
                 Err(err) => sheet_error(app, format!("{} {}", say(&err), tr(
                     "Check payment history and reserved outputs before trying again.",
                     "Перед повтором проверьте историю платежей и резерв."))),

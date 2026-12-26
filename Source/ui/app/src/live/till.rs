@@ -144,7 +144,7 @@ fn stage(order: &Order, wallet: &Wallet) -> (i32, String) {
         return if row.abandoned || row.key_reused || row.session_expired || row.signature_unknown {
             (5, tr("The payment did not come through.", "Платёж не состоялся.").into())
         } else {
-            (1, tr("Accepted. Waiting for the buyer's wallet to sign and send it", "Принят. Ждём, пока кошелёк покупателя подпишет и отправит его").into())
+            (1, tr("Accepted. Waiting for the buyer's wallet to confirm and send it", "Принят. Ждём, пока кошелёк покупателя подтвердит и отправит его").into())
         };
     };
     // a payment that was given up and came late is settled without that word

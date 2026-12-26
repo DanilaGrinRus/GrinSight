@@ -604,7 +604,7 @@ fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up:
         if row.can_close_signing {
             return (interrupted_signing().into(), 2);
         }
-        return (tr("Check this invoice. Its signing result is unknown.", "Требуется проверка счёта. Исход подписи неизвестен.").into(), 2);
+        return (tr("Check this invoice. It is not known whether its payment went through.", "Требуется проверка счёта. Неизвестно, прошла ли оплата.").into(), 2);
     }
     if row.key_reused && !row.in_chain() {
         return (tr("cancelled: its key is already used by another copy of this wallet. Issue it again.", "отменён: его ключ уже использован другой копией этого кошелька. Выставьте заново.").into(), 2);
@@ -1254,16 +1254,16 @@ fn send_state(state: &str, invoice: bool, locked: bool) -> (&'static str, i32) {
     match state {
         // prepared before a rollback: the wallet no longer knows whether it
         // was signed afterwards, and says neither "waiting" nor "cancelled"
-        "prepared" if locked => (tr("from before the restore — cannot be signed, the money is reserved", "до восстановления — подписать нельзя, деньги в резерве"), 2),
-        "released" => (tr("reserve released manually; a prior signature is still possible", "резерв снят вручную, платёж мог быть подписан ранее"), 2),
+        "prepared" if locked => (tr("from before the restore — cannot be confirmed, the money is reserved", "до восстановления — подтвердить нельзя, деньги в резерве"), 2),
+        "released" => (tr("reserve released manually; the payment may still go through", "резерв снят вручную, платёж всё ещё мог уйти"), 2),
         // the transaction of a paid invoice is with whoever issued it: this
         // wallet does not send it anywhere
-        "finalized" if invoice => (tr("signed — whoever issued the invoice sends it to the network", "подписан — в сеть его отправляет тот, кто выставил счёт"), 2),
+        "finalized" if invoice => (tr("you confirmed — whoever issued the invoice sends it to the network", "вы подтвердили — в сеть платёж отправляет тот, кто выставил счёт"), 2),
         "prepared" => (tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"), 2),
         "cancelled" => (tr("cancelled", "отменён"), 0),
-        "unknown" => (tr("Signing outcome unknown. Check this payment before trying again.", "Исход подписи неизвестен. Проверьте платёж перед повторной попыткой."), 2),
-        "awaiting_chain" => (tr("Waiting for the verified chain to sign. Funds are reserved.", "Ждём проверенную цепь, чтобы подписать платёж. Средства в резерве."), 2),
-        "finalized" => (tr("signed, going to the network", "подписан, уходит в сеть"), 2),
+        "unknown" => (tr("It is not known whether this payment went out. Check it before trying again.", "Неизвестно, ушёл ли платёж. Проверьте его, прежде чем платить снова."), 2),
+        "awaiting_chain" => (tr("The wallet is checking the chain and will then finish. Funds are reserved.", "Кошелёк проверяет цепь, затем закончит платёж. Средства в резерве."), 2),
+        "finalized" => (tr("going to the network", "уходит в сеть"), 2),
         "confirmed" => (tr("in a block", "в блоке"), 0),
         "contested" => (tr("contested — check it", "спорный — проверьте"), 2),
         "dead" => (tr("failed", "не прошёл"), 2),
@@ -1272,7 +1272,7 @@ fn send_state(state: &str, invoice: bool, locked: bool) -> (&'static str, i32) {
 }
 
 fn interrupted_signing() -> &'static str {
-    tr("Signing interrupted. No result was issued.", "Подпись прервалась. Результат не выдан.")
+    tr("The payment was interrupted before it was confirmed. Nothing went out.", "Платёж прервался до подтверждения. Ничего не отправлено.")
 }
 
 fn outgoing_words(row: &SendRow) -> (&'static str, i32) {
@@ -1280,18 +1280,18 @@ fn outgoing_words(row: &SendRow) -> (&'static str, i32) {
         return (interrupted_signing(), 2);
     }
     if row.state == "prepared" && row.session_expired {
-        return (tr("Signing session ended. Check this payment before starting a new Slatepack.", "Сеанс подписи завершён. Проверьте платёж перед новым обменом Slatepack."), 2);
+        return (tr("The exchange was cut short. Check this payment before starting a new Slatepack.", "Обмен прервался. Проверьте платёж перед новым обменом Slatepack."), 2);
     }
     if row.state == "prepared" && !row.locked {
         if row.manual_reply {
-            return (tr("waiting for your signature", "ждёт вашей подписи"), 2);
+            return (tr("waiting for you to confirm", "ждёт вашего подтверждения"), 2);
         }
         if row.held {
-            return (tr("We sign the reply", "Подпишем ответ сами"), 2);
+            return (tr("The wallet will confirm it itself", "Кошелёк подтвердит сам"), 2);
         }
     }
     if row.state == "finalized" && !row.invoice && row.broadcast_accepted {
-        return (tr("Signed · in the network", "Подписано · в сети"), 2);
+        return (tr("On its way · in the network", "В пути · в сети"), 2);
     }
     send_state(&row.state, row.invoice, row.locked)
 }
@@ -1396,8 +1396,8 @@ pub(crate) fn held_line(reserved: u64, immature: u64, kept: u64) -> String {
 fn sign_doubt_words(why: &str) -> String {
     fill(
         tr(
-            "{}. A payment signed now may wait until Tor works again. You can sign and wait; sign and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not sign yet.",
-            "{}. Платёж, подписанный сейчас, может ждать, пока Tor заработает. Можно подписать и ждать; подписать и разрешить этому одному платежу уйти напрямую — тогда нода увидит адрес вашего устройства; выключить Tor для всех платежей; или пока не подписывать.",
+            "{}. A payment confirmed now may wait until Tor works again. You can confirm and wait; confirm and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not confirm yet.",
+            "{}. Если подтвердить сейчас, платёж может ждать, пока Tor заработает. Можно подтвердить и ждать; подтвердить и разрешить этому одному платежу уйти напрямую — тогда нода увидит адрес вашего устройства; выключить Tor для всех платежей; или пока не подтверждать.",
         ),
         &[why],
     )
@@ -1463,7 +1463,7 @@ const SIGNED_NOTICE_TIME: Duration = Duration::from_secs(8);
 
 fn show_signed_notice(app: &App, id: String, now: Instant) {
     with(|f| f.signed_invoice_notice = Some((id, now.checked_add(SIGNED_NOTICE_TIME).unwrap_or(now))));
-    app.set_signed_notice(tr("Transaction signed. Track its submission and confirmations in Payments.", "Транзакция подписана. Отправку и подтверждения можно проверить в операциях.").into());
+    app.set_signed_notice(tr("The invoice payment is complete and goes to the network. Track it and its block confirmations in Payments.", "Оплата счёта завершена, платёж уходит в сеть. Отправку и подтверждения сети можно проверить в операциях.").into());
 }
 
 fn expire_signed_notice(app: &App, now: Instant, incoming: &[IncomingRow]) {
@@ -1895,7 +1895,7 @@ fn install_rest(app: &App) {
                             } else if tor_request.is_some() {
                                 tr("The reply was saved. Tor did not confirm it queued the reply. Pass this Slatepack to the sender by hand.", "Ответ сохранён. Tor не подтвердил, что взял его к отправке. Передайте этот Slatepack отправителю вручную.")
                             } else {
-                                tr("Pass this text to the sender. The money arrives when they sign the payment and the transaction is in a block.", "Передайте этот текст отправителю. Деньги придут, когда он подпишет платёж и транзакция попадёт в блок.")
+                                tr("Pass this text to the sender. The money arrives when they confirm the payment and it is in a block.", "Передайте этот текст отправителю. Деньги придут, когда он подтвердит платёж и тот попадёт в блок.")
                             };
                             show_out(app, tr("Reply to the sender", "Ответ отправителю"), help, &s2, false);
                         }
@@ -2039,9 +2039,9 @@ fn install_rest(app: &App) {
             (Wait::Reply(op), false) | (Wait::Sent(op), _) => cancel_op(&app, op, false, true),
             (Wait::Locked { op, amount: value, session_expired }, _) => {
                 let why = if session_expired {
-                    tr("The wallet closed before a signed result for {} GRIN was saved in this profile. This Slatepack can no longer be signed. Check the original payment and its reserve before starting another exchange.", "В этом профиле не сохранился подписанный результат платежа на {} GRIN до закрытия кошелька. Этот Slatepack больше нельзя подписать. Проверьте исходный платёж и его резерв перед новым обменом.")
+                    tr("The wallet closed before the result of the payment of {} GRIN was saved in this profile. This Slatepack can no longer be used. Check the original payment and its reserve before starting another exchange.", "Кошелёк закрылся раньше, чем сохранил в этом профиле результат платежа на {} GRIN. Этот Slatepack больше не пригоден. Проверьте исходный платёж и его резерв перед новым обменом.")
                 } else {
-                    tr("A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve.", "Платёж {} GRIN был подготовлен до того, как этот кошелёк восстановили из старой копии. Кошелёк больше не знает, подписывали ли его после снятия копии, поэтому не подписывает его и держит деньги в резерве.")
+                    tr("A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was confirmed after that copy was taken, so it will not confirm it again and keeps the money in reserve.", "Платёж {} GRIN был подготовлен до того, как этот кошелёк восстановили из старой копии. Кошелёк больше не знает, подтверждали ли его после снятия копии, поэтому не подтвердит его повторно и держит деньги в резерве.")
                 };
                 app.set_rel_note(fill(why, &[&amount(value)]).into());
                 with(|f| f.release = Some(op));
@@ -2170,7 +2170,7 @@ fn cancel_op(app: &App, op: String, release: bool, listed: bool) {
 /// [`say`] for letting a payment go.
 fn say_cancel(err: &CallError) -> String {
     match err {
-        CallError::Rpc { name, .. } if name == "refused" => tr("The wallet will not let this payment go: it is already signed, already cancelled, or locked after a restore. Look at it in the payments", "Кошелёк не отпускает этот платёж: он уже подписан, уже отменён или заблокирован после восстановления. Посмотрите его в операциях").into(),
+        CallError::Rpc { name, .. } if name == "refused" => tr("The wallet will not let this payment go: it is already confirmed, already cancelled, or locked after a restore. Look at it in the payments", "Кошелёк не отпускает этот платёж: вы или кошелёк его уже подтвердили, он отменён или заблокирован после восстановления. Посмотрите его в операциях").into(),
         _ => say(err),
     }
 }
@@ -2208,16 +2208,16 @@ fn reopen_by_hand(app: &App, op: String) {
 #[allow(non_snake_case)]
 fn WAITING_NOTE() -> &'static str {
     tr(
-        "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed.",
-        "Подписан, но в блок ещё не попал. Кошелёк сам отправляет его через Tor снова. Если Tor не поднимается, выберите ниже: ждать Tor и попробовать ещё раз; отправить этот один платёж напрямую — тогда нода увидит адрес вашего устройства; или выключить Tor для всех операций, чтобы не выбирать каждый раз. Этот текст можно передать получателю как подтверждение вашей подписи.",
+        "The payment is ready but not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient to show that your part is done.",
+        "Платёж готов, но в блок ещё не попал. Кошелёк сам отправляет его через Tor снова. Если Tor не поднимается, выберите ниже: ждать Tor и попробовать ещё раз; отправить этот один платёж напрямую — тогда нода увидит адрес вашего устройства; или выключить Tor для всех операций, чтобы не выбирать каждый раз. Этот текст можно передать получателю: он покажет, что ваша часть сделана.",
     )
 }
 
 fn waiting_signed_note() -> &'static str {
     if !connection::managed() { return WAITING_NOTE(); }
     tr(
-        "Signed and waiting for a block. You can share this text as proof of your signature.",
-        "Платёж подписан и ждёт блока. Этот текст можно передать как подтверждение подписи.",
+        "Waiting for a block. You can share this text to show that your part is done.",
+        "Ждём блок. Этот текст можно передать: он покажет, что ваша часть сделана.",
     )
 }
 
@@ -2233,13 +2233,13 @@ fn show_signed(app: &App, op: String, waiting: bool) {
         let Some(slate) = text(&result, "slate").filter(|t| !t.is_empty()) else {
             return app.set_wait_note(tr("The wallet did not give the payment's text", "Кошелёк не выдал текст платежа").into());
         };
-        let note = if waiting { waiting_signed_note() } else { tr("The final text of this payment, with your signature.", "Итоговый текст этого платежа, с вашей подписью.") };
+        let note = if waiting { waiting_signed_note() } else { tr("The final text of this payment.", "Итоговый текст этого платежа.") };
         let number = |key| result.get(key).and_then(Value::as_str)?.parse::<u64>().ok();
         let note = match (number("amount"), number("fee")) {
             (Some(received), Some(fee)) => format!("{}\n{note}", recipient_and_fee(received, fee)),
             _ => note.to_string(),
         };
-        show_out(app, tr("Signed payment", "Подписанный платёж"), &note, &slate, false);
+        show_out(app, tr("Final text of the payment", "Итоговый текст платежа"), &note, &slate, false);
         // K198: an agreement given once is kept with the payment and is not asked for again
         let agreed = with(|f| f.direct_ops.contains(&op));
         with(|f| f.resend = waiting.then_some(op));

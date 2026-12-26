@@ -235,7 +235,7 @@ fn every_place() -> Vec<Place> {
             &["безопас", "security", "скрин", "screenshot", "защит", "protect"]),
         place("password", tr("Password and words", "Пароль и слова"), tr("change the password, show the words", "сменить пароль, показать слова"),
             &["парол", "password", "слова", "words", "seed", "сид", "фраз", "phrase", "мнемон", "mnemonic", "backup", "бэкап", "резерв"]),
-        place("payments", tr("Payments", "Платежи"), tr("by hand, signing replies by itself", "вручную, автоподпись ответов"),
+        place("payments", tr("Payments", "Платежи"), tr("by hand, confirming replies by itself", "вручную, автоподтверждение ответов"),
             &["платеж", "payment", "вручн", "hand", "slatepack", "слейтпак", "автопод", "auto", "подпис", "sign"]),
         place("recovery", tr("Recovery", "Восстановление"), tr("the message key and the contact book", "ключ сообщений и книга контактов"),
             &["восстанов", "recover", "restore", "книг", "book", "экспорт", "export", "импорт", "import"]),

@@ -40,11 +40,11 @@ export component SlateSheet inherits Sheet {
             padding: 12px;
             spacing: 10px;
             VerticalLayout { alignment: center; Rectangle { width: 10px; height: 10px; border-radius: Theme.corner(5px); background: Theme.muted; } }
-            Text { text: @tr("Waiting for the wallet at this address to answer — this can take up to two minutes. The window to sign opens by itself."); color: Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+            Text { text: @tr("Waiting for the wallet at this address to answer — this can take up to two minutes. The window to confirm opens by itself."); color: Theme.muted; font-size: 13px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
         }
     }
     Muted { text: root.note; font-size: 14px; }
-    if root.needs-session: Muted { text: @tr("Do not close or lock the wallet until this payment is signed."); font-size: 12px; }
+    if root.needs-session: Muted { text: @tr("Do not close or lock the wallet until this payment is confirmed by you or by the wallet."); font-size: 12px; }
     TextBox { label: @tr("Pass on this text"); read-only: true; with-files: true; with-qr: true; text: root.out; }
     if root.can-tor: Btn { busy: root.busy; busy-text: @tr("Sending…"); text: @tr("Send over Tor to the address"); clicked => { if (!root.busy) { root.tor(); } } }
     if root.resend-route-note != "": Muted { text: root.resend-route-note; font-size: 13px; wrap: word-wrap; }
@@ -383,23 +383,23 @@ export component InvoiceSheet inherits Sheet {
     if root.address != "": Muted { text: @tr("Recipient address"); }
     if root.address != "": AddressLine { groups: root.groups; full: root.address; per-row: Device.phone ? 5 : 8; }
     if !root.request: Text { text: Theme.caution + @tr("An invoice does not say who issued it. Pay only an invoice you were expecting."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-    if root.address != "" && !root.finished: Muted { text: @tr("Send the payment text to the recipient, then paste their reply to sign."); }
+    if root.address != "" && !root.finished: Muted { text: @tr("Send the payment text to the recipient, then paste their reply to confirm the payment."); }
     if root.finished: Muted { text: @tr("This request already has a payment. Check its status in Payments."); }
-    if !root.request: Muted { text: @tr("Once signed, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."); font-size: 13px; }
+    if !root.request: Muted { text: @tr("Once you confirm, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."); font-size: 13px; }
     if root.until != "": Muted { text: root.until; font-size: 13px; }
     if !root.finished && root.chain-wait != "" && !root.chain-soon: Text { text: root.chain-wait; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
-    if !root.finished && root.chain-wait != "" && root.chain-soon: Muted { text: @tr("A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."); font-size: 13px; wrap: word-wrap; }
+    if !root.finished && root.chain-wait != "" && root.chain-soon: Muted { text: @tr("A new block is being added. You can confirm now: the wallet finishes in a few seconds, when the block is in."); font-size: 13px; wrap: word-wrap; }
     if root.error != "": FormError { text: root.error; }
     if root.finished: Btn { size: L; text: @tr("All payments"); enabled: !root.busy; clicked => { root.details(); } }
     if !root.finished && root.width >= 520px: HorizontalLayout {
         spacing: 10px;
-        Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Signing…"); text: root.resume ? @tr("Show saved payment text") : root.request ? @tr("Prepare payment") : @tr("Sign the payment"); horizontal-stretch: 2; enabled: root.can-pay; clicked => { if (root.can-pay) { root.pay(); } } }
+        Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Confirming…"); text: root.resume ? @tr("Show saved payment text") : root.request ? @tr("Prepare payment") : @tr("Confirm the payment"); horizontal-stretch: 2; enabled: root.can-pay; clicked => { if (root.can-pay) { root.pay(); } } }
         Btn { text: @tr("Do not pay"); horizontal-stretch: 1; clicked => { if (!root.busy) { root.close(); } } }
     }
     // a phone: one under the other
     if !root.finished && root.width < 520px: VerticalLayout {
         spacing: 8px;
-        Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Signing…"); text: root.resume ? @tr("Show saved payment text") : root.request ? @tr("Prepare payment") : @tr("Sign the payment"); enabled: root.can-pay; clicked => { if (root.can-pay) { root.pay(); } } }
+        Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Confirming…"); text: root.resume ? @tr("Show saved payment text") : root.request ? @tr("Prepare payment") : @tr("Confirm the payment"); enabled: root.can-pay; clicked => { if (root.can-pay) { root.pay(); } } }
         Btn { text: @tr("Do not pay"); clicked => { if (!root.busy) { root.close(); } } }
     }
 }
@@ -415,7 +415,7 @@ export component ReleaseSheet inherits Sheet {
     title: @tr("Review the payment reserve");
     title-icon: Icons.lock;
     Text { text: root.note; color: Theme.text; font-size: 14px; wrap: word-wrap; }
-    Text { text: Theme.caution + @tr("If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    Text { text: Theme.caution + @tr("If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     Muted { text: @tr("The payment history records a manual release of the reserve."); font-size: 13px; }
     if root.error != "": FormError { text: root.error; }
     if root.width >= 520px: HorizontalLayout {

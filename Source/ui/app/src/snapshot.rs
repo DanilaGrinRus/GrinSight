@@ -250,7 +250,7 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     app.set_sheet(0);
     app.set_waiting(model(Vec::new()));
     app.set_ops(model(vec![
-        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: "−0.50".into(), tone: 2, show: true, cancel: true, cancelled: false },
+        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for you to confirm", "ждёт вашего подтверждения").into(), amount: "−0.50".into(), tone: 2, show: true, cancel: true, cancelled: false },
         Op { who: name(tr("Paul", "Павел")), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: "−2.00".into(), tone: 2, show: true, cancel: false, cancelled: false },
         Op { who: tr("Incoming", "Входящий").into(), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: "+0.06".into(), tone: 1, show: false, cancel: false, cancelled: false },
     ]));
@@ -1360,45 +1360,45 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
             ("steps-waiting", line(
                 tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
-                 step(tr("Waiting for the recipient's reply until 29.12 14:30", "Ждём ответ получателя до 29.12 14:30"), 3),
-                 step(tr("Your signature", "Ваша подпись"), 0),
+                 step(tr("Waiting for a reply until 29.12 14:30. The recipient has to open their wallet", "Ждём ответа до 29.12 14:30. Получателю нужно открыть кошелёк"), 3),
+                 step(tr("Your confirmation", "Ваше подтверждение"), 0),
                  step(tr("The Grin network", "Сеть Grin"), 0),
                  step(tr("In a block", "В блоке"), 0)],
-                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                tr("2.00 GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),
                 true, "2.00")),
             ("steps-yours", line(
-                tr("waiting for your signature", "ждёт вашей подписи"),
+                tr("waiting for you to confirm", "ждёт вашего подтверждения"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
                  step(tr("The recipient replied", "Получатель ответил"), 1),
-                 step(tr("Your signature is needed", "Нужна ваша подпись"), 2),
+                 step(tr("You need to confirm", "Нужно ваше подтверждение"), 2),
                  step(tr("The Grin network", "Сеть Grin"), 0),
                  step(tr("In a block", "В блоке"), 0)],
-                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                tr("2.00 GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),
                 true, "2.00")),
             ("steps-network", line(
-                tr("Signed · in the network", "Подписано · в сети"),
+                tr("On its way · in the network", "В пути · в сети"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
                  step(tr("The recipient replied", "Получатель ответил"), 1),
-                 step(tr("Signed", "Подписано"), 1),
+                 step(tr("Reply confirmed", "Ответ подтверждён"), 1),
                  step(tr("Handed to the Grin network", "Передано в сеть Grin"), 1),
-                 step(tr("Waiting for a block", "Ждём блок"), 3)],
+                 step(tr("On its way. It usually takes a few minutes", "В пути. Обычно это несколько минут"), 3)],
                 tr("2.00 GRIN is in reserve until the payment is in a block.", "В резерве 2.00 GRIN, пока платёж не попадёт в блок."),
                 false, "2.00")),
             ("steps-expired", line(
                 tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
                  step(tr("The recipient did not reply by 29.12 14:30", "Получатель не ответил до 29.12 14:30"), 4),
-                 step(tr("Your signature", "Ваша подпись"), 0),
+                 step(tr("Your confirmation", "Ваше подтверждение"), 0),
                  step(tr("The Grin network", "Сеть Grin"), 0),
                  step(tr("In a block", "В блоке"), 0)],
-                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                tr("2.00 GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),
                 true, "2.00")),
             ("steps-incoming", ui::OpLine {
                 incoming: true, amount: "+1.50".into(), cancel: false,
                 ..line(
                     tr("not in a block yet", "ещё не в блоке"),
                     [step(tr("You replied to the payment", "Вы ответили на платёж"), 1),
-                     step(tr("Waiting for the sender to sign the payment and hand it to the network", "Ждём, пока отправитель подпишет платёж и передаст его в сеть"), 3),
+                     step(tr("Waiting for the sender to confirm the payment and hand it to the network", "Ждём, пока отправитель подтвердит платёж и передаст его в сеть"), 3),
                      step(tr("In a block", "В блоке"), 0),
                      ui::PaymentStep::default(), ui::PaymentStep::default()],
                     tr("The money arrives when the payment is in a block.", "Деньги придут, когда платёж попадёт в блок."),
@@ -1420,7 +1420,7 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
                 let shown = |text: &str| i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, text).next().is_some();
                 assert!(shown(row.step_3.text.as_str()) && shown(row.steps_note.as_str()), "{lang} {width} {name}");
                 // the review before signing is offered only where the move is the owner's
-                assert_eq!(shown(tr("Review and sign", "Проверить и подписать")), *name == "steps-yours", "{lang} {width} {name}");
+                assert_eq!(shown(tr("Review and confirm", "Проверить и подтвердить")), *name == "steps-yours", "{lang} {width} {name}");
             }
             app.set_op_detail(-1);
         }

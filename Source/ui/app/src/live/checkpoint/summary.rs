@@ -322,7 +322,7 @@ impl Summary {
         if let Some((state, height)) = &self.waypoint {
             let (line,tone) = match state.as_str() {
                 "matched" => (tr("Matched at block {}.", "Совпала на блоке {}."),1),
-                "conflict" => (tr("The peers’ chain differs from the comparison point at block {}. Automatic signing is paused.", "Цепь пиров расходится с точкой с другого устройства на блоке {}. Автоподпись приостановлена."),2),
+                "conflict" => (tr("The peers’ chain differs from the comparison point at block {}. Payments are not confirmed automatically for now.", "Цепь пиров расходится с точкой с другого устройства на блоке {}. Автоподтверждение платежей приостановлено."),2),
                 _ => (tr("Waiting for block {}.", "Ожидается блок {}."),0),
             };
             rows.push(crate::sync::Row {
