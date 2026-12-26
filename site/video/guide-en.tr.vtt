@@ -1,0 +1,1284 @@
+WEBVTT
+
+00:00:00.450 --> 00:00:03.639
+GrinSight web sitesini açın
+ve indirme bölümüne gidin.
+
+00:00:03.639 --> 00:00:04.683
+Sisteminizi seçin.
+
+00:00:05.783 --> 00:00:07.286
+Dosyayı kontrol etmekte fayda var.
+
+00:00:07.286 --> 00:00:09.563
+“Check your download” bölümünü
+açın ve dosyayı seçin.
+
+00:00:10.663 --> 00:00:13.099
+Tarayıcı onu sürüm
+listesiyle karşılaştırır.
+
+00:00:13.099 --> 00:00:14.777
+Dosya bilgisayarınızdan çıkmaz.
+
+00:00:15.877 --> 00:00:18.820
+Sağlama değerleri aynı değilse
+dosyayı çalıştırmayın.
+
+00:00:18.820 --> 00:00:20.400
+Aynı siteden yeniden indirin.
+
+00:00:22.420 --> 00:00:26.237
+İlk açılışta Windows, yayımcının
+bilinmediği konusunda uyarabilir.
+
+00:00:26.237 --> 00:00:28.800
+GrinSight’ın henüz
+Microsoft sertifikası yok.
+
+00:00:29.900 --> 00:00:33.305
+Önce, bir önceki derste olduğu gibi
+dosyayı web sitesinde kontrol edin.
+
+00:00:34.405 --> 00:00:38.308
+Değerler aynıysa “Ek bilgi”, ardından
+“Yine de çalıştır” seçeneğine basın.
+
+00:00:39.408 --> 00:00:43.340
+Windows virüs bildirirse veya
+dosyayı engellerse durun.
+
+00:00:43.340 --> 00:00:44.744
+Korumayı kapatmayın.
+
+00:00:46.760 --> 00:00:48.438
+Apple çipli bir Mac gerekir.
+
+00:00:48.438 --> 00:00:52.314
+Disk görüntüsünü açın ve GrinSight’ı
+Uygulamalar klasörüne taşıyın.
+
+00:00:53.414 --> 00:00:55.925
+Sistem geliştiriciyi doğrulayamayabilir:
+
+00:00:55.925 --> 00:00:57.885
+programın Apple sertifikası yok.
+
+00:00:58.985 --> 00:01:03.137
+Dosyayı kontrol ettiyseniz Sistem Ayarları’nda
+Gizlilik ve Güvenlik bölümünü açın.
+
+00:01:03.137 --> 00:01:04.738
+Yalnızca bu programa izin verin.
+
+00:01:05.838 --> 00:01:09.190
+Sistem dosyanın hasarlı olduğunu
+söylerse onu çalıştırmayın.
+
+00:01:11.190 --> 00:01:15.317
+Debian ve Ubuntu için deb, Fedora
+için rpm paketini indirin.
+
+00:01:15.317 --> 00:01:18.496
+Eski sistemler için ayrı,
+uyumlu bir sürüm var.
+
+00:01:19.596 --> 00:01:22.309
+Dosyayı kontrol edin ve
+paket yöneticinizle açın.
+
+00:01:23.409 --> 00:01:26.579
+Android’de apk dosyasını
+web sitesinden indirin.
+
+00:01:26.579 --> 00:01:29.102
+Android sekiz veya daha yenisi gerekir.
+
+00:01:30.202 --> 00:01:33.255
+Güncellemek için yeni sürümü
+eskisinin üzerine kurun.
+
+00:01:33.255 --> 00:01:34.499
+Programı kaldırmayın:
+
+00:01:34.499 --> 00:01:36.931
+verileriniz de onunla
+birlikte silinebilir.
+
+00:01:38.950 --> 00:01:40.134
+Bir dil seçin.
+
+00:01:40.134 --> 00:01:43.370
+Cüzdan, Grin’i bilip bilmediğinizi sorar.
+
+00:01:44.470 --> 00:01:47.084
+Bilmiyorsanız “Hayır,
+anlat” düğmesine basın.
+
+00:01:47.084 --> 00:01:49.016
+Üç kart yaklaşık bir dakika sürer.
+
+00:01:50.116 --> 00:01:51.297
+En önemlisi şu:
+
+00:01:51.297 --> 00:01:53.510
+Grin’de ödeme bir konuşmadır.
+
+00:01:53.510 --> 00:01:56.166
+Alıcı yanıt verir, gönderen imzalar.
+
+00:01:57.266 --> 00:01:58.796
+Sonra “Kuruluma geç” düğmesine basın.
+
+00:02:00.820 --> 00:02:03.322
+Cüzdan size bağlanma yolları sunar.
+
+00:02:03.322 --> 00:02:06.242
+Olağan seçenek “Yalnızca adrese ödemeler”.
+
+00:02:07.342 --> 00:02:10.519
+Bloklar ve mesajlar doğrudan
+gider, bu daha hızlıdır.
+
+00:02:10.519 --> 00:02:14.285
+Ama düğümler, röleler, ilan panosu
+ve borsa ağ adresinizi görür.
+
+00:02:15.385 --> 00:02:17.933
+Adresinizi gizlemek için “GlauxMail
+dışında Tor” seçeneğini seçin.
+
+00:02:17.933 --> 00:02:18.655
+Daha yavaş çalışır.
+
+00:02:19.755 --> 00:02:22.545
+“Hizmete göre seç” ile her hizmet
+için ayrı karar verebilirsiniz.
+
+00:02:22.545 --> 00:02:24.362
+Bunların hepsini sonra
+değiştirebilirsiniz.
+
+00:02:26.380 --> 00:02:28.431
+“Cüzdan oluştur” düğmesine basın.
+
+00:02:28.431 --> 00:02:31.265
+En az on iki karakterli
+bir parola belirleyin.
+
+00:02:31.265 --> 00:02:33.316
+Bu parola cüzdanı bu cihazda açar.
+
+00:02:34.416 --> 00:02:36.090
+“Kelimeleri göster” düğmesine basın.
+
+00:02:36.090 --> 00:02:37.900
+Ekranı kimsenin görmediğinden emin olun.
+
+00:02:39.000 --> 00:02:41.129
+Kelimeleri sırasıyla kâğıda yazın.
+
+00:02:41.129 --> 00:02:43.623
+Bu kelimeleri bilen, parayı kontrol eder.
+
+00:02:44.723 --> 00:02:46.847
+Cüzdan, numaralarına göre üç kelime sorar.
+
+00:02:46.847 --> 00:02:50.010
+Onları kâğıdınıza bakarak yazın
+ve “Kontrol et” düğmesine basın.
+
+00:02:51.110 --> 00:02:55.605
+Kelimeleri telefonda saklamayın ve hiç
+kimseye göndermeyin, destek ekibine bile.
+
+00:02:57.610 --> 00:03:00.455
+“Kelimelerden cüzdan geri
+yükle” düğmesine basın.
+
+00:03:00.455 --> 00:03:02.105
+Kaç kelimeniz olduğunu seçin.
+
+00:03:03.205 --> 00:03:06.355
+Kelimeleri sırasıyla yazın ve bu cihaz
+için yeni bir parola belirleyin.
+
+00:03:07.455 --> 00:03:09.665
+Cüzdan coinlerinizi kendisi bulur.
+
+00:03:09.665 --> 00:03:11.811
+Bu genellikle birkaç dakika sürer.
+
+00:03:12.911 --> 00:03:17.135
+Eski coinler görünmüyorsa kontrolün bitmesini
+bekleyin ve “Coin bul” düğmesine basın.
+
+00:03:18.235 --> 00:03:20.879
+Kelimeler yalnızca coinleri geri getirir.
+
+00:03:20.879 --> 00:03:25.663
+Kişileri ve mesajları aktarım dosyası
+geri getirir; onun ayrı bir dersi var.
+
+00:03:27.670 --> 00:03:31.386
+Giriş yaptıktan sonra cüzdan
+kendini Grin ağıyla karşılaştırır.
+
+00:03:31.386 --> 00:03:33.592
+“Her şey çalışıyor” yazısını bekleyin.
+
+00:03:34.692 --> 00:03:38.618
+İlk seferde birkaç dakika, sonra
+genellikle bir dakikadan az sürer.
+
+00:03:39.718 --> 00:03:42.377
+Büyük tutar, şu anda
+harcayabileceğiniz paradır.
+
+00:03:42.377 --> 00:03:44.820
+Yanında ödemeler için
+ayrılmış tutar görünür.
+
+00:03:45.920 --> 00:03:48.138
+“Sorunlar var” yazıyorsa üzerine basın.
+
+00:03:48.138 --> 00:03:51.076
+Cüzdan ne olduğunu ve ne
+yapmanız gerektiğini söyler.
+
+00:03:53.100 --> 00:03:55.898
+Solda bakiye ve iki ana düğme var:
+
+00:03:55.898 --> 00:03:59.335
+“Gönder” ve “Al”.
+Ödemelerin listesi altta.
+
+00:04:00.435 --> 00:04:02.455
+Sağda “Sizi bekleyenler” bölümü var.
+
+00:04:02.455 --> 00:04:04.530
+Kararınızı bekleyen her şey oradadır:
+
+00:04:04.530 --> 00:04:06.441
+ödemeler, kartvizitler ve istekler.
+
+00:04:07.541 --> 00:04:10.890
+“Kararlar” düğmesi neleri kabul edip
+neleri reddettiğinizi gösterir.
+
+00:04:11.990 --> 00:04:15.271
+Yanınızda birileri varken bakiyenin
+yanındaki göz simgesi tutarları gizler.
+
+00:04:16.371 --> 00:04:19.507
+Ayrılırken üstteki asma
+kilitle cüzdanı kilitleyin.
+
+00:04:21.530 --> 00:04:22.699
+“Al” düğmesine basın.
+
+00:04:22.699 --> 00:04:25.782
+“Adresim” sekmesinde adresi
+kopyalayın veya kodu gösterin.
+
+00:04:26.882 --> 00:04:28.053
+Cüzdanı açık tutun:
+
+00:04:28.053 --> 00:04:31.333
+adrese yapılan ödeme Tor
+üzerinden gelir ve yanıt ister.
+
+00:04:32.433 --> 00:04:35.695
+Ödeme gelince “Sizi
+bekleyenler” bölümünde görünür.
+
+00:04:35.695 --> 00:04:38.016
+Gönderen yaklaşık kırk saniye bekler.
+
+00:04:39.116 --> 00:04:42.257
+Tutarı ve göndereni kontrol edin,
+sonra “Kabul et” düğmesine basın.
+
+00:04:42.257 --> 00:04:43.227
+Ücreti gönderen öder.
+
+00:04:44.327 --> 00:04:48.377
+Ödeme bir bloğa girip onaylarını
+alınca parayı harcayabilirsiniz.
+
+00:04:50.390 --> 00:04:52.822
+Anna’ya yarım grin gönderelim.
+
+00:04:52.822 --> 00:04:55.882
+Üç adım var: kime, ne kadar ve kontrol.
+
+00:04:56.982 --> 00:04:59.150
+Ana ekranda “Gönder” düğmesine basın.
+
+00:05:00.250 --> 00:05:03.097
+Bir kişi seçin veya bir
+cüzdan adresi yapıştırın.
+
+00:05:04.197 --> 00:05:08.620
+Cüzdan teslim yolunu kendisi
+seçer ve alanın altında yazar.
+
+00:05:08.620 --> 00:05:11.273
+Alttaki bağlantı diğer yolları açar.
+
+00:05:12.373 --> 00:05:13.295
+Tutarı girin.
+
+00:05:13.295 --> 00:05:17.573
+Cüzdan ücreti, Anna’nın alacağı
+tutarı ve toplamı hemen gösterir.
+
+00:05:18.673 --> 00:05:23.206
+Büyük bir ödemeden önce altı kontrol
+kelimesini kişiyle karşılaştırın,
+
+00:05:23.206 --> 00:05:24.355
+örneğin telefonda.
+
+00:05:25.455 --> 00:05:27.109
+“İleri: kontrol” düğmesine basın.
+
+00:05:27.109 --> 00:05:30.076
+Kime ne kadar ödediğinize bir
+kez daha bakın, sonra gönderin.
+
+00:05:31.176 --> 00:05:33.968
+Anna’nın yanıt vermek için yedi günü var.
+
+00:05:33.968 --> 00:05:36.094
+Beklerken cüzdanı kilitlemeyin.
+
+00:05:36.094 --> 00:05:37.689
+Yoksa yanıt imzalanamaz.
+
+00:05:38.789 --> 00:05:41.088
+Yanıt “Sizi bekleyenler”
+bölümünde görünür.
+
+00:05:41.088 --> 00:05:42.393
+“İncele” düğmesine basın.
+
+00:05:43.493 --> 00:05:46.095
+Alıcıyı ve harcanacak
+toplamı kontrol edin.
+
+00:05:46.095 --> 00:05:48.460
+Yanlış bir şey varsa ödemeyi iptal edin.
+
+00:05:49.560 --> 00:05:52.280
+Her şey doğruysa “İmzala ve
+gönder” düğmesine basın.
+
+00:05:53.380 --> 00:05:54.386
+Ödeme artık ağda.
+
+00:05:54.386 --> 00:05:56.847
+Şimdi yalnızca bir bloğa
+girmesi gerekiyor.
+
+00:05:56.847 --> 00:05:57.965
+Yeniden göndermeyin.
+
+00:05:59.980 --> 00:06:04.332
+Tor ve Nostr kullanılamıyorsa
+ödeme metin olarak iletilebilir.
+
+00:06:04.332 --> 00:06:05.783
+Buna Slatepack denir.
+
+00:06:06.883 --> 00:06:09.282
+Gönderme penceresinde
+“Başka bir teslim yolu”
+
+00:06:09.282 --> 00:06:11.630
+seçeneğine basın ve
+“Elle” seçeneğini seçin.
+
+00:06:11.630 --> 00:06:12.308
+Tutarı girin.
+
+00:06:13.408 --> 00:06:17.151
+Metnin tamamını kopyalayın ve
+istediğiniz yolla alıcıya iletin.
+
+00:06:18.251 --> 00:06:22.353
+Alıcı onu “Al”, “Ödeme metni” bölümüne
+yapıştırır ve size yanıtı verir.
+
+00:06:23.453 --> 00:06:27.743
+Yanıtı yapıştırın, “İleri” düğmesine
+basın, tutarı kontrol edip imzalayın.
+
+00:06:27.743 --> 00:06:29.516
+İmzalamadan cüzdanı kapatmayın.
+
+00:06:31.540 --> 00:06:33.800
+“Al” düğmesine basın ve
+“GRIN iste” bölümünü açın.
+
+00:06:34.900 --> 00:06:37.272
+Tutarı girin ve kimden istediğinizi seçin.
+
+00:06:37.272 --> 00:06:39.038
+“İsteği gönder” düğmesine basın.
+
+00:06:40.138 --> 00:06:43.508
+Kimseyi seçmezseniz herkesin
+ödeyebileceği bir fatura oluşur.
+
+00:06:44.608 --> 00:06:48.488
+Yanıt gelip fatura tamamlanana
+kadar cüzdanı açık tutun.
+
+00:06:50.510 --> 00:06:51.937
+Size bir fatura gönderildi.
+
+00:06:51.937 --> 00:06:54.637
+“Al” düğmesine basın ve
+“Ödeme metni” bölümünü açın.
+
+00:06:54.637 --> 00:06:55.503
+Metni yapıştırın.
+
+00:06:56.603 --> 00:07:01.001
+Cüzdan fatura tutarını, ücreti
+ve harcanacak toplamı gösterir.
+
+00:07:02.101 --> 00:07:04.427
+Faturada onu kimin düzenlediği yazmaz.
+
+00:07:04.427 --> 00:07:06.933
+Yalnızca beklediğiniz bir faturayı ödeyin.
+
+00:07:08.033 --> 00:07:10.654
+Her şey doğruysa “Ödemeyi
+imzala” düğmesine basın.
+
+00:07:10.654 --> 00:07:12.967
+Şüpheniz varsa “Ödeme
+yapma” düğmesine basın.
+
+00:07:14.980 --> 00:07:17.535
+“Tüm ödemeler” bölümünü
+açın ve bir ödeme seçin.
+
+00:07:17.535 --> 00:07:19.621
+Adımlar sıranın kimde olduğunu gösterir.
+
+00:07:20.721 --> 00:07:23.142
+İmzalamadığınız sürece
+ödeme iptal edilebilir.
+
+00:07:23.142 --> 00:07:26.388
+“Ödemeyi iptal et” düğmesine
+basın; ayrılan para serbest kalır.
+
+00:07:27.488 --> 00:07:29.733
+İmzaladıktan sonra iptal edilemez:
+
+00:07:29.733 --> 00:07:31.079
+ödeme artık ağdadır.
+
+00:07:31.079 --> 00:07:32.682
+Bloğa girmesini bekleyin.
+
+00:07:33.782 --> 00:07:36.371
+Sonuç belli değilse
+yeniden ödeme yapmayın.
+
+00:07:36.371 --> 00:07:38.078
+Önce bu ödemeyi kontrol edin.
+
+00:07:40.090 --> 00:07:42.265
+Bakiye ayrı ayrı coinlerden oluşur.
+
+00:07:42.265 --> 00:07:45.285
+“Bul veya yap” satırına
+coinler kelimesini yazın:
+
+00:07:45.285 --> 00:07:46.735
+“Coinleri yönet” açılır.
+
+00:07:47.835 --> 00:07:51.056
+Her coinin tutarı, bloğu
+ve durumu görünür.
+
+00:07:52.156 --> 00:07:56.108
+Bir coini “Harcanmasın” diye işaretleyin;
+cüzdan onu ödemelerde kullanmaz.
+
+00:07:57.208 --> 00:07:59.943
+Çok sayıda küçük coin tek
+bir coinde toplanabilir.
+
+00:07:59.943 --> 00:08:01.444
+Bunun için ağ ücreti ödenir.
+
+00:08:03.450 --> 00:08:06.154
+Kartvizit, insanların size yazmasını
+ve ödeme yapmasını sağlar.
+
+00:08:06.154 --> 00:08:07.421
+“Kartvizitim” düğmesine basın.
+
+00:08:08.522 --> 00:08:10.180
+İçinde ne olacağını seçin:
+
+00:08:10.180 --> 00:08:12.514
+adınız, mesaj anahtarınız, adresiniz.
+
+00:08:12.514 --> 00:08:13.866
+Parolanızla imzalayın.
+
+00:08:14.966 --> 00:08:18.521
+Kodu yüz yüze gösterin veya
+kartviziti kopyalayıp gönderin.
+
+00:08:19.621 --> 00:08:23.360
+Kartvizit yabancıların eline geçtiyse
+“Kodu değiştir” seçeneğini seçin.
+
+00:08:23.360 --> 00:08:25.333
+Eski kod artık yeni istek kabul etmez.
+
+00:08:27.340 --> 00:08:29.209
+“Kişiler” başlığının
+yanındaki artıya basın.
+
+00:08:29.209 --> 00:08:30.786
+Size gönderilen kartviziti yapıştırın.
+
+00:08:31.886 --> 00:08:34.208
+Adı kontrol edin ve
+“Ekle” düğmesine basın.
+
+00:08:34.208 --> 00:08:35.685
+Kişiye hemen yazabilirsiniz.
+
+00:08:36.785 --> 00:08:40.036
+Ödeme adresi, kişi kartvizitinize
+yanıt verince görünür.
+
+00:08:41.136 --> 00:08:43.830
+Büyük bir ödemeden önce altı
+kelimeyi karşılaştırın.
+
+00:08:43.830 --> 00:08:45.456
+Bir sonraki ders bununla ilgili.
+
+00:08:47.480 --> 00:08:50.005
+Kartvizite herkes istediği adı yazabilir.
+
+00:08:50.005 --> 00:08:52.891
+Altı kelime, bunun doğru
+kişi olduğunu gösterir.
+
+00:08:53.991 --> 00:08:57.215
+Kişiyi açın ve “Altı kelimeyi
+karşılaştır” düğmesine basın.
+
+00:08:57.215 --> 00:08:58.881
+Onu arayın veya onunla buluşun.
+
+00:08:59.981 --> 00:09:01.748
+Kelimeleri birbirinize okuyun.
+
+00:09:01.748 --> 00:09:03.628
+Onları aynı sohbette göndermeyin.
+
+00:09:04.728 --> 00:09:08.515
+“Hepsi aynı” düğmesine basın; kişi
+“Kişi doğrulandı” diye işaretlenir.
+
+00:09:08.515 --> 00:09:11.875
+Kelimeler farklıysa “Farklı”
+düğmesine basın ve ödeme yapmayın.
+
+00:09:12.975 --> 00:09:14.668
+Bunlar kurtarma kelimeleriniz değildir.
+
+00:09:14.668 --> 00:09:16.699
+Kurtarma kelimelerinizi
+asla kimseye söylemeyin.
+
+00:09:18.710 --> 00:09:21.202
+“Kişiler” bölümünü açın ve bir kişi seçin.
+
+00:09:21.202 --> 00:09:22.477
+Mesajınızı alta yazın.
+
+00:09:23.577 --> 00:09:25.175
+Mesajlar şifrelidir.
+
+00:09:25.175 --> 00:09:27.763
+Röleler onları taşır ama okuyamaz.
+
+00:09:28.863 --> 00:09:31.319
+Ödeme yapmak için “GRIN
+gönder” düğmesine basın.
+
+00:09:31.319 --> 00:09:32.422
+Alıcı zaten seçilidir.
+
+00:09:33.522 --> 00:09:35.929
+Para istemek için “İste” düğmesine basın.
+
+00:09:37.930 --> 00:09:39.466
+“Kişiler” bölümünde “Yeni
+grup” düğmesine basın.
+
+00:09:40.566 --> 00:09:42.114
+En az iki kişiyi işaretleyin.
+
+00:09:42.114 --> 00:09:43.300
+Ad yazmanız şart değil.
+
+00:09:44.400 --> 00:09:47.255
+İlk mesajı yazın ve “Oluştur
+ve gönder” düğmesine basın.
+
+00:09:48.355 --> 00:09:50.104
+Grupta yalnızca metin gönderilir.
+
+00:09:50.104 --> 00:09:52.781
+Ödeme yapmak için tek bir
+kişiyle olan sohbeti açın.
+
+00:09:54.800 --> 00:09:57.195
+“Ayarlar” içinde “Ödemeler” bölümünü açın.
+
+00:09:58.295 --> 00:10:02.670
+“Otomatik alma”, altı kelimeyle doğruladığınız
+kişilerin ödemelerini kabul eder.
+
+00:10:02.670 --> 00:10:03.858
+Diğerleri sizi bekler.
+
+00:10:04.958 --> 00:10:07.869
+Cüzdan yanıtları kendisi de imzalayabilir.
+
+00:10:07.869 --> 00:10:10.238
+Önce tutarı ve ücreti kontrol eder.
+
+00:10:11.338 --> 00:10:14.446
+Her seferinde kendiniz karar vermek
+istiyorsanız ikisini de kapatın.
+
+00:10:16.470 --> 00:10:19.041
+Kurtarma kelimeleri coinleri geri getirir.
+
+00:10:19.041 --> 00:10:22.390
+Kişiler, mesajlar ve geçmiş
+aktarım dosyasında saklanır.
+
+00:10:23.490 --> 00:10:26.856
+“Ayarlar”, “Kurtarma”, “Profil
+aktarım dosyası” bölümünü açın.
+
+00:10:27.956 --> 00:10:31.637
+Cüzdan parolasını girin ve dosya
+için ayrı bir parola belirleyin.
+
+00:10:32.737 --> 00:10:34.292
+Kopyayı hemen kontrol edin.
+
+00:10:34.292 --> 00:10:38.678
+Cüzdan, kopyanın okunup okunmadığını ve
+şimdiden nelerin eksik olduğunu söyler.
+
+00:10:39.778 --> 00:10:41.976
+Dosyayı parolasından ayrı yerde saklayın.
+
+00:10:41.976 --> 00:10:43.966
+Kurtarma kelimeleriniz dosyada yoktur.
+
+00:10:45.970 --> 00:10:48.942
+Yeni cihazda “Kelimelerden cüzdan
+geri yükle” seçeneğini seçin.
+
+00:10:50.042 --> 00:10:52.935
+Kelimeleri yazın ve “Aktarım dosyam
+(.gst) da var” seçeneğini açın.
+
+00:10:54.035 --> 00:10:56.372
+Dosyayı seçin ve parolasını girin.
+
+00:10:56.372 --> 00:11:00.179
+Kişiler, mesajlar, gruplar ve
+geçmiş ödemeler geri gelir.
+
+00:11:01.279 --> 00:11:05.703
+İlan panosu, borsa ve GlauxMail
+anahtarı dosyadan geri gelmez.
+
+00:11:06.803 --> 00:11:09.533
+Aynı cüzdanı iki cihazda
+birden kullanmayın.
+
+00:11:11.530 --> 00:11:15.068
+“Ayarlar”, “Güvenlik”, “Parola
+ve kelimeler” bölümünü açın.
+
+00:11:16.168 --> 00:11:20.309
+Parolayı değiştirmek için şimdiki
+parolayı bir kez, yenisini iki kez girin.
+
+00:11:20.309 --> 00:11:22.052
+En az on iki karakter olmalıdır.
+
+00:11:23.152 --> 00:11:25.211
+Kurtarma kelimeleriniz aynı kalır.
+
+00:11:26.311 --> 00:11:29.837
+Kelimeleri yazdığınız kâğıdı kaybettiyseniz
+onları burada yeniden görebilirsiniz.
+
+00:11:29.837 --> 00:11:30.955
+Bunun için parola gerekir.
+
+00:11:32.055 --> 00:11:34.163
+Unutulan parola geri getirilemez.
+
+00:11:34.163 --> 00:11:36.209
+Yalnızca kelimeler yardımcı olur.
+
+00:11:38.230 --> 00:11:41.043
+Üstteki “Bağlantı
+merkezi” düğmesine basın.
+
+00:11:41.043 --> 00:11:43.727
+“Harita” sekmesi tüm hizmetleri gösterir:
+
+00:11:43.727 --> 00:11:47.946
+eşitleme, adrese ödemeler, Nostr,
+ilan panosu, borsa ve GlauxMail.
+
+00:11:49.046 --> 00:11:51.130
+Sağda her birinin nasıl
+bağlandığını görürsünüz:
+
+00:11:51.130 --> 00:11:52.788
+Direct doğrudan, Tor ise Tor üzerinden.
+
+00:11:53.888 --> 00:11:56.066
+Bu yazıya basın ve başka bir yol seçin.
+
+00:11:56.066 --> 00:12:00.204
+İlan panosuna veya borsaya ihtiyacınız
+yoksa onları burada kapatabilirsiniz.
+
+00:12:01.304 --> 00:12:04.968
+Doğrudan bağlantı daha hızlıdır ama
+karşı taraf ağ adresinizi görür.
+
+00:12:04.968 --> 00:12:06.667
+Tor onu gizler ve daha yavaştır.
+
+00:12:07.767 --> 00:12:11.588
+Tor’suz çalışmak bir hata
+değil, sizin seçiminizdir.
+
+00:12:11.588 --> 00:12:14.400
+Ama o olmadan adresinize ödeme gelemez.
+
+00:12:16.420 --> 00:12:18.795
+Tor bağlanmıyorsa engellenmiş olabilir.
+
+00:12:18.795 --> 00:12:20.161
+Köprüler yardımcı olur.
+
+00:12:21.261 --> 00:12:24.736
+“Bağlantı merkezi” içinde “Tor
+köprüleri” sekmesini açın.
+
+00:12:24.736 --> 00:12:27.732
+Üstteki “Adım adım kurulum”
+yolları sırayla dener.
+
+00:12:28.832 --> 00:12:30.515
+Kendiniz de seçebilirsiniz:
+
+00:12:30.515 --> 00:12:32.498
+obfs4, Snowflake veya WebTunnel.
+
+00:12:32.498 --> 00:12:33.940
+Snowflake daha yavaştır.
+
+00:12:35.040 --> 00:12:37.847
+“Tor’u denetle” düğmesine
+basın ve yanıtı bekleyin.
+
+00:12:37.847 --> 00:12:40.709
+Köprü üzerinden ilk başlatma
+birkaç dakika sürebilir.
+
+00:12:42.720 --> 00:12:46.068
+Röleler mesajları ve
+ödemeleri kişilerinize taşır.
+
+00:12:46.068 --> 00:12:48.169
+İçlerinde ne olduğunu görmezler.
+
+00:12:49.269 --> 00:12:51.804
+“Bağlantı merkezi” içinde
+“Nostr röleleri” bölümünü açın.
+
+00:12:51.804 --> 00:12:55.126
+Ödemeler ve sohbetler farklı röleler
+kullanabilir, her biri için en çok beş.
+
+00:12:56.226 --> 00:12:58.003
+“Röleleri denetle” düğmesine basın.
+
+00:12:58.003 --> 00:12:59.880
+Yanıt verenlerin yanıt süresi görünür.
+
+00:13:00.980 --> 00:13:03.939
+İşin içinden çıkamazsanız “Varsayılanlar”
+düğmesine basın ve kaydedin.
+
+00:13:05.950 --> 00:13:09.234
+Cüzdan blokları Grin düğümlerinden
+alır ve kendisi kontrol eder.
+
+00:13:10.334 --> 00:13:13.208
+“Bağlantı merkezi” içinde
+“Düğümler” sekmesini açın.
+
+00:13:13.208 --> 00:13:15.106
+Hız, yanıt süresi ve durum görünür.
+
+00:13:16.206 --> 00:13:19.651
+Yükleme yavaşsa “Yavaş eşleri
+değiştir” düğmesine basın.
+
+00:13:20.751 --> 00:13:23.291
+Yenisi bulunana kadar eski eş kalır.
+
+00:13:25.310 --> 00:13:28.889
+GlauxMail iki cüzdanı röle
+olmadan, doğrudan bağlar.
+
+00:13:28.889 --> 00:13:30.240
+Bu yedek bir yoldur.
+
+00:13:31.340 --> 00:13:32.873
+Tor dışında çalışır.
+
+00:13:32.873 --> 00:13:36.158
+Davetinizi alan kişi ağ
+adresinizi görebilir.
+
+00:13:37.258 --> 00:13:39.738
+Bir kişiyle sohbeti açın
+ve GlauxMail’i önerin.
+
+00:13:39.738 --> 00:13:41.237
+Onun da kabul etmesi gerekir.
+
+00:13:42.337 --> 00:13:44.299
+İki cüzdan da açık olmalıdır.
+
+00:13:44.299 --> 00:13:47.504
+GlauxMail’i bağlantı
+merkezinde kapatabilirsiniz.
+
+00:13:49.500 --> 00:13:51.063
+Üstteki yazıya bakın.
+
+00:13:51.063 --> 00:13:53.833
+“Sorunlar var” yazıyorsa üzerine basın.
+
+00:13:54.933 --> 00:13:57.899
+Her sorun, nedeni ve önerisiyle
+birlikte gösterilir.
+
+00:13:58.999 --> 00:14:00.415
+Çoğu zaman bir dakika beklemek,
+
+00:14:00.415 --> 00:14:03.513
+internetinizi kontrol etmek veya Tor
+köprüsünü değiştirmek yeterlidir.
+
+00:14:04.613 --> 00:14:06.852
+Bir ödeme takıldıysa onu tekrarlamayın.
+
+00:14:06.852 --> 00:14:10.267
+“Tüm ödemeler” bölümünü açın ve
+sıranın kimde olduğuna bakın.
+
+00:14:12.290 --> 00:14:14.313
+Yardım istediğinizde günlükler gerekir.
+
+00:14:14.313 --> 00:14:16.994
+“Bağlantı merkezi” içinde
+“Günlükler” sekmesini açın.
+
+00:14:18.094 --> 00:14:19.918
+Bu oturumun olayları burada.
+
+00:14:19.918 --> 00:14:24.258
+“Tüm olaylar”, “Eşitleme”, “Yollar”
+veya “Sorunlar” seçeneğini seçin.
+
+00:14:25.358 --> 00:14:28.520
+Dosyaya kaydetmek için “Dışa aktar”,
+kopyalamak için “Kopyala” düğmesine basın.
+
+00:14:29.620 --> 00:14:32.766
+Eşlerin adresleriyle ilgili bir
+kutu varsa işaretini kaldırın.
+
+00:14:32.766 --> 00:14:34.314
+Dosyada genellikle gerekmezler.
+
+00:14:35.414 --> 00:14:37.769
+Cüzdanı kilitleyince günlükler silinir.
+
+00:14:37.769 --> 00:14:39.299
+Onları daha önce kaydedin.
+
+00:14:40.399 --> 00:14:42.446
+Göndermeden önce dosyaya göz atın.
+
+00:14:42.446 --> 00:14:45.662
+Kelimelerinizi veya parolanızı
+hiç kimse istememelidir.
+
+00:14:47.680 --> 00:14:48.997
+“İlan panosu” bölümünü açın.
+
+00:14:48.997 --> 00:14:51.358
+İnsanlar burada GRIN ile
+alım, satım ve takas yapar.
+
+00:14:52.458 --> 00:14:55.835
+Kelimelerle arayın, bir
+bölüm ve yer seçin.
+
+00:14:55.835 --> 00:14:57.830
+Aramayı kaydedebilirsiniz.
+
+00:14:58.930 --> 00:15:01.355
+“Yanıtla” düğmesine basın
+ve ilan sahibine yazın.
+
+00:15:01.355 --> 00:15:02.907
+Yanıt vermekle para gönderilmez.
+
+00:15:04.007 --> 00:15:06.431
+Pano para tutmaz ve satıcıları denetlemez.
+
+00:15:06.431 --> 00:15:09.531
+Tanımadığınız kişilere önceden
+büyük tutarlar ödemeyin.
+
+00:15:11.550 --> 00:15:13.283
+Panoda “Yeni ilan” düğmesine basın.
+
+00:15:14.383 --> 00:15:18.867
+Bir bölüm ve simge seçin;
+başlık, açıklama ve fiyat yazın.
+
+00:15:19.967 --> 00:15:21.883
+Anlaşmanın türünü belirtin:
+
+00:15:21.883 --> 00:15:25.579
+çevrimiçi, kriptoyla; çevrimiçi
+takas; ya da yüz yüze.
+
+00:15:26.679 --> 00:15:27.889
+İlanı herkes görür.
+
+00:15:27.889 --> 00:15:30.613
+İçine telefonunuzu veya
+adresinizi yazmayın.
+
+00:15:30.613 --> 00:15:32.186
+“Yayımla” düğmesine basın.
+
+00:15:33.286 --> 00:15:36.748
+Satınca bunu “Benimkiler” sekmesinde
+işaretleyin; ilan panodan kalkar.
+
+00:15:38.750 --> 00:15:41.271
+Sohbette anlaşınca “Anlaşma
+oluştur” düğmesine basın.
+
+00:15:42.371 --> 00:15:44.539
+Tutarı ve koşulları yazın:
+
+00:15:44.539 --> 00:15:46.306
+ne, ne zaman ve nasıl.
+
+00:15:47.406 --> 00:15:49.558
+Alıcı doğrudan anlaşmanın içinden öder.
+
+00:15:49.558 --> 00:15:51.440
+Cüzdan bu ödemeyi anlaşmaya bağlar.
+
+00:15:52.540 --> 00:15:56.148
+“Ödendi” yazısı ancak zincirdeki
+onaylardan sonra çıkar.
+
+00:15:56.148 --> 00:15:58.111
+Ondan önce malı teslim etmeyin.
+
+00:15:59.211 --> 00:16:00.981
+Anlaşma sizin cihazınızda saklanır.
+
+00:16:00.981 --> 00:16:02.701
+Anlaşmazlıkta pano yardımcı olamaz.
+
+00:16:04.710 --> 00:16:07.006
+Bulunabilir olmayı kendisi
+seçen kişiler buradadır.
+
+00:16:07.006 --> 00:16:09.082
+“Kişiler” içinde “Adres
+defteri” bölümünü açın.
+
+00:16:10.182 --> 00:16:13.158
+“Yayımlanan tüm kişileri gör”
+düğmesine basın ve ada göre arayın.
+
+00:16:14.258 --> 00:16:17.657
+Kendinizi eklemek için “Kişi
+kaydımı yayımla” seçeneğini seçin.
+
+00:16:17.657 --> 00:16:19.623
+Anahtarınız ve adresiniz yayımlanmaz.
+
+00:16:20.723 --> 00:16:22.043
+Bir ad sahte olabilir.
+
+00:16:22.043 --> 00:16:24.454
+Ödemeden önce altı kelimeyi karşılaştırın.
+
+00:16:26.470 --> 00:16:28.495
+OrkoSwap ayrı bir hizmettir.
+
+00:16:28.495 --> 00:16:32.477
+Alım satım yaparken parayı
+cüzdanınız değil, borsa tutar.
+
+00:16:33.577 --> 00:16:36.398
+“Borsa” bölümünü açın ve
+“Kaydol” düğmesine basın.
+
+00:16:36.398 --> 00:16:39.164
+Kullanıcı adını ve parolayı
+saklayın, 2FA’yı açın.
+
+00:16:40.264 --> 00:16:44.330
+Sonra “Giriş yap” düğmesine basın; kullanıcı
+adını, parolayı ve 2FA kodunu girin.
+
+00:16:45.430 --> 00:16:47.880
+Borsanın kurtarma
+kelimelerinize ihtiyacı yoktur.
+
+00:16:47.880 --> 00:16:49.204
+Onları oraya asla yazmayın.
+
+00:16:51.230 --> 00:16:53.762
+Bir çift ve yön seçin:
+“Alış” veya “Satış”.
+
+00:16:54.862 --> 00:16:56.445
+Fiyatı ve miktarı belirleyin.
+
+00:16:56.445 --> 00:16:59.558
+Emir defterindeki bir fiyata
+basarsanız o fiyat kullanılır.
+
+00:17:00.658 --> 00:17:04.722
+“Emri gözden geçir” düğmesine basın, toplamı
+kontrol edin ve “Emir ver” düğmesine basın.
+
+00:17:05.822 --> 00:17:10.758
+Sonuç bilinmiyorsa önce bu
+emre ne olduğunu öğrenin.
+
+00:17:10.758 --> 00:17:13.086
+İkinci bir emir vermeyin.
+
+00:17:15.100 --> 00:17:19.478
+Borsa hesabınıza para koymak için “Para
+yatır” düğmesine basın ve tutarı girin.
+
+00:17:19.478 --> 00:17:20.572
+Yatırmayı onaylayın.
+
+00:17:21.672 --> 00:17:24.667
+Parayı geri almak için
+“Para çek” düğmesine basın.
+
+00:17:24.667 --> 00:17:26.193
+Yeni bir 2FA kodu gerekir.
+
+00:17:27.293 --> 00:17:29.012
+Onaylamadan önce ücreti kontrol edin.
+
+00:17:30.112 --> 00:17:33.520
+Aktarımı izleyin ve bitene
+kadar tekrarlamayın.
+
+00:17:34.620 --> 00:17:37.943
+Borsada, alım satım için
+gerekenden fazlasını tutmayın.
+
+00:17:39.960 --> 00:17:43.685
+“Ayarlar” içinde “Ödemeler” bölümünü açın ve
+“Kasa modunu aç” seçeneğini etkinleştirin.
+
+00:17:44.785 --> 00:17:47.608
+“Al”, ardından “Kasayı
+aç” düğmesine basın.
+
+00:17:47.608 --> 00:17:49.725
+Tutarı ve ne için olduğunu yazın.
+
+00:17:50.825 --> 00:17:53.131
+“Müşteriye göster” düğmesine basın.
+
+00:17:53.131 --> 00:17:55.822
+Müşteri kodu okutur ve tam bu tutarı öder.
+
+00:17:56.922 --> 00:17:58.647
+Ödeme gelince kabul edin.
+
+00:17:58.647 --> 00:18:01.764
+Müşterinin cüzdanı yaklaşık
+kırk saniye bekler.
+
+00:18:02.864 --> 00:18:05.444
+Malı “Ödendi” yazısı
+çıktıktan sonra teslim edin.
+
+00:18:05.444 --> 00:18:06.837
+Bu birkaç dakika sürebilir.
+
+00:18:07.937 --> 00:18:10.486
+“Basmadan kabul et” sizi
+düğmeye basmaktan kurtarır.
+
+00:18:10.486 --> 00:18:13.660
+Parolanızla açılır ve her girişten
+sonra yeniden açılması gerekir.
+
+00:18:15.650 --> 00:18:17.551
+GrinSight madencilik yapmaz.
+
+00:18:17.551 --> 00:18:19.453
+Havuzun size ödediğini alır.
+
+00:18:19.453 --> 00:18:21.616
+Madenci bölümünü ayarlardan açın.
+
+00:18:22.716 --> 00:18:26.877
+“Havuzlar” sekmesinde bir havuz seçin ve
+ayarlarını madencilik programınıza kopyalayın.
+
+00:18:26.877 --> 00:18:28.106
+Adresiniz zaten yazılıdır.
+
+00:18:29.206 --> 00:18:32.395
+Ödemeleri siz başında yokken
+almak için “Ödemeleri otomatik
+
+00:18:32.395 --> 00:18:35.425
+kabul et” seçeneğini seçin ve
+en küçük tutarı belirleyin.
+
+00:18:36.525 --> 00:18:37.962
+Cüzdan açık olmalıdır.
+
+00:18:37.962 --> 00:18:42.021
+Yalnızca havuzdan değil, adresi
+bilen herkesten ödeme kabul eder.
+
+00:18:43.121 --> 00:18:47.171
+“Gelir” sekmesi, elektrik gideri
+düşüldükten sonraki kazancınızı hesaplar.
+
+00:18:47.171 --> 00:18:48.683
+Bu bir tahmindir, söz değil.
+
+00:18:50.680 --> 00:18:52.491
+“Ayarlar” içinde “Görünüm” bölümünü açın.
+
+00:18:53.591 --> 00:18:54.879
+Bir renk seçin.
+
+00:18:54.879 --> 00:18:57.215
+Dil de burada; dokuz dil var.
+
+00:18:58.315 --> 00:19:03.163
+“Ana ekran kutuları” bölümünde neyin
+hangi sırayla görüneceğine karar verin.
+
+00:19:03.163 --> 00:19:05.493
+Örneğin ilan panosu, borsa veya kasa.
+
+00:19:06.593 --> 00:19:10.440
+“Sizi bekleyenler” her zaman kalır;
+böylece hiçbir ödemeyi kaçırmazsınız.
+
+00:19:12.440 --> 00:19:15.543
+Neye ihtiyacınız varsa buraya yazın.
+
+00:19:15.543 --> 00:19:17.472
+Örneğin: pay Anna 1.5.
+
+00:19:17.472 --> 00:19:19.233
+Tutarı rakamla yazın.
+
+00:19:20.333 --> 00:19:22.938
+Cüzdan, gönderme penceresini
+ad ve tutarla açar.
+
+00:19:22.938 --> 00:19:24.798
+Kendiliğinden hiçbir şey göndermez.
+
+00:19:25.898 --> 00:19:28.075
+Buraya her metni yapıştırabilirsiniz:
+
+00:19:28.075 --> 00:19:29.736
+adres, kartvizit veya ödeme.
+
+00:19:29.736 --> 00:19:31.569
+Cüzdan bunun ne olduğunu söyler.
+
+00:19:32.669 --> 00:19:36.307
+Windows ve Linux’ta yanındaki
+düğme, kodu bir resimden okur.
+
+00:19:38.300 --> 00:19:40.022
+Telefonda bölümler alttadır:
+
+00:19:40.022 --> 00:19:43.584
+“Cüzdan”, “Kişiler”, “İlan
+panosu”, “Borsa” ve “Daha fazla”.
+
+00:19:44.684 --> 00:19:47.726
+“Daha fazla” bölümünde ayarlar,
+bağlantı merkezi ve yardım bulunur.
+
+00:19:48.826 --> 00:19:52.012
+Kurtarma kelimeleri cüzdanın
+kendi tuşlarıyla yazılır.
+
+00:19:52.012 --> 00:19:54.156
+Telefonun klavyesi onları hiç görmez.
+
+00:19:55.256 --> 00:19:58.015
+Ödeme beklerken cüzdanı kapatmayın.
+
+00:19:58.015 --> 00:20:00.697
+Kapalı cüzdan ödemeyi kabul edemez.

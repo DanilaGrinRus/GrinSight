@@ -1,0 +1,1314 @@
+WEBVTT
+
+00:00:00.450 --> 00:00:04.188
+Abre el sitio web de GrinSight
+y ve a la sección de descargas.
+
+00:00:04.188 --> 00:00:05.197
+Elige tu sistema.
+
+00:00:06.297 --> 00:00:08.354
+Conviene comprobar el archivo.
+
+00:00:08.354 --> 00:00:11.739
+Abre «Check your download»
+y selecciona el archivo.
+
+00:00:12.839 --> 00:00:16.022
+El navegador lo compara con la
+lista de la versión publicada.
+
+00:00:16.022 --> 00:00:17.665
+El archivo no sale de tu equipo.
+
+00:00:18.765 --> 00:00:21.686
+Si las sumas no coinciden,
+no ejecutes el archivo.
+
+00:00:21.686 --> 00:00:23.976
+Descárgalo de nuevo del mismo sitio web.
+
+00:00:25.990 --> 00:00:30.095
+La primera vez, Windows puede avisar
+de que el editor es desconocido.
+
+00:00:30.095 --> 00:00:32.909
+GrinSight aún no tiene
+certificado de Microsoft.
+
+00:00:34.009 --> 00:00:36.933
+Primero comprueba el archivo en el
+sitio web, como en la lección anterior.
+
+00:00:38.033 --> 00:00:42.781
+Si las sumas coinciden, pulsa «Más información»
+y luego «Ejecutar de todas formas».
+
+00:00:43.881 --> 00:00:47.994
+Si Windows avisa de un virus o
+bloquea el archivo, detente.
+
+00:00:47.994 --> 00:00:49.913
+No desactives la protección.
+
+00:00:51.930 --> 00:00:54.087
+Necesitas un Mac con chip de Apple.
+
+00:00:54.087 --> 00:00:57.502
+Abre la imagen de disco y mueve
+GrinSight a Aplicaciones.
+
+00:00:58.602 --> 00:01:01.297
+Puede que el sistema no
+confirme al desarrollador:
+
+00:01:01.297 --> 00:01:03.516
+el programa no tiene certificado de Apple.
+
+00:01:04.616 --> 00:01:10.301
+Si has comprobado el archivo, abre Ajustes
+del Sistema, Privacidad y seguridad.
+
+00:01:10.301 --> 00:01:12.291
+Autoriza solo este programa.
+
+00:01:13.391 --> 00:01:17.082
+Si el sistema dice que el archivo
+está dañado, no lo ejecutes.
+
+00:01:19.090 --> 00:01:23.993
+Para Debian y Ubuntu, descarga el
+paquete deb; para Fedora, el rpm.
+
+00:01:23.993 --> 00:01:28.175
+Los sistemas antiguos tienen
+su propia versión compatible.
+
+00:01:29.275 --> 00:01:32.066
+Comprueba el archivo y ábrelo
+con tu gestor de paquetes.
+
+00:01:33.166 --> 00:01:36.311
+En Android, descarga el
+archivo apk del sitio web.
+
+00:01:36.311 --> 00:01:38.470
+Necesitas Android ocho o posterior.
+
+00:01:39.570 --> 00:01:42.903
+Para actualizar, instala la versión
+nueva encima de la anterior.
+
+00:01:42.903 --> 00:01:44.339
+No desinstales el programa:
+
+00:01:44.339 --> 00:01:46.083
+tus datos podrían borrarse con él.
+
+00:01:48.080 --> 00:01:49.068
+Elige un idioma.
+
+00:01:49.068 --> 00:01:51.393
+El monedero te pregunta si conoces Grin.
+
+00:01:52.493 --> 00:01:54.125
+Si no, pulsa «No, cuéntame».
+
+00:01:54.125 --> 00:01:56.938
+Son tres tarjetas y llevan
+alrededor de un minuto.
+
+00:01:58.038 --> 00:01:58.915
+Lo principal:
+
+00:01:58.915 --> 00:02:01.234
+un pago en Grin es una conversación.
+
+00:02:01.234 --> 00:02:04.117
+El destinatario responde
+y el remitente firma.
+
+00:02:05.217 --> 00:02:06.790
+Después pulsa «A la configuración».
+
+00:02:08.810 --> 00:02:11.467
+El monedero te ofrece varias
+formas de conectarte.
+
+00:02:11.467 --> 00:02:13.656
+La habitual es «Solo pagos por dirección».
+
+00:02:14.756 --> 00:02:18.399
+Los bloques y los mensajes van
+directamente, y eso es más rápido.
+
+00:02:18.399 --> 00:02:22.483
+Pero los nodos, los relés, el tablón
+y el mercado ven tu dirección de red.
+
+00:02:23.583 --> 00:02:27.360
+Para ocultarla, elige
+«Tor, salvo GlauxMail».
+
+00:02:27.360 --> 00:02:28.509
+Irá más lento.
+
+00:02:29.609 --> 00:02:32.999
+«Elegir por servicio» te permite
+decidir para cada servicio.
+
+00:02:32.999 --> 00:02:34.943
+Todo esto se puede cambiar después.
+
+00:02:36.950 --> 00:02:38.356
+Pulsa «Crear un monedero».
+
+00:02:38.356 --> 00:02:41.063
+Inventa una contraseña de
+al menos doce caracteres.
+
+00:02:41.063 --> 00:02:43.614
+Sirve para abrir el monedero
+en este dispositivo.
+
+00:02:44.714 --> 00:02:46.323
+Pulsa «Mostrar las palabras».
+
+00:02:46.323 --> 00:02:48.415
+Asegúrate de que nadie vea la pantalla.
+
+00:02:49.515 --> 00:02:51.910
+Anota las palabras en papel, en orden.
+
+00:02:51.910 --> 00:02:54.796
+Quien conoce estas palabras
+controla el dinero.
+
+00:02:55.896 --> 00:02:58.588
+El monedero te pide tres
+palabras por su número.
+
+00:02:58.588 --> 00:03:01.224
+Escríbelas mirando tu
+copia y pulsa «Comprobar».
+
+00:03:02.324 --> 00:03:05.110
+No guardes las palabras en el teléfono
+y no se las envíes nunca a nadie,
+
+00:03:05.110 --> 00:03:05.988
+ni siquiera al soporte.
+
+00:03:08.010 --> 00:03:10.543
+Pulsa «Restaurar un
+monedero con las palabras».
+
+00:03:10.543 --> 00:03:12.179
+Indica cuántas palabras tienes.
+
+00:03:13.279 --> 00:03:17.200
+Escribe las palabras en orden y pon una
+contraseña nueva para este dispositivo.
+
+00:03:18.300 --> 00:03:20.897
+El monedero encuentra
+tus monedas por sí solo.
+
+00:03:20.897 --> 00:03:22.445
+Suele tardar varios minutos.
+
+00:03:23.545 --> 00:03:25.032
+Si faltan monedas antiguas,
+
+00:03:25.032 --> 00:03:28.326
+espera a que termine la comprobación
+y pulsa «Buscar monedas».
+
+00:03:29.426 --> 00:03:31.211
+Las palabras solo recuperan las monedas.
+
+00:03:31.211 --> 00:03:34.260
+Los contactos y los mensajes se
+recuperan con el archivo de traspaso,
+
+00:03:34.260 --> 00:03:35.480
+que tiene su propia lección.
+
+00:03:37.500 --> 00:03:40.136
+Al entrar, el monedero se
+pone al día con la red Grin.
+
+00:03:40.136 --> 00:03:41.958
+Espera a que aparezca «Todo funciona».
+
+00:03:43.058 --> 00:03:46.381
+La primera vez tarda varios minutos;
+después, normalmente menos de uno.
+
+00:03:47.481 --> 00:03:50.128
+La cifra grande es lo
+que puedes gastar ahora.
+
+00:03:50.128 --> 00:03:52.831
+Al lado está lo que queda
+en reserva para pagos.
+
+00:03:53.931 --> 00:03:56.616
+Si pone «Hay problemas», púlsalo.
+
+00:03:56.616 --> 00:04:00.247
+El monedero te dice qué
+ha pasado y qué hacer.
+
+00:04:02.270 --> 00:04:06.448
+A la izquierda están el saldo y los dos
+botones principales, «Enviar» y «Recibir».
+
+00:04:06.448 --> 00:04:07.958
+Debajo está la lista de pagos.
+
+00:04:09.058 --> 00:04:11.033
+A la derecha está «Pendiente de ti».
+
+00:04:11.033 --> 00:04:13.327
+Ahí tienes todo lo que espera tu decisión:
+
+00:04:13.327 --> 00:04:15.568
+pagos, tarjetas de contacto y solicitudes.
+
+00:04:16.668 --> 00:04:20.009
+El botón «Decisiones» muestra lo
+que has aceptado y rechazado.
+
+00:04:21.109 --> 00:04:24.791
+El ojo junto al saldo oculta los
+importes cuando hay alguien cerca.
+
+00:04:25.891 --> 00:04:28.418
+Cuando te vayas, bloquea el
+monedero con el candado de arriba.
+
+00:04:30.430 --> 00:04:31.580
+Pulsa «Recibir».
+
+00:04:31.580 --> 00:04:35.502
+En «Mi dirección», copia la
+dirección o muestra el código.
+
+00:04:36.602 --> 00:04:38.240
+Deja el monedero abierto:
+
+00:04:38.240 --> 00:04:41.892
+un pago a la dirección llega
+por Tor y necesita respuesta.
+
+00:04:42.992 --> 00:04:45.605
+Cuando llegue, aparecerá
+en «Pendiente de ti».
+
+00:04:45.605 --> 00:04:47.996
+El remitente espera
+unos cuarenta segundos.
+
+00:04:49.096 --> 00:04:52.006
+Comprueba el importe y el
+remitente y pulsa «Aceptar».
+
+00:04:52.006 --> 00:04:53.752
+La comisión la paga el remitente.
+
+00:04:54.852 --> 00:04:58.845
+Podrás gastar el dinero cuando el pago esté
+en un bloque y tenga sus confirmaciones.
+
+00:05:00.850 --> 00:05:02.849
+Vamos a enviarle a Anna medio grin.
+
+00:05:02.849 --> 00:05:03.738
+Son tres pasos:
+
+00:05:03.738 --> 00:05:05.681
+a quién, cuánto y una comprobación.
+
+00:05:06.781 --> 00:05:08.917
+En la pantalla principal, pulsa «Enviar».
+
+00:05:10.017 --> 00:05:12.876
+Elige un contacto o pega la
+dirección de un monedero.
+
+00:05:13.976 --> 00:05:18.042
+El monedero elige por sí solo la forma
+de entrega y la indica debajo del campo.
+
+00:05:18.042 --> 00:05:20.126
+El enlace de abajo abre las otras formas.
+
+00:05:21.226 --> 00:05:22.486
+Escribe el importe.
+
+00:05:22.486 --> 00:05:27.085
+El monedero muestra enseguida la
+comisión, lo que recibe Anna y el total.
+
+00:05:28.185 --> 00:05:29.349
+Antes de un pago grande,
+
+00:05:29.349 --> 00:05:33.025
+compara con tu contacto las seis palabras
+de control, por ejemplo por teléfono.
+
+00:05:34.125 --> 00:05:35.864
+Pulsa «Siguiente: revisar».
+
+00:05:35.864 --> 00:05:38.719
+Mira otra vez a quién
+pagas y cuánto, y envía.
+
+00:05:39.819 --> 00:05:42.038
+Anna tiene siete días para responder.
+
+00:05:42.038 --> 00:05:44.491
+No bloquees el monedero mientras esperas.
+
+00:05:44.491 --> 00:05:46.768
+Si no, la respuesta no se podrá firmar.
+
+00:05:47.868 --> 00:05:50.365
+La respuesta aparece en «Pendiente de ti».
+
+00:05:50.365 --> 00:05:51.294
+Pulsa «Revisar».
+
+00:05:52.394 --> 00:05:55.950
+Comprueba el destinatario
+y el total que se gastará.
+
+00:05:55.950 --> 00:05:58.499
+Si algo no está bien, cancela el pago.
+
+00:05:59.599 --> 00:06:02.682
+Si todo está bien, pulsa
+«Firmar y enviar».
+
+00:06:03.782 --> 00:06:05.342
+El pago ya está en la red.
+
+00:06:05.342 --> 00:06:07.711
+Ahora solo falta que entre en un bloque.
+
+00:06:07.711 --> 00:06:08.982
+No lo envíes otra vez.
+
+00:06:10.970 --> 00:06:15.497
+Si Tor y Nostr no están disponibles,
+un pago se puede pasar como texto.
+
+00:06:15.497 --> 00:06:16.692
+Se llama Slatepack.
+
+00:06:17.792 --> 00:06:21.866
+En la ventana de envío pulsa «Otra
+forma de entrega» y elige «Manual».
+
+00:06:21.866 --> 00:06:22.956
+Escribe el importe.
+
+00:06:24.056 --> 00:06:27.758
+Copia el texto completo y házselo
+llegar al destinatario como quieras.
+
+00:06:28.858 --> 00:06:33.370
+El destinatario lo pega en «Recibir», «Texto
+del pago», y te devuelve la respuesta.
+
+00:06:34.470 --> 00:06:38.252
+Pega la respuesta, pulsa «Siguiente»,
+comprueba el importe y firma.
+
+00:06:38.252 --> 00:06:40.421
+No cierres el monedero antes de firmar.
+
+00:06:42.440 --> 00:06:45.575
+Pulsa «Recibir» y abre «Pedir GRIN».
+
+00:06:46.675 --> 00:06:49.495
+Escribe el importe y elige
+a quién se lo pides.
+
+00:06:49.495 --> 00:06:51.141
+Pulsa «Enviar la solicitud».
+
+00:06:52.241 --> 00:06:56.057
+Si no eliges a nadie, obtienes una
+factura que puede pagar cualquiera.
+
+00:06:57.157 --> 00:07:01.311
+Deja el monedero abierto hasta que llegue
+la respuesta y se complete la factura.
+
+00:07:03.330 --> 00:07:05.020
+Te han enviado una factura.
+
+00:07:05.020 --> 00:07:07.495
+Pulsa «Recibir» y abre «Texto del pago».
+
+00:07:07.495 --> 00:07:08.341
+Pega el texto.
+
+00:07:09.441 --> 00:07:14.142
+El monedero muestra el importe de la factura,
+la comisión y el total que se gastará.
+
+00:07:15.242 --> 00:07:17.385
+Una factura no dice quién la ha emitido.
+
+00:07:17.385 --> 00:07:19.684
+Paga solo una factura
+que estabas esperando.
+
+00:07:20.784 --> 00:07:23.390
+Si todo está bien, pulsa «Firmar el pago».
+
+00:07:23.390 --> 00:07:25.451
+Si tienes dudas, pulsa «No pagar».
+
+00:07:27.460 --> 00:07:30.087
+Abre «Todos los pagos» y elige un pago.
+
+00:07:30.087 --> 00:07:32.386
+Los pasos muestran a quién le toca.
+
+00:07:33.486 --> 00:07:36.283
+Mientras no hayas firmado,
+el pago se puede cancelar.
+
+00:07:36.283 --> 00:07:39.287
+Pulsa «Cancelar el pago» y el
+dinero saldrá de la reserva.
+
+00:07:40.387 --> 00:07:42.379
+Después de firmar ya no se puede cancelar:
+
+00:07:42.379 --> 00:07:43.490
+el pago está en la red.
+
+00:07:43.490 --> 00:07:44.973
+Espera a que entre en un bloque.
+
+00:07:46.073 --> 00:07:49.120
+Si no está claro qué ha
+pasado, no pagues otra vez.
+
+00:07:49.120 --> 00:07:50.761
+Primero comprueba este pago.
+
+00:07:52.780 --> 00:07:55.555
+El saldo se compone de monedas separadas.
+
+00:07:55.555 --> 00:07:58.727
+En «Buscar o hacer» escribe
+la palabra monedas:
+
+00:07:58.727 --> 00:08:00.577
+se abre «Gestionar monedas».
+
+00:08:01.677 --> 00:08:04.901
+De cada moneda se ven el
+importe, el bloque y el estado.
+
+00:08:06.001 --> 00:08:09.286
+Marca una moneda como «No gastar» y
+el monedero no la usará en los pagos.
+
+00:08:10.386 --> 00:08:13.861
+Si tienes muchas monedas pequeñas,
+puedes juntarlas en una.
+
+00:08:13.861 --> 00:08:15.657
+Eso cuesta una comisión de red.
+
+00:08:17.680 --> 00:08:20.706
+Con una tarjeta de contacto, los
+demás pueden escribirte y pagarte.
+
+00:08:20.706 --> 00:08:22.086
+Pulsa «Mi tarjeta de contacto».
+
+00:08:23.186 --> 00:08:24.403
+Elige qué incluye:
+
+00:08:24.403 --> 00:08:27.415
+tu nombre, la clave de
+mensajes, la dirección.
+
+00:08:27.415 --> 00:08:29.080
+Fírmala con tu contraseña.
+
+00:08:30.180 --> 00:08:33.465
+Muestra el código en persona,
+o copia la tarjeta y envíala.
+
+00:08:34.565 --> 00:08:37.697
+Si la tarjeta ha llegado a
+extraños, elige «Cambiar código».
+
+00:08:37.697 --> 00:08:40.521
+El código antiguo dejará de
+aceptar solicitudes nuevas.
+
+00:08:42.540 --> 00:08:44.680
+Pulsa el signo más junto a «Personas».
+
+00:08:44.680 --> 00:08:46.601
+Pega la tarjeta que te han enviado.
+
+00:08:47.701 --> 00:08:50.480
+Comprueba el nombre y pulsa «Añadir».
+
+00:08:50.480 --> 00:08:52.016
+Ya puedes escribirle.
+
+00:08:53.116 --> 00:08:56.518
+La dirección para pagos aparece cuando
+esa persona responde a tu tarjeta.
+
+00:08:57.618 --> 00:09:00.559
+Antes de un pago grande,
+compara las seis palabras.
+
+00:09:00.559 --> 00:09:01.803
+Es la próxima lección.
+
+00:09:03.810 --> 00:09:06.395
+Cualquiera puede poner cualquier
+nombre en una tarjeta.
+
+00:09:06.395 --> 00:09:08.980
+Las seis palabras demuestran
+que es la persona correcta.
+
+00:09:10.080 --> 00:09:12.812
+Abre el contacto y pulsa
+«Comparar seis palabras».
+
+00:09:12.812 --> 00:09:14.793
+Llama a esa persona o queda con ella.
+
+00:09:15.893 --> 00:09:18.093
+Léele las palabras y que te lea las suyas.
+
+00:09:18.093 --> 00:09:19.781
+No las envíes por ese mismo chat.
+
+00:09:20.881 --> 00:09:24.415
+Pulsa «Todas coinciden» y el contacto
+queda marcado como «Contacto verificado».
+
+00:09:24.415 --> 00:09:27.242
+Si las palabras son distintas,
+pulsa «No coinciden» y no pagues.
+
+00:09:28.342 --> 00:09:30.449
+Estas no son tus palabras de recuperación.
+
+00:09:30.449 --> 00:09:32.164
+Esas no se las digas nunca a nadie.
+
+00:09:34.170 --> 00:09:36.388
+Abre «Personas» y elige un contacto.
+
+00:09:36.388 --> 00:09:37.886
+Escribe un mensaje abajo.
+
+00:09:38.986 --> 00:09:40.576
+Los mensajes van cifrados.
+
+00:09:40.576 --> 00:09:43.461
+Los relés los transmiten,
+pero no pueden leerlos.
+
+00:09:44.561 --> 00:09:46.494
+Para pagar, pulsa «Enviar GRIN».
+
+00:09:46.494 --> 00:09:48.369
+El destinatario ya está elegido.
+
+00:09:49.469 --> 00:09:52.231
+Para pedir dinero, pulsa «Solicitar».
+
+00:09:54.250 --> 00:09:57.168
+En «Personas», pulsa «Nuevo grupo».
+
+00:09:58.268 --> 00:10:00.310
+Marca al menos a dos personas.
+
+00:10:00.310 --> 00:10:01.760
+El nombre es opcional.
+
+00:10:02.860 --> 00:10:06.197
+Escribe el primer mensaje
+y pulsa «Crear y enviar».
+
+00:10:07.297 --> 00:10:09.036
+En un grupo solo hay texto.
+
+00:10:09.036 --> 00:10:11.892
+Para pagar, abre el chat
+con una sola persona.
+
+00:10:13.910 --> 00:10:16.323
+Abre «Ajustes», sección «Pagos».
+
+00:10:17.423 --> 00:10:19.455
+«Recepción automática» acepta pagos de los
+
+00:10:19.455 --> 00:10:21.912
+contactos que has verificado
+con las seis palabras.
+
+00:10:21.912 --> 00:10:23.329
+Los demás esperan tu decisión.
+
+00:10:24.429 --> 00:10:27.219
+El monedero también puede firmar
+las respuestas por sí solo.
+
+00:10:27.219 --> 00:10:29.094
+Antes comprueba el importe y la comisión.
+
+00:10:30.194 --> 00:10:34.038
+Si quieres decidir cada vez,
+desactiva las dos opciones.
+
+00:10:36.030 --> 00:10:38.260
+Las palabras de recuperación
+devuelven las monedas.
+
+00:10:38.260 --> 00:10:41.691
+Los contactos, los mensajes y el historial
+se guardan en un archivo de traspaso.
+
+00:10:42.791 --> 00:10:46.004
+Abre «Ajustes», «Recuperación»,
+«Archivo de traspaso del perfil».
+
+00:10:47.104 --> 00:10:50.722
+Escribe la contraseña del monedero e
+inventa otra distinta para el archivo.
+
+00:10:51.822 --> 00:10:53.480
+Comprueba la copia enseguida.
+
+00:10:53.480 --> 00:10:56.520
+El monedero te dice si se
+puede leer y qué le falta ya.
+
+00:10:57.620 --> 00:10:59.896
+Guarda el archivo separado
+de su contraseña.
+
+00:10:59.896 --> 00:11:01.970
+No contiene tus palabras de recuperación.
+
+00:11:03.990 --> 00:11:07.204
+En el dispositivo nuevo, elige «Restaurar
+un monedero con las palabras».
+
+00:11:08.304 --> 00:11:11.839
+Escribe las palabras y activa «También
+tengo un archivo de traspaso (.gst)».
+
+00:11:12.939 --> 00:11:15.369
+Selecciona el archivo y
+escribe su contraseña.
+
+00:11:15.369 --> 00:11:19.041
+Vuelven los contactos, los mensajes,
+los grupos y los pagos anteriores.
+
+00:11:20.141 --> 00:11:24.711
+El tablón, el mercado y la clave de
+GlauxMail no se recuperan con el archivo.
+
+00:11:25.811 --> 00:11:28.859
+No uses el mismo monedero en
+dos dispositivos a la vez.
+
+00:11:30.880 --> 00:11:34.142
+Abre «Ajustes», «Seguridad»,
+«Contraseña y palabras».
+
+00:11:35.242 --> 00:11:38.913
+Para cambiar la contraseña, escribe
+la actual y dos veces la nueva.
+
+00:11:38.913 --> 00:11:40.857
+Debe tener al menos doce caracteres.
+
+00:11:41.957 --> 00:11:44.470
+Tus palabras de recuperación
+siguen siendo las mismas.
+
+00:11:45.570 --> 00:11:49.471
+Si has perdido la copia de las
+palabras, aquí puedes verlas de nuevo.
+
+00:11:49.471 --> 00:11:50.975
+Se te pedirá la contraseña.
+
+00:11:52.075 --> 00:11:54.387
+Una contraseña olvidada
+no se puede recuperar.
+
+00:11:54.387 --> 00:11:55.617
+Solo sirven las palabras.
+
+00:11:57.640 --> 00:11:59.859
+Pulsa «Centro de conexión» arriba.
+
+00:11:59.859 --> 00:12:02.840
+La pestaña «Mapa» muestra
+todos los servicios:
+
+00:12:02.840 --> 00:12:07.785
+sincronización, pagos por dirección,
+Nostr, el tablón, el mercado y GlauxMail.
+
+00:12:08.885 --> 00:12:12.011
+A la derecha ves cómo se conecta cada uno:
+
+00:12:12.011 --> 00:12:14.337
+Direct es directo; Tor, por Tor.
+
+00:12:15.437 --> 00:12:17.674
+Pulsa esa indicación y elige otra vía.
+
+00:12:17.674 --> 00:12:21.458
+Si no necesitas el tablón o el
+mercado, puedes desactivarlos aquí.
+
+00:12:22.558 --> 00:12:26.914
+La conexión directa es más rápida, pero
+la otra parte ve tu dirección de red.
+
+00:12:26.914 --> 00:12:28.533
+Tor la oculta y es más lento.
+
+00:12:29.633 --> 00:12:32.541
+Trabajar sin Tor no es un
+error, es tu elección.
+
+00:12:32.541 --> 00:12:35.509
+Pero sin él no pueden llegar
+pagos a tu dirección.
+
+00:12:37.530 --> 00:12:40.456
+Si Tor no se conecta,
+puede que esté bloqueado.
+
+00:12:40.456 --> 00:12:41.614
+Los puentes ayudan.
+
+00:12:42.714 --> 00:12:45.749
+Abre «Centro de conexión»,
+pestaña «Puentes de Tor».
+
+00:12:45.749 --> 00:12:49.413
+Arriba, «Configuración paso a
+paso» prueba las vías una por una.
+
+00:12:50.513 --> 00:12:53.016
+También puedes elegir tú:
+
+00:12:53.016 --> 00:12:55.903
+obfs4, Snowflake o WebTunnel.
+
+00:12:55.903 --> 00:12:58.116
+Snowflake es más lento.
+
+00:12:59.216 --> 00:13:01.441
+Pulsa «Comprobar Tor»
+y espera la respuesta.
+
+00:13:01.441 --> 00:13:04.752
+El primer inicio a través de un
+puente puede tardar varios minutos.
+
+00:13:06.760 --> 00:13:09.920
+Los relés llevan los mensajes
+y los pagos a tus contactos.
+
+00:13:09.920 --> 00:13:11.259
+No ven lo que hay dentro.
+
+00:13:12.359 --> 00:13:14.577
+Abre «Centro de conexión»,
+«Relés de Nostr».
+
+00:13:14.577 --> 00:13:18.126
+Los pagos y los chats pueden usar
+relés distintos, hasta cinco cada uno.
+
+00:13:19.226 --> 00:13:20.679
+Pulsa «Comprobar relés».
+
+00:13:20.679 --> 00:13:23.586
+Los que responden muestran
+su tiempo de respuesta.
+
+00:13:24.686 --> 00:13:27.862
+Si te pierdes, pulsa el botón
+«Predeterminados» y guarda.
+
+00:13:29.880 --> 00:13:33.424
+El monedero recibe los bloques de los nodos
+de Grin y los comprueba por sí mismo.
+
+00:13:34.524 --> 00:13:37.111
+Abre «Centro de conexión»,
+pestaña «Nodos».
+
+00:13:37.111 --> 00:13:39.875
+Muestra la velocidad, la
+respuesta y el estado.
+
+00:13:40.975 --> 00:13:44.958
+Si la carga va lenta, pulsa
+«Sustituir pares lentos».
+
+00:13:46.058 --> 00:13:49.083
+El par anterior se mantiene hasta
+que se encuentre uno nuevo.
+
+00:13:51.110 --> 00:13:55.044
+GlauxMail conecta dos monederos
+directamente, sin relés.
+
+00:13:55.044 --> 00:13:56.563
+Es una vía de reserva.
+
+00:13:57.663 --> 00:13:59.148
+Funciona fuera de Tor.
+
+00:13:59.148 --> 00:14:02.765
+Quien tenga tu invitación
+puede ver tu dirección de red.
+
+00:14:03.865 --> 00:14:07.001
+Abre el chat con un contacto
+y propón usar GlauxMail.
+
+00:14:07.001 --> 00:14:08.744
+Esa persona tiene que aceptar.
+
+00:14:09.844 --> 00:14:11.999
+Los dos monederos deben estar abiertos.
+
+00:14:11.999 --> 00:14:14.854
+Puedes desactivar GlauxMail
+en el centro de conexión.
+
+00:14:16.880 --> 00:14:18.774
+Mira el texto de arriba.
+
+00:14:18.774 --> 00:14:21.273
+Si pone «Hay problemas», púlsalo.
+
+00:14:22.373 --> 00:14:25.873
+Cada problema aparece con su
+nombre, su causa y un consejo.
+
+00:14:26.973 --> 00:14:29.375
+Casi siempre basta con esperar un minuto,
+
+00:14:29.375 --> 00:14:32.062
+revisar tu internet o
+cambiar el puente de Tor.
+
+00:14:33.162 --> 00:14:35.925
+Si un pago se queda
+atascado, no lo repitas.
+
+00:14:35.925 --> 00:14:38.751
+Abre «Todos los pagos»
+y mira a quién le toca.
+
+00:14:40.770 --> 00:14:43.295
+Necesitas los registros
+cuando pides ayuda.
+
+00:14:43.295 --> 00:14:45.993
+Abre «Centro de conexión»,
+pestaña «Registros».
+
+00:14:47.093 --> 00:14:49.676
+Aquí están los eventos de esta sesión.
+
+00:14:49.676 --> 00:14:54.115
+Elige «Todos los eventos»,
+«Sincronización», «Rutas» o «Problemas».
+
+00:14:55.215 --> 00:14:59.059
+Pulsa «Exportar» para guardarlos
+en un archivo, o «Copiar».
+
+00:15:00.159 --> 00:15:03.411
+Si hay una casilla sobre las
+direcciones de los pares, desmárcala.
+
+00:15:03.411 --> 00:15:05.159
+En el archivo no suelen hacer falta.
+
+00:15:06.259 --> 00:15:09.406
+Los registros desaparecen
+cuando bloqueas el monedero.
+
+00:15:09.406 --> 00:15:10.321
+Guárdalos antes.
+
+00:15:11.421 --> 00:15:13.182
+Revisa el archivo antes de enviarlo.
+
+00:15:13.182 --> 00:15:15.798
+Nadie debe pedirte nunca tus
+palabras ni tu contraseña.
+
+00:15:17.810 --> 00:15:18.686
+Abre «Tablón».
+
+00:15:18.686 --> 00:15:21.665
+Aquí la gente compra, vende
+e intercambia por GRIN.
+
+00:15:22.765 --> 00:15:25.680
+Busca con palabras, elige
+una sección y un lugar.
+
+00:15:25.680 --> 00:15:27.313
+Puedes guardar una búsqueda.
+
+00:15:28.413 --> 00:15:30.695
+Pulsa «Responder» y escribe al autor.
+
+00:15:30.695 --> 00:15:32.496
+Una respuesta no mueve dinero.
+
+00:15:33.596 --> 00:15:36.384
+El tablón no guarda dinero ni
+comprueba a los vendedores.
+
+00:15:36.384 --> 00:15:38.980
+No pagues por adelantado
+sumas grandes a desconocidos.
+
+00:15:41.000 --> 00:15:43.213
+En el tablón, pulsa «Nuevo anuncio».
+
+00:15:44.313 --> 00:15:48.477
+Elige una sección y un icono, y escribe
+un título, una descripción y un precio.
+
+00:15:49.577 --> 00:15:51.487
+Indica qué tipo de trato es:
+
+00:15:51.487 --> 00:15:54.845
+en línea por cripto, trueque
+en línea o en persona.
+
+00:15:55.945 --> 00:15:57.490
+Todos verán el anuncio.
+
+00:15:57.490 --> 00:16:00.388
+No pongas en él tu
+teléfono ni tu dirección.
+
+00:16:00.388 --> 00:16:01.482
+Pulsa «Publicar».
+
+00:16:02.582 --> 00:16:06.632
+Cuando lo vendas, márcalo en «Lo
+mío» y el anuncio saldrá del tablón.
+
+00:16:08.630 --> 00:16:11.790
+Cuando haya acuerdo en el
+chat, pulsa «Hacer un trato».
+
+00:16:12.890 --> 00:16:15.425
+Anota el importe y las condiciones:
+
+00:16:15.425 --> 00:16:16.763
+qué, cuándo y cómo.
+
+00:16:17.863 --> 00:16:20.192
+El comprador paga desde el propio trato.
+
+00:16:20.192 --> 00:16:22.351
+El monedero vincula ese pago al trato.
+
+00:16:23.451 --> 00:16:26.987
+«Pagado» aparece solo después de
+las confirmaciones en la cadena.
+
+00:16:26.987 --> 00:16:28.647
+No entregues el producto antes.
+
+00:16:29.747 --> 00:16:31.305
+El trato se guarda en tu dispositivo.
+
+00:16:31.305 --> 00:16:33.067
+El tablón no puede
+ayudarte en una disputa.
+
+00:16:35.090 --> 00:16:38.279
+Aquí están las personas que han
+querido que se las encuentre.
+
+00:16:38.279 --> 00:16:40.440
+Abre «Personas», «Libreta de direcciones».
+
+00:16:41.540 --> 00:16:45.458
+Pulsa «Ver todos los contactos
+publicados» y busca por nombre.
+
+00:16:46.558 --> 00:16:49.668
+Para añadirte, elige
+«Publicar mi contacto».
+
+00:16:49.668 --> 00:16:52.364
+Tu clave y tu dirección no se publican.
+
+00:16:53.464 --> 00:16:54.808
+Un nombre puede ser falso.
+
+00:16:54.808 --> 00:16:56.850
+Compara las seis palabras antes de pagar.
+
+00:16:58.860 --> 00:17:00.817
+OrkoSwap es un servicio aparte.
+
+00:17:00.817 --> 00:17:04.733
+Mientras operas, el dinero lo
+guarda el mercado, no tu monedero.
+
+00:17:05.832 --> 00:17:08.549
+Abre «Mercado» y pulsa «Registrarse».
+
+00:17:08.549 --> 00:17:11.910
+Guarda el nombre y la
+contraseña, y activa 2FA.
+
+00:17:13.010 --> 00:17:17.376
+Después pulsa «Iniciar sesión» y escribe
+el nombre, la contraseña y el código 2FA.
+
+00:17:18.476 --> 00:17:21.004
+El mercado no necesita tus
+palabras de recuperación.
+
+00:17:21.004 --> 00:17:22.245
+No las escribas nunca ahí.
+
+00:17:24.270 --> 00:17:27.796
+Elige un par y un lado:
+«Compra» o «Venta».
+
+00:17:28.896 --> 00:17:30.666
+Pon el precio y la cantidad.
+
+00:17:30.666 --> 00:17:33.657
+Pulsa un precio del libro
+de órdenes para usarlo.
+
+00:17:34.757 --> 00:17:38.817
+Pulsa «Revisar orden», comprueba
+el total y pulsa «Crear la orden».
+
+00:17:39.917 --> 00:17:44.196
+Si no se sabe el resultado, averigua
+primero qué ha pasado con esta orden.
+
+00:17:44.196 --> 00:17:45.394
+No crees una segunda.
+
+00:17:47.400 --> 00:17:49.467
+Para añadir fondos a
+tu cuenta del mercado,
+
+00:17:49.467 --> 00:17:51.676
+pulsa «Depositar fondos»
+y escribe el importe.
+
+00:17:51.676 --> 00:17:52.663
+Confirma el depósito.
+
+00:17:53.763 --> 00:17:57.192
+Para traer el dinero de vuelta,
+pulsa «Retirar fondos».
+
+00:17:57.192 --> 00:17:59.029
+Necesitas un código 2FA nuevo.
+
+00:18:00.129 --> 00:18:02.110
+Comprueba la comisión antes de confirmar.
+
+00:18:03.210 --> 00:18:07.434
+Sigue la transferencia y no
+la repitas hasta que termine.
+
+00:18:08.534 --> 00:18:11.216
+No dejes en el mercado más de
+lo que necesitas para operar.
+
+00:18:13.240 --> 00:18:17.093
+Abre «Ajustes», «Pagos» y
+activa «Activar el modo caja».
+
+00:18:18.193 --> 00:18:20.342
+Pulsa «Recibir», «Abrir la caja».
+
+00:18:20.342 --> 00:18:22.428
+Escribe el importe y el concepto.
+
+00:18:23.528 --> 00:18:25.031
+Pulsa «Mostrar al comprador».
+
+00:18:25.031 --> 00:18:28.137
+El comprador escanea el código
+y paga exactamente ese importe.
+
+00:18:29.237 --> 00:18:31.032
+Cuando llegue el pago, acéptalo.
+
+00:18:31.032 --> 00:18:34.078
+El monedero del comprador
+espera unos cuarenta segundos.
+
+00:18:35.178 --> 00:18:37.812
+Entrega el producto
+cuando aparezca «Pagado».
+
+00:18:37.812 --> 00:18:39.415
+Puede tardar varios minutos.
+
+00:18:40.515 --> 00:18:43.040
+Con «Aceptar sin pulsar»
+te ahorras el botón.
+
+00:18:43.040 --> 00:18:46.223
+Se activa con tu contraseña,
+de nuevo cada vez que entras.
+
+00:18:48.250 --> 00:18:49.416
+GrinSight no mina.
+
+00:18:49.416 --> 00:18:51.320
+Recibe lo que te paga un pool.
+
+00:18:51.320 --> 00:18:54.021
+Activa la sección de
+minería en los ajustes.
+
+00:18:55.121 --> 00:18:59.239
+En «Pools», elige un pool y copia sus
+ajustes en tu programa de minería.
+
+00:18:59.239 --> 00:19:00.819
+Tu dirección ya está puesta.
+
+00:19:01.919 --> 00:19:03.987
+Para recibir los cobros
+sin estar presente,
+
+00:19:03.987 --> 00:19:06.995
+elige «Aceptar cobros automáticamente»
+y fija el importe mínimo.
+
+00:19:08.095 --> 00:19:09.906
+El monedero debe estar abierto.
+
+00:19:09.906 --> 00:19:13.867
+Acepta pagos de cualquiera que conozca
+la dirección, no solo del pool.
+
+00:19:14.967 --> 00:19:18.506
+«Ingresos» calcula lo que ganas
+después de pagar la electricidad.
+
+00:19:18.506 --> 00:19:20.329
+Es una estimación, no una promesa.
+
+00:19:22.340 --> 00:19:24.385
+Abre «Ajustes», «Apariencia».
+
+00:19:25.485 --> 00:19:26.624
+Elige un color.
+
+00:19:26.624 --> 00:19:29.401
+El idioma también está aquí; hay nueve.
+
+00:19:30.501 --> 00:19:33.838
+En «Mosaicos de inicio» decides
+qué mostrar y en qué orden.
+
+00:19:33.838 --> 00:19:36.341
+Por ejemplo, el tablón,
+el mercado o la caja.
+
+00:19:37.441 --> 00:19:41.252
+«Pendiente de ti» siempre se queda,
+para que no se te pase ningún pago.
+
+00:19:43.270 --> 00:19:45.491
+Escribe aquí lo que necesitas.
+
+00:19:45.491 --> 00:19:47.425
+Por ejemplo: pay Anna 1.5.
+
+00:19:47.425 --> 00:19:49.001
+El importe, en cifras.
+
+00:19:50.101 --> 00:19:52.993
+El monedero abre el envío
+con el nombre y el importe.
+
+00:19:52.993 --> 00:19:54.386
+No envía nada por sí solo.
+
+00:19:55.486 --> 00:19:57.508
+Aquí puedes pegar cualquier texto:
+
+00:19:57.508 --> 00:19:59.703
+una dirección, una tarjeta o un pago.
+
+00:19:59.703 --> 00:20:01.263
+El monedero te dice qué es.
+
+00:20:02.363 --> 00:20:05.658
+En Windows y Linux, el botón de al
+lado lee un código desde una imagen.
+
+00:20:07.680 --> 00:20:09.944
+En el teléfono, las secciones están abajo:
+
+00:20:09.944 --> 00:20:12.681
+«Monedero», «Personas»,
+«Tablón», «Mercado» y «Más».
+
+00:20:13.781 --> 00:20:17.690
+En «Más» están los ajustes, el
+centro de conexión y la ayuda.
+
+00:20:18.790 --> 00:20:22.378
+Las palabras de recuperación se escriben
+con las teclas del propio monedero.
+
+00:20:22.378 --> 00:20:24.101
+El teclado del teléfono nunca las ve.
+
+00:20:25.201 --> 00:20:27.986
+Mientras esperas un pago,
+no cierres el monedero.
+
+00:20:27.986 --> 00:20:30.157
+Un monedero cerrado no puede aceptarlo.

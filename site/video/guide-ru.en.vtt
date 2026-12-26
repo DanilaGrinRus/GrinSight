@@ -1,749 +1,1257 @@
 WEBVTT
 
-00:00:00.280 --> 00:00:02.162
-Let’s set up your wallet.
+00:00:00.450 --> 00:00:03.830
+Open the GrinSight website
+and go to Download.
 
-00:00:02.162 --> 00:00:06.374
-Then we’ll walk through receiving a
-payment and sending one to somebody else.
+00:00:03.830 --> 00:00:05.197
+Choose your system.
 
-00:00:07.113 --> 00:00:10.403
-Open Downloads on the website
-and choose your platform.
+00:00:06.297 --> 00:00:08.517
+It is worth checking the file.
 
-00:00:10.403 --> 00:00:13.827
-For a standard Windows installation,
-choose the installer.
+00:00:08.517 --> 00:00:11.739
+Open Check your download
+and choose the file.
 
-00:00:14.530 --> 00:00:18.327
-Expand Check your download.
-Select Choose a file and open the
+00:00:12.839 --> 00:00:15.710
+The browser compares it
+with the release list.
 
-00:00:18.327 --> 00:00:22.355
-package you downloaded.
-If the checksum doesn’t match, stop there.
+00:00:15.710 --> 00:00:17.665
+The file stays on your computer.
 
-00:00:23.072 --> 00:00:28.441
-A new build may have few downloads.
-An unknown publisher can trigger a warning.
+00:00:18.765 --> 00:00:21.580
+If the sums do not match,
+do not run the file.
 
-00:00:28.441 --> 00:00:31.517
-First check where the file came from.
+00:00:21.580 --> 00:00:23.976
+Download it again from the same website.
 
-00:00:32.238 --> 00:00:36.564
-Go back to the project site.
-Check the file against the release list.
+00:00:25.990 --> 00:00:30.204
+On the first start Windows may warn
+that the publisher is unknown.
 
-00:00:36.564 --> 00:00:40.114
-If it differs or a threat
-is detected, do not run it.
+00:00:30.204 --> 00:00:32.909
+GrinSight has no Microsoft
+certificate yet.
 
-00:00:40.822 --> 00:00:44.787
-Only for a trusted, verified
-file with a reputation warning,
+00:00:34.009 --> 00:00:36.933
+First check the file on the
+website, as in the previous lesson.
 
-00:00:44.787 --> 00:00:48.803
-open More info. If the system
-blocks it, leave protection on.
+00:00:38.033 --> 00:00:42.781
+If the sums match, press
+More info, then Run anyway.
 
-00:00:49.530 --> 00:00:53.320
-On a Mac with Apple silicon,
-open the verified disk image.
+00:00:43.881 --> 00:00:47.598
+If Windows reports a virus
+or blocks the file, stop.
 
-00:00:53.320 --> 00:00:56.609
-Drag the app to Applications
-and try opening it.
+00:00:47.598 --> 00:00:49.913
+Do not switch the protection off.
 
-00:00:57.322 --> 00:01:00.653
-The system may not recognize the developer.
+00:00:51.930 --> 00:00:54.097
+You need a Mac with an Apple chip.
 
-00:01:00.653 --> 00:01:04.603
-If the alert says the app is
-damaged or harmful, stop.
+00:00:54.097 --> 00:00:57.502
+Open the disk image and move
+GrinSight to Applications.
 
-00:01:05.322 --> 00:01:09.760
-If only the developer is
-unverified and you trust the file,
+00:00:58.602 --> 00:01:01.215
+The system may not confirm the developer:
 
-00:01:09.760 --> 00:01:13.972
-open Privacy and Security.
-Allow just this app to open.
+00:01:01.215 --> 00:01:03.516
+the program has no Apple certificate.
 
-00:01:14.697 --> 00:01:18.443
-Use the deb package for
-Ubuntu or the RPM for Fedora.
+00:01:04.616 --> 00:01:10.053
+If the file is checked, open System
+Settings, Privacy and Security.
 
-00:01:18.443 --> 00:01:22.504
-Verify it, then open it with
-your system’s package manager.
+00:01:10.053 --> 00:01:12.291
+Allow this one program only.
 
-00:01:23.238 --> 00:01:28.248
-On Android, check device compatibility.
-Download the package from the project site.
+00:01:13.391 --> 00:01:17.082
+If the system says the file
+is damaged, do not run it.
 
-00:01:28.248 --> 00:01:32.082
-After verification, open it
-and follow the system prompts.
+00:01:19.090 --> 00:01:24.146
+For Debian and Ubuntu take the
+deb package, for Fedora the rpm.
 
-00:01:32.822 --> 00:01:36.581
-On Windows, run the installer,
-follow its steps and launch the app.
+00:01:24.146 --> 00:01:28.175
+Older systems have a
+compatible build of their own.
 
-00:01:36.581 --> 00:01:39.098
-Pick your language and select Continue.
+00:01:29.275 --> 00:01:32.066
+Check the file and open it
+with your package manager.
 
-00:01:39.822 --> 00:01:43.237
-If you’re new to Grin,
-choose the second option.
+00:01:33.166 --> 00:01:36.449
+On Android, download the
+apk file from the website.
 
-00:01:43.237 --> 00:01:46.916
-You’ll see a short introduction
-to how payments work.
+00:01:36.449 --> 00:01:38.470
+You need Android eight or newer.
 
-00:01:47.655 --> 00:01:51.329
-At the end of the introduction
-you’ll see three payment methods.
+00:01:39.570 --> 00:01:42.889
+To update, install the new
+version over the old one.
 
-00:01:51.329 --> 00:01:54.199
-Use the button in the
-lower right to continue.
+00:01:42.889 --> 00:01:44.580
+Do not remove the program:
 
-00:01:54.905 --> 00:01:57.262
-You have three network options.
+00:01:44.580 --> 00:01:46.083
+its data may go with it.
 
-00:01:57.262 --> 00:02:00.914
-To route all services through Tor,
-choose the first one.
+00:01:48.080 --> 00:01:49.184
+Choose a language.
 
-00:02:01.655 --> 00:02:04.676
-The second option uses
-Tor for address payments.
+00:01:49.184 --> 00:01:51.393
+The wallet asks whether you know Grin.
 
-00:02:04.676 --> 00:02:07.744
-Synchronization and Nostr
-use direct connections.
+00:01:52.493 --> 00:01:54.606
+If not, press “No, tell me”.
 
-00:02:08.447 --> 00:02:11.878
-The third option lets you choose
-a route for each service.
+00:01:54.606 --> 00:01:56.938
+Three cards take about a minute.
 
-00:02:11.878 --> 00:02:15.529
-A direct connection exposes your
-network address to the server.
+00:01:58.038 --> 00:01:59.041
+The main point:
 
-00:02:16.238 --> 00:02:19.452
-At the bottom, choose Create
-wallet for a new wallet.
+00:01:59.041 --> 00:02:01.359
+a payment in Grin is a conversation.
 
-00:02:19.452 --> 00:02:23.533
-To restore an existing wallet,
-choose the option for your recovery words.
+00:02:01.359 --> 00:02:04.117
+The recipient replies,
+and the sender signs.
 
-00:02:24.238 --> 00:02:26.838
-For a new wallet, enter a password twice.
+00:02:05.217 --> 00:02:06.790
+Then press “To the setup”.
 
-00:02:26.838 --> 00:02:30.120
-In this example, we’re using
-twenty four recovery words.
+00:02:08.810 --> 00:02:11.042
+The wallet offers ways to connect.
 
-00:02:30.822 --> 00:02:34.903
-Write each word down with its number.
-Keep the paper somewhere safe.
+00:02:11.042 --> 00:02:13.656
+The usual one is “Address payments only”.
 
-00:02:34.903 --> 00:02:37.606
-Never send anyone your recovery phrase.
+00:02:14.756 --> 00:02:17.949
+Blocks and messages go
+directly, which is faster.
 
-00:02:38.322 --> 00:02:41.108
-The app asks for a few words by number.
+00:02:17.949 --> 00:02:22.483
+But nodes, relays, the board and the
+exchange see your network address.
 
-00:02:41.108 --> 00:02:45.090
-Look them up on your paper,
-fill in the boxes and select Check.
+00:02:23.583 --> 00:02:27.056
+To hide it, choose “Tor except GlauxMail”.
 
-00:02:45.822 --> 00:02:49.035
-To restore a wallet, select
-the length of your phrase.
+00:02:27.056 --> 00:02:28.509
+It will be slower.
 
-00:02:49.035 --> 00:02:52.978
-Enter the words in order in the app
-and set a password for this device.
+00:02:29.609 --> 00:02:32.920
+“Choose by service” lets you
+decide for each service.
 
-00:02:53.697 --> 00:02:58.095
-If older coins are missing after
-recovery, check synchronization
+00:02:32.920 --> 00:02:34.943
+You can change all of this later.
 
-00:02:58.095 --> 00:03:02.022
-and open Find coins.
-Wait for the new search to finish.
+00:02:36.950 --> 00:02:38.464
+Press “Create a wallet”.
 
-00:03:02.738 --> 00:03:05.705
-After signing in,
-wait for the verified status.
+00:02:38.464 --> 00:02:41.493
+Make up a password of at
+least twelve characters.
 
-00:03:05.705 --> 00:03:08.766
-To see progress, open the
-bar above your balance.
+00:02:41.493 --> 00:02:43.614
+It opens the wallet on this device.
 
-00:03:09.488 --> 00:03:13.634
-This panel shows chain verification and
-the search for your coins separately.
+00:02:44.714 --> 00:02:46.272
+Press “Show the words”.
 
-00:03:13.634 --> 00:03:17.369
-After restoring, let the search
-finish before checking the balance.
+00:02:46.272 --> 00:02:48.415
+Make sure nobody sees the screen.
 
-00:03:18.072 --> 00:03:24.024
-To see what makes up your balance, open
-coin management below the available amount.
+00:02:49.515 --> 00:02:52.032
+Write the words down on paper, in order.
 
-00:03:24.738 --> 00:03:27.619
-Each row has an amount and a status.
+00:02:52.032 --> 00:02:54.796
+Whoever knows these words
+controls the money.
 
-00:03:27.619 --> 00:03:31.570
-The last entry in this example
-is tied up in a payment.
+00:02:55.896 --> 00:02:58.560
+The wallet asks for three words by number.
 
-00:03:32.280 --> 00:03:36.717
-To exclude a coin from automatic selection,
-choose Do not spend in its row.
+00:02:58.560 --> 00:03:01.224
+Type them from your
+copy and press “Check”.
 
-00:03:36.717 --> 00:03:38.943
-Check the mark before paying.
+00:03:02.324 --> 00:03:05.988
+Do not keep the words on a phone and never
+send them to anyone, not even support.
 
-00:03:39.655 --> 00:03:42.679
-To spend particular coins,
-open the send form.
+00:03:08.010 --> 00:03:10.279
+Press “Restore a wallet from words”.
 
-00:03:42.679 --> 00:03:46.369
-Choose Select near the bottom
-and mark the entries you want.
+00:03:10.279 --> 00:03:12.179
+Choose how many words you have.
 
-00:03:47.072 --> 00:03:50.924
-To hide the amount on screen,
-select the eye next to your balance.
+00:03:13.279 --> 00:03:17.200
+Type the words in order and set
+a new password for this device.
 
-00:03:50.924 --> 00:03:53.335
-Select it again to show the amount.
+00:03:18.300 --> 00:03:20.545
+The wallet finds your coins by itself.
 
-00:03:54.072 --> 00:03:56.576
-Let’s receive a payment. On the home screen,
+00:03:20.545 --> 00:03:22.445
+It usually takes several minutes.
 
-00:03:56.576 --> 00:03:59.208
-select Receive on the
-right below your balance.
+00:03:23.545 --> 00:03:28.326
+If old coins are missing, wait for the
+check to finish and press “Find coins”.
 
-00:03:59.947 --> 00:04:04.026
-In the address tab, copy your wallet
-address and share it with the sender.
+00:03:29.426 --> 00:03:31.226
+The words bring back coins only.
 
-00:04:04.026 --> 00:04:06.799
-You can also show the code for them to scan.
+00:03:31.226 --> 00:03:35.480
+A transfer file brings back contacts and
+messages; it has a lesson of its own.
 
-00:04:07.530 --> 00:04:10.091
-For a payment to your address,
-keep the wallet open
+00:03:37.500 --> 00:03:40.671
+After you log in, the wallet checks
+itself against the Grin network.
 
-00:04:10.091 --> 00:04:12.764
-and connected while the two
-wallets exchange messages.
+00:03:40.671 --> 00:03:41.958
+Wait for “Everything works”.
 
-00:04:13.488 --> 00:04:17.288
-If you accept payments manually,
-look for the request in notifications.
+00:03:43.058 --> 00:03:46.381
+The first time takes several minutes,
+later usually less than one.
 
-00:04:17.288 --> 00:04:19.590
-Choose Accept to review the details.
+00:03:47.481 --> 00:03:49.865
+The large sum is what you can spend now.
 
-00:04:20.322 --> 00:04:24.416
-Compare the amount with what you agreed on.
-If it matches,
+00:03:49.865 --> 00:03:52.831
+Next to it is what is held
+in reserve for payments.
 
-00:04:24.416 --> 00:04:28.616
-accept the payment.
-If you’re unsure, check with the sender.
+00:03:53.931 --> 00:03:56.852
+If it says “There are problems”, press it.
 
-00:04:29.322 --> 00:04:32.717
-Waiting for a block means the
-payment is still pending.
+00:03:56.852 --> 00:04:00.247
+The wallet tells you what
+happened and what to do.
 
-00:04:32.717 --> 00:04:35.591
-Follow its progress in the transaction list.
+00:04:02.270 --> 00:04:06.285
+On the left are the sum and the two
+main buttons, “Send” and “Receive”.
 
-00:04:36.322 --> 00:04:40.971
-Now let’s switch sides. Select Send
-and choose how to deliver the payment.
+00:04:06.285 --> 00:04:07.958
+The feed of payments is below.
 
-00:04:41.697 --> 00:04:46.518
-The first tab is for contacts.
-The second sends to an address over Tor.
+00:04:09.058 --> 00:04:11.111
+On the right is “Waiting for you”.
 
-00:04:46.518 --> 00:04:49.266
-The third is for manual exchange.
+00:04:11.111 --> 00:04:13.398
+It holds all that needs your decision:
 
-00:04:49.988 --> 00:04:52.645
-Paste the recipient’s address
-and enter the amount.
+00:04:13.398 --> 00:04:15.568
+payments, contact cards and requests.
 
-00:04:52.645 --> 00:04:55.757
-Compare the pasted address with
-the one the recipient gave you.
+00:04:16.668 --> 00:04:20.009
+The “Decisions” button shows what
+you have accepted and declined.
 
-00:04:56.488 --> 00:04:59.850
-Check whether the fee comes
-out of the amount you entered.
+00:04:21.109 --> 00:04:24.791
+The eye next to the balance hides
+the sums when others are near.
 
-00:04:59.850 --> 00:05:02.767
-That affects how much the
-other person receives.
+00:04:25.891 --> 00:04:28.418
+When you leave, lock the wallet
+with the padlock at the top.
 
-00:05:03.488 --> 00:05:06.002
-Send the request and wait for a reply.
+00:04:30.430 --> 00:04:31.698
+Press “Receive”.
 
-00:05:06.002 --> 00:05:09.992
-If your signature is needed,
-look for the Sign button in notifications.
+00:04:31.698 --> 00:04:35.502
+On “My address”, copy the
+address or show the code.
 
-00:05:10.697 --> 00:05:13.550
-Check the recipient, amount and fee.
+00:04:36.602 --> 00:04:38.057
+Keep the wallet open:
 
-00:05:13.550 --> 00:05:18.399
-In this example Anna gets half a Grin.
-The total already includes the fee.
+00:04:38.057 --> 00:04:41.892
+a payment to the address comes
+over Tor and needs a reply.
 
-00:05:19.113 --> 00:05:21.879
-If everything matches, select Sign and send.
+00:04:42.992 --> 00:04:45.814
+When it arrives, it appears
+under “Waiting for you”.
 
-00:05:21.879 --> 00:05:24.549
-If something is wrong, cancel the payment.
+00:04:45.814 --> 00:04:47.996
+The sender waits for about forty seconds.
 
-00:05:25.280 --> 00:05:28.252
-Open all transactions and find the payment.
+00:04:49.096 --> 00:04:52.221
+Check the sum and the
+sender and press “Accept”.
 
-00:05:28.252 --> 00:05:31.968
-Check the status of a pending
-payment before trying again.
+00:04:52.221 --> 00:04:53.752
+The sender pays the fee.
 
-00:05:32.697 --> 00:05:35.834
-For manual payments,
-copy the entire message from
+00:04:54.852 --> 00:04:58.845
+You can spend the money once the payment
+is in a block and has its confirmations.
 
-00:05:35.834 --> 00:05:38.826
-the upper box and share
-it with the recipient.
+00:05:00.850 --> 00:05:02.624
+Let’s send Anna half a grin.
 
-00:05:39.530 --> 00:05:43.712
-The recipient opens Receive, selects the
-paste option and processes the message.
+00:05:02.624 --> 00:05:03.969
+It takes three steps:
 
-00:05:43.712 --> 00:05:46.487
-They then send their
-reply back to the sender.
+00:05:03.969 --> 00:05:05.681
+whom, how much, and a check.
 
-00:05:47.197 --> 00:05:50.375
-Paste the reply into the
-lower box and choose Next.
+00:05:06.781 --> 00:05:08.917
+On the main screen, press Send.
 
-00:05:50.375 --> 00:05:52.926
-Review the total again before signing.
+00:05:10.017 --> 00:05:12.876
+Choose a contact, or
+paste a wallet address.
 
-00:05:53.655 --> 00:05:57.383
-To pay an invoice, open Receive
-and choose the middle tab.
+00:05:13.976 --> 00:05:18.167
+The wallet picks the way of delivery by
+itself and names it under the field.
 
-00:05:57.383 --> 00:06:01.208
-Despite the name of this section,
-you will be sending money.
+00:05:18.167 --> 00:05:20.126
+The link below opens the other ways.
 
-00:06:01.947 --> 00:06:05.501
-Paste the invoice.
-Check who will be paid and how much.
+00:05:21.226 --> 00:05:22.512
+Enter the amount.
 
-00:06:05.501 --> 00:06:09.008
-If you don’t recognize the
-request, do not approve it.
+00:05:22.512 --> 00:05:27.085
+The wallet shows the fee, what
+Anna gets, and the total at once.
 
-00:06:09.738 --> 00:06:13.902
-In the transaction list, find the prepared
-payment that has not yet been signed.
+00:05:28.185 --> 00:05:29.421
+Before a large payment,
 
-00:06:13.902 --> 00:06:17.007
-Open the entry and check if
-cancellation is available.
+00:05:29.421 --> 00:05:33.025
+compare the six control words with
+your contact, for example by phone.
 
-00:06:17.738 --> 00:06:22.270
-If the wallet cannot check a reservation,
-keep it until you know the status.
+00:05:34.125 --> 00:05:35.305
+Press Next, check.
 
-00:06:22.270 --> 00:06:25.829
-Cancelling a draft cannot
-reverse a completed transfer.
+00:05:35.305 --> 00:05:38.719
+Look once more at whom you
+pay and how much, then send.
 
-00:06:26.530 --> 00:06:31.536
-Select the plus button in contacts. Paste
-a contact card or load one from a file.
+00:05:39.819 --> 00:05:41.732
+Anna has seven days to reply.
 
-00:06:32.238 --> 00:06:38.116
-Check the name, public messaging key and
-payment address. Then save the contact.
+00:05:41.732 --> 00:05:44.409
+Keep your wallet unlocked while you wait.
 
-00:06:38.822 --> 00:06:42.974
-Choose a name in your contacts.
-The conversation opens on the right.
+00:05:44.409 --> 00:05:46.768
+Otherwise the reply cannot be signed.
 
-00:06:42.974 --> 00:06:45.826
-The payment button sits next to the name.
+00:05:47.868 --> 00:05:50.484
+The reply shows up under Waiting for you.
 
-00:06:46.530 --> 00:06:49.944
-To check a contact,
-save their address and public key.
+00:05:50.484 --> 00:05:51.294
+Press Review.
 
-00:06:49.944 --> 00:06:54.265
-Compare the six check words over a
-familiar channel, such as a phone call.
+00:05:52.394 --> 00:05:55.655
+Check the recipient and
+the total to be spent.
 
-00:06:54.988 --> 00:06:59.623
-Six words help you check a contact.
-Your recovery words are private.
+00:05:55.655 --> 00:05:58.499
+If anything is wrong, cancel the payment.
 
-00:06:59.623 --> 00:07:02.577
-Never share them to verify a contact.
+00:05:59.599 --> 00:06:02.682
+If everything is right,
+press Sign and send.
 
-00:07:03.280 --> 00:07:05.114
-Open the conversation.
+00:06:03.782 --> 00:06:05.823
+The payment is on the network.
 
-00:07:05.114 --> 00:07:09.383
-Type in the bottom field and press
-the send button next to your message.
+00:06:05.823 --> 00:06:07.600
+Now it only needs a block.
 
-00:07:10.113 --> 00:07:13.541
-To pay, select the button
-beside the person’s name.
+00:06:07.600 --> 00:06:08.982
+Do not send it again.
 
-00:07:13.541 --> 00:07:16.557
-This opens a payment form for that contact.
+00:06:10.970 --> 00:06:15.170
+If Tor and Nostr are not available,
+a payment can be passed as text.
 
-00:07:17.280 --> 00:07:19.079
-Check the name and amount.
+00:06:15.170 --> 00:06:16.692
+It is called a Slatepack.
 
-00:07:19.079 --> 00:07:22.544
-If you need a different recipient,
-choose Change before sending.
+00:06:17.792 --> 00:06:21.980
+In the Send window press “Another way
+of delivery” and choose “By hand”.
 
-00:07:23.280 --> 00:07:26.138
-Relays pass messages between wallets.
+00:06:21.980 --> 00:06:22.956
+Enter the amount.
 
-00:07:26.138 --> 00:07:30.282
-Open connection settings below
-your details and choose Nostr.
+00:06:24.056 --> 00:06:27.758
+Copy the whole text and pass it to
+the recipient in any way you like.
 
-00:07:30.988 --> 00:07:35.180
-There are two lists. The first handles
-payments, the second handles messages.
+00:06:28.858 --> 00:06:33.370
+The recipient pastes it into “Receive”,
+“Payment text”, and gives you the reply.
 
-00:07:35.180 --> 00:07:37.857
-Note the current addresses before editing.
+00:06:34.470 --> 00:06:37.915
+Paste the reply, press “Next”,
+check the sum and sign.
 
-00:07:38.572 --> 00:07:41.136
-Choose how to connect to the relays,
+00:06:37.915 --> 00:06:40.421
+Do not close the wallet before you sign.
 
-00:07:41.136 --> 00:07:44.462
-save your changes and test
-delivery with a message.
+00:06:42.440 --> 00:06:45.575
+Press “Receive” and open “Ask for GRIN”.
 
-00:07:45.197 --> 00:07:51.215
-Open Groups in Messages and select New group.
-You can add people from your contacts.
+00:06:46.675 --> 00:06:49.474
+Enter the amount and choose whom you ask.
 
-00:07:51.947 --> 00:07:56.091
-Choose at least two contacts.
-A name is optional.
+00:06:49.474 --> 00:06:51.141
+Press “Send the request”.
 
-00:07:56.091 --> 00:08:00.732
-Groups are text only.
-For a payment, open a private chat.
+00:06:52.241 --> 00:06:56.057
+If you choose nobody, you get
+an invoice that anyone can pay.
 
-00:08:01.447 --> 00:08:04.984
-To review payment settings,
-open the setup assistant at
+00:06:57.157 --> 00:07:01.311
+Keep the wallet open until the reply
+comes and the invoice is finished.
 
-00:08:04.984 --> 00:08:08.474
-the top of the window and
-choose the payments section.
+00:07:03.330 --> 00:07:05.039
+Someone sent you an invoice.
 
-00:08:09.197 --> 00:08:12.477
-Auto accept applies to
-verified Nostr contacts.
+00:07:05.039 --> 00:07:07.456
+Press “Receive” and open “Payment text”.
 
-00:08:12.477 --> 00:08:15.862
-Other incoming payments
-still need your approval.
+00:07:07.456 --> 00:07:08.341
+Paste the text.
 
-00:08:16.572 --> 00:08:19.460
-Automatic signing is on in this example.
+00:07:09.441 --> 00:07:14.142
+The wallet shows the sum of the invoice,
+the fee and the total to be spent.
 
-00:08:19.460 --> 00:08:23.604
-Turn it off if you want to review
-each outgoing payment yourself.
+00:07:15.242 --> 00:07:17.463
+An invoice does not say who issued it.
 
-00:08:24.322 --> 00:08:28.120
-Recovery words do not restore
-your messaging key or contacts.
+00:07:17.463 --> 00:07:19.684
+Pay only an invoice you were expecting.
 
-00:08:28.120 --> 00:08:30.792
-Open the recovery section in settings.
+00:07:20.784 --> 00:07:23.630
+If everything is right,
+press “Sign the payment”.
 
-00:08:31.530 --> 00:08:35.112
-Save the key with a password.
-Export your contacts separately.
+00:07:23.630 --> 00:07:25.451
+If in doubt, press “Do not pay”.
 
-00:08:35.112 --> 00:08:38.993
-Choose whether to include chats and
-protect the file with a password.
+00:07:27.460 --> 00:07:30.256
+Open “All payments” and choose a payment.
 
-00:08:39.697 --> 00:08:45.230
-GlauxMail connects wallets directly,
-without relays. Open it below the balance.
+00:07:30.256 --> 00:07:32.386
+The steps show whose turn it is.
 
-00:08:45.947 --> 00:08:49.468
-Start with the connection test.
-Choose the network option that
+00:07:33.486 --> 00:07:36.102
+Until you sign, the
+payment can be cancelled.
 
-00:08:49.468 --> 00:08:52.861
-fits and wait for the result
-before creating an invitation.
+00:07:36.102 --> 00:07:39.287
+Press “Cancel payment” and
+the money leaves the reserve.
 
-00:08:53.572 --> 00:08:57.566
-Under invitations, choose an expiry
-period and select Create invitation.
+00:07:40.387 --> 00:07:42.443
+After you sign it cannot be cancelled:
 
-00:08:57.566 --> 00:09:00.104
-Share it only with the intended person.
+00:07:42.443 --> 00:07:44.077
+the payment is on the network.
 
-00:09:00.822 --> 00:09:03.725
-You can also offer a direct
-connection from chat.
+00:07:44.077 --> 00:07:44.973
+Wait for a block.
 
-00:09:03.725 --> 00:09:07.061
-First read which network address
-the other person will see.
+00:07:46.073 --> 00:07:49.087
+If the outcome is unclear,
+do not pay again.
 
-00:09:07.780 --> 00:09:13.054
-When you receive an invitation, check who
-sent it. If you’re unsure, select Not now.
+00:07:49.087 --> 00:07:50.761
+Check this payment first.
 
-00:09:13.780 --> 00:09:18.140
-If a payment stalls, check the Tor and
-Nostr indicators under your details.
+00:07:52.780 --> 00:07:55.915
+The balance is made of separate coins.
 
-00:09:18.140 --> 00:09:20.928
-The connection test is in the same panel.
+00:07:55.915 --> 00:07:58.889
+In “Find or do” type the word coins:
 
-00:09:21.655 --> 00:09:25.056
-If Tor can’t connect,
-open the bridge settings.
+00:07:58.889 --> 00:08:00.578
+“Manage coins” opens.
 
-00:09:25.056 --> 00:09:29.730
-Choose another connection method,
-save it and test the connection again.
+00:08:01.677 --> 00:08:04.901
+Each coin shows its sum,
+its block and its state.
 
-00:09:30.447 --> 00:09:33.583
-Open the connection center
-at the top of the feed.
+00:08:06.001 --> 00:08:09.286
+Mark a coin “Not to be spent”, and the
+wallet will not use it in payments.
 
-00:09:33.583 --> 00:09:36.719
-To check synchronization,
-open the Grin peer list.
+00:08:10.386 --> 00:08:13.747
+Many small coins can
+be collected into one.
 
-00:09:37.447 --> 00:09:41.112
-Compare download speed and response time.
-Open Thresholds.
+00:08:13.747 --> 00:08:15.657
+That costs a network fee.
 
-00:09:41.112 --> 00:09:44.392
-Speed is assessed only
-during sustained downloads.
+00:08:17.680 --> 00:08:20.713
+A contact card lets people
+write to you and pay you.
 
-00:09:45.113 --> 00:09:48.112
-Choose Replace slow peers. To stay connected,
+00:08:20.713 --> 00:08:22.086
+Press “My contact card”.
 
-00:09:48.112 --> 00:09:51.690
-keep the current connection
-until a replacement is ready.
+00:08:23.186 --> 00:08:24.968
+Choose what goes into it:
 
-00:09:52.405 --> 00:09:55.606
-Open Session logs in the connection center.
+00:08:24.968 --> 00:08:27.230
+your name, message key, address.
 
-00:09:55.606 --> 00:09:58.694
-Use Problems or Routes to find the event.
+00:08:27.230 --> 00:08:29.080
+Sign it with your password.
 
-00:09:59.405 --> 00:10:02.875
-Choose Export.
-Omit peer addresses unless needed.
+00:08:30.180 --> 00:08:33.465
+Show the code in person, or
+copy the card and send it.
 
-00:10:02.875 --> 00:10:06.239
-Review the text before
-sharing it with support.
+00:08:34.565 --> 00:08:37.772
+If strangers got the card,
+choose “Change code”.
 
-00:10:06.947 --> 00:10:09.721
-Under Activity, choose the bulletin board.
+00:08:37.772 --> 00:08:40.521
+The old code stops accepting new requests.
 
-00:10:09.721 --> 00:10:12.691
-You need to enable this
-module the first time.
+00:08:42.540 --> 00:08:44.701
+Press the plus next to “People”.
 
-00:10:13.405 --> 00:10:19.658
-Read the terms. Members post their own
-listings. The wallet does not verify sellers.
+00:08:44.701 --> 00:08:46.601
+Paste the card you were sent.
 
-00:10:20.363 --> 00:10:26.071
-Choose a category or enter a search.
-Open a matching listing and select Reply.
+00:08:47.701 --> 00:08:49.732
+Check the name and press “Add”.
 
-00:10:26.780 --> 00:10:29.591
-Message the author in the discussion window.
+00:08:49.732 --> 00:08:52.016
+You can write to the person at once.
 
-00:10:29.591 --> 00:10:33.222
-Agree on terms before paying.
-A reply does not transfer funds.
+00:08:53.116 --> 00:08:56.518
+The address for payments appears
+once they answer your card.
 
-00:10:33.947 --> 00:10:38.531
-To post an offer, select New
-listing in the upper right.
+00:08:57.618 --> 00:09:00.389
+Before a large payment,
+compare the six words.
 
-00:10:39.238 --> 00:10:42.321
-Choose a category.
-Add a title and description.
+00:09:00.389 --> 00:09:01.803
+That is the next lesson.
 
-00:10:42.321 --> 00:10:45.254
-Set a price or leave it open to negotiation.
+00:09:03.810 --> 00:09:06.201
+Anyone can write any name on a card.
 
-00:10:45.988 --> 00:10:52.807
-Remove private information. Choose who
-can reply, then confirm publication.
+00:09:06.201 --> 00:09:08.980
+Six words show that it
+is the right person.
 
-00:10:53.530 --> 00:10:58.884
-Under My listings you can check replies,
-extend a listing or take it down.
+00:09:10.080 --> 00:09:13.018
+Open the contact and press
+“Compare six words”.
 
-00:10:59.613 --> 00:11:03.494
-The directory lists people
-who choose to appear there.
+00:09:13.018 --> 00:09:14.793
+Call the person or meet them.
 
-00:11:03.494 --> 00:11:07.640
-To add yourself, open the form
-for publishing your contact.
+00:09:15.893 --> 00:09:17.715
+Read the words to each other.
 
-00:11:08.363 --> 00:11:10.805
-Enter a name and a short description.
+00:09:17.715 --> 00:09:19.781
+Do not send them in the same chat.
 
-00:11:10.805 --> 00:11:14.303
-Only publish details you’re
-willing to share with strangers.
+00:09:20.881 --> 00:09:24.356
+Press “All match”, and the contact
+is marked “Contact verified”.
 
-00:11:15.030 --> 00:11:17.371
-Open the exchange under Activity.
+00:09:24.356 --> 00:09:27.242
+If the words differ, press
+“Different” and do not pay.
 
-00:11:17.371 --> 00:11:20.656
-OrkoSwap is a separate
-service with its own account.
+00:09:28.342 --> 00:09:30.500
+These are not your recovery words.
 
-00:11:21.363 --> 00:11:23.732
-Read the notice before enabling the module.
+00:09:30.500 --> 00:09:32.164
+Never tell those to anyone.
 
-00:11:23.732 --> 00:11:26.423
-Funds on the exchange are
-held outside your wallet.
+00:09:34.170 --> 00:09:36.197
+Open “People” and choose a contact.
 
-00:11:27.155 --> 00:11:30.323
-Use your exchange login and a one time code.
+00:09:36.197 --> 00:09:37.886
+Write a message at the bottom.
 
-00:11:30.323 --> 00:11:33.757
-You do not need your wallet
-recovery phrase here.
+00:09:38.986 --> 00:09:40.691
+Messages are encrypted.
 
-00:11:34.488 --> 00:11:39.745
-Select the pair at the top left.
-Check which currency the price is quoted in.
+00:09:40.691 --> 00:09:43.461
+Relays carry them but cannot read them.
 
-00:11:40.447 --> 00:11:43.683
-Buy and sell sit side by side.
-Check the side,
+00:09:44.561 --> 00:09:46.303
+To pay, press “Send GRIN”.
 
-00:11:43.683 --> 00:11:47.129
-limit price, quantity and
-total before confirming.
+00:09:46.303 --> 00:09:48.369
+The recipient is already chosen.
 
-00:11:47.863 --> 00:11:50.905
-Check My orders. If the order is still open,
+00:09:49.469 --> 00:09:52.231
+To ask for money, press “Request”.
 
-00:11:50.905 --> 00:11:54.500
-you can request cancellation
-here and check the result.
+00:09:54.250 --> 00:09:57.168
+In “People” press “New group”.
 
-00:11:55.238 --> 00:11:58.480
-The panel on the right shows
-wallet and exchange funds.
+00:09:58.268 --> 00:10:00.200
+Tick at least two people.
 
-00:11:58.480 --> 00:12:01.677
-Choose Deposit or Withdraw
-according to the direction.
+00:10:00.200 --> 00:10:01.760
+The name is optional.
 
-00:12:02.405 --> 00:12:05.041
-Check the currency, amount and fee.
+00:10:02.860 --> 00:10:06.197
+Write the first message and
+press “Create and send”.
 
-00:12:05.041 --> 00:12:09.207
-After confirming, review the
-transfer status before trying again.
+00:10:07.297 --> 00:10:09.164
+A group is for text only.
 
-00:12:09.947 --> 00:12:13.377
-In this build, atomic swaps
-are marked Coming soon.
+00:10:09.164 --> 00:10:11.892
+To pay, open the chat with one person.
 
-00:12:13.377 --> 00:12:15.968
-This tab cannot perform a swap yet.
+00:10:13.910 --> 00:10:16.323
+Open “Settings”, section “Payments”.
 
-00:12:16.697 --> 00:12:20.821
-Open Security in settings and choose
-the option to change your password.
+00:10:17.423 --> 00:10:21.868
+“Auto-receive” accepts payments from
+contacts you verified by six words.
 
-00:12:21.530 --> 00:12:25.371
-Enter your current password
-and the new one twice.
+00:10:21.868 --> 00:10:23.329
+All others wait for you.
 
-00:12:25.371 --> 00:12:29.441
-Confirm the change.
+00:10:24.429 --> 00:10:27.095
+The wallet can also sign
+the replies by itself.
+
+00:10:27.095 --> 00:10:29.094
+It checks the sum and the fee first.
+
+00:10:30.194 --> 00:10:34.038
+If you want to decide every
+time, switch both off.
+
+00:10:36.030 --> 00:10:38.060
+Recovery words bring back coins.
+
+00:10:38.060 --> 00:10:41.691
+Contacts, messages and history
+are kept in a transfer file.
+
+00:10:42.791 --> 00:10:46.004
+Open “Settings”, “Recovery”,
+“Profile transfer file”.
+
+00:10:47.104 --> 00:10:50.722
+Enter the wallet password and make
+up a separate password for the file.
+
+00:10:51.822 --> 00:10:53.201
+Check the copy right away.
+
+00:10:53.201 --> 00:10:56.520
+The wallet says whether it can be
+read and what it already lacks.
+
+00:10:57.620 --> 00:10:59.944
+Keep the file apart from its password.
+
+00:10:59.944 --> 00:11:01.970
+Your recovery words are not in it.
+
+00:11:03.990 --> 00:11:07.204
+On the new device choose
+“Restore a wallet from words”.
+
+00:11:08.304 --> 00:11:11.839
+Type the words and switch on “I
+also have a transfer file (.gst)”.
+
+00:11:12.939 --> 00:11:15.508
+Choose the file and enter its password.
+
+00:11:15.508 --> 00:11:19.041
+Contacts, messages, groups
+and past payments come back.
+
+00:11:20.141 --> 00:11:24.711
+The board, the exchange and the GlauxMail
+key do not come back from the file.
+
+00:11:25.811 --> 00:11:28.859
+Do not use one wallet
+on two devices at once.
+
+00:11:30.880 --> 00:11:34.142
+Open “Settings”, “Security”,
+“Password and words”.
+
+00:11:35.242 --> 00:11:38.932
+To change the password, enter the
+current one and the new one twice.
+
+00:11:38.932 --> 00:11:40.857
+It needs at least twelve characters.
+
+00:11:41.957 --> 00:11:44.470
 Your recovery words stay the same.
 
-00:12:30.155 --> 00:12:33.514
-Open appearance settings to
-change the theme or language.
+00:11:45.570 --> 00:11:49.608
+If you lost your copy of the words,
+you can see them again here.
 
-00:12:33.514 --> 00:12:36.872
-You can also switch between
-classic and adaptive layouts.
+00:11:49.608 --> 00:11:50.975
+It takes the password.
 
-00:12:37.572 --> 00:12:41.066
-In the feed, look below the
-payments waiting for you.
+00:11:52.075 --> 00:11:54.527
+A forgotten password
+cannot be brought back.
 
-00:12:41.066 --> 00:12:44.311
-Try entering a contact’s
-name in the search bar.
+00:11:54.527 --> 00:11:55.617
+Only the words help.
 
-00:12:45.030 --> 00:12:47.797
-On your phone, use the tabs at the bottom.
+00:11:57.640 --> 00:12:00.195
+Press “Network center” at the top.
 
-00:12:47.797 --> 00:12:51.757
-The home tab handles payments.
-The next tab shows your transactions.
+00:12:00.195 --> 00:12:02.749
+The “Map” tab shows every service:
 
-00:12:52.488 --> 00:12:57.803
-Open the messages tab and pick a contact.
-To add someone new, tap the plus button.
+00:12:02.749 --> 00:12:07.785
+sync, address payments, Nostr, the
+board, the exchange and GlauxMail.
 
-00:12:58.530 --> 00:13:02.188
-Open More for settings,
-coin management and help.
+00:12:08.885 --> 00:12:12.634
+On the right you see
+how each one connects:
 
-00:13:02.188 --> 00:13:06.444
-You now know where to find the
-tools for your first payment.
+00:12:12.634 --> 00:12:14.337
+Direct, or over Tor.
+
+00:12:15.437 --> 00:12:17.584
+Press that label and choose another way.
+
+00:12:17.584 --> 00:12:21.458
+You can switch off the board or the
+exchange here if you do not need them.
+
+00:12:22.558 --> 00:12:26.760
+Direct is faster, but the other
+side sees your network address.
+
+00:12:26.760 --> 00:12:28.533
+Tor hides it and is slower.
+
+00:12:29.633 --> 00:12:32.597
+Working without Tor is not
+an error, it is your choice.
+
+00:12:32.597 --> 00:12:35.509
+But payments to your address
+cannot come in without it.
+
+00:12:37.530 --> 00:12:40.683
+If Tor does not connect,
+it may be blocked.
+
+00:12:40.683 --> 00:12:41.614
+Bridges help.
+
+00:12:42.714 --> 00:12:45.528
+Open “Network center”, tab “Tor bridges”.
+
+00:12:45.528 --> 00:12:49.413
+“Setup step by step” at the
+top tries the ways one by one.
+
+00:12:50.513 --> 00:12:53.014
+You can choose yourself:
+
+00:12:53.014 --> 00:12:56.116
+obfs4, Snowflake or WebTunnel.
+
+00:12:56.116 --> 00:12:58.116
+Snowflake is slower.
+
+00:12:59.216 --> 00:13:01.573
+Press “Check Tor” and wait for the answer.
+
+00:13:01.573 --> 00:13:04.752
+The first start through a bridge
+may take several minutes.
+
+00:13:06.760 --> 00:13:09.599
+Relays carry messages and
+payments to your contacts.
+
+00:13:09.599 --> 00:13:11.259
+They do not see what is inside.
+
+00:13:12.359 --> 00:13:14.654
+Open “Network center”, “Nostr relays”.
+
+00:13:14.654 --> 00:13:18.126
+Payments and chats can use
+different ones, up to five each.
+
+00:13:19.226 --> 00:13:20.701
+Press “Check relays”.
+
+00:13:20.701 --> 00:13:23.586
+Those that answer show
+their response time.
+
+00:13:24.686 --> 00:13:27.862
+If you get lost, press the
+“Defaults” button and save.
+
+00:13:29.880 --> 00:13:33.424
+The wallet takes blocks from Grin
+nodes and checks them itself.
+
+00:13:34.524 --> 00:13:37.237
+Open “Network center”, tab “Nodes”.
+
+00:13:37.237 --> 00:13:39.875
+It shows speed, response and state.
+
+00:13:40.975 --> 00:13:44.958
+If loading is slow, press
+“Replace slow peers”.
+
+00:13:46.058 --> 00:13:49.083
+The old peer stays until
+a new one is found.
+
+00:13:51.110 --> 00:13:55.254
+GlauxMail connects two wallets
+directly, without relays.
+
+00:13:55.254 --> 00:13:56.563
+It is a spare way.
+
+00:13:57.663 --> 00:13:58.999
+It works outside Tor.
+
+00:13:58.999 --> 00:14:02.765
+A person who has your invitation
+may see your network address.
+
+00:14:03.865 --> 00:14:07.400
+Open the chat with a contact
+and offer GlauxMail.
+
+00:14:07.400 --> 00:14:08.744
+They have to agree.
+
+00:14:09.844 --> 00:14:11.578
+Both wallets must be open.
+
+00:14:11.578 --> 00:14:14.854
+You can switch GlauxMail
+off in the network center.
+
+00:14:16.880 --> 00:14:18.637
+Look at the words at the top.
+
+00:14:18.637 --> 00:14:21.273
+If they say “There are
+problems”, press them.
+
+00:14:22.373 --> 00:14:25.873
+Each problem is named,
+with its cause and advice.
+
+00:14:26.973 --> 00:14:32.062
+Most often it is enough to wait a minute,
+check your internet or change the Tor bridge.
+
+00:14:33.162 --> 00:14:35.826
+If a payment is stuck, do not repeat it.
+
+00:14:35.826 --> 00:14:38.751
+Open “All payments” and
+see whose turn it is.
+
+00:14:40.770 --> 00:14:43.625
+You need the logs when you ask for help.
+
+00:14:43.625 --> 00:14:45.993
+Open “Network center”, tab “Logs”.
+
+00:14:47.093 --> 00:14:50.012
+Here are the events of this session.
+
+00:14:50.012 --> 00:14:54.115
+Choose “All events”, “Sync”,
+“Routes” or “Problems”.
+
+00:14:55.215 --> 00:14:59.059
+Press “Export” to save
+them to a file, or “Copy”.
+
+00:15:00.159 --> 00:15:03.066
+If there is a box about
+peer addresses, clear it.
+
+00:15:03.066 --> 00:15:05.159
+The file usually does not need them.
+
+00:15:06.259 --> 00:15:08.987
+The logs disappear when
+you lock the wallet.
+
+00:15:08.987 --> 00:15:10.321
+Save them before that.
+
+00:15:11.421 --> 00:15:13.419
+Look through the file before you send it.
+
+00:15:13.419 --> 00:15:15.798
+Nobody should ever ask for
+your words or password.
+
+00:15:17.810 --> 00:15:18.791
+Open “Board”.
+
+00:15:18.791 --> 00:15:21.665
+People buy, sell and trade for GRIN here.
+
+00:15:22.765 --> 00:15:25.697
+Search with words, choose
+a section and a place.
+
+00:15:25.697 --> 00:15:27.313
+A search can be remembered.
+
+00:15:28.413 --> 00:15:30.656
+Press “Reply” and write to the author.
+
+00:15:30.656 --> 00:15:32.496
+A reply does not move any money.
+
+00:15:33.596 --> 00:15:36.601
+The board holds no money
+and checks no sellers.
+
+00:15:36.601 --> 00:15:38.980
+Do not prepay large sums to strangers.
+
+00:15:41.000 --> 00:15:43.213
+On the board press “New listing”.
+
+00:15:44.313 --> 00:15:48.477
+Choose a section and an icon, write
+a title, a description and a price.
+
+00:15:49.577 --> 00:15:51.587
+Say what kind of deal it is:
+
+00:15:51.587 --> 00:15:54.845
+online for crypto, online
+barter, or in person.
+
+00:15:55.945 --> 00:15:57.918
+Everyone will see the listing.
+
+00:15:57.918 --> 00:16:00.464
+Do not put your phone or address in it.
+
+00:16:00.464 --> 00:16:01.482
+Press “Publish”.
+
+00:16:02.582 --> 00:16:06.632
+Once sold, mark it under “Mine”,
+and the listing leaves the board.
+
+00:16:08.630 --> 00:16:11.790
+Once you agree in the
+chat, press “Make a deal”.
+
+00:16:12.890 --> 00:16:15.375
+Write down the sum and the terms:
+
+00:16:15.375 --> 00:16:16.763
+what, when and how.
+
+00:16:17.863 --> 00:16:20.107
+The buyer pays right from the deal.
+
+00:16:20.107 --> 00:16:22.351
+The wallet links that payment to it.
+
+00:16:23.451 --> 00:16:26.468
+“Paid” appears only after
+confirmations in the chain.
+
+00:16:26.468 --> 00:16:28.647
+Do not hand over the goods before that.
+
+00:16:29.747 --> 00:16:31.358
+The deal is kept on your device.
+
+00:16:31.358 --> 00:16:33.067
+The board cannot help in a dispute.
+
+00:16:35.090 --> 00:16:38.114
+Here are people who chose to be found.
+
+00:16:38.114 --> 00:16:40.440
+Open “People”, “Address book”.
+
+00:16:41.540 --> 00:16:45.458
+Press “See all published
+contacts” and search by name.
+
+00:16:46.558 --> 00:16:49.700
+To add yourself, choose
+“Publish my contact”.
+
+00:16:49.700 --> 00:16:52.364
+Your key and address are not published.
+
+00:16:53.464 --> 00:16:54.690
+A name may be false.
+
+00:16:54.690 --> 00:16:56.850
+Compare the six words before you pay.
+
+00:16:58.860 --> 00:17:00.838
+OrkoSwap is a separate service.
+
+00:17:00.838 --> 00:17:04.733
+While you trade, the exchange
+holds the money, not your wallet.
+
+00:17:05.832 --> 00:17:08.609
+Open “Markets” and press “Register”.
+
+00:17:08.609 --> 00:17:11.910
+Keep the name and
+password, and turn on 2FA.
+
+00:17:13.010 --> 00:17:17.376
+Then press “Sign in” and enter
+the name, password and 2FA code.
+
+00:17:18.476 --> 00:17:21.060
+The exchange does not
+need your recovery words.
+
+00:17:21.060 --> 00:17:22.245
+Never type them there.
+
+00:17:24.270 --> 00:17:27.796
+Choose a pair and a side: “Buy” or “Sell”.
+
+00:17:28.896 --> 00:17:30.955
+Set the price and the quantity.
+
+00:17:30.955 --> 00:17:33.657
+Press a price in the order book to use it.
+
+00:17:34.757 --> 00:17:38.817
+Press “Review order”, check the
+total and press “Place the order”.
+
+00:17:39.917 --> 00:17:43.895
+If the outcome is unknown, first
+find out what became of this order.
+
+00:17:43.895 --> 00:17:45.394
+Do not place a second one.
+
+00:17:47.400 --> 00:17:51.506
+To fund your exchange account, press
+“Add funds” and enter the amount.
+
+00:17:51.506 --> 00:17:52.663
+Confirm the deposit.
+
+00:17:53.763 --> 00:17:57.203
+To bring the money back,
+press “Withdraw funds”.
+
+00:17:57.203 --> 00:17:59.029
+You need a fresh 2FA code.
+
+00:18:00.129 --> 00:18:02.110
+Check the fee before you confirm.
+
+00:18:03.210 --> 00:18:07.434
+Watch the transfer and do not
+repeat it until it is finished.
+
+00:18:08.534 --> 00:18:11.216
+Do not keep more on the exchange
+than you need for trading.
+
+00:18:13.240 --> 00:18:17.093
+Open “Settings”, “Payments” and switch
+on “Turn on point of sale mode”.
+
+00:18:18.193 --> 00:18:20.589
+Press “Receive”, “Open the point of sale”.
+
+00:18:20.589 --> 00:18:22.428
+Enter the sum and what it is for.
+
+00:18:23.528 --> 00:18:25.124
+Press “Show to the buyer”.
+
+00:18:25.124 --> 00:18:28.137
+The buyer scans the code
+and pays exactly this sum.
+
+00:18:29.237 --> 00:18:31.320
+When the payment arrives, accept it.
+
+00:18:31.320 --> 00:18:34.078
+The buyer’s wallet waits
+for about forty seconds.
+
+00:18:35.178 --> 00:18:37.673
+Hand over the goods after the word “Paid”.
+
+00:18:37.673 --> 00:18:39.415
+That may take several minutes.
+
+00:18:40.515 --> 00:18:43.369
+“Accept without pressing”
+saves you the button.
+
+00:18:43.369 --> 00:18:46.223
+It takes your password,
+again after every login.
+
+00:18:48.250 --> 00:18:49.707
+GrinSight does not mine.
+
+00:18:49.707 --> 00:18:51.689
+It receives what a pool pays you.
+
+00:18:51.689 --> 00:18:54.021
+Switch on the miner section in Settings.
+
+00:18:55.121 --> 00:18:58.862
+Under “Pools” choose a pool and
+copy its settings to your miner.
+
+00:18:58.862 --> 00:19:00.819
+Your address is already filled in.
+
+00:19:01.919 --> 00:19:03.629
+To receive payouts without you,
+
+00:19:03.629 --> 00:19:06.995
+choose “Accept payouts by themselves”
+and set the smallest sum.
+
+00:19:08.095 --> 00:19:09.553
+The wallet must be open.
+
+00:19:09.553 --> 00:19:13.867
+It accepts a payment from anyone who
+knows the address, not only the pool.
+
+00:19:14.967 --> 00:19:18.247
+“Income” works out your
+earnings after electricity.
+
+00:19:18.247 --> 00:19:20.329
+It is an estimate, not a promise.
+
+00:19:22.340 --> 00:19:24.385
+Open “Settings”, “Appearance”.
+
+00:19:25.485 --> 00:19:26.633
+Choose a colour.
+
+00:19:26.633 --> 00:19:29.401
+The language is here too; there are nine.
+
+00:19:30.501 --> 00:19:33.446
+Under “Home tiles” decide what
+to show and in what order.
+
+00:19:33.446 --> 00:19:36.341
+For example the board, the
+exchange or the point of sale.
+
+00:19:37.441 --> 00:19:41.252
+“Waiting for you” always stays, so
+that you do not miss a payment.
+
+00:19:43.270 --> 00:19:45.637
+Type what you need in your own words.
+
+00:19:45.637 --> 00:19:47.319
+For example: pay Anna 1.5.
+
+00:19:47.319 --> 00:19:49.001
+Write the amount in digits.
+
+00:19:50.101 --> 00:19:52.864
+The wallet opens Send with
+the name and the sum.
+
+00:19:52.864 --> 00:19:54.386
+It sends nothing by itself.
+
+00:19:55.486 --> 00:19:57.268
+You can paste any text here:
+
+00:19:57.268 --> 00:19:59.297
+an address, a card or a payment.
+
+00:19:59.297 --> 00:20:01.263
+The wallet tells you what it is.
+
+00:20:02.363 --> 00:20:05.658
+On Windows and Linux the button next
+to it reads a code from a picture.
+
+00:20:07.680 --> 00:20:09.992
+On a phone the sections are at the bottom:
+
+00:20:09.992 --> 00:20:12.681
+“Wallet”, “People”, “Board”,
+“Markets” and “More”.
+
+00:20:13.781 --> 00:20:17.690
+“More” holds the settings,
+the network center and help.
+
+00:20:18.790 --> 00:20:21.868
+Recovery words are typed
+on the wallet’s own keys.
+
+00:20:21.868 --> 00:20:24.101
+The phone’s keyboard never sees them.
+
+00:20:25.201 --> 00:20:28.299
+While you wait for a payment,
+do not close the wallet.
+
+00:20:28.299 --> 00:20:30.157
+A closed wallet cannot accept it.
