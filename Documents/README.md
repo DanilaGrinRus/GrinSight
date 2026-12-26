@@ -23,9 +23,9 @@
 | 0.6.3 · Выпущена / Released | [Касса и сделки исправлены](RELEASE-0.6.3.md#ru) | [Till and deals fixed](RELEASE-0.6.3.md#en) |
 | 0.6.2 · Выпущена / Released | [Платежи, восстановление и касса](RELEASE-0.6.2.md#ru) | [Payments, recovery and the till](RELEASE-0.6.2.md#en) |
 | 0.5.6 · Выпущена / Released | [Визитки v2, связь и синхронизация](RELEASE-0.5.6.md#ru) | [Contact cards v2, connectivity and sync](RELEASE-0.5.6.md#en) |
-| 0.5.5 · Выпущена / Released | [Файл переноса и платежи](RELEASE-0.5.5.md#ru) | [Profile export and payments](RELEASE-0.5.5.md#en) |
-| 0.5.4A · Выпущена / Released | [Изменения и ограничения](RELEASE-0.5.4A.md#ru) | [Changes and limitations](RELEASE-0.5.4A.md#en) |
-| 0.5.4 · Выпущена / Released | [Изменения и результаты проверок](RELEASE-0.5.4.md#русский) | [Changes and test results](RELEASE-0.5.4.md) |
+| 0.5.5 · Выпущена / Released | [Файл переноса и платежи](archive/RELEASE-0.5.5.md#ru) | [Profile export and payments](archive/RELEASE-0.5.5.md#en) |
+| 0.5.4A · Выпущена / Released | [Изменения и ограничения](archive/RELEASE-0.5.4A.md#ru) | [Changes and limitations](archive/RELEASE-0.5.4A.md#en) |
+| 0.5.4 · Выпущена / Released | [Изменения и результаты проверок](archive/RELEASE-0.5.4.md#русский) | [Changes and test results](archive/RELEASE-0.5.4.md) |
 | История / History | [Предыдущие версии](RELEASE_NOTES_RU.md) · [Сравнить код](../CHANGELOG.md) | [Earlier releases](RELEASE_NOTES_EN.md) · [Compare the code](../CHANGELOG.md) |
 
 ## Где посмотреть в коде / Code map
@@ -39,8 +39,8 @@
 
 ## Для разработчиков / Developer resources
 
-- [0.5.3B](RELEASE-0.5.3B.md) · [0.5.3A](RELEASE-0.5.3A.md) · [0.5.3](RELEASE-0.5.3.md)
-- [0.5.2C](RELEASE-0.5.2C.md) · [0.5.2B (промежуточная / intermediate)](RELEASE-0.5.2B.md) · [0.5.2A](RELEASE-0.5.2A.md) · [0.5.2](RELEASE-0.5.2.md) · [Проверка зависимостей 0.5.2 / Dependency report](RELEASE-0.5.2-SECURITY.md)
+- [0.5.3B](archive/RELEASE-0.5.3B.md) · [0.5.3A](archive/RELEASE-0.5.3A.md) · [0.5.3](archive/RELEASE-0.5.3.md)
+- [0.5.2C](archive/RELEASE-0.5.2C.md) · [0.5.2B (промежуточная / intermediate)](archive/RELEASE-0.5.2B.md) · [0.5.2A](archive/RELEASE-0.5.2A.md) · [0.5.2](archive/RELEASE-0.5.2.md) · [Проверка зависимостей 0.5.2 / Dependency report](archive/RELEASE-0.5.2-SECURITY.md)
 - [Как сверять контакты / Contact verification](ADR-CONTACT-PHRASE.ru.md) · [Подпись платежей / Signing sessions](ADR-SIGNING-SESSION.md) · [Ключ доски / Board key](BOARD-KEY.ru.md)
 - [Исходный код / Source](../Source/README.md) · [Спецификации / Specifications](../Source/docs/README.md) · [Сборка офлайн / Offline release inputs](OFFLINE-RELEASE-INPUTS.md) · [Схемы / Diagrams](diagrams)
 
@@ -54,5 +54,5 @@ The records below describe the versions they name. Since 0.5.1G a RISC Zero rece
 | --- | --- |
 | [RELEASE-0.5.1G](archive/RELEASE-0.5.1G.md), [0.5.1](archive/RELEASE-0.5.1.md), [0.5.0](archive/RELEASE-0.5.0.md) | 0.5.0 – 0.5.1G |
 | [RELEASE-0.4.9C](archive/RELEASE-0.4.9C.md), [0.4.9B](archive/RELEASE-0.4.9B.md), [0.4.9A](archive/RELEASE-0.4.9A.md), [0.4.8A](archive/RELEASE-0.4.8A.md), [0.4.8](archive/RELEASE-0.4.8.md) | 0.4.8 – 0.4.9C |
-| [RELEASE-0.4.7A](archive/RELEASE-0.4.7A.md), [security](archive/RELEASE-0.4.7A-SECURITY.md), [platforms](archive/BUILD-0.4.7A-PLATFORMS.md), [source audit](archive/SOURCE-AUDIT-0.4.7A-2026-11-28.ru.md) and [fixes](archive/SOURCE-AUDIT-0.4.7A-FIXES.ru.md) | 0.4.7A |
-| [RFC: autonomous bootstrap](archive/RFC-0.4.7A-AUTONOMOUS-BOOTSTRAP.md), [BOOTSTRAP-0.4.7A](archive/BOOTSTRAP-0.4.7A.md), [acceptance](archive/BOOTSTRAP-0.4.7A-ACCEPT.md), [tests](archive/BOOTSTRAP-0.4.7A-TESTS.md), [job bench](archive/BOOTSTRAP-0.4.7A-JOB-BENCH.md), [proofs](archive/BOOTSTRAP-PROOFS.md), [portable proof](archive/BOOTSTRAP-PORTABLE-PROOF.md), [GSHP1 two files](archive/BOOTSTRAP-GSHP1-TWO-FILES.md), [own checkpoint ADR](archive/ADR-LOCAL-CHECKPOINT.md) | 0.4.7A bootstrap |
+| [RELEASE-0.4.7A](archive/RELEASE-0.4.7A.md), [security](archive/RELEASE-0.4.7A-SECURITY.md), [platforms](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.5/Documents/archive/BUILD-0.4.7A-PLATFORMS.md), [source audit](archive/SOURCE-AUDIT-0.4.7A-2026-11-28.ru.md) and [fixes](archive/SOURCE-AUDIT-0.4.7A-FIXES.ru.md) | 0.4.7A |
+| [RFC: autonomous bootstrap](archive/RFC-0.4.7A-AUTONOMOUS-BOOTSTRAP.md), [BOOTSTRAP-0.4.7A](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.5/Documents/archive/BOOTSTRAP-0.4.7A.md), [acceptance](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.5/Documents/archive/BOOTSTRAP-0.4.7A-ACCEPT.md), [tests](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.5/Documents/archive/BOOTSTRAP-0.4.7A-TESTS.md), [job bench](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.5/Documents/archive/BOOTSTRAP-0.4.7A-JOB-BENCH.md), [proofs](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.5/Documents/archive/BOOTSTRAP-PROOFS.md), [portable proof](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.5/Documents/archive/BOOTSTRAP-PORTABLE-PROOF.md), [GSHP1 two files](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.5/Documents/archive/BOOTSTRAP-GSHP1-TWO-FILES.md), [own checkpoint ADR](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.5/Documents/archive/ADR-LOCAL-CHECKPOINT.md) | 0.4.7A bootstrap |

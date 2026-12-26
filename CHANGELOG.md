@@ -48,7 +48,7 @@ One responsive interface, signed contact cards, payment channel selection, updat
 
 ## 0.5.5 · Перенос профиля и платежи / Profile export and payments
 
-[Заметки к выпуску](Documents/RELEASE-0.5.5.md#ru) · [Release notes](Documents/RELEASE-0.5.5.md#en) · [v0.5.4A → v0.5.5](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4A...v0.5.5) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.5)
+[Заметки к выпуску](Documents/archive/RELEASE-0.5.5.md#ru) · [Release notes](Documents/archive/RELEASE-0.5.5.md#en) · [v0.5.4A → v0.5.5](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4A...v0.5.5) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.5)
 
 Добавлен экспорт зашифрованного файла профиля. Обновлены проверка сохранённых блоков, поиск пиров и выбор канала платежа. Импорт .gst пока недоступен.
 
@@ -56,7 +56,7 @@ Encrypted profile export, parallel block checks on restart, earlier peer discove
 
 ## 0.5.4A · Синхронизация, фото и обменник / Sync, photos and exchange
 
-[Заметки к выпуску](Documents/RELEASE-0.5.4A.md#ru) · [Release notes](Documents/RELEASE-0.5.4A.md#en) · [v0.5.4 → v0.5.4A](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4...v0.5.4A) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A)
+[Заметки к выпуску](Documents/archive/RELEASE-0.5.4A.md#ru) · [Release notes](Documents/archive/RELEASE-0.5.4A.md#en) · [v0.5.4 → v0.5.4A](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4...v0.5.4A) · [Все файлы / Downloads](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A)
 
 Точка Mainnet обновлена до блока 4 149 868. Кошелёк сверяет вершину у подключённых пиров и проверяет время отдельно. К объявлению можно прикрепить пять фото. Прямой опрос ответов требует согласия для конкретного объявления. Получение адресов пополнения других монет проверено на имитаторе OrkoSwap.
 
@@ -80,7 +80,7 @@ The wallet checks candidate outputs against its keys. An accidental match on som
 
 The connection centre shows routes, bridges, relays and peers. Payment details show the current stage. The privacy controls and home screen have been updated.
 
-[v0.5.4](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.4) · [75489f5](https://github.com/DanilaGrinRus/GrinSight/commit/75489f5854833a4bb6ec534c3d01382d82bb1fc2) · [v0.5.3B → v0.5.4 · 2 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3B...v0.5.4) · [Подробности / Notes](Documents/RELEASE-0.5.4.md)
+[v0.5.4](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.4) · [75489f5](https://github.com/DanilaGrinRus/GrinSight/commit/75489f5854833a4bb6ec534c3d01382d82bb1fc2) · [v0.5.3B → v0.5.4 · 2 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3B...v0.5.4) · [Подробности / Notes](Documents/archive/RELEASE-0.5.4.md)
 
 ## 0.5.3B · Приглашения и сетевые маршруты
 
@@ -88,7 +88,7 @@ The connection centre shows routes, bridges, relays and peers. Payment details s
 
 Each contact card can carry an invitation with its own limit. Services can use separate routes. Android handles slow peers during catch-up.
 
-[v0.5.3B](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3B) · [8b7df96](https://github.com/DanilaGrinRus/GrinSight/commit/8b7df9624d4c663c70b692ec8fde88a0471425d6) · [v0.5.3A → v0.5.3B · 69 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3A...v0.5.3B) · [Подробности / Notes](Documents/RELEASE-0.5.3B.md)
+[v0.5.3B](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3B) · [8b7df96](https://github.com/DanilaGrinRus/GrinSight/commit/8b7df9624d4c663c70b692ec8fde88a0471425d6) · [v0.5.3A → v0.5.3B · 69 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3A...v0.5.3B) · [Подробности / Notes](Documents/archive/RELEASE-0.5.3B.md)
 
 ## 0.5.3A · Группы и мосты Tor
 
@@ -96,7 +96,7 @@ Each contact card can carry an invitation with its own limit. Services can use s
 
 Added group text chats and WebTunnel bridge retrieval. Choose which Tor connection methods to test.
 
-[v0.5.3A](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3A) · [b4a8c66](https://github.com/DanilaGrinRus/GrinSight/commit/b4a8c668938cc738ca72ee3ba1216bb128734054) · [v0.5.3 → v0.5.3A · 21 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3...v0.5.3A) · [Подробности / Notes](Documents/RELEASE-0.5.3A.md)
+[v0.5.3A](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3A) · [b4a8c66](https://github.com/DanilaGrinRus/GrinSight/commit/b4a8c668938cc738ca72ee3ba1216bb128734054) · [v0.5.3 → v0.5.3A · 21 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.3...v0.5.3A) · [Подробности / Notes](Documents/archive/RELEASE-0.5.3A.md)
 
 ## 0.5.3 · Первый запуск и синхронизация
 
@@ -104,7 +104,7 @@ Added group text chats and WebTunnel bridge retrieval. Choose which Tor connecti
 
 Choose language and connections at first launch. Follow chain checks and the time to readiness. Profiles can be named.
 
-[v0.5.3](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3) · [bc7873f](https://github.com/DanilaGrinRus/GrinSight/commit/bc7873f9d6a82bef77da97692b582f905c65d524) · [v0.5.2C → v0.5.3 · 42 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2C...v0.5.3) · [Подробности / Notes](Documents/RELEASE-0.5.3.md)
+[v0.5.3](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.3) · [bc7873f](https://github.com/DanilaGrinRus/GrinSight/commit/bc7873f9d6a82bef77da97692b582f905c65d524) · [v0.5.2C → v0.5.3 · 42 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2C...v0.5.3) · [Подробности / Notes](Documents/archive/RELEASE-0.5.3.md)
 
 ## 0.5.2C · Совместимость выходов и лента
 
@@ -112,7 +112,7 @@ Choose language and connections at first launch. Follow chain checks and the tim
 
 New outputs use the standard grin-wallet path m/0/0/n. The feed shows spending from other apps. This includes the work on 0.5.2B, which has no separate public tag.
 
-[v0.5.2C](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2C) · [d3acf08](https://github.com/DanilaGrinRus/GrinSight/commit/d3acf0865f0084218066b0a2b9c82962330d1c07) · [v0.5.2A → v0.5.2C · 45 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2A...v0.5.2C) · [Подробности / Notes](Documents/RELEASE-0.5.2C.md)
+[v0.5.2C](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2C) · [d3acf08](https://github.com/DanilaGrinRus/GrinSight/commit/d3acf0865f0084218066b0a2b9c82962330d1c07) · [v0.5.2A → v0.5.2C · 45 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2A...v0.5.2C) · [Подробности / Notes](Documents/archive/RELEASE-0.5.2C.md)
 
 ## 0.5.2A · Прибор и входящие
 
@@ -120,7 +120,7 @@ New outputs use the standard grin-wallet path m/0/0/n. The feed shows spending f
 
 The dashboard gained an inbox and four colour schemes. The board and exchange open separately from the conversation.
 
-[v0.5.2A](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2A) · [4ca1aa0](https://github.com/DanilaGrinRus/GrinSight/commit/4ca1aa03d0be21d8bf076497646504bf49248ece) · [v0.5.2 → v0.5.2A · 5 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2...v0.5.2A) · [Подробности / Notes](Documents/RELEASE-0.5.2A.md)
+[v0.5.2A](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2A) · [4ca1aa0](https://github.com/DanilaGrinRus/GrinSight/commit/4ca1aa03d0be21d8bf076497646504bf49248ece) · [v0.5.2 → v0.5.2A · 5 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.2...v0.5.2A) · [Подробности / Notes](Documents/archive/RELEASE-0.5.2A.md)
 
 ## 0.5.2 · Проверка истории и обмен
 
@@ -128,7 +128,7 @@ The dashboard gained an inbox and four colour schemes. The board and exchange op
 
 Removed the previous sampling path for historical headers. OrkoSwap deposits and withdrawals are available from the home screen.
 
-[v0.5.2](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2) · [e687089](https://github.com/DanilaGrinRus/GrinSight/commit/e687089c4c06d7f4f1d9c3c6d02fd14985beced3) · [v0.5.1G → v0.5.2 · 25 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.1G...v0.5.2) · [Подробности / Notes](Documents/RELEASE-0.5.2.md)
+[v0.5.2](https://github.com/DanilaGrinRus/GrinSight/tree/v0.5.2) · [e687089](https://github.com/DanilaGrinRus/GrinSight/commit/e687089c4c06d7f4f1d9c3c6d02fd14985beced3) · [v0.5.1G → v0.5.2 · 25 commits](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.1G...v0.5.2) · [Подробности / Notes](Documents/archive/RELEASE-0.5.2.md)
 
 ## 0.5.1G · Проверка истории заголовков
 

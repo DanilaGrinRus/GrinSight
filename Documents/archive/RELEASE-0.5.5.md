@@ -13,7 +13,7 @@
 
 **Важно.** В 0.5.5 доступно создание файла переноса. Импорта пока нет. Файл содержит историю, контакты, настройки, ключи связи и сохранённый токен биржи. Храните его отдельно от пароля. В нём нет слов восстановления и ключей траты. Для восстановления монет нужны слова кошелька.
 
-**Проверки.** На Linux и macOS прошли по 136 сценариев. Подписанный APK ARM64 прошёл установку и три запуска на эмуляторе Android. Физический телефон для этой проверки не использовался. [Как проверить загрузку](VERIFY_RU.md).
+**Проверки.** На Linux и macOS прошли по 136 сценариев. Подписанный APK ARM64 прошёл установку и три запуска на эмуляторе Android. Физический телефон для этой проверки не использовался. [Как проверить загрузку](../VERIFY_RU.md).
 
 <a id="en"></a>
 ## English
@@ -26,4 +26,4 @@
 
 **Important.** Version 0.5.5 supports export only. The file contains history, contacts, settings, communication keys and any saved exchange token. Keep it separate from its password. It excludes recovery words and spending keys. You still need the wallet recovery words to recover coins.
 
-**Checks.** Linux and macOS each passed 136 scenarios. The signed ARM64 APK passed installation and three launches on the Android emulator. This check did not use a physical phone. [Verify your download](VERIFY_EN.md).
+**Checks.** Linux and macOS each passed 136 scenarios. The signed ARM64 APK passed installation and three launches on the Android emulator. This check did not use a physical phone. [Verify your download](../VERIFY_EN.md).

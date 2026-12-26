@@ -1,10 +1,10 @@
 # GrinSight 0.5.4A
 
-[Русский](#ru) · [English](#en) · [0.5.4](RELEASE-0.5.4.md) · [История / Changelog](../CHANGELOG.md)
+[Русский](#ru) · [English](#en) · [0.5.4](RELEASE-0.5.4.md) · [История / Changelog](../../CHANGELOG.md)
 
 <a id="ru"></a>
 ## Что меняется после 0.5.4
-[Скачать для Windows, Linux, macOS и Android](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A) · [Проверить пакет](VERIFY_RU.md) · [Коммиты после 0.5.4](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4...v0.5.4A)
+[Скачать для Windows, Linux, macOS и Android](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A) · [Проверить пакет](../VERIFY_RU.md) · [Коммиты после 0.5.4](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4...v0.5.4A)
 
 ### Синхронизация
 
@@ -82,7 +82,7 @@
 <a id="en"></a>
 ## Changes since 0.5.4
 
-[Download for Windows, Linux, macOS and Android](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A) · [Verify a package](VERIFY_EN.md) · [Commits since 0.5.4](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4...v0.5.4A)
+[Download for Windows, Linux, macOS and Android](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.5.4A) · [Verify a package](../VERIFY_EN.md) · [Commits since 0.5.4](https://github.com/DanilaGrinRus/GrinSight/compare/v0.5.4...v0.5.4A)
 
 ### Sync
 

@@ -33,7 +33,7 @@ Keep a closed pre-upgrade test profile for offline comparison. Older versions do
 
 The chain directory accepts an explicit M6 import through `range-pending-v1.txt`. Use `bundled-4149868` alone, or provide a matching `range-pending-v1.gsrpoint` and a line containing the network, decimal height and full hexadecimal block hash. Range policy options are `optional`, `required` and `native`. Required receipt coverage needs a compatible archive and sufficient block history. Native range verification and native kernel history are independent. The latter is enabled by `native-policy-v1.txt` and requires the full raw kernel sequence. An unavailable source leaves mandatory checks pending.
 
-See [the verification contract](adr/ADR-054A-history-sums.ru.md).
+See [the verification contract](ADR-054A-history-sums.ru.md).
 
 ## Баланс и резерв / Balance and reservations
 

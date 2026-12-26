@@ -8,7 +8,7 @@ The UI reads the balance, selected height, wallet height and time evidence from 
 
 The receiving preference still applies to saved contacts. The display example no longer suggests an amount threshold. Replies from a relay, successful delivery and synchronisation messages do not select a chain tip.
 
-The 0.4.6 upgrade check used production Windows executables and an isolated funded test fixture. The address, available and reserved outputs, operation identifiers and saved signed bytes survived two opens. Old unsigned exchanges retain their reserve and their old signing session expires. The acceptance record distinguishes isolated tests and public Mainnet observations. [Acceptance](BOOTSTRAP-0.4.7A-ACCEPT.md)
+The 0.4.6 upgrade check used production Windows executables and an isolated funded test fixture. The address, available and reserved outputs, operation identifiers and saved signed bytes survived two opens. Old unsigned exchanges retain their reserve and their old signing session expires. The acceptance record distinguishes isolated tests and public Mainnet observations. [Acceptance](https://github.com/DanilaGrinRus/GrinSight/blob/v0.6.5/Documents/archive/BOOTSTRAP-0.4.7A-ACCEPT.md)
 
 ## Dependencies
 
