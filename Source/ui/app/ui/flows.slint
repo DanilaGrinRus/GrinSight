@@ -497,13 +497,13 @@ export component AddressLine inherits Rectangle {
             alignment: start;
             spacing: 8px;
             Btn {
-                size: S;
+                size: S; wrap-label: true;
                 text: copied ? @tr("Address copied") : @tr("Copy the address");
                 leading-icon: copied ? Icons.tick : Icons.copy;
                 clicked => { root.copy-value(); }
             }
             if root.with-qr: Btn {
-                size: S;
+                size: S; wrap-label: true; min-width: root.as-qr ? 0px : self.preferred-width;
                 text: root.as-qr ? @tr("Hide the QR code") : @tr("QR code");
                 clicked => { root.as-qr = !root.as-qr; }
             }
@@ -1373,7 +1373,7 @@ export component RestorePage inherits Rectangle {
                 alignment: start;
                 spacing: 8px;
                 if root.entered.length >= root.count: Btn { size: S; enabled: !root.busy; text: @tr("Erase the last word"); clicked => { root.words = Words.fewer(root.words); } }
-                Btn { size: S; enabled: !root.busy; text: @tr("Type or paste with the phone's keyboard"); clicked => { root.typing = ""; root.own-keys = false; } }
+                Btn { size: S; wrap-label: true; enabled: !root.busy; text: @tr("Type or paste with the phone's keyboard"); clicked => { root.typing = ""; root.own-keys = false; } }
             }
             r1 := Field { label: @tr("New password"); hint: Device.phone ? @tr("Password for this phone") : @tr("Password for this computer"); password-field: true; text <=> root.pw1; accepted => { r2.focus-it(); } }
             r2 := Field { label: @tr("Once more"); hint: @tr("Repeat the password"); password-field: true; text <=> root.pw2; }

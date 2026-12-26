@@ -21,6 +21,7 @@
 - **Плитки «Касса» и «Для майнеров».** Их включают в списке плиток на главной.
 - **Доска.** В объявлении можно указать вид сделки: онлайн за криптовалюту, онлайн-бартер или офлайн-бартер. Пока контактов нет, кошелёк предлагает опубликовать свой или посмотреть опубликованные.
 - **Связь настраивается в одном месте,** в центре связи. Кошелёк больше не уговаривает вернуться на Tor.
+- **Узкие телефоны.** В беседе видно имя собеседника, а надписи на кнопках больше не обрезаются.
 - **Помощь** дополнена разделами «Касса» и «Для майнеров».
 - **Иконки рисуются иначе.** На некоторых компьютерах с Windows они пропадали. Если у вас они всё ещё не видны, напишите нам.
 
@@ -64,6 +65,14 @@
 - Если Tor не запустился, один платёж больше не задерживает остальные на несколько минут.
 - На доске работают теги и места на японском, китайском, корейском и других языках без заглавных букв.
 
+### Файлы на диске
+
+- На Linux и macOS файл ключа и папки прямой почты закрыты для других пользователей компьютера, а ссылку на их месте кошелёк не примет. Папки прямой почты прежних версий закроются при первом запуске.
+- На Linux файл обновления, окно сохранения и папка загрузок открываются только проверенным путём.
+- Прямая почта принимает сведения о внешнем адресе только от того сервера, который спросила.
+
+Эти изменения предложил [whiteblackman](https://github.com/whiteblackman), спасибо.
+
 ### Обновление
 
 Профиль 0.6.4 открывается как есть. Формат профиля не менялся.
@@ -93,6 +102,7 @@ Security fixes and a simpler interface. We advise everyone to update, and those 
 - **“Point of sale” and “For miners” tiles.** Turn them on in the list of home tiles.
 - **Board.** A listing can name the kind of deal: online for crypto, online barter or offline barter. While you have no contacts, the wallet offers to publish yours or to see the published ones.
 - **The connection is set up in one place,** the network center. The wallet no longer urges you to go back to Tor.
+- **Narrow phones.** A conversation shows the name of the other person, and labels on buttons are no longer cut off.
 - **Help** has new sections about the point of sale and for miners.
 - **Icons are drawn differently.** On some Windows computers they disappeared. If you still do not see them, please tell us.
 
@@ -135,6 +145,14 @@ If you choose “Address payments only” (the standard mode) or “Work directl
 - On Android the list of coins shows again when there are very many of them.
 - When Tor does not start, one payment no longer holds the others back for minutes.
 - Tags and places on the board work in Japanese, Chinese, Korean and other scripts without capital letters.
+
+### Files on disk
+
+- On Linux and macOS the key file and the folders of direct mail are closed to other users of the computer, and the wallet refuses a link in their place. Direct mail folders made by earlier versions are closed at the first start.
+- On Linux the update file, the save window and the downloads folder are opened only by a checked path.
+- Direct mail takes its outside address only from the server it asked.
+
+These changes were proposed by [whiteblackman](https://github.com/whiteblackman), thank you.
 
 ### Updating
 

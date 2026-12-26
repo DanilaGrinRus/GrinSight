@@ -698,7 +698,8 @@ export component ChatPage inherits Rectangle {
                 padding-left: root.small ? 6px : 14px;
                 padding-right: root.small ? 8px : 14px;
                 spacing: 8px;
-                if !root.apart: VerticalLayout { alignment: center; NoticeBell {} }
+                // a narrow head is for the name: whom one writes to and pays
+                if !root.apart && !root.small: VerticalLayout { alignment: center; NoticeBell {} }
                 if !root.apart: VerticalLayout { alignment: center; Btn { text: "‹"; accessible-label: @tr("Back"); clicked => { root.back(); } } }
                 VerticalLayout {
                     alignment: center;
@@ -717,14 +718,9 @@ export component ChatPage inherits Rectangle {
                     }
                     if root.note != "": Text { text: root.note; color: Theme.warn; font-size: 12px; overflow: elide; }
                 }
-                VerticalLayout {
+                if root.apart || !root.small: VerticalLayout {
                     alignment: center;
-                    Btn {
-                        kind: tonal;
-                        text: root.small && !root.apart ? "GRIN" : @tr("Send GRIN");
-                        accessible-label: root.apart ? self.text : @tr("Send GRIN");
-                        clicked => { root.pay(); }
-                    }
+                    Btn { kind: tonal; text: @tr("Send GRIN"); clicked => { root.pay(); } }
                 }
                 if !root.compact: VerticalLayout { alignment: center; Btn { text: @tr("Ask for GRIN"); clicked => { root.ask(); } } }
                 if !root.apart && Glaux.available && root.width >= 1080px: VerticalLayout { alignment: center; Btn { text: "GlauxMail"; clicked => { Glaux.channel-open(); } } }
@@ -765,6 +761,12 @@ export component ChatPage inherits Rectangle {
             padding-bottom: 5px;
             spacing: 6px;
             Rectangle { horizontal-stretch: 1; }
+            if root.small && !root.apart: Btn {
+                size: S; kind: tonal; leading-icon: Icons.outgoing-payment;
+                text: root.width < 420px ? "GRIN" : @tr("Send GRIN");
+                accessible-label: @tr("Send GRIN");
+                clicked => { root.pay(); }
+            }
             Btn { size: S; text: @tr("Ask for GRIN"); clicked => { root.ask(); } }
             if root.phrase >= 0: ContactCheckAction { phrase: root.phrase; checked: root.checked; compare => { root.compare(); } }
             if root.apart && !root.side-contacts: Btn {
@@ -1008,7 +1010,7 @@ export component OpsPage inherits Rectangle {
                 history-title := Heading {
                     text: @tr("All payments");
                     font-family: Settings.font-family;
-                    font-size: 24px;
+                    font-size: Device.phone ? 18px : 24px;
                     font-weight: 800;
                     wrap: Device.phone ? word-wrap : no-wrap;
                     overflow: Device.phone ? clip : elide;
@@ -1096,6 +1098,7 @@ export component OpsPage inherits Rectangle {
         }
         // the filters, and when an incoming payment is called received
         VerticalLayout {
+            vertical-stretch: 0;
             spacing: 8px;
             HorizontalLayout {
                 spacing: 12px;

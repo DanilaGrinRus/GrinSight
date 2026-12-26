@@ -826,6 +826,8 @@ export component Stepper inherits VerticalLayout {
     in property <int> value;
     callback change(int);
     spacing: 4px;
+    // a page with room to spare must not pull the buttons long
+    alignment: start;
     Muted { text: @tr("Received after"); }
     HorizontalLayout {
         alignment: start;

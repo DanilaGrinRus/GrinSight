@@ -1116,13 +1116,13 @@ export component ContactsSheet inherits Sheet {
         Btn {
             size: S; min-width: 0px; leading-icon: "M 12 16 L 12 4 M 7 9 L 12 4 L 17 9 M 4 15 L 4 20 L 20 20 L 20 15";
             kind: root.book-mode == 1 ? BtnKind.tonal : BtnKind.outline;
-            text: @tr("Save the book"); enabled: !root.working;
+            wrap-label: true; text: @tr("Save the book"); enabled: !root.working;
             clicked => { root.adding = false; root.asking-all = false; root.book-mode = root.book-mode == 1 ? 0 : 1; }
         }
         Btn {
             size: S; min-width: 0px; leading-icon: Icons.ask;
             kind: root.book-mode == 2 ? BtnKind.tonal : BtnKind.outline;
-            text: @tr("Bring a book"); enabled: !root.working;
+            wrap-label: true; text: @tr("Bring a book"); enabled: !root.working;
             clicked => { root.adding = false; root.asking-all = false; root.book-mode = root.book-mode == 2 ? 0 : 2; }
         }
     }
