@@ -1430,6 +1430,118 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
 
 /// The main screen on a phone says the whole state in one word.
 /// Pictures of the three states, with synthetic data and no host.
+/// Six screens in each theme, on a phone and on a computer
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    set_language(&app, "ru");
+    fill_sample(&app);
+    fill_sample_sheets(&app);
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    app.global::<ui::Welcome>().set_open(false);
+    app.global::<ui::Settings>().set_first_steps_hidden(true);
+    app.set_wallet_name("Основной".into());
+    app.set_network("Testnet".into());
+    app.set_address_full(crate::SAMPLE_ADDRESS.into());
+    app.set_page(1);
+    app.set_verified_good(true);
+    app.set_verified_chip("Синхронизирован".into());
+    app.set_tor_on(true);
+    app.set_nostr_on(true);
+    app.set_addr_good(true);
+    app.set_addr_tone(1);
+    app.set_link_good(true);
+    app.set_waiting(model(vec![ui::Waiting { who: "Аня".into(), what: "5 GRIN".into(), action: "Проверить".into(), second: "".into() }]));
+    app.set_all_ops(model([("Борис", "+12.00"), ("Аня", "−1.50"), ("Вера", "+0.75")].into_iter().map(|(who, amount)| ui::OpLine {
+        who: who.into(), sub: "В блоке".into(), amount: amount.into(), incoming: amount.starts_with('+'), day: "Сегодня".into(),
+        ..Default::default()
+    }).collect()));
+    let lamps = app.global::<ui::Lamps>();
+    lamps.set_tor("Подключено".into());
+    lamps.set_tor_tone(1);
+    lamps.set_nostr("Подключено".into());
+    lamps.set_nostr_tone(1);
+    lamps.set_nostr_configured("direct".into());
+    lamps.set_nostr_route("direct".into());
+    lamps.set_chain_running(true);
+    lamps.set_chain_verified(true);
+    let check = app.global::<ui::ConnectionCheck>();
+    check.set_available(true);
+    check.set_uses_tor(true);
+    check.set_route_profile(2);
+    check.set_nostr_direct(true);
+    let market = app.global::<ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    market.set_board_phase("ready".into());
+    market.set_board_route("tor".into());
+    market.set_feed_state("ready".into());
+    market.set_exchange_available(true);
+    market.set_exchange_enabled(true);
+    market.set_exchange_ready(true);
+    market.set_exchange_phase("ready".into());
+    market.set_exchange_route("direct".into());
+    market.set_signed_in(true);
+    market.set_can_trade(true);
+    market.set_can_order(true);
+    market.set_can_deposit(true);
+    market.set_can_withdraw(true);
+    sample_market(&market);
+    let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
+        id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
+        price: price.into(), place: place.into(), search: title.into(), ..Default::default()
+    };
+    market.set_feed(model(vec![
+        listing("02", "Меняю GRIN на BTC", "До 1000 GRIN по рыночному курсу.", "trade", "", "Бангкок"),
+        listing("03", "Настольная лампа", "Рабочая лампа с регулируемой стойкой.", "sell", "0.50", "Москва"),
+        listing("04", "Ремонт велосипедов", "Приеду со своим инструментом.", "services", "12", "Казань"),
+    ]));
+    for (name, tint) in [("aurora", ui::Tint::Aurora), ("forest", ui::Tint::Forest), ("day", ui::Tint::Day)] {
+        app.global::<Theme>().set_tint(tint);
+        for (width, height) in [(360, 800), (1280, 860)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            let shot = |what: &str| {
+                // the switches and the marks reach their colours
+                for _ in 0..6 {
+                    slint::platform::update_timers_and_animations();
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                }
+                draw(&window, &dir.join(format!("{name}-{width}-{what}.bmp")))
+            };
+            shot("1-main")?;
+            // a window opened over another returns to it: each is closed first
+            for (sheet, what) in [(1, "2-send"), (4, "3-receive")] {
+                app.set_sheet(sheet);
+                shot(what)?;
+                app.set_sheet(0);
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                assert_eq!(app.get_sheet(), 0, "{name} {width} {what}");
+            }
+            check.set_center_open(true);
+            shot("4-map")?;
+            check.set_center_open(false);
+            market.set_modules_open(true);
+            market.set_modules_view(1);
+            market.set_tab(1);
+            shot("5-board")?;
+            market.set_tab(0);
+            market.set_modules_open(false);
+            market.set_exchange_open(true);
+            shot("6-exchange")?;
+            market.set_exchange_open(false);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]

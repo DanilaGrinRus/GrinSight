@@ -63,6 +63,8 @@ mod pointer_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod card_tests;
 #[cfg(all(test, feature = "layout-audit"))]
+mod theme_tests;
+#[cfg(all(test, feature = "layout-audit"))]
 mod send_contact_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod marketplace_layout_tests;
@@ -317,6 +319,8 @@ fn saved_tint(word: &str) -> Option<ui::Tint> {
         "cyan" | "ice" | "emerald" => Some(ui::Tint::Emerald),
         "honey" | "vivid" | "mono" => Some(ui::Tint::Honey),
         "aurora" => Some(ui::Tint::Aurora),
+        "forest" => Some(ui::Tint::Forest),
+        "day" => Some(ui::Tint::Day),
         _ => None,
     }
 }
@@ -326,6 +330,8 @@ fn tint_word(tint: ui::Tint) -> &'static str {
         ui::Tint::Emerald => "emerald",
         ui::Tint::Honey | ui::Tint::Mono => "honey",
         ui::Tint::Aurora => "aurora",
+        ui::Tint::Forest => "forest",
+        ui::Tint::Day => "day",
     }
 }
 
