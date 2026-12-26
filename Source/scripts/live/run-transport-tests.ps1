@@ -1,5 +1,5 @@
 # GrinSight v0.2: build and test the working copy of the message transport on Windows.
-# Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-transport-tests.ps1
+# Run from the checkout:  powershell -ExecutionPolicy Bypass -File Source\scripts\live\run-transport-tests.ps1
 # The first build is long (the Tor client is compiled). Uses the vendored crates
 # configured in this checkout. Writes one log in the Source folder.
 # Temporary files go to target-transport\test-tmp (one probe file is created and removed in the shell's own TEMP).

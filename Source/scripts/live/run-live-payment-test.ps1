@@ -17,7 +17,7 @@
 # ordinary Grin peer: those nodes see this computer's address. The transaction itself goes through Tor: the
 # node it is given to sees a Tor exit, not this computer. Tor keeps its state in the chain directory (tor\).
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-payment-test.ps1 -Network test
+# Run from the checkout:   powershell -ExecutionPolicy Bypass -File Source\scripts\live\run-live-payment-test.ps1 -Network test
 # Another amount:        ... -Amount 250000000     (in nanogrin; 100000000 - a tenth of a grin - by default)
 # Nodes of your own:     ... -Peer 192.168.1.5:13414
 # As the product runs:   ... -Release  (the wallet process built optimized; the first build takes a few minutes)

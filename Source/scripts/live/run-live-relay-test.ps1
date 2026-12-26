@@ -1,8 +1,8 @@
 # GrinSight v0.2: a payment between two wallet processes over a REAL Nostr relay, through Tor.
 # THIS ONE USES THE NETWORK AND PUBLISHES: two sealed messages (a test payment and its answer) are sent
 # to the relay named below. No real wallet and no funds: both profiles are throw-away ones on the test chain.
-# Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-relay-test.ps1
-# Another relay:        ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-relay-test.ps1 -Relay wss://relay.nostr.net
+# Run from the checkout:  powershell -ExecutionPolicy Bypass -File Source\scripts\live\run-live-relay-test.ps1
+# Another relay:        ... -File Source\scripts\live\run-live-relay-test.ps1 -Relay wss://relay.nostr.net
 # Builds the transport program first (long if it was not built before). Uses the vendored crates;
 # downloads nothing. Writes one log in the Source folder. Temporary files go to target\test-tmp
 # (one probe file is created and removed in the shell's own TEMP).

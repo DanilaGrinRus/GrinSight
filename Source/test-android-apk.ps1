@@ -1,7 +1,7 @@
 # Check the packaged Java activity and the native code on a new, disposable AVD: an x86_64 APK as it is, an arm64
 # APK (the published one) through the image's translation of arm64 code.
 param([Parameter(Mandatory)][string]$Apk, [Parameter(Mandatory)][string]$Evidence,
-      [string]$Sdk='C:\DHW\.toolchain\android-sdk', [string]$VersionName, [int]$VersionCode,
+      [string]$Sdk, [string]$VersionName, [int]$VersionCode,
       [ValidateSet('x86_64','arm64-v8a')][string]$ExpectedAbi='x86_64',
       [switch]$LocalXT, [string]$XTPeerLab)
 if ($XTPeerLab -and (!$LocalXT -or $ExpectedAbi -ne 'x86_64')) {
@@ -9,6 +9,8 @@ if ($XTPeerLab -and (!$LocalXT -or $ExpectedAbi -ne 'x86_64')) {
 }
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
+. (Join-Path $PSScriptRoot 'tools-release\tools-root.ps1')
+if (!$Sdk) { $Sdk = Get-GrinSightTools 'android-sdk' }
 $appId = 'org.grinsight.fly'
 if ($LocalXT) {
     $appId = 'org.grinsight.fly.xt'
@@ -27,7 +29,7 @@ $name = 'GrinSightCheck' + [Guid]::NewGuid().ToString('N')
 $dir = (New-Item -Type Directory -Path (Join-Path $testRoot $name)).FullName
 $env:ANDROID_AVD_HOME = $dir
 $env:ANDROID_SDK_ROOT = $Sdk
-# 0.5.0: the emulator keeps its own files (feature flags, their lock) in a folder of the check. In the user's
+# The emulator keeps its own files (feature flags, their lock) in a folder of the check. In the user's
 # .android it may be refused the lock (controlled folder access), and then it never boots.
 if (!$env:ANDROID_EMULATOR_HOME) {
     $env:ANDROID_EMULATOR_HOME = (New-Item -ItemType Directory -Force -Path (Join-Path $testRoot 'GrinSightEmulatorHome')).FullName
@@ -52,7 +54,7 @@ function Adb([string[]]$Commands) {
     if ($LASTEXITCODE -ne 0) { throw "adb failed ($LASTEXITCODE) for $($Commands -join ' '): $($reply -join ' ')" }
     return $reply
 }
-# 0.5.0: a question to a booting emulator that may never answer ("adb emu avd name" once hung for a quarter of an
+# A question to a booting emulator that may never answer ("adb emu avd name" once hung for a quarter of an
 # hour): it is given $Seconds, then stopped, and counts as no answer. The boot limit then still applies.
 function Probe([string[]]$Commands, [int]$Seconds = 20) {
     $info = New-Object Diagnostics.ProcessStartInfo
@@ -181,7 +183,7 @@ try {
 } finally {
     if ($ours) { $null = Probe @('emu','kill') 30 }
     if ($process -and !$process.WaitForExit(55000)) {
-        # 0.5.0: an emulator left running keeps this script's output open, and whoever reads it waits for ever
+        # An emulator left running keeps this script's output open, and whoever reads it waits for ever
         Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -eq $process.Id -or $_.ParentProcessId -eq $process.Id } |
             ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction Continue }
         if (!$process.WaitForExit(30000)) { throw 'Isolated emulator has not exited; its test directory is retained.' }

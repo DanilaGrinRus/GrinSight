@@ -14,12 +14,14 @@ param(
     [Parameter(Mandatory)][string]$OnionExe,
     [string]$BoardExe,
     [string]$ExchangeExe,
-    [string]$TorBundleStore = 'C:\DHW\dist\tor-expert-bundle',
+    [string]$TorBundleStore,
     [string]$RetiredDirectory
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
 . (Join-Path $PSScriptRoot 'tools-release\windows-crt.ps1')
+. (Join-Path $PSScriptRoot 'tools-release\tools-root.ps1')
+if (!$TorBundleStore) { $TorBundleStore = Get-GrinSightTools 'tor-expert-bundle' }
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
 $mark = Get-GrinSightPackageMark

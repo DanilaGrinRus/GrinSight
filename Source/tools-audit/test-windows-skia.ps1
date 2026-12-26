@@ -1,7 +1,10 @@
 # Exercise the Windows build inputs without compiling a crate.
 param([string]$CacheDirectory = $env:GRINSIGHT_SKIA_CACHE)
 $ErrorActionPreference = 'Stop'
-if (!$CacheDirectory) { $CacheDirectory = 'C:\DHW\.toolchain\skia' }
+if (!$CacheDirectory) {
+    . (Join-Path $PSScriptRoot '..\tools-release\tools-root.ps1')
+    $CacheDirectory = Get-GrinSightTools 'skia'
+}
 $source = Split-Path -Parent $PSScriptRoot
 $stage = Join-Path $source 'stage-skia.ps1'
 $work = Join-Path ([IO.Path]::GetTempPath()) ('skia-win-' + [guid]::NewGuid().ToString('N'))

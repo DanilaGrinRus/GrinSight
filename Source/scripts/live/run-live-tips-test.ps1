@@ -21,8 +21,8 @@
 # The networks are part of the list: two nodes count as two voices only if both their operators and their
 # networks differ. When a node has moved to another network, the list has to be corrected.
 #
-# Run from any folder:
-#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-tips-test.ps1
+# Run from the checkout:
+#   powershell -ExecutionPolicy Bypass -File Source\scripts\live\run-live-tips-test.ps1
 # The test network:        ... -Network test
 # A node of your own too:  ... -Own https://node.example:3413
 # Wait longer per node:    ... -Within 40          (20 seconds by default)

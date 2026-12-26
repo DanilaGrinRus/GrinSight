@@ -6,9 +6,9 @@
 # them. No wallet, no keys, no funds are involved, and nothing
 # is sent to the chain. The starting points are DEVELOPMENT points: nobody vouches for them.
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-blocks-test.ps1
-# One network only:      ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-blocks-test.ps1 -Network test      (or main)
-# A node of your own:    ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-blocks-test.ps1 -Network test -Peer 192.168.1.5:13414
+# Run from the checkout:   powershell -ExecutionPolicy Bypass -File Source\scripts\live\run-live-blocks-test.ps1
+# One network only:      ... -File Source\scripts\live\run-live-blocks-test.ps1 -Network test      (or main)
+# A node of your own:    ... -File Source\scripts\live\run-live-blocks-test.ps1 -Network test -Peer 192.168.1.5:13414
 # Builds the program first (a few minutes if it was not built before). Uses the vendored crates; downloads
 # nothing. Writes one log in the Source folder. Headers, state and blocks are kept in target\live-headers (the
 # same directory the other live tests use), so what they collected is not fetched again, and a second run

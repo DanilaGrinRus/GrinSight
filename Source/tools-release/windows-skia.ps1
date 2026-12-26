@@ -1,7 +1,8 @@
+. (Join-Path $PSScriptRoot 'tools-root.ps1')
 # Cargo's --offline flag does not control skia-bindings' own downloader.
 function Set-GrinSightWindowsSkia([string]$StageDirectory, [string]$Receipt) {
     $cache = $env:GRINSIGHT_SKIA_CACHE
-    if (!$cache) { $cache = 'C:\DHW\.toolchain\skia' }
+    if (!$cache) { $cache = Get-GrinSightTools 'skia' }
     $url = & "$PSScriptRoot\..\stage-skia.ps1" -CacheDirectory $cache -StageDirectory $StageDirectory -Target 'x86_64-pc-windows-msvc' -DynamicWindowsCrt -Receipt $Receipt
     if ($url -notlike 'file://*/{tag}/skia-binaries-{key}.tar.gz') { throw 'No local Windows Skia URL.' }
     $saved = @{}

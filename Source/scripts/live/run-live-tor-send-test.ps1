@@ -13,7 +13,7 @@
 #   network: <address> height=... agent=... seconds=... a node of the network took a connection through Tor
 #   summary: tor=up api=N/M network=N/2 seconds=...
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-tor-send-test.ps1
+# Run from the checkout:   powershell -ExecutionPolicy Bypass -File Source\scripts\live\run-live-tor-send-test.ps1
 # One network only:      ... -Network main      (or test)
 # Builds the program first (a few minutes the first time: Tor is a large piece of code). Uses the vendored
 # crates; downloads no code. Writes one log in the Source folder.

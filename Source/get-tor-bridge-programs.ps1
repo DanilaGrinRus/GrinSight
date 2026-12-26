@@ -2,15 +2,17 @@
 # its kin, and Tor Browser's list of built-in bridges) and checks it before anything is used.
 # THIS ONE DOWNLOADS: one archive and its list of checksums from https://dist.torproject.org,
 # and, when gpg is on this computer, the Tor Browser developers' signing key from keys.openpgp.org.
-#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinFlySight\core-v0.2\get-tor-bridge-programs.ps1
-# Nothing is run from the archive here. Result: C:\DHW\dist\tor-expert-bundle\<version>\<platform>\
+#   powershell -ExecutionPolicy Bypass -File Source\get-tor-bridge-programs.ps1
+# Nothing is run from the archive here. Result: <tools>\tor-expert-bundle\<version>\<platform>\, see tools-release\tools-root.ps1.
 param(
     [string]$Version,
     [string]$Platform = 'windows-x86_64',
-    [string]$Store = 'C:\DHW\dist\tor-expert-bundle',
+    [string]$Store,
     [string]$AndroidLyrebirdDirectory
 )
 $ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'tools-release\tools-root.ps1')
+if (!$Store) { $Store = Get-GrinSightTools 'tor-expert-bundle' }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 # Shared pins verified against the Tor Browser developers' signed checksums.
 $pinned = (ConvertFrom-StringData (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'tools-release\tor-bundle.txt') -Raw -ErrorAction Stop))

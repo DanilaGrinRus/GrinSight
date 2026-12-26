@@ -1,7 +1,10 @@
 # Only the two pinned archives are needed, not the SDK or Cargo.
 param([string]$CacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE)
 $ErrorActionPreference = 'Stop'
-if (!$CacheDirectory) { $CacheDirectory = 'C:\DHW\.toolchain\android-skia' }
+if (!$CacheDirectory) {
+    . (Join-Path $PSScriptRoot '..\tools-release\tools-root.ps1')
+    $CacheDirectory = Get-GrinSightTools 'android-skia'
+}
 $source = Split-Path -Parent $PSScriptRoot
 $script = Join-Path $source 'stage-android-skia.ps1'
 $work = Join-Path $env:TEMP ('skia-test-' + [guid]::NewGuid().ToString('N'))
