@@ -83,6 +83,9 @@ export global Theme {
     out property <color> muted: root.palette.muted;
     out property <color> accent: root.palette.accent;
     out property <color> on-accent: root.palette.ink;
+    // Secondary links and quiet buttons. In Aurora and Forest yellow is kept for
+    // the main button, the chosen tab and what waits for the owner.
+    out property <color> link: root.aurora || root.tint == Tint.forest ? root.text : root.accent;
     out property <color> soft: root.accent.with-alpha(0.12);
     out property <color> line-strong: root.palette.strong;
     out property <color> disabled-bg: root.card.mix(root.bg, 0.3);

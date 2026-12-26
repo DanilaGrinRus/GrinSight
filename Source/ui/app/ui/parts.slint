@@ -56,7 +56,7 @@ export enum BtnSize { L, M, S }
 
 global ButtonColors {
     out property <color> tonal-bg: Theme.accent.with-alpha(0.15);
-    out property <color> tonal-text: Theme.accent;
+    out property <color> tonal-text: Theme.link;
     out property <color> danger: Theme.danger-text;
     out property <color> danger-border: Theme.danger-line;
 }
@@ -195,7 +195,7 @@ export component Btn inherits Rectangle {
     in property <color> ink: Theme.text;
     in property <color> foreground: !root.enabled && !root.busy ? Theme.disabled-fg : root.kind == BtnKind.primary ? Theme.on-fill
         : root.kind == BtnKind.tonal ? ButtonColors.tonal-text
-        : root.kind == BtnKind.text ? (Theme.accent)
+        : root.kind == BtnKind.text ? Theme.link
         : root.kind == BtnKind.danger ? (root.danger-filled ? Theme.on-danger : ButtonColors.danger) : root.ink;
     out property <bool> focused: focus.has-focus;
     out property <bool> hovered: touch.has-hover;
