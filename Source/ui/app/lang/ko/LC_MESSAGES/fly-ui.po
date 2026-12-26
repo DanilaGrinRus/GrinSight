@@ -12429,3 +12429,20 @@ msgstr "게시판과 거래소가 켜져 있으면 함께 직접 연결되며 �
 
 msgid "always on"
 msgstr "항상 표시"
+
+#. runtime
+msgid "Wallet view"
+msgstr "지갑 보기"
+
+msgid "Simple"
+msgstr "간단히"
+
+msgid "Detailed"
+msgstr "자세히"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "창에 보이는 내용만 바뀝니다. 어떤 설정도 켜지거나 꺼지지 않습니다."
+
+#. runtime
+msgid "simple or detailed"
+msgstr "간단히 또는 자세히"

@@ -12429,3 +12429,20 @@ msgstr "Les annonces et la plateforme d’échange, si elles sont activées, se 
 
 msgid "always on"
 msgstr "toujours affiché"
+
+#. runtime
+msgid "Wallet view"
+msgstr "Affichage du portefeuille"
+
+msgid "Simple"
+msgstr "Simple"
+
+msgid "Detailed"
+msgstr "Détaillé"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "Cela change seulement ce que montrent les fenêtres. Aucun réglage n’est activé ni désactivé."
+
+#. runtime
+msgid "simple or detailed"
+msgstr "simple ou détaillé"

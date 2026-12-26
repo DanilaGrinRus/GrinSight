@@ -65,6 +65,8 @@ mod card_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod theme_tests;
 #[cfg(all(test, feature = "layout-audit"))]
+mod view_tests;
+#[cfg(all(test, feature = "layout-audit"))]
 mod send_contact_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod marketplace_layout_tests;
@@ -404,7 +406,7 @@ const UI_FIELDS: &[&str] = &[
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
-    "copy-checked",
+    "copy-checked", "view",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -513,7 +515,7 @@ fn replace_ui_preferences(path: &Path, values: UiPreferences) -> std::io::Result
 /// Backups exclude onboarding progress and device-local visibility choices.
 const BACKUP_SETTINGS: &[&str] = &[
     "lang", "tint", "interface", "delivery", "auto-finalize-contacts", "requisites",
-    "received", "gather", "problems", "other-coins", "card-name", "card-name-ask",
+    "received", "gather", "problems", "other-coins", "card-name", "card-name-ask", "view",
 ];
 
 /// Reject unknown keys, control characters and out-of-range values before import.
@@ -526,12 +528,14 @@ pub(crate) fn backup_setting_ok(line: &str) -> bool {
             "received" => value.parse::<u64>().is_ok_and(|n| (1..=1000).contains(&n)),
             "interface" => matches!(value, "instrument" | "flow"),
             "requisites" | "problems" => matches!(value, "collapsed" | "expanded"),
+            "view" => matches!(value, "simple" | "detailed"),
             _ => true,
         })
 }
 
+/// The view stays out: up to 0.6.5 a copy with a line it does not know is refused whole.
 pub(crate) fn backup_settings(app: &App) -> Vec<String> {
-    ui_preferences(app).into_iter().filter(|(name, _)| BACKUP_SETTINGS.contains(name))
+    ui_preferences(app).into_iter().filter(|(name, _)| BACKUP_SETTINGS.contains(name) && *name != "view")
         .map(|(name, value)| format!("{name}={value}")).filter(|line| backup_setting_ok(line)).collect()
 }
 
@@ -566,6 +570,7 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
             ("gather", word) => { set_gather(word == "on"); true }
             ("problems", word) => { settings.set_problems_collapsed(word == "collapsed"); true }
             ("other-coins", word) => { settings.set_other_coins_enabled(word == "on"); true }
+            ("view", word) => { settings.set_detailed(word == "detailed"); true }
             ("card-name", chosen) => card_name_kept(chosen).map(|chosen| settings.set_card_name(chosen.into())).is_some(),
             ("card-name-ask", word) => { settings.set_card_name_no_ask(word == "off"); true }
             _ => false,
@@ -589,6 +594,8 @@ fn a_backup_carries_only_its_own_settings() {
     assert!(!backup_setting_ok("auto-finalize-contacts=invalid"));
     assert!(!backup_setting_ok("received=0"));
     assert!(!backup_setting_ok("delivery=unknown"));
+    assert!(backup_setting_ok("view=detailed") && backup_setting_ok("view=simple"));
+    assert!(!backup_setting_ok("view=on"));
     assert!(!backup_setting_ok("card-name=a\nb"));
 }
 
@@ -617,6 +624,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     values.insert("miner", if settings.get_miner_enabled() { "on" } else { "off" }.into());
     if let Some(least) = live::miner::least_kept(settings.get_miner_least().as_str()) { values.insert("miner-least", least); }
     if let Some(rig) = live::miner::rig_kept(settings.get_miner_rig().as_str()) { values.insert("miner-rig", rig); }
+    values.insert("view", if settings.get_detailed() { "detailed" } else { "simple" }.into());
     values.insert("till", if settings.get_till_enabled() { "on" } else { "off" }.into());
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
@@ -970,6 +978,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                         app.global::<Settings>().set_miner_rig(rig.into());
                     }
                 }
+                "view=detailed" => app.global::<Settings>().set_detailed(true),
                 "till=on" => app.global::<Settings>().set_till_enabled(true),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),

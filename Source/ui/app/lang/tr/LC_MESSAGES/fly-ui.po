@@ -12429,3 +12429,20 @@ msgstr "İlan panosu ve borsa açıksa onlar da doğrudan bağlanır ve IP adres
 
 msgid "always on"
 msgstr "her zaman görünür"
+
+#. runtime
+msgid "Wallet view"
+msgstr "Cüzdan görünümü"
+
+msgid "Simple"
+msgstr "Basit"
+
+msgid "Detailed"
+msgstr "Ayrıntılı"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "Yalnızca pencerelerde görünenler değişir. Hiçbir ayar açılmaz veya kapatılmaz."
+
+#. runtime
+msgid "simple or detailed"
+msgstr "basit veya ayrıntılı"

@@ -283,7 +283,7 @@ pub(super) fn pick_place(app: &App, id: &str) {
         "problems" => app.set_sheet(19),
         "board" => modules(1),
         "exchange" => modules(2),
-        "appearance" => settings(0),
+        "appearance" | "view" => settings(0),
         "security" => settings(1),
         "connection" => settings(2),
         "payments" => settings(3),

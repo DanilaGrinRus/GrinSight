@@ -12429,3 +12429,20 @@ msgstr "Kleinanzeigen und Börse verbinden sich, falls eingeschaltet, ebenfalls 
 
 msgid "always on"
 msgstr "immer sichtbar"
+
+#. runtime
+msgid "Wallet view"
+msgstr "Ansicht der Wallet"
+
+msgid "Simple"
+msgstr "Einfach"
+
+msgid "Detailed"
+msgstr "Ausführlich"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "Das ändert nur, was die Fenster zeigen. Keine Einstellung wird ein- oder ausgeschaltet."
+
+#. runtime
+msgid "simple or detailed"
+msgstr "einfach oder ausführlich"

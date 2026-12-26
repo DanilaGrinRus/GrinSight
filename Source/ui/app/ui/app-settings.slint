@@ -309,6 +309,26 @@ export component SettingsSection inherits Card {
     }
 }
 
+component ViewChoice inherits VerticalLayout {
+    spacing: 6px;
+    title := Heading { text: @tr("Wallet view"); font-size: 14px; font-weight: 700; }
+    Segmented {
+        for detailed[i] in [false, true]: view-option := Segment {
+            row: 0;
+            col: i;
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            wrap-label: true;
+            text: detailed ? @tr("Detailed") : @tr("Simple");
+            accessible-label: title.text + " · " + self.text;
+            selected: Settings.detailed == detailed;
+            clicked => { Settings.detailed = detailed; Settings.save(); }
+        }
+    }
+    Muted { text: @tr("This changes only what the windows show. No setting is switched on or off."); wrap: word-wrap; font-size: 12px; }
+}
+
 component RendererChoice inherits VerticalLayout {
     private property <bool> failed;
     spacing: 6px;
@@ -457,6 +477,7 @@ export component SettingsSheet inherits Sheet {
             // ── Appearance
             if root.category == SettingsCategory.appearance: VerticalLayout {
                 spacing: 16px;
+                ViewChoice { }
                 RowGroup {
                     caption: @tr("Colour");
                     GridLayout {

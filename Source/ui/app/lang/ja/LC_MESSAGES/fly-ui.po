@@ -12429,3 +12429,20 @@ msgstr "掲示板と取引所がオンの場合は、どちらも直接接続に
 
 msgid "always on"
 msgstr "常に表示"
+
+#. runtime
+msgid "Wallet view"
+msgstr "ウォレットの表示"
+
+msgid "Simple"
+msgstr "シンプル"
+
+msgid "Detailed"
+msgstr "詳細"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "変わるのは画面に表示される内容だけです。設定がオンやオフになることはありません。"
+
+#. runtime
+msgid "simple or detailed"
+msgstr "シンプルまたは詳細"

@@ -227,6 +227,8 @@ fn every_place() -> Vec<Place> {
             &["подключ", "соедин", "связь", "connect", "сеть", "network", "напрям", "direct", "прокси", "proxy", "интернет", "internet", "блокиров"]),
         place("sync", tr("Sync and checks", "Синхронизация и проверка"), tr("headers, the ZeroRisk receipt, nodes", "заголовки, квитанция ZeroRisk, узлы"),
             &["синхр", "sync", "провер", "check", "verif", "цепоч", "chain", "узел", "узлы", "node", "заголов", "header", "блок", "block", "zerorisk", "квитанц", "receipt", "статус", "status", "догоня"]),
+        place("view", tr("Wallet view", "Вид кошелька"), tr("simple or detailed", "простой или подробный"),
+            &["прост", "simple", "подробн", "detail", "вид кош", "wallet view"]),
         place("appearance", tr("Appearance", "Внешний вид"), tr("theme, colour, language, font", "тема, цвет, язык, шрифт"),
             &["тема", "темн", "theme", "цвет", "color", "colour", "язык", "language", "шрифт", "font", "вид", "appear", "оформ", "dark", "светл", "light"]),
         place("security", tr("Security", "Безопасность"), tr("screenshots and protection", "скриншоты и защита"),
@@ -324,6 +326,8 @@ mod tests {
         assert_eq!(ids("релеи").first(), Some(&"relays"));
         assert_eq!(ids("relays").first(), Some(&"relays"));
         assert_eq!(ids("тема").first(), Some(&"appearance"));
+        assert_eq!(ids("подробный").first(), Some(&"view"));
+        assert_eq!(ids("simple").first(), Some(&"view"));
         assert_eq!(ids("сменить пароль").first(), Some(&"password"));
         assert_eq!(ids("слова").first(), Some(&"password"));
         assert_eq!(ids("синхронизация").first(), Some(&"sync"));

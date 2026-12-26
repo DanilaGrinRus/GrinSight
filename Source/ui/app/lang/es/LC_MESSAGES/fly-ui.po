@@ -12429,3 +12429,20 @@ msgstr "Los anuncios y el exchange, si están activados, también se conectarán
 
 msgid "always on"
 msgstr "siempre visible"
+
+#. runtime
+msgid "Wallet view"
+msgstr "Vista del monedero"
+
+msgid "Simple"
+msgstr "Sencilla"
+
+msgid "Detailed"
+msgstr "Detallada"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "Solo cambia lo que muestran las ventanas. No se activa ni se desactiva ningún ajuste."
+
+#. runtime
+msgid "simple or detailed"
+msgstr "sencilla o detallada"

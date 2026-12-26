@@ -6466,3 +6466,15 @@ msgstr "Доска и биржа, если они включены, тоже б�
 
 msgid "always on"
 msgstr "всегда на экране"
+
+msgid "Wallet view"
+msgstr "Вид кошелька"
+
+msgid "Simple"
+msgstr "Простой"
+
+msgid "Detailed"
+msgstr "Подробный"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "Меняется только то, что видно в окнах. Ни одна настройка не включается и не выключается."

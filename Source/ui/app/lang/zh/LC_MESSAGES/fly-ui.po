@@ -12429,3 +12429,20 @@ msgstr "公告板和交易所如已开启，也会直接连接并看到您的 IP
 
 msgid "always on"
 msgstr "始终显示"
+
+#. runtime
+msgid "Wallet view"
+msgstr "钱包视图"
+
+msgid "Simple"
+msgstr "简洁"
+
+msgid "Detailed"
+msgstr "详细"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "只改变窗口显示的内容，不会打开或关闭任何设置。"
+
+#. runtime
+msgid "simple or detailed"
+msgstr "简洁或详细"
