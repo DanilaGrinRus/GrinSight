@@ -1,7 +1,7 @@
 export enum ThemeName { instrument }
 // Old saved words are mapped in Rust: "vivid" and "mono" read as Honey,
-// "cyan" and "ice" as Emerald.
-export enum Tint { honey, mono, emerald, aurora, forest, day }
+// "emerald", "cyan" and "ice" as Forest.
+export enum Tint { aurora, forest, day, honey }
 
 struct Palette {
     bg: color, card: color, line: color, strong: color,
@@ -18,14 +18,6 @@ export global Theme {
 
     // The picker uses the same colours as the actual surfaces.
     pure function colours(t: Tint) -> Palette {
-        if t == Tint.emerald {
-            return {
-                bg: #0a171b, card: #12272f, line: #2b5560, strong: #427481,
-                text: #ecf9fa, muted: #a5c3c8, accent: #70e1ff, ink: #032033,
-                low: #0a3932, high: #172e51, shade: #287a9e,
-                disabled: #a5c3c8.mix(#12272f, 0.34),
-            };
-        }
         if t == Tint.forest {
             return {
                 bg: #0b1f1d, card: #112f2c, line: #28514c, strong: #5a978e,
@@ -68,9 +60,7 @@ export global Theme {
     out property <brush> backdrop: root.light ? @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high)
         : root.aurora
         ? @linear-gradient(61deg, root.palette.low, #11353a 18%, #101e2e 43%, #151a2c 61%, #2d2549 83%, root.palette.high)
-        : root.tint == Tint.emerald
-            ? @linear-gradient(61deg, root.palette.low, root.bg 40%, #0b1822 65%, root.palette.high)
-            : @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high);
+        : @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high);
     out property <brush> glass: root.light ? @linear-gradient(111deg, #ffffff66, #ffffff38 38%, #ffffff4d 76%, #ffffff66)
         : root.aurora
         ? @linear-gradient(111deg, #c4ffef1e, #bbcfea0b 35%, #b9aeff12 75%, #eeeaff1a)
@@ -186,13 +176,14 @@ export global Theme {
     out property <color> knob-edge: root.light ? #8a7f5a : #ccd4dc;
     public pure function label-for(t: Tint) -> string {
         return t == Tint.aurora ? @tr("Aurora")
-            : t == Tint.forest ? "Forest" : t == Tint.day ? "Day"
-            : t == Tint.emerald ? @tr("Emerald and Ice") : @tr("B/W and Honey");
+            : t == Tint.forest ? @tr("Forest")
+            : t == Tint.day ? @tr("Day") : @tr("B/W and Honey");
     }
     out property <string> tint-label: root.label-for(root.tint);
     public function next-tint() {
-        tint = tint == Tint.aurora ? Tint.honey
-            : tint == Tint.emerald ? Tint.aurora : Tint.emerald;
+        tint = tint == Tint.aurora ? Tint.forest
+            : tint == Tint.forest ? Tint.day
+            : tint == Tint.day ? Tint.honey : Tint.aurora;
     }
 
     public function next() {

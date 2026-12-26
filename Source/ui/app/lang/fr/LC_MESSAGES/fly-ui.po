@@ -4966,8 +4966,13 @@ msgstr "La recherche de votre argent continue : le montant peut augmenter."
 msgid "B/W and Honey"
 msgstr "N&B et miel"
 
-msgid "Emerald and Ice"
-msgstr "Émeraude et glace"
+#. a colour theme
+msgid "Forest"
+msgstr "Forêt"
+
+#. the light colour theme, not a date
+msgid "Day"
+msgstr "Jour"
 
 msgid "Colour"
 msgstr "Couleur"

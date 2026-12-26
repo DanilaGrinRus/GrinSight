@@ -4966,8 +4966,13 @@ msgstr "仍在查找您的资金：金额可能增加。"
 msgid "B/W and Honey"
 msgstr "黑白与蜂蜜"
 
-msgid "Emerald and Ice"
-msgstr "翡翠与冰"
+#. a colour theme
+msgid "Forest"
+msgstr "森林"
+
+#. the light colour theme, not a date
+msgid "Day"
+msgstr "白昼"
 
 msgid "Colour"
 msgstr "颜色"

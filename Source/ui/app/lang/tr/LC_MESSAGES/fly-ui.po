@@ -4966,8 +4966,13 @@ msgstr "Paranız hâlâ aranıyor: tutar artabilir."
 msgid "B/W and Honey"
 msgstr "Siyah beyaz ve bal"
 
-msgid "Emerald and Ice"
-msgstr "Zümrüt ve buz"
+#. a colour theme
+msgid "Forest"
+msgstr "Orman"
+
+#. the light colour theme, not a date
+msgid "Day"
+msgstr "Gündüz"
 
 msgid "Colour"
 msgstr "Renk"

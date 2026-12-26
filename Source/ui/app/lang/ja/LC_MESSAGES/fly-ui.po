@@ -4966,8 +4966,13 @@ msgstr "資金の検索はまだ続いています。金額は増える可能性
 msgid "B/W and Honey"
 msgstr "モノクロとハニー"
 
-msgid "Emerald and Ice"
-msgstr "エメラルドと氷"
+#. a colour theme
+msgid "Forest"
+msgstr "森"
+
+#. the light colour theme, not a date
+msgid "Day"
+msgstr "昼"
 
 msgid "Colour"
 msgstr "色"

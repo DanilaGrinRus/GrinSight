@@ -312,14 +312,13 @@ fn theme_word(name: ThemeName) -> &'static str {
     }
 }
 
-// Keep old preference and backup spellings readable. Save the three
-// canonical values, all of which are understood by earlier clients.
+// Old spellings stay readable in the settings and in a transfer file. Versions
+// up to 0.6.5 skip "forest" and "day" and open in Aurora.
 fn saved_tint(word: &str) -> Option<ui::Tint> {
     match word {
-        "cyan" | "ice" | "emerald" => Some(ui::Tint::Emerald),
+        "forest" | "emerald" | "cyan" | "ice" => Some(ui::Tint::Forest),
         "honey" | "vivid" | "mono" => Some(ui::Tint::Honey),
         "aurora" => Some(ui::Tint::Aurora),
-        "forest" => Some(ui::Tint::Forest),
         "day" => Some(ui::Tint::Day),
         _ => None,
     }
@@ -327,8 +326,7 @@ fn saved_tint(word: &str) -> Option<ui::Tint> {
 
 fn tint_word(tint: ui::Tint) -> &'static str {
     match tint {
-        ui::Tint::Emerald => "emerald",
-        ui::Tint::Honey | ui::Tint::Mono => "honey",
+        ui::Tint::Honey => "honey",
         ui::Tint::Aurora => "aurora",
         ui::Tint::Forest => "forest",
         ui::Tint::Day => "day",

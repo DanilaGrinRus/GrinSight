@@ -299,7 +299,7 @@ fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Re
     live::wire_composer_helpers(app);
     live::wire_commands(app);
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    app.global::<Theme>().set_tint(ui::Tint::Mono);
+    app.global::<Theme>().set_tint(ui::Tint::Honey);
     app.global::<Device>().set_phone(false);
     let market = app.global::<ui::Marketplace>();
     market.set_board_available(true);
@@ -373,7 +373,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
     // The wallet draws only Прибор now, in its tints
     app.global::<Theme>().set_name(ThemeName::Instrument);
     // This build draws the stream, in black and white
-    app.global::<Theme>().set_tint(ui::Tint::Mono);
+    app.global::<Theme>().set_tint(ui::Tint::Honey);
     let market = app.global::<ui::Marketplace>();
     let id = SharedString::from("01".repeat(32));
     for language in ["en", "ru"] {
@@ -1013,7 +1013,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         draw(&window, &dir.join(format!("{tag}{what}-instrument.bmp")))?;
     }
     // Прибор in its other colours
-    for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Aurora, "aurora"), (ui::Tint::Emerald, "emerald")] {
+    for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Aurora, "aurora"), (ui::Tint::Day, "day"), (ui::Tint::Forest, "forest")] {
         app.global::<Theme>().set_tint(tint);
         for (page, sheet, what) in [(0, 0, "login"), (1, 0, "main"), (1, 1, "send"), (1, 16, "settings")] {
             app.set_page(page);
@@ -1024,7 +1024,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         }
     }
     app.set_sheet(0);
-    app.global::<Theme>().set_tint(ui::Tint::Emerald);
+    app.global::<Theme>().set_tint(ui::Tint::Forest);
     // «Ask for GRIN» next to a contact, and «Send GRIN» with a contact chosen
     app.set_page(1);
     app.global::<ui::InvoiceFor>().set_name(tr("Anna", "Аня").into());
@@ -2462,7 +2462,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
             amount: amount.into(), incoming: amount.starts_with('+'), day: tr("Today","Сегодня").into(),
             ..Default::default()
         }).collect()));
-        for (scheme,tint) in [("aurora",ui::Tint::Aurora), ("honey",ui::Tint::Honey), ("ice",ui::Tint::Emerald)] {
+        for (scheme,tint) in [("aurora",ui::Tint::Aurora), ("forest",ui::Tint::Forest), ("day",ui::Tint::Day), ("honey",ui::Tint::Honey)] {
             theme.set_tint(tint);
             for (width,height) in [(360,800),(600,850),(760,850),(1000,850),(1440,900)] {
                 app.global::<Device>().set_phone(width == 360);

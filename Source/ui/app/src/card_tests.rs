@@ -3680,7 +3680,8 @@ fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error
             tile.invoke_accessible_default_action();
             screen.paint(width);
             assert_eq!(theme.get_tint(), tint);
-            assert_eq!(statuses(), common);
+            // one meaning, one colour in the dark themes; the light one has its own
+            assert_eq!(statuses() == common, tint != Tint::Day, "{name}");
             let luminance = |color: slint::Color| {
                 let linear = |byte: u8| {
                     let x = f64::from(byte) / 255.0;
@@ -3695,7 +3696,7 @@ fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error
         button(&app, "ЧБ и мёд")?.invoke_accessible_default_action();
         screen.paint(width);
         assert_eq!(theme.get_tint(), Tint::Honey);
-        theme.set_tint(Tint::Emerald);
+        theme.set_tint(Tint::Forest);
         screen.paint(width);
         button(&app, "Сияние")?.invoke_accessible_default_action();
         assert_eq!(theme.get_tint(), Tint::Aurora);

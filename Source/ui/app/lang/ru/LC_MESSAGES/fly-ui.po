@@ -2100,8 +2100,13 @@ msgstr "Поиск ваших денег ещё идёт: сумма может 
 msgid "B/W and Honey"
 msgstr "ЧБ и мёд"
 
-msgid "Emerald and Ice"
-msgstr "Изумруд и лёд"
+#. a colour theme
+msgid "Forest"
+msgstr "Лес"
+
+#. the light colour theme, not a date
+msgid "Day"
+msgstr "День"
 
 msgid "Colour"
 msgstr "Цвет"
