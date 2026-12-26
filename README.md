@@ -58,6 +58,29 @@ The bundled Mainnet checkpoint covers block **4,149,868**. The wallet verifies h
 
 [Checks and release limitations](Documents/RELEASE-0.6.2.md#en). In particular, OrkoSwap deposit addresses were tested only on a simulated server.
 
+## Code map
+
+The wallet runs as several programs. The window talks to the wallet process, which keeps the keys and signs. The chain, Tor, Nostr and the exchange run as separate processes and never receive the seed.
+
+| Folder | What is inside | Start reading |
+| --- | --- | --- |
+| [`Source/ui`](Source/ui) | The window, built with Slint: layout in `app/ui`, behaviour in `app/src`, translations in `app/lang` | [lib.rs](Source/ui/app/src/lib.rs) |
+| [`Source/paycore`](Source/paycore) | The payment core: keys, journal, signing and the wallet process | [README.md](Source/paycore/wallet/README.md) |
+| [`Source/chain`](Source/chain) | The chain program: peers, headers, blocks and proof verification | [README.md](Source/chain/README.md) |
+| [`Source/onion`](Source/onion) | Payments to a Grin address over Tor | [main.rs](Source/onion/src/main.rs) |
+| [`Source/tor-bridges`](Source/tor-bridges) | Tor bridges: parsing and setup | [lib.rs](Source/tor-bridges/src/lib.rs) |
+| [`Source/transport`](Source/transport) | Nostr, the board and the OrkoSwap exchange | [README.md](Source/transport/README.md) |
+| [`Source/update`](Source/update) | Checking the signature of new releases | [lib.rs](Source/update/src/lib.rs) |
+| [`Source/android`](Source/android) | The Java part of the Android app | [FlyActivity.java](Source/android/java/org/grinsight/fly/FlyActivity.java) |
+| [`Source/installer`](Source/installer) | The Windows installer | [grinsight.iss](Source/installer/grinsight.iss) |
+| [`Source/tools-release`](Source/tools-release) | Building and checking the packages | [README.md](Source/README.md) |
+| [`Source/tools-audit`](Source/tools-audit) | Checks of dependencies and build scripts | [OFFLINE-RELEASE-INPUTS.md](Documents/OFFLINE-RELEASE-INPUTS.md) |
+| [`Source/vendor`](Source/vendor) | Pinned copies of the Grin libraries with our changes | [NOTICE.md](NOTICE.md) |
+| [`Source/docs`](Source/docs) | The rules of the core and the decisions behind them (in Russian) | [README.md](Source/docs/README.md) |
+| [`site`](site) | The website | [index.html](site/en/index.html) |
+
+The programs that produce and check the chain history proofs live in a repository of their own, [GSZKR](https://github.com/DanilaGrinRus/GSZKR).
+
 ## License
 
 GrinSight's own code is available under [MIT](LICENSE). The guides and diagrams use [CC BY 4.0](LICENSE-DOCS.md). Credit DanilaBear as the author. [Third-party components](NOTICE.md) keep their own licences. Packages that include Slint are distributed as a whole under GPL version 3. [Source for 0.6.5](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.5).

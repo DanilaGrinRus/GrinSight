@@ -58,6 +58,29 @@
 
 [Проверки и ограничения выпуска](Documents/RELEASE-0.6.2.md#ru). В частности, получение адресов пополнения OrkoSwap проверено только на тестовом сервере.
 
+## Карта кода
+
+Кошелёк состоит из нескольких программ. Окно обращается к процессу кошелька, который хранит ключи и подписывает. Цепь, Tor, Nostr и биржа работают отдельными процессами и не получают слова кошелька.
+
+| Папка | Что внутри | С чего начать |
+| --- | --- | --- |
+| [`Source/ui`](Source/ui) | Окно кошелька на Slint: разметка в `app/ui`, поведение в `app/src`, переводы в `app/lang` | [lib.rs](Source/ui/app/src/lib.rs) |
+| [`Source/paycore`](Source/paycore) | Платёжное ядро: ключи, журнал, подпись, процесс кошелька | [README.md](Source/paycore/wallet/README.md) |
+| [`Source/chain`](Source/chain) | Программа цепи: пиры, заголовки, блоки, проверка доказательств | [README.md](Source/chain/README.md) |
+| [`Source/onion`](Source/onion) | Платежи на адрес Grin через Tor | [main.rs](Source/onion/src/main.rs) |
+| [`Source/tor-bridges`](Source/tor-bridges) | Мосты Tor: разбор строк и настройка | [lib.rs](Source/tor-bridges/src/lib.rs) |
+| [`Source/transport`](Source/transport) | Nostr, доска объявлений и биржа OrkoSwap | [README.md](Source/transport/README.md) |
+| [`Source/update`](Source/update) | Проверка подписи новых выпусков | [lib.rs](Source/update/src/lib.rs) |
+| [`Source/android`](Source/android) | Часть приложения Android на Java | [FlyActivity.java](Source/android/java/org/grinsight/fly/FlyActivity.java) |
+| [`Source/installer`](Source/installer) | Установщик Windows | [grinsight.iss](Source/installer/grinsight.iss) |
+| [`Source/tools-release`](Source/tools-release) | Сборка и проверка пакетов | [README.md](Source/README.md) |
+| [`Source/tools-audit`](Source/tools-audit) | Проверки зависимостей и сценариев сборки | [OFFLINE-RELEASE-INPUTS.md](Documents/OFFLINE-RELEASE-INPUTS.md) |
+| [`Source/vendor`](Source/vendor) | Закреплённые копии библиотек Grin с нашими правками | [NOTICE.md](NOTICE.md) |
+| [`Source/docs`](Source/docs) | Правила ядра и решения с причинами (на русском) | [README.md](Source/docs/README.md) |
+| [`site`](site) | Сайт | [index.html](site/en/index.html) |
+
+Программы, которые строят и проверяют доказательства истории цепи, лежат в отдельном репозитории [GSZKR](https://github.com/DanilaGrinRus/GSZKR).
+
 ## Лицензия
 
 Собственный код GrinSight распространяется по [MIT](LICENSE), документация и схемы по [CC BY 4.0](LICENSE-DOCS.md). Указывайте автора DanilaBear. [Сторонние компоненты](NOTICE.md) сохраняют свои лицензии. Пакеты со Slint распространяются целиком по GPL версии 3. [Исходники 0.6.5](https://github.com/DanilaGrinRus/GrinSight/tree/v0.6.5).
