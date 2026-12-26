@@ -15,9 +15,9 @@ pub(crate) const FILE: &str = "tor-bridges.txt";
 pub(crate) const MAX_FILE: usize = 60_000;
 #[path = "../../../tor-bridges/src/wallet_file.rs"]
 mod wallet_file;
-pub(crate) use wallet_file::{bridge_lines, built_in, uses_snowflake};
+pub(crate) use wallet_file::{bridge_lines, built_in, starts_slowly};
 pub(crate) use wallet_file::MAX_LINES;
-use wallet_file::{looks_like_a_bridge, HEAD, MAX_LINE};
+use wallet_file::{is_built_in, looks_like_a_bridge, HEAD, MAX_LINE};
 
 /// The user's choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +32,8 @@ pub(crate) enum Mode {
     Own,
     /// WebTunnel bridge lines supplied by the user.
     WebTunnel,
+    /// The built-in meek bridge: very slow, for where nothing else gets through.
+    Meek,
 }
 
 impl Mode {
@@ -43,6 +45,7 @@ impl Mode {
             2 => Some(Mode::Snowflake),
             3 => Some(Mode::Own),
             4 => Some(Mode::WebTunnel),
+            5 => Some(Mode::Meek),
             _ => None,
         }
     }
@@ -55,6 +58,7 @@ impl Mode {
             Mode::Snowflake => 2,
             Mode::Own => 3,
             Mode::WebTunnel => 4,
+            Mode::Meek => 5,
         }
     }
 
@@ -65,6 +69,7 @@ impl Mode {
             Mode::Snowflake => "snowflake",
             Mode::Own => "own",
             Mode::WebTunnel => "webtunnel",
+            Mode::Meek => "meek",
         }
     }
 }
@@ -122,6 +127,7 @@ pub(crate) fn file_text(mode: Mode, own: &str) -> Result<String, OwnError> {
         Mode::Direct => return Ok(String::new()),
         Mode::Obfs4 => built_in("obfs4"),
         Mode::Snowflake => built_in("snowflake"),
+        Mode::Meek => built_in("meek"),
         Mode::Own | Mode::WebTunnel => check_own(own, mode)?,
     };
     if lines.is_empty() {
@@ -144,8 +150,9 @@ pub(crate) fn read_text(text: &str) -> (Mode, String) {
         return (Mode::Direct, String::new());
     }
     match named {
-        Some("obfs4") if lines == built_in("obfs4") => (Mode::Obfs4, String::new()),
-        Some("snowflake") if lines == built_in("snowflake") => (Mode::Snowflake, String::new()),
+        Some("obfs4") if is_built_in("obfs4", &lines) => (Mode::Obfs4, String::new()),
+        Some("snowflake") if is_built_in("snowflake", &lines) => (Mode::Snowflake, String::new()),
+        Some("meek") if is_built_in("meek", &lines) => (Mode::Meek, String::new()),
         _ => (Mode::Own, lines.join("\n")),
     }
 }
@@ -201,6 +208,10 @@ mod tests {
         assert!(obfs4.iter().all(|l| l.starts_with("obfs4 ") && l.contains(" cert=") && l.contains(" iat-mode=")));
         assert!(snowflake.iter().all(|l| l.starts_with("snowflake ") && l.contains(" url=https://") && l.contains(" ice=stun:")));
         assert!(built_in("no-such-kind").is_empty());
+        let meek = built_in("meek");
+        assert!(meek.len() == 1 && meek.iter().all(|l| l.starts_with("meek_lite ") && l.contains(" url=https://") && l.contains(" front=")));
+        // the fronts the Tor Project gives for China come first
+        assert!(snowflake.iter().all(|l| l.contains(" fronts=www.phpmyadmin.net,cdn.zk.mk,")));
         // no line of the lists names a program to start
         assert!(obfs4.iter().chain(snowflake.iter()).all(|l| !l.contains("exec") && !l.contains("ClientTransportPlugin")));
     }
@@ -264,7 +275,7 @@ mod tests {
         assert_eq!(file_text(Mode::Direct, "anything"), Ok(String::new()));
         assert_eq!(read_text(""), (Mode::Direct, String::new()));
         assert_eq!(read_text("# GrinSight: obfs4\n"), (Mode::Direct, String::new()));
-        for mode in [Mode::Obfs4, Mode::Snowflake] {
+        for mode in [Mode::Obfs4, Mode::Snowflake, Mode::Meek] {
             let text = file_text(mode, "").unwrap_or_default();
             assert!(text.starts_with("# GrinSight: "));
             assert_eq!(read_text(&text), (mode, String::new()));
@@ -272,6 +283,11 @@ mod tests {
         }
         assert_eq!(file_text(Mode::Obfs4, "").map(|t| t.lines().count()), Ok(8));
         assert_eq!(file_text(Mode::Snowflake, "").map(|t| t.lines().count()), Ok(3));
+        // the Snowflake bridges saved before the list was renewed keep their name
+        let bundle: serde_json::Value = serde_json::from_str(wallet_file::BUILT_IN).unwrap_or_default();
+        let earlier: Vec<_> = bundle["bridges"]["snowflake"].as_array().into_iter().flatten().filter_map(|l| l.as_str()).collect();
+        assert_eq!(earlier.len(), 2);
+        assert_eq!(read_text(&format!("{HEAD}snowflake\n{}\n", earlier.join("\n"))), (Mode::Snowflake, String::new()));
         let own = file_text(Mode::Own, &format!("{PLAIN}\n{OBFS4}")).unwrap_or_default();
         assert_eq!(read_text(&own), (Mode::Own, format!("{PLAIN}\n{OBFS4}")));
         assert_eq!(file_text(Mode::Own, "no"), Err(OwnError::NotABridge(1)));
@@ -280,7 +296,7 @@ mod tests {
         assert_eq!(read_text(&changed), (Mode::Own, PLAIN.to_string()));
         assert_eq!(read_text(PLAIN), (Mode::Own, PLAIN.to_string()));
         assert_eq!(Mode::of(4), Some(Mode::WebTunnel));
-        assert_eq!(Mode::of(5), None);
+        assert_eq!(Mode::of(6), None);
         assert_eq!(Mode::of(-1), None);
     }
 

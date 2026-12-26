@@ -1731,7 +1731,7 @@ export component OwnSheet inherits Sheet {
 }
 
 // How Tor is reached: directly, or through bridges where Tor is blocked.
-// 0 directly, 1 built-in obfs4, 2 Snowflake, 3 custom lines, 4 WebTunnel.
+// 0 directly, 1 built-in obfs4, 2 Snowflake, 3 custom lines, 4 WebTunnel, 5 meek.
 export component TorSheet inherits Sheet {
     in-out property <int> mode;
     in-out property <string> own;
@@ -1778,11 +1778,15 @@ export component TorSheet inherits Sheet {
             text: "Snowflake"; selected: root.mode == 2; clicked => { root.pick-mode(2); }
         }
         tunnel-mode := Segment {
-            row: root.split-ways ? 1 : 0; col: root.split-ways ? 0 : 3; colspan: root.split-ways ? 3 : 1;
+            row: root.split-ways ? 1 : 0; col: root.split-ways ? 0 : 3; colspan: root.split-ways ? 2 : 1;
             text: "WebTunnel"; selected: root.mode == 4; clicked => { root.pick-mode(4); }
         }
+        Segment {
+            row: root.split-ways ? 1 : 0; col: root.split-ways ? 2 : 4; colspan: root.split-ways ? 2 : 1;
+            text: "meek"; selected: root.mode == 5; clicked => { root.pick-mode(5); }
+        }
         custom-mode := Segment {
-            row: root.split-ways ? 1 : 0; col: root.split-ways ? 3 : 4; colspan: root.split-ways ? 3 : 1;
+            row: root.split-ways ? 1 : 0; col: root.split-ways ? 4 : 5; colspan: root.split-ways ? 2 : 1;
             text: @tr("My own"); wrap-label: true; selected: root.mode == 3; clicked => { root.pick-mode(3); }
         }
     }
@@ -1791,6 +1795,7 @@ export component TorSheet inherits Sheet {
         text: root.mode == 0 ? @tr("Directly — the ordinary way")
             : root.mode == 1 ? @tr("Through built-in obfs4 bridges — the first thing to try")
             : root.mode == 2 ? @tr("Through Snowflake — when obfs4 does not get through")
+            : root.mode == 5 ? @tr("Through meek — very slow, when nothing else gets through")
             : root.mode == 4 && ConnectionCheck.managed ? @tr("Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project.")
             : root.mode == 4 ? @tr("Request WebTunnel bridges at bridges.torproject.org. Paste one complete line per bridge, including url=https://…")
             : @tr("One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot.");

@@ -975,6 +975,12 @@ msgstr "再输入一次"
 msgid "Once signed, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
 msgstr "付款签名后无法取消。请将回复交给账单发出人，由对方完成付款并将其发送到网络。"
 
+msgid "Very slow, the last resort"
+msgstr "非常慢，最后的选择"
+
+msgid "Through meek — very slow, when nothing else gets through"
+msgstr "通过 meek — 非常慢，仅在其他方式都不可用时使用"
+
 msgid "One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot."
 msgstr "请按 Tor 提供的原格式，每行输入一个网桥。可从 bridges.torproject.org 或 Telegram 机器人 @GetBridgesBot 获取新网桥。"
 
@@ -5112,6 +5118,10 @@ msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 m
 msgstr "Tor 经 Snowflake 连接，连接中继可能需要 3 到 5 分钟。请保持钱包打开，无需任何操作。"
 
 #. runtime
+msgid "Through meek · very slow"
+msgstr "通过 meek · 非常慢"
+
+#. runtime
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "经 Snowflake · 较慢：Nostr 最多需要 5 分钟"
 
@@ -5131,8 +5141,8 @@ msgstr "钱包关闭前会完成当前的同步步骤。公共节点或 Tor 较�
 msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
 msgstr "钱包两分钟内未给出余额：链仍在核验，或公共节点、Tor 较慢。请一分钟后再试。"
 
-msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock."
-msgstr "在 Tor 被屏蔽的地方，可通过网桥连接：obfs4、Snowflake、WebTunnel 或您自己的网桥。选择从下次解锁起生效。"
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, meek, WebTunnel or your own. The choice holds from the next unlock."
+msgstr "在 Tor 被屏蔽的地方，可通过网桥连接：obfs4、Snowflake、meek、WebTunnel 或您自己的网桥。选择从下次解锁起生效。"
 
 msgid "Sync the Grin chain through Tor too"
 msgstr "Grin 链也通过 Tor 同步"
@@ -7544,8 +7554,8 @@ msgstr "已恢复钱包：{}。"
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "已恢复钱包：{}。未能恢复：{}（没有空位或文件夹正被占用）。"
 
-msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
-msgstr "否则先尝试普通 Tor，然后是 WebTunnel、obfs4 和 Snowflake"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4, Snowflake and meek"
+msgstr "否则先尝试普通 Tor，然后是 WebTunnel、obfs4、Snowflake 和 meek"
 
 msgid "Groups"
 msgstr "群组"
@@ -7721,8 +7731,8 @@ msgstr "按键"
 msgid "Places of the wallet"
 msgstr "钱包的各个部分"
 
-msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
-msgstr "Tor 和网桥：obfs4、Snowflake、WebTunnel"
+msgid "Tor and bridges: obfs4, Snowflake, meek, WebTunnel"
+msgstr "Tor 和网桥：obfs4、Snowflake、meek、WebTunnel"
 
 msgid "all settings"
 msgstr "全部设置"
@@ -8321,8 +8331,8 @@ msgstr "此名片的副本使用同一代码。重新打开名片即可创建新
 msgid "Revoke all invitations"
 msgstr "撤销所有邀请"
 
-msgid "Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission."
-msgstr "网桥支持 obfs4、Snowflake 或 WebTunnel。直接下载需要授权。"
+msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission."
+msgstr "网桥支持 obfs4、Snowflake、meek 或 WebTunnel。直接下载需要授权。"
 
 msgid "Direct connections reveal your IP to the selected nodes or relays."
 msgstr "直连时，所选节点或中继能看到您的 IP 地址。"

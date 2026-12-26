@@ -152,6 +152,7 @@ fn the_first_start_leads_from_the_greeting_to_creating_a_wallet() -> Result<(), 
         check.set_try_obfs4(false);
         check.set_try_snowflake(false);
         check.set_try_webtunnel(false);
+        check.set_try_meek(false);
         paint();
         assert!(!check.get_try_any());
         assert!(shown(&app, "!  Tick at least one way."));

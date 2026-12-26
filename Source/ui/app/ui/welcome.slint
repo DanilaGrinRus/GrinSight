@@ -323,7 +323,7 @@ export component WelcomeSheet inherits Rectangle {
                             }
                             if ConnectionCheck.available: WelcomeSwitch {
                                 title: @tr("Start with bridges where Tor is blocked");
-                                detail: @tr("Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission.");
+                                detail: @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission.");
                                 on: ConnectionCheck.blocked;
                                 toggled(v) => { ConnectionCheck.choose(v, false); }
                             }

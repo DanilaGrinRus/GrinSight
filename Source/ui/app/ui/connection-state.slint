@@ -149,8 +149,9 @@ export global ConnectionCheck {
     in-out property <bool> try-obfs4: true;
     in-out property <bool> try-snowflake: true;
     in-out property <bool> try-webtunnel: true;
-    out property <bool> try-all: try-direct && try-obfs4 && try-snowflake && try-webtunnel;
-    out property <bool> try-any: try-direct || try-obfs4 || try-snowflake || try-webtunnel;
+    in-out property <bool> try-meek: true;
+    out property <bool> try-all: try-direct && try-obfs4 && try-snowflake && try-webtunnel && try-meek;
+    out property <bool> try-any: try-direct || try-obfs4 || try-snowflake || try-webtunnel || try-meek;
     // WebTunnel bridges asked for at once from the network center,
     // and what the last asking gave
     in property <string> webtunnel-note;

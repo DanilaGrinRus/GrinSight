@@ -401,7 +401,7 @@ fn connection_and_bridges_are_separate_login_targets() -> UiResult {
         tap(&app, tor);
         assert!(bridges.get(), "{lang}");
         assert_eq!(app.get_sheet(), 12);
-        for (method, mode) in [("obfs4", 1), ("Snowflake", 2), ("WebTunnel", 4)] {
+        for (method, mode) in [("obfs4", 1), ("Snowflake", 2), ("WebTunnel", 4), ("meek", 5)] {
             let tab = control(&app, method)?;
             assert!(tab.size().width >= 44.);
             tap(&app, tab);
