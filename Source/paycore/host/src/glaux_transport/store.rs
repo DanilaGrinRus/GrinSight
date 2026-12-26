@@ -59,12 +59,13 @@ pub(super) fn private_mail_dir(path: &Path) -> io::Result<()> {
             if !meta.is_dir() || meta.is_symlink() {
                 return Err(io::ErrorKind::InvalidData.into());
             }
-            // made by an earlier version with the rights of the day
+            // Made by an earlier version with the rights of the day. A USB stick
+            // may have no rights to change; the mail works there all the same.
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
                 if meta.permissions().mode() & 0o077 != 0 {
-                    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
+                    let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700));
                 }
             }
             Ok(())
