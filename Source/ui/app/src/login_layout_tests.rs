@@ -137,6 +137,26 @@ fn the_russian_restore_title_wraps_at_320_pixels() -> Result<(), Box<dyn std::er
 }
 
 #[test]
+fn the_title_of_the_word_check_is_whole_on_a_computer() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("login_layout_tests::the_title_of_the_word_check_is_whole_on_a_computer");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Device>().set_phone(false);
+    app.set_page(2);
+    app.set_create_step(2);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 800));
+    crate::keys_tests::draw(&window);
+    let title = ElementHandle::find_by_element_id(&app, "CreatePage::create-title")
+        .next().ok_or_else(|| TestFailure::new("title of the word check missing"))?;
+    // longer than its column: it takes a second line
+    assert!(title.size().width <= 460. && title.size().height > 40., "{:?}", title.size());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("login_layout_tests::restore_scroll_survives_desktop_resize");
     use slint::platform::PointerEventButton::Left;

@@ -1008,9 +1008,9 @@ export component CreatePage inherits Rectangle {
             alignment: center;
             spacing: 14px;
             HorizontalLayout { alignment: center; Logo { width: 48px; height: 54px; } }
-            Text {
+            create-title := Text {
                 text: step == 0 ? @tr("New wallet") : step == 1 ? @tr("Your recovery words") : @tr("Let's check the words are written down");
-                color: Theme.text; font-size: Device.phone && step == 2 ? 22px : 26px; font-weight: 700; horizontal-alignment: center; wrap: Device.phone ? word-wrap : no-wrap;
+                color: Theme.text; font-size: Device.phone && step == 2 ? 22px : 26px; font-weight: 700; horizontal-alignment: center; min-width: 0px; wrap: word-wrap;
             }
             if step == 0: Muted {
                 text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + (Device.phone
