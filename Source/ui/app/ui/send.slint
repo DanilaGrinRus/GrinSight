@@ -622,7 +622,7 @@ export component SendSheet inherits Sheet {
         more-options := Btn {
             size: S;
             kind: BtnKind.text;
-            link-arrow: false;
+            link-arrow: !root.extra;
             text: root.extra ? @tr("Fewer options") : @tr("More options");
             enabled: !root.busy && !root.choosing;
             clicked => { root.extra-open = !root.extra-open; }
@@ -830,7 +830,7 @@ export component SendSheet inherits Sheet {
     if root.stepped && root.step == 1 && root.one-field: HorizontalLayout {
         alignment: center;
         ways-link := Btn {
-            size: S; kind: BtnKind.text; link-arrow: false;
+            size: S; kind: BtnKind.text; link-arrow: !root.ways-open;
             text: root.ways-open ? @tr("Hide the ways of delivery") : @tr("Another way of delivery");
             enabled: !root.busy;
             clicked => { root.ways-open = !root.ways-open; }

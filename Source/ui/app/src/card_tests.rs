@@ -3689,7 +3689,8 @@ fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error
                 };
                 0.2126 * linear(color.red()) + 0.7152 * linear(color.green()) + 0.0722 * linear(color.blue())
             };
-            let contrast = (luminance(theme.get_accent()) + 0.05) / (luminance(theme.get_on_accent()) + 0.05);
+            let (accent, over) = (luminance(theme.get_accent()), luminance(theme.get_on_accent()));
+            let contrast = (accent.max(over) + 0.05) / (accent.min(over) + 0.05);
             assert!(contrast >= 4.5, "{name}: {contrast}");
             capture(name, "settings")?;
         }

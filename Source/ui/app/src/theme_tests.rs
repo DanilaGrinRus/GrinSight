@@ -17,13 +17,13 @@ fn contrast(a: Color, b: Color) -> f64 {
 }
 
 #[test]
-fn forest_and_day_read_on_every_surface() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("theme_tests::forest_and_day_read_on_every_surface");
+fn words_read_on_every_surface() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("theme_tests::words_read_on_every_surface");
     crate::keys_tests::window()?;
     let app = App::new()?;
     let theme = app.global::<Theme>();
     let mut poor = Vec::new();
-    for tint in [Tint::Forest, Tint::Day] {
+    for tint in [Tint::Aurora, Tint::Forest, Tint::Day, Tint::Honey] {
         theme.set_tint(tint);
         let surfaces = [("bg", theme.get_bg()), ("card", theme.get_card()), ("low", theme.get_page_low()), ("high", theme.get_page_high())];
         let words = [
@@ -35,13 +35,20 @@ fn forest_and_day_read_on_every_surface() -> Result<(), Box<dyn std::error::Erro
             ("kind-services", theme.get_kind_services()), ("kind-jobs", theme.get_kind_jobs()),
             ("market-sell", theme.get_market_sell()), ("brand", theme.get_brand()),
         ];
-        let marks = [("line-strong", theme.get_line_strong()), ("disabled-fg", theme.get_disabled_fg())];
+        // "B/W and Honey" keeps the look it has had: its frames are fainter
+        let marks = if tint == Tint::Honey { vec![] } else { vec![("line-strong", theme.get_line_strong())] };
         let pairs = surfaces.iter().flat_map(|on| {
-            words.iter().map(move |word| (word, on, 4.5)).chain(marks.iter().map(move |mark| (mark, on, 3.0)))
+            // the kinds of listings stand on cards, not on the glow of the page
+            words.iter().filter(|word| !word.0.starts_with("kind-") || matches!(on.0, "bg" | "card"))
+                .map(move |word| (word, on, 4.5)).chain(marks.iter().map(move |mark| (mark, on, 3.0)))
         });
         for (what, on, least) in pairs {
             let ratio = contrast(what.1, on.1);
             if ratio < least { poor.push(format!("{tint:?}: {} on {} is {ratio:.2}, needs {least}", what.0, on.0)); }
+        }
+        if tint != Tint::Honey {
+            let ratio = contrast(theme.get_disabled_fg(), theme.get_disabled_bg());
+            if ratio < 3.0 { poor.push(format!("{tint:?}: a disabled button is {ratio:.2}, needs 3")); }
         }
         for (what, over, under) in [
             ("on-fill", theme.get_on_fill(), theme.get_accent_fill()),

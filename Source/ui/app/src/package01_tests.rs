@@ -730,7 +730,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                 if sheet == 16 {
                     // The colour of Прибор and Language: one row of equal buttons
                     let choices: Vec<_> = ElementHandle::find_by_element_id(&app, "SettingsSheet::tile").collect();
-                    assert_eq!(choices.len(), 3);
+                    assert_eq!(choices.len(), 4);
                     for pair in choices.windows(2) {
                         let (a, b) = (pair.first().checked()?, pair.get(1).checked()?);
                         assert!(a.absolute_position().x + a.size().width <= b.absolute_position().x ||
@@ -827,7 +827,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
     });
     by_id(&app, "SettingsSheet::tile")?;
     ElementHandle::find_by_element_id(&app, "SettingsSheet::tile").nth(1).checked()?.invoke_accessible_default_action();
-    assert_eq!((theme.get_name(), theme.get_tint()), (ThemeName::Instrument, crate::ui::Tint::Honey));
+    assert_eq!((theme.get_name(), theme.get_tint()), (ThemeName::Instrument, crate::ui::Tint::Forest));
     by_id(&app, "SettingsSheet::language-row")?.invoke_accessible_default_action();
     assert!(settings.get_choose_language());
     button(&app, "Français")?.invoke_accessible_default_action();
