@@ -9,7 +9,7 @@
 #[cfg(not(target_os = "android"))]
 mod desktop;
 #[cfg(not(target_os = "android"))]
-pub(crate) use desktop::{choose, choose_existing, downloads, fixed_folder, run, Choice, ON_MAIN_THREAD};
+pub(crate) use desktop::{choose, choose_existing, choose_folder, downloads, fixed_folder, run, Choice, ON_MAIN_THREAD};
 #[cfg(all(not(target_os = "android"), any(test, feature = "qa-tools")))]
 pub(crate) use desktop::use_folder;
 
@@ -97,6 +97,13 @@ mod tests {
         assert!(prepare("qr", &"a".repeat(3000)).is_none());
 
         Ok(())
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn the_system_names_the_downloads_folder() {
+        let dir = super::downloads();
+        assert!(dir.is_some_and(|dir| dir.is_absolute() && dir.is_dir()));
     }
 
     #[test]

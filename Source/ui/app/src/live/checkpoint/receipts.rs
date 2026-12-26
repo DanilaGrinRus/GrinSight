@@ -131,22 +131,44 @@ type Publication = PathBuf;
 #[cfg(target_os = "android")]
 type Publication = std::collections::VecDeque<(&'static str, Vec<u8>)>;
 
+/// A new, non-overwriting folder for one save.
+fn staging(root: Option<PathBuf>, selection: Selection) -> Option<tempfile::TempDir> {
+    tempfile::Builder::new()
+        .prefix(&format!("{}-", selection.stem()))
+        .tempdir_in(root?)
+        .ok()
+        .filter(|dir| dir.path().to_str().is_some())
+}
+
+/// The folder for one save: in Downloads, else where the owner says.
+#[cfg(not(target_os = "android"))]
+fn place(
+    root: Option<PathBuf>,
+    selection: Selection,
+    choose: impl FnOnce() -> crate::export::Choice,
+) -> Result<tempfile::TempDir, ExportOutcome> {
+    use crate::export::Choice;
+    if let Some(dir) = staging(root, selection) {
+        return Ok(dir);
+    }
+    match choose() {
+        Choice::Path(chosen) => staging(Some(chosen), selection).ok_or(ExportOutcome::FolderUnavailable),
+        Choice::Cancelled => Err(ExportOutcome::Cancelled),
+        Choice::Unavailable => Err(ExportOutcome::FolderUnavailable),
+    }
+}
+
 fn publish(
     host: &Client,
     selection: Selection,
     root: Option<PathBuf>,
 ) -> Result<Publication, ExportOutcome> {
-    // A new, non-overwriting folder for each request. An old worker silently
-    // exporting only M3 will fail the reply check and the folder is discarded.
+    // An old worker silently exporting only M3 will fail the reply check and
+    // the folder is discarded.
     #[cfg(not(target_os = "android"))]
-    let root = root.or_else(crate::export::downloads);
-    let dir = tempfile::Builder::new()
-        .prefix(&format!("{}-", selection.stem()))
-        .tempdir_in(root.ok_or(ExportOutcome::FolderUnavailable)?)
-        .map_err(|_| ExportOutcome::FolderUnavailable)?;
-    if dir.path().to_str().is_none() {
-        return Err(ExportOutcome::FolderUnavailable);
-    }
+    let dir = place(root.or_else(crate::export::downloads), selection, crate::export::choose_folder)?;
+    #[cfg(target_os = "android")]
+    let dir = staging(root, selection).ok_or(ExportOutcome::FolderUnavailable)?;
     let reply = host
         .call(
             "host.export_checkpoint",
@@ -352,6 +374,26 @@ pub(in crate::live) fn picked(app: &App, word: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn without_downloads_the_owner_chooses_the_folder() -> crate::checked::TestResult {
+        use crate::checked::Checked;
+        use crate::export::Choice;
+        let save = Selection { height: 4149868, testnet: false, format: Format::Headers, files: HEADERS };
+        let home = tempfile::tempdir().checked()?;
+        let gone = || Some(home.path().join("no such folder"));
+        // a writable folder needs no question: the answer here would refuse the save
+        assert!(place(Some(home.path().into()), save, || Choice::Unavailable).is_ok());
+        for missing in [None, gone()] {
+            let dir = place(missing, save, || Choice::Path(home.path().into()));
+            assert!(dir.is_ok_and(|dir| dir.path().parent() == Some(home.path())));
+        }
+        let refused = |choice: Choice| place(gone(), save, || choice).err();
+        assert_eq!(refused(Choice::Cancelled), Some(ExportOutcome::Cancelled));
+        assert_eq!(refused(Choice::Unavailable), Some(ExportOutcome::FolderUnavailable));
+        assert_eq!(refused(Choice::Path(home.path().join("neither"))), Some(ExportOutcome::FolderUnavailable));
+        Ok(())
+    }
 
     #[test]
     fn a_pair_is_one_request_and_a_single_reply_cannot_complete_it() {

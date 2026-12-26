@@ -59,8 +59,23 @@ pub(crate) fn choose_existing(endings: &[&str], kind_words: &str) -> Choice {
     }
 }
 
-/// The user's Downloads folder, if there is one.
+/// Ask for a folder to save into. Blocks until the user answers.
+pub(crate) fn choose_folder() -> Choice {
+    #[cfg(windows)]
+    return windows_dialog::folder();
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
+    return linux_dialog::folder();
+    #[allow(unreachable_code)]
+    Choice::Unavailable
+}
+
+/// The user's Downloads folder, if there is one. On Windows the system names
+/// it: the owner may keep it on another disk.
 pub(crate) fn downloads() -> Option<PathBuf> {
+    #[cfg(windows)]
+    if let Some(dir) = windows_dialog::downloads().filter(|dir| dir.is_dir()) {
+        return Some(dir);
+    }
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     if let Ok(out) = std::process::Command::new("/usr/bin/xdg-user-dir").arg("DOWNLOAD").output() {
         let dir = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
@@ -125,8 +140,8 @@ mod windows_dialog {
     };
     use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
     use windows::Win32::UI::Shell::{
-        FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT,
-        SIGDN_FILESYSPATH,
+        FOLDERID_Downloads, FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog, SHGetKnownFolderPath, FOS_FILEMUSTEXIST,
+        FOS_FORCEFILESYSTEM, FOS_OVERWRITEPROMPT, FOS_PICKFOLDERS, KF_FLAG_DEFAULT, SIGDN_FILESYSPATH,
     };
 
     /// HRESULT_FROM_WIN32(ERROR_CANCELLED)
@@ -153,6 +168,52 @@ mod windows_dialog {
             unsafe { CoUninitialize() };
         }
         choice
+    }
+
+    pub(super) fn folder() -> Choice {
+        // SAFETY: as in `choose`: COM for this window only, on this thread.
+        let started = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok();
+        let choice = show_folder();
+        if started {
+            // SAFETY: matches the successful start above, on the same thread
+            unsafe { CoUninitialize() };
+        }
+        choice
+    }
+
+    /// Where the system keeps this user's downloads.
+    pub(super) fn downloads() -> Option<PathBuf> {
+        // SAFETY: the folder's id is a constant of the system; the path it
+        // returns is freed once, after reading.
+        unsafe {
+            let path = SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).ok()?;
+            let text = path.to_string();
+            CoTaskMemFree(Some(path.0 as *const core::ffi::c_void));
+            text.ok().map(PathBuf::from)
+        }
+    }
+
+    fn show_folder() -> Choice {
+        // SAFETY: the path the window returns is freed once, after reading.
+        unsafe {
+        let Ok(dialog) = CoCreateInstance::<_, IFileOpenDialog>(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) else {
+            return Choice::Unavailable;
+        };
+        let Ok(options) = dialog.GetOptions() else { return Choice::Unavailable };
+        if dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM).is_err() {
+            return Choice::Unavailable;
+        }
+        match dialog.Show(None) {
+            Ok(()) => {}
+            Err(e) if u32::from_ne_bytes(e.code().0.to_ne_bytes()) == CANCELLED => return Choice::Cancelled,
+            Err(_) => return Choice::Unavailable,
+        }
+        let Ok(item) = dialog.GetResult() else { return Choice::Unavailable };
+        let Ok(path) = item.GetDisplayName(SIGDN_FILESYSPATH) else { return Choice::Unavailable };
+        let text = path.to_string();
+        CoTaskMemFree(Some(path.0 as *const core::ffi::c_void));
+        text.map_or(Choice::Unavailable, |text| Choice::Path(PathBuf::from(text)))
+        }
     }
 
     fn show_open(endings: &[&str], kind_words: &str) -> Choice {
@@ -269,6 +330,16 @@ mod linux_dialog {
         let tries: [(&str, Vec<String>); 2] = [
             ("/usr/bin/zenity", vec!["--file-selection".into(), format!("--filename={start}"), format!("--file-filter={filter}")]),
             ("/usr/bin/kdialog", vec!["--getopenfilename".into(), start.clone(), filter.clone()]),
+        ];
+        ask(tries)
+    }
+
+    /// The same two programs, asked for a folder.
+    pub(super) fn folder() -> Choice {
+        let start = format!("{}/", super::downloads().unwrap_or_default().to_string_lossy());
+        let tries: [(&str, Vec<String>); 2] = [
+            ("/usr/bin/zenity", vec!["--file-selection".into(), "--directory".into(), format!("--filename={start}")]),
+            ("/usr/bin/kdialog", vec!["--getexistingdirectory".into(), start]),
         ];
         ask(tries)
     }
