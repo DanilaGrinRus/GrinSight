@@ -690,7 +690,7 @@ export component Login inherits Rectangle {
             HorizontalLayout {
                 alignment: center;
                 Text { text: "Grin"; color: Theme.text; font-size: 34px; font-weight: 700; }
-                Text { text: "Sight"; color: #F5B800; font-size: 34px; font-weight: 700; }
+                Text { text: "Sight"; color: Theme.brand; font-size: 34px; font-weight: 700; }
             }
             // Leave the first-run connection and node controls visible in short windows.
             if !root.short-options: HorizontalLayout {
@@ -707,7 +707,7 @@ export component Login inherits Rectangle {
                             accessible-role: none;
                             font-size: 20px;
                             font-weight: i < 7 ? 700 : 400;
-                            color: i < 7 ? #F5B800.mix(#FFF6CC, 1 - self.glow) : Theme.muted.mix(#FFFFFF, 1 - self.glow * 0.85);
+                            color: i < 7 ? Theme.brand.mix(Theme.brand-shine, 1 - self.glow) : Theme.muted.mix(Theme.words-shine, 1 - self.glow * 0.85);
                         }
                     }
                 }

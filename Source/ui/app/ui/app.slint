@@ -1273,7 +1273,7 @@ export component App inherits Window {
             peer-check-compare => { root.open-peer-check-code(root.chat-index); }
         }
         if root.page == 5 || root.history-overlay: Rectangle {
-            background: root.history-overlay ? #000000a0 : transparent;
+            background: root.history-overlay ? Theme.scrim : transparent;
             TouchArea { }
             OpsPage {
                 cancel-error: OpCancel.error;
@@ -2236,7 +2236,7 @@ export component App inherits Window {
         // O73: what a "?" says, over everything, at the size of ordinary text
         // O75: a phone's actions on one contact, from the bottom of the screen
         if root.menu-for >= 0 && root.menu-for < root.contacts.length: Rectangle {
-            background: #000000a0;
+            background: Theme.scrim;
             TouchArea { clicked => { root.menu-for = -1; } }
             Rectangle {
                 x: 0px;
@@ -2285,7 +2285,7 @@ export component App inherits Window {
         }
         // O75: deleting a contact is asked in a window of its own
         if root.remove-asking >= 0 && root.remove-asking < root.contacts.length: Rectangle {
-            background: #000000b0;
+            background: Theme.scrim-deep;
             TouchArea { clicked => { root.remove-asking = -1; } }
             Card {
                 width: min(460px, root.width - 32px);
@@ -2320,7 +2320,7 @@ export component App inherits Window {
             }
         }
         if root.clear-asking >= 0 && root.clear-asking < root.contacts.length: Rectangle {
-            background: #000000b0;
+            background: Theme.scrim-deep;
             TouchArea { clicked => { root.clear-asking = -1; } }
             Card {
                 width: min(460px, root.width - 32px);
@@ -2364,7 +2364,7 @@ export component App inherits Window {
         }
         if ConnectionCheck.open: ConnectionCheckSheet { }
         if Settings.choose-language && !(root.page == 0 && Onboarding.open): Rectangle {
-            background: #000000b0;
+            background: Theme.scrim-deep;
             TouchArea { }
             Card {
                 width: min(352px, parent.width - 24px);
@@ -2533,7 +2533,7 @@ export component App inherits Window {
             }
         }
         if Help.open: Rectangle {
-            background: #000000b0;
+            background: Theme.scrim-deep;
             TouchArea { clicked => { Help.open = false; } }
             help-card := Card {
                 width: min(560px, root.width - 32px);

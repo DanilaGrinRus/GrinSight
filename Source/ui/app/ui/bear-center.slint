@@ -251,8 +251,8 @@ export component BearMap inherits Rectangle {
     private property <length> left: small ? side * 0.48 : side * 0.44;
     private property <length> ty: gap * 0.85;
     private property <length> dy: gap * 3.65;
-    private property <color> violet: #b494f2;
-    private property <color> aqua: #48d6c6;
+    private property <color> violet: Theme.route-tor-line;
+    private property <color> aqua: Theme.route-direct-line;
     private property <int> highlight: -1;
     private property <bool> mail-on: Glaux.available && Glaux.enabled && !ConnectionCheck.pending && !ConnectionCheck.glaux-paused;
     private property <bool> mail-ready: mail-on && Glaux.known && Glaux.problem == ""

@@ -388,7 +388,7 @@ export component Dashboard inherits Rectangle {
             width: parent.width - self.x;
             height: flow-header.height;
             background: Theme.glass;
-            Rectangle { y: 0px; height: 1px; background: #ffffff25; }
+            Rectangle { y: 0px; height: 1px; background: Theme.hairline; }
         }
         HorizontalLayout {
         width: parent.width;
@@ -933,7 +933,7 @@ export component Dashboard inherits Rectangle {
         }
         if Commands.open: CommandPanel {
             drop-shadow-blur: 28px;
-            drop-shadow-color: #00000099;
+            drop-shadow-color: Theme.cast-panel;
             x: flow-command.absolute-position.x - root.absolute-position.x;
             y: flow-command.absolute-position.y - root.absolute-position.y + flow-command.height + 6px;
             width: min(max(460px, min(640px, flow-command.width)), root.width - self.x - 16px);
@@ -1093,7 +1093,7 @@ export component Dashboard inherits Rectangle {
                     CommandLine { compact: root.width < 980px; horizontal-stretch: 1; }
                     if Commands.open: CommandPanel {
             drop-shadow-blur: 28px;
-            drop-shadow-color: #00000099;
+            drop-shadow-color: Theme.cast-panel;
         }
                     HorizontalLayout {
                         Text { text: @tr("Feed"); color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }

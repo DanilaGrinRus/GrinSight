@@ -64,7 +64,7 @@ export component ModuleTile inherits Rectangle {
         : root.route == "direct" ? @tr("Direct") : root.route == "tor" ? @tr("via Tor") : @tr("Ready to use");
     // Module colours identify the action. The dot and status describe connectivity.
     private property <color> accent: !root.available || !root.active ? Theme.muted
-        : Theme.aurora ? (root.sign == Icons.swap ? #c3acff : #62e2d5) : Theme.accent;
+        : root.sign == Icons.swap ? Theme.module-swap : Theme.module-board;
     private property <bool> raised: root.available && (area.has-hover || focus.has-focus);
     height: 72px;
     horizontal-stretch: 1;

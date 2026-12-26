@@ -645,7 +645,7 @@ export component PeoplePage inherits Rectangle {
         }
     }
     if root.filters || root.picking || root.menu-open || root.adding: Rectangle {
-        background: #0009;
+        background: Theme.scrim-popover;
         TouchArea { clicked => { root.close-popover(); } }
         Rectangle {
             width: root.filters && !root.compact ? min(430px, root.width * 0.4) - 24px : min(450px, parent.width); height: min(parent.height, content.preferred-height + 28px);

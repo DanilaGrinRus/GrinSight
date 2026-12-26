@@ -6,7 +6,7 @@ export enum Tint { honey, mono, emerald, aurora }
 struct Palette {
     bg: color, card: color, line: color, strong: color,
     text: color, muted: color, accent: color, ink: color,
-    low: color, high: color, shade: color,
+    low: color, high: color, shade: color, disabled: color,
 }
 
 export global Theme {
@@ -21,6 +21,7 @@ export global Theme {
                 bg: #0a171b, card: #12272f, line: #2b5560, strong: #427481,
                 text: #ecf9fa, muted: #a5c3c8, accent: #70e1ff, ink: #032033,
                 low: #0a3932, high: #172e51, shade: #287a9e,
+                disabled: #a5c3c8.mix(#12272f, 0.34),
             };
         }
         if t == Tint.aurora {
@@ -28,12 +29,14 @@ export global Theme {
                 bg: #0e1723, card: #192536, line: #3a4b61, strong: #5c718a,
                 text: #f4f7ff, muted: #becde0, accent: #ffc61a, ink: #1a1300,
                 low: #10433f, high: #473368, shade: #8c6008,
+                disabled: #becde0.mix(#192536, 0.34),
             };
         }
         return {
             bg: #0e0f10, card: #1b1c1e, line: #303236, strong: #4d5055,
             text: #f5f6f7, muted: #adb0b5, accent: #ffbf32, ink: #211500,
             low: #1d180e, high: #2a2212, shade: #90590c,
+            disabled: #adb0b5.mix(#1b1c1e, 0.34),
         };
     }
     private property <Palette> palette: root.colours(root.tint);
@@ -69,7 +72,12 @@ export global Theme {
     out property <color> soft: root.accent.with-alpha(0.12);
     out property <color> line-strong: root.palette.strong;
     out property <color> disabled-bg: root.card.mix(root.bg, 0.3);
-    out property <color> disabled-fg: root.muted.mix(root.card, 0.34);
+    out property <color> disabled-fg: root.palette.disabled;
+    // `accent` is for words, frames and small marks, with `on-accent` over it.
+    // The main button has a fill, words and an edge of its own.
+    out property <color> accent-fill: root.accent;
+    out property <color> on-fill: root.on-accent;
+    out property <color> fill-edge: transparent;
     // A stronger tint only on the balance, with opaque stops behind the digits.
     out property <brush> balance-panel: root.aurora
         ? @linear-gradient(113deg, #143d3e, root.card 52%, #352b53)
@@ -88,6 +96,59 @@ export global Theme {
     out property <color> failure: #FF9A9E;
     out property <color> warn: root.state-alert;
     out property <color> warn-soft: root.warn.with-alpha(0.13);
+    out property <color> warn-well: #2A2108;
+    out property <color> verified-well: #3DDC971A;
+    // errors and dangerous buttons
+    out property <color> danger-text: #FF9A9E;
+    out property <color> danger-strong: #FF786F;
+    out property <color> danger-fill: #D93A40;
+    out property <color> on-danger: white;
+    out property <color> danger-line: #7A2E33;
+    out property <color> step-broken: #E5534B;
+    // the two ways of the connection: through Tor, and directly
+    out property <color> route-tor: #bc9aff;
+    out property <color> route-tor-line: #b494f2;
+    out property <color> route-tor-soft: #baa4f5;
+    out property <color> route-tor-bright: #c4a4ff;
+    out property <color> route-tor-mark: #aa89ed;
+    out property <color> route-direct: #62dcd4;
+    out property <color> route-direct-line: #48d6c6;
+    out property <color> route-direct-soft: #63d3cb;
+    out property <color> route-direct-well: #4fdbce15;
+    // the signs of the board and the exchange, the kinds of listings, a sale
+    out property <color> module-board: root.aurora ? #62e2d5 : root.accent;
+    out property <color> module-swap: root.aurora ? #c3acff : root.accent;
+    out property <color> kind-services: #B48CFF;
+    out property <color> kind-jobs: #FF9A5A;
+    out property <color> market-sell: #FF8A8A;
+    // the name of the wallet
+    out property <color> brand: #F5B800;
+    out property <color> brand-shine: #FFF6CC;
+    out property <color> words-shine: #FFFFFF;
+    // the dimmed page under a window
+    out property <color> scrim: #000000a0;
+    out property <color> scrim-deep: #000000b0;
+    out property <color> scrim-popover: #00000099;
+    out property <color> scrim-ways: #05060899;
+    out property <color> window-edge: root.aurora ? #94a8c4 : root.line;
+    out property <color> wave: root.aurora ? #cdb6ff : root.accent;
+    // shadows under floating panels
+    out property <color> cast: #00000066;
+    out property <color> cast-float: #00000080;
+    out property <color> cast-panel: #00000099;
+    out property <color> cast-knob: #00000050;
+    // the light on the rims of buttons and switches
+    out property <color> hairline: #ffffff25;
+    out property <color> swatch-edge: #ffffff36;
+    out property <bool> has-header-shine: root.aurora;
+    out property <brush> header-shine: @linear-gradient(90deg, #defcee99, #ffffff18 44%, #eee7ff88);
+    out property <brush> press-depth: @linear-gradient(180deg, #00000054 0%, #00000022 14%, #0000000a 85%, #ffffff15 100%);
+    out property <brush> gloss-bright: @linear-gradient(180deg, #ffffff98 0%, #ffffff42 4%, #ffffff09 47%, #00000010 93%, #00000062 100%);
+    out property <brush> gloss: @linear-gradient(180deg, #ffffff36 0%, #ffffff16 5%, #ffffff08 87%, #00000042 100%);
+    out property <brush> gloss-hover: @linear-gradient(180deg, #ffffff4c 0%, #ffffff20 5%, #ffffff08 87%, #00000042 100%);
+    out property <brush> switch-groove: @linear-gradient(180deg, #00000053 0%, #00000008 20%, #ffffff08 88%, #ffffff39 100%);
+    out property <brush> knob: @linear-gradient(180deg, #ffffff, #d2d9e1);
+    out property <color> knob-edge: #ccd4dc;
     public pure function label-for(t: Tint) -> string {
         return t == Tint.aurora ? @tr("Aurora")
             : t == Tint.emerald ? @tr("Emerald and Ice") : @tr("B/W and Honey");

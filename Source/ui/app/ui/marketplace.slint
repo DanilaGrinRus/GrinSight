@@ -989,7 +989,7 @@ component ListingCard inherits Rectangle {
     // a text longer than about four lines is folded until asked for
     private property <bool> long: root.listing.description.character-count > 240;
     private property <color> mark: root.listing.category == "sell" ? Theme.state-ok : root.listing.category == "buy" ? Theme.state-busy
-        : root.listing.category == "trade" ? Theme.accent : root.listing.category == "services" ? #B48CFF : root.listing.category == "jobs" ? #FF9A5A : Theme.muted;
+        : root.listing.category == "trade" ? Theme.accent : root.listing.category == "services" ? Theme.kind-services : root.listing.category == "jobs" ? Theme.kind-jobs : Theme.muted;
     background: Theme.card;
     border-radius: Theme.corner(16px);
     border-width: 1px;

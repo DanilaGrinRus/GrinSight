@@ -559,7 +559,7 @@ export component ContactPhraseFeedback inherits Text {
         : root.phrase == 5 ? @tr("The phrase check is unavailable")
         : root.phrase == 6 ? @tr("Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking.")
         : "";
-    color: root.phrase == 3 ? #FF786F : root.phrase <= 2 ? Theme.muted : Theme.warn;
+    color: root.phrase == 3 ? Theme.danger-strong : root.phrase <= 2 ? Theme.muted : Theme.warn;
     font-size: 13px;
     wrap: word-wrap;
     min-width: 0px;
@@ -606,7 +606,7 @@ export component ContactCheckAction inherits Rectangle {
         size: S;
         accessible-label: root.phrase == 1 ? @tr("Checking the phrase…") : @tr("check code does not match — check the address");
         enabled: root.phrase != 1;
-        ink: root.phrase == 1 ? Theme.muted : #FF786F;
+        ink: root.phrase == 1 ? Theme.muted : Theme.danger-strong;
         clicked => { if root.phrase != 1 { root.compare(); } }
     }
     if !root.active-result: IconBtn {
@@ -707,7 +707,7 @@ export component ChatPage inherits Rectangle {
                     min-width: 0px;
                     spacing: 2px;
                     Text { text: root.name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
-                    if root.show-manual-check && root.mismatch: Text { text: "! " + @tr("check code does not match — check the address"); color: #FF786F; font-size: 12px; overflow: elide; }
+                    if root.show-manual-check && root.mismatch: Text { text: "! " + @tr("check code does not match — check the address"); color: Theme.danger-strong; font-size: 12px; overflow: elide; }
                     if root.show-manual-check && root.checked && !root.mismatch: Text {
                         text: "✓ " + @tr("Contact verified");
                         color: Theme.state-ok;

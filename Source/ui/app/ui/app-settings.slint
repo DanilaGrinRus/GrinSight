@@ -20,7 +20,7 @@ import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns } from "settin
 export component WalletStatusChip inherits Chip {
     in property <bool> verified;
     fg: verified ? Theme.state-ok : Theme.text;
-    fill: verified ? #3DDC971A : Theme.line;
+    fill: verified ? Theme.verified-well : Theme.line;
     height: 24px;
 }
 
@@ -490,7 +490,7 @@ export component SettingsSheet inherits Sheet {
                                         border-radius: 10px;
                                         background: Theme.swatch(t);
                                         border-width: 1px;
-                                        border-color: #ffffff36;
+                                        border-color: Theme.swatch-edge;
                                     }
                                 }
                                 Text { text: tile.label; overflow: elide; color: Theme.text; font-size: 12px; horizontal-alignment: center; }
