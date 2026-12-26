@@ -32,7 +32,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 0.5.1: a contact card or a QR picture saved where the owner chooses. The
+ * A contact card or a QR picture saved where the owner chooses. The
  * window leaves the bytes and a request (name and type) in the app's private
  * files; the system's window of places is opened only while the activity is in
  * front, and the result is left for the window as one word.

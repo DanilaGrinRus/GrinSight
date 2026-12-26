@@ -216,7 +216,7 @@ fn maturity_details_say_how_long_to_wait_and_show_a_wallet_error() {
     assert!(details.rows().any(|row| row.tone == 3 && row.value.contains("Wait 19 blocks") && !row.value.contains("Settings")));
 }
 
-/// 0.4.6: the line about the history before the starting point.
+/// The line about the history before the starting point.
 #[test]
 fn the_history_before_the_point_has_a_line_only_when_the_chain_speaks_of_it() -> crate::checked::TestResult {
     use crate::checked::Checked;
@@ -523,7 +523,7 @@ fn too_many_key_branches_are_a_trouble() {
     assert_eq!(troubles(&f), vec![Trouble { kind: Kind::BranchBudget, detail: String::new() }]);
     let (what, help) = words(Kind::BranchBudget);
     assert!(what.contains("branches") && help.contains("100"));
-    // 0.5.3: the same words in another wallet
+    // The same words in another wallet
     f.branch_budget_exceeded = false;
     f.keys_used_elsewhere = true;
     assert_eq!(troubles(&f), vec![Trouble { kind: Kind::KeysElsewhere, detail: String::new() }]);

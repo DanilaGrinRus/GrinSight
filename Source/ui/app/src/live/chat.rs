@@ -84,7 +84,7 @@ pub(crate) fn when(at: u64, now: u64) -> String {
     }
 }
 
-/// 0.5.2: when a message or a payment of a conversation was, in the local
+/// When a message or a payment of a conversation was, in the local
 /// time of this computer: the date and the time, the year only when it is
 /// not this one.
 pub(crate) fn chat_time(at: u64, now: u64) -> String {
@@ -124,9 +124,9 @@ pub(crate) struct Plaque {
     pub(super) text: String,
     pub(super) state: String,
     pub(super) warn: bool,
-    /// 0.5.0: a payment from the contact stands on the contact's side.
+    /// A payment from the contact stands on the contact's side.
     pub(super) incoming: bool,
-    /// 0.5.2B: the amount, to tell a request it answers.
+    /// The amount, to tell a request it answers.
     pub(super) value: u64,
 }
 
@@ -337,7 +337,7 @@ pub(super) fn day_words(at: u64, now: u64) -> String {
 /// The whole conversation for the screen (O75): the messages, the payments
 /// to the contact among them by time, and a line for each day.
 pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) -> Vec<ChatLine> {
-    // 0.5.2B: the answers to requests are not lines of their own: the card
+    // The answers to requests are not lines of their own: the card
     // of the request says them. Only the payer declines, only the asker cancels.
     let answers: Vec<(bool, String, &str)> = lines.iter()
         .filter_map(|(out, _, words, _)| payment_request::read_answer(words).map(|(id, said)| (*out, id, said))).collect();
@@ -353,7 +353,7 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
     let mut events: Vec<(u64, ChatLine)> = Vec::with_capacity(lines.len());
     for (out, at, words, state) in lines {
         if payment_request::read_answer(words).is_some() { continue; }
-        // 0.5.3 (N3): a group's message is shown in the group, not here
+        // A group's message is shown in the group, not here
         if super::groups::is_group(words) { continue; }
         let Some(ask) = payment_request::read_ask(words) else {
             events.push((*at, chat_line(*out, *at, words, state, now, glaux)));
@@ -426,7 +426,7 @@ pub(crate) fn chat_view(lines: &[Said], pays: &[Plaque], now: u64, glaux: bool) 
 /// `foreign_text` (О1–О5), the state honest (О10).
 pub(super) fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, glaux: bool) -> ChatLine {
     let (state, warn) = match (out, state) {
-        // 0.5.2: brought back from the owner's contact book
+        // Brought back from the owner's contact book
         (_, "archived") => (tr("from the archive", "из архива"), false),
         (false, _) => ("", false),
         (true, "relay_accepted") if glaux => (tr("Contact’s wallet accepted the message", "Кошелёк контакта принял сообщение"), false),
@@ -434,7 +434,7 @@ pub(super) fn chat_line(out: bool, at: u64, words: &str, state: &str, now: u64, 
         (true, "expired") => (tr("not sent: the delivery window closed", "не отправлено: окно доставки закрылось"), true),
         (true, _) => (tr("waiting to be delivered", "ждёт доставки"), false),
     };
-    // 0.5.2: an invitation to a direct channel is a card of the conversation, not a line of letters
+    // An invitation to a direct channel is a card of the conversation, not a line of letters
     if glaux::signed_invite(words.trim()) {
         return ChatLine { mine: out, text: words.trim().into(), when: chat_time(at, now).into(), state: state.into(), warn, kind: 3, link: Default::default() };
     }

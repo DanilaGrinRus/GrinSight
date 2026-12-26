@@ -99,9 +99,9 @@ export component App inherits Window {
     in-out property <int> page: 0;
     // the phone: the part of the wallet page shown, and the opened mark of its header
     in-out property <int> phone-tab: 0;
-    // 0.5.3: the filter of the feed outlives a lock and a change of wallet
+    // The filter of the feed outlives a lock and a change of wallet
     in-out property <int> flow-kind: 0;
-    // 0.5.3: another wallet is being opened from the feed: its name, while the
+    // Another wallet is being opened from the feed: its name, while the
     // window covers the page of the password; emptied once it is open or failed
     in-out property <string> switching;
     in-out property <bool> phone-status;
@@ -166,14 +166,14 @@ export component App inherits Window {
         // 0.5.2B-ref: the first window opens once a wallet has been created or
         // restored (live.rs arms it), when that wallet is opened; after that it
         // is found in Help ("Where is the first window?")
-        // 0.5.3: the wallet chosen in the feed is open, or the opening went
+        // The wallet chosen in the feed is open, or the opening went
         // to another page (the backup of a new wallet): the cover goes
         if root.page != 0 { root.switching = ""; }
         if root.page == 1 && Welcome.armed {
             // Setup is always available in the network center. Do not ask twice.
             Welcome.armed = false; Welcome.step = 0; Welcome.open = !Onboarding.answered;
         }
-        // 0.5.3: the Nostr key asked for in the first-start window, made once
+        // The Nostr key asked for in the first-start window, made once
         // the new wallet is open
         if root.page == 1 && Onboarding.key-due {
             Onboarding.key-due = false;
@@ -194,7 +194,7 @@ export component App inherits Window {
     in property <[int]> ask;
     in-out property <string> flow-error;
     callback make(string, string, bool);
-    // 0.5.2: 12, 18 or 24 words for a new wallet
+    // 12, 18 or 24 words for a new wallet
     in-out property <int> new-word-count: 24;
     callback check(string, string, string);
     callback restore(string, string, string, bool);
@@ -360,7 +360,7 @@ export component App inherits Window {
     callback contact-edit(int);
     callback contact-compare(int);
     in property <bool> contact-editing;
-    // 0.5.0: the contact's window was opened to compare the check code
+    // The contact's window was opened to compare the check code
     in-out property <bool> contact-comparing;
     in property <bool> contact-peer-check-hint;
     in property <int> contact-edit-phrase;
@@ -432,7 +432,7 @@ export component App inherits Window {
         if root.observation-kernel != "" { root.refresh-observation(); }
     }
     Timer { interval: 3s; running: root.observation-kernel != ""; triggered => { root.refresh-observation(); } }
-    // 0.5.0: by the place in `all-ops` and in `ops`: the payment has a card of its own on the main screen
+    // By the place in `all-ops` and in `ops`: the payment has a card of its own on the main screen
     in property <[bool]> op-carded;
     // the wallet's outputs, the owner's marks and the choice for a payment (O51)
     in property <[OutLine]> outs;
@@ -454,7 +454,7 @@ export component App inherits Window {
     callback outs-unpick();
     // the history hidden in this window (O50)
     in property <int> ops-hidden;
-    // 0.5.3B: the journal's tiles
+    // The journal's tiles
     in property <string> ops-came;
     in property <string> ops-went;
     in property <int> ops-under-way;
@@ -472,11 +472,11 @@ export component App inherits Window {
     callback choose-transfer-path();
     callback save-transfer-file(string, string, string, string);
     in-out property <int> transfer-mode;
-    // 0.6.0: the three ways of delivery by name are shown in "Send"; folded again when it closes
+    // The three ways of delivery by name are shown in "Send"; folded again when it closes
     in-out property <bool> send-ways-open;
     in property <[int]> send-recent;
     in property <[string]> transfer-found;
-    // 0.5.9: what is known of the last checked copy of this wallet
+    // What is known of the last checked copy of this wallet
     in property <string> transfer-last;
     in property <bool> transfer-found-other;
     callback choose-transfer-source();
@@ -498,7 +498,7 @@ export component App inherits Window {
     changed send-includes-fee => { root.send-quote(); }
     changed send-auto-fee => { root.send-quote(); }
     changed spend-kept => { root.send-quote(); }
-    // 0.5.3B: «back»: a window opened from another one (settings, the
+    // «back»: a window opened from another one (settings, the
     // address book…) returns there when it closes, not to the main screen
     private property <int> sheet-was;
     private property <int> sheet-back;
@@ -517,7 +517,7 @@ export component App inherits Window {
             ? root.invoice-detail-index(root.inv-recorded-op) : -1;
         if root.sheet-was == 23 || root.sheet-was == 27 { ChatRequests.close-card(); }
         if root.sheet != 0 && root.sheet-was != 0 && root.sheet != root.sheet-was {
-            // 0.5.3B: the text of a payment (2), its signing (3) and an incoming
+            // The text of a payment (2), its signing (3) and an incoming
             // payment (5) are the next step of a payment, put there by the wallet,
             // not a window opened from another: closed, they do not bring the
             // form before them back (a sent payment looked as if it had not gone)
@@ -549,14 +549,14 @@ export component App inherits Window {
     private property <bool> may-pick-send-contact: (root.page == 1 || root.page == 4) && root.sheet == 1 && !Settings.by-hand && !root.sheet-busy && !root.send-contact-retry;
     changed may-pick-send-contact => { if (!root.may-pick-send-contact) { root.send-contact-picker = false; } }
     callback op-show(int);
-    // 0.5.3B: a payment Tor did not take, sent over Tor again
+    // A payment Tor did not take, sent over Tor again
     callback op-tor-retry(int);
-    /// 0.6.0: the review before signing, opened from the steps of a payment.
+    /// The review before signing, opened from the steps of a payment.
     callback op-sign(int);
     callback open-chat(int);
     // O63: on a wide window a chosen contact's conversation stays on the main screen
     out property <bool> chat-inline: root.width >= 760px || (People.open && !Device.phone);
-    // 0.5.1G: with the modules in a window of their own the thread is read there
+    // With the modules in a window of their own the thread is read there
     out property <bool> board-thread-visible: !root.private-screen && !ConnectionCheck.reviewing && !ConnectionCheck.center-open && root.page == 1 && root.sheet == 0 && Marketplace.board-enabled && !Marketplace.apart-open
         && Marketplace.thread-listing != "" && !Marketplace.hidden-open && !Marketplace.glaux-confirm && Marketplace.pending-action == ""
         && !WalletGuideData.open && !Help.open && !root.secret-covered;
@@ -591,10 +591,10 @@ export component App inherits Window {
     callback contacts-remove-all();
     callback contacts-add-list(string, string);
     in property <string> contacts-note;
-    // 0.5.2: the contact book, saved and brought back from Recovery
+    // The contact book, saved and brought back from Recovery
     // (with the conversations, with the owner's own card, the file's password or nothing)
     callback contacts-save-book(bool, bool, string, bool, string);
-    // 0.5.3B «My»: contacts, message key, payment address, settings, sealed, wallet password
+    // Contacts, message key, payment address, settings, sealed, wallet password
     callback my-backup(bool, bool, bool, bool, bool, string);
     // (the text of a book, the file's password or nothing)
     callback contacts-add-book(string, string, string, bool);
@@ -604,7 +604,7 @@ export component App inherits Window {
     // O70: a conversation in a window of its own (a computer only), and
     // why one did not open
     callback chat-apart(int);
-    // 0.5.3: the address book in a window of its own, on a computer
+    // The address book in a window of its own, on a computer
     callback address-book();
     in property <string> apart-note;
     // for the sample screens: the conversation that is open on the main screen
@@ -616,7 +616,7 @@ export component App inherits Window {
     // whose deletion is asked; the contact whose actions a phone shows
     in property <int> chat-index: -1;
     in-out property <int> remove-asking: -1;
-    // 0.5.2: the conversation with a contact cleared on this device
+    // The conversation with a contact cleared on this device
     in-out property <int> clear-asking: -1;
     in-out property <bool> clear-notify;
     callback chat-clear(int, bool);
@@ -625,11 +625,11 @@ export component App inherits Window {
     callback set-auto(bool);
     callback change-password(string, string, string);
     callback show-words(string);
-    // 0.5.0: the message key for the password (sheet 25), or a key brought from another wallet
+    // The message key for the password (sheet 25), or a key brought from another wallet
     callback show-key(string);
     callback import-key(string, string);
     callback delete-wallet(string);
-    // 0.5.3: the name of the open wallet, as the window shows it
+    // The name of the open wallet, as the window shows it
     callback rename-wallet(string);
     in property <string> files-path;
     in property <string> guard-path;
@@ -684,7 +684,7 @@ export component App inherits Window {
     in property <string> wallet-name;
     in property <string> network;
     in property <string> balance;
-    // 0.5.1G: the modules window shows the same spendable GRIN
+    // The modules window shows the same spendable GRIN
     changed balance => { Marketplace.wallet-balance = root.balance; }
     in property <string> balance-note;
     in property <string> incoming;
@@ -790,7 +790,7 @@ export component App inherits Window {
     in property <string> problems-collapsed-more;
     in property <[ProblemReportRow]> problem-report-rows;
     in property <string> problem-report-text;
-    // 0.5.1G: Logs, the errors of this session, each once with its count
+    // Logs, the errors of this session, each once with its count
     in property <[LogRow]> problem-log-rows;
     in property <string> problem-log-text;
     callback log-note(string, string);
@@ -804,7 +804,7 @@ export component App inherits Window {
     private property <string> log-cancel: OpCancel.error;
     changed log-cancel => { if root.log-cancel != "" { root.log-note(@tr("Payments"), root.log-cancel); } }
     callback act(int, bool);
-    // 0.5.2: the window with everything incoming
+    // The window with everything incoming
     callback leave();
     out property <bool> private-screen;
     private property <bool> alerts-paused: root.private-screen || root.secret-on-screen || root.sheet-busy
@@ -892,7 +892,7 @@ export component App inherits Window {
         root.sheet = 0;
     }
 
-    // 0.5.9: a pasted address: the send window opens with it, as from the main button
+    // A pasted address: the send window opens with it, as from the main button
     public function send-to-pasted(address: string) {
         Pasted.address = address;
         root.quick-sheet(1);
@@ -1076,7 +1076,7 @@ export component App inherits Window {
             version: root.version;
             tor-way: root.tor-way;
             tor => { root.open-tor(); }
-            // 0.5.3B: the window of choices again, from the options
+            // The window of choices again, from the options
             setup => { Onboarding.repeat-setup(root.has-profile); }
             start-point: root.start-point;
             own-nodes: root.own-nodes;
@@ -1104,7 +1104,7 @@ export component App inherits Window {
             restore => { root.go-restore(); }
             options => { root.open-own(); }
         }
-        // 0.5.3: the first start on a device without wallets
+        // The first start on a device without wallets
         if root.page == 0 && Onboarding.open && !Onboarding.tour: OnboardingWindow {
             width: parent.width;
             height: parent.height;
@@ -1327,7 +1327,7 @@ export component App inherits Window {
             OpFact { label: @tr("Who"); value: op-details.line.who; }
             if op-details.line.contact != "" && op-details.line.contact != op-details.line.who: OpFact { label: @tr("Contact"); value: op-details.line.contact; }
             OpFact { label: @tr("State"); value: op-details.line.sub; prose: true; }
-            // 0.6.0: the way of the payment, step by step
+            // The way of the payment, step by step
             if !root.history-stale && op-details.line.has-steps: VerticalLayout {
                 spacing: 0px;
                 Muted { text: @tr("Progress"); font-size: 12px; }
@@ -1499,7 +1499,7 @@ export component App inherits Window {
             address-up: root.addr-good;
             picker-query <=> root.send-contact-query;
             close-picker => { root.send-contact-picker = false; }
-            // 0.5.3B: nobody to pay yet: the new contact, then back to Send is up to the owner
+            // Nobody to pay yet: the new contact, then back to Send is up to the owner
             add-contact => { if !root.sheet-busy { root.sheet-closed(root.sheet); root.sheet-error = ""; root.security-note = ""; root.sheet = 6; } }
             choose-contact(i) => {
                 if root.may-pick-send-contact {
@@ -1561,8 +1561,8 @@ export component App inherits Window {
             unpick => { root.outs-unpick(); }
         }
         if (root.page == 1 || root.page == 4) && root.sheet == 18: GlauxSheet { close => { Glaux.allow-beside-tor = false; root.sheet = 0; } }
-        // 0.5.2: a direct channel offered from a conversation, and one offered to the owner
-        // 0.5.3: renaming the open wallet, from the menu on its name
+        // A direct channel offered from a conversation, and one offered to the owner
+        // Renaming the open wallet, from the menu on its name
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 0 && Wallets.renaming: RenameWalletSheet {
             error: root.sheet-error;
             busy: root.sheet-busy;
@@ -1632,7 +1632,7 @@ export component App inherits Window {
         }
         if root.page == 1 && root.sheet == 19: problems-sheet := Sheet {
             property <bool> report-open;
-            // 0.5.1G: Logs, beside the report
+            // Logs, beside the report
             property <bool> log-open;
             property <bool> copied;
             property <string> report-text: root.problem-report-text;
@@ -1948,7 +1948,7 @@ export component App inherits Window {
             copy-words => { return root.copy-words(); }
             close => { root.words-closed(); root.sheet = 0; }
         }
-        // 0.5.3B: what the line of commands can do
+        // What the line of commands can do
         if root.page == 1 && Commands.guide: CommandsGuide {
             close => { Commands.guide = false; }
         }
@@ -1975,7 +1975,7 @@ export component App inherits Window {
             key-show(p) => { root.show-key(p); }
             key-import(p, k) => { root.import-key(p, k); }
         }
-        // 0.5.0: the message key, shown like the words and dropped like them
+        // The message key, shown like the words and dropped like them
         if (root.page == 1 || root.page == 4 || root.page == 5) && root.sheet == 25: KeySheet {
             key: root.words-line;
             copy-key => { return root.copy-words(); }
@@ -2021,7 +2021,7 @@ export component App inherits Window {
             zerorisk-reading: root.checkpoint-file-action == 1;
             export-zerorisk(choice) => { root.export-zerorisk(choice); }
             import-zerorisk(accept, bundle) => { root.import-zerorisk(accept, bundle); }
-            // 0.5.3B: opened from the network center, it leads back there
+            // Opened from the network center, it leads back there
             back-label: ConnectionCheck.back-to-center ? @tr("Network center") : "";
             go-back => { ConnectionCheck.back-to-center = false; root.sheet = 0; ConnectionCheck.center-open = true; }
             close => { ConnectionCheck.back-to-center = false; root.sheet = 0; }
@@ -2217,9 +2217,9 @@ export component App inherits Window {
             make-link(n, k, a) => { root.contact-card-link(n, k, a); }
             share(link) => { root.contact-card-share(link); }
         }
-        // 0.5.3 (D4): a new wallet over the open one
+        // A new wallet over the open one
         if root.page == 1 && NewWallet.open: NewWalletSheet {}
-        // 0.5.3 (N3): group conversations
+        // Group conversations
         if (root.page == 1 || root.page == 4 || root.page == 5) && Groups.open && !(People.open && People.creating && Groups.view == 1) && !NewWallet.open && (root.sheet == 0 || root.sheet == 14): GroupsSheet {
             can-share: root.page == 1 && root.identity-made && !root.sheet-busy;
             show-card => {
@@ -2409,7 +2409,7 @@ export component App inherits Window {
                 }
             }
         }
-        // 0.5.1: the board and exchange in a window of their own
+        // The board and exchange in a window of their own
         // Opening the map must not destroy an editor or discard a ticket.
         if root.page == 1 && root.sheet == 0 && Marketplace.modules-open && (!Marketplace.apart-capable || !root.apart-view): modules-window := ModulesWindow {
             visible: !ConnectionCheck.center-open;
@@ -2448,8 +2448,8 @@ export component App inherits Window {
                 board-reply-dismiss := IconBtn { sign: Icons.close; says: @tr("Dismiss"); clicked => { Marketplace.reply-notice = ""; } }
             }
         }
-        // 0.5.1G: with the modules in a window of their own, the exchange's windows are there
-        // 0.5.2: the board's window of its own has no exchange: its sheets are here
+        // With the modules in a window of their own, the exchange's windows are there
+        // The board's window of its own has no exchange: its sheets are here
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.exchange-open: ExchangeSheet { visible: !ConnectionCheck.center-open; wallet: root.balance; }
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.signed-in && !Marketplace.exchange-open && Marketplace.funding-form != 0: FundingSheet { visible: !ConnectionCheck.center-open; wallet: root.balance; }
         if root.page == 1 && Marketplace.exchange-enabled && Marketplace.explain-open: ExchangeExplanationSheet { visible: !ConnectionCheck.center-open;}
@@ -2497,7 +2497,7 @@ export component App inherits Window {
             relays => { root.sheet = 20; }
             make-key => { root.make-identity(); }
         }
-        // 0.5.3: «Grin in short» again, from the header; at the end, the setup step by step
+        // «Grin in short» again, from the header; at the end, the setup step by step
         if root.page == 1 && Onboarding.open && Onboarding.tour: OnboardingWindow {
             x: 0px;
             y: 0px;
@@ -2510,7 +2510,7 @@ export component App inherits Window {
         if root.page == 1 && !Marketplace.apart-open && Marketplace.hidden-open: HiddenAuthors { visible: !ConnectionCheck.center-open;}
         if root.page == 1 && root.sheet == 0 && !Marketplace.apart-open && Marketplace.board-enabled && Marketplace.deals-open: DealsSheet { visible: !ConnectionCheck.center-open; }
         if root.page == 1 && WalletGuideData.open: WalletGuide {
-            // 0.5.1: a topic of Help takes the owner to its place
+            // A topic of Help takes the owner to its place
             show(n) => {
                 if n == -1 { Marketplace.modules-open = true; }
                 else if n == -2 {
@@ -2645,11 +2645,11 @@ export component App inherits Window {
     words-probe := TextInput { width: 0px; height: 0px; visible: false; }
     words-blank := TextInput { text: " "; read-only: true; width: 0px; height: 0px; visible: false; }
     words-timer := Timer { interval: 60s; running: false; triggered => { root.clear-copied-words(); } }
-    // 0.5.3: while another wallet opens, the page of the password stays
+    // While another wallet opens, the page of the password stays
     // covered; a wrong password or a failure takes the cover away, so that
     // the page says what went wrong
     changed login-error => { if root.login-error != "" { root.switching = ""; } }
-    // 0.5.3B: and so does a quiet stop: with nothing under way for a few
+    // And so does a quiet stop: with nothing under way for a few
     // seconds the page of the password is shown, never a cover for good
     switching-stall := Timer {
         interval: 4s;

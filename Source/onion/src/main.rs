@@ -395,7 +395,7 @@ async fn admit_connection<S>(
         tokio::spawn(async move {
             let _permit = permit;
             if let Ok(Some(stream)) = tokio::time::timeout(REQUEST_WITHIN, accept).await {
-                // 0.5.3: however slowly the other side sends, the place is given back
+                // However slowly the other side sends, the place is given back
                 let _ = tokio::time::timeout(CONNECTION_WITHIN, talk(&shared, stream)).await;
             }
         });
@@ -406,7 +406,7 @@ async fn admit_connection<S>(
         let mut seen = held(&shared.seen);
         seen.busy = seen.busy.saturating_add(1);
     }
-    // 0.5.3: refused in a task of its own, so that the listener never waits
+    // Refused in a task of its own, so that the listener never waits
     // on a slow stranger; beyond a few refusals at once the stream is dropped
     // unanswered, which ends it as well.
     let Ok(permit) = Arc::clone(&shared.refusals.0).try_acquire_owned() else { return };
@@ -753,7 +753,7 @@ mod tests {
             tokio::time::timeout(Duration::from_secs(5),
                 admit_connection(&shared, std::future::ready(Some(ours)))
             ).await.checked()?;
-            // 0.5.3: the refusal is written in a task of its own, so a slow
+            // The refusal is written in a task of its own, so a slow
             // reader still gets it whole while the listener has moved on
             let mut slow = Vec::new();
             delayed.read_to_end(&mut slow).await.checked()?;

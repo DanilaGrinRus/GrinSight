@@ -1,5 +1,5 @@
 import { Divider, Btn, BtnKind, BtnSize, CountBadge, Icon, Icons, IconBtn, Muted, Segmented, Segment } from "parts.slint";
-// 0.5.3: the address book in a small window of its own, on a computer: it
+// The address book in a small window of its own, on a computer: it
 // can be moved beside the main one. Search as in the list of contacts; a
 // press on a name opens the conversation in the main window; «Add» opens
 // the main window's form for a contact. It belongs to the open wallet and
@@ -13,7 +13,7 @@ import { Contact } from "app-types.slint";
 import { Avatar, ContactState } from "app-cards.slint";
 import { Listing, Marketplace } from "marketplace.slint";
 
-// 0.5.3B: a contact of this wallet found by its Goblin name (NIP-05)
+// A contact of this wallet found by its Goblin name (NIP-05)
 export struct GoblinRow {
     name: string,
     ident: string,
@@ -30,11 +30,11 @@ export component AddressBookWindow inherits Window {
     callback chat(int);
     callback add();
     callback all();
-    // 0.5.3B: the group conversations, in the main window
+    // The group conversations, in the main window
     callback groups();
     callback requests();
     in property <int> request-count;
-    // 0.5.3B: the people who published their contact on the board (it left
+    // The people who published their contact on the board (it left
     // the board's tabs for here): «Connect» opens the private reply there
     in property <[Listing]> people;
     in property <bool> board-ready;
@@ -44,18 +44,18 @@ export component AddressBookWindow inherits Window {
     callback hide-author(string);
     callback hidden-authors();
     in property <bool> board-on;
-    // 0.5.3B: why the board cannot take a contact now ("" when it can)
+    // Why the board cannot take a contact now ("" when it can)
     in property <string> board-wait;
     callback connect(string, string);
     callback publish();
     callback board();
-    // 0.5.3B: this wallet's contact stands on the board: no button to publish it
+    // This wallet's contact stands on the board: no button to publish it
     in property <bool> own-published;
     // the relays asked again, while their answer is awaited
     in property <bool> asking;
     callback ask();
     property <string> search;
-    // 0.5.3B: two parts: ours (contacts and the board), and Goblin's names
+    // Two parts: ours (contacts and the board), and Goblin's names
     in-out property <int> section: 0;
     in property <[GoblinRow]> goblins;
     in property <bool> goblin-busy;

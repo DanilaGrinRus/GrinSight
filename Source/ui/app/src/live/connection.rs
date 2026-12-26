@@ -133,7 +133,7 @@ pub(super) struct HostStatus {
     glaux_paused: bool,
 }
 
-// 0.4.9A: more relays than a check can try keep the first ones. Refusing the
+// More relays than a check can try keep the first ones. Refusing the
 // whole status here left the window without the chosen route, and its old
 // Tor switch then locked the wallet.
 fn endpoint_list(list: &[Value]) -> Option<Vec<String>> {
@@ -343,7 +343,7 @@ struct Probe {
     priority_only: bool,
     download_budget: Duration,
     bridges: Arc<str>,
-    /// 0.5.3: WebTunnel bridges fetched for this attempt, in place of `bridges`
+    /// WebTunnel bridges fetched for this attempt, in place of `bridges`
     fetched: Arc<Mutex<Option<Arc<str>>>>,
     began: Instant,
     cancelled: Arc<AtomicBool>,
@@ -745,7 +745,7 @@ pub(super) fn selected_tor() -> Option<(Mode, Arc<str>)> {
     })
 }
 
-/// 0.4.9A: Tor goes through Snowflake now: the route the connection check
+/// Tor goes through Snowflake now: the route the connection check
 /// settled on, or else the bridges the owner chose. Snowflake is slow, and
 /// the window says so.
 pub(super) fn snowflake_in_use() -> bool {
@@ -818,7 +818,7 @@ pub(super) fn unlocked(app: &App, status: HostStatus) {
     }
 }
 
-/// 0.5.3: the first-start window already answered the questions of the first
+/// The first-start window already answered the questions of the first
 /// unlock: Tor or not, bridges first, and whether blocks load during the check.
 fn answer_from_onboarding(app: &App) {
     let onboarding = app.global::<crate::ui::Onboarding>();
@@ -876,7 +876,7 @@ fn check_cache(scratch: &Path, mode: Mode) -> PathBuf {
     scratch.join("connection-check").join(Route::Tor(mode).word())
 }
 
-/// 0.5.3: where automatically fetched WebTunnel bridges are kept, with the
+/// Where automatically fetched WebTunnel bridges are kept, with the
 /// country the service named.
 fn webtunnel_cache(scratch: &Path) -> PathBuf {
     scratch.join("connection-check").join("webtunnel-auto.txt")
@@ -1046,7 +1046,7 @@ fn fetch_webtunnel(targets: &Targets, cancelled: &AtomicBool) -> Option<String> 
     ask_webtunnel(&targets.chain, &targets.scratch, route, None, cancelled).ok()
 }
 
-/// 0.5.3: once Tor works some other way, the WebTunnel bridges are asked
+/// Once Tor works some other way, the WebTunnel bridges are asked
 /// for again through it, for the next time, in the background.
 fn refresh_webtunnel(app: &App, mode: Mode, bridges: &str) {
     if app.global::<ConnectionCheck>().get_webtunnel_busy() { return; }
@@ -1084,10 +1084,10 @@ fn refresh_webtunnel(app: &App, mode: Mode, bridges: &str) {
     if worker.is_ok() { asking_webtunnel(app); } else { download_finished(app); }
 }
 
-/// 0.5.3B: WebTunnel is asked for once a session by itself, after Tor came up.
+/// WebTunnel is asked for once a session by itself, after Tor came up.
 static WEBTUNNEL_AFTER_TOR: AtomicBool = AtomicBool::new(false);
 
-/// 0.5.3B: Tor works: WebTunnel bridges are asked for through it, for the
+/// Tor works: WebTunnel bridges are asked for through it, for the
 /// day Tor is blocked (no more than once a day, and only when none are kept).
 pub(super) fn tor_came_up(app: &App) {
     if WEBTUNNEL_AFTER_TOR.swap(true, Ordering::AcqRel) {
@@ -1100,7 +1100,7 @@ pub(super) fn tor_came_up(app: &App) {
     }
 }
 
-/// 0.5.3B: what the network center says of WebTunnel: the bridges kept, or
+/// What the network center says of WebTunnel: the bridges kept, or
 /// why the last asking gave none.
 fn webtunnel_words(scratch: &Path, kept: &Option<(String, Option<String>)>) -> String {
     if let Some((lines, country)) = kept {
@@ -1122,7 +1122,7 @@ fn webtunnel_words(scratch: &Path, kept: &Option<(String, Option<String>)>) -> S
     fill(tr("WebTunnel: the last asking gave no bridges: {}", "WebTunnel: последний запрос не дал мостов: {}"), &[why])
 }
 
-/// 0.5.3B: what asking a Nostr name (Goblin's, NIP-05) needs, gathered on
+/// What asking a Nostr name (Goblin's, NIP-05) needs, gathered on
 /// the window's thread (the wallet's state lives there): the chain helper,
 /// its state folder, the bridges in use written to a file.
 pub(super) struct Nip05Ask {
@@ -1204,7 +1204,7 @@ impl Nip05Ask {
     }
 }
 
-/// 0.5.3B: the WebTunnel bridges kept, as lines for the bridge editor.
+/// The WebTunnel bridges kept, as lines for the bridge editor.
 pub(super) fn prepare_bridges(app: &App, mode: Mode, own: &mut String) {
     let saved = show_webtunnel(app);
     if mode == Mode::WebTunnel && own.trim().is_empty() {
@@ -1327,7 +1327,7 @@ fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, f
     let fetched = Arc::new(Mutex::new(None));
     let found = fetched.clone();
     std::thread::Builder::new().name("connection-check".into()).spawn(move || {
-        // 0.5.3: WebTunnel without bridges of its own: fetched first
+        // WebTunnel without bridges of its own: fetched first
         if fetch {
             let text = fetch_webtunnel(&targets, &worker).and_then(|lines| tor::file_text(Mode::WebTunnel, &lines).ok());
             let Some(text) = text.filter(|text| std::fs::write(&bridge, text.as_bytes()).is_ok()) else {
@@ -1370,7 +1370,7 @@ fn start_next(state: &mut State) {
             Attempt { mode: *mode, seconds: attempt.seconds }
         } else { attempt };
         let tried = match recipe(preferred.as_ref().or(check.saved.as_ref()), attempt.mode, &check.own) {
-            // 0.5.3: WebTunnel without lines of its own gets them fetched
+            // WebTunnel without lines of its own gets them fetched
             Err(_) if attempt.mode == Mode::WebTunnel && check.own.trim().is_empty() => start_probe_with(check.targets.clone(), attempt, Arc::from(""), true),
             other => other.map_err(|_| io::Error::other("invalid Tor bridge settings"))
                 .and_then(|bridges| start_probe(check.targets.clone(), attempt, bridges)),
@@ -1389,7 +1389,7 @@ fn start_next(state: &mut State) {
     state.outcome.get_or_insert(Outcome::NoReply);
 }
 
-/// 0.5.2: a result of a check that runs in the background, shown to the
+/// A result of a check that runs in the background, shown to the
 /// owner. While the bridge editor is open (the owner may be away copying a
 /// bridge from a web page) it waits behind it and opens when the editor
 /// closes, instead of covering the line being pasted.
@@ -1413,7 +1413,7 @@ pub(super) fn begin(app: &App) {
         let sync = STATE.with(|s| s.borrow().retry_with_direct_sync());
         submit_decision(app, Decision::Start(sync));
     } else {
-        // 0.4.9A: «Check» on a chosen route shows its progress in the
+        // «Check» on a chosen route shows its progress in the
         // connection window. If the way in use answers, nothing is applied
         // and nothing restarts; only another way that answers is switched to.
         cancel_checks();
@@ -1697,7 +1697,7 @@ fn begin_route_change(app: &App) {
     check.set_busy(true);
 }
 
-/// 0.5.3: the ways the owner ticked to be checked (all of them unless they
+/// The ways the owner ticked to be checked (all of them unless they
 /// took some away): direct, obfs4, Snowflake, WebTunnel. Own lines are
 /// always checked.
 fn ticked_ways(app: &App) -> [bool; 4] {

@@ -461,7 +461,7 @@ struct FoundRow {
     payout: bool,
 }
 
-/// 0.5.9: a payment brought in from a transfer file. It is a record only.
+/// A payment brought in from a transfer file. It is a record only.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct PastRow {
     op: String,

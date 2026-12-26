@@ -106,7 +106,7 @@ fn domain(host: &str, port: u16) -> Result<String, TorError> {
 }
 
 impl SharedTor {
-    /// 0.5.2B: the same Tor, with streams that never share a circuit with
+    /// The same Tor, with streams that never share a circuit with
     /// the streams of this handle: for traffic that must not be linked to
     /// the rest by a relay that sees both.
     pub fn isolated(&self) -> SharedTor {

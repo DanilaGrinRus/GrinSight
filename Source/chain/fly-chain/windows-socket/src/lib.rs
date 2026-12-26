@@ -14,7 +14,7 @@ pub fn cancel_pending(socket: &TcpStream) {
     unsafe { CancelIoEx(socket.as_raw_socket() as _, std::ptr::null()); }
 }
 
-/// 0.5.2: the processor time this process has used, in user and kernel mode
+/// The processor time this process has used, in user and kernel mode
 /// together: for the measurements of the stages of synchronisation.
 pub fn process_cpu() -> Option<std::time::Duration> {
     use windows_sys::Win32::Foundation::FILETIME;

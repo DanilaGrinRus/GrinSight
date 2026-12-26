@@ -11,7 +11,7 @@ import { FlowSigns } from "flow.slint";
 import { Marketplace } from "marketplace.slint";
 import { WalletNameButton } from "wallet-name.slint";
 
-// 0.4.9A: how far the wallet has checked the chain, as a ruler: the marked
+// How far the wallet has checked the chain, as a ruler: the marked
 // part is checked, the mark is where the wallet stands, the right end is the tip.
 export component ChainGauge inherits Rectangle {
     private property <color> ink: Gauge.good ? Theme.accent : Theme.warn;
@@ -122,7 +122,7 @@ export component PaymentDelivery inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 8px;
-        // 0.5.2: the Tor / By hand choice is gone from here: Send asks how to
+        // The Tor / By hand choice is gone from here: Send asks how to
         // deliver each payment, and "always by hand" is in Settings, Payments
         if Glaux.available: glaux-button := Btn {
             text: "GlauxMail";
@@ -145,7 +145,7 @@ export component PaymentDelivery inherits VerticalLayout {
     }
 }
 
-// 0.4.9C: the phone. One page shows one of four parts, picked in the bar
+// The phone. One page shows one of four parts, picked in the bar
 // at the bottom: the wallet, its payments, its contacts, everything else.
 // The header says whose wallet it is, where it stands with the chain in
 // one word, and locks it.
@@ -191,7 +191,7 @@ export component PhoneTop inherits HorizontalLayout {
         spacing: 1px;
         horizontal-stretch: 1;
         min-width: 0px;
-        // 0.5.3: the name opens the wallet's menu, as on a computer
+        // The name opens the wallet's menu, as on a computer
         if root.wallet-name != "": WalletNameButton { text: root.wallet-name; ink: Theme.text; font-size: root.width < 438px ? 15px : 16px; font-weight: 700; tall: 30px; }
         Text { text: root.network; color: Theme.muted; font-size: root.wallet-name != "" ? 12px : 14px; font-weight: 600; }
     }
@@ -289,7 +289,7 @@ export component PhoneBalance inherits VerticalLayout {
     }
     if Money.known && Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.muted; }
     if !Money.concealed && !Money.known && root.balance-note != "": Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
-    // 0.6.0: the address, the card and the coins are one quiet step away,
+    // The address, the card and the coins are one quiet step away,
     // not buttons beside the amount
     HorizontalLayout {
         spacing: 8px;
@@ -315,7 +315,7 @@ export component PhoneNavItem inherits Rectangle {
     in property <string> sign;
     in property <string> label;
     in property <bool> on;
-    // 0.5.0: new messages waiting behind the item
+    // New messages waiting behind the item
     in property <int> count;
     callback clicked();
     horizontal-stretch: 1;

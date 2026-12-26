@@ -163,7 +163,7 @@ pub(crate) fn confirmations() -> u64 {
     CONFIRMATIONS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// 0.5.9: when the last copy of this wallet that the owner checked was made
+/// When the last copy of this wallet that the owner checked was made
 /// (the time in the transfer file); 0: none was checked. Kept per wallet by
 /// the window; the wallet's file and the transfer file know nothing of it.
 static COPY_CHECKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

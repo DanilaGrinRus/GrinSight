@@ -258,7 +258,7 @@ fn explicit_tor_from_a_contact_is_consumed_once_and_never_follows_a_new_recipien
     Ok(())
 }
 
-/// 0.6.0: before a name is typed, Send offers the contacts paid last, newest
+/// Before a name is typed, Send offers the contacts paid last, newest
 /// first; where nobody was paid yet, the first five of the list as before.
 #[test]
 fn send_offers_first_the_contacts_paid_last() -> Result<(), Box<dyn std::error::Error>> {
@@ -342,7 +342,7 @@ impl Screen {
         app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
         app.set_page(4);
         app.set_sheet(1);
-        // 0.6.0: these tests are of the ways of delivery by name, which are one press away
+        // These tests are of the ways of delivery by name, which are one press away
         app.set_send_ways_open(true);
         app.set_tor_on(true);
         app.set_nostr_on(false);
@@ -500,7 +500,7 @@ fn contact_search_accepts_text_from_the_picker_field() -> Result<(), Box<dyn std
     Ok(())
 }
 
-/// 0.6.0: the first step asks whom in one field. A name opens the list of
+/// The first step asks whom in one field. A name opens the list of
 /// contacts filtered by it, an address is taken as the address, and the ways
 /// of delivery by name stay folded until asked for.
 #[test]
@@ -718,7 +718,7 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
     use std::cell::Cell;
     let screen = Screen::new()?;
     let (width, height) = (360, 860);
-    // 0.5.3: tall enough that the fee block under the MEMO link is laid out
+    // Tall enough that the fee block under the MEMO link is laid out
     let app = screen.show(true, width, height)?;
     let calls = Rc::new(Cell::new(0u32));
     let seen = calls.clone();

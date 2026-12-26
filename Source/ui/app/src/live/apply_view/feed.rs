@@ -155,13 +155,13 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             continue;
         }
         // the reply made to it is kept by the wallet and can be shown again
-        // 0.5.2B: not in a block yet: the wait can be given up (a payment
+        // Not in a block yet: the wait can be given up (a payment
         // that still comes is found by the scan all the same)
         let action = if !row.abandoned && !row.in_chain() && !row.slate_id.is_empty() {
             OpRef::Waiting { slate: row.slate_id.clone(), reply: row.reply_kept, invoice: row.invoice }
         } else if !row.abandoned && row.reply_kept { OpRef::Reply(row.slate_id.clone()) } else { OpRef::None };
         let (label, tone) = incoming_words(row, view.history_tip, view.k_conf, history_catching_up);
-        // 0.5.0: a payment a contact delivered carries the contact's name
+        // A payment a contact delivered carries the contact's name
         let sender: SharedString = row.from.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default().into();
         let sub = if let Some(fee) = row.fee {
             format!("{label} · {}", fill(
@@ -221,7 +221,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             ..Default::default()
         });
     }
-    // 0.5.9: what a transfer file brought. A record of the past: it waits for
+    // What a transfer file brought. A record of the past: it waits for
     // nothing, changes no balance and has no action.
     for row in &view.past {
         let sender = row.contact.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default();
@@ -275,7 +275,7 @@ pub(super) fn show(
     };
     let mut lines = Vec::with_capacity(order.len());
     let mut refs = Vec::with_capacity(order.len());
-    // 0.5.3B: the journal's tiles: the last 30 days in and out, what is under way
+    // The journal's tiles: the last 30 days in and out, what is under way
     let (mut came, mut went, mut under_way) = (0u64, 0u64, 0i32);
     for Position { time, index, action, moved } in order {
         let Some(line) = details.get_mut(index) else { continue };
@@ -323,7 +323,7 @@ pub(super) fn show(
         }
     }
     mark_feed_days(&mut lines);
-    // 0.5.2: the terminal's own list: only the payments to OrkoSwap and from it
+    // The terminal's own list: only the payments to OrkoSwap and from it
     let funding: Vec<crate::ui::FundingRow> = lines
         .iter()
         .filter(|op| op.who.as_str() == "OrkoSwap")

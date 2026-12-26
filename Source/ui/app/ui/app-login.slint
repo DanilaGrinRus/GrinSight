@@ -440,16 +440,16 @@ export component WalletRow inherits Rectangle {
     }
 }
 
-// 0.4.9C: which wallet the page of the password opens, and the way to the
+// Which wallet the page of the password opens, and the way to the
 // others: each is listed with its number and network; a new one gets the
 // next free number and is then created or restored as the first was.
-// 0.5.3: always open, no button to unfold it: one press opens a wallet.
+// Always open, no button to unfold it: one press opens a wallet.
 // Wallets found in an archive of a clean installation are offered under it.
 export component WalletChooser inherits VerticalLayout {
     in property <bool> enabled: true;
     callback before-switch();
     spacing: 6px;
-    // 0.5.3B: one wallet is one line, not a card: its name and a way to add another
+    // One wallet is one line, not a card: its name and a way to add another
     // If the saved slot is empty, the only existing wallet must still be selectable.
     private property <bool> compact: Wallets.list.length == 0 || (Wallets.list.length == 1 && Wallets.list[0].current && !Wallets.list[0].unavailable);
     if root.compact: HorizontalLayout {
@@ -559,10 +559,10 @@ export component Login inherits Rectangle {
     callback create();
     callback restore();
     callback options();
-    // 0.4.9A: how Tor is reached, set before unlocking too
+    // How Tor is reached, set before unlocking too
     in property <string> tor-way;
     callback tor();
-    // 0.5.3B: the window of choices of the first start, again
+    // The window of choices of the first start, again
     callback setup();
     in property <bool> profile-search-enabled;
     in property <bool> profile-unavailable;
@@ -791,7 +791,7 @@ export component Login inherits Rectangle {
                     }
                 }
             }
-            // 0.4.9A: a lock waits for the sync step in progress; said, so that it is not taken for a hang
+            // A lock waits for the sync step in progress; said, so that it is not taken for a hang
             if Session.locking: Muted {
                 text: @tr("The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two.");
                 horizontal-alignment: center;
@@ -829,7 +829,7 @@ export component Login inherits Rectangle {
                             wrap: word-wrap;
                         }
                     }
-                    // 0.5.3B: the same window of choices as on the first start (Tor,
+                    // The same window of choices as on the first start (Tor,
                     // bridges, Nostr, how blocks load, and the network while there is
                     // no wallet); updates left this list
                     OptionRow {

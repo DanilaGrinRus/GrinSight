@@ -564,7 +564,7 @@ component ExchangeExplanation inherits Card {
     }
 }
 
-// 0.5.1G: how the exchange works, in a window of its own over the terminal
+// How the exchange works, in a window of its own over the terminal
 export component ExchangeExplanationSheet inherits Sheet {
     title: @tr("How it works");
     card-width: 560px;
@@ -742,7 +742,7 @@ export component DepositAddressSheet inherits Sheet {
     copy-value := TextInput { text: root.address; read-only: true; visible: false; width: 0px; height: 0px; }
 }
 
-// 0.5.2: why a deposit or a withdrawal does not open now
+// Why a deposit or a withdrawal does not open now
 component FundingNote inherits MarketText {
     color: Theme.muted;
     font-size: 13px;
@@ -756,7 +756,7 @@ component FundingNote inherits MarketText {
         : "";
 }
 
-// 0.5.2: the steps of one deposit or withdrawal: its form, its progress and
+// The steps of one deposit or withdrawal: its form, its progress and
 // its confirmation. The same in the terminal and in the small window that
 // the main screen opens.
 component FundingShares inherits HorizontalLayout {
@@ -812,7 +812,7 @@ component FundingSteps inherits VerticalLayout {
         }
     }
     spacing: 8px;
-    // 0.5.2: the form opens whatever the exchange is doing; asked for while it
+    // The form opens whatever the exchange is doing; asked for while it
     // cannot take it, the request waits and goes at the first chance
     if root.form == 1: VerticalLayout {
         spacing: 8px;
@@ -1097,7 +1097,7 @@ component FundsCard inherits Card {
     }
 }
 
-// 0.5.2: "Add funds" and "Withdraw funds" on the main screen open this small
+// "Add funds" and "Withdraw funds" on the main screen open this small
 // window over it, not the terminal. With the 2FA code field on the screen the
 // window is closed to screenshots (secret-on-screen).
 export component FundingSheet inherits Sheet {
@@ -1131,7 +1131,7 @@ export component FundingSheet inherits Sheet {
     }
 }
 
-// 0.5.1: signing in to the exchange in a small window of its own, over the
+// Signing in to the exchange in a small window of its own, over the
 // main window; it closes by itself once the exchange has let the owner in.
 // While it is shown the window is closed to screenshots (secret-on-screen).
 export component ExchangeLoginSheet inherits Sheet {
@@ -1290,7 +1290,7 @@ component OwnTradeLine inherits Rectangle {
     Num { x: parent.width * 0.74; width: parent.width * 0.26; height: parent.height; text: root.trade.qty; horizontal-alignment: right; }
 }
 
-// 0.5.2: the terminal's own list of deposits and withdrawals: the wallet's
+// The terminal's own list of deposits and withdrawals: the wallet's
 // payments to OrkoSwap and from it, nothing else
 component FundingLine inherits Rectangle {
     in property <FundingRow> item;

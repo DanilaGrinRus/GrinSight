@@ -25,7 +25,7 @@ export struct ContactPayment {
     reserve-note: bool,
 }
 
-// 0.4.9B: which payment "Cancel this payment?" is being asked about. The
+// Which payment "Cancel this payment?" is being asked about. The
 // cards are made anew whenever the list is refreshed, so the question is
 // kept here, by the payment's own name: it neither disappears under the
 // owner nor passes to another payment.
@@ -96,8 +96,8 @@ export component ContactPaymentCard inherits Card {
             text: @tr("Send again");
             clicked => { root.action(root.payment.op, 2); }
         }
-        // 0.4.9A: cancelling stays in view while the payment waits; the ⋯ menu hid it.
-        // 0.4.9B: a visible button is easy to hit by accident, so it asks first.
+        // Cancelling stays in view while the payment waits; the ⋯ menu hid it.
+        // A visible button is easy to hit by accident, so it asks first.
         if (root.payment.cancel-expired || root.payment.can-cancel) && !root.asking: Btn {
             text: @tr("Cancel the payment");
             clicked => { CancelQuestion.asked = root.payment.op; }

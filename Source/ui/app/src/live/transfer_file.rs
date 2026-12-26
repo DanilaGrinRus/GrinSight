@@ -676,7 +676,7 @@ pub(super) fn wire(app: &App) {
 mod tests {
     use super::*;
 
-    /// 0.5.9: a good check says whose copy it is and what is in it; a reply
+    /// A good check says whose copy it is and what is in it; a reply
     /// without its numbers is not shown as a good one; refusals are the
     /// window's own words, never the host's.
     #[test]
@@ -726,7 +726,7 @@ mod tests {
         assert_eq!(said("something_new"), "The file could not be checked.");
     }
 
-    /// 0.5.9: what a restore from the words and a file says.
+    /// What a restore from the words and a file says.
     #[test]
     fn a_restore_from_a_copy_is_told_in_the_windows_words() {
         let error = |name: &str| CallError::Rpc { code: -32056, name: name.into(), message: "C:\\secret do-not-echo".into() };
@@ -743,7 +743,7 @@ mod tests {
         assert!(keep_settings(&json!({"window":["tor=off","lang=ru"]}), Some(PathBuf::from("p"))));
     }
 
-    /// 0.5.9: the line about the last checked copy.
+    /// The line about the last checked copy.
     #[test]
     fn the_last_checked_copy_is_told_with_its_age() {
         let made: u64 = 1_800_000_000;

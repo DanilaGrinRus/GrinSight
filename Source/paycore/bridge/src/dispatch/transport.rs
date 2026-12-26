@@ -40,7 +40,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let mailbox = self.mailboxes.glaux.as_mut().ok_or_else(no_mailbox)?;
         if !p.0.contains_key("enabled") { return Err(bad_params("enabled")); }
         let advertise = if p.0.contains_key("advertise") { p.text("advertise")? } else { "" };
-        // 0.5.2: the owner's consent to run beside Tor comes with the request that needs it
+        // The owner's consent to run beside Tor comes with the request that needs it
         let beside = p.0.contains_key("beside_tor").then(|| p.flag("beside_tor")).transpose()?;
         let route = p.0.contains_key("route").then(|| p.text("route")).transpose()?;
         let previous = mailbox.status();

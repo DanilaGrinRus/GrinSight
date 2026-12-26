@@ -1,4 +1,4 @@
-//! 0.5.3 (N3, first version): group conversations of the owner's contacts.
+//! Group conversations of the owner's contacts.
 //!
 //! A group message goes to every member who is the owner's contact as an
 //! ordinary message to that contact, its text marked: `grinsight-group 1 `
@@ -29,12 +29,12 @@ pub(crate) struct Wire {
     pub members: Vec<String>,
     pub id: String,
     pub text: String,
-    /// 0.5.3B: "" a message; "left" the sender left the group; "changed" the
+    /// "" a message; "left" the sender left the group; "changed" the
     /// sender changed its name or its members (the message carries the new ones)
     pub kind: String,
 }
 
-/// 0.5.3B: the kinds of notice a group message can be.
+/// The kinds of notice a group message can be.
 pub(crate) const LEFT: &str = "left";
 pub(crate) const CHANGED: &str = "changed";
 /// The text a notice carries for wallets that read no kind.
@@ -113,7 +113,7 @@ pub(crate) struct Group {
     pub name: String,
     pub members: Vec<String>,
     pub said: Vec<Said>,
-    /// 0.5.3B: the owner's newest word in it was leaving it
+    /// The owner's newest word in it was leaving it
     pub left: bool,
     /// Only an explicit local edit can authorise new recipients. A peer
     /// offers a roster for review, even when inviting the owner back.
@@ -565,7 +565,7 @@ fn show_group(app: &App, group: &Group, contacts: &[ContactRec], own: &str) {
     let lines: Vec<crate::ui::GroupLine> = group.said.iter().map(|s| {
         let id = format!("{}:{}:{}", group.id, s.from, s.id);
         let token = if group.arrivals.contains(&id) { id.into() } else { SharedString::new() };
-        // 0.5.3B: a notice is said by the wallet in its own words, not by its text
+        // A notice is said by the wallet in its own words, not by its text
         if !s.kind.is_empty() {
             let who = if s.from.is_empty() { tr("You", "Вы").to_string() } else { name_of(&s.from, contacts) };
             let words = if s.kind == LEFT { fill(tr("{} left the group", "{} покидает группу"), &[&who]) }
@@ -870,7 +870,7 @@ pub(super) fn wire(app: &App) {
         });
         app.global::<crate::ui::Groups>().set_picked(i32::try_from(picked).unwrap_or(0));
     });
-    // 0.5.3B: the members and the name changed: the contacts ticked, the
+    // The members and the name changed: the contacts ticked, the
     // members who are not contacts kept, the owner always in
     let weak = app.as_weak();
     window.on_edit(move || {

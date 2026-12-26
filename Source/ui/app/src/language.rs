@@ -126,7 +126,7 @@ mod tests {
         crate::wire_settings(&old, Some(path.clone()));
         assert_eq!(old.global::<Settings>().get_language().as_str(), "ru");
         assert_eq!(old.global::<crate::Theme>().get_name(), crate::ThemeName::Instrument);
-        // 0.4.9A: an older theme comes back as Прибор in its colour
+        // An older theme comes back as Прибор in its colour
         for (look, tint) in [("honey", crate::ui::Tint::Honey), ("mono", crate::ui::Tint::Honey),
             ("emerald", crate::ui::Tint::Emerald), ("ice", crate::ui::Tint::Emerald)] {
             std::fs::write(&path, format!("lang=ru\ntheme=ice\nlook={look}\n"))?;

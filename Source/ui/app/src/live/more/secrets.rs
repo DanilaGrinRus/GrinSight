@@ -81,7 +81,7 @@ pub(super) fn wire(app: &App) {
             },
         );
     });
-    // 0.5.0: the message key for the password, shown like the words (sheet 25)
+    // The message key for the password, shown like the words (sheet 25)
     let weak = app.as_weak();
     app.on_show_key(move |password| {
         let Some(app) = weak.upgrade() else { return };
@@ -116,7 +116,7 @@ pub(super) fn wire(app: &App) {
             },
         );
     });
-    // 0.5.0: a message key brought from another wallet takes the place of this one's
+    // A message key brought from another wallet takes the place of this one's
     let weak = app.as_weak();
     app.on_import_key(move |password, nsec| {
         let Some(app) = weak.upgrade() else { return };

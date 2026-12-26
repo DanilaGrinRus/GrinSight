@@ -87,7 +87,7 @@ fn requisites_preview_is_readable(app: &App, width: u16) -> TestResult {
     Ok(())
 }
 
-/// 0.5.0: replies to listings not yet on screen are counted where the board
+/// Replies to listings not yet on screen are counted where the board
 /// is reached: its tile, the phone's «Contacts» and the board's tab.
 #[test]
 fn replies_waiting_on_the_board_are_counted_where_the_board_is_reached() -> Result<(), Box<dyn std::error::Error>> {
@@ -172,7 +172,7 @@ fn a_board_reply_notifies_the_window_without_a_payment() -> Result<(), Box<dyn s
     Ok(())
 }
 
-/// 0.5.0: the message key is shown for the password on a page never
+/// The message key is shown for the password on a page never
 /// captured, and a key from another wallet is taken with this wallet's
 /// password; both from "Password and words".
 #[test]
@@ -236,7 +236,7 @@ fn the_message_key_is_shown_and_brought_under_the_password() -> Result<(), Box<d
     Ok(())
 }
 
-/// 0.5.0: the card is passed without the website: its own text goes to a
+/// The card is passed without the website: its own text goes to a
 /// file of the wallet's folder, and a file of that folder fills the editor.
 #[test]
 fn a_contact_card_goes_to_a_file_and_comes_back_from_one() -> Result<(), Box<dyn std::error::Error>> {
@@ -365,7 +365,7 @@ fn invitation_keeps_the_card_still_and_expires_without_exporting_a_plain_card() 
     Ok(())
 }
 
-/// 0.6.1: the move of an identity is reached from the contacts window and
+/// The move of an identity is reached from the contacts window and
 /// names the contact it is about before anything can be signed.
 #[test]
 fn a_move_is_reached_from_the_contacts_window_and_waits_for_consent() -> Result<(), Box<dyn std::error::Error>> {
@@ -621,7 +621,7 @@ fn contact_card_clipboard_prefills_before_the_owner_saves() -> Result<(), Box<dy
     screen.paint(360);
     button(&app, "Copy the card")?.invoke_accessible_default_action();
     let own_link = screen.clipboard.borrow().clone();
-    // 0.5.0: the card is the app's own text, no website
+    // The card is the app's own text, no website
     assert!(own_link.starts_with("grinsight:contact?v=1&"), "{own_link}");
     assert_eq!(crate::contact_card::paste(&own_link, false), Ok(crate::contact_card::Card {
         invite: None,
@@ -783,7 +783,7 @@ fn the_phone_wallet_shares_both_public_details_from_the_balance() -> Result<(), 
     app.set_phrase(KEY.into());
     app.set_identity_made(true);
     app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
-    // 0.6.0: the shortcut sits under the amount, so the details open one row lower
+    // The shortcut sits under the amount, so the details open one row lower
     screen.window.set_size(PhysicalSize::new(360, 700));
     screen.paint(360);
     assert_eq!(app.get_phone_tab(), 0);
@@ -925,7 +925,7 @@ fn collapsed_details_keep_copy_qr_delivery_and_the_known_auto_switch() -> Result
             app.set_phone_tab(0);
             screen.paint(width);
         }
-        // 0.5.2: "always by hand" lives in Settings, Payments
+        // "always by hand" lives in Settings, Payments
         app.global::<Settings>().set_by_hand(true);
         let _ = app.global::<Settings>().invoke_save();
         assert!(app.global::<Settings>().get_by_hand());
@@ -1159,7 +1159,7 @@ fn details_delivery_and_help_fit_with_the_seven_languages() -> Result<(), Box<dy
             let x = problems.absolute_position().x;
             assert!(x >= 0. && x + problems.size().width <= f32::from(width));
             assert!(problems.accessible_label().is_some_and(|label| label.ends_with("12")));
-            // 0.5.2: no Tor / By hand choice beside GlauxMail any more
+            // No Tor / By hand choice beside GlauxMail any more
             assert!(element(&app, "RequisitesCard::network-delivery").is_err());
             app.set_phone_tab(0);
             screen.paint(width);
@@ -1292,7 +1292,7 @@ fn conversation_compares_in_place_and_reports_the_phrase_result() -> Result<(), 
         assert_eq!(&*compared.borrow(), &[1]);
 
         show_phase(2, false, false);
-        // 0.5.2: the shield tells that the details matched, and the wallet
+        // The shield tells that the details matched, and the wallet
         // offers to confirm the automatic check in one step
         let status = "Compare the check code";
         assert!(!ElementHandle::find_by_accessible_label(&app, "✓ Contact verified").any(|_| true));
@@ -1683,7 +1683,7 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     screen.paint(width);
     let meter = element(&app, "LinkCard::search-meter")?;
     assert!(meter.size().width > 200.);
-    // 0.5.3B: the meter of the redrawn card is 6px
+    // The meter of the redrawn card is 6px
     assert_eq!(meter.size().height, 6.);
     app.set_search_progress(-1.);
     relays.invoke_accessible_default_action();
@@ -2390,7 +2390,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
             let observed = power.clone();
             app.on_switch_tor(move |on| observed.set(Some(on)));
             screen.paint(width);
-            // 0.6.0: the header has one way to the network center; Tor is switched there
+            // The header has one way to the network center; Tor is switched there
             let tor_menu = |app: &App| -> Result<(), Box<dyn std::error::Error>> {
                 button(app, "Network center")?.invoke_accessible_default_action();
                 screen.paint(width);
@@ -2455,7 +2455,7 @@ fn instrument_send_keeps_the_route_in_one_row_and_frames_the_fee() -> Result<(),
         app.set_tor_address(true);
         app.set_send_to(-1);
         app.set_sheet(1);
-        // 0.6.0: the row of ways is one press away; this test is of that row
+        // The row of ways is one press away; this test is of that row
         app.set_send_ways_open(true);
         screen.paint(width);
         let row: Vec<_> = ["SendSheet::route-contact", "SendSheet::route-address", "SendSheet::route-hand"].into_iter().map(|id| element(&app, id)).collect::<TestResult<_>>()?;
@@ -2926,13 +2926,13 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     element(&app, "ExchangePanel::exchange-center")?.invoke_accessible_default_action();
     assert_eq!(service.get(), 2);
     assert!(!market.get_exchange_enabled());
-    // 0.5.1: before signing in there is no Trade; Sign in opens the small
+    // Before signing in there is no Trade; Sign in opens the small
     // window, closed to screenshots, which goes away once signed in
     market.set_exchange_available(true);
     market.set_exchange_enabled(true);
     screen.paint(1280);
     assert!(button(&app, "Trade").is_err());
-    // 0.5.1G: a look at the market without an account, and where one is made
+    // A look at the market without an account, and where one is made
     button(&app, "Look at the market")?;
     button(&app, "Register")?.invoke_accessible_default_action();
     screen.paint(1280);
@@ -2962,7 +2962,7 @@ fn instrument_communication_sits_under_payments_with_tabs_on_its_frame() -> Resu
     assert!(!market.get_modules_open());
     element(&app, "Dashboard::flow-conversation")?;
 
-    // 0.5.2: the board opens in the modules window from its button
+    // The board opens in the modules window from its button
     market.set_price_line("0.0213 USDT".into());
     screen.paint(1280);
     assert!(button(&app, "Board and exchange").is_err(), "one button for each module");
@@ -3237,7 +3237,7 @@ fn instrument_payments_do_not_stretch_details_and_contacts() -> Result<(), Box<d
     Ok(())
 }
 
-/// 0.4.9B: cancelling a waiting payment to a contact asks first. The
+/// Cancelling a waiting payment to a contact asks first. The
 /// question stays with its payment while the list is refreshed under it,
 /// and does not pass to another payment.
 #[test]
@@ -3339,7 +3339,7 @@ fn the_cancel_question_fits_a_phone() -> Result<(), Box<dyn std::error::Error>> 
     Ok(())
 }
 
-/// 0.5.3B: «back» returns to the window another one was opened from, but a
+/// «back» returns to the window another one was opened from, but a
 /// step of a payment is not such a window: the text of a payment, its signing
 /// and an incoming payment, once closed, leave the main screen, and the form
 /// before them does not come back.
@@ -3496,7 +3496,7 @@ fn balance_eye_keeps_the_wallet_usable_and_the_header_fits() -> Result<(), Box<d
                 previous = right;
             }
             let mut previous = 0.;
-            // 0.6.0: with problems listed the header says so in one word
+            // With problems listed the header says so in one word
             for label in ["Network center", "There are problems", "Hide personal data", "Lock"] {
                 let action = button(&app, label)?;
                 let left = action.absolute_position().x;
@@ -3571,7 +3571,7 @@ fn privacy_keeps_the_wallet_open_and_paints_no_personal_data() -> Result<(), Box
         lamps.set_nostr_tone(1);
         screen.paint(width);
         if width == 360 {
-            // 0.6.0: a finished check with nothing in Problems is one word on a phone
+            // A finished check with nothing in Problems is one word on a phone
             button(&app, "Всё работает")?.invoke_accessible_default_action();
             assert!(app.get_phone_status());
             app.set_phone_status(false);

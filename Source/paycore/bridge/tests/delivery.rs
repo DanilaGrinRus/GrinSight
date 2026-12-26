@@ -522,7 +522,7 @@ fn payment_travels_by_itself_and_waits_for_the_user() -> TestResult {
     let st = status(&mut a, p.get("op").checked()?)?;
     assert_eq!((st.get("state").checked()?, st.get("reply_held").checked()?), (&json!("prepared"), &json!(false)));
 
-    // 0.5.0: unattended receive leaves no record of the payment; the event names it
+    // Unattended receive leaves no record of the payment; the event names it
     let read = b.rpc("paycore.slate.read", json!({"slate": (*p.get("slate").checked()?)}))?.checked()?;
     let answered = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
     let events = answered.get("events").and_then(Value::as_array).checked()?;
@@ -1649,7 +1649,7 @@ fn an_incoming_payment_can_wait_for_approval() -> TestResult {
     let ev = b.rpc("paycore.delivery.receive", json!({}))?.checked()?;
     assert_eq!((*(*(*ev.get("events").checked()?).get(0).checked()?).get("kind").checked()?), "needs_approval");
     assert_eq!((*(*(*ev.get("events").checked()?).get(0).checked()?).get("slate").checked()?), (*p.get("slate").checked()?));
-    // 0.5.0: the event names the payment, for the note of who delivered it
+    // The event names the payment, for the note of who delivered it
     let read = b.rpc("paycore.slate.read", json!({"slate": (*p.get("slate").checked()?)}))?.checked()?;
     let first = (*(*ev.get("events").checked()?).get(0).checked()?).clone();
     assert_eq!((first.get("slate_id").checked()?, first.get("amount").checked()?), (read.get("slate_id").checked()?, &json!(GRIN.to_string())));
@@ -2237,7 +2237,7 @@ fn pending_hint_cannot_leave_after_the_owner_removes_the_mark_or_edits_the_addre
     Ok(())
 }
 
-/// 0.5.2: messages of an earlier conversation come back from the owner's
+/// Messages of an earlier conversation come back from the owner's
 /// contact book: shown by their time as from the archive, never sent, kept
 /// once; and a conversation can be cleared on this device.
 #[test]

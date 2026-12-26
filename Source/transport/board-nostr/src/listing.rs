@@ -17,7 +17,7 @@ const MAX_TEXT: usize = MAX_LISTING_TEXT;
 const MAX_TAGS: usize = 16;
 pub(crate) const MAX_EVENT_TAGS: usize = MAX_TAGS.saturating_add(MAX_PHOTOS);
 const CLOCK_GRACE: u64 = 3600;
-/// 0.5.2B: every published contact carries this tag, so that the people
+/// Every published contact carries this tag, so that the people
 /// of GrinSight can be found by it, here and in other Nostr programs.
 pub(crate) const PEOPLE_TAG: &str = "grinsight";
 

@@ -371,7 +371,7 @@ fn error_message(error: &super::CallError) -> String {
                 "This contact’s encryption key changed. The wallet kept the saved key.",
                 "Ключ шифрования контакта изменился. Кошелёк сохранил прежний ключ.",
             ),
-            // 0.5.2: every refusal of GlauxMail says why
+            // Every refusal of GlauxMail says why
             "Enable the GlauxMail listener and set an invitation address" => tr(
                 "Turn on GlauxMail reception first: an invitation holds the address at which your wallet answers.",
                 "Сначала включите приём GlauxMail: в приглашении указан адрес, по которому отвечает ваш кошелёк.",
@@ -801,7 +801,7 @@ fn fresh_invite(c: &super::Client, route: &str) -> Result<String, super::CallErr
     }
 }
 
-/// 0.5.2: a direct channel through a conversation. The owner's invitation
+/// A direct channel through a conversation. The owner's invitation
 /// goes as an ordinary message; one that came so is checked by the wallet
 /// and saved on the owner's word, and can be answered with the owner's own.
 fn wire_channel(app: &App) {

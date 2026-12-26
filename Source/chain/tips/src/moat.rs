@@ -1,4 +1,4 @@
-//! 0.5.3: WebTunnel bridges from the Tor Project's circumvention settings
+//! WebTunnel bridges from the Tor Project's circumvention settings
 //! service (Moat), as Tor Browser asks for them.
 //!
 //! The service gives WebTunnel bridges for the country it sees the request

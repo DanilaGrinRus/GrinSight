@@ -311,7 +311,7 @@ export component Segmented inherits Rectangle {
     }
 }
 
-// 0.5.0: how many new messages wait, as a small round mark. Nothing when none.
+// How many new messages wait, as a small round mark. Nothing when none.
 export component CountBadge inherits Rectangle {
     in property <int> count;
     height: 18px;
@@ -710,7 +710,7 @@ export global Icons {
     out property <string> eye: "M 2 12 C 7 3 17 3 22 12 C 17 21 7 21 2 12 Z M 15 12 A 3 3 0 1 1 9 12 A 3 3 0 1 1 15 12";
     out property <string> eye-off: "M 3 3 L 21 21 M 6 6 C 3 8 2 12 2 12 C 2 12 5 18 12 18 C 14 18 16 17 17 17 M 10 6 C 16 5 20 8 22 12 C 22 12 21 14 20 15";
     out property <string> spinner: "M 12 4 A 8 8 0 1 1 4 12";
-    // 0.5.3B: once more
+    // Once more
     out property <string> retry: "M 20 12 A 8 8 0 1 1 17.7 6.3 M 20 4 L 20 9 L 15 9";
     out property <string> incoming-payment: "M 18 6 L 6 18 M 6 10 L 6 18 L 14 18";
     out property <string> outgoing-payment: "M 6 18 L 18 6 M 10 6 L 18 6 L 18 14";
@@ -718,14 +718,14 @@ export global Icons {
     out property <string> trash: "M 4 7 L 20 7 M 10 11 L 10 17 M 14 11 L 14 17 M 6 7 L 7 20 L 17 20 L 18 7 M 9 7 L 9 4 L 15 4 L 15 7";
     out property <string> ask: "M 12 4 L 12 16 M 6 10 L 12 16 L 18 10 M 5 20 L 19 20";
     out property <string> shield: "M 12 3 L 19 6 L 19 12 C 19 16.5 16 19.5 12 21 C 8 19.5 5 16.5 5 12 L 5 6 Z M 9 12 L 11 14 L 15 10";
-    // 0.5.2: open in full, arrows to two corners
+    // Open in full, arrows to two corners
     out property <string> window: "M 14 4 L 20 4 L 20 10 M 20 4 L 12 12 M 18 14 L 18 19 L 5 19 L 5 6 L 10 6";
     out property <string> more: "M 4.5 12 L 5.5 12 M 11.5 12 L 12.5 12 M 18.5 12 L 19.5 12";
     out property <string> plus: "M 12 5 L 12 19 M 5 12 L 19 12";
     out property <string> person: "M 12 12 A 4 4 0 1 1 12 4 A 4 4 0 1 1 12 12 M 4 21 C 4 16.5 7.5 14.5 12 14.5 C 16.5 14.5 20 16.5 20 21";
     out property <string> find: "M 16 16 L 20 20 M 18 11 C 18 14.9 14.9 18 11 18 C 7.1 18 4 14.9 4 11 C 4 7.1 7.1 4 11 4 C 14.9 4 18 7.1 18 11 Z";
     out property <string> tick: "M 5 12 L 10 17 L 19 7";
-    // 0.5.3B: a gear
+    // A gear
     out property <string> settings: "M 18.8 9.6 L 21.4 9.9 L 21.4 14.1 L 18.8 14.4 L 18.5 15.1 L 20.1 17.1 L 17.1 20.1 L 15.1 18.5 L 14.4 18.8 L 14.1 21.4 L 9.9 21.4 L 9.6 18.8 L 8.9 18.5 L 6.9 20.1 L 3.9 17.1 L 5.5 15.1 L 5.2 14.4 L 2.6 14.1 L 2.6 9.9 L 5.2 9.6 L 5.5 8.9 L 3.9 6.9 L 6.9 3.9 L 8.9 5.5 L 9.6 5.2 L 9.9 2.6 L 14.1 2.6 L 14.4 5.2 L 15.1 5.5 L 17.1 3.9 L 20.1 6.9 L 18.5 8.9 Z M 15 12 A 3 3 0 1 1 9 12 A 3 3 0 1 1 15 12";
     out property <string> lock: "M 6 11 L 18 11 L 18 20 L 6 20 Z M 8 11 L 8 8 C 8 3 16 3 16 8 L 16 11 M 12 14 L 12 17";
     out property <string> key: "M 21 7 C 21 10 19 12 16 12 C 15 12 14 12 13 11 L 6 18 L 3 18 L 3 15 L 10 8 C 10 5 12 2 16 2 C 19 2 21 4 21 7 Z M 17 6 L 17 6.1";

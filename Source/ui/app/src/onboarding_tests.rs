@@ -1,4 +1,4 @@
-//! 0.5.3: the first-start window, before any wallet exists on the device.
+//! The first-start window, before any wallet exists on the device.
 
 use crate::checked::TestFailure;
 use crate::ui::{App, Onboarding};
@@ -313,7 +313,7 @@ fn the_window_says_its_words_in_every_language() {
     assert!(crate::APP_SLINT.contains("if root.page == 0 && Onboarding.open && !Onboarding.tour: OnboardingWindow"));
 }
 
-/// 0.5.3: the header of an open wallet shows the cards and the setup step by
+/// The header of an open wallet shows the cards and the setup step by
 /// step again, in Прибор and in Лента; the cards end in the setup.
 #[test]
 fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std::error::Error>> {
@@ -335,7 +335,7 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
         assert!(welcome.get_open());
         welcome.set_open(false);
         paint();
-        // 0.5.3B: «Getting to know Grin» left the header; the setup stays
+        // «Getting to know Grin» left the header; the setup stays
         assert!(!shown(&app, "Getting to know Grin"));
         // the first start of a device is not opened on the page of the password by it
         assert_eq!(app.get_page(), 1);
@@ -343,11 +343,11 @@ fn the_header_leads_to_the_cards_and_the_setup_again() -> Result<(), Box<dyn std
     Ok(())
 }
 
-/// 0.5.3: on a computer the contacts open as the address book in a window of
+/// On a computer the contacts open as the address book in a window of
 /// its own; a phone keeps its list, and so does a book with no one in it yet.
 #[test]
 fn the_contacts_open_as_an_address_book_in_a_window_of_its_own() {
-    // 0.5.3B: with no contact yet as well
+    // With no contact yet as well
     assert!(crate::APP_SLINT.contains("if n == 914 && !Device.phone { root.address-book(); }"));
     assert!(include_str!("../ui/people.slint").contains("root.open(914)"));
     let book = include_str!("../ui/address-book.slint");
@@ -358,7 +358,7 @@ fn the_contacts_open_as_an_address_book_in_a_window_of_its_own() {
     assert!(apart.contains("super::address_book::close();"), "it goes when the wallet locks");
 }
 
-/// 0.5.3: while the chain gauge shows in Лента, the stream still fills the
+/// While the chain gauge shows in Лента, the stream still fills the
 /// window: its 520 px limit is drawn inside, not set on the column.
 #[test]
 fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Box<dyn std::error::Error>> {
@@ -387,7 +387,7 @@ fn the_stream_fills_a_wide_window_while_the_chain_gauge_shows() -> Result<(), Bo
     Ok(())
 }
 
-/// 0.5.3 (D4): the small window of a new wallet stands over the open one:
+/// The small window of a new wallet stands over the open one:
 /// its form, its words and the question at the end, in a wide window and on
 /// a narrow one.
 #[test]
@@ -432,7 +432,7 @@ fn a_new_wallet_is_made_in_a_small_window_over_the_open_one() -> Result<(), Box<
     Ok(())
 }
 
-/// 0.5.3 (N3): the window of groups: the list, a new group and one group's
+/// The window of groups: the list, a new group and one group's
 /// conversation, wide and narrow.
 #[test]
 fn groups_are_listed_made_and_read_in_their_window() -> Result<(), Box<dyn std::error::Error>> {

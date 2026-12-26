@@ -144,14 +144,14 @@ export global ConnectionCheck {
     in property <bool> nostr-direct;
     callback set-nostr-direct(bool, bool);
     in-out property <bool> allow-bridge-download;
-    // 0.5.3: the ways to check; all unless the owner takes some away
+    // The ways to check; all unless the owner takes some away
     in-out property <bool> try-direct: true;
     in-out property <bool> try-obfs4: true;
     in-out property <bool> try-snowflake: true;
     in-out property <bool> try-webtunnel: true;
     out property <bool> try-all: try-direct && try-obfs4 && try-snowflake && try-webtunnel;
     out property <bool> try-any: try-direct || try-obfs4 || try-snowflake || try-webtunnel;
-    // 0.5.3B: WebTunnel bridges asked for at once from the network center,
+    // WebTunnel bridges asked for at once from the network center,
     // and what the last asking gave
     in property <string> webtunnel-note;
     in property <bool> webtunnel-busy;
@@ -159,7 +159,7 @@ export global ConnectionCheck {
     callback fetch-webtunnel();
     in property <bool> has-webtunnel;
     callback saved-webtunnel(string) -> string;
-    // 0.5.3B: the network center is open, and a window opened from it leads back
+    // The network center is open, and a window opened from it leads back
     in-out property <bool> center-open;
     // Survives Dashboard recreation for fullscreen chats, until lock.
     in-out property <bool> masked;

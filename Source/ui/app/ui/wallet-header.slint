@@ -170,7 +170,7 @@ export component CopyLink inherits IconBtn {
     url-field := TextInput { text: root.url; read-only: true; width: 0px; height: 0px; visible: false; }
 }
 
-// 0.5.4A: the wallet asks for the newest version once it is synced; this
+// The wallet asks for the newest version once it is synced; this
 // switch turns the question off. It is on unless it was switched off.
 export component ReleaseOption inherits HorizontalLayout {
     in property <bool> enabled: true;
@@ -241,7 +241,7 @@ export component UpdateSheet inherits Sheet {
         color: Theme.failure;
         wrap: word-wrap;
     }
-    // 0.4.9A: the program does not update itself: the new version is taken
+    // The program does not update itself: the new version is taken
     // from the release page, by hand
     if root.available: VerticalLayout {
         spacing: 8px;

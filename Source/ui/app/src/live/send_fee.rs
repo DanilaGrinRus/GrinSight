@@ -104,7 +104,7 @@ fn limit_precision(typed: &str) -> String {
     }).collect()
 }
 
-/// 0.5.3: a MEMO of an exchange such as Gate: the decimals of the amount,
+/// A MEMO of an exchange such as Gate: the decimals of the amount,
 /// one to nine digits (GRIN has nine places).
 fn memo_digits(memo: &str) -> Option<&str> {
     let memo = memo.trim();
@@ -399,7 +399,7 @@ fn limits_only_the_fraction_of_a_typed_or_pasted_amount() {
     assert_eq!(limit_precision("05"), "05");
     assert_eq!(limit_precision("0005"), "0005");
     assert_eq!(limit_precision("0,1325124855"), "0,132512485");
-    // 0.5.3: Gate's MEMO is the decimals of the amount
+    // Gate's MEMO is the decimals of the amount
     assert_eq!(memo_amount("10", "722413"), "10.722413");
     assert_eq!(memo_amount("10.5", "722413"), "10.722413");
     assert_eq!(memo_amount("", "722413"), "0.722413");

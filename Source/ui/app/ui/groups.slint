@@ -1,4 +1,4 @@
-// 0.5.3 (N3, first version): group conversations of the owner's contacts:
+// Group conversations of the owner's contacts:
 // the list of groups, a new group (contacts ticked, a name, the first
 // message) and the conversation of one group. Only text.
 import { ScrollView } from "std-widgets.slint";
@@ -16,7 +16,7 @@ export struct GroupRow {
 export struct GroupLine {
     token: string,
     mine: bool,
-    // 0.5.3B: a notice of the wallet (someone left, the group changed), not a message
+    // A notice of the wallet (someone left, the group changed), not a message
     notice: bool,
     from: string,
     text: string,

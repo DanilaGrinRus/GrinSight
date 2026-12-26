@@ -53,7 +53,7 @@ fn header<'a>(head: &'a str, name: &str) -> Option<&'a str> {
     })
 }
 
-/// 0.5.3: a head that is not plain: a header line continued on the next
+/// A head that is not plain: a header line continued on the next
 /// (it begins with a space or a tab), or a framing header given twice.
 fn ambiguous(head: &str) -> bool {
     let folded = head.lines().skip(1).any(|line| line.starts_with([' ', '\t']));
@@ -273,7 +273,7 @@ mod tests {
         assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nTransfer-Encoding: chunked\r\nContent-Length: 2\r\n\r\n{}", 100), Err(Bad::Form));
         assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nContent-Length: 2\r\n\r\n\xff\xfe", 100), Err(Bad::Form));
         assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n{}", 100), Err(Bad::Form));
-        // 0.5.3: framing given twice, a folded header, a signed chunk size
+        // Framing given twice, a folded header, a signed chunk size
         assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nContent-Length: 2\r\nContent-Length: 3\r\n\r\n{}x", 100), Err(Bad::Form));
         assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nContent-Length: 2\r\n x: y\r\n\r\n{}", 100), Err(Bad::Form));
         assert_eq!(request_body(b"POST /v2/foreign HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n+2\r\n{}\r\n0\r\n\r\n", 100), Err(Bad::Form));

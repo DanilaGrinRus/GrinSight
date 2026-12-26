@@ -1,5 +1,5 @@
 import { Divider, Btn, BtnKind, Choice, Muted, Icons } from "parts.slint";
-// 0.5.3B «My»: what is this wallet's own, in one place. First the contact
+// What is this wallet's own, in one place. First the contact
 // card: the name, the message key and the payment address, copied or shown
 // as a QR code. Then «Backup…»: a window of its own with what to save. The
 // payment address is not saved: the 24 words bring it back. The file goes
@@ -35,7 +35,7 @@ export component MySheet inherits Sheet {
     card-width: 600px;
     row-spacing: 10px;
 
-    // 0.5.3B: the contact card as in its own window
+    // The contact card as in its own window
     if !root.backing && !root.identity-made: HorizontalLayout {
         alignment: start;
         Btn { kind: BtnKind.primary; text: @tr("Create a message key"); clicked => { root.make-identity(); } }

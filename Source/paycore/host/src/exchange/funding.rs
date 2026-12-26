@@ -32,7 +32,7 @@ pub(super) struct Deposit {
     pub amount: Amount,
     pub fee: u64,
     pub debit: u64,
-    // 0.5.2: the fee comes out of the entered sum (a deposit of everything)
+    // The fee comes out of the entered sum (a deposit of everything)
     pub all: bool,
 }
 

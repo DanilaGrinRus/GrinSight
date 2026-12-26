@@ -4491,7 +4491,7 @@ fn transport_identity_and_contacts() -> TestResult {
     assert_eq!(*core.identity_secret().checked()?, one);
     assert_eq!(core.contacts().len(), 2);
 
-    // 0.5.0: a check mark holds over a restart, and not over another key of one's own
+    // A check mark holds over a restart, and not over another key of one's own
     core.contact_set(bob, "Bob", Some(address)).checked()?;
     core.contact_check(&bob, true).checked()?;
     assert!(core.contacts().iter().any(|c| c.key == bob && c.checked));

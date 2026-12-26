@@ -513,7 +513,7 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
             })
         })
         .collect::<Vec<_>>();
-    // 0.5.1: the tile on the main page: the last price, in USDT where the exchange has it
+    // The tile on the main page: the last price, in USDT where the exchange has it
     let tile = quotes.iter().filter(|quote| !quote.last.is_empty())
         .min_by_key(|quote| u8::from(quote.asset.as_str() != "USDT"))
         .map(|quote| format!("{} {}", quote.last, quote.asset))
@@ -529,7 +529,7 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
     m.set_exchange_held(model(if signed_in { held } else { Vec::new() }));
     m.set_exchange_balances(model(if signed_in { balances } else { Vec::new() }));
     show_market(app);
-    // 0.5.2: a request that waited for the exchange goes now, if it can
+    // A request that waited for the exchange goes now, if it can
     send_pending_funding(app);
 }
 

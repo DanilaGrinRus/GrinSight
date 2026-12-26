@@ -20,7 +20,7 @@ pub(super) fn clear_session(app: &App) {
     pasted.set_invite(SharedString::new());
 }
 
-/// 0.5.9: what the line says of a pasted text it recognised: what it is and
+/// What the line says of a pasted text it recognised: what it is and
 /// what picking the row opens. `None` for words to search by. The rows of
 /// texts that only mean something inside a conversation open nothing.
 pub(super) fn pasted_hit(text: &str) -> Option<crate::ui::CommandHit> {
@@ -39,7 +39,7 @@ pub(super) fn pasted_hit(text: &str) -> Option<crate::ui::CommandHit> {
     Some(crate::ui::CommandHit { title: title.into(), note: note.into(), id: id.into() })
 }
 
-/// 0.5.9: the window that reads a recognised text opens with it. Nothing is
+/// The window that reads a recognised text opens with it. Nothing is
 /// sent: every one of these windows shows what it read and waits.
 fn open_pasted(app: &App, text: &str) {
     use crate::recognise::What;
@@ -110,7 +110,7 @@ mod paste_tests {
     }
 }
 
-/// 0.5.9: what a picture held. Only a text this wallet knows by its shape
+/// What a picture held. Only a text this wallet knows by its shape
 /// goes into the line: a code can hold any words, and words are commands.
 #[cfg(not(any(target_os = "android", target_os = "macos")))]
 fn picture_read(app: &App, read: Result<String, crate::qr_read::Why>) {
@@ -173,7 +173,7 @@ pub(super) fn contact_names() -> Vec<String> {
     })
 }
 
-/// 0.5.2A: what the line finds for the words: the command it read first,
+/// What the line finds for the words: the command it read first,
 /// then the contact it names, then the places of the wallet.
 pub(super) fn command_hits(text: &str) -> Vec<crate::ui::CommandHit> {
     use crate::commands::Command;
@@ -217,7 +217,7 @@ fn hits_here(app: &App, text: &str) -> Vec<crate::ui::CommandHit> {
     hits
 }
 
-/// 0.5.2A: one of the line's finds, picked: the window it names opens, or
+/// One of the line's finds, picked: the window it names opens, or
 /// the part of the settings; a command opens its window to check it.
 pub(super) fn pick_place(app: &App, id: &str) {
     let commands = app.global::<crate::ui::Commands>();
@@ -295,7 +295,7 @@ pub(super) fn pick_place(app: &App, id: &str) {
     }
 }
 
-/// 0.5.2A «Лента»: the line of plain commands and the wallets on the rail.
+/// The line of plain commands and the wallets on the rail.
 pub(crate) fn wire_commands(app: &App) {
     let commands = app.global::<crate::ui::Commands>();
     commands.on_printable(|text| crate::commands::printable(&text));
@@ -343,7 +343,7 @@ pub(crate) fn wire_commands(app: &App) {
             return;
         }
         let Ok(number) = u32::try_from(number) else { return };
-        // 0.5.3 (D4): "another wallet" makes it in a small window over this one
+        // "another wallet" makes it in a small window over this one
         if number == 0 && super::new_wallet::offered() {
             return super::new_wallet::open(&app);
         }
@@ -364,7 +364,7 @@ pub(crate) fn wire_commands(app: &App) {
         let Some(number) = u32::try_from(number).ok().filter(|number| *number > 0) else { return };
         if !crate::wallets::can_open(number) { return show_wallets(&app); }
         with(|f| f.switch_to = Some((number, OpenMode::Unlock(password))));
-        // 0.5.3: the page of the password is covered until this wallet is open
+        // The page of the password is covered until this wallet is open
         app.set_switching(app.global::<crate::ui::Wallets>().invoke_title(i32::try_from(number).unwrap_or(1)));
         app.invoke_leave();
     });
@@ -419,7 +419,7 @@ pub(super) fn run_command(app: &App, text: &str) {
     }
 }
 
-/// 0.5.2A: after a lock asked for by the rail, the chosen wallet: another
+/// After a lock asked for by the rail, the chosen wallet: another
 /// one opens on the page of the password, 0 makes room for a new one.
 pub(super) fn switch_after_lock(app: &App, number: u32, mode: OpenMode) {
     let Some(notes) = with(|f| f.notes.clone()) else {
@@ -445,7 +445,7 @@ pub(super) fn switch_after_lock(app: &App, number: u32, mode: OpenMode) {
 mod tests {
     use super::*;
 
-    /// 0.5.9: a pasted text is one row that says what it is; words are searched as before.
+    /// A pasted text is one row that says what it is; words are searched as before.
     #[test]
     fn a_pasted_text_is_one_row_and_words_are_still_searched() {
         let address = "grin1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq7zyv4m";

@@ -406,7 +406,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
     }
 
     pub(crate) fn try_default_auto_receive(&mut self) {
-        // 0.5.1: unattended receive is on by default. A profile whose owner
+        // Unattended receive is on by default. A profile whose owner
         // never chose gets it as soon as the chain can authenticate range
         // proofs; the owner can switch it off, and that choice stays.
         if self.auto_receive_default
@@ -650,7 +650,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
             }
             SlateStage::S1 => {
                 let glaux = self.mailboxes.is_current_glaux(&msg.id);
-                // 0.5.0: which payment the message carries, for whoever keeps a note of its sender
+                // Which payment the message carries, for whoever keeps a note of its sender
                 let mut about: Vec<(&'static str, Value)> = fly_paycore_wallet::slate_summary(&slate)
                     .map(|sum| vec![
                         ("slate_id", Value::String(hex(&sum.id))),

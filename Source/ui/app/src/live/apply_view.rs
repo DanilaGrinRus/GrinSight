@@ -127,7 +127,7 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         contact_phrase::compare_when_free(app);
         contact_phrase::pump(app);
     }
-    // 0.5.3 (N3): the groups, once the contacts are known
+    // The groups, once the contacts are known
     if let Some(groups) = view.groups.take() {
         super::groups::show(app, groups);
     }

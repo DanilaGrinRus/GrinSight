@@ -19,7 +19,7 @@ pub(crate) struct Summary {
     restarted: bool,
     waypoint: Option<(String, u64)>,
     sampled_history: Option<(u32, u16)>,
-    /// 0.5.1G: the height the zero-knowledge proof of the header history
+    /// The height the zero-knowledge proof of the header history
     /// reaches, and whether the selected chain was already matched with it.
     gpu_proof: Option<(u64, bool)>,
     coverage: Option<coverage::Coverage>,
@@ -30,7 +30,7 @@ pub(crate) struct Summary {
 pub(super) enum Kind {
     Sampled,
     Extended,
-    /// 0.5.2: the ZeroRisk receipt itself, a `.gspoint` file
+    /// The ZeroRisk receipt itself, a `.gspoint` file
     Gspoint,
 }
 
@@ -152,7 +152,7 @@ impl Summary {
         self.gpu_proof.filter(|(_, matched)| *matched).map(|(height, _)| height)
     }
 
-    /// 0.5.1G: what the history before the starting point rests on, when the
+    /// What the history before the starting point rests on, when the
     /// program carries the zero-knowledge proof of it.
     pub(crate) fn proof_words(&self) -> Option<(String, i32)> {
         let (height, matched) = self.gpu_proof?;
@@ -180,7 +180,7 @@ impl Summary {
         ), &[&crate::sync::spaced(u64::from(points)), &whole, &format!("{decimals:02}")]))
     }
 
-    // 0.5.2: the checkpoint file is no longer offered in Settings; the
+    // The checkpoint file is no longer offered in Settings; the
     // tests still read the offer the chain process gives
     #[cfg(test)]
     pub(crate) fn export_height(&self) -> Option<u64> {

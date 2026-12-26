@@ -53,7 +53,7 @@ pub(crate) fn steady_chain(last: &mut Option<Behind>, sync: &mut crate::sync::Fa
 pub(super) const BLOCK_HOLD: Duration = Duration::from_secs(120);
 pub(super) const BLOCK_NEAR: u64 = 3;
 
-/// 0.5.3: right after a block the chain layer takes a few seconds to choose
+/// Right after a block the chain layer takes a few seconds to choose
 /// the new tip again and to vouch for it and for the time: for that moment
 /// the wallet is "behind" on the very block it stands on, or has no tip or
 /// time to give. Shown as it was, that flashed "CATCHING UP" over a wallet
@@ -131,7 +131,7 @@ pub(crate) fn between_checks(sync: &crate::sync::Facts, since_checked: Option<Du
 /// no other reason to keep the pen down. A comparison it asks for, a time
 /// it has lost or a recovery is said at once, by its own mark and words: the
 /// calm mark promises that payments are signed as usual, and they are not.
-/// 0.5.3: for the few seconds the layer takes to vouch for the new tip
+/// For the few seconds the layer takes to vouch for the new tip
 /// and the time (`settling`), a preliminary answer or a time not yet given
 /// is that same block, not a reason of its own.
 pub(super) fn calm_block(coming: bool, wait: SigningWait, settling: bool) -> bool {
@@ -254,7 +254,7 @@ pub(crate) fn chain_chip(chain: Option<(&str, Option<u64>, Option<u64>)>, config
     }
 }
 
-/// 0.4.9A: the scale of the chain check: from where the wallet started in
+/// The scale of the chain check: from where the wallet started in
 /// this opening (at least a day of blocks before the tip) to the tip, and
 /// how much of it is checked, 0 to 1.
 pub(crate) fn gauge(start: u64, at: u64, tip: u64) -> (u64, u64, f32) {
@@ -267,14 +267,14 @@ pub(crate) fn gauge(start: u64, at: u64, tip: u64) -> (u64, u64, f32) {
     (from, tip, share)
 }
 
-/// 0.4.9A: «Send GRIN» next to a contact chooses that contact, even when
+/// «Send GRIN» next to a contact chooses that contact, even when
 /// its route is down now: the window then says why and offers the other
 /// ways. Only with «By hand» chosen is the payment not addressed to it.
 pub(super) fn recipient_for(app: &App, index: i32) -> i32 {
     if app.global::<crate::ui::Settings>().get_by_hand() { -1 } else { index }
 }
 
-/// 0.4.9A: Tor through Snowflake is slow: the lamps say so, and while the
+/// Tor through Snowflake is slow: the lamps say so, and while the
 /// message service is still connecting, that it can take minutes.
 pub(crate) fn slow_tor(app: &App, snowflake: bool) {
     let lamps = app.global::<crate::ui::Lamps>();
@@ -293,7 +293,7 @@ pub(crate) fn slow_tor(app: &App, snowflake: bool) {
     }
 }
 
-/// 0.4.9A: the parts of the money for the cells under the amount:
+/// The parts of the money for the cells under the amount:
 /// spendable, reserved, maturing, marked «not to be spent», still searching.
 pub(crate) fn show_money(app: &App, parts: Option<(u64, u64, u64, u64, bool)>) {
     let m = app.global::<crate::ui::Money>();

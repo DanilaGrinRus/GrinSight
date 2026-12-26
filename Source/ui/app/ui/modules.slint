@@ -1,4 +1,4 @@
-// 0.5.1: the modules over the page: the board and the exchange, chosen
+// The modules over the page: the board and the exchange, chosen
 // by tabs, where the wallet cannot make a window of its own. 0.5.2: a window
 // of its own on a computer is the board alone; it opens from the board's tab
 // beside the chat and from anything that opens the board (a listing, a reply).
@@ -46,7 +46,7 @@ export component ModulesWindow inherits Rectangle {
             if Marketplace.board-enabled { Marketplace.reload-board(); }
         }
     }
-    // 0.5.2: in a window of its own only the board, in a column of a readable
+    // In a window of its own only the board, in a column of a readable
     // width; the exchange opens from its tab beside the chat
     if root.apart && Marketplace.apart-exchange: VerticalLayout {
         x: 0px;
@@ -139,7 +139,7 @@ export component ModulesWindow inherits Rectangle {
     }
 }
 
-// 0.5.1: the modules window as a window of the system, on a computer. It
+// The modules window as a window of the system, on a computer. It
 // moves and sizes freely, apart from the main window. Its state is the main
 // window's: the wallet copies it both ways and passes every action on.
 export component ModulesApart inherits Window {

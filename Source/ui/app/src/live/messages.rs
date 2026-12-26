@@ -61,7 +61,7 @@ pub(super) fn say(err: &CallError) -> String {
 
 /// Chat can use several routes. The payment fallback for a missing
 /// transport does not apply to messages.
-/// 0.5.0: what went wrong with the message key, in the window's words.
+/// What went wrong with the message key, in the window's words.
 pub(super) fn key_words(err: &CallError) -> String {
     match err {
         CallError::Rpc { name, .. } if name == "invalid_params" => tr(

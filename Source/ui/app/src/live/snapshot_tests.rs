@@ -292,7 +292,7 @@ fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::T
     let sync = app.get(app.find("component SyncSheet").unwrap_or(0)..).unwrap_or_default();
     let sync = sync.get(..sync.find("\n}\n").unwrap_or(sync.len())).unwrap_or_default();
     let settings = app.split("component SettingsSheet inherits Sheet").nth(1).checked()?.split("\n}\n").next().checked()?;
-    // 0.5.2: Recovery keeps the message key and the contact book; of the
+    // Recovery keeps the message key and the contact book; of the
     // checkpoint tools only what earlier versions left behind is undone there
     let actions = ["remove-waypoint", "decline-transfer", "retry-transfer"];
     for action in actions {
@@ -302,9 +302,9 @@ fn contacts_and_their_conversation_are_laid_out_as_agreed() -> crate::checked::T
     for gone in ["recheck-history", "choose-comparison", "make-point", "save-checkpoint", "restore-release", "import-checkpoint", "rescan-outputs"] {
         assert!(!settings.contains(gone), "{gone} is back in Settings");
     }
-    // 0.5.2B: and "Look for a copy on Nostr"
+    // And "Look for a copy on Nostr"
     assert!(settings.contains("Marketplace.backup(\"look\", false)"));
-    // 0.5.3B: each action is a row that says what it does under its name
+    // Each action is a row that says what it does under its name
     assert!(settings.matches("LinkRow {").count() >= actions.len() + 2, "the actions, the book and the copy on Nostr");
     assert!(settings.matches("detail: @tr(").count() >= actions.len() + 2);
     Ok(())
@@ -864,12 +864,12 @@ fn payments_and_days_stand_among_the_messages() {
     assert_eq!(view.get(2).map(|l| l.text.as_str() == tr("Today", "Сегодня")), Some(true));
     assert_eq!(day_words(9 * day + 5, now), tr("Yesterday", "Вчера"));
     assert_eq!(day_words(2 * day, now), "03.01.1970");
-    // 0.5.2: a message says its date and time, the year only for another year
+    // A message says its date and time, the year only for another year
     let shown = chat_time(1_796_535_000, 1_796_540_000);
     assert!(shown.len() == 11 && shown.as_bytes().get(2) == Some(&b'.') && shown.as_bytes().get(8) == Some(&b':'), "{shown}");
     assert_eq!(chat_time(2 * day, 1_796_540_000).len(), 16);
 
-    // 0.5.0: what the contact sent stands in the same conversation, on the contact's side
+    // What the contact sent stands in the same conversation, on the contact's side
     let got = |slate: &str, from: &str, at: u64, auto: bool| ReceivedRow { slate_id: slate.into(), from: from.into(), value: 1_250_000_000, at,
         receipt: if auto { Receipt::Unknown } else { Receipt::Manual } };
     let kept = |slate: &str, kernel: Option<u64>, abandoned: bool| IncomingRow { slate_id: slate.into(), value: 1_250_000_000, kernel_height: kernel, abandoned, ..IncomingRow::default() };
@@ -1283,7 +1283,7 @@ fn only_an_unusable_opening_snapshot_skips_the_rest_of_the_read() {
     }
 }
 
-/// 0.4.9B: the wallet's own record of the balance is read before the
+/// The wallet's own record of the balance is read before the
 /// question the chain process answers itself, and the first read of an
 /// opening does not ask that question at all. A chain process busy
 /// applying its kept blocks does not hold the window back.
@@ -1325,7 +1325,7 @@ fn an_opening_reads_the_balance_without_asking_the_chain_process() {
         && at("paycore.wallet.chain_status") < at("paycore.chain.checkpoint_control"), "{asked:?}");
 }
 
-/// 0.5.3: the lines of payments do not blink with each block. A received
+/// The lines of payments do not blink with each block. A received
 /// payment stays "received · in block N" while a block is on its way in
 /// (one block behind just after the tip, as the instrument panel calls
 /// calm) and through a round whose history could not be read; only a

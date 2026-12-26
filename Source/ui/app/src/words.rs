@@ -69,7 +69,7 @@ pub(crate) fn tokens(text: &str) -> Vec<String> {
 /// from the first cell, wherever they were pasted. Words beyond the last
 /// cell are not kept.
 pub(crate) fn spread(cells: &[String], at: usize, text: &str) -> Vec<String> {
-    // 0.5.2: as many cells as the form has: 12, 18 or 24
+    // As many cells as the form has: 12, 18 or 24
     let count = cells.len().clamp(1, COUNT);
     let mut out: Vec<String> = (0..count).map(|i| cells.get(i).cloned().unwrap_or_default()).collect();
     let words = tokens(text);
@@ -85,12 +85,12 @@ pub(crate) fn spread(cells: &[String], at: usize, text: &str) -> Vec<String> {
     out
 }
 
-/// 0.5.2: a wallet is written with 12, 18 or 24 words.
+/// A wallet is written with 12, 18 or 24 words.
 pub(crate) fn whole(count: usize) -> bool {
     matches!(count, 12 | 18 | 24)
 }
 
-/// 0.5.2: the cells for a wallet of `count` words, keeping what was typed.
+/// The cells for a wallet of `count` words, keeping what was typed.
 pub(crate) fn resized(cells: &[String], count: usize) -> Vec<String> {
     let count = if whole(count) { count } else { COUNT };
     (0..count).map(|i| cells.get(i).cloned().unwrap_or_default()).collect()
@@ -163,7 +163,7 @@ mod tests {
         assert_eq!(cells.len(), COUNT);
     }
 
-    /// 0.5.2: a form of 12 or 18 cells keeps its size, and a pasted list
+    /// A form of 12 or 18 cells keeps its size, and a pasted list
     /// of its length fills it from the first cell.
     #[test]
     fn a_form_of_twelve_or_eighteen_cells_keeps_its_size() {

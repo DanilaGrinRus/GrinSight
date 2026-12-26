@@ -227,7 +227,7 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
         let (Some(app), Some(key), Some(window)) = (main.upgrade(), key_of(&sender), target_window.upgrade()) else { return };
         send(&app, &window, key, words.to_string());
     });
-    // 0.5.2B: a request for GRIN in this window's conversation
+    // A request for GRIN in this window's conversation
     let asks = id.clone();
     let main = app.as_weak();
     window.global::<crate::ui::PayRequest>().on_pay(move |link| {
@@ -261,7 +261,7 @@ fn open_with(app: &App, index: i32, welcome: bool) -> Opened {
     window.on_ask(move || {
         let Some(app) = main.upgrade() else { return };
         if matches!(app.get_page(), 1 | 4) && app.get_sheet() == 0 && !app.get_sheet_busy() {
-            // 0.4.9A: the invoice window names whom it is for
+            // The invoice window names whom it is for
             let Some(key) = key_of(&asker) else { return };
             if !super::payment_request::for_contact(&app, &key) { return; }
             app.set_page(1);
@@ -391,7 +391,7 @@ fn forget_where(matches: impl Fn(&Open) -> bool) {
 
 /// Closes every window: the wallet locks, or the main window goes.
 pub(crate) fn close_all() {
-    // 0.5.3: the address book in its window goes with them
+    // The address book in its window goes with them
     super::address_book::close();
     let gone: Vec<Open> = OPEN.with(|o| std::mem::take(&mut *o.borrow_mut()));
     for w in gone {

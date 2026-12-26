@@ -858,7 +858,7 @@ mod tests {
         poll();
         frames(2);
         assert!(ElementHandle::find_by_accessible_label(&app, "Kernel ID is unavailable for this record.").next().is_some());
-        // 0.5.9: payments from a transfer file are lines of the past only
+        // Payments from a transfer file are lines of the past only
         app.set_op_detail(-1);
         crate::live::apply_view::apply_with_history_cutoff(&app, crate::live::View {
             history_loaded: true, history_tip: Some(120),
@@ -934,7 +934,7 @@ mod tests {
             refresh(&facts, false);
             let row = ElementHandle::find_by_element_id(&app, id).next().ok_or("balance status row")?;
             let height = row.size().height;
-            // 0.6.0: on a phone a finished check is said by the word above the card, and the row gives its place up;
+            // On a phone a finished check is said by the word above the card, and the row gives its place up;
             // on a desktop the row is emptied and keeps its place, so that the buttons do not move
             let done_height = if width == 360 { 0. } else { height };
             assert!(height > 0. && !gauge.get_elapsed().is_empty());
@@ -1038,7 +1038,7 @@ mod tests {
         };
         crate::live::show_money(&app, Some((7_500_000_000, 0, 0, 0, false)));
         frames(3);
-        // 0.6.0: with problems listed the header says so instead of the time the check took
+        // With problems listed the header says so instead of the time the check took
         assert!(has("Есть неполадки") && has("Неполадки · 2"));
         assert!(!has("в резерве 0.00") && !has("созревает 0.00"));
         assert!(!has("Переписка · 3"));
@@ -1281,7 +1281,7 @@ mod tests {
         Ok(())
     }
 
-    /// 0.5.1G: "Board and exchange" on the main page of a computer. The
+    /// "Board and exchange" on the main page of a computer. The
     /// window opens, every part of it is drawn while the timer brings the two
     /// windows together, and nothing in it stops the wallet.
     #[test]
@@ -1336,14 +1336,14 @@ mod tests {
         frames(5);
         assert!(apart().is_none() && !m.get_apart_open());
         // and once more, as a second press does
-        // 0.5.2A: the window of its own is the board's
+        // The window of its own is the board's
         if press(&app, "Board and exchange").is_err() { m.set_modules_view(1); m.set_modules_open(true); }
         frames(8);
         assert!(apart().is_some());
         Ok(())
     }
 
-    /// 0.5.2: the window of its own is the board alone, and its feed shows
+    /// The window of its own is the board alone, and its feed shows
     /// every listing the main window holds. GRINSIGHT_APART_SHOT names a
     /// folder for its pictures.
     #[test]

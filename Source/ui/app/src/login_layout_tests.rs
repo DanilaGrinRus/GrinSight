@@ -78,7 +78,7 @@ fn a_failed_settings_save_in_login_can_be_retried() -> Result<(), Box<dyn std::e
     paint();
     assert!(!settings.get_save_failed());
     assert!(button(&app, "Try again").is_err());
-    // 0.5.3B: a made-up card name is kept beside the language
+    // A made-up card name is kept beside the language
     assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "lang=en"));
     app.hide()?;
     Ok(())
@@ -340,14 +340,14 @@ fn login_options_offer_the_setup_window_and_own_nodes_on_desktop_and_phone() -> 
         button(&app, "Options")?.invoke_accessible_default_action();
         paint();
         let assert_no_private_routes = || {
-            // 0.4.9A: Tor and its bridges are set on the locked page too;
+            // Tor and its bridges are set on the locked page too;
             // the Nostr relays only in an open wallet
             for name in ["Nostr", "Nostr relay settings"] {
                 assert!(button(&app, name).is_err(), "{name} offered on the locked page");
             }
         };
         assert_no_private_routes();
-        // 0.5.3B: no tabs and no updates here; «Connection» opens the window
+        // No tabs and no updates here; «Connection» opens the window
         // of choices of the first start, the network is chosen inside it
         assert!(button(&app, "Updates").is_err());
         assert!(ElementHandle::find_by_accessible_label(&app, "Check for new versions after sync").next().is_none());
@@ -524,7 +524,7 @@ fn send_sheet_offers_routes_without_sending_or_changing_privacy() -> Result<(), 
     // Open from the contact page, so only the active send sheet owns a relay settings button.
     app.set_page(4);
     app.set_sheet(1);
-    // 0.6.0: the ways of delivery by name are one press away; this test is of them
+    // The ways of delivery by name are one press away; this test is of them
     app.set_send_ways_open(true);
     app.set_nostr_on(true);
     app.set_tor_on(false);
@@ -628,7 +628,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     button(&app, "GlauxMail")?.invoke_accessible_default_action();
     paint();
     assert_eq!(app.get_sheet(), 18);
-    // 0.5.2: three steps; with reception off the window opens at the first
+    // Three steps; with reception off the window opens at the first
     assert!(exists("Enable listener") && !exists("Check invitation"));
     g.set_tor_route(true);
     let chosen = std::rc::Rc::new(std::cell::RefCell::new(String::new()));
@@ -807,7 +807,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     Ok(())
 }
 
-/// 0.5.2B: a word is typed into its cell letter by letter, and a space
+/// A word is typed into its cell letter by letter, and a space
 /// takes the cursor to the next cell: no click between the letters.
 #[test]
 fn the_word_cells_keep_the_cursor_while_typing() -> Result<(), Box<dyn std::error::Error>> {

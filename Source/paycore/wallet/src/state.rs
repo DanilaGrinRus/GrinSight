@@ -5,7 +5,7 @@ use fly_paycore_keys::path::{classify, KeyPath};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-// 0.5.3: the methods of `State`, by what they do; each file holds one `impl State`.
+// The methods of `State`, by what they do; each file holds one `impl State`.
 mod query;
 pub(crate) mod groups;
 mod coins;
@@ -390,7 +390,7 @@ pub(crate) enum Event {
         id: Vec<u8>,
         what: u8,
     },
-    /// 0.5.2: a message of an earlier conversation with a contact, brought
+    /// A message of an earlier conversation with a contact, brought
     /// back from the owner's contact book. It was neither received nor is it
     /// to be sent: it is only shown, marked as from the archive.
     MessageArchived {
@@ -402,7 +402,7 @@ pub(crate) enum Event {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         local_exit: bool,
     },
-    /// 0.5.2: the owner cleared the conversation with a contact here. The
+    /// The owner cleared the conversation with a contact here. The
     /// contact, its check mark and payments stay.
     ConversationCleared {
         key: Vec<u8>,
@@ -694,7 +694,7 @@ pub(crate) struct State {
     #[serde(default)]
     pub archive_instances: bool,
     pub auto_receive: Option<u64>,
-    /// 0.5.1: whether the owner ever switched unattended receive on or off.
+    /// Whether the owner ever switched unattended receive on or off.
     /// A new profile has it on as soon as the chain allows, unless the
     /// owner chose; an old snapshot cannot tell, so it counts as chosen.
     #[serde(default = "chosen_before")]

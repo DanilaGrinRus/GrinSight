@@ -128,7 +128,7 @@ impl Asset {
         Ok(format!("GrinSight-{release}-{suffix}"))
     }
 
-    /// 0.5.0: every name a release may carry this package under for this
+    /// Every name a release may carry this package under for this
     /// machine, the preferred one first. The releases after 0.5.0 build the
     /// macOS package for Apple silicon alone, under a name of its own; 0.5.0
     /// is the last one built for both processors.
@@ -161,7 +161,7 @@ pub enum Error {
     Manifest,
     Signature,
     AssetMissing,
-    /// 0.5.0: the release has the package, but not for this machine's
+    /// The release has the package, but not for this machine's
     /// processor (a Mac with an Intel processor after 0.5.0).
     OtherMachine,
     AssetSize,

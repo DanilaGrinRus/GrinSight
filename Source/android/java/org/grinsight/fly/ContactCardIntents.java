@@ -15,7 +15,7 @@ final class ContactCardIntents {
     private static final int LINK_MAX = 1024;
     private static final String OPEN = "contact-card-open";
     private static final String SHARE = "contact-card-share";
-    // 0.5.0: a card is shared as the app's own text, without the website
+    // A card is shared as the app's own text, without the website
     private static final String CARD = "grinsight:contact?";
 
     private final FlyActivity activity;

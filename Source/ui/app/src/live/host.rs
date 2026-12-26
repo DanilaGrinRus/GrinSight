@@ -112,7 +112,7 @@ pub(crate) fn tor_way(app: &App) {
                 |(_, recipe)| crate::tor::bridge_lines(&recipe).count());
             fill(tr("Through {} built-in obfs4 bridges", "Через встроенные мосты obfs4: {}"), &[&count.to_string()])
         }
-        // 0.4.9A: Snowflake is slow, and the owner is told before waiting for it
+        // Snowflake is slow, and the owner is told before waiting for it
         Mode::Snowflake => tr("Through Snowflake · slower: Nostr can take up to 5 min", "Через Snowflake · медленнее: Nostr до 5 мин").to_string(),
         Mode::Own => fill(tr("Through your own bridges: {}", "Через свои мосты: {}"), &[&own.lines().count().to_string()]),
         Mode::WebTunnel => "WebTunnel".to_string(),

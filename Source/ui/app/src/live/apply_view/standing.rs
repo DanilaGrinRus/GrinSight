@@ -200,14 +200,14 @@ pub(super) fn show_connection(app: &App, view: &View) {
         let fresh = f.journal.take_fresh();
         (f.journal.clone(), fresh)
     });
-    // 0.5.1G: each trouble that began goes to Logs once, with its own words
+    // Each trouble that began goes to Logs once, with its own words
     for trouble in fresh {
         let (title, _) = crate::sync::words(trouble.kind);
         let text = if trouble.detail.is_empty() { title.to_string() } else { format!("{title}: {}", trouble.detail) };
         crate::event_log::note(app, tr("Connection and sync", "Связь и синхронизация"), &text);
     }
     crate::show_sync(app, &view.sync, &journal);
-    // 0.5.3B: once Tor works, WebTunnel bridges are put by for the day it is blocked
+    // Once Tor works, WebTunnel bridges are put by for the day it is blocked
     if app.global::<crate::ui::Lamps>().get_tor_tone() == 1 {
         connection::tor_came_up(app);
     }

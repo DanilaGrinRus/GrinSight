@@ -190,7 +190,7 @@ pub(crate) fn choose(first: &Path, number: u32) -> std::io::Result<()> {
     file.persist(dir.join(CHOICE)).map(|_| ()).map_err(|failed| failed.error)
 }
 
-/// 0.5.3: the names the owner gave the wallets, beside the choice. Only the
+/// The names the owner gave the wallets, beside the choice. Only the
 /// window reads them: the folders keep their numbers, which the window shows
 /// next to a name, for a wallet carried to another computer by hand.
 pub(crate) const NAMES: &str = "wallet-names.txt";
@@ -374,7 +374,7 @@ mod tests {
         Ok(())
     }
 
-    /// 0.5.3: a name is kept per number, cleaned to one short line; an empty
+    /// A name is kept per number, cleaned to one short line; an empty
     /// one takes it away; a broken file names nobody; the folders keep their numbers.
     #[test]
     fn names_are_kept_by_number_and_the_folders_keep_theirs() -> Result<(), Box<dyn std::error::Error>> {
@@ -436,7 +436,7 @@ mod tests {
     }
 }
 
-/// 0.5.3: a wallet found in an archive the installer made on a clean
+/// A wallet found in an archive the installer made on a clean
 /// installation (`GrinSight-old-<date>` beside the data folder).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Archived {

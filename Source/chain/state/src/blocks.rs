@@ -31,7 +31,7 @@ pub const FILE_NAME: &str = "blocks.dat";
 const MAGIC: &[u8; 8] = b"FLYBLK1\n";
 /// Magic, height, hash of the archive header.
 const START_LEN: u64 = 48;
-/// 0.4.9A: how many of the last blocks can be taken back, and for how many
+/// How many of the last blocks can be taken back, and for how many
 /// the bitmap of unspent outputs can be looked back at. The header chain
 /// follows no change of branch deeper than 1440 blocks, and the search for
 /// old outputs looks back to the archive header the nodes serve now, at

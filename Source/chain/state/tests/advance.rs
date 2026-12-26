@@ -455,7 +455,7 @@ fn the_blocks_are_kept_and_checked_again() -> TestResult {
     Ok(())
 }
 
-/// 0.4.9A: the accumulator kept in chunks is a faster way to the same root.
+/// The accumulator kept in chunks is a faster way to the same root.
 /// If it is lost or wrong, the node's own accumulator decides: valid blocks
 /// are still applied and the roots are the chain's; a block that does not
 /// fit is still refused.
@@ -549,7 +549,7 @@ fn swapped_output(source: &Source) -> TestResult<Block> {
     Ok(block)
 }
 
-/// 0.4.9A: a file of blocks whose block 223 had an output swapped - its
+/// A file of blocks whose block 223 had an output swapped - its
 /// sizes, range proofs and kernels fit, only the root of the outputs tells:
 /// the start ends the file before 223 and the rest is added again.
 #[test]

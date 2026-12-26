@@ -40,7 +40,7 @@ impl State {
             imported: *imported,
             previous,
         });
-        // 0.5.0: the check code is made of both keys; with another key
+        // The check code is made of both keys; with another key
         // of one's own every code is another, and no mark holds
         for contact in self.contacts.values_mut() {
             contact.checked = false;

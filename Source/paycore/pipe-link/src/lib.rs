@@ -357,7 +357,7 @@ impl Link {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .env_clear();
-            // 0.5.3: the debug log's switches, and nothing else, follow the
+            // The debug log's switches, and nothing else, follow the
             // process when they are set; they hold no secret
             for name in LOG_PASS_ON {
                 if let Some(value) = std::env::var_os(name) {

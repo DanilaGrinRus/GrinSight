@@ -12,7 +12,7 @@ fn the_version_is_three_numbers_on_the_line_the_scripts_read() {
         assert!(part == "0" || !part.starts_with('0'), "{APP_VERSION}");
     }
     let line = format!("pub const APP_VERSION: &str = \"{APP_VERSION}\";");
-    // 0.5.2B: the node gives the same version through Tor
+    // The node gives the same version through Tor
     let chain = include_str!("../../../chain/fly-chain/src/lib.rs");
     assert!(chain.contains(&format!("pub const GRINSIGHT_VERSION: &str = \"{APP_VERSION}\";")), "fly-chain GRINSIGHT_VERSION");
     assert_eq!(include_str!("lib.rs").lines().filter(|l| *l == line).count(), 1);

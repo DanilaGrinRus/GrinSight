@@ -480,7 +480,7 @@ pub(super) fn change_network(app: &App, notes: &Notes, change: NetworkChange) {
                     publish_network(app, configuration);
                     refresh(app);
                 }
-                // 0.4.9A: a host with a chosen route takes Tor changes only
+                // A host with a chosen route takes Tor changes only
                 // through the connection window. Its refusal used to lock the
                 // wallet and restart it; now the network window opens instead.
                 Err(CallError::Rpc { code: -32602, .. }) => {

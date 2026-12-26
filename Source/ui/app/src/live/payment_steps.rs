@@ -1,4 +1,4 @@
-//! 0.6.0: the way of one payment as steps: what is done, what is
+//! The way of one payment as steps: what is done, what is
 //! happening now and whose move it is. Worked out anew from the wallet's own
 //! record at every refresh; nothing here is stored and nothing is decided on
 //! it. Where the record cannot say a step is done, the step is not shown as

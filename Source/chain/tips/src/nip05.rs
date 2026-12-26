@@ -1,4 +1,4 @@
-//! 0.5.3B: a name of Nostr (NIP-05, as Goblin's names are): `alice` on the
+//! A name of Nostr (NIP-05, as Goblin's names are): `alice` on the
 //! default authority, or `alice@domain`, looked up at
 //! `https://domain/.well-known/nostr.json?name=alice` over a stream the
 //! caller opened (through Tor). TLS is checked against the compiled-in

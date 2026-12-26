@@ -85,7 +85,7 @@ component WelcomeLine inherits Rectangle {
     Rectangle { x: 0px; y: parent.height - 1px; width: parent.width; height: 1px; background: Theme.line; }
 }
 
-// 0.5.3B: one choice of the setup: what it is, what it means, and its switch
+// One choice of the setup: what it is, what it means, and its switch
 component WelcomeSwitch inherits Rectangle {
     in property <string> title;
     in property <string> detail;
@@ -131,7 +131,7 @@ component WelcomeSwitch inherits Rectangle {
 
 export component WelcomeSheet inherits Rectangle {
     in property <bool> has-key;
-    // 0.5.3B: the switches of the setup: Tor, Nostr, receiving by itself
+    // The switches of the setup: Tor, Nostr, receiving by itself
     in property <bool> tor-on;
     in property <bool> nostr-on;
     in property <bool> auto-on;
@@ -154,7 +154,7 @@ export component WelcomeSheet inherits Rectangle {
         || (Marketplace.exchange-enabled && Marketplace.exchange-direct-selected))));
     // the steps go on the left where there is room; otherwise the step is said above
     private property <bool> side: card.width >= 640px;
-    // 0.5.3B: the connection with all its switches, then how payments are taken,
+    // The connection with all its switches, then how payments are taken,
     // then the messages, the board with the exchange, and the summary
     private property <[string]> names: [@tr("Connection"), @tr("Payments"), @tr("Messages"), @tr("Board and exchange"), @tr("Done")];
     private property <[string]> states: [
@@ -165,7 +165,7 @@ export component WelcomeSheet inherits Rectangle {
         (Marketplace.board-enabled ? @tr("On") : @tr("Off")) + " · " + (Marketplace.exchange-enabled ? @tr("On") : @tr("Off")),
         "",
     ];
-    // 0.5.3B: the app behind stays usable: no dimming, no blocked presses;
+    // The app behind stays usable: no dimming, no blocked presses;
     // the card stands at the lower right, out of the way of the balance
     card := Rectangle {
         width: min(760px, root.width - 24px);
@@ -268,7 +268,7 @@ export component WelcomeSheet inherits Rectangle {
                                     if ConnectionCheck.available && !ConnectionCheck.direct-active: VerticalLayout { alignment: center; Btn { text: @tr("Check the connection"); enabled: !ConnectionCheck.busy; clicked => { ConnectionCheck.begin(); } } }
                                 }
                             }
-                            // 0.5.3B: what goes through Tor and what directly, each with its switch
+                            // What goes through Tor and what directly, each with its switch
                             WelcomeSwitch {
                                 title: "Tor";
                                 detail: ConnectionCheck.pending ? @tr("Offline") : root.through-tor ? @tr("Transaction broadcast and address payments use Tor.")
@@ -335,7 +335,7 @@ export component WelcomeSheet inherits Rectangle {
                             }
                         }
 
-                        // 0.5.3B: how payments are taken in
+                        // How payments are taken in
                         if Welcome.step == 1: VerticalLayout {
                             spacing: 12px;
                             MarketHeading { text: @tr("How payments are received"); font-size: 22px; }
@@ -385,7 +385,7 @@ export component WelcomeSheet inherits Rectangle {
                             HorizontalLayout { alignment: start; Btn { text: @tr("Nostr relays"); kind: BtnKind.text; clicked => { root.relays(); } } }
                         }
 
-                        // 0.5.3B: the board and the exchange on one step; both are on by default
+                        // The board and the exchange on one step; both are on by default
                         if Welcome.step == 3: VerticalLayout {
                             spacing: 14px;
                             MarketHeading { text: @tr("Board and exchange"); font-size: 22px; }
@@ -407,7 +407,7 @@ export component WelcomeSheet inherits Rectangle {
                                         spacing: 8px;
                                         alignment: start;
                                         if !root.has-key: Btn { text: @tr("Create a message key"); kind: BtnKind.primary; clicked => { root.make-key(); } }
-                                        // 0.5.3B: the card is made at once; the form publishes
+                                        // The card is made at once; the form publishes
                                         // it when the board is connected
                                         // the button says what it waits for: Tor or the Nostr relays
                                         if root.has-key: Btn {

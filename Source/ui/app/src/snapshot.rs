@@ -172,7 +172,7 @@ fn setup_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     Ok(())
 }
 
-/// 0.5.3: the first start before any wallet (`GRINSIGHT_SNAPSHOT_FIRST=1`):
+/// The first start before any wallet (`GRINSIGHT_SNAPSHOT_FIRST=1`):
 /// the language, the greeting, the three cards and the choices, wide and on
 /// a phone. Russian unless another language is asked for.
 fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
@@ -292,7 +292,7 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     Ok(())
 }
 
-/// 0.5.2A «Лента»: the main screen, the help and the finds of the line and
+/// The main screen, the help and the finds of the line and
 /// the four steps of the first window, in four languages and three widths.
 fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
     app.show().map_err(|e| e.to_string())?;
@@ -321,7 +321,7 @@ fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Re
             commands.set_open(false);
             commands.set_text("".into());
             shot("home")?;
-            // 0.5.2B: the feed by days, and the chain being checked
+            // The feed by days, and the chain being checked
             let gauge = app.global::<ui::Gauge>();
             let line = |who: &str, amount: &str, incoming: bool, day: &str| ui::OpLine {
                 who: who.into(), sub: tr("in a block", "в блоке").into(), amount: amount.into(),
@@ -370,9 +370,9 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
 
     app.show().map_err(|e| e.to_string())?;
     live::wire_composer_helpers(app);
-    // 0.5.2: the wallet draws only Прибор now, in its tints
+    // The wallet draws only Прибор now, in its tints
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    // 0.5.2A «Лента»: this build draws the stream, in black and white
+    // This build draws the stream, in black and white
     app.global::<Theme>().set_tint(ui::Tint::Mono);
     let market = app.global::<ui::Marketplace>();
     let id = SharedString::from("01".repeat(32));
@@ -518,12 +518,12 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             // the exchange is drawn in the theme its tab lives in
             app.global::<Theme>().set_name(ThemeName::Instrument);
             shot("exchange-summary")?;
-            // 0.5.1: the price tile and the modules window
+            // The price tile and the modules window
             market.set_price_line("0.0213 USDT".into());
             market.set_modules_open(true);
             market.set_modules_view(1);
             shot("modules-board")?;
-            // 0.5.2: the board in its window: the feed with its filters,
+            // The board in its window: the feed with its filters,
             // the owner's listings, a reply thread and a new listing
             market.set_tab(1);
             market.set_feed(model(vec![
@@ -560,7 +560,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 },
             ]));
             shot("modules-feed")?;
-            // 0.5.3: the board while Tor is still starting, with the button
+            // The board while Tor is still starting, with the button
             // that asks the relays again; and the board switched off
             let feed = market.get_feed();
             market.set_feed(model(Vec::new()));
@@ -581,7 +581,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_board_diag(SharedString::new());
             market.set_feed_state("ready".into());
             market.set_feed(feed);
-            // 0.5.2: the address book of the board and a contact for it
+            // The address book of the board and a contact for it
             market.set_people(true);
             shot("modules-people")?;
             market.set_compose_kind("people".into());
@@ -607,7 +607,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_tab(1);
             market.set_modules_open(false);
             shot("price-tile")?;
-            // 0.5.1G: before signing in: Sign in, Have a look and Make an
+            // Before signing in: Sign in, Have a look and Make an
             // account; the compact sign-in window; How it works
             market.set_signed_in(false);
             market.set_can_login(true);
@@ -634,7 +634,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 glaux.set_also("[2a01:4f8:c0c:1::7]:41873".into());
                 glaux.set_punch("ready".into());
                 glaux.set_outside_udp("203.0.113.7:52011".into());
-                // 0.5.2: a direct channel offered from a conversation, one that
+                // A direct channel offered from a conversation, one that
                 // came in it, and the invitation as a card of the conversation
                 glaux.set_channel_name(tr("Anna", "Анна").into());
                 glaux.set_channel_ask(true);
@@ -843,7 +843,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
     }
     window.set_size(PhysicalSize::new(WIDTH.saturating_mul(scale()), height().saturating_mul(scale())));
     app.show().map_err(|e| e.to_string())?;
-    // 0.4.9A: Прибор is the only theme; its colours are drawn below
+    // Прибор is the only theme; its colours are drawn below
     let tag = if args.host.is_some() { "live-" } else { "" };
     if args.host.is_none() {
         fill_sample_sheets(&app);
@@ -950,7 +950,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         news.set_telegram_url("https://t.me/grinsightwallet".into());
         news.set_site_url("https://danilagrinrus.github.io/GrinSight/".into());
         news.set_site_en_url("https://danilagrinrus.github.io/GrinSight/en/".into());
-        // 0.4.9A: the program does not update itself: the release page by hand
+        // The program does not update itself: the release page by hand
         news.set_menu_open(true);
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("phone-update-manual.bmp"))?;
@@ -1324,7 +1324,7 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.6.0: the payment details window shows the way of the payment in steps.
+/// The payment details window shows the way of the payment in steps.
 /// Pictures of three moments, with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
@@ -1428,7 +1428,7 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.6.0: the main screen on a phone says the whole state in one word.
+/// The main screen on a phone says the whole state in one word.
 /// Pictures of the three states, with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
@@ -1508,7 +1508,7 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
             shot("home-checking")?;
             assert!(label(tr("Checking the chain", "Сверяется с сетью")) && !label(tr("Everything works", "Всё работает")), "{lang} {width}");
         }
-        // 0.6.0: the same word in the header of a wide window
+        // The same word in the header of a wide window
         app.global::<Device>().set_phone(false);
         window.set_size(PhysicalSize::new(1440, 900));
         for (name, good, problems, word) in [
@@ -1583,7 +1583,7 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.6.0: the details window names what an owner reads; the numbers of the
+/// The details window names what an owner reads; the numbers of the
 /// proofs and the checkpoint files wait behind a button each.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
@@ -1669,7 +1669,7 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.5.9: the transfer file window saves a copy or checks one. Pictures of
+/// The transfer file window saves a copy or checks one. Pictures of
 /// both modes and of what a check shows, with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
@@ -1740,7 +1740,7 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet(0);
             for _ in 0..3 { slint::platform::update_timers_and_animations(); }
             assert_eq!((app.get_transfer_mode(), app.get_transfer_path().is_empty()), (0, true), "{lang} {width}");
-            // 0.5.9: the file goes in on the page of the words
+            // The file goes in on the page of the words
             let copy = app.global::<ui::CopyIn>();
             app.set_page(3);
             shot("restore-words")?;
@@ -1777,7 +1777,7 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.6.1: deals in a conversation of the board, with made-up payments.
+/// Deals in a conversation of the board, with made-up payments.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
@@ -1948,7 +1948,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.6.1: the page of the till in each of its states, with made-up orders.
+/// The page of the till in each of its states, with made-up orders.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
@@ -2152,7 +2152,7 @@ fn review_miner() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.5.9: a text pasted into the command line is named in one row, and
+/// A text pasted into the command line is named in one row, and
 /// picking the row opens the window that reads it. Pictures for review and
 /// the checks of what opens, with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]
@@ -2211,7 +2211,7 @@ fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
             settle();
             assert_eq!(app.get_sheet(), 0);
             assert!(!commands.get_text().is_empty());
-            // 0.5.9: a code from a picture. What the wallet knows is in the line, not opened;
+            // A code from a picture. What the wallet knows is in the line, not opened;
             // words that would be a command, and what is no code, are only told
             #[cfg(not(any(target_os = "android", target_os = "macos")))]
             {

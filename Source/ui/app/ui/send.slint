@@ -213,7 +213,7 @@ export component SendSheet inherits Sheet {
     in property <string> quote-note;
     in property <string> quote-adjusted;
     pure callback limit-precision(string) -> string;
-    // 0.5.3: an exchange that tells deposits apart by the decimals (Gate's MEMO)
+    // An exchange that tells deposits apart by the decimals (Gate's MEMO)
     pure callback memo-amount(string, string) -> string;
     pure callback memo-matches(string, string) -> bool;
     property <bool> memo-open;
@@ -262,12 +262,12 @@ export component SendSheet inherits Sheet {
     // Retries keep the original single-page form.
     private property <bool> stepped: !root.retrying;
     in-out property <int> step: 1;
-    // 0.6.0: the first step asks whom, in one field; the ways of delivery
+    // The first step asks whom, in one field; the ways of delivery
     // are chosen by the wallet and shown, and the three of them by name are
     // behind "Another way of delivery"
     private property <string> whom-line;
     in-out property <bool> ways-open: false;
-    /// 0.6.0: the contacts paid last, newest first; empty where nobody was paid yet.
+    /// The contacts paid last, newest first; empty where nobody was paid yet.
     in property <[int]> recent;
     private property <[int]> first-shown: root.recent.length > 0 ? root.recent : [0, 1, 2, 3, 4];
     private property <bool> one-field: root.stepped && !root.by-hand;
@@ -296,7 +296,7 @@ export component SendSheet inherits Sheet {
     title: @tr("Send");
     title-icon: Icons.outgoing-payment;
     close-icon: true;
-    // 0.5.3B: in the steps, «Contact» is a tab: while its list is open, the
+    // In the steps, «Contact» is a tab: while its list is open, the
     // address of the other two tabs is not shown under it
     private property <bool> listing: root.stepped && root.picker-open && !root.by-hand;
     if root.stepped: HorizontalLayout {
@@ -661,7 +661,7 @@ export component SendSheet inherits Sheet {
         flow-sign := ToggleChip { text: @tr("Sign the reply automatically"); selected: root.sign-automatically; enabled: !root.busy; clicked => { root.sign-automatically = !root.sign-automatically; } }
         if root.sign-automatically: Muted { text: @tr("checks the amount and fee in the reply, then signs"); font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
     }
-    // 0.5.3: to an exchange account on Gate: the MEMO is the decimals of the amount
+    // To an exchange account on Gate: the MEMO is the decimals of the amount
     // it belongs to the amount and stands among its options
     if root.on2 && root.extra && ((root.to == -2 || root.to == -1) && !root.retrying && !root.listing): HorizontalLayout {
       alignment: start;
@@ -741,7 +741,7 @@ export component SendSheet inherits Sheet {
             }
         }
     }
-    // 0.5.3B: the check before Send: whom, how much, what it costs, how
+    // The check before Send: whom, how much, what it costs, how
     if root.stepped && root.step == 3: Rectangle {
         border-radius: Theme.corner(18px);
         border-width: 1px;
@@ -819,7 +819,7 @@ export component SendSheet inherits Sheet {
         accessible-role: text;
         accessible-label: self.text;
     }
-    // 0.5.3B: the way through the steps
+    // The way through the steps
     if root.stepped && root.step == 1: send-next := Btn {
         kind: primary;
         size: L;
@@ -848,7 +848,7 @@ export component SendSheet inherits Sheet {
             clicked => { if root.can-prepare { root.step = 3; } }
         }
     }
-    // 0.5.3B: on the last step Back and Send side by side, as on the step before
+    // On the last step Back and Send side by side, as on the step before
     if !root.stepped || root.step == 3: HorizontalLayout {
       spacing: 10px;
       if root.stepped: edit-amount := Btn { size: L; text: @tr("Back"); enabled: !root.busy; clicked => { root.step = 2; } }

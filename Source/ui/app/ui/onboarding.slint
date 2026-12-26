@@ -1,5 +1,5 @@
 import { Divider, Btn, BtnKind, BtnSize, Heading, Muted, Logo, Segmented, Segment, Icon, Icons, IconBtn } from "parts.slint";
-// 0.5.3: the first start, before any wallet exists on the device: the
+// The first start, before any wallet exists on the device: the
 // language, a greeting, three cards about Grin for one who does not know it,
 // and one window of choices. The choices wait for the first unlock of the
 // wallet made or restored next (live/connection.rs answers the connection
@@ -12,7 +12,7 @@ import { Field } from "flows.slint";
 
 export global Onboarding {
     in-out property <bool> open;
-    // 0.5.3: the cards again, from the header of an open wallet; they end in the setup step by step
+    // The cards again, from the header of an open wallet; they end in the setup step by step
     in-out property <bool> tour;
     // 0 the language, 1 the greeting, 2 the cards, 3 the choices
     in-out property <int> step;
@@ -38,7 +38,7 @@ export global Onboarding {
     in-out property <bool> key-quiet;
     // the three ways to pay, on this very wallet: opened from Help
     in-out property <bool> ways-open;
-    // 0.5.3B: the window opened again from the options of the password page:
+    // The window opened again from the options of the password page:
     // the choices only, then «Done»
     in-out property <bool> setup-only;
     // and the wallet that exists already takes them at its next unlock
@@ -284,7 +284,7 @@ component Way inherits Rectangle {
 
 export component OnboardingWindow inherits Rectangle {
     in-out property <bool> testnet;
-    // 0.5.3B: a wallet exists and was made on its network: no choice of it here
+    // A wallet exists and was made on its network: no choice of it here
     in property <bool> fixed-network;
     callback setup-done();
     callback create();
@@ -486,7 +486,7 @@ export component OnboardingWindow inherits Rectangle {
 
                     if Onboarding.step == 3: VerticalLayout {
                         spacing: 6px;
-                        // 0.5.3B: the interface and the card name are asked after the
+                        // The interface and the card name are asked after the
                         // wallet is made; here only the connection, in one screen
                         Heading { text: @tr("How should the wallet go online?"); font-size: 20px; wrap: word-wrap; }
                         if root.wide: HorizontalLayout {
@@ -532,7 +532,7 @@ export component OnboardingWindow inherits Rectangle {
                             checked: Onboarding.bridges;
                             toggled => { Onboarding.bridges = !Onboarding.bridges; }
                         }
-                        // 0.5.3: which ways are checked: all, or those ticked
+                        // Which ways are checked: all, or those ticked
                         if !Onboarding.direct && (root.advanced || !ConnectionCheck.try-any): WaysToCheck { compact: true; }
                         Divider {}
                         if !Onboarding.setup-only: Check {

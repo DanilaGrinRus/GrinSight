@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// 0.4.9C: the wallets on this device, for the list at the page of the password.
+/// The wallets on this device, for the list at the page of the password.
 pub(super) fn show_wallets(app: &App) {
     let Some(first) = crate::wallets::first() else { return };
     let current = with(|f| f.profile.clone());
@@ -32,7 +32,7 @@ pub(super) fn show_wallets(app: &App) {
         app.set_login_note(tr("The last wallet selection is unavailable. Check which wallet is selected before entering your password.", "Не удалось определить последний кошелёк. Перед вводом пароля проверьте, какой кошелёк выбран.").into());
     }
     wallets.set_list(model(rows));
-    // 0.5.3: the names by number, for Wallets.title
+    // The names by number, for Wallets.title
     let names = crate::wallets::names(&first);
     wallets.set_names(model((0..=crate::wallets::MOST).map(|number| SharedString::from(names.get(&number).map_or("", String::as_str))).collect()));
     wallets.set_can_add(crate::wallets::free(&first).is_some_and(|free| !here(free)));
@@ -41,7 +41,7 @@ pub(super) fn show_wallets(app: &App) {
 }
 
 thread_local! {
-    /// 0.5.3: the wallets found in archives, and whether each is ticked.
+    /// The wallets found in archives, and whether each is ticked.
     static ARCHIVED: RefCell<Vec<(crate::wallets::Archived, bool)>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -205,7 +205,7 @@ pub(super) fn wire_wallets(app: &App, notes: Notes) {
         let Some(app) = weak.upgrade() else { return };
         if let Some(free) = crate::wallets::first().and_then(|first| crate::wallets::free(&first)) { open_wallet(&app, free, &notes); }
     });
-    // 0.5.3: wallets from the archive of a clean installation
+    // Wallets from the archive of a clean installation
     let weak = app.as_weak();
     wallets.on_toggle_archived(move |index| {
         let Some(app) = weak.upgrade() else { return };
@@ -237,7 +237,7 @@ pub(super) fn wire_wallets(app: &App, notes: Notes) {
         app.global::<crate::ui::Wallets>().set_archive_note(note.into());
         show_wallets(&app);
     });
-    // 0.5.3: the open wallet is given a name, or loses it; only the window keeps it
+    // The open wallet is given a name, or loses it; only the window keeps it
     let weak = app.as_weak();
     app.on_rename_wallet(move |name| {
         let Some(app) = weak.upgrade() else { return };
@@ -465,7 +465,7 @@ pub(super) fn show_backup(app: &App, words: Zeroizing<String>, password: Zeroizi
     });
     app.set_flow_error(SharedString::new());
     app.set_has_profile(true);
-    // 0.5.2: a wallet whose words were just shown opens with its first steps
+    // A wallet whose words were just shown opens with its first steps
     app.global::<crate::ui::Settings>().set_first_steps_due(true);
     app.set_create_step(1);
     app.set_page(2);
@@ -621,7 +621,7 @@ pub(super) fn wire_create(app: &App) {
         }
         let Some(client) = client() else { return };
         let network = if app.get_testnet() { "test" } else { "main" };
-        // 0.5.2: 12, 18 or 24 words
+        // 12, 18 or 24 words
         let words = match app.get_new_word_count() { count @ (12 | 18 | 24) => count, _ => 24 };
         app.set_busy(true);
         spawn(
@@ -721,7 +721,7 @@ pub(super) fn wire_create(app: &App) {
             app.set_flow_error(problem.into());
             return;
         }
-        // 0.5.9: a transfer file goes in together with the words
+        // A transfer file goes in together with the words
         let with_settings = app.global::<crate::ui::CopyIn>().get_settings();
         let copy = {
             let copy = app.global::<crate::ui::CopyIn>();

@@ -373,11 +373,11 @@ export component SettingsSheet inherits Sheet {
     in property <string> files-path;
     in property <string> guard-path;
     in property <bool> search-submitting;
-    // 0.5.2: recovery keeps what the 24 words do not bring back: the
+    // Recovery keeps what the 24 words do not bring back: the
     // message key and the contact book
     in property <bool> has-key;
     in property <bool> book-busy;
-    // 0.5.9: what is known of the last checked copy of this wallet
+    // What is known of the last checked copy of this wallet
     in property <string> copy-note;
     property <bool> backup-asking;
     property <bool> backup-leaving;
@@ -390,7 +390,7 @@ export component SettingsSheet inherits Sheet {
     property <bool> available: root.file-action == 0 && !root.submitting && !root.search-submitting && root.confirmation == 0;
     in property <bool> show-payments;
     private property <SettingsCategory> category: root.show-payments ? payments : appearance;
-    // 0.5.2A: the line asked for one part of the settings
+    // The line asked for one part of the settings
     init => {
         if Commands.settings-pane >= 0 {
             root.category = Commands.settings-pane == 1 ? SettingsCategory.security
@@ -738,7 +738,7 @@ export component SettingsSheet inherits Sheet {
                         clicked => { root.open(14); }
                     }
                 }
-                // 0.5.2B: a sealed copy of the cards on Nostr, which the words bring back
+                // A sealed copy of the cards on Nostr, which the words bring back
                 if root.live && !root.backup-ready: BackupStatus { }
                 if root.backup-ready && root.more-copies: RowGroup {
                     caption: @tr("A copy on Nostr");

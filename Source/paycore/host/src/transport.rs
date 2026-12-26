@@ -648,7 +648,7 @@ mod tests {
         assert!(matches!(mailbox.stage, Stage::Off));
         Ok(())
     }
-    /// 0.5.4A: a saved route that leaves Nostr as it was starts no new
+    /// A saved route that leaves Nostr as it was starts no new
     /// helper - not for the board, the exchange, the chain, the address's
     /// Tor or the same setting again. Nostr's own route starts one at once,
     /// on the new route: from Tor to direct and back to Tor.

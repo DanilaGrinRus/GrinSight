@@ -1,4 +1,4 @@
-//! 0.5.2: the owner's contact book as a file, and back.
+//! The owner's contact book as a file, and back.
 //!
 //! The book is text, a line a thing: the cards of the contacts, optionally
 //! the owner's own card, and optionally the conversations - the messages and
@@ -38,14 +38,14 @@ struct Book {
     messages: Vec<Kept>,
     /// Payments of the conversations, kept as lines of them.
     payments: Vec<Kept>,
-    /// 0.5.3 (D3): the owner's message key, in a sealed book only, to carry
+    /// The owner's message key, in a sealed book only, to carry
     /// the profile to another device.
     key: Option<Zeroizing<String>>,
-    /// 0.5.3B: the wallet's settings, `name=value` as in its settings file.
+    /// The wallet's settings, `name=value` as in its settings file.
     settings: Vec<String>,
 }
 
-/// 0.5.3B: the line of a book that carries one setting of the wallet.
+/// The line of a book that carries one setting of the wallet.
 const SETTING_LINE: &str = "set ";
 
 /// What one save of a book holds.
@@ -220,7 +220,7 @@ fn add(text: &mut Zeroizing<String>, part: &str) {
 }
 
 fn seal(client: &Client, text: &str, password: &str) -> Result<String, CallError> {
-    // 0.5.4A (audit 23 A5): the text may hold the message key. Its pieces
+    // The text may hold the message key. Its pieces
     // are wiped, and each goes into the request line as a secret does.
     let parts: Vec<Zeroizing<String>> = pieces(text).into_iter().map(Zeroizing::new).collect();
     let mut out = String::from(SEALED);
@@ -236,7 +236,7 @@ fn seal(client: &Client, text: &str, password: &str) -> Result<String, CallError
 
 fn unseal(client: &Client, text: &str, password: &str) -> Result<String, CallError> {
     let parts: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty()).skip(1).collect();
-    // 0.5.4A (audit 23 A5): the opened text may hold the message key. It
+    // The opened text may hold the message key. It
     // is wiped in each answer, and if it is let go here.
     let mut out = Zeroizing::new(String::with_capacity(text.len()));
     for (index, part) in parts.iter().enumerate() {
@@ -363,7 +363,7 @@ fn save(app: &App, save: Save) {
     if app.get_contact_book_busy() { return; }
     app.set_contact_book_note(SharedString::new());
     let Some(testnet) = with(|f| f.testnet) else { return fail(app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
-    // 0.5.3 (D3): the message key goes only into a sealed file, and only
+    // The message key goes only into a sealed file, and only
     // for the wallet's password
     let Save { contacts: with_contacts, messages: with_messages, include_address, password, verify_wallet, key: with_key, wallet_password, settings } = save;
     if with_key && (password.is_empty() || wallet_password.is_empty()) {
@@ -476,7 +476,7 @@ pub(super) fn wire(app: &App) {
         save(&app, Save { contacts: true, messages: with_messages, include_address: with_self, password: Zeroizing::new(password.to_string()), verify_wallet: false,
             key: with_key, wallet_password: Zeroizing::new(wallet_password.to_string()), settings: Vec::new() });
     });
-    // 0.5.3B «My»: a backup of what the 24 words do not bring back: the
+    // A backup of what the 24 words do not bring back: the
     // address book, the message key, the own card with the payment (Tor)
     // address, the settings; sealed with the wallet's password if asked
     let weak = app.as_weak();
@@ -579,7 +579,7 @@ pub(super) fn wire(app: &App) {
                                 "Ключ сообщений из книги теперь в этом кошельке. Не пользуйтесь им больше на другом устройстве."));
                         }
                     }
-                    // 0.5.3B: the settings of a backup, put in place here
+                    // The settings of a backup, put in place here
                     if !settings.is_empty() {
                         let taken = crate::restore_settings(app, &settings);
                         note.push(' ');
@@ -597,7 +597,7 @@ pub(super) fn wire(app: &App) {
             refresh(app);
         });
     });
-    // 0.5.2: the conversation with a contact forgotten on this device; the
+    // The conversation with a contact forgotten on this device; the
     // contact may be told, by an ordinary message, that it was
     let weak = app.as_weak();
     app.on_chat_clear(move |index, notify| {
@@ -814,7 +814,7 @@ mod tests {
         Ok(())
     }
 
-    /// 0.5.3 (D3): a book may carry the owner's message key, once, as a
+    /// A book may carry the owner's message key, once, as a
     /// key of its kind; anything else on that line is no book.
     #[test]
     fn a_book_carries_one_message_key() -> Result<(), String> {

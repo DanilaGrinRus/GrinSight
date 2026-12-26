@@ -179,7 +179,7 @@ component ProfileNotices inherits VerticalLayout {
 }
 
 // Use the same masking rule as the balance, including the totals.
-// 0.6.0: one line of the state sheet. tone: 0 the owner's choice or not in
+// One line of the state sheet. tone: 0 the owner's choice or not in
 // use, 1 working, 2 needs attention, 3 coming up.
 component StateLine inherits HorizontalLayout {
     in property <string> label;
@@ -286,12 +286,12 @@ export component Dashboard inherits Rectangle {
     private property <bool> has-notices: root.wait-note != "" || root.signed-notice != "";
     in property <[ContactPayment]> contact-payments;
     callback contact-payment-action(string, int);
-    // 0.5.2: the whole list of what comes in, in a window
+    // The whole list of what comes in, in a window
     callback incoming-all();
     in property <[Contact]> contacts;
     in property <int> unread-contacts;
     in property <[Op]> ops;
-    // 0.4.9A: every payment, for the filters of the small list and its details
+    // Every payment, for the filters of the small list and its details
     in property <[OpLine]> all-lines;
     in property <[bool]> op-carded;
     callback detail(int);
@@ -349,7 +349,7 @@ export component Dashboard inherits Rectangle {
     property <bool> narrow: root.width < 760px;
     in property <string> state-note;
     in property <bool> verified-calm;
-    // 0.6.0: one word for the whole state. A problem is named by its own
+    // One word for the whole state. A problem is named by its own
     // title; a connection without Tor and a new block are not problems.
     private property <bool> settled: root.verified-good || root.verified-calm;
     private property <bool> one-good: root.active-problems == 0 && root.state-note == "" && root.settled;
@@ -363,11 +363,11 @@ export component Dashboard inherits Rectangle {
     private property <bool> in-main: !root.compact-nav || root.phone-tab == 0;
     private property <bool> in-contacts: !root.compact-nav || root.phone-tab == 2;
     private property <bool> in-more: !root.compact-nav || root.phone-tab == 3;
-    // 0.5.1: «My details» opened on the phone's wallet tab
+    // «My details» opened on the phone's wallet tab
     in-out property <bool> phone-details;
     private property <[ContactPayment]> no-payments;
     // with several wallets side by side the header says which one is open
-    // 0.5.3: a name the owner gave is shown even with one wallet
+    // A name the owner gave is shown even with one wallet
     private property <string> shown-name: Wallets.names[Wallets.current] != "" || Wallets.list.length > 1 || Wallets.current > 1 ? Wallets.title(Wallets.current) : root.wallet-name;
     private property <length> people-width: root.width < 1100px ? 300px : max(420px, min(600px, root.width * 0.34));
     private property <length> gutter: root.width < 940px ? 14px : 40px;
@@ -461,7 +461,7 @@ export component Dashboard inherits Rectangle {
                                 border-color: Theme.accent;
                                 background: flow-status-area.has-hover ? Theme.soft : transparent;
                                 accessible-role: button;
-                                // 0.6.0: the same one word as on a phone; how long the check took is
+                                // The same one word as on a phone; how long the check took is
                                 // said only while nothing is wrong
                                 private property <string> status: root.one-good && !Gauge.timing && Gauge.clock != ""
                                     ? @tr("Synced in {}", Gauge.clock) : root.one-word;
@@ -535,7 +535,7 @@ export component Dashboard inherits Rectangle {
                     spacing: 16px;
                     GridLayout {
                         spacing: 12px;
-                        // 0.5.3B: its own height only; the feed below takes the rest, so
+                        // Its own height only; the feed below takes the rest, so
                         // the money and the buttons do not drift apart
                         vertical-stretch: 0;
                         VerticalLayout {
@@ -544,7 +544,7 @@ export component Dashboard inherits Rectangle {
                             horizontal-stretch: 1;
                             min-width: 0px;
                             spacing: 6px;
-                            // 0.5.3B: the money stays where it is: no spare height between its lines
+                            // The money stays where it is: no spare height between its lines
                             alignment: start;
                             HorizontalLayout {
                                 alignment: start;
@@ -594,7 +594,7 @@ export component Dashboard inherits Rectangle {
                                 font-size: 13px;
                             }
                             PayoutsOn { reachable: root.addr-good; clicked => { root.open(30); } till-clicked => { root.open(29); } }
-                            // 0.6.0: once the check is done the word in the header says so. The
+                            // Once the check is done the word in the header says so. The
                             // row keeps its place: finishing the check must not move the buttons.
                             flow-sync-place := BalanceSync {
                                 visible: !root.settled || Money.searching;
@@ -611,7 +611,7 @@ export component Dashboard inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 10px;
                                 alignment: start;
-                                // 0.5.3B: the two main actions, larger
+                                // The two main actions, larger
                                 flow-send := Btn { kind: primary; size: L; height: 56px; width: feed-pane.action-width; inset: 6px; text: @tr("Send"); leading-icon: Icons.outgoing-payment; clicked => { root.open(1); } }
                                 flow-receive := Btn { kind: outline; size: L; height: 56px; width: feed-pane.action-width; inset: 6px; text: @tr("Receive"); leading-icon: Icons.incoming-payment; clicked => { InvoiceFor.name = ""; root.open(4); } }
                             }
@@ -637,7 +637,7 @@ export component Dashboard inherits Rectangle {
                             if root.contact-payments.length == 1: Rectangle { horizontal-stretch: 1; }
                         }
                     }
-                    // 0.5.3B: the line of commands in the middle of the screen, above
+                    // The line of commands in the middle of the screen, above
                     // the feed, with the window that teaches it beside it
                     flow-command := CommandLine { compact: root.width < 980px; horizontal-stretch: 1; }
                     HorizontalLayout {
@@ -649,7 +649,7 @@ export component Dashboard inherits Rectangle {
                         feed-contacts := FilterPill { kind: 3; selection <=> root.flow-kind; sign: Icons.person; says: @tr("With contacts"); }
                         if root.board-filter: feed-board := FilterPill { kind: 4; selection <=> root.flow-kind; sign: FlowSigns.board; says: @tr("Board"); }
                         Rectangle { horizontal-stretch: 1; }
-                        // 0.5.3B: every operation, as in Classic
+                        // Every operation, as in Classic
                         VerticalLayout { alignment: center; flow-journal := Btn { size: S; kind: outline; leading-icon: Icons.file-text; text: feed-pane.feed-space < 420px ? "" : @tr("All payments"); accessible-label: @tr("All payments"); clicked => { root.open(21); } } }
                     }
                     flow-feed := ScrollView {
@@ -918,14 +918,14 @@ export component Dashboard inherits Rectangle {
             }
         }
         }
-        // 0.5.2A: what the line finds, over the stream and right under the
+        // What the line finds, over the stream and right under the
         // line, as wide as its field; a press beside it closes it
         if Commands.open: TouchArea {
             y: flow-command.absolute-position.y - root.absolute-position.y + flow-command.height;
             height: parent.height - self.y;
             clicked => { Commands.open = false; }
         }
-        // 0.5.3B: the line is in the middle now: a press above it closes the list too
+        // The line is in the middle now: a press above it closes the list too
         if Commands.open: TouchArea {
             y: 0px;
             height: flow-command.absolute-position.y - root.absolute-position.y;
@@ -1021,7 +1021,7 @@ export component Dashboard inherits Rectangle {
                             details => { root.phone-details = !root.phone-details; }
                         }
                         PayoutsOn { reachable: root.addr-good; clicked => { root.open(30); } till-clicked => { root.open(29); } }
-                        // 0.6.0: a finished check is said once, by the word above the card
+                        // A finished check is said once, by the word above the card
                         phone-sync-place := BalanceSync {
                             // the row stays one element, so it comes back in place when the check starts again
                             height: root.settled && !Money.searching ? 0px : 32px;
@@ -1183,7 +1183,7 @@ export component Dashboard inherits Rectangle {
     }
     // the mark of the header, opened: where the wallet stands and what it is connected through
     if root.compact-nav && root.phone-status: Sheet {
-        // 0.6.0: the state in the words of what the owner can do, then four
+        // The state in the words of what the owner can do, then four
         // lines of what it rests on; the technical view is one step further
         title: root.one-word;
         close => { root.phone-status = false; }
@@ -1316,7 +1316,7 @@ export component Dashboard inherits Rectangle {
             if ConnectionCheck.error != "": Muted { text: Theme.caution + ConnectionCheck.error; color: Theme.failure; wrap: word-wrap; }
             if Lamps.tor-tone == 2 && Lamps.tor-hint != "": Muted { text: Lamps.tor-hint; }
             if Lamps.nostr-tone == 2 && Lamps.nostr-hint != "": Muted { text: Lamps.nostr-hint; }
-            // 0.5.3B: the two lamps are the tiles of Tor and Nostr inside the card
+            // The two lamps are the tiles of Tor and Nostr inside the card
             if root.checks: network-overview := LinkCard {
                 bare: true;
                 compact: true;

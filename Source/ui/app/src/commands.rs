@@ -1,4 +1,4 @@
-//! 0.5.2A «Лента»: the line of plain commands on the main screen. The
+//! The line of plain commands on the main screen. The
 //! words are read here; what they ask for opens the window that checks it.
 //! Nothing is sent from the line itself.
 
@@ -183,7 +183,7 @@ pub(crate) fn describe(command: &Command, names: &[String], tr: impl Fn(&'static
 }
 
 use crate::tr;
-/// 0.5.2A: a place of the wallet the line opens by a word: a window or a
+/// A place of the wallet the line opens by a word: a window or a
 /// part of the settings. `id` is what the line runs when it is picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Place {

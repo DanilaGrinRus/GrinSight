@@ -603,7 +603,7 @@ pub(super) fn wire_sheets(app: &App) {
         );
     });
 
-    // 0.6.0: the steps of a payment say "your signature is needed": the button
+    // The steps of a payment say "your signature is needed": the button
     // under them opens the same review as «Waiting for you». Nothing is signed here.
     let weak = app.as_weak();
     app.on_op_sign(move |index| {
@@ -615,7 +615,7 @@ pub(super) fn wire_sheets(app: &App) {
         open_sign(&app, SendFlow { op, slate_id: None }, None);
     });
 
-    // 0.5.3B: a payment Tor did not take, sent over Tor again from its line
+    // A payment Tor did not take, sent over Tor again from its line
     let weak = app.as_weak();
     app.on_op_tor_retry(move |index| {
         let Some(app) = weak.upgrade() else { return };

@@ -185,7 +185,7 @@ pub fn public(ip: IpAddr) -> bool {
                 || (first & 0xffc0) == 0xfe80
                 // documentation
                 || (first == 0x2001 && second == 0x0db8)
-                // 0.5.3: addresses that carry an IPv4 address inside: 6to4,
+                // Addresses that carry an IPv4 address inside: 6to4,
                 // Teredo and the well-known NAT64 prefix
                 || first == 0x2002
                 || (first == 0x2001 && second == 0)

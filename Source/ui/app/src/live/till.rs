@@ -1,4 +1,4 @@
-//! 0.6.1: the page of the till: orders, the payment that comes for one and
+//! The page of the till: orders, the payment that comes for one and
 //! what became of it. The orders are the host's; whether one is paid is read
 //! from the wallet's own record of its payment each time.
 use super::table::{csv, plain, save_table};

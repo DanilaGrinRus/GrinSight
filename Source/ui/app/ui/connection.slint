@@ -6,10 +6,10 @@ import { CopyLink } from "wallet-header.slint";
 import { ConnectionCheck, ConnectionStage, SetupStage } from "connection-state.slint";
 export { ConnectionCheck, ConnectionStage, SetupStage }
 
-// 0.5.3: which ways to reach Tor are checked: «Check all», or ticks
+// Which ways to reach Tor are checked: «Check all», or ticks
 export component WaysToCheck inherits VerticalLayout {
     in property <bool> enabled: true;
-    // 0.5.3B: one line of ticks, so the first-start choices fit on one screen
+    // One line of ticks, so the first-start choices fit on one screen
     in property <bool> compact;
     spacing: 4px;
     HorizontalLayout {
@@ -125,7 +125,7 @@ export component ConnectionSetupCard inherits Card {
                 : @tr("Connection set up: {} · relays: {} of {}", ConnectionCheck.setup-way, ConnectionCheck.relay-answered, ConnectionCheck.relay-total);
             wrap: word-wrap;
         }
-        // 0.4.9A: Tor found only through Snowflake: slower, and Nostr takes minutes
+        // Tor found only through Snowflake: slower, and Nostr takes minutes
         if ConnectionCheck.setup-stage == SetupStage.success && ConnectionCheck.setup-way == "Snowflake" && ConnectionCheck.relay-total > 0: Text {
             text: @tr("Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.");
             color: Theme.muted;

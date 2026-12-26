@@ -104,10 +104,10 @@ export global Theme {
     }
 }
 
-// 0.4.9A: the scale of the chain check on the main screen. It runs from the
+// The scale of the chain check on the main screen. It runs from the
 // block the wallet stood at when it was opened (at least a day of blocks) to
 // the tip it checks against; `at` is where the wallet stands, 0 to 1.
-// 0.4.9C: several wallets side by side. Each is a profile folder with its
+// Several wallets side by side. Each is a profile folder with its
 // own password; the page of the password says which one it opens and
 // lists the others. `pick` opens another, `add` makes room for a new one.
 export struct WalletSlot {
@@ -117,7 +117,7 @@ export struct WalletSlot {
     current: bool,
 }
 
-// 0.5.3: a wallet found in an archive of a clean installation
+// A wallet found in an archive of a clean installation
 export struct ArchivedWallet {
     // the date its files last changed
     date: string,
@@ -139,14 +139,14 @@ export global Wallets {
     in-out property <bool> current-unavailable;
     // the number of the wallet this page opens; it may not exist yet
     in-out property <int> current: 1;
-    // 0.5.3: the names the owner gave, by number (empty: none); the folders keep their numbers
+    // The names the owner gave, by number (empty: none); the folders keep their numbers
     in-out property <[string]> names;
     // a wallet as the window names it: "Savings (2)", or "Wallet 2" with no name
     public pure function title(number: int) -> string {
         return root.names[number] != "" ? root.names[number] + " (" + number + ")" : @tr("Wallet {}", number);
     }
     in-out property <bool> can-add;
-    // 0.5.3: the window to rename the open wallet, from the menu on its name
+    // The window to rename the open wallet, from the menu on its name
     in-out property <bool> renaming;
     in-out property <bool> open;
     in-out property <bool> failed;
@@ -169,7 +169,7 @@ export global Gauge {
     in-out property <string> to;
     in-out property <float> at;
     in-out property <bool> good;
-    // 0.5.3: how long this opening has gone on, until the first «Verified»;
+    // How long this opening has gone on, until the first «Verified»;
     // after it, how long that took. Beside the mark, whatever is shown there.
     in-out property <string> clock;
     in-out property <bool> timing;
@@ -178,7 +178,7 @@ export global Gauge {
     in-out property <string> elapsed;
 }
 
-// 0.4.9A: the parts of the money under the large amount, as numbers in
+// The parts of the money under the large amount, as numbers in
 // cells. `known` is false while the balance is unavailable.
 export global Money {
     // Presentation only. Preserve the choice when the dashboard changes layout
@@ -198,7 +198,7 @@ export global Money {
     in-out property <bool> has-kept;
 }
 
-// 0.5.9: a text the command line recognised, on its way to the window that
+// A text the command line recognised, on its way to the window that
 // reads it. The window takes it when it opens and empties it.
 export global Pasted {
     in-out property <string> address;
@@ -208,21 +208,21 @@ export global Pasted {
     pure callback kind(string) -> int;
 }
 
-// 0.4.9A: whom «Ask for GRIN» was pressed for: the invoice window names
+// Whom «Ask for GRIN» was pressed for: the invoice window names
 // them and starts with the amount. Empty from the main «Receive».
 export global InvoiceFor {
     in-out property <string> name;
     in-out property <string> contact-key;
     in-out property <string> address;
-    // 0.5.2B: the contact can be asked in the conversation
+    // The contact can be asked in the conversation
     in-out property <bool> by-chat;
     callback choose-current();
-    // 0.5.3B: a contact by its place in the list
+    // A contact by its place in the list
     callback choose(int);
     callback issue(string);
 }
 
-// 0.4.9A: the two lamps of the main screen, as the program judges them
+// The two lamps of the main screen, as the program judges them
 // (sync::tor_lamp, sync::nostr_lamp): a tone (0 off, 3 coming up, 1
 // working, 2 needs attention) and a word.
 export global Lamps {
@@ -245,7 +245,7 @@ export global Lamps {
     in-out property <bool> snowflake;
 }
 
-// 0.4.9A: the wallet is being closed: the wallet process first finishes
+// The wallet is being closed: the wallet process first finishes
 // the step of synchronisation it is in, which can take a while
 export global Session {
     in-out property <bool> locking;
@@ -265,7 +265,7 @@ export global Device {
 export global Files {
     // save the text as a new file; the answer is a line to show
     pure callback save(string) -> string;
-    // 0.5.1: save a contact card ("card") or the QR code of a text ("qr")
+    // Save a contact card ("card") or the QR code of a text ("qr")
     // where the owner chooses; the answer comes in export-note
     callback export(string, string);
     in-out property <string> export-kind;
@@ -296,20 +296,20 @@ export global Words {
     pure callback apart(string) -> [string];
     // the words without the last of them
     pure callback fewer(string) -> string;
-    // 0.5.1G: the 24 numbered cells of a computer after one of them got
+    // The 24 numbered cells of a computer after one of them got
     // this text. One word stays in its cell; a list is spread over the
     // cells from that one on, and a list of all 24 from the first. Numbers
     // and commas between the words are dropped.
     pure callback spread([string], int, string) -> [string];
     // the cells as one line, in their order, as the wallet takes the words
     pure callback joined([string]) -> string;
-    // 0.5.2: the cells for 12, 18 or 24 words, keeping what was typed
+    // The cells for 12, 18 or 24 words, keeping what was typed
     pure callback resized([string], int) -> [string];
-    // 0.5.2: how many words a pasted text has
+    // How many words a pasted text has
     pure callback listed(string) -> int;
 }
 
-// 0.5.9: a transfer file brought in together with the recovery words. Its
+// A transfer file brought in together with the recovery words. Its
 // password lives here only while the page is open.
 export global CopyIn {
     in property <bool> available: true;
@@ -324,7 +324,7 @@ export global CopyIn {
     callback choose();
 }
 
-// 0.4.9C: a payment that is not finished is stopped from its own line in
+// A payment that is not finished is stopped from its own line in
 // the lists of payments. The line asks first: a button in view is easy to
 // hit by accident. One question at a time.
 export global OpCancel {
@@ -410,12 +410,12 @@ export global Settings {
     // payments are passed on by hand even when delivery over Tor works
     in-out property <bool> by-hand: false;
     in-out property <bool> auto-finalize-contacts: true;
-    // 0.5.3B: a contact just added opens on its check code, unless the owner says not to
+    // A contact just added opens on its check code, unless the owner says not to
     in-out property <bool> compare-new: true;
-    // 0.5.3B: the notices are kept in their journals, but no counters show
+    // The notices are kept in their journals, but no counters show
     in-out property <bool> notices-muted: false;
     in-out property <bool> other-coins-enabled: false;
-    // 0.6.1: the till is for those who sell; nothing of it is shown until it is switched on
+    // The till is for those who sell; nothing of it is shown until it is switched on
     in-out property <bool> till-enabled: false;
     // The page for payouts of a mining pool; the smallest payout to take, in GRIN
     in-out property <bool> miner-enabled: false;
@@ -441,13 +441,13 @@ export global Settings {
     callback screen-is-closed() -> bool;
     in-out property <bool> requisites-collapsed: true;
     in-out property <bool> problems-collapsed: false;
-    // 0.5.2: the owner hid the first-steps card
+    // The owner hid the first-steps card
     in-out property <bool> first-steps-hidden: false;
     // set once the words of a new wallet were shown; not kept between launches
     in-out property <bool> first-steps-due: false;
-    // 0.5.2A: the owner closed the first window for good
+    // The owner closed the first window for good
     in-out property <bool> welcome-done: false;
-    // 0.5.3 (D1): the name on the owner's contact card, kept between
+    // The name on the owner's contact card, kept between
     // launches ("" until chosen), and whether to stop asking for one
     in-out property <string> card-name;
     in-out property <bool> card-name-no-ask: false;
@@ -557,12 +557,12 @@ export global Glaux {
     callback add(string, string);
     callback issue(int);
     callback list-invitations();
-    // 0.5.2: the wallet goes through Tor; the owner agreed to run beside it
+    // The wallet goes through Tor; the owner agreed to run beside it
     in-out property <bool> tor-route;
     in-out property <bool> beside-tor;
     // what the owner ticked before enabling the listener
     in-out property <bool> allow-beside-tor;
-    // 0.5.2: a direct channel through a conversation. The owner offers one
+    // A direct channel through a conversation. The owner offers one
     // (`channel-*`): the wallet sends its invitation as a message. One that
     // came as a message is reviewed (`offer-*`) and can be answered with the
     // owner's own.

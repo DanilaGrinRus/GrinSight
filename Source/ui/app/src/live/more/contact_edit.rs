@@ -4,7 +4,7 @@ use super::*;
 
 pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
-    // 0.5.0: comparing the check code opens the contact's window on the check itself: the six words are asked
+    // Comparing the check code opens the contact's window on the check itself: the six words are asked
     // for at once, the wallets' own comparison runs beside them, and what is missing is said there
     app.on_contact_compare(move |index| {
         let Some(app) = weak.upgrade() else { return };
@@ -101,7 +101,7 @@ pub(super) fn wire(app: &App) {
             return;
         }
         let (Some(key), Some(client)) = (with(|f| f.edit_key.clone()), client()) else { return };
-        // 0.5.2: after the automatic check matched (phase 2) the owner may
+        // After the automatic check matched (phase 2) the owner may
         // confirm without showing the six words; otherwise they are compared
         let matched = app.get_contact_edit_phrase() == 2;
         if on && (contact_for_check(&app).is_none() || (app.get_contact_code().is_empty() && !matched)) {

@@ -187,7 +187,7 @@ fn load<D: Dir>(
                 // An append that never became durable is the last thing in
                 // the file, whatever the crash left there (a cut frame, zeros,
                 // stale blocks). If a valid frame follows, this is damage.
-                // 0.5.3: one append writes one frame, so more than one frame's
+                // One append writes one frame, so more than one frame's
                 // worth of bytes after the last valid one is damage, found
                 // without trying every byte of it.
                 break if rest.len() > MAX_FRAME_WIRE || valid_frame_follows(keys, &header.hash, seq, rest) {

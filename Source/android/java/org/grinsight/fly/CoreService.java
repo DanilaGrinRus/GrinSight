@@ -85,7 +85,7 @@ public class CoreService extends Service {
 
     private static final String CHANNEL = "core";
     private static final String PAYMENT_CHANNEL = "contact-payments";
-    // 0.5.0: a reply about a listing; one notice, replaced by the next
+    // A reply about a listing; one notice, replaced by the next
     private static final String BOARD_CHANNEL = "board-replies";
     private static final String BOARD_TAG = "board-reply";
     private static final int NOTICE_ID = 1;

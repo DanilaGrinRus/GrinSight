@@ -392,7 +392,7 @@ fn temporary_direct_sync_starts_only_chain_and_is_revoked_on_stop_and_lock() -> 
     assert_eq!(host.chain_phase()?, "ready");
     assert_eq!(host.tip()?, Chain::ANCHOR);
     assert_eq!(chain.processes()?, active, "direct feed survives promotion to mixed mode");
-    // 0.4.9A: on a Tor route the chain syncs directly unless the owner asks
+    // On a Tor route the chain syncs directly unless the owner asks
     assert!(!std::fs::read_to_string(chain_data.join("told")).checked()?.contains("sync_over_tor"));
     let synced = host.ok("host.connection", json!({"action":"sync_over_tor","enabled":true,
         "confirmed":true,"expected_revision":selected.get_or_null("revision")}))?;

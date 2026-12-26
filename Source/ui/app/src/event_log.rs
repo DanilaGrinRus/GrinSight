@@ -1,4 +1,4 @@
-//! 0.5.1G: the window's log of errors for this session, "Logs" in Problems.
+//! The window's log of errors for this session, "Logs" in Problems.
 //!
 //! One line for each distinct error: where it came from, its words, when it
 //! was first and last seen and how many times. The same error again adds to

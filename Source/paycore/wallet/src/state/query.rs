@@ -143,7 +143,7 @@ impl State {
     /// The highest standard index `m/a/0/n` of this account among every
     /// output of the seed the wallet has seen, spent ones included.
     ///
-    /// 0.5.3B: only among the indexes this wallet hands out itself, below
+    /// Only among the indexes this wallet hands out itself, below
     /// `LEGACY_RESERVED`. Other wallets gave the same words standard keys
     /// far above it (m/0/0/27231054 was seen): counted, they put the counter
     /// at its ceiling at once, and the wallet could make no output of its

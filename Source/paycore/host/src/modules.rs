@@ -140,7 +140,7 @@ impl ProfileServices<HostBridge> for Modules {
                 let raw = bridge.call(line);
                 #[cfg(feature = "exchange-orkoswap")]
                 let raw = self.exchange.decorate_history(&raw).unwrap_or(raw);
-                // 0.5.0: which contact delivered an incoming payment
+                // Which contact delivered an incoming payment
                 let raw = self.senders.decorate_history(&raw).unwrap_or(raw);
                 if args.get("paged").and_then(Value::as_bool) != Some(true) { return Some(raw); }
                 let mut response: Value = serde_json::from_str(&raw).ok()?;
@@ -184,7 +184,7 @@ impl ProfileServices<HostBridge> for Modules {
         self.exchange.pause();
     }
 
-    // 0.5.4A: a helper whose route the change leaves alone goes on. Each
+    // A helper whose route the change leaves alone goes on. Each
     // still compares its own configuration at its next step.
     fn pause_network_except(&mut self, kept: &fly_paycore_bridge::ports::Kept) {
         if !(kept.board || (kept.direct_modules && self.board.running_direct())) {

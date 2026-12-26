@@ -35,7 +35,7 @@ pub(super) struct View {
     pub(super) found: Vec<FoundRow>,
     /// 0.5.2B-ref: money of these words spent elsewhere: (block, value, outputs).
     pub(super) spent_elsewhere: Vec<(u64, u64, u64)>,
-    /// 0.5.9: payments brought in from a transfer file.
+    /// Payments brought in from a transfer file.
     pub(super) past: Vec<PastRow>,
     /// The wallet's unspent outputs (K195), and what is marked "not to be spent".
     pub(super) outputs: Vec<OutRow>,
@@ -56,7 +56,7 @@ pub(super) struct View {
     /// Payments that arrived at the wallet's address through Tor and wait
     /// for a yes or a no: the name the window gives each, and its text.
     pub(super) onion_asks: Vec<(String, String)>,
-    /// 0.6.1: the same payments by their number and sum, for the till.
+    /// The same payments by their number and sum, for the till.
     pub(super) onion_sums: Vec<(u64, u64)>,
     /// Payouts taken by themselves: whether on, from which sum, and whether they can be taken now.
     pub(super) payouts: Option<(bool, u64, bool)>,
@@ -68,7 +68,7 @@ pub(super) struct View {
     /// reply: the operation, whether it failed, and why.
     pub(super) onion_sends: Vec<(String, bool, String)>,
     pub(super) summaries: Option<Vec<ConversationSummary>>,
-    /// 0.5.3 (N3): the group conversations gathered from all conversations
+    /// The group conversations gathered from all conversations
     pub(super) groups: Option<Vec<super::groups::Group>>,
     /// The open conversation: (dir is out, at, text, state).
     pub(super) chat: Option<(String, Vec<Said>)>,

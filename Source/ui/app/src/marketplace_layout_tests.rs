@@ -601,7 +601,7 @@ fn phone_terminal_keeps_closed_orders_disabled_and_fits_the_screen(
     m.invoke_exchange_at(1);
     paint();
     assert!(in_scroll(&app, "Deposit to OrkoSwap", button, &paint).is_ok());
-    // 0.5.2: the main screen's buttons open the small window, not the terminal
+    // The main screen's buttons open the small window, not the terminal
     m.set_exchange_open(false);
     m.invoke_funding_at(2);
     paint();
@@ -957,7 +957,7 @@ fn the_back_key_closes_the_newest_sheet_and_leaves_only_on_a_second_press(
     assert!(m.get_exchange_open());
     assert!(back());
     assert!(!m.get_exchange_open());
-    // 0.5.3B: once a listing is sent its form goes by itself (the publication
+    // Once a listing is sent its form goes by itself (the publication
     // goes on in the background); an open form closes by Back
     m.set_compose(true);
     paint();
@@ -1259,7 +1259,7 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     };
     paint();
     // Payments is a feed action, People and More are in the bottom bar.
-    // 0.6.0: a finished check with nothing in Problems reads "Everything works" on a phone
+    // A finished check with nothing in Problems reads "Everything works" on a phone
     for name in ["Everything works", "Network center", "Lock the wallet", "Send", "Receive", "Wallet", "Payments", "People", "More"] {
         let control = button(&app, name)?;
         assert!(inside(&control), "{name} leaves the screen");
@@ -1556,7 +1556,7 @@ fn the_account_line_shows_the_exchanges_own_address() {
     assert!(ui.contains(&format!("exchange-site: \"http://{onion}/\";")));
 }
 
-/// 0.5.1G: on a computer the 24 words go into 24 numbered cells. A list
+/// On a computer the 24 words go into 24 numbered cells. A list
 /// pasted into any of them, with numbers and on several lines, takes its
 /// places by itself and reaches the wallet in its order.
 #[test]
@@ -1729,7 +1729,7 @@ fn comparing_the_check_code_opens_on_the_check_itself() -> Result<(), Box<dyn st
     // the check is the window: its name, the contact, the words, the mark
     assert!(seen("Compare the check code") && seen("Boris"));
     assert!(seen("amber – birch – cedar – delta – ember – frost"), "the six words are not in view");
-    // 0.5.2: the automatic check passed: the owner confirms it in one step
+    // The automatic check passed: the owner confirms it in one step
     assert!(seen("The automatic check passed"));
     assert!(button(&app, "Confirm").is_ok());
     assert!(button(&app, "Save").is_err(), "the form's button is in the way");

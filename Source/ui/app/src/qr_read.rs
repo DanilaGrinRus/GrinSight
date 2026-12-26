@@ -1,4 +1,4 @@
-//! 0.5.9: the text of a QR code in a picture the owner chose.
+//! The text of a QR code in a picture the owner chose.
 //!
 //! The picture may come from anyone. Its size is limited before it is
 //! unpacked, the reader runs apart from the window, and a failure inside it

@@ -26,7 +26,7 @@ component GrinMedallion inherits Rectangle {
     }
 }
 
-// 0.5.3B: the contact card itself, in its window and at the top of «My»
+// The contact card itself, in its window and at the top of «My»
 export component ContactCardFace inherits Rectangle {
     in property <string> wallet-name;
     in property <string> key;
@@ -34,7 +34,7 @@ export component ContactCardFace inherits Rectangle {
     in-out property <string> error;
     pure callback make-link(string, string, string) -> string;
     callback share(string);
-    // 0.5.3 (D1): the name chosen before, else the wallet's own
+    // The name chosen before, else the wallet's own
     property <string> card-name: Settings.card-name != "" ? Settings.card-name : root.wallet-name;
     // the name is still the wallet's word and the owner has not said to stop asking
     private property <bool> ask: root.key != "" && !Settings.card-name-no-ask && Settings.card-name == ""
@@ -53,14 +53,14 @@ export component ContactCardFace inherits Rectangle {
         ? root.plain-link : ChatRequests.card-code == "" ? "" : root.plain-link + "&invite=" + ChatRequests.card-code;
     private property <bool> exhausted: ChatRequests.include-invite && root.can-invite && ChatRequests.exhausted;
     private property <bool> copied: false;
-    // 0.5.3B: what was copied last by its own button: 1 the key, 2 the address
+    // What was copied last by its own button: 1 the key, 2 the address
     private property <int> copied-part: 0;
     changed key => { root.copied-part = 0; }
     changed address => { root.copied-part = 0; }
-    // 0.5.1: what saving the card to a file answered
+    // What saving the card to a file answered
     private property <string> file-note: Files.export-kind == "card" ? Files.export-note : "";
     changed link => { root.copied = false; root.error = ""; Files.export-note = ""; }
-    // 0.5.3B: the card drawn as a card: name and avatar, the QR code on
+    // The card drawn as a card: name and avatar, the QR code on
     // white, the key and the address in one line each; the actions in a row
     private property <bool> wide: !Device.phone;
     private property <bool> editing;
@@ -145,7 +145,7 @@ export component ContactCardFace inherits Rectangle {
                             color: Theme.warn;
                         }
                         Divider {}
-                        // 0.5.3B: each of them copied by its own button
+                        // Each of them copied by its own button
                         HorizontalLayout {
                             spacing: 8px;
                             VerticalLayout {
@@ -183,7 +183,7 @@ export component ContactCardFace inherits Rectangle {
                         alignment: start;
                         HorizontalLayout {
                             alignment: center;
-                            // 0.5.3B: a fixed square, large enough for a phone's camera
+                            // A fixed square, large enough for a phone's camera
                             Rectangle {
                                 width: root.wide ? 210px : 240px;
                                 height: self.width;
@@ -291,7 +291,7 @@ export component ContactCardFace inherits Rectangle {
                     clicked => { Files.export("qr", root.link); }
                 }
             }
-            // 0.5.3B: the card put in the address book of the board at once, so
+            // The card put in the address book of the board at once, so
             // that people find it by the name; once it is there, it is shown
             if Marketplace.board-available: HorizontalLayout {
                 spacing: 10px;

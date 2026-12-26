@@ -204,7 +204,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         Ok(json!({ "id": hex(&id), "state": "waiting" }))
     }
 
-    // 0.5.2: messages of an earlier conversation, from the owner's
+    // Messages of an earlier conversation, from the owner's
     // contact book: kept and shown as from the archive, never sent
     pub(super) fn rpc_messages_archive(&mut self, p: &Params<'_>) -> Result<Value, Fail> {
         let with = p.bytes::<32>("key")?;

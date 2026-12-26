@@ -153,7 +153,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         Ok(())
     }
 
-    /// 0.5.3 (audit K1): whether, in this opening, standard keys of these
+    /// Whether, in this opening, standard keys of these
     /// words were found on the chain that this wallet did not hand out:
     /// the same words are used in another wallet too. The counter has been
     /// moved past them; the owner is told not to keep both open.

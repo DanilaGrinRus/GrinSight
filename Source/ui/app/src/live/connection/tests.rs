@@ -80,7 +80,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     Ok(())
 }
 
-/// 0.5.2: the owner pastes a WebTunnel line taken from a web page; a
+/// The owner pastes a WebTunnel line taken from a web page; a
 /// background check that ends meanwhile does not cover the editor.
 #[test]
 fn a_background_result_waits_behind_the_bridge_editor() -> Result<(), Box<dyn std::error::Error>> {
@@ -668,7 +668,7 @@ fn success_card_is_visible_until_exactly_ten_seconds() -> Result<(), Box<dyn std
     Ok(())
 }
 
-/// 0.5.3: what `moat-webtunnel` printed is kept only as good WebTunnel lines.
+/// What `moat-webtunnel` printed is kept only as good WebTunnel lines.
 #[test]
 fn fetched_webtunnel_lines_are_read_with_their_country() {
     let out = format!("{WEBTUNNEL}\ncountry=ru\n");

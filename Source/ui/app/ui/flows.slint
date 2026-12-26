@@ -277,7 +277,7 @@ export component TextBox inherits VerticalLayout {
     in property <bool> read-only: false;
     in-out property <string> text;
     in property <length> box-height: 140px;
-    // 0.5.2: words people write (a listing's description), in the window's
+    // Words people write (a listing's description), in the window's
     // own font; without it the box is for slatepack text, in a fixed font
     in property <bool> prose: false;
     // the text can be saved to, or taken from, a file of the wallet's folder
@@ -663,10 +663,10 @@ export component Sheet inherits Rectangle {
     in property <length> row-spacing: 10px;
     in property <bool> can-close: true;
     in property <bool> close-icon;
-    // 0.5.3B: an explanation behind a «?» by the cross, in a window of its own
+    // An explanation behind a «?» by the cross, in a window of its own
     in property <string> help-title;
     in property <string> help-text;
-    // 0.5.3B: a way back to the window this one was opened from, before the title
+    // A way back to the window this one was opened from, before the title
     in property <bool> back-navigates;
     in property <string> back-label;
     callback go-back();
@@ -953,7 +953,7 @@ export component ShortPasswordChoice inherits VerticalLayout {
     }
 }
 
-// 0.5.2: how many words a wallet is written with: 12, 18 or 24.
+// How many words a wallet is written with: 12, 18 or 24.
 export component WordCountChoice inherits VerticalLayout {
     in-out property <int> count: 24;
     in property <bool> enabled: true;
@@ -979,7 +979,7 @@ export component CreatePage inherits Rectangle {
     in property <bool> busy;
     in-out property <string> error;
     in property <[int]> ask;
-    // 0.5.2: 12, 18 or 24 words for the new wallet
+    // 12, 18 or 24 words for the new wallet
     in-out property <int> word-count: 24;
     callback make(string, string, bool);
     callback check(string, string, string);
@@ -1152,7 +1152,7 @@ export component CreatePage inherits Rectangle {
     }
 }
 
-// 0.5.1G: one of the 24 numbered cells of a computer. What is typed or
+// One of the 24 numbered cells of a computer. What is typed or
 // pasted goes to the form as a whole (Words.spread), which may put it over
 // several cells; the cell then shows what the form keeps for it.
 component WordCell inherits HorizontalLayout {
@@ -1210,12 +1210,12 @@ component WordCell inherits HorizontalLayout {
     }
 }
 
-// 0.5.1G: the 24 words on a computer: numbered cells in their order. A list
+// The 24 words on a computer: numbered cells in their order. A list
 // pasted into any cell is spread over the cells by itself, a list of all 24
 // from the first cell; numbers and commas in it are dropped.
 export component WordGrid inherits VerticalLayout {
     in-out property <[string]> cells;
-    // 0.5.2: 12, 18 or 24
+    // 12, 18 or 24
     in-out property <int> count: 24;
     in property <bool> enabled: true;
     property <int> cols: root.width >= 460px ? 4 : 3;
@@ -1250,7 +1250,7 @@ export component WordGrid inherits VerticalLayout {
             focus-at: root.focus-at;
             focus-ask: root.focus-ask;
             put(text) => {
-                // 0.5.2: a whole list of another length sets the number of words by itself
+                // A whole list of another length sets the number of words by itself
                 let listed = Words.listed(text);
                 if (listed == 12 || listed == 18 || listed == 24) && listed != root.count {
                     root.count = listed;
@@ -1280,10 +1280,10 @@ export component RestorePage inherits Rectangle {
     in-out property <bool> own-keys: Device.phone;
     property <string> typing;
     private property <[string]> entered: Words.apart(root.words);
-    // 0.5.1G: the numbered cells of a computer; the words are their line
+    // The numbered cells of a computer; the words are their line
     property <[string]> cells: ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];
     changed cells => { root.words = Words.joined(root.cells); }
-    // 0.5.2: 12, 18 or 24 words
+    // 12, 18 or 24 words
     property <int> count: 24;
     // on the phone the words are not in the cells: new cells would erase them
     changed count => { if !Device.phone { root.cells = Words.resized(root.cells, root.count); } }

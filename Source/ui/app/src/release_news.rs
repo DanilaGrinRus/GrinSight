@@ -60,7 +60,7 @@ fn accept(dir: &Path, reply: &str) -> bool {
     version(reply).is_some() && fs::write(dir.join("latest"), reply).is_ok()
 }
 
-/// 0.5.4A: the check is on unless it was switched off. A saved choice other
+/// The check is on unless it was switched off. A saved choice other
 /// than «on» is off, and so is the switched-off mark of an older version.
 fn allowed(dir: &Path) -> bool {
     allowed_by_default(dir, true)
@@ -172,7 +172,7 @@ type ReleaseQuery = dyn Fn(&Context, u64, bool) -> Option<String> + Send + Sync;
 
 struct Context {
     dir: PathBuf,
-    /// 0.5.3 (T4): Tor's state, shared with the updater
+    /// Tor's state, shared with the updater
     tor: PathBuf,
     helper: PathBuf,
     generation: AtomicU64,
@@ -317,7 +317,7 @@ fn start(
         .ok()
 }
 
-/// 0.5.4A: the wallet asks once it is synced: `verified-good` is what the
+/// The wallet asks once it is synced: `verified-good` is what the
 /// window shows as «synced». The answer becomes a notice with a link.
 fn begin(app: &App, ctx: &Arc<Context>) {
     let weak = app.as_weak();
@@ -515,7 +515,7 @@ mod tests {
         let watch = install(&app, &args);
         crate::updates::clean_legacy(&args);
         let news = app.global::<ReleaseNews>();
-        // 0.5.4A: on with no saved choice; what an earlier check found is shown
+        // On with no saved choice; what an earlier check found is shown
         assert!(news.get_available() && news.get_enabled());
         assert_eq!(news.get_version().as_str(), "999.1.0");
         news.invoke_enable(false);
@@ -786,7 +786,7 @@ mod tests {
             std::env::temp_dir().join(format!("grinsight-version-check-{}", std::process::id()));
         fs::create_dir(&dir)?;
         let result = (|| -> std::io::Result<()> {
-            // 0.5.4A: with no saved choice the check is on
+            // With no saved choice the check is on
             assert!(allowed(&dir) && due(&dir, SystemTime::now()));
             assert!(!allowed_by_default(&dir, false));
             save_choice(&dir, false)?;

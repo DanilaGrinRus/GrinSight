@@ -45,11 +45,11 @@ export component RequisitesCard inherits Card {
     callback make-identity();
     callback show-contact-card();
     callback set-auto(bool);
-    // 0.4.9A: the network settings (Tor bridges and Nostr relays), by the check
+    // The network settings (Tor bridges and Nostr relays), by the check
     callback network-settings();
-    // 0.4.9A: the Tor and Nostr lamps open the connection window
+    // The Tor and Nostr lamps open the connection window
     callback connection();
-    // 0.5.2: Sync details under Auto-receive, where the card has room for it
+    // Sync details under Auto-receive, where the card has room for it
     in property <bool> with-sync-link;
     callback open-sync();
     property <bool> copied: false;
@@ -262,7 +262,7 @@ export component RequisitesCard inherits Card {
             }
         }
         if !root.public-only && root.auto-beside && !root.collapsed && root.auto-receive != "": Muted { text: root.auto-receive; font-size: 13px; wrap: word-wrap; }
-        // 0.5.2: Sync details on a line of their own under Auto-receive: in its
+        // Sync details on a line of their own under Auto-receive: in its
         // column they widened it, and the lamps went past the card's edge
         if !root.public-only && root.with-sync-link: HorizontalLayout {
             alignment: start;
@@ -300,7 +300,7 @@ export component ContactsCard inherits Card {
         HorizontalLayout {
             spacing: 8px;
             Heading { text: @tr("Your contacts"); font-size: 16px; vertical-alignment: center; horizontal-stretch: 1; }
-            // 0.5.3 (N3): group conversations
+            // Group conversations
             VerticalLayout { alignment: center; Btn { size: S; kind: text; text: Groups.label; clicked => { Groups.view = 0; Groups.open = true; } } }
             IconBtn { sign: Icons.plus; says: @tr("Add a contact"); clicked => { root.open(6); } }
         }
@@ -744,7 +744,7 @@ export component GlauxSheet inherits Sheet {
             Segment { text: Device.phone ? @tr("3 · Contact’s") : @tr("3 · Contact’s invitation"); selected: root.step == 3; clicked => { root.step = 3; } }
         }
     }
-    // 0.5.2: what the last action came to, under the steps, not at the bottom
+    // What the last action came to, under the steps, not at the bottom
     if Glaux.feedback != "": Text { text: Glaux.feedback; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
     if root.step == 1: VerticalLayout {
         spacing: 10px;
@@ -986,12 +986,12 @@ export component ContactsSheet inherits Sheet {
     callback remove-all();
     callback add-list(string, string);
     callback chat(int);
-    // 0.5.2: the book as a file: out with or without the conversations and
+    // The book as a file: out with or without the conversations and
     // the owner's own card, under a password of the file or without one
     in property <bool> book-busy;
     in property <string> book-note;
     in property <bool> book-good;
-    // 0.5.3 (D3): and the message key, for the wallet's password
+    // And the message key, for the wallet's password
     callback export-book(bool, bool, string, bool, string);
     callback open-transfer-file();
     callback import-book(string, string, string, bool);
@@ -1037,7 +1037,7 @@ export component ContactsSheet inherits Sheet {
         Btn { size: S; kind: primary; text: @tr("Bring them back"); clicked => { Marketplace.backup("restore", false); } }
     }
     if Marketplace.board-enabled && Marketplace.names-asked && !Marketplace.names-busy && Marketplace.contact-updates.length == 0: Muted { text: @tr("The board was read again: no contact has a new name there."); }
-    // 0.5.2B: people of the address book who changed their name there
+    // People of the address book who changed their name there
     for u in Marketplace.contact-updates: HorizontalLayout {
         spacing: 8px;
         Muted { text: @tr("{} is now called “{}” on the board", u.name, u.now); horizontal-stretch: 1; vertical-alignment: center; }
@@ -1147,7 +1147,7 @@ export component ContactsSheet inherits Sheet {
         Heading { text: @tr("Save the address book"); font-size: 15px; }
         Choice { text: @tr("With the conversations (messages and the payments among them)"); chosen: root.book-messages; clicked => { root.book-messages = !root.book-messages; } }
         Choice { text: @tr("Include my own contact card"); chosen: root.book-self; clicked => { root.book-self = !root.book-self; } }
-        // 0.5.3 (D3): the profile to another device: the message key, sealed
+        // The profile to another device: the message key, sealed
         Choice { text: @tr("With my message key: to move the profile to another device"); chosen: root.book-key; clicked => { root.book-key = !root.book-key; if root.book-key { root.book-self = true; } } }
         if root.book-key: Text { text: Theme.caution + @tr("The file then holds the key to your messages. A password of the file is needed; keep the file as you keep the words."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
         if root.book-key: Field { label: @tr("Wallet password"); password-field: true; text <=> root.book-wallet-password; input-height: 42px; }
@@ -1179,7 +1179,7 @@ export component ContactsSheet inherits Sheet {
         Choice { text: @tr("Restore settings from this file"); chosen: root.take-settings; clicked => { root.take-settings = !root.take-settings; } }
         if root.take-settings: Muted { text: @tr("Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."); font-size: 12px; }
         Field { label: @tr("Password of the file, if it has one"); password-field: true; text <=> root.book-password; input-height: 42px; }
-        // 0.5.3 (D3): a sealed book may carry a message key; it is put into this wallet only for its password
+        // A sealed book may carry a message key; it is put into this wallet only for its password
         Field {
             label: @tr("Wallet password, to take a message key from the book");
             help: @tr("Only if the book was saved with the message key. The key from the book takes the place of this wallet's key: contacts compare the check code again.");
@@ -1244,9 +1244,9 @@ export component SyncStage inherits HorizontalLayout {
 }
 
 export component LinkCard inherits Card {
-    // 0.4.9A: inside the connection window: no card of its own, no heading
+    // Inside the connection window: no card of its own, no heading
     in property <bool> bare;
-    // 0.5.3B: in the network center: the tiles in a line each, the settings
+    // In the network center: the tiles in a line each, the settings
     // of Tor and Nostr as a sign by the switch, the actions above the card
     in property <bool> compact;
     background: root.bare ? transparent : Theme.card;
@@ -1524,7 +1524,7 @@ export component LinkCard inherits Card {
             }
         }
         // the modules, in a tile of their own
-        // 0.5.3B: not in the network center: the board and the exchange are on by default
+        // Not in the network center: the board and the exchange are on by default
         if !root.compact && (Marketplace.board-available || Marketplace.exchange-available): Rectangle {
             border-radius: Theme.corner(14px);
             background: Theme.card;
@@ -1540,7 +1540,7 @@ export component LinkCard inherits Card {
 
 
 
-// 0.4.9A: one fact of a payment in its details
+// One fact of a payment in its details
 export component OpFact inherits VerticalLayout {
     in property <string> label;
     in property <string> value;
@@ -1550,7 +1550,7 @@ export component OpFact inherits VerticalLayout {
     Text { text: root.value; color: Theme.text; font-size: 14px; min-width: 0px; wrap: root.prose ? word-wrap : char-wrap; }
 }
 
-// 0.5.2: the first steps of a new wallet; each line ticks itself off and
+// The first steps of a new wallet; each line ticks itself off and
 // the card goes once all are done or the owner hides it.
 export component FirstStepLine inherits HorizontalLayout {
     in property <bool> done;

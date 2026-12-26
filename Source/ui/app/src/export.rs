@@ -1,4 +1,4 @@
-//! 0.5.1: a contact card or a QR code saved where its owner chooses: the
+//! A contact card or a QR code saved where its owner chooses: the
 //! system's "Save as" window on Windows, macOS and Linux (zenity or kdialog),
 //! the system's choice of a place on Android (`export_android`). Where no such
 //! window can be shown, the file goes to the user's Downloads folder and the
@@ -53,7 +53,7 @@ pub(crate) fn prepare(kind: &str, text: &str) -> Option<Export> {
                 kind_words: "Text",
             })
         }
-        // 0.5.2: the contact book: public cards, one a line
+        // The contact book: public cards, one a line
         "book" | "network" => {
             let text = text.trim();
             (!text.is_empty() && text.len() <= MAX_BOOK).then(|| Export {

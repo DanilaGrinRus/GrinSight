@@ -27,9 +27,9 @@ export struct Listing {
     sold: bool,
     notifications: bool,
     external: bool,
-    // 0.5.0: replies not yet on screen
+    // Replies not yet on screen
     unseen: int,
-    // 0.6.1: withdrawn by the owner as sold; known on this device only
+    // Withdrawn by the owner as sold; known on this device only
     marked-sold: bool,
     // its own hashtags, for publishing it again
     tags: string,
@@ -37,7 +37,7 @@ export struct Listing {
     way: string,
 }
 
-// 0.6.1: a listing as it is typed
+// A listing as it is typed
 export struct ListingDraft {
     title: string,
     text: string,
@@ -49,7 +49,7 @@ export struct ListingDraft {
     icon: string,
 }
 
-// 0.5.2B: a person of the address book who now has another name there
+// A person of the address book who now has another name there
 export struct ContactUpdate {
     key: string,
     name: string,
@@ -66,7 +66,7 @@ export struct BoardMessage {
     reviewed: bool,
 }
 
-// 0.6.1: a deal of a conversation, kept on this device only
+// A deal of a conversation, kept on this device only
 export struct DealRow {
     id: string,
     number: int,
@@ -84,7 +84,7 @@ export struct DealRow {
     made: string,
 }
 
-// 0.6.1: what the owner looks for, and how many listings came since the last look
+// What the owner looks for, and how many listings came since the last look
 export struct SavedSearch {
     words: string,
     place: string,
@@ -133,7 +133,7 @@ export struct MarketTrade {
 }
 
 // An order of the owner that still stands in the book.
-// 0.5.2: one deposit to the exchange or withdrawal from it, as the wallet
+// One deposit to the exchange or withdrawal from it, as the wallet
 // keeps it: its payment to OrkoSwap or from it
 export struct FundingRow {
     deposit: bool,
@@ -175,7 +175,7 @@ export global Marketplace {
     pure callback board-icons() -> [string];
     pure callback board-icon(string, color) -> image;
     pure callback valid-price(string) -> bool;
-    // 0.5.3B: what the last publication was ("people" my contact, else a listing), and sending it again
+    // What the last publication was ("people" my contact, else a listing), and sending it again
     in-out property <string> publish-kind;
     in-out property <string> retry-text;
     out property <bool> edit-result: root.publish-kind == "withdraw" || root.publish-kind == "extend" || root.publish-kind == "retry";
@@ -185,16 +185,16 @@ export global Marketplace {
     callback publish-again-direct();
     in-out property <bool> board-available;
     in-out property <bool> board-enabled;
-    // 0.5.0: replies to listings not yet on screen, all listings together
+    // Replies to listings not yet on screen, all listings together
     in-out property <int> unseen;
     // The listing of the latest reply announced by the opened wallet.
     in-out property <string> reply-notice;
     out property <string> board-count: root.unseen > 0 ? " · " + (root.unseen > 99 ? "99+" : "" + root.unseen) : "";
-    // 0.5.2: what the board process has been through while the feed has not come
+    // What the board process has been through while the feed has not come
     in-out property <string> board-diag;
-    // 0.5.3: Tor is still coming up; the board waits for it (not a relay that is silent)
+    // Tor is still coming up; the board waits for it (not a relay that is silent)
     in-out property <bool> tor-waiting;
-    // 0.5.3B: why the board cannot take a contact or a listing now, in a few
+    // Why the board cannot take a contact or a listing now, in a few
     // words for a button; "" when it can. Tor and the Nostr relays first.
     out property <string> board-wait: !root.board-enabled ? @tr("the board is off")
         : root.board-phase == "ready" ? ""
@@ -204,7 +204,7 @@ export global Marketplace {
         : @tr("the Nostr relays do not answer");
     // Working without Tor is allowed for the board separately: say so, not "off"
     out property <string> board-permission: @tr("The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center.");
-    // 0.5.3: the relays were just asked again; the button rests a few seconds
+    // The relays were just asked again; the button rests a few seconds
     in-out property <bool> relays-asked;
     in-out property <string> board-phase;
     in-out property <string> board-route;
@@ -219,7 +219,7 @@ export global Marketplace {
     in-out property <string> publication-token;
     in-out property <string> feed-state;
     in-out property <int> tab;
-    // 0.5.2: the feed shows the address book: people who can be reached
+    // The feed shows the address book: people who can be reached
     in-out property <bool> people;
     // the category a new listing opens with ("" the usual; "people" a contact)
     in-out property <string> compose-kind;
@@ -247,7 +247,7 @@ export global Marketplace {
     }
     // after a message key was made: offer to stand in the address book
     in-out property <bool> people-offer;
-    // 0.5.2: whether a contact of this wallet stands in the address book:
+    // Whether a contact of this wallet stands in the address book:
     // "" not asked yet, "checking", "yes", "no", "error"
     in-out property <string> own-contact;
     out property <bool> show-publish-wait: root.board-available && root.board-enabled
@@ -269,7 +269,7 @@ export global Marketplace {
         root.own-contact = "checking";
         root.check-own-contact();
     }
-    // 0.5.2: the block keeps the chat alone; the exchange and the board open
+    // The block keeps the chat alone; the exchange and the board open
     // in windows of their own from the buttons by GlauxMail
     out property <int> right: 0;
     in-out property <bool> modules-open;
@@ -279,7 +279,7 @@ export global Marketplace {
     out property <int> modules-shown: root.modules-view == 3 ? (root.board-available ? 1 : -1)
         : (root.modules-view == 1 || root.modules-view == 2) && root.has(root.modules-view) ? root.modules-view
         : root.board-available ? 1 : root.exchange-available ? 2 : -1;
-    // 0.5.1: on a computer the modules window is a window of the system,
+    // On a computer the modules window is a window of the system,
     // like a conversation of its own: `apart-capable` says the wallet makes
     // one, `apart-open` that it is on the screen now. The main window then
     // draws neither the modules nor the board's sheets.
@@ -299,7 +299,7 @@ export global Marketplace {
         if view == 1 && root.board-enabled { root.reload-board(); }
         if view == 2 && root.exchange-enabled { root.exchange-refresh(); }
     }
-    // 0.5.1: GRIN's last price at the exchange, for the tile on the main page
+    // GRIN's last price at the exchange, for the tile on the main page
     in-out property <string> price-line;
     in-out property <bool> others;
     in-out property <int> external-count: -1;
@@ -405,12 +405,12 @@ export global Marketplace {
     }
     // the form that takes a fresh 2FA code for a withdrawal is on the screen
     in-out property <bool> exchange-code-form;
-    // 0.5.1: the compact window that signs in to the exchange
+    // The compact window that signs in to the exchange
     in-out property <bool> login-open;
     in-out property <bool> register-open;
-    // 0.5.1G: "How it works" of the exchange, in a window over the terminal
+    // "How it works" of the exchange, in a window over the terminal
     in-out property <bool> explain-open;
-    // 0.5.1G: the wallet's spendable GRIN, for the exchange in the modules
+    // The wallet's spendable GRIN, for the exchange in the modules
     // window, which is a window of its own and does not see the main one
     in-out property <string> wallet-balance;
     // Only a click on an active direct route can launch the external browser.
@@ -489,21 +489,21 @@ export global Marketplace {
     // Why funding is unavailable: "operation", "offline", "test_network",
     // "no_snapshot", "closed", "deposit_closed", "withdrawal_closed"
     in-out property <string> funding-reason;
-    // 0.5.2: the wallet's own payments to OrkoSwap and from it, newest first
+    // The wallet's own payments to OrkoSwap and from it, newest first
     in-out property <[FundingRow]> funding-ops;
-    // 0.5.2: the small window of the main screen for one deposit (1) or
+    // The small window of the main screen for one deposit (1) or
     // withdrawal (2); 0 closed
     in-out property <int> funding-form;
-    // 0.5.2: a deposit or withdrawal the owner asked for while the exchange could
+    // A deposit or withdrawal the owner asked for while the exchange could
     // not take it: "deposit" or "withdrawal" waits and goes at the first chance;
     // "expired": the 2FA code grew too old while it waited
     in-out property <string> funding-pending;
     in-out property <string> funding-draft-id;
-    // 0.5.2: the owner chose to reach only the exchange directly, without Tor
+    // The owner chose to reach only the exchange directly, without Tor
     in-out property <bool> exchange-direct-only;
-    // 0.5.2: the balances at the exchange that are not zero, for the small panel
+    // The balances at the exchange that are not zero, for the small panel
     in-out property <[ExchangeLine]> exchange-held;
-    // 0.5.2: the amount for a share of what can be moved (1 a deposit, 2 a
+    // The amount for a share of what can be moved (1 a deposit, 2 a
     // withdrawal); "" when the share is not one from 0 to 100
     callback funding-share(int, string) -> string;
     callback funding-all(string) -> bool;
@@ -531,7 +531,7 @@ export global Marketplace {
     callback network-center(int);
     in-out property <int> center-service;
     callback reload-board();
-    // 0.5.3: read the listings from the relays now, not at the next poll
+    // Read the listings from the relays now, not at the next poll
     callback ask-relays();
     // 0.5.2B-ref: the owner asks the board again, from the list of contacts: the
     // listings are read anew and the names of linked people compared once more
@@ -540,7 +540,7 @@ export global Marketplace {
     in-out property <bool> names-asked;
     callback publish(string, string, string, string, string, string, string, bool, bool);
     pure callback canonical-location(string) -> string;
-    // 0.5.2: listed places for what is typed, named in the window's language
+    // Listed places for what is typed, named in the window's language
     pure callback place-suggestions(string, string) -> [string];
     pure callback canonical-tag(string) -> string;
     pure callback tag-chips(string) -> [string];
@@ -552,10 +552,10 @@ export global Marketplace {
     pure callback body-limit(string) -> int;
     pure callback hashtag-limit(bool, bool, bool) -> int;
     callback board-action(string, string, bool);
-    // 0.5.2B: new names of linked people, and the answer to one
+    // New names of linked people, and the answer to one
     in-out property <[ContactUpdate]> contact-updates;
     callback contact-update(string, bool);
-    // 0.5.2B: the sealed copy of the contact book on Nostr
+    // The sealed copy of the contact book on Nostr
     in-out property <bool> backup-on;
     in-out property <bool> backup-available;
     in-out property <bool> backup-failed;
@@ -806,7 +806,7 @@ component CategoryButtons inherits FilterChips {
     FilterChip { text: @tr("Jobs"); selected: root.category == "jobs"; clicked => { root.category = "jobs"; } }
 }
 
-// 0.5.2: the name of a category, for the line under a listing's title
+// The name of a category, for the line under a listing's title
 global BoardWords {
     // Bound the depth of the generated Rust expressions for the staged build.
     pure public function icon-label(name: string) -> string {
@@ -882,7 +882,7 @@ component WayButtons inherits FilterChips {
     }
 }
 
-// 0.5.2: a place typed or picked. The listed places come from the wallet in
+// A place typed or picked. The listed places come from the wallet in
 // the window's language, as a row under the field while one types; any of
 // their names, in any language, gives the same tag.
 component PlacePicker inherits VerticalLayout {
@@ -970,7 +970,7 @@ component MyListingRow inherits Rectangle {
     }
 }
 
-// 0.5.2: a listing in the feed: title and price, what and where, the text
+// A listing in the feed: title and price, what and where, the text
 // (long texts folded), and the reply. Hiding is a small sign at the side.
 component BoardIcon inherits Image {
     in property <string> symbol;
@@ -1241,7 +1241,7 @@ component BoardFilters inherits VerticalLayout {
             clicked => { Marketplace.choose-scope(!Marketplace.others); }
         }
     }
-    // 0.6.1: searches kept for later; the number is of listings not looked at yet
+    // Searches kept for later; the number is of listings not looked at yet
     if !root.saved && !Marketplace.people && !Marketplace.others && (Marketplace.searches.length > 0 || root.can-keep): FilterChips {
         for item[i] in Marketplace.searches: FilterChip {
             text: (item.words != "" ? item.words : BoardWords.category(item.category)) + (item.words != "" && item.category != "" ? " · " + BoardWords.category(item.category) : "")
@@ -1266,7 +1266,7 @@ component BoardFilters inherits VerticalLayout {
 
 // Apply the same projection to the counter and every column.
 component BoardFeed inherits VerticalLayout {
-    // 0.5.2B «Лента»: a wide board in columns, each taking every n-th listing
+    // A wide board in columns, each taking every n-th listing
     in property <int> columns: 1;
     in property <[Listing]> rows;
     in property <bool> footnote;
@@ -1326,7 +1326,7 @@ component BoardFeed inherits VerticalLayout {
     }
 }
 
-// 0.5.2: the owner's listings and the ones they saved
+// The owner's listings and the ones they saved
 component BoardMine inherits VerticalLayout {
     spacing: 8px;
     alignment: start;
@@ -1346,7 +1346,7 @@ component BoardMine inherits VerticalLayout {
 
 export component BoardPanel inherits Card {
     in property <bool> personal;
-    // 0.5.2: in the modules window the panel scrolls its own list
+    // In the modules window the panel scrolls its own list
     in property <bool> scrolls;
     private property <string> search <=> Marketplace.board-search;
     private property <string> place <=> Marketplace.board-place;
@@ -1415,7 +1415,7 @@ export component BoardPanel inherits Card {
         if Marketplace.board-enabled && Marketplace.board-wait != "" && Marketplace.board-phase != "consent": MarketText {
             text: Marketplace.board-wait; color: Theme.muted; font-size: 12px;
         }
-        // 0.5.3: the board switched off: one card in the middle, the button
+        // The board switched off: one card in the middle, the button
         // at its own size, nothing stretched behind it
         if !Marketplace.board-enabled: VerticalLayout {
             vertical-stretch: 1;
@@ -1494,7 +1494,7 @@ export component BoardPanel inherits Card {
                         width: feed-scroll.visible-width;
                         height: self.preferred-height;
                         rows: root.results; footnote: true;
-                        // 0.5.2B «Лента»: a wide board shows two or three columns
+                        // A wide board shows two or three columns
                         columns: root.wide ? (feed-scroll.visible-width >= 1020px ? 3 : feed-scroll.visible-width >= 680px ? 2 : 1) : 1;
                     }
                 }
@@ -1512,7 +1512,7 @@ export component BoardPanel inherits Card {
     }
 }
 
-// 0.6.1: every deal of the owner, the newest first
+// Every deal of the owner, the newest first
 export component DealsSheet inherits Sheet {
     title: @tr("All deals") + " · " + Marketplace.all-deals.length;
     card-width: 640px;
@@ -1617,8 +1617,8 @@ export component BoardCompose inherits Sheet {
     private property <string> listing-title;
     private property <string> description;
     private property <string> category: Marketplace.compose-kind == "people" ? "people" : "sell";
-    // 0.5.3B: my contact goes by the name of my contact card
-    // 0.6.1: a listing begun earlier is taken up where it was left
+    // My contact goes by the name of my contact card
+    // A listing begun earlier is taken up where it was left
     private property <bool> again;
     private property <bool> taken-up;
     function fill(form: ListingDraft) {
@@ -1680,7 +1680,7 @@ export component BoardCompose inherits Sheet {
             root.tag-entry = "";
         }
     }
-    // 0.5.3B: once it is sent, the form goes: the publication goes on in the
+    // Once it is sent, the form goes: the publication goes on in the
     // background and is told in the block under the conversations
     private property <bool> sent: Marketplace.publish-state == "working";
     // the draft stays until the relays have the listing: a refused one is
@@ -1818,7 +1818,7 @@ export component BoardCompose inherits Sheet {
         if !root.person: BoardIconPicker { symbol <=> root.symbol; }
         PlacePicker { place <=> root.place; }
         if root.place-tag == "" && root.place != "": MarketText { text: @tr("Use a listed place or one short tag without spaces."); color: Theme.warn; font-size: 13px; }
-        // 0.5.2B: a person gets #grinsight by itself and up to five of their own
+        // A person gets #grinsight by itself and up to five of their own
         VerticalLayout {
             spacing: 4px;
             if root.person: MarketText { text: @tr("Your contact is found by #grinsight, and by the hashtags you add: a city, what you do."); color: Theme.muted; font-size: 12px; }
@@ -2031,7 +2031,7 @@ component DealActions inherits VerticalLayout {
     }
 }
 
-// 0.6.1: what was agreed in this conversation and the payment it was paid with
+// What was agreed in this conversation and the payment it was paid with
 component DealPanel inherits VerticalLayout {
     spacing: 8px;
     min-width: 0px;
@@ -2286,7 +2286,7 @@ export component GlauxOfferConfirmation inherits Sheet {
     }
 }
 
-// 0.5.2: after a message key was made: an offer to stand in the address book
+// After a message key was made: an offer to stand in the address book
 // An empty list of people says what to do: be found, or look who can be
 // found. Publishing always goes through the form and its preview.
 export component BoardStart inherits VerticalLayout {

@@ -208,7 +208,7 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     "reply_kept": self.core.incoming_reply(&id).is_some(),
                     // K200: the sender's text is kept and can be shown again
                     "request_kept": request.is_some(),
-                    // 0.5.2B: an invoice issued here, whose text can be shown again
+                    // An invoice issued here, whose text can be shown again
                     "invoice": self.core.issued_invoice(&id).is_some(),
                 })
             })

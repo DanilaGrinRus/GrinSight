@@ -1,4 +1,4 @@
-// 0.5.3 (D4): a new wallet made over the open one, in a small window: its
+// A new wallet made over the open one, in a small window: its
 // name and password, its 12, 18 or 24 words, three of them typed back, and then the
 // question whether to go to it now. The open wallet stays open until the
 // owner goes; on a phone the old way stays (the page of a new wallet).
@@ -45,7 +45,7 @@ export component NewWalletSheet inherits Sheet {
     card-width: 520px;
     can-close: !NewWallet.busy;
     close => { root.first = ""; root.second = ""; NewWallet.cancel(); }
-    // 0.5.4A (audit 29 A2): the passwords leave the window once the wallet is
+    // The passwords leave the window once the wallet is
     // made, and the three words typed back once they are checked
     property <int> step: NewWallet.step;
     changed step => {
@@ -58,7 +58,7 @@ export component NewWalletSheet inherits Sheet {
         Field { label: @tr("Name (optional)"); text <=> root.name; }
         Field { label: @tr("Password"); password-field: true; text <=> root.first; }
         Field { label: @tr("The password again"); password-field: true; text <=> root.second; accepted => { if !NewWallet.busy { NewWallet.make(root.name, root.first, root.second, root.count, root.short-ok); } } }
-        // 0.5.3B: as on the page of a new wallet
+        // As on the page of a new wallet
         ShortPasswordChoice { password: root.first; enabled: !NewWallet.busy; checked <=> root.short-ok; }
         WordCountChoice { count <=> root.count; enabled: !NewWallet.busy; }
         if NewWallet.error != "": Text { text: NewWallet.error; color: Theme.warn; font-size: 14px; wrap: word-wrap; }

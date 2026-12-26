@@ -229,7 +229,7 @@ fn a_moved_or_rolled_back_profile_is_noticed() -> TestResult {
     let journal = only_dir(&profile, "wallet-")?;
     let guard = only_dir(&t.0.join("p-guard"), "")?;
     assert_eq!((*h.ok("host.unlock", json!({"password": "pw"}))?.get_or_null("guard")), "caught_up");
-    // 0.5.1: the owner chooses about unattended receive, so the wallet
+    // The owner chooses about unattended receive, so the wallet
     // writes nothing of its own later. 0.5.2B-ref: the choice is written under
     // the tail guard, so there is nothing to catch up next time.
     h.ok("paycore.receive.set_auto", json!({"on": false}))?;
@@ -502,7 +502,7 @@ fn the_device_key_binds_the_guard() -> TestResult {
     Ok(())
 }
 
-/// 0.5.3: a wallet is deleted with its password and the owner's word that
+/// A wallet is deleted with its password and the owner's word that
 /// the 24 words are written down, as well as with two of the words. With
 /// neither, nothing is deleted; a wrong password deletes nothing either.
 #[test]
