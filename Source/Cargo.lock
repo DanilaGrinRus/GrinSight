@@ -3922,6 +3922,7 @@ dependencies = [
  "url",
  "webbrowser",
  "windows",
+ "zeno",
  "zeroize",
 ]
 

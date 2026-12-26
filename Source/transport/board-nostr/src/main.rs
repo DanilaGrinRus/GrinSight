@@ -406,8 +406,8 @@ impl Board {
         if taken.is_empty() || required.is_none_or(|count| taken.len() < count) {
             self.resend.retain(|item| item.event.id != event.id);
             let now = Instant::now();
+            if self.resend.len() >= MAX_RESEND { self.resend.remove(0); }
             self.resend.push(Resend { event, taken, tries: 0, next: now.checked_add(RESEND_FIRST).unwrap_or(now) });
-            self.resend.truncate(MAX_RESEND);
         }
         status
     }

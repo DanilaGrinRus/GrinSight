@@ -31,7 +31,9 @@ impl Admission {
             }
             !queue.is_empty()
         });
-        if self.attempts.len() >= MAX_GROUPS && !self.attempts.contains_key(&group) {
+        // Strangers with many networks do not shut out one a contact came from.
+        if self.attempts.len() >= MAX_GROUPS && !self.attempts.contains_key(&group)
+            && !self.known.iter().any(|(ip, _)| *ip == group) {
             return false;
         }
         let queue = self.attempts.entry(group).or_default();
@@ -110,6 +112,13 @@ mod tests {
         assert!(!budget.allow(b, at));
         assert!(budget.allow(other, at));
         assert!(budget.allow(b, at.checked_add(WINDOW).ok_or("clock range")?));
+        let mut crowded = Admission::default();
+        for n in 0..MAX_GROUPS {
+            assert!(crowded.allow(IpAddr::V6(Ipv6Addr::from((n as u128) << 64)), at));
+        }
+        assert!(!crowded.allow(other, at));
+        crowded.authenticated(other, [1; 32]);
+        assert!(crowded.allow(other, at), "a contact is let in");
         Ok(())
     }
 }

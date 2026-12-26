@@ -236,6 +236,9 @@ impl Dial {
                     // directly when the user asked for bridges
                     let chosen = fly_chain_tor::TorBridges::parse(bridges).map_err(|_| fly_chain_tor::TorError::Bridges.to_string())?;
                     let started = fly_chain_tor::Tor::start_through_cancellable(dir, chosen.bootstrap_timeout(START_WITHIN), &chosen, &fly_chain_tor::own_program(), Some(&|| stop.stopped()));
+                    // Waiting for it again at every next address would hold the
+                    // other payments for minutes: this attempt ends here.
+                    if started.is_err() && !stop.stopped() { *failed_at = Some(std::time::Instant::now()); }
                     *tor = Some(started.map_err(|e| e.to_string())?);
                 }
                 stop.check()?;

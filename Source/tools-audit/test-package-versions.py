@@ -65,7 +65,7 @@ class PackageVersions(unittest.TestCase):
 
     def test_each_successor_is_installable_over_every_letter_revision(self):
         tags = (["0.4.8"] + ["0.4.8" + chr(n) for n in range(ord("A"), ord("Z") + 1)]
-                + ["0.4.9", "0.4.99Z", "0.5.0", "0.5.4A", "0.5.5", "0.5.6", "0.6.1", "0.6.2", "0.6.3", "0.6.4",
+                + ["0.4.9", "0.4.99Z", "0.5.0", "0.5.4A", "0.5.5", "0.5.6", "0.6.1", "0.6.2", "0.6.3", "0.6.4", "0.6.5",
                    "0.99.99Z", "1.0.0", "99.99.99Z"])
         for older, newer in zip(tags, tags[1:]):
             a, b = version(older), version(newer)

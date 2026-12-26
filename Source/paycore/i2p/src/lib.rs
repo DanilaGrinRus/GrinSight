@@ -1,5 +1,6 @@
 //! One client-only I2P router per unlocked GlauxMail instance.
 //! Each instance owns its executor, private control channel and shutdown signal.
+#![forbid(unsafe_code)]
 mod reseed;
 mod runtime;
 

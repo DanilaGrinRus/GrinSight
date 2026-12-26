@@ -19,41 +19,11 @@ struct Saved {
     bundles: Vec<String>,
 }
 
-fn private_mail_dir(path: &Path) -> io::Result<()> {
-    #[cfg(not(unix))]
-    let builder = std::fs::DirBuilder::new();
-    #[cfg(unix)]
-    let builder = {
-        use std::os::unix::fs::DirBuilderExt;
-        let mut builder = std::fs::DirBuilder::new();
-        builder.mode(0o700);
-        builder
-    };
-    match builder.create(path) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-            let meta = std::fs::symlink_metadata(path)?;
-            #[cfg(windows)]
-            {
-                use std::os::windows::fs::MetadataExt;
-                if meta.file_attributes() & 0x400 != 0 {
-                    return Err(io::ErrorKind::InvalidData.into());
-                }
-            }
-            if !meta.is_dir() || meta.is_symlink() {
-                return Err(io::ErrorKind::InvalidData.into());
-            }
-            Ok(())
-        }
-        Err(e) => Err(e),
-    }
-}
-
 fn file(dir: &Path, key: &[u8; 32]) -> io::Result<ModuleFile> {
     let parent = dir.join("glaux-mail-v1");
-    private_mail_dir(&parent)?;
+    super::super::store::private_mail_dir(&parent)?;
     let path = parent.join("i2p-catalog-v1");
-    private_mail_dir(&path)?;
+    super::super::store::private_mail_dir(&path)?;
     ModuleFile::new(path, key, DOMAIN, 2 * MAX_CATALOG)
 }
 

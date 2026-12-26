@@ -30,8 +30,9 @@ use std::time::{Duration, Instant};
 use zeroize::{Zeroize, Zeroizing};
 
 /// Longest line read from the host; longer lines are skipped (the host's
-/// own limit for a request is 257 KB).
-pub const MAX_LINE: usize = 1 << 20;
+/// own limit for a request is 257 KB). The list of outputs of a wallet that
+/// received thousands of payments, or a long conversation, is over 1 MiB.
+pub const MAX_LINE: usize = 8 << 20;
 
 /// Why a call has no result.
 #[derive(Debug, Clone, PartialEq, Eq)]

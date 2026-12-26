@@ -1,6 +1,6 @@
 import { Miner } from "miner-state.slint";
 import { Till } from "till.slint";
-import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError } from "parts.slint";
+import { Divider, Card, Btn, Chip, Heading, Muted, Icons, IconBtn, Segment, Segmented, ToggleChip, FormError, BtnKind } from "parts.slint";
 // Settings and the sync sheet. Moved out of app.slint unchanged (0.5.3).
 
 import { Theme, Tint, Device, Settings, Glaux, Files, Help, Lamps } from "theme.slint";
@@ -10,7 +10,7 @@ import { ReleaseNews, ReleaseOption } from "wallet-header.slint";
 export { ReleaseOption }
 import { ConnectionCheck } from "connection.slint";
 import { Commands } from "flow.slint";
-import { Marketplace, BackupStatus, ModuleSettings } from "marketplace.slint";
+import { Marketplace, BackupStatus } from "marketplace.slint";
 import { SyncRow } from "app-types.slint";
 import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns } from "setting-rows.slint";
 
@@ -89,6 +89,7 @@ export component SyncSheet inherits Sheet {
     callback import-zerorisk(bool, bool);
     property <bool> confirm-delete: false;
     property <bool> raw: false;
+    property <bool> expert: false;
     property <bool> files: false;
     private property <bool> has-files: root.can-save-proofs || root.zerorisk-import || root.previous-chain != "";
     // an answer or a question about files is never left behind a button
@@ -125,7 +126,15 @@ export component SyncSheet inherits Sheet {
         }
     }
     if root.rows.length > 0 || root.words.length > 0 || root.has-files: Divider {}
-    if root.rows.length > 0 || root.words.length > 0 || root.has-files: VerticalLayout {
+    if root.rows.length > 0 || root.words.length > 0 || root.has-files: HorizontalLayout {
+        alignment: start;
+        experts := Btn {
+            size: S; kind: BtnKind.text; link-arrow: false;
+            text: root.expert ? @tr("Hide technical details") : @tr("For experts");
+            clicked => { root.expert = !root.expert; if !root.expert { root.raw = false; root.files = false; } }
+        }
+    }
+    if (root.expert || root.files-shown) && (root.rows.length > 0 || root.words.length > 0 || root.has-files): VerticalLayout {
         spacing: 8px;
         if root.rows.length > 0 || root.words.length > 0: Btn {
             wrap-label: true; elide-label: true;
@@ -343,16 +352,10 @@ export enum SettingsCategory { appearance, security, network, payments, recovery
 
 export component SettingsSheet inherits Sheet {
     in property <bool> wallet-page;
-    in property <bool> modules-available;
-    in property <bool> tor-on;
-    in property <bool> nostr-on;
-    callback switch-tor(bool);
-    callback switch-nostr(bool);
     in property <bool> auto-on;
     in property <bool> auto-known;
     callback open(int);
-    callback bridges();
-    callback relays();
+    callback network-center();
     callback check-access();
     in property <string> version;
     in property <bool> live;
@@ -376,12 +379,6 @@ export component SettingsSheet inherits Sheet {
     in property <bool> book-busy;
     // 0.5.9: what is known of the last checked copy of this wallet
     in property <string> copy-note;
-    in property <string> book-note;
-    in property <bool> book-good;
-    callback save-book();
-    callback add-book(string);
-    property <bool> book-adding;
-    property <string> book-text;
     property <bool> backup-asking;
     property <bool> backup-leaving;
     property <bool> backup-ready: Marketplace.backup-available;
@@ -404,6 +401,7 @@ export component SettingsSheet inherits Sheet {
         }
         Commands.settings-pane = -1;
     }
+    private property <bool> more-copies;
     private property <bool> narrow: root.width < 670px;
     private property <int> category-columns: !root.narrow ? 1 : root.width < 500px ? 2 : 3;
     private property <bool> compact-palette: root.width < 520px || (!root.narrow && root.width < 750px);
@@ -525,9 +523,12 @@ export component SettingsSheet inherits Sheet {
                                 }
                             }
                         }
-                        Btn { size: S; kind: id > 0 ? tonal : text; text: Settings.tile-name(id); horizontal-stretch: 1;
-                            accessible-checkable: true; accessible-checked: id > 0;
-                            clicked => { Settings.adjust-tile(i,0); }
+                        home-tile := Btn { size: S; kind: Settings.tile-on(id) ? tonal : text; link-arrow: false; horizontal-stretch: 1;
+                            // what waits for the owner is always on the main screen
+                            enabled: Math.abs(id) != 1;
+                            text: Settings.tile-name(id) + (Math.abs(id) == 1 ? " · " + @tr("always on") : "");
+                            accessible-checkable: true; accessible-checked: Settings.tile-on(id);
+                            clicked => { Settings.toggle-tile(i, id); }
                         }
                         IconBtn { sign: "M 5 14 L 12 7 L 19 14"; says: @tr("Move up") + " · " + Settings.tile-name(id);
                             enabled: i > 0; clicked => { Settings.adjust-tile(i,-1); } }
@@ -586,45 +587,13 @@ export component SettingsSheet inherits Sheet {
             // ── Connection
             if root.category == SettingsCategory.network: VerticalLayout {
                 spacing: 16px;
+                Text { text: @tr("Tor, bridges, Nostr relays, GlauxMail, the board and the exchange are set in one place."); color: Theme.muted; font-size: 13px; wrap: word-wrap; }
                 RowGroup {
-                    caption: "Tor";
-                    if root.wallet-page && ConnectionCheck.managed: SwitchRow {
-                        sign: Icons.shield;
-                        title: "Tor";
-                        on: root.tor-on;
-                        enabled: !ConnectionCheck.busy && !ConnectionCheck.pending;
-                        detail: @tr("Turning Tor off switches the wallet to a direct connection. Receiving by address requires Tor.");
-                        toggled(v) => { root.switch-tor(v); }
-                    }
-                    if root.wallet-page && ConnectionCheck.managed: RowLine { }
-                    if ConnectionCheck.available: LinkRow {
+                    center-row := LinkRow {
                         sign: RowSigns.network;
-                        title: @tr("Check the connection");
-                        detail: ConnectionCheck.status;
-                        busy: ConnectionCheck.busy;
-                        clicked => { ConnectionCheck.begin(); }
-                    }
-                    if ConnectionCheck.ip-acknowledged: RowLine { }
-                    if ConnectionCheck.ip-acknowledged: LinkRow {
-                        sign: Icons.shield;
-                        title: @tr("Ask again before connecting directly");
-                        detail: @tr("Reset the IP warning for this wallet. Current routes stay unchanged.");
-                        clicked => { ConnectionCheck.remember-ip(false); }
-                    }
-                    if ConnectionCheck.available && ConnectionCheck.direct-active: RowLine { }
-                    if ConnectionCheck.available && ConnectionCheck.direct-active: LinkRow {
-                        sign: Icons.shield;
-                        title: @tr("Back to Tor");
-                        detail: ConnectionCheck.offer;
-                        danger: true;
-                        clicked => { ConnectionCheck.return-tor(); }
-                    }
-                    if ConnectionCheck.available && ConnectionCheck.direct-active: RowLine { }
-                    if ConnectionCheck.available && ConnectionCheck.direct-active: SwitchRow {
-                        title: @tr("Stop suggesting a return to Tor");
-                        on: ConnectionCheck.no-ask;
-                        warn: true;
-                        toggled(v) => { ConnectionCheck.remember-direct(v); }
+                        title: @tr("Network center");
+                        detail: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr;
+                        clicked => { root.network-center(); }
                     }
                     if ConnectionCheck.available: RowLine { }
                     if ConnectionCheck.available: SwitchRow {
@@ -634,59 +603,13 @@ export component SettingsSheet inherits Sheet {
                         on: ConnectionCheck.blocked;
                         toggled(v) => { ConnectionCheck.choose(v, false); }
                     }
-                    if ConnectionCheck.available: RowLine { }
-                    LinkRow {
-                        sign: Icons.bridge;
-                        title: @tr("Tor bridges");
-                        detail: @tr("Bridges, for where Tor is blocked");
-                        clicked => { root.bridges(); }
+                    if ConnectionCheck.ip-acknowledged: RowLine { }
+                    if ConnectionCheck.ip-acknowledged: LinkRow {
+                        sign: Icons.shield;
+                        title: @tr("Ask again before connecting directly");
+                        detail: @tr("Reset the IP warning for this wallet. Current routes stay unchanged.");
+                        clicked => { ConnectionCheck.remember-ip(false); }
                     }
-                }
-                if ConnectionCheck.available && ConnectionCheck.failed(""): Text { text: ConnectionCheck.error; color: Theme.warn; font-size: 12px; wrap: word-wrap; }
-                RowGroup {
-                    caption: "Nostr";
-                    if root.wallet-page: SwitchRow {
-                        sign: Icons.relay; title: "Nostr";
-                        detail: @tr("Nostr · chats and contact payments") + " · " + (ConnectionCheck.pending ? @tr("Offline") : ConnectionCheck.nostr-direct ? @tr("Directly") : @tr("through Tor"));
-                        on: root.nostr-on;
-                        enabled: !ConnectionCheck.busy;
-                        toggled(v) => { root.switch-nostr(v); }
-                    }
-                    if root.wallet-page: RowLine { }
-                    LinkRow {
-                        sign: Icons.relay;
-                        title: @tr("Nostr relays");
-                        detail: @tr("Connection and relay addresses for Nostr");
-                        clicked => { root.relays(); }
-                    }
-                    RowLine { }
-                    LinkRow {
-                        sign: Icons.file-text;
-                        title: @tr("Sync log");
-                        detail: @tr("How far the wallet has checked the network, and what its programs say");
-                        clicked => { root.open(15); }
-                    }
-                }
-                if root.wallet-page && Glaux.available: RowGroup {
-                    caption: "GlauxMail";
-                    SwitchRow {
-                        sign: Icons.shield; title: @tr("GlauxMail reception");
-                        detail: ConnectionCheck.glaux-paused ? @tr("Paused by profile") : !Glaux.known ? @tr("Listener state unknown")
-                            : Glaux.enabled ? @tr("Listening") : Glaux.configured-enabled ? @tr("Reception is enabled but inactive.") : @tr("Listener off");
-                        on: Glaux.configured-enabled || Glaux.enabled;
-                        enabled: Glaux.known && !Glaux.busy && !ConnectionCheck.busy;
-                        toggled(v) => {
-                            if v { Glaux.open(); }
-                            else { Glaux.configure(false, Glaux.auto ? "" : Glaux.listen, Glaux.auto ? "" : Glaux.advertise, Glaux.route); }
-                        }
-                    }
-                    RowLine { }
-                    LinkRow { sign: RowSigns.network; title: @tr("GlauxMail settings"); clicked => { Glaux.open(); } }
-                    if Glaux.feedback != "": Text { text: Glaux.feedback; color: Theme.warn; wrap: word-wrap; font-size: 13px; }
-                }
-                if root.modules-available && (Marketplace.board-available || Marketplace.exchange-available): RowGroup {
-                    caption: @tr("Modules");
-                    VerticalLayout { padding: 12px; ModuleSettings { heading: false; } }
                 }
             }
 
@@ -747,22 +670,22 @@ export component SettingsSheet inherits Sheet {
                 if root.live: RowGroup {
                     caption: @tr("For sellers");
                     SwitchRow {
-                        sign: RowSigns.receive;
-                        title: @tr("Turn on till mode");
+                        sign: RowSigns.till;
+                        title: @tr("Turn on point of sale mode");
                         on: Settings.till-enabled;
                         toggled(v) => { Settings.till-enabled = v; Settings.save(); if !v { Till.auto-off(); } }
                     }
                     if Settings.till-enabled: RowLine { }
                     if Settings.till-enabled: LinkRow {
                         sign: RowSigns.coins;
-                        title: @tr("Open the till");
+                        title: @tr("Open the point of sale");
                         clicked => { root.open(29); }
                     }
                 }
                 if root.live: RowGroup {
                     caption: @tr("For miners");
                     SwitchRow {
-                        sign: RowSigns.receive;
+                        sign: RowSigns.miner;
                         title: @tr("Show the page of miner payouts");
                         on: Settings.miner-enabled;
                         toggled(v) => { Settings.miner-enabled = v; Settings.save(); if !v { Miner.turn-off(); } }
@@ -781,6 +704,23 @@ export component SettingsSheet inherits Sheet {
                 spacing: 16px;
                 Text { text: @tr("The recovery words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."); color: Theme.muted; font-size: 13px; wrap: word-wrap; }
                 RowGroup {
+                    LinkRow {
+                        sign: RowSigns.folder;
+                        title: @tr("Save a copy");
+                        detail: @tr("Includes contacts, messages, payments, settings, communication keys and the exchange token if saved. No recovery words. Keep this file secret.")
+                            + (root.copy-note != "" ? "\n" + root.copy-note : "");
+                        clicked => { if !root.book-busy { root.open(28); } }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    other-copies := Btn {
+                        size: S; kind: BtnKind.text; link-arrow: false;
+                        text: root.more-copies ? @tr("Hide other copies") : @tr("Other copies");
+                        clicked => { root.more-copies = !root.more-copies; }
+                    }
+                }
+                if root.more-copies: RowGroup {
                     caption: @tr("Message key");
                     LinkRow {
                         sign: Icons.key;
@@ -790,45 +730,17 @@ export component SettingsSheet inherits Sheet {
                         clicked => { root.open(26); }
                     }
                 }
-                RowGroup {
-                    caption: @tr("Contact book");
+                if root.more-copies: RowGroup {
                     LinkRow {
                         sign: RowSigns.book;
-                        title: @tr("Save the contact book…");
-                        detail: @tr("One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again.");
-                        clicked => { root.save-book(); }
-                    }
-                    RowLine { }
-                    LinkRow {
-                        sign: RowSigns.folder;
-                        title: @tr("Profile transfer file");
-                        detail: root.copy-note != "" ? @tr("Save an encrypted copy or check one") + " · " + root.copy-note : @tr("Save an encrypted copy or check one");
-                        clicked => { if !root.book-busy { root.open(28); } }
-                    }
-                    RowLine { }
-                    book-action := LinkRow {
-                        sign: Icons.plus;
-                        title: @tr("Bring a contact book");
-                        detail: @tr("Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are.");
-                        clicked => { root.book-adding = !root.book-adding; }
-                    }
-                    if root.book-adding: VerticalLayout {
-                        padding: 12px;
-                        spacing: 8px;
-                        TextBox { label: @tr("Contact cards (grinsight:contact?…)"); hint: "grinsight:contact?…"; text <=> root.book-text; box-height: 110px; }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Btn { kind: primary; busy: root.book-busy; busy-text: @tr("Saving…"); text: @tr("Add these contacts"); horizontal-stretch: 1;
-                                clicked => { if (!root.book-busy) { root.add-book(root.book-text); } } }
-                            Btn { text: @tr("Cancel"); horizontal-stretch: 0; clicked => { root.book-adding = false; root.book-text = ""; } }
-                        }
+                        title: @tr("Address book");
+                        detail: @tr("Save the contacts to a file or bring them back from one");
+                        clicked => { root.open(14); }
                     }
                 }
-                if Files.export-kind == "book" && Files.export-note != "": Text { text: Files.export-note; color: Theme.muted; font-size: 12px; wrap: word-wrap; }
-                if root.book-note != "": Text { text: root.book-note; color: root.book-good ? Theme.accent : Theme.warn; font-size: 13px; wrap: word-wrap; }
                 // 0.5.2B: a sealed copy of the cards on Nostr, which the words bring back
                 if root.live && !root.backup-ready: BackupStatus { }
-                if root.backup-ready: RowGroup {
+                if root.backup-ready && root.more-copies: RowGroup {
                     caption: @tr("A copy on Nostr");
                     SwitchRow {
                         sign: RowSigns.cloud;

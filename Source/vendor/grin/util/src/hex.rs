@@ -42,7 +42,7 @@ impl<T: AsRef<[u8]>> ToHex for T {
 /// Decode a hex string into bytes.
 pub fn from_hex(hex: &str) -> Result<Vec<u8>, String> {
 	let hex = hex.trim().trim_start_matches("0x");
-	if !hex.len().is_multiple_of(2) {
+	if !hex.is_ascii() || !hex.len().is_multiple_of(2) {
 		Err(hex.to_string())
 	} else {
 		(0..hex.len())
@@ -73,6 +73,7 @@ mod test {
 	#[test]
 	fn test_from_hex() {
 		assert_eq!(from_hex(""), Ok(vec![]));
+		assert!(from_hex("a\u{e9}a").is_err());
 		assert_eq!(from_hex("00000000"), Ok(vec![0, 0, 0, 0]));
 		assert_eq!(from_hex("0a0b0c0d"), Ok(vec![10, 11, 12, 13]));
 		assert_eq!(from_hex("000000ff"), Ok(vec![0, 0, 0, 255]));

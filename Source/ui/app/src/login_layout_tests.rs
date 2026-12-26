@@ -137,6 +137,26 @@ fn the_russian_restore_title_wraps_at_320_pixels() -> Result<(), Box<dyn std::er
 }
 
 #[test]
+fn the_title_of_the_word_check_is_whole_on_a_computer() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("login_layout_tests::the_title_of_the_word_check_is_whole_on_a_computer");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.global::<crate::ui::Device>().set_phone(false);
+    app.set_page(2);
+    app.set_create_step(2);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 800));
+    crate::keys_tests::draw(&window);
+    let title = ElementHandle::find_by_element_id(&app, "CreatePage::create-title")
+        .next().ok_or_else(|| TestFailure::new("title of the word check missing"))?;
+    // longer than its column: it takes a second line
+    assert!(title.size().width <= 460. && title.size().height > 40., "{:?}", title.size());
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn restore_scroll_survives_desktop_resize() -> Result<(), Box<dyn std::error::Error>> {
     crate::package01_tests::own_process!("login_layout_tests::restore_scroll_survives_desktop_resize");
     use slint::platform::PointerEventButton::Left;
@@ -603,7 +623,7 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     let paint = || { crate::keys_tests::draw(&window); };
     let exists = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
     paint();
-    button(&app, "My details")?.invoke_accessible_default_action();
+    button(&app, "My contact card")?.invoke_accessible_default_action();
     paint();
     button(&app, "GlauxMail")?.invoke_accessible_default_action();
     paint();
@@ -619,6 +639,9 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     });
     paint();
     assert_eq!(button(&app, "Enable listener")?.accessible_enabled(), Some(false));
+    assert!(!exists("I2P only") && !exists("Set the address by hand"));
+    button(&app, "More options")?.invoke_accessible_default_action();
+    paint();
     ElementHandle::find_by_accessible_label(&app, "I2P only").next().checked()?.invoke_accessible_default_action();
     paint();
     assert_eq!(button(&app, "Enable listener")?.accessible_enabled(), Some(true));
@@ -770,6 +793,9 @@ fn glaux_settings_and_contact_delivery_work_with_tor_and_nostr_off() -> Result<(
     assert_eq!(app.get_send_to(), 0);
     assert!(exists("To a contact: Ada · GlauxMail"));
     button(&app, "Next")?.invoke_accessible_default_action();
+    paint();
+    assert!(!exists("Sign the reply automatically"));
+    button(&app, "More options")?.invoke_accessible_default_action();
     paint();
     assert!(exists("Sign the reply automatically"));
     button(&app, "Back")?.invoke_accessible_default_action();

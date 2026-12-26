@@ -43,6 +43,18 @@ pub(super) fn address_for<'a>(f: &'a Flow, c: &'a ContactRec) -> Option<&'a str>
         .or_else(|| peer(&f.contacts, &f.links, c)?.address.as_deref())
 }
 
+/// Whether the address [`address_for`] gives is one its person has left.
+pub(super) fn left_address(f: &Flow, c: &ContactRec) -> bool {
+    let owner = if c.address.is_some() { Some(c) } else { peer(&f.contacts, &f.links, c) };
+    owner.is_some_and(|owner| f.moved.contains(&owner.key))
+}
+
+/// Whether contacts have this address and each of them has left it.
+pub(super) fn only_a_left_address(f: &Flow, address: &str) -> bool {
+    let mut left = f.contacts.iter().filter(|c| c.address.as_deref() == Some(address)).map(|c| f.moved.contains(&c.key)).peekable();
+    left.peek().is_some() && left.all(|left| left)
+}
+
 pub(super) fn clear(app: &App) {
     let routes = app.global::<ContactRoutes>();
     let people = app.global::<crate::ui::People>();
@@ -65,7 +77,7 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
         .iter()
         .zip(rows.iter())
         .enumerate()
-        .map(|(i, (c, row))| (&c.key, (i, c, row.unread, row.traded)))
+        .map(|(i, (c, row))| (&c.key, (i, c, row.unread, row.traded, row.mismatch || row.phrase == 3)))
         .collect();
     let routes = app.global::<ContactRoutes>();
     // A choice lives only in this unlocked profile and only for the
@@ -103,9 +115,9 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
         // The channel switch shows its own unread count. The book shows both.
         let unread = row.unread;
         let other = f.links.get(&c.key).and_then(|key| index.get(key)).copied();
-        let peer = other.map(|(_, contact, _, _)| contact);
+        let peer = other.map(|(_, contact, ..)| contact);
         let addr = c.address.as_deref().or_else(|| peer?.address.as_deref());
-        if let Some((_, _, peer_unread, peer_traded)) = other.filter(|_| !c.glaux) {
+        if let Some((_, _, peer_unread, peer_traded, _)) = other.filter(|_| !c.glaux) {
             row.unread = unread.saturating_add(peer_unread);
             row.traded |= peer_traded;
             if !row.attention {
@@ -157,8 +169,9 @@ pub(super) fn show(app: &App, f: &Flow, rows: &mut [Contact]) {
             fully_verified: false, partial: false,
             // Only the owner of the stored address can supply the check to coverage().
             address_verified: c.channel_active && c.checked && !row.mismatch && c.address.is_some(),
+            mismatch: row.mismatch || row.phrase == 3 || other.is_some_and(|(.., wrong)| wrong),
             pay_ready: can_pay(app, c),
-            tor_ready,
+            tor_ready: tor_ready && !left_address(f, c),
             route: if c.glaux { glaux_route.clone() } else { nostr_route.clone() },
             reason: if !c.channel_active {
                 tr("Unavailable", "Недоступно").into()
@@ -277,7 +290,7 @@ pub(super) fn wire(app: &App) {
         let Some(i) = with(|f| {
             let (i, c) = f.contacts.iter().enumerate().find(|(_, c)| c.key == key.as_str())?;
             let allowed = if tor {
-                tor_enabled(&app) && address_for(f, c).is_some_and(|a| !a.is_empty())
+                tor_enabled(&app) && !left_address(f, c) && address_for(f, c).is_some_and(|a| !a.is_empty())
             } else {
                 can_pay(&app, c)
             };
@@ -337,14 +350,17 @@ pub(super) fn wire(app: &App) {
             let Some(client) = client() else { return };
             app.set_sheet_busy(true);
             app.set_sheet_error(SharedString::new());
+            let asker = Asker::now(&app);
             spawn(
                 &app,
                 move || client.call("paycore.contacts.link", params, QUICK),
                 move |app, out| {
-                    app.set_sheet_busy(false);
+                    let open = asker.is_open(app);
+                    asker.release(app);
                     match out {
-                        Ok(_) => close_sheet(app),
-                        Err(e) => sheet_error(app, say(&e)),
+                        Ok(_) if open => close_sheet(app),
+                        Ok(_) => {}
+                        Err(e) => answer_error(app, open, say(&e)),
                     }
                     refresh(app);
                 },
@@ -634,5 +650,25 @@ mod tests {
         clear(&app);
         assert_eq!(routes.get_rows().row_count(), 0);
         Ok(())
+    }
+
+    /// The old contact of a person who moved is not paid, also through a
+    /// linked record; the new contact with an address of its own is.
+    #[test]
+    fn only_the_address_a_person_left_is_closed() {
+        let contact = |key: &str, address: Option<&str>| ContactRec {
+            key: key.into(), npub: String::new(), shown: key.into(), raw_name: key.into(),
+            glaux: false, channel_active: true, needs_signed_invite: false, glaux_route: Default::default(),
+            address: address.map(str::to_owned), checked: false, phrase: Default::default(),
+        };
+        let mut f = Flow { contacts: vec![contact("old", Some("one")), contact("linked", None), contact("new", Some("two"))], ..Default::default() };
+        f.links.insert("linked".into(), "old".into());
+        f.moved.insert("old".into());
+        let left: Vec<bool> = f.contacts.iter().map(|c| left_address(&f, c)).collect();
+        assert_eq!(left, [true, true, false]);
+        assert!(only_a_left_address(&f, "one") && !only_a_left_address(&f, "two") && !only_a_left_address(&f, "three"));
+        // somebody else really has that address
+        f.contacts.push(contact("other", Some("one")));
+        assert!(!only_a_left_address(&f, "one"));
     }
 }

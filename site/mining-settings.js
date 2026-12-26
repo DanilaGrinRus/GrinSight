@@ -22,14 +22,14 @@
         if (value !== code.textContent) return;
         result.textContent = button.dataset.copy === 'url'
           ? (ru ? 'URL пула скопирован' : 'Pool URL copied')
-          : (ru ? 'Шаблон скопирован. Замени YOUR_ADDRESS перед запуском.' : 'Template copied. Replace YOUR_ADDRESS before running.');
+          : (ru ? 'Шаблон скопирован. Замените YOUR_ADDRESS перед запуском.' : 'Template copied. Replace YOUR_ADDRESS before running.');
       } catch {
         const range = document.createRange();
         range.selectNodeContents(code);
         const selection = window.getSelection();
         selection.removeAllRanges();
         selection.addRange(range);
-        result.textContent = ru ? 'Текст выделен. Скопируй его вручную.' : 'Text selected. Copy it manually.';
+        result.textContent = ru ? 'Текст выделен. Скопируйте его вручную.' : 'Text selected. Copy it manually.';
       }
     });
   }

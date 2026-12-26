@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{old::cache::Cache, schedule::Schedule, state::Fetch};
 use fly_chain_state::{
-    archive::{rangeproof_segment_holds, ArchiveTail, State},
+    archive::{rangeproof_segment_holds, ArchiveTail, State, TAIL_OUTPUTS},
     Bitmap,
 };
 use grin_core::{
@@ -40,6 +40,13 @@ type Proofs = Segment<RangeProof>;
 type Checked = Result<Value, &'static str>;
 const HEIGHT: u8 = 11;
 const WIDTH: u64 = 1 << HEIGHT;
+/// New outputs after the proof that this device checks by itself, spent ones
+/// included: 360,448, about 208 days of blocks at 1.2 outputs each. On Mainnet a year of them, 670,000,
+/// left 64,000 live, each with 0.7 KB to hold and half a millisecond to check
+/// on a PC. Beyond this the window says that the proof is out of date.
+/// The archive keeps the segments of exactly as many.
+const MAX_TAIL: u64 = TAIL_OUTPUTS;
+const READ_AT_ONCE: usize = 4;
 
 #[derive(Default)]
 pub(in crate::node) struct Local {
@@ -48,6 +55,8 @@ pub(in crate::node) struct Local {
     abandoned: bool,
     retired: Option<JoinHandle<Checked>>,
     reason: Option<&'static str>,
+    /// Sent a segment that does not fit the checked header.
+    invalid: Vec<SocketAddr>,
     pub(in crate::node) traffic: Traffic,
 }
 struct Run {
@@ -58,6 +67,8 @@ struct Run {
     digest: [u8; 32],
     schedule: Schedule<Id>,
     cache: Cache,
+    /// Not yet looked for on this device; what is not there goes to `todo`.
+    unread: VecDeque<Id>,
     todo: VecDeque<Id>,
     received: BTreeMap<u64, Proofs>,
     worker: Option<JoinHandle<Checked>>,
@@ -68,9 +79,12 @@ struct Run {
     control: Option<control::Control>,
     gap: Option<gap::Gap>,
     suffix: Option<Arc<Vec<Proofs>>>,
+    /// Nodes give out the segments of a later archive only: what is missing
+    /// here cannot be asked for, and nobody is to blame for that.
+    passed: bool,
 }
 fn ids(start: u64, end: u64) -> Result<VecDeque<Id>, &'static str> {
-    if start > end || end > u64::from(u32::MAX) || end.saturating_sub(start) > 65536 {
+    if start > end || end > u64::from(u32::MAX) || end.saturating_sub(start) > MAX_TAIL {
         return Err("m6_tail_unavailable");
     }
     if start == end {
@@ -106,6 +120,8 @@ impl Run {
         {
             return Err("m6_archive_branch");
         }
+        // before the walk over the bitmap: a refusal is repeated at every tick
+        let unread = ids(r.output_mmr_count(), a.output_mmr_count())?;
         if let Some(map) = follow
             .range_bitmap(&r)
             .cloned()
@@ -115,7 +131,6 @@ impl Run {
                 return Err("m6_bitmap");
             }
         }
-        let todo = ids(r.output_mmr_count(), a.output_mmr_count())?;
         let bitmap = Arc::new(
             snapshot
                 .0
@@ -133,7 +148,8 @@ impl Run {
             digest: Sha256::digest(p.raw()).into(),
             schedule: Schedule::new(),
             cache,
-            todo,
+            unread,
+            todo: VecDeque::new(),
             received: BTreeMap::new(),
             worker: None,
             result: None,
@@ -143,6 +159,7 @@ impl Run {
             control: None,
             gap: None,
             suffix: None,
+            passed: false,
         })
     }
     fn compatible(&self, p: &Candidate, chain: &HeaderChain, follow: &Follow) -> bool {
@@ -176,10 +193,13 @@ impl Run {
                 .all(|(_, pf)| pf.plen == SINGLE_BULLET_PROOF_SIZE)
             && rangeproof_segment_holds(s, &self.snapshot.0.header, &self.bitmap)
     }
+    /// A few segments at a time: each is read and hashed on the node's thread.
     fn reuse(&mut self, old: &mut Old) {
-        let (_, tail) = self.snapshot.as_ref();
-        let hash = self.snapshot.0.header.hash();
-        for id in self.todo.iter().copied() {
+        let snapshot = self.snapshot.clone();
+        let tail = &snapshot.1;
+        let hash = snapshot.0.header.hash();
+        for _ in 0..READ_AT_ONCE {
+            let Some(id) = self.unread.pop_front() else { return };
             let segment = tail
                 .proof
                 .as_ref()
@@ -194,9 +214,10 @@ impl Run {
                 }
                 self.received.insert(id.idx, segment);
                 self.reused = self.reused.saturating_add(1);
+            } else {
+                self.todo.push_back(id);
             }
         }
-        self.todo.retain(|id| !self.received.contains_key(&id.idx));
     }
     fn progress(
         &mut self,
@@ -252,7 +273,7 @@ impl Run {
         }
         if let Some(control) = self.control.as_mut() {
             self.worker = control.dispatch(&self.snapshot, &self.bitmap, &mut self.received)?;
-        } else if self.result.is_none() && self.todo.is_empty() {
+        } else if self.result.is_none() && self.unread.is_empty() && self.todo.is_empty() {
             let snapshot = self.snapshot.clone();
             let r = self.r.clone();
             let point = p.clone();
@@ -354,10 +375,7 @@ impl Ranges {
                 return;
             };
             match Run::start(&self.root, snap.clone(), p, chain, follow) {
-                Ok(mut run) => {
-                    run.reuse(old);
-                    local.run = Some(run);
-                }
+                Ok(run) => local.run = Some(run),
                 Err(e) => {
                     local.reason = Some(e);
                     return;
@@ -365,6 +383,7 @@ impl Ranges {
             }
         }
         if let Some(run) = local.run.as_mut() {
+            run.reuse(old);
             if let Err(e) = run.progress(p, chain, follow) {
                 run.error = Some(e);
             }
@@ -451,6 +470,8 @@ impl Ranges {
             "checking"
         } else if run.gap.is_some() {
             "boundary"
+        } else if run.passed && !run.todo.is_empty() {
+            "waiting"
         } else {
             "segments"
         };
@@ -459,7 +480,7 @@ impl Ranges {
         fields.insert("policy".into(), json!("optional"));
         fields.insert("m6_ms".into(), json!(p.verify_ms));
         fields.insert("generation".into(), json!(run.generation));
-        fields.insert("remaining".into(), json!(run.todo.len()));
+        fields.insert("remaining".into(), json!(run.todo.len().saturating_add(run.unread.len())));
         let control = run
             .control
             .as_ref()
@@ -472,7 +493,19 @@ impl Local {
     pub(in crate::node) fn needs_segments(&self) -> bool {
         self.run
             .as_ref()
-            .is_some_and(|r| r.error.is_none() && !r.todo.is_empty())
+            .is_some_and(|r| r.error.is_none() && !r.passed && !r.todo.is_empty())
+    }
+    /// `served`: the height of the archive nodes give out now.
+    pub(in crate::node) fn serve_at(&mut self, served: u64) {
+        let Some(run) = self.run.as_mut() else { return };
+        let passed = run.snapshot.0.header.height != served;
+        if passed && !run.passed {
+            run.schedule.withdraw(|_| true);
+        }
+        run.passed = passed;
+    }
+    pub(in crate::node) fn take_invalid(&mut self) -> Vec<SocketAddr> {
+        std::mem::take(&mut self.invalid)
     }
     pub(in crate::node) fn cancel(&mut self, reason: &'static str) {
         self.abandoned |= self.writing.is_some();
@@ -510,7 +543,7 @@ impl Local {
         now: Instant,
         peers: &[SocketAddr],
     ) -> Vec<(SocketAddr, Hash, Id)> {
-        let Some(run) = self.run.as_mut().filter(|r| r.error.is_none()) else {
+        let Some(run) = self.run.as_mut().filter(|r| r.error.is_none() && !r.passed) else {
             return vec![];
         };
         let hash = run.snapshot.0.header.hash();
@@ -556,7 +589,9 @@ impl Local {
             return true;
         }
         let Some(sent) = run.schedule.take_reply(peer, id) else {
-            return false;
+            // Asked for before the archive of the nodes moved on. More than the
+            // few that can be on their way are strays like any other.
+            return run.passed && !run.schedule.stray(peer);
         };
         let size = crate::schedule::payload_bytes(segment);
         let now = Instant::now();
@@ -576,6 +611,7 @@ impl Local {
         }
         if !run.holds(segment, id) {
             run.schedule.invalid(peer, id, now);
+            self.invalid.push(peer);
             if !run.schedule.retry_elsewhere(id, peer, now) {
                 run.error = Some("m6_unusable_segment");
             }

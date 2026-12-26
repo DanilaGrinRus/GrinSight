@@ -143,10 +143,14 @@ fn by_cdn(state: &Path, within: Duration) -> Result<Bridges, MoatError> {
     let start_within = Instant::now().checked_add(Duration::from_secs(20)).ok_or(MoatError::Late)?.min(deadline);
     let meek = start_meek(state, start_within).ok_or(MoatError::Connect)?;
     let mut last = MoatError::Connect;
-    for front in moat::FRONTS {
+    for (tried, front) in moat::FRONTS.into_iter().enumerate() {
+        // One that never answers leaves the others their share of the time.
         let left = deadline.checked_duration_since(Instant::now()).ok_or(MoatError::Late)?;
+        let fronts = u32::try_from(moat::FRONTS.len().saturating_sub(tried)).unwrap_or(1).max(1);
+        let left = left.checked_div(fronts).unwrap_or(left);
+        let own = Instant::now().checked_add(left).unwrap_or(deadline).min(deadline);
         let Some(socket) = through_meek(&meek, front, left) else { continue };
-        let again = || through_meek(&meek, front, deadline.checked_duration_since(Instant::now()).unwrap_or_default());
+        let again = || through_meek(&meek, front, own.checked_duration_since(Instant::now()).unwrap_or_default());
         match moat::webtunnel(socket, None, again, left) {
             Ok(bridges) => return Ok(bridges),
             Err(error) => last = error,

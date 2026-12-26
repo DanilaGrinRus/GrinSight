@@ -4,6 +4,7 @@
 //! route to a relay (`tor_transport`). The mail and board processes build on
 //! it; where messages are kept is theirs to decide.
 
+#![forbid(unsafe_code)]
 #[cfg(test)]
 #[path = "../../../test-support/checked.rs"]
 mod checked;

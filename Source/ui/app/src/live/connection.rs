@@ -468,7 +468,7 @@ impl Targets {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CheckKind { Foreground, Setup, Background, Return, Payments }
+enum CheckKind { Foreground, Setup, Return, Payments }
 
 struct Check {
     targets: Targets,
@@ -576,7 +576,6 @@ struct State {
     outcome: Option<Outcome>,
     status: Option<HostStatus>,
     suggestion: Option<Success>,
-    no_ask: bool,
     startup: Option<CheckKind>,
     unlocked: bool,
     setup: Option<SetupStage>,
@@ -726,21 +725,6 @@ fn remember_blocked(path: &Path, value: bool) -> io::Result<()> {
     write_preferences(path, |saved| { saved.insert("tor_blocked", if value { "on" } else { "off" }.into()); })
 }
 
-fn count_direct_launch(path: &Path) -> io::Result<(bool, bool)> {
-    let mut probe = false;
-    let mut no_ask = false;
-    write_preferences(path, |saved| {
-        no_ask = saved.get("direct_no_ask").is_some_and(|value| value == "on");
-        if !no_ask {
-            let count = saved.get("direct_launches").and_then(|value| value.parse::<u8>().ok()).unwrap_or_default()
-                .saturating_add(1).min(5);
-            probe = count == 5;
-            saved.insert("direct_launches", (if probe { 0 } else { count }).to_string());
-        }
-    })?;
-    Ok((probe, no_ask))
-}
-
 fn helper(flag: &str) -> Option<PathBuf> {
     let path = with(|f| f.base_args.windows(2).find_map(|args| match args {
         [word, path] if word == flag => Some(PathBuf::from(path)),
@@ -785,6 +769,16 @@ pub(super) fn available() -> bool {
 
 pub(super) fn managed() -> bool { STATE.with(|state| state.borrow().status.is_some()) }
 
+/// Whether the chosen way takes the board and the exchange out of Tor;
+/// nothing while no way stands yet.
+pub(super) fn services_direct() -> Option<bool> {
+    STATE.with(|state| {
+        let state = state.borrow();
+        let status = state.status.as_ref().filter(|status| status.route != Route::Pending)?;
+        Some(status.direct() || status.address_profile())
+    })
+}
+
 pub(super) fn direct() -> Option<bool> {
     STATE.with(|state| state.borrow().status.as_ref().map(HostStatus::direct))
 }
@@ -810,11 +804,6 @@ pub(super) fn unlocked(app: &App, status: HostStatus) {
             Route::Pending => state.setup = Some(SetupStage::Offline),
             Route::Tor(Mode::Direct) if status.address_profile() && status.checked.is_none() => {
                 state.startup = Some(CheckKind::Payments);
-            }
-            Route::Direct if !status.declined => {
-                let (probe, no_ask) = preference_path().as_deref().and_then(|path| count_direct_launch(path).ok()).unwrap_or_default();
-                state.no_ask = no_ask;
-                state.startup = probe.then_some(CheckKind::Background);
             }
             _ => {}
         }
@@ -1625,6 +1614,7 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
         if matches!(decision, Decision::Direct { .. }) || address_start || (onboarding && confirmed) {
             global.invoke_remember_ip(true);
         }
+        if address_start || (onboarding && profile == Some(2)) { super::marketplace::allow_direct(app); }
         if onboarding {
             let wizard = app.global::<crate::ui::Onboarding>();
             wizard.set_pending(false);
@@ -1633,6 +1623,7 @@ fn submit_with_method(app: &App, decision: Decision, method: Option<(Mode, Strin
         }
         match decision {
             Decision::Direct { .. } => {
+                super::marketplace::allow_direct(app);
                 STATE.with(|state| state.borrow_mut().setup = Some(SetupStage::DirectNotice));
                 global.set_open(false);
             }
@@ -1755,12 +1746,9 @@ fn run(app: &App, blocked: bool, kind: CheckKind, choice: Option<(Mode, String)>
         });
         let keep_partial = saved.as_ref().filter(|_| status.using_builtin_fallback()
             && matches!(kind, CheckKind::Setup | CheckKind::Foreground)).map(|(mode, _)| *mode);
-        // A private bridge file awaiting its first receipt, or a background
-        // health check of an existing bridge, must not trigger a bare Tor dial.
+        // A private bridge file awaiting its first receipt must not trigger a bare Tor dial.
         let pinned = choice.as_ref().or(bridge.as_ref()).map(|(mode, _)| *mode)
-            .filter(|mode| choice.is_some() || matches!(mode, Mode::WebTunnel | Mode::Own))
-            .or_else(|| saved.as_ref().map(|(mode, _)| *mode)
-                .filter(|mode| kind == CheckKind::Background && *mode != Mode::Direct));
+            .filter(|mode| choice.is_some() || matches!(mode, Mode::WebTunnel | Mode::Own));
         let remaining = if let Some(mode) = pinned {
             let mut single = VecDeque::new();
             if choice.is_some() || (ticked(ways, mode) && (mode == Mode::Own || with(|f| f.tor_program))) {
@@ -1997,6 +1985,10 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
                 let mut state = state.borrow_mut();
                 state.bridge_draft = None;
                 state.center_draft = None;
+                // A route now stands: the card about having none has nothing to say.
+                if target != Route::Pending && matches!(state.setup, Some(SetupStage::Offline | SetupStage::Failed)) {
+                    state.setup = None;
+                }
                 if let Some(proof) = proof {
                     state.outcome = Some(proof.outcome());
                     if proof.kind == CheckKind::Setup {
@@ -2008,7 +2000,10 @@ fn set_route(app: &App, target: Route, params: Value, proof: Option<Success>) {
                     state.outcome = None;
                 }
             });
-            if target == Route::Direct { check.set_open(false); }
+            if target == Route::Direct {
+                check.set_open(false);
+                super::marketplace::allow_direct(app);
+            }
             if app.get_page() != 0 { refresh(app); }
         } else {
             STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::ApplyFailed));
@@ -2053,7 +2048,8 @@ fn select_direct(app: &App, wallet_choice: bool) {
     stop(app);
     check.set_open(true);
     STATE.with(|state| state.borrow_mut().outcome = Some(Outcome::ConfirmDirect));
-    if wallet_choice && check.get_known_direct() {
+    // An older answer about the IP did not name the board and the exchange.
+    if wallet_choice && check.get_known_direct() && !super::marketplace::direct_adds_a_service(app) {
         confirm_direct(app);
         return;
     }
@@ -2085,7 +2081,10 @@ fn set_route_profile(app: &App, id: i32, accepted: bool) {
     spawn(app, move || host.call("host.connection", params, super::SLOW), move |app, result| {
         app.global::<ConnectionCheck>().set_busy(false);
         match result.ok().as_ref().and_then(HostStatus::read).filter(|s| matches!(s.route, Route::Tor(_)) && s.route_profile == id) {
-            Some(status) => update(app, status),
+            Some(status) => {
+                update(app, status);
+                if id == 2 { super::marketplace::allow_direct(app); }
+            }
             None => route_error(app, "profile"),
         }
         show(app);
@@ -2218,21 +2217,6 @@ pub(super) fn back_to_tor(app: &App) {
     }
 }
 
-fn set_no_ask(app: &App, value: bool) {
-    if !preference_path().is_some_and(|path| write_preferences(&path, |prefs| {
-        prefs.insert("direct_no_ask", if value { "on" } else { "off" }.into());
-    }).is_ok()) {
-        show_error(app);
-        return;
-    }
-    STATE.with(|state| {
-        let mut state = state.borrow_mut();
-        state.no_ask = value;
-        if value { state.suggestion = None; }
-    });
-    show(app);
-}
-
 enum Step { Idle, Refresh, Failed, Success(Success) }
 
 impl Success {
@@ -2245,8 +2229,7 @@ impl Success {
     }
 
     fn apply_immediately(&self) -> bool {
-        self.kind != CheckKind::Background
-            && (self.expected != Route::Direct || matches!(self.kind, CheckKind::Return | CheckKind::Setup))
+        self.expected != Route::Direct || matches!(self.kind, CheckKind::Return | CheckKind::Setup)
     }
 
     fn matches_status(&self, status: &HostStatus, testnet: bool) -> bool {
@@ -2390,11 +2373,8 @@ fn tick_at(app: &App, now: Instant) {
             STATE.with(|state| {
                 let mut state = state.borrow_mut();
                 if state.status.as_ref().is_some_and(|status| status.direct() && success.matches_status(status, app.get_testnet()))
-                    && (success.kind != CheckKind::Background || !state.no_ask)
                 {
-                    if success.kind != CheckKind::Background {
-                        state.outcome = Some(success.outcome());
-                    }
+                    state.outcome = Some(success.outcome());
                     state.suggestion = Some(success);
                 }
             });
@@ -2424,7 +2404,6 @@ pub(super) fn show(app: &App) {
             .is_some_and(|status| status.route == Route::Pending && status.temporary_sync));
         global.set_migrated_without_tor(state.status.as_ref().is_some_and(|status| status.previous_direct));
         global.set_direct_active(state.status.as_ref().is_some_and(HostStatus::direct));
-        global.set_no_ask(state.no_ask);
         let setup = state.setup.unwrap_or(SetupStage::Hidden);
         if global.get_setup_stage() != setup {
             global.set_setup_help(false);
@@ -2605,8 +2584,6 @@ pub(super) fn wire(app: &App, status: Option<HostStatus>) {
             show(&app);
         }
     });
-    let weak = app.as_weak();
-    check.on_remember_direct(move |value| { if let Some(app) = weak.upgrade() { set_no_ask(&app, value); } });
     let weak = app.as_weak();
     check.on_open_bridges(move || {
         if let Some(app) = weak.upgrade() {

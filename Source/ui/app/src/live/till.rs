@@ -318,7 +318,7 @@ fn say_till(err: &CallError) -> String {
     match name.as_str() {
         "till_unavailable" => tr("The orders could not be read. The wallet itself works.", "Заказы не удалось прочитать. Сам кошелёк работает."),
         "till_not_saved" => tr("The order could not be saved. Nothing was accepted.", "Заказ не удалось сохранить. Ничего не принято."),
-        "till_full" => tr("The till holds 5,000 orders and takes no more.", "В кассе 5000 заказов, больше она не принимает."),
+        "till_full" => tr("The point of sale holds 5,000 orders and takes no more.", "В кассе 5000 заказов, больше она не принимает."),
         "till_same_sums" => tr("Too many open orders of this sum. Close some of them.", "Слишком много открытых заказов на эту сумму. Закройте часть из них."),
         "till_too_small" => tr("The smallest sum of an order is 0.001 GRIN.", "Наименьшая сумма заказа — 0,001 GRIN."),
         "till_gone" => tr("The buyer's wallet no longer waits. Ask them to send the payment again.", "Кошелёк покупателя больше не ждёт. Попросите отправить платёж ещё раз."),
@@ -339,14 +339,21 @@ fn load(app: &App) {
 /// failure is not told and an action of the seller that runs is not ended.
 fn read_orders(app: &App, quiet: bool) {
     let Some(client) = client() else { return };
-    spawn(app, move || client.call("host.till.list", json!({}), QUICK), move |app, reply| {
-        if !open(app) { return; }
+    spawn(app, move || {
+        let (mut rows, mut before) = (Vec::new(), Value::Null);
+        loop {
+            let mut page = client.call("host.till.list", json!({"before": before}), QUICK)?;
+            if let Some(more) = page.get_mut("orders").and_then(Value::as_array_mut) { rows.append(more); }
+            before = page.get("next").cloned().unwrap_or_default();
+            if before.is_null() { return Ok(rows); }
+        }
+    }, move |app, reply: Result<Vec<Value>, CallError>| {
         let till = app.global::<Till>();
         if !quiet { till.set_busy(false); }
+        if !open(app) { return; }
         match reply {
-            Ok(reply) => {
-                let orders = reply.get("orders").and_then(Value::as_array).map(|rows| rows.iter().filter_map(Order::read).collect());
-                PAGE.with_borrow_mut(|page| page.orders = orders.unwrap_or_default());
+            Ok(rows) => {
+                PAGE.with_borrow_mut(|page| page.orders = rows.iter().filter_map(Order::read).collect());
                 paint(app);
             }
             Err(_) if quiet => {}
@@ -400,7 +407,7 @@ fn change(app: &App, method: &'static str, params: Value, wait: Duration, done: 
     till.set_note(SharedString::new());
     till.set_busy(true);
     spawn(app, move || client.call(method, params, wait), move |app, reply| {
-        if !open(app) { return; }
+        if !open(app) { return app.global::<Till>().set_busy(false); }
         match reply {
             Ok(reply) => done(app, &reply),
             Err(why) => app.global::<Till>().set_error(say_till(&why).into()),
@@ -438,8 +445,12 @@ pub(super) fn wire(app: &App) {
     let weak = app.as_weak();
     till.on_load(move || {
         let Some(app) = weak.upgrade() else { return };
-        app.global::<Till>().set_error(SharedString::new());
-        load(&app);
+        let till = app.global::<Till>();
+        till.set_error(SharedString::new());
+        // an action of the seller that runs is ended by its own answer only
+        let busy = till.get_busy();
+        till.set_busy(true);
+        read_orders(&app, busy);
         refresh(&app);
     });
     let weak = app.as_weak();

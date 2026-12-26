@@ -57,6 +57,8 @@ mod glyphs_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod package01_tests;
 #[cfg(all(test, feature = "layout-audit"))]
+mod narrow_layout_tests;
+#[cfg(all(test, feature = "layout-audit"))]
 mod pointer_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod card_tests;
@@ -75,6 +77,7 @@ mod desktop_renderer;
 mod live;
 mod people_filter;
 mod qr;
+mod glyphs;
 #[cfg(not(any(target_os = "android", target_os = "macos")))]
 mod qr_read;
 mod release_news;
@@ -179,7 +182,7 @@ pub(crate) fn copy_note(made: u64, now: u64) -> String {
     if made == 0 {
         return tr("No copy of this wallet has been checked yet.", "Проверенной копии этого кошелька ещё нет.").to_string();
     }
-    let days = now.saturating_sub(made).checked_div(86_400).unwrap_or(0);
+    let days = (now / 86_400).saturating_sub(made / 86_400);
     let date = live::civil_date(made);
     match days {
         0 => fill(tr("Last checked copy: made {}, today.", "Последняя проверенная копия создана {}, сегодня."), &[&date]),
@@ -358,26 +361,35 @@ fn save_settings(path: &Path, text: &str) -> std::io::Result<()> {
 
 type UiPreferences = std::collections::BTreeMap<&'static str, String>;
 
-const DEFAULT_TILES: [i32; 6] = [1, 2, 3, 4, -5, -6];
+/// 1 waiting, 2 people, 3 board, 4 exchange, 7 till, 8 miners; a minus hides it.
+/// 5 and 6 were the network center and the card: both have a button of their own.
+const DEFAULT_TILES: [i32; 6] = [1, 2, 3, 4, 7, 8];
 
 fn tile_order(s: &str) -> Option<[i32; 6]> {
-    let mut values = [0; 6];
-    let mut keys = s.split(',');
-    for i in 0..values.len() {
-        let value = keys.next()?.parse::<i32>().ok()?;
+    let mut seen = Vec::new();
+    for word in s.split(',').take(7) {
+        let value = word.parse::<i32>().ok()?;
         let id = value.checked_abs()?;
-        if !(1..=6).contains(&id) || values.iter().any(|v: &i32| v.abs() == id) {
+        if !(1..=8).contains(&id) || seen.iter().any(|v: &i32| v.abs() == id) {
             return None;
         }
-        *values.get_mut(i)? = value;
+        // what waits for the owner is always shown; only its place is chosen
+        seen.push(if id == 1 { 1 } else { value });
     }
-    keys.next().is_none().then_some(values)
+    if seen.len() != 6 { return None; }
+    // an order saved before 0.6.5 keeps its places
+    seen.retain(|v| !matches!(v.abs(), 5 | 6));
+    for id in [7, 8] {
+        if !seen.iter().any(|v| v.abs() == id) { seen.push(id); }
+    }
+    seen.try_into().ok()
 }
 
 #[test]
 fn tile_order_rejects_missing_duplicate_or_unrecognized_ids() {
-    assert_eq!(tile_order("-6,3,2,-1,4,5"), Some([-6,3,2,-1,4,5]));
-    for invalid in ["1,2", "1,2,3,4,5,6,7", "1,2,3,-2,5,6", "-2147483648,2,3,4,5,6", "0,2,3,4,5,6"] {
+    assert_eq!(tile_order("-8,3,2,-1,4,7"), Some([-8,3,2,1,4,7]));
+    assert_eq!(tile_order("-6,3,2,-1,4,5"), Some([3,2,1,4,7,8]));
+    for invalid in ["1,2", "1,2,3,4,5,6,7", "1,2,3,-2,5,6", "-2147483648,2,3,4,5,6", "0,2,3,4,5,6", "1,2,3,5,7,8", "1,2,3,4,7,9"] {
         assert!(tile_order(invalid).is_none());
     }
 }
@@ -396,15 +408,16 @@ const UI_FIELDS: &[&str] = &[
 fn first_start_word(app: &App) -> Option<String> {
     let onboarding = app.global::<ui::Onboarding>();
     let check = app.global::<ui::ConnectionCheck>();
-    if !(onboarding.get_pending() || onboarding.get_key_due() || onboarding.get_ways_due() || onboarding.get_interface_due()) {
+    if !(onboarding.get_pending() || onboarding.get_key_due()) {
         return None;
     }
     let bit = |on: bool| if on { '1' } else { '0' };
     let mut word = onboarding.get_mode().clamp(0, 3).to_string();
     for on in [onboarding.get_nostr_tor(), onboarding.get_chain_tor(), onboarding.get_bridges(),
         onboarding.get_nostr(), onboarding.get_publish(), onboarding.get_sync_now(),
-        onboarding.get_pending(), onboarding.get_key_due(), onboarding.get_ways_due(),
-        onboarding.get_interface_due(), onboarding.get_redo(), check.get_try_direct(), check.get_try_obfs4(),
+        onboarding.get_pending(), onboarding.get_key_due(),
+        // two windows that opened after the first login; their places stay in the format
+        false, false, onboarding.get_redo(), check.get_try_direct(), check.get_try_obfs4(),
         check.get_try_snowflake(), check.get_try_webtunnel()] {
         word.push(bit(on));
     }
@@ -455,8 +468,6 @@ fn read_first_start(app: &App, word: &str) {
     onboarding.set_sync_now(current && !onboarding.get_chain() && on(6));
     onboarding.set_pending(on(7));
     onboarding.set_key_due(on(8));
-    onboarding.set_ways_due(on(9));
-    onboarding.set_interface_due(on(10));
     onboarding.set_redo(on(11));
     onboarding.set_key_quiet(on(8) && !on(5));
     onboarding.set_answered(true);
@@ -699,9 +710,8 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     onboarding.set_sync_now(false);
     onboarding.set_pending(true);
     onboarding.set_key_due(true);
-    onboarding.set_ways_due(true);
     assert!(app.global::<Settings>().invoke_save());
-    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110111000111:2"));
+    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110110000111:2"));
     let saved = std::fs::read_to_string(&path)?;
     std::fs::write(&path, format!("{saved}\ninterface=instrument\n"))?;
     let again = App::new()?;
@@ -709,7 +719,7 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     assert!(again.global::<Settings>().invoke_save());
     assert_eq!(ui_preferences(&again).get("interface").map(String::as_str), Some("flow"));
     let restored = again.global::<ui::Onboarding>();
-    assert!(restored.get_pending() && restored.get_key_due() && restored.get_ways_due() && restored.get_answered());
+    assert!(restored.get_pending() && restored.get_key_due() && restored.get_answered());
     assert!(restored.get_chain() && !restored.get_direct() && restored.get_bridges() && !restored.get_sync_now());
     assert!(!restored.get_key_quiet());
     assert_eq!(restored.get_for_wallet(), 2);
@@ -717,7 +727,6 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     // used up: the word goes from the file
     restored.set_pending(false);
     restored.set_key_due(false);
-    restored.set_ways_due(false);
     assert!(again.global::<Settings>().invoke_save());
     assert!(!std::fs::read_to_string(&path)?.contains("first-start"));
     // a word that is not one of ours is left alone
@@ -735,7 +744,7 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     assert!(prefs.get_nostr_tor() && !prefs.get_redo());
     read_first_start(&odd, "210000000011");
     assert_eq!(prefs.get_mode(), 2);
-    assert!(prefs.get_interface_due() && prefs.get_redo());
+    assert!(prefs.get_redo());
     read_first_start(&odd, "3000000000000000:2");
     assert_eq!(prefs.get_mode(), 3);
     assert_eq!(prefs.get_for_wallet(), 2);
@@ -993,6 +1002,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
         if from >= list.len() { return; }
         if delta == 0 {
             let Some(tile) = list.get_mut(from) else { return };
+            if tile.abs() == 1 { return; }
             let Some(toggled) = tile.checked_neg() else { return };
             *tile = toggled;
         } else {
@@ -1081,7 +1091,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.6.4";
+pub const APP_VERSION: &str = "0.6.5";
 
 /// Prevent line breaks within grouped numbers such as "4 143 734".
 pub(crate) fn whole_numbers(text: &str) -> String {
@@ -1151,7 +1161,8 @@ pub(crate) fn show_sync(app: &App, facts: &sync::Facts, journal: &sync::Journal)
         && !facts.transport.problem.is_empty() { facts.problem_channel.as_str() } else { "" }.into());
     lamps.set_nostr_route(if tone == 1 { route } else { "" }.into());
     lamps.set_chain_running(facts.answered && facts.chain.configured && facts.chain.phase == "ready");
-    lamps.set_chain_verified(facts.verified_sync());
+    // a block on its way in does not take the word back
+    lamps.set_chain_verified(facts.verified_sync() || app.get_verified_calm());
     lamps.set_nostr_tone(tone);
     lamps.set_nostr(words.into());
     lamps.set_nostr_hint(hint.into());
@@ -1749,6 +1760,7 @@ fn run_window(args: &Args) {
         eprintln!("GrinSight: the window cannot be made");
         std::process::exit(1);
     };
+    glyphs::wire(&app.global());
     app.global::<Device>().set_phone(cfg!(target_os = "android"));
     #[cfg(windows)]
     secret_clipboard::wire(&app);

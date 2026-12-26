@@ -206,20 +206,26 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
         app,
         move || client.call("paycore.slate.read", json!({ "slate": slate }), QUICK),
         move |app, read| {
+            // Asked from the main screen there is no sheet to say it in.
+            let refuse = |why: String| {
+                let open = asker.is_open(app) && app.get_sheet() != 0;
+                asker.release(app);
+                answer_error(app, open, why);
+            };
             let read = match read {
                 Ok(r) => r,
-                Err(e) => {
-                    let open = asker.is_open(app);
-                    asker.release(app);
-                    return answer_error(app, open, say(&e));
-                }
+                Err(e) => return refuse(say(&e)),
             };
-            match read.get("stage").and_then(Value::as_str) {
+            let stage = read.get("stage").and_then(Value::as_str);
+            // The owner has closed the question or opened something else. The
+            // answer to an invoice needs no window: it is finished all the same.
+            if stage != Some("I2") && !asker.is_open(app) { return asker.release(app); }
+            match stage {
                 Some("S1") => {}
                 // an invoice is paid by its text; one that came as a message
                 // has no place to send the reply back to
                 Some("I1") if flow.id.is_none() => return open_invoice(app, flow.slate),
-                Some("I1") => return sheet_error(app, tr("This is an invoice. It is paid by its text: “Receive”, then paste the text.", "Это счёт на оплату. Он оплачивается по тексту: «Получить», затем вставьте текст.")),
+                Some("I1") => return refuse(tr("This is an invoice. It is paid by its text: “Receive”, then paste the text.", "Это счёт на оплату. Он оплачивается по тексту: «Получить», затем вставьте текст.").into()),
                 Some("S2") if flow.id.is_none() => {
                     let id = text(&read, "slate_id").filter(|id| !id.is_empty());
                     let op = with(|f| f.history_cache.as_ref()?.sends.iter().find(|row|
@@ -227,18 +233,18 @@ pub(super) fn open_incoming(app: &App, mut flow: ReceiveFlow) {
                         !row.session_expired && matches!(row.state.as_str(), "prepared" | "awaiting_chain"))
                         .map(|row| row.op.clone()));
                     if let Some(op) = op { return open_sign(app, SendFlow { op, slate_id: id }, Some(flow.slate)); }
-                    return sheet_error(app, tr("This is a recipient's reply. It goes into the send window.", "Это ответ получателя. Его вставляют в окне отправки."));
+                    return refuse(tr("This is a recipient's reply. It goes into the send window.", "Это ответ получателя. Его вставляют в окне отправки.").into());
                 }
                 // O64: the payer's answer to an invoice this wallet made
                 Some("I2") => return finish_invoice(app, asker, None, flow.slate),
-                _ => return sheet_error(app, tr("This is not a payment that can be accepted", "Это не платёж, который можно принять")),
+                _ => return refuse(tr("This is not a payment that can be accepted", "Это не платёж, который можно принять").into()),
             }
             let Some(value) = read.get("amount").and_then(Value::as_str).and_then(|a| a.parse::<u64>().ok()) else {
-                return sheet_error(app, tr("The payment names no amount", "В платеже не указана сумма"));
+                return refuse(tr("The payment names no amount", "В платеже не указана сумма").into());
             };
             if flow.id.as_deref().and_then(tor_ask).is_some() {
                 let Some(slate_id) = text(&read, "slate_id") else {
-                    return sheet_error(app, tr("This is not a payment that can be accepted", "Это не платёж, который можно принять"));
+                    return refuse(tr("This is not a payment that can be accepted", "Это не платёж, который можно принять").into());
                 };
                 flow.tor_slate_id = Some(slate_id);
             }
@@ -649,6 +655,10 @@ pub(super) fn wire_sheets(app: &App) {
                 if !glaux::can_deliver(&app, c) {
                     return Err(tr("Contact delivery is unavailable. Choose manual Slatepack or review the contact's connection.", "Доставка этому контакту недоступна. Выберите ручной Slatepack или проверьте соединение с контактом."));
                 }
+                // Its proof would name the address that was left: the payment could not be finished.
+                if contact_routes::left_address(f, c) {
+                    return Err(tr("This person moved to another identity and left this address. Pay the new contact, or put the new address into this one.", "Этот человек переехал и оставил этот адрес. Платите новому контакту или впишите новый адрес в этот."));
+                }
                 let mut params = contact_send_params(value, &c.key, auto_finalize);
                 let saved = contact_routes::address_for(f, c);
                 if let Some(key) = payment_address_key(saved, testnet)? {
@@ -660,6 +670,10 @@ pub(super) fn wire_sheets(app: &App) {
             }
             let typed_address = typed_address.trim();
             if to == TO_ADDRESS && app.get_send_to() >= 0 {
+                // The old words may be in other hands: nothing goes to that address.
+                if f.contacts.get(app.get_send_to() as usize).is_some_and(|c| contact_routes::left_address(f, c)) {
+                    return Err(tr("This person moved to another identity and left this address. Pay the new contact, or put the new address into this one.", "Этот человек переехал и оставил этот адрес. Платите новому контакту или впишите новый адрес в этот."));
+                }
                 let reviewed = f.contacts.get(app.get_send_to() as usize).and_then(|c| contact_routes::address_for(f, c));
                 if reviewed != Some(typed_address) {
                     return Err(tr("Reopen the contact and check both addresses.", "Откройте контакт заново и сверьте оба адреса."));
@@ -679,6 +693,9 @@ pub(super) fn wire_sheets(app: &App) {
                 return Err(if testnet { tr("This is a Mainnet address, the wallet is on Testnet", "Это адрес Mainnet, а кошелёк в Testnet") } else { tr("This is a Testnet address, the wallet is on Mainnet", "Это адрес Testnet, а кошелёк в Mainnet") });
             }
             let key = key_of_address(&a).ok_or(tr("This is not a Grin wallet address", "Это не адрес кошелька Grin"))?;
+            if contact_routes::only_a_left_address(f, &a.full) {
+                return Err(tr("This person moved to another identity and left this address. Pay the new contact, or put the new address into this one.", "Этот человек переехал и оставил этот адрес. Платите новому контакту или впишите новый адрес в этот."));
+            }
             let who = who_of(f, Some(&a.full)).0;
             Ok((json!({ "amount": value.to_string(), "proof_to": hex(&key) }), Some((who, Some(a.full)))))
         }) {
@@ -690,6 +707,13 @@ pub(super) fn wire_sheets(app: &App) {
         let mut params = params;
         if !send_fee::approve(&app, value, &mut params) {
             return;
+        }
+        let whom = with(|f| usize::try_from(to).ok().or_else(|| usize::try_from(app.get_send_to()).ok()).and_then(|i| f.contacts.get(i)).map(|c| c.key.clone()));
+        // The fee may have come out of the sum: what is sent, not what was typed, pays a deal.
+        let real = text(&params, "expected_amount").and_then(|sum| sum.parse().ok()).unwrap_or(value);
+        if real != value && deals::pays_now(value, whom.as_deref()) {
+            return sheet_error(&app, fill(tr("The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds.",
+                "Комиссия вычитается из суммы: продавец получит {} GRIN, меньше, чем в сделке. Отключите это или пополните кошелёк."), &[&amount(real)]));
         }
         let delivered = params.get("deliver_to").is_some();
         let auto_contact = delivered && auto_finalize;
@@ -705,7 +729,6 @@ pub(super) fn wire_sheets(app: &App) {
         app.set_sheet_busy(true);
         app.set_sheet_error(SharedString::new());
         let ack_client = client.clone();
-        let whom = with(|f| usize::try_from(to).ok().or_else(|| usize::try_from(app.get_send_to()).ok()).and_then(|i| f.contacts.get(i)).map(|c| c.key.clone()));
         let for_deal = deals::sending(value, whom.as_deref());
         spawn(
             &app,
@@ -885,6 +908,7 @@ pub(super) fn wire_sheets(app: &App) {
             return sheet_error(&app, tr("Paste the recipient's reply", "Вставьте ответ получателя"));
         }
         app.set_sheet_busy(true);
+        let asker = Asker::now(&app);
         let text_back = reply.clone();
         spawn(
             &app,
@@ -892,8 +916,13 @@ pub(super) fn wire_sheets(app: &App) {
             move |app, read| {
                 let read = match read {
                     Ok(r) => r,
-                    Err(e) => return sheet_error(app, say(&e)),
+                    Err(e) => {
+                        let open = asker.is_open(app);
+                        asker.release(app);
+                        return answer_error(app, open, say(&e));
+                    }
                 };
+                if !asker.is_open(app) { return asker.release(app); }
                 if read.get("stage").and_then(Value::as_str) != Some("S2") {
                     return sheet_error(app, tr("This is not the recipient's reply to a payment", "Это не ответ получателя на платёж"));
                 }

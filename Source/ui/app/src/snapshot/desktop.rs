@@ -6,6 +6,7 @@ use std::{cell::RefCell, time::Duration};
 pub(super) fn capture(dir: &Path, renderer: &str) -> Result<(), Box<dyn std::error::Error>> {
     crate::desktop_renderer::select(renderer)?;
     let app = App::new()?;
+    crate::glyphs::wire(&app.global());
     let lang = std::env::var("GRINSIGHT_SNAPSHOT_LANG").unwrap_or_else(|_| "ru".into());
     set_language(&app, language::known(&lang).ok_or("unknown preview language")?);
     fill_sample(&app);

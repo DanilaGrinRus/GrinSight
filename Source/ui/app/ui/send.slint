@@ -1,7 +1,7 @@
 import { FormError, Divider, Card, Btn, Choice, Heading, Muted, Ask, Explained, OutLine, Icons, Icon, BtnKind, Segmented, Segment, ToggleChip } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
-import { PaymentMethods } from "people.slint";
-import { Theme, Device, Settings, Glaux, Find, Pasted } from "theme.slint";
+import { PaymentMethods, PayRoute } from "people.slint";
+import { Theme, Device, Settings, Glaux, Find, Lamps, Pasted } from "theme.slint";
 import { Field, Sheet } from "flows.slint";
 
 global PaymentContactRoute {
@@ -128,9 +128,26 @@ export component SendSheet inherits Sheet {
             root.choose-contact(i);
             return;
         }
+        let way = PayRoute.best(i, root.address-up);
+        if way != "" {
+            root.take(PayRoute.endpoint(i, way), way == "Tor");
+            return;
+        }
         if !root.picker-open { root.pick-contact(); }
         root.method-index = i;
         root.method-key = ContactRoutes.rows[i].key;
+    }
+    // The person and the way are known: on to the amount.
+    function take(i: int, tor: bool) {
+        root.opening-key = tor ? ContactRoutes.rows[i].key : "";
+        root.advance = root.to != i;
+        root.choose-contact(i);
+        root.over-tor = tor;
+        if !root.advance { root.go-on(); }
+    }
+    private property <bool> advance;
+    function go-on() {
+        if root.stepped && root.selected-delivery && !root.check-code-mismatch { root.step = 2; }
     }
     in-out property <string> picker-query;
     callback close-picker();
@@ -158,8 +175,14 @@ export component SendSheet inherits Sheet {
             && ContactRoutes.rows[root.to].key == root.opening-key {
             root.over-tor = true;
         }
+        if root.to >= 0 { root.go-on(); }
     }
     private property <string> contact-channel: root.over-tor ? @tr("grin1 over Tor") : PaymentContactRoute.label(root.contact-glaux);
+    private property <bool> nostr-direct: root.contact-chosen && !root.over-tor && !root.contact-glaux && Lamps.nostr-payment-route == "direct";
+    private property <bool> by-itself: root.contact-chosen && PayRoute.chosen(root.to) == ""
+        && PayRoute.automatic(root.to, root.address-up) == (root.over-tor ? "Tor" : root.contact-glaux ? "GlauxMail" : "Nostr");
+    private property <bool> known-person: root.to < ContactRoutes.rows.length
+        && PayRoute.checked(root.to, root.over-tor ? "Tor" : root.contact-glaux ? "GlauxMail" : "Nostr");
     private property <string> contact-reason: root.over-tor
         ? (root.tor-address && root.saved-address != "" ? "" : @tr("Delivery to a grin1 address requires Tor. Choose a delivery method again."))
         : root.contact-chosen
@@ -174,6 +197,7 @@ export component SendSheet inherits Sheet {
         }
         root.sign-automatically = Settings.auto-finalize-contacts;
         if root.stepped { root.step = 1; }
+        if root.advance { root.advance = false; root.go-on(); }
         if root.to >= 0 { root.whom-line = ""; }
     }
     in property <bool> retrying;
@@ -254,8 +278,11 @@ export component SendSheet inherits Sheet {
             root.address = root.whom-line;
             root.whom-line = "";
         } else if root.whom-line != "" && Pasted.kind(root.whom-line) == 0 && root.contacts.length > 0 {
-            root.picker-query = root.whom-line;
+            // opening the list clears what it is filtered by: the text goes in after it
             if !root.picker-open { root.pick-contact(); }
+            root.picker-query = root.whom-line;
+        } else if root.whom-line == "" && root.one-field && !root.ways-open && root.picker-open {
+            root.close-picker();
         }
     }
     private property <bool> on1: !root.stepped || root.step == 1;
@@ -297,14 +324,15 @@ export component SendSheet inherits Sheet {
             text: Theme.caution + @tr("This is a payment text. It is read in “Receive”: paste it there.");
             color: Theme.warn; wrap: word-wrap;
         }
-        if root.unread && !root.picker-open && Pasted.kind(root.whom-line) != 2: Muted {
+        // no name is this long: it is an address with a part missing
+        if root.unread && (!root.picker-open || root.whom-line.character-count > 48) && Pasted.kind(root.whom-line) != 2: Muted {
             text: Theme.caution + @tr("This is neither a contact nor a whole address. Check it or clear the field.");
             color: Theme.warn; wrap: word-wrap;
         }
     }
     if root.on1 && (!root.by-hand && !root.retrying && root.contacts.length > 0): VerticalLayout {
         spacing: 8px;
-        Text { text: root.recent.length > 0 ? @tr("Paid recently") : @tr("To"); color: Theme.muted; font-size: 13px; font-weight: 600; }
+        Text { text: root.recent.length > 0 ? @tr("Paid recently") : @tr("Contact list"); color: Theme.muted; font-size: 13px; font-weight: 600; }
         HorizontalLayout {
             spacing: 8px;
             alignment: start;
@@ -353,7 +381,7 @@ export component SendSheet inherits Sheet {
             clicked => { root.close-picker(); root.to = -1; }
         }
     }
-    if root.on1 && (root.contact-chosen && !root.by-hand): chosen-contact := Rectangle {
+    if (root.on1 || root.on2) && (root.contact-chosen && !root.by-hand): chosen-contact := Rectangle {
         accessible-role: groupbox;
         accessible-label: @tr("To a contact: {} · {}", root.contacts[root.to], root.contact-channel);
         border-width: 1px;
@@ -377,9 +405,9 @@ export component SendSheet inherits Sheet {
                 alignment: center;
                 horizontal-stretch: 1;
                 Text { text: root.contacts[root.to]; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
-                Muted { text: root.contact-channel; font-size: 12px; }
+                Muted { text: root.contact-channel + (root.by-itself ? " · " + @tr("Auto") : ""); font-size: 12px; }
             }
-            VerticalLayout { alignment: center; Btn { size: S; kind: text; link-arrow: false; text: @tr("Change"); enabled: !root.busy && !root.retrying; clicked => { root.pick-contact(); } } }
+            VerticalLayout { alignment: center; Btn { size: S; kind: text; link-arrow: false; text: @tr("Change"); enabled: !root.busy && !root.retrying; clicked => { root.step = 1; root.pick-contact(); } } }
         }
     }
     if root.on1: VerticalLayout {
@@ -411,9 +439,7 @@ export component SendSheet inherits Sheet {
                     let other = ContactRoutes.peer(root.method-index);
                     let i = key == root.method-key ? root.method-index : other;
                     if i < 0 || i >= root.contacts.length || ContactRoutes.rows[i].key != key { return; }
-                    root.opening-key = tor ? key : "";
-                    root.choose-contact(i);
-                    root.over-tor = tor;
+                    root.take(i, tor);
                 }
             }
             Btn { text: @tr("Back"); clicked => { root.method-index = -1; root.method-key = ""; } }
@@ -432,7 +458,7 @@ export component SendSheet inherits Sheet {
             add-contact => { root.close-picker(); root.add-contact(); }
         }
         if root.contact-chosen && !root.by-hand && !root.retrying && !root.picker-open
-            && (root.other-key >= 0 || root.saved-address != ""): Segmented {
+            && (root.ways-open || !root.one-field) && (root.other-key >= 0 || root.saved-address != ""): Segmented {
             if !root.contact-glaux || root.other-key >= 0: channel-nostr := Segment {
                 row: 0; col: 0; text: "Nostr"; selected: !root.contact-glaux && !root.over-tor;
                 enabled: !root.busy;
@@ -469,6 +495,19 @@ export component SendSheet inherits Sheet {
             }
         }
     }
+    if (root.on1 || root.on2) && root.one-field && root.selected-delivery && !root.listing: VerticalLayout {
+        spacing: 4px;
+        way-note := Muted {
+            text: root.over-tor ? @tr("The recipient's wallet must be open now.")
+                : root.contact-glaux ? @tr("The payment goes straight from wallet to wallet.")
+                : @tr("The payment waits for the recipient for up to 7 days.") + (root.nostr-direct ? " " + @tr("The relay sees your IP address.") : "");
+            wrap: word-wrap;
+        }
+        if !root.known-person && !root.check-code-mismatch: Muted {
+            text: @tr("You have not compared the six words with this contact yet. Do it before a large payment.");
+            wrap: word-wrap;
+        }
+    }
     // how it goes, said in a line while the ways are folded
     if root.on1 && root.one-field && !root.ways-open && !root.contact-chosen && !root.listing: Muted {
         text: root.to == -2 ? @tr("How it goes: to the address, over Tor. The wallet there must be open.")
@@ -485,55 +524,8 @@ export component SendSheet inherits Sheet {
         help: @tr("You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there.");
         hint: @tr("grin1… — for a payment proof"); plain: true; read-only: root.busy; text <=> root.address;
     }
-    // 0.5.3: to an exchange account on Gate: the MEMO is the decimals of the amount
-    // 0.5.3B: on the left, under the address it belongs to, not in the middle of the window
-    if root.on1 && ((root.to == -2 || root.to == -1) && !root.retrying && !root.listing): HorizontalLayout {
-      alignment: start;
-      memo-toggle := Btn {
-        size: S;
-        kind: BtnKind.text;
-        link-arrow: false;
-        text: root.memo-open ? @tr("Hide: how to send to Gate (MEMO)") : @tr("How to send to Gate (MEMO)");
-        enabled: !root.busy;
-        clicked => { root.memo-open = !root.memo-open; }
-      }
-    }
-    if root.on1 && ((root.to == -2 || root.to == -1) && !root.retrying && !root.listing && root.memo-open): memo-box := Rectangle {
-        border-width: 1px;
-        border-color: Theme.line;
-        border-radius: Theme.corner(8px);
-        VerticalLayout {
-            padding: 12px;
-            spacing: 8px;
-            Text { text: @tr("Gate takes the GRIN of all its users at one address. It tells whose payment it is by the amount: its decimals must be your MEMO."); color: Theme.text; font-size: 13px; wrap: word-wrap; }
-            Muted { text: @tr("1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."); font-size: 12px; }
-            Muted { text: @tr("2. Paste Gate's address above as the recipient."); font-size: 12px; }
-            Muted { text: @tr("3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."); font-size: 12px; }
-            Muted { text: @tr("4. The network fee is paid on top: Gate gets exactly the amount. “Fee from amount” and “Automatic fee” are turned off for this payment."); font-size: 12px; }
-            Muted { text: @tr("5. Send it the way Gate's deposit page says: over Tor if it takes it, or as a Slatepack text by hand."); font-size: 12px; }
-            memo-field := Field {
-                label: @tr("Your MEMO on Gate");
-                hint: "722413";
-                plain: true;
-                read-only: root.busy;
-                text <=> root.memo;
-                filter-edit(value) => {
-                    if value != "" {
-                        root.includes-fee = false;
-                        root.auto-fee = false;
-                        let next = root.memo-amount(root.amount, value);
-                        if next != "" { root.amount = next; }
-                    }
-                    return value;
-                }
-            }
-            if root.memo-used && root.memo-good: Text { text: @tr("The decimals of {} GRIN are your MEMO.", root.amount); color: Theme.text; font-size: 13px; wrap: word-wrap; }
-            if root.memo-used && !root.memo-good: Text { text: Theme.caution + @tr("The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-            Text { text: Theme.caution + @tr("Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
-        }
-    }
-    if root.on2 && (!root.on1 || !root.memo-open) && root.memo-used && root.memo-good: Text { text: @tr("The decimals of {} GRIN are your MEMO.", root.amount); color: Theme.text; font-size: 13px; wrap: word-wrap; }
-    if root.on2 && (!root.on1 || !root.memo-open) && root.memo-used && !root.memo-good: Text { text: Theme.caution + @tr("The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+    if root.on2 && !(root.memo-open && root.extra) && root.memo-used && root.memo-good: Text { text: @tr("The decimals of {} GRIN are your MEMO.", root.amount); color: Theme.text; font-size: 13px; wrap: word-wrap; }
+    if root.on2 && !(root.memo-open && root.extra) && root.memo-used && !root.memo-good: Text { text: Theme.caution + @tr("The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.on2: send-amount-field := Field {
         label: root.includes-fee ? @tr("Amount including fee, GRIN") : @tr("Amount, GRIN");
         hint: @tr("for example 1.5");
@@ -560,6 +552,10 @@ export component SendSheet inherits Sheet {
         }
     }
     // Reserve touch targets for the percentage shortcuts, even with long translations.
+    // The amount and "Send all" are enough for an ordinary payment. The rest
+    // waits here, and stays open while outputs are being chosen by hand.
+    in-out property <bool> extra-open;
+    private property <bool> extra: root.retrying || root.extra-open || root.choosing;
     private property <bool> tight-shares: root.width < 480px;
     if root.on2 && !root.retrying && root.tight-shares: Muted {
         text: @tr("Available ") + root.spendable + " GRIN";
@@ -569,7 +565,7 @@ export component SendSheet inherits Sheet {
         spacing: 6px;
         alignment: LayoutAlignment.stretch;
         if !root.tight-shares: Muted { text: @tr("Available ") + root.spendable + " GRIN"; font-size: 12px; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; wrap: no-wrap; }
-        send-share-field := Field {
+        if root.extra: send-share-field := Field {
             input-label: @tr("Percentage of available funds");
             suffix: "%";
             width: root.width < 350px ? 70px : 78px;
@@ -584,7 +580,7 @@ export component SendSheet inherits Sheet {
                 return filtered;
             }
         }
-        send-share-ten := Btn {
+        if root.extra: send-share-ten := Btn {
             inset: root.tight-shares ? 4px : 10px;
             min-width: max(46px, self.preferred-width);
             text: "10%";
@@ -593,7 +589,7 @@ export component SendSheet inherits Sheet {
             enabled: root.can-use-share;
             clicked => { root.choose-share("10"); }
         }
-        send-share-twenty-five := Btn {
+        if root.extra: send-share-twenty-five := Btn {
             inset: root.tight-shares ? 4px : 10px;
             min-width: max(46px, self.preferred-width);
             text: "25%";
@@ -621,7 +617,18 @@ export component SendSheet inherits Sheet {
         color: root.quote-ready ? Theme.text : Theme.muted;
     }
     if root.on2 && root.quote-ready && root.quote-note != "": Muted { text: root.quote-note; }
-    if root.on2: HorizontalLayout {
+    if root.on2 && !root.retrying: HorizontalLayout {
+        alignment: start;
+        more-options := Btn {
+            size: S;
+            kind: BtnKind.text;
+            link-arrow: false;
+            text: root.extra ? @tr("Fewer options") : @tr("More options");
+            enabled: !root.busy && !root.choosing;
+            clicked => { root.extra-open = !root.extra-open; }
+        }
+    }
+    if root.on2 && root.extra: HorizontalLayout {
         spacing: 6px;
         alignment: start;
         VerticalLayout {
@@ -636,7 +643,7 @@ export component SendSheet inherits Sheet {
         flow-auto-fee := ToggleChip { text: @tr("Automatic fee"); selected: root.auto-fee; enabled: !root.busy && !root.memo-used; clicked => { root.auto-fee = !root.auto-fee; } }
     }
     // the outputs on a line of their own: the three did not fit in one
-    if root.on2: HorizontalLayout {
+    if root.on2 && root.extra: HorizontalLayout {
         spacing: 6px;
         alignment: start;
         flow-outputs := ToggleChip {
@@ -648,11 +655,58 @@ export component SendSheet inherits Sheet {
         }
         VerticalLayout { alignment: center; Ask { title: @tr("Choose the outputs to pay with"); text: @tr("Your money is kept in outputs: one for every payment you got and for the change of every payment you made. By itself the wallet takes the largest first. Here you can name the outputs yourself: the payment is paid with exactly those, all of them, and the change comes back as one new output."); } }
     }
-    if root.on2 && (root.selected-delivery && !root.over-tor): HorizontalLayout {
+    if root.on2 && root.extra && (root.selected-delivery && !root.over-tor): HorizontalLayout {
         spacing: 6px;
         alignment: start;
         flow-sign := ToggleChip { text: @tr("Sign the reply automatically"); selected: root.sign-automatically; enabled: !root.busy; clicked => { root.sign-automatically = !root.sign-automatically; } }
         if root.sign-automatically: Muted { text: @tr("checks the amount and fee in the reply, then signs"); font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+    }
+    // 0.5.3: to an exchange account on Gate: the MEMO is the decimals of the amount
+    // it belongs to the amount and stands among its options
+    if root.on2 && root.extra && ((root.to == -2 || root.to == -1) && !root.retrying && !root.listing): HorizontalLayout {
+      alignment: start;
+      memo-toggle := Btn {
+        size: S;
+        kind: BtnKind.text;
+        link-arrow: false;
+        text: root.memo-open ? @tr("Hide: how to send to Gate (MEMO)") : @tr("How to send to Gate (MEMO)");
+        enabled: !root.busy;
+        clicked => { root.memo-open = !root.memo-open; }
+      }
+    }
+    if root.on2 && root.extra && ((root.to == -2 || root.to == -1) && !root.retrying && !root.listing && root.memo-open): memo-box := Rectangle {
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.corner(8px);
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Text { text: @tr("Gate takes the GRIN of all its users at one address. It tells whose payment it is by the amount: its decimals must be your MEMO."); color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            Muted { text: @tr("1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."); font-size: 12px; }
+            Muted { text: @tr("2. Paste Gate's address as the recipient."); font-size: 12px; }
+            Muted { text: @tr("3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."); font-size: 12px; }
+            Muted { text: @tr("4. The network fee is paid on top: Gate gets exactly the amount. “Fee from amount” and “Automatic fee” are turned off for this payment."); font-size: 12px; }
+            Muted { text: @tr("5. Send it the way Gate's deposit page says: over Tor if it takes it, or as a Slatepack text by hand."); font-size: 12px; }
+            memo-field := Field {
+                label: @tr("Your MEMO on Gate");
+                hint: "722413";
+                plain: true;
+                read-only: root.busy;
+                text <=> root.memo;
+                filter-edit(value) => {
+                    if value != "" {
+                        root.includes-fee = false;
+                        root.auto-fee = false;
+                        let next = root.memo-amount(root.amount, value);
+                        if next != "" { root.amount = next; }
+                    }
+                    return value;
+                }
+            }
+            if root.memo-used && root.memo-good: Text { text: @tr("The decimals of {} GRIN are your MEMO.", root.amount); color: Theme.text; font-size: 13px; wrap: word-wrap; }
+            if root.memo-used && !root.memo-good: Text { text: Theme.caution + @tr("The decimals of the amount are not your MEMO: Gate would not credit it to you. Correct the amount or the MEMO (up to 9 digits)."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
+            Text { text: Theme.caution + @tr("Decimals that do not match the MEMO reach the exchange but not your account; only Gate's support can return them. Gate may change its rules: check its deposit page before you send."); color: Theme.warn; font-size: 12px; wrap: word-wrap; }
+        }
     }
     @children
     if root.on2 && (root.choosing): VerticalLayout {
@@ -814,5 +868,5 @@ export component SendSheet inherits Sheet {
         } }
       }
     }
-    if !root.stepped && root.amount != "": Muted { text: @tr("Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."); font-size: 11px; horizontal-alignment: center; }
+    if !root.stepped && root.amount != "": Muted { text: @tr("Do not close or lock the wallet until this payment is signed."); font-size: 11px; horizontal-alignment: center; }
 }

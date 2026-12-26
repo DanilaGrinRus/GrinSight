@@ -187,8 +187,8 @@ pub(super) fn refused(reason: &str) -> &'static str {
             "Кошелёк ещё не принял первый блок. Дождитесь слова «Проверено» на главном экране.",
         ),
         "a contested operation exists: replace it or confirm this is not a repeat" => tr(
-            "An earlier payment is contested: decide about it under “Waiting for you” first.",
-            "Один из прежних платежей оспорен: сначала решите, что с ним делать, в «Ждут вас».",
+            "An earlier payment is contested. If it stands under “Waiting for you”, decide about it there. Otherwise sending opens by itself in about 12 hours.",
+            "Один из прежних платежей оспорен. Если он есть в «Ждут вас», решите там, что с ним делать. Если нет, отправка откроется сама примерно через 12 часов.",
         ),
         "the invoice needs too many small outputs" => tr(
             "This invoice would take too many small outputs at once. Collect them into one first (“Manage coins”), then pay.",
@@ -235,6 +235,8 @@ pub(super) fn say_tor(err: &CallError) -> String {
                 tr("Tor is still connecting. Try again in a minute or pass the text by hand", "Tor ещё подключается. Попробуйте через минуту или передайте текст вручную").into()
             } else if message.contains("the sender no longer waits") {
                 tr("The sender's wallet no longer waits for the answer. Nothing was signed; ask them to send again", "Кошелёк отправителя уже не ждёт ответа. Ничего не подписано; попросите отправить ещё раз").into()
+            } else if message.contains("has left this address") {
+                tr("This person moved to another identity and left this address. Pay the new contact, or put the new address into this one.", "Этот человек переехал и оставил этот адрес. Платите новому контакту или впишите новый адрес в этот.").into()
             } else if message.contains("names no address") {
                 tr("This payment names no address: it goes by hand", "В этом платеже нет адреса: он передаётся вручную").into()
             } else if message.contains("a reply is already here") {

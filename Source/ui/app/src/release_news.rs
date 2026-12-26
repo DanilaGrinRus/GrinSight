@@ -4,6 +4,7 @@
 //! directly when the owner chose a direct connection. A wallet set to Tor
 //! never asks GitHub directly, whatever happens to Tor.
 use crate::{ui::ReleaseNews, App, Args, APP_VERSION};
+use fly_update::version;
 use slint::ComponentHandle;
 use std::{
     fs,
@@ -25,37 +26,6 @@ const RELEASE_PAGE: &str = "https://github.com/DanilaGrinRus/GrinSight/releases/
 const TELEGRAM: &str = "https://t.me/grinsightwallet";
 const SITE: &str = "https://danilagrinrus.github.io/GrinSight/";
 const SITE_EN: &str = "https://danilagrinrus.github.io/GrinSight/en/";
-
-#[derive(Ord, PartialOrd, Eq, PartialEq)]
-struct Version(u32, u32, u32, u8);
-
-fn version(input: &str) -> Option<Version> {
-    if input.is_empty() || input.len() > 32 || !input.is_ascii() {
-        return None;
-    }
-    let (digits, suffix) = match input.as_bytes().last().copied()? {
-        s @ b'A'..=b'Z' => (input.get(..input.len().checked_sub(1)?)?, s),
-        _ => (input, 0),
-    };
-    let mut parts = digits.split('.');
-    let part = |p: &str| {
-        if p.is_empty()
-            || (p.len() > 1 && p.starts_with('0'))
-            || !p.bytes().all(|b| b.is_ascii_digit())
-        {
-            None
-        } else {
-            p.parse::<u32>().ok()
-        }
-    };
-    let result = Version(
-        part(parts.next()?)?,
-        part(parts.next()?)?,
-        part(parts.next()?)?,
-        suffix,
-    );
-    parts.next().is_none().then_some(result)
-}
 
 fn visible(dir: &Path, latest: &str, current: &str) -> bool {
     matches!((version(latest), version(current)), (Some(a), Some(b)) if a > b)

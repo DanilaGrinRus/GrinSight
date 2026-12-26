@@ -58,10 +58,6 @@ impl Starting {
     pub fn wait(self) -> Result<PipeChain, String> {
         named(self.inner.wait(), self.timeout)
     }
-    /// Process id of the chain process, if a process was started.
-    pub fn process_id(&self) -> Option<u32> {
-        self.inner.process_id()
-    }
 }
 
 fn named(r: Result<Link, String>, timeout: Duration) -> Result<PipeChain, String> {

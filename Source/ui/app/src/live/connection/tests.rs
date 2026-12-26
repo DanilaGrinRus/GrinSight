@@ -766,19 +766,12 @@ fn probe_accepts_the_full_configured_peer_list() -> TestResult {
 }
 
 #[test]
-fn the_fifth_direct_launch_checks_tor_unless_the_user_declined() -> io::Result<()> {
+fn remembering_blocked_tor_keeps_the_other_settings() -> io::Result<()> {
     let dir = tempfile::tempdir()?;
     let file = dir.path().join("ui.txt");
     std::fs::write(&file, "tor=on\ndirect=off\nnostr=on\nlang=ru\n")?;
     remember_blocked(&file, true)?;
     assert_eq!(blocked(&file)?, Some(true));
-    for ask in [false, false, false, false, true, false] {
-        assert_eq!(count_direct_launch(&file)?, (ask, false));
-    }
-    write_preferences(&file, |saved| { saved.insert("direct_no_ask", "on".into()); })?;
-    for _ in 0..8 {
-        assert_eq!(count_direct_launch(&file)?, (false, true));
-    }
     let saved = crate::read_ui_preferences(&file)?;
     assert_eq!(saved.get("direct").map(String::as_str), Some("off"));
     assert_eq!(saved.get("lang").map(String::as_str), Some("ru"));
@@ -1076,11 +1069,9 @@ fn a_skipped_or_stopped_probe_cannot_activate_a_route() -> TestResult {
 fn direct_route_return_requires_the_return_action() {
     let mut proof = Success {
         mode: Mode::Direct, bridges: String::new(), expected: Route::Direct, revision: Some(3),
-        network: "test", nostr: true, kind: CheckKind::Background,
+        network: "test", nostr: true, kind: CheckKind::Foreground,
         relays: Vec::new(), relay_total: 0,
     };
-    assert!(!proof.apply_immediately());
-    proof.kind = CheckKind::Foreground;
     assert!(!proof.apply_immediately());
     proof.kind = CheckKind::Return;
     assert!(proof.apply_immediately());
@@ -1101,7 +1092,7 @@ fn a_saved_bridge_recipe_is_reused_as_checked_and_old_return_evidence_is_ignored
 
     let proof = Success {
         mode: Mode::Obfs4, bridges: keep.1.to_string(), expected: Route::Direct,
-        revision: Some(4), network: "test", nostr: false, kind: CheckKind::Background,
+        revision: Some(4), network: "test", nostr: false, kind: CheckKind::Foreground,
         relays: Vec::new(), relay_total: 0,
     };
     let status = |revision, network| HostStatus::read(&json!({

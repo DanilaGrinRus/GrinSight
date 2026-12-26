@@ -912,6 +912,18 @@ async fn local_order_cooldown_never_posts_or_reports_a_remote_outcome() -> io::R
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_exchange_cannot_ask_for_an_endless_pause() -> io::Result<()> {
+    let mut client = Client::new(SignedFixture::default());
+    let _ = client.handle(login(false)).await;
+    let _ = client.rate.note(Err(Failure::RateLimited(Some(u64::MAX))));
+    let order = || limit_order("0.00000027", "150");
+    assert!(matches!(client.handle(order()?).await, Response::OrderDeferred { retry_after_secs: 3600, .. }));
+    tokio::time::sleep(Duration::from_secs(3601)).await;
+    assert!(matches!(client.handle(order()?).await, Response::OrderPlaced { .. }));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_order_is_sent_once_and_its_answer_is_read() -> io::Result<()> {
     let mut client = Client::new(SignedFixture::default());
     // nothing is sent without a session, or with more digits than the exchange takes
@@ -940,17 +952,21 @@ async fn an_order_is_sent_once_and_its_answer_is_read() -> io::Result<()> {
     client.api.order_answer = Some(serde_json::json!({"id":77,"market":"GRIN-BTC","side":"buy",
         "trades":[{"price":"0.00000027","qty":"151"}],"resting_qty":"0"}));
     assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
-        Response::Error { code: ErrorCode::OutcomeUnknown, .. }));
+        Response::OrderReference { ref id, .. } if id == "77"));
     for contradictory in [
         serde_json::json!({"id":77,"order_id":78,"market":"GRIN-BTC","side":"buy","trades":[],"resting_qty":"150"}),
         serde_json::json!({"id":77,"market":"GRIN-BTC","side":"sell","trades":[],"resting_qty":"150"}),
         serde_json::json!({"id":77,"market":"GRIN-BTC","side":"buy","error":"failed","trades":[],"resting_qty":"150"}),
-        serde_json::json!({"id":77,"market":"GRIN-BTC","side":"buy","trades":[{"price":"0.00000028","qty":"50"}],"resting_qty":"100"}),
     ] {
         client.api.order_answer = Some(contradictory);
         assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
             Response::Error { code: ErrorCode::OutcomeUnknown, .. }));
     }
+    // two price levels at once, told without the terms and without trade numbers
+    client.api.order_answer = Some(serde_json::json!({"order_id":77,"market":"GRIN-BTC","side":"buy",
+        "trades":[{"price":"0.00000026","qty":"50"},{"price":"0.00000027","qty":"40"}],"resting_qty":"60"}));
+    let answer = client.handle(limit_order("0.00000027", "150")?).await;
+    assert!(matches!(&answer, Response::OrderPlaced { placed } if placed.filled.to_string() == "90"));
     client.api.order_answer = Some(serde_json::json!({"id":77,"market":"GRIN-BTC","side":"buy",
         "price":"0.00000027","original_qty":"150","trades":null}));
     assert!(matches!(client.handle(limit_order("0.00000027", "150")?).await,
@@ -1066,6 +1082,11 @@ fn failed_or_truncated_history_never_proves_absence() {
         assert!(model::recovery_orders(&page, "GRIN-BTC").is_ok_and(|p| !p.complete));
         assert!(model::recovery_trades(&page, "GRIN-BTC").is_ok_and(|p| !p.complete));
     }
+    // a row without a number: the page can be read, but proves no absence
+    let bare = reply(r#"{"complete":true,"from":0,"through":221,"trades":[
+        {"market":"GRIN-BTC","side":"buy","price":"0.00000027","qty":"2","time":101}
+    ]}"#, Some(221));
+    assert!(model::recovery_trades(&bare, "GRIN-BTC").is_ok_and(|p| !p.complete && p.trades.is_empty()));
     let mixed_time = reply(r#"{"complete":true,"from":0,"through":221,"trades":[
         {"id":1,"market":"GRIN-BTC","side":"buy","price":"0.00000027","qty":"2","time":101,"time_ms":99000}
     ]}"#, Some(221));

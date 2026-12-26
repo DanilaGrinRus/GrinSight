@@ -120,6 +120,8 @@ pub const MAX_STRIKES: u32 = 8;
 pub const MAX_TRACKED_SENDERS: usize = 1024;
 /// Largest text taken from the transport, checked before decoding.
 pub const MAX_INCOMING_TEXT: usize = 96 * 1024;
+/// Slatepack text of a contact: a request or a reply takes a few KiB.
+pub const MAX_INCOMING_SLATEPACK: usize = 16 * 1024;
 // New automatic S2 attempts per unlocked profile, shared by both mailboxes.
 const AUTO_REPLY_INTERVAL: Duration = Duration::from_millis(250);
 const AUTO_REPLY_BURST: u32 = 8;

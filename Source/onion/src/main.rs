@@ -36,7 +36,7 @@ mod http;
 #[cfg(all(test, target_os = "android"))]
 mod peer_test;
 
-use arti_client::config::{CfgPath, TorClientConfigBuilder};
+use arti_client::config::{CfgPath, TorClientConfig, TorClientConfigBuilder};
 use arti_client::{HasKind, TorClient};
 use fly_paycore_onion_pipe as pipe;
 use fly_paycore_onion_pipe::{Config, Event, Phase, State};
@@ -44,12 +44,12 @@ use fly_paycore_pipe_link::{read_frame, read_hello, write_failed, write_frame, w
 use futures::StreamExt;
 use safelog::DisplayRedacted;
 use std::collections::{HashMap, VecDeque};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 #[cfg(test)]
 use tokio::io::AsyncReadExt;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 use tokio::sync::{oneshot, Semaphore};
 use tokio::time::Instant;
 use tor_rtcompat::PreferredRuntime;
@@ -73,6 +73,11 @@ const ANSWER_WITHIN: Duration = Duration::from_secs(75);
 const MAX_POSTS: usize = 4;
 /// Connections to the service served at once.
 const MAX_SERVED: usize = 8;
+/// Connections over one Tor circuit; one more closes the circuit with all of
+/// them. A wallet sends up to `MAX_POSTS` payments over one, and one stranger
+/// must not take every place with a single circuit.
+const MAX_STREAMS: u32 = 4;
+const _: () = assert!(MAX_STREAMS as usize == MAX_POSTS && MAX_POSTS < MAX_SERVED);
 /// Time budget for accepting a busy connection and flushing its short response.
 const BUSY_WITHIN: Duration = Duration::from_secs(2);
 const RESPONSE_WITHIN: Duration = Duration::from_secs(30);
@@ -274,42 +279,6 @@ impl Default for RefusalSlots {
     }
 }
 
-fn not_a_link(path: &Path) -> Option<()> {
-    let meta = std::fs::symlink_metadata(path).ok()?;
-    if meta.file_type().is_symlink() {
-        return None;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes() & 0x400 != 0 {
-            return None;
-        }
-    }
-    Some(())
-}
-
-fn child(parent: &Path, name: &str) -> Option<PathBuf> {
-    let path = parent.join(name);
-    match std::fs::create_dir(&path) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-        Err(_) => return None,
-    }
-    not_a_link(&path)?;
-    Some(path)
-}
-
-/// `tor/cache` and `tor/state` under the data directory, which has to
-/// exist. Nothing here is a link to somewhere else.
-fn storage(data_dir: &str) -> Option<(PathBuf, PathBuf)> {
-    let given = Path::new(data_dir);
-    not_a_link(given)?;
-    let root = std::fs::canonicalize(given).ok()?;
-    let tor = child(&root, "tor")?;
-    Some((child(&tor, "cache")?, child(&tor, "state")?))
-}
-
 /// Drop what an earlier run of the onion service left in Tor's state: the
 /// list of its introduction points. Their keys lived in that run's memory
 /// and are gone with it; a service started over that list waits for keys
@@ -317,7 +286,7 @@ fn storage(data_dir: &str) -> Option<(PathBuf, PathBuf)> {
 /// service afresh.
 fn forget_service(state: &Path) {
     let kept = state.join("hss");
-    if not_a_link(&kept).is_some() {
+    if fly_tor_bridges::real_dir(&kept).is_ok() {
         let _ = std::fs::remove_dir_all(&kept);
     }
 }
@@ -336,7 +305,8 @@ fn onion_name(key: &[u8; 32]) -> String {
 /// What Tor is said to have failed with when the chosen bridges cannot be used.
 const BRIDGES_UNUSABLE: &str = "the Tor bridges cannot be used";
 
-async fn bring_up(cache: &Path, state: &Path, bridges: &str) -> Result<Client, &'static str> {
+/// How Tor runs here, and how long it may take to come up.
+fn configured(cache: &Path, state: &Path, bridges: &str) -> Result<(TorClientConfig, Duration), &'static str> {
     // Tor bridges the user chose: with any, Tor is reached through them only, and
     // lines that cannot be used stop it here rather than let it go directly
     let chosen = fly_tor_bridges::TorBridges::parse(bridges).map_err(|_| BRIDGES_UNUSABLE)?;
@@ -352,7 +322,12 @@ async fn bring_up(cache: &Path, state: &Path, bridges: &str) -> Result<Client, &
         .kind(tor_config::ExplicitOrAuto::Explicit(tor_keymgr::config::ArtiKeystoreKind::Ephemeral));
     chosen.apply(&mut config, &fly_tor_bridges::own_program()).map_err(|_| BRIDGES_UNUSABLE)?;
     let config = config.build().map_err(|_| if chosen.is_empty() { "Tor could not be set up" } else { BRIDGES_UNUSABLE })?;
-    match tokio::time::timeout(chosen.bootstrap_timeout(BOOTSTRAP), TorClient::builder().config(config).create_bootstrapped()).await {
+    Ok((config, chosen.bootstrap_timeout(BOOTSTRAP)))
+}
+
+async fn bring_up(cache: &Path, state: &Path, bridges: &str) -> Result<Client, &'static str> {
+    let (config, within) = configured(cache, state, bridges)?;
+    match tokio::time::timeout(within, TorClient::builder().config(config).create_bootstrapped()).await {
         Err(_) => Err("Tor took too long to come up"),
         Ok(Err(_)) => Err("Tor did not come up"),
         Ok(Ok(client)) => Ok(client),
@@ -504,9 +479,9 @@ where
         };
         let pending = PendingAnswer { wallet: &shared.wallet, id };
         count(|s| &mut s.taken);
-        let answer = tokio::time::timeout_at(deadline, receiver).await;
+        let answer = tokio::time::timeout_at(deadline, answer_unless_gone(&mut stream, receiver)).await;
         drop(pending);
-        let Ok(Ok(answer)) = answer else {
+        let Ok(Some(answer)) = answer else {
             // without an answer the connection just ends: the sender learns
             // nothing of why
             count(|s| &mut s.unanswered);
@@ -516,6 +491,21 @@ where
             return;
         }
     }
+}
+
+/// The wallet's answer, or nothing once the sender has left: its place and the
+/// question to the owner are not kept for nobody.
+async fn answer_unless_gone(
+    stream: &mut (impl tokio::io::AsyncBufRead + Unpin),
+    mut receiver: oneshot::Receiver<String>,
+) -> Option<String> {
+    tokio::select! {
+        biased;
+        answer = &mut receiver => return answer.ok(),
+        more = stream.fill_buf() => if more.map_or(true, |bytes| bytes.is_empty()) { return None; },
+    }
+    // the next request is there already: the sender waits
+    receiver.await.ok()
 }
 
 async fn reply_within(
@@ -540,7 +530,8 @@ async fn listen(shared: Arc<Shared>, client: Client, key: tor_hscrypto::pk::HsId
     let Ok(nickname) = tor_hsservice::HsNickname::new("wallet".to_string()) else {
         return "the onion service could not be set up";
     };
-    let Ok(config) = tor_hsservice::config::OnionServiceConfigBuilder::default().nickname(nickname).build() else {
+    let Ok(config) = tor_hsservice::config::OnionServiceConfigBuilder::default().nickname(nickname)
+        .max_concurrent_streams_per_circuit(MAX_STREAMS).build() else {
         return "the onion service could not be set up";
     };
     let Ok(Some((service, requests))) = client.launch_onion_service_with_hsid(config, key) else {
@@ -569,7 +560,7 @@ async fn listen(shared: Arc<Shared>, client: Client, key: tor_hscrypto::pk::HsId
 }
 
 async fn run(shared: Arc<Shared>, mut config: Config) {
-    let Some((cache, state)) = storage(&config.data_dir) else {
+    let Ok((cache, state)) = fly_tor_bridges::storage(Path::new(&config.data_dir)) else {
         shared.set(Phase::Failed, "the directory for Tor cannot be used");
         return;
     };
@@ -886,14 +877,37 @@ mod tests {
         getrandom::getrandom(&mut r).checked()?;
         let root = std::env::temp_dir().join(format!("fly-onion-{}", u64::from_le_bytes(r)));
         std::fs::create_dir_all(&root).checked()?;
-        let (cache, state) = storage(root.to_str().checked()?).checked()?;
+        let (cache, state) = fly_tor_bridges::storage(&root).checked()?;
         let real = std::fs::canonicalize(&root).checked()?;
         assert_eq!((cache, state), (real.join("tor").join("cache"), real.join("tor").join("state")));
-        assert!(storage(root.join("missing").to_str().checked()?).is_none());
+        assert!(fly_tor_bridges::storage(&root.join("missing")).is_err());
         let other = root.join("other");
         std::fs::create_dir_all(&other).checked()?;
         std::fs::write(other.join("tor"), b"a file").checked()?;
-        assert!(storage(other.to_str().checked()?).is_none());
+        assert!(fly_tor_bridges::storage(&other).is_err());
+        let _ = std::fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    /// Tor refuses to keep its state where others of the computer may read
+    /// it. A directory of an earlier version, open to them, is closed.
+    #[tokio::test]
+    async fn tor_accepts_the_directories_it_is_given() -> TestResult {
+        let mut r = [0u8; 8];
+        getrandom::getrandom(&mut r).checked()?;
+        let root = std::env::temp_dir().join(format!("fly-onion-own-{}", u64::from_le_bytes(r)));
+        for earlier in [false, true] {
+            let root = root.join(if earlier { "earlier" } else { "new" });
+            std::fs::create_dir_all(&root).checked()?;
+            if earlier {
+                std::fs::create_dir_all(root.join("tor").join("cache")).checked()?;
+                std::fs::create_dir_all(root.join("tor").join("state")).checked()?;
+            }
+            let (cache, state) = fly_tor_bridges::storage(&root).checked()?;
+            let (config, _) = configured(&cache, &state, "").checked()?;
+            let made = TorClient::builder().config(config).create_unbootstrapped_async().await;
+            assert!(made.is_ok(), "earlier directory: {earlier}: {:?}", made.err());
+        }
         let _ = std::fs::remove_dir_all(&root);
         Ok(())
     }
@@ -1048,6 +1062,34 @@ mod tests {
             wallet.abort();
             let seen = held(&shared.seen).clone();
             assert_eq!(seen, Seen { taken: 2, ..Seen::default() });
+        });
+    }
+
+    /// A sender that leaves takes its request along: its place is free and the
+    /// owner is not asked for nobody.
+    #[test]
+    fn a_sender_that_left_is_not_waited_for() {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build();
+        let Ok(runtime) = runtime else {
+            assert!(runtime.is_ok());
+            return;
+        };
+        runtime.block_on(async {
+            let shared = Arc::new(Shared::default());
+            let (mut sender, ours) = tokio::io::duplex(64 * 1024);
+            let serving = tokio::spawn({
+                let shared = shared.clone();
+                async move { talk(&shared, ours).await }
+            });
+            assert!(sender.write_all(&http::request("abc.onion", "{}")).await.is_ok());
+            while held(&shared.wallet).waiting.is_empty() {
+                tokio::time::sleep(Duration::from_millis(2)).await;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert!(!serving.is_finished(), "a sender that is there is waited for");
+            drop(sender);
+            assert!(tokio::time::timeout(Duration::from_secs(1), serving).await.is_ok());
+            assert!(held(&shared.wallet).waiting.is_empty());
         });
     }
 

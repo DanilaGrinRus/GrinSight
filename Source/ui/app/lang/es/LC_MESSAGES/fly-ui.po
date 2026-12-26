@@ -181,8 +181,8 @@ msgid "An earlier payment could not be sent through Tor and is still waiting"
 msgstr "Un pago anterior no se pudo enviar por Tor y sigue esperando"
 
 #. runtime
-msgid "An earlier payment is contested: decide about it under “Waiting for you” first."
-msgstr "Un pago anterior está en conflicto: decide primero qué hacer con él en “Pendiente de ti”."
+msgid "An earlier payment is contested. If it stands under “Waiting for you”, decide about it there. Otherwise sending opens by itself in about 12 hours."
+msgstr "Un pago anterior está en disputa. Si aparece en “Pendiente de ti”, decide allí. Si no, el envío se abrirá solo en unas 12 horas."
 
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
 msgstr "Una factura no dice quién la emitió. Paga solo una factura que esperabas."
@@ -270,9 +270,6 @@ msgstr "Bloques"
 
 msgid "Bridges"
 msgstr "Puentes"
-
-msgid "Bridges, for where Tor is blocked"
-msgstr "Puentes, para donde Tor está bloqueado"
 
 #. runtime
 msgid "Broken address"
@@ -689,8 +686,8 @@ msgstr "Se vuelve a enviar por sí solo. Revisa la conexión. Abre el pago en Pa
 msgid "Keep it reserved"
 msgstr "Mantener la reserva"
 
-msgid "Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."
-msgstr "Mantén el monedero desbloqueado hasta que se firme este pago. Cerrarlo o bloquearlo termina la sesión de firma."
+msgid "Do not close or lock the wallet until this payment is signed."
+msgstr "No cierres ni bloquees el monedero hasta que se firme este pago."
 
 msgid "Key copied"
 msgstr "Clave copiada"
@@ -813,9 +810,6 @@ msgstr "Más"
 msgid "My bridges"
 msgstr "Mis puentes"
 
-msgid "My details"
-msgstr "Mis datos"
-
 #. runtime
 msgid "NETWORK UNKNOWN"
 msgstr "RED DESCONOCIDA"
@@ -860,9 +854,6 @@ msgstr "Volver a preguntar antes de conectar directamente"
 msgid "Hide this author's listings and contact cards"
 msgstr "Ocultar los anuncios y las tarjetas de contacto de este autor"
 
-msgid "GlauxMail reception"
-msgstr "Recepción por GlauxMail"
-
 msgid "No hidden authors"
 msgstr "No hay autores ocultos"
 
@@ -883,9 +874,6 @@ msgstr "Al ocultar a un autor se ocultan sus anuncios y sus tarjetas de contacto
 
 msgid "Unhide"
 msgstr "Volver a mostrar"
-
-msgid "Stop suggesting a return to Tor"
-msgstr "No sugerir más volver a Tor"
 
 msgid "The hidden list is full. Unhide an author to make room."
 msgstr "La lista de ocultos está llena. Vuelve a mostrar a un autor para hacer sitio."
@@ -1902,10 +1890,6 @@ msgstr "Esto salió mientras la red estaba caída"
 msgid "Three conversations are open in windows already. Close one to open another."
 msgstr "Ya hay tres conversaciones abiertas en ventanas. Cierra una para abrir otra."
 
-#. runtime
-msgid "Through Snowflake"
-msgstr "Por Snowflake"
-
 msgid "Through Snowflake — when obfs4 does not get through"
 msgstr "Por Snowflake: cuando obfs4 no logra pasar"
 
@@ -1969,10 +1953,6 @@ msgid "Tor did not reach the wallet at this address: it is closed, offline, or i
 msgstr "Tor no llegó al monedero de esta dirección: está cerrado, sin conexión o su Tor aún no está listo"
 
 #. runtime
-msgid "Tor for messages: connected"
-msgstr "Tor para mensajes: conectado"
-
-#. runtime
 msgid "Tor for messages: connected, but delivery is hindered — see Problems"
 msgstr "Tor para mensajes: conectado, pero algo dificulta la entrega; consulta Problemas"
 
@@ -1985,8 +1965,8 @@ msgid "Tor for messages: not set up — payments go by hand"
 msgstr "Tor para mensajes: sin configurar; los pagos se entregan a mano"
 
 #. runtime
-msgid "Tor for messages: not started — create a message key under My details"
-msgstr "Tor para mensajes: sin iniciar; crea una clave de mensajes en Mis datos"
+msgid "Tor for messages: not started — create a message key under My contact card"
+msgstr "Tor para mensajes: sin iniciar; crea una clave de mensajes en Mi tarjeta de contacto"
 
 #. runtime
 msgid "Tor for messages: not working — see Problems"
@@ -2358,8 +2338,8 @@ msgid "contested — check it"
 msgstr "en conflicto: compruébalo"
 
 #. runtime
-msgid "create a message key first (My details)"
-msgstr "crea primero una clave de mensajes (Mis datos)"
+msgid "create a message key first (My contact card)"
+msgstr "crea primero una clave de mensajes (Mi tarjeta de contacto)"
 
 #. runtime
 msgid "cut short"
@@ -2786,15 +2766,8 @@ msgstr "palabra"
 msgid "working"
 msgstr "funciona"
 
-msgid "you have paid them · check code not compared"
-msgstr "le has pagado · código de verificación sin comparar"
-
 msgid "you have paid them: a payment is in a block"
 msgstr "le has pagado: hay un pago en un bloque"
-
-#. runtime
-msgid "your own bridges"
-msgstr "tus propios puentes"
 
 #. runtime
 msgid "{} GRIN from grin18z5…9h2ykv — accept?"
@@ -2887,8 +2860,8 @@ msgid "Chat service ready. Messages use Tor."
 msgstr "Servicio de chat listo. Los mensajes usan Tor."
 
 #. runtime
-msgid "Create a message key under My details to start chat."
-msgstr "Crea una clave de mensajes en Mis datos para empezar a chatear."
+msgid "Create a message key under My contact card to start chat."
+msgstr "Crea una clave de mensajes en Mi tarjeta de contacto para empezar a chatear."
 
 #. runtime
 msgid "Connecting directly to the chat relay…"
@@ -3788,9 +3761,6 @@ msgstr "El monedero no devolvió un plan para reunir las salidas."
 msgid "Auto"
 msgstr "Auto"
 
-msgid "Connection and relay addresses for Nostr"
-msgstr "Conexión y direcciones de los relés de Nostr"
-
 msgid "Stop"
 msgstr "Detener"
 
@@ -4072,8 +4042,8 @@ msgstr "La tarjeta es un texto corto. Quien tenga GrinSight la pega, la toma de 
 msgid "Could not open Android sharing. You can copy the link."
 msgstr "No se pudo abrir el menú para compartir de Android. Puedes copiar el enlace."
 
-msgid "Create a Nostr message key in My details to make a contact card."
-msgstr "Crea una clave de mensajes de Nostr en “Mis datos” para hacer una tarjeta de contacto."
+msgid "Create a Nostr message key first: the button is in “My contact card” on the main screen."
+msgstr "Primero crea una clave de mensajes de Nostr: el botón está en “Mi tarjeta de contacto”, en la pantalla principal."
 
 msgid "Current address"
 msgstr "Dirección actual"
@@ -4243,9 +4213,6 @@ msgstr "Volver a Tor"
 
 msgid "Changing this setting opens a confirmation for the wallet's whole connection."
 msgstr "Al cambiar este ajuste se pide confirmación para toda la conexión del monedero."
-
-msgid "Don't ask again, work directly"
-msgstr "No preguntar más, trabajar directamente"
 
 msgid "Not now"
 msgstr "Ahora no"
@@ -4862,8 +4829,8 @@ msgstr "Depósito: el mercado responde con un Slatepack. El monedero comprueba e
 msgid "Deposits need chain confirmation. Order execution depends on matching orders."
 msgstr "Los depósitos necesitan confirmación en la cadena. La ejecución de las órdenes depende de que haya órdenes que coincidan."
 
-msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
-msgstr "Ejecución: sigue las ejecuciones parciales. El resto se cancela al vencer el plazo."
+msgid "Execution: watch partial fills. The remainder waits in the book until you cancel it."
+msgstr "Ejecución: sigue las ejecuciones parciales. El resto espera en el libro hasta que lo canceles."
 
 msgid "How long does it take?"
 msgstr "¿Cuánto tarda?"
@@ -5327,8 +5294,8 @@ msgstr "Se toma de los fondos libres"
 msgid "The connection to OrkoSwap is not available."
 msgstr "La conexión con OrkoSwap no está disponible."
 
-msgid "The exchange did not accept the order."
-msgstr "El mercado no aceptó la orden."
+msgid "The exchange refused the request."
+msgstr "El mercado rechazó la solicitud."
 
 msgid "The order is placed."
 msgstr "La orden está creada."
@@ -5737,10 +5704,6 @@ msgstr "Pega una solicitud de GrinSight, su respuesta o un Slatepack"
 msgid "Read payment text"
 msgstr "Leer el texto del pago"
 
-#. runtime
-msgid "Add a wallet address to this contact or choose Slatepack."
-msgstr "Añade una dirección de monedero a este contacto o elige Slatepack."
-
 msgid "Send the request to this contact. They finish the payment after your reply."
 msgstr "Envía la solicitud a este contacto. Terminará el pago después de tu respuesta."
 
@@ -5874,8 +5837,8 @@ msgstr "Mostrar"
 msgid "Is my wallet ready?"
 msgstr "¿Está listo mi monedero?"
 
-msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
-msgstr "Lo dice la marca en la parte superior de la pantalla principal. VERIFICADO: el monedero ha comprobado la cadena hasta el bloque más reciente y los nodos públicos lo confirmaron. SINCRONIZANDO o BUSCANDO: espera, el saldo aún puede cambiar, y el envío se abre al llegar al bloque más reciente. “Detalles de sincronización” muestra cada etapa y a qué espera el monedero."
+msgid "The word at the top of the main screen says it. “Everything works”: the wallet has checked the chain to the newest block. “There are problems”: press it to see what to do. While the chain is still being checked, wait: the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "Lo dice la palabra en la parte superior de la pantalla principal. “Todo funciona”: el monedero ha comprobado la cadena hasta el bloque más reciente. “Hay problemas”: púlsalo para ver qué hacer. Mientras la cadena aún se comprueba, espera: el saldo todavía puede cambiar, y el envío se abre al llegar al bloque más reciente. “Detalles de sincronización” muestra cada etapa y a qué espera el monedero."
 
 msgid "How do I send GRIN?"
 msgstr "¿Cómo envío GRIN?"
@@ -5886,20 +5849,20 @@ msgstr "Pulsa “Enviar”, elige un contacto o pega una dirección grin1, escri
 msgid "How do I receive GRIN?"
 msgstr "¿Cómo recibo GRIN?"
 
-msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
-msgstr "Pulsa “Recibir” para mostrar tu dirección grin1 y su código QR, o para pedir un importe concreto. Un pago que llega con el monedero abierto se acepta solo. Un pago que llega como texto se pega en “Recibir”."
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment to your address over Tor waits for you under “Waiting for you”: look at it and accept it. The sender's wallet waits about 40 seconds, so keep yours open. Payments from verified contacts over Nostr can be accepted by themselves. A payment that comes as a text is pasted into Receive."
+msgstr "Pulsa “Recibir” para mostrar tu dirección grin1 y su código QR, o para pedir un importe concreto. Un pago a tu dirección por Tor aparece en “Pendiente de ti”: míralo y acéptalo. El monedero del remitente espera unos 40 segundos, así que mantén el tuyo abierto. Los pagos de contactos verificados por Nostr pueden aceptarse solos. Un pago que llega como texto se pega en “Recibir”."
 
 msgid "Where is my address?"
 msgstr "¿Dónde está mi dirección?"
 
-msgid "My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
-msgstr "“Mis datos” contiene tu dirección grin1, tu clave pública de Nostr y sus códigos QR. Dáselos a quien te vaya a pagar: no son secretos."
+msgid "My contact card holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
+msgstr "“Mi tarjeta de contacto” contiene tu dirección grin1, tu clave pública de Nostr y sus códigos QR. Dáselos a quien te vaya a pagar: no son secretos."
 
 msgid "How are payments delivered?"
 msgstr "¿Cómo se entregan los pagos?"
 
-msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
-msgstr "“Entrega de pagos”, en la pantalla principal, define la vía. Tor lleva por sí solo un pago a un contacto o a una dirección grin1. Nostr se usa para los contactos cuando lo eliges. GlauxMail va directamente de monedero a monedero. “Manual” convierte cada pago en un texto que pasas tú. Cuando una vía deja de funcionar, el monedero lo indica debajo del selector."
+msgid "The wallet chooses the way by itself: to a contact usually over Nostr, to a grin1 address over Tor. Over Tor the recipient's wallet must be open; over Nostr a payment waits for the recipient for up to 7 days. To choose yourself, open “Another way of delivery” in Send. By hand makes the payment a text you pass on yourself."
+msgstr "El monedero elige la vía por sí mismo: a un contacto normalmente por Nostr, a una dirección grin1 por Tor. Con Tor, el monedero del destinatario debe estar abierto; por Nostr, un pago espera al destinatario hasta 7 días. Para elegir tú, abre “Otra forma de entrega” en “Enviar”. “Manual” convierte el pago en un texto que pasas tú."
 
 msgid "What is GlauxMail?"
 msgstr "¿Qué es GlauxMail?"
@@ -6038,9 +6001,6 @@ msgstr "Punto de control integrado. La prueba de conocimiento cero cubre el hist
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "El monedero conserva su carpeta anterior: otros perfiles del monedero la comparten. No tienes que hacer nada."
 
-msgid "details match · confirm it"
-msgstr "los datos coinciden · confírmalo"
-
 msgid "The automatic check passed"
 msgstr "La comprobación automática se superó"
 
@@ -6065,23 +6025,8 @@ msgstr "Muestra la clave para llevarla a otro monedero, o trae una de allí"
 msgid "Bring the key from another wallet"
 msgstr "Traer la clave de otro monedero"
 
-msgid "Contact book"
-msgstr "Libreta de contactos"
-
 msgid "Save the contact book…"
 msgstr "Guardar la libreta de contactos…"
-
-msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
-msgstr "Un archivo con las tarjetas de tus contactos: nombres, claves de mensajes y direcciones de monedero. No contiene nada secreto. Las marcas de comprobación no están incluidas: al traer la libreta de vuelta, los monederos comparan de nuevo."
-
-msgid "Bring a contact book"
-msgstr "Importar una libreta de contactos"
-
-msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
-msgstr "Pega el texto de una libreta guardada, o tarjetas de contacto, una por línea. Los contactos que ya están en el monedero quedan como están."
-
-msgid "Contact cards (grinsight:contact?…)"
-msgstr "Tarjetas de contacto (grinsight:contact?…)"
 
 msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
 msgstr "En el otro monedero: “Ajustes” → “Recuperación” → “Clave de mensajes” → “Traer una clave de otro monedero”. Quien tenga esta clave lee y escribe mensajes en tu nombre; no mueve dinero."
@@ -6555,8 +6500,8 @@ msgstr "Se necesitan 12, 18 o 24 palabras separadas por espacios"
 msgid "Do you want to publish your contact?"
 msgstr "¿Quieres publicar tu contacto?"
 
-msgid "You can do it later too: Board, Address book, Publish my contact."
-msgstr "También puedes hacerlo más tarde: “Tablón”, “Libreta de direcciones”, “Publicar mi contacto”."
+msgid "You can do it later too: People, Address book, Publish my contact."
+msgstr "También puedes hacerlo más tarde: “Personas”, “Libreta de direcciones”, “Publicar mi contacto”."
 
 msgid "Always send by hand"
 msgstr "Enviar siempre a mano"
@@ -6678,9 +6623,6 @@ msgstr "Para empezar"
 
 msgid "Start"
 msgstr "Empezar"
-
-msgid "Now the wallet works without Tor."
-msgstr "Ahora el monedero funciona sin Tor."
 
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "Primero el monedero necesita una clave de mensajes: con ella, otras personas pueden escribirte."
@@ -6956,9 +6898,6 @@ msgstr "Te pide {} GRIN"
 
 msgid "Notifications"
 msgstr "Notificaciones"
-
-msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
-msgstr "No hay notificaciones. Aquí aparecen los pagos de contactos y sus pasos, las solicitudes de pago y las respuestas a los anuncios."
 
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
@@ -7437,8 +7376,8 @@ msgstr "Gate recibe los GRIN de todos sus usuarios en una sola dirección. Sabe 
 msgid "1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."
 msgstr "1. En Gate abre Activos → Depositar → GRIN y copia la dirección grin1… y tu MEMO."
 
-msgid "2. Paste Gate's address above as the recipient."
-msgstr "2. Pega arriba la dirección de Gate como destinatario."
+msgid "2. Paste Gate's address as the recipient."
+msgstr "2. Pon la dirección de Gate como destinatario."
 
 msgid "3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."
 msgstr "3. El importe es GRIN enteros, un punto y tu MEMO: con el MEMO 722413 y unos 10 GRIN es 10.722413. Escribe abajo el MEMO y el monedero pondrá el importe."
@@ -7676,12 +7615,6 @@ msgstr "Escribe el primer mensaje"
 msgid "The message is too long for a group: shorten it"
 msgstr "El mensaje es demasiado largo para un grupo: acórtalo"
 
-msgid "Your name on the contact card"
-msgstr "Tu nombre en la tarjeta de contacto"
-
-msgid "Classic"
-msgstr "Clásico"
-
 msgid "My contacts"
 msgstr "Mis contactos"
 
@@ -7896,9 +7829,6 @@ msgstr "· no llegaron por Tor: {}"
 msgid "you pass the text on yourself"
 msgstr "el texto lo pasas tú"
 
-msgid "Journal"
-msgstr "Registro"
-
 msgid "The reply"
 msgstr "La respuesta"
 
@@ -7914,9 +7844,6 @@ msgstr "sí"
 
 msgid "Next: check"
 msgstr "Siguiente: revisar"
-
-msgid "Ask for a sum · from whom"
-msgstr "Pedir un importe · a quién"
 
 msgid "Every operation of this wallet"
 msgstr "Todas las operaciones de este monedero"
@@ -8044,17 +7971,8 @@ msgstr "Los avisos están activados"
 msgid "Not published"
 msgstr "Sin publicar"
 
-msgid "Journal: contacts"
-msgstr "Registro: contactos"
-
 msgid "Nothing yet in this session."
 msgstr "Aún no hay nada en esta sesión."
-
-msgid "Journal: listings"
-msgstr "Registro: anuncios"
-
-msgid "Journal: address book"
-msgstr "Registro: libreta de direcciones"
 
 msgid "Compare new contacts"
 msgstr "Comparar contactos nuevos"
@@ -8305,9 +8223,6 @@ msgstr "Se necesita permiso"
 #. runtime
 msgid "Unavailable"
 msgstr "No disponible"
-
-msgid "Add a contact by key (npub1…)."
-msgstr "Añade un contacto por clave (npub1…)."
 
 msgid "Notification history"
 msgstr "Historial de notificaciones"
@@ -10012,12 +9927,6 @@ msgstr "Archivo de traspaso guardado. Conserva su contraseña por separado."
 msgid "Checkpoint proofs verified."
 msgstr "Pruebas del punto de control verificadas."
 
-msgid "Chat via"
-msgstr "Chatear por"
-
-msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
-msgstr "Guarda ambos contactos. Edita el contacto de Nostr y elige “Vincular un contacto de GlauxMail”."
-
 msgid "Phone"
 msgstr "Teléfono"
 
@@ -10207,12 +10116,6 @@ msgstr "Firma válida"
 msgid "Identity not verified"
 msgstr "Identidad sin verificar"
 
-msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
-msgstr "Tarjeta guardada en la libreta de direcciones v2. No se envió ningún mensaje. Compara las seis palabras por separado."
-
-msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
-msgstr "Guarda aquí solo después de intercambiar códigos QR en persona. Un enlace por sí solo no basta."
-
 msgid "We scanned each other’s QR codes"
 msgstr "Cada parte ha escaneado el código QR de la otra"
 
@@ -10280,35 +10183,14 @@ msgstr "Espera…"
 msgid "Decline request"
 msgstr "Rechazar solicitud"
 
-msgid "Accept contact"
-msgstr "Aceptar contacto"
-
-msgid "Send request via Nostr"
-msgstr "Enviar solicitud por Nostr"
-
 msgid "Hide details"
 msgstr "Ocultar detalles"
 
 msgid "Show signed details"
 msgstr "Ver datos firmados"
 
-msgid "Mutual QR"
-msgstr "Intercambio de QR"
-
-msgid "Paste my signed v2 card"
-msgstr "Pegar mi tarjeta v2 firmada"
-
 msgid "Invitation code (if required)"
 msgstr "Código de invitación (si se requiere)"
-
-msgid "Discard this request without adding a contact"
-msgstr "Descartar esta solicitud sin añadir el contacto"
-
-msgid "Save this reply as a contact"
-msgstr "Guardar esta respuesta como contacto"
-
-msgid "Send my displayed card to this person via Nostr"
-msgstr "Enviar mi tarjeta mostrada a esta persona por Nostr"
 
 msgid "Existing contacts"
 msgstr "Contactos existentes"
@@ -10491,9 +10373,6 @@ msgstr "Mercado"
 msgid "Add GlauxMail to active contacts"
 msgstr "Añadir GlauxMail a los contactos activos"
 
-msgid "Add only"
-msgstr "Solo añadir"
-
 #. runtime
 msgid "Changes saved. Reopen the latest card to see its channels."
 msgstr "Cambios guardados. Vuelve a abrir la última tarjeta para ver sus canales."
@@ -10521,9 +10400,6 @@ msgstr "Incluido en el enlace"
 msgid "Invitation"
 msgstr "Invitación"
 
-msgid "Invitation included in the link."
-msgstr "Invitación incluida en el enlace."
-
 msgid "Key and relays"
 msgstr "Clave y relés"
 
@@ -10540,9 +10416,6 @@ msgstr "No incluido"
 msgid "Public keys"
 msgstr "Claves públicas"
 
-msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
-msgstr "Escanea el QR con la cámara del teléfono y abre el enlace en GrinSight, o pega la tarjeta aquí."
-
 msgid "Show in person"
 msgstr "Mostrar en persona"
 
@@ -10551,12 +10424,6 @@ msgstr "Esta dirección puede revelar cuándo estás en línea."
 
 msgid "Via I2P"
 msgstr "Por I2P"
-
-msgid "Without a code, the request only reaches people who accept requests from everyone."
-msgstr "Sin código, la solicitud solo llega a quienes aceptan solicitudes de cualquiera."
-
-msgid "You received a card"
-msgstr "Recibiste una tarjeta"
 
 msgid "Add contact"
 msgstr "Añadir contacto"
@@ -10573,9 +10440,6 @@ msgstr "Chats"
 msgid "Export book"
 msgstr "Exportar libreta"
 
-msgid "From board"
-msgstr "Del tablón"
-
 msgid "GlauxMail only"
 msgstr "Solo GlauxMail"
 
@@ -10588,23 +10452,11 @@ msgstr "La IP puede ser visible"
 msgid "Import book"
 msgstr "Importar libreta"
 
-msgid "My card and keys"
-msgstr "Mi tarjeta y claves"
-
 msgid "Nostr only"
 msgstr "Solo Nostr"
 
-msgid "Paused"
-msgstr "En pausa"
-
 msgid "Requests"
 msgstr "Solicitudes"
-
-msgid "Save and restore"
-msgstr "Guardar y restaurar"
-
-msgid "Transfer file"
-msgstr "Archivo de traspaso"
 
 msgid "Who can contact me first"
 msgstr "Quién puede escribirme primero"
@@ -10680,9 +10532,6 @@ msgstr "Archivo o texto"
 msgid "Filters"
 msgstr "Filtros"
 
-msgid "Find and add"
-msgstr "Buscar y añadir"
-
 msgid "Keys and addresses"
 msgstr "Claves y direcciones"
 
@@ -10692,9 +10541,6 @@ msgstr "Solo mensajes. Los pagos no se ven afectados."
 msgid "Name, key or address"
 msgstr "Nombre, clave o dirección"
 
-msgid "Published contacts"
-msgstr "Contactos publicados"
-
 msgid "Refresh names"
 msgstr "Actualizar nombres"
 
@@ -10703,12 +10549,6 @@ msgstr "Solicitar"
 
 msgid "Restore missing contacts"
 msgstr "Restaurar contactos que faltan"
-
-msgid "Share contact details"
-msgstr "Compartir datos de contacto"
-
-msgid "Transfer profile data"
-msgstr "Traspasar datos del perfil"
 
 msgid "With or without a password"
 msgstr "Con o sin contraseña"
@@ -10724,9 +10564,6 @@ msgstr "Contacto verificado"
 
 msgid "Contact not verified"
 msgstr "Contacto no verificado"
-
-msgid "Partially verified"
-msgstr "Verificado en parte"
 
 msgid "Verified contacts"
 msgstr "Verificados"
@@ -10749,14 +10586,8 @@ msgstr "Ocultos en la lista principal"
 msgid "{} of {}"
 msgstr "{} de {}"
 
-msgid "No verified channel ready"
-msgstr "Ningún canal verificado está listo"
-
 msgid "Manual text"
 msgstr "Texto a mano"
-
-msgid "Payment priority"
-msgstr "Prioridad de pago"
 
 msgid "Open in a separate window"
 msgstr "Abrir en otra ventana"
@@ -11043,9 +10874,6 @@ msgstr "Las monedas no están en el archivo: se restauran con las palabras de re
 #. runtime
 msgid "Type or paste the path of the .gst file."
 msgstr "Escribe o pega la ruta del archivo .gst."
-
-msgid "Save an encrypted copy or check one"
-msgstr "Guardar una copia cifrada o comprobar una"
 
 #. runtime
 msgid "No copy of this wallet has been checked yet."
@@ -11399,7 +11227,7 @@ msgid "There are several different codes in the picture. Leave one of them."
 msgstr "Hay varios códigos distintos en la imagen. Deja solo uno."
 
 #. runtime
-msgid "Till"
+msgid "Point of sale"
 msgstr "Caja"
 
 msgid "Current order"
@@ -11427,7 +11255,7 @@ msgstr "Concepto (el comprador lo ve)"
 msgid "Show to the buyer"
 msgstr "Mostrar al comprador"
 
-msgid "Open the till"
+msgid "Open the point of sale"
 msgstr "Abrir la caja"
 
 msgid "Close with no payment"
@@ -11505,7 +11333,7 @@ msgid "The order could not be saved. Nothing was accepted."
 msgstr "No se pudo guardar el pedido. No se aceptó nada."
 
 #. runtime
-msgid "The till holds 5,000 orders and takes no more."
+msgid "The point of sale holds 5,000 orders and takes no more."
 msgstr "La caja contiene 5000 pedidos y no admite más."
 
 #. runtime
@@ -11555,7 +11383,7 @@ msgstr "ID del pago"
 msgid "For sellers"
 msgstr "Para vendedores"
 
-msgid "Turn on till mode"
+msgid "Turn on point of sale mode"
 msgstr "Activar el modo caja"
 
 #. runtime
@@ -12168,7 +11996,7 @@ msgid "Found by the search"
 msgstr "Encontrado en la búsqueda"
 
 #. runtime
-msgid "The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout."
+msgid "The orders of the point of sale cannot be read. Payouts stay off so that no order is taken for a payout."
 msgstr "No se pueden leer los pedidos de la caja. La aceptación automática sigue desactivada para que el pago de un pedido no se tome por un cobro de minería."
 
 #. runtime
@@ -12251,10 +12079,10 @@ msgstr "Los cobros no llegarán"
 msgid "Payments of open orders are accepted by themselves."
 msgstr "Los pagos de pedidos abiertos se aceptan solos."
 
-msgid "The till will accept payments after the chain check"
+msgid "The point of sale will accept payments after the chain check"
 msgstr "La caja aceptará pagos tras comprobar la cadena"
 
-msgid "The till accepts payments by itself"
+msgid "The point of sale accepts payments by itself"
 msgstr "La caja acepta pagos sola"
 
 msgid "Payments cannot arrive"
@@ -12269,7 +12097,7 @@ msgstr "Aceptar sin pulsar"
 msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
 msgstr "Un pago por el importe exacto de un pedido abierto se aceptará al momento. Otros importes te seguirán esperando. Tras bloquear el monedero, vuelve a activarlo."
 
-msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgid "Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off."
 msgstr "Solo puede estar activo uno: los cobros de minería o la caja. Al activar esto, se desactiva el otro."
 
 msgid "Open the order again"
@@ -12336,3 +12164,263 @@ msgstr "Este texto es demasiado largo para un solo código QR. Páselo como text
 #. runtime
 msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
 msgstr "El monedero ya tiene un pago de este importe que no pertenece a ningún trato. Si es para este trato, vincúlelo. Si no, pulse «Pagar» otra vez."
+
+#. runtime
+msgid "Outputs newer than the proof"
+msgstr "Salidas posteriores a la prueba"
+
+#. runtime
+msgid "Verified on this device through block {}"
+msgstr "Verificadas en este dispositivo hasta el bloque {}"
+
+#. runtime
+msgid "Checking on this device…"
+msgstr "Verificando en este dispositivo…"
+
+#. runtime
+msgid "Not verified: the built-in proof is out of date. Update the wallet."
+msgstr "Sin verificar: la prueba integrada está desactualizada. Actualice la cartera."
+
+#. runtime
+msgid "A range proof did not pass the check"
+msgstr "Una prueba de rango no superó la verificación"
+
+#. runtime
+msgid "The check did not finish"
+msgstr "La verificación no terminó"
+
+msgid "The outcome is unknown."
+msgstr "El resultado es desconocido."
+
+#. runtime
+msgid "This person moved to another identity and left this address. Pay the new contact, or put the new address into this one."
+msgstr "Esta persona se mudó a otra identidad y dejó esta dirección. Paga al contacto nuevo o pon la dirección nueva en este."
+
+#. runtime
+msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."
+msgstr "La comisión se descuenta del importe: el vendedor recibiría {} GRIN, menos de lo acordado. Desactívalo o añade fondos."
+
+#. runtime
+msgid "Not verified: waiting for a newer archive of the chain"
+msgstr "Sin verificar: a la espera de un archivo más reciente de la cadena"
+
+msgid "The point of sale is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the point of sale tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgstr "La caja es para vendedores. Actívala en “Ajustes” → “Pagos” → “Para vendedores”. Escribe el importe y muestra al comprador la pantalla con el código QR. El comprador paga desde un monedero Grin con Tor y envía exactamente ese importe: así distingue la caja los pedidos. Cuando llegue el pago, pulsa “Aceptar”: el monedero del comprador espera unos 40 segundos. Entrega la mercancía cuando el pedido diga “Pagado”, que solo aparece tras las confirmaciones en la cadena. Para no pulsar cada vez, activa “Aceptar sin pulsar…”. Necesita tu contraseña y hay que activarlo de nuevo después de cada inicio de sesión."
+
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the point of sale. Do not run miners on the computer with your wallet."
+msgstr "GrinSight no mina ni inicia mineros. Esta sección recibe lo que te paga un pool de minería. Actívala en “Ajustes” → “Pagos” → “Para mineros”. “Pools” muestra la configuración de 2Miners, Grinium, lepool y G2Pool, “Programas” indica con qué minar, “Ingresos” estima lo que queda tras pagar la electricidad. Un pool espera la respuesta menos de un minuto: activa “Aceptar cobros automáticamente” y mantén el monedero abierto. Necesita tu contraseña y hay que activarlo de nuevo después de cada inicio de sesión. Solo puede estar activo uno a la vez: los cobros de minería o la caja. No ejecutes mineros en el ordenador donde está tu monedero."
+
+msgid "Messages and payments"
+msgstr "Mensajes y pagos"
+
+msgid "The recipient's wallet must be open now."
+msgstr "El monedero del destinatario debe estar abierto ahora."
+
+msgid "The payment goes straight from wallet to wallet."
+msgstr "El pago va directamente de monedero a monedero."
+
+msgid "The payment waits for the recipient for up to 7 days."
+msgstr "El pago espera al destinatario hasta 7 días."
+
+msgid "The relay sees your IP address."
+msgstr "El relé ve tu dirección IP."
+
+msgid "You have not compared the six words with this contact yet. Do it before a large payment."
+msgstr "Aún no has comparado las seis palabras con este contacto. Hazlo antes de un pago grande."
+
+msgid "Continue via {}"
+msgstr "Continuar por {}"
+
+msgid "Make my card"
+msgstr "Crear mi tarjeta"
+
+msgid "Make or update your contact card so that this person can add you back."
+msgstr "Crea o actualiza tu tarjeta de contacto para que esta persona también pueda añadirte."
+
+msgid "New card of a contact"
+msgstr "Tarjeta nueva de un contacto"
+
+msgid "Send my card back"
+msgstr "Enviar mi tarjeta de vuelta"
+
+msgid "Then you can write and pay each other."
+msgstr "Así podréis escribiros y pagaros."
+
+msgid "This completes your contact: {}"
+msgstr "Completa tu contacto: {}"
+
+msgid "This person will not know that you added them."
+msgstr "Esta persona no sabrá que la has añadido."
+
+msgid "Turn on Nostr to answer this request."
+msgstr "Activa Nostr para responder a esta solicitud."
+
+msgid "Wants to be in your contacts"
+msgstr "Quiere estar en tus contactos"
+
+msgid "Your card was answered"
+msgstr "Respuesta a tu tarjeta"
+
+#. runtime
+msgid "Contact added, but your card was not sent. Check Nostr and open the card again."
+msgstr "Contacto añadido, pero tu tarjeta no se ha enviado. Comprueba Nostr y vuelve a abrir la tarjeta."
+
+#. runtime
+msgid "Contact added, your card is on its way. The answer will appear in “Waiting for you”."
+msgstr "Contacto añadido, tu tarjeta está en camino. La respuesta aparecerá en “Pendiente de ti”."
+
+#. runtime
+msgid "Contact added. This person does not know about you until you send your card."
+msgstr "Contacto añadido. Esta persona no sabe nada de ti hasta que envíes tu tarjeta."
+
+#. runtime
+msgid "Done: you can write and pay each other. Compare the six words before a large payment."
+msgstr "Listo: podéis escribiros y pagaros. Compara las seis palabras antes de un pago grande."
+
+#. runtime
+msgid "The contact was not added. Check the card and try again."
+msgstr "No se ha añadido el contacto. Comprueba la tarjeta e inténtalo de nuevo."
+
+#. runtime
+msgid "answered your contact card"
+msgstr "ha respondido a tu tarjeta de contacto"
+
+#. runtime
+msgid "wants to be in your contacts"
+msgstr "quiere estar en tus contactos"
+
+msgid "Accepted"
+msgstr "Aceptado"
+
+msgid "Contact card, key or address"
+msgstr "Tarjeta de contacto, clave o dirección"
+
+msgid "Copy of the book"
+msgstr "Copia de la agenda"
+
+msgid "Declined"
+msgstr "Rechazado"
+
+msgid "Events"
+msgstr "Eventos"
+
+msgid "Hidden and blocked"
+msgstr "Ocultos y bloqueados"
+
+msgid "Nothing waits for you."
+msgstr "Nada espera tu decisión."
+
+msgid "The list lasts until the wallet is closed. Accepted payments stay in “All payments”."
+msgstr "La lista dura hasta que se cierra el monedero. Los pagos aceptados quedan en “Todos los pagos”."
+
+msgid "Your decisions"
+msgstr "Tus decisiones"
+
+#. runtime
+msgid "chat request"
+msgstr "solicitud de chat"
+
+#. runtime
+msgid "contact card"
+msgstr "tarjeta de contacto"
+
+#. runtime
+msgid "Over Tor"
+msgstr "Por Tor"
+
+msgid "Decisions"
+msgstr "Decisiones"
+
+msgid "More options"
+msgstr "Más opciones"
+
+msgid "Fewer options"
+msgstr "Menos opciones"
+
+msgid "Whom to ask"
+msgstr "A quién pedir"
+
+msgid "Choose nobody to make an invoice anyone can pay."
+msgstr "No elijas a nadie para crear una factura que cualquiera pueda pagar."
+
+msgid "Another way: Slatepack text"
+msgstr "Otra forma: texto Slatepack"
+
+msgid "Ask through GrinSight"
+msgstr "Pedir por GrinSight"
+
+msgid "Other copies"
+msgstr "Otras copias"
+
+msgid "Hide other copies"
+msgstr "Ocultar otras copias"
+
+msgid "For experts"
+msgstr "Para expertos"
+
+msgid "Hide technical details"
+msgstr "Ocultar detalles técnicos"
+
+msgid "Show the card and its QR code"
+msgstr "Mostrar la tarjeta y su código QR"
+
+#. runtime
+msgid "Add a wallet address to this contact or choose Slatepack."
+msgstr "Añade una dirección de monedero a este contacto o elige Slatepack."
+
+msgid "Tor, bridges, Nostr relays, GlauxMail, the board and the exchange are set in one place."
+msgstr "Tor, los puentes, los relés de Nostr, GlauxMail, el tablón y el exchange se configuran en un solo lugar."
+
+msgid "Save the contacts to a file or bring them back from one"
+msgstr "Guardar los contactos en un archivo o recuperarlos de él"
+
+msgid "Share my contact"
+msgstr "Compartir mi contacto"
+
+msgid "Online for crypto"
+msgstr "En línea por cripto"
+
+msgid "Online barter"
+msgstr "Trueque en línea"
+
+msgid "Barter in person"
+msgstr "Trueque en persona"
+
+msgid "How the deal goes (optional)"
+msgstr "Cómo se hace el trato (opcional)"
+
+msgid "Find on the board"
+msgstr "Buscar en el tablón"
+
+msgid "Enter a key or address"
+msgstr "Introducir una clave o dirección"
+
+msgid "Other ways"
+msgstr "Otras formas"
+
+msgid "Hide other ways"
+msgstr "Ocultar otras formas"
+
+msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
+msgstr "La tarjeta es un enlace de tu contacto. También se abre con un código QR: escanéalo con la cámara del teléfono."
+
+msgid "See all published contacts"
+msgstr "Ver todos los contactos publicados"
+
+msgid "Add a person, or let people find you."
+msgstr "Añade a alguien o deja que te encuentren."
+
+msgid "People will find you by name and write to you. Your key and address are not published."
+msgstr "Te encontrarán por tu nombre y te escribirán. Tu clave y tu dirección no se publican."
+
+msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
+msgstr "El tablón necesita su permiso para funcionar sin Tor: sus relés verán su IP. Puede permitirlo en el centro de conexión."
+
+msgid "Turn on the board"
+msgstr "Activar el tablón"
+
+msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
+msgstr "Los anuncios y el exchange, si están activados, también se conectarán directamente y verán su IP. Puede desactivar cada uno en el centro de conexión."
+
+msgid "always on"
+msgstr "siempre visible"

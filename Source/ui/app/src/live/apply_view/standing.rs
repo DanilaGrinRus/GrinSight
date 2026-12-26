@@ -3,7 +3,7 @@
 use super::*;
 
 /// Returns whether the balance is of the current chain, and whether the search for money still runs.
-pub(super) fn show_balance(app: &App, view: &View) -> (bool, bool) {
+pub(super) fn show_balance(app: &App, view: &View, steady: bool) -> (bool, bool) {
     // Use the same evidence as the connection centre. An old wallet snapshot
     // can still say at_tip while the chain process is unavailable or restarting.
     let current_balance = view.sync.verified_sync();
@@ -12,7 +12,12 @@ pub(super) fn show_balance(app: &App, view: &View) -> (bool, bool) {
     let searching = matches!(view.balance, Some((_, _, _, true)))
         || view.sync.search.as_ref().is_some_and(|search| search.state == "reading");
     // Only hide the amount. Keep the search indicator, holds and reservations.
-    let visible_balance = view.balance.filter(|&(n, _, _, _)| visible_amount(n, current_balance, searching));
+    // A round without an answer about the money, soon after a finished check, keeps it.
+    let balance = view.balance.or_else(|| with(|f| f.checked_balance).filter(|_| steady && !searching));
+    let visible_balance = balance.filter(|&(n, _, _, _)| visible_amount(n, current_balance, steady, searching));
+    if current_balance && !searching && view.balance.is_some() {
+        with(|f| { f.checked_at = Some(Instant::now()); f.checked_balance = view.balance; });
+    }
     if let Some((spendable, reserved, immature, _)) = visible_balance {
         app.set_balance(amount(spendable).into());
         let mut note = fill(tr("spendable · reserved {} · maturing {}", "можно тратить · в резерве {} · созревает {}"), &[&amount(reserved), &amount(immature)]);
@@ -37,7 +42,7 @@ pub(super) fn show_balance(app: &App, view: &View) -> (bool, bool) {
     // to the current snapshot, independently of the amount we can display.
     app.global::<crate::ui::Money>().set_searching(searching);
     // money that is the wallet's and cannot be spent now is said in a line of its own
-    let held = view.balance.map(|(_, reserved, immature, _)| held_line(reserved, immature, view.kept)).unwrap_or_default();
+    let held = balance.map(|(_, reserved, immature, _)| held_line(reserved, immature, view.kept)).unwrap_or_default();
     let changed = with(|f| {
         let before = f.picked.len();
         // what is gone or held meanwhile is not chosen any more
@@ -120,8 +125,12 @@ fn balance_sync_follows_the_chain_until_the_archive_is_available() {
 
 pub(super) fn show_chain(app: &App, view: &View, current_balance: bool, searching: bool, coming: bool) {
     let chain = view.sync.state.as_deref().map(|state| (state, view.sync.wallet_height, view.sync.selected_height));
-    let chain = chain.filter(|(state, _, _)| *state != "at_tip" || (view.balance.is_some() && current_balance));
-    let (chip, calm, line) = chain_chip(chain, view.sync.chain.configured, searching, coming);
+    let chain = chain.filter(|(state, _, _)| *state != "at_tip" || (view.balance.is_some() && current_balance))
+        // the words for a block on its way in serve the other short gaps too
+        .or_else(|| (coming && !current_balance).then_some(("behind", view.sync.wallet_height, view.sync.selected_height)));
+    let (chip, calm, line) = chain_chip(chain,
+        // a round in which nobody answered knows nothing about the setup either
+        view.sync.chain.configured || (coming && !view.sync.answered), searching, coming);
     // NEW BLOCK can keep the progress gauge calm. It cannot certify readiness.
     let good = calm && current_balance;
     let (time, clock, timing, elapsed, settled) = with(|f| {

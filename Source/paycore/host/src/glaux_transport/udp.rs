@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -27,6 +27,10 @@ const GOT: u8 = 2;
 const NEED: u8 = 3;
 /// How often probes and repeats go out while nothing comes back.
 const BEAT: Duration = Duration::from_millis(250);
+const REPEAT_AFTER: Duration = Duration::from_millis(125);
+/// Packets of one session waiting to be read: several whole frames. What a
+/// contact sends beyond that is lost, as on any crowded path, and asked again.
+const WAITING: usize = 512;
 /// Most sessions open at once; more signals are ignored until some end.
 pub(crate) const MAX_SESSIONS: usize = 4;
 const STUN_COOKIE: [u8; 4] = [0x21, 0x12, 0xa4, 0x42];
@@ -43,13 +47,14 @@ pub(crate) type SessionId = [u8; 16];
 struct Route {
     peer: Option<SocketAddr>,
     heard: bool,
-    inbox: Sender<Vec<u8>>,
+    inbox: SyncSender<Vec<u8>>,
 }
 
 #[derive(Default)]
 struct Table {
     sessions: BTreeMap<SessionId, Route>,
-    stun: BTreeMap<[u8; 12], Sender<SocketAddr>>,
+    // the server asked and who waits for its answer
+    stun: BTreeMap<[u8; 12], (SocketAddr, Sender<SocketAddr>)>,
 }
 
 /// The UDP socket of the listener and who may speak on it.
@@ -168,7 +173,7 @@ impl Hub {
 
     /// Agree to a session; packets for it count only from `peer` once known.
     pub(crate) fn admit(&self, id: SessionId, peer: Option<SocketAddr>) -> io::Result<Session> {
-        let (inbox, packets) = mpsc::channel();
+        let (inbox, packets) = mpsc::sync_channel(WAITING);
         let mut table = self.table.lock().map_err(|_| bad())?;
         if self.closing.load(Ordering::Acquire) {
             return Err(io::Error::new(io::ErrorKind::NotConnected, "GlauxMail UDP is closed"));
@@ -185,7 +190,7 @@ impl Hub {
             packets,
             out: None,
             out_number: 0,
-            inn: None,
+            inn: None, resent: None,
         })
     }
 
@@ -209,7 +214,7 @@ impl Hub {
             if self.closing.load(Ordering::Acquire) {
                 return None;
             }
-            table.stun.insert(transaction, answer);
+            table.stun.insert(transaction, (server, answer));
         }
         let mut request = vec![0x00, 0x01, 0x00, 0x00];
         request.extend_from_slice(&STUN_COOKIE);
@@ -252,7 +257,10 @@ fn deliver(table: &Mutex<Table>, packet: &[u8], from: SocketAddr) {
     if packet.get(4..8) == Some(&STUN_COOKIE[..]) {
         let transaction: Option<[u8; 12]> = packet.get(8..20).and_then(|t| t.try_into().ok());
         if let (Some(transaction), Some(address)) = (transaction, stun_address(packet)) {
-            if let Some(answer) = table.stun.remove(&transaction) {
+            if table.stun.get(&transaction).is_none_or(|(server, _)| *server != from) {
+                return;
+            }
+            if let Some((_, answer)) = table.stun.remove(&transaction) {
                 let _ = answer.send(address);
             }
         }
@@ -264,7 +272,7 @@ fn deliver(table: &Mutex<Table>, packet: &[u8], from: SocketAddr) {
         return;
     }
     route.heard = true;
-    let _ = route.inbox.send(packet.to_vec());
+    let _ = route.inbox.try_send(packet.to_vec());
 }
 
 fn packet_session(packet: &[u8]) -> Option<SessionId> {
@@ -330,6 +338,8 @@ pub(crate) struct Session {
     out: Option<Out>,
     out_number: u8,
     inn: Option<In>,
+    /// When pieces were last sent again at the other side's request.
+    resent: Option<Instant>,
 }
 
 impl Drop for Session {
@@ -496,7 +506,10 @@ impl Session {
                     out.done = true;
                 }
             }
-            NEED if self.out.as_ref().is_some_and(|out| out.number == p.number) => {
+            // the other side asks once in a beat; asking faster gets no more
+            NEED if self.out.as_ref().is_some_and(|out| out.number == p.number)
+                && self.resent.is_none_or(|at| at.elapsed() >= REPEAT_AFTER) => {
+                self.resent = Some(Instant::now());
                 self.resend(Some(p.payload));
             }
             _ => {}
@@ -573,7 +586,7 @@ pub(crate) fn usable_outside(address: SocketAddr) -> bool {
     match address.ip() {
         // Tests run both sides on one computer.
         IpAddr::V4(ip) if cfg!(test) && ip.is_loopback() => address.port() != 0,
-        IpAddr::V4(ip) => !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified()) && address.port() != 0,
+        IpAddr::V4(ip) => crate::glaux::reach::public_v4(ip) && address.port() != 0,
         IpAddr::V6(_) => false,
     }
 }
@@ -699,12 +712,57 @@ mod tests {
         Ok(())
     }
 
+    /// One small request must not bring the whole frame every time.
+    #[test]
+    fn a_contact_cannot_multiply_what_is_sent_again() -> TestResult {
+        let hub = Hub::open(0).checked()?;
+        let there = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).checked()?;
+        there.set_read_timeout(Some(Duration::from_millis(100))).checked()?;
+        let mut session = hub.admit(new_session().checked()?, Some(there.local_addr().checked()?)).checked()?;
+        session.out = Some(Out { number: 1, pieces: vec![vec![7; CHUNK]; 8], done: false });
+        let ask = packet(&session.id, NEED, 1, 0, 0, &[0xff]);
+        for _ in 0..20 {
+            session.take(&ask);
+        }
+        let mut buffer = [0u8; 2048];
+        let mut got = 0;
+        while there.recv_from(&mut buffer).is_ok() {
+            got += 1;
+        }
+        assert_eq!(got, 8);
+        for address in ["224.0.0.1:9", "240.0.0.1:9", "100.64.0.1:9", "192.168.1.1:9"] {
+            assert!(!usable_outside(address.parse().checked()?), "{address}");
+        }
+        assert!(usable_outside("8.8.8.8:9".parse().checked()?));
+        Ok(())
+    }
+
     #[test]
     fn sessions_are_limited() -> TestResult {
         let hub = Hub::open(0).checked()?;
         let kept: Vec<Session> = (0..MAX_SESSIONS).filter_map(|_| hub.admit(new_session()?, None).ok()).collect();
         assert_eq!(kept.len(), MAX_SESSIONS);
         assert!(hub.admit(new_session().checked()?, None).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_stun_answer_counts_only_from_the_server_that_was_asked() -> TestResult {
+        let server = SocketAddr::from(([192, 0, 2, 1], 3478));
+        let stranger = SocketAddr::from(([192, 0, 2, 2], 3478));
+        let table = Mutex::new(Table::default());
+        let (answer, answers) = mpsc::channel();
+        table.lock().map_err(|_| "table")?.stun.insert([9; 12], (server, answer));
+        let mut packet = vec![0x01, 0x01, 0x00, 0x0c];
+        packet.extend_from_slice(&STUN_COOKIE);
+        packet.extend_from_slice(&[9; 12]);
+        // XOR-MAPPED-ADDRESS
+        packet.extend_from_slice(&[0x00, 0x20, 0x00, 0x08, 0x00, 0x01, 0x81, 0x3a, 0xea, 0x12, 0xd5, 0x45]);
+        assert!(stun_address(&packet).is_some());
+        deliver(&table, &packet, stranger);
+        assert!(answers.try_recv().is_err());
+        deliver(&table, &packet, server);
+        assert!(answers.try_recv().is_ok());
         Ok(())
     }
 
@@ -718,7 +776,7 @@ mod tests {
         answer.extend_from_slice(&[0x00, 0x20, 0x00, 0x08, 0x00, 0x01, p0, p1, 203 ^ 0x21, 0x12, 113 ^ 0xa4, 7 ^ 0x42]);
         assert_eq!(stun_address(&answer), Some(SocketAddr::from(([203, 0, 113, 7], 41000))));
         assert_eq!(stun_address(answer.get(..22).unwrap_or_default()), None);
-        assert!(usable_outside(SocketAddr::from(([203, 0, 113, 7], 41000))));
+        assert!(!usable_outside(SocketAddr::from(([203, 0, 113, 7], 41000))), "an address of examples");
         assert!(!usable_outside(SocketAddr::from(([192, 168, 1, 2], 41000))));
         assert!(!usable_outside(SocketAddr::from(([100, 64, 0, 1], 0))));
     }

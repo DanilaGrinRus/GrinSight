@@ -2,7 +2,7 @@
 //! its original job. The normal sync adapter never sees a survey header.
 use super::{Answer, Request, PARALLEL};
 use crate::{net::Route, probe::Session};
-use std::net::{Shutdown, SocketAddr, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -27,7 +27,9 @@ impl Cancel {
     fn stop(&self) {
         self.stopped.store(true, Ordering::Release);
         if let Some(socket) = self.socket.lock().unwrap_or_else(|e| e.into_inner()).take() {
-            let _ = socket.shutdown(Shutdown::Both);
+            // The worker may be waiting in a read; on Windows a shutdown alone
+            // can then leave the connection open until that read ends.
+            crate::greeting::hang_up(&socket);
         }
     }
 }

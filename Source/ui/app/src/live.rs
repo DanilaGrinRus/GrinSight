@@ -260,6 +260,8 @@ enum Wait {
     /// A signed payment the network check could not send: Tor did not
     /// come up. The owner chooses what to do (O45, K192).
     Unsent(String),
+    /// Somebody's signed card, or the answer to the owner's own.
+    Card { id: String, reply: bool, name: String },
     /// Blocks since the active starting point.
     Point(u64),
     /// User confirmation for a larger historical kernel download (O90).
@@ -639,7 +641,9 @@ fn wait_of(row: &SendRow) -> Option<Wait> {
     if row.state == "awaiting_chain" && row.held {
         return Some(Wait::Sign(row.op.clone()));
     }
-    if row.state != "prepared" {
+    // Unsigned, and another copy of the wallet spent its input.
+    let unsigned = row.state == "contested" && !row.signed && (row.locked || row.session_expired);
+    if row.state != "prepared" && !unsigned {
         return None;
     }
     Some(if row.locked || row.session_expired {
@@ -734,6 +738,7 @@ struct Flow {
     ask: [usize; 3],
     contacts: Vec<ContactRec>,
     links: contact_routes::Links,
+    moved: std::collections::BTreeSet<String>,
     reach: HashMap<String, channel_health::Reach>,
     // Saved by stable key, resolved against the latest list only after other dialogs close.
     pending_comparisons: VecDeque<String>,
@@ -759,6 +764,8 @@ struct Flow {
     card_v2: Option<Arc<Zeroizing<String>>>,
     card_v2_review: Option<(String, bool)>,
     card_v2_mail: Vec<(String, Zeroizing<String>, bool)>,
+    /// Signed cards and replies that wait for the owner: id, a reply, the name on the card.
+    introductions: Vec<(String, bool, String)>,
     card_v2_selected: Option<(String, bool)>,
     card_v2_own: Option<Zeroizing<String>>,
     card_v2_merge: Option<Zeroizing<String>>,
@@ -812,6 +819,9 @@ struct Flow {
     /// stood at the tip with its money found (O47).
     opened_at: Option<Instant>,
     synced_after: Option<u64>,
+    /// When the money on screen was last of a fully checked chain, and that money.
+    checked_at: Option<Instant>,
+    checked_balance: Option<(u64, u64, u64, bool)>,
     last_chain_refresh: Option<Instant>,
     /// Height at first observation sets the lower bound of the progress gauge.
     gauge_start: Option<u64>,
@@ -1052,6 +1062,12 @@ fn end_session(app: Option<&App>) {
     if let Some(app) = app {
         card_ui::clear_v2(app);
         marketplace::clear(app);
+        // The answers of this session are dropped, and with them the end of what it ran.
+        app.set_collect_busy(false);
+        app.set_return_busy(false);
+        app.set_point_busy(false);
+        app.set_profile_search_busy(false);
+        app.set_profile_search_note(SharedString::new());
         app.set_transfer_path(SharedString::new());
         app.global::<crate::ui::CopyIn>().set_choosing(false);
         crate::event_log::clear_session(app);
@@ -1517,6 +1533,7 @@ fn remove_contacts(app: &App, keys: Vec<String>) {
         app.set_chat_lines(model(Vec::new()));
     }
     app.set_sheet_error(SharedString::new());
+    let asker = Asker::now(app);
     spawn(
         app,
         move || {
@@ -1531,9 +1548,9 @@ fn remove_contacts(app: &App, keys: Vec<String>) {
             }
             stays
         },
-        |app, out| {
+        move |app, out| {
             if let Err(e) = out {
-                answer_error(app, app.get_sheet() != 0, say(&e));
+                answer_error(app, asker.is_open(app) && app.get_sheet() != 0, say(&e));
             }
             refresh(app);
         },
@@ -1820,6 +1837,7 @@ fn install_rest(app: &App) {
         }
         app.set_sheet_busy(true);
         let asked = flow.clone();
+        let (who, what) = incoming_label(&app, id.as_deref());
         spawn(
             &app,
             move || {
@@ -1863,6 +1881,7 @@ fn install_rest(app: &App) {
                                 f.incoming.retain(|i| &i.id != id);
                             }
                         });
+                        notices::decided(app, true, &who, &what);
                         if delivery == ReplyDelivery::Accepted {
                             if open { close_sheet(app); }
                         } else if delivery == ReplyDelivery::Expired {
@@ -1901,6 +1920,7 @@ fn install_rest(app: &App) {
         };
         let Some(client) = client() else { return };
         let request = id.clone();
+        let (who, what) = incoming_label(&app, Some(&id));
         app.set_sheet_busy(true);
         spawn(&app, move || match tor_ask(&request) {
             Some(ask) => client.call("paycore.onion.decline", json!({ "id": ask }), QUICK),
@@ -1913,6 +1933,7 @@ fn install_rest(app: &App) {
                     if same { f.receive = None; }
                 });
                 if same && app.get_sheet() == 5 { close_sheet(app); }
+                notices::decided(app, false, &who, &what);
                 refresh(app);
             } else if same {
                 let why = tr("Decline was not confirmed. Check the request and retry.", "Отказ не подтверждён. Проверьте запрос и повторите попытку.");
@@ -2001,6 +2022,7 @@ fn install_rest(app: &App) {
         app.set_wait_note(SharedString::new());
         match (wait, yes) {
             (Wait::Sign(op), _) => open_sign(&app, SendFlow { op, slate_id: None }, None),
+            (Wait::Card { id, .. }, _) => card_ui::open_introduction(&app, id),
             (Wait::Point(_), _) => app.invoke_make_point(),
             (Wait::KernelHistory { op, bytes }, true) => {
                 let Some(client) = client() else { return };
@@ -2445,7 +2467,7 @@ fn name_note(c: &ContactRec, ready: bool, nostr_on: bool) -> &'static str {
     } else if !nostr_on {
         tr("Nostr is turned off.", "Nostr выключен.")
     } else if !ready {
-        tr("create a message key first (My details)", "сначала создайте ключ для сообщений («Мои реквизиты»)")
+        tr("create a message key first (My contact card)", "сначала создайте ключ для сообщений («Моя визитка»)")
     } else {
         ""
     }
@@ -2868,3 +2890,14 @@ mod gauge_tests;
 
 #[cfg(all(test, feature = "layout-audit"))]
 mod mini_compare_tests;
+
+/// Who and how much, for the journal of decisions, before the request is gone.
+fn incoming_label(app: &App, id: Option<&str>) -> (String, String) {
+    let from = id.and_then(|id| with(|f| {
+        let inc = f.incoming.iter().find(|i| i.id == id)?;
+        contact_name(&f.contacts, &inc.from)
+    }));
+    let who = from.unwrap_or_else(|| if id.and_then(tor_ask).is_some() { tr("Over Tor", "Через Tor") } else { tr("Payment", "Платёж") }.into());
+    let shown = app.get_sheet() == 5 && !app.get_in_amount().is_empty();
+    (who, if shown { format!("{} GRIN", app.get_in_amount()) } else { String::new() })
+}

@@ -449,6 +449,152 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
 }
 
 #[test]
+fn the_till_and_the_miners_have_tiles_that_turn_them_on() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::the_till_and_the_miners_have_tiles_that_turn_them_on");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let settings = app.global::<crate::ui::Settings>();
+    let saved = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = saved.clone();
+    settings.on_save(move || { count.set(count.get() + 1); true });
+    for (width, phone) in [(1280, false), (360, true)] {
+        app.global::<crate::ui::Device>().set_phone(phone);
+        window.set_size(PhysicalSize::new(width, 900));
+        settings.set_till_enabled(false);
+        settings.set_miner_enabled(false);
+        app.set_sheet(0);
+        slint::platform::update_timers_and_animations();
+        let tiles = || ElementHandle::find_by_element_id(&app, "HomeTiles::mode-tile").collect::<Vec<_>>();
+        assert!(tiles().is_empty(), "off: nothing of them on the main screen");
+        for (name, sheet) in [("Point of sale", 29), ("For miners", 30)] {
+            app.set_sheet(16);
+            slint::platform::update_timers_and_animations();
+            let row = || ElementHandle::find_by_element_id(&app, "SettingsSheet::home-tile")
+                .find(|e| e.accessible_label().is_some_and(|l| l == name)).checked();
+            assert_eq!(row()?.accessible_checked(), Some(false));
+            row()?.invoke_accessible_default_action();
+            slint::platform::update_timers_and_animations();
+            assert_eq!(row()?.accessible_checked(), Some(true));
+            assert_eq!(if sheet == 29 { settings.get_till_enabled() } else { settings.get_miner_enabled() }, true);
+            app.set_sheet(0);
+            slint::platform::update_timers_and_animations();
+            tiles().last().checked()?.invoke_accessible_default_action();
+            slint::platform::update_timers_and_animations();
+            assert_eq!(app.get_sheet(), sheet);
+        }
+    }
+    assert_eq!(saved.get(), 4);
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn hiding_the_people_tile_closes_the_open_conversation() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::hiding_the_people_tile_closes_the_open_conversation");
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 900));
+    slint::platform::update_timers_and_animations();
+    let closed = std::rc::Rc::new(std::cell::Cell::new(0));
+    let count = closed.clone();
+    app.on_chat_closed(move || count.set(count.get() + 1));
+    let settings = app.global::<crate::ui::Settings>();
+    crate::keys_tests::draw(&window);
+    // another order of the tiles closes nothing, taking the people off does
+    for (tiles, expected) in [([2, 1, 3, 4, 7, 8], 0), ([-2, 1, 3, 4, 7, 8], 1), ([1, -2, 3, 4, 7, 8], 1), ([1, 2, 3, 4, 7, 8], 1)] {
+        settings.set_home_tiles(crate::model(tiles.to_vec()));
+        slint::platform::update_timers_and_animations();
+        crate::keys_tests::draw(&window);
+        slint::platform::update_timers_and_animations();
+        assert_eq!(closed.get(), expected, "{tiles:?}");
+    }
+    app.hide()?;
+    Ok(())
+}
+
+/// What waits for the owner has its place on the main screen also while it
+/// is empty, with the way to the decisions already made.
+#[test]
+fn the_waiting_tile_is_always_there_and_leads_to_the_decisions() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::the_waiting_tile_is_always_there_and_leads_to_the_decisions");
+    use i_slint_backend_testing::ElementHandle;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let settings = app.global::<crate::ui::Settings>();
+    for width in [360, 1280] {
+        window.set_size(PhysicalSize::new(width, 1600));
+        for order in [[1, 2, 3, 4, 7, 8], [2, 3, 1, 4, 7, 8]] {
+            settings.set_home_tiles(crate::model(order.to_vec()));
+            app.global::<crate::ui::Activity>().set_open(-1);
+            app.set_waiting(crate::model(Vec::new()));
+            crate::keys_tests::draw(&window);
+            assert!(ElementHandle::find_by_accessible_label(&app, "Nothing waits for you.").next().is_some(), "{width} {order:?}");
+            ElementHandle::find_by_accessible_label(&app, "Decisions").next().ok_or("no way to the decisions")?
+                .invoke_accessible_default_action();
+            assert_eq!(app.global::<crate::ui::Activity>().get_open(), 4, "{width} {order:?}");
+            app.global::<crate::ui::Activity>().set_open(-1);
+            app.set_waiting(crate::model(vec![crate::ui::Waiting {
+                who: "Anna".into(), what: "has sent you a payment".into(), action: "Accept payment".into(), second: "Decline payment".into(),
+            }]));
+            crate::keys_tests::draw(&window);
+            ElementHandle::find_by_accessible_label(&app, "Review").next().ok_or("nothing to review")?
+                .invoke_accessible_default_action();
+            assert_eq!(app.global::<crate::ui::Activity>().get_open(), 3, "{width} {order:?}");
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
+fn help_leads_to_the_till_and_the_miner_section() -> Result<(), Box<dyn std::error::Error>> {
+    own_process!("package01_tests::help_leads_to_the_till_and_the_miner_section");
+    use slint::Model;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    crate::set_language(&app, "en");
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 800));
+    let guide = app.global::<crate::ui::WalletGuideData>();
+    let settings = app.global::<crate::ui::Settings>();
+    for (title, on_sheet, switch) in [("Point of sale", 29, "Turn on point of sale mode"), ("For miners", 30, "Show the page of miner payouts")] {
+        let topic = guide.get_topics().iter().position(|t| t.title == title && t.shown).checked()?;
+        for on in [false, true] {
+            settings.set_till_enabled(on);
+            settings.set_miner_enabled(on);
+            guide.set_chosen(i32::try_from(topic)?);
+            guide.set_open(true);
+            slint::platform::update_timers_and_animations();
+            by_id(&app, "TopicAnswer::guide-show")?.invoke_accessible_default_action();
+            slint::platform::update_timers_and_animations();
+            assert!(!guide.get_open());
+            // off: the page of settings that holds the switch; on: the place itself
+            assert_eq!(app.get_sheet(), if on { on_sheet } else { 16 });
+            if !on {
+                assert!(ElementHandle::find_by_accessible_label(&app, switch).next().is_some(), "{switch}");
+            }
+            app.set_sheet(0);
+            slint::platform::update_timers_and_animations();
+        }
+    }
+    app.hide()?;
+    Ok(())
+}
+
+#[test]
 fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box<dyn std::error::Error>> {
     own_process!("package01_tests::output_rescan_is_by_the_balance_and_requires_confirmation");
     let window = crate::keys_tests::window()?;
@@ -526,24 +672,11 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
         "Return to the release checkpoint", "Verify from the first block myself"] {
         assert!(button(&app, gone).is_err(), "{gone} is still offered");
     }
-    let saved = Rc::new(Cell::new(false));
-    let observed = saved.clone();
-    app.on_contacts_save_book(move |messages, own, password, key, wallet| observed.set(!messages && !own && password.is_empty() && !key && wallet.is_empty()));
-    let added = Rc::new(RefCell::new(Vec::<String>::new()));
-    let observed = added.clone();
-    app.on_contacts_add_book(move |text, _, _, settings| {
-        assert!(!settings, "Recovery imports contacts only");
-        observed.borrow_mut().push(text.to_string());
-    });
-    button(&app, "Save the contact book…")?.invoke_accessible_default_action();
-    assert!(saved.get());
-    assert!(button(&app, "Add these contacts").is_err());
-    button(&app, "Bring a contact book")?.invoke_accessible_default_action();
-    button(&app, "Add these contacts")?.invoke_accessible_default_action();
-    assert_eq!(*added.borrow(), [String::new()]);
-    app.set_contact_book_good(true);
-    app.set_contact_book_note("Added: 2. Already in the wallet: 1.".into());
-    assert!(ElementHandle::find_by_accessible_label(&app, "Added: 2. Already in the wallet: 1.").next().is_some());
+    assert!(button(&app, "Message key").is_err());
+    button(&app, "Other copies")?.invoke_accessible_default_action();
+    // the book is saved and brought back in its own window
+    assert!(button(&app, "Save the contact book…").is_err());
+    button(&app, "Address book")?;
     // the message key moved here from "Password and words"
     button(&app, "Message key")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 26);
@@ -576,7 +709,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
         for (width, height) in [(1280u16, 704u16), (744, 640), (360, 640)] {
             window.set_size(PhysicalSize::new(u32::from(width), u32::from(height)));
             let paint = || { crate::keys_tests::draw(&window); };
-            for (sheet, last_id) in [(16, "SettingsSheet::book-action"), (7, "SecuritySheet::delete-button")] {
+            for (sheet, last_id) in [(16, "SettingsSheet::other-copies"), (7, "SecuritySheet::delete-button")] {
                 app.set_sheet(sheet);
                 paint();
                 let panel = by_id(&app, "Sheet::panel")?;
@@ -634,6 +767,8 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                     recovery.invoke_accessible_default_action();
                     paint();
                     assert_eq!(recovery.accessible_checked(), Some(true));
+                    by_id(&app, "SettingsSheet::other-copies")?.invoke_accessible_default_action();
+                    paint();
                     assert!(by_id(&app, "SettingsSheet::tile").is_err());
                     close = dismiss.absolute_position();
                 } else {
@@ -737,14 +872,13 @@ fn settings_from_wallet_chat_and_history_offer_security_bridges_and_paths() -> R
         button(&app, "Close")?.invoke_accessible_default_action();
         button(&app, "Settings")?.invoke_accessible_default_action();
         button(&app, "Connection")?.invoke_accessible_default_action();
-        button(&app, "Tor bridges")?.invoke_accessible_default_action();
-        assert_eq!(app.get_sheet(), 12);
-        button(&app, "Close")?.invoke_accessible_default_action();
-        button(&app, "Settings")?.invoke_accessible_default_action();
-        button(&app, "Connection")?.invoke_accessible_default_action();
-        button(&app, "Sync log")?.invoke_accessible_default_action();
-        assert_eq!(app.get_sheet(), 15);
-        button(&app, "Close")?.invoke_accessible_default_action();
+        for gone in ["Tor bridges", "Nostr relays", "Sync log", "GlauxMail settings"] {
+            assert!(button(&app, gone).is_err(), "{gone} is set in the network center");
+        }
+        by_id(&app, "SettingsSheet::center-row")?.invoke_accessible_default_action();
+        let center = app.global::<crate::ui::ConnectionCheck>();
+        assert_eq!((app.get_sheet(), app.get_page(), center.get_center_open()), (0, 1, true));
+        center.set_center_open(false);
     }
     app.hide()?;
     Ok(())
@@ -787,7 +921,7 @@ fn connection_check_keeps_the_underlying_settings_visible_after_stop() -> Result
         .last()
         .ok_or_else(|| TestFailure::new("missing control \"Connection\""))?
         .invoke_accessible_default_action();
-    button(&app, "Check the connection")?.invoke_accessible_default_action();
+    check.invoke_begin();
     assert!(check.get_open());
     for action in ["Skip this way", "Stop"] {
         let control = button(&app, action)?;
@@ -797,7 +931,7 @@ fn connection_check_keeps_the_underlying_settings_visible_after_stop() -> Result
     button(&app, "Stop")?.invoke_accessible_default_action();
     assert!(!check.get_open());
     assert_eq!(app.get_sheet(), 16);
-    button(&app, "Tor bridges")?;
+    by_id(&app, "SettingsSheet::center-row")?;
     app.hide()?;
     Ok(())
 }

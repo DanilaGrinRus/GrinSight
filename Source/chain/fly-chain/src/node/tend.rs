@@ -61,6 +61,7 @@ impl Node {
         }
         self.ranges.tick(&self.chain, follow, &mut self.old, now);
         self.ranges.local_tick(&self.chain, follow, self.fetch.as_ref(), &mut self.old);
+        self.ranges.local.serve_at(archive_height(self.chain.tip().height));
         if self.ranges.local.needs_gap() {
             let archives = self.links.iter()
                 .filter(|l| super::donors::Request::HistoricalBlock.eligible(l) && self.bulk_available(l.addr,now))
@@ -189,6 +190,9 @@ impl Node {
                 }
                 Do::Announce { to, tx } => {
                     if !self.follow.as_ref().is_some_and(|f| crate::post::fits(&tx, f.live()).is_ok()) { continue; }
+                    // A node told of it may ask at once: what may be given out
+                    // is said before the first of them hears of it.
+                    self.tell_watch();
                     let mut sent = false;
                     for link in self.control_links().filter(|l| to.contains(&l.addr)) {
                         match link.peer.send_transaction(&tx) {

@@ -2,6 +2,8 @@
 //! operations. Channel evidence comes exclusively from the unlocked host.
 #[path = "rpc_actions.rs"]
 mod actions;
+#[path = "rpc_connect.rs"]
+mod connect;
 #[path = "rpc_show.rs"]
 mod display;
 #[path = "rpc_legacy.rs"]
@@ -57,6 +59,14 @@ fn recipient(text: &str) -> Result<Key> {
         .try_into()
         .map_err(|_| "recipient length")
 }
+/// Whether a working contact of this person still has another address than the
+/// card: it keeps its own until the owner changes it.
+fn address_behind(draft: &mut Draft, card: &Card, bridge: &crate::HostBridge) -> Result<bool> {
+    let saved = draft.book().lookup(card.id())?.ok_or("contact unavailable")?;
+    let c = card.channels();
+    Ok(c.grin.is_some() && bridge.core().contacts().iter()
+        .any(|known| saved.references.contains(&known.key) && known.address.is_some() && known.address != c.grin))
+}
 fn accept_qr(host: &Host, wallet: &OpenWallet, p: AcceptQr) -> Result<Value> {
     if !p.confirm_mutual {
         return Err("mutual QR confirmation required");
@@ -68,21 +78,22 @@ fn accept_qr(host: &Host, wallet: &OpenWallet, p: AcceptQr) -> Result<Value> {
         &p.password,
         p.confirm_upgrade,
         move |_, draft, s, bridge| {
-            let old = legacy::approved(bridge, &card, s, &p.merge_token, &[])?;
+            let own = connect::known(draft, &card)?;
+            let old = legacy::approved(bridge, &card, s, &p.merge_token, &own)?;
             draft
                 .book()
                 .accept(&card, Evidence::MutualQr, &old, !p.merge_token.is_empty())?;
-            let saved = draft
+            let checked = draft
                 .book()
                 .lookup(card.id())?
-                .ok_or("contact unavailable")?;
-            // The working contact keeps its own address until the owner changes it.
-            let c = card.channels();
-            let behind = c.grin.is_some() && bridge.core().contacts().iter()
-                .any(|known| saved.references.contains(&known.key) && known.address.is_some() && known.address != c.grin);
-            Ok(json!({"id":hex::encode(card.id()), "checked":saved.checked,"accepted":true,"address_behind":behind}))
+                .ok_or("contact unavailable")?
+                .checked;
+            let behind = address_behind(draft, &card, bridge)?;
+            let open = connect::reserve(draft, &card, bridge);
+            Ok((json!({"id":hex::encode(card.id()), "checked":checked,"accepted":true,"address_behind":behind}), open.then_some(card)))
         },
     )
+    .and_then(|(answer, card)| connect::finish(wallet, answer, card))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -379,6 +390,7 @@ pub(crate) fn call(host: &Host, op: &str, line: &str) -> std::result::Result<Val
         "apply_move" => actions::apply_move(host, wallet, line).map_err(bad_params),
         "words" => actions::words(host, wallet, line).map_err(bad_params),
         "compare" => actions::compare(host, wallet, line).map_err(bad_params),
+        "add" => connect::add(host, wallet, line),
         "request" => mail::send(host, wallet, line).map_err(bad_params),
         "inbox" => mail::inbox(wallet).map_err(bad_params),
         "decide" => mail::decide(host, wallet, line).map_err(bad_params),

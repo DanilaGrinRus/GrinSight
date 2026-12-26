@@ -199,7 +199,7 @@ fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
     }
     // after the first unlock: the three ways on the new wallet
     onboarding.set_open(false);
-    onboarding.set_ways_due(true);
+    onboarding.set_ways_open(true);
     fill_sample(app);
     app.set_page(1);
     app.set_sheet(0);
@@ -418,7 +418,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_board_enabled(true);
             market.set_board_phase("ready".into());
             market.set_board_route("tor".into());
-            let listing = ui::Listing { marked_sold: false, tags: "".into(),
+            let listing = ui::Listing { marked_sold: false, way: "".into(), tags: "".into(),
                 author: Default::default(),
                 id: id.clone(),
                 title: tr("Office lamp", "Настольная лампа").into(),
@@ -986,6 +986,12 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         wallet_guide.set_open(true);
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("wallet-guide.bmp"))?;
+        for (topic, name) in [(2, "receive"), (4, "delivery"), (10, "till"), (11, "miners")] {
+            wallet_guide.set_chosen(topic);
+            slint::platform::update_timers_and_animations();
+            draw(&window, &dir.join(format!("wallet-guide-{name}.bmp")))?;
+        }
+        wallet_guide.set_chosen(0);
         wallet_guide.set_open(false);
         app.set_sheet(0);
         // with Tor switched off by the owner (O42): the main screen and the options
@@ -1642,6 +1648,7 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
             shot("details")?;
             let has = |text: &str| ElementHandle::find_by_accessible_label(&app, text).next().is_some();
             assert!(!has("M5 · kernels") && !has(tr("Save all checkpoints", "Сохранить все точки")), "{lang} {width}");
+            press(tr("For experts", "Для опытных"))?;
             press(tr("What the program reports", "Что сообщает программа"))?;
             shot("details-technical")?;
             assert!(has("M5 · kernels"), "{lang} {width}");
@@ -1829,6 +1836,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
                 Ok(())
             };
             shot("deal-none")?;
+            assert!(!seen(tr("Send my card", "Отправить мою визитку")), "{lang} {width}");
             press(tr("Make a deal", "Оформить сделку"))?;
             assert_eq!((market.get_deal_sum().as_str(), market.get_deal_pays()), ("120", true), "the listing fills the deal in");
             shot("deal-new")?;
@@ -1840,6 +1848,8 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             // the actions of one deal end above the next deal
             let place = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next()
                 .map(|e| (e.absolute_position().y, e.size().height)).ok_or(format!("no {label}"));
+            press(tr("More options", "Дополнительно"))?;
+            slint::platform::update_timers_and_animations();
             let (last, height) = place(tr("Close the deal", "Закрыть сделку"))?;
             let (next, _) = place(&tr("Deal {}", "Сделка {}").replace("{}", "2"))?;
             assert!(last + height < next, "{lang} {width}: {last} + {height}, {next}");
@@ -1856,6 +1866,9 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
             assert_eq!((app.get_sheet(), app.get_send_amount().as_str(), app.get_send_to()), (1, "120", -1), "{lang} {width}");
             app.set_sheet(0);
             shot("closed")?;
+            // the conversation was drawn anew: what is seldom needed is folded again
+            if !seen(tr("Link the payment", "Привязать платёж")) { press(tr("More options", "Дополнительно"))?; }
+            slint::platform::update_timers_and_animations();
             press(tr("Link the payment", "Привязать платёж"))?;
             shot("deal-link")?;
             // one payment is free: the other two of the same sum belong to their deals
@@ -1974,7 +1987,7 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
             app.global::<ui::Commands>().set_invoice_amount("1".into());
             app.set_sheet(4);
             draw(&window, &dir.join(format!("{lang}-aurora-1440-receive-till-{on}.bmp")))?;
-            assert_eq!((found(), seen(tr("Open the till", "Открыть кассу"))), (on, on), "{lang}");
+            assert_eq!((found(), seen(tr("Open the point of sale", "Открыть кассу"))), (on, on), "{lang}");
             app.set_sheet(29);
             draw(&window, &dir.join("till-gate.bmp"))?;
             assert_eq!(seen(tr("Show to the buyer", "Показать покупателю")), on, "{lang}");
@@ -1983,10 +1996,10 @@ fn review_till() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet(16);
             app.set_live(true);
             draw(&window, &dir.join(format!("{lang}-aurora-1440-settings-till-{on}.bmp")))?;
-            let name = tr("Turn on till mode", "Включить режим кассы");
+            let name = tr("Turn on point of sale mode", "Включить режим кассы");
             let switch = || ElementHandle::find_by_accessible_label(&app, name).find(|item| item.accessible_checkable() == Some(true));
             assert_eq!(switch().ok_or("the switch of the till")?.accessible_checked(), Some(on), "{lang}");
-            assert_eq!(seen(tr("Open the till", "Открыть кассу")), on, "{lang}: the way to the till");
+            assert_eq!(seen(tr("Open the point of sale", "Открыть кассу")), on, "{lang}: the way to the till");
             switch().ok_or("the switch of the till")?.invoke_accessible_default_action();
             assert_eq!(settings.get_till_enabled(), !on, "{lang}: a press changes it");
             settings.set_till_enabled(on);

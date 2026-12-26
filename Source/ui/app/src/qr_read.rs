@@ -95,7 +95,7 @@ fn codes(grey: &GrayImage) -> Result<String, Why> {
     let mut sizes = Vec::new();
     for size in [1600u32, 3200, 900] {
         if longest > size {
-            let scaled = |side: u32| u32::try_from(u64::from(side).saturating_mul(u64::from(size)) / u64::from(longest.max(1))).unwrap_or(1).max(1);
+            let scaled = |side: u32| u64::from(side).saturating_mul(u64::from(size)).checked_div(u64::from(longest)).and_then(|n| u32::try_from(n).ok()).unwrap_or(1).max(1);
             sizes.push(imageops::thumbnail(grey, scaled(grey.width()), scaled(grey.height())));
         }
     }

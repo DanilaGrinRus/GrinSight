@@ -818,6 +818,15 @@ diff -ruN a2/grin-wallet-upstream/libwallet/src/slatepack/types.rs b2/grin-walle
  		};
  		let mut decrypted = vec![];
  		let mut reader = decryptor.decrypt(std::iter::once(&key as &dyn age::Identity))?;
+@@ -372,7 +374,7 @@
+ 					return Err(ser::Error::CorruptedData);
+ 				}
+ 			};
+-			bytes_to_payload -= len;
++			bytes_to_payload = bytes_to_payload.checked_sub(len).ok_or(ser::Error::CorruptedData)?;
+ 			Some(addr)
+ 		} else {
+ 			None
 @@ -549,11 +551,13 @@
  impl Writeable for SlatepackEncMetadataBin {
  	fn write<W: Writer>(&self, writer: &mut W) -> Result<(), ser::Error> {

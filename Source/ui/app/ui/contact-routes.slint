@@ -7,7 +7,7 @@ export struct ContactEndpoint {
     pay-ready: bool, tor-ready: bool,
     pay-stats: string, tor-stats: string, chat-stats: string,
     pay-cooling: bool, tor-cooling: bool, chat-cooling: bool,
-    mode: int, available: bool, i2p: bool, route: string, reason: string,
+    mismatch: bool, mode: int, available: bool, i2p: bool, route: string, reason: string,
     key: string, glaux: bool, nostr: bool, chat-down: bool, peer: int, address: string, unread: int,
 }
 
@@ -70,6 +70,12 @@ export global ContactRoutes {
         if has-g && !self.rows[g].pay-cooling { return "GlauxMail"; }
         return has-n ? "Nostr" : has-t ? "Tor" : has-g ? "GlauxMail" : "";
     }
+    // Another conversation of the same person that works while this one does not.
+    public pure function better(i: int) -> int {
+        if self.peer(i) < 0 || self.rows[i].mode != 0 || self.chat-ready(i) { return -1; }
+        let other = self.automatic(i);
+        return other != i && self.chat-ready(other) ? other : -1;
+    }
     public pure function preferred(i: int) -> int {
         if self.peer(i) < 0 { return i; }
         let g = self.rows[i].glaux ? i : self.peer(i);
@@ -99,79 +105,6 @@ export global ContactRoutes {
     in property <string> editing-name;
     in property <bool> linked;
     callback change(LinkChoice, bool);
-}
-
-export component ChatChannels inherits VerticalLayout {
-    in property <int> current;
-    in property <bool> busy;
-    callback choose(int);
-    callback edit();
-    private property <bool> expanded;
-    private property <int> other: ContactRoutes.peer(root.current);
-    private property <bool> glaux: ContactRoutes.chat(root.current) && ContactRoutes.rows[root.current].glaux;
-    private property <int> n: root.glaux ? root.other : root.current;
-    private property <int> g: root.glaux ? root.current : root.other;
-    private property <int> mode: root.other < 0 ? 0 : ContactRoutes.rows[root.current].mode;
-    private property <int> suggested: ContactRoutes.automatic(root.current);
-    function select(mode: int) {
-        if !root.busy && root.other >= 0 {
-            ContactRoutes.prefer(ContactRoutes.rows[root.current].key, mode);
-            root.expanded = false;
-            let target = mode == 0 ? ContactRoutes.automatic(root.current) : mode == 1 ? root.g : root.n;
-            if target != root.current { root.choose(target); }
-        }
-    }
-    changed current => { root.expanded = false; }
-    padding-left: 8px; padding-right: 8px; spacing: 4px;
-    Btn {
-        size: S; kind: outline; elide-label: true;
-        text: @tr("Chat via") + " · " + (root.glaux ? "GlauxMail" : "Nostr")
-            + (root.other >= 0 && root.mode == 0 ? " · " + @tr("Auto") : "") + "  ⌄";
-        enabled: !root.busy;
-        clicked => { root.expanded = !root.expanded; }
-    }
-    if root.other >= 0 && root.mode == 0 && !root.expanded
-        && (root.suggested != root.current || !ContactRoutes.chat-ready(root.current)): Muted {
-        text: !ContactRoutes.chat-ready(root.suggested) ? @tr("Auto") + " · " + @tr("Unavailable")
-            : (ContactRoutes.chat-ready(root.current) ? @tr("Recommended") : (root.glaux ? "GlauxMail" : "Nostr") + " · " + @tr("Unavailable"))
-            + " → " + (root.suggested == root.n ? "Nostr" : "GlauxMail");
-        wrap: word-wrap;
-    }
-    if root.expanded: VerticalLayout {
-        spacing: 4px;
-        if root.other >= 0: Btn {
-            size: S; kind: root.mode == 0 ? tonal : outline;
-            text: @tr("Auto") + " · " + (!ContactRoutes.chat-ready(root.suggested) ? @tr("Unavailable")
-                : root.suggested == root.n ? "Nostr" : "GlauxMail");
-            enabled: !root.busy && ContactRoutes.chat-ready(root.suggested); clicked => { root.select(0); }
-        }
-        for i in [root.n, root.g]: VerticalLayout {
-            private property <bool> valid: ContactRoutes.chat(i);
-            private property <bool> g: self.valid && ContactRoutes.rows[i].glaux;
-            private property <string> route: self.valid ? ContactRoutes.rows[i].route : "";
-            if self.valid: Btn {
-                size: S; kind: (parent.g ? root.mode == 1 : root.mode == 2) ? tonal : outline;
-                text: (parent.g ? @tr("GlauxMail only") : @tr("Nostr only")) + ContactRoutes.badge(i);
-                enabled: !root.busy && root.other >= 0;
-                clicked => { root.select(parent.g ? 1 : 2); }
-            }
-            if self.valid: Muted {
-                private property <bool> direct-risk: ContactRoutes.direct-risk(i);
-                color: self.direct-risk ? Theme.warn : Theme.muted;
-                text: (self.direct-risk ? Theme.caution : "") + (!ContactRoutes.chat-ready(i) ? @tr("Unavailable")
-                    : parent.g ? @tr("Ready") : ContactRoutes.rows[i].reason)
-                    + (!ContactRoutes.chat-ready(i) && ContactRoutes.rows[i].reason != "" ? " · " + ContactRoutes.rows[i].reason : "")
-                    + (!ContactRoutes.rows[i].available ? ""
-                    : ContactRoutes.rows[i].i2p ? " · I2P"
-                    : parent.route == "tor" ? " · " + @tr("via Tor")
-                    : parent.route == "socks5" ? " · SOCKS5" : self.direct-risk ? " · " + @tr("IP may be visible") : "")
-                    + (ContactRoutes.rows[i].chat-stats == "" ? "" : "\n" + ContactRoutes.rows[i].chat-stats);
-                wrap: word-wrap;
-            }
-        }
-        if root.other < 0: Muted { text: @tr("Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."); }
-        if root.other < 0 && !root.glaux: Btn { size: S; text: @tr("Link contacts"); enabled: !root.busy; clicked => { root.edit(); } }
-    }
 }
 
 export component LinkChannels inherits VerticalLayout {

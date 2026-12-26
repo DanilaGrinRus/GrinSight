@@ -140,6 +140,19 @@ fn reconcile_wallet_status(kind: Kind, status: &Value) -> Option<Stage> {
     }
 }
 
+fn receive_status(bridge: &mut dyn Wallet, id: &str) -> Option<Value> {
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"paycore.receive.status","params":{"slate_id":id}});
+    serde_json::from_str(&bridge.call(&request.to_string())).ok()
+}
+
+fn not_found(reply: &Value) -> bool {
+    reply.pointer("/error/code").and_then(Value::as_i64) == Some(-32012)
+}
+
+fn never_received(bridge: &mut dyn Wallet, id: &str) -> bool {
+    receive_status(bridge, id).is_some_and(|reply| not_found(&reply))
+}
+
 /// What the wallet knows now of a withdrawal the exchange never answered for.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum Incoming {
@@ -151,11 +164,8 @@ pub(super) enum Incoming {
 }
 
 pub(super) fn incoming(bridge: &mut dyn Wallet, id: &str) -> Incoming {
-    let request = json!({"jsonrpc":"2.0","id":1,"method":"paycore.receive.status","params":{"slate_id":id}});
-    let Ok(reply) = serde_json::from_str::<Value>(&bridge.call(&request.to_string())) else {
-        return Incoming::Unsettled;
-    };
-    if reply.pointer("/error/code").and_then(Value::as_i64) == Some(-32012) {
+    let Some(reply) = receive_status(bridge, id) else { return Incoming::Unsettled };
+    if not_found(&reply) {
         return Incoming::Absent;
     }
     let Some(status) = reply.get("result") else { return Incoming::Unsettled };
@@ -344,6 +354,10 @@ pub(super) fn check_offer(
         || amount != nano(offer.receive)
     {
         return Err(bad_params("exchange withdrawal Slatepack"));
+    }
+    // An earlier payment with the same sum would later answer for this one.
+    if !never_received(bridge, &id) {
+        return Err(bad_params("exchange withdrawal repeated"));
     }
     Ok(id)
 }

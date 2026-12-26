@@ -160,12 +160,22 @@ fn open_readonly(path: &Path) -> io::Result<File> {
         use std::os::windows::fs::OpenOptionsExt;
         options.share_mode(1).custom_flags(0x0020_0000); // FILE_SHARE_READ | OPEN_REPARSE_POINT (flags)
     }
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+        options.custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32);
+    }
     let file = options.open(path)?;
+    // the path was checked above; what was opened must still be a file
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::other("expected a plain update file"));
+    }
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
         let meta = file.metadata()?;
-        if !meta.is_file() || meta.file_attributes() & 0x400 != 0 {
+        if meta.file_attributes() & 0x400 != 0 {
             return Err(io::Error::other("expected a plain update file"));
         }
     }

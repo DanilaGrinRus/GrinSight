@@ -45,12 +45,12 @@ fn board_mobile_filters_tabs_and_price_order() -> Result<(), Box<dyn std::error:
         saved, row("Desk", "10", "30", "buy"), row("Chair", "", "40", "sell"),
         row("Other", "1", "10", "people"),
     ]));
-    let sorted = |order| m.invoke_board_rows(m.get_feed(), "".into(), "".into(), "".into(), false, false, false, order)
+    let sorted = |order| m.invoke_board_rows(m.get_feed(), "".into(), "".into(), "".into(), "".into(), false, false, false, order)
         .iter().map(|r| r.title.to_string()).collect::<Vec<_>>();
     assert_eq!(sorted(0), ["Chair", "Desk", "Lamp"]);
     assert_eq!(sorted(1), ["Lamp", "Desk", "Chair"]);
     assert_eq!(sorted(2), ["Desk", "Lamp", "Chair"]);
-    assert_eq!(m.invoke_board_rows(m.get_feed(), " LAM ".into(), "oslo".into(), "sell".into(),
+    assert_eq!(m.invoke_board_rows(m.get_feed(), " LAM ".into(), "oslo".into(), "sell".into(), "".into(),
         false, false, false, 0).row_count(), 1);
     app.show()?;
     let paint = |width: u32| {
@@ -302,6 +302,23 @@ fn only_a_board_grant_allows_direct_actions_without_repeat_prompts(
     assert!(!m.get_direct_allowed());
     paint();
     assert!(button(&app, "Allow direct classifieds").is_err());
+    // the board that waits for a permission says so and leads to it
+    m.set_modules_open(false);
+    m.set_tab(0);
+    app.global::<Device>().set_phone(false);
+    window.set_size(PhysicalSize::new(1280, 1400));
+    paint();
+    assert!(button(&app, "Board · Off").is_err());
+    requested.set(0);
+    button(&app, "Board · Permission needed")?.invoke_accessible_default_action();
+    assert_eq!(requested.get(), 5);
+    assert_eq!(configured.borrow().as_slice(), &[] as &[(String, bool)]);
+    assert!(!m.get_modules_open(), "the way to the permission, not the board");
+    check.set_center_open(false);
+    app.global::<Device>().set_phone(true);
+    window.set_size(PhysicalSize::new(360, 800));
+    m.invoke_open_service(1);
+    paint();
     m.invoke_confirm_board("extend".into(), "listing".into());
     assert!(sent.borrow().is_empty());
     m.set_direct_allowed(true);
@@ -375,7 +392,7 @@ fn phone_classified_composer_preserves_price_place_tags_and_notification_choice(
     paint();
     input(&app, "Listing title")?.set_accessible_value("Used camera");
     input(&app, "Description")?.set_accessible_value("Still works.");
-    input(&app, "Price in GRIN")?.set_accessible_value("120");
+    in_scroll(&app, "Price in GRIN", input, &paint)?.set_accessible_value("120");
     // Selecting an icon and editing the preview never publish a listing.
     paint();
     assert_eq!(m.invoke_board_icons().row_count(), 40);
@@ -1249,7 +1266,6 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
         assert!(control.size().height >= 36., "{name} is too small to press");
     }
     assert!(button(&app, "Settings").is_err());
-    assert!(button(&app, "My contact card").is_err());
     assert!(ElementHandle::find_by_accessible_label(&app, "v0.4.9").next().is_none());
     button(&app, "Payments")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 21);
@@ -1263,7 +1279,7 @@ fn the_phone_bar_picks_the_part_of_the_wallet_page() -> Result<(), Box<dyn std::
     for name in ["Connection", "Details", "Problems", "Manage coins", "Settings", "Help"] {
         assert!(inside(&button(&app, name)?), "{name} leaves the screen");
     }
-    button(&app, "My contact card")?;
+    button(&app, "Show the card and its QR code")?;
     assert!(button(&app, "Send").is_err());
     button(&app, "Settings")?.invoke_accessible_default_action();
     assert_eq!(app.get_sheet(), 16);
@@ -1316,8 +1332,11 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     });
     let restored = Rc::new(RefCell::new(Vec::<String>::new()));
     app.on_restore({
-        let restored = restored.clone();
-        move |words, _, _, _| restored.borrow_mut().push(words.to_string())
+        let (restored, weak) = (restored.clone(), app.as_weak());
+        move |words, _, _, _| {
+            restored.borrow_mut().push(words.to_string());
+            if let Some(app) = weak.upgrade() { app.set_busy(true); }
+        }
     });
     app.show()?;
     window.set_size(PhysicalSize::new(390, 844));
@@ -1419,6 +1438,8 @@ fn on_a_phone_wallet_words_are_typed_on_the_wallets_own_keys() -> Result<(), Box
     }
     button(&app, "Restore")?.invoke_accessible_default_action();
     assert_eq!(*restored.borrow(), ["zone zoo"]);
+    paint();
+    app.set_busy(false);
     paint();
     assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
     // the phone's keyboard stays available for those who paste, and says what it costs
@@ -1548,8 +1569,12 @@ fn on_a_computer_pasted_words_take_their_numbered_places() -> Result<(), Box<dyn
     app.global::<Device>().set_phone(false);
     let restored = Rc::new(RefCell::new(Vec::<String>::new()));
     app.on_restore({
-        let restored = restored.clone();
-        move |words, _, _, _| restored.borrow_mut().push(words.to_string())
+        let (restored, weak) = (restored.clone(), app.as_weak());
+        move |words, _, _, _| {
+            restored.borrow_mut().push(words.to_string());
+            // the first time it is refused at once, as for a mistake in the password
+            if let (Some(app), true) = (weak.upgrade(), restored.borrow().len() > 1) { app.set_busy(true); }
+        }
     });
     app.set_page(3);
     app.show()?;
@@ -1590,7 +1615,10 @@ fn on_a_computer_pasted_words_take_their_numbered_places() -> Result<(), Box<dyn
         paint();
     }
     button(&app, "Restore")?.invoke_accessible_default_action();
-    assert_eq!(*restored.borrow(), [list.join(" ")]);
+    paint();
+    assert!(ElementHandle::find_by_accessible_label(&app, "24 / 24").next().is_some(), "a refusal leaves the words");
+    button(&app, "Restore")?.invoke_accessible_default_action();
+    assert_eq!(*restored.borrow(), [list.join(" "), list.join(" ")]);
     paint();
     assert!(ElementHandle::find_by_accessible_label(&app, "0 / 24").next().is_some());
     app.hide()?;

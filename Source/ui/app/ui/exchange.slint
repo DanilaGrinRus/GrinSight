@@ -485,7 +485,7 @@ component OrderNotes inherits VerticalLayout {
         color: Theme.state-ok;
     }
     if Marketplace.placed-state == "unknown": MarketText {
-        text: Marketplace.error-text("outcome_unknown") + " " + @tr("Check this order before placing another one.");
+        text: @tr("The order outcome is unknown.") + " " + @tr("Check this order before placing another one.");
         color: Theme.warn;
     }
     if Marketplace.placed-state == "rejected": MarketText { text: Marketplace.error-text("rejected"); color: Theme.warn; }
@@ -540,7 +540,7 @@ component ExchangeExplanation inherits Card {
         for step[index] in [
             @tr("Deposit: the exchange replies with a Slatepack. The wallet checks the amount and finalizes it."),
             @tr("Order: choose your limit. There are no market orders."),
-            @tr("Execution: watch partial fills. The remainder is cancelled at the deadline."),
+            @tr("Execution: watch partial fills. The remainder waits in the book until you cancel it."),
             @tr("Withdrawal: enter a fresh 2FA code. The wallet checks the amount, fee and offer expiry."),
         ]: HorizontalLayout {
             spacing: 8px;

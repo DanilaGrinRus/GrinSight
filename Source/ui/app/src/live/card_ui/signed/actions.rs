@@ -150,21 +150,24 @@ fn inspect(client: &Client, testnet: bool, kind: i32, link: Zeroizing<String>, r
     Some(Pending {kind,from,to,link,record,note,known})
 }
 
-fn sign(client: &Client, p: Pending, password: Zeroizing<String>) -> Option<String> {
+/// `Err(true)`: whether the contact has moved is not known.
+fn sign(client: &Client, p: Pending, password: Zeroizing<String>) -> Result<String, bool> {
     let params = json!({"from":p.from, "to":p.to, "confirm_identity_only":true});
     let (v, field, size) = match p.kind {
-        1 => (client.call_secret("host.contact_v2.propose_move", params, "password", &password, SLOW).ok()?, "offer",188),
-        2 => (client.call_secrets("host.contact_v2.countersign_move", params, &[("offer",p.record.as_str()),("password",password.as_str())], SLOW).ok()?, "record",274),
+        1 => (client.call_secret("host.contact_v2.propose_move", params, "password", &password, SLOW).map_err(|_| false)?, "offer",188),
+        2 => (client.call_secrets("host.contact_v2.countersign_move", params, &[("offer",p.record.as_str()),("password",password.as_str())], SLOW).map_err(|_| false)?, "record",274),
         3 => {
             let v = client.call_secrets("host.contact_v2.apply_move", json!({"confirm_move":true}),
-                &[("link",p.link.as_str()),("record",p.record.as_str()),("password",password.as_str())], SLOW).ok()?;
-            return (v.get("id")?.as_str()? == p.to && v.get("moved")?.as_bool()?
-                && !v.get("checked")?.as_bool()?).then(String::new);
+                &[("link",p.link.as_str()),("record",p.record.as_str()),("password",password.as_str())], SLOW)
+                .map_err(|e| matches!(e, CallError::Timeout | CallError::Gone))?;
+            return (v.get("id").and_then(Value::as_str) == Some(p.to.as_str())
+                && v.get("moved").and_then(Value::as_bool) == Some(true)
+                && v.get("checked").and_then(Value::as_bool) == Some(false)).then(String::new).ok_or(true);
         }
-        _ => return None,
+        _ => return Err(false),
     };
-    let out = v.get(field)?.as_str()?;
-    (out.len() == size && out.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b,b'-'|b'_'))).then(|| out.to_owned())
+    let out = v.get(field).and_then(Value::as_str).ok_or(false)?;
+    (out.len() == size && out.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b,b'-'|b'_'))).then(|| out.to_owned()).ok_or(false)
 }
 
 fn relocate(app: &App, kind: i32, link: &str, record: &str, password: &str, consent: bool) {
@@ -181,7 +184,12 @@ fn relocate(app: &App, kind: i32, link: &str, record: &str, password: &str, cons
         spawn(app, move || sign(&client,p,password), move |app, result| {
             if !issue::current_tool(app, 3, &ticket) { return; }
             app.set_sheet_busy(false);
-            let Some(out) = result else { return invalid(app) };
+            let out = match result {
+                Ok(out) => out,
+                Err(false) => return invalid(app),
+                // the move may have been saved before the answer was lost
+                Err(true) => return sheet_error(app, tr("Saving was not confirmed. Check the address book before retrying.", "Сохранение не подтверждено. Перед повтором проверьте адресную книгу.")),
+            };
             with(|f| f.card_v2_move = None);
             app.set_contact_v2_output(out.into());
             app.set_contact_v2_match(1);

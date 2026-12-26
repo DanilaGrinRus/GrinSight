@@ -92,6 +92,58 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         self.mailboxes.people.get(key).map(|channel| channel.id)
     }
 
+    /// The person of these keys has just moved: the words of the address the
+    /// contacts keep may be in other hands, so it is taken out of them and of
+    /// the records linked with them. An address the new card names stays.
+    pub fn forget_left_addresses(&mut self, before: &PersonRoutes, now: &PersonRoutes) -> bool {
+        let mut done = true;
+        for contact in self.left_by(before, now) {
+            let taken = if contact.glaux_invite.is_some() {
+                self.core.contact_edit_glaux(contact.key, &contact.name, None)
+            } else {
+                self.core.contact_set(contact.key, &contact.name, None)
+            };
+            done &= taken.is_ok();
+        }
+        done
+    }
+
+    /// The contacts with an address that the change from `before` to `now` leaves.
+    fn left_by(&self, before: &PersonRoutes, now: &PersonRoutes) -> Vec<fly_paycore_wallet::Contact> {
+        // the new address of a key whose person became another one
+        let moved = |key: &[u8; 32]| {
+            let (old, new) = (before.get(key)?, now.get(key)?);
+            (old.id != new.id).then_some(new.address)
+        };
+        let mut contacts = self.core.contacts();
+        contacts.retain(|contact| {
+            let to = moved(&contact.key).or_else(|| self.core.contact_linked_key(&contact.key).and_then(|key| moved(&key)));
+            contact.address.is_some() && to.is_some_and(|to| to != contact.address)
+        });
+        contacts
+    }
+
+    /// Whether the contact has another address than the card of a person who
+    /// moved. A move made by an earlier version left the old one in place.
+    pub(crate) fn left_address(&self, contact: &fly_paycore_wallet::Contact) -> bool {
+        let people = &self.mailboxes.people;
+        let left = |key: &[u8; 32]| people.get(key).is_some_and(|person| {
+            person.moved && person.address.is_some() && person.address != contact.address
+        });
+        contact.address.is_some() && match people.get(&contact.key) {
+            Some(_) => left(&contact.key),
+            // a record outside the book has the address of the one it is linked with
+            None => self.core.contact_linked_key(&contact.key).is_some_and(|key| left(&key)),
+        }
+    }
+
+    /// Whether contacts have this address and each of them has left it.
+    pub(crate) fn only_a_left_address(&self, address: &[u8; 32]) -> bool {
+        let contacts = self.core.contacts();
+        let mut left = contacts.iter().filter(|c| c.address.as_ref() == Some(address)).map(|c| self.left_address(c)).peekable();
+        left.peek().is_some() && left.all(|left| left)
+    }
+
     /// Materialize a newly approved route without overwriting a wallet record.
     /// The address book must already have committed its authenticated reference.
     pub fn enable_person_i2p(
@@ -144,8 +196,13 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                     &expected == next
                 })
             });
+        // Over Tor a prepared payment waits for no contact, only for the address.
+        let left = self.left_by(current, proposed);
+        let prepared = !left.is_empty() && self.core.sends().iter().any(|(op, ..)| {
+            self.core.prepared_slate(op).is_ok_and(|slate| slate.receiver.is_some() && left.iter().any(|c| c.address == slate.receiver))
+        });
         revocations_only
-            || (self.approvals.is_empty()
+            || (!prepared && self.approvals.is_empty()
                 && self.core.message_pending().is_empty()
                 && self.core.delivery_contacts().is_empty()
                 && self.core.held_ops().is_empty())

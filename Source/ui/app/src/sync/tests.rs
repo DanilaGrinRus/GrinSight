@@ -856,7 +856,7 @@ fn the_state_of_tor_is_explicit() {
     assert_eq!(tor_lines(&f, false).0, ("Tor for messages: connecting…".to_string(), false));
     // without a message key the transport is not started: that is said, and "Problems" is not pointed at
     f.transport.phase = "none".into();
-    assert_eq!(tor_lines(&f, false).0, ("Tor for messages: not started — create a message key under My details".to_string(), false));
+    assert_eq!(tor_lines(&f, false).0, ("Tor for messages: not started — create a message key under My contact card".to_string(), false));
     f.transport.phase = "down".into();
     assert!(!tor_lines(&f, false).0 .1);
     f.transport = Part::default();

@@ -1,4 +1,4 @@
-import { Divider, Btn, BtnKind, Muted, Icons, IconBtn } from "parts.slint";
+import { Drawing, Divider, Btn, BtnKind, Muted, Icons, IconBtn } from "parts.slint";
 import { Device, Theme, Files, Settings } from "theme.slint";
 import { Marketplace } from "marketplace.slint";
 import { ChatRequests } from "request-state.slint";
@@ -18,14 +18,11 @@ component GrinMedallion inherits Rectangle {
         border-width: 2.6px;
         border-color: #101010;
     }
-    Path {
-        width: 52px; height: 52px;
-        viewbox-width: 52; viewbox-height: 52;
-        commands: "M 12 24 L 15 15 L 18 21 L 21 15 L 24 24 M 28 15 L 31 24 L 34 18 L 37 24 L 40 15 M 12 29 C 16 42 36 42 40 29";
-        stroke: #101010;
+    Drawing {
+        size: 52px; box: 52;
+        outline: "M 12 24 L 15 15 L 18 21 L 21 15 L 24 24 M 28 15 L 31 24 L 34 18 L 37 24 L 40 15 M 12 29 C 16 42 36 42 40 29";
+        tint: #101010;
         stroke-width: 2.8px;
-        stroke-line-cap: round;
-        fill: transparent;
     }
 }
 
@@ -69,7 +66,7 @@ export component ContactCardFace inherits Rectangle {
     private property <bool> editing;
     VerticalLayout {
         if root.key == "": Muted {
-            text: @tr("Create a Nostr message key in My details to make a contact card.");
+            text: @tr("Create a Nostr message key first: the button is in “My contact card” on the main screen.");
         }
         if root.key != "": VerticalLayout {
             spacing: 14px;
@@ -143,7 +140,7 @@ export component ContactCardFace inherits Rectangle {
                                 clicked => { Settings.card-name = root.card-name; Settings.save(); root.editing = false; }
                             }
                         }
-                        if root.link == "": Muted {
+                        if root.plain-link == "": Muted {
                             text: Theme.caution + @tr("Enter a name of 1 to 40 characters without line breaks or control characters.");
                             color: Theme.warn;
                         }
@@ -318,7 +315,7 @@ export component ContactCardFace inherits Rectangle {
                     horizontal-stretch: 1;
                 }
             }
-            if Marketplace.show-publish-wait: Muted { text: Marketplace.board-wait; font-size: 12px; }
+            if Marketplace.show-publish-wait: Muted { text: Marketplace.board-phase == "consent" ? Marketplace.board-permission : Marketplace.board-wait; font-size: 12px; wrap: word-wrap; }
             if root.file-note != "": Muted { text: root.file-note; font-size: 12px; }
             if Files.export-kind == "qr" && Files.export-note != "": Muted { text: Files.export-note; font-size: 12px; }
             Muted { text: @tr("The card is a short text. Someone with GrinSight pastes it, takes it from a file or scans the QR code with a phone; no website is needed."); font-size: 12px; }

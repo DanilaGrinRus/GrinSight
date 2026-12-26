@@ -497,13 +497,13 @@ export component AddressLine inherits Rectangle {
             alignment: start;
             spacing: 8px;
             Btn {
-                size: S;
+                size: S; wrap-label: true;
                 text: copied ? @tr("Address copied") : @tr("Copy the address");
                 leading-icon: copied ? Icons.tick : Icons.copy;
                 clicked => { root.copy-value(); }
             }
             if root.with-qr: Btn {
-                size: S;
+                size: S; wrap-label: true; min-width: root.as-qr ? 0px : self.preferred-width;
                 text: root.as-qr ? @tr("Hide the QR code") : @tr("QR code");
                 clicked => { root.as-qr = !root.as-qr; }
             }
@@ -1008,9 +1008,9 @@ export component CreatePage inherits Rectangle {
             alignment: center;
             spacing: 14px;
             HorizontalLayout { alignment: center; Logo { width: 48px; height: 54px; } }
-            Text {
+            create-title := Text {
                 text: step == 0 ? @tr("New wallet") : step == 1 ? @tr("Your recovery words") : @tr("Let's check the words are written down");
-                color: Theme.text; font-size: Device.phone && step == 2 ? 22px : 26px; font-weight: 700; horizontal-alignment: center; wrap: Device.phone ? word-wrap : no-wrap;
+                color: Theme.text; font-size: Device.phone && step == 2 ? 22px : 26px; font-weight: 700; horizontal-alignment: center; min-width: 0px; wrap: word-wrap;
             }
             if step == 0: Muted {
                 text: (root.testnet ? @tr("Testnet. ") : @tr("Mainnet. ")) + (Device.phone
@@ -1026,7 +1026,14 @@ export component CreatePage inherits Rectangle {
                     hint: @tr("Repeat the password");
                     password-field: true;
                     text <=> root.pw2;
-                    accepted => { root.make(root.pw1, root.pw2, root.allow-short-password); }
+                    accepted => {
+                        if !root.busy {
+                            root.error = "";
+                            root.make(root.pw1, root.pw2, root.allow-short-password);
+                            root.pw1 = "";
+                            root.pw2 = "";
+                        }
+                    }
                 }
                 Explained { small: true; title: @tr("Which characters a password may have"); words: @tr("Any characters will do: letters of any language, digits, signs and spaces. Capital and small letters differ."); }
                 ShortPasswordChoice {
@@ -1278,7 +1285,8 @@ export component RestorePage inherits Rectangle {
     changed cells => { root.words = Words.joined(root.cells); }
     // 0.5.2: 12, 18 or 24 words
     property <int> count: 24;
-    changed count => { root.cells = Words.resized(root.cells, root.count); }
+    // on the phone the words are not in the cells: new cells would erase them
+    changed count => { if !Device.phone { root.cells = Words.resized(root.cells, root.count); } }
     Ground { }
     restore-scroll := ScrollView {
         // Keep the wheel active in the margins as well as over the fields.
@@ -1365,7 +1373,7 @@ export component RestorePage inherits Rectangle {
                 alignment: start;
                 spacing: 8px;
                 if root.entered.length >= root.count: Btn { size: S; enabled: !root.busy; text: @tr("Erase the last word"); clicked => { root.words = Words.fewer(root.words); } }
-                Btn { size: S; enabled: !root.busy; text: @tr("Type or paste with the phone's keyboard"); clicked => { root.typing = ""; root.own-keys = false; } }
+                Btn { size: S; wrap-label: true; enabled: !root.busy; text: @tr("Type or paste with the phone's keyboard"); clicked => { root.typing = ""; root.own-keys = false; } }
             }
             r1 := Field { label: @tr("New password"); hint: Device.phone ? @tr("Password for this phone") : @tr("Password for this computer"); password-field: true; text <=> root.pw1; accepted => { r2.focus-it(); } }
             r2 := Field { label: @tr("Once more"); hint: @tr("Repeat the password"); password-field: true; text <=> root.pw2; }
@@ -1423,11 +1431,14 @@ export component RestorePage inherits Rectangle {
                     if (!root.busy) {
                         root.error = "";
                         root.restore(root.words, root.pw1, root.pw2, root.allow-short-password);
-                        root.cells = Words.spread(root.cells, -1, "");
-                        root.words = "";
-                        root.typing = "";
-                        root.pw1 = "";
-                        root.pw2 = "";
+                        // refused at once, a mistake in the password for one: the words stay
+                        if root.busy {
+                            root.cells = Words.spread(root.cells, -1, "");
+                            root.words = "";
+                            root.typing = "";
+                            root.pw1 = "";
+                            root.pw2 = "";
+                        }
                     }
                 }
             }

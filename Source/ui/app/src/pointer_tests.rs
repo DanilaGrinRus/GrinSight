@@ -55,6 +55,65 @@ fn tap_in(app: &App, target: ElementHandle, offset: LogicalPosition) {
     slint::platform::update_timers_and_animations();
 }
 
+/// The main screen stays drawn under the page «People»: a press in an empty
+/// place of the page opened a payment of the feed below.
+#[test]
+fn presses_on_the_people_page_never_reach_the_feed_under_it() -> UiResult {
+    crate::package01_tests::own_process!("pointer_tests::presses_on_the_people_page_never_reach_the_feed_under_it");
+    let window = window()?;
+    let app = App::new()?;
+    app.set_live(true);
+    app.set_page(1);
+    app.set_all_ops(crate::model((0..8).map(|i| crate::ui::OpLine {
+        who: "Boris".into(), amount: "-1.5".into(), sub: "in a block".into(), operation_id: format!("op-{i}").into(),
+        ..Default::default()
+    }).collect::<Vec<_>>()));
+    app.set_op_carded(crate::model(vec![false; 8]));
+    app.set_ops(crate::model((0..8).map(|i| crate::ui::Op { who: "Boris".into(), sub: "in a block".into(), amount: "-1.5".into(), show: i == 0, ..Default::default() }).collect::<Vec<_>>()));
+    app.show()?;
+    window.set_size(PhysicalSize::new(1280, 900));
+    let people = app.global::<crate::ui::People>();
+    let press = |x: f32, y: f32| {
+        let position = LogicalPosition::new(x, y);
+        let button = PointerEventButton::Left;
+        app.window().dispatch_event(WindowEvent::PointerMoved { position });
+        app.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+        app.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+        slint::platform::update_timers_and_animations();
+    };
+    let opened = || by_id(&app, "App::op-details").is_ok() || app.get_sheet() == 1 || app.get_sheet() == 4;
+    // the main screen itself does open something in this grid: the check is not empty
+    let mut reached = false;
+    let grid = || (0..22).flat_map(|row| (0..28).map(move |col| (110. + col as f32 * 41., 20. + row as f32 * 40.)));
+    for (x, y) in grid() {
+        app.set_sheet(0);
+        people.set_open(false);
+        app.global::<crate::ui::Activity>().set_open(-1);
+        app.global::<crate::ui::Marketplace>().set_modules_open(false);
+        app.global::<crate::ui::ConnectionCheck>().set_center_open(false);
+        slint::platform::update_timers_and_animations();
+        press(x, y);
+        if opened() { reached = true; break; }
+    }
+    assert!(reached, "nothing to reach under the page");
+    app.window().dispatch_event(WindowEvent::KeyPressed { text: slint::platform::Key::Escape.into() });
+    app.window().dispatch_event(WindowEvent::KeyReleased { text: slint::platform::Key::Escape.into() });
+    app.set_sheet(0);
+    app.set_op_detail(-1);
+    app.global::<crate::ui::Activity>().set_open(-1);
+    slint::platform::update_timers_and_animations();
+    assert!(!opened(), "nothing is open before the page is checked");
+    for (x, y) in grid() {
+        app.set_sheet(0);
+        people.set_open(true);
+        slint::platform::update_timers_and_animations();
+        press(x, y);
+        assert!(!opened(), "a press at {x},{y} went through the page");
+    }
+    app.hide()?;
+    Ok(())
+}
+
 fn click(app: &App, name: &str) -> TestResult<()> {
     tap(app, control(app, name)?);
     Ok(())
@@ -82,7 +141,7 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     app.show()?;
     window.set_size(PhysicalSize::new(360, 800));
     for (name, sheet) in [("Send", 1), ("Receive", 4), ("Find coins", 22)] {
-        if sheet == 22 { click(&app, "My details")?; }
+        if sheet == 22 { click(&app, "My contact card")?; }
         click(&app, name)?;
         assert_eq!(app.get_sheet(), sheet, "{name}");
         if sheet == 4 {
@@ -97,8 +156,8 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
         }
         dismiss(&app, 0)?;
     }
-    if control(&app, "My details")?.accessible_checked() == Some(true) {
-        click(&app, "My details")?;
+    if control(&app, "My contact card")?.accessible_checked() == Some(true) {
+        click(&app, "My contact card")?;
     }
     app.set_verified_chip("In sync".into());
     for (action, sheet) in [("Manage coins", 13), ("Rescan old wallet outputs", 22)] {
@@ -217,6 +276,8 @@ fn narrow_amount_shortcuts_only_fill_the_input() -> UiResult {
     app.show()?;
     window.set_size(PhysicalSize::new(320, 640));
     by_id(&app, "SendSheet::send-next")?.invoke_accessible_default_action();
+    slint::platform::update_timers_and_animations();
+    by_id(&app, "SendSheet::more-options")?.invoke_accessible_default_action();
     slint::platform::update_timers_and_animations();
     for lang in ["ru", "en", "de", "fr", "ja", "ko", "zh", "tr", "es"] {
         crate::set_language(&app, lang);
@@ -385,7 +446,6 @@ fn adaptive_rail_and_module_tabs_route_one_click() -> UiResult {
     window.set_size(PhysicalSize::new(1024, 720));
     for (id, sheet) in [
         ("flow-add-contact", 6),
-        ("flow-card", 23),
         ("flow-receive", 4),
         ("flow-send", 1),
     ] {

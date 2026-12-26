@@ -181,8 +181,8 @@ msgid "An earlier payment could not be sent through Tor and is still waiting"
 msgstr "上一笔付款未能通过 Tor 发送，仍在等待"
 
 #. runtime
-msgid "An earlier payment is contested: decide about it under “Waiting for you” first."
-msgstr "之前的一笔付款有争议：请先在“待您处理”中作出决定。"
+msgid "An earlier payment is contested. If it stands under “Waiting for you”, decide about it there. Otherwise sending opens by itself in about 12 hours."
+msgstr "之前的一笔付款存在冲突。如果它在“待您处理”中，请在那里决定。否则，约 12 小时后发送会自动恢复。"
 
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
 msgstr "账单未注明发出人。请只支付您预期收到的账单。"
@@ -270,9 +270,6 @@ msgstr "区块"
 
 msgid "Bridges"
 msgstr "网桥"
-
-msgid "Bridges, for where Tor is blocked"
-msgstr "网桥：用于 Tor 被封锁的地方"
 
 #. runtime
 msgid "Broken address"
@@ -689,8 +686,8 @@ msgstr "钱包会自动重发。请检查连接。在“最近的交易”中打
 msgid "Keep it reserved"
 msgstr "保持预留"
 
-msgid "Keep the wallet unlocked until this payment is signed. Closing or locking it ends the signing session."
-msgstr "在签署这笔付款之前，请保持钱包解锁。关闭或锁定钱包会结束签名会话。"
+msgid "Do not close or lock the wallet until this payment is signed."
+msgstr "在签署这笔付款之前，请勿关闭或锁定钱包。"
 
 msgid "Key copied"
 msgstr "密钥已复制"
@@ -813,9 +810,6 @@ msgstr "更多"
 msgid "My bridges"
 msgstr "我的网桥"
 
-msgid "My details"
-msgstr "我的收款信息"
-
 #. runtime
 msgid "NETWORK UNKNOWN"
 msgstr "网络状态未知"
@@ -860,9 +854,6 @@ msgstr "直接连接前再次询问"
 msgid "Hide this author's listings and contact cards"
 msgstr "隐藏此作者的广告和名片"
 
-msgid "GlauxMail reception"
-msgstr "通过 GlauxMail 接收"
-
 msgid "No hidden authors"
 msgstr "没有已隐藏的作者"
 
@@ -883,9 +874,6 @@ msgstr "隐藏作者会隐藏其所有广告和公开名片。已保存的联系
 
 msgid "Unhide"
 msgstr "恢复显示"
-
-msgid "Stop suggesting a return to Tor"
-msgstr "不再建议切回 Tor"
 
 msgid "The hidden list is full. Unhide an author to make room."
 msgstr "隐藏列表已满。请恢复显示一位作者以腾出空间。"
@@ -1902,10 +1890,6 @@ msgstr "这是在网络中断期间发出的"
 msgid "Three conversations are open in windows already. Close one to open another."
 msgstr "已在独立窗口中打开三个对话。请关闭一个后再打开新的。"
 
-#. runtime
-msgid "Through Snowflake"
-msgstr "通过 Snowflake"
-
 msgid "Through Snowflake — when obfs4 does not get through"
 msgstr "通过 Snowflake — obfs4 无法连通时"
 
@@ -1969,10 +1953,6 @@ msgid "Tor did not reach the wallet at this address: it is closed, offline, or i
 msgstr "Tor 未能连接到该地址的钱包。对方钱包可能已关闭、离线，或其 Tor 尚未启动。"
 
 #. runtime
-msgid "Tor for messages: connected"
-msgstr "Tor 消息: 连接"
-
-#. runtime
 msgid "Tor for messages: connected, but delivery is hindered — see Problems"
 msgstr "消息 Tor：已连接，但投递受阻。请查看“问题”。"
 
@@ -1985,8 +1965,8 @@ msgid "Tor for messages: not set up — payments go by hand"
 msgstr "消息 Tor：未设置，付款需手动交付。"
 
 #. runtime
-msgid "Tor for messages: not started — create a message key under My details"
-msgstr "消息 Tor：未启动，请在“我的收款信息”中创建消息密钥。"
+msgid "Tor for messages: not started — create a message key under My contact card"
+msgstr "消息 Tor：未启动，请在“我的名片”中创建消息密钥。"
 
 #. runtime
 msgid "Tor for messages: not working — see Problems"
@@ -2358,8 +2338,8 @@ msgid "contested — check it"
 msgstr "有争议 — 请检查"
 
 #. runtime
-msgid "create a message key first (My details)"
-msgstr "请先创建消息密钥（我的收款信息）"
+msgid "create a message key first (My contact card)"
+msgstr "请先创建消息密钥（我的名片）"
 
 #. runtime
 msgid "cut short"
@@ -2786,15 +2766,8 @@ msgstr "单词"
 msgid "working"
 msgstr "运行中"
 
-msgid "you have paid them · check code not compared"
-msgstr "您曾向对方付款 · 尚未比对校验码"
-
 msgid "you have paid them: a payment is in a block"
 msgstr "您曾向对方付款 · 付款已纳入区块"
-
-#. runtime
-msgid "your own bridges"
-msgstr "您自己的网桥"
 
 #. runtime
 msgid "{} GRIN from grin18z5…9h2ykv — accept?"
@@ -2887,8 +2860,8 @@ msgid "Chat service ready. Messages use Tor."
 msgstr "聊天服务已就绪。消息通过 Tor 传输。"
 
 #. runtime
-msgid "Create a message key under My details to start chat."
-msgstr "请在「我的信息」中创建消息密钥以开始聊天。"
+msgid "Create a message key under My contact card to start chat."
+msgstr "请在“我的名片”中创建消息密钥以开始聊天。"
 
 #. runtime
 msgid "Connecting directly to the chat relay…"
@@ -3788,9 +3761,6 @@ msgstr "钱包未返回输出合并方案。"
 msgid "Auto"
 msgstr "自动"
 
-msgid "Connection and relay addresses for Nostr"
-msgstr "Nostr 连接和中继地址"
-
 msgid "Stop"
 msgstr "停止"
 
@@ -4072,8 +4042,8 @@ msgstr "名片是一段短文本。有 GrinSight 的人可以粘贴它、从文�
 msgid "Could not open Android sharing. You can copy the link."
 msgstr "无法通过 Android 发送。您可以复制链接。"
 
-msgid "Create a Nostr message key in My details to make a contact card."
-msgstr "要制作名片，请在“我的信息”中创建 Nostr 消息密钥。"
+msgid "Create a Nostr message key first: the button is in “My contact card” on the main screen."
+msgstr "请先创建 Nostr 消息密钥：按钮在主屏幕的“我的名片”中。"
 
 msgid "Current address"
 msgstr "当前地址"
@@ -4243,9 +4213,6 @@ msgstr "返回 Tor"
 
 msgid "Changing this setting opens a confirmation for the wallet's whole connection."
 msgstr "确认后将更改整个钱包的连接。"
-
-msgid "Don't ask again, work directly"
-msgstr "不再询问，使用直连"
 
 msgid "Not now"
 msgstr "暂不"
@@ -4862,8 +4829,8 @@ msgstr "充值。交易所通过 Slatepack 回复，钱包核对金额后完成�
 msgid "Deposits need chain confirmation. Order execution depends on matching orders."
 msgstr "充值需要链上确认。成交时间取决于是否有匹配的订单。"
 
-msgid "Execution: watch partial fills. The remainder is cancelled at the deadline."
-msgstr "成交。可查看部分成交情况，未成交部分到期取消。"
+msgid "Execution: watch partial fills. The remainder waits in the book until you cancel it."
+msgstr "成交。可查看部分成交情况，未成交部分会留在订单簿中，直到您取消。"
 
 msgid "How long does it take?"
 msgstr "需要等多久？"
@@ -5327,8 +5294,8 @@ msgstr "将占用可用资金"
 msgid "The connection to OrkoSwap is not available."
 msgstr "无法连接 OrkoSwap。"
 
-msgid "The exchange did not accept the order."
-msgstr "交易所未接受该委托。"
+msgid "The exchange refused the request."
+msgstr "交易所拒绝了请求。"
 
 msgid "The order is placed."
 msgstr "委托已提交。"
@@ -5737,10 +5704,6 @@ msgstr "粘贴 GrinSight 请求、回复或 Slatepack"
 msgid "Read payment text"
 msgstr "读取付款文本"
 
-#. runtime
-msgid "Add a wallet address to this contact or choose Slatepack."
-msgstr "请为此联系人添加钱包地址，或选择 Slatepack。"
-
 msgid "Send the request to this contact. They finish the payment after your reply."
 msgstr "请将请求发送给此联系人。收到您的回复后，对方即可完成付款。"
 
@@ -5874,8 +5837,8 @@ msgstr "显示"
 msgid "Is my wallet ready?"
 msgstr "我的钱包准备好了吗？"
 
-msgid "The mark at the top of the main screen says it. VERIFIED: the wallet has checked the chain to the newest block, and public nodes confirmed it. CATCHING UP or SEARCHING: wait, the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
-msgstr "主屏幕顶部的标记会告诉你。“已验证”：钱包已将链检查到最新区块，并得到公共节点确认。“追赶中”或“搜索中”：请稍候，余额仍可能变化，到达最新区块后才可发送。同步详情显示每个阶段以及钱包正在等待什么。"
+msgid "The word at the top of the main screen says it. “Everything works”: the wallet has checked the chain to the newest block. “There are problems”: press it to see what to do. While the chain is still being checked, wait: the balance can still change, and sending opens at the newest block. Sync details shows every stage and what the wallet is waiting for."
+msgstr "主屏幕顶部的文字会告诉你。“一切正常”：钱包已将链验证到最新区块。“存在问题”：点击即可查看该怎么做。链仍在验证时请稍候：余额仍可能变化，到达最新区块后才可发送。“同步详情”显示每个阶段以及钱包正在等待什么。"
 
 msgid "How do I send GRIN?"
 msgstr "如何发送 GRIN？"
@@ -5886,20 +5849,20 @@ msgstr "点击“发送”，选择联系人或粘贴 grin1 地址，输入金�
 msgid "How do I receive GRIN?"
 msgstr "如何接收 GRIN？"
 
-msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment that arrives while the wallet is open is accepted by itself. A payment that comes as a text is pasted into Receive."
-msgstr "点击“接收”可显示你的 grin1 地址及其二维码，或请求指定金额。钱包打开时到达的付款会自动接收。以文本形式收到的付款请粘贴到“接收”中。"
+msgid "Press Receive to show your grin1 address and its QR code, or to ask for a set amount. A payment to your address over Tor waits for you under “Waiting for you”: look at it and accept it. The sender's wallet waits about 40 seconds, so keep yours open. Payments from verified contacts over Nostr can be accepted by themselves. A payment that comes as a text is pasted into Receive."
+msgstr "点击“收款”可显示你的 grin1 地址及其二维码，或请求指定金额。通过 Tor 发到你地址的付款会出现在“待您处理”中：请查看并接受。付款方的钱包大约等待 40 秒，因此请保持你的钱包打开。已验证联系人通过 Nostr 发来的付款可能会自动接受。以文本形式收到的付款请粘贴到“收款”中。"
 
 msgid "Where is my address?"
 msgstr "我的地址在哪里？"
 
-msgid "My details holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
-msgstr "“我的信息”中有你的 grin1 地址、Nostr 公钥及其二维码。把它们交给付款给你的人：它们不是秘密。"
+msgid "My contact card holds your grin1 address, your public Nostr key and their QR codes. Give them to whoever pays you: they are not secret."
+msgstr "“我的名片”中有你的 grin1 地址、Nostr 公钥及其二维码。把它们交给付款给你的人：它们不是秘密。"
 
 msgid "How are payments delivered?"
 msgstr "付款如何送达？"
 
-msgid "Payment delivery on the main screen sets the way. Tor carries a payment to a contact or to a grin1 address by itself. Nostr is used for contacts when you choose it. GlauxMail goes straight from wallet to wallet. By hand makes every payment a text you pass on yourself. When a way stops working, the wallet says so under the switch."
-msgstr "主屏幕上的“付款送达”决定方式。Tor 会自动把付款送到联系人或 grin1 地址。选择 Nostr 时，它用于联系人。GlauxMail 在钱包之间直接传送。“手动”会把每笔付款变成需要你自己转交的文本。某种方式失效时，钱包会在开关下方提示。"
+msgid "The wallet chooses the way by itself: to a contact usually over Nostr, to a grin1 address over Tor. Over Tor the recipient's wallet must be open; over Nostr a payment waits for the recipient for up to 7 days. To choose yourself, open “Another way of delivery” in Send. By hand makes the payment a text you pass on yourself."
+msgstr "钱包会自动选择方式：付给联系人通常走 Nostr，付到 grin1 地址走 Tor。使用 Tor 时收款方的钱包必须打开；通过 Nostr，付款最多等待收款方 7 天。想自己选择，请在“发送”中打开“其他送达方式”。“手动”会把付款变成需要你自己转交的文本。"
 
 msgid "What is GlauxMail?"
 msgstr "什么是 GlauxMail？"
@@ -6038,9 +6001,6 @@ msgstr "内置检查点。其之前的历史由零知识证明覆盖。"
 msgid "The wallet keeps its previous folder: other wallet profiles share it. Nothing to do."
 msgstr "钱包继续使用原来的文件夹：其他钱包配置文件也在使用它。无需任何操作。"
 
-msgid "details match · confirm it"
-msgstr "信息一致 · 请确认"
-
 msgid "The automatic check passed"
 msgstr "自动核对已通过"
 
@@ -6065,23 +6025,8 @@ msgstr "显示密钥以带到另一个钱包，或从那里带来密钥"
 msgid "Bring the key from another wallet"
 msgstr "从另一个钱包带来密钥"
 
-msgid "Contact book"
-msgstr "联系人簿"
-
 msgid "Save the contact book…"
 msgstr "保存联系人簿…"
-
-msgid "One file with the cards of your contacts: names, message keys and wallet addresses. It holds nothing secret. The check marks are not in it: after bringing the book back, the wallets compare again."
-msgstr "一个文件，包含联系人的名片：名称、消息密钥和钱包地址。其中不含任何机密。核对标记不在其中：恢复联系人簿后，钱包会重新核对。"
-
-msgid "Bring a contact book"
-msgstr "导入联系人簿"
-
-msgid "Paste the text of a saved book, or contact cards one a line. Contacts already in the wallet stay as they are."
-msgstr "粘贴已保存联系人簿的文本，或每行一张联系人名片。钱包中已有的联系人保持不变。"
-
-msgid "Contact cards (grinsight:contact?…)"
-msgstr "联系人名片 (grinsight:contact?…)"
 
 msgid "In the other wallet: “Settings” → “Recovery” → “Message key” → “Bring a key from another wallet”. Whoever has this key reads and writes messages as you; it moves no money."
 msgstr "在另一个钱包中：“设置” → “恢复” → “消息密钥” → “从另一个钱包带来密钥”。拥有此密钥的人可以以您的身份读写消息；它不能转移资金。"
@@ -6555,8 +6500,8 @@ msgstr "需要以空格分隔的 12、18 或 24 个单词"
 msgid "Do you want to publish your contact?"
 msgstr "要发布您的联系方式吗？"
 
-msgid "You can do it later too: Board, Address book, Publish my contact."
-msgstr "之后也可以：公告板 › 通讯录 › “发布我的联系方式”。"
+msgid "You can do it later too: People, Address book, Publish my contact."
+msgstr "之后也可以：联系人 › 通讯录 › “发布我的联系方式”。"
 
 msgid "Always send by hand"
 msgstr "始终手动发送"
@@ -6678,9 +6623,6 @@ msgstr "开始使用"
 
 msgid "Start"
 msgstr "开始"
-
-msgid "Now the wallet works without Tor."
-msgstr "钱包当前未使用 Tor。"
 
 msgid "First the wallet needs a message key: with it, people can write to you."
 msgstr "钱包首先需要一个消息密钥：有了它，别人才能给您写信。"
@@ -6956,9 +6898,6 @@ msgstr "向你请求 {} GRIN"
 
 msgid "Notifications"
 msgstr "通知"
-
-msgid "No notifications. Payments from contacts and their steps, requests for payment and replies to listings appear here."
-msgstr "没有通知。联系人的付款及其步骤、付款请求和对广告的回复会显示在这里。"
 
 #. runtime
 msgid "The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."
@@ -7437,8 +7376,8 @@ msgstr "Gate 用同一个地址接收所有用户的 GRIN，并按金额识别�
 msgid "1. On Gate open Assets → Deposit → GRIN and copy the grin1… address and your MEMO."
 msgstr "1. 在 Gate 打开 资产 → 充值 → GRIN，复制 grin1… 地址和您的 MEMO。"
 
-msgid "2. Paste Gate's address above as the recipient."
-msgstr "2. 将 Gate 的地址粘贴到上方的收款地址。"
+msgid "2. Paste Gate's address as the recipient."
+msgstr "2. 将 Gate 的地址填为收款地址。"
 
 msgid "3. The amount is whole GRIN, a point, your MEMO: with MEMO 722413 and about 10 GRIN it is 10.722413. Type the MEMO below and the wallet writes the amount itself."
 msgstr "3. 金额 = 整数 GRIN + 小数点 + 您的 MEMO：MEMO 为 722413、约 10 GRIN 时即 10.722413。在下方输入 MEMO，钱包会自动填写金额。"
@@ -7676,12 +7615,6 @@ msgstr "请写第一条消息"
 msgid "The message is too long for a group: shorten it"
 msgstr "消息对群组来说太长，请缩短"
 
-msgid "Your name on the contact card"
-msgstr "名片上的名字"
-
-msgid "Classic"
-msgstr "经典"
-
 msgid "My contacts"
 msgstr "我的联系人"
 
@@ -7896,9 +7829,6 @@ msgstr "· 未能通过 Tor：{}"
 msgid "you pass the text on yourself"
 msgstr "由您自己转交文本"
 
-msgid "Journal"
-msgstr "日志"
-
 msgid "The reply"
 msgstr "回复"
 
@@ -7914,9 +7844,6 @@ msgstr "是"
 
 msgid "Next: check"
 msgstr "下一步：核对"
-
-msgid "Ask for a sum · from whom"
-msgstr "请求金额 · 向谁"
 
 msgid "Every operation of this wallet"
 msgstr "此钱包的全部操作"
@@ -8044,17 +7971,8 @@ msgstr "通知已开启"
 msgid "Not published"
 msgstr "未发布"
 
-msgid "Journal: contacts"
-msgstr "日志：联系人"
-
 msgid "Nothing yet in this session."
 msgstr "本次会话中还没有内容。"
-
-msgid "Journal: listings"
-msgstr "日志：分类信息"
-
-msgid "Journal: address book"
-msgstr "日志：通讯录"
 
 msgid "Compare new contacts"
 msgstr "核对新联系人"
@@ -8305,9 +8223,6 @@ msgstr "需要授权"
 #. runtime
 msgid "Unavailable"
 msgstr "不可用"
-
-msgid "Add a contact by key (npub1…)."
-msgstr "通过公钥 (npub1…) 添加联系人。"
 
 msgid "Notification history"
 msgstr "通知记录"
@@ -10012,12 +9927,6 @@ msgstr "迁移文件已保存。请单独保管密码。"
 msgid "Checkpoint proofs verified."
 msgstr "检查点证明已验证。"
 
-msgid "Chat via"
-msgstr "聊天渠道"
-
-msgid "Save both contacts. Edit the Nostr contact and choose “Link a GlauxMail contact”."
-msgstr "保存两个联系人，然后编辑 Nostr 联系人并关联 GlauxMail 联系人。"
-
 msgid "Phone"
 msgstr "手机"
 
@@ -10207,12 +10116,6 @@ msgstr "签名有效"
 msgid "Identity not verified"
 msgstr "身份未核实"
 
-msgid "Saved in the v2 address book. No message was sent. Compare the six words separately."
-msgstr "已保存到新版通讯录。没有发送消息。请另行核对六个词。"
-
-msgid "Only save here after exchanging QR codes in person. A link alone is not enough."
-msgstr "仅在当面互扫二维码后保存。只有链接还不够。"
-
 msgid "We scanned each other’s QR codes"
 msgstr "我们已互扫二维码"
 
@@ -10280,35 +10183,14 @@ msgstr "请稍候…"
 msgid "Decline request"
 msgstr "拒绝请求"
 
-msgid "Accept contact"
-msgstr "接受联系人"
-
-msgid "Send request via Nostr"
-msgstr "通过 Nostr 发送请求"
-
 msgid "Hide details"
 msgstr "隐藏详情"
 
 msgid "Show signed details"
 msgstr "显示签名信息"
 
-msgid "Mutual QR"
-msgstr "互扫二维码"
-
-msgid "Paste my signed v2 card"
-msgstr "粘贴我的 v2 签名名片"
-
 msgid "Invitation code (if required)"
 msgstr "邀请码（如需要）"
-
-msgid "Discard this request without adding a contact"
-msgstr "拒绝此请求且不添加联系人"
-
-msgid "Save this reply as a contact"
-msgstr "将回复者保存为联系人"
-
-msgid "Send my displayed card to this person via Nostr"
-msgstr "通过 Nostr 向此人发送上方显示的名片"
 
 msgid "Existing contacts"
 msgstr "已有联系人"
@@ -10491,9 +10373,6 @@ msgstr "交易所"
 msgid "Add GlauxMail to active contacts"
 msgstr "将 GlauxMail 添加到联系人"
 
-msgid "Add only"
-msgstr "仅添加"
-
 #. runtime
 msgid "Changes saved. Reopen the latest card to see its channels."
 msgstr "更改已保存。重新打开最新名片即可查看联系渠道。"
@@ -10521,9 +10400,6 @@ msgstr "链接中已包含"
 msgid "Invitation"
 msgstr "邀请"
 
-msgid "Invitation included in the link."
-msgstr "链接中已包含邀请。"
-
 msgid "Key and relays"
 msgstr "密钥和中继"
 
@@ -10540,9 +10416,6 @@ msgstr "未包含"
 msgid "Public keys"
 msgstr "公钥"
 
-msgid "Scan the QR with your phone camera and open the link in GrinSight, or paste the card here."
-msgstr "用手机相机扫描二维码并在 GrinSight 中打开链接，或在此粘贴名片。"
-
 msgid "Show in person"
 msgstr "当面出示"
 
@@ -10551,12 +10424,6 @@ msgstr "此地址可能会透露您何时在线。"
 
 msgid "Via I2P"
 msgstr "通过 I2P"
-
-msgid "Without a code, the request only reaches people who accept requests from everyone."
-msgstr "没有邀请码时，只有允许所有人发送请求的用户才能收到。"
-
-msgid "You received a card"
-msgstr "收到名片"
 
 msgid "Add contact"
 msgstr "添加联系人"
@@ -10573,9 +10440,6 @@ msgstr "会话"
 msgid "Export book"
 msgstr "导出通讯录"
 
-msgid "From board"
-msgstr "来自公告板"
-
 msgid "GlauxMail only"
 msgstr "仅 GlauxMail"
 
@@ -10588,23 +10452,11 @@ msgstr "IP 可能可见"
 msgid "Import book"
 msgstr "导入通讯录"
 
-msgid "My card and keys"
-msgstr "我的名片和密钥"
-
 msgid "Nostr only"
 msgstr "仅 Nostr"
 
-msgid "Paused"
-msgstr "已暂停"
-
 msgid "Requests"
 msgstr "请求"
-
-msgid "Save and restore"
-msgstr "保存与恢复"
-
-msgid "Transfer file"
-msgstr "迁移文件"
 
 msgid "Who can contact me first"
 msgstr "谁可以主动联系我"
@@ -10680,9 +10532,6 @@ msgstr "文件或文本"
 msgid "Filters"
 msgstr "筛选"
 
-msgid "Find and add"
-msgstr "查找并添加"
-
 msgid "Keys and addresses"
 msgstr "密钥和地址"
 
@@ -10692,9 +10541,6 @@ msgstr "仅屏蔽消息，不影响付款。"
 msgid "Name, key or address"
 msgstr "姓名、密钥或地址"
 
-msgid "Published contacts"
-msgstr "已发布的联系人"
-
 msgid "Refresh names"
 msgstr "刷新名称"
 
@@ -10703,12 +10549,6 @@ msgstr "请求"
 
 msgid "Restore missing contacts"
 msgstr "恢复缺失的联系人"
-
-msgid "Share contact details"
-msgstr "分享联系信息"
-
-msgid "Transfer profile data"
-msgstr "迁移个人资料"
 
 msgid "With or without a password"
 msgstr "可选密码"
@@ -10724,9 +10564,6 @@ msgstr "已核对"
 
 msgid "Contact not verified"
 msgstr "未核对"
-
-msgid "Partially verified"
-msgstr "部分核对"
 
 msgid "Verified contacts"
 msgstr "已核对"
@@ -10749,14 +10586,8 @@ msgstr "不显示在主列表中"
 msgid "{} of {}"
 msgstr "{} / {}"
 
-msgid "No verified channel ready"
-msgstr "没有可用的已核对渠道"
-
 msgid "Manual text"
 msgstr "手动传递文本"
-
-msgid "Payment priority"
-msgstr "付款顺序：Nostr → Tor → GlauxMail"
 
 msgid "Open in a separate window"
 msgstr "在单独的窗口中打开"
@@ -11043,9 +10874,6 @@ msgstr "文件中没有币：它们通过恢复助记词恢复。"
 #. runtime
 msgid "Type or paste the path of the .gst file."
 msgstr "请输入或粘贴 .gst 文件的路径。"
-
-msgid "Save an encrypted copy or check one"
-msgstr "保存加密副本或检查副本"
 
 #. runtime
 msgid "No copy of this wallet has been checked yet."
@@ -11399,7 +11227,7 @@ msgid "There are several different codes in the picture. Leave one of them."
 msgstr "图片中有多个不同的二维码。请只保留一个。"
 
 #. runtime
-msgid "Till"
+msgid "Point of sale"
 msgstr "收银台"
 
 msgid "Current order"
@@ -11427,7 +11255,7 @@ msgstr "用途（买家可见）"
 msgid "Show to the buyer"
 msgstr "向买家展示"
 
-msgid "Open the till"
+msgid "Open the point of sale"
 msgstr "打开收银台"
 
 msgid "Close with no payment"
@@ -11505,7 +11333,7 @@ msgid "The order could not be saved. Nothing was accepted."
 msgstr "无法保存订单。未接受任何付款。"
 
 #. runtime
-msgid "The till holds 5,000 orders and takes no more."
+msgid "The point of sale holds 5,000 orders and takes no more."
 msgstr "收银台已有 5,000 个订单，无法再添加。"
 
 #. runtime
@@ -11555,7 +11383,7 @@ msgstr "付款编号"
 msgid "For sellers"
 msgstr "面向卖家"
 
-msgid "Turn on till mode"
+msgid "Turn on point of sale mode"
 msgstr "开启收银台模式"
 
 #. runtime
@@ -12168,7 +11996,7 @@ msgid "Found by the search"
 msgstr "通过搜索找到"
 
 #. runtime
-msgid "The orders of the till cannot be read. Payouts stay off so that no order is taken for a payout."
+msgid "The orders of the point of sale cannot be read. Payouts stay off so that no order is taken for a payout."
 msgstr "无法读取收银台的订单。自动接收将保持关闭，以免把订单付款误当作矿池打款。"
 
 #. runtime
@@ -12251,10 +12079,10 @@ msgstr "无法收到打款"
 msgid "Payments of open orders are accepted by themselves."
 msgstr "未完成订单的付款会自动接收。"
 
-msgid "The till will accept payments after the chain check"
+msgid "The point of sale will accept payments after the chain check"
 msgstr "检查链之后收银台开始收款"
 
-msgid "The till accepts payments by itself"
+msgid "The point of sale accepts payments by itself"
 msgstr "收银台自动收款"
 
 msgid "Payments cannot arrive"
@@ -12269,7 +12097,7 @@ msgstr "免点按收款"
 msgid "A payment of exactly the sum of an open order will be accepted at once. Other sums still wait for you. Once the wallet is locked, turn this on again."
 msgstr "金额与未完成订单完全一致的付款会立即接收。其他金额仍等您处理。钱包锁定后请重新开启。"
 
-msgid "Only one can be on, miner payouts or the till. Turning this on turns the other one off."
+msgid "Only one can be on, miner payouts or the point of sale. Turning this on turns the other one off."
 msgstr "矿池打款与收银台只能开启一个。开启此项会关闭另一个。"
 
 msgid "Open the order again"
@@ -12336,3 +12164,263 @@ msgstr "文本太长，一个二维码放不下。请以文本形式发送。"
 #. runtime
 msgid "The wallet already has a payment of this sum that belongs to no deal. If it is for this deal, link it. If not, press Pay again."
 msgstr "钱包中已有一笔相同金额、未关联任何交易的付款。如果它属于此交易，请关联它。如果不是，请再次按“付款”。"
+
+#. runtime
+msgid "Outputs newer than the proof"
+msgstr "证明之后的新输出"
+
+#. runtime
+msgid "Verified on this device through block {}"
+msgstr "已在本设备上验证至区块 {}"
+
+#. runtime
+msgid "Checking on this device…"
+msgstr "正在本设备上验证…"
+
+#. runtime
+msgid "Not verified: the built-in proof is out of date. Update the wallet."
+msgstr "未验证：内置证明已过期。请更新钱包。"
+
+#. runtime
+msgid "A range proof did not pass the check"
+msgstr "有一个范围证明未通过验证"
+
+#. runtime
+msgid "The check did not finish"
+msgstr "验证未完成"
+
+msgid "The outcome is unknown."
+msgstr "结果未知。"
+
+#. runtime
+msgid "This person moved to another identity and left this address. Pay the new contact, or put the new address into this one."
+msgstr "此人已迁移到另一个身份，不再使用此地址。请向新联系人付款，或在此联系人中填写新地址。"
+
+#. runtime
+msgid "The fee is taken from the sum: the seller would get {} GRIN, less than the deal says. Turn that off or add funds."
+msgstr "手续费从金额中扣除：卖家只能收到 {} GRIN，少于交易约定的金额。请关闭此选项或充值。"
+
+#. runtime
+msgid "Not verified: waiting for a newer archive of the chain"
+msgstr "未验证：正在等待更新的链归档"
+
+msgid "The point of sale is for sellers. Turn it on in Settings → Payments → For sellers. Enter the sum and show the buyer the screen with the QR code. The buyer pays from a Grin wallet with Tor and sends exactly that sum: this is how the point of sale tells orders apart. When the payment arrives, press Accept: the buyer's wallet waits about 40 seconds. Hand over the goods once the order says “Paid”, which appears only after confirmations on the chain. To avoid pressing every time, turn on “Accept without pressing…”. It needs your password and has to be turned on again after every sign-in."
+msgstr "收银台供卖家使用。请在“设置”→“交易”→“面向卖家”中开启。输入金额，向买家展示带二维码的屏幕。买家用支持 Tor 的 Grin 钱包付款，并准确发送该金额：收银台靠金额区分订单。付款到达后点击“接受”：买家的钱包大约等待 40 秒。订单显示“已付款”后再交付商品，该字样只在链上确认后才会出现。如果不想每次点击，请开启“免点按收款…”。这需要输入密码，并且每次登录后都要重新开启。"
+
+msgid "GrinSight does not mine and does not start miners. This section receives what a mining pool pays you. Turn it on in Settings → Payments → For miners. “Pools” shows the settings of 2Miners, Grinium, lepool and G2Pool, “Programs” tells what to mine with, “Income” estimates what is left after electricity. A pool waits less than a minute for an answer: turn on “Accept payouts by themselves” and keep the wallet open. It needs your password and has to be turned on again after every sign-in. Only one can be on at a time: miner payouts or the point of sale. Do not run miners on the computer with your wallet."
+msgstr "GrinSight 不挖矿，也不启动挖矿软件。这里用于接收矿池付给你的款项。请在“设置”→“交易”→“矿工专用”中开启。“矿池”显示 2Miners、Grinium、lepool 和 G2Pool 的设置，“挖矿软件”说明用什么挖矿，“收益”估算扣除电费后的剩余。矿池等待应答不到一分钟：请开启“自动接收打款”并保持钱包打开。这需要输入密码，并且每次登录后都要重新开启。矿池打款和收银台同一时间只能开启一个。不要在存放钱包的电脑上运行挖矿软件。"
+
+msgid "Messages and payments"
+msgstr "消息和付款"
+
+msgid "The recipient's wallet must be open now."
+msgstr "收款方的钱包现在必须处于打开状态。"
+
+msgid "The payment goes straight from wallet to wallet."
+msgstr "付款直接从钱包发送到钱包。"
+
+msgid "The payment waits for the recipient for up to 7 days."
+msgstr "付款最多等待收款方 7 天。"
+
+msgid "The relay sees your IP address."
+msgstr "中继可以看到你的 IP 地址。"
+
+msgid "You have not compared the six words with this contact yet. Do it before a large payment."
+msgstr "你还没有与该联系人核对六个单词。大额付款前请先核对。"
+
+msgid "Continue via {}"
+msgstr "通过 {} 继续"
+
+msgid "Make my card"
+msgstr "制作我的名片"
+
+msgid "Make or update your contact card so that this person can add you back."
+msgstr "请制作或更新你的名片，以便对方也能添加你。"
+
+msgid "New card of a contact"
+msgstr "联系人的新名片"
+
+msgid "Send my card back"
+msgstr "回发我的名片"
+
+msgid "Then you can write and pay each other."
+msgstr "之后你们就可以互相发消息和付款。"
+
+msgid "This completes your contact: {}"
+msgstr "更新你的联系人：{}"
+
+msgid "This person will not know that you added them."
+msgstr "对方不会知道你添加了他们。"
+
+msgid "Turn on Nostr to answer this request."
+msgstr "请开启 Nostr 以回复此请求。"
+
+msgid "Wants to be in your contacts"
+msgstr "想加入你的联系人"
+
+msgid "Your card was answered"
+msgstr "对你名片的回复"
+
+#. runtime
+msgid "Contact added, but your card was not sent. Check Nostr and open the card again."
+msgstr "联系人已添加，但你的名片未发送。请检查 Nostr，然后重新打开名片。"
+
+#. runtime
+msgid "Contact added, your card is on its way. The answer will appear in “Waiting for you”."
+msgstr "联系人已添加，你的名片正在发送。回复会出现在“待您处理”中。"
+
+#. runtime
+msgid "Contact added. This person does not know about you until you send your card."
+msgstr "联系人已添加。在你发送名片之前，对方并不知道你。"
+
+#. runtime
+msgid "Done: you can write and pay each other. Compare the six words before a large payment."
+msgstr "完成：你们可以互相发消息和付款。大额付款前请核对六个单词。"
+
+#. runtime
+msgid "The contact was not added. Check the card and try again."
+msgstr "联系人未添加。请检查名片后重试。"
+
+#. runtime
+msgid "answered your contact card"
+msgstr "回复了你的名片"
+
+#. runtime
+msgid "wants to be in your contacts"
+msgstr "想加入你的联系人"
+
+msgid "Accepted"
+msgstr "已接受"
+
+msgid "Contact card, key or address"
+msgstr "名片、密钥或地址"
+
+msgid "Copy of the book"
+msgstr "通讯录副本"
+
+msgid "Declined"
+msgstr "已拒绝"
+
+msgid "Events"
+msgstr "事件"
+
+msgid "Hidden and blocked"
+msgstr "已隐藏和已屏蔽"
+
+msgid "Nothing waits for you."
+msgstr "没有待您处理的事项。"
+
+msgid "The list lasts until the wallet is closed. Accepted payments stay in “All payments”."
+msgstr "列表保留到钱包关闭为止。已接受的付款保留在“所有付款”中。"
+
+msgid "Your decisions"
+msgstr "你的决定"
+
+#. runtime
+msgid "chat request"
+msgstr "聊天请求"
+
+#. runtime
+msgid "contact card"
+msgstr "名片"
+
+#. runtime
+msgid "Over Tor"
+msgstr "通过 Tor"
+
+msgid "Decisions"
+msgstr "决定"
+
+msgid "More options"
+msgstr "更多选项"
+
+msgid "Fewer options"
+msgstr "收起选项"
+
+msgid "Whom to ask"
+msgstr "向谁请求"
+
+msgid "Choose nobody to make an invoice anyone can pay."
+msgstr "不选择任何人，即可创建任何人都能支付的账单。"
+
+msgid "Another way: Slatepack text"
+msgstr "其他方式：Slatepack 文本"
+
+msgid "Ask through GrinSight"
+msgstr "通过 GrinSight 请求"
+
+msgid "Other copies"
+msgstr "其他副本"
+
+msgid "Hide other copies"
+msgstr "隐藏其他副本"
+
+msgid "For experts"
+msgstr "供专业用户"
+
+msgid "Hide technical details"
+msgstr "隐藏技术详情"
+
+msgid "Show the card and its QR code"
+msgstr "显示名片和二维码"
+
+#. runtime
+msgid "Add a wallet address to this contact or choose Slatepack."
+msgstr "请为此联系人添加钱包地址，或选择 Slatepack。"
+
+msgid "Tor, bridges, Nostr relays, GlauxMail, the board and the exchange are set in one place."
+msgstr "Tor、网桥、Nostr 中继、GlauxMail、公告板和交易所都在一处设置。"
+
+msgid "Save the contacts to a file or bring them back from one"
+msgstr "将联系人保存到文件或从文件恢复"
+
+msgid "Share my contact"
+msgstr "分享我的联系方式"
+
+msgid "Online for crypto"
+msgstr "线上 · 加密货币"
+
+msgid "Online barter"
+msgstr "线上易货"
+
+msgid "Barter in person"
+msgstr "线下易货"
+
+msgid "How the deal goes (optional)"
+msgstr "交易方式（可选）"
+
+msgid "Find on the board"
+msgstr "在公告板上查找"
+
+msgid "Enter a key or address"
+msgstr "输入密钥或地址"
+
+msgid "Other ways"
+msgstr "其他方式"
+
+msgid "Hide other ways"
+msgstr "隐藏其他方式"
+
+msgid "The card is a link from your contact. A QR code opens it too: scan it with the phone camera."
+msgstr "名片是联系人发来的链接。二维码也能打开它：用手机相机扫描即可。"
+
+msgid "See all published contacts"
+msgstr "查看所有已发布的联系人"
+
+msgid "Add a person, or let people find you."
+msgstr "添加联系人，或让别人找到你。"
+
+msgid "People will find you by name and write to you. Your key and address are not published."
+msgstr "别人可以按名字找到你并给你写信。你的密钥和地址不会公开。"
+
+msgid "The board needs your permission to work without Tor: its relays will see your IP. Allow it in the network center."
+msgstr "公告板在不使用 Tor 时需要您的许可：其中继会看到您的 IP。可在网络中心允许。"
+
+msgid "Turn on the board"
+msgstr "开启公告板"
+
+msgid "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off in the network center."
+msgstr "公告板和交易所如已开启，也会直接连接并看到您的 IP。可在网络中心分别关闭。"
+
+msgid "always on"
+msgstr "始终显示"

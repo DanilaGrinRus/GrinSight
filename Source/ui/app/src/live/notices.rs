@@ -183,6 +183,24 @@ pub(super) fn publication(app: &App) {
     note(app, if contact { BOOK } else { BOARD }, text, "");
 }
 
+thread_local! {
+    /// What the owner accepted or declined, newest first; gone with the session.
+    static DECISIONS: RefCell<std::collections::VecDeque<(bool, String, String, u64)>> = const { RefCell::new(std::collections::VecDeque::new()) };
+}
+
+/// A decision the wallet carried out. Asked and refused ones never come here.
+pub(super) fn decided(app: &App, accepted: bool, who: &str, what: &str) {
+    let now = chat::unix_now();
+    let rows = DECISIONS.with_borrow_mut(|list| {
+        list.push_front((accepted, who.to_owned(), what.to_owned(), now));
+        list.truncate(100);
+        list.iter().map(|(accepted, who, what, at)| crate::ui::DecisionRow {
+            accepted: *accepted, who: who.as_str().into(), what: what.as_str().into(), when: chat::chat_time(*at, now).into(),
+        }).collect::<Vec<_>>()
+    });
+    app.global::<crate::ui::Activity>().set_decisions(model(rows));
+}
+
 pub(super) fn wire(app: &App) {
     grouped::wire(app);
     let activity = app.global::<Activity>();
@@ -235,5 +253,7 @@ pub(super) fn forget(app: &App) {
     grouped::forget(app);
     app.global::<Activity>().set_open(-1);
     NOTICES.with(|n| *n.borrow_mut() = Notices::default());
+    DECISIONS.with_borrow_mut(std::collections::VecDeque::clear);
+    app.global::<Activity>().set_decisions(Default::default());
     show(app);
 }

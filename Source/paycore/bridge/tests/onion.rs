@@ -299,6 +299,7 @@ fn arrive(tor: &Rc<RefCell<Tor>>, at: &Wallet, body: &str) -> TestResult<u64> {
     let mut tor = tor.borrow_mut();
     tor.next = tor.next.checked_add(1).checked()?;
     let id = tor.next;
+    tor.back.insert(id, ([0xee; 32], [0; 16]));
     tor.events.get_mut(&at.address).checked()?.push_back(Event::Request { id, body: body.to_string() });
     Ok(id)
 }
@@ -554,6 +555,72 @@ fn no_more_than_three_payments_wait_for_the_user() -> TestResult {
     Ok(())
 }
 
+/// A sender who has left holds no place, and his payment may come again.
+#[test]
+fn a_sender_who_left_frees_the_place() -> TestResult {
+    let World { tor, mut a, mut b, .. } = world()?;
+    let mut ids = Vec::new();
+    let mut slates = Vec::new();
+    for _ in 0..ONION_MAX_ASKS {
+        slates.push(slate_of(&prepare(&mut a, &b.address, GRIN / 4)?)?);
+        ids.push(arrive(&tor, &b, &receive_tx(slates.last().checked()?))?);
+    }
+    assert_eq!(b.pump()?, vec!["needs_approval"; ONION_MAX_ASKS]);
+    tor.borrow_mut().back.remove(ids.first().checked()?);
+    assert_eq!(b.status()?["asks"].as_array().checked()?.len(), ONION_MAX_ASKS - 1);
+    assert_eq!(b.pump()?, vec!["ask_expired"]);
+    arrive(&tor, &b, &receive_tx(slates.first().checked()?))?;
+    assert_eq!(b.pump()?, vec!["needs_approval"]);
+    Ok(())
+}
+
+/// A payment prepared before the person moved is not sent to the address
+/// that person has left; the address of the accepted card is paid as before.
+#[test]
+fn a_prepared_payment_does_not_go_to_an_address_the_contact_has_left() -> TestResult {
+    let World { mut a, b, .. } = world()?;
+    a.knows(7, &b)?;
+    let p = prepare(&mut a, &b.address, GRIN)?;
+    let routes = |id: u8, address: Option<[u8; 32]>| -> TestResult<fly_paycore_bridge::PersonRoutes> {
+        let mut routes = fly_paycore_bridge::PersonRoutes::default();
+        assert!(routes.bind([7; 32], fly_paycore_bridge::ContactChannel {
+            owner: [3; 32], network: 1, encryption: [4; 32], destination: None, i2p_only: false, id: [id; 32],
+            glaux: false, active: false, checked: false, moved: id != 5, address,
+        }));
+        Ok(routes)
+    };
+    a.b.set_person_routes(routes(6, Some([9; 32]))?);
+    let e = a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked_error()?;
+    assert_eq!(e["data"]["reason"], "the contact has left this address");
+    assert_eq!(send_state(&mut a, &p["op"])?["state"], "prepared");
+    let told = |a: &mut Wallet| -> TestResult<Value> { Ok(a.rpc("paycore.contacts.list", json!({}))?.checked()?["contacts"][0]["left_address"].clone()) };
+    assert_eq!(told(&mut a)?, true);
+    // a card without an address says nothing about the one the owner typed
+    a.b.set_person_routes(routes(6, None)?);
+    assert_eq!(told(&mut a)?, Value::Null);
+    // the move itself: it waits for the payment, then takes the address out
+    let (before, now) = (routes(5, Some(b.address))?, routes(6, None)?);
+    a.b.set_person_routes(before.clone());
+    assert!(!a.b.person_transition_ready(&now));
+    assert!(a.b.person_transition_ready(&routes(6, Some(b.address))?), "the address stays");
+    let q = prepare(&mut a, &b.address, GRIN / 4)?;
+    a.rpc("paycore.send.cancel", json!({"op": q["op"]}))?.checked()?;
+    a.rpc("paycore.send.cancel", json!({"op": p["op"]}))?.checked()?;
+    assert!(a.b.person_transition_ready(&now));
+    assert!(a.b.forget_left_addresses(&before, &routes(6, Some(b.address))?));
+    assert_eq!(a.b.core().contacts()[0].address, Some(b.address));
+    assert!(a.b.forget_left_addresses(&before, &now));
+    let kept = a.b.core().contacts();
+    assert_eq!((kept[0].address, kept[0].name.as_str()), (None, "a contact"));
+    // what the owner types afterwards stays, whatever else changes
+    a.knows(7, &b)?;
+    a.b.set_person_routes(now.clone());
+    assert!(a.b.forget_left_addresses(&now, &now));
+    let p = prepare(&mut a, &b.address, GRIN)?;
+    a.rpc("paycore.onion.send", json!({"op": p["op"]}))?.checked()?;
+    Ok(())
+}
+
 /// K154: the user says no, or does not answer in time: nothing is signed
 /// or written, and the sender is told plainly.
 #[test]
@@ -700,6 +767,8 @@ fn garbage_at_the_onion_service_is_refused_and_leaves_no_trace() -> TestResult {
         (json!({"method": "receive_tx", "params": {"slate": s1}}).to_string(), "the request holds no payment"),
         (json!({"method": "receive_tx", "params": [{"SECRET-MARKER": 1}]}).to_string(), "not a payment this wallet can read"),
         (receive_tx(&broken), "not a payment this wallet can read"),
+        // two bytes for one letter: the hex reader used to cut it and panic
+        (receive_tx(&json!({"sigs": [{"xs": "a\u{e9}a"}]})), "not a payment this wallet can read"),
         // an invoice asks this wallet to pay: never through here
         (receive_tx(&slate_of(&invoice)?), "this wallet takes payments only"),
         (receive_tx(&reply_as_payment), "this wallet takes payments only"),

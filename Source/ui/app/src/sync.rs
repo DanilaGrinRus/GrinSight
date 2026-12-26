@@ -1046,7 +1046,7 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), String) {
         match f.transport.phase.as_str() {
             "ready" if f.socks_chat && !f.chat_hindered() => ("SOCKS5", true),
             "ready" if !f.chat_hindered() => (tr("Chat service ready. Direct connections expose your IP to the relay.", "Служба чата готова. При прямом подключении релей видит ваш IP."), true),
-            "none" => (tr("Create a message key under My details to start chat.", "Для переписки создайте ключ сообщений в «Моих реквизитах»."), false),
+            "none" => (tr("Create a message key under My contact card to start chat.", "Для переписки создайте ключ сообщений в «Моей визитке»."), false),
             "starting" if f.socks_chat => ("SOCKS5…", false),
             _ if f.socks_chat => (tr("Check the relay list and proxy address (IP:port).", "Проверьте список релеев и адрес прокси (IP:порт)."), false),
             "starting" => (tr("Connecting directly to the chat relay…", "Подключение к релею чата напрямую…"), false),
@@ -1064,7 +1064,7 @@ pub(crate) fn tor_lines(f: &Facts, direct: bool) -> ((String, bool), String) {
             "ready" => (tr("Tor for messages: connected, but delivery is hindered — see Problems", "Tor для сообщений: подключён, но доставке что-то мешает — см. «Неполадки»"), false),
             "starting" => (tr("Tor for messages: connecting…", "Tor для сообщений: подключается…"), false),
             // no message key yet: there is nothing to start it for, and nothing is wrong
-            "none" => (tr("Tor for messages: not started — create a message key under My details", "Tor для сообщений: не запущен — создайте ключ для сообщений в «Моих реквизитах»"), false),
+            "none" => (tr("Tor for messages: not started — create a message key under My contact card", "Tor для сообщений: не запущен — создайте ключ для сообщений в «Моей визитке»"), false),
             _ => (tr("Tor for messages: not working — see Problems", "Tor для сообщений: не работает — см. «Неполадки»"), false),
         }
     };
@@ -1175,8 +1175,8 @@ pub(crate) fn nostr_lamp(f: &Facts) -> Lamp {
             tr("Connecting to the relays. It usually takes less than a minute.",
                "Подключение к релеям. Обычно это меньше минуты.")),
         "none" => (0, tr("no message key", "нет ключа"),
-            tr("Create a message key under My details to start chat.",
-               "Для переписки создайте ключ сообщений в «Моих реквизитах».")),
+            tr("Create a message key under My contact card to start chat.",
+               "Для переписки создайте ключ сообщений в «Моей визитке».")),
         _ => (2, tr("not working", "не работает"),
             tr("The message service stopped. See Problems, press «Check», or choose other relays.",
                "Служба сообщений остановилась. Смотрите «Неполадки», нажмите «Проверить» или выберите другие релеи.")),

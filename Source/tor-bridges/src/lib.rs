@@ -31,7 +31,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 mod state_dir;
-pub use state_dir::create_state_dir;
+pub use state_dir::{real_dir, storage};
 pub mod probe;
 #[cfg(any(target_os = "android", test))]
 mod helper_start;

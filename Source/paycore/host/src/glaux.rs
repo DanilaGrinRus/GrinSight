@@ -1,6 +1,6 @@
 //! GlauxMail contact invitations and the explicitly enabled local listener.
 mod invitations;
-mod reach;
+pub(crate) mod reach;
 mod signal;
 mod transfer;
 pub(crate) use transfer::{transfer_snapshot, GlauxSnapshot};

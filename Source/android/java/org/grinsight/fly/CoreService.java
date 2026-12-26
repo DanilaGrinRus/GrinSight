@@ -89,7 +89,10 @@ public class CoreService extends Service {
     private static final String BOARD_CHANNEL = "board-replies";
     private static final String BOARD_TAG = "board-reply";
     private static final int NOTICE_ID = 1;
+    /** A request of the window. */
     private static final int MAX_LINE = 1024 * 1024 + 1024;
+    /** An answer of the wallet: as much as the window itself takes. */
+    private static final int MAX_ANSWER = 8 << 20;
 
     /** Guards the host process and its input. */
     private final Object lock = new Object();
@@ -587,11 +590,11 @@ public class CoreService extends Service {
 
     private void pumpHostOut(InputStream out) {
         try (InputStream in = new BufferedInputStream(out, 65536);
-             HostFrame line = new HostFrame(MAX_LINE)) {
+             HostFrame line = new HostFrame(MAX_LINE, MAX_ANSWER)) {
             while (true) {
-                int length = HostFrame.readLine(in, line, MAX_LINE);
+                int length = HostFrame.readLine(in, line, MAX_ANSWER);
                 if (length < 0) return;
-                if (length > MAX_LINE) continue;
+                if (length > MAX_ANSWER) continue;
                 boolean walletEvent = length <= 4096 && line.isWalletEvent();
                 String id = walletEvent ? null : stringId(line.readBuffer());
                 if (id != null && id.startsWith(LanMulticast.PREFIX)) {

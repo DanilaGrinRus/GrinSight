@@ -21,7 +21,8 @@ why. Every other upstream file of these two crates is kept.
     to the current form of that pull request.
   - `libwallet/src/slatepack/types.rs` validates encrypted metadata lengths,
     checks the recipient count before writing a 16-bit field, returns errors
-    for unsupported envelopes and uses the age 0.10 API.
+    for unsupported envelopes and uses the age 0.10 API. A header length
+    shorter than the sender's address is an error, not an overflow.
   - In slate_versions/ser.rs the conversion of exactly 64 bytes to a Dalek
     signature is infallible. Length checks still run before conversion.
 - `README-FLY.md` exists only here.

@@ -71,8 +71,9 @@ pub(super) fn wire(app: &App) {
         app.set_sheet_error(SharedString::new());
         app.set_sheet_busy(true);
         let request_key = key.clone();
+        let asker = Asker::now(&app);
         spawn(&app, move || client.call("paycore.contacts.code", json!({ "key": request_key }), QUICK), move |app, out| {
-            app.set_sheet_busy(false);
+            asker.release(app);
             if contact_for_check(app).as_deref() != Some(key.as_str()) {
                 return;
             }
@@ -109,8 +110,9 @@ pub(super) fn wire(app: &App) {
         app.set_sheet_error(SharedString::new());
         app.set_sheet_busy(true);
         let request_key = key.clone();
+        let asker = Asker::now(&app);
         spawn(&app, move || client.call("paycore.contacts.check", json!({ "key": request_key, "on": on }), QUICK), move |app, out| {
-            app.set_sheet_busy(false);
+            asker.release(app);
             if app.get_sheet() != 6 || !with(|f| f.edit_key.as_deref() == Some(key.as_str())) {
                 return;
             }

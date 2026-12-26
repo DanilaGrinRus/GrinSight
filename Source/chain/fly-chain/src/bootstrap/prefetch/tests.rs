@@ -37,6 +37,8 @@ fn frame(stream: &mut TcpStream, ty: Type, body: impl Writeable) -> TestResult {
 pub(in crate::bootstrap) struct Node {
     pub(in crate::bootstrap) addr: SocketAddr,
     pub(in crate::bootstrap) requested: Arc<Mutex<Vec<u64>>>,
+    /// Requests for headers, also from a point this node does not know.
+    asked: Arc<AtomicU64>,
     connections: Arc<AtomicU64>,
     stop: Arc<AtomicBool>,
     thread: Option<thread::JoinHandle<()>>,
@@ -73,6 +75,8 @@ impl Node {
         let requested = Arc::new(Mutex::new(Vec::new()));
         let stop = Arc::new(AtomicBool::new(false));
         let seen = Arc::clone(&requested);
+        let asked = Arc::new(AtomicU64::new(0));
+        let counted = Arc::clone(&asked);
         let connections = Arc::new(AtomicU64::new(0));
         let accepted = Arc::clone(&connections);
         let ending = Arc::clone(&stop);
@@ -87,12 +91,13 @@ impl Node {
                     break;
                 };
                 accepted.fetch_add(1, Ordering::Relaxed);
-                let _done = serve(&mut conn, &headers, &seen, drop_second, gate.as_deref(), batch);
+                let _done = serve(&mut conn, &headers, (&seen, &counted), drop_second, gate.as_deref(), batch);
             }
         });
         Ok(Self {
             addr,
             requested,
+            asked,
             connections,
             stop,
             thread: Some(thread),
@@ -113,7 +118,7 @@ impl Drop for Node {
 fn serve(
     conn: &mut TcpStream,
     headers: &[BlockHeader],
-    requested: &Mutex<Vec<u64>>,
+    (requested, asked): (&Mutex<Vec<u64>>, &AtomicU64),
     drop_second: bool,
     gate: Option<&AtomicBool>,
     batch: usize,
@@ -154,6 +159,7 @@ fn serve(
                 frame(conn, Type::PeerAddrs, PeerAddrs::default())?;
             }
             Type::GetHeaders => {
+                asked.fetch_add(1, Ordering::Relaxed);
                 let locator: Locator = msg::read_body(&msg, conn, version).checked()?;
                 let from = locator.hashes.first().and_then(|hash| {
                     headers
@@ -640,7 +646,8 @@ fn a_peer_with_a_different_branch_leaves_no_range_to_the_sequential_session() ->
             }
             stage.pause();
             let asked = nodes.iter().map(|node| lock(&node.requested).clone()).collect::<Vec<_>>();
-            if asked.first().checked()?.is_empty() {
+            // It knows only the first point: asked from any other it has nothing.
+            if nodes.first().checked()?.asked.load(Ordering::Relaxed) == 0 {
                 continue;
             }
             shown = true;

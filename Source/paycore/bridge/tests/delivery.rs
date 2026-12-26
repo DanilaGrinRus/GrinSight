@@ -1753,6 +1753,12 @@ fn a_payment_travels_as_slatepack_text() -> TestResult {
         json!({"op": (*q.get("op").checked()?), "slate": (*s2.get("slate").checked()?)}),
     )?
     .checked()?;
+    // so does armor longer than any request or reply, which is not even read
+    let read = a.decodes.get();
+    let long = format!("BEGINSLATEPACK. {} ENDSLATEPACK.", "a".repeat(fly_paycore_bridge::MAX_INCOMING_SLATEPACK));
+    relay.borrow_mut().inject(contact(2)?, contact(1)?, &long)?;
+    assert_eq!(a.rpc("paycore.delivery.receive", json!({}))?.checked()?["events"][0]["reason"], "too large");
+    assert_eq!(a.decodes.get(), read);
     // rubbish in armor counts against the sender like any other rubbish
     relay
         .borrow_mut()

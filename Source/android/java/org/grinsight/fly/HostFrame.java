@@ -13,7 +13,25 @@ final class HostFrame extends ByteArrayOutputStream {
     private static final byte[] EVENT = "{\"jsonrpc\":\"2.0\",\"method\":\"paycore.event\",\"params\":"
             .getBytes(StandardCharsets.US_ASCII);
 
-    HostFrame(int capacity) { super(capacity); }
+    private final int limit;
+
+    HostFrame(int capacity) { this(capacity, capacity); }
+
+    /** Room for {@code capacity} bytes, growing up to {@code limit} for a rare long answer. */
+    HostFrame(int capacity, int limit) {
+        super(capacity);
+        this.limit = Math.max(capacity, limit);
+    }
+
+    /** Grows here, so that the smaller buffer is wiped before it is let go. */
+    @Override public synchronized void write(int b) {
+        if (count == buf.length && count < limit) {
+            byte[] old = buf;
+            buf = Arrays.copyOf(old, (int) Math.min(2L * Math.max(old.length, 32), limit));
+            Arrays.fill(old, (byte) 0);
+        }
+        super.write(b);
+    }
 
     /** Consume one newline-terminated RPC, including its delimiter. */
     static int readLine(InputStream in, ByteArrayOutputStream into, int limit) throws IOException {

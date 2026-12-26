@@ -67,6 +67,7 @@ pub(super) fn change<T: Send + 'static>(
     let pass = Zeroizing::new(password.0.as_bytes().to_vec());
     Slot::execute(wallet, move |bridge| {
         let mut proposed = None;
+        let mut earlier = None;
         let result = vault::with_display(
             &lease,
             &pass,
@@ -92,11 +93,15 @@ pub(super) fn change<T: Send + 'static>(
                     return Err("finish pending mail or payments before switching contacts");
                 }
                 proposed = Some(routes);
+                earlier = Some(before);
                 Ok(result)
             },
         );
         if let Some(routes) = proposed {
             if result.is_ok() {
+                // If the wallet cannot write now, the payment window still
+                // compares the address with the one of the card.
+                let _ = bridge.forget_left_addresses(&earlier.unwrap_or_default(), &routes);
                 bridge.set_person_routes(routes);
             } else if matches!(&result, Err(e) if *e == vault::MAY_HAVE_COMMITTED) {
                 bridge.suspend_person_changes(&routes);

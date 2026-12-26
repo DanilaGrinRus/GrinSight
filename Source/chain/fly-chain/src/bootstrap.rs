@@ -35,6 +35,7 @@ pub use waypoint::{archive_waypoint, checkpoint_from_other_start};
 pub(crate) use package::{apply_waypoint, extension_proof_available, pack_extension, pack_genesis_on, preview_waypoint};
 pub(crate) use waypoint::{mark_waypoint_matched, startup_waypoint};
 pub use package::{pack_checkpoint, pack_profile_checkpoint};
+use crate::node::unix_now as now;
 use crate::node::{archive_height, SharedView, View};
 use crate::probe::Session;
 use fly_chain_headers::chain::{HeaderChain, Outcome, MAX_BATCH};
@@ -219,12 +220,6 @@ fn history_error(header: &BlockHeader, error: fly_chain_headers::genesis::Genesi
         ),
         _ => invalid(&format!("invalid history at {}: {error:?}", header.height)),
     }
-}
-
-fn now() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
 }
 
 fn status(view: &SharedView, replay: &Replay, note: &str) {

@@ -125,11 +125,14 @@ fn value_path(dir: &Path, key: &[u8; KEY_LEN]) -> PathBuf {
 }
 
 fn read_key_file(path: &Path) -> io::Result<Option<Vec<u8>>> {
-    let file = match File::open(path) {
-        Ok(f) => f,
+    // a link must not lead to a key kept somewhere else
+    match fs::symlink_metadata(path) {
+        Ok(found) if found.is_file() => {}
+        Ok(_) => return Err(invalid("key file is not a regular file")),
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
-    };
+    }
+    let file = File::open(path)?;
     let limit = MAGIC
         .len()
         .saturating_add(4)
@@ -158,11 +161,19 @@ fn write_key_file(dir: &Path, blob: &[u8]) -> io::Result<()> {
     }
     let len = u32::try_from(blob.len()).map_err(|_| invalid("wrapped key size"))?;
     let tmp = dir.join(KEY_TMP);
-    let mut f = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&tmp)?;
+    // what an interrupted write left, or a link put in its place
+    match fs::remove_file(&tmp) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut f = options.open(&tmp)?;
     f.write_all(MAGIC)?;
     f.write_all(&len.to_le_bytes())?;
     f.write_all(blob)?;

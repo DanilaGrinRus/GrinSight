@@ -268,6 +268,8 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         let hold = self.onion.hold;
         let mut asks = Vec::new();
         for ask in &self.onion.asks {
+            // one whose sender has left is dropped at the next round
+            if !self.onion.port.as_mut().is_some_and(|port| port.awaiting(ask.id)) { continue; }
             let text = crate::encode_text(slatepack, self.ports.codec.as_mut(), &ask.slate).unwrap_or_default();
             asks.push(json!({
                 "id": ask.id,
@@ -304,6 +306,10 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
         };
         if self.core.delivery_contact(op).is_some() {
             return Err(CoreError::Refused("the payment goes to a contact").into());
+        }
+        // The payment may have been prepared before the person moved.
+        if self.only_a_left_address(&to) {
+            return Err(CoreError::Refused("the contact has left this address").into());
         }
         if self.core.send_held(op).is_some() {
             return Err(CoreError::Refused("a reply is already here").into());
@@ -361,6 +367,15 @@ impl<D: Dir, G: Guard, K: Keychain> Bridge<D, G, K> {
                 }
             }
         }
+        // a sender who has left holds no place and is not waited for
+        let port = &mut self.onion.port;
+        self.onion.asks.retain(|ask| {
+            let stays = port.as_mut().is_some_and(|port| port.awaiting(ask.id));
+            if !stays {
+                events.push(json!({ "kind": "ask_expired", "id": ask.id, "slate_id": hex(&ask.slate_id) }));
+            }
+            stays
+        });
         // a payment nobody answered in time: the sender has stopped waiting
         let hold = self.onion.hold;
         let (late, waiting): (Vec<Ask>, Vec<Ask>) =

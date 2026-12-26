@@ -215,7 +215,7 @@ fn legacy_ten_per_code_across_replay_expiry_and_encrypted_reopen() -> TestResult
     let code = issue_one(&mut s)?;
     assert_eq!(remaining(&s), Some(1));
     assert_eq!(
-        s.status()
+        s.status(Network::Test)
             .ok()
             .checked()?
             .pointer("/incoming")
@@ -304,7 +304,7 @@ fn separate_cards_survive_restart_and_spend_only_the_matched_limit() -> TestResu
     assert!(s
         .set_limit(&json!({"code":a,"scope":"shared","limit":9}))
         .is_err());
-    assert!(!s.status().ok().checked()?.to_string().contains(&a));
+    assert!(!s.status(Network::Test).ok().checked()?.to_string().contains(&a));
     let make = |code: &str, n: u8| -> TestResult<Invitation> {
         let key = [n; 32];
         Ok((key, request(code, key, owner)?.encode().ok().checked()?))
@@ -328,7 +328,7 @@ fn separate_cards_survive_restart_and_spend_only_the_matched_limit() -> TestResu
     assert!(s.receive(net, frame, 100).is_none());
     s.receive(net, make(&a, 4)?, 100).checked()?;
     s.set_limit(&adjust(&a, json!(3))).ok().checked()?;
-    let status = s.status().ok().checked()?;
+    let status = s.status(Network::Test).ok().checked()?;
     assert_eq!(status["cards"][0]["remaining"], 1);
     assert_eq!(status["cards"][1]["remaining"], 0);
     for key in ["code", "limit", "remaining", "used"] {
@@ -374,7 +374,7 @@ fn upgrade_preserves_both_old_kinds_of_cards_across_encrypted_restart() -> TestR
     assert!(s.receive(Network::Test, make(&old, 2)?, 100).is_none());
     s.receive(Network::Test, make(&other, 2)?, 100).checked()?;
     s.receive(Network::Test, make(&fresh, 3)?, 100).checked()?;
-    let status = s.status().ok().checked()?;
+    let status = s.status(Network::Test).ok().checked()?;
     assert_eq!(status["cards"][0]["used"], 16);
     assert_eq!(status["cards"][1]["used"], 4);
     assert_eq!(status["cards"][2]["used"], 1);

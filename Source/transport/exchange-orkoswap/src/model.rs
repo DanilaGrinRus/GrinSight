@@ -207,8 +207,8 @@ pub fn order_reference(reply: &Reply, order: &LimitOrder) -> Option<String> {
     let answer: Value = parse(reply).ok()?;
     (successful(&answer) && consistent_time(&answer) && text(&answer, &["market"])? == order.market
         && side(&answer)? == order.side
-        && number(&answer, &["price"])? == order.price
-        && number(&answer, &["original_qty", "qty"])? == order.qty
+        // an order that traded at once is answered with its trades, not with its terms
+        && (answer.get("price").is_none() || number(&answer, &["price"]) == Some(order.price))
         && ["original_qty", "qty"].iter().all(|k| answer.get(*k).is_none() || number(&answer, &[*k]) == Some(order.qty)))
         .then(|| order_number(&answer)).flatten()
 }
@@ -232,9 +232,9 @@ pub fn placed(reply: &Reply, order: &LimitOrder) -> Result<Placed, Failure> {
         .filter(|rows| rows.len() <= MAX_LIST).ok_or(Failure::OutcomeUnknown)?;
     let mut ids = BTreeSet::new();
     let filled = trades.iter().try_fold(Amount::ZERO, |sum, trade| {
-        // Older responses can contain a single anonymous trade. Multiple
-        // executions need distinct identifiers to prove their total.
-        if (trades.len() > 1 || trade.get("id").is_some() || trade.get("trade_id").is_some())
+        // Trades may have no numbers. The sum below has to be the whole order
+        // to the last digit, so a trade left out or told twice is refused.
+        if trades.iter().any(|t| t.get("id").is_some() || t.get("trade_id").is_some())
             && !ids.insert(trade_number(trade)?)
         {
             return None;
@@ -372,10 +372,16 @@ pub fn recovery_trades(reply: &Reply, market: &str) -> Result<fly_paycore_exchan
         .filter(|rows| rows.len() <= MAX_LIST).ok_or(Failure::InvalidResponse)?;
     let mut trades = Vec::new();
     let mut ids = BTreeSet::new();
+    let mut numbered = true;
     for row in list {
         let name = text(row, &["market"]).filter(|s| simple_id(s)).ok_or(Failure::InvalidResponse)?;
         if name != market { continue; }
         if !successful(row) { return Err(Failure::InvalidResponse); }
+        // Without a number it proves nothing, and the page is not whole.
+        if row.get("id").is_none() && row.get("trade_id").is_none() {
+            numbered = false;
+            continue;
+        }
         let fill = (|| Some(Fill { id: trade_number(row)?,
             market: name.into(), side: side(row)?, price: number(row, &["price"])?,
             qty: number(row, &["qty"])?, time: seconds(row)? }))().ok_or(Failure::InvalidResponse)?;
@@ -384,7 +390,7 @@ pub fn recovery_trades(reply: &Reply, market: &str) -> Result<fly_paycore_exchan
     }
     let from = answer.get("from").and_then(Value::as_u64);
     let through = answer.get("through").and_then(Value::as_u64);
-    let complete = complete_page(&answer)
+    let complete = numbered && complete_page(&answer)
         && from.zip(through).is_some_and(|(a, b)| a <= b && trades.iter().all(|fill| (a..=b).contains(&fill.time)));
     Ok(TradePage { trades, complete, from: from.unwrap_or(0), through: through.unwrap_or(0) })
 }

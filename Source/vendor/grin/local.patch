@@ -2079,6 +2079,26 @@ diff -ruN a2/grin/store/src/lmdb.rs b2/grin/store/src/lmdb.rs
 +		assert_eq!(classified.to_string(), format!("LMDB error: {message}"));
 +	}
 +}
+diff -ruN a2/grin/util/src/hex.rs b2/grin/util/src/hex.rs
+--- a2/grin/util/src/hex.rs
++++ b2/grin/util/src/hex.rs
+@@ -42,7 +42,7 @@
+ /// Decode a hex string into bytes.
+ pub fn from_hex(hex: &str) -> Result<Vec<u8>, String> {
+ 	let hex = hex.trim().trim_start_matches("0x");
+-	if !hex.len().is_multiple_of(2) {
++	if !hex.is_ascii() || !hex.len().is_multiple_of(2) {
+ 		Err(hex.to_string())
+ 	} else {
+ 		(0..hex.len())
+@@ -73,6 +73,7 @@
+ 	#[test]
+ 	fn test_from_hex() {
+ 		assert_eq!(from_hex(""), Ok(vec![]));
++		assert!(from_hex("a\u{e9}a").is_err());
+ 		assert_eq!(from_hex("00000000"), Ok(vec![0, 0, 0, 0]));
+ 		assert_eq!(from_hex("0a0b0c0d"), Ok(vec![10, 11, 12, 13]));
+ 		assert_eq!(from_hex("000000ff"), Ok(vec![0, 0, 0, 255]));
 diff -ruN a2/grin/util/src/secp_static.rs b2/grin/util/src/secp_static.rs
 --- a2/grin/util/src/secp_static.rs
 +++ b2/grin/util/src/secp_static.rs
