@@ -107,8 +107,10 @@ class OfflineSkia(unittest.TestCase):
             skia.stage(self.cache, self.stage, ["unknown"])
 
     def test_prepare_uses_selected_mac_archives_only(self):
-        for version, archs in (("macos-arm64", ["aarch64"]), ("macos-universal", ["aarch64", "x86_64"])):
-            with patch.object(subprocess, "check_output", return_value=version), patch.object(prepare, "fetch") as fetch:
+        for version, processor, archs in (("macos-arm64", "", ["aarch64"]), ("macos-arm64", "x86_64", ["x86_64"]),
+                                          ("macos-universal", "", ["aarch64", "x86_64"])):
+            with (patch.object(subprocess, "check_output", return_value=version), patch.object(prepare, "fetch") as fetch,
+                  patch.dict(prepare.os.environ, {"GRINSIGHT_MAC_ARCH": processor})):
                 prepare.main()
             self.assertEqual(fetch.call_count, 2 * len(archs))
             for arch, sk, tor in zip(archs, fetch.call_args_list[::2], fetch.call_args_list[1::2]):

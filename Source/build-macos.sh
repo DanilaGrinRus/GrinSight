@@ -14,6 +14,11 @@ VER=$(awk -v field=display -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.
 mac_target=$(awk -v field=mac -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs")
 targets=(aarch64-apple-darwin)
 archs=(arm64)
+case "${GRINSIGHT_MAC_ARCH:-arm64}" in
+  arm64) ;;
+  x86_64) mac_target=macos-x64; targets=(x86_64-apple-darwin); archs=(x86_64) ;;
+  *) echo 'GRINSIGHT_MAC_ARCH must be arm64 or x86_64' >&2; exit 2 ;;
+esac
 if [[ "$mac_target" == macos-universal ]]; then
   targets+=(x86_64-apple-darwin)
   archs+=(x86_64)

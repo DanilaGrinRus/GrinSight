@@ -6,15 +6,21 @@ on:
         description: Reviewed Git tree ID of Source for a signable release
         type: string
         required: false
+      processor:
+        description: arm64 is Apple silicon, x86_64 is Intel
+        type: choice
+        options: [arm64, x86_64]
+        default: arm64
 permissions:
   contents: read
 jobs:
   package:
     # 0.5.3: macos-15 had no free runner for an hour and macos-14 is retired;
-    # macos-26 is Apple silicon too
-    runs-on: macos-26
-    timeout-minutes: 180
+    # macos-26 is Apple silicon too. The Intel machine has fewer cores and less memory.
+    runs-on: ${{ inputs.processor == 'x86_64' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: ${{ inputs.processor == 'x86_64' && 350 || 180 }}
     env:
+      GRINSIGHT_MAC_ARCH: ${{ inputs.processor || 'arm64' }}
       GRINSIGHT_RELEASE_SOURCE_TREE: ${{ inputs.source_tree }}
       GRINSIGHT_WITH_EXCHANGE: '1'
       RUSTUP_TOOLCHAIN: '1.100.1'
@@ -51,7 +57,7 @@ jobs:
           "$GRINSIGHT_BASH" Source/build-macos.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: GrinSight-macos
+          name: ${{ inputs.processor == 'x86_64' && 'GrinSight-macos-intel' || 'GrinSight-macos' }}
           path: |
             Source/dist-macos/*.dmg
             Source/dist-macos/*.build.txt
