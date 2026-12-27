@@ -110,17 +110,23 @@ component ReceiveState inherits Rectangle {
                 background: root.off ? Theme.muted : root.ready ? Theme.state-ok : root.trouble ? Theme.warn : Theme.state-busy;
             }
         }
+        // the button stands under the words: beside them it left a narrow column on a phone
+        VerticalLayout {
+        spacing: 10px;
+        horizontal-stretch: 1;
+        alignment: center;
         words := Text {
             text: root.off ? @tr("Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead.")
                 : root.ready ? @tr("Waiting for a payment. Keep the wallet open.")
                 : root.trouble ? @tr("Payments to the address are not arriving right now.")
                 : @tr("Connecting… Payments to the address will arrive once Tor is ready.");
             color: Theme.text; font-size: 13px; wrap: word-wrap; vertical-alignment: center;
-            horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
+            min-width: 0px; preferred-width: 0px;
         }
-        if root.trouble: VerticalLayout {
-            alignment: center;
+        if root.trouble: HorizontalLayout {
+            alignment: start;
             check-address := Btn { size: S; text: @tr("Check the connection"); enabled: root.enabled; clicked => { root.check(); } }
+        }
         }
     }
 }

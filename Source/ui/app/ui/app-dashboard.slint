@@ -1341,18 +1341,23 @@ export component Dashboard inherits Rectangle {
             if root.center-simple: VerticalLayout {
                 alignment: start;
                 spacing: 12px;
-                Card {
-                    VerticalLayout {
-                        padding: 14px; spacing: 12px;
-                        center-word := Text { text: root.one-word; color: Theme.text; font-size: 17px; font-weight: 700; wrap: word-wrap; }
-                        FourStates {
-                            settled: root.settled; chip: root.verified-chip;
-                            tor-on: root.tor-on; nostr-on: root.nostr-on; addr-good: root.addr-good; link-good: root.link-good;
-                            some-direct: root.some-direct; all-tor: root.all-tor;
-                        }
-                        if root.center-fix != 0: HorizontalLayout {
-                            alignment: start;
-                            center-repair := Btn { kind: primary; text: @tr("Fix it"); clicked => { root.navigate(root.center-fix); } }
+                // no wider than reads well: on a computer the words and their answers stay together
+                HorizontalLayout {
+                    alignment: start;
+                    Card {
+                        width: min(640px, root.width - (root.width < 700px ? 24px : 48px));
+                        VerticalLayout {
+                            padding: 14px; spacing: 12px;
+                            center-word := Text { text: root.one-word; color: Theme.text; font-size: 17px; font-weight: 700; wrap: word-wrap; }
+                            FourStates {
+                                settled: root.settled; chip: root.verified-chip;
+                                tor-on: root.tor-on; nostr-on: root.nostr-on; addr-good: root.addr-good; link-good: root.link-good;
+                                some-direct: root.some-direct; all-tor: root.all-tor;
+                            }
+                            if root.center-fix != 0: HorizontalLayout {
+                                alignment: start;
+                                center-repair := Btn { kind: primary; text: @tr("Fix it"); clicked => { root.navigate(root.center-fix); } }
+                            }
                         }
                     }
                 }
