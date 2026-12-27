@@ -12,7 +12,6 @@ parts=()
 for arch in "$@"; do
   case "$arch" in
     arm64)  bundle_arch=aarch64; digest=$(awk -F= '$1 == "macos-aarch64" { sub(/\r$/, "", $2); print $2 }' "$pins") ;;
-    x86_64) bundle_arch=x86_64; digest=$(awk -F= '$1 == "macos-x86_64" { sub(/\r$/, "", $2); print $2 }' "$pins") ;;
     *) echo "Unsupported macOS architecture: $arch" >&2; exit 2 ;;
   esac
   archive="tor-expert-bundle-macos-$bundle_arch-$version.tar.gz"

@@ -2,12 +2,10 @@
 # GrinSight for macOS with the SwiftUI window (ADR-073): builds the wallet's
 # programs and the window for Apple silicon, runs the tests of the window
 # against the packed programs, and makes GrinSight.app and a .dmg in
-# dist-macos/. The programs beside the window are the same as in
-# build-macos.sh, and so are the checks of what is packed. The bundle is
-# ad-hoc signed; Developer ID and notarization are separate.
+# dist-macos/. The bundle is ad-hoc signed; Developer ID and notarization are separate.
 # `build-macos-swiftui.sh window` stops after the window itself is compiled and
 # its own tests have passed: minutes instead of the whole release build.
-# Requires pre-staged inputs, Rust and Xcode (Swift 6).
+# Requires pre-staged inputs, Rust and Xcode 26 (Swift 6.2).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd -P)
 cd "$ROOT"
@@ -16,7 +14,7 @@ case "$stage" in all|window) ;; *) echo "Usage: $0 [window]" >&2; exit 2;; esac
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || { echo "Requires macOS on Apple silicon." >&2; exit 2; }
 say() { echo "$(date +%H:%M:%S) $*"; }
 TOOLCHAIN=${TOOLCHAIN:-1.100.1}
-MINIMUM=14.0
+MINIMUM=26.0 # also in apple/Package.swift
 target=aarch64-apple-darwin
 OUT="$ROOT/dist-macos"
 version() { awk -v field="$1" -f "$ROOT/package-version.awk" "$ROOT/ui/app/src/lib.rs"; }

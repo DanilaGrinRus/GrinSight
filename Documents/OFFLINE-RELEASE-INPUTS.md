@@ -28,12 +28,12 @@ The UI uses dynamic CRT. The other Rust programs retain static CRT. Supply the M
 
 ## Linux and macOS
 
-Use the archives in `Source/skia-pins.json` for the exact desktop targets. Set `GRINSIGHT_SKIA_CACHE` to the absolute parent of `0.157.0` and `GRINSIGHT_TOR_BUNDLE_DIR` to the directory containing the original Tor Expert Bundle archives listed in `Source/tools-release/tor-bundle.txt`. Use real directories and regular files. Both packagers run Cargo offline with the prepared registry and check the archive hashes before use. The package directory includes a separate `SKIA-INPUTS.txt` receipt. The signed release file list stays unchanged.
+On Linux use the archive in `Source/skia-pins.json` for the exact target. Set `GRINSIGHT_SKIA_CACHE` to the absolute parent of `0.157.0` and `GRINSIGHT_TOR_BUNDLE_DIR` to the directory containing the original Tor Expert Bundle archives listed in `Source/tools-release/tor-bundle.txt`. Use real directories and regular files. Both packagers run Cargo offline with the prepared registry and check the archive hashes before use. The Linux package directory includes a separate `SKIA-INPUTS.txt` receipt. The signed release file list stays unchanged.
 
 | Builder | Default Skia cache | Default Tor directory | Skia targets |
 |---|---|---|---|
 | GrinSightBuild | `<tools>/skia` | `/root` | `x86_64-unknown-linux-gnu` |
-| macOS | `$HOME/.cache/grinsight/skia` | `$HOME/.cache/grinsight/tor` | `aarch64-apple-darwin`, plus `x86_64-apple-darwin` for universal releases |
+| macOS | not used | `$HOME/.cache/grinsight/tor` | none: the window is SwiftUI |
 
 `Source/tools-release/stage-skia.py` is the Unix counterpart to `Source/stage-skia.ps1`. Both read the same pins. Cargo's offline switch alone does not prevent downloads by a dependency's build script. The compiler receives a local `file://` template into a verified directory. A changed input or staged archive stops the build even on a cache hit.
 
@@ -51,7 +51,7 @@ For a UI check without packaging or Tor archives, use `bash Source/build-linux.s
 
 ### macOS
 
-Install the Rust toolchain, target support and Xcode command line tools in advance. On a connected preparer, `python3 Source/tools-release/prepare-macos.py` fetches just the missing pinned Skia and Tor archives for this release and checks their SHA-256 values. For an offline machine, transfer those files and the prepared Cargo registry. Run `bash Source/build-macos.sh` with the reviewed source tree and vendor fingerprint for a release. The manual macOS workflow keeps network preparation in its own step.
+The package needs Apple silicon and macOS 26. Install the Rust toolchain and Xcode 26 in advance. On a connected preparer, `python3 Source/tools-release/prepare-macos.py` fetches the pinned Tor archive if it is missing and checks its SHA-256 value. For an offline machine, transfer that file and the prepared Cargo registry. Run `bash Source/build-macos-swiftui.sh` with the reviewed source tree and vendor fingerprint for a release. The manual macOS workflow keeps network preparation in its own step.
 
 ## Android
 

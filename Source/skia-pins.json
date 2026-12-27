@@ -1,16 +1,6 @@
 {
   "tag": "0.157.0",
   "archives": {
-    "aarch64-apple-darwin": {
-      "name": "skia-binaries-30669978c3f39a73e8a7-aarch64-apple-darwin-ganesh-gl-jpegd-jpege-metal-pdf.tar.gz",
-      "size": 4966886,
-      "sha256": "808235933b0d522b1e6cc9c2a1899d040c276bda6a7c1d9d9e5ba2c6b79d1c44"
-    },
-    "x86_64-apple-darwin": {
-      "name": "skia-binaries-30669978c3f39a73e8a7-x86_64-apple-darwin-ganesh-gl-jpegd-jpege-metal-pdf.tar.gz",
-      "size": 5446232,
-      "sha256": "ba2ce54f1b7db0a17f5f8f1c77fe6665287e7585d549974c84e98776d5d3058f"
-    },
     "x86_64-pc-windows-msvc": {
       "name": "skia-binaries-30669978c3f39a73e8a7-x86_64-pc-windows-msvc-d3d-ganesh-gl-jpegd-jpege-pdf.tar.gz",
       "size": 10163094,
