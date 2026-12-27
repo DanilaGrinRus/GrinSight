@@ -5,10 +5,14 @@
 # dist-macos/. The programs beside the window are the same as in
 # build-macos.sh, and so are the checks of what is packed. The bundle is
 # ad-hoc signed; Developer ID and notarization are separate.
+# `build-macos-swiftui.sh window` stops after the window itself is compiled and
+# its own tests have passed: minutes instead of the whole release build.
 # Requires pre-staged inputs, Rust and Xcode (Swift 6).
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")" && pwd -P)
 cd "$ROOT"
+stage=${1:-all}
+case "$stage" in all|window) ;; *) echo "Usage: $0 [window]" >&2; exit 2;; esac
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || { echo "Requires macOS on Apple silicon." >&2; exit 2; }
 say() { echo "$(date +%H:%M:%S) $*"; }
 TOOLCHAIN=${TOOLCHAIN:-1.100.1}
@@ -57,6 +61,23 @@ for name in $linked; do
   esac
 done
 
+build rules apple/core-ffi
+RELEASE="$CARGO_TARGET_DIR/$target/release"
+swift_package() { # build|test, configuration
+  xcrun swift "$1" -c "$2" --package-path "$ROOT/apple" --scratch-path "$CARGO_TARGET_DIR/swift-$2" --arch arm64 \
+    -Xswiftc -warnings-as-errors -Xswiftc -file-prefix-map -Xswiftc "$ROOT=/build/grinsight" \
+    -Xlinker "$RELEASE/libgrinsight_core_ffi.a"
+}
+LOG="$CARGO_TARGET_DIR/swift-window.log"
+: > "$LOG"
+say "window: $(xcrun swift --version 2>/dev/null | head -1)"
+# tests that need the wallet are skipped here and run at the end
+swift_package test debug 2>&1 | tee -a "$LOG"
+swift_package build release 2>&1 | tee -a "$LOG"
+WINDOW="$CARGO_TARGET_DIR/swift-release/arm64-apple-macosx/release/GrinSight"
+[[ -f "$WINDOW" ]] || { say "The window was not built"; exit 1; }
+if [[ "$stage" == window ]]; then say "the window is compiled"; exit 0; fi
+
 if [[ -n "$host_features" ]]; then
   build host paycore/host --bin fly-paycore-host --features "$host_features"
 else
@@ -67,19 +88,6 @@ build mailbox transport/mailbox-nostr --bin fly-mailbox
 build board transport/board-nostr --bin fly-board
 if [[ "$with_exchange" == 1 ]]; then build exchange transport/exchange-orkoswap --bin fly-exchange; fi
 build onion onion --bin fly-onion
-build rules apple/core-ffi
-
-RELEASE="$CARGO_TARGET_DIR/$target/release"
-swift_package() { # build|test, configuration
-  xcrun swift "$1" -c "$2" --package-path "$ROOT/apple" --scratch-path "$CARGO_TARGET_DIR/swift-$2" --arch arm64 \
-    -Xswiftc -warnings-as-errors -Xswiftc -file-prefix-map -Xswiftc "$ROOT=/build/grinsight" \
-    -Xlinker "$RELEASE/libgrinsight_core_ffi.a"
-}
-say "window: $(xcrun swift --version 2>/dev/null | head -1)"
-swift_package build release
-WINDOW="$CARGO_TARGET_DIR/swift-release/arm64-apple-macosx/release/GrinSight"
-[[ -f "$WINDOW" ]] || { say "The window was not built"; exit 1; }
-
 rm -rf "$OUT" && mkdir -p "$OUT"
 APP="$OUT/GrinSight.app"
 MACOS="$APP/Contents/MacOS"

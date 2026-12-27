@@ -133,4 +133,4 @@ cargo test --locked -p fly-ui-rules -p grinsight-core-ffi
 cargo test --locked -p fly-paycore-host --features test-chain --test host window_methods
 ```
 
-Сборка и тесты Swift — только на Mac: `Source/build-macos-swiftui.sh` или `.github/workflows/build-macos-swiftui.yml`.
+Сборка и тесты Swift — только на Mac: `Source/build-macos-swiftui.sh` или `.github/workflows/build-macos.yml` с `window=swiftui`.
