@@ -214,6 +214,7 @@ fn dispatch(name: &str, args: &Value) -> Answer {
         "view.contacts" => crate::view::contacts(args, testnet(args)?),
         "view.collect" => crate::view::collect(args),
         "view.outputs" => crate::view::outputs(args),
+        "words.list" => Ok(crate::words::list()),
         "approvals.update" => crate::view::approvals(args),
         _ => match name.strip_prefix("place.") {
             Some(place) => crate::place::answer(place, args),

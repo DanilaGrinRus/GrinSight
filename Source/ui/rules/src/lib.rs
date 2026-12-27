@@ -31,6 +31,7 @@ pub mod mining;
 pub mod payment;
 pub mod peers;
 pub mod recognise;
+pub mod route;
 pub mod sale;
 pub mod send;
 pub mod steps;

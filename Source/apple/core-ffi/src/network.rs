@@ -33,7 +33,9 @@ fn relays(folder: &Path) -> Value {
     let known = read.as_ref().map(RelayPreferences::to_value).unwrap_or(Value::Null);
     let seen = read.unwrap_or_default();
     let list = |text: &str| text.lines().map(str::to_owned).collect::<Vec<_>>();
-    let off: Vec<Value> = inactive(folder).into_iter().map(|(url, pay, chat)| json!({ "url": url, "pay": pay, "chat": chat })).collect();
+    // one that stands in a list is on, whatever a write cut short left behind
+    let on = |url: &str| [&seen.relay, &seen.chat_relay].iter().any(|text| text.lines().any(|known| known == url));
+    let off: Vec<Value> = inactive(folder).into_iter().filter(|(url, ..)| !on(url)).map(|(url, pay, chat)| json!({ "url": url, "pay": pay, "chat": chat })).collect();
     json!({ "payments": list(&seen.relay), "chats": list(&seen.chat_relay), "unreadable": known.is_null(), "base": known, "off": off })
 }
 
@@ -70,6 +72,7 @@ fn switch_relay(folder: &Path, args: &Value) -> Answer {
             list.push(url.to_owned());
         }
     } else {
+        off.retain(|(known, ..)| known != url);
         if off.len() >= MOST { return Err("relays_full"); }
         let roles = [0, 1].map(|at| lists.get(at).is_some_and(|list: &Vec<String>| list.iter().any(|known| known == url)));
         if roles == [false, false] { return Err("changed"); }
@@ -81,8 +84,20 @@ fn switch_relay(folder: &Path, args: &Value) -> Answer {
     if let Some(fields) = change.as_object_mut() {
         for (key, list) in ["payments", "chats"].iter().zip(&lists) { fields.insert((*key).into(), json!(list.join(", "))); }
     }
-    save_relays(folder, &change)?;
-    keep_inactive(folder, &off)?;
+    // The roles are written where they come back from before they are taken out
+    // of the lists, and the other way round: whichever write fails, the relay
+    // is still named somewhere.
+    if on {
+        save_relays(folder, &change)?;
+        keep_inactive(folder, &off)?;
+    } else {
+        let before = inactive(folder);
+        keep_inactive(folder, &off)?;
+        if let Err(why) = save_relays(folder, &change) {
+            let _ = keep_inactive(folder, &before);
+            return Err(why);
+        }
+    }
     Ok(relays(folder))
 }
 
@@ -119,10 +134,18 @@ mod tests {
         fs::write(dir.path().join(FILE_NAME), old.to_value().to_string())?;
         let see = || ask("network.relays", json!({ "first": first })).unwrap_or(Value::Null);
         let switch = |url: &str, on: bool| ask("network.switch_relay", json!({ "first": first, "base": see()["base"], "url": url, "on": on }));
+        // a list that cannot be written: nothing is taken out, and nothing is said to be off
+        let stale = ask("network.switch_relay", json!({ "first": first, "base": {}, "url": "wss://b.example", "on": false }));
+        assert_eq!((stale, inactive(dir.path()).len()), (Err("changed"), 0));
         let off = switch("wss://b.example", false)?;
         assert_eq!((&off["payments"], &off["chats"], &off["off"]), (&json!(["wss://a.example"]), &json!(["wss://c.example"]), &json!([{ "url": "wss://b.example", "pay": true, "chat": true }])));
         assert_eq!(switch("wss://a.example", false), Err("last_relay"));
         assert_eq!(switch("wss://z.example", false), Err("changed"));
+        // cut short between the two writes: the relay is on, and can be switched off again
+        let cut = [("wss://a.example".to_owned(), true, false), ("wss://b.example".to_owned(), true, true)];
+        keep_inactive(dir.path(), &cut)?;
+        assert_eq!((&see()["payments"], &see()["off"][0]["url"]), (&json!(["wss://a.example"]), &json!("wss://b.example")));
+        keep_inactive(dir.path(), &cut[1..])?;
         let on = switch("wss://b.example", true)?;
         assert_eq!((&on["payments"], &on["off"]), (&json!(["wss://a.example", "wss://b.example"]), &json!([])));
         assert_eq!(fs::read_to_string(dir.path().join("ui.txt"))?, "lang=de\n", "nothing of it is left in the settings");

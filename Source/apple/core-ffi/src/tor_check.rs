@@ -43,6 +43,11 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
             *JOB.lock().map_err(|_| "internal")? = None;
             Ok(Value::Null)
         }
+        "plain" => plain(args),
+        "service_step" => {
+            let (wait, give) = fly_ui_rules::route::direct_step(flag(args, "on"), flag(args, "allowed"), flag(args, "asks"), flag(args, "busy"));
+            Ok(json!({ "wait": wait, "give": give }))
+        }
         "own" => own(args),
         "keep" => keep(args),
         "webtunnel" => webtunnel(args),
@@ -58,6 +63,14 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
         }
         _ => Err("unknown_call"),
     }
+}
+
+/// Whether Tor may start without bridges at once. Bridges saved next to the
+/// profile count for every wallet of that folder.
+fn plain(args: &Value) -> Answer {
+    let ticked = args.get("ways").and_then(Value::as_array).is_some_and(|ways| ways.iter().any(|way| way == word(Mode::Direct)));
+    let saved = tor::file(&crate::place::path(args, "profile")?).filter(|file| file.is_file()).is_some_and(|file| tor::load(&file).0 != Mode::Direct);
+    Ok(json!(fly_ui_rules::route::plain_tor_allowed(ticked, flag(args, "blocked"), saved)))
 }
 
 fn word(mode: Mode) -> &'static str {
@@ -801,6 +814,15 @@ mod tests {
     fn the_lines_of_the_route_are_kept_for_the_next_choice() -> Result<(), Box<dyn std::error::Error>> {
         let root = tempfile::tempdir()?;
         let profile = root.path().join("profile");
+        let second = root.path().join("profile-2");
+        let plain = |profile: &Path, blocked: bool, ways: Value| ask("tor.plain", json!({"profile": profile, "blocked": blocked, "ways": ways}));
+        assert_eq!(plain(&second, false, json!(["tor", "obfs4"])), Ok(json!(true)));
+        assert_eq!(plain(&second, true, json!(["tor"])), Ok(json!(false)), "Tor is blocked here");
+        assert_eq!(plain(&second, false, json!(["obfs4"])), Ok(json!(false)), "Tor itself is not ticked");
+        ask("tor.keep", json!({"profile": profile, "bridges": tor::file_text(Mode::Obfs4, "").map_err(|_| "obfs4")?}))?;
+        assert_eq!(plain(&second, false, json!(["tor"])), Ok(json!(false)), "bridges another wallet of this folder saved");
+        ask("tor.keep", json!({"profile": profile, "bridges": ""}))?;
+        assert_eq!(plain(&second, false, json!(["tor"])), Ok(json!(true)));
         ask("tor.keep", json!({"profile": profile, "bridges": "# GrinSight: webtunnel\nx\n"}))?;
         assert_eq!(fs::read_to_string(root.path().join("tor-bridges.txt"))?, "# GrinSight: webtunnel\nx\n");
         assert_eq!(ask("tor.keep", json!({"profile": profile, "bridges": "a\0b"})), Err("bad_call"));

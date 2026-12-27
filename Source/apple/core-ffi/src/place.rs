@@ -2,7 +2,7 @@
 //! files the Slint window uses (`app_layout.rs`, `wallets.rs`). Nothing here
 //! opens a wallet, reads a key or talks to the network.
 
-use crate::calls::{text, Answer};
+use crate::calls::{flag, text, Answer};
 use crate::{app_layout, wallets};
 use fly_ui_rules::launch::chosen_args;
 use serde_json::{json, Value};
@@ -16,7 +16,7 @@ const DEFAULT_RELAY: &str = "wss://relay.floonet.dev";
 const BRIDGES: &str = "tor-bridges.txt";
 pub(crate) const SETTINGS: &str = "ui.txt";
 /// What this window may write among the settings it shares with the other one.
-const SHARED: &[&str] = &["lang", "tint", "look", "received", "gather", "delivery", "auto-finalize-contacts", "notices", "tor", "nostr", "direct", "view", "welcome", "tor_blocked", "till", "miner", "miner-least", "miner-rig", "other-coins"];
+const SHARED: &[&str] = &["lang", "tint", "look", "received", "gather", "delivery", "auto-finalize-contacts", "notices", "tor", "nostr", "direct", "view", "welcome", "tor_blocked", "first-steps", "till", "miner", "miner-least", "miner-rig", "other-coins"];
 /// Kept inside the wallet's own folder, once it is open.
 const PERSONAL: &[&str] = &["history-hidden", "copy-checked", "card-name", "card-name-ask", "ip-notice", "system-notices"];
 /// The reminder of a password change whose answer was lost.
@@ -25,6 +25,8 @@ const PASSWORD_MARK: &str = "password-change-pending";
 pub(crate) fn answer(name: &str, args: &Value) -> Answer {
     match name {
         "open" => open(args),
+        // the choice of another folder is given up; no folder is touched
+        "reset_choice" => app_layout::ProfileSearch::reset_choice(std::env::consts::OS).map(|()| Value::Null).map_err(|_| "not_saved"),
         "wallets" => wallet_list(args),
         "choose" => {
             wallets::choose(&first(args)?, slot(args)?).map_err(|_| "not_saved")?;
@@ -83,6 +85,8 @@ fn base_args(programs: &Path, profile: &Path, guard: &app_layout::GuardRoots) ->
 
 /// `programs`: the folder with the wallet's programs. Decides where the
 /// profile and the guard live, before anything is read or started.
+/// `usual`: as if no other folder had been chosen. When the chosen one is gone
+/// the search starts from there.
 fn open(args: &Value) -> Answer {
     let programs = path(args, "programs")?;
     let os = std::env::consts::OS;
@@ -90,9 +94,11 @@ fn open(args: &Value) -> Answer {
     let mut profile = layout.data.ok_or("layout")?.join("profile");
     let mut guard = layout.guard;
     // a folder of wallets the owner brought in and chose in the other window
-    if let Some(selected) = app_layout::ProfileSearch::remembered(os).map_err(|_| "profile_choice")? {
-        profile = selected.profile;
-        guard = selected.guard;
+    if !flag(args, "usual") {
+        if let Some(selected) = app_layout::ProfileSearch::remembered(os).map_err(|_| "profile_choice")? {
+            profile = selected.profile;
+            guard = selected.guard;
+        }
     }
     let (host, base) = base_args(&programs, &profile, &guard)?;
     Ok(json!({

@@ -61,6 +61,7 @@ mod sale;
 mod tor_check;
 mod trouble;
 mod view;
+mod words;
 
 use zeroize::Zeroize;
 
@@ -86,8 +87,9 @@ fn sync_settings_directory(_directory: &std::path::Path) -> std::io::Result<()> 
 }
 
 /// Longest call. The history of a wallet with thousands of payments is
-/// several MiB.
-pub const MAX_CALL: usize = 16 << 20;
+/// several MiB, and a contact book read from a file has up to 16 MiB, which
+/// grow in JSON by the marks before its quotes and line ends.
+pub const MAX_CALL: usize = 40 << 20;
 
 /// An answer: allocated here, given back through [`gs_free`].
 #[repr(C)]
@@ -169,6 +171,14 @@ mod tests {
             assert!(over_the_border(bad).get("error").is_some(), "{bad:?}");
         }
         assert_eq!(call(&vec![b' '; MAX_CALL + 1]), br#"{"error":"bad_call"}"#);
+    }
+
+    #[test]
+    fn the_largest_contact_book_fits_into_a_call() {
+        let line = "m \"quoted\" text of a message\n";
+        let book = line.repeat((16 << 20) / line.len());
+        let request = json!({"call":"book.sealed", "args":{"text":book}}).to_string();
+        assert_eq!(over_the_border(request.as_bytes()), json!({"ok":null}));
     }
 
     #[test]
