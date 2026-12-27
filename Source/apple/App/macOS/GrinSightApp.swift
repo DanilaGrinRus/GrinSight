@@ -25,23 +25,27 @@ struct GrinSightApp: App {
 struct WalletCommands: Commands {
     let model: AppModel
 
+    /// One window over the page at a time: what is typed in it is not taken
+    /// away by a shortcut.
+    private var isBusy: Bool { model.phase != .open || model.session?.sheet != nil }
+
     var body: some Commands {
         CommandGroup(replacing: .help) {
-            Button(L("Help")) { model.session?.sheet = .help }.disabled(model.phase != .open)
+            Button(L("Help")) { model.session?.sheet = .help }.disabled(isBusy)
         }
         CommandGroup(replacing: .newItem) {
             Button(L("Send")) { model.session?.sheet = .send(Session.SendStart()) }
                 .keyboardShortcut("n")
-                .disabled(model.phase != .open)
+                .disabled(isBusy)
             Button(L("Receive")) { model.session?.sheet = .receive }
                 .keyboardShortcut("r")
-                .disabled(model.phase != .open)
+                .disabled(isBusy)
             Button(L("Paste a text")) { model.session?.sheet = .read(Platform.pasted() ?? "") }
                 .keyboardShortcut("v", modifiers: [.command, .shift])
-                .disabled(model.phase != .open)
+                .disabled(isBusy)
             Button(L("Find or do")) { model.session?.sheet = .commands }
                 .keyboardShortcut("f")
-                .disabled(model.phase != .open)
+                .disabled(isBusy)
             Divider()
             Button(model.concealed ? L("Show balance") : L("Hide balance")) { model.concealed.toggle() }
                 .keyboardShortcut("b", modifiers: [.command, .shift])

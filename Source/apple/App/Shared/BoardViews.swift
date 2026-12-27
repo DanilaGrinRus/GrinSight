@@ -465,9 +465,10 @@ struct ListingView: View {
     }
 
     private func offer() async {
+        let window = session.sheet?.id
         do {
             let read = try await session.wallet.mail()
-            if read.canInvite { mail = read } else { session.sheet = .mail(nil) }
+            if read.canInvite { mail = read } else { session.turn(from: window, to: .mail(nil)) }
         } catch { self.error = Say.board(error) }
     }
 

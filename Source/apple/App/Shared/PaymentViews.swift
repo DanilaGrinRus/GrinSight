@@ -17,10 +17,11 @@ extension Session {
 
     /// The text of a prepared payment again, with a place for the reply.
     func passOnAgain(op: String) async {
+        let window = sheet?.id
         do {
             let texts = try await wallet.preparedText(op: op)
-            sheet = .passOn(PassOn(title: L("Pass on to the recipient"), note: L("The payment text, if the recipient lost it. Paste their reply below."),
-                                   text: texts.slate, answer: .payment(op: op, slateID: texts.slateID), torOp: texts.canGoOverTor && onion.configured ? op : nil))
+            turn(from: window, to: .passOn(PassOn(title: L("Pass on to the recipient"), note: L("The payment text, if the recipient lost it. Paste their reply below."),
+                                   text: texts.slate, answer: .payment(op: op, slateID: texts.slateID), torOp: texts.canGoOverTor && onion.configured ? op : nil)))
         } catch { note = Say.error(error) }
     }
 }
@@ -57,6 +58,8 @@ struct SendView: View {
     /// Tor instead of the contact's channel, for this payment only.
     @State private var overTor = false
     @State private var replacing: String?
+    /// The price is asked for again after a refusal.
+    @State private var round = 0
     /// The owner's own choice of coins; off: the wallet chooses.
     @State private var choosing = false
     @State private var coins: [Wallet.Coin] = []
@@ -120,12 +123,20 @@ struct SendView: View {
                 .keyboardShortcut(.defaultAction)
         }
         .onAppear { fill() }
-        .task(id: form) { await ask() }
+        .task(id: Question(form: form, ready: session.home.ready, round: round)) { await ask() }
         .task(id: choosing) {
             guard choosing else { return picked = [] }
             do { coins = try await session.wallet.coins().list } catch { self.error = Say.error(error) }
         }
         .interactiveDismissDisabled(sending)
+    }
+
+    /// What the price is asked for. A wallet that has just become ready may
+    /// have one it could not give before.
+    private struct Question: Equatable {
+        let form: Wallet.SendForm?
+        let ready: Bool
+        let round: Int
     }
 
     /// An exchange that takes everybody's GRIN at one address knows whose it is
@@ -158,9 +169,12 @@ struct SendView: View {
             } else {
                 Picker(L("Contact"), selection: $contactKey) {
                     Text(L("Choose a contact")).tag(String?.none)
-                    ForEach(payable) { Text($0.name.text).tag(Optional($0.key)) }
+                    ForEach(payable) { Text($0.name.text + " · " + ($0.isGlaux ? "GlauxMail" : "Nostr")).tag(Optional($0.key)) }
+                    // one that was asked for from elsewhere and cannot be paid: the reason is said below
+                    if let chosen = session.contact(contactKey), !payable.contains(where: { $0.key == chosen.key }) { Text(chosen.name.text).tag(Optional(chosen.key)) }
                 }
                 .onChange(of: contactKey) { overTor = false }
+                if session.contact(contactKey)?.name.suspicious == true { Hint(L("Look-alike or hidden letters in this name: compare the address.")) }
                 if let contact = session.contact(contactKey) { delivery(contact) }
             }
         case .address:
@@ -214,18 +228,28 @@ struct SendView: View {
         switch way {
         case .contact:
             guard let contact = session.contact(contactKey), contact.active else { throw RuleError("no_contact") }
+            // its proof would name the address that was left
+            if contact.leftAddress { throw RuleError("left_address") }
             if overTor {
-                guard let address = contact.address, !contact.leftAddress else { throw RuleError("no_contact") }
+                guard let address = contact.address else { throw RuleError("no_contact") }
                 return .address(address)
             }
             return .contact(contact)
         case .address:
-            return .address(try Rules.address(typed: typedAddress, network: session.network))
+            return .address(try addressToPay(typedAddress))
         case .byHand:
             let typed = typedAddress.trimmingCharacters(in: .whitespacesAndNewlines)
             if typed.isEmpty { return .byHand(nil) }
-            return .byHand(try Rules.address(typed: typed, network: session.network))
+            return .byHand(try addressToPay(typed))
         }
+    }
+
+    /// The old words of somebody who moved may be in other hands: nothing goes
+    /// to that address, nor by hand.
+    private func addressToPay(_ typed: String) throws -> Rules.Address {
+        let address = try Rules.address(typed: typed, network: session.network)
+        if Contact.onlyLeft(address, in: session.contacts) { throw RuleError("left_address") }
+        return address
     }
 
     private func fill() {
@@ -236,7 +260,7 @@ struct SendView: View {
         replacing = start.replacing
         if handOnly {
             way = .byHand
-            if let contact = session.contact(start.contact), !contact.leftAddress, let address = contact.address { typedAddress = address.full }
+            if let contact = session.contact(start.contact), let address = contact.address { typedAddress = address.full }
         } else if start.contact != nil { way = .contact } else if !start.address.isEmpty { way = .address } else { way = payable.isEmpty ? .address : .contact }
     }
 
@@ -254,6 +278,7 @@ struct SendView: View {
             if !typedAmount.isEmpty {
                 do { _ = try Rules.amount(typed: typedAmount) } catch { priceNote = Say.error(error) }
             }
+            if way == .contact, session.contact(contactKey)?.leftAddress == true { priceNote = Say.leftAddress }
             if priceNote.isEmpty, way != .contact, !typedAddress.isEmpty {
                 do { _ = try readRecipient() } catch { priceNote = Say.address(error) }
             }
@@ -262,59 +287,65 @@ struct SendView: View {
         // the next letter comes sooner than an answer: ask for a form at rest
         do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
         priceNote = L("Calculating network fee…")
-        do {
-            let price = try await session.wallet.price(form)
-            guard !Task.isCancelled else { return }
-            self.price = price
-            priced = form
-            priceNote = ""
-        } catch {
-            if !Task.isCancelled { priceNote = Say.error(error) }
+        // A price only reads: after a refusal or a lost answer it is asked for
+        // again, until it comes or the form changes.
+        while !Task.isCancelled {
+            do {
+                let price = try await session.wallet.price(form, replacing: replacing)
+                guard !Task.isCancelled else { return }
+                self.price = price
+                priced = form
+                priceNote = ""
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                priceNote = Say.error(error)
+            }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
         }
     }
 
     private func send() async {
         guard !sending, let form, let price, priced == form else { return }
-        if case .address(let address) = form.recipient {
+        if case .address = form.recipient {
             if withoutTor {
                 error = L("You work without Tor, so the payment is not carried to the address by itself. Choose “By hand” and pass the text on, or a contact.")
                 return
             }
-            let owners = session.contacts.filter { $0.address?.full == address.full }
-            if !owners.isEmpty, owners.allSatisfy(\.leftAddress) {
-                error = Say.leftAddress
-                return
-            }
         }
+        let window = session.sheet?.id
         sending = true
         error = ""
         defer { sending = false }
         switch await session.wallet.submit(form, price: price, replacing: replacing) {
         case .refusedAfterCancel(let why):
             replacing = nil
-            error = L("The earlier payment is cancelled, its money is free. The new one was not made:") + " " + Say.error(why)
-            self.price = nil
-            priced = nil
+            error = session.told(L("The earlier payment is cancelled, its money is free. The new one was not made:") + " " + Say.error(why), in: window)
+            askAgain()
         case .refused(let why):
-            error = Say.error(why)
-            self.price = nil
-            priced = nil
-            await ask()
+            error = session.told(Say.error(why), in: window)
+            askAgain()
         case .unknown:
             Troubles.command("payment", failed: true, now: Date())
-            session.sheet = nil
+            session.turn(from: window, to: nil)
             session.note = L("The payment result is unknown. Check All operations before sending again.")
         case .recovered(let op):
-            session.sheet = nil
+            session.turn(from: window, to: nil)
             session.note = L("Payment {} was already prepared. Check All operations before starting another one.", String(op.prefix(8)))
             await session.wallet.acknowledge(op: op)
         case .prepared(let op, let slate, let slateID, let tor):
             Troubles.command("payment", failed: false, now: Date())
             if let deal = start.deal, fits(deal, form) { session.paid(deal, op: op) }
-            show(form, op: op, slate: slate, slateID: slateID, tor: tor)
+            show(form, op: op, slate: slate, slateID: slateID, tor: tor, from: window)
             await session.wallet.acknowledge(op: op)
         }
         session.refresh()
+    }
+
+    private func askAgain() {
+        price = nil
+        priced = nil
+        round += 1
     }
 
     /// Another person chosen in this window is not the one of the deal.
@@ -324,32 +355,32 @@ struct SendView: View {
         return true
     }
 
-    private func show(_ form: Wallet.SendForm, op: String, slate: String, slateID: String?, tor: Result<Void, HostError>?) {
+    private func show(_ form: Wallet.SendForm, op: String, slate: String, slateID: String?, tor: Result<Void, HostError>?, from window: String?) {
         let answer = Session.PassOn.Answer.payment(op: op, slateID: slateID)
         switch form.recipient {
         case .contact(let contact):
-            session.sheet = nil
+            session.turn(from: window, to: nil)
             session.note = form.confirmsItself
                 ? L("Keep the wallet unlocked until {} replies: otherwise the payment cannot be confirmed.", contact.name.text)
                 : L("Queued for {} via {}. Confirm the payment under Waiting for you once they reply.", contact.name.text, contact.isGlaux ? "GlauxMail" : "Nostr")
         case .byHand:
-            session.sheet = .passOn(Session.PassOn(
+            session.turn(from: window, to: .passOn(Session.PassOn(
                 title: L("Pass on to the recipient"),
                 note: L("Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."),
-                text: slate, answer: answer))
+                text: slate, answer: answer)))
         case .address:
             if case .success? = tor {
-                session.sheet = .passOn(Session.PassOn(
+                session.turn(from: window, to: .passOn(Session.PassOn(
                     title: L("Payment sent over Tor"),
                     note: L("When the wallet at this address answers, the payment appears under “Waiting for you”, where you confirm it. If Tor does not reach it, pass this same text by hand."),
-                    text: slate, answer: answer, waitsForTor: true, torOp: op))
+                    text: slate, answer: answer, waitsForTor: true, torOp: op)))
             } else {
                 var why = ""
                 if case .failure(let error)? = tor { why = Say.error(error) + " " }
-                session.sheet = .passOn(Session.PassOn(
+                session.turn(from: window, to: .passOn(Session.PassOn(
                     title: L("Payment prepared — Tor did not take it"),
                     note: why + L("The payment is prepared and the money reserved. Send it over Tor again with the button below, or pass this text to the recipient by hand and paste their reply."),
-                    text: slate, answer: answer, torOp: op))
+                    text: slate, answer: answer, torOp: op)))
             }
         }
     }
@@ -447,20 +478,21 @@ struct ConfirmView: View {
 
     private func confirm() async {
         guard !working, !unsure else { return }
+        let window = session.sheet?.id
         working = true
         error = ""
         defer { working = false }
         switch await session.wallet.confirm(op: op) {
         case .done:
-            session.sheet = nil
+            session.turn(from: window, to: nil)
         case .waits:
-            error = Say.wait("catch_up")
+            error = session.told(Say.wait("catch_up"), in: window)
         case .refused(let why):
-            error = Say.error(why)
+            error = session.told(Say.error(why), in: window)
         case .unknown:
             unsure = true
-            error = L("The wallet did not answer in time. It is not known whether the payment is confirmed: look at its state in the payments. Do not send it again.")
-            if let state = await session.wallet.state(op: op), ["finalized", "confirmed"].contains(state) { session.sheet = nil }
+            error = session.told(L("The wallet did not answer in time. It is not known whether the payment is confirmed: look at its state in the payments. Do not send it again."), in: window)
+            if let state = await session.wallet.state(op: op), ["finalized", "confirmed"].contains(state) { session.turn(from: window, to: nil) }
         }
         session.refresh()
     }
@@ -531,6 +563,7 @@ struct PassOnView: View {
             return
         }
         error = ""
+        let window = session.sheet?.id
         do {
             let read = try await session.wallet.read(slate: pack, from: nil)
             switch text.answer {
@@ -544,7 +577,7 @@ struct PassOnView: View {
                     error = L("This replies to another payment")
                     return
                 }
-                session.sheet = .confirm(op: op, reply: pack)
+                session.turn(from: window, to: .confirm(op: op, reply: pack))
             case .invoice(let slateID):
                 guard read.stage == "I2" else {
                     error = L("This is not a payer's answer to an invoice")
@@ -555,7 +588,7 @@ struct PassOnView: View {
                     return
                 }
                 try await session.wallet.finishInvoice(slateID: slateID, answer: pack)
-                session.sheet = nil
+                session.turn(from: window, to: nil)
                 session.note = L("The invoice payment is complete and goes to the network. Track it and its block confirmations in Payments.")
                 session.refresh()
             }
@@ -572,9 +605,10 @@ struct PassOnView: View {
     }
 
     private func sender(_ slateID: String) async {
+        let window = session.sheet?.id
         do {
             let came = try await session.wallet.senderText(slateID: slateID)
-            session.sheet = .passOn(Session.PassOn(title: L("The payment as it came"), note: L("The sender's text of this payment, as your wallet got it. It is kept with the payment."), text: came))
+            session.turn(from: window, to: .passOn(Session.PassOn(title: L("The payment as it came"), note: L("The sender's text of this payment, as your wallet got it. It is kept with the payment."), text: came)))
         } catch { self.error = Say.error(error) }
     }
 
@@ -616,49 +650,51 @@ struct IncomingView: View {
     }
 
     private func accept() async {
+        let window = session.sheet?.id
         error = ""
         if let approval, !session.approvals.contains(where: { $0.id == approval.id }) {
-            error = L("This request is no longer waiting for approval.")
+            error = session.told(L("This request is no longer waiting for approval."), in: window)
             return
         }
         do {
             switch try await session.wallet.accept(incoming, way: approval?.way) {
             case .sent:
                 finish()
-                session.sheet = nil
+                session.turn(from: window, to: nil)
                 session.note = L("Payment accepted.")
             case .expired:
                 finish()
-                error = L("The reply window has expired. Delivery was not confirmed.")
+                error = session.told(L("The reply window has expired. Delivery was not confirmed."), in: window)
             case .unconfirmed:
-                error = L("Reply delivery and queuing are unconfirmed. Retry to send the same saved reply.")
+                error = session.told(L("Reply delivery and queuing are unconfirmed. Retry to send the same saved reply."), in: window)
             case .kept(let slate, let retried):
                 finish()
-                show(slate, note: retried
+                show(slate, from: window, note: retried
                     ? L("The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender.")
                     : L("The reply was saved. Tor did not confirm it queued the reply. Pass this Slatepack to the sender by hand."))
             case .byHand(let slate):
-                show(slate, note: L("Pass this text to the sender. The money arrives when they confirm the payment and it is in a block."))
+                show(slate, from: window, note: L("Pass this text to the sender. The money arrives when they confirm the payment and it is in a block."))
             }
         } catch {
-            self.error = Say.error(error)
+            self.error = session.told(Say.error(error), in: window)
         }
         session.refresh()
     }
 
     private func finish() { if let approval { session.settled(approval) } }
 
-    private func show(_ slate: String, note: String) {
-        session.sheet = .passOn(Session.PassOn(title: L("Reply to the sender"), note: note, text: slate))
+    private func show(_ slate: String, from window: String?, note: String) {
+        session.turn(from: window, to: .passOn(Session.PassOn(title: L("Reply to the sender"), note: note, text: slate)))
     }
 
     private func decline(_ approval: Approval) async {
+        let window = session.sheet?.id
         do {
             try await session.wallet.decline(approval.way)
             session.settled(approval)
-            session.sheet = nil
+            session.turn(from: window, to: nil)
         } catch {
-            self.error = L("Decline was not confirmed. Check the request and retry.")
+            self.error = session.told(L("Decline was not confirmed. Check the request and retry."), in: window)
         }
     }
 }
@@ -702,22 +738,23 @@ struct BillView: View {
 
     private func pay() async {
         guard !working, !unsure else { return }
+        let window = session.sheet?.id
         working = true
         error = ""
         defer { working = false }
         switch await session.wallet.pay(bill) {
         case .invoice(let slate):
-            session.sheet = .passOn(Session.PassOn(title: L("Reply ready — send it to the invoice issuer"), note: Session.invoiceReplyNote, text: slate))
+            session.turn(from: window, to: .passOn(Session.PassOn(title: L("Reply ready — send it to the invoice issuer"), note: Session.invoiceReplyNote, text: slate)))
         case .request(let op, let slate, let slateID):
-            session.sheet = .passOn(Session.PassOn(title: L("Payment text"), note: L("Send the payment text to the recipient, then paste their reply to confirm the payment."),
-                                                   text: slate, answer: .payment(op: op, slateID: slateID)))
+            session.turn(from: window, to: .passOn(Session.PassOn(title: L("Payment text"), note: L("Send the payment text to the recipient, then paste their reply to confirm the payment."),
+                                                   text: slate, answer: .payment(op: op, slateID: slateID))))
         case .waits:
-            error = Say.wait("catch_up")
+            error = session.told(Say.wait("catch_up"), in: window)
         case .refused(let why):
-            error = Say.error(why)
+            error = session.told(Say.error(why), in: window)
         case .unknown:
             unsure = true
-            error = L("The wallet did not answer in time, so the result is unknown. Read the same invoice again: the wallet gives the same reply and pays nothing twice.")
+            error = session.told(L("The wallet did not answer in time, so the result is unknown. Read the same invoice again: the wallet gives the same reply and pays nothing twice."), in: window)
         }
         session.refresh()
     }
@@ -744,10 +781,11 @@ struct ReleaseView: View {
     }
 
     private func release() async {
+        let window = session.sheet?.id
         do {
             try await session.wallet.release(op: need.op)
-            session.sheet = nil
-        } catch { self.error = Say.error(error) }
+            session.turn(from: window, to: nil)
+        } catch { self.error = session.told(Say.error(error), in: window) }
         session.refresh()
     }
 }
@@ -957,23 +995,26 @@ struct PaymentView: View {
     }
 
     private func text(_ title: String, _ about: String, _ read: @MainActor () async throws -> String) async {
-        do { session.sheet = .passOn(Session.PassOn(title: title, note: about, text: try await read())) } catch { note = Say.error(error) }
+        let window = session.sheet?.id
+        do { session.turn(from: window, to: .passOn(Session.PassOn(title: title, note: about, text: try await read()))) } catch { note = Say.error(error) }
     }
 
     private func reply(_ payment: Payment) async {
+        let window = session.sheet?.id
         do {
             let slate = try await session.wallet.replyText(slateID: payment.slate)
-            session.sheet = .passOn(Session.PassOn(title: L("Reply to the sender"), note: L("The reply you made to this payment, if the sender lost it."), text: slate,
-                                                   senderSlateID: payment.actions.contains("show_sender") ? payment.slate : nil))
+            session.turn(from: window, to: .passOn(Session.PassOn(title: L("Reply to the sender"), note: L("The reply you made to this payment, if the sender lost it."), text: slate,
+                                                   senderSlateID: payment.actions.contains("show_sender") ? payment.slate : nil)))
         } catch { note = Say.error(error) }
     }
 
     private func invoice(_ slateID: String) async {
+        let window = session.sheet?.id
         do {
             let slate = try await session.wallet.invoiceText(slateID: slateID)
-            session.sheet = .passOn(Session.PassOn(title: L("Invoice to pass on"),
+            session.turn(from: window, to: .passOn(Session.PassOn(title: L("Invoice to pass on"),
                                                    note: L("The invoice as you issued it. Pass it to whoever pays you and paste their answer below; or cancel it in the payments while it is not paid."),
-                                                   text: slate, answer: .invoice(slateID: slateID)))
+                                                   text: slate, answer: .invoice(slateID: slateID))))
         } catch { note = Say.error(error) }
     }
 

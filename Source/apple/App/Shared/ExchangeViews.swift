@@ -278,7 +278,10 @@ struct ExchangeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 // what is being decided stands above everything, on every part
-                if let draft = status.draft { DraftReview(model: model, status: status, draft: draft) }
+                if let draft = status.draft {
+                    // what was ticked for one order says nothing of the next
+                    DraftReview(model: model, status: status, draft: draft).id(draft.id)
+                }
                 if let operation = status.operation { TransferState(model: model, status: status, operation: operation) }
                 OrderState(model: model, status: status)
                 switch part {
@@ -350,7 +353,6 @@ private struct DraftReview: View {
             }
         }
         .panelled()
-        .id(draft.market + draft.price + draft.qty)
     }
 }
 
@@ -494,6 +496,8 @@ private struct TradePart: View {
             } else {
                 Picker(L("Market"), selection: Binding(get: { status.market }, set: { pick($0) })) { ForEach(status.markets) { Text($0.name.replacingOccurrences(of: "-", with: " / ")).tag($0.name) } }
                     .frame(maxWidth: 260)
+                    // the market can change without this picker too: a price of the old one must not stay
+                    .onChange(of: status.market) { clear() }
                 if let shown {
                     HStack(spacing: 24) {
                         Line(L("Last price"), shown.last.map { $0 + " " + shown.asset } ?? "—")
@@ -521,6 +525,10 @@ private struct TradePart: View {
     /// A price of another market must not stay in the form.
     private func pick(_ market: String) {
         model.market = market
+        clear()
+    }
+
+    private func clear() {
         price = ""
         qty = ""
     }

@@ -86,24 +86,25 @@ struct ReceiveView: View {
     }
 
     private func create() async {
+        let window = session.sheet?.id
         error = ""
         do {
             let amount = try Rules.amount(typed: typedAmount)
             if let contact = session.contact(payer), contact.active {
                 // the request is a card in the conversation; it is paid from there
                 try await session.wallet.ask(contact, for: amount)
-                session.sheet = nil
+                session.turn(from: window, to: nil)
                 session.note = L("The request is sent. It is in the conversation with this contact.")
             } else if let contact = session.contact(payer), let address = contact.address {
                 let request = try await session.wallet.issueRequest(amount, payer: address)
-                session.sheet = .passOn(Session.PassOn(title: L("Payment request"), note: L("Send this request to the payer. Paste their payment text in Receive."), text: request))
+                session.turn(from: window, to: .passOn(Session.PassOn(title: L("Payment request"), note: L("Send this request to the payer. Paste their payment text in Receive."), text: request)))
             } else {
                 let invoice = try await session.wallet.issueInvoice(amount)
-                session.sheet = .passOn(Session.PassOn(title: L("Invoice for {} GRIN", amount.text),
+                session.turn(from: window, to: .passOn(Session.PassOn(title: L("Invoice for {} GRIN", amount.text),
                                                        note: L("Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and completes the payment. The money is yours when the payment is in a block."),
-                                                       text: invoice.slate, answer: .invoice(slateID: invoice.slateID)))
+                                                       text: invoice.slate, answer: .invoice(slateID: invoice.slateID))))
             }
-        } catch { self.error = Say.error(error) }
+        } catch { self.error = session.told(Say.error(error), in: window) }
         session.refresh()
     }
 }

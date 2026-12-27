@@ -79,6 +79,16 @@
     "tr": "12 karakterden kısa parolaya izin ver",
     "zh": "允许少于 12 个字符的密码"
   },
+  "Another window was opened meanwhile. Open the text once more.": {
+    "de": "Inzwischen wurde ein anderes Fenster geöffnet. Öffnen Sie den Text noch einmal.",
+    "es": "Mientras tanto se abrió otra ventana. Abra el texto de nuevo.",
+    "fr": "Une autre fenêtre a été ouverte entre-temps. Ouvrez le texte encore une fois.",
+    "ja": "その間に別のウィンドウが開きました。テキストをもう一度開いてください。",
+    "ko": "그사이 다른 창이 열렸습니다. 텍스트를 다시 여세요.",
+    "ru": "Тем временем открылось другое окно. Откройте текст ещё раз.",
+    "tr": "Bu arada başka bir pencere açıldı. Metni yeniden açın.",
+    "zh": "其间打开了另一个窗口。请再次打开该文本。"
+  },
   "Anyone: an invoice as a Slatepack": {
     "de": "Beliebig: eine Rechnung als Slatepack",
     "es": "Cualquiera: una factura como Slatepack",
@@ -838,6 +848,16 @@
     "ru": "Цена, GRIN (необязательно)",
     "tr": "Fiyat, GRIN (isteğe bağlı)",
     "zh": "价格，GRIN（可选）"
+  },
+  "Ready while another window was open: {}. Look for it in the payments.": {
+    "de": "Fertig, während ein anderes Fenster offen war: {}. Sie finden es bei den Zahlungen.",
+    "es": "Listo mientras había otra ventana abierta: {}. Búsquelo en los pagos.",
+    "fr": "Prêt pendant qu’une autre fenêtre était ouverte : {}. Retrouvez-le dans les paiements.",
+    "ja": "別のウィンドウが開いている間に準備できました: {}。支払いの一覧で確認してください。",
+    "ko": "다른 창이 열려 있는 동안 준비됨: {}. 결제에서 찾아보세요.",
+    "ru": "Готово, пока было открыто другое окно: {}. Найдите это в платежах.",
+    "tr": "Başka bir pencere açıkken hazırlandı: {}. Ödemelerde bulabilirsiniz.",
+    "zh": "在另一个窗口打开时已准备好：{}。请在付款中查看。"
   },
   "Refresh": {
     "de": "Aktualisieren",

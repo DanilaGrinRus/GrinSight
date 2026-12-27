@@ -135,9 +135,10 @@ final class WalletTests: XCTestCase {
     func testAPaymentCutShortIsCancelledBeforeAnotherTakesItsPlace() async throws {
         let cases: [(FakeHost.Answer, Int)] = [(.result([:]), 1), (.refusal("refused"), 0), (.end, 0)]
         for (cancelled, prepares) in cases {
-            let host = FakeHost { method, _ in
+            let host = FakeHost { method, params in
                 switch method {
-                case "paycore.send.quote": return .result(Self.quote)
+                // the reserve of the old payment counts only when that payment is named
+                case "paycore.send.quote": return params["expired_contact_op"] == "old" ? .result(Self.quote) : .refusal("insufficient_funds")
                 case "paycore.send.intent": return .result(["intent_id": .string(Self.op)])
                 case "paycore.send.cancel": return cancelled
                 default: return .refusal("insufficient_funds")
@@ -145,7 +146,11 @@ final class WalletTests: XCTestCase {
             }
             let wallet = Wallet(host: await connected(host))
             let form = try self.form()
-            let made = await wallet.submit(form, price: try await wallet.price(form), replacing: "old")
+            let plain = await failure { try await wallet.price(form) }
+            XCTAssertEqual(plain?.name, "insufficient_funds")
+            let price = try await wallet.price(form, replacing: "old")
+            let made = await wallet.submit(form, price: price, replacing: "old")
+            XCTAssertTrue(host.params("paycore.send.prepare").allSatisfy { $0["expired_contact_op"].isNull })
             XCTAssertEqual(host.asked.filter { $0 == "paycore.send.prepare" }.count, prepares)
             XCTAssertEqual(host.params("paycore.send.cancel"), [["op": "old"]])
             switch made {
@@ -154,6 +159,38 @@ final class WalletTests: XCTestCase {
             default: XCTFail("\(made)")
             }
         }
+    }
+
+    private func person(_ key: String, _ address: String, left: Bool) throws -> Contact {
+        try XCTUnwrap(Contact(["key": .string(key), "name": ["text": "Ada"], "raw_name": "Ada", "npub": "npub1", "active": true,
+                               "address": ["full": .string(address), "short": "x", "groups": []], "left_address": .bool(left)]))
+    }
+
+    func testAnAddressItsOwnerLeftIsNotPaid() throws {
+        let address = try XCTUnwrap(Rules.Address(["full": "grin1a", "short": "x", "groups": []]))
+        let gone = try person("1", "grin1a", left: true)
+        let elsewhere = try person("2", "grin1b", left: false)
+        let still = try person("3", "grin1a", left: false)
+        XCTAssertTrue(Contact.onlyLeft(address, in: [gone, elsewhere]))
+        XCTAssertFalse(Contact.onlyLeft(address, in: [gone, still]), "somebody still has it")
+        XCTAssertFalse(Contact.onlyLeft(address, in: []))
+    }
+
+    func testTheWalletIsToldAgainWhatItKeepsOnlyWhileOpen() async throws {
+        let host = FakeHost { _, _ in .result([:]) }
+        let wallet = Wallet(host: await connected(host))
+        let other = History([:], raw: ["k_conf": 10, "gather": false])
+        let told = await wallet.keep(confirmations: 3, gather: true, by: other)
+        XCTAssertTrue(told)
+        XCTAssertEqual(host.asked, ["paycore.settings.confirmations", "paycore.settings.gather"])
+        let same = await wallet.keep(confirmations: 3, gather: true, by: History([:], raw: ["k_conf": 3, "gather": true]))
+        let none = await wallet.keep(confirmations: nil, gather: false, by: other)
+        XCTAssertFalse(same)
+        XCTAssertFalse(none)
+        XCTAssertEqual(host.asked.count, 2)
+        let deaf = Wallet(host: await connected(FakeHost { _, _ in .refusal("busy") }))
+        let refused = await deaf.keep(confirmations: 3, gather: false, by: other)
+        XCTAssertFalse(refused, "asked again in the next round")
     }
 
     func testAStateThatComesLateDoesNotFailTheUnlocking() async throws {

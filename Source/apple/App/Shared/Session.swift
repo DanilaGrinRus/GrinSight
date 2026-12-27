@@ -43,7 +43,7 @@ final class Session {
 
         var id: String {
             switch self {
-            case .send: return "send"
+            case .send(let start): return "send:" + start.id.uuidString
             case .receive: return "receive"
             case .confirm(let op, _): return "confirm:" + op
             case .passOn(let text): return "pass:" + text.id.uuidString
@@ -74,6 +74,9 @@ final class Session {
     }
 
     struct SendStart: Equatable {
+        /// Each opening is a window of its own: another one never takes over
+        /// what this one was filled in with.
+        let id = UUID()
         var contact: String?
         var address = ""
         var amount = ""
@@ -203,9 +206,6 @@ final class Session {
             if ended { return false }
             await read(first: true)
             if home.balance != nil {
-                // the wallet keeps these two only while it is open
-                if let count = settings["received"].flatMap({ UInt64($0) }), count > 0 { try? await wallet.setConfirmations(min(count, 1000)) }
-                if settings["gather"] == "on" { try? await wallet.setGather(true) }
                 loop = Task { [weak self] in await self?.follow() }
                 return true
             }
@@ -272,6 +272,7 @@ final class Session {
             guard !ended else { return }
             history = read
             historyStale = false
+            if await wallet.keep(confirmations: settings["received"].flatMap { UInt64($0) }, gather: settings["gather"] == "on", by: read) { refresh() }
         } catch {
             if !ended { historyStale = true }
         }
@@ -366,6 +367,25 @@ final class Session {
         settingsWindow = window
     }
 
+    /// After a wait: `window` is what `sheet?.id` was before it. Another window
+    /// opened meanwhile is not taken away; what came is named in the line over
+    /// the page instead.
+    func turn(from window: String?, to next: Sheet?) {
+        guard !ended else { return }
+        if sheet?.id == window { return sheet = next }
+        switch next {
+        case nil: break
+        case .passOn(let text)?: note = L("Ready while another window was open: {}. Look for it in the payments.", text.title)
+        default: note = L("Another window was opened meanwhile. Open the text once more.")
+        }
+    }
+
+    /// Words for the window that asked; over the page when it is not there any more.
+    func told(_ words: String, in window: String?) -> String {
+        if !ended, sheet?.id != window { note = words }
+        return words
+    }
+
     /// Closes the window over the page and turns to another page.
     func show(_ page: Page) {
         sheet = nil
@@ -449,6 +469,7 @@ final class Session {
     /// Reads a pasted text and opens the window it belongs to.
     func open(text: String) async {
         let (kind, pack) = Rules.recognise(text)
+        let window = sheet?.id
         do {
             switch kind {
             case .address:
@@ -458,7 +479,7 @@ final class Session {
                 try open(card: text)
             case .requestReply:
                 let reply = try await wallet.answerRequest(pack)
-                sheet = .passOn(PassOn(title: L("Reply"), note: L("Return this Slatepack to the payer. They confirm and submit the payment."), text: reply))
+                turn(from: window, to: .passOn(PassOn(title: L("Reply"), note: L("Return this Slatepack to the payer. They confirm and submit the payment."), text: reply)))
             case .payment:
                 if pack.hasPrefix("GRINSIGHT-REQUEST-1:") {
                     try await open(bill: pack, isRequest: true)
@@ -485,7 +506,11 @@ final class Session {
 
     /// The card that waits, read anew from the wallet by its own id.
     func open(_ introduction: Requests.Introduction) async {
-        do { sheet = .card(try await wallet.link(of: introduction), introduction) } catch { note = Say.error(error) }
+        let window = sheet?.id
+        do {
+            let link = try await wallet.link(of: introduction)
+            turn(from: window, to: .card(link, introduction))
+        } catch { note = Say.error(error) }
         refresh()
     }
 
@@ -501,10 +526,11 @@ final class Session {
     }
 
     private func open(slate: String, approval: Approval?) async throws {
+        let window = sheet?.id
         let read = try await wallet.read(slate: slate, from: contact(approval?.from))
         switch read.stage {
         case "S1":
-            sheet = .incoming(read, approval)
+            turn(from: window, to: .incoming(read, approval))
         case "I1" where approval == nil:
             try await open(bill: slate, isRequest: false)
         case "I1":
@@ -515,11 +541,11 @@ final class Session {
                 note = L("This is a recipient's reply, but no payment here waits for it.")
                 return
             }
-            sheet = .confirm(op: op, reply: slate)
+            turn(from: window, to: .confirm(op: op, reply: slate))
         case "I2" where approval == nil:
             guard let id = read.slateID else { throw RuleError("not_a_payment") }
             try await wallet.finishInvoice(slateID: id, answer: slate)
-            sheet = nil
+            turn(from: window, to: nil)
             note = L("The invoice payment is complete and goes to the network. Track it and its block confirmations in Payments.")
         default:
             throw RuleError("not_a_payment")
@@ -527,12 +553,14 @@ final class Session {
     }
 
     private func open(bill text: String, isRequest: Bool) async throws {
+        let window = sheet?.id
         let bill = try await wallet.reviewBill(text, isRequest: isRequest)
         if !isRequest, let op = bill.recordedOp {
             // paid before: its reply is given again, and nothing is paid twice
-            sheet = .passOn(PassOn(title: L("Saved reply — send it to the invoice issuer"), note: Self.invoiceReplyNote, text: try await wallet.paidInvoiceText(op: op)))
+            let reply = try await wallet.paidInvoiceText(op: op)
+            turn(from: window, to: .passOn(PassOn(title: L("Saved reply — send it to the invoice issuer"), note: Self.invoiceReplyNote, text: reply)))
         } else {
-            sheet = .bill(bill)
+            turn(from: window, to: .bill(bill))
         }
     }
 

@@ -41,7 +41,7 @@ public struct Exchange: Sendable, Equatable {
 
     /// The order the owner reads before it is sent.
     public struct Draft: Sendable, Equatable {
-        let id: String
+        public let id: String
         public let market: String
         public let asset: String
         public let buy: Bool

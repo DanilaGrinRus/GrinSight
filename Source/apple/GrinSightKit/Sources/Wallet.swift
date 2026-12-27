@@ -313,8 +313,13 @@ public struct Wallet: Sendable {
         public let debitText: String
     }
 
-    public func price(_ form: SendForm) async throws -> Price {
-        let quote = try await host.call("paycore.send.quote", .object(form.priceParams))
+    /// `replacing`: the payment cut short that this one takes the place of. The
+    /// wallet counts its reserve as free and prices the coins as they will be
+    /// after its cancel; without it the numbers would not fit `submit`.
+    public func price(_ form: SendForm, replacing: String? = nil) async throws -> Price {
+        var asked = form.priceParams
+        if let replacing { asked["expired_contact_op"] = .string(replacing) }
+        let quote = try await host.call("paycore.send.quote", .object(asked))
         let read = try Rules.call("send.quote", [
             "quote": quote, "typed": .string(form.amount.nano), "includes_fee": .bool(form.includesFee), "auto_fee": .bool(form.lowerToFit),
         ])
@@ -789,6 +794,18 @@ public struct Wallet: Sendable {
     public func keep(_ commit: String, _ on: Bool) async throws { _ = try await host.call("paycore.outputs.keep", ["commit": .string(commit), "on": .bool(on)]) }
     public func searchOldMoney() async throws { _ = try await host.call("paycore.search.start") }
     public func setConfirmations(_ count: UInt64) async throws { _ = try await host.call("paycore.settings.confirmations", ["count": .unsigned(count)]) }
+
+    /// The wallet keeps the number of confirmations and the word about small
+    /// coins only while it is open. Its history says what it goes by: it is told
+    /// again whenever that is not what the owner chose. `true`: it was told now.
+    public func keep(confirmations: UInt64?, gather: Bool, by history: History) async -> Bool {
+        var told = false
+        if let count = confirmations.map({ min($0, 1000) }), count > 0, let now = history.raw["k_conf"].uint, now != count {
+            told = (try? await setConfirmations(count)) != nil
+        }
+        if let now = history.raw["gather"].bool, now != gather, (try? await setGather(gather)) != nil { told = true }
+        return told
+    }
 
     /// Payments take the wallet's small coins along (K196). The wallet keeps
     /// this and the number of confirmations only while it is open.

@@ -279,6 +279,13 @@ public struct Contact: Sendable, Equatable, Identifiable {
     var asArgument: JSONValue {
         ["key": .string(key), "name": .string(rawName), "address": JSONValue(addressKey), "checked": .bool(checked)]
     }
+
+    /// Whether contacts have this address and each of them has left it: a
+    /// payment there could not be finished, whichever way its text travels.
+    public static func onlyLeft(_ address: Rules.Address, in contacts: [Contact]) -> Bool {
+        let owners = contacts.filter { $0.address?.full == address.full }
+        return !owners.isEmpty && owners.allSatisfy(\.leftAddress)
+    }
 }
 
 /// The connection the owner chose for this wallet, as the wallet says it.

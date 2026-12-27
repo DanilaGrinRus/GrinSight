@@ -134,6 +134,7 @@ enum Say {
         switch (error as? RuleError)?.code {
         case "other_network": return L("An address of the other network")
         case "not_a_wallet": return L("This is not a Grin wallet address")
+        case "left_address": return leftAddress
         default: return L("Broken address: check all of it")
         }
     }
