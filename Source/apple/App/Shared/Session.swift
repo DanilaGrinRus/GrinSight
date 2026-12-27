@@ -28,6 +28,12 @@ final class Session {
         case people
         case move
         case groups
+        case troubles
+        case peers
+        /// GlauxMail, or a contact's invitation to renew.
+        case mail(Contact?)
+        /// An invitation in a conversation: one that came, or one's own.
+        case mailOffer(Contact, String?)
 
         var id: String {
             switch self {
@@ -47,6 +53,10 @@ final class Session {
             case .people: return "people"
             case .move: return "move"
             case .groups: return "groups"
+            case .troubles: return "troubles"
+            case .peers: return "peers"
+            case .mail(let contact): return "mail:" + (contact?.key ?? "")
+            case .mailOffer(let contact, let card): return "offer:" + contact.key + (card ?? "")
             }
         }
     }
@@ -89,6 +99,7 @@ final class Session {
     /// The check of the connection, for this wallet only.
     @ObservationIgnored private(set) lazy var tor = TorSetup(self)
     let groups = GroupBook()
+    private(set) var troubles = Troubles.none
 
     private(set) var home = Home.empty
     private(set) var history = History.empty
@@ -150,6 +161,7 @@ final class Session {
     /// The first look. The wallet answers between its rounds with the chain,
     /// so a slow first round can outlast one reading.
     func open() async -> Bool {
+        Troubles.reset()
         for _ in 0..<10 {
             if ended { return false }
             await read(first: true)
@@ -208,7 +220,8 @@ final class Session {
                 requestsStale = false
             } else { requestsStale = true }
         }
-        if let people = try? await wallet.contacts(now: Date()), !ended { contacts = people }
+        let people = try? await wallet.contacts(now: Date())
+        if let people, !ended { contacts = people }
         await groups.read(self)
         guard !ended else { return }
         do {
@@ -220,6 +233,29 @@ final class Session {
         } catch {
             if !ended { historyStale = true }
         }
+        judge(look, contacts: people != nil)
+    }
+
+    /// Names what is wrong. A trouble that has just begun goes to the log once.
+    private func judge(_ look: Wallet.Look, contacts read: Bool) {
+        // without the wallet's answer nothing is known of the two lists
+        let answered = look.status != nil
+        guard !ended, let seen = Troubles.read(look, connection: connection, history: answered ? !historyStale : nil, contacts: answered ? read : nil,
+                                               messagesOff: settings["nostr"] == "off", now: Date()) else { return }
+        if seen.all != troubles { troubles = seen.all }
+        for entry in seen.began {
+            let detail = Say.detail(entry, seen.all)
+            Troubles.note(source: L("Connection and sync"), Say.trouble(entry.kind).title + (detail.isEmpty ? "" : ": " + detail), now: Date())
+        }
+    }
+
+    /// An error that was shown on a page.
+    func note(error: String) { Troubles.note(source: page?.title ?? "", error, now: Date()) }
+
+    /// Closes the window over the page and turns to another page.
+    func show(_ page: Page) {
+        sheet = nil
+        self.page = page
     }
 
     // ----- what the wallet says by itself
@@ -267,6 +303,8 @@ final class Session {
         sheet = nil
         home = .empty
         history = .empty
+        troubles = .none
+        Troubles.reset()
         contacts = []
         approvals = []
         requests = .none

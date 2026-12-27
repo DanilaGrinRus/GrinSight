@@ -119,6 +119,10 @@ struct SheetView: View {
         case .requests: RequestsView()
         case .people: SavedPeopleView()
         case .groups: GroupsView()
+        case .troubles: TroublesView()
+        case .peers: PeersView()
+        case .mail(let contact): MailView(contact: contact)
+        case .mailOffer(let contact, let card): MailOffer(from: contact, invitation: card)
         case .move: MoveView()
         }
     }
@@ -144,6 +148,7 @@ struct HomeView: View {
                     Button { session.sheet = .read("") } label: { Label(L("Paste a text"), systemImage: "doc.on.clipboard") }
                 }
                 .controlSize(.large)
+                TroubleLine()
                 if session.needsEmpty { Hint(L("Nothing waits for you.")) } else { waiting }
                 latest
             }

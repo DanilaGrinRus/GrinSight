@@ -93,6 +93,7 @@ struct ConnectionView: View {
                 HStack {
                     if broken { Button(L("Fix it")) { everything = true }.buttonStyle(.borderedProminent) }
                     Button(L("All details")) { everything = true }
+                    Button(L("Problems") + (session.troubles.active > 0 ? " · " + String(session.troubles.active) : "")) { session.sheet = .troubles }
                 }
             }
             .padding(24)
@@ -148,12 +149,18 @@ struct ConnectionView: View {
                 Section(L("Each part by itself")) { RoutesView(connection: connection) }
                 Section(L("Nostr relays")) { RelaysView() }
             }
+            Section {
+                Hint(L("GlauxMail: exchange invitations to connect over I2P or directly."))
+                Button(L("GlauxMail settings")) { session.sheet = .mail(nil) }
+            } header: { Text(verbatim: "GlauxMail") }
             Section(L("Own nodes")) { NodesView() }
             Section(L("State")) {
                 LabeledContent(L("Grin network"), value: Say.mark(session.home) + (Say.markDetail(session.home).isEmpty ? "" : " · " + Say.markDetail(session.home)))
                 LabeledContent(L("Your address"), value: receiving(session.receiving.address))
                 LabeledContent(L("Messages"), value: receiving(session.receiving.messages))
                 troubles
+                Button(L("Problems") + (session.troubles.active > 0 ? " · " + String(session.troubles.active) : "")) { session.sheet = .troubles }
+                Button(L("Grin peers")) { session.sheet = .peers }
             }
             Section(L("Search for old money")) {
                 Hint(L("Looks through the chain for coins of these words that this wallet does not know yet."))

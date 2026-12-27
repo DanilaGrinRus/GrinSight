@@ -244,6 +244,7 @@ struct SendView: View {
             priced = nil
             await ask()
         case .unknown:
+            Troubles.command("payment", failed: true, now: Date())
             session.sheet = nil
             session.note = L("The payment result is unknown. Check All operations before sending again.")
         case .recovered(let op):
@@ -251,6 +252,7 @@ struct SendView: View {
             session.note = L("Payment {} was already prepared. Check All operations before starting another one.", String(op.prefix(8)))
             await session.wallet.acknowledge(op: op)
         case .prepared(let op, let slate, let slateID, let tor):
+            Troubles.command("payment", failed: false, now: Date())
             show(form, op: op, slate: slate, slateID: slateID, tor: tor)
             await session.wallet.acknowledge(op: op)
         }

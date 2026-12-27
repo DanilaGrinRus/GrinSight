@@ -144,6 +144,8 @@ public struct Wallet: Sendable {
         public var tillAuto: Bool?
         public var payoutsOn: Bool?
         public var unread: [String: UInt64] = [:]
+        /// What was answered, for the rules that look for troubles.
+        var answers: [String: JSONValue] = [:]
     }
 
     /// `first`: the quick look of an opening, which the chain process is not
@@ -159,14 +161,18 @@ public struct Wallet: Sendable {
         }
         args["search"] = (try? await host.call("paycore.search.status")) ?? .null
         look.home = Home((try? Rules.call("view.home", .object(args))) ?? .null)
+        look.answers = args
         if let key = (try? await host.call("paycore.address"))?["address"].string, let network = status?.network {
             look.address = Rules.address(key: key, network: network)
         }
         look.npub = (try? await host.call("paycore.identity.get"))?["npub"].filled
-        if let info = try? await host.call("paycore.info"), let fields = info.object, let since = fields["auto_receive_since"] {
+        let info = try? await host.call("paycore.info")
+        look.answers["info"] = info ?? .null
+        if let fields = info?.object, let since = fields["auto_receive_since"] {
             look.auto = since.isNull ? false : (since.uint != nil ? true : nil)
         }
         if status?.onionConfigured == true, let onion = try? await host.call("paycore.onion.status") {
+            look.answers["onion"] = onion
             // `configured` is said by the host itself, the rest by the Tor process
             var fields = onion.object ?? [:]
             fields["configured"] = true
@@ -798,6 +804,8 @@ public struct Wallet: Sendable {
         public let state: String
         /// A payment text inside, ready to be opened.
         public let payment: String?
+        /// A signed GlauxMail invitation.
+        public let invitation: String?
     }
 
     public func messages(with contact: Contact) async throws -> [Message] {
@@ -811,7 +819,8 @@ public struct Wallet: Sendable {
             if read.kind == .group { return nil }
             return Message(id: row["id"].filled ?? "\(index)", mine: row["dir"].string == "out",
                            at: Date(timeIntervalSince1970: TimeInterval(row["at"].uint ?? 0)), text: shown.text,
-                           state: row["state"].string ?? "", payment: read.kind == .payment ? read.text : nil)
+                           state: row["state"].string ?? "", payment: read.kind == .payment ? read.text : nil,
+                           invitation: Mail.isInvitation(raw.trimmingCharacters(in: .whitespacesAndNewlines)) ? raw : nil)
         }
     }
 

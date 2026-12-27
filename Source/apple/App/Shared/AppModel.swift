@@ -245,6 +245,13 @@ final class AppModel {
         }
     }
 
+    /// Ends the wallet process and starts it anew; the password is asked again.
+    func restart() async {
+        close()
+        phase = .locked
+        await run(current)
+    }
+
     private func close() {
         session?.end()
         session = nil

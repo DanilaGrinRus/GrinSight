@@ -5,6 +5,8 @@ import SwiftUI
 /// A refusal under the field or the button it is about.
 struct ErrorLine: View {
     let text: String
+    /// There is none before a wallet is open.
+    @Environment(Session.self) private var session: Session?
 
     var body: some View {
         if !text.isEmpty {
@@ -12,6 +14,8 @@ struct ErrorLine: View {
                 .foregroundStyle(.red)
                 .font(.callout)
                 .fixedSize(horizontal: false, vertical: true)
+                .onAppear { session?.note(error: text) }
+                .onChange(of: text) { session?.note(error: text) }
         }
     }
 }

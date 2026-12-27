@@ -51,6 +51,7 @@ struct PeopleView: View {
                             Button(L("Chat requests")) { session.sheet = .requests }.disabled(session.npub == nil)
                             Button(L("Saved cards")) { session.sheet = .people }
                             Button(L("Move identity")) { session.sheet = .move }
+                            Button { session.sheet = .mail(nil) } label: { Text(verbatim: "GlauxMail") }
                         }
                         .fixedSize()
                     }
@@ -100,6 +101,7 @@ struct ConversationView: View {
                 }
                 Spacer()
                 Button(L("Send GRIN")) { session.sheet = .send(Session.SendStart(contact: contact.key)) }.disabled(!contact.active || contact.leftAddress)
+                Button { session.sheet = contact.isGlaux ? .mail(contact) : .mailOffer(contact, nil) } label: { Text(verbatim: "GlauxMail") }
                 Button(L("Contact")) { editing = true }
             }
             .padding(12)
@@ -130,7 +132,12 @@ struct ConversationView: View {
         HStack {
             if message.mine { Spacer(minLength: 60) }
             VStack(alignment: .leading, spacing: 4) {
-                Text(message.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                if let invitation = message.invitation {
+                    Text(L("A GlauxMail invitation"))
+                    if !message.mine { Button(L("Review…")) { session.sheet = .mailOffer(contact, invitation) } }
+                } else {
+                    Text(message.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                }
                 if let payment = message.payment { WorkButton(L("Look"), prominent: false) { await session.open(text: payment) } }
                 Text(Words.date(message.at, time: true) + state(message)).font(.caption2).foregroundStyle(.secondary)
             }
@@ -176,10 +183,12 @@ struct ConversationView: View {
         let pressed = Date()
         do {
             try await session.wallet.send(message: text, to: contact)
+            Troubles.command("message", failed: false, now: Date())
             draft = ""
             unanswered = nil
             messages = (try? await session.wallet.messages(with: contact)) ?? messages
         } catch HostError.timeout {
+            Troubles.command("message", failed: true, now: Date())
             unanswered = (text, unanswered?.text == text ? unanswered?.since ?? pressed : pressed)
             error = L("The wallet did not answer in time. The message may be on its way: look at the conversation before sending it again.")
         } catch {

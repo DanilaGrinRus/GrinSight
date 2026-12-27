@@ -59,6 +59,16 @@
     "tr": "Cüzdan dosyalarının bir kopyasını ele geçiren kişi kısa parolayı kolayca bulabilir.",
     "zh": "如果有人拿到钱包文件的副本，短密码很容易被猜出。"
   },
+  "A trouble this version does not know": {
+    "de": "Eine Störung, die diese Version nicht kennt",
+    "es": "Un problema que esta versión no conoce",
+    "fr": "Un problème que cette version ne connaît pas",
+    "ja": "このバージョンが知らない問題",
+    "ko": "이 버전이 알지 못하는 문제",
+    "ru": "Неполадка, которой эта версия не знает",
+    "tr": "Bu sürümün bilmediği bir sorun",
+    "zh": "此版本不认识的问题"
+  },
   "Accepting costs nothing. The money arrives when the sender confirms the payment and it is in a block.": {
     "de": "Das Annehmen kostet nichts. Das Geld kommt an, wenn der Absender die Zahlung genehmigt und sie in einem Block steht.",
     "es": "Aceptar no cuesta nada. El dinero llega cuando el remitente autoriza el pago y este entra en un bloque.",
@@ -718,6 +728,16 @@
     "ru": "Убрать из избранного",
     "tr": "Kaydedilenlerden çıkar",
     "zh": "从收藏中移除"
+  },
+  "Route": {
+    "de": "Route",
+    "es": "Ruta",
+    "fr": "Itinéraire",
+    "ja": "経路",
+    "ko": "경로",
+    "ru": "Маршрут",
+    "tr": "Yol",
+    "zh": "路由"
   },
   "Send directly: relays see the address of this computer": {
     "de": "Direkt senden: Relays sehen die Adresse dieses Computers",
