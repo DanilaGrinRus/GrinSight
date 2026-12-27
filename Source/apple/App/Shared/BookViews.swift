@@ -11,6 +11,7 @@ struct BookSections: View {
     @State private var note = ""
     @State private var error = ""
     @State private var text = ""
+    @State private var sealed = false
     @State private var filePassword = ""
     @State private var walletPassword = ""
 
@@ -31,12 +32,12 @@ struct BookSections: View {
                 if !text.isEmpty { Text(L("The file is read.")).foregroundStyle(Paint.muted) }
             }
             if !text.isEmpty {
-                if ContactBook.isSealed(text) {
+                if sealed {
                     PasswordField(L("File password"), text: $filePassword)
                     PasswordField(L("Wallet password, to take the message key of the file (optional)"), text: $walletPassword)
                     Hint(L("If the file holds a message key and you give the wallet's password, that key takes the place of the one here."))
                 }
-                WorkButton(L("Bring a book")) { await bring() }.disabled(ContactBook.isSealed(text) && filePassword.isEmpty)
+                WorkButton(L("Bring a book")) { await bring() }.disabled(sealed && filePassword.isEmpty)
             }
         }
         NostrCopySection()
@@ -87,7 +88,10 @@ struct BookSections: View {
         note = ""
         error = ""
         switch await Platform.readText(most: ContactBook.most) {
-        case .text(let read): text = read
+        case .text(let read):
+            guard let isSealed = ContactBook.isSealed(read) else { return error = L("The file could not be read.") }
+            sealed = isSealed
+            text = read
         case .cancelled: break
         case .unreadable: error = L("The file could not be read.")
         }

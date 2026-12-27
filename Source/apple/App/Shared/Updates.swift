@@ -13,6 +13,8 @@ final class Updates {
     @ObservationIgnored private var place: Place?
     /// The route profile of the wallet decides whether asking is on by itself.
     @ObservationIgnored private var profile: UInt64 = 0
+    /// The route the last question went by.
+    @ObservationIgnored private var route: [String] = []
 
     func begin(_ place: Place, profile: UInt64) {
         self.place = place
@@ -29,8 +31,11 @@ final class Updates {
     /// an answer that came.
     func look(connection: Connection?, verified: Bool) {
         guard let connection, let place else { return }
-        if connection.profile != profile {
+        let now = [String(connection.profile), connection.way, connection.bridges]
+        // a question under way must not go on over a route that was left
+        if now != route {
             Place.stopNews()
+            route = now
             profile = connection.profile
         }
         if verified && news.enabled { place.askNews(over: connection) }

@@ -63,6 +63,8 @@ struct BoardView: View {
                     Hint(L("This copy of the program has no board."))
                 } else if !board.enabled {
                     off(board)
+                } else if board.phase == "consent" {
+                    consent
                 } else {
                     head(board)
                     if shelf == .all { finding }
@@ -208,6 +210,21 @@ struct BoardView: View {
             WorkButton(L("Turn on the board")) {
                 do {
                     if let now = try await session.wallet.turn(.board, on: true, direct: direct(board), from: session.connection) { session.changed(now) }
+                    error = ""
+                } catch { self.error = Say.error(error) }
+                await read(refresh: true)
+            }
+        }
+    }
+
+    /// It is on and waits for the owner's word to work without Tor.
+    private var consent: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(L("Permission needed")).font(.title3.bold())
+            Hint(L("The board needs your permission to work without Tor: its relays will see your IP."))
+            WorkButton(L("Allow direct classifieds")) {
+                do {
+                    if let now = try await session.wallet.turn(.board, on: true, direct: true, from: session.connection) { session.changed(now) }
                     error = ""
                 } catch { self.error = Say.error(error) }
                 await read(refresh: true)

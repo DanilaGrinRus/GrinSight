@@ -1049,6 +1049,26 @@
     "tr": "Tutar en az yatırma tutarının altında.",
     "zh": "金额低于最低充值额。"
   },
+  "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off under Connection.": {
+    "de": "Das Brett und die Börse verbinden sich, falls eingeschaltet, ebenfalls direkt und sehen Ihre IP. Beide lassen sich unter „Verbindung“ einzeln ausschalten.",
+    "es": "El tablón y el intercambio, si están activados, también se conectarán directamente y verán su IP. Puede desactivar cada uno en «Conexión».",
+    "fr": "Le tableau et la bourse, s’ils sont activés, se connecteront aussi directement et verront votre IP. Vous pouvez désactiver chacun sous « Connexion ».",
+    "ja": "掲示板と取引所がオンの場合、これらも直接接続し、あなたの IP を知ることになります。「接続」でそれぞれオフにできます。",
+    "ko": "게시판과 거래소가 켜져 있으면 이들도 직접 연결되어 사용자의 IP를 보게 됩니다. ‘연결’에서 각각 끌 수 있습니다.",
+    "ru": "Доска и биржа, если они включены, тоже подключатся напрямую и увидят ваш IP. Каждую можно выключить на странице «Связь».",
+    "tr": "Pano ve borsa açıksa onlar da doğrudan bağlanır ve IP adresinizi görür. Her birini Bağlantı sayfasında kapatabilirsiniz.",
+    "zh": "公告板和交易所若已开启，也会直接连接并看到您的 IP。您可以在“连接”中分别关闭它们。"
+  },
+  "The board needs your permission to work without Tor: its relays will see your IP.": {
+    "de": "Das Brett braucht Ihre Erlaubnis, ohne Tor zu arbeiten: Seine Relays sehen dann Ihre IP.",
+    "es": "El tablón necesita su permiso para funcionar sin Tor: sus relés verán su IP.",
+    "fr": "Le tableau a besoin de votre autorisation pour fonctionner sans Tor : ses relais verront votre IP.",
+    "ja": "掲示板を Tor なしで動かすには許可が必要です。掲示板のリレーにあなたの IP が見えます。",
+    "ko": "게시판이 Tor 없이 작동하려면 허락이 필요합니다. 게시판의 릴레이가 사용자의 IP를 보게 됩니다.",
+    "ru": "Доске нужно ваше разрешение на работу без Tor: её реле увидят ваш IP.",
+    "tr": "Panonun Tor olmadan çalışması için izniniz gerekir: aktarıcıları IP adresinizi görür.",
+    "zh": "公告板需要您的许可才能在不使用 Tor 的情况下工作：其中继会看到您的 IP。"
+  },
   "The connection was changed elsewhere. Look at it and choose again.": {
     "de": "Die Verbindung wurde an anderer Stelle geändert. Sehen Sie nach und wählen Sie erneut.",
     "es": "La conexión se cambió en otro lugar. Revísala y elige de nuevo.",
@@ -1328,6 +1348,16 @@
     "ru": "Кошелёк не ответил вовремя. Сообщение могло уйти: посмотрите переписку, прежде чем отправлять его снова.",
     "tr": "Cüzdan zamanında yanıt vermedi. Mesaj yola çıkmış olabilir: yeniden göndermeden önce konuşmaya bakın.",
     "zh": "钱包未及时响应。消息可能已发出：再次发送前请查看对话。"
+  },
+  "The wallet folder chosen earlier is missing or damaged.": {
+    "de": "Der zuvor gewählte Wallet-Ordner fehlt oder ist beschädigt.",
+    "es": "La carpeta de la billetera elegida antes falta o está dañada.",
+    "fr": "Le dossier du portefeuille choisi auparavant est introuvable ou endommagé.",
+    "ja": "以前に選んだウォレットのフォルダーが見つからないか、壊れています。",
+    "ko": "이전에 선택한 지갑 폴더가 없거나 손상되었습니다.",
+    "ru": "Выбранная ранее папка кошелька не найдена или повреждена.",
+    "tr": "Daha önce seçilen cüzdan klasörü eksik veya hasarlı.",
+    "zh": "之前选择的钱包文件夹丢失或已损坏。"
   },
   "The wallet gives you a text. Pass it to the recipient any way you like and paste their reply.": {
     "de": "Die Wallet gibt Ihnen einen Text. Leiten Sie ihn auf beliebigem Weg an den Empfänger weiter und fügen Sie die Antwort ein.",
@@ -1868,6 +1898,16 @@
     "ru": "не доставлено",
     "tr": "iletilmedi",
     "zh": "未送达"
+  },
+  "not done yet": {
+    "de": "noch nicht erledigt",
+    "es": "aún sin hacer",
+    "fr": "pas encore fait",
+    "ja": "未完了",
+    "ko": "아직 안 함",
+    "ru": "ещё не сделано",
+    "tr": "henüz yapılmadı",
+    "zh": "尚未完成"
   },
   "not known yet": {
     "de": "noch nicht bekannt",

@@ -28,12 +28,12 @@ final class BookTests: XCTestCase {
         let wallet = Wallet(host: await connected(host))
         let ada = try contact()
         let file = try await wallet.book(contacts: [ada], own: nil, payments: [:], network: .main, password: nil)
-        XCTAssertFalse(ContactBook.isSealed(file))
+        XCTAssertEqual(ContactBook.isSealed(file), false)
         let taken = try await wallet.take(book: file, password: nil, walletPassword: nil, shown: [], network: .main, unnamed: "Contact {}")
         XCTAssertEqual([UInt64(taken.added), taken.messages], [1, 1])
         XCTAssertNil(taken.key)
         let sealed = try await wallet.book(contacts: [ada], own: nil, payments: nil, network: .main, password: SecretBytes("p"))
-        XCTAssertTrue(ContactBook.isSealed(sealed))
+        XCTAssertEqual(ContactBook.isSealed(sealed), true)
         XCTAssertEqual(host.params("host.book.seal").first?["password"], "p")
     }
 

@@ -151,6 +151,7 @@ enum Say {
         case "wrong_password": return L("Could not unlock the profile. Check the wallet, keyboard layout and spaces. The profile file may also be damaged.")
         case "no_profile": return L("There is no wallet in this folder")
         case "profile_exists": return L("There is a wallet here already — a new one is not made over it")
+        case "password_mark": return L("Could not save the change request. The password is unchanged.")
         case "already_unlocked": return L("The wallet is already open")
         case "guard": return L("The rollback guard does not match this wallet or is damaged. The wallet was not opened.")
         case "bad_mnemonic": return L("The words failed the check: check each word and their order")

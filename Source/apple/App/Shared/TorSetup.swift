@@ -29,6 +29,8 @@ final class TorSetup {
         return applying
     }
 
+    var startsPlain: Bool { session.map { TorCheck.startsPlain(options, profile: $0.profile) } ?? false }
+
     /// `choice`: only this way; otherwise the ticked ones in turn.
     func check(setup: Bool, choice: TorCheck.Choice? = nil) {
         guard let session, let connection = session.connection, !applying else { return }

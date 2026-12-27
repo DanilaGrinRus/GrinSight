@@ -12,15 +12,13 @@ struct ConnectionChoice: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text(L("How should the wallet go online?")).font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Hint(L("You can change this later under Connection."))
-                option(L("Tor for payments"), L("Payments to your address come over Tor. Blocks and messages are loaded directly: nodes and relays see the address of this computer, not whom you pay."), prominent: true) {
-                    // bare Tor needs no proof first; bridges do
-                    if session.tor.options.blocked { return await prove(everything: false) }
-                    return await session.choose(.torForPayments)
+                option(L("Tor for payments"), L("Payments to your address come over Tor. Blocks and messages are loaded directly: nodes and relays see the address of this computer, not whom you pay.") + " " + Say.servicesToo, prominent: true) {
+                    await session.choose(.torForPayments)
                 }
                 option(L("everything through Tor"), L("Blocks, messages and payments go over Tor. The wallet first checks which way gets through; until then nothing is loaded."), prominent: false) {
-                    await prove(everything: true)
+                    await session.prove(everything: true)
                 }
-                option(L("Work without Tor"), L("The fastest way. Nodes, relays and services see the address of this computer. Payments go by contact or by text."), prominent: false) {
+                option(L("Work without Tor"), L("The fastest way. Nodes, relays and services see the address of this computer. Payments go by contact or by text.") + " " + Say.servicesToo, prominent: false) {
                     await session.choose(.direct)
                 }
                 option(L("Stay offline for now"), L("The wallet opens and shows what it knows. Nothing is loaded and nothing is sent."), prominent: false) {
@@ -45,26 +43,36 @@ struct ConnectionChoice: View {
             WorkButton(L("Choose"), prominent: prominent) { error = await choose() ?? "" }
         }
     }
+}
 
-    private func prove(everything: Bool) async -> String? {
-        guard let connection = session.connection else { return L("The connection preference could not be saved.") }
-        do {
-            session.changed(try await session.wallet.prepareTor(everything: everything, from: connection))
-            session.tor.check(setup: true)
-            return nil
-        } catch { return Say.error(error) }
-    }
+extension Say {
+    static var servicesToo: String { L("The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off under Connection.") }
 }
 
 extension Session {
+    /// The route is found by a check first; until then the wallet has none.
+    /// Not `everything`: what is loaded directly was said before the choice.
+    func prove(everything: Bool) async -> String? {
+        guard let connection else { return L("The connection preference could not be saved.") }
+        do {
+            tor.stop(revoking: false)
+            changed(try await wallet.prepareTor(everything: everything, from: connection))
+            wish(directServices: !everything)
+            tor.check(setup: true)
+            return nil
+        } catch { return Say.error(error) }
+    }
+
     /// The route the owner chose; gives the words of a refusal.
     func choose(_ route: Wallet.Route) async -> String? {
         guard let connection else { return L("The connection preference could not be saved.") }
+        // bare Tor needs no proof first; a blocked one, or one with bridges, does
+        if route == .torForPayments, connection.isPending, !tor.startsPlain { return await prove(everything: false) }
         do {
             tor.stop(revoking: false)
             let now = try await wallet.choose(route, from: connection)
             changed(now)
-            if route == .direct || route == .torForPayments { await wallet.allowServicesDirectly() }
+            wish(directServices: route == .direct || route == .torForPayments)
             // the chosen route still needs its first real answer
             if route == .torForPayments, !now.isChecked { tor.check(setup: false) }
             return nil
@@ -124,8 +132,8 @@ struct ConnectionView: View {
                 }
                 if let asking {
                     Hint(asking == .direct
-                        ? L("Nodes, relays and services will see the address of this computer. Payments to your address over Tor will not arrive.")
-                        : L("Nodes and relays will see the address of this computer. Payments to addresses still go over Tor."))
+                        ? L("Nodes, relays and services will see the address of this computer. Payments to your address over Tor will not arrive.") + " " + Say.servicesToo
+                        : L("Nodes and relays will see the address of this computer. Payments to addresses still go over Tor.") + " " + Say.servicesToo)
                     HStack {
                         WorkButton(L("Confirm the choice")) {
                             error = await session.choose(asking) ?? ""

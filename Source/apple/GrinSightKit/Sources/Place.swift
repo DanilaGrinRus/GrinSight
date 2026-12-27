@@ -27,12 +27,16 @@ public struct Place: Sendable, Equatable {
 
     /// Finds the place for the programs in this folder. Moving an old folder
     /// to its present name, when that is due, happens here, before a start.
-    public static func open(programs: URL) throws -> Place {
-        let read = try Rules.call("place.open", ["programs": .string(programs.path)])
+    /// `usual`: as if no other folder had been chosen, to search from there.
+    public static func open(programs: URL, usual: Bool = false) throws -> Place {
+        let read = try Rules.call("place.open", ["programs": .string(programs.path), "usual": .bool(usual)])
         guard let host = read["host"].filled, let first = read["first"].filled else { throw RuleError("layout") }
         return Place(host: URL(fileURLWithPath: host), folder: read["folder"].string ?? "", notice: read["notice"].string,
                      first: first, base: read["base"].array.compactMap(\.string))
     }
+
+    /// Gives up the choice of another folder. No folder is touched.
+    public static func useUsual() throws { _ = try Rules.call("place.reset_choice") }
 
     public func wallets() throws -> Wallets { Self.read(try Rules.call("place.wallets", ["first": .string(first)])) }
 

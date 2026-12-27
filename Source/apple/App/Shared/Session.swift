@@ -167,10 +167,17 @@ final class Session {
     @ObservationIgnored private var seen: [String: UInt64] = [:]
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var poked = false
+    /// The board and the exchange may work directly: the owner read it with the
+    /// choice of the route. Kept until each has taken it or is off.
+    @ObservationIgnored private var servicesWished: Wallet.Wishes?
     @ObservationIgnored private var reading = false
     @ObservationIgnored private(set) var ended = false
 
-    init(wallet: Wallet, place: Place, profile: String, status: Wallet.Status, updates: Updates) {
+    /// Its words were written down since this window started.
+    @ObservationIgnored let isNew: Bool
+
+    init(wallet: Wallet, place: Place, profile: String, status: Wallet.Status, updates: Updates, isNew: Bool) {
+        self.isNew = isNew
         self.updates = updates
         self.wallet = wallet
         self.place = place
@@ -269,6 +276,7 @@ final class Session {
             if !ended { historyStale = true }
         }
         await linkMade()
+        await allowServices()
         judge(look, contacts: people != nil)
         // from the second look on: the first one has not asked for everything
         if !ended && !first { notices.look(self) }
@@ -537,6 +545,8 @@ final class Session {
     /// The detailed view shows everything at once. It switches nothing on or
     /// off, and both windows keep it in the same line.
     var detailed: Bool { settings["view"] == "detailed" }
+    /// Said to a wallet made a moment ago, until all of it is done or hidden.
+    var showsFirstSteps: Bool { isNew && settings["first-steps"] != "hidden" && !(npub != nil && !contacts.isEmpty && !history.payments.isEmpty) }
     /// Said once to those who come from a version with one view.
     var viewIsNew: Bool { settings["view"] == "new" || (settings["view"] == nil && settings["lang"] != nil) }
 
@@ -575,6 +585,17 @@ final class Session {
         refresh()
     }
 
+    func wish(directServices: Bool) { servicesWished = directServices ? Wallet.Wishes() : nil }
+
+    private func allowServices() async {
+        // while the route is being checked the wish waits
+        guard let wishes = servicesWished, let connection, !connection.isPending else { return }
+        guard connection.isDirect || connection.profile == 2 else { return servicesWished = nil }
+        let left = await wallet.allowServicesDirectly(wishes)
+        // another choice made meanwhile has its own wish
+        if servicesWished == wishes { servicesWished = left.isEmpty ? nil : left }
+    }
+
     func changed(_ connection: Connection) {
         self.connection = connection
         refresh()
@@ -583,7 +604,10 @@ final class Session {
     /// Marks the change before it is asked for: a lost answer is said on the
     /// page of the password.
     func changePassword(old: SecretBytes, new: SecretBytes) async throws -> Wallet.PasswordChange {
-        try Place.passwordMark(.begin, profile: profile)
+        // an earlier change may have come through: which password holds is
+        // settled by unlocking, not by another change
+        if (try? Place.passwordMark(.pending, profile: profile)) == true { return .unknown }
+        do { try Place.passwordMark(.begin, profile: profile) } catch { throw RuleError("password_mark") }
         do {
             let done = try await wallet.changePassword(old: old, new: new)
             if done == .done { _ = try? Place.passwordMark(.clear, profile: profile) }

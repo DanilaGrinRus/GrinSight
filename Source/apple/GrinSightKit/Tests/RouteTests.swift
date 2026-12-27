@@ -59,4 +59,43 @@ final class RouteTests: XCTestCase {
             XCTFail("other relays are in force")
         } catch { XCTAssertEqual(error as? RuleError, RuleError("relays_not_applied")) }
     }
+
+    func testAServiceIsAllowedDirectlyOnceItAsks() async throws {
+        let host = FakeHost { method, _ in
+            switch method {
+            case "host.board.status": return .result(["available": true, "enabled": true, "phase": "consent", "route": "direct", "direct_allowed": false])
+            case "host.exchange.status": return .result(["available": true, "enabled": true, "route": "tor", "reason": ""])
+            default: return .result([:])
+            }
+        }
+        let wallet = Wallet(host: await connected(host))
+        let left = await wallet.allowServicesDirectly(Wallet.Wishes())
+        XCTAssertEqual([left.board, left.exchange], [false, true], "the exchange has not left its old route yet")
+        XCTAssertEqual(host.params("host.board.configure"), [["direct_allowed": true, "confirmed": true]])
+        XCTAssertFalse(host.asked.contains("host.exchange.configure"))
+        let off = FakeHost { _, _ in .result(["available": true, "enabled": false, "phase": "consent", "reason": "exchange_direct_consent"]) }
+        let none = await Wallet(host: await connected(off)).allowServicesDirectly(Wallet.Wishes())
+        XCTAssertTrue(none.isEmpty)
+        XCTAssertFalse(off.asked.contains { $0.hasSuffix("configure") }, "what is off stays off")
+        let refused = FakeHost { method, _ in method.hasSuffix("configure") ? .refusal("busy") : .result(["enabled": true, "phase": "consent", "reason": "exchange_direct_consent"]) }
+        let kept = await Wallet(host: await connected(refused)).allowServicesDirectly(Wallet.Wishes())
+        XCTAssertEqual(kept, Wallet.Wishes(), "asked again in the next round")
+    }
+
+    func testBareTorStartsOnlyForWhoNeedsNoBridges() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("grinsight-test-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let profile = folder.appendingPathComponent("profile-2").path
+        var options = TorCheck.Options()
+        XCTAssertTrue(TorCheck.startsPlain(options, profile: profile))
+        options.blocked = true
+        XCTAssertFalse(TorCheck.startsPlain(options, profile: profile))
+        options.blocked = false
+        options.ways.remove(.tor)
+        XCTAssertFalse(TorCheck.startsPlain(options, profile: profile))
+        options.ways.insert(.tor)
+        try Data("obfs4 192.0.2.7:443 0123456789ABCDEF0123456789ABCDEF01234567 cert=a iat-mode=0\n".utf8).write(to: folder.appendingPathComponent("tor-bridges.txt"))
+        XCTAssertFalse(TorCheck.startsPlain(options, profile: profile), "bridges saved by another wallet of this folder")
+    }
 }

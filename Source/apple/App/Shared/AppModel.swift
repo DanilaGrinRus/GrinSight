@@ -35,6 +35,12 @@ final class AppModel {
     private(set) var tint = Tint.aurora
     /// The rollback guard was refused: the page offers a new one.
     private(set) var guardRefused = false
+    /// The folder of wallets chosen earlier is gone or damaged: another one can
+    /// be looked for, or the usual one taken.
+    private(set) var choiceGone = false
+    /// The password was given and the wallet has not answered yet.
+    private(set) var isUnlocking = false
+    private(set) var openingCancelled = false
     var loginError = ""
     var loginNote = ""
 
@@ -48,6 +54,9 @@ final class AppModel {
     @ObservationIgnored private var profile = ""
     @ObservationIgnored private var notes: Task<Void, Never>?
     @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var locking = false
+    /// The wallets made since the program started, by their folders.
+    @ObservationIgnored private var made = Set<String>()
 
     init() {
         Words.use(.ofSystem)
@@ -64,6 +73,7 @@ final class AppModel {
 
     func start() async {
         guard phase == .starting else { return }
+        choiceGone = false
         do {
             let programs = Self.programs
             // an old folder can be moved to its present name here: off the window's thread
@@ -76,6 +86,9 @@ final class AppModel {
             let list = try place.wallets()
             wallets = list
             await run(list.chosen)
+        } catch let error as RuleError where error.code == "profile_choice" {
+            choiceGone = true
+            phase = .broken(L("The wallet folder chosen earlier is missing or damaged."))
         } catch {
             phase = .broken(Say.error(error))
         }
@@ -85,8 +98,18 @@ final class AppModel {
         switch code {
         case "occupied": return L("The new wallet folder belongs to another installation. Using the previous folder.")
         case "deferred": return L("The wallet folder move is paused. Close other copies and restart GrinSight.")
+        case "shared_guards": return L("The wallet keeps its previous folder: other wallet profiles share it. Nothing to do.")
         default: return ""
         }
+    }
+
+    /// The choice of another folder is given up; that folder stays as it is.
+    func useUsualFolder() async {
+        guard choiceGone else { return }
+        do { try Place.useUsual() } catch { return phase = .broken(L("Could not open this profile. Search again.")) }
+        place = nil
+        phase = .starting
+        await start()
     }
 
     /// Starts the wallet process for one wallet, in place of the one before.
@@ -94,6 +117,8 @@ final class AppModel {
         guard let place else { return }
         generation += 1
         let turn = generation
+        // the words of a wallet that this process was making are not shown on
+        dropBackup()
         busy = true
         defer { if turn == generation { busy = false } }
         notes?.cancel()
@@ -203,9 +228,21 @@ final class AppModel {
         busy = true
         loginError = ""
         guardRefused = false
-        defer { busy = false }
+        isUnlocking = true
+        openingCancelled = false
+        defer {
+            isUnlocking = false
+            // a lock that follows a cancel goes on by itself
+            if !locking { busy = false }
+        }
         do {
             let opened = try await wallet.unlock(password: password, newGuard: newGuard)
+            if openingCancelled {
+                password.wipe()
+                do { try await wallet.lock() } catch { await run(current) }
+                return
+            }
+            isUnlocking = false
             switch opened {
             case .backup(let words):
                 backup = Backup(words: words, password: password)
@@ -215,7 +252,7 @@ final class AppModel {
                 password.wipe()
                 _ = try? Place.passwordMark(.clear, profile: profile)
                 loginNote = ""
-                let session = Session(wallet: wallet, place: place, profile: profile, status: status, updates: updates)
+                let session = Session(wallet: wallet, place: place, profile: profile, status: status, updates: updates, isNew: made.contains(profile))
                 self.session = session
                 phase = .opening
                 if await session.open() {
@@ -227,9 +264,25 @@ final class AppModel {
             }
         } catch {
             password.wipe()
+            let lost = error as? HostError
+            // It may be open now in a process this window knows nothing of, and
+            // would answer "already open" for ever: a new one asks again.
+            if lost == .timeout || lost?.name == "already_unlocked" {
+                await run(current)
+                if !openingCancelled { loginError = L("The wallet did not answer. Try again.") }
+                return
+            }
+            if openingCancelled { return }
             if case .refused(let name, _, _)? = error as? HostError, name == "guard" { guardRefused = true }
             loginError = Say.error(error)
         }
+    }
+
+    /// The owner does not want to wait. An unlocking under way is let finish
+    /// and the wallet locked right after it: it is never cut off halfway.
+    func cancelOpening() async {
+        if phase == .opening { return await lock() }
+        if isUnlocking { openingCancelled = true }
     }
 
     /// Closes the wallet. Everything it showed goes at once; the wallet
@@ -240,6 +293,8 @@ final class AppModel {
         phase = .locked
         guard let wallet else { return }
         busy = true
+        locking = true
+        defer { locking = false }
         do {
             try await wallet.lock()
             busy = false
@@ -275,9 +330,14 @@ final class AppModel {
     /// What came of it, in words.
     func bringBack(_ wallets: [Place.Archived]) async -> String {
         guard phase == .locked, !busy, let place else { return "" }
+        // The process holds the present place, which may be the empty one a
+        // wallet comes back to: it ends first and is started on what is there.
+        await stop()
+        busy = true
+        let moved = Result { try place.bringBack(wallets) }
+        await run(current)
         do {
-            let done = try place.bringBack(wallets)
-            self.wallets = try? place.wallets()
+            let done = try moved.get()
             return done.failed == 0 ? L("Wallets brought back: {}.", String(done.brought))
                 : L("Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use).", String(done.brought), String(done.failed))
         } catch { return Say.error(error) }
@@ -285,14 +345,17 @@ final class AppModel {
 
     /// Looking through folders can take a while: off the window's thread.
     func search() async throws -> [Place.Found] {
-        guard let place else { return [] }
+        // without the folder chosen earlier the search starts from the usual one
+        let programs = Self.programs
+        guard let place = try place ?? (choiceGone ? Place.open(programs: programs, usual: true) : nil) else { return [] }
         return try await Task.detached { try place.search() }.value
     }
 
     /// The wallet process ends first: it holds the folder it runs in. Then the
     /// place is found anew, by the choice that was just remembered.
     func take(_ found: Place.Found) async -> String {
-        guard phase == .locked, !busy, let place else { return "" }
+        let programs = Self.programs
+        guard phase == .locked || choiceGone, !busy, let place = place ?? (try? Place.open(programs: programs, usual: true)) else { return "" }
         await stop()
         var why = ""
         do { try await Task.detached { try place.take(found) }.value } catch let error as RuleError where error.code == "other_copy" {
@@ -301,7 +364,10 @@ final class AppModel {
         self.place = nil
         phase = .starting
         await start()
-        if !why.isEmpty { loginError = why }
+        if !why.isEmpty {
+            loginError = why
+            if choiceGone { phase = .broken(why) }
+        }
         return why
     }
 
@@ -341,6 +407,7 @@ final class AppModel {
         defer { busy = false }
         let list = try await wallet.create(password: password, network: network, words: words, allowShort: allowShort)
         hasProfile = true
+        made.insert(profile)
         backup = Backup(words: list, password: password)
     }
 

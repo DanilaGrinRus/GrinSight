@@ -92,6 +92,13 @@ public struct Wallet: Sendable {
             let answer = try await host.call("host.profile.resume_backup", secrets: [Secret("password", password)], wait: .slow)
             return .backup(try Self.words(answer))
         }
+        // It is open now. A state that does not come at once is asked for again:
+        // it does not make the unlocking fail.
+        for _ in 0..<4 {
+            do { return .open(try await status()) } catch HostError.gone { throw HostError.gone } catch {
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
         return .open(try await status())
     }
 

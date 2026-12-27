@@ -34,7 +34,8 @@ public struct ContactBook: Sendable {
     /// The most a file may hold.
     public static let most = 16 * 1024 * 1024
 
-    public static func isSealed(_ text: String) -> Bool { (try? Rules.call("book.sealed", ["text": .string(text)]))?.isNull == false }
+    /// `nil`: the text could not be looked at.
+    public static func isSealed(_ text: String) -> Bool? { (try? Rules.call("book.sealed", ["text": .string(text)])).map { !$0.isNull } }
 }
 
 /// A copy of the contact cards on Nostr, sealed by keys of the recovery words.

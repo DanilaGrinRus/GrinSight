@@ -121,6 +121,14 @@ public enum TorCheck {
         _ = try Rules.call("tor.start", .object(args))
     }
 
+    /// Whether "Tor for payments" may start Tor without bridges at once: Tor
+    /// itself is ticked, it is not blocked here, and no bridges are saved for
+    /// the wallets of this folder. Otherwise a check finds the way first.
+    public static func startsPlain(_ options: Options, profile: String) -> Bool {
+        let args: JSONValue = ["profile": .string(profile), "blocked": .bool(options.blocked), "ways": .array(options.ways.map { .string($0.rawValue) })]
+        return (try? Rules.call("tor.plain", args))?.isTrue == true
+    }
+
     public static func state() -> State {
         guard let read = try? Rules.call("tor.state") else { return .failed("internal") }
         return state(read)
@@ -212,14 +220,39 @@ extension Wallet {
         return now
     }
 
+    /// The services that still wait for the owner's word to work directly.
+    public struct Wishes: Sendable, Equatable {
+        public var board = true
+        public var exchange = true
+        public init() {}
+        public var isEmpty: Bool { !board && !exchange }
+    }
+
     /// The board and the exchange work directly too once the owner chose that,
-    /// having read that they see this computer's address. What is off stays off.
-    public func allowServicesDirectly() async {
-        if let board = try? await host.call("host.board.status"), board["enabled"].isTrue, board["phase"].string == "consent" {
-            _ = try? await host.call("host.board.configure", ["direct_allowed": true, "confirmed": true])
+    /// having read that they see this computer's address. What is off stays
+    /// off. Gives what is still wanted: a service asks only once it has left
+    /// its old route, so the next round looks again.
+    public func allowServicesDirectly(_ wishes: Wishes) async -> Wishes {
+        var left = wishes
+        if wishes.board, let board = try? await host.call("host.board.status") {
+            let step = Self.step(on: board["available"].bool != false && board["enabled"].isTrue,
+                                 allowed: board["route"].string == "direct" && board["direct_allowed"].isTrue, asks: board["phase"].string == "consent")
+            left.board = step.wait
+            if step.give { left.board = (try? await host.call("host.board.configure", ["direct_allowed": true, "confirmed": true])) == nil }
         }
-        if let exchange = try? await host.call("host.exchange.status"), exchange["enabled"].isTrue, exchange["reason"].string == "exchange_direct_consent" {
-            _ = try? await host.call("host.exchange.configure", ["enabled": true, "confirmed": true, "direct_allowed": true])
+        if wishes.exchange, let exchange = try? await host.call("host.exchange.status") {
+            let step = Self.step(on: exchange["available"].bool != false && exchange["enabled"].isTrue,
+                                 allowed: exchange["route"].string == "direct", asks: exchange["reason"].string == "exchange_direct_consent")
+            left.exchange = step.wait
+            if step.give {
+                left.exchange = (try? await host.call("host.exchange.configure", ["enabled": true, "confirmed": true, "direct_allowed": true])) == nil
+            }
         }
+        return left
+    }
+
+    private static func step(on: Bool, allowed: Bool, asks: Bool) -> (wait: Bool, give: Bool) {
+        let said = try? Rules.call("tor.service_step", ["on": .bool(on), "allowed": .bool(allowed), "asks": .bool(asks)])
+        return (wait: said?["wait"].isTrue == true, give: said?["give"].isTrue == true)
     }
 }

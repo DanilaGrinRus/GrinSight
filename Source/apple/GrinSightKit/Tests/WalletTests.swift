@@ -156,6 +156,27 @@ final class WalletTests: XCTestCase {
         }
     }
 
+    func testAStateThatComesLateDoesNotFailTheUnlocking() async throws {
+        let refusals = Counter(2)
+        let host = FakeHost { method, _ in
+            guard method == "host.status" else { return .result([:]) }
+            return refusals.take() ? .refusal("busy") : .result(["profile": "unlocked"])
+        }
+        let wallet = Wallet(host: await connected(host))
+        guard case .open = try await wallet.unlock(password: SecretBytes("p")) else { return XCTFail("not open") }
+        XCTAssertEqual(host.asked.filter { $0 == "host.unlock" }.count, 1, "the password is given once")
+        XCTAssertEqual(host.asked.filter { $0 == "host.status" }.count, 3)
+    }
+
+    func testAWordOfTheListIsOffered() {
+        XCTAssertEqual(WordList.all.count, 2048)
+        XCTAssertEqual(WordList.complete("zoo abando"), ["abandon"])
+        XCTAssertEqual(WordList.complete("Act"), ["act", "action", "actor", "actress"])
+        XCTAssertEqual(WordList.complete("abandon "), [])
+        XCTAssertEqual(WordList.complete(""), [])
+        XCTAssertEqual(WordList.take("abandon", into: "zoo  Aban"), "zoo  abandon ")
+    }
+
     func testOnlyARouteTheWalletNamesAsCheckedIsTaken() async throws {
         let read: JSONValue = ["phase": "found", "way": "obfs4", "answered": 1, "total": 2, "apply": "now",
                                "params": ["action": "tor", "way": "obfs4", "bridges": "x", "verified_relays": ["a"]]]

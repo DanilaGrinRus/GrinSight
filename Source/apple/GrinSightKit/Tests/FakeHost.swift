@@ -74,6 +74,19 @@ final class FakeHost: HostTransport, @unchecked Sendable {
     }
 }
 
+/// `take` is true so many times.
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var left: Int
+    init(_ times: Int) { left = times }
+    func take() -> Bool {
+        lock.withLock {
+            left -= 1
+            return left >= 0
+        }
+    }
+}
+
 /// The error of an async call that has to fail.
 func failure<Value>(_ work: () async throws -> Value, file: StaticString = #filePath, line: UInt = #line) async -> HostError? {
     do {

@@ -13,6 +13,10 @@ struct RootView: View {
                 VStack(spacing: 16) {
                     ErrorLine(text: why)
                     WorkButton(L("Try again")) { await model.retry() }
+                    if model.choiceGone {
+                        WorkButton(L("Use the default wallet folder"), prominent: false) { await model.useUsualFolder() }
+                        FoundWallets()
+                    }
                 }
                 .padding(40)
                 .frame(maxWidth: 520, maxHeight: .infinity)
@@ -21,7 +25,11 @@ struct RootView: View {
                 if let backup = model.backup { BackupView(backup: backup) } else { CreateView() }
             case .restore: RestoreView()
             case .opening:
-                ProgressView(L("Opening the wallet…")).frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 16) {
+                    ProgressView(L("Opening the wallet…"))
+                    Button(L("Cancel")) { Task { await model.cancelOpening() } }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .open:
                 if let session = model.session { MainView().environment(session) }
             }
@@ -69,6 +77,7 @@ struct LoginView: View {
                         .buttonStyle(.main)
                         .disabled(password.isEmpty || model.busy)
                     if model.busy { ProgressView().controlSize(.small) }
+                    if model.isUnlocking { Button(L("Cancel")) { Task { await model.cancelOpening() } }.disabled(model.openingCancelled) }
                 }
                 ErrorLine(text: model.loginError)
                 if model.guardRefused { guardQuestion }
@@ -373,6 +382,14 @@ struct RestoreView: View {
                 .textFieldStyle(.roundedBorder)
                 .autocorrectionDisabled()
                 .privateScreen()
+            let hints = WordList.complete(words)
+            if !hints.isEmpty {
+                HStack {
+                    ForEach(hints, id: \.self) { word in Button { words = WordList.take(word, into: words) } label: { Text(verbatim: word) } }
+                }
+                .controlSize(.small)
+                .privateScreen()
+            }
             NewPassword(first: $first, second: $second, allowShort: $allowShort)
             NetworkPicker(network: $network)
             Toggle(L("I have a transfer file with contacts and messages"), isOn: $withCopy)

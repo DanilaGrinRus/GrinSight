@@ -185,6 +185,7 @@ struct HomeView: View {
                 UpdateLine()
                 if session.connection?.isPending == true { SetupCard() }
                 if session.viewIsNew { viewNews }
+                if session.showsFirstSteps { firstSteps }
                 Button { session.sheet = .commands } label: {
                     Label(L("Find or do: pay Anna 1.5, Tor, relays, theme…"), systemImage: "magnifyingglass").frame(maxWidth: .infinity, alignment: .leading).padding(10).contentShape(Rectangle())
                 }
@@ -205,6 +206,31 @@ struct HomeView: View {
             .padding(24)
             .frame(maxWidth: 760, alignment: .leading)
             .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var firstSteps: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(L("First steps")).fontWeight(.semibold)
+                    Spacer()
+                    Button(L("Hide")) { session.save("first-steps", "hidden") }
+                }
+                step(L("Write down the recovery words"), done: true)
+                step(L("Create a message key"), done: session.npub != nil, L("Create")) { session.setting(.key) }
+                step(L("Add a contact"), done: !session.contacts.isEmpty, L("Add")) { session.show(.people) }
+                step(L("Receive your first payment"), done: !session.history.payments.isEmpty, L("Receive")) { session.sheet = .receive }
+            }
+        }
+    }
+
+    private func step(_ title: String, done: Bool, _ button: String = "", _ act: @escaping @MainActor () -> Void = {}) -> some View {
+        HStack {
+            Image(systemName: done ? "checkmark.circle.fill" : "circle").foregroundStyle(Paint.muted).accessibilityLabel(done ? L("done") : L("not done yet"))
+            Text(title).foregroundStyle(done ? Paint.muted : Paint.text)
+            Spacer()
+            if !done { Button(button, action: act) }
         }
     }
 
