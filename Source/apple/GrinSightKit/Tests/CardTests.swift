@@ -49,8 +49,10 @@ final class CardTests: XCTestCase {
         try await wallet.compared(Self.id, words: shown, match: false, password: SecretBytes("p"))
         XCTAssertEqual(host.params("host.contact_v2.compare").first?["words"], .array(words.map(JSONValue.string)))
         // the wallet did not mark it: that is not a match
-        let error = try? await wallet.compared(Self.id, words: shown, match: true, password: SecretBytes("p"))
-        XCTAssertNil(error)
+        do {
+            try await wallet.compared(Self.id, words: shown, match: true, password: SecretBytes("p"))
+            XCTFail("the wallet did not mark the words, but the window took them for a match")
+        } catch {}
     }
 
     func testAMoveOfNobodyIsNotSigned() async throws {
