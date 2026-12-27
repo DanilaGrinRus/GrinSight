@@ -1,0 +1,11 @@
+{
+  "at_tip": true, "tip_height": 1200, "k_conf": 10, "next_cursor": null,
+  "sends": [
+    {"op": "a", "state": "prepared", "amount": "1500000000", "fee": "23000000", "reserved": "2000000000", "reply_held": true,
+     "reply_needs_signature": true, "deliver_to": "k", "slate_id": "1", "made_height": 1199},
+    {"op": "b", "state": "confirmed", "amount": "3000000000", "fee": "23000000", "signed": true, "kernel_height": 1100, "slate_id": "2"},
+    {"op": "c", "state": "a_state_of_tomorrow", "amount": "1000000000", "fee": "0", "slate_id": "3", "made_height": 1000}
+  ],
+  "incoming": [{"amount": "5000000000", "status": "preliminary", "slate_id": "4", "kernel_height": 1198, "reply_kept": true}],
+  "found": [], "received_from": []
+}

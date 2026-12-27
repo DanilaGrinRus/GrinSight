@@ -1,0 +1,11 @@
+{
+  "now": 5000,
+  "memory": null,
+  "status": {"profile": "unlocked", "network": "test", "chain": {"configured": true, "phase": "ready"}, "a_field_of_tomorrow": true},
+  "chain": {
+    "state": "at_tip", "tip_height": 1200, "selected_height": 1200, "confirmed_time": 1800000000, "signing_wait": null, "k_conf": 10,
+    "balance": {"spendable": "7500000000", "reserved": "2000000000", "immature": "0", "kept": "0", "incomplete": false}
+  },
+  "checkpoint": {"network": "test"},
+  "search": {"state": "done"}
+}

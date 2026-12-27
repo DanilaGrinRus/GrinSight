@@ -1,0 +1,133 @@
+import XCTest
+@testable import GrinSightKit
+
+/// What the window does with money when an answer is lost, refused or odd.
+final class WalletTests: XCTestCase {
+    private static let op = "00112233445566778899aabbccddeeff"
+    private static let quote: JSONValue = ["entered": "1500000000", "amount": "1500000000", "fee": "23000000", "debit": "1523000000"]
+
+    private func form() throws -> Wallet.SendForm {
+        Wallet.SendForm(amount: try Rules.amount(typed: "1,5"), includesFee: false, lowerToFit: true, recipient: .byHand(nil))
+    }
+
+    private func submit(_ prepare: FakeHost.Answer) async throws -> (Wallet.Submission, FakeHost) {
+        let host = FakeHost { method, _ in
+            switch method {
+            case "paycore.send.quote": return .result(Self.quote)
+            case "paycore.send.intent": return .result(["intent_id": .string(Self.op)])
+            case "paycore.send.prepare": return prepare
+            case "paycore.slate.read": return .result(["stage": "S1", "slate_id": "s"])
+            default: return .refusal("unexpected")
+            }
+        }
+        let wallet = Wallet(host: await connected(host))
+        let form = try self.form()
+        let price = try await wallet.price(form)
+        XCTAssertEqual(price.debitText, "1.523")
+        return (await wallet.submit(form, price: price), host)
+    }
+
+    func testAPaymentIsHeldToTheNumbersThatWereShown() async throws {
+        let (made, host) = try await submit(.result(["op": .string(Self.op), "slate": "TEXT"]))
+        guard case .prepared(let op, let slate, let id, let tor) = made else { return XCTFail("\(made)") }
+        XCTAssertEqual([op, slate, id], [Self.op, "TEXT", "s"])
+        XCTAssertNil(tor)
+        let params = try XCTUnwrap(host.params("paycore.send.prepare").first)
+        XCTAssertEqual(params["expected_amount"], "1500000000")
+        XCTAssertEqual(params["expected_fee"], "23000000")
+        XCTAssertEqual(params["amount"], "1500000000", "money goes as a text of digits")
+        XCTAssertEqual(params["intent_id"].string, Self.op)
+        XCTAssertTrue(params["proof_to"].isNull)
+    }
+
+    func testALostAnswerIsUnknownAndNothingIsRepeatedOrCancelled() async throws {
+        for lost in [FakeHost.Answer.end, .refusal("storage"), .refusal("codec"), .refusal("a_name_of_tomorrow"),
+                     .result(["op": "another", "slate": "TEXT"]), .result(["op": .string(Self.op)])] {
+            let (made, host) = try await submit(lost)
+            guard case .unknown = made else { return XCTFail("\(lost): \(made)") }
+            XCTAssertEqual(host.asked.filter { $0 == "paycore.send.prepare" }.count, 1)
+            XCTAssertFalse(host.asked.contains("paycore.send.cancel"))
+        }
+    }
+
+    func testOnlyACertainRefusalAllowsAnotherTry() async throws {
+        let (made, _) = try await submit(.refusal("insufficient_funds"))
+        guard case .refused(let why) = made else { return XCTFail("\(made)") }
+        XCTAssertEqual(why.name, "insufficient_funds")
+        XCTAssertFalse(Rules.nothingWasPrepared(.timeout) || Rules.nothingWasPrepared(.gone))
+        let (again, _) = try await submit(.result(["op": .string(Self.op), "slate": "TEXT", "replayed": true]))
+        guard case .recovered(let op) = again else { return XCTFail("\(again)") }
+        XCTAssertEqual(op, Self.op)
+    }
+
+    private func confirm(_ answer: FakeHost.Answer) async -> (Wallet.Confirmation, [String]) {
+        let host = FakeHost { method, _ in method == "paycore.send.finalize_held" ? answer : .result(["outcome": "accepted"]) }
+        let wallet = Wallet(host: await connected(host))
+        return (await wallet.confirm(op: Self.op), host.asked)
+    }
+
+    func testAConfirmationIsGivenOnce() async {
+        let once = ["paycore.send.finalize_held"]
+        var (said, asked) = await confirm(.result([:]))
+        XCTAssertEqual(said, .done)
+        XCTAssertEqual(asked, once + ["paycore.send.broadcast"])
+        (said, asked) = await confirm(.end)
+        XCTAssertEqual(said, .unknown)
+        XCTAssertEqual(asked, once, "neither repeated nor handed over")
+        (said, asked) = await confirm(.refusal("unknown_outcome"))
+        XCTAssertEqual(said, .unknown)
+        (said, asked) = await confirm(.refusal("refused", reason: "the selected chain changed"))
+        XCTAssertEqual(said, .waits)
+        XCTAssertEqual(asked, once)
+        (said, _) = await confirm(.refusal("conflict"))
+        XCTAssertEqual(said, .refused(.refused(name: "conflict", code: -32011, reason: "")))
+    }
+
+    func testAnInvoiceIsPaidWithinWhatWasShown() async throws {
+        let host = FakeHost { method, _ in
+            switch method {
+            case "paycore.invoice.review": return .result(["amount": "2000000000", "fee": "23000000", "ttl_cutoff_height": 0, "paid_op": nil])
+            case "paycore.invoice.pay": return .silence
+            default: return .refusal("unexpected")
+            }
+        }
+        let wallet = Wallet(host: await connected(host))
+        let bill = try await wallet.reviewBill("BEGINSLATEPACK. a ENDSLATEPACK.", isRequest: false)
+        XCTAssertEqual([bill.amountText, bill.feeText, bill.totalText], ["2.00", "0.023", "2.023"])
+        XCTAssertNil(bill.recordedOp)
+        let paying = Task { await wallet.pay(bill) }
+        while host.params("paycore.invoice.pay").isEmpty { await Task.yield() }
+        XCTAssertEqual(host.params("paycore.invoice.pay").first?["max_amount"], "2000000000")
+        XCTAssertEqual(host.params("paycore.invoice.pay").first?["max_fee"], "23000000")
+        await wallet.host.close()
+        let said = await paying.value
+        XCTAssertEqual(said, .unknown)
+    }
+
+    func testAHistoryIsReadWholeOrNotAtAll() async throws {
+        let page: @Sendable (String, JSONValue) -> JSONValue = { op, next in
+            ["sends": [["op": .string(op), "state": "confirmed", "amount": "1", "fee": "0", "kernel_height": 5, "slate_id": .string(op)]],
+             "incoming": [], "found": [], "tip_height": 9, "k_conf": 1, "next_cursor": next]
+        }
+        let good = FakeHost { _, params in .result(params["cursor"].isNull ? page("a", "c") : page("b", nil)) }
+        let wallet = Wallet(host: await connected(good))
+        let history = try await wallet.history(contacts: [], torFailed: [], catchingUp: false, hidden: 0, now: Date())
+        XCTAssertEqual(Set(history.payments.compactMap(\.op)), ["a", "b"])
+        for bad in [page("a", "c"), ["sends": [], "next_cursor": nil], ["sends": [], "incoming": [], "found": [], "next_cursor": 5]] {
+            let host = FakeHost { _, _ in .result(bad) }
+            let wallet = Wallet(host: await connected(host))
+            _ = await failure { try await wallet.history(contacts: [], torFailed: [], catchingUp: false, hidden: 0, now: Date()) }
+        }
+    }
+
+    func testTheRouteIsBoundToWhatWasShown() async throws {
+        let host = FakeHost { _, _ in .result(["way": "direct", "revision": 2, "asked": true]) }
+        let wallet = Wallet(host: await connected(host))
+        let pending = try XCTUnwrap(Connection(["way": "pending", "revision": 1]))
+        let now = try await wallet.choose(.direct, from: pending)
+        XCTAssertTrue(now.isDirect)
+        let params = try XCTUnwrap(host.params("host.connection").first)
+        XCTAssertEqual(params["expected_revision"].uint, 1)
+        XCTAssertEqual(params["consent"], true)
+    }
+}
