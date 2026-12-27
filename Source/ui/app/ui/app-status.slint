@@ -254,7 +254,7 @@ export component HeldToggle inherits VerticalLayout {
 export component HeldParts inherits VerticalLayout {
     spacing: 4px;
     if Money.has-reserved: held-reserve := Text { text: @tr("in reserve") + " " + Money.reserved + " GRIN"; color: Theme.text; font-size: 14px; wrap: word-wrap; }
-    if Money.has-reserved: Muted { text: @tr("Held by payments on their way. It comes back if you cancel them."); font-size: 13px; wrap: word-wrap; }
+    if Money.has-reserved: Muted { text: @tr("Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."); font-size: 13px; wrap: word-wrap; }
     if Money.has-maturing: Text { text: @tr("maturing") + " " + Money.maturing + " GRIN"; color: Theme.text; font-size: 14px; wrap: word-wrap; }
     if Money.has-kept: Text { text: @tr("not to be spent") + " " + Money.kept + " GRIN"; color: Theme.text; font-size: 14px; wrap: word-wrap; }
 }

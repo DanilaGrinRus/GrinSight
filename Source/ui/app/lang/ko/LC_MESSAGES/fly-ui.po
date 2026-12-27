@@ -5108,16 +5108,16 @@ msgid "Download v{} from the release page and install it over this version."
 msgstr "릴리스 페이지에서 v{}를 내려받아 이 버전 위에 설치하세요."
 
 #. runtime
-msgid "Tor goes through Snowflake: it works, but slower than usual."
-msgstr "Tor가 Snowflake를 거칩니다. 작동하지만 평소보다 느립니다."
+msgid "Tor goes through {}: it works, but slower than usual."
+msgstr "Tor가 {}를 거칩니다. 작동하지만 평소보다 느립니다."
 
 #. runtime
 msgid "connecting, up to 5 min"
 msgstr "연결 중, 최대 5분"
 
 #. runtime
-msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
-msgstr "Tor가 Snowflake를 거치므로 릴레이 연결에 3~5분이 걸릴 수 있습니다. 지갑을 열어 두세요. 따로 할 일은 없습니다."
+msgid "Tor goes through {}, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor가 {}를 거치므로 릴레이 연결에 3~5분이 걸릴 수 있습니다. 지갑을 열어 두세요. 따로 할 일은 없습니다."
 
 #. runtime
 msgid "Through meek · very slow"
@@ -5127,8 +5127,8 @@ msgstr "meek 경유 · 매우 느림"
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Snowflake 경유 · 느림: Nostr 연결에 최대 5분"
 
-msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
-msgstr "Tor가 Snowflake를 거칩니다. 느리기 때문에 Nostr 연결에 3~5분이 걸리고 결제 전송도 늦어질 수 있습니다."
+msgid "Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor가 {}를 거칩니다. 느리기 때문에 Nostr 연결에 3~5분이 걸리고 결제 전송도 늦어질 수 있습니다."
 
 msgid "Network: Tor and Nostr"
 msgstr "네트워크: Tor와 Nostr"
@@ -10955,8 +10955,8 @@ msgid "Reply confirmed"
 msgstr "답장 승인됨"
 
 #. runtime
-msgid "Your confirmation"
-msgstr "내 승인"
+msgid "Confirming the reply"
+msgstr "답장 승인"
 
 #. runtime
 msgid "The wallet is checking the chain and will then finish"
@@ -12469,11 +12469,11 @@ msgstr "연결 중… Tor가 준비되면 주소로 보낸 결제가 도착합�
 msgid "What cannot be spent now"
 msgstr "지금 쓸 수 없는 금액"
 
-msgid "Held by payments on their way. It comes back if you cancel them."
-msgstr "진행 중인 결제에 묶여 있습니다. 취소하면 돌아옵니다."
+msgid "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."
+msgstr "끝나지 않은 결제에 묶여 있습니다. 아직 취소할 수 있는 결제는 취소하면 돈이 돌아옵니다."
 
-msgid "In reserve: {} GRIN, held by payments on their way."
-msgstr "예약됨: {} GRIN, 진행 중인 결제에 묶여 있습니다."
+msgid "In reserve: {} GRIN, held by unfinished payments."
+msgstr "예약됨: {} GRIN, 끝나지 않은 결제에 묶여 있습니다."
 
 msgid "This contact sees your IP address."
 msgstr "이 연락처가 내 IP 주소를 볼 수 있습니다."
@@ -12501,3 +12501,6 @@ msgstr "설정 더 보기"
 
 msgid "Fewer settings"
 msgstr "설정 줄이기"
+
+msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "답장이 도착하면 지갑이 스스로 결제를 승인합니다. 그 뒤에는 취소할 수 없습니다. 그때까지 지갑의 잠금을 해제한 상태로 두세요."

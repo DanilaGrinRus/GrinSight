@@ -332,7 +332,8 @@ export global Lamps {
     in-out property <string> tor-hint;
     in-out property <string> nostr-hint;
     // Tor goes through Snowflake: slow, and Nostr can take minutes to connect
-    in-out property <bool> snowflake;
+    // Snowflake or meek while Tor goes through it, otherwise empty
+    in-out property <string> slow-bridge;
 }
 
 // The wallet is being closed: the wallet process first finishes

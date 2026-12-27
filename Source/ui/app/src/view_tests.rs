@@ -207,7 +207,7 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
         let toggle = || ElementHandle::find_by_element_id(&app, "HeldToggle::held-toggle").next();
         toggle().ok_or("nothing opens the reserve")?.invoke_accessible_default_action();
         crate::keys_tests::draw(&window);
-        assert!(shows("in reserve 2") && shows("It comes back if you cancel them"), "{width}");
+        assert!(shows("in reserve 2") && shows("cancelling it returns the money"), "{width}");
         money.set_concealed(true);
         crate::keys_tests::draw(&window);
         assert!(!shows("in reserve 2") && toggle().is_none(), "{width}: the eye hides the opened lines too");
@@ -303,7 +303,7 @@ fn rare_settings_are_one_press_away_and_the_change_is_said_once() -> Result<(), 
     let window = crate::keys_tests::window()?;
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("ui.txt");
-    std::fs::write(&path, "lang=en\nwelcome=done\n")?;
+    std::fs::write(&path, "lang=en\n")?;
     let app = App::new()?;
     crate::wire_settings(&app, Some(path.clone()));
     app.set_live(true);
@@ -347,10 +347,15 @@ fn rare_settings_are_one_press_away_and_the_change_is_said_once() -> Result<(), 
     let again = App::new()?;
     crate::wire_settings(&again, Some(path.clone()));
     assert!(!again.global::<Settings>().get_view_news(), "answered once");
-    // a new wallet had no other view to miss
-    let fresh = App::new()?;
-    crate::wire_settings(&fresh, Some(dir.path().join("new.txt")));
-    assert!(!fresh.global::<Settings>().get_view_news() && !fresh.global::<Settings>().get_detailed());
+    // a new wallet had no other view to miss, at its second start either
+    for start in ["first", "second"] {
+        let fresh = App::new()?;
+        crate::wire_settings(&fresh, Some(dir.path().join("new.txt")));
+        assert!(!fresh.global::<Settings>().get_view_news() && !fresh.global::<Settings>().get_detailed(), "{start}");
+        fresh.global::<Settings>().set_choose_language(false);
+        assert!(fresh.global::<Settings>().invoke_save(), "{start}");
+    }
+    assert!(std::fs::read_to_string(dir.path().join("new.txt"))?.lines().any(|line| line == "view=simple"));
     app.hide()?;
     Ok(())
 }

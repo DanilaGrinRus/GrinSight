@@ -5108,16 +5108,16 @@ msgid "Download v{} from the release page and install it over this version."
 msgstr "Descarga v{} de la página de la versión e instálala sobre esta versión."
 
 #. runtime
-msgid "Tor goes through Snowflake: it works, but slower than usual."
-msgstr "Tor va por Snowflake: funciona, pero más lento de lo habitual."
+msgid "Tor goes through {}: it works, but slower than usual."
+msgstr "Tor va por {}: funciona, pero más lento de lo habitual."
 
 #. runtime
 msgid "connecting, up to 5 min"
 msgstr "conectando, hasta 5 min"
 
 #. runtime
-msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
-msgstr "Tor va por Snowflake, así que la conexión con los relés puede tardar de 3 a 5 minutos. Mantén el monedero abierto; no hay que hacer nada."
+msgid "Tor goes through {}, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor va por {}, así que la conexión con los relés puede tardar de 3 a 5 minutos. Mantén el monedero abierto; no hay que hacer nada."
 
 #. runtime
 msgid "Through meek · very slow"
@@ -5127,8 +5127,8 @@ msgstr "Mediante meek · muy lento"
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Por Snowflake · más lento: Nostr puede tardar hasta 5 min"
 
-msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
-msgstr "Tor va por Snowflake. Es más lento: la conexión con Nostr puede tardar de 3 a 5 minutos y los pagos pueden tardar más en salir."
+msgid "Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor va por {}. Es más lento: la conexión con Nostr puede tardar de 3 a 5 minutos y los pagos pueden tardar más en salir."
 
 msgid "Network: Tor and Nostr"
 msgstr "Red: Tor y Nostr"
@@ -10955,8 +10955,8 @@ msgid "Reply confirmed"
 msgstr "Respuesta autorizada"
 
 #. runtime
-msgid "Your confirmation"
-msgstr "Tu autorización"
+msgid "Confirming the reply"
+msgstr "Autorización de la respuesta"
 
 #. runtime
 msgid "The wallet is checking the chain and will then finish"
@@ -12469,11 +12469,11 @@ msgstr "Conectando… Los pagos a la dirección llegarán cuando Tor esté listo
 msgid "What cannot be spent now"
 msgstr "Lo que no se puede gastar ahora"
 
-msgid "Held by payments on their way. It comes back if you cancel them."
-msgstr "Retenido por pagos en camino. Vuelve si los cancelas."
+msgid "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."
+msgstr "Retenido por pagos sin terminar. Si un pago aún se puede cancelar, al cancelarlo el dinero vuelve."
 
-msgid "In reserve: {} GRIN, held by payments on their way."
-msgstr "En reserva: {} GRIN, retenidos por pagos en camino."
+msgid "In reserve: {} GRIN, held by unfinished payments."
+msgstr "En reserva: {} GRIN, retenidos por pagos sin terminar."
 
 msgid "This contact sees your IP address."
 msgstr "Este contacto ve tu dirección IP."
@@ -12501,3 +12501,6 @@ msgstr "Más ajustes"
 
 msgid "Fewer settings"
 msgstr "Menos ajustes"
+
+msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "El monedero autorizará el pago solo cuando llegue la respuesta. Después ya no se podrá cancelar. Hasta entonces, mantén el monedero desbloqueado."

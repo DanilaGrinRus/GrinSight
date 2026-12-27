@@ -1551,7 +1551,7 @@ msgstr "受取人が紛失した場合に使える支払いテキストです。
 
 #. runtime
 msgid "The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you confirm it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand."
-msgstr "支払いを Tor 経由でこのアドレスのウォレットに送りました。相手のウォレットが自動受取する場合はすぐに、そうでなければ所有者が承認したときに返信が届きます。その後「あなたの対応待ち」で支払いに確定できます。Tor で届かなければ「問題」に理由が表示されます。同じテキストを手動で渡せます。"
+msgstr "支払いを Tor 経由でこのアドレスのウォレットに送りました。相手のウォレットが自動受取する場合はすぐに、そうでなければ所有者が承認したときに返信が届きます。その後「あなたの対応待ち」で支払いを確定できます。Tor で届かなければ「問題」に理由が表示されます。同じテキストを手動で渡せます。"
 
 #. runtime
 msgid "The payment will have no payment proof."
@@ -1574,7 +1574,7 @@ msgstr "返信がこの支払いと一致せず、受け付けませんでした
 
 #. runtime
 msgid "The reply is already here — confirm the payment under “Waiting for you”"
-msgstr "返信はすでに届いています。「あなたの対応待ち」で支払いに確定してください。"
+msgstr "返信はすでに届いています。「あなたの対応待ち」で支払いを確定してください。"
 
 #. runtime
 msgid "The reply you made to this payment, if the sender lost it."
@@ -5108,16 +5108,16 @@ msgid "Download v{} from the release page and install it over this version."
 msgstr "リリースページから v{} をダウンロードし、このバージョンに上書きインストールしてください。"
 
 #. runtime
-msgid "Tor goes through Snowflake: it works, but slower than usual."
-msgstr "Tor は Snowflake 経由です。動作しますが、通常より遅くなります。"
+msgid "Tor goes through {}: it works, but slower than usual."
+msgstr "Tor は {} 経由です。動作しますが、通常より遅くなります。"
 
 #. runtime
 msgid "connecting, up to 5 min"
 msgstr "接続中（最大5分）"
 
 #. runtime
-msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
-msgstr "Tor が Snowflake 経由のため、リレーへの接続に3〜5分かかることがあります。ウォレットを開いたままにしてください。操作は不要です。"
+msgid "Tor goes through {}, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor が {} 経由のため、リレーへの接続に3〜5分かかることがあります。ウォレットを開いたままにしてください。操作は不要です。"
 
 #. runtime
 msgid "Through meek · very slow"
@@ -5127,8 +5127,8 @@ msgstr "meek 経由 · 非常に低速"
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Snowflake 経由・低速：Nostr の接続に最大5分"
 
-msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
-msgstr "Tor は Snowflake 経由です。低速のため、Nostr への接続に3〜5分かかり、支払いの送信にも時間がかかることがあります。"
+msgid "Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor は {} 経由です。低速のため、Nostr への接続に3〜5分かかり、支払いの送信にも時間がかかることがあります。"
 
 msgid "Network: Tor and Nostr"
 msgstr "ネットワーク：Tor と Nostr"
@@ -10955,8 +10955,8 @@ msgid "Reply confirmed"
 msgstr "返信を確定済み"
 
 #. runtime
-msgid "Your confirmation"
-msgstr "あなたの確定"
+msgid "Confirming the reply"
+msgstr "返信の確定"
 
 #. runtime
 msgid "The wallet is checking the chain and will then finish"
@@ -12469,11 +12469,11 @@ msgstr "接続中… Torの準備ができると、アドレスへの支払い�
 msgid "What cannot be spent now"
 msgstr "今は使えない分"
 
-msgid "Held by payments on their way. It comes back if you cancel them."
-msgstr "進行中の支払いが使っています。取り消すと戻ります。"
+msgid "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."
+msgstr "完了していない支払いが使っています。まだ取り消せる支払いは、取り消すとお金が戻ります。"
 
-msgid "In reserve: {} GRIN, held by payments on their way."
-msgstr "確保中：{} GRIN（進行中の支払いが使っています）。"
+msgid "In reserve: {} GRIN, held by unfinished payments."
+msgstr "確保中：{} GRIN（完了していない支払いが使っています）。"
 
 msgid "This contact sees your IP address."
 msgstr "この連絡先にあなたのIPアドレスが見えます。"
@@ -12501,3 +12501,6 @@ msgstr "その他の設定"
 
 msgid "Fewer settings"
 msgstr "設定を減らす"
+
+msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "返信が届くと、ウォレットが自動で支払いを確定します。その後は取り消せません。それまでウォレットのロックを解除したままにしてください。"

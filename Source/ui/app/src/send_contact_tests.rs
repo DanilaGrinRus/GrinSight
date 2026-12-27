@@ -201,7 +201,7 @@ fn one_payment_can_go_over_tor_without_touching_the_setting() -> Result<(), Box<
             key: "a".into(), peer: -1, nostr: true, verified: true, address_verified: true, pay_ready: true,
             address: crate::SAMPLE_ADDRESS.into(), ..Default::default()
         };
-        app.global::<ContactRoutes>().set_rows(crate::model(vec![row.clone(), ContactEndpoint { key: "b".into(), ..row }]));
+        app.global::<ContactRoutes>().set_rows(crate::model(vec![row.clone(), ContactEndpoint { key: "b".into(), ..row.clone() }]));
         let before = crate::ui_preferences(&app);
         app.set_send_to(0);
         screen.draw(w, h);
@@ -232,6 +232,18 @@ fn one_payment_can_go_over_tor_without_touching_the_setting() -> Result<(), Box<
         if let Ok(next) = element(&app, "SendSheet::send-next") { next.invoke_accessible_default_action(); }
         screen.draw(w, h);
         assert!(note().contains("The relay sees your IP address."), "{w}: the next payment starts from the setting: {}", note());
+        // GlauxMail with a fallback: what counts is whether this contact can be reached over I2P
+        let mail = app.global::<Glaux>();
+        mail.set_route("auto".into());
+        mail.set_i2p("own".into());
+        mail.set_i2p_state("ready".into());
+        app.set_glaux_contacts(crate::model(vec![false, true]));
+        app.global::<ContactRoutes>().set_rows(crate::model(vec![row.clone(), ContactEndpoint { key: "b".into(), glaux: true, ..row.clone() }]));
+        screen.draw(w, h);
+        assert!(note().contains("This contact may see your IP address."), "{w}: {}", note());
+        app.global::<ContactRoutes>().set_rows(crate::model(vec![row.clone(), ContactEndpoint { key: "b".into(), glaux: true, i2p: true, ..row }]));
+        screen.draw(w, h);
+        assert!(!note().contains("IP address"), "{w}: {}", note());
         app.hide()?;
     }
     Ok(())

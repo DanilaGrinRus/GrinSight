@@ -131,7 +131,11 @@ impl Progress {
         } else {
             tr("The recipient's reply", "Ответ получателя").to_owned()
         };
-        let signing = tr("The wallet will confirm it itself", "Кошелёк подтвердит сам");
+        let signing = if self == Self::Manual {
+            tr("You need to confirm", "Нужно ваше подтверждение")
+        } else {
+            tr("The wallet will confirm it itself", "Кошелёк подтвердит сам")
+        };
         let in_block = tr("In a block", "В блоке");
         let warning = match self {
             Self::Queued | Self::AwaitingReply => fill(

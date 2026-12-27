@@ -748,13 +748,16 @@ pub(super) fn selected_tor() -> Option<(Mode, Arc<str>)> {
     })
 }
 
-/// Tor goes through Snowflake now: the route the connection check
-/// settled on, or else the bridges the owner chose. Snowflake is slow, and
-/// the window says so.
-pub(super) fn snowflake_in_use() -> bool {
+/// The slow kind of bridge Tor goes through now, by the route the connection
+/// check settled on, or else the bridges the owner chose. The window says so.
+pub(super) fn slow_bridge() -> Option<&'static str> {
     // a managed connection knows its route; without one, the saved choice tells
     let mode = if managed() { selected_tor().map(|(mode, _)| mode) } else { bridge_choice().map(|(mode, _)| mode) };
-    mode == Some(Mode::Snowflake)
+    match mode {
+        Some(Mode::Snowflake) => Some("Snowflake"),
+        Some(Mode::Meek) => Some("meek"),
+        _ => None,
+    }
 }
 
 pub(super) fn bridge_editor_choice() -> (Mode, String) {

@@ -61,13 +61,16 @@ foreach ($line in ($content -split '\r?\n')) {
         [void]$required.Remove($name)
     } elseif ($name -ceq "$prefix-android-x86_64.apk") {
         $target = 'android-x86_64'
+    } elseif ($name -ceq "$prefix-macos-x64.dmg" -and $macTarget -eq 'macos-arm64') {
+        # a Mac with an Intel processor: a package of its own, not in every release
+        $target = 'macos-x64'
     } elseif ($name -ceq 'PKGBUILD') {
         $target = 'linux-x86_64'
     } else {
         $target = 'source'
     }
     $tree = $ExpectedSourceTree
-    if ($target -eq $macTarget -and $ExpectedMacSourceTree) { $tree = $ExpectedMacSourceTree }
+    if ($target -in $macTarget, 'macos-x64' -and $ExpectedMacSourceTree) { $tree = $ExpectedMacSourceTree }
     $record = Get-Item -LiteralPath (Join-Path $release.FullName "$name.build.txt")
     if ($record.Name -cne "$name.build.txt" -or $record.PSIsContainer -or $record.Length -gt 512 -or
         ($record.Attributes -band [IO.FileAttributes]::ReparsePoint)) {

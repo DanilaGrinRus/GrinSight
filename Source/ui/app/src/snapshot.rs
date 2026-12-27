@@ -1044,10 +1044,10 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         let lamps = app.global::<ui::Lamps>();
         lamps.set_nostr_tone(3);
         lamps.set_nostr_hint(SharedString::new());
-        live::slow_tor(&app, true);
+        live::slow_tor(&app, Some("Snowflake"));
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("main-snowflake.bmp"))?;
-        live::slow_tor(&app, false);
+        live::slow_tor(&app, None);
         show_sync(&app, &sample_facts(), &sample_journal());
     }
     if args.host.is_none() {
@@ -1361,7 +1361,7 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
                 tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
                  step(tr("Waiting for a reply until 29.12 14:30. The recipient has to open their wallet", "Ждём ответа до 29.12 14:30. Получателю нужно открыть кошелёк"), 3),
-                 step(tr("Your confirmation", "Ваше подтверждение"), 0),
+                 step(tr("Confirming the reply", "Подтверждение ответа"), 0),
                  step(tr("The Grin network", "Сеть Grin"), 0),
                  step(tr("In a block", "В блоке"), 0)],
                 tr("2.00 GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),
@@ -1388,7 +1388,7 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
                 tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
                  step(tr("The recipient did not reply by 29.12 14:30", "Получатель не ответил до 29.12 14:30"), 4),
-                 step(tr("Your confirmation", "Ваше подтверждение"), 0),
+                 step(tr("Confirming the reply", "Подтверждение ответа"), 0),
                  step(tr("The Grin network", "Сеть Grin"), 0),
                  step(tr("In a block", "В блоке"), 0)],
                 tr("2.00 GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),

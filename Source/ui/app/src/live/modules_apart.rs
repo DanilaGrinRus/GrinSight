@@ -468,7 +468,6 @@ pub(super) fn wire(app: &App) {
             return;
         }
         market.set_center_service(service);
-        app.global::<crate::ui::Settings>().set_detailed(true);
         app.global::<ConnectionCheck>().set_center_open(true);
         sync();
     });

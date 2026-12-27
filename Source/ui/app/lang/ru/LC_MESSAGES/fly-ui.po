@@ -2156,8 +2156,8 @@ msgstr "Вставить текст"
 msgid "Download v{} from the release page and install it over this version."
 msgstr "Скачайте v{} со страницы выпуска и установите поверх этой версии."
 
-msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
-msgstr "Tor идёт через Snowflake. Это медленнее: подключение к Nostr может занять 3–5 минут, платежи могут уходить дольше."
+msgid "Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor идёт через {}. Это медленнее: подключение к Nostr может занять 3–5 минут, платежи могут уходить дольше."
 
 msgid "Network: Tor and Nostr"
 msgstr "Сеть: Tor и Nostr"
@@ -6497,11 +6497,11 @@ msgstr "Подключаемся… Платежи на адрес начнут 
 msgid "What cannot be spent now"
 msgstr "Что сейчас нельзя потратить"
 
-msgid "Held by payments on their way. It comes back if you cancel them."
-msgstr "Занято платежами в пути. Вернётся, если их отменить."
+msgid "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."
+msgstr "Занято незавершёнными платежами. Если платёж ещё можно отменить, после отмены деньги вернутся."
 
-msgid "In reserve: {} GRIN, held by payments on their way."
-msgstr "В резерве {} GRIN: занято платежами в пути."
+msgid "In reserve: {} GRIN, held by unfinished payments."
+msgstr "В резерве {} GRIN: занято незавершёнными платежами."
 
 msgid "This contact sees your IP address."
 msgstr "Этот контакт видит ваш IP-адрес."
@@ -6529,3 +6529,6 @@ msgstr "Ещё настройки"
 
 msgid "Fewer settings"
 msgstr "Скрыть редкие настройки"
+
+msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "Кошелёк подтвердит платёж сам, когда придёт ответ. После этого отменить его будет нельзя. До этого не закрывайте кошелёк."

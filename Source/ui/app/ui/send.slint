@@ -182,7 +182,8 @@ export component SendSheet inherits Sheet {
     // Who learns this device's IP address from this payment, in one line; empty when nobody does
     private property <string> ip-line: root.nostr-direct ? @tr("The relay sees your IP address.")
         : root.contact-chosen && !root.over-tor && root.contact-glaux && Glaux.route == "direct" ? @tr("This contact sees your IP address.")
-        : root.contact-chosen && !root.over-tor && root.contact-glaux && Glaux.route == "auto" && !Glaux.i2p-ready ? @tr("This contact may see your IP address.") : "";
+        : root.contact-chosen && !root.over-tor && root.contact-glaux && Glaux.route == "auto"
+            && !(root.to < ContactRoutes.rows.length && ContactRoutes.rows[root.to].i2p) ? @tr("This contact may see your IP address.") : "";
     // Tor instead, for this payment only: offered when it works right now, silent otherwise
     private property <bool> tor-once: root.ip-line != "" && !root.retrying && !root.by-hand
         && root.saved-address != "" && root.tor-address && root.address-up;
@@ -580,7 +581,7 @@ export component SendSheet inherits Sheet {
     }
     // Money held by other payments is the usual reason of a shortage: said at once
     if root.on2 && !root.retrying && Money.has-parts && Money.has-reserved: held-note := Muted {
-        text: @tr("In reserve: {} GRIN, held by payments on their way.", Money.reserved);
+        text: @tr("In reserve: {} GRIN, held by unfinished payments.", Money.reserved);
         font-size: 12px; wrap: word-wrap;
     }
     if root.on2 && (!root.retrying): HorizontalLayout {
@@ -828,7 +829,10 @@ export component SendSheet inherits Sheet {
             padding: 12px;
             spacing: 10px;
             Icon { sign: Icons.caution; size: 17px; tint: Theme.warn; }
-            Text { text: @tr("Once you confirm, the payment cannot be cancelled. Keep the wallet unlocked until then."); color: Theme.warn; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+            Text {
+                text: root.selected-delivery && !root.over-tor && root.sign-automatically
+                    ? @tr("The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then.")
+                    : @tr("Once you confirm, the payment cannot be cancelled. Keep the wallet unlocked until then."); color: Theme.warn; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
         }
     }
     if root.error != "": FormError { text: root.error; }
