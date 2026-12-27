@@ -1,7 +1,7 @@
 //! H (receipt), A (archive) and T (selected headers) can all differ.
 //! Never infer a checked kernel, excess sum or exportable pair from A or T.
 use super::*;
-use crate::live::gszkr::{recovery, Bundle};
+use crate::live::gszkr::{recovery, Bundle, BundleWords};
 use crate::sync::{spaced, Row};
 
 /// The outputs made after the built-in range proof, which this device checks
@@ -54,188 +54,23 @@ impl Newer {
     }
 }
 
+/// The shared rule's reading of the proofs, and the check of newer outputs
+/// this window names besides.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Coverage {
     newer: Option<Newer>,
-    current: bool,
-    bound: bool,
-    required: bool,
-    phase: String,
-    reason: String,
-    proof: Option<u64>,
-    pair: Option<u64>,
-    history: Option<u64>,
-    history_needed: Option<u64>,
-    bundle: Option<Bundle>,
-    history_failed: bool,
-    history_required: bool,
-    verified: Option<u64>,
-    kernels: Option<u64>,
-    archive: Option<u64>,
-    selected: Option<u64>,
-    excess: Option<u64>,
-    sum: Option<u64>,
-    carried: Option<u64>,
-    sum_valid: bool,
-    range_reason: String,
-    ranges_ok: bool,
-    range_receipt: Option<u64>,
-    range_native: Option<u64>,
-    native_required: bool,
-    native_ready: bool,
-    roots: Option<u64>,
+    facts: fly_ui_rules::coverage::Coverage,
+}
+
+impl std::ops::Deref for Coverage {
+    type Target = fly_ui_rules::coverage::Coverage;
+
+    fn deref(&self) -> &Self::Target { &self.facts }
 }
 
 impl Coverage {
     pub(super) fn read(status: &Value) -> Option<Self> {
-        let missing = Value::Null;
-        let native = field(status, "native_history");
-        let ranges = field(status, "ranges");
-        let native_required = native["required"].as_bool() == Some(true);
-        let ranges_required = ranges["required"].as_bool() == Some(true);
-        let extra_policy = native_required || ranges_required;
-        let gpu = status
-            .get("gpu_point")
-            .or_else(|| extra_policy.then_some(&missing))?;
-        let kind = gpu.get("proof_kind").and_then(Value::as_str);
-        let history_required = gpu["kernel_history_required"].as_bool() == Some(true);
-        let history_needed = gpu["kernel_history_needed"].as_u64().filter(|h| *h > 0);
-        let history_error = !gpu["kernel_history_error"].is_null() || history_needed.is_some();
-        let bundle = Bundle::read(gpu);
-        let history_present = !gpu["kernel_history_height"].is_null();
-        let mandatory = history_required
-            || history_error
-            || history_present
-            || gpu.get("pair_required").and_then(Value::as_bool) == Some(true)
-            || matches!(kind, Some("m3_m5" | "awaiting_pair_overlap"));
-        let m5 = gpu
-            .get("m5")
-            .or_else(|| (mandatory || extra_policy || bundle.is_some()).then_some(&missing))?;
-        let phase = m5.get("phase").and_then(Value::as_str).unwrap_or_default();
-        let required = mandatory || m5.get("required").and_then(Value::as_bool).unwrap_or(true);
-        let pair = m5.get("height").and_then(Value::as_u64);
-        // H belongs to the active pair. A newly selected pair can be newer
-        // than the original M3 from which header synchronisation started.
-        let history = gpu["kernel_history_height"].as_u64().filter(|height| {
-            *height > 0
-                && !history_error
-                && gpu["pair_height"].as_u64() == Some(*height)
-                && pair == Some(*height)
-                && m5["required"].as_bool() == Some(true)
-                && gpu["pair_required"].as_bool() == Some(true)
-                && gpu["proof_kind"].as_str() == Some("m3_m5")
-                && !matches!(
-                    gpu["state"].as_str(),
-                    None | Some("error" | "absent" | "awaiting_overlap")
-                )
-                && gpu["selected_height"]
-                    .as_u64()
-                    .is_none_or(|tip| tip >= *height)
-        });
-        if !required
-            && !extra_policy
-            && bundle.is_none()
-            && phase == "disabled"
-            && gpu.get("proof_height").and_then(Value::as_u64).is_none()
-        {
-            return None;
-        }
-        let hash = m5.get("sum_hash").and_then(Value::as_str);
-        Some(Self {
-            newer: Newer::read(&ranges["local_m6"]),
-            range_reason: ranges["reason"].as_str().unwrap_or_default().into(),
-            ranges_ok: !ranges_required || ranges["ready"].as_bool() == Some(true),
-            range_receipt: ranges["receipt_height"].as_u64(),
-            range_native: ranges["native_height"].as_u64(),
-            native_required,
-            native_ready: native["complete"].as_bool() == Some(true),
-            roots: native["roots_height"].as_u64(),
-            sum: m5.get("sum_height").and_then(Value::as_u64),
-            carried: m5.get("carried_excess_height").and_then(Value::as_u64),
-            sum_valid: m5.get("sum_status").and_then(Value::as_str) == Some("verified")
-                && hash.is_some_and(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit()))
-                && hash == m5.get("selected_hash").and_then(Value::as_str),
-            current: gpu.get("state").and_then(Value::as_str) == Some("current"),
-            bound: matches!(kind, None | Some("m3_m5"))
-                && gpu
-                    .get("pair_height")
-                    .is_none_or(|height| height.as_u64() == pair)
-                && gpu
-                    .get("pair_required")
-                    .is_none_or(|flag| flag.as_bool() == Some(true))
-                && m5.get("required").and_then(Value::as_bool) == Some(true),
-            required,
-            phase: phase.into(),
-            reason: m5
-                .get("reason")
-                .and_then(Value::as_str)
-                .unwrap_or_default()
-                .into(),
-            proof: gpu.get("proof_height").and_then(Value::as_u64),
-            pair,
-            history,
-            history_needed,
-            bundle,
-            history_failed: history_error || (history_present && history.is_none()),
-            history_required,
-            verified: m5.get("verified_height").and_then(Value::as_u64),
-            kernels: m5.get("kernels").and_then(Value::as_u64),
-            archive: m5.get("archive_height").and_then(Value::as_u64),
-            selected: gpu.get("selected_height").and_then(Value::as_u64),
-            excess: m5.get("excess_height").and_then(Value::as_u64),
-        })
-    }
-
-    pub(super) fn paired(&self) -> bool {
-        self.ranges_ok && self.kernel_chain_ready()
-    }
-
-    fn kernel_chain_ready(&self) -> bool {
-        !self.history_failed
-            && (!self.history_required || self.history.is_some())
-            && (!self.native_required || self.native_ready)
-            && self.current
-            && self.bound
-            && self.phase == "ready"
-            && self.proof.is_some()
-            && (self.history.is_some() || self.proof == self.pair)
-            && self.verified.zip(self.pair).is_some_and(|(v, h)| v >= h)
-            && self.verified == self.selected
-            && self.sum_valid
-            && self.sum == self.selected
-            && self.carried == self.sum
-            && self.kernels.is_some_and(|count| count != 0)
-    }
-
-    pub(super) fn legacy_export(&self, height: u64) -> bool {
-        self.history.is_none()
-            && self.paired()
-            && self.pair == Some(height)
-            && self.proof == Some(height)
-    }
-
-    pub(super) fn range_export(&self) -> bool {
-        self.bundle_export()
-            || (self.paired() && self.range_receipt.is_some() && self.range_receipt == self.pair)
-    }
-
-    // A stored bundle can be exported while its M6 awaits local state.
-    // This must never enable the payment or synchronization readiness path.
-    fn bundle_export(&self) -> bool {
-        self.history.is_some()
-            && self.history == self.bundle.as_ref().and_then(Bundle::active_height)
-            && self.kernel_chain_ready()
-    }
-
-    pub(super) fn history_export(&self) -> Option<u64> {
-        self.history
-            .filter(|_| self.paired() || self.bundle_export())
-    }
-
-    pub(super) fn covers(&self, tip: Option<u64>) -> bool {
-        self.ranges_ok
-            && (!self.native_required || self.native_ready)
-            && (!self.required || (self.paired() && self.selected == tip))
+        Some(Self { newer: Newer::read(&field(status, "ranges")["local_m6"]), facts: fly_ui_rules::coverage::Coverage::read(status)? })
     }
 
     fn state(&self) -> (&'static str, i32) {

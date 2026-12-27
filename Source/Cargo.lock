@@ -3903,6 +3903,7 @@ dependencies = [
  "fly-paycore-board-pipe",
  "fly-safe-display",
  "fly-ui-layout",
+ "fly-ui-rules",
  "fly-update",
  "i-slint-backend-testing",
  "image",
@@ -3969,6 +3970,14 @@ version = "0.1.0"
 dependencies = [
  "fly-ui-forms",
  "slint",
+]
+
+[[package]]
+name = "fly-ui-rules"
+version = "0.1.0"
+dependencies = [
+ "fly-safe-display",
+ "serde_json",
 ]
 
 [[package]]

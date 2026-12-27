@@ -391,18 +391,12 @@ pub(super) fn gather_from(
             Some((amount("spendable")?, amount("reserved")?, amount("immature")?, b.get("incomplete")?.as_bool()?))
         });
         view.kept = c.get("balance").and_then(|b| b.get("kept")?.as_str()?.parse::<u64>().ok()).unwrap_or(0);
-        view.sync.state = text(&c, "state");
-        view.sync.status_answered = view.sync.state.is_some();
-        view.sync.confirmed_time = c.get("confirmed_time").and_then(Value::as_u64);
+        let said = fly_ui_rules::chain::Standing::read(&c);
+        view.sync.status_answered = said.state.is_some();
         view.sync.k_conf = c.get("k_conf").and_then(Value::as_u64);
-        view.sync.wallet_height = c.get("tip_height").and_then(Value::as_u64);
-        view.sync.selected_height = c.get("selected_height").and_then(Value::as_u64)
-            .filter(|_| view.sync.confirmed_time.is_some());
         // Incomplete or older replies cannot authorize a positive badge.
-        if view.sync.state.as_deref() == Some("at_tip") && (view.sync.selected_height.is_none()
-            || view.sync.wallet_height != view.sync.selected_height) {
-            view.sync.state = Some("behind".into());
-        }
+        (view.sync.state, view.sync.wallet_height, view.sync.selected_height, view.sync.confirmed_time) =
+            (said.state, said.wallet, said.selected, said.time);
     }
     // read_wallet discards an opening snapshot without a balance and retries it.
     if opening && view.balance.is_none() {
@@ -450,40 +444,7 @@ pub(super) fn gather_from(
         view.k_conf = h.get("k_conf").and_then(Value::as_u64).unwrap_or(0);
         view.history_tip = h.get("tip_height").and_then(Value::as_u64);
         for send in h.get("sends").and_then(Value::as_array).into_iter().flatten() {
-            view.sends.push(SendRow {
-                op: text(send, "op").unwrap_or_default(),
-                state: text(send, "state").unwrap_or_default(),
-                amount: nano(field(send, "amount")),
-                fee: nano(field(send, "fee")),
-                reserved: send.get("reserved").and_then(Value::as_str).and_then(|s| s.parse().ok()),
-                held: send.get("reply_held").and_then(Value::as_bool) == Some(true),
-                invoice: send.get("invoice").and_then(Value::as_bool) == Some(true),
-                locked: send.get("locked").and_then(Value::as_bool) == Some(true),
-                session_expired: send.get("session_expired").and_then(Value::as_bool) == Some(true),
-                to: text(send, "deliver_to"),
-                orkoswap: send.get("service").and_then(Value::as_str) == Some("OrkoSwap"),
-                kernel_height: send.get("kernel_height").and_then(Value::as_u64),
-                kernel_excess: text(send, "kernel_excess"),
-                kernel_from_history: send.get("kernel_from_history").and_then(Value::as_bool) == Some(true),
-                kernel_height_bound: send.get("kernel_height_bound").and_then(Value::as_bool) == Some(true),
-                can_close_signing: send.get("can_close_signing").and_then(Value::as_bool) == Some(true),
-                can_return_interrupted: send.get("can_return_interrupted").and_then(Value::as_bool) == Some(true),
-                kernel_history_bytes: send.get("kernel_history_bytes").and_then(Value::as_u64),
-                kernel_history_uncovered: send.get("kernel_history_uncovered").and_then(Value::as_bool) == Some(true),
-                kernel_history_reading: send.get("kernel_history_reading").and_then(Value::as_bool) == Some(true),
-                signed: send.get("signed").and_then(Value::as_bool) == Some(true),
-                made: send.get("made_height").and_then(Value::as_u64),
-                slate_id: text(send, "slate_id").unwrap_or_default(),
-                replaces: text(send, "replaces"),
-                replaced_by: text(send, "replaced_by"),
-                direct: send.get("direct").and_then(Value::as_bool) == Some(true),
-                delivery: text(send, "delivery"),
-                delivery_until: send.get("delivery_expires_at").and_then(Value::as_u64),
-                manual_reply: send.get("reply_needs_signature").and_then(Value::as_bool) == Some(true),
-                broadcast_accepted: send.get("broadcast_accepted").and_then(Value::as_bool) == Some(true),
-                broadcast_pending: send.get("broadcast_pending").and_then(Value::as_bool) == Some(true),
-                auto_finalizing_seconds: send.get("auto_finalizing_seconds").and_then(Value::as_u64),
-            });
+            view.sends.push(SendRow::read(send));
         }
         // K196: the owner's word about small outputs is told to the wallet
         // whenever the wallet goes by another one (it keeps it in memory)
@@ -491,28 +452,7 @@ pub(super) fn gather_from(
             let _ = call("paycore.settings.gather", json!({ "on": crate::gather() }));
         }
         for inc in h.get("incoming").and_then(Value::as_array).into_iter().flatten() {
-            view.incoming.push(IncomingRow {
-                value: nano(field(inc, "amount")),
-                orkoswap: inc.get("service").and_then(Value::as_str) == Some("OrkoSwap"),
-                fee: inc.get("fee").and_then(Value::as_str).and_then(|s| s.parse().ok()),
-                abandoned: inc.get("abandoned").and_then(Value::as_bool).unwrap_or(false),
-                key_reused: inc.get("key_reused").and_then(Value::as_bool) == Some(true),
-                rechecking: inc.get("rechecking").and_then(Value::as_bool) == Some(true),
-                session_expired: inc.get("session_expired").and_then(Value::as_bool) == Some(true),
-                can_close_signing: inc.get("can_close_signing").and_then(Value::as_bool) == Some(true),
-                signature_unknown: inc.get("signature_unknown").and_then(Value::as_bool) == Some(true),
-                status: text(inc, "status").unwrap_or_default(),
-                slate_id: text(inc, "slate_id").unwrap_or_default(),
-                kernel_height: inc.get("kernel_height").and_then(Value::as_u64),
-                found_by: inc.get("found_by_height").and_then(Value::as_u64),
-                found_settled: inc.get("found_settled").and_then(Value::as_bool) == Some(true),
-                kernel_excess: text(inc, "kernel_excess"),
-                reply_kept: inc.get("reply_kept").and_then(Value::as_bool) == Some(true),
-                request_kept: inc.get("request_kept").and_then(Value::as_bool) == Some(true),
-                invoice: inc.get("invoice").and_then(Value::as_bool) == Some(true),
-                made: inc.get("made_height").and_then(Value::as_u64),
-                from: text(inc, "from"),
-            });
+            view.incoming.push(IncomingRow::read(inc));
         }
         for got in h.get("received_from").and_then(Value::as_array).into_iter().flatten() {
             view.received.push(ReceivedRow {
@@ -541,28 +481,10 @@ pub(super) fn gather_from(
             }
         }
         for found in h.get("found").and_then(Value::as_array).into_iter().flatten() {
-            view.found.push(FoundRow {
-                commit: text(found, "commit").unwrap_or_default(),
-                value: nano(field(found, "amount")),
-                height: found.get("height").and_then(Value::as_u64).unwrap_or(0),
-                by_search: found.get("by_search").and_then(Value::as_bool) == Some(true),
-                coinbase: found.get("coinbase").and_then(Value::as_bool) == Some(true),
-                payout: found.get("automatic").and_then(Value::as_bool) == Some(true),
-            });
+            view.found.push(FoundRow::read(found));
         }
         for past in h.get("past").and_then(Value::as_array).into_iter().flatten() {
-            view.past.push(PastRow {
-                op: text(past, "op").unwrap_or_default(),
-                slate_id: text(past, "slate_id").unwrap_or_default(),
-                incoming: past.get("incoming").and_then(Value::as_bool) == Some(true),
-                invoice: past.get("invoice").and_then(Value::as_bool) == Some(true),
-                value: nano(field(past, "amount")),
-                fee: past.get("fee").filter(|fee| !fee.is_null()).map(nano),
-                contact: text(past, "contact"),
-                excess: text(past, "excess"),
-                height: past.get("height").and_then(Value::as_u64),
-                height_bound: past.get("height_bound").and_then(Value::as_bool) == Some(true),
-            });
+            view.past.push(PastRow::read(past));
         }
         for spent in h.get("spent_elsewhere").and_then(Value::as_array).into_iter().flatten() {
             view.spent_elsewhere.push((
@@ -630,15 +552,9 @@ pub(super) fn gather_from(
     }
     // The first, nonblocking read can show local history, never a current
     // selection without the matching chain reply. Legacy pairs lack both fields.
-    let coherent = match (cursor, chain_cursor) {
-        (None, None) => true,
-        (Some(wallet), Some(chain)) if wallet == chain => {
-            serde_json::from_value::<(u64, [u8; 32])>(wallet)
-                .is_ok_and(|(height, _)| Some(height) == view.sync.selected_height
-                    && Some(height) == view.sync.wallet_height)
-        }
-        _ => false,
-    };
+    let coherent = fly_ui_rules::chain::coherent(cursor.as_ref(), chain_cursor.as_ref(), &fly_ui_rules::chain::Standing {
+        state: None, wallet: view.sync.wallet_height, selected: view.sync.selected_height, time: view.sync.confirmed_time,
+    });
     if opening || !coherent || !view.sync.checkpoint.kernels_cover(view.sync.selected_height) {
         if view.sync.state.as_deref() == Some("at_tip") {
             view.sync.state = Some("behind".into());

@@ -1,0 +1,11 @@
+[package]
+name = "fly-ui-rules"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "What a window of GrinSight shows about money, payments and the chain: codes and data, no words, no window, no network, no files"
+
+[dependencies]
+fly-safe-display = { path = "../safe-display" }
+serde_json = "1"

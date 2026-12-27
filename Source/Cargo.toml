@@ -8,6 +8,7 @@ members = [
     "transport/exchange-orkoswap",
     "transport/mailbox-nostr",
     "ui/app",
+    "ui/rules",
 ]
 # Library/test workspaces retain independent testing and feature selection.
 exclude = [

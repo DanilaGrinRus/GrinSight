@@ -33,6 +33,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 fly-safe-display = { path = "../safe-display" }
 fly-host-link = { path = "../host-link" }
 fly-ui-layout = { path = "layout" }
+fly-ui-rules = { path = "../rules" }
 fly-paycore-board-pipe = { path = "../../paycore/board-pipe" }
 fly-update = { path = "../../update" }
 qrcodegen = "1.8"
