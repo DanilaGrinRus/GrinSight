@@ -27,6 +27,9 @@ final class AppModel {
     private(set) var hasProfile = true
     private(set) var session: Session?
     let updates = Updates()
+    /// The balance is covered on the main page. Only what is drawn: a payment
+    /// is always priced and confirmed with its real sums.
+    var concealed = false
     private(set) var busy = false
     private(set) var language = Language.en
     /// The rollback guard was refused: the page offers a new one.

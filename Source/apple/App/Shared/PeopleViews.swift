@@ -43,7 +43,19 @@ struct PeopleView: View {
                         }
                     }
                     ErrorLine(text: error)
-                    Button(L("Add a contact")) { adding = true }
+                    HStack {
+                        Button(L("Add a contact")) { adding = true }
+                        Menu(L("More")) {
+                            Button(L("My contact card")) { session.sheet = .myCard }.disabled(session.npub == nil)
+                            Button(L("Chat requests")) { session.sheet = .requests }.disabled(session.npub == nil)
+                            Button(L("Saved cards")) { session.sheet = .people }
+                            Button(L("Move identity")) { session.sheet = .move }
+                        }
+                        .fixedSize()
+                    }
+                    if !session.requests.incoming.isEmpty {
+                        Button(L("Chat requests") + " · " + String(session.requests.incoming.count)) { session.sheet = .requests }
+                    }
                 }
                 .padding(12)
             }
@@ -191,6 +203,8 @@ struct ContactView: View {
         Panel(title: contact == nil ? L("New contact") : L("Contact")) {
             TextField(L("Name"), text: $name).textFieldStyle(.roundedBorder)
             if contact == nil {
+                CardField { dismiss() }
+                Divider()
                 TextField(L("Message key"), text: $npub).textFieldStyle(.roundedBorder).autocorrectionDisabled()
             } else if let npub = contact?.npub {
                 HStack {
@@ -205,6 +219,7 @@ struct ContactView: View {
                 Divider()
                 check(contact)
                 Divider()
+                BlockButton(contact: contact)
                 if removing {
                     Hint(L("The conversation with this contact is deleted too."))
                     HStack {

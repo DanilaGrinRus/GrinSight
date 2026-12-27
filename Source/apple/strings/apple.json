@@ -129,6 +129,16 @@
     "tr": "Herkes: Slatepack biçiminde fatura",
     "zh": "任何人：Slatepack 形式的账单"
   },
+  "Block the contact": {
+    "de": "Kontakt blockieren",
+    "es": "Bloquear el contacto",
+    "fr": "Bloquer le contact",
+    "ja": "連絡先をブロック",
+    "ko": "연락처 차단",
+    "ru": "Заблокировать контакт",
+    "tr": "Kişiyi engelle",
+    "zh": "屏蔽此联系人"
+  },
   "Blocks, messages and payments go over Tor. The wallet first checks which way gets through; until then nothing is loaded.": {
     "de": "Blöcke, Nachrichten und Zahlungen gehen über Tor. Die Wallet prüft zuerst, welcher Weg durchkommt; bis dahin wird nichts geladen.",
     "es": "Los bloques, los mensajes y los pagos van por Tor. El monedero comprueba primero qué vía funciona; hasta entonces no se carga nada.",
@@ -349,6 +359,16 @@
     "tr": "“Alındı” için gereken ağ onayı",
     "zh": "视为已收到所需的确认数"
   },
+  "Confirming the reply": {
+    "de": "Genehmigung der Antwort",
+    "es": "Autorización de la respuesta",
+    "fr": "Validation de la réponse",
+    "ja": "返信の確定",
+    "ko": "답장 승인",
+    "ru": "Подтверждение ответа",
+    "tr": "Yanıta izin",
+    "zh": "批准回复"
+  },
   "Confirming…": {
     "de": "Wird genehmigt…",
     "es": "Autorizando…",
@@ -449,15 +469,15 @@
     "tr": "Düzelt",
     "zh": "修复"
   },
-  "Held by payments on their way. It comes back if you cancel them.": {
-    "de": "Von laufenden Zahlungen belegt. Kommt zurück, wenn Sie sie abbrechen.",
-    "es": "Retenido por pagos en camino. Vuelve si los cancelas.",
-    "fr": "Retenu par des paiements en route. Il revient si vous les annulez.",
-    "ja": "進行中の支払いが使っています。取り消すと戻ります。",
-    "ko": "진행 중인 결제에 묶여 있습니다. 취소하면 돌아옵니다.",
-    "ru": "Занято платежами в пути. Вернётся, если их отменить.",
-    "tr": "Yoldaki ödemeler için ayrıldı. İptal ederseniz geri gelir.",
-    "zh": "被途中的付款占用。取消后会退回。"
+  "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money.": {
+    "de": "Von nicht abgeschlossenen Zahlungen belegt. Lässt sich eine Zahlung noch abbrechen, kommt das Geld danach zurück.",
+    "es": "Retenido por pagos sin terminar. Si un pago aún se puede cancelar, al cancelarlo el dinero vuelve.",
+    "fr": "Retenu par des paiements inachevés. Si un paiement peut encore être annulé, l’annuler rend l’argent.",
+    "ja": "完了していない支払いが使っています。まだ取り消せる支払いは、取り消すとお金が戻ります。",
+    "ko": "끝나지 않은 결제에 묶여 있습니다. 아직 취소할 수 있는 결제는 취소하면 돈이 돌아옵니다.",
+    "ru": "Занято незавершёнными платежами. Если платёж ещё можно отменить, после отмены деньги вернутся.",
+    "tr": "Tamamlanmamış ödemeler için ayrıldı. Bir ödeme hâlâ iptal edilebiliyorsa iptal edince para geri gelir.",
+    "zh": "被未完成的付款占用。如果付款仍可取消，取消后资金会退回。"
   },
   "Hidden payments: {}": {
     "de": "Ausgeblendete Zahlungen: {}",
@@ -509,6 +529,16 @@
     "tr": "Bu ödemeye izin verilmediğinden eminim",
     "zh": "我确定这笔付款未被批准"
   },
+  "I checked the name and the key above": {
+    "de": "Ich habe den Namen und den Schlüssel oben geprüft",
+    "es": "He comprobado el nombre y la clave de arriba",
+    "fr": "J’ai vérifié le nom et la clé ci-dessus",
+    "ja": "上の名前と鍵を確認しました",
+    "ko": "위의 이름과 키를 확인했습니다",
+    "ru": "Имя и ключ выше я проверил",
+    "tr": "Yukarıdaki adı ve anahtarı denetledim",
+    "zh": "我已核对上方的名称和密钥"
+  },
   "I have a transfer file with contacts and messages": {
     "de": "Ich habe eine Übertragungsdatei mit Kontakten und Nachrichten",
     "es": "Tengo un archivo de traspaso con contactos y mensajes",
@@ -529,15 +559,15 @@
     "tr": "Ödemeye siz ya da otomatik olarak cüzdan daha önce izin verdiyse, ayrılan tutarı serbest bıraksanız bile ödemeyi elinde bulunduran kişi onu ağa gönderebilir ve para gider. Yalnızca ne sizin ne de cüzdanın izin verdiğini kesin biliyorsanız veya alıcıya sorduktan sonra serbest bırakın.",
     "zh": "如果这笔付款已由您或钱包自动批准，即使解除预留，持有它的人仍可以把它发送到网络，钱照样会转走。只有在确定您和钱包都没有批准过它，或询问过收款人之后，才可解除。"
   },
-  "In reserve: {} GRIN, held by payments on their way.": {
-    "de": "In Reserve: {} GRIN, von laufenden Zahlungen belegt.",
-    "es": "En reserva: {} GRIN, retenidos por pagos en camino.",
-    "fr": "En réserve : {} GRIN, retenus par des paiements en route.",
-    "ja": "確保中：{} GRIN（進行中の支払いが使っています）。",
-    "ko": "예약됨: {} GRIN, 진행 중인 결제에 묶여 있습니다.",
-    "ru": "В резерве {} GRIN: занято платежами в пути.",
-    "tr": "Ayrılan: {} GRIN, yoldaki ödemeler için.",
-    "zh": "预留：{} GRIN，被途中的付款占用。"
+  "In reserve: {} GRIN, held by unfinished payments.": {
+    "de": "In Reserve: {} GRIN, von nicht abgeschlossenen Zahlungen belegt.",
+    "es": "En reserva: {} GRIN, retenidos por pagos sin terminar.",
+    "fr": "En réserve : {} GRIN, retenus par des paiements inachevés.",
+    "ja": "確保中：{} GRIN（完了していない支払いが使っています）。",
+    "ko": "예약됨: {} GRIN, 끝나지 않은 결제에 묶여 있습니다.",
+    "ru": "В резерве {} GRIN: занято незавершёнными платежами.",
+    "tr": "Ayrılan: {} GRIN, tamamlanmamış ödemeler için.",
+    "zh": "预留：{} GRIN，被未完成的付款占用。"
   },
   "In the chain by block": {
     "de": "In der Chain spätestens bei Block",
@@ -558,6 +588,16 @@
     "ru": "Счёт на {} GRIN",
     "tr": "{} GRIN tutarında fatura",
     "zh": "{} GRIN 的账单"
+  },
+  "Issue": {
+    "de": "Ausgabe",
+    "es": "Emisión",
+    "fr": "Édition",
+    "ja": "発行番号",
+    "ko": "발행",
+    "ru": "Выпуск",
+    "tr": "Sayı",
+    "zh": "版次"
   },
   "It is not known whether this payment went out. Check it before trying again.": {
     "de": "Es ist nicht bekannt, ob diese Zahlung hinausging. Prüfen Sie sie, bevor Sie es erneut versuchen.",
@@ -1029,6 +1069,16 @@
     "tr": "Kurtarma kelimelerini göster",
     "zh": "显示恢复词"
   },
+  "Showing 512 contacts.": {
+    "de": "512 Kontakte werden angezeigt.",
+    "es": "Se muestran 512 contactos.",
+    "fr": "512 contacts affichés.",
+    "ja": "512 件の連絡先を表示しています。",
+    "ko": "연락처 512개를 표시합니다.",
+    "ru": "Показаны 512 контактов.",
+    "tr": "512 kişi gösteriliyor.",
+    "zh": "显示 512 个联系人。"
+  },
   "Simple": {
     "de": "Einfach",
     "es": "Sencilla",
@@ -1283,7 +1333,7 @@
     "de": "Die Antwort ist bereits da – genehmigen Sie die Zahlung unter „Wartet auf Sie“",
     "es": "La respuesta ya está aquí: autoriza el pago en “Pendiente de ti”",
     "fr": "La réponse est déjà là — validez le paiement sous « En attente de votre action »",
-    "ja": "返信はすでに届いています。「あなたの対応待ち」で支払いに確定してください。",
+    "ja": "返信はすでに届いています。「あなたの対応待ち」で支払いを確定してください。",
     "ko": "응답이 이미 도착했습니다. ‘처리 대기’에서 결제에 승인하세요.",
     "ru": "Ответ уже пришёл — подтвердите платёж в «Ждут вас»",
     "tr": "Yanıt zaten geldi — ödemeyi “Sizi bekleyenler” bölümünde izin verin",
@@ -1388,6 +1438,16 @@
     "ru": "Кошелёк не ответил вовремя. Посмотрите доску, прежде чем пробовать снова.",
     "tr": "Cüzdan zamanında yanıt vermedi. Yeniden denemeden önce ilan panosuna bakın.",
     "zh": "钱包未及时响应。重试前请查看公告板。"
+  },
+  "The wallet did not answer in time. Look at the npub above before trying again.": {
+    "de": "Die Wallet hat nicht rechtzeitig geantwortet. Sehen Sie sich den npub oben an, bevor Sie es erneut versuchen.",
+    "es": "El monedero no respondió a tiempo. Mira el npub de arriba antes de volver a intentarlo.",
+    "fr": "Le portefeuille n’a pas répondu à temps. Regardez le npub ci-dessus avant de réessayer.",
+    "ja": "ウォレットが時間内に応答しませんでした。再試行の前に上の npub を確認してください。",
+    "ko": "지갑이 제때 응답하지 않았습니다. 다시 시도하기 전에 위의 npub를 확인하세요.",
+    "ru": "Кошелёк не ответил вовремя. Посмотрите на npub выше, прежде чем пробовать снова.",
+    "tr": "Cüzdan zamanında yanıt vermedi. Yeniden denemeden önce yukarıdaki npub değerine bakın.",
+    "zh": "钱包未及时响应。重试前请查看上方的 npub。"
   },
   "The wallet did not answer in time. The message may be on its way: look at the conversation before sending it again.": {
     "de": "Die Wallet hat nicht rechtzeitig geantwortet. Die Nachricht ist womöglich unterwegs: Sehen Sie in die Unterhaltung, bevor Sie sie erneut senden.",
@@ -1789,6 +1849,16 @@
     "tr": "12, 18 ya da 24 kelimeyi boşlukla ayırarak yazın. Büyük harfler ve fazla boşluklar önemli değildir.",
     "zh": "输入 12、18 或 24 个词，用空格分隔。大小写和多余空格不影响。"
   },
+  "Type it into the other wallet. Whoever has this key reads and writes messages as you; it moves no money. It is not copied to the clipboard.": {
+    "de": "Geben Sie ihn in der anderen Wallet ein. Wer diesen Schlüssel hat, liest und schreibt Nachrichten in Ihrem Namen; Geld bewegt er nicht. In die Zwischenablage wird er nicht kopiert.",
+    "es": "Escríbela en el otro monedero. Quien tiene esta clave lee y escribe mensajes como tú; no mueve dinero. No se copia al portapapeles.",
+    "fr": "Saisissez-la dans l’autre portefeuille. Qui a cette clé lit et écrit des messages en votre nom ; elle ne déplace pas d’argent. Elle n’est pas copiée dans le presse-papiers.",
+    "ja": "もう一方のウォレットに入力してください。この鍵を持つ人はあなたとしてメッセージを読み書きできますが、お金は動かせません。クリップボードにはコピーされません。",
+    "ko": "다른 지갑에 직접 입력하세요. 이 키를 가진 사람은 내 이름으로 메시지를 읽고 쓸 수 있지만 돈은 옮기지 못합니다. 클립보드에 복사되지 않습니다.",
+    "ru": "Впишите его в другом кошельке. У кого есть этот ключ, тот читает и пишет сообщения от вашего имени; деньги он не двигает. В буфер обмена ключ не копируется.",
+    "tr": "Diğer cüzdana yazın. Bu anahtara sahip olan sizin adınıza mesaj okur ve yazar; para taşımaz. Panoya kopyalanmaz.",
+    "zh": "请在另一个钱包中输入。拥有此密钥的人可以您的身份读写消息；它不能动用资金。它不会被复制到剪贴板。"
+  },
   "Type three of the words, so that a mistake on the paper is found now.": {
     "de": "Geben Sie drei der Wörter ein, damit ein Fehler auf dem Papier jetzt auffällt.",
     "es": "Escribe tres de las palabras para detectar ahora un error en el papel.",
@@ -1979,16 +2049,6 @@
     "tr": "Tor olmadan çalışıyorsunuz. Ödemeler kişiler üzerinden ya da metinle yapılır.",
     "zh": "您未使用 Tor。付款通过联系人或文本进行。"
   },
-  "Your confirmation": {
-    "de": "Ihre Genehmigung",
-    "es": "Tu autorización",
-    "fr": "Votre validation",
-    "ja": "あなたの確定",
-    "ko": "내 승인",
-    "ru": "Ваше подтверждение",
-    "tr": "İzniniz",
-    "zh": "您的批准"
-  },
   "Your invoice": {
     "de": "Ihre Rechnung",
     "es": "Tu factura",
@@ -1998,6 +2058,16 @@
     "ru": "Ваш счёт",
     "tr": "Faturanız",
     "zh": "您的账单"
+  },
+  "Your name for messages and contact cards (npub). The recovery words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you.": {
+    "de": "Ihr Name für Nachrichten und Kontaktkarten (npub). Die Wiederherstellungswörter bringen ihn nicht zurück: Um ihn in einer anderen Wallet zu behalten, übertragen Sie ihn dorthin. Geld bewegt er nicht, aber wer ihn hat, liest und schreibt Nachrichten in Ihrem Namen.",
+    "es": "Tu nombre para mensajes y tarjetas de contacto (npub). Las palabras de recuperación no la devuelven: para tenerla en otro monedero, llévala allí. No mueve dinero, pero quien la tiene lee y escribe como tú.",
+    "fr": "Votre nom pour les messages et les cartes de contact (npub). Les mots de récupération ne la ramènent pas : pour la garder dans un autre portefeuille, transférez-la. Elle ne déplace pas d’argent, mais qui l’a lit et écrit en votre nom.",
+    "ja": "メッセージと連絡先カードで使うあなたの名前（npub）です。復元用の単語では戻せません。別のウォレットで使うには移してください。お金は動かせませんが、持っている人はあなたとして読み書きできます。",
+    "ko": "메시지와 연락처 카드에 쓰는 내 이름(npub)입니다. 복구 단어로는 되찾을 수 없으니 다른 지갑에서 쓰려면 옮기세요. 돈은 옮기지 못하지만 가진 사람은 내 이름으로 메시지를 읽고 씁니다.",
+    "ru": "Ваше имя для сообщений и визиток (npub). Слова для восстановления его не вернут: чтобы он был в другом кошельке, перенесите его туда. Деньги он не двигает, но у кого он есть, тот читает и пишет от вашего имени.",
+    "tr": "Mesajlar ve kişi kartları için adınız (npub). Kurtarma kelimeleri onu geri getirmez: başka cüzdanda kullanmak için oraya taşıyın. Para taşımaz, ama ona sahip olan sizin adınıza okur ve yazar.",
+    "zh": "您用于消息和联系人名片的身份（npub）。恢复词无法找回它：要在另一个钱包中使用，请转移过去。它不能动用资金，但拥有它的人可以您的身份读写消息。"
   },
   "done": {
     "de": "erledigt",
@@ -2108,6 +2178,16 @@
     "ru": "принято реле",
     "tr": "relay aldı",
     "zh": "relay 已接收"
+  },
+  "the balance is hidden": {
+    "de": "Guthaben ausgeblendet",
+    "es": "saldo oculto",
+    "fr": "solde masqué",
+    "ja": "残高は非表示",
+    "ko": "잔액 숨김",
+    "ru": "баланс скрыт",
+    "tr": "bakiye gizli",
+    "zh": "余额已隐藏"
   },
   "the line is too long.": {
     "de": "die Zeile ist zu lang.",

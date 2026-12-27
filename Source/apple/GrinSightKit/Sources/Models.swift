@@ -243,6 +243,8 @@ public struct Contact: Sendable, Equatable, Identifiable {
     public let address: Rules.Address?
     public let addressKey: String?
     public let isGlaux: Bool
+    /// The other channel of the same person, when the two are linked.
+    public let linkedKey: String?
     /// The owner compared the six words with this contact.
     public let checked: Bool
     /// The person moved and left this address: it is not paid.
@@ -260,6 +262,7 @@ public struct Contact: Sendable, Equatable, Identifiable {
         address = Rules.Address(value["address"])
         addressKey = value["address_key"].filled
         isGlaux = value["glaux"].isTrue
+        linkedKey = value["linked_key"].filled
         checked = value["checked"].isTrue
         leftAddress = value["left_address"].isTrue
         active = value["active"].isTrue

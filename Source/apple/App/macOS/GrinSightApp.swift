@@ -37,6 +37,9 @@ struct WalletCommands: Commands {
                 .keyboardShortcut("v", modifiers: [.command, .shift])
                 .disabled(model.phase != .open)
             Divider()
+            Button(model.concealed ? L("Show balance") : L("Hide balance")) { model.concealed.toggle() }
+                .keyboardShortcut("b", modifiers: [.command, .shift])
+                .disabled(model.phase != .open)
             Button(L("Lock the wallet")) { Task { await model.lock() } }
                 .keyboardShortcut("l")
                 .disabled(model.phase != .open)

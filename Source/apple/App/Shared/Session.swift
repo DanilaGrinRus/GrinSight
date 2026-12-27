@@ -19,6 +19,14 @@ final class Session {
         case payment(String)
         case release(Need)
         case read(String)
+        /// A signed card: a link, or one that came as a request.
+        case card(String, Requests.Introduction?)
+        case plainCard(PlainCard)
+        case myCard
+        case requests
+        /// People saved by a signed card.
+        case people
+        case move
 
         var id: String {
             switch self {
@@ -31,6 +39,12 @@ final class Session {
             case .payment(let id): return "payment:" + id
             case .release(let need): return "release:" + need.op
             case .read: return "read"
+            case .card(let link, let introduction): return "card:" + (introduction?.id ?? link)
+            case .plainCard(let card): return "plain:" + card.key
+            case .myCard: return "my card"
+            case .requests: return "requests"
+            case .people: return "people"
+            case .move: return "move"
             }
         }
     }
@@ -84,6 +98,9 @@ final class Session {
     private(set) var receiving = Receiving(address: .unknown, messages: .unknown, auto: nil)
     private(set) var approvals: [Approval] = []
     private(set) var unread: [String: UInt64] = [:]
+    private(set) var requests = Requests.none
+    /// The last answer about requests is missing: nothing is acted on.
+    private(set) var requestsStale = false
     private(set) var tillAuto: Bool?
     /// The payments that wait at the address, by their exact sum.
     private(set) var tillAsks: [String: UInt64] = [:]
@@ -182,6 +199,12 @@ final class Session {
         delivered = Self.updated(delivered, [])
         approvals = Self.approvals(delivered) + look.asks
 
+        if first == false {
+            if let asked = try? await wallet.requests(), !ended {
+                requests = asked
+                requestsStale = false
+            } else { requestsStale = true }
+        }
         if let people = try? await wallet.contacts(now: Date()), !ended { contacts = people }
         do {
             let read = try await wallet.history(contacts: contacts, torFailed: look.torFailed, catchingUp: !(home.good || home.calm),
@@ -241,6 +264,7 @@ final class Session {
         history = .empty
         contacts = []
         approvals = []
+        requests = .none
         address = nil
         npub = nil
         note = ""
@@ -267,6 +291,8 @@ final class Session {
             case .address:
                 let address = try Rules.address(typed: pack, network: network)
                 sheet = .send(SendStart(address: address.full))
+            case .card:
+                try open(card: text)
             case .requestReply:
                 let reply = try await wallet.answerRequest(pack)
                 sheet = .passOn(PassOn(title: L("Reply"), note: L("Return this Slatepack to the payer. They confirm and submit the payment."), text: reply))
@@ -282,6 +308,28 @@ final class Session {
         } catch {
             note = kind == .address ? Say.address(error) : Say.error(error)
         }
+        refresh()
+    }
+
+    private func open(card text: String) throws {
+        switch try Rules.card(text, network: network) {
+        case .signed(let link): sheet = .card(link, nil)
+        case .plain(let card):
+            guard card.npub != npub else { throw RuleError("own_card") }
+            sheet = .plainCard(card)
+        }
+    }
+
+    /// The card that waits, read anew from the wallet by its own id.
+    func open(_ introduction: Requests.Introduction) async {
+        do { sheet = .card(try await wallet.link(of: introduction), introduction) } catch { note = Say.error(error) }
+        refresh()
+    }
+
+    /// An answer about requests replaces what was shown before it.
+    func took(_ asked: Requests) {
+        requests = asked
+        requestsStale = false
         refresh()
     }
 

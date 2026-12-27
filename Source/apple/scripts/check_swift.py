@@ -24,6 +24,7 @@ RULES = (
      "words go through L()", ()),
     (r"^\s*import (?!Foundation$|SwiftUI$|AppKit$|Observation$|Darwin$|os$|UniformTypeIdentifiers$|CoreImage\.CIFilterBuiltins$|CGrinSight$|GrinSightKit$)\w",
      "no module that ADR-073 does not name", ()),
+    (r"\?[^\n]*\s:\s(?:try|await)\b|\?\?\s*(?:try|await)\b", "the compiler takes no try or await to the right of an operator", ()),
     (r"DEVELOPMENT_TEAM|PROVISIONING_PROFILE|[A-Z]:\\\\Users|/Users/\w+", "no identity and no personal path", ()),
 )
 

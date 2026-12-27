@@ -113,11 +113,18 @@ struct SheetView: View {
         case .payment(let id): PaymentView(id: id)
         case .release(let need): ReleaseView(need: need)
         case .read(let text): ReadView(text: text)
+        case .card(let link, let introduction): CardReview(link: link, introduction: introduction)
+        case .plainCard(let card): PlainCardView(card: card)
+        case .myCard: MyCardView()
+        case .requests: RequestsView()
+        case .people: SavedPeopleView()
+        case .move: MoveView()
         }
     }
 }
 
 struct HomeView: View {
+    @Environment(AppModel.self) private var model
     @Environment(Session.self) private var session
     /// What cannot be spent now, opened by a press on the amount.
     @State private var partsOpen = false
@@ -158,37 +165,44 @@ struct HomeView: View {
     }
 
     private func amount(_ money: Home.Balance?) -> some View {
-        let text = money?.visible == true ? (money?.spendableText ?? "—") + " GRIN" : "—"
+        let covered = model.concealed && money?.visible == true
+        let text = covered ? "••••••" : money?.visible == true ? (money?.spendableText ?? "—") + " GRIN" : "—"
         return Text(text)
             .font(.system(size: 40, weight: .bold, design: .rounded))
             .monospacedDigit()
-            .accessibilityLabel(money?.visible == true ? L("Available") + " " + text : L("Balance unavailable"))
+            .accessibilityLabel(covered ? L("Available") + " · " + L("the balance is hidden") : money?.visible == true ? L("Available") + " " + text : L("Balance unavailable"))
     }
 
     private var balance: some View {
         VStack(alignment: .leading, spacing: 6) {
             let money = session.home.balance
-            if let money, money.visible, money.hasParts, !session.detailed {
-                Button { partsOpen.toggle() } label: {
-                    HStack(spacing: 8) {
-                        amount(money)
-                        Image(systemName: partsOpen ? "chevron.up" : "chevron.down").foregroundStyle(.secondary)
+            HStack(spacing: 12) {
+                if let money, money.visible, money.hasParts, !session.detailed, !model.concealed {
+                    Button { partsOpen.toggle() } label: {
+                        HStack(spacing: 8) {
+                            amount(money)
+                            Image(systemName: partsOpen ? "chevron.up" : "chevron.down").foregroundStyle(.secondary)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    .contentShape(Rectangle())
+                    .buttonStyle(.plain)
+                    .accessibilityHint(L("What cannot be spent now"))
+                } else {
+                    amount(money)
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint(L("What cannot be spent now"))
-            } else {
-                amount(money).textSelection(.enabled)
+                Button { model.concealed.toggle() } label: {
+                    Label(model.concealed ? L("Show balance") : L("Hide balance"), systemImage: model.concealed ? "eye.slash" : "eye").labelStyle(.iconOnly)
+                }
+                .help(model.concealed ? L("Show balance") : L("Hide balance"))
             }
             if let money, money.visible {
                 if !money.current && !session.home.calm, let block = session.home.block {
                     Hint(L("Last recorded at block {}", spaced(block)))
                 }
-                if session.detailed || partsOpen {
+                if !model.concealed, session.detailed || partsOpen {
                     if let reserved = money.reservedText {
                         Line(L("in reserve"), reserved + " GRIN")
-                        Hint(L("Held by payments on their way. It comes back if you cancel them."))
+                        Hint(L("Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."))
                     }
                     if let immature = money.immatureText { Line(L("maturing"), immature + " GRIN") }
                     if let kept = money.keptText { Line(L("not to be spent"), kept + " GRIN") }
@@ -213,6 +227,8 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(L("Waiting for you")).font(.title3.bold()).accessibilityAddTraits(.isHeader)
             ForEach(session.approvals) { ApprovalRow(approval: $0) }
+            ForEach(session.requests.introductions) { IntroductionRow(introduction: $0) }
+            if !session.requests.incoming.isEmpty { RequestsRow(count: session.requests.incoming.count) }
             ForEach(session.history.needs) { NeedRow(need: $0) }
         }
     }
@@ -233,7 +249,7 @@ struct HomeView: View {
 }
 
 extension Session {
-    var needsEmpty: Bool { approvals.isEmpty && history.needs.isEmpty }
+    var needsEmpty: Bool { approvals.isEmpty && history.needs.isEmpty && requests.introductions.isEmpty && requests.incoming.isEmpty }
 }
 
 /// A payment somebody sent: look, then yes or no.

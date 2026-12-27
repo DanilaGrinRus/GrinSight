@@ -11,7 +11,7 @@ struct SettingsView: View {
     @State private var more = false
 
     enum Window: String, Identifiable {
-        case password, words, coins, delete, updates
+        case password, words, coins, delete, updates, key
         var id: String { rawValue }
     }
 
@@ -62,6 +62,7 @@ struct SettingsView: View {
                 if session.storageShared { Hint(L("Other users of this computer can read the wallet's folder.")) }
                 Button(L("Change the password")) { window = .password }
                 Button(L("Show the recovery words")) { window = .words }
+                Button(L("Message key")) { window = .key }
                 Button(L("Delete the wallet")) { window = .delete }
             }
             ErrorLine(text: error)
@@ -75,6 +76,7 @@ struct SettingsView: View {
             case .coins: CoinsView()
             case .delete: DeleteView()
             case .updates: UpdatesView()
+            case .key: MessageKeyView()
             }
         }
     }

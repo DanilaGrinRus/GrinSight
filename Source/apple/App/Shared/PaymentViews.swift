@@ -26,6 +26,7 @@ extension Session {
 }
 
 struct SendView: View {
+    @Environment(AppModel.self) private var model
     @Environment(Session.self) private var session
     @Environment(\.dismiss) private var dismiss
     let start: Session.SendStart
@@ -78,7 +79,7 @@ struct SendView: View {
             }
             Toggle(L("Fee from amount"), isOn: $includesFee)
             if way == .contact && !overTor { Toggle(L("Confirm the reply automatically"), isOn: $confirmsItself) }
-            if let reserved = session.home.balance?.reservedText { Hint(L("In reserve: {} GRIN, held by payments on their way.", reserved)) }
+            if !model.concealed, let reserved = session.home.balance?.reservedText { Hint(L("In reserve: {} GRIN, held by unfinished payments.", reserved)) }
             if let price, priced == form {
                 Line(L("The recipient gets"), price.amountText + " GRIN")
                 Line(L("Network fee"), price.feeText + " GRIN")
