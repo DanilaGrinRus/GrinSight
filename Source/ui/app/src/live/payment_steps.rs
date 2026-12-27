@@ -94,7 +94,7 @@ pub(super) fn outgoing(row: &SendRow, now: u64, detailed: bool) -> Option<Way> {
     steps.push(if signed {
         (tr("Reply confirmed", "Ответ подтверждён").to_string(), DONE)
     } else if !replied {
-        (tr("Your confirmation", "Ваше подтверждение").to_string(), AHEAD)
+        (tr("Confirming the reply", "Подтверждение ответа").to_string(), AHEAD)
     } else if row.state == "awaiting_chain" {
         (tr("The wallet is checking the chain and will then finish", "Кошелёк проверяет цепь, затем закончит сам").to_string(), WAITING)
     } else if row.manual_reply {

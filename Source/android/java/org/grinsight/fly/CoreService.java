@@ -720,11 +720,18 @@ public class CoreService extends Service {
     private void serve(LocalSocket s) throws IOException {
         Window window = new Window(s);
         synchronized (lock) {
-            if (stopping) throw new IOException("service stopping");
+            if (stopping) {
+                // its writer thread already waits
+                closeWindow(window);
+                throw new IOException("service stopping");
+            }
             Window old;
             String marker = "window-" + UUID.randomUUID();
             synchronized (windowLock) {
-                if (stopping) throw new IOException("service stopping");
+                if (stopping) {
+                    closeWindow(window);
+                    throw new IOException("service stopping");
+                }
                 fence.replace(marker);
                 old = client;
                 client = window;

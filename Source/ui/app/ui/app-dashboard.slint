@@ -282,7 +282,9 @@ export component Dashboard inherits Rectangle {
     private property <bool> some-direct: !ConnectionCheck.sync-over-tor
         || (root.nostr-on && (ConnectionCheck.nostr-direct || Lamps.nostr-route == "direct"))
         || (Marketplace.board-enabled && Marketplace.board-route == "direct")
-        || (Marketplace.exchange-enabled && Marketplace.exchange-route == "direct");
+        || (Marketplace.exchange-enabled && Marketplace.exchange-route == "direct")
+        // a contact on GlauxMail can see the address unless I2P alone is used
+        || (Glaux.enabled && Glaux.route != "i2p");
     private property <bool> all-tor: !root.some-direct && !Glaux.enabled
         && (!root.nostr-on || Lamps.nostr-route == "tor")
         && (!Marketplace.board-enabled || Marketplace.board-route == "tor")

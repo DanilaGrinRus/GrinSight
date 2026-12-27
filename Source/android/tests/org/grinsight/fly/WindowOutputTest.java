@@ -26,6 +26,7 @@ public final class WindowOutputTest {
         staleLinesAreNotWritten();
         tooManyAnswersDisconnect();
         closingWipesWhatWaits();
+        aLongAnswerCostsNoEvent();
         System.out.println("window output of a frozen window: passed");
     }
 
@@ -91,6 +92,19 @@ public final class WindowOutputTest {
         check(target.entered.await(5, TimeUnit.SECONDS), "nothing was written");
         output.write(new byte[80], WindowOutput.Kind.ANSWER, YES);
         check(lost.await(5, TimeUnit.SECONDS), "answers were kept without a limit");
+        target.free.countDown();
+    }
+
+    private static void aLongAnswerCostsNoEvent() throws Exception {
+        Stuck target = new Stuck();
+        WindowOutput output = new WindowOutput(target, () -> {}, 16 << 20);
+        output.write(new byte[2 * WindowOutput.EVENT_LIMIT], WindowOutput.Kind.ANSWER, YES);
+        check(target.entered.await(5, TimeUnit.SECONDS), "nothing was written");
+        byte[] event = bytes("needs approval");
+        output.write(event, WindowOutput.Kind.EVENT, YES);
+        check(event[0] != 0, "a request was dropped behind a long answer");
+        output.close();
+        for (byte b : event) check(b == 0, "a waiting event was not wiped");
         target.free.countDown();
     }
 

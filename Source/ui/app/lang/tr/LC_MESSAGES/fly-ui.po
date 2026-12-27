@@ -1551,7 +1551,7 @@ msgstr "Alıcı kaybettiyse ödemenin metni. Yanıtını aşağıya yapıştır�
 
 #. runtime
 msgid "The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you confirm it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand."
-msgstr "Ödeme Tor üzerinden bu adresteki cüzdana gitti. Yanıt verdiğinde — ödemeleri kendiliğinden kabul ediyorsa hemen, etmiyorsa sahibi onay verince — ödeme “Sizi bekleyenler” bölümünde görünür ve onu orada izin verirsiniz. Tor cüzdana ulaşamazsa nedenini “Sorunlar” bölümünde görürsünüz; o zaman aynı metin elle iletilebilir."
+msgstr "Ödeme Tor üzerinden bu adresteki cüzdana gitti. Yanıt verdiğinde — ödemeleri kendiliğinden kabul ediyorsa hemen, etmiyorsa sahibi onay verince — ödeme “Sizi bekleyenler” bölümünde görünür ve ona orada izin verirsiniz. Tor cüzdana ulaşamazsa nedenini “Sorunlar” bölümünde görürsünüz; o zaman aynı metin elle iletilebilir."
 
 #. runtime
 msgid "The payment will have no payment proof."
@@ -5108,16 +5108,16 @@ msgid "Download v{} from the release page and install it over this version."
 msgstr "v{} sürümünü yayın sayfasından indirip bu sürümün üzerine kurun."
 
 #. runtime
-msgid "Tor goes through Snowflake: it works, but slower than usual."
-msgstr "Tor, Snowflake üzerinden bağlanıyor: çalışıyor, ama her zamankinden yavaş."
+msgid "Tor goes through {}: it works, but slower than usual."
+msgstr "Tor, {} üzerinden bağlanıyor: çalışıyor, ama her zamankinden yavaş."
 
 #. runtime
 msgid "connecting, up to 5 min"
 msgstr "bağlanıyor, en çok 5 dk"
 
 #. runtime
-msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
-msgstr "Tor, Snowflake üzerinden bağlanıyor; bu yüzden rölelere bağlanmak 3–5 dakika sürebilir. Cüzdanı açık tutun; bir şey yapmanız gerekmez."
+msgid "Tor goes through {}, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor, {} üzerinden bağlanıyor; bu yüzden rölelere bağlanmak 3–5 dakika sürebilir. Cüzdanı açık tutun; bir şey yapmanız gerekmez."
 
 #. runtime
 msgid "Through meek · very slow"
@@ -5127,8 +5127,8 @@ msgstr "meek üzerinden · çok yavaş"
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Snowflake üzerinden · daha yavaş: Nostr 5 dk sürebilir"
 
-msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
-msgstr "Tor, Snowflake üzerinden bağlanıyor. Bu daha yavaştır: Nostr’a bağlanmak 3–5 dakika sürebilir, ödemelerin gönderilmesi de uzayabilir."
+msgid "Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor, {} üzerinden bağlanıyor. Bu daha yavaştır: Nostr’a bağlanmak 3–5 dakika sürebilir, ödemelerin gönderilmesi de uzayabilir."
 
 msgid "Network: Tor and Nostr"
 msgstr "Ağ: Tor ve Nostr"
@@ -5889,7 +5889,7 @@ msgid "Where are my payments?"
 msgstr "Ödemelerim nerede?"
 
 msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or confirm."
-msgstr "“Tüm ödemeler” bölümünü açın ve tutarı ile durumunu görmek için bir satır seçin. “Teknik ayrıntılar”, cüzdan biliyorsa çekirdek kimliğini gösterir. “Sizi bekleyenler”, kabul edilecek veya izin vernacak ödemeleri gösterir."
+msgstr "“Tüm ödemeler” bölümünü açın ve tutarı ile durumunu görmek için bir satır seçin. “Teknik ayrıntılar”, cüzdan biliyorsa çekirdek kimliğini gösterir. “Sizi bekleyenler”, kabul edilecek veya izin verilecek ödemeleri gösterir."
 
 msgid "Exchange via OrkoSwap"
 msgstr "OrkoSwap ile alım satım"
@@ -10955,8 +10955,8 @@ msgid "Reply confirmed"
 msgstr "Yanıta izin verildi"
 
 #. runtime
-msgid "Your confirmation"
-msgstr "İzniniz"
+msgid "Confirming the reply"
+msgstr "Yanıta izin"
 
 #. runtime
 msgid "The wallet is checking the chain and will then finish"
@@ -12469,11 +12469,11 @@ msgstr "Bağlanılıyor… Tor hazır olunca adrese ödemeler gelecek."
 msgid "What cannot be spent now"
 msgstr "Şu anda harcanamayanlar"
 
-msgid "Held by payments on their way. It comes back if you cancel them."
-msgstr "Yoldaki ödemeler için ayrıldı. İptal ederseniz geri gelir."
+msgid "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."
+msgstr "Tamamlanmamış ödemeler için ayrıldı. Bir ödeme hâlâ iptal edilebiliyorsa iptal edince para geri gelir."
 
-msgid "In reserve: {} GRIN, held by payments on their way."
-msgstr "Ayrılan: {} GRIN, yoldaki ödemeler için."
+msgid "In reserve: {} GRIN, held by unfinished payments."
+msgstr "Ayrılan: {} GRIN, tamamlanmamış ödemeler için."
 
 msgid "This contact sees your IP address."
 msgstr "Bu kişi IP adresinizi görür."
@@ -12501,3 +12501,6 @@ msgstr "Diğer ayarlar"
 
 msgid "Fewer settings"
 msgstr "Daha az ayar"
+
+msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "Yanıt gelince cüzdan ödemeye kendisi izin verir. Bundan sonra ödeme iptal edilemez. O zamana kadar cüzdanın kilidini açık tutun."

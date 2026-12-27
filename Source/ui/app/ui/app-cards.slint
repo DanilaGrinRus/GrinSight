@@ -1416,8 +1416,8 @@ export component LinkCard inherits Card {
                 }
             }
         }
-        if Lamps.snowflake: Text {
-            text: @tr("Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.");
+        if Lamps.slow-bridge != "": Text {
+            text: @tr("Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.", Lamps.slow-bridge);
             color: Theme.muted;
             font-size: 12px;
             wrap: word-wrap;

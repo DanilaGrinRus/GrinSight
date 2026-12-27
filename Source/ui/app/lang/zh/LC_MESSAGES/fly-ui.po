@@ -5108,16 +5108,16 @@ msgid "Download v{} from the release page and install it over this version."
 msgstr "从发布页面下载 v{}，覆盖安装到此版本上。"
 
 #. runtime
-msgid "Tor goes through Snowflake: it works, but slower than usual."
-msgstr "Tor 经 Snowflake 连接：可以使用，但比平时慢。"
+msgid "Tor goes through {}: it works, but slower than usual."
+msgstr "Tor 经 {} 连接：可以使用，但比平时慢。"
 
 #. runtime
 msgid "connecting, up to 5 min"
 msgstr "连接中，最多 5 分钟"
 
 #. runtime
-msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
-msgstr "Tor 经 Snowflake 连接，连接中继可能需要 3 到 5 分钟。请保持钱包打开，无需任何操作。"
+msgid "Tor goes through {}, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor 经 {} 连接，连接中继可能需要 3 到 5 分钟。请保持钱包打开，无需任何操作。"
 
 #. runtime
 msgid "Through meek · very slow"
@@ -5127,8 +5127,8 @@ msgstr "通过 meek · 非常慢"
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "经 Snowflake · 较慢：Nostr 最多需要 5 分钟"
 
-msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
-msgstr "Tor 经 Snowflake 连接，速度较慢：连接 Nostr 可能需要 3 到 5 分钟，付款发出也可能更久。"
+msgid "Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor 经 {} 连接，速度较慢：连接 Nostr 可能需要 3 到 5 分钟，付款发出也可能更久。"
 
 msgid "Network: Tor and Nostr"
 msgstr "网络：Tor 和 Nostr"
@@ -10955,8 +10955,8 @@ msgid "Reply confirmed"
 msgstr "回复已批准"
 
 #. runtime
-msgid "Your confirmation"
-msgstr "您的批准"
+msgid "Confirming the reply"
+msgstr "批准回复"
 
 #. runtime
 msgid "The wallet is checking the chain and will then finish"
@@ -12469,11 +12469,11 @@ msgstr "正在连接… Tor 就绪后即可收到发往地址的付款。"
 msgid "What cannot be spent now"
 msgstr "目前无法使用的部分"
 
-msgid "Held by payments on their way. It comes back if you cancel them."
-msgstr "被途中的付款占用。取消后会退回。"
+msgid "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."
+msgstr "被未完成的付款占用。如果付款仍可取消，取消后资金会退回。"
 
-msgid "In reserve: {} GRIN, held by payments on their way."
-msgstr "预留：{} GRIN，被途中的付款占用。"
+msgid "In reserve: {} GRIN, held by unfinished payments."
+msgstr "预留：{} GRIN，被未完成的付款占用。"
 
 msgid "This contact sees your IP address."
 msgstr "此联系人会看到您的 IP 地址。"
@@ -12501,3 +12501,6 @@ msgstr "更多设置"
 
 msgid "Fewer settings"
 msgstr "收起设置"
+
+msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "收到回复后，钱包会自动批准付款。此后付款无法取消。在此之前请保持钱包解锁。"

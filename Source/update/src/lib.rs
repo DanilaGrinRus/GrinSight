@@ -129,9 +129,9 @@ impl Asset {
     }
 
     /// Every name a release may carry this package under for this
-    /// machine, the preferred one first. The releases after 0.5.0 build the
-    /// macOS package for Apple silicon alone, under a name of its own; 0.5.0
-    /// is the last one built for both processors.
+    /// machine, the preferred one first. After 0.5.0 each processor of a Mac
+    /// has a package under a name of its own, and not every release has the
+    /// one for Intel; 0.5.0 is the last one built for both.
     pub fn filenames(self, release: &str) -> Result<Vec<String>, Error> {
         self.names(release, apple_silicon())
     }
@@ -167,7 +167,7 @@ pub enum Error {
     Signature,
     AssetMissing,
     /// The release has the package, but not for this machine's
-    /// processor (a Mac with an Intel processor after 0.5.0).
+    /// processor (an Intel Mac and a release built for Apple silicon alone).
     OtherMachine,
     AssetSize,
     Hash,
@@ -531,8 +531,8 @@ mod tests {
 
     /// 0.5.0. A Mac with Apple silicon takes the package built for it and
     /// falls back to the one built for both processors; a Mac with an Intel
-    /// processor takes only the latter, and a release without it is said to
-    /// be for another machine, not to lack the package.
+    /// processor takes its own package or the one for both, and a release with
+    /// neither is said to be for another machine, not to lack the package.
     #[test]
     fn linux_editions_cannot_substitute_for_each_other() -> TestResult {
         let key = public_key()?;

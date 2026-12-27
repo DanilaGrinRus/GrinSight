@@ -668,6 +668,10 @@ fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPrefere
             }
         }
     }
+    // The view is always written: its absence means a file of an earlier version.
+    if let Some(view) = desired.get("view") {
+        latest.entry("view").or_insert_with(|| view.clone());
+    }
     // Convert legacy palettes without overriding a newer choice on disk.
     if desired.contains_key("look") {
         let palette = latest.get("look").and_then(|word| saved_tint(word)).map(tint_word);
@@ -960,9 +964,10 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut screenshots: Option<&'static str> = None;
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
-        // versions up to 0.6.5 had one view and wrote no word of it
+        // Versions up to 0.6.5 had one view and wrote no word of it. A file of
+        // this version has the word from its first save (`merge_ui_preferences`).
         let mut lines = text.lines().map(str::trim);
-        app.global::<Settings>().set_view_news(lines.clone().any(|line| line == "welcome=done") && !lines.any(|line| line.starts_with("view=")));
+        app.global::<Settings>().set_view_news(lines.clone().any(|line| line.starts_with("lang=")) && !lines.any(|line| line.starts_with("view=")));
         for line in text.lines().take(UI_FIELDS.len()) {
             match line.trim() {
                 word if word.starts_with("lang=") => language = word.strip_prefix("lang=").and_then(language::known),

@@ -209,8 +209,8 @@ pub(super) fn read(profile: &Path, own: Option<&Path>, point: Option<&OwnPoint>)
         })
         .transpose()?;
     let mut window = lines(read_text(&dir.join("ui.txt"), 65536)?, |name| UI.contains(&name) && !OWN.contains(&name));
-    // Up to 0.6.5 a file with a line it does not know is refused whole: the usual view is not written.
-    window.retain(|line| line != "view=simple");
+    // Up to 0.6.5 a file with a line it does not know is refused whole: the view stays on the device.
+    window.retain(|line| !line.starts_with("view="));
     if let Some(own) = own {
         window.extend(lines(read_text(own, 65536)?, |name| OWN.contains(&name)));
     }
@@ -268,8 +268,9 @@ fn transfer_route_keeps_bridge_and_network_evidence_as_hex(
     assert_eq!(settings.window, ["lang=ru", "card-name=Bob"]);
     std::fs::write(dir.path().join("ui.txt"), "lang=ru\nview=detailed\n")?;
     let detailed = read(&profile, Some(&own), None).map_err(|_| "read")?;
-    assert_eq!(detailed.window, ["lang=ru", "view=detailed", "card-name=Bob"]);
-    detailed.validate()?;
+    assert_eq!(detailed.window, ["lang=ru", "card-name=Bob"], "0.6.5 must be able to open the file");
+    // a file that carries the word is still read
+    Settings { window: vec!["view=detailed".into()], ..detailed }.validate()?;
     let text = serde_json::to_string(&settings)?;
     assert!(text.contains(&"ab".repeat(32)));
     let restored: Settings = serde_json::from_str(&text)?;

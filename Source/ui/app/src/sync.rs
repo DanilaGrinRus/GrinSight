@@ -1210,6 +1210,8 @@ pub(crate) fn tor_tones(f: &Facts) -> (i32, i32, i32) {
     } else {
         match f.onion.phase.as_str() {
             "listening" => 1,
+            // as in `address_line`: connected, but something keeps the address from being reached
+            "up" if !f.onion.problem.is_empty() && !f.onion.problem.contains("being announced") => 2,
             "up" | "starting" | "none" => 3,
             _ => 2,
         }
