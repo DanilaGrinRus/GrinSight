@@ -13,8 +13,10 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 fly-safe-display = { path = "../../ui/safe-display" }
 fly-ui-rules = { path = "../../ui/rules" }
+fly-update = { path = "../../update" }
 serde_json = "1"
 tempfile = "3"
+url = "2"
 zeroize = "1"
 
 [target.'cfg(unix)'.dependencies]

@@ -16,7 +16,7 @@ const DEFAULT_RELAY: &str = "wss://relay.floonet.dev";
 const BRIDGES: &str = "tor-bridges.txt";
 const SETTINGS: &str = "ui.txt";
 /// What this window may write among the settings it shares with the other one.
-const SHARED: &[&str] = &["lang", "tint", "received", "gather", "delivery", "auto-finalize-contacts", "notices", "tor", "nostr", "direct", "view", "welcome"];
+const SHARED: &[&str] = &["lang", "tint", "received", "gather", "delivery", "auto-finalize-contacts", "notices", "tor", "nostr", "direct", "view", "welcome", "tor_blocked"];
 /// Kept inside the wallet's own folder, once it is open.
 const PERSONAL: &[&str] = &["history-hidden", "copy-checked", "card-name", "ip-notice"];
 /// The reminder of a password change whose answer was lost.
@@ -42,7 +42,7 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
     }
 }
 
-fn path(args: &Value, key: &str) -> Result<PathBuf, &'static str> {
+pub(crate) fn path(args: &Value, key: &str) -> Result<PathBuf, &'static str> {
     let path = PathBuf::from(text(args, key)?);
     if path.is_absolute() { Ok(path) } else { Err("bad_call") }
 }
@@ -124,6 +124,11 @@ fn launch(args: &Value) -> Answer {
     let saved = read_settings(&settings_file(&first)?).map_err(|_| "settings_unreadable")?;
     let is = |key: &str, word: &str| lookup(&saved, key) == Some(word);
     Ok(json!({ "args": chosen_args(&base, is("direct", "on"), is("tor", "off"), is("nostr", "off")), "profile": shown(&profile) }))
+}
+
+/// The folder of the settings both windows share.
+pub(crate) fn settings_folder(args: &Value) -> Result<PathBuf, &'static str> {
+    first(args)?.parent().map(Path::to_path_buf).ok_or("bad_call")
 }
 
 fn settings_file(first: &Path) -> Result<PathBuf, &'static str> {

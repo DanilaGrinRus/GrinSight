@@ -1,8 +1,9 @@
 //! The C interface of GrinSight for a window written in Swift.
 //!
 //! On macOS it carries two functions: [`gs_ui_call`] and [`gs_free`]. They
-//! reach the display rules (`ui/rules`) and, under `place.*`, the question
-//! where the wallet's files are and how its process is started. The wallet
+//! reach the display rules (`ui/rules`); under `place.*`, the question where
+//! the wallet's files are and how its process is started; under `release.*`
+//! and `tor.*`, short runs of the wallet's own helper programs. The wallet
 //! process and everything that talks to the network stay programs of their
 //! own (ADR-073). `gs_start`, `gs_send`, `gs_stop` and `gs_network_ready`, the
 //! host inside the program for iOS, are not here yet.
@@ -28,11 +29,39 @@ mod app_layout;
 #[path = "../../../ui/app/src/wallets.rs"]
 mod wallets;
 
+#[allow(dead_code)]
+#[path = "../../../ui/app/src/tor.rs"]
+mod tor;
+
 mod calls;
+mod helper;
 mod place;
+mod release;
+mod tor_check;
 mod view;
 
 use zeroize::Zeroize;
+
+/// Writes a file of settings whole or not at all; gives its folder. Named as
+/// in the Slint window, whose `tor.rs` asks for it by this name.
+fn replace_settings(path: &std::path::Path, text: &str) -> std::io::Result<std::path::PathBuf> {
+    use std::io::{Error, ErrorKind, Write};
+    let name = path.file_name().ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
+    let directory = path.parent().ok_or_else(|| Error::from(ErrorKind::InvalidInput))?;
+    std::fs::create_dir_all(directory)?;
+    let directory = directory.canonicalize()?;
+    let mut temp = tempfile::Builder::new().prefix(".ui-").tempfile_in(&directory)?;
+    temp.write_all(text.as_bytes())?;
+    temp.as_file().sync_all()?;
+    temp.persist(directory.join(name)).map_err(|e| e.error)?;
+    Ok(directory)
+}
+
+fn sync_settings_directory(_directory: &std::path::Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    std::fs::File::open(_directory)?.sync_all()?;
+    Ok(())
+}
 
 /// Longest call. The history of a wallet with thousands of payments is
 /// several MiB.
@@ -152,7 +181,7 @@ mod tests {
         let dependencies = manifest.split("[dependencies]").nth(1).unwrap_or_default();
         for line in dependencies.lines().map(str::trim).filter(|line| line.contains('=') && !line.starts_with('[')) {
             let name = line.split([' ', '=', '.']).next().unwrap_or_default();
-            assert!(["fly-safe-display", "fly-ui-rules", "serde_json", "tempfile", "zeroize", "rustix"].contains(&name), "{name}");
+            assert!(["fly-safe-display", "fly-ui-rules", "serde_json", "tempfile", "zeroize", "rustix", "fly-update", "url"].contains(&name), "{name}");
         }
     }
 }

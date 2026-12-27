@@ -181,6 +181,7 @@ pub(crate) fn home(args: &Value) -> Answer {
         "gauge": scale.map(|(from, to, share)| json!({ "from": from, "to": to, "share": share })),
         "balance": money,
         "wait": wait.code(), "soon": coming && wait != SigningWait::Ready,
+        "not_sent": layer.get("problem").and_then(Value::as_str).is_some_and(chain::not_sent),
         "height": said.wallet, "k_conf": number(answer, "k_conf"),
         "memory": memory.write(),
     }))
@@ -227,6 +228,8 @@ pub(crate) fn history(args: &Value) -> Answer {
         if row.signed && !row.invoice { actions.push("show_signed"); }
         if waiting { actions.push("resend"); }
         if need == Some(Need::Locked) { actions.push("release"); }
+        // cut short by a lock before its reply: the same sum to the same contact anew
+        if row.state == "prepared" && row.session_expired && row.to.is_some() { actions.push("retry"); }
         if row.can_return(catching_up) { actions.push("return"); }
         if row.closeable_interruption() { actions.push("close"); }
         let who = if row.orkoswap { "exchange" } else if mine && row.replaces.is_some() { "taking_back" }
@@ -556,6 +559,13 @@ mod tests {
         assert_eq!((view["under_way"].as_u64(), view["came_text"].as_str(), view["went_text"].as_str()), (Some(2), Some("65.00"), Some("7.02")));
         let first = view["rows"][0]["under_way"].as_bool();
         assert_eq!(first, Some(true), "what is under way stands first");
+        let cut = json!({"op":"e", "state":"prepared", "amount":"1", "fee":"0", "session_expired":true, "slate_id":"9"});
+        let mut to = cut.clone();
+        to["deliver_to"] = json!("k");
+        for (row, again) in [(cut, false), (to, true)] {
+            let view = ask("view.history", json!({"now":1, "history":{"sends":[row], "incoming":[], "found":[]}})).unwrap_or(Value::Null);
+            assert_eq!(view["rows"][0]["actions"].as_array().is_some_and(|all| all.contains(&json!("retry"))), again);
+        }
         let quiet = ask("view.history", json!({"history":history, "now":1, "hidden":950})).unwrap_or(Value::Null);
         assert_eq!((quiet["hidden"].as_u64(), quiet["rows"].as_array().map(Vec::len)), (Some(3), Some(3)));
         assert_eq!(ask("view.history", json!({"history":{}, "now":1})), Err("bad_call"));

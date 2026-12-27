@@ -319,6 +319,12 @@ impl Mark {
     }
 }
 
+/// How the chain process begins its account when a transaction could not be sent.
+const NOT_SENT: &str = "a transaction is not sent: ";
+
+/// Whether the chain process says now that a transaction could not be sent.
+pub fn not_sent(problem: &str) -> bool { problem.starts_with(NOT_SENT) }
+
 /// The scale of the chain check: from where the wallet started in
 /// this opening (at least a day of blocks before the tip) to the tip, and
 /// how much of it is checked, 0 to 1.
