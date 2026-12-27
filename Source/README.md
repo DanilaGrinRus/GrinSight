@@ -29,13 +29,13 @@
 - Windows — `build-windows-release.ps1`;
 - Linux — `build-linux.sh` (из Windows через WSL — `build-linux.ps1`);
 - Android — `build-android.ps1`;
-- macOS — `build-macos.sh`.
+- macOS — `build-macos-swiftui.sh`.
 
 Зависимости собираются офлайн из `vendor-crates` по `.cargo/config.toml`. Список файлов и порядок подготовки приведены в [OFFLINE-RELEASE-INPUTS](../Documents/OFFLINE-RELEASE-INPUTS.md). Имена и контрольные суммы архивов Skia закреплены в [skia-pins.json](skia-pins.json).
 
 Для Windows x64 положите архив в `.toolchain\skia\0.157.0` рядом с `Source`. Другую папку инструментов задаёт `GRINSIGHT_TOOLS`, отдельный кэш Skia — `GRINSIGHT_SKIA_CACHE`. Установщик и portable содержат три библиотеки Visual C++ рядом с окном. Сборщик сверяет их с [закреплёнными версиями](tools-release/windows-crt.ps1). Для другого пути к каталогу `Microsoft.VC143.CRT` задайте `GRINSIGHT_VC_REDIST`.
 
-Для Linux и macOS [подготовьте инструменты и архивы](../Documents/OFFLINE-RELEASE-INPUTS.md#linux-and-macos) до сборки. На всех трёх настольных платформах скрипты сверяют файлы Skia, записывают их суммы в `SKIA-INPUTS.txt` и работают без скачиваний. Для проверки окна и изолированного сценария в Debian без упаковки есть `bash Source/build-linux.sh check-ui`.
+Для Linux и macOS [подготовьте инструменты и архивы](../Documents/OFFLINE-RELEASE-INPUTS.md#linux-and-macos) до сборки. Скрипты работают без скачиваний. В Windows и Linux они сверяют файлы Skia и записывают их суммы в `SKIA-INPUTS.txt`. Окну macOS Skia не нужна. Для проверки окна и изолированного сценария в Debian без упаковки есть `bash Source/build-linux.sh check-ui`.
 
 На Linux выберите один комплект. Основной со Skia собирается на Debian 13 и требует glibc 2.39 или новее. Версию можно узнать командой `getconf GNU_LIBC_VERSION`. Для прежних систем есть файлы с `linux-compat` в имени, собранные на Debian 10. В них окно всегда рисуется программно, выбор рендера скрыт. Кошелёк использует тот же профиль. Пакеты устанавливаются в одно место.
 
