@@ -28,7 +28,7 @@
 
 ### Новое окно для Mac
 
-Окно для Mac написано заново на SwiftUI, с системными меню, полями и списками. Кошелёк, связь и ядро платежей прежние. Нужны Apple silicon и macOS 14 или новее, для macOS 11–13 остаётся версия 0.6.5.
+Окно для Mac написано заново на SwiftUI, с системными меню, полями и списками. Кошелёк, связь и ядро платежей прежние. Нужны Apple silicon и macOS 14 или новее. Для Mac на Intel есть отдельный пакет с прежним окном, от macOS 11. Для Apple silicon с macOS 11–13 остаётся версия 0.6.5.
 
 - Платежи, люди, группы, доска, биржа, касса, выплаты майнерам и GlauxMail есть и в новом окне.
 - Системные уведомления выключены, пока вы их не включите. Имён и сумм в них нет.
@@ -86,7 +86,7 @@ The new view is on from the start. One press brings the former one back: Setting
 
 ### A new window for the Mac
 
-The Mac window is written anew in SwiftUI, with the system's own menus, fields and lists. The wallet, the connection and the payment core are the same. It needs Apple silicon and macOS 14 or later; for macOS 11–13, version 0.6.5 remains.
+The Mac window is written anew in SwiftUI, with the system's own menus, fields and lists. The wallet, the connection and the payment core are the same. It needs Apple silicon and macOS 14 or later. A Mac with an Intel processor has a package of its own with the former window, from macOS 11. For Apple silicon with macOS 11–13, version 0.6.5 remains.
 
 - Payments, people, groups, the board, the exchange, the till, miner payouts and GlauxMail are all there.
 - System notifications are off until you turn them on. They carry no names or sums.

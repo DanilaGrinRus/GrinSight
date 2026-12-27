@@ -19,6 +19,8 @@ SIG = SUMS + ".sig"
 # From 0.6.5T a release may have no Mac package. The page then offers the last one that has it.
 MAC = "macos-arm64.dmg"
 MAC_OPTIONAL_FROM = (0, 6, 5, "T")
+# A package of its own for a Mac with an Intel processor, not in every release.
+INTEL = "macos-x64.dmg"
 SUFFIXES = (
     "windows-x64-setup.exe", "windows-x64-portable.exe", MAC,
     "linux-amd64.deb", "linux-x86_64.rpm", "linux-x86_64.tar.gz",
@@ -108,6 +110,8 @@ def verified(release, read=download):
     mac = f"GrinSight-{ver}-{MAC}"
     if version(ver) >= MAC_OPTIONAL_FROM and mac not in files:
         names.discard(mac)
+    if f"GrinSight-{ver}-{INTEL}" in files:
+        names.add(f"GrinSight-{ver}-{INTEL}")
     for name in names | {SUMS, SIG}:
         asset = files.get(name)
         require(asset and asset["state"] == "uploaded" and
@@ -158,6 +162,11 @@ def render(html, ver, packages, ru, mac=None):
     require(version(ver) >= version(old), "Latest release is older than the site")
     if version(old) < LINUX_COMPAT_FROM <= version(ver):
         html = linux_variants(html)
+    if f"GrinSight-{ver}-{INTEL}" in packages:
+        title = "macOS 11 и новее · Intel" if ru else "macOS 11+ · Intel"
+        html, count = re.subn(r'<div class="package"><a class="asset" href="[^"]*-macos-arm64\.dmg".*?</a></div>',
+                              lambda m: f'{m[0]}<h3>{title}</h3>{m[0].replace(MAC, INTEL)}', html, flags=re.S)
+        require(count == 1, "Missing Mac download block")
     tag_url = f"{BASE}/releases/tag/v{ver}"
     before = f"{BASE}/releases/download/v{old}/"
     after = f"{BASE}/releases/download/v{ver}/"

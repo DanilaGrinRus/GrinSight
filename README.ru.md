@@ -36,11 +36,12 @@
 |---|---|
 | Windows 10/11 x64 | [Установщик](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-windows-x64-setup.exe) · [Переносная версия](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-windows-x64-portable.exe) |
 | macOS 14+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-macos-arm64.dmg) |
+| macOS 11+, Intel, прежнее окно | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-macos-x64.dmg) |
 | Linux x86_64, Skia, glibc 2.39+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-x86_64.tar.gz) |
 | Linux x86_64, совместимая, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-compat-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-compat-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-compat-x86_64.tar.gz) |
 | Android 8+, ARM64 | [ARM64](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-android-arm64.apk) |
 
-Для macOS 11–13 остаётся [версия 0.6.5](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5): новое окно для Mac требует macOS 14.
+Новое окно для Mac требует Apple silicon и macOS 14. Для Apple silicon с macOS 11–13 остаётся [версия 0.6.5](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5).
 
 [Все файлы выпуска](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/SHA256SUMS.txt.sig) · [Исходники тега](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.5T.zip)
 

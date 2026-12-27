@@ -74,6 +74,27 @@ class Downloads(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "one source expected"):
                 build.render(source, "0.6.5T", packages, page == "index.html")
 
+    def test_intel_mac(self):
+        release, files = release_fixture("0.6.5T")
+        name, data = f"GrinSight-0.6.5T-{build.INTEL}", b"intel"
+        prefix = f"{build.BASE}/releases/download/v0.6.5T/"
+        digest = hashlib.sha256(data).hexdigest()
+        files[prefix + build.SUMS] += f"{digest}  {name}\n".encode()
+        for asset in release["assets"]:
+            if asset["name"] == build.SUMS:
+                asset.update(size=len(files[prefix + build.SUMS]), digest="sha256:" + hashlib.sha256(files[prefix + build.SUMS]).hexdigest())
+        release["assets"].append(dict(name=name, size=len(data), state="uploaded",
+                                      browser_download_url=prefix + name, digest="sha256:" + digest))
+        with patch.object(build, "authenticate"):
+            _, packages = build.verified(release, lambda url, limit: files[url])
+        self.assertEqual(len(packages), 13)
+        for page in ["index.html", "en/index.html"]:
+            source = (build.SITE / page).read_text(encoding="utf-8")
+            html = build.render(source, "0.6.5T", packages, page == "index.html")
+            self.assertEqual(html.count(f'/download/v0.6.5T/{name}" data-sha="{digest}"'), 1)
+            self.assertEqual(html.count(f'GrinSight-0.6.5T-{build.MAC}" data-sha='), 1)
+            self.assertEqual(html.count(' · Intel</h3>'), 1)
+
     def test_incomplete_or_mismatched_compat_files(self):
         for name in ["GrinSight-0.5.6-linux-compat-amd64.deb", "PKGBUILD.compat"]:
             release, files = release_fixture("0.5.6")

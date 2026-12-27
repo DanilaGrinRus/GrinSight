@@ -12,6 +12,7 @@
 | --- | --- |
 | Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.5T-windows-x64-setup.exe` |
 | macOS | `shasum -a 256 GrinSight-0.6.5T-macos-arm64.dmg` |
+| macOS, Intel | `shasum -a 256 GrinSight-0.6.5T-macos-x64.dmg` |
 | Linux | `sha256sum GrinSight-0.6.5T-linux-amd64.deb` |
 | Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.5T-android-arm64.apk` |
 

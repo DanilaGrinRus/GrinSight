@@ -36,11 +36,12 @@ A **Grin** wallet for Windows, macOS, Linux and Android. Receive GRIN at your ad
 |---|---|
 | Windows 10/11 x64 | [Installer](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-windows-x64-setup.exe) · [Portable](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-windows-x64-portable.exe) |
 | macOS 14+, Apple silicon | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-macos-arm64.dmg) |
+| macOS 11+, Intel, the former window | [DMG](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-macos-x64.dmg) |
 | Linux x86_64, Skia, glibc 2.39+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-x86_64.tar.gz) |
 | Linux x86_64, compatibility, glibc 2.28+ | [.deb](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-compat-amd64.deb) · [.rpm](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-compat-x86_64.rpm) · [.tar.gz](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-linux-compat-x86_64.tar.gz) |
 | Android 8+, ARM64 | [ARM64](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/GrinSight-0.6.5T-android-arm64.apk) |
 
-For macOS 11–13, [version 0.6.5](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5) remains: the new Mac window needs macOS 14.
+The new Mac window needs Apple silicon and macOS 14. For Apple silicon with macOS 11–13, [version 0.6.5](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5) remains.
 
 [All release files](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) · [SHA256SUMS.txt](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/SHA256SUMS.txt) · [SHA256SUMS.txt.sig](https://github.com/DanilaGrinRus/GrinSight/releases/download/v0.6.5T/SHA256SUMS.txt.sig) · [Source at the tag](https://github.com/DanilaGrinRus/GrinSight/archive/refs/tags/v0.6.5T.zip)
 
