@@ -267,7 +267,7 @@ final class AppModel {
             let lost = error as? HostError
             // It may be open now in a process this window knows nothing of, and
             // would answer "already open" for ever: a new one asks again.
-            if lost == .timeout || lost?.name == "already_unlocked" {
+            if lost == HostError.timeout || lost?.name == "already_unlocked" {
                 await run(current)
                 if !openingCancelled { loginError = L("The wallet did not answer. Try again.") }
                 return
