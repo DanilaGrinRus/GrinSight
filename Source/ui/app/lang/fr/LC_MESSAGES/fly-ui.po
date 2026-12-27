@@ -91,12 +91,12 @@ msgid "A payment gets its first confirmation with the block it is in, and one mo
 msgstr "Un paiement reçoit sa première confirmation dans le bloc qui le contient, puis une de plus par bloc suivant. Vous choisissez ici combien de confirmations sont nécessaires pour qu’un paiement entrant soit considéré comme « reçu ». Il en faut au moins une. Ce réglage ne concerne que le statut affiché et ne change pas ce que vous pouvez dépenser."
 
 #. runtime
-msgid "A payment of 0.50 GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve."
-msgstr "Un paiement de 0,50 GRIN a été préparé avant que ce portefeuille ne soit restauré à partir d'une ancienne copie. Le portefeuille n'est plus en mesure de savoir s'il a été signé après la prise de cette copie. Il ne le signera donc pas et gardera l'argent en réserve."
+msgid "A payment of 0.50 GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was confirmed after that copy was taken, so it will not confirm it again and keeps the money in reserve."
+msgstr "Un paiement de 0.50 GRIN a été préparé avant la restauration de ce portefeuille depuis une ancienne copie. Le portefeuille ne sait plus s’il a été validé après cette copie : il ne le validera donc pas à nouveau et garde l’argent en réserve."
 
 #. runtime
-msgid "A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve."
-msgstr "Un paiement de {} GRIN a été préparé avant que ce portefeuille ne soit restauré à partir d'une ancienne copie. Le portefeuille n'est plus en mesure de savoir s'il a été signé après que cette copie ait été prise. Il ne le signera donc pas et gardera l'argent en réserve."
+msgid "A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was confirmed after that copy was taken, so it will not confirm it again and keeps the money in reserve."
+msgstr "Un paiement de {} GRIN a été préparé avant la restauration de ce portefeuille depuis une ancienne copie. Le portefeuille ne sait plus s’il a été validé après cette copie : il ne le validera donc pas à nouveau et garde l’argent en réserve."
 
 msgid "A payment that has change now also spends up to eight of the smallest outputs, and they come back inside the change. The amount paid is the same; the fee is a little higher; the outputs spent together are seen to have one owner. Marked outputs are not touched."
 msgstr "Un paiement avec rendu de monnaie dépense aussi jusqu’à huit des plus petites sorties. Leur valeur revient dans la monnaie rendue. Le montant payé ne change pas et les frais augmentent légèrement. La chaîne montre que les sorties dépensées ensemble appartenaient à la même personne. Les sorties marquées ne sont pas utilisées."
@@ -244,8 +244,8 @@ msgid "You found the bear’s den!"
 msgstr "Tu as trouvé la tanière de l’ours !"
 
 #. runtime
-msgid "Waiting for the verified chain to sign. Funds are reserved."
-msgstr "En attente de la chaîne vérifiée pour signer. Les fonds restent réservés."
+msgid "The wallet is checking the chain and will then finish. Funds are reserved."
+msgstr "Le portefeuille vérifie la chaîne, puis terminera. Les fonds sont réservés."
 
 msgid "GlauxMail could not read an inbox file. It will retry."
 msgstr "GlauxMail n’a pas pu lire un fichier de la boîte de réception. Une nouvelle tentative suivra."
@@ -324,8 +324,8 @@ msgid "Cancel the payment"
 msgstr "Annuler le paiement"
 
 #. runtime
-msgid "Cannot verify signing details"
-msgstr "Impossible de vérifier les détails de signature"
+msgid "Cannot verify the details of this payment"
+msgstr "Impossible de vérifier les données de ce paiement"
 
 #. runtime
 msgid "Cannot verify the invoice's details"
@@ -360,20 +360,20 @@ msgid "Check the address with the sender some other way."
 msgstr "Vérifiez l'adresse avec l'expéditeur d'une autre manière."
 
 #. runtime
-msgid "Check the operation before paying again. A signature may already exist."
-msgstr "Vérifiez l’opération avant de payer de nouveau. Elle a peut-être déjà été signée."
+msgid "Check the operation before paying again. The payment may already have gone out."
+msgstr "Vérifiez l’opération avant de payer à nouveau. Le paiement est peut-être déjà parti."
 
 #. runtime
-msgid "Check this invoice. Its signing result is unknown."
-msgstr "Vérifiez cette facture. Le résultat de la signature est inconnu."
+msgid "Check this invoice. It is not known whether its payment went through."
+msgstr "Vérifiez cette facture. On ne sait pas si son paiement a abouti."
 
 #. runtime
-msgid "Signing outcome unknown. Check this payment before trying again."
-msgstr "Résultat de la signature inconnu. Vérifiez ce paiement avant de réessayer."
+msgid "It is not known whether this payment went out. Check it before trying again."
+msgstr "On ne sait pas si ce paiement est parti. Vérifiez-le avant de réessayer."
 
 #. runtime
-msgid "Signing interrupted. No result was issued."
-msgstr "Signature interrompue. Aucun résultat n’a été transmis."
+msgid "The payment was interrupted before it was confirmed. Nothing went out."
+msgstr "Le paiement a été interrompu avant sa validation. Rien n’est parti."
 
 msgid "Checking…"
 msgstr "Vérification…"
@@ -642,8 +642,8 @@ msgstr "Progression de la vérification du réseau et état des composants"
 msgid "I wrote the words down"
 msgstr "J’ai noté les mots"
 
-msgid "If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."
-msgstr "Si le paiement a été signé, quiconque en détient une copie peut encore le transmettre au réseau après la levée de la réserve. Les fonds seront alors dépensés. Ne levez la réserve que si vous avez la certitude que le paiement n’a jamais été signé ou après avoir consulté le destinataire."
+msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
+msgstr "Si le paiement avait déjà été validé, par vous ou automatiquement par le portefeuille, quiconque le détient peut encore le transmettre au réseau après la levée de la réserve. Les fonds seront alors dépensés. Ne levez la réserve que si vous avez la certitude que ni vous ni le portefeuille ne l’avez validé, ou après avoir consulté le destinataire."
 
 #. runtime
 msgid "Imported checkpoint at block {}. Its GSHP1 history sample was verified on this device."
@@ -686,8 +686,8 @@ msgstr "Le portefeuille renvoie automatiquement le paiement. Vérifiez la connex
 msgid "Keep it reserved"
 msgstr "Maintenir la réserve"
 
-msgid "Do not close or lock the wallet until this payment is signed."
-msgstr "Ne fermez pas et ne verrouillez pas le portefeuille avant la signature du paiement."
+msgid "Do not close or lock the wallet until this payment is confirmed by you or by the wallet."
+msgstr "Ne fermez pas et ne verrouillez pas le portefeuille tant que ce paiement n’est pas validé par vous ou par le portefeuille."
 
 msgid "Key copied"
 msgstr "Clé copiée"
@@ -972,8 +972,8 @@ msgstr "Activé"
 msgid "Once more"
 msgstr "Encore une fois"
 
-msgid "Once signed, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
-msgstr "Une fois signé, le paiement ne peut pas être annulé. Vous transmettez la réponse à l’émetteur de la facture. Celui-ci effectue le paiement et l’envoie au réseau."
+msgid "Once you confirm, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
+msgstr "Une fois validé, le paiement ne peut plus être annulé. Vous transmettez la réponse à l’émetteur de la facture ; il termine le paiement et l’envoie au réseau."
 
 msgid "Very slow, the last resort"
 msgstr "Très lent, en dernier recours"
@@ -1032,12 +1032,12 @@ msgid "Pass on to the recipient"
 msgstr "Transmettre au destinataire"
 
 #. runtime
-msgid "Pass this text to the sender. The money arrives when they sign the payment and the transaction is in a block."
-msgstr "Transmettez ce texte à l’expéditeur. Vous recevez les fonds lorsque l’expéditeur signe le paiement et que la transaction entre dans un bloc."
+msgid "Pass this text to the sender. The money arrives when they confirm the payment and it is in a block."
+msgstr "Transmettez ce texte à l’expéditeur. L’argent arrive quand il valide le paiement et que celui-ci est dans un bloc."
 
 #. runtime
-msgid "Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and signs its part. The money is yours when the payment is in a block."
-msgstr "Passez ce texte à celui qui vous paie et collez sa réponse ci-dessous : le portefeuille le compare à cette facture et signe sa partie. L'argent est à vous quand le paiement est dans un bloc."
+msgid "Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and completes the payment. The money is yours when the payment is in a block."
+msgstr "Transmettez ce texte à la personne qui vous paie. Collez sa réponse ci-dessous : le portefeuille la compare à cette facture et termine le paiement. L’argent est à vous quand le paiement est dans un bloc."
 
 msgid "Password"
 msgstr "Mot de passe"
@@ -1250,8 +1250,8 @@ msgid "Send this text to the recipient any way you like. They paste it into thei
 msgstr "Envoyez ce texte au destinataire comme vous le souhaitez. Il le colle dans son portefeuille et renvoie une réponse — collez-la ci-dessous."
 
 #. runtime
-msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is signed or cancelled."
-msgstr "Envoyez ce texte au destinataire de la manière que vous souhaitez, il le colle dans son portefeuille et envoie une réponse — collez la réponse ci-dessous. L'argent est réservé jusqu'à ce que le paiement soit signé ou annulé."
+msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."
+msgstr "Envoyez ce texte au destinataire comme vous voulez. Il le colle dans son portefeuille et envoie une réponse — collez-la ci-dessous. L’argent est réservé jusqu’à ce que le paiement soit dans un bloc ou annulé."
 
 #. runtime
 msgid "Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice."
@@ -1298,41 +1298,37 @@ msgstr "Afficher les mots à nouveau"
 msgid "Show them again"
 msgstr "Les afficher à nouveau"
 
-#. runtime
-msgid "Sign"
-msgstr "Signer"
+msgid "Confirm and send"
+msgstr "Valider et envoyer"
 
-msgid "Sign and send"
-msgstr "Signer et envoyer"
+msgid "Confirm and wait for Tor"
+msgstr "Valider et attendre Tor"
 
-msgid "Sign and wait for Tor"
-msgstr "Signer et attendre Tor"
+msgid "Confirm the payment"
+msgstr "Valider le paiement"
 
-msgid "Sign the payment"
-msgstr "Signer le paiement"
-
-msgid "Sign, and send this one directly"
-msgstr "Signer et envoyer celui-ci directement"
+msgid "Confirm, and send this one directly"
+msgstr "Valider et envoyer celui-ci directement"
 
 #. runtime
-msgid "Signed payment"
-msgstr "Paiement signé"
+msgid "Final text of the payment"
+msgstr "Texte final du paiement"
 
 #. runtime
-msgid "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed."
-msgstr "Paiement signé, pas encore inclus dans un bloc. Le portefeuille continue à l’envoyer via Tor. Si Tor ne se connecte pas, vous pouvez attendre Tor et réessayer, envoyer uniquement ce paiement en direct (le nœud verra alors l’adresse réseau de votre appareil), ou désactiver Tor pour toutes les connexions afin que la question ne soit plus posée. Ce texte peut servir de preuve de votre signature au destinataire. Un paiement signé ne peut pas être annulé."
+msgid "The payment is ready but not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient to show that your part is done."
+msgstr "Le paiement est prêt, mais pas encore dans un bloc. Le portefeuille continue de l’envoyer par Tor de lui-même. Si Tor ne se connecte pas, choisissez ci-dessous : attendre Tor et réessayer ; envoyer ce seul paiement directement — le nœud voit alors l’adresse de votre appareil ; ou désactiver Tor pour tout, afin de ne plus être interrogé. Ce texte peut être transmis au destinataire pour montrer que vous avez fait votre part."
 
 #. runtime
-msgid "Signed. The outputs are held until the payment is in a block; it has its line in the payments."
-msgstr "Signé. Les sorties restent réservées jusqu’à ce que le paiement soit inclus dans un bloc. Le paiement figure dans la liste des paiements."
+msgid "You confirmed. The outputs are held until the payment is in a block; it has its line in the payments."
+msgstr "Validé. Les sorties sont retenues jusqu’à ce que le paiement soit dans un bloc ; il a sa ligne dans les paiements."
 
 #. runtime
-msgid "Signing session ended. Check this payment before starting a new Slatepack."
-msgstr "Séance de signature terminée. Vérifiez ce paiement avant de commencer un nouveau Slatepack."
+msgid "The exchange was cut short. Check this payment before starting a new Slatepack."
+msgstr "L’échange a été interrompu. Vérifiez ce paiement avant de commencer un nouveau Slatepack."
 
 #. runtime
-msgid "Signing…"
-msgstr "Signature…"
+msgid "Confirming…"
+msgstr "Validation…"
 
 msgid "Spend it in this payment"
 msgstr "Le dépenser dans ce paiement"
@@ -1443,8 +1439,8 @@ msgid "The file is too large to be a Slatepack text"
 msgstr "Le fichier est trop gros pour être un texte Slatepack"
 
 #. runtime
-msgid "The final text of this payment, with your signature."
-msgstr "Le texte définitif de ce paiement, avec votre signature."
+msgid "The final text of this payment."
+msgstr "Le texte final de ce paiement."
 
 #. runtime
 msgid "The folder for Slatepack files cannot be used"
@@ -1466,8 +1462,8 @@ msgid "The invoice failed the check: it is damaged, of a kind this wallet does n
 msgstr "La facture n’a pas passé la vérification. Elle est endommagée, d’un type non pris en charge ou expirée."
 
 #. runtime
-msgid "Transaction signed. Track its submission and confirmations in Payments."
-msgstr "Transaction signée. Suivez son envoi et ses confirmations dans les paiements."
+msgid "The invoice payment is complete and goes to the network. Track it and its block confirmations in Payments."
+msgstr "Le paiement de la facture est terminé et part sur le réseau. Suivez son envoi et les confirmations de bloc dans Paiements."
 
 #. runtime
 msgid "Could not prepare the message. Check “Problems” and the chat connection settings, then try again."
@@ -1527,8 +1523,8 @@ msgstr "Le paiement tel qu’il est arrivé"
 msgid "The payment did not get through Tor"
 msgstr "Le paiement n'est pas passé par Tor"
 
-msgid "The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."
-msgstr "Le paiement est envoyé par Tor directement au portefeuille à cette adresse et vous le signez lorsque ce portefeuille répond."
+msgid "The payment goes over Tor straight to the wallet at this address. You confirm it when that wallet replies."
+msgstr "Le paiement passe par Tor directement au portefeuille de cette adresse. Vous le validez quand ce portefeuille répond."
 
 msgid "The payment history records a manual release of the reserve."
 msgstr "L'historique des paiements enregistre une libération manuelle de la réserve."
@@ -1554,8 +1550,8 @@ msgid "The payment text, if the recipient lost it. Paste their reply below."
 msgstr "Le texte de paiement, si le destinataire l'a perdu. Collez sa réponse ci-dessous."
 
 #. runtime
-msgid "The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you sign it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand."
-msgstr "Le paiement a été envoyé via Tor au portefeuille à cette adresse. Sa réponse est immédiate s’il accepte automatiquement les paiements, sinon elle arrive après l’accord de son propriétaire. Le paiement s’affiche alors dans « En attente de votre action » pour que vous le signiez. Si Tor ne l’atteint pas, consultez « Problèmes » pour en connaître la raison. Vous pouvez transmettre le même texte à la main."
+msgid "The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you confirm it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand."
+msgstr "Le paiement a été envoyé via Tor au portefeuille à cette adresse. Sa réponse est immédiate s’il accepte automatiquement les paiements, sinon elle arrive après l’accord de son propriétaire. Le paiement s’affiche alors dans « En attente de votre action » pour que vous le validiez. Si Tor ne l’atteint pas, consultez « Problèmes » pour en connaître la raison. Vous pouvez transmettre le même texte à la main."
 
 #. runtime
 msgid "The payment will have no payment proof."
@@ -1577,8 +1573,8 @@ msgid "The reply does not match this payment and was not taken"
 msgstr "La réponse ne correspond pas à ce paiement et n'a pas été prise"
 
 #. runtime
-msgid "The reply is already here — sign the payment under “Waiting for you”"
-msgstr "La réponse est déjà là — signez le paiement sous « En attente de votre action »"
+msgid "The reply is already here — confirm the payment under “Waiting for you”"
+msgstr "La réponse est déjà là — validez le paiement sous « En attente de votre action »"
 
 #. runtime
 msgid "The reply you made to this payment, if the sender lost it."
@@ -1596,16 +1592,16 @@ msgid "The sender's text of this payment, as your wallet got it. It is kept with
 msgstr "Le texte de l'expéditeur de ce paiement, tel que votre portefeuille l'a reçu, est conservé avec le paiement."
 
 #. runtime
-msgid "The sender's wallet no longer waits for the answer. Nothing was signed; ask them to send again"
-msgstr "Le portefeuille de l’expéditeur n’attend plus la réponse. Rien n’a été signé. Demandez-lui de renvoyer le paiement."
+msgid "The sender's wallet no longer waits for the answer. No payment was made; ask them to send again"
+msgstr "Le portefeuille de l’expéditeur n’attend plus la réponse. Aucun paiement n’a été fait ; demandez-lui de renvoyer"
 
 #. runtime
 msgid "Reopen the wallet and open this payment in All payments. If available, close the interrupted signing or send the funds back to yourself."
 msgstr "Rouvrez le portefeuille et choisissez cette opération dans les paiements. Si possible, clôturez la signature interrompue ou renvoyez les fonds à vous-même."
 
 #. runtime
-msgid "The signing session for {} GRIN ended. Review the payment before starting a new exchange."
-msgstr "La session de signature pour {} GRIN est terminée. Vérifiez le paiement avant de commencer un nouvel échange."
+msgid "The exchange for the payment of {} GRIN was cut short. Review the payment before starting a new exchange."
+msgstr "L’échange pour le paiement de {} GRIN a été interrompu. Vérifiez le paiement avant de commencer un nouvel échange."
 
 #. runtime
 msgid "The text failed the check: it is another payment or it is damaged"
@@ -1642,8 +1638,8 @@ msgid "The reply was saved. Tor did not confirm it queued the reply. Pass this S
 msgstr "La réponse est enregistrée. Tor n’a pas confirmé sa mise en file d’envoi. Transmettez ce Slatepack manuellement à l’expéditeur."
 
 #. runtime
-msgid "The wallet closed before a signed result for {} GRIN was saved in this profile. This Slatepack can no longer be signed. Check the original payment and its reserve before starting another exchange."
-msgstr "Le portefeuille a été fermé avant qu'un résultat signé pour {} GRIN ne soit enregistré dans ce profil. Ce Slatepack ne peut plus être signé, vérifiez le paiement original et sa réserve avant de commencer un nouvel échange."
+msgid "The wallet closed before the result of the payment of {} GRIN was saved in this profile. This Slatepack can no longer be used. Check the original payment and its reserve before starting another exchange."
+msgstr "Le portefeuille s’est fermé avant d’enregistrer dans ce profil le résultat du paiement de {} GRIN. Ce Slatepack n’est plus utilisable. Vérifiez le paiement original et sa réserve avant de commencer un autre échange."
 
 #. runtime
 msgid "The wallet did not answer in time"
@@ -1725,8 +1721,8 @@ msgid "The wallet will not do this now: for example, the chain is not verified y
 msgstr "Le portefeuille ne le fera pas maintenant: par exemple, la chaîne n'est pas encore vérifiée ou le paiement est fermé"
 
 #. runtime
-msgid "The wallet will not let this payment go: it is already signed, already cancelled, or locked after a restore. Look at it in the payments"
-msgstr "Le portefeuille ne peut pas libérer ce paiement. Il est déjà signé, annulé ou verrouillé après une restauration. Consultez-le dans la liste des paiements."
+msgid "The wallet will not let this payment go: it is already confirmed, already cancelled, or locked after a restore. Look at it in the payments"
+msgstr "Le portefeuille ne libère pas ce paiement : il est déjà validé, déjà annulé ou verrouillé après une restauration. Consultez-le dans les paiements"
 
 #. runtime
 msgid "The wallet will not pay now: the chain is not verified yet, a payment is contested, or the fee has changed. Read the invoice again"
@@ -1866,8 +1862,8 @@ msgid "This replies to another payment"
 msgstr "Cela répond à un autre paiement"
 
 #. runtime
-msgid "This signing session has ended. Check the original payment before starting a new Slatepack."
-msgstr "Cette session de signature est terminée. Vérifiez le paiement original avant de commencer un nouveau Slatepack."
+msgid "The exchange for this payment was cut short. Check the original payment before starting a new Slatepack."
+msgstr "L’échange pour ce paiement a été interrompu. Vérifiez le paiement original avant de commencer un nouveau Slatepack."
 
 msgid "This text is too long for one QR code. Pass it on as text or as a file."
 msgstr "Ce texte est trop long pour un code QR, transmettez-le sous forme de texte ou de fichier."
@@ -2108,8 +2104,8 @@ msgstr "Attendez quelques secondes. Si le message persiste, verrouillez le porte
 msgid "Wait for Tor: send through Tor again"
 msgstr "Attendre Tor : renvoyer via Tor"
 
-msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to sign opens by itself."
-msgstr "En attente de la réponse du portefeuille à cette adresse. Cela peut prendre jusqu’à deux minutes. La fenêtre de signature s’ouvre automatiquement."
+msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to confirm opens by itself."
+msgstr "En attente de la réponse du portefeuille à cette adresse — jusqu’à deux minutes. La fenêtre de validation s’ouvre d’elle-même."
 
 msgid "Waiting for you"
 msgstr "En attente de votre action"
@@ -2379,8 +2375,8 @@ msgid "found by the search for old money · in the chain by block {}"
 msgstr "Trouvé lors de la recherche d’anciens fonds · dans la chaîne au plus tard au bloc {}"
 
 #. runtime
-msgid "from before the restore — cannot be signed, the money is reserved"
-msgstr "Préparé avant la restauration. La signature est bloquée et les fonds restent réservés."
+msgid "from before the restore — cannot be confirmed, the money is reserved"
+msgstr "d’avant la restauration — ne peut pas être validé, l’argent est réservé"
 
 msgid "grin1… — for a payment proof"
 msgstr "grin1… — pour une preuve de paiement"
@@ -2568,12 +2564,12 @@ msgid "not started"
 msgstr "non démarré"
 
 #. runtime
-msgid "of {} GRIN is signed, but Tor did not come up and it has not gone to the network — choose what to do"
-msgstr "de {} GRIN est signé, mais Tor ne s’est pas connecté. Le paiement n’a pas été envoyé au réseau. Choisissez la suite."
+msgid "of {} GRIN is ready, but Tor did not come up and it has not gone to the network — choose what to do"
+msgstr "de {} GRIN est prêt, mais Tor ne s’est pas connecté et il n’est pas parti sur le réseau — choisissez quoi faire"
 
 #. runtime
-msgid "of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be signed, the money is reserved"
-msgstr "de {} GRIN a été préparé avant la restauration du portefeuille à partir d’une ancienne copie. Le paiement ne peut pas être signé et les fonds restent réservés."
+msgid "of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be confirmed, the money is reserved"
+msgstr "de {} GRIN a été préparé avant la restauration du portefeuille depuis une ancienne copie — il ne peut pas être validé, l’argent est réservé"
 
 #. runtime
 msgid "off: you accept each payment"
@@ -2623,12 +2619,12 @@ msgid "received"
 msgstr "reçu"
 
 #. runtime
-msgid "replied to the payment of {} GRIN — your signature is needed"
-msgstr "a répondu au paiement de {} GRIN — votre signature est nécessaire"
+msgid "replied to the payment of {} GRIN — you need to confirm"
+msgstr "a répondu au paiement de {} GRIN — votre validation est nécessaire"
 
 #. runtime
-msgid "reserve released manually; a prior signature is still possible"
-msgstr "Réserve levée manuellement. Le paiement a peut-être déjà été signé."
+msgid "reserve released manually; the payment may still go through"
+msgstr "réserve levée à la main ; le paiement peut encore aboutir"
 
 #. runtime
 msgid "saving…"
@@ -2639,12 +2635,12 @@ msgid "sent a payment — look and accept?"
 msgstr "a envoyé un paiement — voir et accepter ?"
 
 #. runtime
-msgid "signed — whoever issued the invoice sends it to the network"
-msgstr "Signée — l'émetteur de la facture l'envoie au réseau"
+msgid "you confirmed — whoever issued the invoice sends it to the network"
+msgstr "validé — l’émetteur de la facture l’envoie au réseau"
 
 #. runtime
-msgid "signed, going to the network"
-msgstr "signé, envoi au réseau"
+msgid "going to the network"
+msgstr "en route vers le réseau"
 
 #. runtime
 msgid "silent"
@@ -2739,8 +2735,8 @@ msgid "verified to {}"
 msgstr "vérifié jusqu’à {}"
 
 #. runtime
-msgid "waiting for a signature"
-msgstr "en attente d’une signature"
+msgid "waiting to be confirmed"
+msgstr "en attente de validation"
 
 #. runtime
 msgid "checking the chain tip"
@@ -2751,8 +2747,8 @@ msgid "waiting for the chain"
 msgstr "en attente de la chaîne"
 
 #. runtime
-msgid "waiting for your signature"
-msgstr "En attente de votre signature"
+msgid "waiting for you to confirm"
+msgstr "en attente de votre validation"
 
 #. runtime
 msgid "waiting to be delivered"
@@ -2840,8 +2836,8 @@ msgid "{} · started {} times"
 msgstr "{} · démarré {} fois"
 
 #. runtime
-msgid "{}. A payment signed now may wait until Tor works again. You can sign and wait; sign and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not sign yet."
-msgstr "{}. Un paiement signé maintenant peut rester en attente jusqu’au rétablissement de Tor. Vous pouvez signer et attendre, signer et envoyer uniquement ce paiement en direct, désactiver Tor pour tous les paiements ou ne pas encore signer. En cas d’envoi direct, le nœud voit l’adresse de votre appareil."
+msgid "{}. A payment confirmed now may wait until Tor works again. You can confirm and wait; confirm and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not confirm yet."
+msgstr "{}. Un paiement validé maintenant peut attendre que Tor fonctionne à nouveau. Vous pouvez valider et attendre ; valider et laisser partir ce seul paiement directement — le nœud voit alors l’adresse de votre appareil ; désactiver Tor pour tous les paiements ; ou ne pas valider pour l’instant."
 
 #. runtime
 msgid "“Coffee shop”"
@@ -2990,8 +2986,8 @@ msgid "Contact delivery is unavailable. Choose manual Slatepack or review the co
 msgstr "La livraison au contact est indisponible. Choisissez Slatepack manuel ou vérifiez sa connexion."
 
 #. runtime
-msgid "Queued for {} via {}. Sign the reply under Waiting for you."
-msgstr "En attente de livraison à {} via {}. Signez la réponse dans « En attente de vous »."
+msgid "Queued for {} via {}. Confirm the payment under Waiting for you once they reply."
+msgstr "En file pour {} via {}. Après la réponse, validez le paiement dans « En attente de votre action »."
 
 #. runtime
 msgid "Enter numeric IP:port addresses. A wildcard listener needs a reachable invitation address."
@@ -3237,8 +3233,8 @@ msgid "Matched at block {}."
 msgstr "Concordance au bloc {}."
 
 #. runtime
-msgid "The peers’ chain differs from the comparison point at block {}. Automatic signing is paused."
-msgstr "La chaîne des pairs diverge du point de comparaison au bloc {}. La signature automatique est suspendue."
+msgid "The peers’ chain differs from the comparison point at block {}. Payments are not confirmed automatically for now."
+msgstr "La chaîne des pairs diffère du point de comparaison au bloc {}. La validation automatique est suspendue."
 
 #. runtime
 msgid "Transferable checkpoint"
@@ -4109,8 +4105,8 @@ msgid "In a block"
 msgstr "Dans un bloc"
 
 #. runtime
-msgid "Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed."
-msgstr "Gardez le portefeuille déverrouillé jusqu’à la réponse de {}. La signature requiert cette session."
+msgid "Keep the wallet unlocked until {} replies: otherwise the payment cannot be confirmed."
+msgstr "Gardez le portefeuille déverrouillé jusqu’à la réponse de {} : sinon le paiement ne pourra pas être validé."
 
 #. runtime
 msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
@@ -4136,42 +4132,42 @@ msgstr "Envoyer directement au réseau…"
 msgid "Sent: {}"
 msgstr "Envoyé : {}"
 
-msgid "Sign contacts' replies automatically"
-msgstr "Signer automatiquement les réponses des contacts"
+msgid "Confirm contacts' replies automatically"
+msgstr "Valider automatiquement les réponses des contacts"
 
-msgid "Sign the reply automatically"
-msgstr "Signer la réponse automatiquement"
-
-#. runtime
-msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."
-msgstr "Signé, mais pas encore envoyé au réseau : Tor ne se connecte pas. Le portefeuille réessaie."
+msgid "Confirm the reply automatically"
+msgstr "Valider la réponse automatiquement"
 
 #. runtime
-msgid "Signed · in the network"
-msgstr "Signé · sur le réseau"
+msgid "Not sent to the network yet: Tor is not connecting. The wallet keeps trying."
+msgstr "Pas encore envoyé au réseau : Tor ne se connecte pas. Le portefeuille continue d’essayer."
 
 #. runtime
-msgid "Signed · waiting for the network"
-msgstr "Signé · en attente du réseau"
+msgid "On its way · in the network"
+msgstr "En route · sur le réseau"
 
 #. runtime
-msgid "Signing session ended"
-msgstr "Session de signature terminée"
+msgid "Ready · waiting for the network"
+msgstr "Prêt · en attente du réseau"
+
+#. runtime
+msgid "The exchange was cut short"
+msgstr "L’échange a été interrompu"
 
 msgid "The money is reserved until the payment is completed or cancelled."
 msgstr "Les fonds restent réservés jusqu’à la finalisation ou l’annulation du paiement."
 
 #. runtime
-msgid "The payment did not finish: the wallet was locked before signing {}'s reply. The money is reserved."
-msgstr "Paiement non finalisé. Le portefeuille a été verrouillé avant de signer la réponse de {}. Les fonds restent réservés."
+msgid "The payment did not finish: the wallet was locked before {}'s reply was confirmed. The money is reserved."
+msgstr "Le paiement n’a pas abouti : le portefeuille a été verrouillé avant la validation de la réponse de {}. L’argent est réservé."
 
 #. runtime
 msgid "The previous payment was cancelled. The new one could not be prepared: {}"
 msgstr "Le paiement précédent a été annulé. Impossible de préparer le nouveau : {}"
 
 #. runtime
-msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
-msgstr "La réponse ne correspond pas au paiement. Demandez au contact la bonne réponse avant de signer."
+msgid "The reply did not match this payment. Ask the contact for the correct reply before confirming."
+msgstr "La réponse ne correspond pas à ce paiement. Demandez la bonne réponse au contact avant de valider."
 
 msgid "Tor bridges ›"
 msgstr "Ponts Tor ›"
@@ -4186,8 +4182,8 @@ msgid "Via Nostr directly…"
 msgstr "Directement via Nostr…"
 
 #. runtime
-msgid "We sign the reply"
-msgstr "Signature automatique de la réponse"
+msgid "The wallet will confirm it itself"
+msgstr "Le portefeuille le validera lui-même"
 
 msgid "With Tor bridges the Nostr relay cannot see your IP. With a direct connection it can. To deliver as text, send it yourself and paste the reply here."
 msgstr "Via des ponts Tor, le relais Nostr ne voit pas votre IP. En connexion directe, il la voit. Pour l’envoyer par texte, transmettez-le vous-même et collez la réponse ici."
@@ -4201,8 +4197,8 @@ msgid "Waiting for a reply from {}"
 msgstr "En attente de la réponse de {}"
 
 #. runtime
-msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
-msgstr "La réponse de {} est arrivée. Le portefeuille la signe après avoir vérifié le réseau."
+msgid "{}'s reply has arrived. The wallet will confirm it once it has checked the network."
+msgstr "La réponse de {} est arrivée. Le portefeuille la validera après avoir vérifié le réseau."
 
 msgid "The contact name was shortened to fit."
 msgstr "Le nom a été raccourci pour la liste de contacts."
@@ -4270,11 +4266,11 @@ msgid "Tor via {} · node checked"
 msgstr "Tor via {} · nœud vérifié"
 
 #. runtime
-msgid "Signed and waiting for a block. You can share this text as proof of your signature."
-msgstr "Le paiement est signé et attend un bloc. Vous pouvez partager ce texte pour prouver votre signature."
+msgid "Waiting for a block. You can share this text to show that your part is done."
+msgstr "En attente d’un bloc. Vous pouvez partager ce texte pour montrer que vous avez fait votre part."
 
-msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
-msgstr "En attente d’une connexion. Le portefeuille conserve le paiement signé dans sa file d’attente."
+msgid "Waiting for a connection. The wallet keeps this payment in its queue."
+msgstr "En attente d’une connexion. Le portefeuille garde ce paiement dans sa file."
 
 msgid "The wallet is sending directly. Grin nodes can see your IP address."
 msgstr "Le portefeuille envoie directement. Les nœuds Grin peuvent voir votre adresse IP."
@@ -4345,6 +4341,7 @@ msgstr "Les annonces sont hors ligne."
 msgid "Communication"
 msgstr "Communication"
 
+#. runtime
 msgid "Confirm"
 msgstr "Confirmer"
 
@@ -4972,8 +4969,13 @@ msgstr "La recherche de votre argent continue : le montant peut augmenter."
 msgid "B/W and Honey"
 msgstr "N&B et miel"
 
-msgid "Emerald and Ice"
-msgstr "Émeraude et glace"
+#. a colour theme
+msgid "Forest"
+msgstr "Forêt"
+
+#. the light colour theme, not a date
+msgid "Day"
+msgstr "Jour"
 
 msgid "Colour"
 msgstr "Couleur"
@@ -5009,8 +5011,8 @@ msgstr "le portefeuille les choisit"
 msgid "Choose"
 msgstr "Choisir"
 
-msgid "checks the amount and fee in the reply, then signs"
-msgstr "vérifie le montant et les frais de la réponse, puis signe"
+msgid "checks the amount and fee in the reply, then confirms by itself"
+msgstr "vérifie le montant et les frais dans la réponse, puis valide lui-même"
 
 #. runtime
 msgid "switched off"
@@ -5106,16 +5108,16 @@ msgid "Download v{} from the release page and install it over this version."
 msgstr "Téléchargez v{} depuis la page de la version et installez-la par-dessus celle-ci."
 
 #. runtime
-msgid "Tor goes through Snowflake: it works, but slower than usual."
-msgstr "Tor passe par Snowflake : cela fonctionne, mais plus lentement que d’habitude."
+msgid "Tor goes through {}: it works, but slower than usual."
+msgstr "Tor passe par {} : cela fonctionne, mais plus lentement que d’habitude."
 
 #. runtime
 msgid "connecting, up to 5 min"
 msgstr "connexion, jusqu’à 5 min"
 
 #. runtime
-msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
-msgstr "Tor passe par Snowflake : la connexion aux relais peut prendre 3 à 5 minutes. Gardez le portefeuille ouvert ; rien à faire."
+msgid "Tor goes through {}, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor passe par {} : la connexion aux relais peut prendre 3 à 5 minutes. Gardez le portefeuille ouvert ; rien à faire."
 
 #. runtime
 msgid "Through meek · very slow"
@@ -5125,8 +5127,8 @@ msgstr "Par meek · très lent"
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Via Snowflake · plus lent : Nostr peut prendre jusqu’à 5 min"
 
-msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
-msgstr "Tor passe par Snowflake. C’est plus lent : la connexion à Nostr peut prendre 3 à 5 minutes et les paiements partir plus tard."
+msgid "Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor passe par {}. C’est plus lent : la connexion à Nostr peut prendre 3 à 5 minutes et les paiements partir plus tard."
 
 msgid "Network: Tor and Nostr"
 msgstr "Réseau : Tor et Nostr"
@@ -5400,16 +5402,16 @@ msgstr "Le clavier du téléphone voit ce qui est saisi et peut s'en souvenir."
 msgid "Use the wallet's own keys"
 msgstr "Utiliser les touches du portefeuille"
 
-msgid "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."
-msgstr "Un nouveau bloc est en cours d'ajout. Vous pouvez valider maintenant : le portefeuille signe dans quelques secondes, dès que le bloc est là."
+msgid "A new block is being added. You can confirm now: the wallet finishes in a few seconds, when the block is in."
+msgstr "Un nouveau bloc est en cours d’ajout. Vous pouvez valider maintenant : le portefeuille termine dans quelques secondes, quand le bloc est en place."
 
 #. runtime
 msgid "NEW BLOCK"
 msgstr "NOUVEAU BLOC"
 
 #. runtime
-msgid "The block took longer than expected, so nothing was signed. Agree again."
-msgstr "Le bloc a mis plus de temps que prévu : rien n’a été signé. Confirmez à nouveau."
+msgid "The block took longer than expected, so nothing was confirmed. Confirm again."
+msgstr "Le bloc a pris plus de temps que prévu : rien n’a été validé. Validez à nouveau."
 
 #. runtime
 msgid "You received {} GRIN"
@@ -5724,8 +5726,8 @@ msgid "Recipient address"
 msgstr "Adresse du destinataire"
 
 #. runtime
-msgid "Send the payment text to the recipient, then paste their reply to sign."
-msgstr "Envoyez le texte du paiement au destinataire, puis collez sa réponse pour signer."
+msgid "Send the payment text to the recipient, then paste their reply to confirm the payment."
+msgstr "Envoyez le texte du paiement au destinataire, puis collez sa réponse pour valider le paiement."
 
 msgid "This request already has a payment. Check its status in Payments."
 msgstr "Un paiement existe déjà pour cette demande. Consultez son état dans les opérations."
@@ -5739,8 +5741,8 @@ msgid "Send this request to the payer. Paste their payment text in Receive."
 msgstr "Envoyez cette demande au payeur. Collez son texte de paiement dans Recevoir."
 
 #. runtime
-msgid "Return this Slatepack to the payer. They sign and submit the payment."
-msgstr "Renvoyez ce Slatepack au payeur. Il signera le paiement et le transmettra au réseau."
+msgid "Return this Slatepack to the payer. They confirm and submit the payment."
+msgstr "Renvoyez ce Slatepack au payeur. Il valide et envoie le paiement."
 
 msgid "Show saved payment text"
 msgstr "Afficher le texte enregistré"
@@ -5886,8 +5888,8 @@ msgstr "La liste de contacts garde les personnes que vous payez. Ouvrez un conta
 msgid "Where are my payments?"
 msgstr "Où sont mes paiements ?"
 
-msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."
-msgstr "Dans la liste de tous les paiements, sélectionnez une ligne pour voir le montant et le statut. Les détails techniques indiquent l’identifiant du noyau si le portefeuille le connaît. Les paiements à accepter ou à signer apparaissent dans la section des actions en attente."
+msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or confirm."
+msgstr "Dans la liste de tous les paiements, sélectionnez une ligne pour voir le montant et le statut. Les détails techniques indiquent l’identifiant du noyau si le portefeuille le connaît. Les paiements à accepter ou à valider apparaissent dans la section des actions en attente."
 
 msgid "Exchange via OrkoSwap"
 msgstr "Échange via OrkoSwap"
@@ -6742,8 +6744,8 @@ msgid "change the password, show the words"
 msgstr "changer le mot de passe, afficher les mots"
 
 #. runtime
-msgid "by hand, signing replies by itself"
-msgstr "à la main, signer les réponses tout seul"
+msgid "by hand, confirming replies by itself"
+msgstr "à la main, validation automatique des réponses"
 
 #. runtime
 msgid "the message key and the contact book"
@@ -7815,8 +7817,8 @@ msgstr "via Tor, directement à ce portefeuille"
 msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
 msgstr "Un appui sur une ligne ouvre le paiement. Masquer ne supprime rien : les entrées restent dans le fichier chiffré du portefeuille."
 
-msgid "you sign it yourself"
-msgstr "vous la signez vous-même"
+msgid "you confirm it yourself"
+msgstr "vous la validez vous-même"
 
 msgid "Name, address, amount, block"
 msgstr "Nom, adresse, montant, bloc"
@@ -7830,8 +7832,8 @@ msgstr "Reçu en 30 jours"
 msgid "Sent in 30 days"
 msgstr "Envoyé en 30 jours"
 
-msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
-msgstr "Une fois signé, le paiement ne peut plus être annulé. Gardez le portefeuille ouvert jusqu’à la signature."
+msgid "Once you confirm, the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "Une fois validé, le paiement ne peut plus être annulé. D’ici là, gardez le portefeuille déverrouillé."
 
 msgid "· did not get through Tor: {}"
 msgstr "· n’ont pas passé Tor : {}"
@@ -7858,8 +7860,8 @@ msgstr "Suivant : vérifier"
 msgid "Every operation of this wallet"
 msgstr "Toutes les opérations de ce portefeuille"
 
-msgid "signed automatically"
-msgstr "signée automatiquement"
+msgid "confirmed automatically"
+msgstr "validée automatiquement"
 
 msgid "Change the options"
 msgstr "Modifier les options"
@@ -8151,8 +8153,8 @@ msgstr "Aucun réglage sélectionné"
 msgid "Not a name: alice or alice@domain"
 msgstr "Nom invalide. Exemple : alice ou alice@domain"
 
-msgid "Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."
-msgstr "Utilisez uniquement votre sauvegarde. Le seuil de confirmations, la signature automatique et le mode d’envoi peuvent changer."
+msgid "Only use your own backup. This may change the number of block confirmations, automatic confirming of payments and delivery."
+msgstr "N’utilisez que votre propre copie. Cela peut changer le nombre de confirmations de bloc, la validation automatique des paiements et la livraison."
 
 #. runtime
 msgid "Proposed members: {}. Review and save your recipients before writing."
@@ -8756,11 +8758,11 @@ msgstr "Inscrit dans la chaîne. Aucune action requise."
 msgid "Check the chain and confirm with the other party before repeating this payment."
 msgstr "Avant de réessayer, vérifiez la chaîne et consultez l’autre partie."
 
-msgid "Reply received. Review and sign it in the wallet."
-msgstr "Réponse reçue. Vérifiez et signez dans le portefeuille."
+msgid "Reply received. Review and confirm the payment in the wallet."
+msgstr "Réponse reçue. Vérifiez et validez le paiement dans le portefeuille."
 
-msgid "Reply received. Keep the wallet unlocked for signing."
-msgstr "Réponse reçue. Gardez le portefeuille déverrouillé pour signer."
+msgid "Reply received. Keep the wallet unlocked until the payment is confirmed by you or by the wallet."
+msgstr "Réponse reçue. Gardez le portefeuille déverrouillé jusqu’à ce que vous ou le portefeuille validiez le paiement."
 
 msgid "Check Tor, then retry the same payment or share its Slatepack."
 msgstr "Vérifiez Tor. Renvoyez ce même paiement ou partagez son Slatepack."
@@ -8774,8 +8776,8 @@ msgstr "En attente de confirmation de livraison. Vérifiez la connexion."
 msgid "Waiting for a reply. For manual payments, exchange Slatepacks with the recipient."
 msgstr "En attente de réponse. Pour un paiement manuel, échangez les Slatepacks."
 
-msgid "Make sure the invoice issuer has your signed reply."
-msgstr "Vérifiez que l’émetteur de la facture a reçu votre réponse signée."
+msgid "Make sure the invoice issuer has your reply."
+msgstr "Assurez-vous que l’émetteur de la facture a bien votre réponse."
 
 msgid "A node accepted the transaction. Wait for inclusion in a block."
 msgstr "Transaction acceptée par un nœud. Attendez son inclusion dans un bloc."
@@ -8956,8 +8958,8 @@ msgid "Reply delivery and queuing are unconfirmed. Retry to send the same saved 
 msgstr "Livraison et mise en file non confirmées. Réessayez d’envoyer la même réponse enregistrée."
 
 #. runtime
-msgid "The collection was cancelled before signing. The outputs are available again."
-msgstr "Regroupement annulé avant signature. Les sorties sont à nouveau disponibles."
+msgid "The collection was cancelled before you confirmed it. The outputs are available again."
+msgstr "Le regroupement a été annulé avant la validation. Les sorties sont de nouveau disponibles."
 
 #. runtime
 msgid "The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender."
@@ -9580,8 +9582,8 @@ msgstr "Renvoyer les fonds à ce portefeuille"
 msgid "Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."
 msgstr "Un seul paiement sera confirmé. Si le paiement initial passe en premier, le destinataire reçoit les fonds. Sinon, ils vous reviennent, frais déduits."
 
-msgid "Sign self-payment"
-msgstr "Signer le paiement à moi-même"
+msgid "Confirm self-payment"
+msgstr "Valider le paiement à soi-même"
 
 msgid "Back to you"
 msgstr "Montant restitué"
@@ -10731,8 +10733,8 @@ msgid "A payment text"
 msgstr "Un texte de paiement"
 
 #. runtime
-msgid "read it and show the payment before anything is signed"
-msgstr "le lire et afficher le paiement avant toute signature"
+msgid "read it and show the payment before you confirm anything"
+msgstr "le lire et montrer le paiement avant toute validation"
 
 #. runtime
 msgid "A reply to your payment request"
@@ -10941,32 +10943,28 @@ msgid "The recipient did not reply in time"
 msgstr "Le destinataire n’a pas répondu à temps"
 
 #. runtime
-msgid "Waiting for the recipient's reply until {}"
-msgstr "En attente de la réponse du destinataire jusqu’à {}"
+msgid "Waiting for a reply until {}. The recipient has to open their wallet"
+msgstr "En attente d’une réponse jusqu’à {}. Le destinataire doit ouvrir son portefeuille"
 
 #. runtime
 msgid "Waiting for the recipient's reply"
 msgstr "En attente de la réponse du destinataire"
 
 #. runtime
-msgid "Signed"
-msgstr "Signé"
+msgid "Reply confirmed"
+msgstr "Réponse validée"
 
 #. runtime
-msgid "Your signature"
-msgstr "Votre signature"
+msgid "Confirming the reply"
+msgstr "Validation de la réponse"
 
 #. runtime
-msgid "Waiting for the verified chain to sign"
-msgstr "En attente de la chaîne vérifiée pour signer"
+msgid "The wallet is checking the chain and will then finish"
+msgstr "Le portefeuille vérifie la chaîne, puis terminera"
 
 #. runtime
-msgid "Your signature is needed"
-msgstr "Votre signature est requise"
-
-#. runtime
-msgid "The wallet signs the reply itself"
-msgstr "Le portefeuille signe lui-même la réponse"
+msgid "You need to confirm"
+msgstr "Votre validation est nécessaire"
 
 #. runtime
 msgid "Handed to the Grin network"
@@ -10985,24 +10983,24 @@ msgid "In block {}"
 msgstr "Dans le bloc {}"
 
 #. runtime
-msgid "Waiting for a block"
-msgstr "En attente d’un bloc"
+msgid "On its way. It usually takes a few minutes"
+msgstr "En route. Cela prend généralement quelques minutes"
 
 #. runtime
-msgid "{} GRIN is in reserve. Until the payment is signed, you can cancel it."
-msgstr "{} GRIN sont en réserve. Tant que le paiement n’est pas signé, vous pouvez l’annuler."
+msgid "{} GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it."
+msgstr "{} GRIN sont en réserve. Tant que ni vous ni le portefeuille n’avez validé le paiement, vous pouvez l’annuler."
 
 #. runtime
 msgid "{} GRIN is in reserve until the payment is in a block."
 msgstr "{} GRIN sont en réserve jusqu’à ce que le paiement soit dans un bloc."
 
 #. runtime
-msgid "Until the payment is signed, you can cancel it."
-msgstr "Tant que le paiement n’est pas signé, vous pouvez l’annuler."
+msgid "Until the payment is confirmed by you or by the wallet, you can cancel it."
+msgstr "Tant que ni vous ni le portefeuille n’avez validé le paiement, vous pouvez l’annuler."
 
 #. runtime
-msgid "A signed payment cannot be cancelled."
-msgstr "Un paiement signé ne peut pas être annulé."
+msgid "This payment can no longer be cancelled."
+msgstr "Ce paiement ne peut plus être annulé."
 
 msgid "You can pay and receive."
 msgstr "Vous pouvez payer et recevoir."
@@ -11066,16 +11064,20 @@ msgid "You replied to the payment"
 msgstr "Vous avez répondu au paiement"
 
 #. runtime
-msgid "Waiting for the sender to sign the payment and hand it to the network"
-msgstr "En attente que l’expéditeur signe le paiement et le transmette au réseau"
+msgid "Waiting for the sender to confirm the payment and hand it to the network"
+msgstr "En attente que l’expéditeur valide le paiement et le transmette au réseau"
 
 #. runtime
-msgid "The sender signed the payment"
-msgstr "L’expéditeur a signé le paiement"
+msgid "The sender confirmed the payment"
+msgstr "L’expéditeur a validé le paiement"
 
 #. runtime
-msgid "In block {}, gaining confirmations"
-msgstr "Dans le bloc {}, confirmations en cours"
+msgid "Almost done"
+msgstr "Presque terminé"
+
+#. runtime
+msgid "Almost done · block {}"
+msgstr "Presque terminé · bloc {}"
 
 #. runtime
 msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
@@ -11092,8 +11094,8 @@ msgstr "Le paiement est dans un bloc et devient définitif après ses confirmati
 msgid "Paid recently"
 msgstr "Payés récemment"
 
-msgid "Review and sign"
-msgstr "Vérifier et signer"
+msgid "Review and confirm"
+msgstr "Vérifier et valider"
 
 #. runtime
 msgid "the name"
@@ -11198,8 +11200,8 @@ msgstr "Messages non envoyés : {}. Ils sont conservés et ne seront pas envoyé
 msgid "Bring the settings of the window too"
 msgstr "Reprendre aussi les réglages de la fenêtre"
 
-msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
-msgstr "Langue, apparence, règles de paiement comme la signature automatique pour les contacts, et nom sur votre carte. Tous les portefeuilles de cet appareil les partagent, sauf le nom."
+msgid "Language, look, payment rules such as confirming contacts' replies automatically, and the name on your card. All wallets on this device share them, except the name."
+msgstr "Langue, apparence, règles de paiement comme la validation automatique des réponses des contacts, et le nom sur votre carte. Tous les portefeuilles de cet appareil les partagent, sauf le nom."
 
 #. runtime
 msgid "The settings are put in place when it opens."
@@ -11319,8 +11321,8 @@ msgid "The payment did not come through."
 msgstr "Le paiement n’a pas abouti."
 
 #. runtime
-msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
-msgstr "Accepté. En attente de la signature et de l’envoi par le portefeuille de l’acheteur"
+msgid "Accepted. Waiting for the buyer's wallet to confirm and send it"
+msgstr "Accepté. En attente que le portefeuille de l’acheteur le valide et l’envoie"
 
 #. runtime
 msgid "Paid · block {}"
@@ -11668,8 +11670,8 @@ msgid "This invoice would take too many small outputs at once. Collect them into
 msgstr "Cette facture demanderait trop de petites sorties à la fois. Regroupez-les d’abord en une seule, puis payez."
 
 #. runtime
-msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it if it is not signed yet."
-msgstr "Ce paiement est déjà en cours de remplacement par un autre. Attendez son issue ou annulez-le s’il n’est pas encore signé."
+msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it while the wallet still allows it."
+msgstr "Ce paiement est déjà en cours de remplacement par un autre. Attendez son issue ou annulez-le tant que le portefeuille le permet encore."
 
 msgid "I understand and want to open this copy"
 msgstr "Je comprends et je veux ouvrir cette copie"
@@ -12125,8 +12127,8 @@ msgid "16 incoming payments or invoices are not finished, and the wallet takes n
 msgstr "16 paiements entrants ou factures ne sont pas terminés et le portefeuille n'en prend pas davantage. Annulez dans « Tous les paiements » ceux dont vous n'avez plus besoin et réessayez."
 
 #. runtime
-msgid "You cancelled this invoice here. Nothing was signed. Issue a new one."
-msgstr "Vous avez annulé cette facture ici. Rien n'a été signé. Émettez-en une nouvelle."
+msgid "You cancelled this invoice here. No payment was made on it. Issue a new one."
+msgstr "Vous avez annulé cette facture ici. Aucun paiement n’a été fait dessus. Émettez-en une nouvelle."
 
 #. runtime
 msgid "A payment to this contact still waits for the reply. Wait for it or cancel the payment first."
@@ -12434,3 +12436,71 @@ msgstr "Les annonces et la plateforme d’échange, si elles sont activées, se 
 
 msgid "always on"
 msgstr "toujours affiché"
+
+#. runtime
+msgid "Wallet view"
+msgstr "Affichage du portefeuille"
+
+msgid "Simple"
+msgstr "Simple"
+
+msgid "Detailed"
+msgstr "Détaillé"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "Cela change seulement ce que montrent les fenêtres. Aucun réglage n’est activé ni désactivé."
+
+#. runtime
+msgid "simple or detailed"
+msgstr "simple ou détaillé"
+
+msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
+msgstr "Sans Tor, les paiements à l’adresse n’arrivent pas. Vous pouvez demander des GRIN à un contact."
+
+msgid "Waiting for a payment. Keep the wallet open."
+msgstr "En attente d’un paiement. Gardez le portefeuille ouvert."
+
+msgid "Payments to the address are not arriving right now."
+msgstr "Les paiements à l’adresse n’arrivent pas pour le moment."
+
+msgid "Connecting… Payments to the address will arrive once Tor is ready."
+msgstr "Connexion… Les paiements à l’adresse arriveront dès que Tor sera prêt."
+
+msgid "What cannot be spent now"
+msgstr "Ce qui ne peut pas être dépensé maintenant"
+
+msgid "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."
+msgstr "Retenu par des paiements inachevés. Si un paiement peut encore être annulé, l’annuler rend l’argent."
+
+msgid "In reserve: {} GRIN, held by unfinished payments."
+msgstr "En réserve : {} GRIN, retenus par des paiements inachevés."
+
+msgid "This contact sees your IP address."
+msgstr "Ce contact voit votre adresse IP."
+
+msgid "This contact may see your IP address."
+msgstr "Ce contact peut voir votre adresse IP."
+
+msgid "Send this one over Tor"
+msgstr "Envoyer celui-ci par Tor"
+
+msgid "The wallet is simpler now. Everything it had is in the detailed view."
+msgstr "Le portefeuille est plus simple. Tout ce qu’il avait se trouve dans la vue détaillée."
+
+msgid "Bring back the detailed view"
+msgstr "Revenir à la vue détaillée"
+
+msgid "Fix it"
+msgstr "Corriger"
+
+msgid "All details"
+msgstr "Tous les détails"
+
+msgid "More settings"
+msgstr "Plus de réglages"
+
+msgid "Fewer settings"
+msgstr "Moins de réglages"
+
+msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "Le portefeuille validera lui-même le paiement à l’arrivée de la réponse. Ensuite, il ne pourra plus être annulé. D’ici là, gardez le portefeuille déverrouillé."

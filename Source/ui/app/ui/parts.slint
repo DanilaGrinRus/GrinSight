@@ -56,9 +56,9 @@ export enum BtnSize { L, M, S }
 
 global ButtonColors {
     out property <color> tonal-bg: Theme.accent.with-alpha(0.15);
-    out property <color> tonal-text: Theme.accent;
-    out property <color> danger: #FF9A9E;
-    out property <color> danger-border: #7A2E33;
+    out property <color> tonal-text: Theme.link;
+    out property <color> danger: Theme.danger-text;
+    out property <color> danger-border: Theme.danger-line;
 }
 
 // Keep depth inside the rim. Slint 1.19 expands a root drop shadow at every
@@ -72,10 +72,10 @@ component SoftDepth inherits Rectangle {
     in property <bool> hovered;
     border-radius: root.radius;
     background: root.down
-        ? @linear-gradient(180deg, #00000054 0%, #00000022 14%, #0000000a 85%, #ffffff15 100%)
+        ? Theme.press-depth
         : root.bright
-            ? @linear-gradient(180deg, #ffffff98 0%, #ffffff42 4%, #ffffff09 47%, #00000010 93%, #00000062 100%)
-            : @linear-gradient(180deg, root.hovered ? #ffffff4c : #ffffff36 0%, root.hovered ? #ffffff20 : #ffffff16 5%, #ffffff08 87%, #00000042 100%);
+            ? Theme.gloss-bright
+            : root.hovered ? Theme.gloss-hover : Theme.gloss;
 }
 
 // Slint expands an inherited component in each specialised control. Keep
@@ -193,10 +193,10 @@ export component Btn inherits Rectangle {
     in property <bool> danger-filled;
     in property <bool> danger-quiet;
     in property <color> ink: Theme.text;
-    in property <color> foreground: !root.enabled && !root.busy ? Theme.disabled-fg : root.kind == BtnKind.primary ? Theme.on-accent
+    in property <color> foreground: !root.enabled && !root.busy ? Theme.disabled-fg : root.kind == BtnKind.primary ? Theme.on-fill
         : root.kind == BtnKind.tonal ? ButtonColors.tonal-text
-        : root.kind == BtnKind.text ? (Theme.accent)
-        : root.kind == BtnKind.danger ? (root.danger-filled ? white : ButtonColors.danger) : root.ink;
+        : root.kind == BtnKind.text ? Theme.link
+        : root.kind == BtnKind.danger ? (root.danger-filled ? Theme.on-danger : ButtonColors.danger) : root.ink;
     out property <bool> focused: focus.has-focus;
     out property <bool> hovered: touch.has-hover;
     out property <length> caption-height: face.caption-height;
@@ -230,16 +230,16 @@ export component Btn inherits Rectangle {
     accessible-enabled: root.interactive;
     accessible-action-default => { root.activate(); }
     background: !root.enabled && !root.busy ? Theme.disabled-bg : root.kind == BtnKind.primary ? (touch.pressed && !root.hold-to-activate
-            ? (Theme.accent.darker(0.12))
-            : touch.has-hover && !root.holding ? (Theme.accent.brighter(0.08)) : Theme.accent)
+            ? (Theme.accent-fill.darker(0.12))
+            : touch.has-hover && !root.holding ? (Theme.accent-fill.brighter(0.08)) : Theme.accent-fill)
         : root.kind == BtnKind.tonal ? ButtonColors.tonal-bg
-        : root.kind == BtnKind.danger && root.danger-filled ? #D93A40
+        : root.kind == BtnKind.danger && root.danger-filled ? Theme.danger-fill
         : root.interactive && touch.has-hover ? Theme.soft
         : root.kind == BtnKind.outline && root.raised ? Theme.card : transparent;
     border-color: focus.has-focus && root.interactive ? Theme.accent
         : !root.enabled && !root.busy ? transparent
         : root.kind == BtnKind.danger && !root.danger-quiet && !root.danger-filled ? ButtonColors.danger-border
-        : root.kind == BtnKind.outline ? (Theme.line-strong) : transparent;
+        : root.kind == BtnKind.outline ? (Theme.line-strong) : root.kind == BtnKind.primary ? Theme.fill-edge : transparent;
 
     face := BtnFace {
         x: 0px;
@@ -382,7 +382,7 @@ export component ToggleChip inherits Btn {
     min-height: max(Device.phone ? 44px : 36px, root.caption-height + 8px);
     border-color: root.focused ? Theme.accent : !root.enabled ? transparent
         : root.selected ? (root.warning ? Theme.warn : transparent) : Theme.line;
-    background: !root.enabled ? Theme.disabled-bg : root.selected ? (root.warning ? #2A2108 : ButtonColors.tonal-bg)
+    background: !root.enabled ? Theme.disabled-bg : root.selected ? (root.warning ? Theme.warn-well : ButtonColors.tonal-bg)
         : root.hovered ? Theme.soft : transparent;
     foreground: !root.enabled ? Theme.disabled-fg : root.selected ? (root.warning ? Theme.warn : ButtonColors.tonal-text) : Theme.text;
     accessible-checkable: true;
@@ -611,7 +611,7 @@ export component StepBar inherits HorizontalLayout {
         horizontal-stretch: 1;
         border-radius: root.thick / 2;
         background: root.done || i + 1 < root.step ? Theme.state-ok
-            : i + 1 == root.step ? (root.broken ? #E5534B : Theme.warn)
+            : i + 1 == root.step ? (root.broken ? Theme.step-broken : Theme.warn)
             : Theme.line-strong;
     }
 }

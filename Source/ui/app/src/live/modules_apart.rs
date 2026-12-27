@@ -678,6 +678,7 @@ mod tests {
             app.window().set_size(slint::PhysicalSize::new(if phone { 360 } else { 1280 }, 850));
             let center = app.global::<ConnectionCheck>();
             center.set_available(true);
+            app.global::<crate::ui::Settings>().set_detailed(true);
             center.set_center_open(true);
             let ui = app.global::<Gszkr>();
             // The panel refreshes every three seconds. A slow render must
@@ -1036,6 +1037,8 @@ mod tests {
             }
             Ok(())
         };
+        // the parts of the money stand under the amount in the detailed view
+        app.global::<crate::ui::Settings>().set_detailed(true);
         crate::live::show_money(&app, Some((7_500_000_000, 0, 0, 0, false)));
         frames(3);
         // With problems listed the header says so instead of the time the check took

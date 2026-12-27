@@ -183,8 +183,8 @@ struct TorCheckView: View {
                 }
             case .found(let found):
                 Text(Say.found(found)).fixedSize(horizontal: false, vertical: true)
-                if found.way == .snowflake && found.total > 0 {
-                    Hint(L("Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."))
+                if found.way == .snowflake || found.way == .meek, found.total > 0 {
+                    Hint(L("Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.", Say.way(found.way)))
                 }
                 if found.apply == .ask && session.connection?.isDirect == true {
                     WorkButton(L("Tor is available again via {}. Back to Tor?", Say.way(found.way))) { await tor.apply(found) }

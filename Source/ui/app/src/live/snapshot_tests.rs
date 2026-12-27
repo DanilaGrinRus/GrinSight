@@ -967,7 +967,7 @@ fn a_payment_taken_back_says_so() -> Result<(), Box<dyn std::error::Error>> {
     // O60: the doubt about Tor reaches the window to sign, with the ways out
     let down = crate::sync::Facts { answered: true, transport: crate::sync::Part { configured: true, phase: "down".into(), ..crate::sync::Part::default() }, ..crate::sync::Facts::default() };
     apply(&app, View { sync: down.clone(), ..View::default() });
-    assert!(app.get_sign_tor_doubt().starts_with("Tor is not working on this device now. A payment signed now may wait"), "{}", app.get_sign_tor_doubt());
+    assert!(app.get_sign_tor_doubt().starts_with("Tor is not working on this device now. A payment confirmed now may wait"), "{}", app.get_sign_tor_doubt());
     assert!(!app.get_sign_bridges_offered(), "there is no probe helper on this test setup");
     apply(&app, View { sync: crate::sync::Facts { tor_off: true, ..down.clone() }, ..View::default() });
     assert_eq!(app.get_sign_tor_doubt(), "");

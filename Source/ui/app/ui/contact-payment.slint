@@ -88,7 +88,7 @@ export component ContactPaymentCard inherits Card {
         }
         if root.payment.sign: Btn {
             kind: tonal;
-            text: @tr("Sign");
+            text: @tr("Confirm");
             clicked => { root.action(root.payment.op, 7); }
         }
         if root.payment.retry: Btn {

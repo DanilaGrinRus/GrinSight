@@ -30,7 +30,7 @@ export component ModulesWindow inherits Rectangle {
     // in a window of its own: no dimmed page around it, the card fills it
     in property <bool> apart;
     private property <bool> shown: Marketplace.board-shown;
-    background: root.apart ? Theme.backdrop : #000000b0;
+    background: root.apart ? Theme.backdrop : Theme.scrim-deep;
     // the board feed runs while this window shows the board
     changed shown => { root.sync(); }
     init => { root.sync(); }

@@ -211,7 +211,7 @@ pub(super) fn show_connection(app: &App, view: &View) {
     if app.global::<crate::ui::Lamps>().get_tor_tone() == 1 {
         connection::tor_came_up(app);
     }
-    slow_tor(app, !view.sync.tor_off && connection::snowflake_in_use());
+    slow_tor(app, connection::slow_bridge().filter(|_| !view.sync.tor_off));
     if view.sync.nostr_off && app.global::<crate::ui::Glaux>().get_enabled()
         && app.global::<crate::ui::Glaux>().get_route() == "direct" {
         app.set_tor_line(tr("Nostr is off. GlauxMail contacts use a direct connection.", "Nostr выключен. Связь с контактами GlauxMail идёт напрямую.").into());

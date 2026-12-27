@@ -25,10 +25,12 @@ final class WindowOutput {
 
     private static final class Entry {
         final byte[] line;
+        final boolean answer;
         final BooleanSupplier stillCurrent;
 
-        Entry(byte[] line, BooleanSupplier stillCurrent) {
+        Entry(byte[] line, boolean answer, BooleanSupplier stillCurrent) {
             this.line = line;
+            this.answer = answer;
             this.stillCurrent = stillCurrent;
         }
     }
@@ -37,7 +39,9 @@ final class WindowOutput {
     private final Runnable disconnect;
     private final long answerLimit;
     private final ArrayDeque<Entry> waiting = new ArrayDeque<>();
-    private long waitingBytes;
+    // Counted apart: a long conversation on its way must not cost the owner an event.
+    private long answerBytes;
+    private long eventBytes;
     private long dropped;
     private boolean closed;
 
@@ -54,10 +58,12 @@ final class WindowOutput {
     void write(byte[] line, Kind kind, BooleanSupplier stillCurrent) {
         boolean overflow = false;
         synchronized (this) {
-            long limit = kind == Kind.ANSWER ? answerLimit : kind == Kind.EVENT ? EVENT_LIMIT : CHAIN_LIMIT;
-            if (!closed && waitingBytes + line.length <= limit) {
-                waiting.add(new Entry(line, stillCurrent));
-                waitingBytes += line.length;
+            boolean answer = kind == Kind.ANSWER;
+            long limit = answer ? answerLimit : kind == Kind.EVENT ? EVENT_LIMIT : CHAIN_LIMIT;
+            if (!closed && (answer ? answerBytes : eventBytes) + line.length <= limit) {
+                waiting.add(new Entry(line, answer, stillCurrent));
+                if (answer) answerBytes += line.length;
+                else eventBytes += line.length;
                 notifyAll();
                 return;
             }
@@ -77,7 +83,8 @@ final class WindowOutput {
         closed = true;
         for (Entry entry : waiting) Arrays.fill(entry.line, (byte) 0);
         waiting.clear();
-        waitingBytes = 0;
+        answerBytes = 0;
+        eventBytes = 0;
         notifyAll();
     }
 
@@ -108,7 +115,10 @@ final class WindowOutput {
                     synchronized (this) {
                         Arrays.fill(entry.line, (byte) 0);
                         // close() has already counted everything out
-                        if (!closed) waitingBytes -= entry.line.length;
+                        if (!closed) {
+                            if (entry.answer) answerBytes -= entry.line.length;
+                            else eventBytes -= entry.line.length;
+                        }
                     }
                 }
             }

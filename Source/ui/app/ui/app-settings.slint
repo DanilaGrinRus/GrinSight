@@ -20,7 +20,7 @@ import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns } from "settin
 export component WalletStatusChip inherits Chip {
     in property <bool> verified;
     fg: verified ? Theme.state-ok : Theme.text;
-    fill: verified ? #3DDC971A : Theme.line;
+    fill: verified ? Theme.verified-well : Theme.line;
     height: 24px;
 }
 
@@ -309,6 +309,26 @@ export component SettingsSection inherits Card {
     }
 }
 
+component ViewChoice inherits VerticalLayout {
+    spacing: 6px;
+    title := Heading { text: @tr("Wallet view"); font-size: 14px; font-weight: 700; }
+    Segmented {
+        for detailed[i] in [false, true]: view-option := Segment {
+            row: 0;
+            col: i;
+            min-width: 0px;
+            preferred-width: 0px;
+            horizontal-stretch: 1;
+            wrap-label: true;
+            text: detailed ? @tr("Detailed") : @tr("Simple");
+            accessible-label: title.text + " · " + self.text;
+            selected: Settings.detailed == detailed;
+            clicked => { Settings.detailed = detailed; Settings.view-news = false; Settings.save(); }
+        }
+    }
+    Muted { text: @tr("This changes only what the windows show. No setting is switched on or off."); wrap: word-wrap; font-size: 12px; }
+}
+
 component RendererChoice inherits VerticalLayout {
     private property <bool> failed;
     spacing: 6px;
@@ -393,6 +413,7 @@ export component SettingsSheet inherits Sheet {
     // The line asked for one part of the settings
     init => {
         if Commands.settings-pane >= 0 {
+            root.more-rows = true;
             root.category = Commands.settings-pane == 1 ? SettingsCategory.security
                 : Commands.settings-pane == 2 ? SettingsCategory.network
                 : Commands.settings-pane == 3 ? SettingsCategory.payments
@@ -401,10 +422,17 @@ export component SettingsSheet inherits Sheet {
         }
         Commands.settings-pane = -1;
     }
+    // Simple view: settings rarely needed wait at the end of their section.
+    // One that the owner has changed is always in sight, and a search that
+    // leads here opens them all.
+    private property <bool> more-rows;
+    private property <bool> all-rows: Settings.detailed || root.more-rows;
+    private property <bool> rare-here: root.category == SettingsCategory.network ? ConnectionCheck.available && !ConnectionCheck.blocked
+        : root.category == SettingsCategory.payments ? !Settings.by-hand || (root.live && !Settings.other-coins-enabled)
+        : root.category == SettingsCategory.recovery ? root.live && (root.checkpoint-has-waypoint || root.checkpoint-can-decline || root.checkpoint-can-retry) : false;
     private property <bool> more-copies;
     private property <bool> narrow: root.width < 670px;
     private property <int> category-columns: !root.narrow ? 1 : root.width < 500px ? 2 : 3;
-    private property <bool> compact-palette: root.width < 520px || (!root.narrow && root.width < 750px);
     title: @tr("Settings");
     card-width: 820px;
     row-spacing: 10px;
@@ -442,7 +470,7 @@ export component SettingsSheet inherits Sheet {
                     state: item.state;
                     selected: root.category == item.pane;
                     horizontal-stretch: 1;
-                    clicked => { root.category = item.pane; }
+                    clicked => { root.category = item.pane; root.more-rows = false; }
                 }
             }
         }
@@ -458,14 +486,15 @@ export component SettingsSheet inherits Sheet {
             // ── Appearance
             if root.category == SettingsCategory.appearance: VerticalLayout {
                 spacing: 16px;
+                ViewChoice { }
                 RowGroup {
                     caption: @tr("Colour");
                     GridLayout {
                         padding: 8px;
                         spacing: 8px;
-                        for t[i] in [Tint.aurora, Tint.honey, Tint.emerald]: tile := Rectangle {
-                            row: root.compact-palette ? i : 0;
-                            col: root.compact-palette ? 0 : i;
+                        for t[i] in [Tint.aurora, Tint.forest, Tint.day, Tint.honey]: tile := Rectangle {
+                            row: floor(i / 2);
+                            col: mod(i, 2);
                             min-width: 0px;
                             preferred-width: 0px;
                             private property <string> label: Theme.label-for(t);
@@ -490,7 +519,7 @@ export component SettingsSheet inherits Sheet {
                                         border-radius: 10px;
                                         background: Theme.swatch(t);
                                         border-width: 1px;
-                                        border-color: #ffffff36;
+                                        border-color: Theme.swatch-edge;
                                     }
                                 }
                                 Text { text: tile.label; overflow: elide; color: Theme.text; font-size: 12px; horizontal-alignment: center; }
@@ -595,8 +624,8 @@ export component SettingsSheet inherits Sheet {
                         detail: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr;
                         clicked => { root.network-center(); }
                     }
-                    if ConnectionCheck.available: RowLine { }
-                    if ConnectionCheck.available: SwitchRow {
+                    if ConnectionCheck.available && (root.all-rows || ConnectionCheck.blocked): RowLine { }
+                    if ConnectionCheck.available && (root.all-rows || ConnectionCheck.blocked): SwitchRow {
                         sign: Icons.bridge;
                         title: @tr("Start with bridges where Tor is blocked");
                         detail: @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission.");
@@ -618,18 +647,18 @@ export component SettingsSheet inherits Sheet {
                 spacing: 16px;
                 RowGroup {
                     caption: @tr("Sending");
-                    send-by-hand := SwitchRow {
+                    if root.all-rows || Settings.by-hand: send-by-hand := SwitchRow {
                         sign: RowSigns.hand;
                         title: @tr("Always send by hand");
                         detail: @tr("Every payment is a Slatepack text you pass on yourself; the wallet delivers none by itself. Receiving does not change.");
                         on: Settings.by-hand;
                         toggled(v) => { Settings.by-hand = v; Settings.save(); }
                     }
-                    RowLine { }
+                    if root.all-rows || Settings.by-hand: RowLine { }
                     SwitchRow {
                         sign: RowSigns.sign-reply;
-                        title: @tr("Sign contacts' replies automatically");
-                        detail: @tr("checks the amount and fee in the reply, then signs");
+                        title: @tr("Confirm contacts' replies automatically");
+                        detail: @tr("checks the amount and fee in the reply, then confirms by itself");
                         on: Settings.auto-finalize-contacts;
                         toggled(v) => { Settings.auto-finalize-contacts = v; Settings.save(); }
                     }
@@ -650,21 +679,6 @@ export component SettingsSheet inherits Sheet {
                         detail: Settings.notices-muted ? @tr("Notices are off: they are kept in the journals, no counters") : @tr("Notices are on");
                         on: !Settings.notices-muted;
                         toggled(v) => { Settings.notices-muted = !v; Settings.save(); }
-                    }
-                }
-                if root.live: RowGroup {
-                    caption: @tr("Other networks");
-                    SwitchRow {
-                        sign: RowSigns.coins;
-                        title: @tr("Show addresses for other networks");
-                        on: Settings.other-coins-enabled;
-                        toggled(v) => { Settings.other-coins-enabled = v; Settings.save(); }
-                    }
-                    if Settings.other-coins-enabled: RowLine { }
-                    if Settings.other-coins-enabled: LinkRow {
-                        sign: RowSigns.receive;
-                        title: @tr("Receive other coins");
-                        clicked => { root.open(24); }
                     }
                 }
                 if root.live: RowGroup {
@@ -695,6 +709,21 @@ export component SettingsSheet inherits Sheet {
                         sign: RowSigns.coins;
                         title: @tr("Open miner payouts");
                         clicked => { root.open(30); }
+                    }
+                }
+                if root.live && (root.all-rows || Settings.other-coins-enabled): RowGroup {
+                    caption: @tr("Other networks");
+                    SwitchRow {
+                        sign: RowSigns.coins;
+                        title: @tr("Show addresses for other networks");
+                        on: Settings.other-coins-enabled;
+                        toggled(v) => { Settings.other-coins-enabled = v; Settings.save(); }
+                    }
+                    if Settings.other-coins-enabled: RowLine { }
+                    if Settings.other-coins-enabled: LinkRow {
+                        sign: RowSigns.receive;
+                        title: @tr("Receive other coins");
+                        clicked => { root.open(24); }
                     }
                 }
             }
@@ -787,7 +816,7 @@ export component SettingsSheet inherits Sheet {
                     Btn { kind: primary; size: S; text: @tr("Bring them back"); clicked => { Marketplace.backup("restore", false); } }
                 }
                 // what earlier versions left behind: shown only while it exists
-                if root.live && (root.checkpoint-has-waypoint || root.checkpoint-can-decline || root.checkpoint-can-retry): RowGroup {
+                if root.all-rows && root.live && (root.checkpoint-has-waypoint || root.checkpoint-can-decline || root.checkpoint-can-retry): RowGroup {
                     caption: @tr("Checkpoint");
                     if root.available && root.checkpoint-has-waypoint: LinkRow {
                         title: @tr("Remove comparison point");
@@ -855,6 +884,16 @@ export component SettingsSheet inherits Sheet {
                     }
                 }
                 if !ReleaseNews.available: Muted { text: @tr("Update settings are unavailable in this build."); }
+            }
+
+            // The simple view keeps the rare settings of a section behind one press
+            if !Settings.detailed && root.rare-here: HorizontalLayout {
+                alignment: start;
+                more-settings := Btn {
+                    size: S; kind: text; link-arrow: !root.more-rows;
+                    text: root.more-rows ? @tr("Fewer settings") : @tr("More settings");
+                    clicked => { root.more-rows = !root.more-rows; }
+                }
             }
         }
     }

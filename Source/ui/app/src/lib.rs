@@ -63,6 +63,10 @@ mod pointer_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod card_tests;
 #[cfg(all(test, feature = "layout-audit"))]
+mod theme_tests;
+#[cfg(all(test, feature = "layout-audit"))]
+mod view_tests;
+#[cfg(all(test, feature = "layout-audit"))]
 mod send_contact_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod marketplace_layout_tests;
@@ -271,22 +275,24 @@ fn theme_word(name: ThemeName) -> &'static str {
     }
 }
 
-// Keep old preference and backup spellings readable. Save the three
-// canonical values, all of which are understood by earlier clients.
+// Old spellings stay readable in the settings and in a transfer file. Versions
+// up to 0.6.5 skip "forest" and "day" and open in Aurora.
 fn saved_tint(word: &str) -> Option<ui::Tint> {
     match word {
-        "cyan" | "ice" | "emerald" => Some(ui::Tint::Emerald),
+        "forest" | "emerald" | "cyan" | "ice" => Some(ui::Tint::Forest),
         "honey" | "vivid" | "mono" => Some(ui::Tint::Honey),
         "aurora" => Some(ui::Tint::Aurora),
+        "day" => Some(ui::Tint::Day),
         _ => None,
     }
 }
 
 fn tint_word(tint: ui::Tint) -> &'static str {
     match tint {
-        ui::Tint::Emerald => "emerald",
-        ui::Tint::Honey | ui::Tint::Mono => "honey",
+        ui::Tint::Honey => "honey",
         ui::Tint::Aurora => "aurora",
+        ui::Tint::Forest => "forest",
+        ui::Tint::Day => "day",
     }
 }
 
@@ -361,7 +367,7 @@ const UI_FIELDS: &[&str] = &[
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
-    "copy-checked",
+    "copy-checked", "view",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -471,7 +477,7 @@ fn replace_ui_preferences(path: &Path, values: UiPreferences) -> std::io::Result
 /// Backups exclude onboarding progress and device-local visibility choices.
 const BACKUP_SETTINGS: &[&str] = &[
     "lang", "tint", "interface", "delivery", "auto-finalize-contacts", "requisites",
-    "received", "gather", "problems", "other-coins", "card-name", "card-name-ask",
+    "received", "gather", "problems", "other-coins", "card-name", "card-name-ask", "view",
 ];
 
 /// Reject unknown keys, control characters and out-of-range values before import.
@@ -484,12 +490,14 @@ pub(crate) fn backup_setting_ok(line: &str) -> bool {
             "received" => value.parse::<u64>().is_ok_and(|n| (1..=1000).contains(&n)),
             "interface" => matches!(value, "instrument" | "flow"),
             "requisites" | "problems" => matches!(value, "collapsed" | "expanded"),
+            "view" => matches!(value, "simple" | "detailed"),
             _ => true,
         })
 }
 
+/// The view stays out: up to 0.6.5 a copy with a line it does not know is refused whole.
 pub(crate) fn backup_settings(app: &App) -> Vec<String> {
-    ui_preferences(app).into_iter().filter(|(name, _)| BACKUP_SETTINGS.contains(name))
+    ui_preferences(app).into_iter().filter(|(name, _)| BACKUP_SETTINGS.contains(name) && *name != "view")
         .map(|(name, value)| format!("{name}={value}")).filter(|line| backup_setting_ok(line)).collect()
 }
 
@@ -524,6 +532,7 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
             ("gather", word) => { set_gather(word == "on"); true }
             ("problems", word) => { settings.set_problems_collapsed(word == "collapsed"); true }
             ("other-coins", word) => { settings.set_other_coins_enabled(word == "on"); true }
+            ("view", word) => { settings.set_detailed(word == "detailed"); true }
             ("card-name", chosen) => card_name_kept(chosen).map(|chosen| settings.set_card_name(chosen.into())).is_some(),
             ("card-name-ask", word) => { settings.set_card_name_no_ask(word == "off"); true }
             _ => false,
@@ -547,6 +556,8 @@ fn a_backup_carries_only_its_own_settings() {
     assert!(!backup_setting_ok("auto-finalize-contacts=invalid"));
     assert!(!backup_setting_ok("received=0"));
     assert!(!backup_setting_ok("delivery=unknown"));
+    assert!(backup_setting_ok("view=detailed") && backup_setting_ok("view=simple"));
+    assert!(!backup_setting_ok("view=on"));
     assert!(!backup_setting_ok("card-name=a\nb"));
 }
 
@@ -575,6 +586,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     values.insert("miner", if settings.get_miner_enabled() { "on" } else { "off" }.into());
     if let Some(least) = live::miner::least_kept(settings.get_miner_least().as_str()) { values.insert("miner-least", least); }
     if let Some(rig) = live::miner::rig_kept(settings.get_miner_rig().as_str()) { values.insert("miner-rig", rig); }
+    values.insert("view", if settings.get_detailed() { "detailed" } else if settings.get_view_news() { "new" } else { "simple" }.into());
     values.insert("till", if settings.get_till_enabled() { "on" } else { "off" }.into());
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
@@ -616,6 +628,10 @@ fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPrefere
                 latest.remove(key);
             }
         }
+    }
+    // The view is always written: its absence means a file of an earlier version.
+    if let Some(view) = desired.get("view") {
+        latest.entry("view").or_insert_with(|| view.clone());
     }
     // Convert legacy palettes without overriding a newer choice on disk.
     if desired.contains_key("look") {
@@ -909,6 +925,10 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut screenshots: Option<&'static str> = None;
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
+        // Versions up to 0.6.5 had one view and wrote no word of it. A file of
+        // this version has the word from its first save (`merge_ui_preferences`).
+        let mut lines = text.lines().map(str::trim);
+        app.global::<Settings>().set_view_news(lines.clone().any(|line| line.starts_with("lang=")) && !lines.any(|line| line.starts_with("view=")));
         for line in text.lines().take(UI_FIELDS.len()) {
             match line.trim() {
                 word if word.starts_with("lang=") => language = word.strip_prefix("lang=").and_then(language::known),
@@ -933,6 +953,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                         app.global::<Settings>().set_miner_rig(rig.into());
                     }
                 }
+                "view=detailed" => app.global::<Settings>().set_detailed(true),
+                "view=new" => app.global::<Settings>().set_view_news(true),
                 "till=on" => app.global::<Settings>().set_till_enabled(true),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
@@ -1058,7 +1080,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.6.5";
+pub const APP_VERSION: &str = "0.6.5T";
 
 /// Prevent line breaks within grouped numbers such as "4 143 734".
 pub(crate) fn whole_numbers(text: &str) -> String {

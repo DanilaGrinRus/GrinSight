@@ -250,7 +250,7 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     app.set_sheet(0);
     app.set_waiting(model(Vec::new()));
     app.set_ops(model(vec![
-        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: "−0.50".into(), tone: 2, show: true, cancel: true, cancelled: false },
+        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for you to confirm", "ждёт вашего подтверждения").into(), amount: "−0.50".into(), tone: 2, show: true, cancel: true, cancelled: false },
         Op { who: name(tr("Paul", "Павел")), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: "−2.00".into(), tone: 2, show: true, cancel: false, cancelled: false },
         Op { who: tr("Incoming", "Входящий").into(), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: "+0.06".into(), tone: 1, show: false, cancel: false, cancelled: false },
     ]));
@@ -299,7 +299,7 @@ fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Re
     live::wire_composer_helpers(app);
     live::wire_commands(app);
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    app.global::<Theme>().set_tint(ui::Tint::Mono);
+    app.global::<Theme>().set_tint(ui::Tint::Honey);
     app.global::<Device>().set_phone(false);
     let market = app.global::<ui::Marketplace>();
     market.set_board_available(true);
@@ -373,7 +373,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
     // The wallet draws only Прибор now, in its tints
     app.global::<Theme>().set_name(ThemeName::Instrument);
     // This build draws the stream, in black and white
-    app.global::<Theme>().set_tint(ui::Tint::Mono);
+    app.global::<Theme>().set_tint(ui::Tint::Honey);
     let market = app.global::<ui::Marketplace>();
     let id = SharedString::from("01".repeat(32));
     for language in ["en", "ru"] {
@@ -1013,7 +1013,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         draw(&window, &dir.join(format!("{tag}{what}-instrument.bmp")))?;
     }
     // Прибор in its other colours
-    for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Aurora, "aurora"), (ui::Tint::Emerald, "emerald")] {
+    for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Aurora, "aurora"), (ui::Tint::Day, "day"), (ui::Tint::Forest, "forest")] {
         app.global::<Theme>().set_tint(tint);
         for (page, sheet, what) in [(0, 0, "login"), (1, 0, "main"), (1, 1, "send"), (1, 16, "settings")] {
             app.set_page(page);
@@ -1024,7 +1024,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         }
     }
     app.set_sheet(0);
-    app.global::<Theme>().set_tint(ui::Tint::Emerald);
+    app.global::<Theme>().set_tint(ui::Tint::Forest);
     // «Ask for GRIN» next to a contact, and «Send GRIN» with a contact chosen
     app.set_page(1);
     app.global::<ui::InvoiceFor>().set_name(tr("Anna", "Аня").into());
@@ -1044,10 +1044,10 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         let lamps = app.global::<ui::Lamps>();
         lamps.set_nostr_tone(3);
         lamps.set_nostr_hint(SharedString::new());
-        live::slow_tor(&app, true);
+        live::slow_tor(&app, Some("Snowflake"));
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("main-snowflake.bmp"))?;
-        live::slow_tor(&app, false);
+        live::slow_tor(&app, None);
         show_sync(&app, &sample_facts(), &sample_journal());
     }
     if args.host.is_none() {
@@ -1360,45 +1360,45 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
             ("steps-waiting", line(
                 tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
-                 step(tr("Waiting for the recipient's reply until 29.12 14:30", "Ждём ответ получателя до 29.12 14:30"), 3),
-                 step(tr("Your signature", "Ваша подпись"), 0),
+                 step(tr("Waiting for a reply until 29.12 14:30. The recipient has to open their wallet", "Ждём ответа до 29.12 14:30. Получателю нужно открыть кошелёк"), 3),
+                 step(tr("Confirming the reply", "Подтверждение ответа"), 0),
                  step(tr("The Grin network", "Сеть Grin"), 0),
                  step(tr("In a block", "В блоке"), 0)],
-                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                tr("2.00 GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),
                 true, "2.00")),
             ("steps-yours", line(
-                tr("waiting for your signature", "ждёт вашей подписи"),
+                tr("waiting for you to confirm", "ждёт вашего подтверждения"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
                  step(tr("The recipient replied", "Получатель ответил"), 1),
-                 step(tr("Your signature is needed", "Нужна ваша подпись"), 2),
+                 step(tr("You need to confirm", "Нужно ваше подтверждение"), 2),
                  step(tr("The Grin network", "Сеть Grin"), 0),
                  step(tr("In a block", "В блоке"), 0)],
-                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                tr("2.00 GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),
                 true, "2.00")),
             ("steps-network", line(
-                tr("Signed · in the network", "Подписано · в сети"),
+                tr("On its way · in the network", "В пути · в сети"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
                  step(tr("The recipient replied", "Получатель ответил"), 1),
-                 step(tr("Signed", "Подписано"), 1),
+                 step(tr("Reply confirmed", "Ответ подтверждён"), 1),
                  step(tr("Handed to the Grin network", "Передано в сеть Grin"), 1),
-                 step(tr("Waiting for a block", "Ждём блок"), 3)],
+                 step(tr("On its way. It usually takes a few minutes", "В пути. Обычно это несколько минут"), 3)],
                 tr("2.00 GRIN is in reserve until the payment is in a block.", "В резерве 2.00 GRIN, пока платёж не попадёт в блок."),
                 false, "2.00")),
             ("steps-expired", line(
                 tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
                  step(tr("The recipient did not reply by 29.12 14:30", "Получатель не ответил до 29.12 14:30"), 4),
-                 step(tr("Your signature", "Ваша подпись"), 0),
+                 step(tr("Confirming the reply", "Подтверждение ответа"), 0),
                  step(tr("The Grin network", "Сеть Grin"), 0),
                  step(tr("In a block", "В блоке"), 0)],
-                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                tr("2.00 GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),
                 true, "2.00")),
             ("steps-incoming", ui::OpLine {
                 incoming: true, amount: "+1.50".into(), cancel: false,
                 ..line(
                     tr("not in a block yet", "ещё не в блоке"),
                     [step(tr("You replied to the payment", "Вы ответили на платёж"), 1),
-                     step(tr("Waiting for the sender to sign the payment and hand it to the network", "Ждём, пока отправитель подпишет платёж и передаст его в сеть"), 3),
+                     step(tr("Waiting for the sender to confirm the payment and hand it to the network", "Ждём, пока отправитель подтвердит платёж и передаст его в сеть"), 3),
                      step(tr("In a block", "В блоке"), 0),
                      ui::PaymentStep::default(), ui::PaymentStep::default()],
                     tr("The money arrives when the payment is in a block.", "Деньги придут, когда платёж попадёт в блок."),
@@ -1420,7 +1420,7 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
                 let shown = |text: &str| i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, text).next().is_some();
                 assert!(shown(row.step_3.text.as_str()) && shown(row.steps_note.as_str()), "{lang} {width} {name}");
                 // the review before signing is offered only where the move is the owner's
-                assert_eq!(shown(tr("Review and sign", "Проверить и подписать")), *name == "steps-yours", "{lang} {width} {name}");
+                assert_eq!(shown(tr("Review and confirm", "Проверить и подтвердить")), *name == "steps-yours", "{lang} {width} {name}");
             }
             app.set_op_detail(-1);
         }
@@ -1430,6 +1430,119 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
 
 /// The main screen on a phone says the whole state in one word.
 /// Pictures of the three states, with synthetic data and no host.
+/// Six screens in each theme, on a phone and on a computer
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    set_language(&app, "ru");
+    fill_sample(&app);
+    fill_sample_sheets(&app);
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    app.global::<ui::Welcome>().set_open(false);
+    app.global::<ui::Settings>().set_first_steps_hidden(true);
+    app.set_wallet_name("Основной".into());
+    app.set_network("Testnet".into());
+    app.set_address_full(crate::SAMPLE_ADDRESS.into());
+    app.set_page(1);
+    app.set_verified_good(true);
+    app.set_verified_chip("Синхронизирован".into());
+    app.set_tor_on(true);
+    app.set_nostr_on(true);
+    app.set_addr_good(true);
+    app.set_addr_tone(1);
+    app.set_link_good(true);
+    app.set_waiting(model(vec![ui::Waiting { who: "Аня".into(), what: "5 GRIN".into(), action: "Проверить".into(), second: "".into() }]));
+    app.set_all_ops(model([("Борис", "+12.00"), ("Аня", "−1.50"), ("Вера", "+0.75")].into_iter().map(|(who, amount)| ui::OpLine {
+        who: who.into(), sub: "В блоке".into(), amount: amount.into(), incoming: amount.starts_with('+'), day: "Сегодня".into(),
+        ..Default::default()
+    }).collect()));
+    let lamps = app.global::<ui::Lamps>();
+    lamps.set_tor("Подключено".into());
+    lamps.set_tor_tone(1);
+    lamps.set_nostr("Подключено".into());
+    lamps.set_nostr_tone(1);
+    lamps.set_nostr_configured("direct".into());
+    lamps.set_nostr_route("direct".into());
+    lamps.set_chain_running(true);
+    lamps.set_chain_verified(true);
+    let check = app.global::<ui::ConnectionCheck>();
+    check.set_available(true);
+    check.set_uses_tor(true);
+    check.set_route_profile(2);
+    check.set_nostr_direct(true);
+    let market = app.global::<ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    market.set_board_phase("ready".into());
+    market.set_board_route("tor".into());
+    market.set_feed_state("ready".into());
+    market.set_exchange_available(true);
+    market.set_exchange_enabled(true);
+    market.set_exchange_ready(true);
+    market.set_exchange_phase("ready".into());
+    market.set_exchange_route("direct".into());
+    market.set_signed_in(true);
+    market.set_can_trade(true);
+    market.set_can_order(true);
+    market.set_can_deposit(true);
+    market.set_can_withdraw(true);
+    sample_market(&market);
+    let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
+        id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
+        price: price.into(), place: place.into(), search: title.into(), ..Default::default()
+    };
+    market.set_feed(model(vec![
+        listing("02", "Меняю GRIN на BTC", "До 1000 GRIN по рыночному курсу.", "trade", "", "Бангкок"),
+        listing("03", "Настольная лампа", "Рабочая лампа с регулируемой стойкой.", "sell", "0.50", "Москва"),
+        listing("04", "Ремонт велосипедов", "Приеду со своим инструментом.", "services", "12", "Казань"),
+    ]));
+    for (name, tint) in [("aurora", ui::Tint::Aurora), ("forest", ui::Tint::Forest), ("day", ui::Tint::Day)] {
+        app.global::<Theme>().set_tint(tint);
+        for (width, height) in [(360, 800), (1280, 860)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            let shot = |what: &str| {
+                // the switches and the marks reach their colours
+                for _ in 0..6 {
+                    slint::platform::update_timers_and_animations();
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                }
+                draw(&window, &dir.join(format!("{name}-{width}-{what}.bmp")))
+            };
+            shot("1-main")?;
+            // a window opened over another returns to it: each is closed first
+            for (sheet, what) in [(1, "2-send"), (4, "3-receive")] {
+                app.set_sheet(sheet);
+                shot(what)?;
+                app.set_sheet(0);
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                assert_eq!(app.get_sheet(), 0, "{name} {width} {what}");
+            }
+            app.global::<crate::ui::Settings>().set_detailed(true);
+            check.set_center_open(true);
+            shot("4-map")?;
+            check.set_center_open(false);
+            market.set_modules_open(true);
+            market.set_modules_view(1);
+            market.set_tab(1);
+            shot("5-board")?;
+            market.set_tab(0);
+            market.set_modules_open(false);
+            market.set_exchange_open(true);
+            shot("6-exchange")?;
+            market.set_exchange_open(false);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
@@ -2350,7 +2463,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
             amount: amount.into(), incoming: amount.starts_with('+'), day: tr("Today","Сегодня").into(),
             ..Default::default()
         }).collect()));
-        for (scheme,tint) in [("aurora",ui::Tint::Aurora), ("honey",ui::Tint::Honey), ("ice",ui::Tint::Emerald)] {
+        for (scheme,tint) in [("aurora",ui::Tint::Aurora), ("forest",ui::Tint::Forest), ("day",ui::Tint::Day), ("honey",ui::Tint::Honey)] {
             theme.set_tint(tint);
             for (width,height) in [(360,800),(600,850),(760,850),(1000,850),(1440,900)] {
                 app.global::<Device>().set_phone(width == 360);

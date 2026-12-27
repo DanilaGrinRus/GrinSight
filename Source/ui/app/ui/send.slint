@@ -1,7 +1,7 @@
 import { FormError, Divider, Card, Btn, Choice, Heading, Muted, Ask, Explained, OutLine, Icons, Icon, BtnKind, Segmented, Segment, ToggleChip } from "parts.slint";
 import { ContactRoutes } from "contact-routes.slint";
 import { PaymentMethods, PayRoute } from "people.slint";
-import { Theme, Device, Settings, Glaux, Find, Lamps, Pasted } from "theme.slint";
+import { Theme, Device, Settings, Glaux, Find, Lamps, Pasted, Money } from "theme.slint";
 import { Field, Sheet } from "flows.slint";
 
 global PaymentContactRoute {
@@ -179,6 +179,17 @@ export component SendSheet inherits Sheet {
     }
     private property <string> contact-channel: root.over-tor ? @tr("grin1 over Tor") : PaymentContactRoute.label(root.contact-glaux);
     private property <bool> nostr-direct: root.contact-chosen && !root.over-tor && !root.contact-glaux && Lamps.nostr-payment-route == "direct";
+    // Who learns this device's IP address from this payment, in one line; empty when nobody does
+    private property <string> ip-line: root.nostr-direct ? @tr("The relay sees your IP address.")
+        : root.contact-chosen && !root.over-tor && root.contact-glaux && Glaux.route == "direct" ? @tr("This contact sees your IP address.")
+        : root.contact-chosen && !root.over-tor && root.contact-glaux && Glaux.route == "auto"
+            && !(root.to < ContactRoutes.rows.length && ContactRoutes.rows[root.to].i2p) ? @tr("This contact may see your IP address.") : "";
+    // Tor instead, for this payment only: offered when it works right now, silent otherwise
+    private property <bool> tor-once: root.ip-line != "" && !root.retrying && !root.by-hand
+        && root.saved-address != "" && root.tor-address && root.address-up;
+    private property <string> way-line: root.over-tor ? @tr("The recipient's wallet must be open now.")
+        : root.contact-glaux ? @tr("The payment goes straight from wallet to wallet.")
+        : @tr("The payment waits for the recipient for up to 7 days.");
     private property <bool> by-itself: root.contact-chosen && PayRoute.chosen(root.to) == ""
         && PayRoute.automatic(root.to, root.address-up) == (root.over-tor ? "Tor" : root.contact-glaux ? "GlauxMail" : "Nostr");
     private property <bool> known-person: root.to < ContactRoutes.rows.length
@@ -495,13 +506,20 @@ export component SendSheet inherits Sheet {
             }
         }
     }
-    if (root.on1 || root.on2) && root.one-field && root.selected-delivery && !root.listing: VerticalLayout {
+    if (root.on1 || root.on2 || (root.stepped && root.step == 3)) && root.one-field && root.selected-delivery && !root.listing: VerticalLayout {
         spacing: 4px;
         way-note := Muted {
-            text: root.over-tor ? @tr("The recipient's wallet must be open now.")
-                : root.contact-glaux ? @tr("The payment goes straight from wallet to wallet.")
-                : @tr("The payment waits for the recipient for up to 7 days.") + (root.nostr-direct ? " " + @tr("The relay sees your IP address.") : "");
+            text: root.way-line + (root.ip-line != "" ? " " + root.ip-line : "");
             wrap: word-wrap;
+        }
+        if root.tor-once: HorizontalLayout {
+            alignment: start;
+            tor-this-time := Btn {
+                size: S; kind: BtnKind.text; link-arrow: false;
+                text: @tr("Send this one over Tor");
+                enabled: !root.busy;
+                clicked => { root.over-tor = true; }
+            }
         }
         if !root.known-person && !root.check-code-mismatch: Muted {
             text: @tr("You have not compared the six words with this contact yet. Do it before a large payment.");
@@ -516,7 +534,7 @@ export component SendSheet inherits Sheet {
     }
     if root.on1 && (root.to == -2) && !root.listing && !(root.one-field && !root.ways-open && root.address == ""): Field {
         label: @tr("Recipient's address");
-        help: @tr("The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies.");
+        help: @tr("The payment goes over Tor straight to the wallet at this address. You confirm it when that wallet replies.");
         hint: @tr("grin1… — the wallet there must be open"); plain: true; read-only: root.busy; text <=> root.address;
     }
     if root.on1 && (root.to == -1) && !root.listing && !(root.one-field && !root.ways-open && root.address == ""): Field {
@@ -554,12 +572,17 @@ export component SendSheet inherits Sheet {
     // Reserve touch targets for the percentage shortcuts, even with long translations.
     // The amount and "Send all" are enough for an ordinary payment. The rest
     // waits here, and stays open while outputs are being chosen by hand.
-    in-out property <bool> extra-open;
+    in-out property <bool> extra-open: Settings.detailed;
     private property <bool> extra: root.retrying || root.extra-open || root.choosing;
     private property <bool> tight-shares: root.width < 480px;
     if root.on2 && !root.retrying && root.tight-shares: Muted {
         text: @tr("Available ") + root.spendable + " GRIN";
         font-size: 12px;
+    }
+    // Money held by other payments is the usual reason of a shortage: said at once
+    if root.on2 && !root.retrying && Money.has-parts && Money.has-reserved: held-note := Muted {
+        text: @tr("In reserve: {} GRIN, held by unfinished payments.", Money.reserved);
+        font-size: 12px; wrap: word-wrap;
     }
     if root.on2 && (!root.retrying): HorizontalLayout {
         spacing: 6px;
@@ -622,7 +645,7 @@ export component SendSheet inherits Sheet {
         more-options := Btn {
             size: S;
             kind: BtnKind.text;
-            link-arrow: false;
+            link-arrow: !root.extra;
             text: root.extra ? @tr("Fewer options") : @tr("More options");
             enabled: !root.busy && !root.choosing;
             clicked => { root.extra-open = !root.extra-open; }
@@ -658,8 +681,8 @@ export component SendSheet inherits Sheet {
     if root.on2 && root.extra && (root.selected-delivery && !root.over-tor): HorizontalLayout {
         spacing: 6px;
         alignment: start;
-        flow-sign := ToggleChip { text: @tr("Sign the reply automatically"); selected: root.sign-automatically; enabled: !root.busy; clicked => { root.sign-automatically = !root.sign-automatically; } }
-        if root.sign-automatically: Muted { text: @tr("checks the amount and fee in the reply, then signs"); font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+        flow-sign := ToggleChip { text: @tr("Confirm the reply automatically"); selected: root.sign-automatically; enabled: !root.busy; clicked => { root.sign-automatically = !root.sign-automatically; } }
+        if root.sign-automatically: Muted { text: @tr("checks the amount and fee in the reply, then confirms by itself"); font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
     }
     // To an exchange account on Gate: the MEMO is the decimals of the amount
     // it belongs to the amount and stands among its options
@@ -794,7 +817,7 @@ export component SendSheet inherits Sheet {
                 HorizontalLayout { Muted { text: @tr("Automatic fee"); font-size: 13px; horizontal-stretch: 1; } Text { text: root.auto-fee ? @tr("yes") : @tr("no"); color: Theme.text; font-size: 13px; } }
                 HorizontalLayout { Muted { text: @tr("Outputs to pay with"); font-size: 13px; horizontal-stretch: 1; } Text { text: root.choosing && root.picked-sum != "" ? @tr("Chosen: ") + root.picked-sum + " GRIN" : @tr("the wallet picks them"); color: Theme.text; font-size: 13px; } }
                 if root.over-tor: Muted { text: root.saved-address; wrap: char-wrap; }
-                if root.selected-delivery: HorizontalLayout { Muted { text: @tr("The reply"); font-size: 13px; horizontal-stretch: 1; } Text { text: !root.over-tor && root.sign-automatically ? @tr("signed automatically") : @tr("you sign it yourself"); color: Theme.text; font-size: 13px; } }
+                if root.selected-delivery: HorizontalLayout { Muted { text: @tr("The reply"); font-size: 13px; horizontal-stretch: 1; } Text { text: !root.over-tor && root.sign-automatically ? @tr("confirmed automatically") : @tr("you confirm it yourself"); color: Theme.text; font-size: 13px; } }
             }
             HorizontalLayout { alignment: start; Btn { size: S; kind: text; text: @tr("Change the options"); enabled: !root.busy; clicked => { root.step = 2; } } }
         }
@@ -806,7 +829,10 @@ export component SendSheet inherits Sheet {
             padding: 12px;
             spacing: 10px;
             Icon { sign: Icons.caution; size: 17px; tint: Theme.warn; }
-            Text { text: @tr("Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."); color: Theme.warn; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
+            Text {
+                text: root.selected-delivery && !root.over-tor && root.sign-automatically
+                    ? @tr("The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then.")
+                    : @tr("Once you confirm, the payment cannot be cancelled. Keep the wallet unlocked until then."); color: Theme.warn; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; }
         }
     }
     if root.error != "": FormError { text: root.error; }
@@ -830,7 +856,7 @@ export component SendSheet inherits Sheet {
     if root.stepped && root.step == 1 && root.one-field: HorizontalLayout {
         alignment: center;
         ways-link := Btn {
-            size: S; kind: BtnKind.text; link-arrow: false;
+            size: S; kind: BtnKind.text; link-arrow: !root.ways-open;
             text: root.ways-open ? @tr("Hide the ways of delivery") : @tr("Another way of delivery");
             enabled: !root.busy;
             clicked => { root.ways-open = !root.ways-open; }
@@ -868,5 +894,5 @@ export component SendSheet inherits Sheet {
         } }
       }
     }
-    if !root.stepped && root.amount != "": Muted { text: @tr("Do not close or lock the wallet until this payment is signed."); font-size: 11px; horizontal-alignment: center; }
+    if !root.stepped && root.amount != "": Muted { text: @tr("Do not close or lock the wallet until this payment is confirmed by you or by the wallet."); font-size: 11px; horizontal-alignment: center; }
 }

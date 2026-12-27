@@ -157,7 +157,7 @@ export component OutputsSheet inherits Sheet {
             if root.plan != "": HorizontalLayout {
                 spacing: 8px;
                 alignment: start;
-                Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Signing…"); text: @tr("Collect"); enabled: !root.busy; clicked => { if (!root.busy) { root.collect-do(); } } }
+                Btn { kind: primary; size: L; busy: root.busy; busy-text: @tr("Confirming…"); text: @tr("Collect"); enabled: !root.busy; clicked => { if (!root.busy) { root.collect-do(); } } }
                 Btn { size: S; text: @tr("Cancel"); enabled: !root.busy; clicked => { if (!root.busy) { root.collect-cancel(); } } }
             }
             if root.done != "": Text { text: root.done; color: Theme.state-ok; font-size: 13px; wrap: word-wrap; }

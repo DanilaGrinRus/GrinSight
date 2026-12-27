@@ -149,22 +149,20 @@ pub(super) fn recipient_for(app: &App, index: i32) -> i32 {
     if app.global::<crate::ui::Settings>().get_by_hand() { -1 } else { index }
 }
 
-/// Tor through Snowflake is slow: the lamps say so, and while the
+/// Tor through Snowflake or meek is slow: the lamps say so, and while the
 /// message service is still connecting, that it can take minutes.
-pub(crate) fn slow_tor(app: &App, snowflake: bool) {
+pub(crate) fn slow_tor(app: &App, bridge: Option<&str>) {
     let lamps = app.global::<crate::ui::Lamps>();
-    lamps.set_snowflake(snowflake);
-    if !snowflake {
-        return;
-    }
-    lamps.set_tor_hint(format!("{} {}", lamps.get_tor_hint(), tr(
-        "Tor goes through Snowflake: it works, but slower than usual.",
-        "Tor идёт через Snowflake: это работает, но медленнее обычного.")).into());
+    lamps.set_slow_bridge(bridge.unwrap_or_default().into());
+    let Some(bridge) = bridge else { return };
+    lamps.set_tor_hint(format!("{} {}", lamps.get_tor_hint(), fill(tr(
+        "Tor goes through {}: it works, but slower than usual.",
+        "Tor идёт через {}: это работает, но медленнее обычного."), &[bridge])).into());
     if lamps.get_nostr_tone() == 3 {
         lamps.set_nostr(tr("connecting, up to 5 min", "подключается, до 5 мин").into());
-        lamps.set_nostr_hint(tr(
-            "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done.",
-            "Tor идёт через Snowflake, поэтому подключение к релеям может занять 3–5 минут. Держите кошелёк открытым, ничего делать не нужно.").into());
+        lamps.set_nostr_hint(fill(tr(
+            "Tor goes through {}, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done.",
+            "Tor идёт через {}, поэтому подключение к релеям может занять 3–5 минут. Держите кошелёк открытым, ничего делать не нужно."), &[bridge]).into());
     }
 }
 

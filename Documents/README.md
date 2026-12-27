@@ -1,8 +1,8 @@
 # GrinSight · Документация / Documentation
 
-[Русский](../README.ru.md) · [English](../README.md) · [Скачать 0.6.5 / Download 0.6.5](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5)
+[Русский](../README.ru.md) · [English](../README.md) · [Скачать 0.6.5T / Download 0.6.5T](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T)
 
-## Кошелёк 0.6.5 / Using 0.6.5
+## Кошелёк 0.6.5T / Using 0.6.5T
 
 | Русский | English |
 | --- | --- |
@@ -18,6 +18,7 @@
 
 | Статус / Status | Русский | English |
 | --- | --- | --- |
+| 0.6.5T · Выпущена / Released | [Простой вид и связь на Android](RELEASE-0.6.5T.md#ru) | [Simple view and a steady connection on Android](RELEASE-0.6.5T.md#en) |
 | 0.6.5 · Выпущена / Released | [Безопасность и простой интерфейс](RELEASE-0.6.5.md#ru) | [Security and a simpler interface](RELEASE-0.6.5.md#en) |
 | 0.6.4 · Выпущена / Released | [Майнерам и кассе](RELEASE-0.6.4.md#ru) | [For miners and the till](RELEASE-0.6.4.md#en) |
 | 0.6.3 · Выпущена / Released | [Касса и сделки исправлены](RELEASE-0.6.3.md#ru) | [Till and deals fixed](RELEASE-0.6.3.md#en) |

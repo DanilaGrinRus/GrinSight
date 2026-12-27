@@ -1177,7 +1177,7 @@ export component ContactsSheet inherits Sheet {
         Muted { text: @tr("Paste the text of the file, or take it from the wallet’s folder. Contacts the wallet has stay as they are; messages come back marked “from the archive”."); font-size: 12px; }
         TextBox { label: @tr("Text of the book"); with-files: true; text <=> root.book-text; box-height: 110px; }
         Choice { text: @tr("Restore settings from this file"); chosen: root.take-settings; clicked => { root.take-settings = !root.take-settings; } }
-        if root.take-settings: Muted { text: @tr("Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."); font-size: 12px; }
+        if root.take-settings: Muted { text: @tr("Only use your own backup. This may change the number of block confirmations, automatic confirming of payments and delivery."); font-size: 12px; }
         Field { label: @tr("Password of the file, if it has one"); password-field: true; text <=> root.book-password; input-height: 42px; }
         // A sealed book may carry a message key; it is put into this wallet only for its password
         Field {
@@ -1416,8 +1416,8 @@ export component LinkCard inherits Card {
                 }
             }
         }
-        if Lamps.snowflake: Text {
-            text: @tr("Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.");
+        if Lamps.slow-bridge != "": Text {
+            text: @tr("Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.", Lamps.slow-bridge);
             color: Theme.muted;
             font-size: 12px;
             wrap: word-wrap;

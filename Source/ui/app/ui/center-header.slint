@@ -56,6 +56,8 @@ component Sections inherits Rectangle {
 
 export component CenterHeader inherits Rectangle {
     in property <int> tab;
+    // the state alone, without the sections (simple view)
+    in property <bool> quiet;
     in property <bool> masked;
     callback navigate(int);
     callback toggle-mask();
@@ -106,12 +108,12 @@ export component CenterHeader inherits Rectangle {
                 min-width: 0px;
                 overflow: elide;
             }
-            if root.wide: Sections {
+            if root.wide && !root.quiet: Sections {
                 tab: root.tab;
                 width: min(600px, root.width * 0.435);
                 navigate(i) => { root.navigate(i); }
             }
-            if root.tab != 5: Tool {
+            if root.tab != 5 && !root.quiet: Tool {
                 says: root.masked ? @tr("Show addresses") : @tr("Hide addresses");
                 sign: root.masked ? Icons.eye-off : Icons.eye;
                 clicked => { root.toggle-mask(); }
@@ -130,7 +132,7 @@ export component CenterHeader inherits Rectangle {
             }
             Tool { sign: Icons.close; says: @tr("Close"); clicked => { root.close(); } }
         }
-        if !root.wide: Sections {
+        if !root.wide && !root.quiet: Sections {
             tab: root.tab;
             compact: root.compact;
             navigate(i) => { root.navigate(i); }

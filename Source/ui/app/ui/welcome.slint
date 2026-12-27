@@ -173,7 +173,7 @@ export component WelcomeSheet inherits Rectangle {
         x: root.width - self.width - 12px;
         y: root.height - self.height - 12px;
         drop-shadow-blur: 24px;
-        drop-shadow-color: #00000080;
+        drop-shadow-color: Theme.cast-float;
         background: Theme.bg;
         border-radius: Theme.corner(20px);
         border-width: 1px;
@@ -348,8 +348,8 @@ export component WelcomeSheet inherits Rectangle {
                                 toggled(v) => { root.set-auto(v); }
                             }
                             WelcomeSwitch {
-                                title: @tr("Sign the reply automatically");
-                                detail: @tr("checks the amount and fee in the reply, then signs");
+                                title: @tr("Confirm the reply automatically");
+                                detail: @tr("checks the amount and fee in the reply, then confirms by itself");
                                 on: Settings.auto-finalize-contacts;
                                 toggled(v) => { Settings.auto-finalize-contacts = v; Settings.save(); }
                             }

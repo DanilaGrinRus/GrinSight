@@ -676,7 +676,7 @@ export component WaysSheet inherits Rectangle {
     callback make-key();
     private property <bool> wide: root.width >= 640px;
     function done() { Onboarding.ways-open = false; }
-    background: #05060899;
+    background: Theme.scrim-ways;
     accessible-role: groupbox;
     accessible-label: @tr("Three ways to pay");
     TouchArea { }

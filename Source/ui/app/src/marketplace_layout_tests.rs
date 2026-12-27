@@ -187,6 +187,7 @@ fn record_map_requests(app: &App) -> std::rc::Rc<std::cell::Cell<i32>> {
     app.global::<Marketplace>().on_network_center(move |service| {
         record.set(service);
         if let Some(app) = weak.upgrade() {
+            app.global::<crate::ui::Settings>().set_detailed(true);
             app.global::<crate::ui::ConnectionCheck>().set_center_open(true);
         }
     });
@@ -1686,7 +1687,7 @@ fn an_unfinished_payment_is_stopped_from_its_own_line() -> Result<(), Box<dyn st
     app.set_signing_soon(true);
     app.set_sheet(3);
     paint();
-    assert!(ElementHandle::find_by_accessible_label(&app, "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in.").next().is_some());
+    assert!(ElementHandle::find_by_accessible_label(&app, "A new block is being added. You can confirm now: the wallet finishes in a few seconds, when the block is in.").next().is_some());
     assert!(ElementHandle::find_by_accessible_label(&app, "Waiting for verification up to the chain tip.").next().is_none());
     app.set_signing_soon(false);
     paint();

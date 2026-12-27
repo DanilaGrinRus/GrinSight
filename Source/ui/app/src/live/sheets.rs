@@ -135,7 +135,7 @@ pub(super) fn open_sign(app: &App, flow: SendFlow, reply: Option<String>) {
                 Ok(values) => values,
                 Err(e) => return refuse(say(&e)),
             };
-            let invalid = || refuse(tr("Cannot verify signing details", "Не удалось проверить данные для подписи").into());
+            let invalid = || refuse(tr("Cannot verify the details of this payment", "Не удалось проверить данные этого платежа").into());
             let testnet = match status.get("network").and_then(Value::as_str) {
                 Some("test") => true,
                 Some("main") => false,
@@ -539,7 +539,7 @@ pub(super) fn take_send_attempt(slot: &mut Option<SendAttempt>, attempt: &Arc<()
 /// What the window says once a payment went to an address over Tor.
 #[allow(non_snake_case)]
 pub(super) fn TOR_SENT_NOTE() -> &'static str {
-    tr("The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you sign it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand.", "Платёж ушёл через Tor кошельку по этому адресу. Когда он ответит — сразу, если принимает платежи сам, иначе когда его владелец согласится, — платёж появится в «Ждут вас», там вы его подпишете. Если Tor не дойдёт, причина будет в «Неполадках»; этот же текст тогда можно передать вручную.")
+    tr("The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you confirm it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand.", "Платёж ушёл через Tor кошельку по этому адресу. Когда он ответит — сразу, если принимает платежи сам, иначе когда его владелец согласится, — платёж появится в «Ждут вас», там вы его подтвердите. Если Tor не дойдёт, причина будет в «Неполадках»; этот же текст тогда можно передать вручную.")
 }
 
 pub(super) fn wire_sheets(app: &App) {
@@ -848,7 +848,7 @@ pub(super) fn wire_sheets(app: &App) {
                             app.set_page(1);
                         } else if delivered {
                             let who = who.unwrap_or_default();
-                            let note = tr("Queued for {} via {}. Sign the reply under Waiting for you.", "В очереди на доставку контакту {} через {}. Подпишите ответ в разделе «Ждут вас».");
+                            let note = tr("Queued for {} via {}. Confirm the payment under Waiting for you once they reply.", "В очереди на доставку контакту {} через {}. Когда придёт ответ, подтвердите платёж в разделе «Ждут вас».");
                             show_out(app, tr("Payment prepared", "Платёж подготовлен"), &fill(note, &[&who, delivery_label]), &slate, false);
                             app.set_out_needs_session(true);
                         } else if let Some(posted) = posted {
@@ -865,7 +865,7 @@ pub(super) fn wire_sheets(app: &App) {
                             }
                             app.set_out_can_tor(true);
                         } else {
-                            show_out(app, tr("Pass on to the recipient", "Передайте получателю"), tr("Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is signed or cancelled.", "Отправьте этот текст получателю любым способом. Он вставит его в свой кошелёк и пришлёт ответ — вставьте ответ ниже. Деньги зарезервированы, пока платёж не подписан или не отменён."), &slate, true);
+                            show_out(app, tr("Pass on to the recipient", "Передайте получателю"), tr("Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled.", "Отправьте этот текст получателю любым способом. Он вставит его в свой кошелёк и пришлёт ответ — вставьте ответ ниже. Деньги зарезервированы, пока платёж не попадёт в блок или вы его не отмените."), &slate, true);
                         }
                     }
                 }

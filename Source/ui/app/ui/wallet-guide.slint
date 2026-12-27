@@ -65,7 +65,7 @@ export global WalletGuideData {
         },
         {
             title: @tr("Where are my payments?"),
-            answer: @tr("Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."),
+            answer: @tr("Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or confirm."),
             action: @tr("All payments"), go: 21, shown: true,
         },
         {
@@ -174,7 +174,7 @@ export component WalletGuide inherits Rectangle {
     private property <bool> reading;
     private property <length> inset: root.width < 480px ? 12px : 18px;
     private property <GuideTopic> topic: WalletGuideData.topics[WalletGuideData.chosen];
-    background: #000000b0;
+    background: Theme.scrim-deep;
     function go(where: int) {
         WalletGuideData.open = false;
         root.show(where);

@@ -449,16 +449,19 @@ impl Node {
         if transfer_waited {
             self.tend_history_transfer(now);
         }
+        // Blocks are asked for in bursts with a short gap: first in the round,
+        // they would take every turn of a fast peer. The rest goes before them;
+        // its longer gap leaves the blocks several turns after each of its own.
         if self.body_turn {
             self.tend_blocks(now);
-            self.tend_state(now);
-        } else {
-            self.tend_state(now);
-            self.tend_blocks(now);
         }
+        self.tend_state(now);
         self.tend_old(now);
         self.tend_rolling(now);
         self.tend_kernel_history(now);
+        if !self.body_turn {
+            self.tend_blocks(now);
+        }
         self.tend_sums(now);
         if !transfer_waited {
             self.tend_history_transfer(now);

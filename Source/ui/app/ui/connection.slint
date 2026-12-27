@@ -33,13 +33,14 @@ export component WaysToCheck inherits VerticalLayout {
     if !root.compact: WalletCheckBox { enabled: root.enabled; text: @tr("obfs4 bridges"); checked <=> ConnectionCheck.try-obfs4; }
     if !root.compact: WalletCheckBox { enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
     if !root.compact: WalletCheckBox { enabled: root.enabled; text: "meek"; checked <=> ConnectionCheck.try-meek; }
-    if root.compact: HorizontalLayout {
+    // five in one row fit only a wide window; a phone takes them in pairs
+    if root.compact: GridLayout {
         spacing: 6px;
-        WalletCheckBox { enabled: root.enabled; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
-        WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
-        WalletCheckBox { enabled: root.enabled; text: "obfs4"; checked <=> ConnectionCheck.try-obfs4; }
-        WalletCheckBox { enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
-        WalletCheckBox { enabled: root.enabled; text: "meek"; checked <=> ConnectionCheck.try-meek; }
+        WalletCheckBox { row: root.width < 520px ? 0 : 0; col: root.width < 520px ? 0 : 0; enabled: root.enabled; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
+        WalletCheckBox { row: root.width < 520px ? 0 : 0; col: root.width < 520px ? 1 : 1; enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
+        WalletCheckBox { row: root.width < 520px ? 1 : 0; col: root.width < 520px ? 0 : 2; enabled: root.enabled; text: "obfs4"; checked <=> ConnectionCheck.try-obfs4; }
+        WalletCheckBox { row: root.width < 520px ? 1 : 0; col: root.width < 520px ? 1 : 3; enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
+        WalletCheckBox { row: root.width < 520px ? 2 : 0; col: root.width < 520px ? 0 : 4; enabled: root.enabled; text: "meek"; checked <=> ConnectionCheck.try-meek; }
     }
     if ConnectionCheck.try-webtunnel: WalletCheckBox {
         enabled: root.enabled;
@@ -128,9 +129,9 @@ export component ConnectionSetupCard inherits Card {
                 : @tr("Connection set up: {} · relays: {} of {}", ConnectionCheck.setup-way, ConnectionCheck.relay-answered, ConnectionCheck.relay-total);
             wrap: word-wrap;
         }
-        // Tor found only through Snowflake: slower, and Nostr takes minutes
-        if ConnectionCheck.setup-stage == SetupStage.success && ConnectionCheck.setup-way == "Snowflake" && ConnectionCheck.relay-total > 0: Text {
-            text: @tr("Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.");
+        // Tor found only through Snowflake or meek: slower, and Nostr takes minutes
+        if ConnectionCheck.setup-stage == SetupStage.success && (ConnectionCheck.setup-way == "Snowflake" || ConnectionCheck.setup-way == "meek") && ConnectionCheck.relay-total > 0: Text {
+            text: @tr("Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.", ConnectionCheck.setup-way);
             color: Theme.muted;
             font-size: 13px;
             wrap: word-wrap;

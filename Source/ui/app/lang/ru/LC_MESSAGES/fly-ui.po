@@ -210,14 +210,14 @@ msgstr "Переписка"
 msgid "Repeat the password"
 msgstr "Повторите пароль"
 
-msgid "Sign and send"
-msgstr "Подписать и отправить"
+msgid "Confirm and send"
+msgstr "Подтвердить и отправить"
 
-msgid "Sign the payment"
-msgstr "Подписать платёж"
+msgid "Confirm the payment"
+msgstr "Подтвердить платёж"
 
-msgid "Signing…"
-msgstr "Подписываю…"
+msgid "Confirming…"
+msgstr "Подтверждаю…"
 
 msgid "Show the words again"
 msgstr "Показать слова ещё раз"
@@ -375,8 +375,8 @@ msgstr "Счёт выставлен на"
 msgid "An invoice does not say who issued it. Pay only an invoice you were expecting."
 msgstr "В счёте не сказано, кто его выставил. Платите только по счёту, которого ждали."
 
-msgid "Once signed, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
-msgstr "После подписи платёж отменить нельзя. Ответ вы передаёте тому, кто выставил счёт: он завершает платёж и отправляет его в сеть."
+msgid "Once you confirm, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
+msgstr "Когда вы подтвердите платёж, отменить его будет нельзя. Ответ вы передаёте тому, кто выставил счёт: он завершает платёж и отправляет его в сеть."
 
 msgid "Do not pay"
 msgstr "Не платить"
@@ -384,8 +384,8 @@ msgstr "Не платить"
 msgid "Review the payment reserve"
 msgstr "Проверка резерва платежа"
 
-msgid "If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."
-msgstr "Если снять резерв, а платёж был подписан, тот, у кого он есть, всё ещё может отправить его в сеть — и деньги уйдут. Снимайте резерв, только если знаете, что платёж не подписывался, или спросив получателя."
+msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
+msgstr "Если снять резерв, а платёж уже подтвердили вы или сам кошелёк, тот, у кого он есть, всё ещё может отправить его в сеть — и деньги уйдут. Снимайте резерв, только если точно знаете, что ни вы, ни кошелёк его не подтверждали, или спросив получателя."
 
 msgid "The payment history records a manual release of the reserve."
 msgstr "В истории платежа будет указано, что резерв снят вручную."
@@ -441,8 +441,8 @@ msgstr "grin1… — кошелёк по этому адресу должен б
 msgid "Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."
 msgstr "На главном экране выбрана доставка «Вручную»: контакты и Tor здесь не предлагаются."
 
-msgid "The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."
-msgstr "Платёж уйдёт через Tor прямо кошельку по этому адресу. Вы подпишете его, когда тот кошелёк ответит."
+msgid "The payment goes over Tor straight to the wallet at this address. You confirm it when that wallet replies."
+msgstr "Платёж уйдёт через Tor прямо кошельку по этому адресу. Вы подтвердите его, когда тот кошелёк ответит."
 
 msgid "You pass the text on yourself and paste the reply. An invoice is paid from “Receive”: paste its text there."
 msgstr "Текст вы передаёте сами и вставляете ответ. Счёт оплачивается из «Получить»: вставьте его текст там."
@@ -450,8 +450,8 @@ msgstr "Текст вы передаёте сами и вставляете от
 msgid "Your address. A payment sent to it over Tor arrives by itself while the wallet is open; a sender can also name it for a payment proof."
 msgstr "Ваш адрес. Платёж, отправленный на него через Tor, придёт сам, пока кошелёк открыт; отправитель может указать его и для подтверждения платежа."
 
-msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to sign opens by itself."
-msgstr "Жду ответа кошелька по этому адресу — до двух минут. Окно подписи откроется само."
+msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to confirm opens by itself."
+msgstr "Жду ответа кошелька по этому адресу — до двух минут. Окно подтверждения откроется само."
 
 msgid "To a file"
 msgstr "В файл"
@@ -678,11 +678,11 @@ msgstr "Платёж со сдачей теперь заодно тратит д
 msgid "Collect"
 msgstr "Собрать"
 
-msgid "Sign and wait for Tor"
-msgstr "Подписать и ждать Tor"
+msgid "Confirm and wait for Tor"
+msgstr "Подтвердить и ждать Tor"
 
-msgid "Sign, and send this one directly"
-msgstr "Подписать и отправить этот напрямую"
+msgid "Confirm, and send this one directly"
+msgstr "Подтвердить и отправить этот напрямую"
 
 msgid "QR code to a file"
 msgstr "QR-код в файл"
@@ -744,8 +744,8 @@ msgstr "Все контакты"
 msgid "To request GRIN, send the invoice to the payer. Keep the wallet unlocked until you paste their reply and finish the invoice."
 msgstr "Чтобы запросить GRIN, передайте счёт плательщику. Держите кошелёк открытым, пока не вставите ответ и не завершите счёт."
 
-msgid "Do not close or lock the wallet until this payment is signed."
-msgstr "Не закрывайте и не блокируйте кошелёк, пока платёж не подписан."
+msgid "Do not close or lock the wallet until this payment is confirmed by you or by the wallet."
+msgstr "Не закрывайте и не блокируйте кошелёк, пока этот платёж не подтвердите вы или сам кошелёк."
 
 msgid "Make an invoice"
 msgstr "Выставить счёт"
@@ -1503,14 +1503,11 @@ msgstr "Отправить заново"
 msgid "Send to the network directly…"
 msgstr "Отправить в сеть напрямую…"
 
-msgid "Sign"
-msgstr "Подписать"
+msgid "Confirm contacts' replies automatically"
+msgstr "Подтверждать ответы контактов автоматически"
 
-msgid "Sign contacts' replies automatically"
-msgstr "Подписывать ответы контактов автоматически"
-
-msgid "Sign the reply automatically"
-msgstr "Подписывать ответ автоматически"
+msgid "Confirm the reply automatically"
+msgstr "Подтверждать ответ автоматически"
 
 msgid "The money is reserved until the payment is completed or cancelled."
 msgstr "Деньги в резерве, пока платёж не завершён или не отменён."
@@ -1566,8 +1563,8 @@ msgstr "Работать напрямую"
 msgid "Work directly…"
 msgstr "Работать напрямую…"
 
-msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
-msgstr "Ждём подключения. Кошелёк держит подписанный платёж в очереди."
+msgid "Waiting for a connection. The wallet keeps this payment in its queue."
+msgstr "Ждём подключения. Кошелёк держит платёж в очереди."
 
 msgid "The wallet is sending directly. Grin nodes can see your IP address."
 msgstr "Кошелёк отправляет напрямую. Узлы Grin могут видеть ваш IP-адрес."
@@ -2106,8 +2103,13 @@ msgstr "Поиск ваших денег ещё идёт: сумма может 
 msgid "B/W and Honey"
 msgstr "ЧБ и мёд"
 
-msgid "Emerald and Ice"
-msgstr "Изумруд и лёд"
+#. a colour theme
+msgid "Forest"
+msgstr "Лес"
+
+#. the light colour theme, not a date
+msgid "Day"
+msgstr "День"
 
 msgid "Colour"
 msgstr "Цвет"
@@ -2142,8 +2144,8 @@ msgstr "кошелёк выберет сам"
 msgid "Choose"
 msgstr "Выбрать"
 
-msgid "checks the amount and fee in the reply, then signs"
-msgstr "сверит сумму и комиссию в ответе и подпишет сам"
+msgid "checks the amount and fee in the reply, then confirms by itself"
+msgstr "сверит сумму и комиссию в ответе и подтвердит сам"
 
 msgid "My address"
 msgstr "Мой адрес"
@@ -2154,8 +2156,8 @@ msgstr "Вставить текст"
 msgid "Download v{} from the release page and install it over this version."
 msgstr "Скачайте v{} со страницы выпуска и установите поверх этой версии."
 
-msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
-msgstr "Tor идёт через Snowflake. Это медленнее: подключение к Nostr может занять 3–5 минут, платежи могут уходить дольше."
+msgid "Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor идёт через {}. Это медленнее: подключение к Nostr может занять 3–5 минут, платежи могут уходить дольше."
 
 msgid "Network: Tor and Nostr"
 msgstr "Сеть: Tor и Nostr"
@@ -2418,8 +2420,8 @@ msgstr "Клавиатура телефона видит набранное и �
 msgid "Use the wallet's own keys"
 msgstr "Набирать клавишами кошелька"
 
-msgid "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."
-msgstr "Добавляется новый блок. Можно подтверждать сейчас: кошелёк подпишет через несколько секунд, когда блок встанет."
+msgid "A new block is being added. You can confirm now: the wallet finishes in a few seconds, when the block is in."
+msgstr "Добавляется новый блок. Можно подтверждать сейчас: кошелёк закончит через несколько секунд, когда блок встанет."
 
 msgid "Your name for messages and contact cards (npub). The 24 words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you."
 msgstr "Ваше имя для сообщений и визиток (npub). 24 слова его не восстанавливают: чтобы сохранить его в другом кошельке, перенесите его туда. Деньги он не двигает, но тот, у кого он есть, читает и пишет сообщения от вашего имени."
@@ -2556,8 +2558,8 @@ msgstr "Создать запрос"
 msgid "Recipient address"
 msgstr "Адрес получателя"
 
-msgid "Send the payment text to the recipient, then paste their reply to sign."
-msgstr "Передайте текст платежа получателю, затем вставьте его ответ для подписи."
+msgid "Send the payment text to the recipient, then paste their reply to confirm the payment."
+msgstr "Передайте текст платежа получателю, затем вставьте его ответ, чтобы подтвердить платёж."
 
 msgid "This request already has a payment. Check its status in Payments."
 msgstr "По этому запросу уже есть платёж. Проверьте его состояние в операциях."
@@ -2634,8 +2636,8 @@ msgstr "В «Контактах» — люди, которым вы платит
 msgid "Where are my payments?"
 msgstr "Где мои платежи?"
 
-msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."
-msgstr "Откройте «Все операции» и выберите строку, чтобы увидеть сумму и статус. В разделе «Дополнительно» есть ID ядра, если он известен кошельку. В разделе «Ждут вас» собраны платежи, которые нужно принять или подписать."
+msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or confirm."
+msgstr "Откройте «Все операции» и выберите строку, чтобы увидеть сумму и статус. В разделе «Дополнительно» есть ID ядра, если он известен кошельку. В разделе «Ждут вас» собраны платежи, которые нужно принять или подтвердить."
 
 msgid "Exchange via OrkoSwap"
 msgstr "Обмен через OrkoSwap"
@@ -3861,8 +3863,8 @@ msgstr "В пути"
 msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
 msgstr "Нажатие на строку открывает платёж. Скрытие ничего не удаляет: записи остаются в зашифрованном файле кошелька."
 
-msgid "you sign it yourself"
-msgstr "подписываете сами"
+msgid "you confirm it yourself"
+msgstr "подтверждаете сами"
 
 msgid "Name, address, amount, block"
 msgstr "Имя, адрес, сумма, блок"
@@ -3876,8 +3878,8 @@ msgstr "Получено за 30 дней"
 msgid "Sent in 30 days"
 msgstr "Отправлено за 30 дней"
 
-msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
-msgstr "После подписи платёж не отменить. Не закрывайте кошелёк, пока платёж не подписан."
+msgid "Once you confirm, the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "Когда вы подтвердите платёж, отменить его будет нельзя. До этого не закрывайте кошелёк."
 
 msgid "· did not get through Tor: {}"
 msgstr "· не дошли через Tor: {}"
@@ -3906,8 +3908,8 @@ msgstr "Далее: проверка"
 msgid "Every operation of this wallet"
 msgstr "Все операции этого кошелька"
 
-msgid "signed automatically"
-msgstr "подписывается сам"
+msgid "confirmed automatically"
+msgstr "подтверждается сам"
 
 msgid "Change the options"
 msgstr "Изменить параметры"
@@ -4071,8 +4073,8 @@ msgstr "Объявление продлено"
 msgid "Listing withdrawn"
 msgstr "Объявление снято"
 
-msgid "Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."
-msgstr "Используйте только свою копию. Могут измениться число подтверждений, автоподписание и способ доставки."
+msgid "Only use your own backup. This may change the number of block confirmations, automatic confirming of payments and delivery."
+msgstr "Используйте только свою копию. Могут измениться число подтверждений сети, автоподтверждение платежей и способ доставки."
 
 msgid "Restore settings from this file"
 msgstr "Восстановить настройки из этого файла"
@@ -4524,11 +4526,11 @@ msgstr "Операция в цепи. Больше ничего делать н�
 msgid "Check the chain and confirm with the other party before repeating this payment."
 msgstr "Перед повтором проверьте платёж в цепи и уточните результат у второй стороны."
 
-msgid "Reply received. Review and sign it in the wallet."
-msgstr "Ответ получен. Проверьте его и подпишите в кошельке."
+msgid "Reply received. Review and confirm the payment in the wallet."
+msgstr "Ответ получен. Проверьте и подтвердите платёж в кошельке."
 
-msgid "Reply received. Keep the wallet unlocked for signing."
-msgstr "Ответ получен. До подписания оставьте кошелёк разблокированным."
+msgid "Reply received. Keep the wallet unlocked until the payment is confirmed by you or by the wallet."
+msgstr "Ответ получен. Не блокируйте кошелёк, пока платёж не подтвердите вы или сам кошелёк."
 
 msgid "Check Tor, then retry the same payment or share its Slatepack."
 msgstr "Проверьте Tor. Повторите отправку этой же операции или передайте её Slatepack."
@@ -4542,8 +4544,8 @@ msgstr "Ждём подтверждения доставки. Проверьте
 msgid "Waiting for a reply. For manual payments, exchange Slatepacks with the recipient."
 msgstr "Ждём ответ. При ручном переводе обменяйтесь Slatepack с получателем."
 
-msgid "Make sure the invoice issuer has your signed reply."
-msgstr "Убедитесь, что автор счёта получил ваш подписанный ответ."
+msgid "Make sure the invoice issuer has your reply."
+msgstr "Убедитесь, что автор счёта получил ваш ответ."
 
 msgid "A node accepted the transaction. Wait for inclusion in a block."
 msgstr "Узел принял транзакцию. Ждём включения в блок."
@@ -4849,8 +4851,8 @@ msgstr "Вернуть средства в кошелёк"
 msgid "Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."
 msgstr "В блок попадёт только один платёж. Если первым пройдёт исходный, деньги получит адресат. Иначе они вернутся вам за вычетом комиссии."
 
-msgid "Sign self-payment"
-msgstr "Подписать платёж себе"
+msgid "Confirm self-payment"
+msgstr "Подтвердить платёж себе"
 
 msgid "Back to you"
 msgstr "Вернётся вам"
@@ -4859,7 +4861,7 @@ msgid "Close interrupted signing"
 msgstr "Закрыть прерванную операцию"
 
 msgid "The result was never issued. Closing releases any reserved funds. To try again, start a new payment or issue a new invoice."
-msgstr "Результат подписи не выдавался. При закрытии резерв освободится. Для повтора создайте новый платёж или выставьте новый счёт."
+msgstr "Платёж так и не был подтверждён. При закрытии резерв освободится. Для повтора создайте новый платёж или выставьте новый счёт."
 
 msgid "Listing"
 msgstr "Объявление"
@@ -5685,8 +5687,8 @@ msgstr "Скрыть способы доставки"
 msgid "Paid recently"
 msgstr "Недавно платили"
 
-msgid "Review and sign"
-msgstr "Проверить и подписать"
+msgid "Review and confirm"
+msgstr "Проверить и подтвердить"
 
 msgid "I also have a transfer file (.gst)"
 msgstr "У меня есть и файл переноса (.gst)"
@@ -5703,8 +5705,8 @@ msgstr "Запись из файла переноса. На баланс она 
 msgid "Bring the settings of the window too"
 msgstr "Перенести и настройки окна"
 
-msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
-msgstr "Язык, вид, правила платежей, в том числе автоматическая подпись для контактов, и имя на визитке. Они общие для всех кошельков на этом устройстве, кроме имени."
+msgid "Language, look, payment rules such as confirming contacts' replies automatically, and the name on your card. All wallets on this device share them, except the name."
+msgstr "Язык, вид, правила платежей, в том числе автоматическое подтверждение ответов контактов, и имя на визитке. Они общие для всех кошельков на этом устройстве, кроме имени."
 
 msgid "QR code from a picture"
 msgstr "QR-код из картинки"
@@ -6466,4 +6468,67 @@ msgid "The board and the exchange, if they are on, will connect directly too and
 msgstr "Доска и биржа, если они включены, тоже будут работать напрямую и увидят ваш IP. Каждую можно выключить в центре связи."
 
 msgid "always on"
-msgstr "всегда на экране"
+msgstr "всегда"
+
+msgid "Wallet view"
+msgstr "Вид кошелька"
+
+msgid "Simple"
+msgstr "Простой"
+
+msgid "Detailed"
+msgstr "Подробный"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "Меняется только то, что видно в окнах. Ни одна настройка не включается и не выключается."
+
+msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
+msgstr "Без Tor платежи на адрес не приходят. Можно запросить GRIN у контакта."
+
+msgid "Waiting for a payment. Keep the wallet open."
+msgstr "Ждём платёж. Не закрывайте кошелёк."
+
+msgid "Payments to the address are not arriving right now."
+msgstr "Платежи на адрес сейчас не приходят."
+
+msgid "Connecting… Payments to the address will arrive once Tor is ready."
+msgstr "Подключаемся… Платежи на адрес начнут приходить, когда Tor будет готов."
+
+msgid "What cannot be spent now"
+msgstr "Что сейчас нельзя потратить"
+
+msgid "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."
+msgstr "Занято незавершёнными платежами. Если платёж ещё можно отменить, после отмены деньги вернутся."
+
+msgid "In reserve: {} GRIN, held by unfinished payments."
+msgstr "В резерве {} GRIN: занято незавершёнными платежами."
+
+msgid "This contact sees your IP address."
+msgstr "Этот контакт видит ваш IP-адрес."
+
+msgid "This contact may see your IP address."
+msgstr "Этот контакт может увидеть ваш IP-адрес."
+
+msgid "Send this one over Tor"
+msgstr "Отправить этот через Tor"
+
+msgid "The wallet is simpler now. Everything it had is in the detailed view."
+msgstr "Кошелёк стал проще. Все подробности — в подробном виде."
+
+msgid "Bring back the detailed view"
+msgstr "Вернуть подробный"
+
+msgid "Fix it"
+msgstr "Исправить"
+
+msgid "All details"
+msgstr "Все подробности"
+
+msgid "More settings"
+msgstr "Ещё настройки"
+
+msgid "Fewer settings"
+msgstr "Скрыть редкие настройки"
+
+msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "Кошелёк подтвердит платёж сам, когда придёт ответ. После этого отменить его будет нельзя. До этого не закрывайте кошелёк."

@@ -129,9 +129,9 @@ impl Asset {
     }
 
     /// Every name a release may carry this package under for this
-    /// machine, the preferred one first. The releases after 0.5.0 build the
-    /// macOS package for Apple silicon alone, under a name of its own; 0.5.0
-    /// is the last one built for both processors.
+    /// machine, the preferred one first. After 0.5.0 each processor of a Mac
+    /// has a package under a name of its own, and not every release has the
+    /// one for Intel; 0.5.0 is the last one built for both.
     pub fn filenames(self, release: &str) -> Result<Vec<String>, Error> {
         self.names(release, apple_silicon())
     }
@@ -140,6 +140,7 @@ impl Asset {
         let usual = self.filename(release)?;
         Ok(match self {
             Self::MacOsDmg if apple_silicon => vec![mac_arm64(release), usual],
+            Self::MacOsDmg => vec![mac_x64(release), usual],
             _ => vec![usual],
         })
     }
@@ -147,6 +148,10 @@ impl Asset {
 
 fn mac_arm64(release: &str) -> String {
     format!("GrinSight-{release}-macos-arm64.dmg")
+}
+
+fn mac_x64(release: &str) -> String {
+    format!("GrinSight-{release}-macos-x64.dmg")
 }
 
 fn apple_silicon() -> bool {
@@ -162,7 +167,7 @@ pub enum Error {
     Signature,
     AssetMissing,
     /// The release has the package, but not for this machine's
-    /// processor (a Mac with an Intel processor after 0.5.0).
+    /// processor (an Intel Mac and a release built for Apple silicon alone).
     OtherMachine,
     AssetSize,
     Hash,
@@ -526,8 +531,8 @@ mod tests {
 
     /// 0.5.0. A Mac with Apple silicon takes the package built for it and
     /// falls back to the one built for both processors; a Mac with an Intel
-    /// processor takes only the latter, and a release without it is said to
-    /// be for another machine, not to lack the package.
+    /// processor takes its own package or the one for both, and a release with
+    /// neither is said to be for another machine, not to lack the package.
     #[test]
     fn linux_editions_cannot_substitute_for_each_other() -> TestResult {
         let key = public_key()?;
@@ -572,13 +577,18 @@ mod tests {
         // only the package for Apple silicon
         assert_eq!(named(&arm, true)?.ok(), Some(mac_arm64(LATEST)));
         assert!(matches!(named(&arm, false)?, Err(Error::OtherMachine)));
+        // a package for each processor: each Mac takes its own
+        let intel = both.replace(&universal, &mac_x64(LATEST));
+        let split = format!("{arm}{intel}");
+        assert_eq!(named(&split, true)?.ok(), Some(mac_arm64(LATEST)));
+        assert_eq!(named(&split, false)?.ok(), Some(mac_x64(LATEST)));
         // neither: the package is missing, whatever the processor
         let none = manifest(LATEST, Asset::WindowsSetup)?;
         assert!(matches!(named(&none, true)?, Err(Error::AssetMissing)));
         assert!(matches!(named(&none, false)?, Err(Error::AssetMissing)));
         // the names for cleaning up after a download follow the same order
         assert_eq!(Asset::MacOsDmg.names(LATEST, true)?, [mac_arm64(LATEST), universal.clone()]);
-        assert_eq!(Asset::MacOsDmg.names(LATEST, false)?, [universal]);
+        assert_eq!(Asset::MacOsDmg.names(LATEST, false)?, [mac_x64(LATEST), universal]);
         assert_eq!(Asset::WindowsSetup.names(LATEST, true)?, [Asset::WindowsSetup.filename(LATEST)?]);
         // no other package is ever told "another machine"
         let signed = sign(arm.as_bytes())?;

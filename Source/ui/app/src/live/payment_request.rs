@@ -118,7 +118,7 @@ pub(super) fn receive(app: &App, envelope: String) {
             Err(e) => return sheet_error(app, error(&e)),
         };
         let Some(slate) = reply else { return sheet_error(app, malformed()); };
-        show_out(app, tr("Reply", "Ответ"), tr("Return this Slatepack to the payer. They sign and submit the payment.", "Передайте этот Slatepack плательщику. Он подпишет платёж и отправит его в сеть."), &slate, false);
+        show_out(app, tr("Reply", "Ответ"), tr("Return this Slatepack to the payer. They confirm and submit the payment.", "Передайте этот Slatepack плательщику. Он подтвердит платёж и отправит его в сеть."), &slate, false);
     });
 }
 
@@ -186,7 +186,7 @@ pub(super) fn paid(app: &App, flow: &InvoiceFlow, paid: &Value) {
 pub(super) fn show_payment_text(app: &App, op: String, result: &Value) {
     let Some(slate) = result.get("slate").and_then(Value::as_str).filter(|s| is_reply(s)) else { return sheet_error(app, malformed()); };
     with(|f| { f.invoice = None; f.send = Some(SendFlow { op, slate_id: text(result, "slate_id") }); });
-    show_out(app, tr("Payment text", "Текст платежа"), tr("Send the payment text to the recipient, then paste their reply to sign.", "Передайте текст платежа получателю, затем вставьте его ответ для подписи."), slate, true);
+    show_out(app, tr("Payment text", "Текст платежа"), tr("Send the payment text to the recipient, then paste their reply to confirm the payment.", "Передайте текст платежа получателю, затем вставьте его ответ, чтобы подтвердить платёж."), slate, true);
 }
 
 #[cfg(test)]

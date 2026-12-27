@@ -179,6 +179,11 @@ mod tests {
             fs::write(dir.join("latest"), old)?;
             assert_eq!(ask("release.news", json!({}))?["version"], "", "{old}");
         }
+        let trial = |latest: &str| -> Result<Value, Box<dyn std::error::Error>> {
+            fs::write(dir.join("latest"), latest)?;
+            Ok(ask("release.news", json!({"current": "0.6.5T"}))?["version"].clone())
+        };
+        assert_eq!((trial("0.6.5")?, trial("0.6.5T")?, trial("0.6.6")?), (json!(""), json!(""), json!("0.6.6")));
         assert!(accept(&dir, "0.6.5A") && !accept(&dir, "0.7/../x"));
         let news = ask("release.news", json!({}))?;
         assert_eq!((news["version"].as_str(), news["page"].as_str()), (Some("0.6.5A"), Some("https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5A")));

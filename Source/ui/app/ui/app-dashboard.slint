@@ -25,7 +25,7 @@ import { Marketplace, CommunicationTabs, BoardPanel, BoardStart } from "marketpl
 import { Waiting, Op, Contact, SyncRow } from "app-types.slint";
 import { SettingsSaveError } from "app-settings.slint";
 import { FoldHeading } from "app-login.slint";
-import { ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
+import { HeldToggle, HeldParts, ChainGauge, PaymentDelivery, PhoneStatus, PhoneTop, BalanceSurface, PhoneBalance, PhoneNav, PhoneMore } from "app-status.slint";
 import { ConversationState, RequisitesCard, Avatar, ContactsCard, ConversationCard, LinkCard, FirstSteps } from "app-cards.slint";
 import { WalletNameButton } from "wallet-name.slint";
 import { RowSigns } from "setting-rows.slint";
@@ -80,14 +80,15 @@ component HomeTiles inherits VerticalLayout {
             border-width: 1px; border-color: root.pending > 0 ? Theme.accent : Theme.line; border-radius: 14px;
             height: review-box.preferred-height;
             review-box := VerticalLayout {
-                padding: 12px; spacing: 6px;
+                private property <bool> quiet: root.pending == 0 && !Settings.detailed;
+                padding: self.quiet ? 6px : 12px; padding-left: 12px; padding-right: 12px; spacing: 6px;
                 HorizontalLayout {
                     spacing: 8px;
-                    Text { text: @tr("Waiting for you") + (root.pending > 0 ? " · " + root.pending : ""); font-size: 13px; color: Theme.text; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
+                    Text { text: review-box.quiet ? @tr("Nothing waits for you.") : @tr("Waiting for you") + (root.pending > 0 ? " · " + root.pending : ""); font-size: 13px; color: review-box.quiet ? Theme.muted : Theme.text; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
                     if root.pending > 0: Text { text: root.waiting.length > 0 ? root.waiting[0].who : ChatRequests.incoming[0].name; color: Theme.text; font-weight: 600; overflow: elide; vertical-alignment: center; }
                     if root.pending == 0: home-decisions := Btn { size: S; kind: text; text: @tr("Decisions"); clicked => { Activity.open = 4; } }
                 }
-                Text {
+                if !review-box.quiet: Text {
                     text: root.waiting.length > 0 ? root.waiting[0].what : root.pending > 0 ? @tr("Chat request") : @tr("Nothing waits for you.");
                     color: root.pending > 0 ? Theme.text : Theme.muted; font-size: root.pending > 0 ? 14px : 13px; wrap: word-wrap;
                 }
@@ -201,6 +202,60 @@ component StateLine inherits HorizontalLayout {
     }
 }
 
+// What the wallet rests on, in four lines: the sheet of the phone and the
+// simple network center say the same.
+component FourStates inherits VerticalLayout {
+    in property <bool> settled;
+    in property <string> chip;
+    in property <bool> tor-on;
+    in property <bool> nostr-on;
+    in property <bool> addr-good;
+    in property <bool> link-good;
+    in property <bool> some-direct;
+    in property <bool> all-tor;
+    spacing: 10px;
+    StateLine {
+        label: @tr("Grin network");
+        value: root.settled ? @tr("checked") : root.chip;
+        tone: root.settled ? 1 : 3;
+    }
+    StateLine {
+        label: @tr("Your address");
+        value: !root.tor-on ? @tr("off") : root.addr-good ? @tr("reachable") : @tr("not reachable yet");
+        tone: !root.tor-on ? 0 : root.addr-good ? 1 : 3;
+    }
+    StateLine {
+        label: @tr("Messages");
+        value: !root.nostr-on ? @tr("off") : root.link-good ? @tr("working")
+            : Lamps.nostr-tone == 2 ? @tr("not working") : @tr("connecting");
+        tone: !root.nostr-on ? 0 : root.link-good ? 1 : Lamps.nostr-tone == 2 ? 2 : 3;
+    }
+    StateLine {
+        label: @tr("Privacy");
+        value: !root.tor-on ? @tr("without Tor")
+            : Lamps.tor-tone == 2 ? @tr("Tor is not working")
+            : Lamps.tor-tone == 3 || ConnectionCheck.pending ? @tr("Tor is connecting")
+            : root.some-direct ? @tr("some connections are direct")
+            : root.all-tor ? @tr("everything through Tor") : @tr("through Tor");
+        tone: !root.tor-on ? 0 : Lamps.tor-tone == 2 ? 2 : Lamps.tor-tone == 3 || ConnectionCheck.pending ? 3
+            : root.some-direct ? 0 : 1;
+    }
+}
+
+// Said once to those who come from a version with one view. A line, not a window.
+component ViewNews inherits Card {
+    VerticalLayout {
+        padding: 12px; spacing: 8px;
+        Text { text: @tr("The wallet is simpler now. Everything it had is in the detailed view."); color: Theme.text; font-size: 14px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            view-back := Btn { size: S; kind: outline; text: @tr("Bring back the detailed view"); wrap-label: true; clicked => { Settings.detailed = true; Settings.view-news = false; Settings.save(); } }
+            view-fine := Btn { size: S; kind: text; link-arrow: false; text: @tr("Got it"); clicked => { Settings.view-news = false; Settings.save(); } }
+        }
+    }
+}
+
 component BalanceTools inherits VerticalLayout {
     callback open(int);
     spacing: 6px;
@@ -227,7 +282,9 @@ export component Dashboard inherits Rectangle {
     private property <bool> some-direct: !ConnectionCheck.sync-over-tor
         || (root.nostr-on && (ConnectionCheck.nostr-direct || Lamps.nostr-route == "direct"))
         || (Marketplace.board-enabled && Marketplace.board-route == "direct")
-        || (Marketplace.exchange-enabled && Marketplace.exchange-route == "direct");
+        || (Marketplace.exchange-enabled && Marketplace.exchange-route == "direct")
+        // a contact on GlauxMail can see the address unless I2P alone is used
+        || (Glaux.enabled && Glaux.route != "i2p");
     private property <bool> all-tor: !root.some-direct && !Glaux.enabled
         && (!root.nostr-on || Lamps.nostr-route == "tor")
         && (!Marketplace.board-enabled || Marketplace.board-route == "tor")
@@ -244,8 +301,16 @@ export component Dashboard inherits Rectangle {
             root.peers-masked = true;
             if Files.export-kind == "network" { Files.clear-export(); }
             if !ConnectionCheck.back-to-center { root.tab = 0; root.stack = 0; root.checks = false; }
+            root.center-full = false;
         }
     }
+    // Simple view: the state first, the map and the switches one press further.
+    // A request for one service's permission opens the whole at once.
+    private property <bool> center-full;
+    private property <bool> center-simple: !Settings.detailed && !root.center-full && !root.checks && Marketplace.center-service == 0;
+    // what "Fix it" leads to: 0 nothing is broken, 1 Tor, 2 the relays, 3 the nodes
+    private property <int> center-fix: root.tor-on && Lamps.tor-tone == 2 ? 1 : root.nostr-on && Lamps.nostr-tone == 2 ? 2
+        : !ConnectionCheck.chain-pending && !Lamps.chain-running ? 3 : 0;
     function navigate(index: int) {
         root.checks = false;
         if index != root.tab {
@@ -388,7 +453,7 @@ export component Dashboard inherits Rectangle {
             width: parent.width - self.x;
             height: flow-header.height;
             background: Theme.glass;
-            Rectangle { y: 0px; height: 1px; background: #ffffff25; }
+            Rectangle { y: 0px; height: 1px; background: Theme.hairline; }
         }
         HorizontalLayout {
         width: parent.width;
@@ -578,16 +643,18 @@ export component Dashboard inherits Rectangle {
                                     vertical-alignment: center;
                                 }
                                 VerticalLayout { alignment: center; flow-unit := GrinSign { size: 34px; tint: Theme.muted; } }
+                                HeldToggle {}
                             }
                             HorizontalLayout {
                                 min-height: 24px; spacing: 14px;
                                 alignment: start;
                                 if !Money.known && root.balance-note != "": Muted { text: Money.display(root.balance-note); vertical-alignment: center; }
-                                if Money.known && Money.has-reserved: Muted { text: @tr("in reserve") + " " + Money.display(Money.reserved); color: Theme.muted; vertical-alignment: center; accessible-role: text; }
-                                if Money.known && Money.has-maturing: Muted { text: @tr("maturing") + " " + Money.display(Money.maturing); vertical-alignment: center; accessible-role: text; }
-                                if root.incoming != "": Chip { fg: Theme.muted; fill: Theme.text.with-alpha(0.07); text: Money.display(root.incoming); text-size: 15px; height: 24px; }
+                                if Settings.detailed && Money.known && Money.has-reserved: Muted { text: @tr("in reserve") + " " + Money.display(Money.reserved); color: Theme.muted; vertical-alignment: center; accessible-role: text; }
+                                if Settings.detailed && Money.known && Money.has-maturing: Muted { text: @tr("maturing") + " " + Money.display(Money.maturing); vertical-alignment: center; accessible-role: text; }
+                                if root.incoming != "" && (Settings.detailed || !Money.has-parts): Chip { fg: Theme.muted; fill: Theme.text.with-alpha(0.07); text: Money.display(root.incoming); text-size: 15px; height: 24px; }
                                 if Marketplace.price-line != "": Muted { text: "≈ " + Marketplace.price-line; wrap: no-wrap; vertical-alignment: center; }
                             }
+                            if !Settings.detailed && Money.has-parts && Money.parts-open: HeldParts {}
                             if Money.known && Money.searching: Muted {
                                 text: @tr("The search for your money is still running: the amount can grow.");
                                 color: Theme.muted;
@@ -618,6 +685,7 @@ export component Dashboard inherits Rectangle {
                         }
                     }
                     if root.has-notices: PaymentNotices { warning: root.wait-note; signed: root.signed-notice; }
+                    if Settings.view-news: ViewNews {}
                     // Keep actions for the owner separate from payments waiting on a peer.
                     if root.contact-payments.length > 0: VerticalLayout {
                         spacing: 10px;
@@ -933,7 +1001,7 @@ export component Dashboard inherits Rectangle {
         }
         if Commands.open: CommandPanel {
             drop-shadow-blur: 28px;
-            drop-shadow-color: #00000099;
+            drop-shadow-color: Theme.cast-panel;
             x: flow-command.absolute-position.x - root.absolute-position.x;
             y: flow-command.absolute-position.y - root.absolute-position.y + flow-command.height + 6px;
             width: min(max(460px, min(640px, flow-command.width)), root.width - self.x - 16px);
@@ -1021,16 +1089,6 @@ export component Dashboard inherits Rectangle {
                             details => { root.phone-details = !root.phone-details; }
                         }
                         PayoutsOn { reachable: root.addr-good; clicked => { root.open(30); } till-clicked => { root.open(29); } }
-                        // A finished check is said once, by the word above the card
-                        phone-sync-place := BalanceSync {
-                            // the row stays one element, so it comes back in place when the check starts again
-                            height: root.settled && !Money.searching ? 0px : 32px;
-                            visible: !root.settled || Money.searching;
-                            search-progress: root.search-progress;
-                            verified: root.settled;
-                            status: root.sync-readiness;
-                            details => { root.open(15); }
-                        }
                         if root.phone-details: RequisitesCard {
                             public-only: true;
                             narrow: true;
@@ -1050,8 +1108,20 @@ export component Dashboard inherits Rectangle {
                             Btn { kind: outline; size: L; text: @tr("Receive"); leading-icon: Icons.incoming-payment; inset: 6px; horizontal-stretch: 1; clicked => { InvoiceFor.name = ""; root.open(4); } }
                             // the exchange has its place in the row of ways under the payments
                         }
+                        // A finished check is said once, by the word above the card.
+                        // The row stands under the buttons: neither its end nor its return moves them
+                        phone-sync-place := BalanceSync {
+                            // the row stays one element, so it comes back in place when the check starts again
+                            height: root.settled && !Money.searching ? 0px : 32px;
+                            visible: !root.settled || Money.searching;
+                            search-progress: root.search-progress;
+                            verified: root.settled;
+                            status: root.sync-readiness;
+                            details => { root.open(15); }
+                        }
                     }
                 }
+                if root.phone-tab == 0 && Settings.view-news: ViewNews {}
                 if root.phone-tab == 0 && (root.phone-details || Glaux.reply-window-expired): PaymentDelivery {
                     tor-on: root.tor-on; nostr-on: root.nostr-on; link-good: root.link-good; addr-good: root.addr-good;
                 }
@@ -1093,7 +1163,7 @@ export component Dashboard inherits Rectangle {
                     CommandLine { compact: root.width < 980px; horizontal-stretch: 1; }
                     if Commands.open: CommandPanel {
             drop-shadow-blur: 28px;
-            drop-shadow-color: #00000099;
+            drop-shadow-color: Theme.cast-panel;
         }
                     HorizontalLayout {
                         Text { text: @tr("Feed"); color: Theme.text; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
@@ -1199,31 +1269,10 @@ export component Dashboard inherits Rectangle {
             clicked => { root.phone-status = false; root.open(19); }
         }
         if Gauge.shown: ChainGauge { clicked => { root.phone-status = false; root.open(15); } }
-        StateLine {
-            label: @tr("Grin network");
-            value: root.settled ? @tr("checked") : root.verified-chip;
-            tone: root.settled ? 1 : 3;
-        }
-        StateLine {
-            label: @tr("Your address");
-            value: !root.tor-on ? @tr("off") : root.addr-good ? @tr("reachable") : @tr("not reachable yet");
-            tone: !root.tor-on ? 0 : root.addr-good ? 1 : 3;
-        }
-        StateLine {
-            label: @tr("Messages");
-            value: !root.nostr-on ? @tr("off") : root.link-good ? @tr("working")
-                : Lamps.nostr-tone == 2 ? @tr("not working") : @tr("connecting");
-            tone: !root.nostr-on ? 0 : root.link-good ? 1 : Lamps.nostr-tone == 2 ? 2 : 3;
-        }
-        StateLine {
-            label: @tr("Privacy");
-            value: !root.tor-on ? @tr("without Tor")
-                : Lamps.tor-tone == 2 ? @tr("Tor is not working")
-                : Lamps.tor-tone == 3 || ConnectionCheck.pending ? @tr("Tor is connecting")
-                : root.some-direct ? @tr("some connections are direct")
-                : root.all-tor ? @tr("everything through Tor") : @tr("through Tor");
-            tone: !root.tor-on ? 0 : Lamps.tor-tone == 2 ? 2 : Lamps.tor-tone == 3 || ConnectionCheck.pending ? 3
-                : root.some-direct ? 0 : 1;
+        FourStates {
+            settled: root.settled; chip: root.verified-chip;
+            tor-on: root.tor-on; nostr-on: root.nostr-on; addr-good: root.addr-good; link-good: root.link-good;
+            some-direct: root.some-direct; all-tor: root.all-tor;
         }
         HorizontalLayout {
             spacing: 8px;
@@ -1238,6 +1287,7 @@ export component Dashboard inherits Rectangle {
         : root.settled && !root.center-ready ? @tr("Checking…") : root.sync-readiness;
     if root.link-open: connection-window := CenterFrame {
         tab: root.tab;
+        quiet: root.center-simple && root.tab == 0;
         masked: root.tab == 3 ? root.peers-masked : root.masked;
         ready: root.center-ready;
         readiness: root.center-status;
@@ -1257,6 +1307,7 @@ export component Dashboard inherits Rectangle {
             + "\n\n" + @tr("Relays") + " · " + @tr("Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay.");
         go-back => {
             if root.checks { root.checks = false; }
+            else if root.stack == 0 && root.tab == 0 && root.center-full { root.center-full = false; }
             else if root.stack == 0 { root.link-open = false; }
             else { root.tab = mod(root.stack, 7) - 1; root.stack = floor(root.stack / 7); }
         }
@@ -1289,7 +1340,35 @@ export component Dashboard inherits Rectangle {
         if root.tab == 5: GszkrPanel { }
         if root.tab == 0: VerticalLayout {
             spacing: 8px;
-            if !root.checks: VerticalLayout {
+            if root.center-simple: VerticalLayout {
+                alignment: start;
+                spacing: 12px;
+                // no wider than reads well: on a computer the words and their answers stay together
+                HorizontalLayout {
+                    alignment: start;
+                    Card {
+                        width: min(640px, root.width - (root.width < 700px ? 24px : 48px));
+                        VerticalLayout {
+                            padding: 14px; spacing: 12px;
+                            center-word := Text { text: root.one-word; color: Theme.text; font-size: 17px; font-weight: 700; wrap: word-wrap; }
+                            FourStates {
+                                settled: root.settled; chip: root.verified-chip;
+                                tor-on: root.tor-on; nostr-on: root.nostr-on; addr-good: root.addr-good; link-good: root.link-good;
+                                some-direct: root.some-direct; all-tor: root.all-tor;
+                            }
+                            if root.center-fix != 0: HorizontalLayout {
+                                alignment: start;
+                                center-repair := Btn { kind: primary; text: @tr("Fix it"); clicked => { root.navigate(root.center-fix); } }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    center-everything := Btn { size: S; kind: text; text: @tr("All details"); clicked => { root.center-full = true; } }
+                }
+            }
+            if !root.checks && !root.center-simple: VerticalLayout {
                 spacing: 10px;
                 if Marketplace.center-service != 0: Muted {
                     wrap: word-wrap;

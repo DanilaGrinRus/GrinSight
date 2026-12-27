@@ -6,6 +6,14 @@
 
 Links point to the original tags, commits and changes between versions. Counts include documentation and website updates.
 
+## 0.6.5T · Простой вид и связь на Android / Simple view and a steady connection on Android
+
+[Заметки к выпуску](Documents/RELEASE-0.6.5T.md#ru) · [Release notes](Documents/RELEASE-0.6.5T.md#en) · [v0.6.5 → v0.6.5T](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.5...v0.6.5T)
+
+Кошелёк стал проще: главное на виду, редкое под «Ещё настройки», состояния платежа написаны обычными словами. На Android свёрнутый кошелёк не теряет связь, а пропущенные блоки загружаются быстрее. Появились темы «Лес» и «День», мост meek и отправка одного платежа через Tor. Пакета для Mac в этом выпуске нет, для него пока версия 0.6.5.
+
+The wallet is simpler: what matters is in view, rare rows are under “More settings”, and payment states are in plain words. On Android a minimised wallet keeps its connection, and missed blocks download faster. There are the Forest and Day themes, the meek bridge, and sending a single payment over Tor. This release has no Mac package; the Mac version is still 0.6.5.
+
 ## 0.6.5 · Безопасность и Linux / Security and Linux
 
 [Заметки к выпуску](Documents/RELEASE-0.6.5.md#ru) · [Release notes](Documents/RELEASE-0.6.5.md#en) · [v0.6.4 → v0.6.5](https://github.com/DanilaGrinRus/GrinSight/compare/v0.6.4...v0.6.5)

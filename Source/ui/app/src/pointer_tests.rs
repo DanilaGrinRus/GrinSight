@@ -138,6 +138,8 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     app.set_page(1);
     app.set_testnet(true);
     app.set_live(true);
+    // the tabs of Receive belong to the detailed view
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.show()?;
     window.set_size(PhysicalSize::new(360, 800));
     for (name, sheet) in [("Send", 1), ("Receive", 4), ("Find coins", 22)] {
@@ -222,6 +224,7 @@ fn network_submenus_by_pointer() -> UiResult {
         app.set_live(true);
         app.show()?;
         window.set_size(PhysicalSize::new(width, height));
+        app.global::<crate::ui::Settings>().set_detailed(true);
         let center = app.global::<ConnectionCheck>();
         if phone {
             click(&app, "More")?;

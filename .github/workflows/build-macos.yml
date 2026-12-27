@@ -11,15 +11,21 @@ on:
         type: choice
         options: [swiftui, slint]
         default: swiftui
+      processor:
+        description: arm64 is Apple silicon, x86_64 is Intel
+        type: choice
+        options: [arm64, x86_64]
+        default: arm64
 permissions:
   contents: read
 jobs:
   package:
     # macos-15 had no free runner for an hour and macos-14 is retired;
-    # macos-26 is Apple silicon too
-    runs-on: macos-26
-    timeout-minutes: 180
+    # macos-26 is Apple silicon too. The Intel machine has fewer cores and less memory.
+    runs-on: ${{ inputs.processor == 'x86_64' && 'macos-26-intel' || 'macos-26' }}
+    timeout-minutes: ${{ inputs.processor == 'x86_64' && 350 || 180 }}
     env:
+      GRINSIGHT_MAC_ARCH: ${{ inputs.processor || 'arm64' }}
       GRINSIGHT_RELEASE_SOURCE_TREE: ${{ inputs.source_tree }}
       GRINSIGHT_WITH_EXCHANGE: '1'
       GRINSIGHT_WINDOW: ${{ inputs.window }}
@@ -29,6 +35,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: The SwiftUI window is built for Apple silicon only
+        if: inputs.window == 'swiftui' && inputs.processor == 'x86_64'
+        run: |
+          echo 'Choose window=slint for a Mac with an Intel processor.' >&2
+          exit 1
       - name: Check the words and the Swift sources before anything is built
         if: inputs.window == 'swiftui'
         run: |
@@ -89,7 +100,7 @@ jobs:
           if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: GrinSight-macos
+          name: ${{ inputs.processor == 'x86_64' && 'GrinSight-macos-intel' || 'GrinSight-macos' }}
           path: |
             Source/dist-macos/*.dmg
             Source/dist-macos/*.build.txt

@@ -1,6 +1,6 @@
-# First steps with GrinSight 0.6.5
+# First steps with GrinSight 0.6.5T
 
-[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
+[Download](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5T) · [Check your download](VERIFY_EN.md) · [How your balance is calculated](PROOFS_EN.md) · [Русский](HOW_IT_WORKS_RU.md)
 
 ## Transfer file: save, check, restore
 
@@ -24,9 +24,13 @@
 
 **Keep recovery words private.** Contact verification uses six different words. To receive a payment, share your address or use a delivery method below.
 
+## Simple and detailed view
+
+The new view shows what matters most. “More settings” opens the rare rows, “All details” in the network center opens the diagram, and a press on the amount shows the reserve and maturing coins. To see everything at once, choose Settings → Appearance → Detailed. The view turns no setting on or off.
+
 ## Connect to the network
 
-Open the diagram in the **Connection Centre**. Look at sync, address payments and Nostr separately. Each can use a different route.
+Open **Network center → All details** and look at the diagram. Look at sync, address payments and Nostr separately. Each can use a different route.
 
 - **Direct.** The peer or relay sees your IP address.
 - **Tor.** The selected service uses Tor. If it cannot connect, open Tor bridges and check your connection method.
@@ -65,9 +69,11 @@ If the amount still looks wrong, keep your profile. Note the version, network, b
 | Contact | Exchange cards. To verify a contact, save both the Nostr key and Grin address. | Compare the six verification words through another channel, such as a call. If they differ, pause and check the details. |
 | Manual | Open **Receive**, read the Slatepack text and return the response to the sender. | Share the payment text, get the response and finish **the same payment**. This also works if the recipient comes online later. |
 
-Before signing, check the amount the recipient gets and the total leaving your wallet. For example, with a hypothetical 0.02 GRIN fee deducted from 1 GRIN, the recipient gets 0.98 GRIN. If the fee is on top of 1 GRIN, you spend 1.02 GRIN. Check the actual fee in the wallet.
+Before confirming, check the amount the recipient gets and the total leaving your wallet. For example, with a hypothetical 0.02 GRIN fee deducted from 1 GRIN, the recipient gets 0.98 GRIN. If the fee is on top of 1 GRIN, you spend 1.02 GRIN. Check the actual fee in the wallet.
 
-**How long a payment waits.** A payment to a contact over Nostr waits for the recipient for up to 7 days. Keep your own wallet open until the reply arrives: after closing or locking it the payment can no longer be signed, and you have to cancel it and send again.
+**How long a payment waits.** A payment to a contact over Nostr waits for the recipient for up to 7 days. Keep your own wallet open until the reply arrives: after closing or locking it the payment can no longer be confirmed, and you have to cancel it and send again.
+
+**If the recipient or the relay will see your IP,** the window says so up to the last step. “Send this one over Tor” sends only this payment over Tor. It appears when the contact has an address and Tor is ready.
 
 ### Point of sale
 
@@ -80,8 +86,8 @@ Open **All payments** and select the payment. A delivered message alone cannot t
 | What you see | What to do |
 | --- | --- |
 | Waiting for a reply | Check the delivery channel and continue the existing payment. A manual payment needs the recipient’s response. |
-| Signed, no block yet | Let sync finish and check the payment again. Starting a new payment for the same amount could pay twice. |
-| Block and confirmations shown | The payment is in the selected chain. The funds may take more blocks to become available. |
+| “On its way”, no block yet | Let sync finish and check the payment again. Starting a new payment for the same amount could pay twice. |
+| “Almost done” or a number of confirmations | The payment is in the selected chain. The funds may take more blocks to become available. |
 
 ## What to keep separately
 
@@ -91,7 +97,7 @@ New wallets enable classifieds. Publishing requires your action. A name on a lis
 
 ### Listings
 
-Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.6.5. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
+Open the board, create a listing and choose one of 40 icons. Photo uploads are disabled in 0.6.5T. Before you republish an older listing with photos, the wallet warns that they will be removed from the listing. Copies may remain on external servers.
 
 ### Restore hidden authors
 
@@ -113,4 +119,4 @@ Open **Hidden authors** on the board or in the address book. On a phone, tap the
 | macOS | `~/Library/Application Support/GrinSight` |
 | Android | the app's own storage |
 
-[Release checks](RELEASE-0.6.5.md#en) · [All documents](README.md)
+[Release checks](RELEASE-0.6.5T.md#en) · [All documents](README.md)

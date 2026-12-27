@@ -31,8 +31,9 @@ pub(super) fn capture(dir: &Path, renderer: &str) -> Result<(), Box<dyn std::err
     app.global::<Settings>().set_first_steps_hidden(true);
     app.global::<Settings>().set_renderer_available(true);
     let tint = match std::env::var("GRINSIGHT_SNAPSHOT_TINT").as_deref() {
-        Ok("emerald") => ui::Tint::Emerald,
         Ok("honey") => ui::Tint::Honey,
+        Ok("forest") => ui::Tint::Forest,
+        Ok("day") => ui::Tint::Day,
         Ok("aurora") | Err(_) => ui::Tint::Aurora,
         _ => return Err("unknown preview palette".into()),
     };

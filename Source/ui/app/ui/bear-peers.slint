@@ -119,7 +119,7 @@ export component BearPeers inherits VerticalLayout {
             Muted { text: root.rows.length; color: Theme.text; vertical-alignment: center; }
             if PeerTools.route != "": Text {
                 text: PeerTools.route == "Tor" ? "Tor" : @tr("Direct");
-                color: PeerTools.route == "Tor" ? #baa4f5 : #63d3cb;
+                color: PeerTools.route == "Tor" ? Theme.route-tor-soft : Theme.route-direct-soft;
                 vertical-alignment: center; font-size: 13px;
             }
             Rectangle { horizontal-stretch: 1; }

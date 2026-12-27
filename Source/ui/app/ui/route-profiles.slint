@@ -27,7 +27,7 @@ export component RouteProfiles inherits VerticalLayout {
         spacing: 7px;
         if root.wide: HorizontalLayout {
             row: 0; col: 0; spacing: 7px; horizontal-stretch: 0;
-            VerticalLayout { alignment: center; Icon { sign: Icons.shield; size: 20px; tint: #aa89ed; } }
+            VerticalLayout { alignment: center; Icon { sign: Icons.shield; size: 20px; tint: Theme.route-tor-mark; } }
             Text { text: @tr("Tor profile"); color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center; }
         }
         for label[i] in [@tr("Custom"), @tr("Tor except GlauxMail"), @tr("Address payments only")]: Preset {
@@ -58,8 +58,8 @@ export component RouteProfiles inherits VerticalLayout {
             colspan: root.wide ? 1 : (root.width < 650px ? 2 : 3) - (root.profile == 2 ? 0 : 1);
             size: S; kind: primary; leading-icon: Icons.retry;
             border-radius: 11px;
-            background: !self.enabled ? Theme.disabled-bg : Theme.accent;
-            foreground: !self.enabled ? Theme.disabled-fg : Theme.on-accent;
+            background: !self.enabled ? Theme.disabled-bg : Theme.accent-fill;
+            foreground: !self.enabled ? Theme.disabled-fg : Theme.on-fill;
             wrap-label: true; elide-label: true;
             text: @tr("Check the connection"); enabled: ConnectionCheck.available;
             busy: ConnectionCheck.busy; clicked => { ConnectionCheck.begin(); }

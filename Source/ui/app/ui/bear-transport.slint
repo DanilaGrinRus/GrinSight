@@ -54,7 +54,7 @@ component Methods inherits Rectangle {
         padding: 2px;
         for method[i] in [4, 1, 2, 5, 0, 3]: row-item := Rectangle {
             private property <bool> chosen: root.selected == method;
-            private property <color> violet: #bc9aff;
+            private property <color> violet: Theme.route-tor;
             private property <string> title: method == 4 ? "WebTunnel" : method == 1 ? "obfs4" : method == 2 ? "Snowflake" : method == 5 ? "meek" : method == 0 ? @tr("No bridge") : @tr("My bridges");
             height: max(48px, labels.preferred-height + 10px);
             background: chosen ? violet.with-alpha(0.12) : hit.has-hover || focus.has-focus ? Theme.soft : transparent;
@@ -352,9 +352,9 @@ component RoleBtn inherits Btn {
     in property <bool> picked;
     size: S; elide-label: true; wrap-label: true;
     leading-icon: root.picked ? Icons.tick : "";
-    foreground: !root.enabled ? Theme.muted : root.picked ? #62dcd4 : Theme.text;
-    border-color: root.focused || root.hovered ? Theme.accent : root.picked ? #62dcd455 : Theme.line;
-    background: root.picked ? #62dcd414 : transparent;
+    foreground: !root.enabled ? Theme.muted : root.picked ? Theme.route-direct : Theme.text;
+    border-color: root.focused || root.hovered ? Theme.accent : root.picked ? Theme.route-direct.with-alpha(0.3334) : Theme.line;
+    background: root.picked ? Theme.route-direct.with-alpha(0.0785) : transparent;
 }
 
 export component BearRelays inherits VerticalLayout {
@@ -424,7 +424,7 @@ export component BearRelays inherits VerticalLayout {
             row: 0; col: 0; size: S; enabled: !root.busy && !root.dirty;
             text: root.direct ? @tr("Direct") : "Tor";
             leading-icon: root.choice ? "M 6 15 L 12 9 L 18 15" : "M 6 9 L 12 15 L 18 9";
-            foreground: root.direct ? #62dcd4 : #c4a4ff;
+            foreground: root.direct ? Theme.route-direct : Theme.route-tor-bright;
             background: self.foreground.with-alpha(0.08); border-color: self.foreground.with-alpha(0.32);
             clicked => { root.choice = !root.choice; }
         }
@@ -485,8 +485,8 @@ export component BearRelays inherits VerticalLayout {
                     padding-top: 10px; padding-bottom: 10px; spacing: 8px;
                     if root.wide: VerticalLayout {
                         row: 0; col: 0; alignment: center;
-                        Rectangle { width: 36px; height: 36px; border-radius: 10px; background: #4fdbce15;
-                            Icon { sign: Icons.relay; size: 20px; tint: #62dcd4; }
+                        Rectangle { width: 36px; height: 36px; border-radius: 10px; background: Theme.route-direct-well;
+                            Icon { sign: Icons.relay; size: 20px; tint: Theme.route-direct; }
                         }
                     }
                     VerticalLayout {

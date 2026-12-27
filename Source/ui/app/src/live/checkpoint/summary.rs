@@ -322,7 +322,7 @@ impl Summary {
         if let Some((state, height)) = &self.waypoint {
             let (line,tone) = match state.as_str() {
                 "matched" => (tr("Matched at block {}.", "Совпала на блоке {}."),1),
-                "conflict" => (tr("The peers’ chain differs from the comparison point at block {}. Automatic signing is paused.", "Цепь пиров расходится с точкой с другого устройства на блоке {}. Автоподпись приостановлена."),2),
+                "conflict" => (tr("The peers’ chain differs from the comparison point at block {}. Payments are not confirmed automatically for now.", "Цепь пиров расходится с точкой с другого устройства на блоке {}. Автоподтверждение платежей приостановлено."),2),
                 _ => (tr("Waiting for block {}.", "Ожидается блок {}."),0),
             };
             rows.push(crate::sync::Row {
@@ -691,7 +691,7 @@ mod tests {
     #[test]
     fn waypoint_reports_the_verified_height_in_each_state() {
         for (state, label, tone) in [("waiting","Waiting for block",0),("matched","Matched at block",1),
-            ("conflict","Automatic signing is paused",2)] {
+            ("conflict","not confirmed automatically for now",2)] {
             let model=Summary::read(&json!({"waypoint":state,"waypoint_height":720}));
             assert!(model.rows().iter().any(|r|r.tone==tone && r.value.contains(label) && r.value.contains("720")));
         }

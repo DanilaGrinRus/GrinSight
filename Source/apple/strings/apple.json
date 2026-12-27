@@ -49,16 +49,6 @@
     "tr": "Şimdi izin verilen ödeme Tor yeniden çalışana kadar bekler. Hemen göndermek için önce cüzdana başka bir bağlantı seçin.",
     "zh": "现在批准的付款会等到 Tor 恢复工作。若要立即发送，请先为钱包选择其他连接。"
   },
-  "A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was confirmed after that copy was taken, so it will not confirm it again and keeps the money in reserve.": {
-    "de": "Eine Zahlung von {} GRIN wurde vorbereitet, bevor diese Wallet aus einer älteren Kopie wiederhergestellt wurde. Die Wallet weiß nicht mehr, ob sie danach genehmigt wurde. Daher genehmigt sie sie nicht noch einmal und hält das Geld in Reserve.",
-    "es": "Un pago de {} GRIN se preparó antes de restaurar este monedero desde una copia antigua. El monedero ya no sabe si se autorizó después de esa copia, así que no lo autorizará de nuevo y mantiene el dinero en reserva.",
-    "fr": "Un paiement de {} GRIN a été préparé avant la restauration de ce portefeuille depuis une ancienne copie. Le portefeuille ne sait plus s’il a été validé après cette copie : il ne le validera donc pas à nouveau et garde l’argent en réserve.",
-    "ja": "{} GRINの支払いは、古いコピーからこのウォレットを復元する前に準備されました。コピー作成後に確定されたかどうかがわからないため、ウォレットは再び確定せず、お金を確保したままにします。",
-    "ko": "{} GRIN 결제는 이전 사본으로 이 지갑을 복구하기 전에 준비되었습니다. 사본을 만든 뒤 승인되었는지 지갑이 더 이상 알 수 없으므로 다시 승인하지 않고 돈을 예약해 둡니다.",
-    "ru": "Платёж {} GRIN был подготовлен до того, как этот кошелёк восстановили из старой копии. Кошелёк больше не знает, подтверждали ли его после снятия копии, поэтому не подтвердит его повторно и держит деньги в резерве.",
-    "tr": "{} GRIN tutarındaki ödeme, bu cüzdan eski bir kopyadan geri yüklenmeden önce hazırlandı. Cüzdan, kopya alındıktan sonra ödemeye izin verilip verilmediğini artık bilmiyor; bu yüzden yeniden izin vermez ve parayı ayrılmış tutar.",
-    "zh": "一笔 {} GRIN 的付款是在此钱包从旧副本恢复之前准备的。钱包已无法得知在该副本之后是否批准过，因此不会再次批准，并继续预留资金。"
-  },
   "A short password is easy to guess for whoever gets a copy of the wallet's files.": {
     "de": "Ein kurzes Passwort ist leicht zu erraten, wenn jemand eine Kopie der Wallet-Dateien erhält.",
     "es": "Una contraseña corta es fácil de adivinar para quien consiga una copia de los archivos del monedero.",
@@ -79,16 +69,6 @@
     "tr": "Kabul etmek ücretsizdir. Para, gönderen ödemeye izin verip ödeme bir bloğa girince gelir.",
     "zh": "接受不需要任何费用。付款人批准付款并进入区块后，资金到账。"
   },
-  "All details": {
-    "de": "Alle Details",
-    "es": "Todos los detalles",
-    "fr": "Tous les détails",
-    "ja": "すべての詳細",
-    "ko": "모든 세부 정보",
-    "ru": "Все подробности",
-    "tr": "Tüm ayrıntılar",
-    "zh": "全部详情"
-  },
   "Allow a password shorter than 12 characters": {
     "de": "Passwort mit weniger als 12 Zeichen erlauben",
     "es": "Permitir una contraseña de menos de 12 caracteres",
@@ -98,26 +78,6 @@
     "ru": "Разрешить пароль короче 12 символов",
     "tr": "12 karakterden kısa parolaya izin ver",
     "zh": "允许少于 12 个字符的密码"
-  },
-  "Almost done": {
-    "de": "Fast fertig",
-    "es": "Casi listo",
-    "fr": "Presque terminé",
-    "ja": "もうすぐ完了",
-    "ko": "거의 완료",
-    "ru": "Почти готово",
-    "tr": "Neredeyse tamam",
-    "zh": "即将完成"
-  },
-  "Almost done · block {}": {
-    "de": "Fast fertig · Block {}",
-    "es": "Casi listo · bloque {}",
-    "fr": "Presque terminé · bloc {}",
-    "ja": "もうすぐ完了・ブロック {}",
-    "ko": "거의 완료 · 블록 {}",
-    "ru": "Почти готово · блок {}",
-    "tr": "Neredeyse tamam · blok {}",
-    "zh": "即将完成 · 区块 {}"
   },
   "Anyone: an invoice as a Slatepack": {
     "de": "Beliebig: eine Rechnung als Slatepack",
@@ -158,26 +118,6 @@
     "ru": "Строки мостов, по одной",
     "tr": "Köprü satırları, her satıra bir tane",
     "zh": "网桥行，每行一个"
-  },
-  "Bring back the detailed view": {
-    "de": "Ausführliche Ansicht zurückholen",
-    "es": "Volver a la vista detallada",
-    "fr": "Revenir à la vue détaillée",
-    "ja": "詳細表示に戻す",
-    "ko": "자세한 보기로 되돌리기",
-    "ru": "Вернуть подробный",
-    "tr": "Ayrıntılı görünüme dön",
-    "zh": "恢复详细视图"
-  },
-  "Cannot verify the details of this payment": {
-    "de": "Die Angaben dieser Zahlung können nicht geprüft werden",
-    "es": "No se pueden verificar los datos de este pago",
-    "fr": "Impossible de vérifier les données de ce paiement",
-    "ja": "この支払いの内容を検証できません",
-    "ko": "이 결제의 정보를 확인할 수 없습니다",
-    "ru": "Не удалось проверить данные этого платежа",
-    "tr": "Bu ödemenin bilgileri doğrulanamıyor",
-    "zh": "无法核实这笔付款的信息"
   },
   "Catching up": {
     "de": "Holt auf",
@@ -228,16 +168,6 @@
     "ru": "Проверьте слова",
     "tr": "Kelimeleri denetle",
     "zh": "核对恢复词"
-  },
-  "Check this invoice. It is not known whether its payment went through.": {
-    "de": "Prüfen Sie diese Rechnung. Es ist nicht bekannt, ob ihre Zahlung zustande kam.",
-    "es": "Comprueba esta factura. No se sabe si su pago se realizó.",
-    "fr": "Vérifiez cette facture. On ne sait pas si son paiement a abouti.",
-    "ja": "この請求書を確かめてください。支払いが行われたかどうかは不明です。",
-    "ko": "이 청구서를 확인하세요. 결제가 이루어졌는지 알 수 없습니다.",
-    "ru": "Требуется проверка счёта. Неизвестно, прошла ли оплата.",
-    "tr": "Bu faturayı kontrol edin. Ödemesinin gerçekleşip gerçekleşmediği bilinmiyor.",
-    "zh": "请检查这张账单。尚不清楚其付款是否成功。"
   },
   "Checked: you compared the six words with this contact.": {
     "de": "Geprüft: Sie haben die sechs Wörter mit diesem Kontakt verglichen.",
@@ -299,36 +229,6 @@
     "tr": "Geri gelecek",
     "zh": "将退回"
   },
-  "Confirm and send": {
-    "de": "Genehmigen und senden",
-    "es": "Autorizar y enviar",
-    "fr": "Valider et envoyer",
-    "ja": "確定して送信",
-    "ko": "승인하고 보내기",
-    "ru": "Подтвердить и отправить",
-    "tr": "İzin ver ve gönder",
-    "zh": "批准并发送"
-  },
-  "Confirm contacts' replies automatically": {
-    "de": "Antworten von Kontakten automatisch genehmigen",
-    "es": "Autorizar automáticamente las respuestas de los contactos",
-    "fr": "Valider automatiquement les réponses des contacts",
-    "ja": "連絡先の返信を自動で確定する",
-    "ko": "연락처의 답장 자동 승인",
-    "ru": "Подтверждать ответы контактов автоматически",
-    "tr": "Kişilerin yanıtlarına otomatik izin ver",
-    "zh": "自动批准联系人的回复"
-  },
-  "Confirm self-payment": {
-    "de": "Zahlung an sich selbst genehmigen",
-    "es": "Autorizar el pago a uno mismo",
-    "fr": "Valider le paiement à soi-même",
-    "ja": "自分宛ての支払いを確定",
-    "ko": "자신에게 보내는 결제 승인",
-    "ru": "Подтвердить платёж себе",
-    "tr": "Kendinize ödemeye izin ver",
-    "zh": "批准给自己的付款"
-  },
   "Confirm the choice": {
     "de": "Auswahl bestätigen",
     "es": "Confirmar la elección",
@@ -339,26 +239,6 @@
     "tr": "Seçimi onayla",
     "zh": "确认选择"
   },
-  "Confirm the payment": {
-    "de": "Zahlung genehmigen",
-    "es": "Autorizar el pago",
-    "fr": "Valider le paiement",
-    "ja": "支払いを確定",
-    "ko": "결제 승인",
-    "ru": "Подтвердить платёж",
-    "tr": "Ödemeye izin ver",
-    "zh": "批准付款"
-  },
-  "Confirm the reply automatically": {
-    "de": "Antwort automatisch genehmigen",
-    "es": "Autorizar la respuesta automáticamente",
-    "fr": "Valider la réponse automatiquement",
-    "ja": "返信を自動で確定する",
-    "ko": "답장 자동 승인",
-    "ru": "Подтверждать ответ автоматически",
-    "tr": "Yanıta otomatik izin ver",
-    "zh": "自动批准回复"
-  },
   "Confirmations until received": {
     "de": "Netzwerkbestätigungen bis „empfangen“",
     "es": "Confirmaciones de la red hasta «recibido»",
@@ -368,36 +248,6 @@
     "ru": "Подтверждений сети до «получено»",
     "tr": "“Alındı” için gereken ağ onayı",
     "zh": "视为已收到所需的确认数"
-  },
-  "Confirming the reply": {
-    "de": "Genehmigung der Antwort",
-    "es": "Autorización de la respuesta",
-    "fr": "Validation de la réponse",
-    "ja": "返信の確定",
-    "ko": "답장 승인",
-    "ru": "Подтверждение ответа",
-    "tr": "Yanıta izin",
-    "zh": "批准回复"
-  },
-  "Confirming…": {
-    "de": "Wird genehmigt…",
-    "es": "Autorizando…",
-    "fr": "Validation…",
-    "ja": "確定中…",
-    "ko": "승인 중…",
-    "ru": "Подтверждаю…",
-    "tr": "İzin veriliyor…",
-    "zh": "正在批准…"
-  },
-  "Connecting… Payments to the address will arrive once Tor is ready.": {
-    "de": "Verbindung wird aufgebaut… Zahlungen an die Adresse kommen an, sobald Tor bereit ist.",
-    "es": "Conectando… Los pagos a la dirección llegarán cuando Tor esté listo.",
-    "fr": "Connexion… Les paiements à l’adresse arriveront dès que Tor sera prêt.",
-    "ja": "接続中… Torの準備ができると、アドレスへの支払いが届くようになります。",
-    "ko": "연결 중… Tor가 준비되면 주소로 보낸 결제가 도착합니다.",
-    "ru": "Подключаемся… Платежи на адрес начнут приходить, когда Tor будет готов.",
-    "tr": "Bağlanılıyor… Tor hazır olunca adrese ödemeler gelecek.",
-    "zh": "正在连接… Tor 就绪后即可收到发往地址的付款。"
   },
   "Copies": {
     "de": "Kopien",
@@ -429,16 +279,6 @@
     "tr": "Yazışmak ve kişilerden ödeme almak için bir mesaj anahtarı oluşturun.",
     "zh": "创建消息密钥，即可与人通信并接收联系人的付款。"
   },
-  "Detailed": {
-    "de": "Ausführlich",
-    "es": "Detallada",
-    "fr": "Détaillé",
-    "ja": "詳細",
-    "ko": "자세히",
-    "ru": "Подробный",
-    "tr": "Ayrıntılı",
-    "zh": "详细"
-  },
   "Each part by itself": {
     "de": "Jeder Teil einzeln",
     "es": "Cada parte por separado",
@@ -468,46 +308,6 @@
     "ru": "Комиссия биржи",
     "tr": "Borsa ücreti",
     "zh": "交易所手续费"
-  },
-  "Fewer settings": {
-    "de": "Weniger Einstellungen",
-    "es": "Menos ajustes",
-    "fr": "Moins de réglages",
-    "ja": "設定を減らす",
-    "ko": "설정 줄이기",
-    "ru": "Скрыть редкие настройки",
-    "tr": "Daha az ayar",
-    "zh": "收起设置"
-  },
-  "Final text of the payment": {
-    "de": "Endgültiger Zahlungstext",
-    "es": "Texto final del pago",
-    "fr": "Texte final du paiement",
-    "ja": "支払いの最終テキスト",
-    "ko": "결제의 최종 텍스트",
-    "ru": "Итоговый текст платежа",
-    "tr": "Ödemenin son metni",
-    "zh": "付款的最终文本"
-  },
-  "Fix it": {
-    "de": "Beheben",
-    "es": "Solucionar",
-    "fr": "Corriger",
-    "ja": "直す",
-    "ko": "해결하기",
-    "ru": "Исправить",
-    "tr": "Düzelt",
-    "zh": "修复"
-  },
-  "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money.": {
-    "de": "Von nicht abgeschlossenen Zahlungen belegt. Lässt sich eine Zahlung noch abbrechen, kommt das Geld danach zurück.",
-    "es": "Retenido por pagos sin terminar. Si un pago aún se puede cancelar, al cancelarlo el dinero vuelve.",
-    "fr": "Retenu par des paiements inachevés. Si un paiement peut encore être annulé, l’annuler rend l’argent.",
-    "ja": "完了していない支払いが使っています。まだ取り消せる支払いは、取り消すとお金が戻ります。",
-    "ko": "끝나지 않은 결제에 묶여 있습니다. 아직 취소할 수 있는 결제는 취소하면 돈이 돌아옵니다.",
-    "ru": "Занято незавершёнными платежами. Если платёж ещё можно отменить, после отмены деньги вернутся.",
-    "tr": "Tamamlanmamış ödemeler için ayrıldı. Bir ödeme hâlâ iptal edilebiliyorsa iptal edince para geri gelir.",
-    "zh": "被未完成的付款占用。如果付款仍可取消，取消后资金会退回。"
   },
   "Hidden payments: {}": {
     "de": "Ausgeblendete Zahlungen: {}",
@@ -589,26 +389,6 @@
     "tr": "Borsanın burada gösterilmeyen bir ücret alabileceğini biliyorum",
     "zh": "我了解交易所可能收取此处未显示的手续费"
   },
-  "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient.": {
-    "de": "Wenn die Zahlung schon genehmigt wurde, von Ihnen oder automatisch von der Wallet, kann jeder, der sie besitzt, sie auch nach Freigabe der Reserve an das Netzwerk senden. Das Geld wird dann ausgegeben. Geben Sie die Reserve nur frei, wenn Sie sicher sind, dass weder Sie noch die Wallet sie genehmigt haben, oder nach Rücksprache mit dem Empfänger.",
-    "es": "Si liberas la reserva y el pago ya estaba autorizado, por ti o automáticamente por el monedero, quien lo tenga aún puede enviarlo a la red, y el dinero saldrá de todos modos. Libérala solo si sabes que ni tú ni el monedero lo autorizasteis, o después de preguntar al destinatario.",
-    "fr": "Si le paiement avait déjà été validé, par vous ou automatiquement par le portefeuille, quiconque le détient peut encore le transmettre au réseau après la levée de la réserve. Les fonds seront alors dépensés. Ne levez la réserve que si vous avez la certitude que ni vous ni le portefeuille ne l’avez validé, ou après avoir consulté le destinataire.",
-    "ja": "あなた、または自動でウォレットがすでに確定した支払いは、確保を解除しても、それを持っている人がネットワークに送信でき、お金は出ていきます。あなたもウォレットも確定していないと確かにわかっている場合か、受取人に確認した後にだけ解除してください。",
-    "ko": "직접 또는 지갑이 자동으로 이미 승인한 결제라면, 예약을 해제해도 그 결제를 가진 사람이 네트워크로 보낼 수 있으며 돈은 빠져나갑니다. 본인도 지갑도 승인하지 않았음을 확실히 알거나 받는 사람에게 물어본 뒤에만 해제하세요.",
-    "ru": "Если снять резерв, а платёж уже подтвердили вы или сам кошелёк, тот, у кого он есть, всё ещё может отправить его в сеть — и деньги уйдут. Снимайте резерв, только если точно знаете, что ни вы, ни кошелёк его не подтверждали, или спросив получателя.",
-    "tr": "Ödemeye siz ya da otomatik olarak cüzdan daha önce izin verdiyse, ayrılan tutarı serbest bıraksanız bile ödemeyi elinde bulunduran kişi onu ağa gönderebilir ve para gider. Yalnızca ne sizin ne de cüzdanın izin verdiğini kesin biliyorsanız veya alıcıya sorduktan sonra serbest bırakın.",
-    "zh": "如果这笔付款已由您或钱包自动批准，即使解除预留，持有它的人仍可以把它发送到网络，钱照样会转走。只有在确定您和钱包都没有批准过它，或询问过收款人之后，才可解除。"
-  },
-  "In reserve: {} GRIN, held by unfinished payments.": {
-    "de": "In Reserve: {} GRIN, von nicht abgeschlossenen Zahlungen belegt.",
-    "es": "En reserva: {} GRIN, retenidos por pagos sin terminar.",
-    "fr": "En réserve : {} GRIN, retenus par des paiements inachevés.",
-    "ja": "確保中：{} GRIN（完了していない支払いが使っています）。",
-    "ko": "예약됨: {} GRIN, 끝나지 않은 결제에 묶여 있습니다.",
-    "ru": "В резерве {} GRIN: занято незавершёнными платежами.",
-    "tr": "Ayrılan: {} GRIN, tamamlanmamış ödemeler için.",
-    "zh": "预留：{} GRIN，被未完成的付款占用。"
-  },
   "In the chain by block": {
     "de": "In der Chain spätestens bei Block",
     "es": "En la cadena, a más tardar en el bloque",
@@ -638,26 +418,6 @@
     "ru": "Выпуск",
     "tr": "Sayı",
     "zh": "版次"
-  },
-  "It is not known whether this payment went out. Check it before trying again.": {
-    "de": "Es ist nicht bekannt, ob diese Zahlung hinausging. Prüfen Sie sie, bevor Sie es erneut versuchen.",
-    "es": "No se sabe si este pago salió. Revísalo antes de intentarlo de nuevo.",
-    "fr": "On ne sait pas si ce paiement est parti. Vérifiez-le avant de réessayer.",
-    "ja": "この支払いが送られたかどうかは不明です。もう一度試す前に確かめてください。",
-    "ko": "이 결제가 나갔는지 알 수 없습니다. 다시 시도하기 전에 확인하세요.",
-    "ru": "Неизвестно, ушёл ли платёж. Проверьте его, прежде чем платить снова.",
-    "tr": "Bu ödemenin gidip gitmediği bilinmiyor. Yeniden denemeden önce kontrol edin.",
-    "zh": "尚不清楚这笔付款是否已发出。重试前请先检查。"
-  },
-  "Keep the wallet unlocked until {} replies: otherwise the payment cannot be confirmed.": {
-    "de": "Lassen Sie die Wallet entsperrt, bis {} antwortet: Sonst kann die Zahlung nicht genehmigt werden.",
-    "es": "Mantén el monedero desbloqueado hasta que {} responda: de lo contrario, el pago no se podrá autorizar.",
-    "fr": "Gardez le portefeuille déverrouillé jusqu’à la réponse de {} : sinon le paiement ne pourra pas être validé.",
-    "ja": "{}が返信するまでウォレットのロックを解除したままにしてください。そうしないと支払いを確定できません。",
-    "ko": "{} 님이 답할 때까지 지갑의 잠금을 해제한 상태로 두세요. 그렇지 않으면 결제를 승인할 수 없습니다.",
-    "ru": "Не запирайте кошелёк, пока {} не ответит: иначе платёж не подтвердить.",
-    "tr": "{} yanıt verene kadar cüzdanın kilidini açık tutun: aksi halde ödemeye izin verilemez.",
-    "zh": "在 {} 回复之前请保持钱包解锁，否则无法批准付款。"
   },
   "Last recorded at block {}": {
     "de": "Zuletzt erfasst bei Block {}",
@@ -749,16 +509,6 @@
     "tr": "Mesajlar açık",
     "zh": "消息已开启"
   },
-  "More settings": {
-    "de": "Weitere Einstellungen",
-    "es": "Más ajustes",
-    "fr": "Plus de réglages",
-    "ja": "その他の設定",
-    "ko": "설정 더 보기",
-    "ru": "Ещё настройки",
-    "tr": "Diğer ayarlar",
-    "zh": "更多设置"
-  },
   "My recovery words are written down and I can find them": {
     "de": "Meine Wiederherstellungswörter sind aufgeschrieben und ich finde sie wieder",
     "es": "Tengo mis palabras de recuperación escritas y sé dónde están",
@@ -849,46 +599,6 @@
     "tr": "Şu anda",
     "zh": "当前"
   },
-  "On its way · in the network": {
-    "de": "Unterwegs · im Netzwerk",
-    "es": "En camino · en la red",
-    "fr": "En route · sur le réseau",
-    "ja": "送信中・ネットワークに送信済み",
-    "ko": "가는 중 · 네트워크에 있음",
-    "ru": "В пути · в сети",
-    "tr": "Yolda · ağda",
-    "zh": "途中 · 已进入网络"
-  },
-  "On its way. It usually takes a few minutes": {
-    "de": "Unterwegs. Das dauert meist einige Minuten",
-    "es": "En camino. Suele tardar unos minutos",
-    "fr": "En route. Cela prend généralement quelques minutes",
-    "ja": "送信中です。通常は数分かかります",
-    "ko": "가는 중입니다. 보통 몇 분 걸립니다",
-    "ru": "В пути. Обычно это несколько минут",
-    "tr": "Yolda. Genellikle birkaç dakika sürer",
-    "zh": "正在途中，通常需要几分钟"
-  },
-  "Once you confirm, the payment cannot be cancelled. Keep the wallet unlocked until then.": {
-    "de": "Nach Ihrer Genehmigung kann die Zahlung nicht mehr abgebrochen werden. Lassen Sie die Wallet bis dahin entsperrt.",
-    "es": "Una vez que lo autorices, el pago no se puede cancelar. Hasta entonces, mantén el monedero desbloqueado.",
-    "fr": "Une fois validé, le paiement ne peut plus être annulé. D’ici là, gardez le portefeuille déverrouillé.",
-    "ja": "確定すると、この支払いは取り消せません。それまでウォレットのロックを解除したままにしてください。",
-    "ko": "승인하면 결제를 취소할 수 없습니다. 그때까지 지갑의 잠금을 해제한 상태로 두세요.",
-    "ru": "Когда вы подтвердите платёж, отменить его будет нельзя. До этого не закрывайте кошелёк.",
-    "tr": "İzin verdikten sonra ödeme iptal edilemez. O zamana kadar cüzdanın kilidini açık tutun.",
-    "zh": "批准后付款无法取消。在此之前请保持钱包解锁。"
-  },
-  "Once you confirm, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network.": {
-    "de": "Nach Ihrer Genehmigung kann die Zahlung nicht mehr abgebrochen werden. Sie geben die Antwort an den Aussteller der Rechnung weiter; er schließt die Zahlung ab und sendet sie ins Netzwerk.",
-    "es": "Una vez que lo autorices, el pago no se puede cancelar. Entregas la respuesta a quien emitió la factura; esa persona completa el pago y lo envía a la red.",
-    "fr": "Une fois validé, le paiement ne peut plus être annulé. Vous transmettez la réponse à l’émetteur de la facture ; il termine le paiement et l’envoie au réseau.",
-    "ja": "確定すると、この支払いは取り消せません。返信を請求書の発行者に渡すと、発行者が支払いを完了してネットワークに送信します。",
-    "ko": "승인하면 결제를 취소할 수 없습니다. 답장을 청구서 발행자에게 전달하면 발행자가 결제를 완료하고 네트워크로 보냅니다.",
-    "ru": "Когда вы подтвердите платёж, отменить его будет нельзя. Ответ вы передаёте тому, кто выставил счёт: он завершает платёж и отправляет его в сеть.",
-    "tr": "İzin verdikten sonra ödeme iptal edilemez. Yanıtı faturayı düzenleyene iletirsiniz; ödemeyi o tamamlar ve ağa gönderir.",
-    "zh": "批准后付款无法取消。您把回复交给开具账单的人，由对方完成付款并发送到网络。"
-  },
   "Open orders and funds stay at OrkoSwap. Only this wallet stops talking to it.": {
     "de": "Offene Aufträge und Guthaben bleiben bei OrkoSwap. Nur diese Wallet spricht nicht mehr mit ihr.",
     "es": "Las órdenes abiertas y los fondos siguen en OrkoSwap. Solo este monedero deja de comunicarse.",
@@ -939,26 +649,6 @@
     "tr": "Bu bilgisayarın diğer kullanıcıları cüzdan klasörünü okuyabilir.",
     "zh": "这台电脑的其他用户可以读取钱包文件夹。"
   },
-  "Pass this text to the sender. The money arrives when they confirm the payment and it is in a block.": {
-    "de": "Geben Sie diesen Text an den Absender. Das Geld kommt an, wenn er die Zahlung genehmigt und sie in einem Block ist.",
-    "es": "Pasa este texto al remitente. El dinero llega cuando autorice el pago y este entre en un bloque.",
-    "fr": "Transmettez ce texte à l’expéditeur. L’argent arrive quand il valide le paiement et que celui-ci est dans un bloc.",
-    "ja": "このテキストを送り主に渡してください。送り主が支払いを確定し、ブロックに入るとお金が届きます。",
-    "ko": "이 텍스트를 보낸 사람에게 전달하세요. 보낸 사람이 결제를 승인하고 블록에 들어가면 돈이 도착합니다.",
-    "ru": "Передайте этот текст отправителю. Деньги придут, когда он подтвердит платёж и тот попадёт в блок.",
-    "tr": "Bu metni gönderene iletin. Gönderen ödemeye izin verip ödeme bir bloğa girince para gelir.",
-    "zh": "把这段文本交给付款人。对方批准付款并进入区块后，钱就会到账。"
-  },
-  "Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and completes the payment. The money is yours when the payment is in a block.": {
-    "de": "Geben Sie diesen Text an die zahlende Person weiter. Fügen Sie ihre Antwort unten ein: Die Wallet prüft sie anhand dieser Rechnung und schließt die Zahlung ab. Das Geld gehört Ihnen, sobald die Zahlung in einem Block ist.",
-    "es": "Pasa este texto a quien te paga. Pega su respuesta abajo: el monedero la comprueba con esta factura y completa el pago. El dinero es tuyo cuando el pago está en un bloque.",
-    "fr": "Transmettez ce texte à la personne qui vous paie. Collez sa réponse ci-dessous : le portefeuille la compare à cette facture et termine le paiement. L’argent est à vous quand le paiement est dans un bloc.",
-    "ja": "このテキストを支払う人に渡してください。返答を下に貼り付けると、ウォレットがこの請求書と照合して支払いを完了します。支払いがブロックに入るとお金はあなたのものです。",
-    "ko": "이 텍스트를 결제할 사람에게 전달하세요. 답을 아래에 붙여 넣으면 지갑이 이 청구서와 대조하고 결제를 완료합니다. 결제가 블록에 들어가면 돈은 내 것이 됩니다.",
-    "ru": "Передайте этот текст тому, кто платит. Его ответ вставьте ниже: кошелёк сверит его с этим счётом и завершит платёж. Деньги ваши, когда платёж попадёт в блок.",
-    "tr": "Bu metni size ödeme yapacak kişiye iletin. Yanıtını aşağıya yapıştırın: cüzdan onu bu faturayla karşılaştırır ve ödemeyi tamamlar. Ödeme bir bloğa girince para sizindir.",
-    "zh": "把这段文本交给付款人，并将对方的答复粘贴到下方：钱包会与此账单核对并完成付款。付款进入区块后，钱就是您的。"
-  },
   "Paste at least one bridge line.": {
     "de": "Fügen Sie mindestens eine Bridge-Zeile ein.",
     "es": "Pega al menos una línea de puente.",
@@ -979,16 +669,6 @@
     "tr": "Ödeme kabul edildi.",
     "zh": "已接受付款。"
   },
-  "Payments to the address are not arriving right now.": {
-    "de": "Zahlungen an die Adresse kommen gerade nicht an.",
-    "es": "Ahora mismo no llegan pagos a la dirección.",
-    "fr": "Les paiements à l’adresse n’arrivent pas pour le moment.",
-    "ja": "現在、アドレスへの支払いは届きません。",
-    "ko": "지금은 주소로 보낸 결제가 도착하지 않습니다.",
-    "ru": "Платежи на адрес сейчас не приходят.",
-    "tr": "Şu anda adrese ödeme gelmiyor.",
-    "zh": "目前发往地址的付款无法到达。"
-  },
   "Payments to your address come over Tor. Blocks and messages are loaded directly: nodes and relays see the address of this computer, not whom you pay.": {
     "de": "Zahlungen an Ihre Adresse kommen über Tor. Blöcke und Nachrichten werden direkt geladen: Knoten und Relays sehen die Adresse dieses Computers, aber nicht, wen Sie bezahlen.",
     "es": "Los pagos a tu dirección llegan por Tor. Los bloques y los mensajes se cargan directamente: los nodos y los relays ven la dirección de este ordenador, no a quién pagas.",
@@ -1008,16 +688,6 @@
     "ru": "Цена, GRIN (необязательно)",
     "tr": "Fiyat, GRIN (isteğe bağlı)",
     "zh": "价格，GRIN（可选）"
-  },
-  "Queued for {} via {}. Confirm the payment under Waiting for you once they reply.": {
-    "de": "In der Warteschlange für {} über {}. Genehmigen Sie die Zahlung nach der Antwort unter „Wartet auf Sie“.",
-    "es": "En cola para {} por {}. Cuando responda, autoriza el pago en “Pendiente de ti”.",
-    "fr": "En file pour {} via {}. Après la réponse, validez le paiement dans « En attente de votre action ».",
-    "ja": "{}宛てに{}で送信待ちです。返信が届いたら「対応待ち」で支払いを確定してください。",
-    "ko": "{} 님에게 {}(으)로 보내려고 대기 중입니다. 답장이 오면 대기 목록에서 결제를 승인하세요.",
-    "ru": "В очереди на доставку контакту {} через {}. Когда придёт ответ, подтвердите платёж в разделе «Ждут вас».",
-    "tr": "{} için {} üzerinden kuyruğa alındı. Yanıt gelince “Sizi bekleyenler” bölümünde ödemeye izin verin.",
-    "zh": "已排队发给 {}，通过 {} 投递。对方回复后，请在“待您处理”中批准付款。"
   },
   "Refresh": {
     "de": "Aktualisieren",
@@ -1049,36 +719,6 @@
     "tr": "Kaydedilenlerden çıkar",
     "zh": "从收藏中移除"
   },
-  "Reply confirmed": {
-    "de": "Antwort genehmigt",
-    "es": "Respuesta autorizada",
-    "fr": "Réponse validée",
-    "ja": "返信を確定済み",
-    "ko": "답장 승인됨",
-    "ru": "Ответ подтверждён",
-    "tr": "Yanıta izin verildi",
-    "zh": "回复已批准"
-  },
-  "Return this Slatepack to the payer. They confirm and submit the payment.": {
-    "de": "Geben Sie dieses Slatepack an den Zahler zurück. Er genehmigt die Zahlung und sendet sie ab.",
-    "es": "Devuelve este Slatepack al pagador. Esa persona autoriza y envía el pago.",
-    "fr": "Renvoyez ce Slatepack au payeur. Il valide et envoie le paiement.",
-    "ja": "このSlatepackを支払う人に返してください。相手が支払いを確定して送信します。",
-    "ko": "이 Slatepack을 지불하는 사람에게 돌려주세요. 상대가 결제를 승인하고 전송합니다.",
-    "ru": "Передайте этот Slatepack плательщику. Он подтвердит платёж и отправит его в сеть.",
-    "tr": "Bu Slatepack’i ödeyene geri verin. Ödemeye izin verip ağa o gönderir.",
-    "zh": "把此 Slatepack 交还付款人，由对方批准并发送付款。"
-  },
-  "Review and confirm": {
-    "de": "Prüfen und genehmigen",
-    "es": "Revisar y autorizar",
-    "fr": "Vérifier et valider",
-    "ja": "内容を見て確定",
-    "ko": "검토하고 승인",
-    "ru": "Проверить и подтвердить",
-    "tr": "Gözden geçir ve izin ver",
-    "zh": "检查并批准"
-  },
   "Send directly: relays see the address of this computer": {
     "de": "Direkt senden: Relays sehen die Adresse dieses Computers",
     "es": "Enviar directamente: los relays ven la dirección de este ordenador",
@@ -1098,36 +738,6 @@
     "ru": "Вернуть деньги себе…",
     "tr": "Parayı kendinize geri gönderin…",
     "zh": "将资金退回给自己…"
-  },
-  "Send the payment text to the recipient, then paste their reply to confirm the payment.": {
-    "de": "Senden Sie den Zahlungstext an den Empfänger und fügen Sie dann seine Antwort ein, um die Zahlung zu genehmigen.",
-    "es": "Envía el texto del pago al destinatario y luego pega su respuesta para autorizar el pago.",
-    "fr": "Envoyez le texte du paiement au destinataire, puis collez sa réponse pour valider le paiement.",
-    "ja": "支払いテキストを受取人に送り、返信を貼り付けて支払いを確定してください。",
-    "ko": "결제 텍스트를 받는 사람에게 보낸 다음 답장을 붙여 넣어 결제를 승인하세요.",
-    "ru": "Передайте текст платежа получателю, затем вставьте его ответ, чтобы подтвердить платёж.",
-    "tr": "Ödeme metnini alıcıya gönderin, ardından ödemeye izin vermek için yanıtını yapıştırın.",
-    "zh": "把付款文本发给收款人，然后粘贴对方的回复以批准付款。"
-  },
-  "Send this one over Tor": {
-    "de": "Diese über Tor senden",
-    "es": "Enviar este por Tor",
-    "fr": "Envoyer celui-ci par Tor",
-    "ja": "この支払いだけTorで送る",
-    "ko": "이 결제만 Tor로 보내기",
-    "ru": "Отправить этот через Tor",
-    "tr": "Bunu Tor ile gönder",
-    "zh": "这一笔通过 Tor 发送"
-  },
-  "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled.": {
-    "de": "Senden Sie diesen Text auf beliebigem Weg an den Empfänger. Er fügt ihn in seine Wallet ein und schickt eine Antwort — fügen Sie die Antwort unten ein. Das Geld ist reserviert, bis die Zahlung in einem Block ist oder abgebrochen wird.",
-    "es": "Envía este texto al destinatario como prefieras. Lo pega en su monedero y envía una respuesta: pégala abajo. El dinero queda reservado hasta que el pago esté en un bloque o se cancele.",
-    "fr": "Envoyez ce texte au destinataire comme vous voulez. Il le colle dans son portefeuille et envoie une réponse — collez-la ci-dessous. L’argent est réservé jusqu’à ce que le paiement soit dans un bloc ou annulé.",
-    "ja": "このテキストを好きな方法で受取人に送ってください。受取人がウォレットに貼り付けて返信を送るので、下に貼り付けてください。支払いがブロックに入るか取り消されるまで、お金は確保されます。",
-    "ko": "이 텍스트를 원하는 방법으로 받는 사람에게 보내세요. 받는 사람이 지갑에 붙여 넣고 답장을 보내면 아래에 붙여 넣으세요. 결제가 블록에 들어가거나 취소될 때까지 돈은 예약됩니다.",
-    "ru": "Отправьте этот текст получателю любым способом. Он вставит его в свой кошелёк и пришлёт ответ — вставьте ответ ниже. Деньги зарезервированы, пока платёж не попадёт в блок или вы его не отмените.",
-    "tr": "Bu metni alıcıya dilediğiniz yolla gönderin. Alıcı metni cüzdanına yapıştırıp yanıt gönderir; yanıtı aşağıya yapıştırın. Ödeme bir bloğa girene veya iptal edilene kadar para ayrılır.",
-    "zh": "用任何方式把这段文本发给收款人。对方粘贴到钱包后会发来回复，请把回复粘贴到下方。在付款进入区块或取消之前，资金会一直预留。"
   },
   "Sent over Tor. The wallet at the address has to answer.": {
     "de": "Über Tor gesendet. Nun muss die Wallet an der Adresse antworten.",
@@ -1188,16 +798,6 @@
     "ru": "Вы вошли в OrkoSwap",
     "tr": "OrkoSwap oturumu açık",
     "zh": "已登录 OrkoSwap"
-  },
-  "Simple": {
-    "de": "Einfach",
-    "es": "Sencilla",
-    "fr": "Simple",
-    "ja": "シンプル",
-    "ko": "간단히",
-    "ru": "Простой",
-    "tr": "Basit",
-    "zh": "简洁"
   },
   "Starting the wallet…": {
     "de": "Wallet wird gestartet…",
@@ -1289,36 +889,6 @@
     "tr": "Önceki ödeme iptal edildi, parası serbest. Yenisi oluşturulmadı:",
     "zh": "之前的付款已取消，资金已释放。新付款未创建："
   },
-  "The exchange for the payment of {} GRIN was cut short. Review the payment before starting a new exchange.": {
-    "de": "Der Austausch zur Zahlung von {} GRIN wurde unterbrochen. Prüfen Sie die Zahlung, bevor Sie einen neuen Austausch beginnen.",
-    "es": "El intercambio del pago de {} GRIN se interrumpió. Revisa el pago antes de iniciar un nuevo intercambio.",
-    "fr": "L’échange pour le paiement de {} GRIN a été interrompu. Vérifiez le paiement avant de commencer un nouvel échange.",
-    "ja": "{} GRINの支払いのやり取りが途中で終わりました。新しいやり取りを始める前に支払いを確かめてください。",
-    "ko": "{} GRIN 결제의 교환이 중단되었습니다. 새 교환을 시작하기 전에 결제를 확인하세요.",
-    "ru": "Обмен по платежу на {} GRIN прервался. Проверьте операцию перед новым обменом.",
-    "tr": "{} GRIN ödemesinin alışverişi yarıda kaldı. Yeni bir alışverişe başlamadan önce ödemeyi kontrol edin.",
-    "zh": "{} GRIN 付款的交换中断了。开始新的交换前请检查这笔付款。"
-  },
-  "The exchange for this payment was cut short. Check the original payment before starting a new Slatepack.": {
-    "de": "Der Austausch zu dieser Zahlung wurde unterbrochen. Prüfen Sie die ursprüngliche Zahlung, bevor Sie ein neues Slatepack beginnen.",
-    "es": "El intercambio de este pago se interrumpió. Comprueba el pago original antes de iniciar un nuevo Slatepack.",
-    "fr": "L’échange pour ce paiement a été interrompu. Vérifiez le paiement original avant de commencer un nouveau Slatepack.",
-    "ja": "この支払いのやり取りは途中で終わりました。新しいSlatepackを始める前に元の支払いを確かめてください。",
-    "ko": "이 결제의 교환이 중단되었습니다. 새 Slatepack을 시작하기 전에 원래 결제를 확인하세요.",
-    "ru": "Обмен по этому платежу прервался. Проверьте исходный платёж перед новым обменом Slatepack.",
-    "tr": "Bu ödemenin alışverişi yarıda kaldı. Yeni bir Slatepack başlatmadan önce asıl ödemeyi kontrol edin.",
-    "zh": "这笔付款的交换已中断。开始新的 Slatepack 前请检查原付款。"
-  },
-  "The exchange was cut short. Check this payment before starting a new Slatepack.": {
-    "de": "Der Austausch wurde unterbrochen. Prüfen Sie diese Zahlung, bevor Sie ein neues Slatepack beginnen.",
-    "es": "El intercambio se interrumpió. Revisa este pago antes de iniciar un nuevo Slatepack.",
-    "fr": "L’échange a été interrompu. Vérifiez ce paiement avant de commencer un nouveau Slatepack.",
-    "ja": "やり取りが途中で終わりました。新しいSlatepackを始める前にこの支払いを確かめてください。",
-    "ko": "교환이 중단되었습니다. 새 Slatepack을 시작하기 전에 이 결제를 확인하세요.",
-    "ru": "Обмен прервался. Проверьте платёж перед новым обменом Slatepack.",
-    "tr": "Alışveriş yarıda kaldı. Yeni bir Slatepack başlatmadan önce bu ödemeyi kontrol edin.",
-    "zh": "交换已中断。开始新的 Slatepack 前请检查这笔付款。"
-  },
   "The fastest way. Nodes, relays and services see the address of this computer. Payments go by contact or by text.": {
     "de": "Der schnellste Weg. Knoten, Relays und Dienste sehen die Adresse dieses Computers. Zahlungen gehen über Kontakte oder als Text.",
     "es": "La forma más rápida. Los nodos, los relays y los servicios ven la dirección de este ordenador. Los pagos van por contacto o por texto.",
@@ -1339,16 +909,6 @@
     "tr": "Düğümlerinizin dosyası okunamadı.",
     "zh": "无法读取您的节点文件。"
   },
-  "The final text of this payment.": {
-    "de": "Der endgültige Text dieser Zahlung.",
-    "es": "El texto final de este pago.",
-    "fr": "Le texte final de ce paiement.",
-    "ja": "この支払いの最終テキストです。",
-    "ko": "이 결제의 최종 텍스트입니다.",
-    "ru": "Итоговый текст этого платежа.",
-    "tr": "Bu ödemenin son metni.",
-    "zh": "这笔付款的最终文本。"
-  },
   "The group or your contacts changed. Look at it again.": {
     "de": "Die Gruppe oder Ihre Kontakte haben sich geändert. Sehen Sie noch einmal nach.",
     "es": "El grupo o tus contactos han cambiado. Míralo de nuevo.",
@@ -1368,16 +928,6 @@
     "ru": "Защита замечает, если файлы кошелька заменили более старой копией. Открывайте эту копию, только если положили её сюда сами: о платеже, сделанном после неё, она может не знать.",
     "tr": "Koruma, cüzdan dosyalarının daha eski bir kopyayla değiştirildiğini fark eder. Bu kopyayı yalnızca buraya kendiniz koyduysanız açın: sonradan yapılan bir ödemeyi bilmeyebilir.",
     "zh": "当钱包文件被较旧的副本替换时，保护机制会发现。仅当这个副本是您自己放在这里时才打开它：它可能不知道之后进行的付款。"
-  },
-  "The invoice payment is complete and goes to the network. Track it and its block confirmations in Payments.": {
-    "de": "Die Rechnungszahlung ist abgeschlossen und geht ins Netzwerk. Versand und Blockbestätigungen sehen Sie unter „Zahlungen“.",
-    "es": "El pago de la factura está completo y sale a la red. Sigue su envío y las confirmaciones de bloque en Pagos.",
-    "fr": "Le paiement de la facture est terminé et part sur le réseau. Suivez son envoi et les confirmations de bloc dans Paiements.",
-    "ja": "請求書の支払いが完了し、ネットワークへ送信されます。送信とブロックの承認数は「支払い」で確認できます。",
-    "ko": "청구서 결제가 완료되어 네트워크로 보내집니다. 전송과 블록 확인 횟수는 결제에서 볼 수 있습니다.",
-    "ru": "Оплата счёта завершена, платёж уходит в сеть. Отправку и подтверждения сети можно проверить в операциях.",
-    "tr": "Fatura ödemesi tamamlandı ve ağa gidiyor. Gönderimini ve blok onaylarını Ödemeler bölümünden izleyin.",
-    "zh": "账单付款已完成，正在发送到网络。可在“付款”中查看发送情况和区块确认数。"
   },
   "The market has not been read yet.": {
     "de": "Der Markt wurde noch nicht gelesen.",
@@ -1429,16 +979,6 @@
     "tr": "Ödeme geldi: kabul edin",
     "zh": "付款已到：请接受"
   },
-  "The payment was interrupted before it was confirmed. Nothing went out.": {
-    "de": "Die Zahlung wurde vor der Genehmigung unterbrochen. Nichts ist hinausgegangen.",
-    "es": "El pago se interrumpió antes de autorizarse. No salió nada.",
-    "fr": "Le paiement a été interrompu avant sa validation. Rien n’est parti.",
-    "ja": "支払いは確定前に中断しました。何も送られていません。",
-    "ko": "결제가 승인되기 전에 중단되었습니다. 나간 것은 없습니다.",
-    "ru": "Платёж прервался до подтверждения. Ничего не отправлено.",
-    "tr": "Ödeme, izin verilmeden önce kesildi. Hiçbir şey gönderilmedi.",
-    "zh": "付款在批准前中断，没有发出任何内容。"
-  },
   "The payments could not be read. The wallet tries again.": {
     "de": "Die Zahlungen konnten nicht gelesen werden. Die Wallet versucht es erneut.",
     "es": "No se pudieron leer los pagos. El monedero lo intenta de nuevo.",
@@ -1469,16 +1009,6 @@
     "tr": "Yayımlanıyor.",
     "zh": "正在发布。"
   },
-  "The reply is already here — confirm the payment under “Waiting for you”": {
-    "de": "Die Antwort ist bereits da – genehmigen Sie die Zahlung unter „Wartet auf Sie“",
-    "es": "La respuesta ya está aquí: autoriza el pago en “Pendiente de ti”",
-    "fr": "La réponse est déjà là — validez le paiement sous « En attente de votre action »",
-    "ja": "返信はすでに届いています。「あなたの対応待ち」で支払いを確定してください。",
-    "ko": "응답이 이미 도착했습니다. ‘처리 대기’에서 결제에 승인하세요.",
-    "ru": "Ответ уже пришёл — подтвердите платёж в «Ждут вас»",
-    "tr": "Yanıt zaten geldi — ödemeyi “Sizi bekleyenler” bölümünde izin verin",
-    "zh": "已收到回复，请在“待您处理”中为付款批准。"
-  },
   "The reserve is released and the recipient's reply will no longer be taken.": {
     "de": "Die Reserve wird freigegeben und die Antwort des Empfängers nicht mehr angenommen.",
     "es": "Se libera la reserva y ya no se aceptará la respuesta del destinatario.",
@@ -1488,26 +1018,6 @@
     "ru": "Резерв снимется, ответ получателя больше не примут.",
     "tr": "Ayrılan para serbest kalır ve alıcının yanıtı artık kabul edilmez.",
     "zh": "预留资金将被释放，收款人的回复将不再被接受。"
-  },
-  "The sender confirmed the payment": {
-    "de": "Der Absender hat die Zahlung genehmigt",
-    "es": "El remitente autorizó el pago",
-    "fr": "L’expéditeur a validé le paiement",
-    "ja": "送り主が支払いを確定しました",
-    "ko": "보낸 사람이 결제를 승인했습니다",
-    "ru": "Отправитель подтвердил платёж",
-    "tr": "Gönderen ödemeye izin verdi",
-    "zh": "付款人已批准付款"
-  },
-  "The sender's wallet no longer waits for the answer. No payment was made; ask them to send again": {
-    "de": "Die Wallet des Absenders wartet nicht mehr auf die Antwort. Es kam keine Zahlung zustande; bitten Sie um erneutes Senden",
-    "es": "El monedero del remitente ya no espera la respuesta. No se hizo ningún pago; pide que lo envíe de nuevo",
-    "fr": "Le portefeuille de l’expéditeur n’attend plus la réponse. Aucun paiement n’a été fait ; demandez-lui de renvoyer",
-    "ja": "送り主のウォレットはもう返答を待っていません。支払いは成立していません。もう一度送るよう頼んでください",
-    "ko": "보낸 사람의 지갑이 더 이상 답을 기다리지 않습니다. 결제가 이루어지지 않았으니 다시 보내 달라고 하세요",
-    "ru": "Кошелёк отправителя уже не ждёт ответа. Платёж не состоялся; попросите отправить ещё раз",
-    "tr": "Gönderenin cüzdanı artık yanıt beklemiyor. Ödeme yapılmadı; yeniden göndermesini isteyin",
-    "zh": "付款人的钱包不再等待答复。付款没有成立，请对方重新发送"
   },
   "The service will see the address of this computer.": {
     "de": "Der Dienst sieht dann die Adresse dieses Computers.",
@@ -1548,16 +1058,6 @@
     "ru": "Кошелёк сверит сумму и комиссию в ответе и подтвердит сам, пока открыт.",
     "tr": "Cüzdan açıkken yanıttaki tutarı ve ücreti denetler, sonra kendisi izin verir.",
     "zh": "钱包在打开状态下会核对回复中的金额和手续费，然后自行批准。"
-  },
-  "The wallet closed before the result of the payment of {} GRIN was saved in this profile. This Slatepack can no longer be used. Check the original payment and its reserve before starting another exchange.": {
-    "de": "Die Wallet wurde geschlossen, bevor das Ergebnis der Zahlung von {} GRIN in diesem Profil gespeichert war. Dieses Slatepack kann nicht mehr verwendet werden. Prüfen Sie die ursprüngliche Zahlung und ihre Reserve, bevor Sie einen neuen Austausch beginnen.",
-    "es": "El monedero se cerró antes de guardar en este perfil el resultado del pago de {} GRIN. Este Slatepack ya no sirve. Comprueba el pago original y su reserva antes de iniciar otro intercambio.",
-    "fr": "Le portefeuille s’est fermé avant d’enregistrer dans ce profil le résultat du paiement de {} GRIN. Ce Slatepack n’est plus utilisable. Vérifiez le paiement original et sa réserve avant de commencer un autre échange.",
-    "ja": "{} GRINの支払いの結果がこのプロファイルに保存される前にウォレットが閉じました。このSlatepackはもう使えません。新しいやり取りを始める前に、元の支払いとその確保分を確かめてください。",
-    "ko": "{} GRIN 결제의 결과가 이 프로필에 저장되기 전에 지갑이 닫혔습니다. 이 Slatepack은 더 이상 사용할 수 없습니다. 새 교환을 시작하기 전에 원래 결제와 예약을 확인하세요.",
-    "ru": "Кошелёк закрылся раньше, чем сохранил в этом профиле результат платежа на {} GRIN. Этот Slatepack больше не пригоден. Проверьте исходный платёж и его резерв перед новым обменом.",
-    "tr": "{} GRIN ödemesinin sonucu bu profile kaydedilmeden cüzdan kapandı. Bu Slatepack artık kullanılamaz. Yeni bir alışverişe başlamadan önce asıl ödemeyi ve ayrılan tutarı kontrol edin.",
-    "zh": "钱包在将 {} GRIN 付款的结果保存到此配置之前已关闭。此 Slatepack 无法再使用。开始新的交换前，请检查原付款及其预留资金。"
   },
   "The wallet did not answer in time, so the result is unknown. Look at the payment's state before trying again.": {
     "de": "Die Wallet hat nicht rechtzeitig geantwortet, das Ergebnis ist unbekannt. Sehen Sie den Stand der Zahlung an, bevor Sie es erneut versuchen.",
@@ -1629,36 +1129,6 @@
     "tr": "Cüzdan size bir metin verir. Bunu alıcıya dilediğiniz yolla iletin ve yanıtını yapıştırın.",
     "zh": "钱包会给您一段文本。用任意方式转交给收款人，然后粘贴其回复。"
   },
-  "The wallet is checking the chain and will then finish": {
-    "de": "Die Wallet prüft die Kette und schließt dann ab",
-    "es": "El monedero está comprobando la cadena y después terminará",
-    "fr": "Le portefeuille vérifie la chaîne, puis terminera",
-    "ja": "ウォレットがチェーンを検証しています。終わりしだい完了します",
-    "ko": "지갑이 체인을 확인하는 중이며 이후 마무리합니다",
-    "ru": "Кошелёк проверяет цепь, затем закончит сам",
-    "tr": "Cüzdan zinciri denetliyor, ardından tamamlayacak",
-    "zh": "钱包正在验证链，随后会自动完成"
-  },
-  "The wallet is checking the chain and will then finish. Funds are reserved.": {
-    "de": "Die Wallet prüft die Kette und schließt dann ab. Das Geld ist reserviert.",
-    "es": "El monedero está comprobando la cadena y después terminará. Los fondos están reservados.",
-    "fr": "Le portefeuille vérifie la chaîne, puis terminera. Les fonds sont réservés.",
-    "ja": "ウォレットがチェーンを検証しています。終わりしだい完了します。資金は確保されています。",
-    "ko": "지갑이 체인을 확인하는 중이며 이후 마무리합니다. 자금은 예약되어 있습니다.",
-    "ru": "Кошелёк проверяет цепь, затем закончит платёж. Средства в резерве.",
-    "tr": "Cüzdan zinciri denetliyor, ardından tamamlayacak. Para ayrıldı.",
-    "zh": "钱包正在验证链，随后会自动完成。资金已预留。"
-  },
-  "The wallet is simpler now. Everything it had is in the detailed view.": {
-    "de": "Die Wallet ist jetzt einfacher. Alles Bisherige finden Sie in der ausführlichen Ansicht.",
-    "es": "El monedero ahora es más sencillo. Todo lo de antes está en la vista detallada.",
-    "fr": "Le portefeuille est plus simple. Tout ce qu’il avait se trouve dans la vue détaillée.",
-    "ja": "ウォレットがシンプルになりました。これまでの内容はすべて詳細表示にあります。",
-    "ko": "지갑이 더 단순해졌습니다. 기존의 모든 내용은 자세한 보기에 있습니다.",
-    "ru": "Кошелёк стал проще. Все подробности — в подробном виде.",
-    "tr": "Cüzdan artık daha sade. Önceki her şey ayrıntılı görünümde.",
-    "zh": "钱包变得更简单了。原有的全部内容都在详细视图中。"
-  },
   "The wallet opens and shows what it knows. Nothing is loaded and nothing is sent.": {
     "de": "Die Wallet öffnet sich und zeigt, was sie weiß. Es wird nichts geladen und nichts gesendet.",
     "es": "El monedero se abre y muestra lo que sabe. No se carga ni se envía nada.",
@@ -1698,26 +1168,6 @@
     "ru": "Кошелёк перестанет ждать этот платёж. Если отправитель всё же завершит его, деньги найдутся в цепи.",
     "tr": "Cüzdan bu ödemeyi beklemeyi bırakır. Gönderen yine de tamamlarsa para zincirde bulunur.",
     "zh": "钱包将不再等待这笔付款。如果付款人仍然完成，资金依然会在链中找到。"
-  },
-  "The wallet will confirm it itself": {
-    "de": "Die Wallet genehmigt sie selbst",
-    "es": "El monedero lo autorizará solo",
-    "fr": "Le portefeuille le validera lui-même",
-    "ja": "ウォレットが自動で確定します",
-    "ko": "지갑이 스스로 승인합니다",
-    "ru": "Кошелёк подтвердит сам",
-    "tr": "Cüzdan kendisi izin verecek",
-    "zh": "钱包会自动批准"
-  },
-  "The wallet will not let this payment go: it is already confirmed, already cancelled, or locked after a restore. Look at it in the payments": {
-    "de": "Die Wallet gibt diese Zahlung nicht frei: Sie ist bereits genehmigt, bereits abgebrochen oder nach einer Wiederherstellung gesperrt. Sehen Sie sie bei den Zahlungen an",
-    "es": "El monedero no suelta este pago: ya está autorizado, ya está cancelado o quedó bloqueado tras una restauración. Míralo en los pagos",
-    "fr": "Le portefeuille ne libère pas ce paiement : il est déjà validé, déjà annulé ou verrouillé après une restauration. Consultez-le dans les paiements",
-    "ja": "ウォレットはこの支払いを手放せません。すでに確定済み、取り消し済み、または復元後にロックされています。支払い一覧で確かめてください",
-    "ko": "지갑이 이 결제를 놓아줄 수 없습니다. 이미 승인되었거나 취소되었거나 복구 후 잠겼습니다. 결제 목록에서 확인하세요",
-    "ru": "Кошелёк не отпускает этот платёж: вы или кошелёк его уже подтвердили, он отменён или заблокирован после восстановления. Посмотрите его в операциях",
-    "tr": "Cüzdan bu ödemeyi bırakmıyor: zaten izin verilmiş, zaten iptal edilmiş veya geri yükleme sonrası kilitlenmiş. Ödemelerde bakın",
-    "zh": "钱包不会放弃这笔付款：它已批准、已取消，或在恢复后被锁定。请在付款列表中查看"
   },
   "The wallet you chose in the previous version is unavailable. Nothing was changed.": {
     "de": "Die in der bisherigen Version gewählte Wallet ist nicht verfügbar. Es wurde nichts geändert.",
@@ -1789,16 +1239,6 @@
     "tr": "Farklılar",
     "zh": "不一致"
   },
-  "This changes only what the windows show. No setting is switched on or off.": {
-    "de": "Das ändert nur, was die Fenster zeigen. Keine Einstellung wird ein- oder ausgeschaltet.",
-    "es": "Solo cambia lo que muestran las ventanas. No se activa ni se desactiva ningún ajuste.",
-    "fr": "Cela change seulement ce que montrent les fenêtres. Aucun réglage n’est activé ni désactivé.",
-    "ja": "変わるのは画面に表示される内容だけです。設定がオンやオフになることはありません。",
-    "ko": "창에 보이는 내용만 바뀝니다. 어떤 설정도 켜지거나 꺼지지 않습니다.",
-    "ru": "Меняется только то, что видно в окнах. Ни одна настройка не включается и не выключается.",
-    "tr": "Yalnızca pencerelerde görünenler değişir. Hiçbir ayar açılmaz veya kapatılmaz.",
-    "zh": "只改变窗口显示的内容，不会打开或关闭任何设置。"
-  },
   "This contact is in the list already.": {
     "de": "Dieser Kontakt steht schon in der Liste.",
     "es": "Este contacto ya está en la lista.",
@@ -1808,16 +1248,6 @@
     "ru": "Этот контакт уже есть в списке.",
     "tr": "Bu kişi zaten listede.",
     "zh": "此联系人已在列表中。"
-  },
-  "This contact may see your IP address.": {
-    "de": "Dieser Kontakt kann Ihre IP-Adresse sehen.",
-    "es": "Es posible que este contacto vea tu dirección IP.",
-    "fr": "Ce contact peut voir votre adresse IP.",
-    "ja": "この連絡先にあなたのIPアドレスが見えることがあります。",
-    "ko": "이 연락처가 내 IP 주소를 보게 될 수 있습니다.",
-    "ru": "Этот контакт может увидеть ваш IP-адрес.",
-    "tr": "Bu kişi IP adresinizi görebilir.",
-    "zh": "此联系人可能会看到您的 IP 地址。"
   },
   "This copy of the program has no board.": {
     "de": "Diese Kopie des Programms hat kein Anzeigenbrett.",
@@ -1868,26 +1298,6 @@
     "ru": "Такой текст кошелёк не откроет: нужен Slatepack, запрос платежа или адрес.",
     "tr": "Cüzdan bu metni açamaz: Slatepack, ödeme isteği ya da adres gerekir.",
     "zh": "钱包无法打开此文本：需要 Slatepack、付款请求或地址。"
-  },
-  "This payment can no longer be cancelled.": {
-    "de": "Diese Zahlung kann nicht mehr abgebrochen werden.",
-    "es": "Este pago ya no se puede cancelar.",
-    "fr": "Ce paiement ne peut plus être annulé.",
-    "ja": "この支払いはもう取り消せません。",
-    "ko": "이 결제는 더 이상 취소할 수 없습니다.",
-    "ru": "Этот платёж уже нельзя отменить.",
-    "tr": "Bu ödeme artık iptal edilemez.",
-    "zh": "这笔付款已无法取消。"
-  },
-  "This payment is already being replaced by another one. Wait for its outcome, or cancel it while the wallet still allows it.": {
-    "de": "Diese Zahlung wird bereits durch eine andere ersetzt. Warten Sie das Ergebnis ab oder brechen Sie sie ab, solange die Wallet es noch zulässt.",
-    "es": "Este pago ya se está reemplazando por otro. Espera su resultado o cancélalo mientras el monedero aún lo permita.",
-    "fr": "Ce paiement est déjà en cours de remplacement par un autre. Attendez son issue ou annulez-le tant que le portefeuille le permet encore.",
-    "ja": "この支払いはすでに別の支払いに置き換え中です。結果を待つか、ウォレットがまだ許すうちに取り消してください。",
-    "ko": "이 결제는 이미 다른 결제로 대체되는 중입니다. 결과를 기다리거나 지갑이 아직 허용하는 동안 취소하세요.",
-    "ru": "Этот платёж уже заменяется другим. Дождитесь его исхода или отмените его, пока кошелёк это ещё позволяет.",
-    "tr": "Bu ödeme zaten başka bir ödemeyle değiştiriliyor. Sonucunu bekleyin veya cüzdan hâlâ izin verirken iptal edin.",
-    "zh": "这笔付款正在被另一笔替换。请等待其结果，或在钱包仍允许时取消。"
   },
   "This payment is no longer in the list.": {
     "de": "Diese Zahlung steht nicht mehr in der Liste.",
@@ -2059,16 +1469,6 @@
     "tr": "Kâğıttaki bir hata şimdi bulunsun diye kelimelerden üçünü yazın.",
     "zh": "请输入其中三个词，以便现在就发现纸上的错误。"
   },
-  "Until the payment is confirmed by you or by the wallet, you can cancel it.": {
-    "de": "Bis Sie oder die Wallet die Zahlung genehmigt haben, können Sie sie abbrechen.",
-    "es": "Hasta que tú o el monedero autoricéis el pago, puedes cancelarlo.",
-    "fr": "Tant que ni vous ni le portefeuille n’avez validé le paiement, vous pouvez l’annuler.",
-    "ja": "あなたまたはウォレットが確定するまでは、支払いを取り消せます。",
-    "ko": "직접 또는 지갑이 결제를 승인하기 전까지 취소할 수 있습니다.",
-    "ru": "Пока платёж не подтвердили вы или сам кошелёк, его можно отменить.",
-    "tr": "Siz veya cüzdan ödemeye izin verene kadar iptal edebilirsiniz.",
-    "zh": "在您或钱包批准付款之前，可以取消。"
-  },
   "Version": {
     "de": "Version",
     "es": "Versión",
@@ -2089,46 +1489,6 @@
     "tr": "Sürüm {} çıktı",
     "zh": "版本 {} 已发布"
   },
-  "Waiting for a payment. Keep the wallet open.": {
-    "de": "Warten auf eine Zahlung. Lassen Sie die Wallet geöffnet.",
-    "es": "Esperando un pago. Mantén abierto el monedero.",
-    "fr": "En attente d’un paiement. Gardez le portefeuille ouvert.",
-    "ja": "支払いを待っています。ウォレットを開いたままにしてください。",
-    "ko": "결제를 기다리는 중입니다. 지갑을 열어 두세요.",
-    "ru": "Ждём платёж. Не закрывайте кошелёк.",
-    "tr": "Ödeme bekleniyor. Cüzdanı açık tutun.",
-    "zh": "正在等待付款。请保持钱包打开。"
-  },
-  "Waiting for a reply until {}. The recipient has to open their wallet": {
-    "de": "Warten auf Antwort bis {}. Der Empfänger muss seine Wallet öffnen",
-    "es": "Esperando respuesta hasta {}. El destinatario tiene que abrir su monedero",
-    "fr": "En attente d’une réponse jusqu’à {}. Le destinataire doit ouvrir son portefeuille",
-    "ja": "{}まで返信を待っています。受取人がウォレットを開く必要があります",
-    "ko": "{}까지 답장을 기다립니다. 받는 사람이 지갑을 열어야 합니다",
-    "ru": "Ждём ответа до {}. Получателю нужно открыть кошелёк",
-    "tr": "Yanıt bekleniyor, son süre: {}. Alıcının cüzdanını açması gerekiyor",
-    "zh": "等待回复，截止 {}。收款人需要打开钱包"
-  },
-  "Waiting for the sender to confirm the payment and hand it to the network": {
-    "de": "Warten, bis der Absender die Zahlung genehmigt und ins Netzwerk gibt",
-    "es": "Esperando a que el remitente autorice el pago y lo entregue a la red",
-    "fr": "En attente que l’expéditeur valide le paiement et le transmette au réseau",
-    "ja": "送り主が支払いを確定してネットワークに送るのを待っています",
-    "ko": "보낸 사람이 결제를 승인하고 네트워크로 넘기기를 기다리는 중",
-    "ru": "Ждём, пока отправитель подтвердит платёж и передаст его в сеть",
-    "tr": "Gönderenin ödemeye izin verip ağa iletmesi bekleniyor",
-    "zh": "等待付款人批准付款并提交到网络"
-  },
-  "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to confirm opens by itself.": {
-    "de": "Warten auf die Antwort der Wallet unter dieser Adresse — das kann bis zu zwei Minuten dauern. Das Fenster zur Genehmigung öffnet sich von selbst.",
-    "es": "Esperando la respuesta del monedero de esta dirección; puede tardar hasta dos minutos. La ventana para autorizar se abre sola.",
-    "fr": "En attente de la réponse du portefeuille à cette adresse — jusqu’à deux minutes. La fenêtre de validation s’ouvre d’elle-même.",
-    "ja": "このアドレスのウォレットの返答を待っています（最大2分）。確定の画面は自動で開きます。",
-    "ko": "이 주소의 지갑이 답하기를 기다리는 중입니다. 최대 2분이 걸릴 수 있습니다. 승인 창은 저절로 열립니다.",
-    "ru": "Жду ответа кошелька по этому адресу — до двух минут. Окно подтверждения откроется само.",
-    "tr": "Bu adresteki cüzdanın yanıtı bekleniyor; bu iki dakikaya kadar sürebilir. İzin penceresi kendiliğinden açılır.",
-    "zh": "正在等待此地址的钱包答复，最多可能需要两分钟。批准窗口会自动打开。"
-  },
   "Wallet No. {}": {
     "de": "Wallet Nr. {}",
     "es": "Monedero n.º {}",
@@ -2138,26 +1498,6 @@
     "ru": "Кошелёк № {}",
     "tr": "Cüzdan {}",
     "zh": "钱包 {}"
-  },
-  "Wallet view": {
-    "de": "Ansicht der Wallet",
-    "es": "Vista del monedero",
-    "fr": "Affichage du portefeuille",
-    "ja": "ウォレットの表示",
-    "ko": "지갑 보기",
-    "ru": "Вид кошелька",
-    "tr": "Cüzdan görünümü",
-    "zh": "钱包视图"
-  },
-  "What cannot be spent now": {
-    "de": "Was jetzt nicht ausgegeben werden kann",
-    "es": "Lo que no se puede gastar ahora",
-    "fr": "Ce qui ne peut pas être dépensé maintenant",
-    "ja": "今は使えない分",
-    "ko": "지금 쓸 수 없는 금액",
-    "ru": "Что сейчас нельзя потратить",
-    "tr": "Şu anda harcanamayanlar",
-    "zh": "目前无法使用的部分"
   },
   "What you were looking at has changed. Read it again.": {
     "de": "Was Sie angesehen haben, hat sich geändert. Lesen Sie es erneut.",
@@ -2189,16 +1529,6 @@
     "tr": "Adrese ödeme gelip gelmediği henüz bilinmiyor.",
     "zh": "尚不清楚发往该地址的付款能否到达。"
   },
-  "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead.": {
-    "de": "Ohne Tor kommen keine Zahlungen an die Adresse an. Sie können stattdessen einen Kontakt um GRIN bitten.",
-    "es": "Sin Tor no llegan los pagos a la dirección. Puedes pedir GRIN a un contacto.",
-    "fr": "Sans Tor, les paiements à l’adresse n’arrivent pas. Vous pouvez demander des GRIN à un contact.",
-    "ja": "Torなしではアドレスへの支払いは届きません。代わりに連絡先にGRINを請求できます。",
-    "ko": "Tor 없이는 주소로 보낸 결제가 도착하지 않습니다. 대신 연락처에 GRIN을 요청할 수 있습니다.",
-    "ru": "Без Tor платежи на адрес не приходят. Можно запросить GRIN у контакта.",
-    "tr": "Tor olmadan adrese ödeme gelmez. Bunun yerine bir kişiden GRIN isteyebilirsiniz.",
-    "zh": "不使用 Tor 时，发往地址的付款无法到达。您可以改为向联系人请求 GRIN。"
-  },
   "You can change this later under Connection.": {
     "de": "Das können Sie später unter „Verbindung“ ändern.",
     "es": "Puedes cambiarlo más tarde en «Conexión».",
@@ -2208,26 +1538,6 @@
     "ru": "Это можно изменить позже в разделе «Связь».",
     "tr": "Bunu sonra “Bağlantı” bölümünden değiştirebilirsiniz.",
     "zh": "以后可以在“连接”中更改。"
-  },
-  "You cancelled this invoice here. No payment was made on it. Issue a new one.": {
-    "de": "Sie haben diese Rechnung hier storniert. Es wurde nichts darauf gezahlt. Stellen Sie eine neue aus.",
-    "es": "Cancelaste esta factura aquí. No se hizo ningún pago con ella. Emite una nueva.",
-    "fr": "Vous avez annulé cette facture ici. Aucun paiement n’a été fait dessus. Émettez-en une nouvelle.",
-    "ja": "この請求書はここで取り消されました。支払いは行われていません。新しい請求書を発行してください。",
-    "ko": "이 청구서는 여기에서 취소했습니다. 이 청구서로 결제된 것은 없습니다. 새로 발행하세요.",
-    "ru": "Этот счёт вы здесь отменили. Платежа по нему не было. Выставьте новый.",
-    "tr": "Bu faturayı burada iptal ettiniz. Üzerinden ödeme yapılmadı. Yeni bir fatura düzenleyin.",
-    "zh": "您已在此取消这张账单，没有据此付款。请重新开具。"
-  },
-  "You need to confirm": {
-    "de": "Ihre Genehmigung wird benötigt",
-    "es": "Falta tu autorización",
-    "fr": "Votre validation est nécessaire",
-    "ja": "あなたの確定が必要です",
-    "ko": "직접 승인해야 합니다",
-    "ru": "Нужно ваше подтверждение",
-    "tr": "İzniniz gerekiyor",
-    "zh": "需要您批准"
   },
   "You work without Tor, so the payment is not carried to the address by itself. Choose “By hand” and pass the text on, or a contact.": {
     "de": "Sie arbeiten ohne Tor, daher gelangt die Zahlung nicht von selbst zur Adresse. Wählen Sie „Manuell“ und geben Sie den Text weiter, oder wählen Sie einen Kontakt.",
@@ -2279,26 +1589,6 @@
     "tr": "tamam",
     "zh": "已完成"
   },
-  "from before the restore — cannot be confirmed, the money is reserved": {
-    "de": "von vor der Wiederherstellung — kann nicht genehmigt werden, das Geld ist reserviert",
-    "es": "anterior a la restauración: no se puede autorizar, el dinero está reservado",
-    "fr": "d’avant la restauration — ne peut pas être validé, l’argent est réservé",
-    "ja": "復元前のもの：確定できません。お金は確保されています",
-    "ko": "복구 이전 결제: 승인할 수 없으며 돈은 예약되어 있습니다",
-    "ru": "до восстановления — подтвердить нельзя, деньги в резерве",
-    "tr": "geri yükleme öncesinden — izin verilemez, para ayrıldı",
-    "zh": "恢复之前的付款：无法批准，资金已预留"
-  },
-  "going to the network": {
-    "de": "geht ins Netzwerk",
-    "es": "saliendo a la red",
-    "fr": "en route vers le réseau",
-    "ja": "ネットワークへ送信中",
-    "ko": "네트워크로 보내는 중",
-    "ru": "уходит в сеть",
-    "tr": "ağa gidiyor",
-    "zh": "正在发送到网络"
-  },
   "none, according to OrkoSwap": {
     "de": "keine, laut OrkoSwap",
     "es": "ninguna, según OrkoSwap",
@@ -2338,36 +1628,6 @@
     "ru": "OrkoSwap её не сообщает",
     "tr": "OrkoSwap bildirmiyor",
     "zh": "OrkoSwap 未告知"
-  },
-  "of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be confirmed, the money is reserved": {
-    "de": "von {} GRIN wurde vor der Wiederherstellung der Wallet aus einer älteren Kopie vorbereitet — sie kann nicht genehmigt werden, das Geld ist reserviert",
-    "es": "de {} GRIN se preparó antes de restaurar el monedero desde una copia antigua: no se puede autorizar y el dinero está reservado",
-    "fr": "de {} GRIN a été préparé avant la restauration du portefeuille depuis une ancienne copie — il ne peut pas être validé, l’argent est réservé",
-    "ja": "{} GRINは古いコピーからウォレットを復元する前に準備されたため、確定できません。お金は確保されています",
-    "ko": "{} GRIN은 이전 사본으로 지갑을 복구하기 전에 준비되어 승인할 수 없으며 돈은 예약되어 있습니다",
-    "ru": "{} GRIN подготовлен до восстановления кошелька из старой копии — подтвердить его нельзя, деньги в резерве",
-    "tr": "{} GRIN, cüzdan eski bir kopyadan geri yüklenmeden önce hazırlandı — izin verilemez, para ayrıldı",
-    "zh": "{} GRIN 是在从旧副本恢复钱包之前准备的，无法批准，资金已预留"
-  },
-  "replied to the payment of {} GRIN — you need to confirm": {
-    "de": "hat auf die Zahlung von {} GRIN geantwortet — Ihre Genehmigung wird benötigt",
-    "es": "respondió al pago de {} GRIN: falta tu autorización",
-    "fr": "a répondu au paiement de {} GRIN — votre validation est nécessaire",
-    "ja": "{} GRINの支払いに返信しました。あなたの確定が必要です",
-    "ko": "{} GRIN 결제에 답했습니다. 직접 승인해야 합니다",
-    "ru": "ответил на платёж {} GRIN — нужно ваше подтверждение",
-    "tr": "{} GRIN ödemesine yanıt verdi — izniniz gerekiyor",
-    "zh": "已回复 {} GRIN 的付款，需要您批准"
-  },
-  "reserve released manually; the payment may still go through": {
-    "de": "Reserve manuell freigegeben; die Zahlung kann trotzdem noch durchgehen",
-    "es": "reserva liberada a mano; el pago aún podría realizarse",
-    "fr": "réserve levée à la main ; le paiement peut encore aboutir",
-    "ja": "確保は手動で解除済み。支払いが行われる可能性は残っています",
-    "ko": "예약을 직접 해제함. 결제가 여전히 이루어질 수 있음",
-    "ru": "резерв снят вручную, платёж всё ещё мог уйти",
-    "tr": "ayrılan tutar elle serbest bırakıldı; ödeme yine de gerçekleşebilir",
-    "zh": "已手动解除预留；付款仍有可能成功"
   },
   "still ahead": {
     "de": "steht noch aus",
@@ -2459,26 +1719,6 @@
     "tr": "bağlantı bekleniyor",
     "zh": "等待连接"
   },
-  "waiting for you to confirm": {
-    "de": "wartet auf Ihre Genehmigung",
-    "es": "esperando tu autorización",
-    "fr": "en attente de votre validation",
-    "ja": "あなたの確定待ち",
-    "ko": "내 승인을 기다리는 중",
-    "ru": "ждёт вашего подтверждения",
-    "tr": "izninizi bekliyor",
-    "zh": "等待您批准"
-  },
-  "you confirmed — whoever issued the invoice sends it to the network": {
-    "de": "genehmigt — der Aussteller der Rechnung sendet sie ins Netzwerk",
-    "es": "autorizado: quien emitió la factura lo envía a la red",
-    "fr": "validé — l’émetteur de la facture l’envoie au réseau",
-    "ja": "確定済み：請求書の発行者がネットワークに送信します",
-    "ko": "승인함: 청구서 발행자가 네트워크로 보냅니다",
-    "ru": "вы подтвердили — в сеть платёж отправляет тот, кто выставил счёт",
-    "tr": "izin verdiniz — ağa faturayı düzenleyen gönderir",
-    "zh": "已批准：由开具账单的人发送到网络"
-  },
   "your move": {
     "de": "Sie sind dran",
     "es": "te toca a ti",
@@ -2488,15 +1728,5 @@
     "ru": "ваш ход",
     "tr": "sıra sizde",
     "zh": "轮到您"
-  },
-  "{} GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.": {
-    "de": "{} GRIN sind reserviert. Bis Sie oder die Wallet die Zahlung genehmigt haben, können Sie sie abbrechen.",
-    "es": "En reserva: {} GRIN. Hasta que tú o el monedero autoricéis el pago, puedes cancelarlo.",
-    "fr": "{} GRIN sont en réserve. Tant que ni vous ni le portefeuille n’avez validé le paiement, vous pouvez l’annuler.",
-    "ja": "{} GRINを確保しています。あなたまたはウォレットが確定するまでは、支払いを取り消せます。",
-    "ko": "{} GRIN이 예약되어 있습니다. 직접 또는 지갑이 결제를 승인하기 전까지 취소할 수 있습니다.",
-    "ru": "В резерве {} GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить.",
-    "tr": "{} GRIN ayrıldı. Siz veya cüzdan ödemeye izin verene kadar iptal edebilirsiniz.",
-    "zh": "已预留 {} GRIN。在您或钱包批准付款之前，可以取消。"
   }
 }

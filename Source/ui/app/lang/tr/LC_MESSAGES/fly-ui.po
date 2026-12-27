@@ -91,12 +91,12 @@ msgid "A payment gets its first confirmation with the block it is in, and one mo
 msgstr "Bir ödeme ilk onayını içinde bulunduğu blokla, sonraki her blokla da bir onay daha alır. Gelen bir ödemenin “alındı” sayılması için kaç onay gerektiğini burada seçersiniz: en az bir. Bu yalnızca durum bilgisidir; neyin harcanabileceğini değiştirmez."
 
 #. runtime
-msgid "A payment of 0.50 GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve."
-msgstr "0.50 GRIN tutarında bir ödeme, bu cüzdan eski bir kopyadan geri yüklenmeden önce hazırlanmış. Cüzdan, ödemenin o kopya alındıktan sonra imzalanıp imzalanmadığını artık bilmiyor; bu yüzden onu imzalamayacak ve parayı ayrılmış tutuyor."
+msgid "A payment of 0.50 GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was confirmed after that copy was taken, so it will not confirm it again and keeps the money in reserve."
+msgstr "0.50 GRIN tutarındaki ödeme, bu cüzdan eski bir kopyadan geri yüklenmeden önce hazırlandı. Cüzdan, kopya alındıktan sonra ödemeye izin verilip verilmediğini artık bilmiyor; bu yüzden yeniden izin vermez ve parayı ayrılmış tutar."
 
 #. runtime
-msgid "A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve."
-msgstr "{} GRIN tutarında bir ödeme, bu cüzdan eski bir kopyadan geri yüklenmeden önce hazırlanmış. Cüzdan, ödemenin o kopya alındıktan sonra imzalanıp imzalanmadığını artık bilmiyor; bu yüzden onu imzalamayacak ve parayı ayrılmış tutuyor."
+msgid "A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was confirmed after that copy was taken, so it will not confirm it again and keeps the money in reserve."
+msgstr "{} GRIN tutarındaki ödeme, bu cüzdan eski bir kopyadan geri yüklenmeden önce hazırlandı. Cüzdan, kopya alındıktan sonra ödemeye izin verilip verilmediğini artık bilmiyor; bu yüzden yeniden izin vermez ve parayı ayrılmış tutar."
 
 msgid "A payment that has change now also spends up to eight of the smallest outputs, and they come back inside the change. The amount paid is the same; the fee is a little higher; the outputs spent together are seen to have one owner. Marked outputs are not touched."
 msgstr "Para üstü olan bir ödeme artık en küçük çıktılardan sekize kadarını da harcar; bunlar para üstünün içinde geri gelir. Ödenen tutar aynıdır; ücret biraz daha yüksektir; birlikte harcanan çıktıların tek sahibi olduğu görülür. İşaretli çıktılara dokunulmaz."
@@ -244,8 +244,8 @@ msgid "You found the bear’s den!"
 msgstr "Ayının inini buldunuz."
 
 #. runtime
-msgid "Waiting for the verified chain to sign. Funds are reserved."
-msgstr "İmzalamak için doğrulanmış zincir bekleniyor. Para ayrıldı."
+msgid "The wallet is checking the chain and will then finish. Funds are reserved."
+msgstr "Cüzdan zinciri denetliyor, ardından tamamlayacak. Para ayrıldı."
 
 msgid "GlauxMail could not read an inbox file. It will retry."
 msgstr "GlauxMail gelen kutusundaki bir dosyayı okuyamadı. Yeniden deneyecek."
@@ -324,8 +324,8 @@ msgid "Cancel the payment"
 msgstr "Ödemeyi iptal et"
 
 #. runtime
-msgid "Cannot verify signing details"
-msgstr "İmza bilgileri doğrulanamıyor"
+msgid "Cannot verify the details of this payment"
+msgstr "Bu ödemenin bilgileri doğrulanamıyor"
 
 #. runtime
 msgid "Cannot verify the invoice's details"
@@ -360,20 +360,20 @@ msgid "Check the address with the sender some other way."
 msgstr "Adresi gönderenle başka bir yoldan karşılaştırın."
 
 #. runtime
-msgid "Check the operation before paying again. A signature may already exist."
-msgstr "Yeniden ödemeden önce işlemi kontrol edin. İmza atılmış olabilir."
+msgid "Check the operation before paying again. The payment may already have gone out."
+msgstr "Yeniden ödemeden önce işlemi kontrol edin. Ödeme çoktan gitmiş olabilir."
 
 #. runtime
-msgid "Check this invoice. Its signing result is unknown."
-msgstr "Bu faturayı kontrol edin. İmzalamanın sonucu bilinmiyor."
+msgid "Check this invoice. It is not known whether its payment went through."
+msgstr "Bu faturayı kontrol edin. Ödemesinin gerçekleşip gerçekleşmediği bilinmiyor."
 
 #. runtime
-msgid "Signing outcome unknown. Check this payment before trying again."
-msgstr "İmzalamanın sonucu bilinmiyor. Yeniden denemeden önce bu ödemeyi kontrol edin."
+msgid "It is not known whether this payment went out. Check it before trying again."
+msgstr "Bu ödemenin gidip gitmediği bilinmiyor. Yeniden denemeden önce kontrol edin."
 
 #. runtime
-msgid "Signing interrupted. No result was issued."
-msgstr "İmzalama yarıda kesildi. Sonuç verilmedi."
+msgid "The payment was interrupted before it was confirmed. Nothing went out."
+msgstr "Ödeme, izin verilmeden önce kesildi. Hiçbir şey gönderilmedi."
 
 msgid "Checking…"
 msgstr "Kontrol ediliyor…"
@@ -642,8 +642,8 @@ msgstr "Cüzdanın ağı nereye kadar denetlediği ve programlarının ne bildir
 msgid "I wrote the words down"
 msgstr "Kelimeleri yazdım"
 
-msgid "If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."
-msgstr "Ayrılan tutarı serbest bırakırsanız ve ödeme imzalanmışsa, onu elinde bulunduran kişi yine de ağa gönderebilir ve para yine de gider. Yalnızca ödemenin hiç imzalanmadığını biliyorsanız veya alıcıya sorduktan sonra serbest bırakın."
+msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
+msgstr "Ödemeye siz ya da otomatik olarak cüzdan daha önce izin verdiyse, ayrılan tutarı serbest bıraksanız bile ödemeyi elinde bulunduran kişi onu ağa gönderebilir ve para gider. Yalnızca ne sizin ne de cüzdanın izin verdiğini kesin biliyorsanız veya alıcıya sorduktan sonra serbest bırakın."
 
 #. runtime
 msgid "Imported checkpoint at block {}. Its GSHP1 history sample was verified on this device."
@@ -686,8 +686,8 @@ msgstr "Kendiliğinden yeniden gönderilir. Bağlantıyı kontrol edin. Ödemeyi
 msgid "Keep it reserved"
 msgstr "Ayrılmış kalsın"
 
-msgid "Do not close or lock the wallet until this payment is signed."
-msgstr "Bu ödeme imzalanana kadar cüzdanı kapatmayın veya kilitlemeyin."
+msgid "Do not close or lock the wallet until this payment is confirmed by you or by the wallet."
+msgstr "Bu ödemeye siz veya cüzdan izin verene kadar cüzdanı kapatmayın ve kilitlemeyin."
 
 msgid "Key copied"
 msgstr "Anahtar kopyalandı"
@@ -972,8 +972,8 @@ msgstr "Açık"
 msgid "Once more"
 msgstr "Bir kez daha"
 
-msgid "Once signed, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
-msgstr "İmzalandıktan sonra ödeme iptal edilemez. Yanıtı faturayı düzenleyene siz iletirsiniz; ödemeyi o tamamlar ve ağa gönderir."
+msgid "Once you confirm, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
+msgstr "İzin verdikten sonra ödeme iptal edilemez. Yanıtı faturayı düzenleyene iletirsiniz; ödemeyi o tamamlar ve ağa gönderir."
 
 msgid "Very slow, the last resort"
 msgstr "Çok yavaş, son çare"
@@ -1032,12 +1032,12 @@ msgid "Pass on to the recipient"
 msgstr "Alıcıya iletin"
 
 #. runtime
-msgid "Pass this text to the sender. The money arrives when they sign the payment and the transaction is in a block."
-msgstr "Bu metni gönderene iletin. O ödemeyi imzalayıp işlem bir bloğa girdiğinde para gelir."
+msgid "Pass this text to the sender. The money arrives when they confirm the payment and it is in a block."
+msgstr "Bu metni gönderene iletin. Gönderen ödemeye izin verip ödeme bir bloğa girince para gelir."
 
 #. runtime
-msgid "Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and signs its part. The money is yours when the payment is in a block."
-msgstr "Bu metni size ödeme yapacak kişiye iletin. Yanıtını aşağıya yapıştırın: cüzdan onu bu faturayla karşılaştırır ve kendi kısmını imzalar. Ödeme bir bloğa girdiğinde para sizindir."
+msgid "Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and completes the payment. The money is yours when the payment is in a block."
+msgstr "Bu metni size ödeme yapacak kişiye iletin. Yanıtını aşağıya yapıştırın: cüzdan onu bu faturayla karşılaştırır ve ödemeyi tamamlar. Ödeme bir bloğa girince para sizindir."
 
 msgid "Password"
 msgstr "Parola"
@@ -1250,8 +1250,8 @@ msgid "Send this text to the recipient any way you like. They paste it into thei
 msgstr "Bu metni alıcıya istediğiniz yoldan gönderin. Alıcı onu kendi cüzdanına yapıştırır ve size bir yanıt gönderir — yanıtı aşağıya yapıştırın."
 
 #. runtime
-msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is signed or cancelled."
-msgstr "Bu metni alıcıya istediğiniz yoldan gönderin. Alıcı onu kendi cüzdanına yapıştırır ve bir yanıt gönderir — yanıtı aşağıya yapıştırın. Ödeme imzalanana veya iptal edilene kadar para ayrılmış kalır."
+msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."
+msgstr "Bu metni alıcıya dilediğiniz yolla gönderin. Alıcı metni cüzdanına yapıştırıp yanıt gönderir; yanıtı aşağıya yapıştırın. Ödeme bir bloğa girene veya iptal edilene kadar para ayrılır."
 
 #. runtime
 msgid "Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice."
@@ -1298,41 +1298,37 @@ msgstr "Kelimeleri yeniden göster"
 msgid "Show them again"
 msgstr "Yeniden göster"
 
-#. runtime
-msgid "Sign"
-msgstr "İmzala"
+msgid "Confirm and send"
+msgstr "İzin ver ve gönder"
 
-msgid "Sign and send"
-msgstr "İmzala ve gönder"
+msgid "Confirm and wait for Tor"
+msgstr "İzin ver ve Tor’u bekle"
 
-msgid "Sign and wait for Tor"
-msgstr "İmzala ve Tor’u bekle"
+msgid "Confirm the payment"
+msgstr "Ödemeye izin ver"
 
-msgid "Sign the payment"
-msgstr "Ödemeyi imzala"
-
-msgid "Sign, and send this one directly"
-msgstr "İmzala ve bunu doğrudan gönder"
+msgid "Confirm, and send this one directly"
+msgstr "İzin ver ve bunu doğrudan gönder"
 
 #. runtime
-msgid "Signed payment"
-msgstr "İmzalanmış ödeme"
+msgid "Final text of the payment"
+msgstr "Ödemenin son metni"
 
 #. runtime
-msgid "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed."
-msgstr "İmzalandı, henüz bir blokta değil. Cüzdan onu Tor üzerinden kendiliğinden göndermeyi sürdürüyor. Tor bağlanmazsa aşağıdan seçin: Tor’u bekleyip yeniden deneyin; yalnızca bu ödemeyi doğrudan gönderin — o zaman düğüm cihazınızın adresini görür; veya bir daha sorulmaması için Tor’u her şey için kapatın. Bu metin, imzaladığınızın kanıtı olarak alıcıya iletilebilir."
+msgid "The payment is ready but not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient to show that your part is done."
+msgstr "Ödeme hazır, ancak henüz bir blokta değil. Cüzdan onu Tor üzerinden kendiliğinden yeniden gönderiyor. Tor bağlanmazsa aşağıdan seçin: Tor’u bekleyip yeniden denemek; yalnızca bu ödemeyi doğrudan göndermek (düğüm cihazınızın adresini görür); veya bir daha sorulmaması için Tor’u her şey için kapatmak. Bu metni alıcıya ileterek üzerinize düşeni yaptığınızı gösterebilirsiniz."
 
 #. runtime
-msgid "Signed. The outputs are held until the payment is in a block; it has its line in the payments."
-msgstr "İmzalandı. Ödeme bir bloğa girene kadar çıktılar tutulur; ödemeler listesinde kendi satırı var."
+msgid "You confirmed. The outputs are held until the payment is in a block; it has its line in the payments."
+msgstr "İzin verdiniz. Ödeme bir bloğa girene kadar çıktılar tutulur; ödemeler arasında kendi satırı vardır."
 
 #. runtime
-msgid "Signing session ended. Check this payment before starting a new Slatepack."
-msgstr "İmza oturumu sona erdi. Yeni bir Slatepack başlatmadan önce bu ödemeyi kontrol edin."
+msgid "The exchange was cut short. Check this payment before starting a new Slatepack."
+msgstr "Alışveriş yarıda kaldı. Yeni bir Slatepack başlatmadan önce bu ödemeyi kontrol edin."
 
 #. runtime
-msgid "Signing…"
-msgstr "İmzalanıyor…"
+msgid "Confirming…"
+msgstr "İzin veriliyor…"
 
 msgid "Spend it in this payment"
 msgstr "Bu ödemede harca"
@@ -1443,8 +1439,8 @@ msgid "The file is too large to be a Slatepack text"
 msgstr "Dosya, Slatepack metni olamayacak kadar büyük"
 
 #. runtime
-msgid "The final text of this payment, with your signature."
-msgstr "Bu ödemenin imzanızı taşıyan son metni."
+msgid "The final text of this payment."
+msgstr "Bu ödemenin son metni."
 
 #. runtime
 msgid "The folder for Slatepack files cannot be used"
@@ -1466,8 +1462,8 @@ msgid "The invoice failed the check: it is damaged, of a kind this wallet does n
 msgstr "Fatura denetimden geçmedi: hasarlı, bu cüzdanın ödemediği türden veya süresi dolmuş"
 
 #. runtime
-msgid "Transaction signed. Track its submission and confirmations in Payments."
-msgstr "İşlem imzalandı. Gönderilmesini ve onaylarını “Ödemeler” bölümünde izleyin."
+msgid "The invoice payment is complete and goes to the network. Track it and its block confirmations in Payments."
+msgstr "Fatura ödemesi tamamlandı ve ağa gidiyor. Gönderimini ve blok onaylarını Ödemeler bölümünden izleyin."
 
 #. runtime
 msgid "Could not prepare the message. Check “Problems” and the chat connection settings, then try again."
@@ -1527,8 +1523,8 @@ msgstr "Geldiği hâliyle ödeme"
 msgid "The payment did not get through Tor"
 msgstr "Ödeme Tor üzerinden ulaşmadı"
 
-msgid "The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."
-msgstr "Ödeme Tor üzerinden doğrudan bu adresteki cüzdana gider. O cüzdan yanıt verince ödemeyi imzalarsınız."
+msgid "The payment goes over Tor straight to the wallet at this address. You confirm it when that wallet replies."
+msgstr "Ödeme Tor üzerinden doğrudan bu adresteki cüzdana gider. O cüzdan yanıt verince ödemeye siz izin verirsiniz."
 
 msgid "The payment history records a manual release of the reserve."
 msgstr "Ödeme geçmişine, ayrılan tutarın elle serbest bırakıldığı kaydedilir."
@@ -1554,8 +1550,8 @@ msgid "The payment text, if the recipient lost it. Paste their reply below."
 msgstr "Alıcı kaybettiyse ödemenin metni. Yanıtını aşağıya yapıştırın."
 
 #. runtime
-msgid "The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you sign it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand."
-msgstr "Ödeme Tor üzerinden bu adresteki cüzdana gitti. Yanıt verdiğinde — ödemeleri kendiliğinden kabul ediyorsa hemen, etmiyorsa sahibi onay verince — ödeme “Sizi bekleyenler” bölümünde görünür ve onu orada imzalarsınız. Tor cüzdana ulaşamazsa nedenini “Sorunlar” bölümünde görürsünüz; o zaman aynı metin elle iletilebilir."
+msgid "The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you confirm it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand."
+msgstr "Ödeme Tor üzerinden bu adresteki cüzdana gitti. Yanıt verdiğinde — ödemeleri kendiliğinden kabul ediyorsa hemen, etmiyorsa sahibi onay verince — ödeme “Sizi bekleyenler” bölümünde görünür ve ona orada izin verirsiniz. Tor cüzdana ulaşamazsa nedenini “Sorunlar” bölümünde görürsünüz; o zaman aynı metin elle iletilebilir."
 
 #. runtime
 msgid "The payment will have no payment proof."
@@ -1577,8 +1573,8 @@ msgid "The reply does not match this payment and was not taken"
 msgstr "Yanıt bu ödemeyle eşleşmiyor ve kabul edilmedi"
 
 #. runtime
-msgid "The reply is already here — sign the payment under “Waiting for you”"
-msgstr "Yanıt zaten geldi — ödemeyi “Sizi bekleyenler” bölümünde imzalayın"
+msgid "The reply is already here — confirm the payment under “Waiting for you”"
+msgstr "Yanıt zaten geldi — ödemeyi “Sizi bekleyenler” bölümünde izin verin"
 
 #. runtime
 msgid "The reply you made to this payment, if the sender lost it."
@@ -1596,16 +1592,16 @@ msgid "The sender's text of this payment, as your wallet got it. It is kept with
 msgstr "Gönderenin bu ödemeye ait metni, cüzdanınıza geldiği hâliyle. Ödemeyle birlikte saklanır."
 
 #. runtime
-msgid "The sender's wallet no longer waits for the answer. Nothing was signed; ask them to send again"
-msgstr "Gönderenin cüzdanı artık yanıt beklemiyor. Hiçbir şey imzalanmadı; yeniden göndermesini isteyin"
+msgid "The sender's wallet no longer waits for the answer. No payment was made; ask them to send again"
+msgstr "Gönderenin cüzdanı artık yanıt beklemiyor. Ödeme yapılmadı; yeniden göndermesini isteyin"
 
 #. runtime
 msgid "Reopen the wallet and open this payment in All payments. If available, close the interrupted signing or send the funds back to yourself."
 msgstr "Cüzdanı yeniden açın ve bu ödemeyi “Tüm ödemeler” bölümünde açın. Seçenek varsa yarıda kalan imzalamayı kapatın veya parayı kendinize geri gönderin."
 
 #. runtime
-msgid "The signing session for {} GRIN ended. Review the payment before starting a new exchange."
-msgstr "{} GRIN için imza oturumu sona erdi. Yeni bir Slatepack değişimine başlamadan önce ödemeyi inceleyin."
+msgid "The exchange for the payment of {} GRIN was cut short. Review the payment before starting a new exchange."
+msgstr "{} GRIN ödemesinin alışverişi yarıda kaldı. Yeni bir alışverişe başlamadan önce ödemeyi kontrol edin."
 
 #. runtime
 msgid "The text failed the check: it is another payment or it is damaged"
@@ -1642,8 +1638,8 @@ msgid "The reply was saved. Tor did not confirm it queued the reply. Pass this S
 msgstr "Yanıt kaydedildi. Tor, yanıtı gönderme kuyruğuna aldığını doğrulamadı. Bu Slatepack metnini gönderene elle iletin."
 
 #. runtime
-msgid "The wallet closed before a signed result for {} GRIN was saved in this profile. This Slatepack can no longer be signed. Check the original payment and its reserve before starting another exchange."
-msgstr "Cüzdan, {} GRIN için imzalanmış sonuç bu profile kaydedilmeden kapandı. Bu Slatepack artık imzalanamaz. Yeni bir Slatepack değişimine başlamadan önce asıl ödemeyi ve onun için ayrılan tutarı kontrol edin."
+msgid "The wallet closed before the result of the payment of {} GRIN was saved in this profile. This Slatepack can no longer be used. Check the original payment and its reserve before starting another exchange."
+msgstr "{} GRIN ödemesinin sonucu bu profile kaydedilmeden cüzdan kapandı. Bu Slatepack artık kullanılamaz. Yeni bir alışverişe başlamadan önce asıl ödemeyi ve ayrılan tutarı kontrol edin."
 
 #. runtime
 msgid "The wallet did not answer in time"
@@ -1725,8 +1721,8 @@ msgid "The wallet will not do this now: for example, the chain is not verified y
 msgstr "Cüzdan bunu şimdi yapmaz: örneğin zincir henüz doğrulanmamış veya ödeme kapanmış olabilir"
 
 #. runtime
-msgid "The wallet will not let this payment go: it is already signed, already cancelled, or locked after a restore. Look at it in the payments"
-msgstr "Cüzdan bu ödemeyi bırakmıyor: zaten imzalanmış, zaten iptal edilmiş veya geri yükleme sonrasında kilitlenmiş. Ödemeler listesinde bakın"
+msgid "The wallet will not let this payment go: it is already confirmed, already cancelled, or locked after a restore. Look at it in the payments"
+msgstr "Cüzdan bu ödemeyi bırakmıyor: zaten izin verilmiş, zaten iptal edilmiş veya geri yükleme sonrası kilitlenmiş. Ödemelerde bakın"
 
 #. runtime
 msgid "The wallet will not pay now: the chain is not verified yet, a payment is contested, or the fee has changed. Read the invoice again"
@@ -1866,8 +1862,8 @@ msgid "This replies to another payment"
 msgstr "Bu, başka bir ödemenin yanıtı"
 
 #. runtime
-msgid "This signing session has ended. Check the original payment before starting a new Slatepack."
-msgstr "Bu imza oturumu sona erdi. Yeni bir Slatepack başlatmadan önce asıl ödemeyi kontrol edin."
+msgid "The exchange for this payment was cut short. Check the original payment before starting a new Slatepack."
+msgstr "Bu ödemenin alışverişi yarıda kaldı. Yeni bir Slatepack başlatmadan önce asıl ödemeyi kontrol edin."
 
 msgid "This text is too long for one QR code. Pass it on as text or as a file."
 msgstr "Bu metin tek bir QR koduna sığmayacak kadar uzun. Metin veya dosya olarak iletin."
@@ -2108,8 +2104,8 @@ msgstr "Birkaç saniye bekleyin. Düzelmezse cüzdanı kilitleyip yeniden açın
 msgid "Wait for Tor: send through Tor again"
 msgstr "Tor’u bekle: yeniden Tor üzerinden gönder"
 
-msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to sign opens by itself."
-msgstr "Bu adresteki cüzdanın yanıtı bekleniyor — bu iki dakikaya kadar sürebilir. İmzalama penceresi kendiliğinden açılır."
+msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to confirm opens by itself."
+msgstr "Bu adresteki cüzdanın yanıtı bekleniyor; bu iki dakikaya kadar sürebilir. İzin penceresi kendiliğinden açılır."
 
 msgid "Waiting for you"
 msgstr "Sizi bekleyenler"
@@ -2379,8 +2375,8 @@ msgid "found by the search for old money · in the chain by block {}"
 msgstr "eski para aramasında bulundu · en geç {} numaralı blokta zincirdeydi"
 
 #. runtime
-msgid "from before the restore — cannot be signed, the money is reserved"
-msgstr "geri yüklemeden önce — imzalanamaz, para ayrılmış durumda"
+msgid "from before the restore — cannot be confirmed, the money is reserved"
+msgstr "geri yükleme öncesinden — izin verilemez, para ayrıldı"
 
 msgid "grin1… — for a payment proof"
 msgstr "grin1… — ödeme kanıtı için"
@@ -2568,12 +2564,12 @@ msgid "not started"
 msgstr "başlatılmadı"
 
 #. runtime
-msgid "of {} GRIN is signed, but Tor did not come up and it has not gone to the network — choose what to do"
-msgstr "{} GRIN tutarında ve imzalı, ama Tor bağlanmadı ve ödeme ağa gitmedi — ne yapılacağını seçin"
+msgid "of {} GRIN is ready, but Tor did not come up and it has not gone to the network — choose what to do"
+msgstr "{} GRIN hazır, ancak Tor bağlanmadı ve ödeme ağa gitmedi — ne yapılacağını seçin"
 
 #. runtime
-msgid "of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be signed, the money is reserved"
-msgstr "{} GRIN tutarında ve cüzdan eski bir kopyadan geri yüklenmeden önce hazırlandı — imzalanamaz, para ayrılmış durumda"
+msgid "of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be confirmed, the money is reserved"
+msgstr "{} GRIN, cüzdan eski bir kopyadan geri yüklenmeden önce hazırlandı — izin verilemez, para ayrıldı"
 
 #. runtime
 msgid "off: you accept each payment"
@@ -2623,12 +2619,12 @@ msgid "received"
 msgstr "alındı"
 
 #. runtime
-msgid "replied to the payment of {} GRIN — your signature is needed"
-msgstr "{} GRIN tutarındaki ödemeye yanıt verdi — imzanız gerekiyor"
+msgid "replied to the payment of {} GRIN — you need to confirm"
+msgstr "{} GRIN ödemesine yanıt verdi — izniniz gerekiyor"
 
 #. runtime
-msgid "reserve released manually; a prior signature is still possible"
-msgstr "ayrılan tutar elle serbest bırakıldı; ödeme daha önce imzalanmış olabilir"
+msgid "reserve released manually; the payment may still go through"
+msgstr "ayrılan tutar elle serbest bırakıldı; ödeme yine de gerçekleşebilir"
 
 #. runtime
 msgid "saving…"
@@ -2639,12 +2635,12 @@ msgid "sent a payment — look and accept?"
 msgstr "bir ödeme gönderdi — bakıp kabul edecek misiniz?"
 
 #. runtime
-msgid "signed — whoever issued the invoice sends it to the network"
-msgstr "imzalandı — ağa faturayı düzenleyen gönderir"
+msgid "you confirmed — whoever issued the invoice sends it to the network"
+msgstr "izin verdiniz — ağa faturayı düzenleyen gönderir"
 
 #. runtime
-msgid "signed, going to the network"
-msgstr "imzalandı, ağa gidiyor"
+msgid "going to the network"
+msgstr "ağa gidiyor"
 
 #. runtime
 msgid "silent"
@@ -2739,8 +2735,8 @@ msgid "verified to {}"
 msgstr "doğrulanan son blok: {}"
 
 #. runtime
-msgid "waiting for a signature"
-msgstr "imza bekliyor"
+msgid "waiting to be confirmed"
+msgstr "izin bekliyor"
 
 #. runtime
 msgid "checking the chain tip"
@@ -2751,8 +2747,8 @@ msgid "waiting for the chain"
 msgstr "zincir bekleniyor"
 
 #. runtime
-msgid "waiting for your signature"
-msgstr "imzanızı bekliyor"
+msgid "waiting for you to confirm"
+msgstr "izninizi bekliyor"
 
 #. runtime
 msgid "waiting to be delivered"
@@ -2840,8 +2836,8 @@ msgid "{} · started {} times"
 msgstr "{} · başlatma sayısı: {}"
 
 #. runtime
-msgid "{}. A payment signed now may wait until Tor works again. You can sign and wait; sign and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not sign yet."
-msgstr "{}. Şimdi imzalanan ödeme, Tor yeniden çalışana kadar bekleyebilir. İmzalayıp bekleyebilirsiniz; imzalayıp yalnızca bu ödemenin doğrudan gitmesine izin verebilirsiniz — o zaman düğüm cihazınızın adresini görür; Tor’u tüm ödemeler için kapatabilirsiniz; ya da şimdilik imzalamayabilirsiniz."
+msgid "{}. A payment confirmed now may wait until Tor works again. You can confirm and wait; confirm and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not confirm yet."
+msgstr "{}. Şimdi izin verilen bir ödeme, Tor yeniden çalışana kadar bekleyebilir. İzin verip bekleyebilir; izin verip yalnızca bu ödemenin doğrudan gitmesini sağlayabilir (düğüm cihazınızın adresini görür); Tor’u tüm ödemeler için kapatabilir veya henüz izin vermeyebilirsiniz."
 
 #. runtime
 msgid "“Coffee shop”"
@@ -2990,8 +2986,8 @@ msgid "Contact delivery is unavailable. Choose manual Slatepack or review the co
 msgstr "Kişiye teslimat kullanılamıyor. Elle Slatepack yöntemini seçin veya kişinin bağlantısını gözden geçirin."
 
 #. runtime
-msgid "Queued for {} via {}. Sign the reply under Waiting for you."
-msgstr "Sıraya alındı. Alıcı: {}, yol: {}. Yanıtı “Sizi bekleyenler” bölümünde imzalayın."
+msgid "Queued for {} via {}. Confirm the payment under Waiting for you once they reply."
+msgstr "{} için {} üzerinden kuyruğa alındı. Yanıt gelince “Sizi bekleyenler” bölümünde ödemeye izin verin."
 
 #. runtime
 msgid "Enter numeric IP:port addresses. A wildcard listener needs a reachable invitation address."
@@ -3237,8 +3233,8 @@ msgid "Matched at block {}."
 msgstr "Eşleşti. Blok: {}."
 
 #. runtime
-msgid "The peers’ chain differs from the comparison point at block {}. Automatic signing is paused."
-msgstr "Eşlerin zinciri karşılaştırma noktasından farklı. Blok: {}. Otomatik imzalama duraklatıldı."
+msgid "The peers’ chain differs from the comparison point at block {}. Payments are not confirmed automatically for now."
+msgstr "Eşlerin zinciri {} bloğunda karşılaştırma noktasından ayrılıyor. Ödemelere otomatik izin duraklatıldı."
 
 #. runtime
 msgid "Transferable checkpoint"
@@ -4109,8 +4105,8 @@ msgid "In a block"
 msgstr "Blokta"
 
 #. runtime
-msgid "Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed."
-msgstr "{} yanıt verene kadar cüzdanı kilitlemeyin: kilitlerseniz yanıt imzalanamaz."
+msgid "Keep the wallet unlocked until {} replies: otherwise the payment cannot be confirmed."
+msgstr "{} yanıt verene kadar cüzdanın kilidini açık tutun: aksi halde ödemeye izin verilemez."
 
 #. runtime
 msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
@@ -4136,42 +4132,42 @@ msgstr "Ağa doğrudan gönder…"
 msgid "Sent: {}"
 msgstr "Gönderildi: {}"
 
-msgid "Sign contacts' replies automatically"
-msgstr "Kişilerin yanıtlarını otomatik imzala"
+msgid "Confirm contacts' replies automatically"
+msgstr "Kişilerin yanıtlarına otomatik izin ver"
 
-msgid "Sign the reply automatically"
-msgstr "Yanıtı otomatik imzala"
-
-#. runtime
-msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."
-msgstr "İmzalandı ama ağa gönderilmedi: Tor bağlanamıyor. Cüzdan denemeyi sürdürüyor."
+msgid "Confirm the reply automatically"
+msgstr "Yanıta otomatik izin ver"
 
 #. runtime
-msgid "Signed · in the network"
-msgstr "İmzalandı · ağda"
+msgid "Not sent to the network yet: Tor is not connecting. The wallet keeps trying."
+msgstr "Henüz ağa gönderilmedi: Tor bağlanmıyor. Cüzdan denemeyi sürdürüyor."
 
 #. runtime
-msgid "Signed · waiting for the network"
-msgstr "İmzalandı · ağ bekleniyor"
+msgid "On its way · in the network"
+msgstr "Yolda · ağda"
 
 #. runtime
-msgid "Signing session ended"
-msgstr "İmza oturumu sona erdi"
+msgid "Ready · waiting for the network"
+msgstr "Hazır · ağ bekleniyor"
+
+#. runtime
+msgid "The exchange was cut short"
+msgstr "Alışveriş yarıda kaldı"
 
 msgid "The money is reserved until the payment is completed or cancelled."
 msgstr "Ödeme tamamlanana veya iptal edilene kadar para ayrılmış kalır."
 
 #. runtime
-msgid "The payment did not finish: the wallet was locked before signing {}'s reply. The money is reserved."
-msgstr "Ödeme tamamlanmadı: {} yanıt verdi, ancak yanıt imzalanmadan cüzdan kilitlendi. Para ayrılmış durumda."
+msgid "The payment did not finish: the wallet was locked before {}'s reply was confirmed. The money is reserved."
+msgstr "Ödeme tamamlanmadı: {} yanıtına izin verilmeden önce cüzdan kilitlendi. Para ayrıldı."
 
 #. runtime
 msgid "The previous payment was cancelled. The new one could not be prepared: {}"
 msgstr "Önceki ödeme iptal edildi. Yenisi hazırlanamadı: {}"
 
 #. runtime
-msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
-msgstr "Yanıt bu ödemeyle uyuşmadı. İmzalamadan önce kişiden doğru yanıtı isteyin."
+msgid "The reply did not match this payment. Ask the contact for the correct reply before confirming."
+msgstr "Yanıt bu ödemeyle eşleşmiyor. İzin vermeden önce kişiden doğru yanıtı isteyin."
 
 msgid "Tor bridges ›"
 msgstr "Tor köprüleri ›"
@@ -4186,8 +4182,8 @@ msgid "Via Nostr directly…"
 msgstr "Nostr ile doğrudan…"
 
 #. runtime
-msgid "We sign the reply"
-msgstr "Yanıtı biz imzalarız"
+msgid "The wallet will confirm it itself"
+msgstr "Cüzdan kendisi izin verecek"
 
 msgid "With Tor bridges the Nostr relay cannot see your IP. With a direct connection it can. To deliver as text, send it yourself and paste the reply here."
 msgstr "Tor köprüleriyle Nostr rölesi IP adresinizi göremez. Doğrudan bağlantıda görebilir. Metin olarak iletmek için metni kendiniz gönderin ve yanıtı buraya yapıştırın."
@@ -4201,8 +4197,8 @@ msgid "Waiting for a reply from {}"
 msgstr "Yanıt bekleniyor: {}"
 
 #. runtime
-msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
-msgstr "{} yanıt verdi. Cüzdan ağı kontrol edince yanıtı imzalarız."
+msgid "{}'s reply has arrived. The wallet will confirm it once it has checked the network."
+msgstr "{} yanıtı geldi. Cüzdan ağı denetledikten sonra izin verecek."
 
 msgid "The contact name was shortened to fit."
 msgstr "Kişi adı sığması için kısaltıldı."
@@ -4270,11 +4266,11 @@ msgid "Tor via {} · node checked"
 msgstr "Tor, yol: {} · düğüm kontrol edildi"
 
 #. runtime
-msgid "Signed and waiting for a block. You can share this text as proof of your signature."
-msgstr "İmzalandı, blok bekleniyor. Bu metni imzanızın kanıtı olarak paylaşabilirsiniz."
+msgid "Waiting for a block. You can share this text to show that your part is done."
+msgstr "Blok bekleniyor. Üzerinize düşeni yaptığınızı göstermek için bu metni paylaşabilirsiniz."
 
-msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
-msgstr "Bağlantı bekleniyor. Cüzdan bu imzalı ödemeyi sırasında tutuyor."
+msgid "Waiting for a connection. The wallet keeps this payment in its queue."
+msgstr "Bağlantı bekleniyor. Cüzdan bu ödemeyi kuyruğunda tutuyor."
 
 msgid "The wallet is sending directly. Grin nodes can see your IP address."
 msgstr "Cüzdan doğrudan gönderiyor. Grin düğümleri IP adresinizi görebilir."
@@ -4345,6 +4341,7 @@ msgstr "İlanlar çevrimdışı."
 msgid "Communication"
 msgstr "İletişim"
 
+#. runtime
 msgid "Confirm"
 msgstr "Onayla"
 
@@ -4972,8 +4969,13 @@ msgstr "Paranız hâlâ aranıyor: tutar artabilir."
 msgid "B/W and Honey"
 msgstr "Siyah beyaz ve bal"
 
-msgid "Emerald and Ice"
-msgstr "Zümrüt ve buz"
+#. a colour theme
+msgid "Forest"
+msgstr "Orman"
+
+#. the light colour theme, not a date
+msgid "Day"
+msgstr "Gündüz"
 
 msgid "Colour"
 msgstr "Renk"
@@ -5009,8 +5011,8 @@ msgstr "cüzdan seçer"
 msgid "Choose"
 msgstr "Seç"
 
-msgid "checks the amount and fee in the reply, then signs"
-msgstr "yanıttaki tutarı ve ücreti kontrol eder, sonra imzalar"
+msgid "checks the amount and fee in the reply, then confirms by itself"
+msgstr "yanıttaki tutarı ve ücreti denetler, ardından kendisi izin verir"
 
 #. runtime
 msgid "switched off"
@@ -5106,16 +5108,16 @@ msgid "Download v{} from the release page and install it over this version."
 msgstr "v{} sürümünü yayın sayfasından indirip bu sürümün üzerine kurun."
 
 #. runtime
-msgid "Tor goes through Snowflake: it works, but slower than usual."
-msgstr "Tor, Snowflake üzerinden bağlanıyor: çalışıyor, ama her zamankinden yavaş."
+msgid "Tor goes through {}: it works, but slower than usual."
+msgstr "Tor, {} üzerinden bağlanıyor: çalışıyor, ama her zamankinden yavaş."
 
 #. runtime
 msgid "connecting, up to 5 min"
 msgstr "bağlanıyor, en çok 5 dk"
 
 #. runtime
-msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
-msgstr "Tor, Snowflake üzerinden bağlanıyor; bu yüzden rölelere bağlanmak 3–5 dakika sürebilir. Cüzdanı açık tutun; bir şey yapmanız gerekmez."
+msgid "Tor goes through {}, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor, {} üzerinden bağlanıyor; bu yüzden rölelere bağlanmak 3–5 dakika sürebilir. Cüzdanı açık tutun; bir şey yapmanız gerekmez."
 
 #. runtime
 msgid "Through meek · very slow"
@@ -5125,8 +5127,8 @@ msgstr "meek üzerinden · çok yavaş"
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Snowflake üzerinden · daha yavaş: Nostr 5 dk sürebilir"
 
-msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
-msgstr "Tor, Snowflake üzerinden bağlanıyor. Bu daha yavaştır: Nostr’a bağlanmak 3–5 dakika sürebilir, ödemelerin gönderilmesi de uzayabilir."
+msgid "Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor, {} üzerinden bağlanıyor. Bu daha yavaştır: Nostr’a bağlanmak 3–5 dakika sürebilir, ödemelerin gönderilmesi de uzayabilir."
 
 msgid "Network: Tor and Nostr"
 msgstr "Ağ: Tor ve Nostr"
@@ -5400,16 +5402,16 @@ msgstr "Telefonun klavyesi yazılanı görür ve hatırlayabilir."
 msgid "Use the wallet's own keys"
 msgstr "Cüzdanın kendi tuşlarını kullan"
 
-msgid "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."
-msgstr "Yeni bir blok ekleniyor. Şimdi onaylayabilirsiniz: cüzdan birkaç saniye içinde, blok eklenince imzalar."
+msgid "A new block is being added. You can confirm now: the wallet finishes in a few seconds, when the block is in."
+msgstr "Yeni bir blok ekleniyor. Şimdi izin verebilirsiniz: blok yerleşince cüzdan birkaç saniyede tamamlar."
 
 #. runtime
 msgid "NEW BLOCK"
 msgstr "YENİ BLOK"
 
 #. runtime
-msgid "The block took longer than expected, so nothing was signed. Agree again."
-msgstr "Blok beklenenden uzun sürdü, bu yüzden hiçbir şey imzalanmadı. Yeniden onaylayın."
+msgid "The block took longer than expected, so nothing was confirmed. Confirm again."
+msgstr "Blok beklenenden uzun sürdü, bu yüzden hiçbir şeye izin verilmedi. Yeniden izin verin."
 
 #. runtime
 msgid "You received {} GRIN"
@@ -5724,8 +5726,8 @@ msgid "Recipient address"
 msgstr "Alıcının adresi"
 
 #. runtime
-msgid "Send the payment text to the recipient, then paste their reply to sign."
-msgstr "Ödeme metnini alıcıya gönderin, sonra imzalamak için onun yanıtını yapıştırın."
+msgid "Send the payment text to the recipient, then paste their reply to confirm the payment."
+msgstr "Ödeme metnini alıcıya gönderin, ardından ödemeye izin vermek için yanıtını yapıştırın."
 
 msgid "This request already has a payment. Check its status in Payments."
 msgstr "Bu istek için zaten bir ödeme var. Durumunu “Ödemeler” bölümünde kontrol edin."
@@ -5739,8 +5741,8 @@ msgid "Send this request to the payer. Paste their payment text in Receive."
 msgstr "Bu isteği ödeyecek kişiye gönderin. Onun ödeme metnini “Al” penceresine yapıştırın."
 
 #. runtime
-msgid "Return this Slatepack to the payer. They sign and submit the payment."
-msgstr "Bu Slatepack metnini ödeyen kişiye geri gönderin. Ödemeyi o imzalar ve ağa gönderir."
+msgid "Return this Slatepack to the payer. They confirm and submit the payment."
+msgstr "Bu Slatepack’i ödeyene geri verin. Ödemeye izin verip ağa o gönderir."
 
 msgid "Show saved payment text"
 msgstr "Kayıtlı ödeme metnini göster"
@@ -5886,8 +5888,8 @@ msgstr "Kişi listesinde ödeme yaptığınız kişiler bulunur. Yazmak veya soh
 msgid "Where are my payments?"
 msgstr "Ödemelerim nerede?"
 
-msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."
-msgstr "“Tüm ödemeler” bölümünü açın ve tutarı ile durumunu görmek için bir satır seçin. “Teknik ayrıntılar”, cüzdan biliyorsa çekirdek kimliğini gösterir. “Sizi bekleyenler”, kabul edilecek veya imzalanacak ödemeleri gösterir."
+msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or confirm."
+msgstr "“Tüm ödemeler” bölümünü açın ve tutarı ile durumunu görmek için bir satır seçin. “Teknik ayrıntılar”, cüzdan biliyorsa çekirdek kimliğini gösterir. “Sizi bekleyenler”, kabul edilecek veya izin verilecek ödemeleri gösterir."
 
 msgid "Exchange via OrkoSwap"
 msgstr "OrkoSwap ile alım satım"
@@ -6742,8 +6744,8 @@ msgid "change the password, show the words"
 msgstr "parolayı değiştir, kelimeleri göster"
 
 #. runtime
-msgid "by hand, signing replies by itself"
-msgstr "elle, yanıtlar kendiliğinden imzalanır"
+msgid "by hand, confirming replies by itself"
+msgstr "elle, yanıtlara otomatik izin"
 
 #. runtime
 msgid "the message key and the contact book"
@@ -7815,8 +7817,8 @@ msgstr "Tor üzerinden, doğrudan o cüzdana"
 msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
 msgstr "Bir satıra basınca ödeme açılır. Gizlemek hiçbir şeyi silmez: kayıtlar cüzdanın şifreli dosyasında kalır."
 
-msgid "you sign it yourself"
-msgstr "kendiniz imzalarsınız"
+msgid "you confirm it yourself"
+msgstr "kendiniz izin verirsiniz"
 
 msgid "Name, address, amount, block"
 msgstr "Ad, adres, tutar, blok"
@@ -7830,8 +7832,8 @@ msgstr "30 günde alınan"
 msgid "Sent in 30 days"
 msgstr "30 günde gönderilen"
 
-msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
-msgstr "İmzalandıktan sonra ödeme iptal edilemez. Bu ödeme imzalanana kadar cüzdanın kilidini açık tutun."
+msgid "Once you confirm, the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "İzin verdikten sonra ödeme iptal edilemez. O zamana kadar cüzdanın kilidini açık tutun."
 
 msgid "· did not get through Tor: {}"
 msgstr "· Tor üzerinden ulaşmayan: {}"
@@ -7858,8 +7860,8 @@ msgstr "İleri: kontrol"
 msgid "Every operation of this wallet"
 msgstr "Bu cüzdanın tüm işlemleri"
 
-msgid "signed automatically"
-msgstr "kendiliğinden imzalanır"
+msgid "confirmed automatically"
+msgstr "otomatik izin verilir"
 
 msgid "Change the options"
 msgstr "Seçenekleri değiştir"
@@ -8151,8 +8153,8 @@ msgstr "Hiçbir ayar seçilmedi"
 msgid "Not a name: alice or alice@domain"
 msgstr "Bu bir ad değil: alice veya alice@domain"
 
-msgid "Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."
-msgstr "Yalnızca kendi yedeğinizi kullanın. Bu işlem onay eşiğini, otomatik imzalamayı ve teslimatı değiştirebilir."
+msgid "Only use your own backup. This may change the number of block confirmations, automatic confirming of payments and delivery."
+msgstr "Yalnızca kendi yedeğinizi kullanın. Bu, blok onayı sayısını, ödemelere otomatik izin vermeyi ve teslimatı değiştirebilir."
 
 #. runtime
 msgid "Proposed members: {}. Review and save your recipients before writing."
@@ -8756,11 +8758,11 @@ msgstr "Zincire kaydedildi. Başka bir şey yapmanız gerekmez."
 msgid "Check the chain and confirm with the other party before repeating this payment."
 msgstr "Bu ödemeyi tekrarlamadan önce zinciri kontrol edin ve karşı tarafla teyitleşin."
 
-msgid "Reply received. Review and sign it in the wallet."
-msgstr "Yanıt alındı. İnceleyip cüzdanda imzalayın."
+msgid "Reply received. Review and confirm the payment in the wallet."
+msgstr "Yanıt alındı. Ödemeyi cüzdanda gözden geçirin ve izin verin."
 
-msgid "Reply received. Keep the wallet unlocked for signing."
-msgstr "Yanıt alındı. İmzalama için cüzdanın kilidini açık tutun."
+msgid "Reply received. Keep the wallet unlocked until the payment is confirmed by you or by the wallet."
+msgstr "Yanıt alındı. Ödemeye siz veya cüzdan izin verene kadar cüzdanın kilidini açık tutun."
 
 msgid "Check Tor, then retry the same payment or share its Slatepack."
 msgstr "Tor’u kontrol edin, sonra aynı ödemeyi yeniden deneyin veya ödemenin Slatepack’ini paylaşın."
@@ -8774,8 +8776,8 @@ msgstr "Teslim doğrulaması bekleniyor. Bağlantıyı kontrol edin."
 msgid "Waiting for a reply. For manual payments, exchange Slatepacks with the recipient."
 msgstr "Yanıt bekleniyor. Elle yapılan ödemelerde alıcıyla karşılıklı Slatepack gönderin."
 
-msgid "Make sure the invoice issuer has your signed reply."
-msgstr "İmzalı yanıtınızın faturayı düzenleyene ulaştığından emin olun."
+msgid "Make sure the invoice issuer has your reply."
+msgstr "Faturayı düzenleyenin yanıtınızı aldığından emin olun."
 
 msgid "A node accepted the transaction. Wait for inclusion in a block."
 msgstr "Bir düğüm işlemi kabul etti. Bloğa girmesini bekleyin."
@@ -8956,8 +8958,8 @@ msgid "Reply delivery and queuing are unconfirmed. Retry to send the same saved 
 msgstr "Yanıtın teslim edildiği ve sıraya alındığı doğrulanmadı. Kaydedilmiş aynı yanıtı göndermek için yeniden deneyin."
 
 #. runtime
-msgid "The collection was cancelled before signing. The outputs are available again."
-msgstr "Birleştirme imzalanmadan önce iptal edildi. Çıktılar yeniden kullanılabilir."
+msgid "The collection was cancelled before you confirmed it. The outputs are available again."
+msgstr "Birleştirme, izin verilmeden önce iptal edildi. Çıktılar yeniden kullanılabilir."
 
 #. runtime
 msgid "The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender."
@@ -9580,8 +9582,8 @@ msgstr "Parayı bu cüzdana geri al"
 msgid "Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."
 msgstr "Ödemelerden yalnızca biri onaylanabilir. Asıl ödeme bloğa girerse parayı alıcı alır. Aksi halde para, ağ ücreti düşülerek size döner."
 
-msgid "Sign self-payment"
-msgstr "Kendinize ödemeyi imzala"
+msgid "Confirm self-payment"
+msgstr "Kendinize ödemeye izin ver"
 
 msgid "Back to you"
 msgstr "Size dönecek"
@@ -10731,8 +10733,8 @@ msgid "A payment text"
 msgstr "Bir ödeme metni"
 
 #. runtime
-msgid "read it and show the payment before anything is signed"
-msgstr "metni oku ve imzadan önce ödemeyi göster"
+msgid "read it and show the payment before you confirm anything"
+msgstr "okur ve izin verilmeden önce ödemeyi gösterir"
 
 #. runtime
 msgid "A reply to your payment request"
@@ -10941,32 +10943,28 @@ msgid "The recipient did not reply in time"
 msgstr "Alıcı zamanında yanıt vermedi"
 
 #. runtime
-msgid "Waiting for the recipient's reply until {}"
-msgstr "Alıcının yanıtı bekleniyor, son süre: {}"
+msgid "Waiting for a reply until {}. The recipient has to open their wallet"
+msgstr "Yanıt bekleniyor, son süre: {}. Alıcının cüzdanını açması gerekiyor"
 
 #. runtime
 msgid "Waiting for the recipient's reply"
 msgstr "Alıcının yanıtı bekleniyor"
 
 #. runtime
-msgid "Signed"
-msgstr "İmzalandı"
+msgid "Reply confirmed"
+msgstr "Yanıta izin verildi"
 
 #. runtime
-msgid "Your signature"
-msgstr "İmzanız"
+msgid "Confirming the reply"
+msgstr "Yanıta izin"
 
 #. runtime
-msgid "Waiting for the verified chain to sign"
-msgstr "İmzalamak için doğrulanmış zincir bekleniyor"
+msgid "The wallet is checking the chain and will then finish"
+msgstr "Cüzdan zinciri denetliyor, ardından tamamlayacak"
 
 #. runtime
-msgid "Your signature is needed"
-msgstr "İmzanız gerekiyor"
-
-#. runtime
-msgid "The wallet signs the reply itself"
-msgstr "Cüzdan yanıtı kendisi imzalar"
+msgid "You need to confirm"
+msgstr "İzniniz gerekiyor"
 
 #. runtime
 msgid "Handed to the Grin network"
@@ -10985,24 +10983,24 @@ msgid "In block {}"
 msgstr "Blok: {}"
 
 #. runtime
-msgid "Waiting for a block"
-msgstr "Blok bekleniyor"
+msgid "On its way. It usually takes a few minutes"
+msgstr "Yolda. Genellikle birkaç dakika sürer"
 
 #. runtime
-msgid "{} GRIN is in reserve. Until the payment is signed, you can cancel it."
-msgstr "{} GRIN ayrıldı. Ödeme imzalanana kadar iptal edebilirsiniz."
+msgid "{} GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it."
+msgstr "{} GRIN ayrıldı. Siz veya cüzdan ödemeye izin verene kadar iptal edebilirsiniz."
 
 #. runtime
 msgid "{} GRIN is in reserve until the payment is in a block."
 msgstr "{} GRIN, ödeme bir bloğa girene kadar ayrılmış durumda."
 
 #. runtime
-msgid "Until the payment is signed, you can cancel it."
-msgstr "Ödeme imzalanana kadar iptal edebilirsiniz."
+msgid "Until the payment is confirmed by you or by the wallet, you can cancel it."
+msgstr "Siz veya cüzdan ödemeye izin verene kadar iptal edebilirsiniz."
 
 #. runtime
-msgid "A signed payment cannot be cancelled."
-msgstr "İmzalanan ödeme iptal edilemez."
+msgid "This payment can no longer be cancelled."
+msgstr "Bu ödeme artık iptal edilemez."
 
 msgid "You can pay and receive."
 msgstr "Ödeme yapabilir ve alabilirsiniz."
@@ -11066,16 +11064,20 @@ msgid "You replied to the payment"
 msgstr "Ödemeyi yanıtladınız"
 
 #. runtime
-msgid "Waiting for the sender to sign the payment and hand it to the network"
-msgstr "Gönderenin ödemeyi imzalayıp ağa iletmesi bekleniyor"
+msgid "Waiting for the sender to confirm the payment and hand it to the network"
+msgstr "Gönderenin ödemeye izin verip ağa iletmesi bekleniyor"
 
 #. runtime
-msgid "The sender signed the payment"
-msgstr "Gönderen ödemeyi imzaladı"
+msgid "The sender confirmed the payment"
+msgstr "Gönderen ödemeye izin verdi"
 
 #. runtime
-msgid "In block {}, gaining confirmations"
-msgstr "Blok: {}, onaylar birikiyor"
+msgid "Almost done"
+msgstr "Neredeyse tamam"
+
+#. runtime
+msgid "Almost done · block {}"
+msgstr "Neredeyse tamam · blok {}"
 
 #. runtime
 msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
@@ -11092,8 +11094,8 @@ msgstr "Ödeme bir blokta ve onaylarını alınca kesinleşir."
 msgid "Paid recently"
 msgstr "Son ödenenler"
 
-msgid "Review and sign"
-msgstr "İncele ve imzala"
+msgid "Review and confirm"
+msgstr "Gözden geçir ve izin ver"
 
 #. runtime
 msgid "the name"
@@ -11198,8 +11200,8 @@ msgstr "Gönderilmemiş mesajlar: {}. Saklanır, ancak gönderilmeyecek."
 msgid "Bring the settings of the window too"
 msgstr "Pencere ayarlarını da getir"
 
-msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
-msgstr "Dil, görünüm, kişiler için otomatik imzalama gibi ödeme kuralları ve kartvizitinizdeki ad. Ad dışında bunlar bu cihazdaki tüm cüzdanlarda ortaktır."
+msgid "Language, look, payment rules such as confirming contacts' replies automatically, and the name on your card. All wallets on this device share them, except the name."
+msgstr "Dil, görünüm, kişilerin yanıtlarına otomatik izin verme gibi ödeme kuralları ve kartınızdaki ad. Ad dışında bu cihazdaki tüm cüzdanlar bunları paylaşır."
 
 #. runtime
 msgid "The settings are put in place when it opens."
@@ -11319,8 +11321,8 @@ msgid "The payment did not come through."
 msgstr "Ödeme gerçekleşmedi."
 
 #. runtime
-msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
-msgstr "Kabul edildi. Müşterinin cüzdanının imzalayıp göndermesi bekleniyor"
+msgid "Accepted. Waiting for the buyer's wallet to confirm and send it"
+msgstr "Kabul edildi. Alıcının cüzdanının izin verip göndermesi bekleniyor"
 
 #. runtime
 msgid "Paid · block {}"
@@ -11668,8 +11670,8 @@ msgid "This invoice would take too many small outputs at once. Collect them into
 msgstr "Bu fatura bir seferde çok fazla küçük çıktı gerektirir. Önce bunları tek çıktıda birleştirin (“Coinleri yönet”), sonra ödeyin."
 
 #. runtime
-msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it if it is not signed yet."
-msgstr "Bu ödemenin yerini zaten başka bir ödeme alıyor. Sonucunu bekleyin veya henüz imzalanmadıysa onu iptal edin."
+msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it while the wallet still allows it."
+msgstr "Bu ödeme zaten başka bir ödemeyle değiştiriliyor. Sonucunu bekleyin veya cüzdan hâlâ izin verirken iptal edin."
 
 msgid "I understand and want to open this copy"
 msgstr "Anlıyorum ve bu kopyayı açmak istiyorum"
@@ -12125,8 +12127,8 @@ msgid "16 incoming payments or invoices are not finished, and the wallet takes n
 msgstr "Tamamlanmamış 16 gelen ödeme veya fatura var, cüzdan daha fazlasını almıyor. “Tüm ödemeler” içinde artık gerekmeyen birini iptal edip yeniden deneyin."
 
 #. runtime
-msgid "You cancelled this invoice here. Nothing was signed. Issue a new one."
-msgstr "Bu faturayı burada iptal ettiniz. Hiçbir şey imzalanmadı. Yenisini düzenleyin."
+msgid "You cancelled this invoice here. No payment was made on it. Issue a new one."
+msgstr "Bu faturayı burada iptal ettiniz. Üzerinden ödeme yapılmadı. Yeni bir fatura düzenleyin."
 
 #. runtime
 msgid "A payment to this contact still waits for the reply. Wait for it or cancel the payment first."
@@ -12434,3 +12436,71 @@ msgstr "İlan panosu ve borsa açıksa onlar da doğrudan bağlanır ve IP adres
 
 msgid "always on"
 msgstr "her zaman görünür"
+
+#. runtime
+msgid "Wallet view"
+msgstr "Cüzdan görünümü"
+
+msgid "Simple"
+msgstr "Basit"
+
+msgid "Detailed"
+msgstr "Ayrıntılı"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "Yalnızca pencerelerde görünenler değişir. Hiçbir ayar açılmaz veya kapatılmaz."
+
+#. runtime
+msgid "simple or detailed"
+msgstr "basit veya ayrıntılı"
+
+msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
+msgstr "Tor olmadan adrese ödeme gelmez. Bunun yerine bir kişiden GRIN isteyebilirsiniz."
+
+msgid "Waiting for a payment. Keep the wallet open."
+msgstr "Ödeme bekleniyor. Cüzdanı açık tutun."
+
+msgid "Payments to the address are not arriving right now."
+msgstr "Şu anda adrese ödeme gelmiyor."
+
+msgid "Connecting… Payments to the address will arrive once Tor is ready."
+msgstr "Bağlanılıyor… Tor hazır olunca adrese ödemeler gelecek."
+
+msgid "What cannot be spent now"
+msgstr "Şu anda harcanamayanlar"
+
+msgid "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."
+msgstr "Tamamlanmamış ödemeler için ayrıldı. Bir ödeme hâlâ iptal edilebiliyorsa iptal edince para geri gelir."
+
+msgid "In reserve: {} GRIN, held by unfinished payments."
+msgstr "Ayrılan: {} GRIN, tamamlanmamış ödemeler için."
+
+msgid "This contact sees your IP address."
+msgstr "Bu kişi IP adresinizi görür."
+
+msgid "This contact may see your IP address."
+msgstr "Bu kişi IP adresinizi görebilir."
+
+msgid "Send this one over Tor"
+msgstr "Bunu Tor ile gönder"
+
+msgid "The wallet is simpler now. Everything it had is in the detailed view."
+msgstr "Cüzdan artık daha sade. Önceki her şey ayrıntılı görünümde."
+
+msgid "Bring back the detailed view"
+msgstr "Ayrıntılı görünüme dön"
+
+msgid "Fix it"
+msgstr "Düzelt"
+
+msgid "All details"
+msgstr "Tüm ayrıntılar"
+
+msgid "More settings"
+msgstr "Diğer ayarlar"
+
+msgid "Fewer settings"
+msgstr "Daha az ayar"
+
+msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "Yanıt gelince cüzdan ödemeye kendisi izin verir. Bundan sonra ödeme iptal edilemez. O zamana kadar cüzdanın kilidini açık tutun."

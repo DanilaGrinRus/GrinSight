@@ -91,12 +91,12 @@ msgid "A payment gets its first confirmation with the block it is in, and one mo
 msgstr "付款在所在区块获得第一次确认，之后每出一个区块再增加一次确认。在这里选择收款需要多少次确认才算“已收到”（至少一次）。这只影响状态显示，不改变可花费的金额。"
 
 #. runtime
-msgid "A payment of 0.50 GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve."
-msgstr "在从旧副本恢复此钱包之前，已准备了一笔 0.50 GRIN 的付款。钱包无法得知在该副本之后这笔付款是否已签名，因此不会签名，并继续预留这笔钱。"
+msgid "A payment of 0.50 GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was confirmed after that copy was taken, so it will not confirm it again and keeps the money in reserve."
+msgstr "一笔 0.50 GRIN 的付款是在此钱包从旧副本恢复之前准备的。钱包已无法得知在该副本之后是否批准过，因此不会再次批准，并继续预留资金。"
 
 #. runtime
-msgid "A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve."
-msgstr "在从旧副本恢复此钱包之前，已准备了一笔 {} GRIN 的付款。钱包无法得知在该副本之后这笔付款是否已签名，因此不会签名，并继续预留这笔钱。"
+msgid "A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was confirmed after that copy was taken, so it will not confirm it again and keeps the money in reserve."
+msgstr "一笔 {} GRIN 的付款是在此钱包从旧副本恢复之前准备的。钱包已无法得知在该副本之后是否批准过，因此不会再次批准，并继续预留资金。"
 
 msgid "A payment that has change now also spends up to eight of the smallest outputs, and they come back inside the change. The amount paid is the same; the fee is a little higher; the outputs spent together are seen to have one owner. Marked outputs are not touched."
 msgstr "有找零的付款现在还会顺带花费最多八个最小的输出，这些金额会随找零返回。付款金额不变，手续费略高，一起花费的输出会被看出属于同一所有者。已标记的输出不受影响。"
@@ -244,8 +244,8 @@ msgid "You found the bear’s den!"
 msgstr "你找到熊窝了！"
 
 #. runtime
-msgid "Waiting for the verified chain to sign. Funds are reserved."
-msgstr "等待链验证完成后签名。资金已预留。"
+msgid "The wallet is checking the chain and will then finish. Funds are reserved."
+msgstr "钱包正在验证链，随后会自动完成。资金已预留。"
 
 msgid "GlauxMail could not read an inbox file. It will retry."
 msgstr "GlauxMail 未能读取收件文件，将重试。"
@@ -324,8 +324,8 @@ msgid "Cancel the payment"
 msgstr "取消付款"
 
 #. runtime
-msgid "Cannot verify signing details"
-msgstr "无法验证签名详细信息"
+msgid "Cannot verify the details of this payment"
+msgstr "无法核实这笔付款的信息"
 
 #. runtime
 msgid "Cannot verify the invoice's details"
@@ -360,20 +360,20 @@ msgid "Check the address with the sender some other way."
 msgstr "请通过其他方式向付款人核对地址。"
 
 #. runtime
-msgid "Check the operation before paying again. A signature may already exist."
-msgstr "再次付款前请检查交易。可能已完成签名。"
+msgid "Check the operation before paying again. The payment may already have gone out."
+msgstr "再次付款前请检查此操作。付款可能已经发出。"
 
 #. runtime
-msgid "Check this invoice. Its signing result is unknown."
-msgstr "请检查这份账单。签名结果未知。"
+msgid "Check this invoice. It is not known whether its payment went through."
+msgstr "请检查这张账单。尚不清楚其付款是否成功。"
 
 #. runtime
-msgid "Signing outcome unknown. Check this payment before trying again."
-msgstr "签名结果未知。请先核对此笔付款再重试。"
+msgid "It is not known whether this payment went out. Check it before trying again."
+msgstr "尚不清楚这笔付款是否已发出。重试前请先检查。"
 
 #. runtime
-msgid "Signing interrupted. No result was issued."
-msgstr "签名已中断，未发出签名结果。"
+msgid "The payment was interrupted before it was confirmed. Nothing went out."
+msgstr "付款在批准前中断，没有发出任何内容。"
 
 msgid "Checking…"
 msgstr "正在验证…"
@@ -642,8 +642,8 @@ msgstr "钱包的网络验证进度和各组件状态"
 msgid "I wrote the words down"
 msgstr "我已写下这些词"
 
-msgid "If you release the reserve and the payment was signed, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know the payment was never signed, or after asking the recipient."
-msgstr "若付款已签名，解除预留后，持有该付款的人仍能将其发送到网络，资金依然会转出。只有确认从未签名，或向收款人核实后，才解除预留。"
+msgid "If you release the reserve and the payment had already been confirmed, by you or automatically by the wallet, whoever has it can still send it to the network, and the money leaves anyway. Release it only if you know that neither you nor the wallet confirmed it, or after asking the recipient."
+msgstr "如果这笔付款已由您或钱包自动批准，即使解除预留，持有它的人仍可以把它发送到网络，钱照样会转走。只有在确定您和钱包都没有批准过它，或询问过收款人之后，才可解除。"
 
 #. runtime
 msgid "Imported checkpoint at block {}. Its GSHP1 history sample was verified on this device."
@@ -686,8 +686,8 @@ msgstr "钱包会自动重发。请检查连接。在“最近的交易”中打
 msgid "Keep it reserved"
 msgstr "保持预留"
 
-msgid "Do not close or lock the wallet until this payment is signed."
-msgstr "在签署这笔付款之前，请勿关闭或锁定钱包。"
+msgid "Do not close or lock the wallet until this payment is confirmed by you or by the wallet."
+msgstr "在您或钱包批准这笔付款之前，请不要关闭或锁定钱包。"
 
 msgid "Key copied"
 msgstr "密钥已复制"
@@ -972,8 +972,8 @@ msgstr "开"
 msgid "Once more"
 msgstr "再输入一次"
 
-msgid "Once signed, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
-msgstr "付款签名后无法取消。请将回复交给账单发出人，由对方完成付款并将其发送到网络。"
+msgid "Once you confirm, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
+msgstr "批准后付款无法取消。您把回复交给开具账单的人，由对方完成付款并发送到网络。"
 
 msgid "Very slow, the last resort"
 msgstr "非常慢，最后的选择"
@@ -1032,12 +1032,12 @@ msgid "Pass on to the recipient"
 msgstr "转交给收款人"
 
 #. runtime
-msgid "Pass this text to the sender. The money arrives when they sign the payment and the transaction is in a block."
-msgstr "请把这段文本交给付款人。对方签名且交易纳入区块后，资金才会到账。"
+msgid "Pass this text to the sender. The money arrives when they confirm the payment and it is in a block."
+msgstr "把这段文本交给付款人。对方批准付款并进入区块后，钱就会到账。"
 
 #. runtime
-msgid "Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and signs its part. The money is yours when the payment is in a block."
-msgstr "把这段文本交给付款人。将回复粘贴到下方，钱包会对照账单核验并签名。付款纳入区块后，资金即到账。"
+msgid "Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and completes the payment. The money is yours when the payment is in a block."
+msgstr "把这段文本交给付款人，并将对方的答复粘贴到下方：钱包会与此账单核对并完成付款。付款进入区块后，钱就是您的。"
 
 msgid "Password"
 msgstr "密码"
@@ -1250,8 +1250,8 @@ msgid "Send this text to the recipient any way you like. They paste it into thei
 msgstr "用任何方式把这段文本发给收款人。对方粘贴到自己的钱包后会发回回复 — 把回复粘贴到下面。"
 
 #. runtime
-msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is signed or cancelled."
-msgstr "用任何方式把这段文本发给收款人。对方粘贴到自己的钱包后会发回回复 — 把回复粘贴到下面。在签署或取消付款之前，这笔钱会被预留。"
+msgid "Send this text to the recipient any way you like. They paste it into their wallet and send a reply — paste the reply below. The money is reserved until the payment is in a block or cancelled."
+msgstr "用任何方式把这段文本发给收款人。对方粘贴到钱包后会发来回复，请把回复粘贴到下方。在付款进入区块或取消之前，资金会一直预留。"
 
 #. runtime
 msgid "Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice."
@@ -1298,41 +1298,37 @@ msgstr "再次显示恢复词"
 msgid "Show them again"
 msgstr "再次显示"
 
-#. runtime
-msgid "Sign"
-msgstr "签名"
+msgid "Confirm and send"
+msgstr "批准并发送"
 
-msgid "Sign and send"
-msgstr "签名并发送"
+msgid "Confirm and wait for Tor"
+msgstr "批准并等待 Tor"
 
-msgid "Sign and wait for Tor"
-msgstr "签名并等待 Tor"
+msgid "Confirm the payment"
+msgstr "批准付款"
 
-msgid "Sign the payment"
-msgstr "签名付款"
-
-msgid "Sign, and send this one directly"
-msgstr "签名，并直接发送这一笔"
+msgid "Confirm, and send this one directly"
+msgstr "批准，并直接发送这一笔"
 
 #. runtime
-msgid "Signed payment"
-msgstr "已签名的付款"
+msgid "Final text of the payment"
+msgstr "付款的最终文本"
 
 #. runtime
-msgid "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed."
-msgstr "已签名，尚未纳入区块。钱包会通过 Tor 自动重发。如果 Tor 无法启动，请在下方选择等待 Tor 后重试、仅直接发送这一笔付款，或对所有付款关闭 Tor 以免再次询问。直接发送时，节点能看到您的设备地址。可将这段文本交给收款人，证明您已签名。"
+msgid "The payment is ready but not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient to show that your part is done."
+msgstr "付款已就绪，但尚未进入区块。钱包会自动通过 Tor 继续发送。如果 Tor 无法连接，请在下方选择：等待 Tor 并重试；仅将这笔付款直接发送（节点会看到您设备的地址）；或为所有操作关闭 Tor，以免再次询问。您可以把这段文本交给收款人，表明您已完成自己的部分。"
 
 #. runtime
-msgid "Signed. The outputs are held until the payment is in a block; it has its line in the payments."
-msgstr "已签名。输出会保持预留，直到付款纳入区块。可在付款列表中查看记录。"
+msgid "You confirmed. The outputs are held until the payment is in a block; it has its line in the payments."
+msgstr "已批准。付款进入区块前，这些输出会被占用；付款列表中有对应的一行。"
 
 #. runtime
-msgid "Signing session ended. Check this payment before starting a new Slatepack."
-msgstr "签名会话已结束。开始新的 Slatepack 前，请检查这笔付款。"
+msgid "The exchange was cut short. Check this payment before starting a new Slatepack."
+msgstr "交换已中断。开始新的 Slatepack 前请检查这笔付款。"
 
 #. runtime
-msgid "Signing…"
-msgstr "正在签名…"
+msgid "Confirming…"
+msgstr "正在批准…"
 
 msgid "Spend it in this payment"
 msgstr "在这笔付款中使用"
@@ -1443,8 +1439,8 @@ msgid "The file is too large to be a Slatepack text"
 msgstr "文件过大，无法作为 Slatepack 文本读取"
 
 #. runtime
-msgid "The final text of this payment, with your signature."
-msgstr "这是这笔付款的最终文本，包含您的签名。"
+msgid "The final text of this payment."
+msgstr "这笔付款的最终文本。"
 
 #. runtime
 msgid "The folder for Slatepack files cannot be used"
@@ -1466,8 +1462,8 @@ msgid "The invoice failed the check: it is damaged, of a kind this wallet does n
 msgstr "账单验证失败，可能是已损坏、钱包不支持其类型，或已过期。"
 
 #. runtime
-msgid "Transaction signed. Track its submission and confirmations in Payments."
-msgstr "交易已签名。请在付款列表中查看提交状态和确认次数。"
+msgid "The invoice payment is complete and goes to the network. Track it and its block confirmations in Payments."
+msgstr "账单付款已完成，正在发送到网络。可在“付款”中查看发送情况和区块确认数。"
 
 #. runtime
 msgid "Could not prepare the message. Check “Problems” and the chat connection settings, then try again."
@@ -1527,8 +1523,8 @@ msgstr "收到时的原始付款"
 msgid "The payment did not get through Tor"
 msgstr "付款未能通过 Tor 送出"
 
-msgid "The payment goes over Tor straight to the wallet at this address. You sign it when that wallet replies."
-msgstr "付款经由 Tor 直接送到此地址的钱包。对方钱包回复后，由您签名。"
+msgid "The payment goes over Tor straight to the wallet at this address. You confirm it when that wallet replies."
+msgstr "付款通过 Tor 直接发往此地址的钱包。对方钱包回复后由您批准。"
 
 msgid "The payment history records a manual release of the reserve."
 msgstr "付款历史会记录这次手动解除预留。"
@@ -1554,8 +1550,8 @@ msgid "The payment text, if the recipient lost it. Paste their reply below."
 msgstr "这是付款文本，供收款人丢失文本时使用。请在下方粘贴对方的回复。"
 
 #. runtime
-msgid "The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you sign it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand."
-msgstr "付款已通过 Tor 发往该地址的钱包。若对方钱包自动接收，会立即回复，否则在所有者同意后回复。回复后，付款会出现在“待您处理”中，可在那里签名。如果 Tor 未能送达，请在“问题”中查看原因。仍可手动交付同一段文本。"
+msgid "The payment went over Tor to the wallet at this address. When it answers — at once if it takes payments by itself, otherwise when its owner says yes — the payment appears under “Waiting for you”, where you confirm it. If Tor does not reach it, you will see why under Problems; this same text can then be passed by hand."
+msgstr "付款已通过 Tor 发往该地址的钱包。若对方钱包自动接收，会立即回复，否则在所有者同意后回复。回复后，付款会出现在“待您处理”中，可在那里批准。如果 Tor 未能送达，请在“问题”中查看原因。仍可手动交付同一段文本。"
 
 #. runtime
 msgid "The payment will have no payment proof."
@@ -1577,8 +1573,8 @@ msgid "The reply does not match this payment and was not taken"
 msgstr "回复与这笔付款不符，未被接受"
 
 #. runtime
-msgid "The reply is already here — sign the payment under “Waiting for you”"
-msgstr "已收到回复，请在“待您处理”中为付款签名。"
+msgid "The reply is already here — confirm the payment under “Waiting for you”"
+msgstr "已收到回复，请在“待您处理”中为付款批准。"
 
 #. runtime
 msgid "The reply you made to this payment, if the sender lost it."
@@ -1596,16 +1592,16 @@ msgid "The sender's text of this payment, as your wallet got it. It is kept with
 msgstr "这是钱包收到的付款人原始文本，已随付款保存。"
 
 #. runtime
-msgid "The sender's wallet no longer waits for the answer. Nothing was signed; ask them to send again"
-msgstr "付款人的钱包已不再等待回复。没有签名，请对方重新发送。"
+msgid "The sender's wallet no longer waits for the answer. No payment was made; ask them to send again"
+msgstr "付款人的钱包不再等待答复。付款没有成立，请对方重新发送"
 
 #. runtime
 msgid "Reopen the wallet and open this payment in All payments. If available, close the interrupted signing or send the funds back to yourself."
 msgstr "重新打开钱包，在全部付款中选择此交易。如果可用，请结束中断的签名或将资金转回自己。"
 
 #. runtime
-msgid "The signing session for {} GRIN ended. Review the payment before starting a new exchange."
-msgstr "{} GRIN 的签名会话已结束。开始新一轮交换前，请检查这笔付款。"
+msgid "The exchange for the payment of {} GRIN was cut short. Review the payment before starting a new exchange."
+msgstr "{} GRIN 付款的交换中断了。开始新的交换前请检查这笔付款。"
 
 #. runtime
 msgid "The text failed the check: it is another payment or it is damaged"
@@ -1642,8 +1638,8 @@ msgid "The reply was saved. Tor did not confirm it queued the reply. Pass this S
 msgstr "回复已保存。Tor 未确认回复进入发送队列，请手动将此 Slatepack 交给付款人。"
 
 #. runtime
-msgid "The wallet closed before a signed result for {} GRIN was saved in this profile. This Slatepack can no longer be signed. Check the original payment and its reserve before starting another exchange."
-msgstr "{} GRIN 的签名结果尚未保存到此配置，钱包就已关闭。此 Slatepack 不能再签名。开始新一轮交换前，请检查原付款及其预留。"
+msgid "The wallet closed before the result of the payment of {} GRIN was saved in this profile. This Slatepack can no longer be used. Check the original payment and its reserve before starting another exchange."
+msgstr "钱包在将 {} GRIN 付款的结果保存到此配置之前已关闭。此 Slatepack 无法再使用。开始新的交换前，请检查原付款及其预留资金。"
 
 #. runtime
 msgid "The wallet did not answer in time"
@@ -1725,8 +1721,8 @@ msgid "The wallet will not do this now: for example, the chain is not verified y
 msgstr "钱包目前无法执行此操作，例如链尚未验证或付款已关闭。"
 
 #. runtime
-msgid "The wallet will not let this payment go: it is already signed, already cancelled, or locked after a restore. Look at it in the payments"
-msgstr "这笔付款已经签名、已经取消，或在恢复后被锁定，钱包无法释放。请在付款列表中查看。"
+msgid "The wallet will not let this payment go: it is already confirmed, already cancelled, or locked after a restore. Look at it in the payments"
+msgstr "钱包不会放弃这笔付款：它已批准、已取消，或在恢复后被锁定。请在付款列表中查看"
 
 #. runtime
 msgid "The wallet will not pay now: the chain is not verified yet, a payment is contested, or the fee has changed. Read the invoice again"
@@ -1866,8 +1862,8 @@ msgid "This replies to another payment"
 msgstr "这是另一笔付款的回复"
 
 #. runtime
-msgid "This signing session has ended. Check the original payment before starting a new Slatepack."
-msgstr "签名会话已结束。开始新的 Slatepack 前，请检查原付款。"
+msgid "The exchange for this payment was cut short. Check the original payment before starting a new Slatepack."
+msgstr "这笔付款的交换已中断。开始新的 Slatepack 前请检查原付款。"
 
 msgid "This text is too long for one QR code. Pass it on as text or as a file."
 msgstr "文本太长，无法放入一个二维码。请以文本或文件交付。"
@@ -2108,8 +2104,8 @@ msgstr "请等几秒钟。如果情况持续，请锁定后重新打开钱包。
 msgid "Wait for Tor: send through Tor again"
 msgstr "等待 Tor：再次通过 Tor 发送"
 
-msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to sign opens by itself."
-msgstr "正在等待该地址的钱包回复，最多可能需要两分钟。签名窗口会自动打开。"
+msgid "Waiting for the wallet at this address to answer — this can take up to two minutes. The window to confirm opens by itself."
+msgstr "正在等待此地址的钱包答复，最多可能需要两分钟。批准窗口会自动打开。"
 
 msgid "Waiting for you"
 msgstr "待您处理"
@@ -2379,8 +2375,8 @@ msgid "found by the search for old money · in the chain by block {}"
 msgstr "由旧资金搜索找到 · 截至区块 {} 已在链上"
 
 #. runtime
-msgid "from before the restore — cannot be signed, the money is reserved"
-msgstr "恢复前的付款 · 无法签名，资金保持预留"
+msgid "from before the restore — cannot be confirmed, the money is reserved"
+msgstr "恢复之前的付款：无法批准，资金已预留"
 
 msgid "grin1… — for a payment proof"
 msgstr "grin1… — 用于付款证明"
@@ -2568,12 +2564,12 @@ msgid "not started"
 msgstr "尚未启动"
 
 #. runtime
-msgid "of {} GRIN is signed, but Tor did not come up and it has not gone to the network — choose what to do"
-msgstr "{} GRIN 已签名，但 Tor 未能启动，付款尚未发往网络。请选择下一步操作。"
+msgid "of {} GRIN is ready, but Tor did not come up and it has not gone to the network — choose what to do"
+msgstr "{} GRIN 已就绪，但 Tor 未连接，尚未发送到网络，请选择如何处理"
 
 #. runtime
-msgid "of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be signed, the money is reserved"
-msgstr "{} GRIN 在钱包从旧副本恢复之前已准备。无法签名，资金保持预留。"
+msgid "of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be confirmed, the money is reserved"
+msgstr "{} GRIN 是在从旧副本恢复钱包之前准备的，无法批准，资金已预留"
 
 #. runtime
 msgid "off: you accept each payment"
@@ -2623,12 +2619,12 @@ msgid "received"
 msgstr "已收到"
 
 #. runtime
-msgid "replied to the payment of {} GRIN — your signature is needed"
-msgstr "— 已回复 {} GRIN 的付款，需要您签名"
+msgid "replied to the payment of {} GRIN — you need to confirm"
+msgstr "已回复 {} GRIN 的付款，需要您批准"
 
 #. runtime
-msgid "reserve released manually; a prior signature is still possible"
-msgstr "已手动解除预留，仍有可能此前已签名。"
+msgid "reserve released manually; the payment may still go through"
+msgstr "已手动解除预留；付款仍有可能成功"
 
 #. runtime
 msgid "saving…"
@@ -2639,12 +2635,12 @@ msgid "sent a payment — look and accept?"
 msgstr "发来一笔付款 — 查看并接受？"
 
 #. runtime
-msgid "signed — whoever issued the invoice sends it to the network"
-msgstr "已签名 · 账单发出人将发送到网络"
+msgid "you confirmed — whoever issued the invoice sends it to the network"
+msgstr "已批准：由开具账单的人发送到网络"
 
 #. runtime
-msgid "signed, going to the network"
-msgstr "已签名，正在发往网络"
+msgid "going to the network"
+msgstr "正在发送到网络"
 
 #. runtime
 msgid "silent"
@@ -2739,8 +2735,8 @@ msgid "verified to {}"
 msgstr "已验证到 {}"
 
 #. runtime
-msgid "waiting for a signature"
-msgstr "等待签名"
+msgid "waiting to be confirmed"
+msgstr "等待批准"
 
 #. runtime
 msgid "checking the chain tip"
@@ -2751,8 +2747,8 @@ msgid "waiting for the chain"
 msgstr "等待链"
 
 #. runtime
-msgid "waiting for your signature"
-msgstr "等待您签名"
+msgid "waiting for you to confirm"
+msgstr "等待您批准"
 
 #. runtime
 msgid "waiting to be delivered"
@@ -2840,8 +2836,8 @@ msgid "{} · started {} times"
 msgstr "{} · 已启动 {} 次"
 
 #. runtime
-msgid "{}. A payment signed now may wait until Tor works again. You can sign and wait; sign and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not sign yet."
-msgstr "{}。现在签名的付款可能要等到 Tor 恢复才能发送。您可签名并等待、签名并仅直接发送此付款、对所有付款关闭 Tor，或暂不签名。直接发送时，节点能看到您的设备地址。"
+msgid "{}. A payment confirmed now may wait until Tor works again. You can confirm and wait; confirm and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not confirm yet."
+msgstr "{}。现在批准的付款可能要等到 Tor 恢复后才能发出。您可以：批准并等待；批准并让这一笔直接发送（节点会看到您设备的地址）；为所有付款关闭 Tor；或暂不批准。"
 
 #. runtime
 msgid "“Coffee shop”"
@@ -2990,8 +2986,8 @@ msgid "Contact delivery is unavailable. Choose manual Slatepack or review the co
 msgstr "联系人投递不可用。请选择手动 Slatepack 或检查联系人连接。"
 
 #. runtime
-msgid "Queued for {} via {}. Sign the reply under Waiting for you."
-msgstr "已排队向 {} 通过 {} 投递。请在等待您处理的列表中为回复签名。"
+msgid "Queued for {} via {}. Confirm the payment under Waiting for you once they reply."
+msgstr "已排队发给 {}，通过 {} 投递。对方回复后，请在“待您处理”中批准付款。"
 
 #. runtime
 msgid "Enter numeric IP:port addresses. A wildcard listener needs a reachable invitation address."
@@ -3237,8 +3233,8 @@ msgid "Matched at block {}."
 msgstr "区块 {} 一致。"
 
 #. runtime
-msgid "The peers’ chain differs from the comparison point at block {}. Automatic signing is paused."
-msgstr "节点的链在区块 {} 与核对点不符。自动签名已暂停。"
+msgid "The peers’ chain differs from the comparison point at block {}. Payments are not confirmed automatically for now."
+msgstr "节点的链在区块 {} 处与比对点不一致。付款的自动批准已暂停。"
 
 #. runtime
 msgid "Transferable checkpoint"
@@ -4109,8 +4105,8 @@ msgid "In a block"
 msgstr "已进区块"
 
 #. runtime
-msgid "Keep the wallet unlocked until {} replies: otherwise the reply cannot be signed."
-msgstr "请在 {} 回复前保持钱包解锁。必须在本会话中签署回复。"
+msgid "Keep the wallet unlocked until {} replies: otherwise the payment cannot be confirmed."
+msgstr "在 {} 回复之前请保持钱包解锁，否则无法批准付款。"
 
 #. runtime
 msgid "Not delivered: Tor is not connecting. The payment waits in the queue, the money is reserved."
@@ -4136,42 +4132,42 @@ msgstr "直接发送到网络…"
 msgid "Sent: {}"
 msgstr "已发送: {}"
 
-msgid "Sign contacts' replies automatically"
-msgstr "自动签署联系人的回复"
+msgid "Confirm contacts' replies automatically"
+msgstr "自动批准联系人的回复"
 
-msgid "Sign the reply automatically"
-msgstr "自动签署回复"
-
-#. runtime
-msgid "Signed but not sent to the network: Tor is not connecting. The wallet keeps trying."
-msgstr "已签名但尚未发送到网络：Tor 无法连接。钱包会继续重试。"
+msgid "Confirm the reply automatically"
+msgstr "自动批准回复"
 
 #. runtime
-msgid "Signed · in the network"
-msgstr "已签名 · 已发送到网络"
+msgid "Not sent to the network yet: Tor is not connecting. The wallet keeps trying."
+msgstr "尚未发送到网络：Tor 未连接。钱包会继续尝试。"
 
 #. runtime
-msgid "Signed · waiting for the network"
-msgstr "已签名 · 正在等待网络"
+msgid "On its way · in the network"
+msgstr "途中 · 已进入网络"
 
 #. runtime
-msgid "Signing session ended"
-msgstr "签名会话已结束"
+msgid "Ready · waiting for the network"
+msgstr "已就绪 · 等待网络"
+
+#. runtime
+msgid "The exchange was cut short"
+msgstr "交换已中断"
 
 msgid "The money is reserved until the payment is completed or cancelled."
 msgstr "款项会保留到付款完成或取消。"
 
 #. runtime
-msgid "The payment did not finish: the wallet was locked before signing {}'s reply. The money is reserved."
-msgstr "付款未完成。钱包在签署 {} 的回复前已锁定。款项仍处于保留状态。"
+msgid "The payment did not finish: the wallet was locked before {}'s reply was confirmed. The money is reserved."
+msgstr "付款未完成：在批准 {} 的回复之前钱包已锁定。资金已预留。"
 
 #. runtime
 msgid "The previous payment was cancelled. The new one could not be prepared: {}"
 msgstr "原付款已取消。无法准备新付款：{}"
 
 #. runtime
-msgid "The reply did not match this payment. Ask the contact for the correct reply before signing."
-msgstr "回复与此付款不匹配。签名前请向联系人索取正确回复。"
+msgid "The reply did not match this payment. Ask the contact for the correct reply before confirming."
+msgstr "回复与这笔付款不符。批准前请向联系人索取正确的回复。"
 
 msgid "Tor bridges ›"
 msgstr "Tor 网桥 ›"
@@ -4186,8 +4182,8 @@ msgid "Via Nostr directly…"
 msgstr "通过 Nostr 直连…"
 
 #. runtime
-msgid "We sign the reply"
-msgstr "自动签署回复"
+msgid "The wallet will confirm it itself"
+msgstr "钱包会自动批准"
 
 msgid "With Tor bridges the Nostr relay cannot see your IP. With a direct connection it can. To deliver as text, send it yourself and paste the reply here."
 msgstr "通过 Tor 网桥连接时，Nostr 中继看不到您的 IP。直接连接时，中继可以看到您的 IP。以文本发送时，请自行传递并在此粘贴回复。"
@@ -4201,8 +4197,8 @@ msgid "Waiting for a reply from {}"
 msgstr "正在等待 {} 回复"
 
 #. runtime
-msgid "{}'s reply has arrived. We sign it once the wallet has checked the network."
-msgstr "已收到 {} 的回复。钱包验证网络后将自动签名。"
+msgid "{}'s reply has arrived. The wallet will confirm it once it has checked the network."
+msgstr "{} 的回复已到。钱包检查网络后会自动批准。"
 
 msgid "The contact name was shortened to fit."
 msgstr "姓名已缩短，以适合联系人列表。"
@@ -4270,11 +4266,11 @@ msgid "Tor via {} · node checked"
 msgstr "Tor 通过 {} · 节点已检查"
 
 #. runtime
-msgid "Signed and waiting for a block. You can share this text as proof of your signature."
-msgstr "支付已签名，正在等待打包进区块。您可以将此文本发给对方作为签名证明。"
+msgid "Waiting for a block. You can share this text to show that your part is done."
+msgstr "正在等待区块。您可以分享这段文本，表明您已完成自己的部分。"
 
-msgid "Waiting for a connection. The wallet keeps this signed payment in its queue."
-msgstr "正在等待连接。钱包会保留已签名的支付，并在联网后发送。"
+msgid "Waiting for a connection. The wallet keeps this payment in its queue."
+msgstr "正在等待连接。钱包把这笔付款保留在队列中。"
 
 msgid "The wallet is sending directly. Grin nodes can see your IP address."
 msgstr "钱包正在直连发送。Grin 节点可以看到您的 IP 地址。"
@@ -4345,6 +4341,7 @@ msgstr "分类公告板已离线。"
 msgid "Communication"
 msgstr "通信"
 
+#. runtime
 msgid "Confirm"
 msgstr "确认"
 
@@ -4972,8 +4969,13 @@ msgstr "仍在查找您的资金：金额可能增加。"
 msgid "B/W and Honey"
 msgstr "黑白与蜂蜜"
 
-msgid "Emerald and Ice"
-msgstr "翡翠与冰"
+#. a colour theme
+msgid "Forest"
+msgstr "森林"
+
+#. the light colour theme, not a date
+msgid "Day"
+msgstr "白昼"
 
 msgid "Colour"
 msgstr "颜色"
@@ -5009,8 +5011,8 @@ msgstr "由钱包选择"
 msgid "Choose"
 msgstr "选择"
 
-msgid "checks the amount and fee in the reply, then signs"
-msgstr "核对回复中的金额和手续费后签名"
+msgid "checks the amount and fee in the reply, then confirms by itself"
+msgstr "核对回复中的金额和手续费，然后自动批准"
 
 #. runtime
 msgid "switched off"
@@ -5106,16 +5108,16 @@ msgid "Download v{} from the release page and install it over this version."
 msgstr "从发布页面下载 v{}，覆盖安装到此版本上。"
 
 #. runtime
-msgid "Tor goes through Snowflake: it works, but slower than usual."
-msgstr "Tor 经 Snowflake 连接：可以使用，但比平时慢。"
+msgid "Tor goes through {}: it works, but slower than usual."
+msgstr "Tor 经 {} 连接：可以使用，但比平时慢。"
 
 #. runtime
 msgid "connecting, up to 5 min"
 msgstr "连接中，最多 5 分钟"
 
 #. runtime
-msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
-msgstr "Tor 经 Snowflake 连接，连接中继可能需要 3 到 5 分钟。请保持钱包打开，无需任何操作。"
+msgid "Tor goes through {}, so connecting to the relays can take 3 to 5 minutes. Keep the wallet open; nothing needs to be done."
+msgstr "Tor 经 {} 连接，连接中继可能需要 3 到 5 分钟。请保持钱包打开，无需任何操作。"
 
 #. runtime
 msgid "Through meek · very slow"
@@ -5125,8 +5127,8 @@ msgstr "通过 meek · 非常慢"
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "经 Snowflake · 较慢：Nostr 最多需要 5 分钟"
 
-msgid "Tor goes through Snowflake. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
-msgstr "Tor 经 Snowflake 连接，速度较慢：连接 Nostr 可能需要 3 到 5 分钟，付款发出也可能更久。"
+msgid "Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out."
+msgstr "Tor 经 {} 连接，速度较慢：连接 Nostr 可能需要 3 到 5 分钟，付款发出也可能更久。"
 
 msgid "Network: Tor and Nostr"
 msgstr "网络：Tor 和 Nostr"
@@ -5400,16 +5402,16 @@ msgstr "手机键盘能看到输入的内容，并可能记住它。"
 msgid "Use the wallet's own keys"
 msgstr "使用钱包自带的按键"
 
-msgid "A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."
-msgstr "正在加入新区块。现在即可确认：区块到位后，钱包会在几秒内签名。"
+msgid "A new block is being added. You can confirm now: the wallet finishes in a few seconds, when the block is in."
+msgstr "正在添加新区块。您现在就可以批准：区块加入后，钱包会在几秒内完成。"
 
 #. runtime
 msgid "NEW BLOCK"
 msgstr "新区块"
 
 #. runtime
-msgid "The block took longer than expected, so nothing was signed. Agree again."
-msgstr "区块加入耗时超出预期，因此未签名。请再次确认。"
+msgid "The block took longer than expected, so nothing was confirmed. Confirm again."
+msgstr "区块耗时超出预期，因此没有批准任何付款。请重新批准。"
 
 #. runtime
 msgid "You received {} GRIN"
@@ -5724,8 +5726,8 @@ msgid "Recipient address"
 msgstr "收款地址"
 
 #. runtime
-msgid "Send the payment text to the recipient, then paste their reply to sign."
-msgstr "将付款文本发送给收款人，再粘贴对方的回复以签名。"
+msgid "Send the payment text to the recipient, then paste their reply to confirm the payment."
+msgstr "把付款文本发给收款人，然后粘贴对方的回复以批准付款。"
 
 msgid "This request already has a payment. Check its status in Payments."
 msgstr "此请求已有一笔付款。请在交易记录中查看状态。"
@@ -5739,8 +5741,8 @@ msgid "Send this request to the payer. Paste their payment text in Receive."
 msgstr "将此请求发给付款人，在“接收”中粘贴对方返回的付款文本。"
 
 #. runtime
-msgid "Return this Slatepack to the payer. They sign and submit the payment."
-msgstr "将此 Slatepack 发回付款人，由付款人签名并提交。"
+msgid "Return this Slatepack to the payer. They confirm and submit the payment."
+msgstr "把此 Slatepack 交还付款人，由对方批准并发送付款。"
 
 msgid "Show saved payment text"
 msgstr "显示已保存的付款文本"
@@ -5886,8 +5888,8 @@ msgstr "联系人列表保存你付款的人。打开联系人即可给对方写
 msgid "Where are my payments?"
 msgstr "我的付款在哪里？"
 
-msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or sign."
-msgstr "在全部付款列表中选择一行，即可查看金额和状态。如果钱包已记录内核 ID，可在“技术详情”中查看。需要接收或签名的付款会显示在待处理列表中。"
+msgid "Open All payments and select a row to see its amount and status. Technical details shows the kernel ID when the wallet knows it. Waiting for you shows payments to accept or confirm."
+msgstr "在全部付款列表中选择一行，即可查看金额和状态。如果钱包已记录内核 ID，可在“技术详情”中查看。需要接收或批准的付款会显示在待处理列表中。"
 
 msgid "Exchange via OrkoSwap"
 msgstr "通过 OrkoSwap 兑换"
@@ -6742,8 +6744,8 @@ msgid "change the password, show the words"
 msgstr "更改密码、查看助记词"
 
 #. runtime
-msgid "by hand, signing replies by itself"
-msgstr "手动、自动签署回复"
+msgid "by hand, confirming replies by itself"
+msgstr "手动、自动批准回复"
 
 #. runtime
 msgid "the message key and the contact book"
@@ -7815,8 +7817,8 @@ msgstr "通过 Tor 直接发到该钱包"
 msgid "A press on a line opens the payment. Hiding deletes nothing: the records stay in the wallet's encrypted file."
 msgstr "点击一行打开该付款。隐藏不会删除任何内容：记录仍保存在钱包的加密文件中。"
 
-msgid "you sign it yourself"
-msgstr "由您自己签名"
+msgid "you confirm it yourself"
+msgstr "由您自己批准"
 
 msgid "Name, address, amount, block"
 msgstr "名称、地址、金额、区块"
@@ -7830,8 +7832,8 @@ msgstr "30 天内收到"
 msgid "Sent in 30 days"
 msgstr "30 天内发出"
 
-msgid "Once signed, the payment cannot be cancelled. Keep the wallet unlocked until this payment is signed."
-msgstr "签名后付款无法取消。在付款签名完成前请保持钱包解锁。"
+msgid "Once you confirm, the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "批准后付款无法取消。在此之前请保持钱包解锁。"
 
 msgid "· did not get through Tor: {}"
 msgstr "· 未能通过 Tor：{}"
@@ -7858,8 +7860,8 @@ msgstr "下一步：核对"
 msgid "Every operation of this wallet"
 msgstr "此钱包的全部操作"
 
-msgid "signed automatically"
-msgstr "自动签名"
+msgid "confirmed automatically"
+msgstr "自动批准"
 
 msgid "Change the options"
 msgstr "更改选项"
@@ -8151,8 +8153,8 @@ msgstr "未选择设置"
 msgid "Not a name: alice or alice@domain"
 msgstr "名称无效，请输入 alice 或 alice@domain"
 
-msgid "Only use your own backup. This may change the confirmation threshold, automatic signing and delivery."
-msgstr "请仅使用自己的备份。确认次数、自动签名和发送方式可能会改变。"
+msgid "Only use your own backup. This may change the number of block confirmations, automatic confirming of payments and delivery."
+msgstr "请只使用您自己的备份。这可能会改变区块确认次数、付款的自动批准和投递方式。"
 
 #. runtime
 msgid "Proposed members: {}. Review and save your recipients before writing."
@@ -8756,11 +8758,11 @@ msgstr "已上链。无需其他操作。"
 msgid "Check the chain and confirm with the other party before repeating this payment."
 msgstr "重复付款前请核对链上记录并与对方确认。"
 
-msgid "Reply received. Review and sign it in the wallet."
-msgstr "已收到回复。请在钱包中检查并签名。"
+msgid "Reply received. Review and confirm the payment in the wallet."
+msgstr "已收到回复。请在钱包中检查并批准付款。"
 
-msgid "Reply received. Keep the wallet unlocked for signing."
-msgstr "已收到回复。请保持钱包解锁以签名。"
+msgid "Reply received. Keep the wallet unlocked until the payment is confirmed by you or by the wallet."
+msgstr "已收到回复。在您或钱包批准付款之前，请保持钱包解锁。"
 
 msgid "Check Tor, then retry the same payment or share its Slatepack."
 msgstr "检查 Tor 后重发同一笔付款或分享其 Slatepack。"
@@ -8774,8 +8776,8 @@ msgstr "正在等待送达确认。请检查连接。"
 msgid "Waiting for a reply. For manual payments, exchange Slatepacks with the recipient."
 msgstr "等待回复。手动付款时请与收款人交换 Slatepack。"
 
-msgid "Make sure the invoice issuer has your signed reply."
-msgstr "请确认账单发起人收到您的签名回复。"
+msgid "Make sure the invoice issuer has your reply."
+msgstr "请确认开具账单的人已收到您的回复。"
 
 msgid "A node accepted the transaction. Wait for inclusion in a block."
 msgstr "节点已接受交易。请等待打包入块。"
@@ -8956,8 +8958,8 @@ msgid "Reply delivery and queuing are unconfirmed. Retry to send the same saved 
 msgstr "送达和加入队列均未确认。请重新发送已保存的同一回复。"
 
 #. runtime
-msgid "The collection was cancelled before signing. The outputs are available again."
-msgstr "合并已在签名前取消。输出可再次使用。"
+msgid "The collection was cancelled before you confirmed it. The outputs are available again."
+msgstr "归集在批准前已取消，这些输出可以再次使用。"
 
 #. runtime
 msgid "The reply is saved. Delivery is unconfirmed. The wallet can retry or you can pass this same reply to the sender."
@@ -9580,8 +9582,8 @@ msgstr "将资金转回此钱包"
 msgid "Only one payment can be confirmed. If the original payment wins, the recipient gets the money. Otherwise the funds return to you minus the fee."
 msgstr "只能确认一笔付款。如果原付款先确认，收款人将收到资金。否则扣除手续费后资金将退回。"
 
-msgid "Sign self-payment"
-msgstr "签署给自己的付款"
+msgid "Confirm self-payment"
+msgstr "批准给自己的付款"
 
 msgid "Back to you"
 msgstr "退回金额"
@@ -10731,8 +10733,8 @@ msgid "A payment text"
 msgstr "付款文本"
 
 #. runtime
-msgid "read it and show the payment before anything is signed"
-msgstr "读取并在签名前显示付款"
+msgid "read it and show the payment before you confirm anything"
+msgstr "读取并在批准前显示付款"
 
 #. runtime
 msgid "A reply to your payment request"
@@ -10941,32 +10943,28 @@ msgid "The recipient did not reply in time"
 msgstr "收款人未及时回复"
 
 #. runtime
-msgid "Waiting for the recipient's reply until {}"
-msgstr "等待收款人回复，截止 {}"
+msgid "Waiting for a reply until {}. The recipient has to open their wallet"
+msgstr "等待回复，截止 {}。收款人需要打开钱包"
 
 #. runtime
 msgid "Waiting for the recipient's reply"
 msgstr "等待收款人回复"
 
 #. runtime
-msgid "Signed"
-msgstr "已签名"
+msgid "Reply confirmed"
+msgstr "回复已批准"
 
 #. runtime
-msgid "Your signature"
-msgstr "您的签名"
+msgid "Confirming the reply"
+msgstr "批准回复"
 
 #. runtime
-msgid "Waiting for the verified chain to sign"
-msgstr "等待已验证的链以便签名"
+msgid "The wallet is checking the chain and will then finish"
+msgstr "钱包正在验证链，随后会自动完成"
 
 #. runtime
-msgid "Your signature is needed"
-msgstr "需要您的签名"
-
-#. runtime
-msgid "The wallet signs the reply itself"
-msgstr "钱包会自行签署回复"
+msgid "You need to confirm"
+msgstr "需要您批准"
 
 #. runtime
 msgid "Handed to the Grin network"
@@ -10985,24 +10983,24 @@ msgid "In block {}"
 msgstr "在区块 {} 中"
 
 #. runtime
-msgid "Waiting for a block"
-msgstr "等待区块"
+msgid "On its way. It usually takes a few minutes"
+msgstr "正在途中，通常需要几分钟"
 
 #. runtime
-msgid "{} GRIN is in reserve. Until the payment is signed, you can cancel it."
-msgstr "{} GRIN 已保留。付款签名之前，您可以取消它。"
+msgid "{} GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it."
+msgstr "已预留 {} GRIN。在您或钱包批准付款之前，可以取消。"
 
 #. runtime
 msgid "{} GRIN is in reserve until the payment is in a block."
 msgstr "{} GRIN 将保留到付款进入区块为止。"
 
 #. runtime
-msgid "Until the payment is signed, you can cancel it."
-msgstr "付款签名之前，您可以取消它。"
+msgid "Until the payment is confirmed by you or by the wallet, you can cancel it."
+msgstr "在您或钱包批准付款之前，可以取消。"
 
 #. runtime
-msgid "A signed payment cannot be cancelled."
-msgstr "已签名的付款无法取消。"
+msgid "This payment can no longer be cancelled."
+msgstr "这笔付款已无法取消。"
 
 msgid "You can pay and receive."
 msgstr "可以付款和收款。"
@@ -11066,16 +11064,20 @@ msgid "You replied to the payment"
 msgstr "您已回复这笔付款"
 
 #. runtime
-msgid "Waiting for the sender to sign the payment and hand it to the network"
-msgstr "等待付款方签名并将付款提交到网络"
+msgid "Waiting for the sender to confirm the payment and hand it to the network"
+msgstr "等待付款人批准付款并提交到网络"
 
 #. runtime
-msgid "The sender signed the payment"
-msgstr "付款方已签名"
+msgid "The sender confirmed the payment"
+msgstr "付款人已批准付款"
 
 #. runtime
-msgid "In block {}, gaining confirmations"
-msgstr "在区块 {} 中，正在累积确认"
+msgid "Almost done"
+msgstr "即将完成"
+
+#. runtime
+msgid "Almost done · block {}"
+msgstr "即将完成 · 区块 {}"
 
 #. runtime
 msgid "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block."
@@ -11092,8 +11094,8 @@ msgstr "付款已在区块中，确认完成后即为最终结果。"
 msgid "Paid recently"
 msgstr "最近付款"
 
-msgid "Review and sign"
-msgstr "检查并签名"
+msgid "Review and confirm"
+msgstr "检查并批准"
 
 #. runtime
 msgid "the name"
@@ -11198,8 +11200,8 @@ msgstr "未发送的消息：{}。它们会保留，但不会发送。"
 msgid "Bring the settings of the window too"
 msgstr "同时转移窗口设置"
 
-msgid "Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name."
-msgstr "语言、外观、付款规则（例如对联系人自动签名）和名片上的名称。除名称外，本设备上的所有钱包共用这些设置。"
+msgid "Language, look, payment rules such as confirming contacts' replies automatically, and the name on your card. All wallets on this device share them, except the name."
+msgstr "语言、外观、付款规则（例如自动批准联系人的回复）以及名片上的名字。除名字外，此设备上的所有钱包共用这些设置。"
 
 #. runtime
 msgid "The settings are put in place when it opens."
@@ -11319,8 +11321,8 @@ msgid "The payment did not come through."
 msgstr "付款未成功。"
 
 #. runtime
-msgid "Accepted. Waiting for the buyer's wallet to sign and send it"
-msgstr "已接受。等待买家的钱包签名并发送"
+msgid "Accepted. Waiting for the buyer's wallet to confirm and send it"
+msgstr "已接受。等待买家的钱包批准并发送"
 
 #. runtime
 msgid "Paid · block {}"
@@ -11668,8 +11670,8 @@ msgid "This invoice would take too many small outputs at once. Collect them into
 msgstr "支付此发票需要一次使用过多的小额输出。请先将它们合并为一个，再付款。"
 
 #. runtime
-msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it if it is not signed yet."
-msgstr "此付款正在由另一笔付款替换。请等待其结果；如尚未签名，可将其取消。"
+msgid "This payment is already being replaced by another one. Wait for its outcome, or cancel it while the wallet still allows it."
+msgstr "这笔付款正在被另一笔替换。请等待其结果，或在钱包仍允许时取消。"
 
 msgid "I understand and want to open this copy"
 msgstr "我已了解，仍要打开此副本"
@@ -12125,8 +12127,8 @@ msgid "16 incoming payments or invoices are not finished, and the wallet takes n
 msgstr "有 16 笔收款或账单未完成，钱包不再接受更多。请在“所有付款”中取消不再需要的一笔，然后重试。"
 
 #. runtime
-msgid "You cancelled this invoice here. Nothing was signed. Issue a new one."
-msgstr "您已在此取消这张账单。没有签名任何内容。请重新开具。"
+msgid "You cancelled this invoice here. No payment was made on it. Issue a new one."
+msgstr "您已在此取消这张账单，没有据此付款。请重新开具。"
 
 #. runtime
 msgid "A payment to this contact still waits for the reply. Wait for it or cancel the payment first."
@@ -12434,3 +12436,71 @@ msgstr "公告板和交易所如已开启，也会直接连接并看到您的 IP
 
 msgid "always on"
 msgstr "始终显示"
+
+#. runtime
+msgid "Wallet view"
+msgstr "钱包视图"
+
+msgid "Simple"
+msgstr "简洁"
+
+msgid "Detailed"
+msgstr "详细"
+
+msgid "This changes only what the windows show. No setting is switched on or off."
+msgstr "只改变窗口显示的内容，不会打开或关闭任何设置。"
+
+#. runtime
+msgid "simple or detailed"
+msgstr "简洁或详细"
+
+msgid "Without Tor, payments to the address do not arrive. You can ask a contact for GRIN instead."
+msgstr "不使用 Tor 时，发往地址的付款无法到达。您可以改为向联系人请求 GRIN。"
+
+msgid "Waiting for a payment. Keep the wallet open."
+msgstr "正在等待付款。请保持钱包打开。"
+
+msgid "Payments to the address are not arriving right now."
+msgstr "目前发往地址的付款无法到达。"
+
+msgid "Connecting… Payments to the address will arrive once Tor is ready."
+msgstr "正在连接… Tor 就绪后即可收到发往地址的付款。"
+
+msgid "What cannot be spent now"
+msgstr "目前无法使用的部分"
+
+msgid "Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."
+msgstr "被未完成的付款占用。如果付款仍可取消，取消后资金会退回。"
+
+msgid "In reserve: {} GRIN, held by unfinished payments."
+msgstr "预留：{} GRIN，被未完成的付款占用。"
+
+msgid "This contact sees your IP address."
+msgstr "此联系人会看到您的 IP 地址。"
+
+msgid "This contact may see your IP address."
+msgstr "此联系人可能会看到您的 IP 地址。"
+
+msgid "Send this one over Tor"
+msgstr "这一笔通过 Tor 发送"
+
+msgid "The wallet is simpler now. Everything it had is in the detailed view."
+msgstr "钱包变得更简单了。原有的全部内容都在详细视图中。"
+
+msgid "Bring back the detailed view"
+msgstr "恢复详细视图"
+
+msgid "Fix it"
+msgstr "修复"
+
+msgid "All details"
+msgstr "全部详情"
+
+msgid "More settings"
+msgstr "更多设置"
+
+msgid "Fewer settings"
+msgstr "收起设置"
+
+msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
+msgstr "收到回复后，钱包会自动批准付款。此后付款无法取消。在此之前请保持钱包解锁。"
