@@ -1,0 +1,76 @@
+#if os(macOS)
+import XCTest
+@testable import GrinSightKit
+
+/// The real wallet process. `GRINSIGHT_TEST_PROGRAMS` names the folder with
+/// the built programs; without it these tests are skipped and say so. The
+/// wallet is a Testnet one in a temporary folder. Its route is never chosen, so
+/// nothing goes to the network.
+final class HostProcessTests: XCTestCase {
+    private func programs() throws -> URL {
+        guard let path = ProcessInfo.processInfo.environment["GRINSIGHT_TEST_PROGRAMS"] else { throw XCTSkip("no built programs") }
+        return URL(fileURLWithPath: path)
+    }
+
+    private func start(_ folder: URL) throws -> HostProcess {
+        let programs = try self.programs()
+        return try HostProcess(program: programs.appendingPathComponent("grinsight-host"), arguments: [
+            "--profile", folder.appendingPathComponent("profile").path, "--guard-dir", folder.appendingPathComponent("guard").path,
+            "--chain", programs.appendingPathComponent("grinsight-chain").path,
+        ])
+    }
+
+    private func descriptors() -> Int { (0..<512).filter { fcntl($0, F_GETFD) != -1 }.count }
+
+    func testAWalletIsMadeOpenedAndLockedManyTimes() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("grinsight-test-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let process = try start(folder)
+        await process.client.start()
+        let wallet = Wallet(host: process.client)
+        let before = try await wallet.status()
+        XCTAssertEqual(before.profile, "none")
+        let password = SecretBytes("a throwaway \"password\"")
+        let words = try await wallet.create(password: password, network: .test, words: 12, allowShort: false)
+        XCTAssertEqual(words.count, 12)
+
+        // never confirmed: the words are shown again instead of an open wallet
+        guard case .backup(let again) = try await wallet.unlock(password: password) else { return XCTFail("opened without its words") }
+        XCTAssertEqual(again, words)
+        try await wallet.completeBackup(password: password, numbered: SecretBytes("1 \(words[0]) 5 \(words[4]) 12 \(words[11])"))
+
+        let wrong = await failure { try await wallet.unlock(password: SecretBytes("another password")) }
+        XCTAssertEqual(wrong?.name, "wrong_password")
+        var opened = 0
+        for round in 0..<100 {
+            guard case .open(let status) = try await wallet.unlock(password: password) else { return XCTFail("round \(round)") }
+            XCTAssertEqual(status.profile, "unlocked")
+            XCTAssertEqual(status.connection?.isPending, true, "nothing is loaded before the owner chose")
+            try await wallet.lock()
+            if round == 4 { opened = descriptors() }
+        }
+        XCTAssertLessThanOrEqual(descriptors(), opened, "descriptors are left behind")
+        await process.stop()
+        let closed = await process.client.isClosed
+        XCTAssertTrue(closed)
+    }
+
+    func testTheEndOfTheProcessInTheMiddleOfAQuestionIsAnError() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("grinsight-test-" + UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let process = try start(folder)
+        await process.client.start()
+        let wallet = Wallet(host: process.client)
+        _ = try await wallet.status()
+        // making a wallet works on the password for a second or more
+        async let making = failure { try await wallet.create(password: SecretBytes("a throwaway password"), network: .test, words: 24, allowShort: false) }
+        try await Task.sleep(for: .milliseconds(150))
+        process.kill()
+        let error = await making
+        XCTAssertEqual(error, .gone)
+        await process.stop()
+    }
+}
+#endif

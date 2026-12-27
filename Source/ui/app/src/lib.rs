@@ -44,6 +44,7 @@ mod secret_clipboard;
 mod wallets;
 mod profile_settings;
 mod words;
+mod book_text;
 mod commands;
 mod recognise;
 #[cfg(test)]
@@ -87,6 +88,7 @@ mod qr_read;
 mod release_news;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
+mod own_nodes;
 mod sync;
 #[cfg(not(target_os = "android"))]
 #[path = "../../../paycore/host/src/app_layout.rs"]
@@ -234,47 +236,7 @@ pub(crate) fn nostr_off() -> bool {
     NOSTR_OFF.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// The wallet process's arguments as the owner's choices make them, from
-/// the arguments the program has for everything switched on. Nostr off:
-/// no message program. Tor off: the wallet process is told so with the
-/// chain program's flag, and starts nothing that needs Tor until the
-/// switch is turned (K193) - so the programs stay named. Without a chain
-/// program there is no such flag, and what needs Tor is not named at
-/// all. The consent to the direct way is passed as it is.
-pub(crate) fn chosen_args(base: &[String], direct: bool, tor_off: bool, nostr_off: bool) -> Vec<String> {
-    let mut out = Vec::with_capacity(base.len().saturating_add(2));
-    let unflagged = tor_off && !base.iter().any(|a| a == "--chain");
-    let mut it = base.iter();
-    while let Some(arg) = it.next() {
-        let dropped = match arg.as_str() {
-            "--transport" | "--relay" => unflagged,
-            "--onion" => unflagged,
-            "--chain-direct-post" | "--chain-no-tor" | "--nostr-off" => {
-                // said anew below, never twice
-                continue;
-            }
-            _ => false,
-        };
-        if dropped {
-            // the value goes with its name
-            let _ = it.next();
-        } else {
-            out.push(arg.clone());
-        }
-    }
-    if out.iter().any(|a| a == "--chain") {
-        if tor_off {
-            out.push("--chain-no-tor".into());
-        }
-        if direct {
-            out.push("--chain-direct-post".into());
-        }
-    }
-    if nostr_off && out.iter().any(|a| a == "--transport") {
-        out.push("--nostr-off".into());
-    }
-    out
-}
+pub(crate) use fly_ui_rules::launch::chosen_args;
 
 /// The same with the choices as they stand now.
 pub(crate) fn args_now(base: &[String]) -> Vec<String> {
@@ -317,12 +279,11 @@ fn theme_word(name: ThemeName) -> &'static str {
 // Old spellings stay readable in the settings and in a transfer file. Versions
 // up to 0.6.5 skip "forest" and "day" and open in Aurora.
 fn saved_tint(word: &str) -> Option<ui::Tint> {
-    match word {
-        "forest" | "emerald" | "cyan" | "ice" => Some(ui::Tint::Forest),
-        "honey" | "vivid" | "mono" => Some(ui::Tint::Honey),
+    match fly_ui_rules::launch::tint(word)? {
+        "forest" => Some(ui::Tint::Forest),
+        "honey" => Some(ui::Tint::Honey),
         "aurora" => Some(ui::Tint::Aurora),
-        "day" => Some(ui::Tint::Day),
-        _ => None,
+        _ => Some(ui::Tint::Day),
     }
 }
 

@@ -7,7 +7,7 @@
 use fly_safe_display::{address, foreign_line, key_of_address};
 use url::form_urlencoded;
 
-pub(crate) const WEB: &str = "https://danilagrinrus.github.io/GrinSight/c/#";
+pub(crate) const WEB: &str = fly_ui_rules::recognise::CONTACT_WEB;
 pub(crate) const APP: &str = "grinsight:contact?";
 const ANDROID_AUTHORITY: &str = "grinsight://contact?";
 const NAME_MAX: usize = 40;

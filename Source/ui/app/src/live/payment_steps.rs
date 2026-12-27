@@ -1,10 +1,10 @@
-//! The way of one payment as steps: what is done, what is
-//! happening now and whose move it is. Worked out anew from the wallet's own
-//! record at every refresh; nothing here is stored and nothing is decided on
-//! it. Where the record cannot say a step is done, the step is not shown as
-//! done; where the usual words already say "check this payment", no steps
-//! are shown at all.
+//! The way of one payment as steps, in words. What is done, what is happening
+//! now and whose move it is comes from `ui/rules` (`steps`), the same for both
+//! windows: worked out anew from the wallet's own record at every refresh, and
+//! nothing is decided on it. Where the usual words already say "check this
+//! payment", no steps are shown at all.
 use super::*;
+use fly_ui_rules::steps::{self, Stand, Step};
 
 /// A step still ahead.
 pub(super) const AHEAD: i32 = 0;
@@ -25,11 +25,10 @@ pub(super) struct Way {
 }
 
 /// The words of the last step: the plain phrase, and in the detailed view the block too.
-fn almost_done(height: u64, detailed: bool) -> String {
-    if detailed {
-        fill(tr("Almost done · block {}", "Почти готово · блок {}"), &[&crate::sync::spaced(height)])
-    } else {
-        tr("Almost done", "Почти готово").to_string()
+fn almost_done(height: Option<u64>, detailed: bool) -> String {
+    match height.filter(|_| detailed) {
+        Some(height) => fill(tr("Almost done · block {}", "Почти готово · блок {}"), &[&crate::sync::spaced(height)]),
+        None => tr("Almost done", "Почти готово").to_string(),
     }
 }
 
@@ -41,135 +40,85 @@ fn in_block(height: Option<u64>, detailed: bool) -> String {
     }
 }
 
-/// The steps of an ordinary outgoing payment. `None` for payments whose way
-/// is another one (an invoice paid, a payment to an exchange) and for those
-/// whose state needs the owner's check: there the usual words say it.
-pub(super) fn outgoing(row: &SendRow, now: u64, detailed: bool) -> Option<Way> {
-    if row.invoice || row.orkoswap || row.locked || row.session_expired || row.replaced_by.is_some() || row.replaces.is_some()
-        || row.kernel_history_uncovered || row.kernel_history_reading || row.kernel_height_bound || row.can_close_signing
-    {
-        return None;
+fn state(stand: Stand) -> i32 {
+    match stand {
+        Stand::Ahead => AHEAD,
+        Stand::Done => DONE,
+        Stand::Yours => YOURS,
+        Stand::Waiting => WAITING,
+        Stand::Stopped => STOPPED,
     }
-    if !matches!(row.state.as_str(), "prepared" | "awaiting_chain" | "finalized" | "confirmed") {
-        return None;
-    }
-    let confirmed = row.state == "confirmed";
-    let in_network = row.broadcast_accepted || confirmed;
-    let signed = row.signed || in_network || row.state == "finalized";
-    let replied = row.held || signed || row.state == "awaiting_chain";
-    let delivery = row.delivery.as_deref().unwrap_or_default();
-    let handed = replied || delivery == "relay_accepted";
-    let expired = !replied && (delivery == "expired" || row.delivery_until.is_some_and(|until| until <= now));
-    let until = row.delivery_until.map(|until| chat::chat_time(until, now));
-
-    let mut steps = Vec::with_capacity(5);
-    // 1: the request on its way to the recipient
-    steps.push(if handed {
-        (tr("Sent to the recipient", "Отправлено получателю").to_string(), DONE)
-    } else if expired {
-        (tr("The request did not reach the recipient in time", "Запрос не дошёл до получателя в срок").to_string(), STOPPED)
-    } else if row.to.is_some() {
-        (tr("Being sent to the recipient", "Отправляется получателю").to_string(), WAITING)
-    } else {
-        (tr("The payment text is on its way to the recipient", "Текст платежа передаётся получателю").to_string(), WAITING)
-    });
-    // 2: the recipient's reply
-    steps.push(if replied {
-        (tr("The recipient replied", "Получатель ответил").to_string(), DONE)
-    } else if expired && handed {
-        (match &until {
-            Some(until) => fill(tr("The recipient did not reply by {}", "Получатель не ответил до {}"), &[until]),
-            None => tr("The recipient did not reply in time", "Получатель не ответил в срок").to_string(),
-        }, STOPPED)
-    } else if handed {
-        (match &until {
-            Some(until) => fill(tr("Waiting for a reply until {}. The recipient has to open their wallet", "Ждём ответа до {}. Получателю нужно открыть кошелёк"), &[until]),
-            None => tr("Waiting for the recipient's reply", "Ждём ответ получателя").to_string(),
-        }, WAITING)
-    } else {
-        (tr("The recipient's reply", "Ответ получателя").to_string(), AHEAD)
-    });
-    // 3: the confirmation of the reply: the owner's or, for contacts, the wallet's own.
-    // The record does not say whose it was, so a done step does not name anyone
-    steps.push(if signed {
-        (tr("Reply confirmed", "Ответ подтверждён").to_string(), DONE)
-    } else if !replied {
-        (tr("Confirming the reply", "Подтверждение ответа").to_string(), AHEAD)
-    } else if row.state == "awaiting_chain" {
-        (tr("The wallet is checking the chain and will then finish", "Кошелёк проверяет цепь, затем закончит сам").to_string(), WAITING)
-    } else if row.manual_reply {
-        (tr("You need to confirm", "Нужно ваше подтверждение").to_string(), YOURS)
-    } else {
-        (tr("The wallet will confirm it itself", "Кошелёк подтвердит сам").to_string(), WAITING)
-    });
-    // 4: the Grin network
-    steps.push(if in_network {
-        (tr("Handed to the Grin network", "Передано в сеть Grin").to_string(), DONE)
-    } else if signed {
-        (tr("Going to the Grin network", "Уходит в сеть Grin").to_string(), WAITING)
-    } else {
-        (tr("The Grin network", "Сеть Grin").to_string(), AHEAD)
-    });
-    // 5: a block
-    steps.push(if confirmed {
-        (in_block(row.exact_kernel_height(), detailed), DONE)
-    } else if in_network {
-        (tr("On its way. It usually takes a few minutes", "В пути. Обычно это несколько минут").to_string(), WAITING)
-    } else {
-        (tr("In a block", "В блоке").to_string(), AHEAD)
-    });
-
-    let reserved = row.reserved.filter(|held| *held > 0);
-    let can_cancel = row.state == "prepared" && !signed;
-    let note = match (reserved, can_cancel) {
-        (Some(held), true) => fill(tr("{} GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве {} GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."), &[&amount(held)]),
-        (Some(held), false) => fill(tr("{} GRIN is in reserve until the payment is in a block.", "В резерве {} GRIN, пока платёж не попадёт в блок."), &[&amount(held)]),
-        (None, true) => tr("Until the payment is confirmed by you or by the wallet, you can cancel it.", "Пока платёж не подтвердили вы или сам кошелёк, его можно отменить.").to_string(),
-        (None, false) if signed && !confirmed => tr("This payment can no longer be cancelled.", "Этот платёж уже нельзя отменить.").to_string(),
-        (None, false) => String::new(),
-    };
-    Some(Way { steps, note })
 }
 
-/// The steps of an ordinary incoming payment: the reply is made, the sender
-/// signs, a block takes it. `None` for invoices, for payments to an exchange
-/// and wherever the usual words ask for a check. The wallet cannot know
-/// whether a reply handed over by hand has reached the sender, so no step
-/// claims it.
-pub(super) fn incoming(row: &IncomingRow, catching_up: bool, detailed: bool) -> Option<Way> {
-    if catching_up || row.invoice || row.orkoswap || row.abandoned || row.key_reused || row.rechecking
-        || row.session_expired || row.signature_unknown || row.can_close_signing
-    {
-        return None;
-    }
-    let confirmed = row.status == "confirmed";
-    if row.kernel_height.is_some() && !confirmed && row.status != "preliminary" {
-        return None;
-    }
-    let mut steps = Vec::with_capacity(3);
-    steps.push((tr("You replied to the payment", "Вы ответили на платёж").to_string(), DONE));
-    steps.push(if row.in_chain() {
-        (tr("The sender confirmed the payment", "Отправитель подтвердил платёж").to_string(), DONE)
-    } else {
-        (tr("Waiting for the sender to confirm the payment and hand it to the network", "Ждём, пока отправитель подтвердит платёж и передаст его в сеть").to_string(), WAITING)
-    });
-    steps.push(match row.kernel_height {
-        Some(height) if confirmed => (in_block(Some(height), detailed), DONE),
-        Some(height) => (almost_done(height, detailed), WAITING),
-        // found by the search: in a block, but in which one is not known
-        None if row.found_by.is_some() => (tr("In a block", "В блоке").to_string(), if row.found_settled { DONE } else { WAITING }),
-        None => (tr("In a block", "В блоке").to_string(), AHEAD),
-    });
-    let note = match row.kernel_height.or(row.found_by) {
-        None if row.reply_kept && row.from.is_none() => tr(
+/// `None` for a step without words: then no steps are shown.
+fn words(step: &Step, now: u64, detailed: bool) -> Option<String> {
+    let until = || step.at.map(|until| chat::chat_time(until, now));
+    Some(match step.code {
+        "sent" => tr("Sent to the recipient", "Отправлено получателю"),
+        "not_reached" => tr("The request did not reach the recipient in time", "Запрос не дошёл до получателя в срок"),
+        "sending" => tr("Being sent to the recipient", "Отправляется получателю"),
+        "handing_over" => tr("The payment text is on its way to the recipient", "Текст платежа передаётся получателю"),
+        "replied" => tr("The recipient replied", "Получатель ответил"),
+        "no_reply" => match until() {
+            Some(until) => return Some(fill(tr("The recipient did not reply by {}", "Получатель не ответил до {}"), &[&until])),
+            None => tr("The recipient did not reply in time", "Получатель не ответил в срок"),
+        },
+        "awaiting_reply" => match until() {
+            Some(until) => return Some(fill(tr("Waiting for a reply until {}. The recipient has to open their wallet", "Ждём ответа до {}. Получателю нужно открыть кошелёк"), &[&until])),
+            None => tr("Waiting for the recipient's reply", "Ждём ответ получателя"),
+        },
+        "reply" => tr("The recipient's reply", "Ответ получателя"),
+        // whose confirmation it was is not in the record, so nobody is named
+        "reply_confirmed" => tr("Reply confirmed", "Ответ подтверждён"),
+        "confirmation" => tr("Confirming the reply", "Подтверждение ответа"),
+        "checking_chain" => tr("The wallet is checking the chain and will then finish", "Кошелёк проверяет цепь, затем закончит сам"),
+        "confirm" => tr("You need to confirm", "Нужно ваше подтверждение"),
+        "wallet_confirms" => tr("The wallet will confirm it itself", "Кошелёк подтвердит сам"),
+        "handed_to_network" => tr("Handed to the Grin network", "Передано в сеть Grin"),
+        "going_to_network" => tr("Going to the Grin network", "Уходит в сеть Grin"),
+        "network" => tr("The Grin network", "Сеть Grin"),
+        "in_block" => return Some(in_block(step.at, detailed)),
+        "almost_done" => return Some(almost_done(step.at, detailed)),
+        "on_its_way" => tr("On its way. It usually takes a few minutes", "В пути. Обычно это несколько минут"),
+        "you_replied" => tr("You replied to the payment", "Вы ответили на платёж"),
+        "sender_confirmed" => tr("The sender confirmed the payment", "Отправитель подтвердил платёж"),
+        "awaiting_sender" => tr("Waiting for the sender to confirm the payment and hand it to the network", "Ждём, пока отправитель подтвердит платёж и передаст его в сеть"),
+        _ => return None,
+    }.to_string())
+}
+
+fn note(code: &str, held: u64) -> Option<String> {
+    Some(match code {
+        "" => return Some(String::new()),
+        "reserved_cancel" => return Some(fill(tr("{} GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве {} GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."), &[&amount(held)])),
+        "reserved" => return Some(fill(tr("{} GRIN is in reserve until the payment is in a block.", "В резерве {} GRIN, пока платёж не попадёт в блок."), &[&amount(held)])),
+        "cancel" => tr("Until the payment is confirmed by you or by the wallet, you can cancel it.", "Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),
+        "no_cancel" => tr("This payment can no longer be cancelled.", "Этот платёж уже нельзя отменить."),
+        "hand_reply" => tr(
             "If the sender does not have your reply yet, hand its text to them. The money arrives when the payment is in a block.",
             "Если отправитель ещё не получил ваш ответ, передайте ему текст ответа. Деньги придут, когда платёж попадёт в блок.",
-        ).to_string(),
-        None => tr("The money arrives when the payment is in a block.", "Деньги придут, когда платёж попадёт в блок.").to_string(),
-        Some(_) if !confirmed && !row.found_settled => tr("The payment is in a block and becomes final after its confirmations.", "Платёж уже в блоке и станет окончательным после подтверждений.").to_string(),
-        Some(_) => String::new(),
-    };
-    Some(Way { steps, note })
+        ),
+        "comes_with_block" => tr("The money arrives when the payment is in a block.", "Деньги придут, когда платёж попадёт в блок."),
+        "gaining" => tr("The payment is in a block and becomes final after its confirmations.", "Платёж уже в блоке и станет окончательным после подтверждений."),
+        _ => return None,
+    }.to_string())
+}
+
+fn said(way: steps::Way, held: u64, now: u64, detailed: bool) -> Option<Way> {
+    let steps = way.steps.iter().map(|step| Some((words(step, now, detailed)?, state(step.stand)))).collect::<Option<_>>()?;
+    Some(Way { steps, note: note(way.note, held)? })
+}
+
+/// The steps of an ordinary outgoing payment, if it has any.
+pub(super) fn outgoing(row: &SendRow, now: u64, detailed: bool) -> Option<Way> {
+    said(steps::outgoing(row, now)?, row.reserved.unwrap_or(0), now, detailed)
+}
+
+/// The steps of an ordinary incoming payment, if it has any. The wallet cannot
+/// know whether a reply handed over by hand has reached the sender, so no step
+/// claims it.
+pub(super) fn incoming(row: &IncomingRow, catching_up: bool, detailed: bool) -> Option<Way> {
+    said(steps::incoming(row, catching_up)?, 0, 0, detailed)
 }
 
 #[cfg(test)]

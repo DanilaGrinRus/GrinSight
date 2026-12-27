@@ -739,7 +739,7 @@ fn report_keeps_an_unresolved_command_and_full_count_when_short_cards_overflow()
     journal.note_observed(2, &troubles(&f), &f);
     assert_eq!(journal.active_count(), KEPT + 4);
     assert_eq!(journal.len(), KEPT);
-    assert!(journal.entries.iter().any(|e| e.trouble.kind == Kind::PaymentCommand && e.open));
+    assert!(journal.recent().any(|e| e.trouble.kind == Kind::PaymentCommand && e.open));
     let unavailable = Facts::default();
     journal.note_observed(3, &troubles(&unavailable), &unavailable);
     assert_eq!(journal.active_count(), KEPT + 5);

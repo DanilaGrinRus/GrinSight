@@ -291,47 +291,15 @@ fn number(n: u64) -> String {
     crate::sync::spaced(n)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Stage {
-    Received,
-    Verified,
-    Waiting,
-    Applied,
-    Rejected,
+/// The words for a set of public files; its state is read by the shared rule.
+pub(super) use fly_ui_rules::coverage::{Bundle, Stage};
+
+pub(super) trait BundleWords {
+    fn message(&self) -> (String, i32);
 }
 
-/// A transfer report describes one set of public files. Wallet readiness
-/// and the active M6 height are determined independently by the chain.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Bundle {
-    stage: Stage,
-    height: Option<u64>,
-    reason: String,
-}
-
-impl Bundle {
-    pub(super) fn read(data: &Value) -> Option<Self> {
-        let height = data["bundle_height"].as_u64().filter(|h| *h > 0);
-        let stage = match data["bundle_status"].as_str()? {
-            "received" => Stage::Received,
-            "verified" => Stage::Verified,
-            "waiting" => Stage::Waiting,
-            "applied" if height.is_some() => Stage::Applied,
-            "rejected" => Stage::Rejected,
-            _ => return None,
-        };
-        Some(Self {
-            stage,
-            height,
-            reason: data["bundle_reason"].as_str().filter(|s| s.len() <= 48).unwrap_or_default().into(),
-        })
-    }
-
-    pub(super) fn active_height(&self) -> Option<u64> {
-        self.height
-    }
-
-    pub(super) fn message(&self) -> (String, i32) {
+impl BundleWords for Bundle {
+    fn message(&self) -> (String, i32) {
         let (stage, tone) = match self.stage {
             Stage::Received => (tr("Files received. Checking four proofs.", "Файлы получены. Проверяем четыре доказательства."), 0),
             Stage::Verified => (tr("Proofs verified. Checking the selected chain…", "Доказательства проверены. Сверяем с выбранной цепью…"), 0),

@@ -1,29 +1,13 @@
 //! The tables a page saves as a file: the orders of the till and the deals.
-//! Every cell of both files is written here and nowhere else.
+//! Their cells are written by the rules both windows share.
 use super::*;
 
-/// A cell of the file: quoted, and never taken for a formula by a table.
-fn cell(text: &str) -> String {
-    let guard = if text.starts_with(['=', '+', '-', '@', '\t']) { "'" } else { "" };
-    format!("\"{guard}{}\"", text.replace('"', "\"\""))
-}
-
 /// A sum for a table: the thin space between thousands would make it text.
-pub(super) fn plain(nano: u64) -> String {
-    amount(nano).replace('\u{202f}', "")
-}
+pub(super) fn plain(nano: u64) -> String { fly_ui_rules::table::plain(&amount(nano)) }
 
-/// The text of the file: the headings, then the rows. The mark at the start
-/// tells a table that the text is UTF-8.
+/// The text of the file: the headings, then the rows.
 pub(super) fn csv(head: [&str; 8], rows: impl Iterator<Item = [String; 8]>) -> String {
-    let mut out = String::from("\u{feff}");
-    out.push_str(&head.map(cell).join(";"));
-    out.push_str("\r\n");
-    for cells in rows {
-        out.push_str(&cells.map(|text| cell(&text)).join(";"));
-        out.push_str("\r\n");
-    }
-    out
+    fly_ui_rules::table::csv(std::iter::once(head.map(str::to_owned)).chain(rows))
 }
 
 /// Asks for a place and writes the file there. The answer of the system's

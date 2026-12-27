@@ -378,30 +378,10 @@ pub(super) fn invoice_numbers_unavailable(error: &CallError) -> bool {
 
 /// What the wallet said about an invoice, or nothing if any of it is
 /// missing or does not add up: the window shows all of it or none.
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct InvoiceNumbers {
-    pub(super) amount: u64,
-    pub(super) fee: u64,
-    pub(super) total: u64,
-    pub(super) cutoff: u64,
-    pub(super) paid_op: Option<String>,
-}
+pub(super) use fly_ui_rules::send::InvoiceNumbers;
 
 pub(super) fn invoice_numbers(review: &Value) -> Option<InvoiceNumbers> {
-    let number = |key: &str| review.get(key).and_then(Value::as_str).and_then(|s| s.parse::<u64>().ok());
-    let amount = number("amount").filter(|asked| *asked > 0)?;
-    let fee = number("fee")?;
-    Some(InvoiceNumbers {
-        amount,
-        fee,
-        total: amount.checked_add(fee)?,
-        cutoff: review.get("ttl_cutoff_height")?.as_u64()?,
-        paid_op: match review.get("paid_op")? {
-            Value::Null => None,
-            Value::String(op) if op.len() == 32 && op.bytes().all(|b| b.is_ascii_hexdigit()) => Some(op.clone()),
-            _ => return None,
-        },
-    })
+    InvoiceNumbers::read(review)
 }
 
 /// What the wallet is asked when an invoice is paid: the text read, and

@@ -14,10 +14,7 @@ pub(super) struct Retry {
 /// Loss of the response, storage errors and an encoding failure after
 /// commit cannot tell the window whether a second payment already exists.
 pub(super) fn prepare_definitely_refused(error: &CallError) -> bool {
-    matches!(error, CallError::Rpc { name, .. } if matches!(name.as_str(),
-        "invalid_params" | "refused" | "not_found" | "insufficient_funds"
-        | "fee_consumes_amount" | "fee_shortfall" | "send_quote_changed" | "repeated_commitment"
-        | "no_mailbox" | "transport_starting" | "rng" | "build" | "locked" | "busy"))
+    matches!(error, CallError::Rpc { name, .. } if fly_ui_rules::send::nothing_was_prepared(name))
 }
 
 pub(super) struct Attempt {

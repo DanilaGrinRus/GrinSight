@@ -1527,8 +1527,8 @@ fn submit_decision(app: &App, decision: Decision) {
 
 fn plain_tor_allowed(app: &App) -> bool {
     let check = app.global::<ConnectionCheck>();
-    check.get_try_direct() && !check.get_blocked()
-        && bridge_choice().is_none_or(|(mode, _)| mode == Mode::Direct)
+    fly_ui_rules::route::plain_tor_allowed(check.get_try_direct(), check.get_blocked(),
+        bridge_choice().is_some_and(|(mode, _)| mode != Mode::Direct))
 }
 
 fn address_start_params() -> Value {

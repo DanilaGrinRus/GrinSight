@@ -1,22 +1,13 @@
 //! The chosen market as tables: the order book, the newest trades and a
-//! price line. Everything here is display text made from what the exchange
-//! module passed; nothing is sent anywhere.
-use super::{field, safe_decimal};
+//! price line. The numbers come from `ui/rules`; here they get their words and
+//! the types of the window. Nothing is sent anywhere.
 use crate::tr;
 use crate::ui::{BookLevel, MarketTrade};
+use fly_ui_rules::market;
+pub(super) use fly_ui_rules::market::{order_part, order_total, price_text};
 use serde_json::Value;
 
-/// The exchange pipe carries amounts with twelve places.
-const PLACES: usize = 12;
-const SCALE: u128 = 1_000_000_000_000;
-/// Levels shown on each side of the book.
-const LEVELS: usize = 12;
-const TRADES: usize = 30;
 const DAY: u64 = 86_400;
-/// The price line is drawn in a box of this size.
-const LINE_WIDTH: u128 = 600;
-const LINE_TOP: u128 = 6;
-const LINE_ROOM: u128 = 68;
 
 pub(super) struct Book {
     /// Farthest from the last price first, as the book is read downwards.
@@ -33,134 +24,13 @@ pub(super) struct Tape {
     pub line: String,
 }
 
-fn units(value: &str) -> Option<u128> {
-    let value = safe_decimal(value)?;
-    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
-    let pad = PLACES.checked_sub(fraction.len())?;
-    format!("{whole}{fraction}{}", "0".repeat(pad)).parse().ok()
-}
-
-fn grouped(whole: &str) -> String {
-    let mut out = String::new();
-    for (index, digit) in whole.chars().enumerate() {
-        let left = whole.len().saturating_sub(index);
-        if index > 0 && left.checked_rem(3) == Some(0) {
-            out.push('\u{202f}');
-        }
-        out.push(digit);
-    }
-    out
-}
-
-/// Units as text with exactly `keep` places: cut, never rounded up.
-fn fixed(units: u128, keep: usize, group: bool) -> String {
-    let whole = units.checked_div(SCALE).unwrap_or(0).to_string();
-    let rest = units.checked_rem(SCALE).unwrap_or(0);
-    let fraction = format!("{rest:012}");
-    let shown = fraction.get(..keep.min(PLACES)).unwrap_or("");
-    let whole = if group { grouped(&whole) } else { whole };
-    if shown.is_empty() {
-        whole
-    } else {
-        format!("{whole}.{shown}")
-    }
-}
-
-fn needed(units: u128) -> usize {
-    let rest = units.checked_rem(SCALE).unwrap_or(0);
-    format!("{rest:012}").trim_end_matches('0').len()
-}
-
-/// Places a price of this market is shown with: eight for BTC, as on the
-/// exchange, otherwise as many as its prices need, from four to eight.
-fn price_places(asset: &str, prices: impl Iterator<Item = u128>) -> usize {
-    if asset == "BTC" {
-        return 8;
-    }
-    prices.map(needed).max().unwrap_or(0).clamp(4, 8)
-}
-
-/// A price of the market as plain text that can go back into a form.
-pub(super) fn price_text(value: &str, asset: &str) -> Option<String> {
-    let price = units(value)?;
-    Some(fixed(price, price_places(asset, [price].into_iter()), false))
-}
-
-fn quantity(units: u128) -> String {
-    fixed(units, 3, true)
-}
-
-fn thousandths(part: u128, whole: u128) -> i32 {
-    let share = part
-        .checked_mul(1_000)
-        .and_then(|value| value.checked_div(whole))
-        .unwrap_or(0)
-        .min(1_000);
-    i32::try_from(share).unwrap_or(0)
-}
-
-fn levels(detail: &Value, key: &str) -> Vec<(u128, u128)> {
-    detail
-        .get(key)
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .take(1_000)
-        .filter_map(|level| Some((units(field(level, "price"))?, units(field(level, "qty"))?)))
-        .filter(|(price, qty)| *price > 0 && *qty > 0)
-        .collect()
-}
-
-fn total(levels: &[(u128, u128)]) -> u128 {
-    levels
-        .iter()
-        .fold(0u128, |sum, (_, qty)| sum.saturating_add(*qty))
-}
-
-fn rows(levels: &[(u128, u128)], places: usize, widest: u128) -> Vec<BookLevel> {
-    let mut held = 0u128;
-    let mut cost = Some(0u128);
-    levels
-        .iter()
-        .take(LEVELS)
-        .map(|(price, qty)| {
-            held = held.saturating_add(*qty);
-            cost = cost.and_then(|sum| {
-                price
-                    .checked_mul(*qty)?
-                    .checked_div(SCALE)?
-                    .checked_add(sum)
-            });
-            BookLevel {
-                price: fixed(*price, places, false).into(),
-                qty: quantity(*qty).into(),
-                sum: cost
-                    .map(|sum| fixed(sum, places, false))
-                    .unwrap_or_default()
-                    .into(),
-                share: thousandths(held, widest),
-            }
-        })
-        .collect()
+fn levels(side: Vec<market::Level>) -> Vec<BookLevel> {
+    side.into_iter().map(|level| BookLevel { price: level.price.into(), qty: level.qty.into(), sum: level.sum.into(), share: level.share }).collect()
 }
 
 pub(super) fn book(detail: &Value, asset: &str) -> Option<Book> {
-    let asks = levels(detail, "asks");
-    let bids = levels(detail, "bids");
-    if asks.is_empty() && bids.is_empty() {
-        return None;
-    }
-    let places = price_places(asset, asks.iter().chain(&bids).map(|(price, _)| *price));
-    let near = |side: &[(u128, u128)]| total(side.get(..LEVELS.min(side.len())).unwrap_or(side));
-    let widest = near(&asks).max(near(&bids));
-    let mut ask_rows = rows(&asks, places, widest);
-    ask_rows.reverse();
-    let bought = total(&bids);
-    Some(Book {
-        asks: ask_rows,
-        bids: rows(&bids, places, widest),
-        buy_share: thousandths(bought, bought.saturating_add(total(&asks))),
-    })
+    let book = market::book(detail, asset)?;
+    Some(Book { asks: levels(book.asks), bids: levels(book.bids), buy_share: book.buy_share })
 }
 
 /// When something happened: the UTC clock within a day, otherwise how many
@@ -175,109 +45,16 @@ pub(super) fn when(time: u64, now: u64) -> String {
     }
 }
 
-fn line(prices: &[u128]) -> String {
-    let (Some(low), Some(high)) = (prices.iter().min(), prices.iter().max()) else {
-        return String::new();
-    };
-    let Some(steps) = u128::try_from(prices.len())
-        .ok()
-        .and_then(|count| count.checked_sub(1))
-        .filter(|steps| *steps > 0)
-    else {
-        return String::new();
-    };
-    let spread = high.saturating_sub(*low);
-    let mut path = String::new();
-    for (index, price) in prices.iter().enumerate() {
-        let across = u128::try_from(index)
-            .ok()
-            .and_then(|index| index.checked_mul(LINE_WIDTH))
-            .and_then(|value| value.checked_div(steps))
-            .unwrap_or(0);
-        let below = high
-            .saturating_sub(*price)
-            .checked_mul(LINE_ROOM)
-            .and_then(|value| value.checked_div(spread))
-            .unwrap_or(LINE_ROOM.checked_div(2).unwrap_or(0));
-        let down = LINE_TOP.saturating_add(below);
-        path.push_str(if index == 0 { "M " } else { " L " });
-        path.push_str(&format!("{across} {down}"));
-    }
-    path
-}
-
 pub(super) fn tape(detail: &Value, asset: &str, now: u64) -> Tape {
-    let trades: Vec<(u64, bool, u128, u128)> = detail
-        .get("trades")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .take(TRADES)
-        .filter_map(|trade| {
-            let side = match field(trade, "side") {
-                "buy" => true,
-                "sell" => false,
-                _ => return None,
-            };
-            let time = trade.get("time").and_then(Value::as_u64)?;
-            Some((
-                time,
-                side,
-                units(field(trade, "price"))?,
-                units(field(trade, "qty"))?,
-            ))
-        })
-        .filter(|(time, _, price, qty)| *time > 0 && *price > 0 && *qty > 0)
-        .collect();
-    let places = price_places(asset, trades.iter().map(|(_, _, price, _)| *price));
-    let rows = trades
-        .iter()
-        .map(|(time, buy, price, qty)| {
-            MarketTrade {
-                time: when(*time, now).into(),
-                buy: *buy,
-                price: fixed(*price, places, false).into(),
-                qty: quantity(*qty).into(),
-            }
-        })
-        .collect();
-    let oldest_first: Vec<u128> = trades.iter().rev().map(|(_, _, price, _)| *price).collect();
-    Tape {
-        rows,
-        line: line(&oldest_first),
+    let tape = market::tape(detail, asset);
+    let rows = tape.rows.into_iter()
+        .map(|trade| MarketTrade { time: when(trade.time, now).into(), buy: trade.buy, price: trade.price.into(), qty: trade.qty.into() }).collect();
+    let mut line = String::new();
+    for (index, (across, down)) in tape.line.iter().enumerate() {
+        line.push_str(if index == 0 { "M " } else { " L " });
+        line.push_str(&format!("{across} {down}"));
     }
-}
-
-/// What an order of this price and quantity costs or brings, in the quote
-/// asset. Empty until both numbers are valid.
-pub(super) fn order_total(price: &str, quantity: &str, asset: &str) -> String {
-    let total = units(price)
-        .zip(units(quantity))
-        .and_then(|(price, quantity)| price.checked_mul(quantity)?.checked_add(SCALE - 1)?.checked_div(SCALE));
-    total
-        // Match LimitOrder::total. A total may need more places than the unit price.
-        .map(|total| fixed(total, needed(total).max(price_places(asset, [total].into_iter())), false))
-        .unwrap_or_default()
-}
-
-/// The quantity that spends this share of the funds: GRIN when selling, the
-/// quote asset at this price when buying. Cut to six places, never rounded up.
-pub(super) fn order_part(funds: &str, percent: i32, price: &str, buy: bool) -> String {
-    let part = units(funds)
-        .zip(u128::try_from(percent).ok())
-        .filter(|(_, percent)| (1..=100).contains(percent))
-        .and_then(|(funds, percent)| funds.checked_mul(percent)?.checked_div(100));
-    let quantity = if buy {
-        part.zip(units(price))
-            .and_then(|(funds, price)| funds.checked_mul(SCALE)?.checked_div(price))
-    } else {
-        part
-    };
-    let Some(quantity) = quantity.filter(|quantity| *quantity > 0) else {
-        return String::new();
-    };
-    let text = fixed(quantity, 6, false);
-    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    Tape { rows, line }
 }
 
 #[cfg(test)]
