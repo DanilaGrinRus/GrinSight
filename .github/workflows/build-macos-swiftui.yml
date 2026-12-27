@@ -1,0 +1,64 @@
+name: Build and check macOS DMG (SwiftUI window)
+on:
+  workflow_dispatch:
+    inputs:
+      source_tree:
+        description: Reviewed Git tree ID of Source for a signable release
+        type: string
+        required: false
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 180
+    env:
+      GRINSIGHT_RELEASE_SOURCE_TREE: ${{ inputs.source_tree }}
+      GRINSIGHT_WITH_EXCHANGE: '1'
+      RUSTUP_TOOLCHAIN: '1.100.1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check the words and the sources before the long build
+        run: |
+          set -euo pipefail
+          python3 Source/apple/scripts/check_swift.py
+          python3 Source/apple/scripts/strings.py check
+          xcodebuild -version
+          xcrun swift --version
+      - name: Prepare pinned inputs on the fresh macOS runner
+        run: |
+          set -euo pipefail
+          if [[ -n "$GRINSIGHT_RELEASE_SOURCE_TREE" ]]; then
+            python3 Source/tools-release/build-record.py begin --allow-registry
+          fi
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          test ! -e Source/vendor-crates && test ! -L Source/vendor-crates
+          python3 Source/tools-audit/release-cargo-sources.py prepare
+          digest=$(python3 Source/tools-audit/release-cargo-sources.py fingerprint)
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          echo "GRINSIGHT_VENDOR_FINGERPRINT=$digest" >> "$GITHUB_ENV"
+          python3 Source/tools-release/prepare-macos.py --without-skia
+      - name: Build the DMG offline and run the tests of the window
+        run: |
+          set -euo pipefail
+          /bin/bash Source/build-macos-swiftui.sh
+      - name: Keep the compiler's words when the build fails
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: GrinSight-macos-swiftui-logs
+          path: |
+            Source/dist-macos/swift-tests.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: GrinSight-macos-swiftui
+          path: |
+            Source/dist-macos/*.dmg
+            Source/dist-macos/*.build.txt
+            Source/dist-macos/SHA256SUMS.txt
+            Source/dist-macos/swift-tests.log
+          if-no-files-found: error
