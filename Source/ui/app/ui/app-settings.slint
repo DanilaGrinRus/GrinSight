@@ -628,7 +628,7 @@ export component SettingsSheet inherits Sheet {
                     if ConnectionCheck.available && (root.all-rows || ConnectionCheck.blocked): SwitchRow {
                         sign: Icons.bridge;
                         title: @tr("Start with bridges where Tor is blocked");
-                        detail: @tr("Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission.");
+                        detail: @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission.");
                         on: ConnectionCheck.blocked;
                         toggled(v) => { ConnectionCheck.choose(v, false); }
                     }

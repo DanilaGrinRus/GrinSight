@@ -8,6 +8,7 @@ fn lines(mode: i32, own: &str) -> Vec<String> {
     match Mode::of(mode) {
         Some(Mode::Obfs4) => tor::built_in("obfs4"),
         Some(Mode::Snowflake) => tor::built_in("snowflake"),
+        Some(Mode::Meek) => tor::built_in("meek"),
         Some(Mode::WebTunnel | Mode::Own) => tor::bridge_lines(own).take(tor::MAX_LINES.saturating_add(1)).map(str::to_owned).collect(),
         _ => vec![],
     }
@@ -22,6 +23,7 @@ fn label(line: &str) -> String {
     let kind = match first {
         "webtunnel" => "WebTunnel",
         "snowflake" => "Snowflake",
+        "meek_lite" => "meek",
         "obfs4" => "obfs4",
         _ => "Tor",
     };
@@ -367,7 +369,7 @@ fn measure_bridge(app: &App, mode: i32, own: &str, index: i32) {
     }) else { view.set_timing(failed.into()); return };
     // Time a real Grin handshake through this bridge only, without changing the wallet route.
     targets.nostr = false;
-    let seconds = budget(if tor::uses_snowflake(&recipe) { Mode::Snowflake } else { one });
+    let seconds = budget(if tor::starts_slowly(&recipe) { Mode::Snowflake } else { one });
     let timer = BridgeTimer::new(Duration::from_secs(seconds).saturating_add(RECEIPT_GRACE));
     let Some(deadline) = timer.began.checked_add(timer.limit) else {
         view.set_timing(failed.into());

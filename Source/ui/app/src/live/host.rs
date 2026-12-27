@@ -116,6 +116,7 @@ pub(crate) fn tor_way(app: &App) {
         Mode::Snowflake => tr("Through Snowflake · slower: Nostr can take up to 5 min", "Через Snowflake · медленнее: Nostr до 5 мин").to_string(),
         Mode::Own => fill(tr("Through your own bridges: {}", "Через свои мосты: {}"), &[&own.lines().count().to_string()]),
         Mode::WebTunnel => "WebTunnel".to_string(),
+        Mode::Meek => tr("Through meek · very slow", "Через meek · очень медленно").to_string(),
     };
     app.set_tor_way(words.into());
 }

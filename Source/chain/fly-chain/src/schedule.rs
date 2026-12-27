@@ -135,6 +135,8 @@ pub struct Schedule<K> {
     looked: Option<Instant>,
     /// Where repeats and answers are counted, for a schedule that is measured.
     stats: Option<&'static Stats>,
+    /// Between two requests to the same peer.
+    gap: Duration,
 }
 
 /// Restart deadlines after a local suspension without penalizing peers.
@@ -163,12 +165,19 @@ impl<K: Copy + PartialEq> Schedule<K> {
             unreadable: Vec::new(),
             looked: None,
             stats: None,
+            gap: ASK_GAP,
         }
     }
 
     /// A schedule whose repeats and answers are counted in `stats`.
     pub(crate) fn counted(stats: &'static Stats) -> Schedule<K> {
         Schedule { stats: Some(stats), ..Schedule::new() }
+    }
+
+    /// Requests may follow each other sooner: the node keeps the count for each peer.
+    pub(crate) fn with_gap(mut self, gap: Duration) -> Schedule<K> {
+        self.gap = gap;
+        self
     }
 
     /// How many requests are out.
@@ -252,7 +261,7 @@ impl<K: Copy + PartialEq> Schedule<K> {
         let outstanding = self.out_to(addr);
         let history = self.peers.get(&addr);
         if outstanding >= PER_PEER || history.and_then(|p| p.last)
-            .is_some_and(|sent| now.saturating_duration_since(sent) < ASK_GAP)
+            .is_some_and(|sent| now.saturating_duration_since(sent) < self.gap)
         {
             return None;
         }

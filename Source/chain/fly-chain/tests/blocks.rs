@@ -1276,7 +1276,7 @@ fn autonomous_genesis_recovers_an_orphaned_pre_hf4_cursor() -> TestResult {
 /// Pause the archive at the peer. Bodies arrive, but the wallet and its durable
 /// block log can advance only after the segment verifier has completed.
 #[test]
-fn bodies_wait_for_state_and_all_bulk_requests_share_one_peer_rate() -> TestResult {
+fn bodies_wait_for_state_and_requests_keep_to_the_rate_of_a_peer() -> TestResult {
     let source = chain_of_40();
     let node = Node::with_state(&source)?;
     node.served.limit.store(0, Ordering::Relaxed);
@@ -1303,11 +1303,15 @@ fn bodies_wait_for_state_and_all_bulk_requests_share_one_peer_rate() -> TestResu
     wait_for("applied through the tip", || {
         Ok(chain.status().is_some_and(|s| s.tip.is_some_and(|t| t.height == 40)))
     })?;
-    let reads = node.served.bulk_reads.lock().checked()?;
-    assert!(reads.len() >= 20);
-    for window in reads.windows(5) {
-        let elapsed = window.last().checked()?.saturating_duration_since(*window.first().checked()?);
-        assert!(elapsed >= Duration::from_secs(1), "five requests in {elapsed:?}");
+    // Blocks are small and come in a burst; the count for a minute is
+    // tested in `node/pace.rs`. Everything else keeps the even gap.
+    let (blocks, rest) = (node.served.block_reads.lock().checked()?, node.served.bulk_reads.lock().checked()?);
+    assert!(blocks.len() >= 20 && rest.len() >= 5, "{} blocks, {} others", blocks.len(), rest.len());
+    for (reads, least) in [(&*blocks, Duration::from_millis(200)), (&*rest, Duration::from_secs(1))] {
+        for window in reads.windows(5) {
+            let elapsed = window.last().checked()?.saturating_duration_since(*window.first().checked()?);
+            assert!(elapsed >= least, "five requests in {elapsed:?}, not {least:?}");
+        }
     }
     Ok(())
 }

@@ -975,6 +975,12 @@ msgstr "Bir kez daha"
 msgid "Once you confirm, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
 msgstr "İzin verdikten sonra ödeme iptal edilemez. Yanıtı faturayı düzenleyene iletirsiniz; ödemeyi o tamamlar ve ağa gönderir."
 
+msgid "Very slow, the last resort"
+msgstr "Çok yavaş, son çare"
+
+msgid "Through meek — very slow, when nothing else gets through"
+msgstr "meek üzerinden — çok yavaş; başka hiçbir yol çalışmadığında"
+
 msgid "One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot."
 msgstr "Her satıra bir köprü, Tor’un verdiği biçimde. Yenileri için: bridges.torproject.org veya Telegram botu @GetBridgesBot."
 
@@ -5114,6 +5120,10 @@ msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 m
 msgstr "Tor, Snowflake üzerinden bağlanıyor; bu yüzden rölelere bağlanmak 3–5 dakika sürebilir. Cüzdanı açık tutun; bir şey yapmanız gerekmez."
 
 #. runtime
+msgid "Through meek · very slow"
+msgstr "meek üzerinden · çok yavaş"
+
+#. runtime
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Snowflake üzerinden · daha yavaş: Nostr 5 dk sürebilir"
 
@@ -5133,8 +5143,8 @@ msgstr "Cüzdan kapanmadan önce süren eşitleme adımını bitirir. Genel dü�
 msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
 msgstr "Cüzdan iki dakika içinde bakiyesini vermedi: zincir hâlâ kontrol ediliyor ya da genel düğümler veya Tor yavaş. Bir dakika sonra yeniden deneyin."
 
-msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock."
-msgstr "Tor’un engellendiği yerde ona köprülerle ulaşılabilir: obfs4, Snowflake, WebTunnel veya kendi köprüleriniz. Seçim bir sonraki kilit açılışından itibaren geçerli olur."
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, meek, WebTunnel or your own. The choice holds from the next unlock."
+msgstr "Tor’un engellendiği yerde ona köprülerle ulaşılabilir: obfs4, Snowflake, meek, WebTunnel veya kendi köprüleriniz. Seçim bir sonraki kilit açılışından itibaren geçerli olur."
 
 msgid "Sync the Grin chain through Tor too"
 msgstr "Grin zincirini de Tor üzerinden eşitle"
@@ -7546,8 +7556,8 @@ msgstr "Geri getirilen cüzdan: {}."
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "Geri getirilen cüzdan: {}. Geri getirilemeyen: {} (boş yer yok veya klasör kullanımda)."
 
-msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
-msgstr "yoksa önce köprüsüz Tor denenir, sonra WebTunnel, obfs4 ve Snowflake"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4, Snowflake and meek"
+msgstr "yoksa önce köprüsüz Tor denenir, sonra WebTunnel, obfs4, Snowflake ve meek"
 
 msgid "Groups"
 msgstr "Gruplar"
@@ -7723,8 +7733,8 @@ msgstr "Tuşlar"
 msgid "Places of the wallet"
 msgstr "Cüzdanın bölümleri"
 
-msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
-msgstr "Tor ve köprüler: obfs4, Snowflake, WebTunnel"
+msgid "Tor and bridges: obfs4, Snowflake, meek, WebTunnel"
+msgstr "Tor ve köprüler: obfs4, Snowflake, meek, WebTunnel"
 
 msgid "all settings"
 msgstr "tüm ayarlar"
@@ -8323,8 +8333,8 @@ msgstr "Bu kartvizitin kopyaları aynı kodu kullanır. Yeni bir davet oluşturm
 msgid "Revoke all invitations"
 msgstr "Tüm davetleri iptal et"
 
-msgid "Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission."
-msgstr "Köprüler: obfs4, Snowflake veya WebTunnel. Köprüleri doğrudan indirmek için izniniz gerekir."
+msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission."
+msgstr "Köprüler: obfs4, Snowflake, meek veya WebTunnel. Köprüleri doğrudan indirmek için izniniz gerekir."
 
 msgid "Direct connections reveal your IP to the selected nodes or relays."
 msgstr "Doğrudan bağlantılarda seçilen düğümler veya röleler IP adresinizi görür."

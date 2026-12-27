@@ -222,7 +222,7 @@ fn every_place() -> Vec<Place> {
         place("relays", tr("Relays", "Релеи"), tr("servers for messages and the board", "серверы для сообщений и доски"),
             &["реле", "релей", "relay", "nostr", "ностр", "сервер", "server"]),
         place("tor", tr("Tor and bridges", "Tor и мосты"), tr("obfs4, snowflake, your own Tor", "obfs4, snowflake, свой Tor"),
-            &["tor", "тор", "мост", "bridge", "obfs", "snowflake", "webtunnel", "onion", "онион", "аноним", "anonym"]),
+            &["tor", "тор", "мост", "bridge", "obfs", "snowflake", "webtunnel", "meek", "onion", "онион", "аноним", "anonym"]),
         place("connection", tr("Connection", "Подключение"), tr("Tor or direct, blocked networks", "Tor или напрямую, блокировки"),
             &["подключ", "соедин", "связь", "connect", "сеть", "network", "напрям", "direct", "прокси", "proxy", "интернет", "internet", "блокиров"]),
         place("sync", tr("Sync and checks", "Синхронизация и проверка"), tr("headers, the ZeroRisk receipt, nodes", "заголовки, квитанция ZeroRisk, узлы"),

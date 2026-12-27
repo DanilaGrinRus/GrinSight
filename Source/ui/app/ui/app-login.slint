@@ -835,7 +835,7 @@ export component Login inherits Rectangle {
                     OptionRow {
                         enabled: !root.busy;
                         title: @tr("Connection");
-                        why: @tr("Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock.");
+                        why: @tr("Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, meek, WebTunnel or your own. The choice holds from the next unlock.");
                         note: root.tor-way + (root.has-profile && root.live ? "" : " · " + (root.testnet ? "Testnet" : "Mainnet"));
                         VerticalLayout {
                             alignment: center;

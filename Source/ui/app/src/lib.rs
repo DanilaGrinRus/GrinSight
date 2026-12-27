@@ -424,7 +424,7 @@ fn first_start_word(app: &App) -> Option<String> {
         onboarding.get_pending(), onboarding.get_key_due(),
         // two windows that opened after the first login; their places stay in the format
         false, false, onboarding.get_redo(), check.get_try_direct(), check.get_try_obfs4(),
-        check.get_try_snowflake(), check.get_try_webtunnel()] {
+        check.get_try_snowflake(), check.get_try_webtunnel(), check.get_try_meek()] {
         word.push(bit(on));
     }
     word.push(':');
@@ -442,11 +442,11 @@ fn read_first_start(app: &App, word: &str) {
         None if matches!(word.len(), 10 | 12) => (word, 1),
         None => return,
     };
-    // Older profiles store 10 or 12 digits. Only the 16-digit format supports mode 3.
+    // Older profiles store 10 or 12 digits. Mode 3 came with 16 digits, the tick for meek with 17.
     let bytes = word.as_bytes();
     let Some((&mode, flags)) = bytes.split_first() else { return };
-    let current = bytes.len() == 16;
-    if !matches!(bytes.len(), 10 | 12 | 16) || !flags.iter().all(|c| matches!(c, b'0' | b'1')) {
+    let current = matches!(bytes.len(), 16 | 17);
+    if !matches!(bytes.len(), 10 | 12 | 16 | 17) || !flags.iter().all(|c| matches!(c, b'0' | b'1')) {
         return;
     }
     let on = |i: usize| bytes.get(i) == Some(&b'1');
@@ -466,6 +466,7 @@ fn read_first_start(app: &App, word: &str) {
         check.set_try_obfs4(on(13));
         check.set_try_snowflake(on(14));
         check.set_try_webtunnel(on(15));
+        check.set_try_meek(bytes.len() == 16 || on(16));
     }
     onboarding.set_chain_tor(on(2));
     onboarding.set_bridges(on(3));
@@ -723,7 +724,7 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     onboarding.set_pending(true);
     onboarding.set_key_due(true);
     assert!(app.global::<Settings>().invoke_save());
-    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110110000111:2"));
+    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=21111101100001111:2"));
     let saved = std::fs::read_to_string(&path)?;
     std::fs::write(&path, format!("{saved}\ninterface=instrument\n"))?;
     let again = App::new()?;
@@ -757,7 +758,12 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     read_first_start(&odd, "210000000011");
     assert_eq!(prefs.get_mode(), 2);
     assert!(prefs.get_redo());
+    // written before meek: its tick stays on; written after, it is what was chosen
+    let ways = odd.global::<ui::ConnectionCheck>();
+    read_first_start(&odd, "30000000000000000:2");
+    assert!(!ways.get_try_meek());
     read_first_start(&odd, "3000000000000000:2");
+    assert!(ways.get_try_meek());
     assert_eq!(prefs.get_mode(), 3);
     assert_eq!(prefs.get_for_wallet(), 2);
     Ok(())

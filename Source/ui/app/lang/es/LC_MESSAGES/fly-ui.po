@@ -975,6 +975,12 @@ msgstr "Otra vez"
 msgid "Once you confirm, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
 msgstr "Una vez que lo autorices, el pago no se puede cancelar. Entregas la respuesta a quien emitió la factura; esa persona completa el pago y lo envía a la red."
 
+msgid "Very slow, the last resort"
+msgstr "Muy lento, el último recurso"
+
+msgid "Through meek — very slow, when nothing else gets through"
+msgstr "Mediante meek: muy lento, cuando nada más funciona"
+
 msgid "One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot."
 msgstr "Un puente por línea, tal como los da Tor. Puentes nuevos: bridges.torproject.org o el bot de Telegram @GetBridgesBot."
 
@@ -5114,6 +5120,10 @@ msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 m
 msgstr "Tor va por Snowflake, así que la conexión con los relés puede tardar de 3 a 5 minutos. Mantén el monedero abierto; no hay que hacer nada."
 
 #. runtime
+msgid "Through meek · very slow"
+msgstr "Mediante meek · muy lento"
+
+#. runtime
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Por Snowflake · más lento: Nostr puede tardar hasta 5 min"
 
@@ -5133,8 +5143,8 @@ msgstr "El monedero termina el paso de sincronización en curso antes de cerrars
 msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
 msgstr "El monedero no mostró su saldo en dos minutos: la cadena aún se está comprobando, o los nodos públicos o Tor van lentos. Inténtalo de nuevo en un minuto."
 
-msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock."
-msgstr "Donde Tor está bloqueado, se puede acceder a él mediante puentes: obfs4, Snowflake, WebTunnel o los tuyos. La elección se aplica a partir del próximo desbloqueo."
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, meek, WebTunnel or your own. The choice holds from the next unlock."
+msgstr "Donde Tor está bloqueado, se puede acceder a él mediante puentes: obfs4, Snowflake, meek, WebTunnel o los tuyos. La elección se aplica a partir del próximo desbloqueo."
 
 msgid "Sync the Grin chain through Tor too"
 msgstr "Sincronizar también la cadena de Grin por Tor"
@@ -7546,8 +7556,8 @@ msgstr "Monederos recuperados: {}."
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "Monederos recuperados: {}. No recuperados: {} (no hay sitio libre o la carpeta está en uso)."
 
-msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
-msgstr "si no, primero se prueba Tor normal y luego WebTunnel, obfs4 y Snowflake"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4, Snowflake and meek"
+msgstr "si no, primero se prueba Tor normal y luego WebTunnel, obfs4, Snowflake y meek"
 
 msgid "Groups"
 msgstr "Grupos"
@@ -7723,8 +7733,8 @@ msgstr "Teclas"
 msgid "Places of the wallet"
 msgstr "Secciones del monedero"
 
-msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
-msgstr "Tor y puentes: obfs4, Snowflake, WebTunnel"
+msgid "Tor and bridges: obfs4, Snowflake, meek, WebTunnel"
+msgstr "Tor y puentes: obfs4, Snowflake, meek, WebTunnel"
 
 msgid "all settings"
 msgstr "todos los ajustes"
@@ -8323,8 +8333,8 @@ msgstr "Las copias de esta tarjeta usan el mismo código. Vuelve a abrir la tarj
 msgid "Revoke all invitations"
 msgstr "Revocar todas las invitaciones"
 
-msgid "Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission."
-msgstr "Puentes: obfs4, Snowflake o WebTunnel. La descarga directa de puentes necesita permiso."
+msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission."
+msgstr "Puentes: obfs4, Snowflake, meek o WebTunnel. La descarga directa de puentes necesita permiso."
 
 msgid "Direct connections reveal your IP to the selected nodes or relays."
 msgstr "Las conexiones directas revelan tu IP a los nodos o relés seleccionados."

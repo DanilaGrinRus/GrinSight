@@ -975,6 +975,12 @@ msgstr "もう一度"
 msgid "Once you confirm, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
 msgstr "確定すると、この支払いは取り消せません。返信を請求書の発行者に渡すと、発行者が支払いを完了してネットワークに送信します。"
 
+msgid "Very slow, the last resort"
+msgstr "非常に低速、最後の手段"
+
+msgid "Through meek — very slow, when nothing else gets through"
+msgstr "meek 経由 — 非常に低速。ほかの方法がすべて使えないとき"
+
 msgid "One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot."
 msgstr "Tor が提供する形式で、1 行に 1 件のブリッジを入力してください。新しいブリッジは bridges.torproject.org または Telegram ボット @GetBridgesBot で入手できます。"
 
@@ -5114,6 +5120,10 @@ msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 m
 msgstr "Tor が Snowflake 経由のため、リレーへの接続に3〜5分かかることがあります。ウォレットを開いたままにしてください。操作は不要です。"
 
 #. runtime
+msgid "Through meek · very slow"
+msgstr "meek 経由 · 非常に低速"
+
+#. runtime
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Snowflake 経由・低速：Nostr の接続に最大5分"
 
@@ -5133,8 +5143,8 @@ msgstr "ウォレットは閉じる前に現在の同期処理を終えます。
 msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
 msgstr "ウォレットが2分以内に残高を返しませんでした。チェーンを確認中か、公開ノードや Tor が遅い可能性があります。1分後にもう一度お試しください。"
 
-msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock."
-msgstr "Tor が遮断されている場所では、ブリッジ（obfs4、Snowflake、WebTunnel、または自分のもの）経由で接続できます。選択は次回のロック解除から有効です。"
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, meek, WebTunnel or your own. The choice holds from the next unlock."
+msgstr "Tor が遮断されている場所では、ブリッジ（obfs4、Snowflake、meek、WebTunnel、または自分のもの）経由で接続できます。選択は次回のロック解除から有効です。"
 
 msgid "Sync the Grin chain through Tor too"
 msgstr "Grin チェーンも Tor で同期する"
@@ -7546,8 +7556,8 @@ msgstr "戻したウォレット：{}。"
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "戻したウォレット：{}。戻せなかったもの：{}（空きがないか、フォルダーが使用中）。"
 
-msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
-msgstr "そうでなければ、まず通常の Tor、次に WebTunnel、obfs4、Snowflake を試します"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4, Snowflake and meek"
+msgstr "そうでなければ、まず通常の Tor、次に WebTunnel、obfs4、Snowflake、meek を試します"
 
 msgid "Groups"
 msgstr "グループ"
@@ -7723,8 +7733,8 @@ msgstr "キー"
 msgid "Places of the wallet"
 msgstr "ウォレットの各画面"
 
-msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
-msgstr "Tor とブリッジ：obfs4、Snowflake、WebTunnel"
+msgid "Tor and bridges: obfs4, Snowflake, meek, WebTunnel"
+msgstr "Tor とブリッジ：obfs4、Snowflake、meek、WebTunnel"
 
 msgid "all settings"
 msgstr "すべての設定"
@@ -8323,8 +8333,8 @@ msgstr "この名刺のコピーには同じコードが使われます。新し
 msgid "Revoke all invitations"
 msgstr "すべての招待を取り消す"
 
-msgid "Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission."
-msgstr "obfs4、Snowflake、WebTunnel のブリッジ。直接取得には許可が必要です。"
+msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission."
+msgstr "obfs4、Snowflake、meek、WebTunnel のブリッジ。直接取得には許可が必要です。"
 
 msgid "Direct connections reveal your IP to the selected nodes or relays."
 msgstr "直接接続すると、選択したノードやリレーに IP が伝わります。"

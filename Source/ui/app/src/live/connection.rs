@@ -37,13 +37,13 @@ struct Attempt {
 }
 
 /// How long one way may take to come up when its Tor directory is not cached
-/// yet. Snowflake regularly needs several minutes on a cold start.
+/// yet. Snowflake and meek regularly need several minutes on a cold start.
 fn budget(mode: Mode) -> u64 {
     match mode {
         Mode::Direct => 120,
         Mode::Obfs4 => 150,
         Mode::Own | Mode::WebTunnel => 180,
-        Mode::Snowflake => 300,
+        Mode::Snowflake | Mode::Meek => 300,
     }
 }
 
@@ -54,7 +54,7 @@ fn plan(saved: Option<Mode>, blocked: bool, bridges_available: bool) -> VecDeque
     }
     // A receipt supplies the exact bridge lines, not the priority. Manual
     // checks and private bridge files are handled separately in run().
-    [Mode::Direct, Mode::WebTunnel, Mode::Obfs4, Mode::Snowflake]
+    [Mode::Direct, Mode::WebTunnel, Mode::Obfs4, Mode::Snowflake, Mode::Meek]
         .into_iter()
         .filter(|mode| if *mode == Mode::Direct { !blocked } else { bridges_available })
         .map(attempt)
@@ -67,6 +67,7 @@ fn mode_name(mode: Mode) -> &'static str {
         Mode::Obfs4 => tr("obfs4 bridges", "мосты obfs4"),
         Mode::Snowflake => "Snowflake",
         Mode::WebTunnel => "WebTunnel",
+        Mode::Meek => "meek",
         Mode::Own => tr("your bridges", "ваши мосты"),
     }
 }
@@ -86,6 +87,7 @@ impl Route {
             "obfs4" => Self::Tor(Mode::Obfs4),
             "snowflake" => Self::Tor(Mode::Snowflake),
             "webtunnel" => Self::Tor(Mode::WebTunnel),
+            "meek" => Self::Tor(Mode::Meek),
             "own" => Self::Tor(Mode::Own),
             "direct" => Self::Direct,
             _ => return None,
@@ -99,6 +101,7 @@ impl Route {
             Self::Tor(Mode::Obfs4) => "obfs4",
             Self::Tor(Mode::Snowflake) => "snowflake",
             Self::Tor(Mode::WebTunnel) => "webtunnel",
+            Self::Tor(Mode::Meek) => "meek",
             Self::Tor(Mode::Own) => "own",
             Self::Direct => "direct",
         }
@@ -147,7 +150,7 @@ impl HostStatus {
     pub(super) fn read(value: &Value) -> Option<Self> {
         let route = Route::read(value.get("way")?.as_str()?)?;
         let bridges = value.get("bridges").and_then(Value::as_str).unwrap_or_default();
-        let needs_bridges = matches!(route, Route::Tor(Mode::Obfs4 | Mode::Snowflake | Mode::WebTunnel | Mode::Own));
+        let needs_bridges = matches!(route, Route::Tor(Mode::Obfs4 | Mode::Snowflake | Mode::Meek | Mode::WebTunnel | Mode::Own));
         if bridges.len() > tor::MAX_FILE || bridges.contains('\0')
             || needs_bridges != !bridges.trim().is_empty()
             || (route == Route::Tor(Mode::WebTunnel) && tor::check_own(bridges, Mode::WebTunnel).is_err())
@@ -1306,7 +1309,7 @@ fn start_probe(targets: Targets, attempt: Attempt, bridges: Arc<str>) -> io::Res
 }
 
 fn start_probe_with(targets: Targets, mut attempt: Attempt, bridges: Arc<str>, fetch: bool) -> io::Result<Probe> {
-    if tor::uses_snowflake(&bridges) {
+    if tor::starts_slowly(&bridges) {
         attempt.seconds = attempt.seconds.max(budget(Mode::Snowflake));
     }
     let download_budget = if fetch { download_timeout(targets.webtunnel_route.is_some()) } else { Duration::ZERO };
@@ -1698,19 +1701,20 @@ fn begin_route_change(app: &App) {
 }
 
 /// The ways the owner ticked to be checked (all of them unless they
-/// took some away): direct, obfs4, Snowflake, WebTunnel. Own lines are
+/// took some away): direct, obfs4, Snowflake, WebTunnel, meek. Own lines are
 /// always checked.
-fn ticked_ways(app: &App) -> [bool; 4] {
+fn ticked_ways(app: &App) -> [bool; 5] {
     let check = app.global::<ConnectionCheck>();
-    [check.get_try_direct(), check.get_try_obfs4(), check.get_try_snowflake(), check.get_try_webtunnel()]
+    [check.get_try_direct(), check.get_try_obfs4(), check.get_try_snowflake(), check.get_try_webtunnel(), check.get_try_meek()]
 }
 
-fn ticked(ways: [bool; 4], mode: Mode) -> bool {
+fn ticked(ways: [bool; 5], mode: Mode) -> bool {
     match mode {
         Mode::Direct => ways[0],
         Mode::Obfs4 => ways[1],
         Mode::Snowflake => ways[2],
         Mode::WebTunnel => ways[3],
+        Mode::Meek => ways[4],
         Mode::Own => true,
     }
 }

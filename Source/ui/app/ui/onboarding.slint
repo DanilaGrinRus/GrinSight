@@ -528,7 +528,7 @@ export component OnboardingWindow inherits Rectangle {
                         }
                         if !Onboarding.direct && root.advanced: Check {
                             text: @tr("Tor is blocked here: start with bridges");
-                            detail: @tr("otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake");
+                            detail: @tr("otherwise plain Tor is tried first, then WebTunnel, obfs4, Snowflake and meek");
                             checked: Onboarding.bridges;
                             toggled => { Onboarding.bridges = !Onboarding.bridges; }
                         }

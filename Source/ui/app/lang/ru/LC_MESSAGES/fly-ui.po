@@ -501,6 +501,12 @@ msgstr "Через встроенные мосты obfs4 — попробуйт�
 msgid "Through Snowflake — when obfs4 does not get through"
 msgstr "Через Snowflake — если obfs4 не проходит"
 
+msgid "Very slow, the last resort"
+msgstr "Очень медленно, на крайний случай"
+
+msgid "Through meek — very slow, when nothing else gets through"
+msgstr "Через meek — очень медленно, если больше ничего не проходит"
+
 msgid "One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot."
 msgstr "По одному мосту в строке, как их выдаёт Tor. Свежие: bridges.torproject.org или бот в Telegram @GetBridgesBot."
 
@@ -2162,8 +2168,8 @@ msgstr "Закрываю кошелёк…"
 msgid "The wallet finishes its current synchronisation step before it closes. With slow public nodes or Tor this can take a minute or two."
 msgstr "Перед закрытием кошелёк доделывает текущий шаг синхронизации. При медленных публичных нодах или Tor это может занять минуту-две."
 
-msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock."
-msgstr "Там, где Tor блокируют, до него можно достучаться через мосты: obfs4, Snowflake, WebTunnel или свои. Выбор действует со следующего входа."
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, meek, WebTunnel or your own. The choice holds from the next unlock."
+msgstr "Там, где Tor блокируют, до него можно достучаться через мосты: obfs4, Snowflake, meek, WebTunnel или свои. Выбор действует со следующего входа."
 
 msgid "Sync the Grin chain through Tor too"
 msgstr "Синхронизировать цепочку Grin тоже через Tor"
@@ -3641,8 +3647,8 @@ msgstr "Мосты obfs4"
 msgid "Tick at least one way."
 msgstr "Отметьте хотя бы один способ."
 
-msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
-msgstr "иначе сначала пробуется обычный Tor, затем WebTunnel, obfs4 и Snowflake"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4, Snowflake and meek"
+msgstr "иначе сначала пробуется обычный Tor, затем WebTunnel, obfs4, Snowflake и meek"
 
 msgid "Groups"
 msgstr "Группы"
@@ -3773,8 +3779,8 @@ msgstr "Клавиши"
 msgid "Places of the wallet"
 msgstr "Разделы кошелька"
 
-msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
-msgstr "Tor и мосты: obfs4, Snowflake, WebTunnel"
+msgid "Tor and bridges: obfs4, Snowflake, meek, WebTunnel"
+msgstr "Tor и мосты: obfs4, Snowflake, meek, WebTunnel"
 
 msgid "all settings"
 msgstr "все настройки"
@@ -4187,8 +4193,8 @@ msgstr "Этот лимит действует только для этой ви
 msgid "Revoke all invitations"
 msgstr "Отменить все приглашения"
 
-msgid "Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission."
-msgstr "Мосты obfs4, Snowflake или WebTunnel. Для прямой загрузки мостов нужно разрешение."
+msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission."
+msgstr "Мосты obfs4, Snowflake, meek или WebTunnel. Для прямой загрузки мостов нужно разрешение."
 
 msgid "Direct connections reveal your IP to the selected nodes or relays."
 msgstr "При прямом подключении выбранные узлы или релеи видят ваш IP."

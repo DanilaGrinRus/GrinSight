@@ -975,6 +975,12 @@ msgstr "한 번 더"
 msgid "Once you confirm, the payment cannot be cancelled. You pass the reply to whoever issued the invoice; they complete the payment and send it to the network."
 msgstr "승인하면 결제를 취소할 수 없습니다. 답장을 청구서 발행자에게 전달하면 발행자가 결제를 완료하고 네트워크로 보냅니다."
 
+msgid "Very slow, the last resort"
+msgstr "매우 느림, 마지막 수단"
+
+msgid "Through meek — very slow, when nothing else gets through"
+msgstr "meek 경유 — 매우 느림. 다른 방법이 모두 막혔을 때"
+
 msgid "One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot."
 msgstr "Tor에서 받은 형식으로 한 줄에 브리지 하나를 입력하세요. 새 브리지는 bridges.torproject.org 또는 Telegram 봇 @GetBridgesBot에서 받을 수 있습니다."
 
@@ -5114,6 +5120,10 @@ msgid "Tor goes through Snowflake, so connecting to the relays can take 3 to 5 m
 msgstr "Tor가 Snowflake를 거치므로 릴레이 연결에 3~5분이 걸릴 수 있습니다. 지갑을 열어 두세요. 따로 할 일은 없습니다."
 
 #. runtime
+msgid "Through meek · very slow"
+msgstr "meek 경유 · 매우 느림"
+
+#. runtime
 msgid "Through Snowflake · slower: Nostr can take up to 5 min"
 msgstr "Snowflake 경유 · 느림: Nostr 연결에 최대 5분"
 
@@ -5133,8 +5143,8 @@ msgstr "지갑은 닫기 전에 진행 중인 동기화 단계를 마칩니다. 
 msgid "The wallet did not give its balance in two minutes: the chain is still being checked, or the public nodes or Tor are slow. Try again in a minute."
 msgstr "지갑이 2분 안에 잔액을 알려 주지 않았습니다. 체인을 아직 확인 중이거나 공개 노드나 Tor가 느립니다. 1분 뒤 다시 시도하세요."
 
-msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, WebTunnel or your own. The choice holds from the next unlock."
-msgstr "Tor가 막힌 곳에서는 브리지(obfs4, Snowflake, WebTunnel 또는 직접 입력)로 연결할 수 있습니다. 선택은 다음 잠금 해제부터 적용됩니다."
+msgid "Where Tor is blocked it can be reached through bridges: obfs4, Snowflake, meek, WebTunnel or your own. The choice holds from the next unlock."
+msgstr "Tor가 막힌 곳에서는 브리지(obfs4, Snowflake, meek, WebTunnel 또는 직접 입력)로 연결할 수 있습니다. 선택은 다음 잠금 해제부터 적용됩니다."
 
 msgid "Sync the Grin chain through Tor too"
 msgstr "Grin 체인도 Tor로 동기화"
@@ -7546,8 +7556,8 @@ msgstr "되돌린 지갑: {}."
 msgid "Wallets brought back: {}. Not brought back: {} (no free place, or the folder is in use)."
 msgstr "되돌린 지갑: {}. 되돌리지 못함: {} (빈 자리가 없거나 폴더가 사용 중)."
 
-msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4 and Snowflake"
-msgstr "그렇지 않으면 일반 Tor를 먼저 시도하고, 이어서 WebTunnel, obfs4, Snowflake을 시도합니다"
+msgid "otherwise plain Tor is tried first, then WebTunnel, obfs4, Snowflake and meek"
+msgstr "그렇지 않으면 일반 Tor를 먼저 시도하고, 이어서 WebTunnel, obfs4, Snowflake, meek을 시도합니다"
 
 msgid "Groups"
 msgstr "그룹"
@@ -7723,8 +7733,8 @@ msgstr "키"
 msgid "Places of the wallet"
 msgstr "지갑의 메뉴"
 
-msgid "Tor and bridges: obfs4, Snowflake, WebTunnel"
-msgstr "Tor와 브리지: obfs4, Snowflake, WebTunnel"
+msgid "Tor and bridges: obfs4, Snowflake, meek, WebTunnel"
+msgstr "Tor와 브리지: obfs4, Snowflake, meek, WebTunnel"
 
 msgid "all settings"
 msgstr "모든 설정"
@@ -8323,8 +8333,8 @@ msgstr "이 명함의 사본에는 같은 코드가 사용됩니다. 새 초대�
 msgid "Revoke all invitations"
 msgstr "모든 초대 취소"
 
-msgid "Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission."
-msgstr "obfs4, Snowflake 또는 WebTunnel 브리지. 직접 다운로드하려면 동의가 필요합니다."
+msgid "Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission."
+msgstr "obfs4, Snowflake, meek 또는 WebTunnel 브리지. 직접 다운로드하려면 동의가 필요합니다."
 
 msgid "Direct connections reveal your IP to the selected nodes or relays."
 msgstr "직접 연결하면 선택한 노드나 릴레이에 IP가 표시됩니다."

@@ -36,7 +36,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import org.json.JSONException;
@@ -117,11 +116,6 @@ public class CoreService extends Service {
         thread.setDaemon(true);
         return thread;
     });
-    private final ScheduledThreadPoolExecutor windowTimer = new ScheduledThreadPoolExecutor(1, work -> {
-        Thread timer = new Thread(work, "core-window-deadline");
-        timer.setDaemon(true);
-        return timer;
-    });
     private final Object listenerLock = new Object();
     private LocalServerSocket server;
     private volatile boolean stopping;
@@ -130,9 +124,9 @@ public class CoreService extends Service {
         final LocalSocket socket;
         final WindowOutput output;
 
-        Window(LocalSocket socket, ScheduledExecutorService timer) throws IOException {
+        Window(LocalSocket socket) throws IOException {
             this.socket = socket;
-            output = new WindowOutput(socket.getOutputStream(), timer, () -> closeWindow(this), 5000);
+            output = new WindowOutput(socket.getOutputStream(), () -> closeWindow(this), 2L * MAX_ANSWER);
         }
     }
 
@@ -149,7 +143,6 @@ public class CoreService extends Service {
         startHost();
         genesisPoll.scheduleWithFixedDelay(this::pollGenesisProgress, 0, GenesisPower.POLL_MILLIS, TimeUnit.MILLISECONDS);
         genesisPoll.scheduleWithFixedDelay(this::pollContactPayment, 1, 2, TimeUnit.SECONDS);
-        windowTimer.setRemoveOnCancelPolicy(true);
         Thread accept = new Thread(() -> HostAttachment.listen(
                 () -> stopping, this::listen, SystemClock::sleep), "core-accept");
         accept.setDaemon(true);
@@ -188,7 +181,6 @@ public class CoreService extends Service {
             client = null;
         }
         closeWindow(old);
-        windowTimer.shutdownNow();
         synchronized (lock) {
             stopHost();
         }
@@ -375,7 +367,7 @@ public class CoreService extends Service {
             }
         }
         String answer = "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{\"tracked\":" + tracked + "}}";
-        writeWindow(window, null, out -> out.write(answer.getBytes(StandardCharsets.UTF_8)));
+        writeWindow(window, null, WindowOutput.Kind.ANSWER, answer.getBytes(StandardCharsets.UTF_8));
         return true;
     }
 
@@ -637,7 +629,9 @@ public class CoreService extends Service {
                 if (restartId != null) {
                     replyToRestart(restartId, target, out, readyAfterRestart(line));
                 } else {
-                    writeWindow(target, out, line::writeTo);
+                    WindowOutput.Kind kind = !walletEvent ? WindowOutput.Kind.ANSWER
+                            : line.isChainEvent() ? WindowOutput.Kind.CHAIN_EVENT : WindowOutput.Kind.EVENT;
+                    writeWindow(target, out, kind, line.toByteArray());
                 }
             }
         } catch (IOException ignored) {
@@ -661,16 +655,12 @@ public class CoreService extends Service {
         }
     }
 
-    private void writeWindow(Window window, InputStream fromHost, WindowOutput.Frame frame) {
-        try {
-            window.output.write(frame, () -> {
-                synchronized (windowLock) {
-                    return client == window && (fromHost == null || activeOutput == fromHost);
-                }
-            });
-        } catch (IOException disconnected) {
-            detachWindow(window);
-        }
+    private void writeWindow(Window window, InputStream fromHost, WindowOutput.Kind kind, byte[] line) {
+        window.output.write(line, kind, () -> {
+            synchronized (windowLock) {
+                return client == window && (fromHost == null || activeOutput == fromHost);
+            }
+        });
     }
 
     private void detachWindow(Window window) {
@@ -682,6 +672,7 @@ public class CoreService extends Service {
 
     private static void closeWindow(Window window) {
         if (window == null) return;
+        window.output.close();
         // Interrupt a reader or writer without waiting on its I/O lock.
         try { window.socket.shutdownInput(); } catch (IOException ignored) {}
         try { window.socket.shutdownOutput(); } catch (IOException ignored) {}
@@ -727,7 +718,7 @@ public class CoreService extends Service {
 
     /** One window at a time; a new one takes the place of the old, whose socket is closed. */
     private void serve(LocalSocket s) throws IOException {
-        Window window = new Window(s, windowTimer);
+        Window window = new Window(s);
         synchronized (lock) {
             if (stopping) throw new IOException("service stopping");
             Window old;
@@ -830,6 +821,6 @@ public class CoreService extends Service {
         String answer = up
                 ? "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":{}}"
                 : "{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":-32049,\"message\":\"profile_io\",\"data\":{\"kind\":\"profile_io\",\"reason\":\"the wallet process did not start\"}}}";
-        writeWindow(window, source, out -> out.write(answer.getBytes(StandardCharsets.UTF_8)));
+        writeWindow(window, source, WindowOutput.Kind.ANSWER, answer.getBytes(StandardCharsets.UTF_8));
     }
 }

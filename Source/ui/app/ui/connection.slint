@@ -24,6 +24,7 @@ export component WaysToCheck inherits VerticalLayout {
                 ConnectionCheck.try-obfs4 = true;
                 ConnectionCheck.try-snowflake = true;
                 ConnectionCheck.try-webtunnel = true;
+                ConnectionCheck.try-meek = true;
             }
         }
     }
@@ -31,12 +32,14 @@ export component WaysToCheck inherits VerticalLayout {
     if !root.compact: WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
     if !root.compact: WalletCheckBox { enabled: root.enabled; text: @tr("obfs4 bridges"); checked <=> ConnectionCheck.try-obfs4; }
     if !root.compact: WalletCheckBox { enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
+    if !root.compact: WalletCheckBox { enabled: root.enabled; text: "meek"; checked <=> ConnectionCheck.try-meek; }
     if root.compact: HorizontalLayout {
         spacing: 6px;
         WalletCheckBox { enabled: root.enabled; text: @tr("Tor directly"); checked <=> ConnectionCheck.try-direct; }
         WalletCheckBox { enabled: root.enabled; text: "WebTunnel"; checked <=> ConnectionCheck.try-webtunnel; }
         WalletCheckBox { enabled: root.enabled; text: "obfs4"; checked <=> ConnectionCheck.try-obfs4; }
         WalletCheckBox { enabled: root.enabled; text: "Snowflake"; checked <=> ConnectionCheck.try-snowflake; }
+        WalletCheckBox { enabled: root.enabled; text: "meek"; checked <=> ConnectionCheck.try-meek; }
     }
     if ConnectionCheck.try-webtunnel: WalletCheckBox {
         enabled: root.enabled;

@@ -1300,7 +1300,7 @@ export component Dashboard inherits Rectangle {
         setup => { root.link-open = false; Welcome.step = 0; Welcome.open = true; }
         help-title: @tr("How the wallet goes online");
         help-text: "Tor · " + @tr("Transaction broadcast and address payments use Tor.")
-            + "\n\n" + @tr("Bridges") + " · " + @tr("Bridges: obfs4, Snowflake or WebTunnel. Direct bridge downloads need permission.")
+            + "\n\n" + @tr("Bridges") + " · " + @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission.")
             + "\n\nNostr · " + @tr("Messages and payments to contacts. Over Tor it connects after Tor has come up, not at the same time.")
             + "\n\n" + @tr("Relays") + " · " + @tr("Servers that keep Nostr messages. The wallet listens on all of its list; a contact's payment arrives when you share at least one relay.");
         go-back => {
