@@ -20,10 +20,10 @@ export global Theme {
     pure function colours(t: Tint) -> Palette {
         if t == Tint.forest {
             return {
-                bg: #0b1f1d, card: #112f2c, line: #28514c, strong: #5a978e,
-                text: #f6f3e6, muted: #a9c4bd, accent: #d6b43e, ink: #1d1700,
-                low: #143a2c, high: #3a3413, shade: #8a6f1c,
-                disabled: #6a8881,
+                bg: #0a1f15, card: #113021, line: #28543b, strong: #57996f,
+                text: #f3f7ee, muted: #a8c6b1, accent: #a9d68c, ink: #0b2110,
+                low: #0f3d2b, high: #1d4d2a, shade: #3f7f48,
+                disabled: #678a74,
             };
         }
         if t == Tint.day {
@@ -83,7 +83,7 @@ export global Theme {
     out property <color> muted: root.palette.muted;
     out property <color> accent: root.palette.accent;
     out property <color> on-accent: root.palette.ink;
-    // Secondary links and quiet buttons. In Aurora and Forest yellow is kept for
+    // Secondary links and quiet buttons. In Aurora and Forest the accent is kept for
     // the main button, the chosen tab and what waits for the owner.
     out property <color> link: root.aurora || root.tint == Tint.forest ? root.text : root.accent;
     out property <color> soft: root.accent.with-alpha(0.12);
@@ -92,7 +92,7 @@ export global Theme {
     out property <color> disabled-fg: root.palette.disabled;
     // `accent` is for words, frames and small marks, with `on-accent` over it.
     // The main button has a fill, words and an edge of its own.
-    out property <color> accent-fill: root.light ? #f99d1b : root.accent;
+    out property <color> accent-fill: root.light ? #f99d1b : root.tint == Tint.forest ? #7cc576 : root.accent;
     out property <color> on-fill: root.light ? #0b2f40 : root.on-accent;
     out property <color> fill-edge: root.light ? #a86200 : transparent;
     // A stronger tint only on the balance, with opaque stops behind the digits.
