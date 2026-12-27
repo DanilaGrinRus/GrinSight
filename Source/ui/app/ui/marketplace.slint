@@ -907,7 +907,7 @@ component MyListingRow inherits Rectangle {
     background: Theme.bg;
     border-radius: Theme.corner(10px);
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: Theme.frame;
     min-width: 0px;
     TouchArea {
         accessible-role: button;
@@ -993,7 +993,7 @@ component ListingCard inherits Rectangle {
     background: Theme.card;
     border-radius: Theme.corner(16px);
     border-width: 1px;
-    border-color: Theme.line;
+    border-color: Theme.frame;
     min-width: 0px;
     // one layout gives the card its height whichever form it takes
     VerticalLayout {
@@ -1431,7 +1431,7 @@ export component BoardPanel inherits Card {
                     height: parent.height;
                     border-radius: Theme.corner(16px);
                     border-width: 1px;
-                    border-color: Theme.line-strong;
+                    border-color: Theme.frame-strong;
                     background: Theme.card;
                     VerticalLayout {
                         padding: 20px;
@@ -1600,7 +1600,7 @@ component BoardIconPicker inherits VerticalLayout {
             width: 44px;
             height: 44px;
             says: BoardWords.icon-label(item);
-            border-color: item == root.symbol || self.highlighted ? Theme.accent : Theme.line;
+            border-color: item == root.symbol || self.highlighted ? Theme.accent : Theme.frame;
             background: item == root.symbol ? Theme.soft : Theme.card;
             clicked => { root.symbol = item; root.expanded = false; }
             Image {
@@ -2187,9 +2187,9 @@ export component BoardThread inherits Sheet {
             max-width: 480px;
             min-width: 0px;
             border-radius: Theme.corner(12px);
-            background: entry.incoming ? Theme.bg : Theme.accent.with-alpha(0.16);
+            background: entry.incoming ? Theme.bg : Theme.wash(0.16);
             border-width: entry.incoming ? 1px : 0px;
-            border-color: entry.unseen ? Theme.accent.with-alpha(0.55) : Theme.line;
+            border-color: entry.unseen ? Theme.accent.with-alpha(0.55) : Theme.frame;
             VerticalLayout {
                 padding: 10px;
                 spacing: 4px;

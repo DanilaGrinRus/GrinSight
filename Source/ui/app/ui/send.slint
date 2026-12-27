@@ -355,7 +355,7 @@ export component SendSheet inherits Sheet {
                 border-radius: 20px;
                 background: root.to == i ? Theme.text : transparent;
                 border-width: root.to == i ? 0px : 1px;
-                border-color: Theme.line-strong;
+                border-color: Theme.frame-strong;
                 accessible-role: button;
                 accessible-label: name;
                 accessible-checked: root.to == i;
@@ -396,7 +396,7 @@ export component SendSheet inherits Sheet {
         accessible-role: groupbox;
         accessible-label: @tr("To a contact: {} · {}", root.contacts[root.to], root.contact-channel);
         border-width: 1px;
-        border-color: Theme.line;
+        border-color: Theme.frame;
         border-radius: Theme.corner(6px);
         HorizontalLayout {
             padding: 8px;
@@ -407,7 +407,7 @@ export component SendSheet inherits Sheet {
                     width: 30px;
                     height: 30px;
                     border-width: 1px;
-                    border-color: Theme.line-strong;
+                    border-color: Theme.frame-strong;
                     border-radius: Theme.corner(4px);
                     Icon { x: 6px; y: 6px; sign: Icons.outgoing-payment; size: 18px; tint: Theme.text; }
                 }
@@ -699,7 +699,7 @@ export component SendSheet inherits Sheet {
     }
     if root.on2 && root.extra && ((root.to == -2 || root.to == -1) && !root.retrying && !root.listing && root.memo-open): memo-box := Rectangle {
         border-width: 1px;
-        border-color: Theme.line;
+        border-color: Theme.frame;
         border-radius: Theme.corner(8px);
         VerticalLayout {
             padding: 12px;
@@ -738,7 +738,7 @@ export component SendSheet inherits Sheet {
             min-height: Device.phone ? 44px : 36px;
             border-radius: Theme.corner(10px);
             border-width: o.picked ? 2px : 1px;
-            border-color: o.picked ? Theme.accent : Theme.line;
+            border-color: o.picked ? Theme.accent : Theme.frame;
             background: Theme.bg;
             opacity: o.free ? 1 : 0.55;
             HorizontalLayout {
@@ -768,7 +768,7 @@ export component SendSheet inherits Sheet {
     if root.stepped && root.step == 3: Rectangle {
         border-radius: Theme.corner(18px);
         border-width: 1px;
-        border-color: Theme.line;
+        border-color: Theme.frame;
         background: Theme.card;
         VerticalLayout {
             padding: 20px;
@@ -776,7 +776,7 @@ export component SendSheet inherits Sheet {
             HorizontalLayout {
                 spacing: 12px;
                 Rectangle {
-                    width: 44px; height: 44px; border-radius: 22px; background: Theme.text.with-alpha(0.085);
+                    width: 44px; height: 44px; border-radius: 22px; background: Theme.veil(0.085);
                     Icon { x: 11px; y: 11px; sign: root.contact-chosen ? Icons.person : Icons.outgoing-payment; size: 22px; tint: Theme.text; }
                 }
                 VerticalLayout {

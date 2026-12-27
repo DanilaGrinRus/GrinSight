@@ -391,7 +391,7 @@ export component WalletRow inherits Rectangle {
     border-radius: Theme.corner(12px);
     background: root.current ? Theme.soft : touch.has-hover && root.enabled ? Theme.card : transparent;
     border-width: 1px;
-    border-color: root.current ? Theme.line-strong : touch.has-hover && root.enabled ? Theme.line-strong : Theme.line;
+    border-color: root.current ? Theme.frame-strong : touch.has-hover && root.enabled ? Theme.frame-strong : Theme.frame;
     opacity: root.enabled || root.current ? 1 : 0.5;
     accessible-role: button;
     accessible-label: root.says;
@@ -409,7 +409,7 @@ export component WalletRow inherits Rectangle {
                 border-radius: Theme.corner(9px);
                 background: root.current ? Theme.text : transparent;
                 border-width: root.current ? 0px : 1px;
-                border-color: root.adding ? Theme.line : Theme.line-strong;
+                border-color: root.adding ? Theme.frame : Theme.frame-strong;
                 Text {
                     text: root.label;
                     color: root.current ? Theme.bg : Theme.text;

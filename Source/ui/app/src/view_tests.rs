@@ -20,6 +20,12 @@ fn the_view_is_kept_and_changes_no_other_setting() -> Result<(), Box<dyn std::er
     let press = |name: &str| -> Result<(), Box<dyn std::error::Error>> {
         window.set_size(slint::PhysicalSize::new(360, 800));
         crate::keys_tests::draw(&window);
+        // from the simple page the detailed view is one press away
+        if let Some(way) = ElementHandle::find_by_element_id(&app, "SettingsSheet::simple-detailed").next() {
+            assert_eq!(name, "Detailed");
+            way.invoke_accessible_default_action();
+            return Ok(());
+        }
         let option = ElementHandle::find_by_element_id(&app, "ViewChoice::view-option")
             .find(|it| it.accessible_label().is_some_and(|label| label.ends_with(name))).ok_or("no such view")?;
         assert!(option.size().height >= 36., "{name}");
@@ -295,11 +301,12 @@ fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<
     Ok(())
 }
 
-/// Rare settings wait behind one press; one that was changed stays in sight.
+/// The simple settings are one page: it fits without scrolling, every row
+/// leads somewhere, and a setting the owner has changed stays in sight.
 /// Those who come from a version with one view are told once, in a line.
 #[test]
-fn rare_settings_are_one_press_away_and_the_change_is_said_once() -> Result<(), Box<dyn std::error::Error>> {
-    crate::package01_tests::own_process!("view_tests::rare_settings_are_one_press_away_and_the_change_is_said_once");
+fn simple_settings_are_one_page_and_the_change_is_said_once() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::simple_settings_are_one_page_and_the_change_is_said_once");
     let window = crate::keys_tests::window()?;
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("ui.txt");
@@ -307,37 +314,69 @@ fn rare_settings_are_one_press_away_and_the_change_is_said_once() -> Result<(), 
     let app = App::new()?;
     crate::wire_settings(&app, Some(path.clone()));
     app.set_live(true);
+    app.global::<crate::ui::ReleaseNews>().set_available(true);
     app.set_page(1);
     app.show()?;
     let settings = app.global::<Settings>();
     let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let row = |name: &str| by_id(&format!("SettingsSheet::simple-{name}")).ok_or_else(|| format!("no row {name}"));
     let shows = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
-    for width in [360u32, 1280] {
-        // tall enough for the whole section: what is scrolled away is not looked for
-        window.set_size(slint::PhysicalSize::new(width, 2000));
+    for (width, height) in [(360u32, 800u32), (1280, 800)] {
+        app.global::<crate::ui::Device>().set_phone(width == 360);
+        window.set_size(slint::PhysicalSize::new(width, height));
         crate::keys_tests::draw(&window);
         assert!(by_id("ViewNews::view-back").is_some(), "{width}: said after the update");
+        for language in ["en", "ru", "de", "fr", "zh", "ko", "ja", "tr", "es"] {
+            crate::set_language(&app, language);
+            app.set_sheet(16);
+            crate::keys_tests::draw(&window);
+            let (body, inner) = (by_id("Sheet::body-scroll").ok_or("body")?, by_id("Sheet::inner").ok_or("inner")?);
+            assert!(inner.size().height <= body.size().height + 1., "{language}/{width}: {} does not fit in {}", inner.size().height, body.size().height);
+            assert!(by_id("SettingsSheet::category-button").is_none(), "{language}/{width}: no sections");
+            app.set_sheet(0);
+            crate::keys_tests::draw(&window);
+        }
+        crate::set_language(&app, "en");
+        // the pages behind the first one lead back to it
         app.set_sheet(16);
-        crate::keys_tests::draw(&window);
-        // the main screen has a link of the same name: the category is the last one
-        ElementHandle::find_by_accessible_label(&app, "Payments")
-            .filter(|item| matches!(item.accessible_role(), Some(i_slint_backend_testing::AccessibleRole::Button | i_slint_backend_testing::AccessibleRole::RadioButton))).last().ok_or("no payments")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert!(!shows("Always send by hand") && !shows("Show addresses for other networks"), "{width}");
-        assert!(shows("Turn on point of sale mode"), "{width}: the point of sale is not hidden: {:?}",
-            ElementHandle::find_by_element_type_name(&app, "Text").filter_map(|text| text.accessible_label()).collect::<Vec<_>>());
-        by_id("SettingsSheet::more-settings").ok_or("no way to the rest")?.invoke_accessible_default_action();
-        crate::keys_tests::draw(&window);
-        assert!(shows("Always send by hand") && shows("Show addresses for other networks"), "{width}");
-        by_id("SettingsSheet::more-settings").ok_or("no way back")?.invoke_accessible_default_action();
+        for (name, inside) in [("theme", "SettingsSheet::tile"), ("tiles", "SettingsSheet::home-tile"), ("updates", "ReleaseOption::release-check")] {
+            crate::keys_tests::draw(&window);
+            row(name)?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            assert!(by_id(inside).is_some(), "{width}: {name}");
+            assert!(row("theme").is_err(), "{width}: {name}");
+            if !crate::has_focus_item(&app) { app.invoke_hold_back_focus(); }
+            let text: slint::SharedString = slint::platform::Key::Back.into();
+            app.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: text.clone() });
+            app.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text });
+            crate::keys_tests::draw(&window);
+            assert_eq!(app.get_sheet(), 16, "{width}: {name} leads back to the settings");
+            assert!(row("theme").is_ok(), "{width}: {name}");
+        }
+        for (name, sheet) in [("password", 7), ("copy", 28)] {
+            row(name)?.invoke_accessible_default_action();
+            assert_eq!(app.get_sheet(), sheet, "{width}: {name}");
+            app.set_sheet(0);
+            crate::keys_tests::draw(&window);
+            app.set_sheet(16);
+            crate::keys_tests::draw(&window);
+        }
+        assert!(!shows("Always send by hand"), "{width}");
         settings.set_by_hand(true);
         crate::keys_tests::draw(&window);
         assert!(shows("Always send by hand"), "{width}: a changed setting stays in sight");
         settings.set_by_hand(false);
         settings.set_detailed(true);
         crate::keys_tests::draw(&window);
-        assert!(shows("Always send by hand") && by_id("SettingsSheet::more-settings").is_none(), "{width}");
+        assert!(by_id("SettingsSheet::category-button").is_some() && row("theme").is_err(), "{width}");
         settings.set_detailed(false);
+        app.set_sheet(0);
+        // a search opens the section it has found
+        app.global::<Commands>().set_settings_pane(3);
+        app.set_sheet(16);
+        crate::keys_tests::draw(&window);
+        assert!(shows("Always send by hand"), "{width}");
+        assert!(by_id("SettingsSheet::category-button").is_some(), "{width}: the sections");
         app.set_sheet(0);
         crate::keys_tests::draw(&window);
     }

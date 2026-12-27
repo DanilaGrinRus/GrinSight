@@ -12496,11 +12496,14 @@ msgstr "直す"
 msgid "All details"
 msgstr "すべての詳細"
 
-msgid "More settings"
-msgstr "その他の設定"
-
-msgid "Fewer settings"
-msgstr "設定を減らす"
-
 msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
 msgstr "返信が届くと、ウォレットが自動で支払いを確定します。その後は取り消せません。それまでウォレットのロックを解除したままにしてください。"
+
+msgid "Theme"
+msgstr "テーマ"
+
+msgid "Changed by you"
+msgstr "変更した設定"
+
+msgid "Detailed view"
+msgstr "詳細表示"

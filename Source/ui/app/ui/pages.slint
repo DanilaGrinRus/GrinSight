@@ -284,7 +284,7 @@ export component ChatBox inherits VerticalLayout {
         background: root.flat ? transparent : Theme.card;
         border-radius: root.flat ? 0px : Theme.corner(18px);
         border-width: root.flat ? 0px : 1px;
-        border-color: Theme.line;
+        border-color: Theme.frame;
         flick := Flickable {
             // placed by hand: the card takes its size from the layout around
             // it, not from the messages inside
@@ -321,7 +321,7 @@ export component ChatBox inherits VerticalLayout {
                     if l.kind == 1: Rectangle {
                         border-radius: Theme.corner(12px);
                         border-width: 1px;
-                        border-color: Theme.line;
+                        border-color: Theme.frame;
                         background: Theme.bg;
                         HorizontalLayout {
                             padding: 10px;
@@ -351,7 +351,7 @@ export component ChatBox inherits VerticalLayout {
                         max-width: list.width * 0.9;
                         border-radius: Theme.corner(12px);
                         border-width: 1px;
-                        border-color: Theme.line;
+                        border-color: Theme.frame;
                         background: Theme.bg;
                         VerticalLayout {
                             padding: 10px;
@@ -380,7 +380,7 @@ export component ChatBox inherits VerticalLayout {
                         max-width: list.width * 0.9;
                         border-radius: Theme.corner(12px);
                         border-width: 1px;
-                        border-color: l.kind == 4 && !l.mine ? Theme.accent : Theme.line;
+                        border-color: l.kind == 4 && !l.mine ? Theme.accent : Theme.frame;
                         background: Theme.bg;
                         VerticalLayout {
                             padding: 10px;
@@ -412,7 +412,7 @@ export component ChatBox inherits VerticalLayout {
                         // the contact's: an outline in the line colour; the wallet's: filled
                         background: l.mine ? Theme.soft : Theme.bg;
                         border-width: l.mine ? 0px : 1px;
-                        border-color: Theme.line;
+                        border-color: Theme.frame;
                         VerticalLayout {
                             padding: 10px;
                             padding-left: 12px;
@@ -739,7 +739,7 @@ export component ChatPage inherits Rectangle {
                     background: Theme.card.mix(Theme.bg, 0.45);
                     border-radius: Theme.corner(12px);
                     border-width: 1px;
-                    border-color: Theme.line;
+                    border-color: Theme.frame;
                     VerticalLayout {
                         padding: 6px;
                         spacing: 4px;
@@ -975,7 +975,7 @@ export component OpsPage inherits Rectangle {
     private property <bool> hide-asked: false;
     private property <bool> wide: root.width >= 760px;
     background: root.embedded ? Theme.bg : transparent;
-    border-color: Theme.line;
+    border-color: Theme.frame;
     border-width: root.embedded ? 1px : 0px;
     border-radius: root.embedded ? Theme.corner(18px) : 0px;
     pure function seen(op: OpLine) -> bool {
@@ -1051,7 +1051,7 @@ export component OpsPage inherits Rectangle {
             spacing: 12px;
             Rectangle {
                 horizontal-stretch: 1; preferred-width: 1px;
-                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.frame;
                 VerticalLayout { padding: 14px; spacing: 6px;
                     Muted { text: @tr("Received in 30 days"); font-size: 12px; }
                     Text { text: root.came; color: Theme.accent; font-size: 20px; font-weight: 700; overflow: elide; }
@@ -1059,7 +1059,7 @@ export component OpsPage inherits Rectangle {
             }
             Rectangle {
                 horizontal-stretch: 1; preferred-width: 1px;
-                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.frame;
                 VerticalLayout { padding: 14px; spacing: 6px;
                     Muted { text: @tr("Sent in 30 days"); font-size: 12px; }
                     Text { text: root.went; color: Theme.text; font-size: 20px; font-weight: 700; overflow: elide; }
@@ -1067,7 +1067,7 @@ export component OpsPage inherits Rectangle {
             }
             Rectangle {
                 horizontal-stretch: 1; preferred-width: 1px;
-                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: root.tor-failed > 0 ? Theme.warn.with-alpha(0.5) : Theme.line;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: root.tor-failed > 0 ? Theme.warn.with-alpha(0.5) : Theme.frame;
                 VerticalLayout { padding: 14px; spacing: 6px;
                     Muted { text: @tr("Under way"); font-size: 12px; }
                     HorizontalLayout {
@@ -1079,7 +1079,7 @@ export component OpsPage inherits Rectangle {
             }
             Rectangle {
                 horizontal-stretch: 1; preferred-width: 1px;
-                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.line;
+                border-radius: Theme.corner(14px); background: Theme.card; border-width: 1px; border-color: Theme.frame;
                 VerticalLayout { padding: 14px; spacing: 6px;
                     Muted { text: @tr("Hidden in this window:"); font-size: 12px; }
                     HorizontalLayout {
@@ -1127,7 +1127,7 @@ export component OpsPage inherits Rectangle {
             vertical-stretch: 1;
             border-radius: Theme.corner(16px);
             border-width: 1px;
-            border-color: Theme.line;
+            border-color: Theme.frame;
             background: Theme.card.with-alpha(0.6);
             clip: true;
             VerticalLayout {

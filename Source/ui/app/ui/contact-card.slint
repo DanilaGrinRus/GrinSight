@@ -72,7 +72,7 @@ export component ContactCardFace inherits Rectangle {
             spacing: 14px;
             if root.ask: Rectangle {
                 border-radius: Theme.corner(12px);
-                background: Theme.text.with-alpha(0.045);
+                background: Theme.veil(0.045);
                 VerticalLayout {
                     padding: 12px;
                     spacing: 8px;
@@ -100,7 +100,7 @@ export component ContactCardFace inherits Rectangle {
             Rectangle {
                 border-radius: Theme.corner(20px);
                 border-width: 1px;
-                border-color: Theme.line-strong;
+                border-color: Theme.frame-strong;
                 background: @linear-gradient(135deg, Theme.text.mix(Theme.card, 0.055) 0%, Theme.card 55%, Theme.bg 100%);
                 drop-shadow-blur: 18px;
                 drop-shadow-color: Theme.cast;

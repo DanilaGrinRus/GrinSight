@@ -274,6 +274,7 @@ mod tests {
         app.set_page(1);
         app.show()?;
         window.set_size(PhysicalSize::new(360, 2000));
+        settings.set_detailed(true);
         app.set_sheet(16);
         slint::platform::update_timers_and_animations();
         let button = |label: &str| {
@@ -289,14 +290,6 @@ mod tests {
         };
         button("Payments")?.invoke_accessible_default_action();
         slint::platform::update_timers_and_animations();
-        // a rare setting: behind «More settings» in the simple view
-        assert!(ElementHandle::find_by_accessible_label(&app, "Show addresses for other networks").next().is_none());
-        button("More settings")?.invoke_accessible_default_action();
-        slint::platform::update_timers_and_animations();
-        crate::keys_tests::draw(&window);
-        slint::platform::update_timers_and_animations();
-        assert!(button("Fewer settings").is_ok(), "{:?}", ElementHandle::find_by_element_type_name(&app, "Text")
-            .filter_map(|text| text.accessible_label()).collect::<Vec<_>>());
         assert!(!settings.get_other_coins_enabled());
         assert!(button("Receive other coins").is_err());
         // The choices of Settings are rows with a switch

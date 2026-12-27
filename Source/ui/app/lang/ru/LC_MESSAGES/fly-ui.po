@@ -6524,11 +6524,14 @@ msgstr "Исправить"
 msgid "All details"
 msgstr "Все подробности"
 
-msgid "More settings"
-msgstr "Ещё настройки"
-
-msgid "Fewer settings"
-msgstr "Скрыть редкие настройки"
-
 msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
 msgstr "Кошелёк подтвердит платёж сам, когда придёт ответ. После этого отменить его будет нельзя. До этого не закрывайте кошелёк."
+
+msgid "Theme"
+msgstr "Тема"
+
+msgid "Changed by you"
+msgstr "Вы изменили"
+
+msgid "Detailed view"
+msgstr "Подробный вид"

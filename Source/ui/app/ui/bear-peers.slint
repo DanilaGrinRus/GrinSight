@@ -189,7 +189,7 @@ export component BearPeers inherits VerticalLayout {
     if root.rows.length == 0 && root.status == "": Muted { text: root.busy && PeerTools.route == "" ? @tr("Checking peers…") : @tr("No connected peers."); }
 
     if root.rows.length > 0: Rectangle {
-        border-radius: 14px; border-color: Theme.line; border-width: 1px; background: Theme.card;
+        border-radius: 14px; border-color: Theme.frame; border-width: 1px; background: Theme.card;
         VerticalLayout {
             padding: 1px;
             if root.wide: Rectangle {

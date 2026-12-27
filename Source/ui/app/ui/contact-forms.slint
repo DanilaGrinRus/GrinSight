@@ -27,7 +27,7 @@ component ContactChannelsV2 inherits Rectangle {
     in property <bool> has-i2p;
     in property <string> grin;
     in property <bool> invited;
-    border-width: 1px; border-color: Theme.line; background: Theme.text.with-alpha(0.045); border-radius: Theme.corner(12px);
+    border-width: 1px; border-color: Theme.frame; background: Theme.veil(0.045); border-radius: Theme.corner(12px);
     VerticalLayout {
         padding: 10px; spacing: 6px;
         ContactChannelV2 { title: "Nostr"; sign: Icons.send; note: @tr("Relays") + " · " + root.relay-count; }
@@ -139,7 +139,7 @@ export component ContactPreviewV2 inherits Sheet {
     HorizontalLayout {
         spacing: 10px;
         Rectangle {
-            width: 42px; height: 42px; border-radius: 21px; background: Theme.text.with-alpha(0.045);
+            width: 42px; height: 42px; border-radius: 21px; background: Theme.veil(0.045);
             Icon { size: 22px; x: 10px; y: 10px; sign: Icons.contact-card; tint: Theme.text; }
         }
         VerticalLayout {
@@ -602,7 +602,7 @@ export component ContactIssueV2 inherits Sheet {
         if root.publishable: Field { label: @tr("Name"); text <=> root.public-name; enabled: !root.busy; }
         if !root.publishable: Field { label: @tr("Name"); text <=> root.personal-name; enabled: !root.busy; }
         Rectangle {
-            border-radius: Theme.corner(12px); border-width: 1px; border-color: Theme.line; background: Theme.card;
+            border-radius: Theme.corner(12px); border-width: 1px; border-color: Theme.frame; background: Theme.card;
             VerticalLayout {
                 padding: 10px; spacing: 5px;
                 ContactChannelV2 { title: "Nostr"; sign: Icons.send; note: @tr("Key and relays"); present: root.selected != 0 && root.relays.length > 0; }
@@ -876,8 +876,8 @@ export component ContactSheet inherits Sheet {
             if root.can-compare && !root.checked && !root.mismatch-reported && root.phrase == 2: Rectangle {
                 border-radius: Theme.corner(10px);
                 border-width: 1px;
-                border-color: Theme.line-strong;
-                background: Theme.text.with-alpha(0.045);
+                border-color: Theme.frame-strong;
+                background: Theme.veil(0.045);
                 VerticalLayout {
                     padding: 10px;
                     spacing: 6px;

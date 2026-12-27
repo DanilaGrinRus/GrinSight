@@ -38,7 +38,7 @@ component LogFilter inherits Btn {
         Rectangle {
             background: Theme.card;
             border-radius: Theme.corner(12px);
-            border-color: Theme.line;
+            border-color: Theme.frame;
             border-width: 1px;
             VerticalLayout {
                 padding: 5px;
@@ -323,7 +323,7 @@ export component BearMap inherits Rectangle {
             property <color> ink-color: parent.ink;
             property <bool> via-tor: parent.tor;
             x: root.side; y: root.gap * i + (root.small ? 4px : 6px); width: root.width - self.x; height: root.gap - (root.small ? 8px : 12px);
-            border-radius: 10px; border-width: 1px; border-color: tap.has-hover ? parent.ink : Theme.line;
+            border-radius: 10px; border-width: 1px; border-color: tap.has-hover ? parent.ink : Theme.frame;
             background: tap.has-hover ? Theme.soft : item.route == "" ? Theme.bg : Theme.card;
             accessible-role: button; accessible-label: item.title + " " + item.status
                 + (i == 3 && !row.changeable && item.route != "" ? " · " + row.route-label : "");

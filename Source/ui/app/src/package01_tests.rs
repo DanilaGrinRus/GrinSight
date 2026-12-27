@@ -461,6 +461,7 @@ fn the_till_and_the_miners_have_tiles_that_turn_them_on() -> Result<(), Box<dyn 
     let saved = std::rc::Rc::new(std::cell::Cell::new(0));
     let count = saved.clone();
     settings.on_save(move || { count.set(count.get() + 1); true });
+    settings.set_detailed(true);
     for (width, phone) in [(1280, false), (360, true)] {
         app.global::<crate::ui::Device>().set_phone(phone);
         window.set_size(PhysicalSize::new(width, 900));
@@ -622,6 +623,7 @@ fn output_rescan_is_by_the_balance_and_requires_confirmation() -> Result<(), Box
             app.set_search_submitting(true);
         }
     });
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_sheet(16);
     button(&app, "Recovery")?.invoke_accessible_default_action();
     assert!(button(&app, "Rescan old wallet outputs").is_err());
@@ -663,6 +665,7 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
     app.set_live(true);
     app.set_identity_made(true);
     app.set_page(1);
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_sheet(16);
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 960));
@@ -700,6 +703,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
     app.set_live(true);
     app.set_checkpoint_files_available(true);
     app.global::<ReleaseNews>().set_available(true);
+    app.global::<crate::ui::Settings>().set_detailed(true);
     let path = format!(r"C:\fixture\{}\profile.json", "wallet0".repeat(30));
     app.set_files_path(path.clone().into());
     app.set_guard_path(r"C:\fixture\guard".into());
@@ -914,6 +918,7 @@ fn connection_check_keeps_the_underlying_settings_visible_after_stop() -> Result
         }
     });
 
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_sheet(16);
     // the page under the settings has a way named the same: the one of the settings is drawn last
     ElementHandle::find_by_accessible_label(&app, "Connection")

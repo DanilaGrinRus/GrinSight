@@ -12496,11 +12496,14 @@ msgstr "Düzelt"
 msgid "All details"
 msgstr "Tüm ayrıntılar"
 
-msgid "More settings"
-msgstr "Diğer ayarlar"
-
-msgid "Fewer settings"
-msgstr "Daha az ayar"
-
 msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
 msgstr "Yanıt gelince cüzdan ödemeye kendisi izin verir. Bundan sonra ödeme iptal edilemez. O zamana kadar cüzdanın kilidini açık tutun."
+
+msgid "Theme"
+msgstr "Tema"
+
+msgid "Changed by you"
+msgstr "Sizin değiştirdikleriniz"
+
+msgid "Detailed view"
+msgstr "Ayrıntılı görünüm"

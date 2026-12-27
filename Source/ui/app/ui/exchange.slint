@@ -75,7 +75,7 @@ component ExchangeStages inherits HorizontalLayout {
         horizontal-stretch: 1;
         border-width: 1px;
         border-radius: Theme.corner(10px);
-        border-color: Marketplace.exchange-progress == stage.index ? Theme.accent : Theme.line;
+        border-color: Marketplace.exchange-progress == stage.index ? Theme.accent : Theme.frame;
         background: Theme.bg;
         MarketText {
             text: stage.title + (stage.index == 1 && Marketplace.exchange-deposit-confirmed ? " ✓"
@@ -275,7 +275,7 @@ component TapeView inherits VerticalLayout {
             height: 84px;
             border-radius: Theme.corner(8px);
             border-width: 1px;
-            border-color: Theme.line;
+            border-color: Theme.frame;
             background: Theme.bg;
             accessible-role: text;
             accessible-label: @tr("Price of the latest trades");
@@ -1405,7 +1405,7 @@ export component ExchangePanel inherits Card {
         if Marketplace.exchange-enabled && Marketplace.quotes.length > 0: Rectangle {
             border-radius: Theme.corner(10px);
             border-width: 1px;
-            border-color: Theme.line;
+            border-color: Theme.frame;
             background: Theme.bg;
             VerticalLayout {
                 padding: 10px;
@@ -1589,7 +1589,7 @@ export component ExchangeSheet inherits Sheet {
             Segment {
                 text: @tr("Order book");
                 selected: root.part == 1;
-                border-color: self.selected ? Theme.line : transparent;
+                border-color: self.selected ? Theme.frame : transparent;
                 clicked => { root.part = 1; }
             }
             Segment {

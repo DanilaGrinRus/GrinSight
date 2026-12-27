@@ -38,7 +38,7 @@ component PersonRow inherits Rectangle {
     in property <bool> show: true;
     callback pick();
     height: !root.show ? 0px : root.detail == "" ? 44px : root.multiline ? max(62px, body.preferred-height + 12px) : 62px;
-    background: root.chosen ? Theme.card : hit.has-hover ? Theme.text.with-alpha(0.06) : transparent;
+    background: root.chosen ? Theme.card : hit.has-hover ? Theme.veil(0.06) : transparent;
     border-width: root.chosen ? 1px : 0px;
     border-radius: 12px; border-color: Theme.muted;
     accessible-role: button; accessible-enabled: root.usable; accessible-label: root.label + (root.detail == "" ? "" : " · " + root.detail);
@@ -49,7 +49,7 @@ component PersonRow inherits Rectangle {
             alignment: center;
             if root.sign != "": Icon { sign: root.sign; tint: root.destructive ? Theme.failure : root.initial == "" ? Theme.accent : Theme.muted; size: 19px; }
             if root.initial != "": Rectangle {
-                width: 36px; height: 36px; border-radius: 18px; background: Theme.text.with-alpha(0.09);
+                width: 36px; height: 36px; border-radius: 18px; background: Theme.veil(0.09);
                 Text { text: root.initial; color: Theme.text; horizontal-alignment: center; vertical-alignment: center; }
             }
         }
@@ -199,7 +199,7 @@ export component PaymentMethods inherits VerticalLayout {
 }
 
 component BookGroup inherits Rectangle {
-    border-width: 1px; border-color: Theme.line; border-radius: 12px; background: Theme.card;
+    border-width: 1px; border-color: Theme.frame; border-radius: 12px; background: Theme.card;
     in property <string> heading;
     VerticalLayout {
         padding: 10px;
@@ -369,7 +369,7 @@ export component PeoplePage inherits Rectangle {
             if root.tab != 2: search := Rectangle {
                 init => { root.search-bottom = self.y + self.height + 4px; }
                 changed y => { root.search-bottom = self.y + self.height + 4px; }
-                height: 46px; border-radius: 12px; border-width: 1px; border-color: Theme.line; background: Theme.bg;
+                height: 46px; border-radius: 12px; border-width: 1px; border-color: Theme.frame; background: Theme.bg;
                 HorizontalLayout {
                     padding-left: 12px; padding-right: 2px; spacing: 0px;
                     VerticalLayout {
@@ -554,7 +554,7 @@ export component PeoplePage inherits Rectangle {
                                 horizontal-stretch: 1; min-width: 0px;
                                 alignment: root.compact ? center : start; spacing: 10px;
                                 Rectangle {
-                                    height: 60px; width: 60px; background: Theme.text.with-alpha(0.09); border-radius: 30px;
+                                    height: 60px; width: 60px; background: Theme.veil(0.09); border-radius: 30px;
                                     Text { text: root.contacts[root.selected].initial; color: Theme.text; font-size: 24px; horizontal-alignment: center; vertical-alignment: center; }
                                 }
                                 if !root.compact: VerticalLayout {
@@ -651,7 +651,7 @@ export component PeoplePage inherits Rectangle {
             width: root.filters && !root.compact ? min(430px, root.width * 0.4) - 24px : min(450px, parent.width); height: min(parent.height, content.preferred-height + 28px);
             x: root.filters && !root.compact ? 12px : (parent.width - self.width) / 2;
             y: root.compact ? parent.height - self.height : root.filters ? min(parent.height - self.height, root.search-bottom) : (parent.height - self.height) / 2;
-            background: Theme.card; border-color: Theme.line; border-width: 1px; border-radius: 16px;
+            background: Theme.card; border-color: Theme.frame; border-width: 1px; border-radius: 16px;
             TouchArea {}
             ScrollView {
                 x: 12px; width: parent.width - 24px; y: 12px; height: parent.height - 24px;

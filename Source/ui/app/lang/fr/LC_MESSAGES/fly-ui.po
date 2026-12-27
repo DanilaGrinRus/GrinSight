@@ -12496,11 +12496,14 @@ msgstr "Corriger"
 msgid "All details"
 msgstr "Tous les détails"
 
-msgid "More settings"
-msgstr "Plus de réglages"
-
-msgid "Fewer settings"
-msgstr "Moins de réglages"
-
 msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
 msgstr "Le portefeuille validera lui-même le paiement à l’arrivée de la réponse. Ensuite, il ne pourra plus être annulé. D’ici là, gardez le portefeuille déverrouillé."
+
+msgid "Theme"
+msgstr "Thème"
+
+msgid "Changed by you"
+msgstr "Modifié par vous"
+
+msgid "Detailed view"
+msgstr "Vue détaillée"

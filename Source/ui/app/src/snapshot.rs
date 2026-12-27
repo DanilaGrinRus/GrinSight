@@ -1518,7 +1518,7 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
             };
             shot("1-main")?;
             // a window opened over another returns to it: each is closed first
-            for (sheet, what) in [(1, "2-send"), (4, "3-receive")] {
+            for (sheet, what) in [(1, "2-send"), (4, "3-receive"), (16, "7-settings")] {
                 app.set_sheet(sheet);
                 shot(what)?;
                 app.set_sheet(0);
@@ -1526,6 +1526,9 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
                 assert_eq!(app.get_sheet(), 0, "{name} {width} {what}");
             }
             app.global::<crate::ui::Settings>().set_detailed(true);
+            app.set_sheet(16);
+            shot("8-settings-detailed")?;
+            app.set_sheet(0);
             check.set_center_open(true);
             shot("4-map")?;
             check.set_center_open(false);
@@ -1538,6 +1541,7 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
             market.set_exchange_open(true);
             shot("6-exchange")?;
             market.set_exchange_open(false);
+            app.global::<crate::ui::Settings>().set_detailed(false);
         }
     }
     Ok(())

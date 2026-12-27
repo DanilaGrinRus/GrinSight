@@ -3671,6 +3671,7 @@ fn aurora_is_selectable_and_reversible() -> Result<(), Box<dyn std::error::Error
         app.set_wallet_name("Демо".into());
         app.set_network("TESTNET".into());
         screen.window.set_size(PhysicalSize::new(u32::from(width), if width == 360 { 780 } else { 900 }));
+        app.global::<crate::ui::Settings>().set_detailed(true);
         app.set_sheet(16);
         screen.paint(width);
         let capture = |colour: &str, name: &str| -> Result<(), String> {

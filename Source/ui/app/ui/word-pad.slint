@@ -18,7 +18,7 @@ component PadKey inherits Rectangle {
     border-radius: Theme.corner(8px);
     border-width: 1px;
     border-color: root.offered ? Theme.accent : Theme.line;
-    background: touch.pressed ? Theme.accent.with-alpha(0.35) : Theme.card;
+    background: touch.pressed ? Theme.wash(0.35) : Theme.card;
     opacity: root.enabled ? 1 : 0.45;
     accessible-role: button;
     accessible-label: root.says != "" ? root.says : root.sign;

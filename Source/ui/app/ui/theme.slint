@@ -28,10 +28,10 @@ export global Theme {
         }
         if t == Tint.day {
             return {
-                bg: #f5ecc2, card: #fffaf0, line: #dccf9f, strong: #8a7f5a,
-                text: #0b2f40, muted: #4d6069, accent: #064f6e, ink: #fffaf0,
-                low: #efe3ad, high: #fbdca8, shade: #a86200,
-                disabled: #717c7e,
+                bg: #f4ead0, card: #fbf5e3, line: #e6d8b2, strong: #85794f,
+                text: #0b2f40, muted: #4a5b63, accent: #064f6e, ink: #fffaf0,
+                low: #f0e4c4, high: #f7e3ba, shade: #a86200,
+                disabled: #727b7a,
             };
         }
         if t == Tint.aurora {
@@ -61,11 +61,11 @@ export global Theme {
         : root.aurora
         ? @linear-gradient(61deg, root.palette.low, #11353a 18%, #101e2e 43%, #151a2c 61%, #2d2549 83%, root.palette.high)
         : @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high);
-    out property <brush> glass: root.light ? @linear-gradient(111deg, #ffffff66, #ffffff38 38%, #ffffff4d 76%, #ffffff66)
+    out property <brush> glass: root.light ? root.card.with-alpha(0.7)
         : root.aurora
         ? @linear-gradient(111deg, #c4ffef1e, #bbcfea0b 35%, #b9aeff12 75%, #eeeaff1a)
         : @linear-gradient(111deg, #ffffff10, #ffffff06 38%, #ffffff0b 76%, root.accent.with-alpha(0.075));
-    out property <brush> rail: root.light ? @linear-gradient(108deg, #ffffff59, #ffffff33 70%, #ffffff1a)
+    out property <brush> rail: root.light ? root.card.with-alpha(0.55)
         : root.aurora
         ? @linear-gradient(105deg, #e6fff923, #b8f5ff09 65%, #0c1a3033)
         : @linear-gradient(108deg, root.accent.with-alpha(0.085), #ffffff07 70%, #0000000e);
@@ -86,7 +86,23 @@ export global Theme {
     // Secondary links and quiet buttons. In Aurora and Forest the accent is kept for
     // the main button, the chosen tab and what waits for the owner.
     out property <color> link: root.aurora || root.tint == Tint.forest ? root.text : root.accent;
-    out property <color> soft: root.accent.with-alpha(0.12);
+    // Light washes. On the dark themes they are thin layers of the accent and of
+    // the words; on the light one both would turn grey, so it has a warm colour.
+    private property <color> warmth: #efdcae;
+    public pure function wash(strength: float) -> color {
+        return root.light ? root.warmth.with-alpha(min(1, strength * 8)) : root.accent.with-alpha(strength);
+    }
+    public pure function veil(strength: float) -> color {
+        return root.light ? root.warmth.with-alpha(min(1, strength * 9)) : root.text.with-alpha(strength);
+    }
+    out property <color> soft: root.wash(0.12);
+    // The light theme tells a panel and a button from the page by their fill
+    out property <color> frame: root.light ? transparent : root.line;
+    out property <color> frame-strong: root.light ? root.line : root.line-strong;
+    out property <color> chosen-edge: root.light ? transparent : root.accent.with-alpha(0.35);
+    out property <color> button-edge: root.light ? transparent : root.line-strong;
+    out property <color> button-fill: root.light ? root.warmth : transparent;
+    out property <color> button-raised: root.light ? root.warmth : root.card;
     out property <color> line-strong: root.palette.strong;
     out property <color> disabled-bg: root.card.mix(root.bg, 0.3);
     out property <color> disabled-fg: root.palette.disabled;
@@ -94,7 +110,7 @@ export global Theme {
     // The main button has a fill, words and an edge of its own.
     out property <color> accent-fill: root.light ? #f99d1b : root.tint == Tint.forest ? #7cc576 : root.accent;
     out property <color> on-fill: root.light ? #0b2f40 : root.on-accent;
-    out property <color> fill-edge: root.light ? #a86200 : transparent;
+    out property <color> fill-edge: transparent;
     // A stronger tint only on the balance, with opaque stops behind the digits.
     out property <brush> balance-panel: root.light ? @linear-gradient(113deg, root.card, root.card)
         : root.aurora
@@ -109,7 +125,7 @@ export global Theme {
     out property <color> state-ok: root.light ? #0a6e44 : #3DDC97;
     out property <color> outgoing: root.light ? #4d6069 : #c5cedb;
     out property <color> state-busy: root.light ? #0a62a8 : #5AB0FF;
-    out property <color> state-alert: root.light ? #a84400 : #FF8A3D;
+    out property <color> state-alert: root.light ? #9f4000 : #FF8A3D;
     out property <color> state-off: root.muted;
     out property <string> caution: "!  ";
     out property <color> failure: root.light ? #b3262f : #FF9A9E;
@@ -145,11 +161,11 @@ export global Theme {
     out property <color> brand-shine: root.light ? root.accent : #FFF6CC;
     out property <color> words-shine: root.light ? root.text : #FFFFFF;
     // the dimmed page under a window
-    out property <color> scrim: root.light ? #0b2f4066 : #000000a0;
-    out property <color> scrim-deep: root.light ? #0b2f4080 : #000000b0;
-    out property <color> scrim-popover: root.light ? #0b2f4059 : #00000099;
-    out property <color> scrim-ways: root.light ? #0b2f4059 : #05060899;
-    out property <color> window-edge: root.aurora ? root.line-strong : root.line;
+    out property <color> scrim: root.light ? #3a2c1066 : #000000a0;
+    out property <color> scrim-deep: root.light ? #3a2c1080 : #000000b0;
+    out property <color> scrim-popover: root.light ? #3a2c1059 : #00000099;
+    out property <color> scrim-ways: root.light ? #3a2c1059 : #05060899;
+    out property <color> window-edge: root.aurora ? root.line-strong : root.frame;
     out property <color> wave: root.aurora ? #cdb6ff : root.accent;
     // shadows under floating panels
     out property <color> cast: root.light ? #0b2f4026 : #00000066;

@@ -148,7 +148,7 @@ export component AddressBookWindow inherits Window {
                             visible: self.matches;
                             height: self.matches ? 60px : 0px;
                             border-radius: Theme.corner(12px);
-                            background: row-touch.has-hover ? Theme.text.with-alpha(0.08) : Theme.card;
+                            background: row-touch.has-hover ? Theme.veil(0.08) : Theme.card;
                             accessible-role: button;
                             accessible-label: c.name;
                             accessible-action-default => { root.chat(i); }
@@ -214,12 +214,12 @@ export component AddressBookWindow inherits Window {
                             visible: self.matches;
                             height: self.matches ? 62px : 0px;
                             border-radius: Theme.corner(12px);
-                            background: person-touch.has-hover ? Theme.text.with-alpha(0.08) : Theme.card;
+                            background: person-touch.has-hover ? Theme.veil(0.08) : Theme.card;
                             person-touch := TouchArea { mouse-cursor: pointer; }
                             if self.matches: HorizontalLayout {
                                 padding: 8px;
                                 spacing: 12px;
-                                VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.text.with-alpha(0.08); Icon { x: 8px; y: 8px; sign: Icons.person; size: 20px; tint: Theme.muted; } } }
+                                VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.veil(0.08); Icon { x: 8px; y: 8px; sign: Icons.person; size: 20px; tint: Theme.muted; } } }
                                 VerticalLayout {
                                     alignment: center;
                                     horizontal-stretch: 1;
@@ -267,13 +267,13 @@ export component AddressBookWindow inherits Window {
                     border-radius: Theme.corner(14px);
                     background: Theme.card;
                     border-width: 1px;
-                    border-color: Theme.line;
+                    border-color: Theme.frame;
                     VerticalLayout {
                         padding: 12px;
                         spacing: 8px;
                         HorizontalLayout {
                             spacing: 12px;
-                            Rectangle { width: 40px; height: 40px; border-radius: 20px; background: Theme.text.with-alpha(0.08); Text { text: "G"; color: Theme.text; font-size: 17px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } }
+                            Rectangle { width: 40px; height: 40px; border-radius: 20px; background: Theme.veil(0.08); Text { text: "G"; color: Theme.text; font-size: 17px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } }
                             VerticalLayout {
                                 alignment: center;
                                 horizontal-stretch: 1;
@@ -312,7 +312,7 @@ export component AddressBookWindow inherits Window {
                                 padding-left: 8px;
                                 padding-right: 8px;
                                 spacing: 12px;
-                                VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.text.with-alpha(0.08); Text { text: "G"; color: Theme.text; font-size: 15px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } } }
+                                VerticalLayout { alignment: center; Rectangle { width: 36px; height: 36px; border-radius: 18px; background: Theme.veil(0.08); Text { text: "G"; color: Theme.text; font-size: 15px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; } } }
                                 VerticalLayout {
                                     alignment: center;
                                     horizontal-stretch: 1;

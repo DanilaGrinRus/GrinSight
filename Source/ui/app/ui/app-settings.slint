@@ -12,7 +12,7 @@ import { ConnectionCheck } from "connection.slint";
 import { Commands } from "flow.slint";
 import { Marketplace, BackupStatus } from "marketplace.slint";
 import { SyncRow } from "app-types.slint";
-import { RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns } from "setting-rows.slint";
+import { Switch, RowGroup, RowLine, SwitchRow, LinkRow, NavItem, RowSigns } from "setting-rows.slint";
 
 // The whole path of following the chain, with the wallet's own numbers (О14).
 // O73: the numbers of synchronisation, in a window of their own; what the
@@ -370,6 +370,9 @@ export component SettingsSaveError inherits VerticalLayout {
 
 export enum SettingsCategory { appearance, security, network, payments, recovery, updates }
 
+// The simple view: one page of what is looked for, and the few pages behind it
+enum SimplePage { list, colour, tiles, updates }
+
 export component SettingsSheet inherits Sheet {
     in property <bool> wallet-page;
     in property <bool> auto-on;
@@ -413,7 +416,7 @@ export component SettingsSheet inherits Sheet {
     // The line asked for one part of the settings
     init => {
         if Commands.settings-pane >= 0 {
-            root.more-rows = true;
+            root.asked = true;
             root.category = Commands.settings-pane == 1 ? SettingsCategory.security
                 : Commands.settings-pane == 2 ? SettingsCategory.network
                 : Commands.settings-pane == 3 ? SettingsCategory.payments
@@ -422,19 +425,28 @@ export component SettingsSheet inherits Sheet {
         }
         Commands.settings-pane = -1;
     }
-    // Simple view: settings rarely needed wait at the end of their section.
-    // One that the owner has changed is always in sight, and a search that
-    // leads here opens them all.
-    private property <bool> more-rows;
-    private property <bool> all-rows: Settings.detailed || root.more-rows;
-    private property <bool> rare-here: root.category == SettingsCategory.network ? ConnectionCheck.available && !ConnectionCheck.blocked
-        : root.category == SettingsCategory.payments ? !Settings.by-hand || (root.live && !Settings.other-coins-enabled)
-        : root.category == SettingsCategory.recovery ? root.live && (root.checkpoint-has-waypoint || root.checkpoint-can-decline || root.checkpoint-can-retry) : false;
+    // The simple view has a page of its own. Whoever came by a search or from
+    // the payments sees the sections, as in the detailed view.
+    private property <bool> asked: root.show-payments;
+    private property <bool> full: Settings.detailed || root.asked;
+    private property <SimplePage> page: SimplePage.list;
+    private property <bool> direct: !ConnectionCheck.sync-over-tor || ConnectionCheck.nostr-direct || Lamps.nostr-route == "direct"
+        || (Marketplace.board-enabled && Marketplace.board-route == "direct")
+        || (Marketplace.exchange-enabled && Marketplace.exchange-route == "direct")
+        || (Glaux.enabled && Glaux.route != "i2p");
+    // A setting that the owner has changed stays in sight
+    private property <bool> changed-any: Settings.by-hand || !Settings.auto-finalize-contacts || !Settings.compare-new || Settings.notices-muted
+        || Settings.screenshots-allowed || ConnectionCheck.blocked || Settings.renderer-software
+        || (root.live && (Settings.till-enabled || Settings.miner-enabled || Settings.other-coins-enabled));
     private property <bool> more-copies;
     private property <bool> narrow: root.width < 670px;
     private property <int> category-columns: !root.narrow ? 1 : root.width < 500px ? 2 : 3;
-    title: @tr("Settings");
-    card-width: 820px;
+    title: root.full || root.page == SimplePage.list ? @tr("Settings")
+        : root.page == SimplePage.colour ? @tr("Theme") : root.page == SimplePage.tiles ? @tr("Home tiles") : @tr("Updates");
+    card-width: root.full ? 820px : 460px;
+    back-label: !root.full && root.page != SimplePage.list ? @tr("Settings") : "";
+    back-navigates: root.back-label != "";
+    go-back => { root.page = SimplePage.list; }
     row-spacing: 10px;
     close-icon: true;
 
@@ -448,11 +460,11 @@ export component SettingsSheet inherits Sheet {
         VerticalLayout {
             row: 0;
             col: 0;
-            preferred-width: root.narrow ? 0px : 200px;
-            max-width: root.narrow ? 10000px : 200px;
+            preferred-width: root.narrow || !root.full ? 0px : 200px;
+            max-width: root.narrow ? 10000px : root.full ? 200px : 0px;
             horizontal-stretch: root.narrow ? 1 : 0;
             alignment: start;
-            GridLayout {
+            if root.full: GridLayout {
                 spacing: 6px;
                 for item[i] in [
                     { label: @tr("Appearance"), pane: SettingsCategory.appearance, sign: RowSigns.palette, state: Theme.tint-label + " · " + Settings.language.to-uppercase() },
@@ -470,7 +482,7 @@ export component SettingsSheet inherits Sheet {
                     state: item.state;
                     selected: root.category == item.pane;
                     horizontal-stretch: 1;
-                    clicked => { root.category = item.pane; root.more-rows = false; }
+                    clicked => { root.category = item.pane; }
                 }
             }
         }
@@ -483,12 +495,55 @@ export component SettingsSheet inherits Sheet {
             alignment: start;
             spacing: 16px;
 
-            // ── Appearance
-            if root.category == SettingsCategory.appearance: VerticalLayout {
-                spacing: 16px;
-                ViewChoice { }
+            // ── The simple view
+            if !root.full && root.page == SimplePage.list: VerticalLayout {
+                spacing: 12px;
+                if Settings.renderer-safe-mode: Muted {
+                    text: Theme.caution + @tr("After two failed starts, this window is running without the GPU.");
+                    color: Theme.warn;
+                }
                 RowGroup {
-                    caption: @tr("Colour");
+                    simple-theme := LinkRow { title: @tr("Theme"); value: Theme.tint-label; clicked => { root.page = SimplePage.colour; } }
+                    RowLine { }
+                    simple-language := LinkRow { title: @tr("Language"); value: Settings.language.to-uppercase(); clicked => { Settings.choose-language = true; } }
+                    RowLine { }
+                    simple-tiles := LinkRow { title: @tr("Home tiles"); clicked => { root.page = SimplePage.tiles; } }
+                }
+                RowGroup {
+                    simple-password := LinkRow { title: @tr("Password and words"); clicked => { root.open(7); } }
+                    RowLine { }
+                    simple-copy := LinkRow { title: @tr("Save a copy"); detail: root.copy-note; clicked => { if !root.book-busy { root.open(28); } } }
+                }
+                RowGroup {
+                    simple-connection := LinkRow { title: @tr("Connection"); value: root.direct ? @tr("Directly") : "Tor"; clicked => { root.network-center(); } }
+                    if ReleaseNews.available: RowLine { }
+                    if ReleaseNews.available: simple-updates := LinkRow { title: @tr("Updates"); value: ReleaseNews.enabled ? @tr("On") : @tr("Off"); clicked => { root.page = SimplePage.updates; } }
+                }
+                if root.changed-any: RowGroup {
+                    caption: @tr("Changed by you");
+                    if root.live && Settings.till-enabled: LinkRow { title: @tr("Open the point of sale"); clicked => { root.open(29); } }
+                    if root.live && Settings.miner-enabled: LinkRow { title: @tr("Open miner payouts"); clicked => { root.open(30); } }
+                    if root.live && Settings.other-coins-enabled: LinkRow { title: @tr("Receive other coins"); clicked => { root.open(24); } }
+                    if Settings.by-hand: SwitchRow { title: @tr("Always send by hand"); on: true; toggled(v) => { Settings.by-hand = v; Settings.save(); } }
+                    if !Settings.auto-finalize-contacts: SwitchRow { title: @tr("Confirm contacts' replies automatically"); on: false; toggled(v) => { Settings.auto-finalize-contacts = v; Settings.save(); } }
+                    if !Settings.compare-new: SwitchRow { title: @tr("Compare the check code with a new contact"); on: false; toggled(v) => { Settings.compare-new = v; Settings.save(); } }
+                    if Settings.notices-muted: SwitchRow { title: @tr("Notices on"); on: false; toggled(v) => { Settings.notices-muted = !v; Settings.save(); } }
+                    if Settings.screenshots-switch && Settings.screenshots-allowed: SwitchRow { title: @tr("Allow screenshots"); on: true; toggled(v) => { Settings.screenshots-allowed = v; Settings.save(); } }
+                    if ConnectionCheck.available && ConnectionCheck.blocked: SwitchRow { title: @tr("Start with bridges where Tor is blocked"); on: true; toggled(v) => { ConnectionCheck.choose(v, false); } }
+                    if Settings.renderer-available && Settings.renderer-software: LinkRow { title: @tr("Rendering"); value: @tr("Without GPU"); clicked => { root.category = SettingsCategory.appearance; root.asked = true; } }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    simple-detailed := Btn { kind: text; link-arrow: false; text: @tr("Detailed view"); clicked => { Settings.detailed = true; Settings.view-news = false; Settings.save(); } }
+                }
+            }
+
+            // ── Appearance
+            if root.full ? root.category == SettingsCategory.appearance : root.page == SimplePage.colour || root.page == SimplePage.tiles: VerticalLayout {
+                spacing: 16px;
+                if root.full: ViewChoice { }
+                if root.full || root.page == SimplePage.colour: RowGroup {
+                    caption: root.full ? @tr("Colour") : "";
                     GridLayout {
                         padding: 8px;
                         spacing: 8px;
@@ -503,7 +558,7 @@ export component SettingsSheet inherits Sheet {
                             border-radius: Theme.corner(12px);
                             background: Theme.tint == t ? Theme.soft : Theme.bg;
                             border-width: 1px;
-                            border-color: Theme.tint == t ? Theme.accent.with-alpha(0.7) : Theme.line;
+                            border-color: Theme.tint == t ? Theme.accent.with-alpha(0.7) : Theme.frame;
                             accessible-role: button;
                             accessible-label: self.label;
                             accessible-checked: Theme.tint == t;
@@ -528,9 +583,9 @@ export component SettingsSheet inherits Sheet {
                         }
                     }
                 }
-                if Settings.renderer-available: RendererChoice { }
-                RowGroup {
-                    caption: @tr("Home tiles");
+                if root.full && Settings.renderer-available: RendererChoice { }
+                if root.full || root.page == SimplePage.tiles: RowGroup {
+                    caption: root.full ? @tr("Home tiles") : "";
                     for id[i] in Settings.home-tiles: HorizontalLayout {
                         height: 48px;
                         spacing: 5px;
@@ -552,12 +607,33 @@ export component SettingsSheet inherits Sheet {
                                 }
                             }
                         }
-                        home-tile := Btn { size: S; kind: Settings.tile-on(id) ? tonal : text; link-arrow: false; horizontal-stretch: 1;
+                        home-tile := Rectangle {
                             // what waits for the owner is always on the main screen
-                            enabled: Math.abs(id) != 1;
-                            text: Settings.tile-name(id) + (Math.abs(id) == 1 ? " · " + @tr("always on") : "");
+                            private property <bool> fixed: Math.abs(id) == 1;
+                            horizontal-stretch: 1;
+                            border-radius: Theme.corner(10px);
+                            border-width: tile-focus.has-focus ? 2px : 0px;
+                            border-color: Theme.accent;
+                            background: tile-touch.has-hover ? Theme.soft : transparent;
+                            accessible-role: button;
+                            accessible-label: Settings.tile-name(id) + (self.fixed ? " · " + @tr("always on") : "");
+                            accessible-enabled: !self.fixed;
                             accessible-checkable: true; accessible-checked: Settings.tile-on(id);
-                            clicked => { Settings.toggle-tile(i, id); }
+                            accessible-action-default => { if !self.fixed { Settings.toggle-tile(i, id); } }
+                            tile-focus := FocusScope {
+                                enabled: !home-tile.fixed;
+                                key-pressed(event) => {
+                                    if event.text == " " || event.text == "\n" { Settings.toggle-tile(i, id); return accept; }
+                                    reject
+                                }
+                            }
+                            tile-touch := TouchArea { enabled: !home-tile.fixed; mouse-cursor: pointer; clicked => { Settings.toggle-tile(i, id); } }
+                            HorizontalLayout {
+                                padding-left: 6px; padding-right: 8px; spacing: 8px;
+                                Text { text: Settings.tile-name(id); color: Theme.text; font-size: 14px; font-weight: 600; horizontal-stretch: 1; min-width: 0px; overflow: elide; vertical-alignment: center; }
+                                if home-tile.fixed: Text { text: @tr("always on"); color: Theme.muted; font-size: 12px; vertical-alignment: center; }
+                                if !home-tile.fixed: VerticalLayout { alignment: center; Switch { on: Settings.tile-on(id); } }
+                            }
                         }
                         IconBtn { sign: "M 5 14 L 12 7 L 19 14"; says: @tr("Move up") + " · " + Settings.tile-name(id);
                             enabled: i > 0; clicked => { Settings.adjust-tile(i,-1); } }
@@ -565,7 +641,7 @@ export component SettingsSheet inherits Sheet {
                             enabled: i < 5; clicked => { Settings.adjust-tile(i,1); } }
                     }
                 }
-                RowGroup {
+                if root.full: RowGroup {
                     language-row := LinkRow { sign: RowSigns.language; title: @tr("Language"); value: Settings.language.to-uppercase(); clicked => { Settings.choose-language = true; } }
                     RowLine { }
                     font-license := LinkRow {
@@ -581,7 +657,7 @@ export component SettingsSheet inherits Sheet {
             }
 
             // ── Security
-            if root.category == SettingsCategory.security: VerticalLayout {
+            if root.full && root.category == SettingsCategory.security: VerticalLayout {
                 spacing: 16px;
                 RowGroup {
                     LinkRow {
@@ -614,7 +690,7 @@ export component SettingsSheet inherits Sheet {
             }
 
             // ── Connection
-            if root.category == SettingsCategory.network: VerticalLayout {
+            if root.full && root.category == SettingsCategory.network: VerticalLayout {
                 spacing: 16px;
                 Text { text: @tr("Tor, bridges, Nostr relays, GlauxMail, the board and the exchange are set in one place."); color: Theme.muted; font-size: 13px; wrap: word-wrap; }
                 RowGroup {
@@ -624,8 +700,8 @@ export component SettingsSheet inherits Sheet {
                         detail: "Tor · " + Lamps.tor + "  ·  Nostr · " + Lamps.nostr;
                         clicked => { root.network-center(); }
                     }
-                    if ConnectionCheck.available && (root.all-rows || ConnectionCheck.blocked): RowLine { }
-                    if ConnectionCheck.available && (root.all-rows || ConnectionCheck.blocked): SwitchRow {
+                    if ConnectionCheck.available: RowLine { }
+                    if ConnectionCheck.available: SwitchRow {
                         sign: Icons.bridge;
                         title: @tr("Start with bridges where Tor is blocked");
                         detail: @tr("Bridges: obfs4, Snowflake, meek or WebTunnel. Direct bridge downloads need permission.");
@@ -643,18 +719,18 @@ export component SettingsSheet inherits Sheet {
             }
 
             // ── Payments
-            if root.category == SettingsCategory.payments: VerticalLayout {
+            if root.full && root.category == SettingsCategory.payments: VerticalLayout {
                 spacing: 16px;
                 RowGroup {
                     caption: @tr("Sending");
-                    if root.all-rows || Settings.by-hand: send-by-hand := SwitchRow {
+                    send-by-hand := SwitchRow {
                         sign: RowSigns.hand;
                         title: @tr("Always send by hand");
                         detail: @tr("Every payment is a Slatepack text you pass on yourself; the wallet delivers none by itself. Receiving does not change.");
                         on: Settings.by-hand;
                         toggled(v) => { Settings.by-hand = v; Settings.save(); }
                     }
-                    if root.all-rows || Settings.by-hand: RowLine { }
+                    RowLine { }
                     SwitchRow {
                         sign: RowSigns.sign-reply;
                         title: @tr("Confirm contacts' replies automatically");
@@ -711,7 +787,7 @@ export component SettingsSheet inherits Sheet {
                         clicked => { root.open(30); }
                     }
                 }
-                if root.live && (root.all-rows || Settings.other-coins-enabled): RowGroup {
+                if root.live: RowGroup {
                     caption: @tr("Other networks");
                     SwitchRow {
                         sign: RowSigns.coins;
@@ -729,7 +805,7 @@ export component SettingsSheet inherits Sheet {
             }
 
             // ── Recovery
-            if root.category == SettingsCategory.recovery: VerticalLayout {
+            if root.full && root.category == SettingsCategory.recovery: VerticalLayout {
                 spacing: 16px;
                 Text { text: @tr("The recovery words bring back the money. Your name for messages and your contacts they do not bring back: keep them here."); color: Theme.muted; font-size: 13px; wrap: word-wrap; }
                 RowGroup {
@@ -816,7 +892,7 @@ export component SettingsSheet inherits Sheet {
                     Btn { kind: primary; size: S; text: @tr("Bring them back"); clicked => { Marketplace.backup("restore", false); } }
                 }
                 // what earlier versions left behind: shown only while it exists
-                if root.all-rows && root.live && (root.checkpoint-has-waypoint || root.checkpoint-can-decline || root.checkpoint-can-retry): RowGroup {
+                if root.live && (root.checkpoint-has-waypoint || root.checkpoint-can-decline || root.checkpoint-can-retry): RowGroup {
                     caption: @tr("Checkpoint");
                     if root.available && root.checkpoint-has-waypoint: LinkRow {
                         title: @tr("Remove comparison point");
@@ -871,7 +947,7 @@ export component SettingsSheet inherits Sheet {
             }
 
             // ── Updates
-            if root.category == SettingsCategory.updates: VerticalLayout {
+            if root.full ? root.category == SettingsCategory.updates : root.page == SimplePage.updates: VerticalLayout {
                 spacing: 16px;
                 if ReleaseNews.available: RowGroup {
                     VerticalLayout { padding: 14px; ReleaseOption { } }
@@ -884,16 +960,6 @@ export component SettingsSheet inherits Sheet {
                     }
                 }
                 if !ReleaseNews.available: Muted { text: @tr("Update settings are unavailable in this build."); }
-            }
-
-            // The simple view keeps the rare settings of a section behind one press
-            if !Settings.detailed && root.rare-here: HorizontalLayout {
-                alignment: start;
-                more-settings := Btn {
-                    size: S; kind: text; link-arrow: !root.more-rows;
-                    text: root.more-rows ? @tr("Fewer settings") : @tr("More settings");
-                    clicked => { root.more-rows = !root.more-rows; }
-                }
             }
         }
     }

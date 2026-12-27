@@ -158,7 +158,7 @@ export component PhoneStatus inherits Rectangle {
     width: min(root.limit, mark-row.preferred-width + 24px);
     border-radius: Theme.corner(18px);
     border-width: 1px;
-    border-color: Theme.line-strong;
+    border-color: Theme.frame-strong;
     background: mark-touch.pressed ? Theme.soft : transparent;
     accessible-role: button;
     accessible-label: root.text;
@@ -213,7 +213,7 @@ export component PhoneTop inherits HorizontalLayout {
 
 export component BalanceSurface inherits Card {
     background: Theme.balance-panel;
-    edge: Theme.line-strong;
+    edge: Theme.frame-strong;
     border-radius: 18px;
     // Fine contour lines on the denomination end. No amounts or sync data.
     Rectangle {
@@ -344,7 +344,7 @@ export component PhoneNavItem inherits Rectangle {
     callback clicked();
     horizontal-stretch: 1;
     border-radius: Theme.corner(12px);
-    background: nav-touch.pressed ? Theme.accent.with-alpha(0.20) : root.on ? Theme.soft : transparent;
+    background: nav-touch.pressed ? Theme.wash(0.20) : root.on ? Theme.soft : transparent;
     accessible-checkable: true;
     accessible-checked: root.on;
     accessible-role: button;

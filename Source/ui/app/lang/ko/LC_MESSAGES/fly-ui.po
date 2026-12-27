@@ -12496,11 +12496,14 @@ msgstr "해결하기"
 msgid "All details"
 msgstr "모든 세부 정보"
 
-msgid "More settings"
-msgstr "설정 더 보기"
-
-msgid "Fewer settings"
-msgstr "설정 줄이기"
-
 msgid "The wallet will confirm by itself when the reply arrives. After that the payment cannot be cancelled. Keep the wallet unlocked until then."
 msgstr "답장이 도착하면 지갑이 스스로 결제를 승인합니다. 그 뒤에는 취소할 수 없습니다. 그때까지 지갑의 잠금을 해제한 상태로 두세요."
+
+msgid "Theme"
+msgstr "테마"
+
+msgid "Changed by you"
+msgstr "직접 바꾼 설정"
+
+msgid "Detailed view"
+msgstr "자세히 보기"

@@ -266,6 +266,7 @@ fn unconfirmed_direct_routes_never_reach_the_host() -> Result<(), Box<dyn std::e
         exercise(&|ok| check.invoke_resume_glaux(ok), "host.connection", "glaux_resume")?;
     }
     crate::live::glaux::wire(&app);
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_sheet(16);
     let mail = app.global::<Glaux>();
     mail.set_known(true);

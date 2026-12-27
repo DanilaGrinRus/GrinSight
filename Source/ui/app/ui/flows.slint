@@ -516,7 +516,7 @@ export component AddressLine inherits Rectangle {
 
 component SheetTool inherits IconBtn {
     border-width: root.highlighted ? 1px : 0px;
-    border-color: Theme.line-strong;
+    border-color: Theme.frame-strong;
     ink: root.highlighted ? Theme.accent : Theme.muted;
     background: root.highlighted ? Theme.soft : transparent;
 }
@@ -566,7 +566,7 @@ component SheetHeader inherits Rectangle {
                 height: 34px;
                 border-radius: Theme.corner(9px);
                 border-width: 1px;
-                border-color: Theme.line-strong;
+                border-color: Theme.frame-strong;
                 Icon { x: 8px; y: 8px; size: 18px; sign: root.title-icon; tint: Theme.text; }
             }
         }
@@ -1111,7 +1111,7 @@ export component CreatePage inherits Rectangle {
                     height: 22px;
                     border-radius: Theme.corner(6px);
                     border-width: 2px;
-                    border-color: root.written ? Theme.accent : Theme.line;
+                    border-color: root.written ? Theme.accent : Theme.frame;
                     background: root.written ? Theme.accent : transparent;
                     accessible-role: checkbox;
                     accessible-checked: root.written;

@@ -92,8 +92,8 @@ export component OutputsSheet inherits Sheet {
         min-height: 54px;
         border-radius: Theme.corner(10px);
         border-width: 1px;
-        border-color: o.picked ? Theme.accent : Theme.line;
-        background: o.picked ? Theme.accent.with-alpha(0.08) : Theme.card;
+        border-color: o.picked ? Theme.accent : Theme.frame;
+        background: o.picked ? Theme.wash(0.08) : Theme.card;
         HorizontalLayout {
             padding: 5px;
             padding-right: 8px;
@@ -135,7 +135,7 @@ export component OutputsSheet inherits Sheet {
         border-radius: Theme.corner(10px);
         background: Theme.card;
         border-width: 1px;
-        border-color: Theme.line;
+        border-color: Theme.frame;
         VerticalLayout {
             padding: 12px;
             spacing: 8px;

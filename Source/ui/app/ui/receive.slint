@@ -34,7 +34,7 @@ export component SlateSheet inherits Sheet {
     property <string> back-text;
     if root.waiting: Rectangle {
         border-radius: Theme.corner(10px);
-        background: Theme.text.with-alpha(0.045);
+        background: Theme.veil(0.045);
         min-height: 44px;
         HorizontalLayout {
             padding: 12px;
@@ -96,7 +96,7 @@ component ReceiveState inherits Rectangle {
     private property <bool> off: !root.tor-on || root.tone == 0;
     private property <bool> trouble: !root.off && !root.ready && root.tone == 2;
     border-radius: Theme.corner(10px);
-    background: Theme.text.with-alpha(0.045);
+    background: Theme.veil(0.045);
     min-height: 44px;
     accessible-role: text;
     accessible-label: words.text;
@@ -186,7 +186,7 @@ export component ReceiveSheet inherits Sheet {
     if root.tab == 0: Rectangle {
         border-radius: Theme.corner(14px);
         background: Theme.bg;
-        border-color: Theme.line;
+        border-color: Theme.frame;
         border-width: 1px;
         GridLayout {
             padding: 14px;
