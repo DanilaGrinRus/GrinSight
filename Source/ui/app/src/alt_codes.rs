@@ -1,4 +1,4 @@
-//! 0.5.3 (D7): signs typed on Windows with Alt and the number pad («╙», «♥»).
+//! Signs typed on Windows with Alt and the number pad («╙», «♥»).
 //!
 //! Windows gives such a sign as a WM_CHAR right after Alt is let go. The
 //! window library (winit 0.30) takes a WM_CHAR only after a key went down

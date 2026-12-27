@@ -61,7 +61,7 @@ pub(super) fn say(err: &CallError) -> String {
 
 /// Chat can use several routes. The payment fallback for a missing
 /// transport does not apply to messages.
-/// 0.5.0: what went wrong with the message key, in the window's words.
+/// What went wrong with the message key, in the window's words.
 pub(super) fn key_words(err: &CallError) -> String {
     match err {
         CallError::Rpc { name, .. } if name == "invalid_params" => tr(
@@ -177,7 +177,7 @@ pub(super) fn profile_io_words(step: &str) -> String {
 
 pub(super) fn refused(reason: &str) -> &'static str {
     match reason {
-        "signing session ended; start a new exchange" => tr("This signing session has ended. Check the original payment before starting a new Slatepack.", "Сеанс подписи завершён. Проверьте исходный платёж перед новым обменом Slatepack."),
+        "signing session ended; start a new exchange" => tr("The exchange for this payment was cut short. Check the original payment before starting a new Slatepack.", "Обмен по этому платежу прервался. Проверьте исходный платёж перед новым обменом Slatepack."),
         "the search for old outputs is not over" => tr(
             "The wallet is still searching the chain for your old money (see Connection → Search for old money). Sending opens when the search is over: until then the balance is not final.",
             "Кошелёк ещё ищет в цепи ваши давние деньги (см. «Связь» → «Поиск давних денег»). Отправка откроется, когда поиск закончится: до тех пор баланс не окончательный.",
@@ -195,8 +195,8 @@ pub(super) fn refused(reason: &str) -> &'static str {
             "Для этого счёта понадобилось бы слишком много мелких монет сразу. Сначала соберите их в одну («Управлять монетами»), потом оплатите.",
         ),
         "this payment is already being replaced" => tr(
-            "This payment is already being replaced by another one. Wait for its outcome, or cancel it if it is not signed yet.",
-            "Этот платёж уже заменяется другим. Дождитесь его исхода или отмените его, если он ещё не подписан.",
+            "This payment is already being replaced by another one. Wait for its outcome, or cancel it while the wallet still allows it.",
+            "Этот платёж уже заменяется другим. Дождитесь его исхода или отмените его, пока кошелёк это ещё позволяет.",
         ),
         "unattended receive is off" => tr("Auto-receive is off", "Автоприём выключен"),
         "the chosen outputs do not cover the amount and its fee" => tr("The chosen outputs do not cover the amount and its fee: choose more, or let the wallet choose", "Выбранных выходов не хватает на сумму и комиссию: выберите ещё или отдайте выбор кошельку"),
@@ -216,7 +216,7 @@ pub(super) fn refused(reason: &str) -> &'static str {
         "the outputs would not pay the fee of collecting them" => tr("These outputs hold less than the fee of collecting them", "В этих выходах меньше, чем комиссия за их сбор"),
         "a chosen output is not an unspent output of this wallet" => tr("One of the chosen outputs is no longer in the wallet: open the list again", "Одного из выбранных выходов в кошельке уже нет: откройте список заново"),
         "too many open drafts" => tr("16 incoming payments or invoices are not finished, and the wallet takes no more. Cancel one you no longer need in “All payments” and try again.", "Не завершено 16 входящих платежей или счетов, больше кошелёк не берёт. Отмените ненужный во «Всех операциях» и повторите."),
-        "invoice was abandoned" => tr("You cancelled this invoice here. Nothing was signed. Issue a new one.", "Этот счёт вы здесь отменили. Ничего не подписано. Выставьте новый."),
+        "invoice was abandoned" => tr("You cancelled this invoice here. No payment was made on it. Issue a new one.", "Этот счёт вы здесь отменили. Платежа по нему не было. Выставьте новый."),
         "a payment to this contact still waits for its reply" => tr("A payment to this contact still waits for the reply. Wait for it or cancel the payment first.", "Платёж этому контакту ещё ждёт ответа. Дождитесь его или сначала отмените платёж."),
         "contact is not usable" => tr("This contact cannot be saved: the name is too long or the key is damaged. Shorten the name and check the key.", "Контакт не сохранить: имя слишком длинное или ключ повреждён. Сократите имя и проверьте ключ."),
         "that is this wallet's own key" => tr("This is the key of this wallet, not of a contact.", "Это ключ этого кошелька, а не контакта."),
@@ -234,13 +234,13 @@ pub(super) fn say_tor(err: &CallError) -> String {
             if message.contains("Tor is not ready yet") {
                 tr("Tor is still connecting. Try again in a minute or pass the text by hand", "Tor ещё подключается. Попробуйте через минуту или передайте текст вручную").into()
             } else if message.contains("the sender no longer waits") {
-                tr("The sender's wallet no longer waits for the answer. Nothing was signed; ask them to send again", "Кошелёк отправителя уже не ждёт ответа. Ничего не подписано; попросите отправить ещё раз").into()
+                tr("The sender's wallet no longer waits for the answer. No payment was made; ask them to send again", "Кошелёк отправителя уже не ждёт ответа. Платёж не состоялся; попросите отправить ещё раз").into()
             } else if message.contains("has left this address") {
                 tr("This person moved to another identity and left this address. Pay the new contact, or put the new address into this one.", "Этот человек переехал и оставил этот адрес. Платите новому контакту или впишите новый адрес в этот.").into()
             } else if message.contains("names no address") {
                 tr("This payment names no address: it goes by hand", "В этом платеже нет адреса: он передаётся вручную").into()
             } else if message.contains("a reply is already here") {
-                tr("The reply is already here — sign the payment under “Waiting for you”", "Ответ уже пришёл — подпишите платёж в «Ждут вас»").into()
+                tr("The reply is already here — confirm the payment under “Waiting for you”", "Ответ уже пришёл — подтвердите платёж в «Ждут вас»").into()
             } else {
                 say(err)
             }
@@ -259,7 +259,7 @@ pub(super) fn say_invoice(err: &CallError) -> String {
             "bad_slate" => tr("The invoice failed the check: it is damaged, of a kind this wallet does not pay, or its time has run out", "Счёт не прошёл проверку: он повреждён, такие счета кошелёк не оплачивает или его срок истёк").into(),
             "conflict" => tr("This wallet already prepared a reply to a different invoice with this number", "Кошелёк уже подготовил ответ на другой счёт с тем же номером").into(),
             "refused" => tr("The wallet will not pay now: the chain is not verified yet, a payment is contested, or the fee has changed. Read the invoice again", "Кошелёк сейчас не платит: цепь ещё не проверена, есть спорный платёж или изменилась комиссия. Прочитайте счёт ещё раз").into(),
-            "unknown_outcome" => tr("Check the operation before paying again. A signature may already exist.", "Требуется проверка операции. Подпись могла состояться. Проверьте платёж, прежде чем платить снова.").into(),
+            "unknown_outcome" => tr("Check the operation before paying again. The payment may already have gone out.", "Требуется проверка операции. Платёж мог уйти. Проверьте его, прежде чем платить снова.").into(),
             _ => say(err),
         },
         _ => say(err),

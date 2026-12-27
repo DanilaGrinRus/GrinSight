@@ -7,7 +7,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         // NDK/Skia pair here instead of delivering an APK that cannot open.
         println!("cargo:rustc-link-arg-cdylib=-Wl,-z,defs");
     }
-    // 0.5.3B: the window's thread on Windows gets 8 MiB of stack, not 1: the
+    // The window's thread on Windows gets 8 MiB of stack, not 1: the
     // windows built of many parts are made on it
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {

@@ -246,7 +246,7 @@ fn transfer_no_partial_file_or_clobber() -> Test {
     Ok(())
 }
 
-/// 0.5.9: a transfer file is checked with its password without a write: the
+/// A transfer file is checked with its password without a write: the
 /// answer holds the header, the address and counts, each refusal has a code
 /// of its own, and neither the file nor the open profile changes.
 #[test]
@@ -673,7 +673,7 @@ fn transfer_refuses_inbox_and_unfinished_order_after_restart_without_a_file() ->
     Ok(())
 }
 
-/// 0.5.9: the words and a copy make a new profile with the contacts, the
+/// The words and a copy make a new profile with the contacts, the
 /// messages and the history. Every refusal leaves no profile, and a profile
 /// that exists is never touched.
 #[test]

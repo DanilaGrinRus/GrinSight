@@ -7,13 +7,14 @@ import sys
 root = Path(__file__).resolve().parent
 if __name__ == "__main__":
     if sys.platform in ("win32", "darwin", "linux"):
+        tools = Path(os.environ.get("GRINSIGHT_TOOLS") or root.parents[1] / ".toolchain")
         for key in ("FORCE_SKIA_BUILD", "FORCE_SKIA_BINARIES_DOWNLOAD", "DOCS_RS",
                     "SKIA_USE_SYSTEM_LIBRARIES", "SKIA_BUILD_DEFINES", "SKIA_GN_ARGS",
                     "SKIA_DEBUG", "SKIA_SOURCE_DIR", "SKIA_LIBRARY_SEARCH_PATH"):
             os.environ.pop(key, None)
         stage = Path(os.environ.get("CARGO_TARGET_DIR") or root.parent / "target").resolve() / "skia"
         if sys.platform == "win32":
-            cache = os.environ.get("GRINSIGHT_SKIA_CACHE") or r"C:\DHW\.toolchain\skia"
+            cache = os.environ.get("GRINSIGHT_SKIA_CACHE") or tools / "skia"
             command = [
                 "powershell.exe", "-NoProfile", "-NonInteractive", "-File", root.parent / "stage-skia.ps1",
                 "-CacheDirectory", cache, "-StageDirectory", stage, "-Target", "x86_64-pc-windows-msvc",
@@ -21,8 +22,8 @@ if __name__ == "__main__":
             ]
         else:
             default_cache = Path.home() / ".cache/grinsight/skia"
-            if sys.platform == "linux" and Path("/mnt/c/DHW/.toolchain/skia").is_dir():
-                default_cache = Path("/mnt/c/DHW/.toolchain/skia")
+            if (tools / "skia").is_dir():
+                default_cache = tools / "skia"
             cache = os.environ.get("GRINSIGHT_SKIA_CACHE") or default_cache
             info = subprocess.check_output(["rustc", "-vV"], text=True)
             target = next(line[6:] for line in info.splitlines() if line.startswith("host: "))

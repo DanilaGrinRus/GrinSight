@@ -16,7 +16,7 @@
 # peer: those nodes see this computer's address, and that it reads all range proofs - not which outputs
 # are yours.
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-restore-test.ps1 -Network test
+# Run from the checkout:   powershell -ExecutionPolicy Bypass -File Source\scripts\live\run-live-restore-test.ps1 -Network test
 #                        ... -Network main     for a phrase of the main network
 # Nodes of your own:     ... -Network main -Peer 192.168.1.5:3414,10.0.0.7:3414
 #                        With -Peer ONLY the named nodes are used: the seed names of the network are not asked.

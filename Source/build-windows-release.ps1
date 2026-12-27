@@ -4,7 +4,7 @@
 param([ValidateSet('Core','Portable','All')][string]$Phase = 'All',
       [string]$BaselinePortable,
       [Parameter(Mandatory)][string]$OutputDirectory,
-      [string]$BuildCache = 'C:\DHW\dist',
+      [string]$BuildCache = (Join-Path (Split-Path -Parent $PSScriptRoot) '.build'),
       [string]$SmokeRoot = [IO.Path]::GetTempPath(),
       [switch]$WithExchange)
 $ErrorActionPreference = 'Stop'

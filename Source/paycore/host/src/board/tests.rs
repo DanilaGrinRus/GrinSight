@@ -721,7 +721,7 @@ fn discard_cross_listing_reply_before_delivering_a_valid_incoming_message() -> T
     let contents = service.saved.own.get(&id).checked()?.threads.get(&sender).checked()?;
     assert_eq!(contents.len(),1);
     assert_eq!(service.pending_done.pop_front().as_deref(), Some(second.as_str()));
-    // 0.5.0: the reply waits as unseen until its conversation is on screen
+    // The reply waits as unseen until its conversation is on screen
     assert_eq!(service.status().get("unseen"), Some(&json!(1)));
     let mine = success(service.feed(&json!({"view":"mine"})))?;
     assert_eq!(mine.pointer("/my_listings/0/unseen"), Some(&json!(1)));
@@ -800,7 +800,7 @@ fn favorite_reply_authentication_stays_pinned_to_the_listing_author() -> TestRes
     assert_eq!(service.pending_done.pop_front().as_deref(), Some(outer.as_str()));
     assert!(service.response(Job::Inbox { id:id.clone() }, incoming(&id,&author,&message,&outer)).is_some());
     assert_eq!(service.saved.favorites.get(&id).checked()?.messages.len(),1);
-    // 0.5.0: the author's reply to a saved listing is unseen until shown
+    // The author's reply to a saved listing is unseen until shown
     let saved = success(service.feed(&json!({"view":"favorites"})))?;
     assert_eq!(saved.pointer("/favorites/0/unseen"), Some(&json!(1)));
     assert!(service.seen(&json!({"id":id,"thread":outsider})).is_err());

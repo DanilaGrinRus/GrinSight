@@ -1,7 +1,7 @@
 # GrinSight: Tor comes up through bridges (obfs4, then Snowflake) and a page comes back.
 # THIS ONE USES THE NETWORK and, the first time, DOWNLOADS the official Tor Expert Bundle
-# (see get-tor-bridge-programs.ps1). No wallet, no funds. Run from any folder:
-#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-bridges-test.ps1
+# (see get-tor-bridge-programs.ps1). No wallet, no funds. Run from the checkout:
+#   powershell -ExecutionPolicy Bypass -File Source\scripts\live\run-live-bridges-test.ps1
 # Builds offline from vendor-crates. Writes one log in the Source folder.
 $ErrorActionPreference = 'Continue'
 # the script lives in Source\scripts\live: the root is Source, two folders up
@@ -17,7 +17,8 @@ Say "started $(Get-Date -Format s)"
 $version = (ConvertFrom-StringData (Get-Content -LiteralPath (Join-Path $root 'tools-release\tor-bundle.txt') -Raw -ErrorAction Stop)).version; $platform = 'windows-x86_64'
 powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'get-tor-bridge-programs.ps1') -Version $version -Platform $platform 2>&1 | ForEach-Object { Say "$_" }
 if ($LASTEXITCODE -ne 0) { Say "the bundle was not accepted: exit=$LASTEXITCODE"; exit 2 }
-$files = "C:\DHW\dist\tor-expert-bundle\$version\$platform\files"
+. (Join-Path $root 'tools-release\tools-root.ps1')
+$files = Join-Path (Get-GrinSightTools 'tor-expert-bundle') "$version\$platform\files"
 $config = Get-ChildItem -LiteralPath $files -Recurse -Filter 'pt_config.json' | Select-Object -First 1
 if (-not $config) { Say 'no pt_config.json in the bundle'; exit 2 }
 $pt = Get-Content -LiteralPath $config.FullName -Raw | ConvertFrom-Json

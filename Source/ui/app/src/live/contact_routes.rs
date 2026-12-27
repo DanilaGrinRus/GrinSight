@@ -1,5 +1,6 @@
 //! The address book groups endpoints. Transport, trust and messages stay keyed by endpoint.
 use super::*;
+use super::channel_health::ChannelWords;
 use crate::ui::{ContactEndpoint, ContactRoutes, LinkChoice};
 
 pub(super) type Links = HashMap<String, String>;

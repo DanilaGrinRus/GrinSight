@@ -247,7 +247,7 @@ pub trait GlauxControl: Mailbox {
     fn set_stun(&mut self, _servers: &str) -> Result<(), String> {
         Err("GlauxMail STUN settings are unavailable".into())
     }
-    /// 0.5.2: let the listener run while the wallet goes through Tor, on the
+    /// Let the listener run while the wallet goes through Tor, on the
     /// owner's word that contacts may see this computer's address.
     fn configure_listener(&mut self, enabled: bool, listen: &str, advertise: &str, beside: Option<bool>) -> Result<(), String> {
         if beside == Some(true) { return Err("GlauxMail cannot run beside Tor here".into()); }

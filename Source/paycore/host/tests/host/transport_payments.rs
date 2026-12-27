@@ -54,7 +54,7 @@ fn a_payment_crosses_between_two_hosts() -> TestResult {
     assert!((*fin.get_or_null("tx")).as_str().checked()?.len() > 100);
 
     // no secret of the wallet in any file, as text or as hex
-    // 0.5.0: the message key leaves only for the password, never by the wallet's own request
+    // The message key leaves only for the password, never by the wallet's own request
     assert!(a.call("host.profile.verify_password", json!({"password": "password of b"}))?.is_err());
     assert_eq!(a.ok("host.profile.verify_password", json!({"password": "password of a"}))?, json!({}));
     assert!(a.call("paycore.identity.export", json!({}))?.is_err());

@@ -1,7 +1,7 @@
 use super::*;
 use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 
-/// 0.5.2B: the check code is compared from the conversation on the main
+/// The check code is compared from the conversation on the main
 /// screen as from its own window.
 #[test]
 fn the_check_code_opens_from_the_conversation_on_the_main_screen() -> Result<(), Box<dyn std::error::Error>> {

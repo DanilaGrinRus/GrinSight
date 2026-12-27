@@ -100,7 +100,7 @@ fn assert_window(app: &App, wallet: Wallet) -> TestResult {
             .contains("19"));
     }
     let blocks = stage(tr("Blocks", "Блоки"))?;
-    // 0.5.3: the groups of digits are joined by spaces that do not break
+    // The groups of digits are joined by spaces that do not break
     assert!(blocks.value.contains("4\u{a0}122\u{a0}001"), "{}", blocks.value);
     assert_eq!(
         blocks.tone, 1,

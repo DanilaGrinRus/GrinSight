@@ -483,7 +483,7 @@ mod tests {
         assert!(onion.next().is_none());
         assert_eq!(onion.tries, 3, "and not again while it is off");
     }
-    /// 0.5.4A: a saved route that leaves the address's Tor as it was starts
+    /// A saved route that leaves the address's Tor as it was starts
     /// no new process - not for the board's route, not for Nostr's, not for
     /// the same setting again. Its own route starts one at once, and so does
     /// the way from direct back to Tor.

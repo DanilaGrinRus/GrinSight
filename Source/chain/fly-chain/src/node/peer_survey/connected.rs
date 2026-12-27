@@ -213,7 +213,7 @@ impl Node {
             {
                 continue;
             }
-            link.last_bulk = Some(link.last_ping);
+            link.pace.note(link.last_ping);
             self.peer_survey.slots.push(Slot {
                 response: HeaderLane::Reading(0),
                 addr,

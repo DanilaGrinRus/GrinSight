@@ -97,7 +97,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
     }
 
-    /// 0.5.2: keep a message of an earlier conversation, brought back from the
+    /// Keep a message of an earlier conversation, brought back from the
     /// owner's contact book. `Ok(false)`: a message with this id is kept
     /// already. It is never sent and never counted as received now.
     pub fn message_archive(&mut self, with: [u8; 32], id: [u8; 32], out: bool, text: &str, at: u64) -> Result<bool, CoreError> {
@@ -113,7 +113,7 @@ impl<D: Dir, G: Guard, K: Keychain> Core<D, G, K> {
         }
     }
 
-    /// 0.5.2: forget the conversation with a contact on this device. Messages
+    /// Forget the conversation with a contact on this device. Messages
     /// still waiting for a relay go with it and are not sent.
     pub fn conversation_clear(&mut self, key: [u8; 32]) -> Result<(), CoreError> {
         self.commit_plain(Event::ConversationCleared { key: key.to_vec() })?;

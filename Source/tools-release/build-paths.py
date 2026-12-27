@@ -8,6 +8,7 @@ import sys
 import zipfile
 
 REPO = Path(__file__).resolve().parents[2]
+WORK = Path(*REPO.parts[:2])  # the top folder that holds the checkout, caches and tools
 SEP = "\x1f"  # Cargo's encoded rustflags preserve spaces in paths.
 
 
@@ -21,7 +22,7 @@ def mappings(build):
         (Path(build), "/build/target"),
     ]
     if os.name == "nt":
-        roots.append((Path(r"C:\DHW"), "/build/work"))
+        roots.append((WORK, "/build/work"))
     out = {}
     for root, substitute in roots:
         for path in (root.absolute(), root.resolve()):
@@ -59,7 +60,7 @@ def check(paths, roots):
     # Do not print the original paths or the account name, even on failure.
     forbidden = {source for source, _ in roots}
     if os.name == "nt":
-        forbidden.update({r"C:\DHW", "C:/DHW"})
+        forbidden.update({str(WORK), WORK.as_posix()})
     if sys.platform == "darwin":
         forbidden.add("/Users/runner/")
     needles = {s.encode(enc).lower() for s in forbidden for enc in ("utf-8", "utf-16le")}

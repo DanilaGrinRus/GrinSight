@@ -1,4 +1,4 @@
-//! 0.5.1: the Android side of saving a card or a QR picture where the owner
+//! The Android side of saving a card or a QR picture where the owner
 //! chooses. The bytes and a request go to the app's private files; the
 //! activity opens the system's window of places (FileExports.java) and leaves
 //! one word: saved, cancelled or failed.

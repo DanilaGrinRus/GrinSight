@@ -1,4 +1,4 @@
-//! 0.5.2: the owner's contact book as a file, and back.
+//! The owner's contact book as a file, and back.
 //!
 //! The book is text, a line a thing: the cards of the contacts, optionally
 //! the owner's own card, and optionally the conversations - the messages and
@@ -7,46 +7,13 @@
 //! book back adds the contacts the wallet does not have and keeps the
 //! messages as "from the archive": they are shown, never sent.
 use super::*;
-use crate::contact_card::{book_card, book_card_text, card_text, nostr_public_key, paste, Error};
+use crate::book_text::{self, kept_line, pieces, Bad, Book, Kept, HEADER, KEY_LINE, SEALED, SETTING_LINE};
+#[cfg(test)]
+use crate::book_text::{line_id, BATCH, PIECE};
+use crate::contact_card::{book_card_text, card_text, nostr_public_key};
 
-const HEADER: &str = "grinsight-book 1";
-const SEALED: &str = "grinsight-book-sealed 1";
-/// The most text sealed in one request to the wallet process.
-const PIECE: usize = 90 * 1024;
-/// The most archived messages, and of their text, in one request.
-const BATCH: usize = 100;
-const BATCH_BYTES: usize = 120 * 1024;
 /// The largest book taken back.
 const MAX_BOOK: usize = 16 * 1024 * 1024;
-
-/// One line of a conversation in a book.
-#[derive(Debug, PartialEq, Eq)]
-struct Kept {
-    npub: String,
-    out: bool,
-    at: u64,
-    id: String,
-    text: String,
-}
-
-/// What a book holds.
-#[derive(Debug, Default, PartialEq, Eq)]
-struct Book {
-    cards: Vec<Value>,
-    /// Position of the optional owner's card. The label alone proves no ownership.
-    self_card: Option<usize>,
-    messages: Vec<Kept>,
-    /// Payments of the conversations, kept as lines of them.
-    payments: Vec<Kept>,
-    /// 0.5.3 (D3): the owner's message key, in a sealed book only, to carry
-    /// the profile to another device.
-    key: Option<Zeroizing<String>>,
-    /// 0.5.3B: the wallet's settings, `name=value` as in its settings file.
-    settings: Vec<String>,
-}
-
-/// 0.5.3B: the line of a book that carries one setting of the wallet.
-const SETTING_LINE: &str = "set ";
 
 /// What one save of a book holds.
 struct Save {
@@ -60,150 +27,25 @@ struct Save {
     settings: Vec<String>,
 }
 
-/// The line of a book that carries the owner's message key.
-const KEY_LINE: &str = "key ";
-
-/// An id for a line that has none of its own (a payment): the same for the
-/// same line, so that bringing a book twice keeps it once. Not a secret and
-/// not a proof of anything.
-fn line_id(npub: &str, out: bool, at: u64, text: &str) -> String {
-    let mut id = String::with_capacity(64);
-    for round in 0u64..4 {
-        let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ round.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-        let mut eat = |bytes: &[u8]| for b in bytes { h = (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3); };
-        eat(npub.as_bytes());
-        eat(&[u8::from(out)]);
-        eat(&at.to_le_bytes());
-        eat(text.as_bytes());
-        id.push_str(&format!("{h:016x}"));
+/// Why a book is not taken, in the owner's words.
+fn bad_words(bad: Bad) -> String {
+    match bad {
+        Bad::Line(at) => fill(tr("Line {}: this is not a line of a contact book", "Строка {}: это не строка книги контактов"), &[&at.to_string()]),
+        Bad::Network(at) => fill(tr("Line {}: the address is of the other network", "Строка {}: адрес из другой сети"), &[&at.to_string()]),
+        Bad::Nothing => tr("There is no contact card in the text", "В тексте нет ни одной карточки контакта").into(),
+        Bad::Many => tr("At most 500 contacts at once", "Не больше 500 контактов за раз").into(),
+        Bad::OnlySettings => tr("No settings selected", "Настройки не выбраны").into(),
     }
-    id
 }
 
-fn kept_line(tag: char, m: &Kept) -> Option<String> {
-    let text = serde_json::to_string(&m.text).ok()?;
-    let dir = if m.out { 'o' } else { 'i' };
-    Some(match tag {
-        'm' => format!("m {} {dir} {} {} {text}", m.npub, m.at, m.id),
-        _ => format!("p {} {dir} {} {text}", m.npub, m.at),
-    })
-}
-
-fn read_kept(tag: char, rest: &str) -> Option<Kept> {
-    let mut parts = rest.splitn(if tag == 'm' { 5 } else { 4 }, ' ');
-    let npub = nostr_public_key(parts.next()?)?.0;
-    let out = match parts.next()? { "o" => true, "i" => false, _ => return None };
-    let at = parts.next()?.parse().ok()?;
-    let id = if tag == 'm' { Some(parts.next()?.to_owned()) } else { None };
-    let text: String = serde_json::from_str(parts.next()?).ok()?;
-    if text.is_empty() || id.as_ref().is_some_and(|id| hex32(id).is_none()) {
-        return None;
-    }
-    let id = id.unwrap_or_else(|| line_id(&npub, out, at, &text));
-    Some(Kept { npub, out, at, id, text })
-}
-
-/// The open text of a book as what it holds. A line that is not of a book
-/// is named by its number.
+#[cfg(test)]
 fn read(text: &str, testnet: bool) -> Result<Book, String> {
-    let mut book = Book::default();
-    for (line, row) in text.lines().map(str::trim).enumerate() {
-        if row.is_empty() || row == HEADER {
-            continue;
-        }
-        let at = line.saturating_add(1).to_string();
-        let broken = || fill(tr("Line {}: this is not a line of a contact book", "Строка {}: это не строка книги контактов"), &[&at]);
-        if let Some(rest) = row.strip_prefix("m ") {
-            book.messages.push(read_kept('m', rest).ok_or_else(broken)?);
-            continue;
-        }
-        if let Some(rest) = row.strip_prefix("p ") {
-            book.payments.push(read_kept('p', rest).ok_or_else(broken)?);
-            continue;
-        }
-        if let Some(rest) = row.strip_prefix(SETTING_LINE) {
-            let rest = rest.trim();
-            if !crate::backup_setting_ok(rest) || book.settings.len() >= 64 {
-                return Err(broken());
-            }
-            book.settings.push(rest.to_owned());
-            continue;
-        }
-        if let Some(rest) = row.strip_prefix(KEY_LINE) {
-            let rest = rest.trim();
-            if !rest.starts_with("nsec1") || rest.len() > 100 || book.key.is_some() {
-                return Err(broken());
-            }
-            book.key = Some(Zeroizing::new(rest.to_owned()));
-            continue;
-        }
-        let card = match row.strip_prefix("self ") {
-            Some(own) => {
-                if book.self_card.replace(book.cards.len()).is_some() {
-                    return Err(broken());
-                }
-                paste(own, testnet)
-            }
-            None => book_card(row.strip_prefix("chat-only ").unwrap_or(row), testnet),
-        }.map_err(|e| match e {
-            Error::OtherNetwork => fill(tr("Line {}: the address is of the other network", "Строка {}: адрес из другой сети"), &[&at]),
-            Error::Invalid => broken(),
-        })?;
-        let mut params = json!({ "npub": card.key });
-        if let Some(fields) = params.as_object_mut() {
-            if row.starts_with("chat-only ") {
-                fields.insert("chat_only".into(), json!(true));
-            }
-            if let Some(name) = card.name {
-                fields.insert("name".into(), json!(name));
-            }
-            if let Some(grin) = card.address.as_deref() {
-                let key = address(grin).ok().and_then(|a| key_of_address(&a)).ok_or_else(broken)?;
-                fields.insert("address".into(), json!(hex(&key)));
-            }
-        }
-        book.cards.push(params);
-    }
-    if book.cards.is_empty() && book.messages.is_empty() && book.payments.is_empty() && book.key.is_none() && book.settings.is_empty() {
-        return Err(tr("There is no contact card in the text", "В тексте нет ни одной карточки контакта").into());
-    }
-    if book.cards.len() > 501 {
-        return Err(tr("At most 500 contacts at once", "Не больше 500 контактов за раз").into());
-    }
-    Ok(book)
+    book_text::read(text, testnet, crate::backup_setting_ok).map_err(bad_words)
 }
 
 // Importing contacts grants no authority over payment preferences, even for sealed books.
 fn read_for_import(text: &str, testnet: bool, import_settings: bool) -> Result<Book, String> {
-    let mut book = read(text, testnet)?;
-    if !import_settings {
-        book.settings.clear();
-        if book.cards.is_empty() && book.messages.is_empty() && book.payments.is_empty() && book.key.is_none() {
-            return Err(tr("No settings selected", "Настройки не выбраны").into());
-        }
-    }
-    // A book is history. A group envelope (including one marked outgoing)
-    // cannot be allowed to set the roster, impersonate a local edit or leave.
-    for item in book.messages.iter_mut().chain(&mut book.payments) {
-        if let Some(group) = super::groups::Wire::read(&item.text) {
-            item.text = format!("[{}] {}", group.name, group.text);
-        }
-    }
-    Ok(book)
-}
-
-/// Text cut into pieces of whole lines, none over [`PIECE`]. A piece is
-/// given its room at once and never grows: the text may hold the message key.
-fn pieces(text: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    for line in text.lines() {
-        let whole = line.len().saturating_add(1);
-        if !out.last().is_some_and(|piece| piece.len().saturating_add(whole) <= PIECE) {
-            out.push(String::with_capacity(PIECE.min(text.len().saturating_add(1)).max(whole)));
-        }
-        if let Some(piece) = out.last_mut() { piece.push_str(line); piece.push('\n'); }
-    }
-    out
+    book_text::read_for_import(text, testnet, import_settings, crate::backup_setting_ok).map_err(bad_words)
 }
 
 /// `part` added to a text that may hold the message key. A `String` that
@@ -220,7 +62,7 @@ fn add(text: &mut Zeroizing<String>, part: &str) {
 }
 
 fn seal(client: &Client, text: &str, password: &str) -> Result<String, CallError> {
-    // 0.5.4A (audit 23 A5): the text may hold the message key. Its pieces
+    // The text may hold the message key. Its pieces
     // are wiped, and each goes into the request line as a secret does.
     let parts: Vec<Zeroizing<String>> = pieces(text).into_iter().map(Zeroizing::new).collect();
     let mut out = String::from(SEALED);
@@ -236,7 +78,7 @@ fn seal(client: &Client, text: &str, password: &str) -> Result<String, CallError
 
 fn unseal(client: &Client, text: &str, password: &str) -> Result<String, CallError> {
     let parts: Vec<&str> = text.lines().map(str::trim).filter(|line| !line.is_empty()).skip(1).collect();
-    // 0.5.4A (audit 23 A5): the opened text may hold the message key. It
+    // The opened text may hold the message key. It
     // is wiped in each answer, and if it is let go here.
     let mut out = Zeroizing::new(String::with_capacity(text.len()));
     for (index, part) in parts.iter().enumerate() {
@@ -330,24 +172,10 @@ fn fail(app: &App, why: String) {
 /// The archived messages of one contact, in requests the wallet takes.
 fn archive(key: &str, items: &[&Kept], mut call: impl FnMut(Value) -> Result<Value, CallError>) -> Result<u64, CallError> {
     let mut added = 0u64;
-    let mut batch: Vec<Value> = Vec::new();
-    let mut bytes = 0usize;
-    let mut send = |batch: &mut Vec<Value>| -> Result<(), CallError> {
-        if batch.is_empty() { return Ok(()); }
-        let reply = call(json!({ "key": key, "items": std::mem::take(batch) }))?;
-        let count = reply.get("added").and_then(Value::as_u64).ok_or(CallError::Gone)?;
-        added = added.saturating_add(count);
-        Ok(())
-    };
-    for m in items {
-        if batch.len() >= BATCH || bytes.saturating_add(m.text.len()) > BATCH_BYTES {
-            send(&mut batch)?;
-            bytes = 0;
-        }
-        bytes = bytes.saturating_add(m.text.len());
-        batch.push(json!({ "id": m.id, "dir": if m.out { "out" } else { "in" }, "at": m.at, "text": m.text }));
+    for batch in book_text::batches(items) {
+        let reply = call(json!({ "key": key, "items": batch }))?;
+        added = added.saturating_add(reply.get("added").and_then(Value::as_u64).ok_or(CallError::Gone)?);
     }
-    send(&mut batch)?;
     Ok(added)
 }
 
@@ -363,7 +191,7 @@ fn save(app: &App, save: Save) {
     if app.get_contact_book_busy() { return; }
     app.set_contact_book_note(SharedString::new());
     let Some(testnet) = with(|f| f.testnet) else { return fail(app, tr("Wallet network unavailable", "Сеть кошелька недоступна").into()) };
-    // 0.5.3 (D3): the message key goes only into a sealed file, and only
+    // The message key goes only into a sealed file, and only
     // for the wallet's password
     let Save { contacts: with_contacts, messages: with_messages, include_address, password, verify_wallet, key: with_key, wallet_password, settings } = save;
     if with_key && (password.is_empty() || wallet_password.is_empty()) {
@@ -476,7 +304,7 @@ pub(super) fn wire(app: &App) {
         save(&app, Save { contacts: true, messages: with_messages, include_address: with_self, password: Zeroizing::new(password.to_string()), verify_wallet: false,
             key: with_key, wallet_password: Zeroizing::new(wallet_password.to_string()), settings: Vec::new() });
     });
-    // 0.5.3B «My»: a backup of what the 24 words do not bring back: the
+    // A backup of what the 24 words do not bring back: the
     // address book, the message key, the own card with the payment (Tor)
     // address, the settings; sealed with the wallet's password if asked
     let weak = app.as_weak();
@@ -579,7 +407,7 @@ pub(super) fn wire(app: &App) {
                                 "Ключ сообщений из книги теперь в этом кошельке. Не пользуйтесь им больше на другом устройстве."));
                         }
                     }
-                    // 0.5.3B: the settings of a backup, put in place here
+                    // The settings of a backup, put in place here
                     if !settings.is_empty() {
                         let taken = crate::restore_settings(app, &settings);
                         note.push(' ');
@@ -597,7 +425,7 @@ pub(super) fn wire(app: &App) {
             refresh(app);
         });
     });
-    // 0.5.2: the conversation with a contact forgotten on this device; the
+    // The conversation with a contact forgotten on this device; the
     // contact may be told, by an ordinary message, that it was
     let weak = app.as_weak();
     app.on_chat_clear(move |index, notify| {
@@ -641,6 +469,7 @@ pub(super) fn cleared_conversation(app: &App, key: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contact_card::{book_card, paste, Error};
     const KEY: &str = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d";
     const OTHER: &str = "npub1ccz8l9zpa47k6vz9gphftsrumpw80rjt3nhnefat4symjhrsnmjs38mnyd";
 
@@ -814,7 +643,7 @@ mod tests {
         Ok(())
     }
 
-    /// 0.5.3 (D3): a book may carry the owner's message key, once, as a
+    /// A book may carry the owner's message key, once, as a
     /// key of its kind; anything else on that line is no book.
     #[test]
     fn a_book_carries_one_message_key() -> Result<(), String> {

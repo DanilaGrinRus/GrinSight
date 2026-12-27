@@ -1,4 +1,4 @@
-//! 0.5.1G: the window's log of errors for this session, "Logs" in Problems.
+//! The window's log of errors for this session, "Logs" in Problems.
 //!
 //! One line for each distinct error: where it came from, its words, when it
 //! was first and last seen and how many times. The same error again adds to
@@ -12,61 +12,10 @@ use slint::{Model, ComponentHandle, ModelRc, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// How many distinct errors one session keeps.
-pub(crate) const LIMIT: usize = 200;
-/// The longest text kept for one error, in characters.
-const LONGEST: usize = 400;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Line {
-    pub source: String,
-    pub text: String,
-    pub first: u64,
-    pub last: u64,
-    pub count: u32,
-}
-
-#[derive(Default)]
-pub(crate) struct Log {
-    /// oldest first
-    lines: Vec<Line>,
-}
-
-/// One line of words: runs of spaces and line breaks become one space, and
-/// a very long text is cut.
-fn tidy(text: &str) -> String {
-    let joined = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if joined.chars().count() <= LONGEST { return joined; }
-    let mut cut: String = joined.chars().take(LONGEST).collect();
-    cut.push('…');
-    cut
-}
-
-impl Log {
-    /// Notes an error. `false`: nothing to note (no words).
-    pub(crate) fn note(&mut self, now: u64, source: &str, text: &str) -> bool {
-        let source = tidy(source);
-        let text = tidy(text);
-        if text.is_empty() { return false; }
-        if let Some(at) = self.lines.iter().position(|line| line.source == source && line.text == text) {
-            let mut line = self.lines.remove(at);
-            line.count = line.count.saturating_add(1);
-            line.last = now.max(line.last);
-            self.lines.push(line);
-        } else {
-            self.lines.push(Line { source, text, first: now, last: now, count: 1 });
-            if self.lines.len() > LIMIT { self.lines.remove(0); }
-        }
-        true
-    }
-
-    /// Newest first.
-    pub(crate) fn newest(&self) -> impl Iterator<Item = &Line> {
-        self.lines.iter().rev()
-    }
-
-    pub(crate) fn len(&self) -> usize { self.lines.len() }
-}
+pub(crate) use fly_ui_rules::errors::Log;
+use fly_ui_rules::errors::Line;
+#[cfg(test)]
+use fly_ui_rules::errors::{LIMIT, LONGEST};
 
 fn when(line: &Line) -> String {
     if line.count > 1 && line.last != line.first {

@@ -52,11 +52,7 @@ pub(super) fn heads_journal_day(lines: &slint::ModelRc<OpLine>, at: usize, filte
         .all(|earlier| !journal_shows(&earlier, filter, who, query))
 }
 
-/// A zero is said only of a checked chain. Once it was, the block that comes
-/// next does not take the zero off the screen.
-fn visible_amount(available: u64, at_tip: bool, steady: bool, searching: bool) -> bool {
-    available != 0 || ((at_tip || steady) && !searching)
-}
+use fly_ui_rules::chain::visible_amount;
 
 #[test]
 fn checkpoint_unknown_balance_is_not_a_verified_zero() {
@@ -127,29 +123,10 @@ pub(super) fn apply_with_history_cutoff(app: &App, mut view: View, through: u64)
         contact_phrase::compare_when_free(app);
         contact_phrase::pump(app);
     }
-    // 0.5.3 (N3): the groups, once the contacts are known
+    // The groups, once the contacts are known
     if let Some(groups) = view.groups.take() {
         super::groups::show(app, groups);
     }
 }
 
-pub(super) fn update_approvals(requests: &mut Vec<Incoming>, event: &Value, now: u64) {
-    let Some(id) = text(event, "id") else { return };
-    let kind = event.get("kind").and_then(Value::as_str);
-    if matches!(kind, Some("payment_answered" | "reply_window_expired" | "dropped"))
-        || (kind == Some("reply_pending") && event.get("stored").and_then(Value::as_bool) == Some(true))
-    {
-        requests.retain(|request| request.id != id);
-        return;
-    }
-    if kind != Some("needs_approval") { return; }
-    let Some(slate) = text(event, "slate") else { return };
-    requests.retain(|request| request.active_at(now));
-    let expires_at = event.get("expires_at").and_then(Value::as_u64);
-    if expires_at.is_some_and(|deadline| deadline <= now)
-        || requests.iter().any(|i| i.id == id) || requests.len() >= 16
-    {
-        return;
-    }
-    requests.push(Incoming { id, slate, from: text(event, "from").unwrap_or_default(), expires_at });
-}
+pub(super) use fly_ui_rules::approval::update as update_approvals;

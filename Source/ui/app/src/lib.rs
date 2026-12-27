@@ -44,6 +44,7 @@ mod secret_clipboard;
 mod wallets;
 mod profile_settings;
 mod words;
+mod book_text;
 mod commands;
 mod recognise;
 #[cfg(test)]
@@ -62,6 +63,10 @@ mod narrow_layout_tests;
 mod pointer_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod card_tests;
+#[cfg(all(test, feature = "layout-audit"))]
+mod theme_tests;
+#[cfg(all(test, feature = "layout-audit"))]
+mod view_tests;
 #[cfg(all(test, feature = "layout-audit"))]
 mod send_contact_tests;
 #[cfg(all(test, feature = "layout-audit"))]
@@ -83,6 +88,7 @@ mod qr_read;
 mod release_news;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
+mod own_nodes;
 mod sync;
 #[cfg(not(target_os = "android"))]
 #[path = "../../../paycore/host/src/app_layout.rs"]
@@ -163,7 +169,7 @@ pub(crate) fn confirmations() -> u64 {
     CONFIRMATIONS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// 0.5.9: when the last copy of this wallet that the owner checked was made
+/// When the last copy of this wallet that the owner checked was made
 /// (the time in the transfer file); 0: none was checked. Kept per wallet by
 /// the window; the wallet's file and the transfer file know nothing of it.
 static COPY_CHECKED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -230,47 +236,7 @@ pub(crate) fn nostr_off() -> bool {
     NOSTR_OFF.load(std::sync::atomic::Ordering::Relaxed)
 }
 
-/// The wallet process's arguments as the owner's choices make them, from
-/// the arguments the program has for everything switched on. Nostr off:
-/// no message program. Tor off: the wallet process is told so with the
-/// chain program's flag, and starts nothing that needs Tor until the
-/// switch is turned (K193) - so the programs stay named. Without a chain
-/// program there is no such flag, and what needs Tor is not named at
-/// all. The consent to the direct way is passed as it is.
-pub(crate) fn chosen_args(base: &[String], direct: bool, tor_off: bool, nostr_off: bool) -> Vec<String> {
-    let mut out = Vec::with_capacity(base.len().saturating_add(2));
-    let unflagged = tor_off && !base.iter().any(|a| a == "--chain");
-    let mut it = base.iter();
-    while let Some(arg) = it.next() {
-        let dropped = match arg.as_str() {
-            "--transport" | "--relay" => unflagged,
-            "--onion" => unflagged,
-            "--chain-direct-post" | "--chain-no-tor" | "--nostr-off" => {
-                // said anew below, never twice
-                continue;
-            }
-            _ => false,
-        };
-        if dropped {
-            // the value goes with its name
-            let _ = it.next();
-        } else {
-            out.push(arg.clone());
-        }
-    }
-    if out.iter().any(|a| a == "--chain") {
-        if tor_off {
-            out.push("--chain-no-tor".into());
-        }
-        if direct {
-            out.push("--chain-direct-post".into());
-        }
-    }
-    if nostr_off && out.iter().any(|a| a == "--transport") {
-        out.push("--nostr-off".into());
-    }
-    out
-}
+pub(crate) use fly_ui_rules::launch::chosen_args;
 
 /// The same with the choices as they stand now.
 pub(crate) fn args_now(base: &[String]) -> Vec<String> {
@@ -310,22 +276,23 @@ fn theme_word(name: ThemeName) -> &'static str {
     }
 }
 
-// Keep old preference and backup spellings readable. Save the three
-// canonical values, all of which are understood by earlier clients.
+// Old spellings stay readable in the settings and in a transfer file. Versions
+// up to 0.6.5 skip "forest" and "day" and open in Aurora.
 fn saved_tint(word: &str) -> Option<ui::Tint> {
-    match word {
-        "cyan" | "ice" | "emerald" => Some(ui::Tint::Emerald),
-        "honey" | "vivid" | "mono" => Some(ui::Tint::Honey),
+    match fly_ui_rules::launch::tint(word)? {
+        "forest" => Some(ui::Tint::Forest),
+        "honey" => Some(ui::Tint::Honey),
         "aurora" => Some(ui::Tint::Aurora),
-        _ => None,
+        _ => Some(ui::Tint::Day),
     }
 }
 
 fn tint_word(tint: ui::Tint) -> &'static str {
     match tint {
-        ui::Tint::Emerald => "emerald",
-        ui::Tint::Honey | ui::Tint::Mono => "honey",
+        ui::Tint::Honey => "honey",
         ui::Tint::Aurora => "aurora",
+        ui::Tint::Forest => "forest",
+        ui::Tint::Day => "day",
     }
 }
 
@@ -400,7 +367,7 @@ const UI_FIELDS: &[&str] = &[
     "connection_way", "connection_checked", "direct_consent", "direct_no_ask", "direct_launches",
     "other-coins", "till", "miner", "miner-least", "miner-rig", "look", "tint", "screenshots", "first-steps", "welcome", "interface",
     "home-tiles", "first-start", "card-name", "card-name-ask", "board-default", "exchange-default", "compare-new", "notices",
-    "copy-checked",
+    "copy-checked", "view",
 ];
 
 /// Persist incomplete setup as the mode, ordered flags and wallet slot.
@@ -418,7 +385,7 @@ fn first_start_word(app: &App) -> Option<String> {
         onboarding.get_pending(), onboarding.get_key_due(),
         // two windows that opened after the first login; their places stay in the format
         false, false, onboarding.get_redo(), check.get_try_direct(), check.get_try_obfs4(),
-        check.get_try_snowflake(), check.get_try_webtunnel()] {
+        check.get_try_snowflake(), check.get_try_webtunnel(), check.get_try_meek()] {
         word.push(bit(on));
     }
     word.push(':');
@@ -436,11 +403,11 @@ fn read_first_start(app: &App, word: &str) {
         None if matches!(word.len(), 10 | 12) => (word, 1),
         None => return,
     };
-    // Older profiles store 10 or 12 digits. Only the 16-digit format supports mode 3.
+    // Older profiles store 10 or 12 digits. Mode 3 came with 16 digits, the tick for meek with 17.
     let bytes = word.as_bytes();
     let Some((&mode, flags)) = bytes.split_first() else { return };
-    let current = bytes.len() == 16;
-    if !matches!(bytes.len(), 10 | 12 | 16) || !flags.iter().all(|c| matches!(c, b'0' | b'1')) {
+    let current = matches!(bytes.len(), 16 | 17);
+    if !matches!(bytes.len(), 10 | 12 | 16 | 17) || !flags.iter().all(|c| matches!(c, b'0' | b'1')) {
         return;
     }
     let on = |i: usize| bytes.get(i) == Some(&b'1');
@@ -460,6 +427,7 @@ fn read_first_start(app: &App, word: &str) {
         check.set_try_obfs4(on(13));
         check.set_try_snowflake(on(14));
         check.set_try_webtunnel(on(15));
+        check.set_try_meek(bytes.len() == 16 || on(16));
     }
     onboarding.set_chain_tor(on(2));
     onboarding.set_bridges(on(3));
@@ -509,7 +477,7 @@ fn replace_ui_preferences(path: &Path, values: UiPreferences) -> std::io::Result
 /// Backups exclude onboarding progress and device-local visibility choices.
 const BACKUP_SETTINGS: &[&str] = &[
     "lang", "tint", "interface", "delivery", "auto-finalize-contacts", "requisites",
-    "received", "gather", "problems", "other-coins", "card-name", "card-name-ask",
+    "received", "gather", "problems", "other-coins", "card-name", "card-name-ask", "view",
 ];
 
 /// Reject unknown keys, control characters and out-of-range values before import.
@@ -522,12 +490,14 @@ pub(crate) fn backup_setting_ok(line: &str) -> bool {
             "received" => value.parse::<u64>().is_ok_and(|n| (1..=1000).contains(&n)),
             "interface" => matches!(value, "instrument" | "flow"),
             "requisites" | "problems" => matches!(value, "collapsed" | "expanded"),
+            "view" => matches!(value, "simple" | "detailed"),
             _ => true,
         })
 }
 
+/// The view stays out: up to 0.6.5 a copy with a line it does not know is refused whole.
 pub(crate) fn backup_settings(app: &App) -> Vec<String> {
-    ui_preferences(app).into_iter().filter(|(name, _)| BACKUP_SETTINGS.contains(name))
+    ui_preferences(app).into_iter().filter(|(name, _)| BACKUP_SETTINGS.contains(name) && *name != "view")
         .map(|(name, value)| format!("{name}={value}")).filter(|line| backup_setting_ok(line)).collect()
 }
 
@@ -562,6 +532,7 @@ pub(crate) fn restore_settings(app: &App, lines: &[String]) -> usize {
             ("gather", word) => { set_gather(word == "on"); true }
             ("problems", word) => { settings.set_problems_collapsed(word == "collapsed"); true }
             ("other-coins", word) => { settings.set_other_coins_enabled(word == "on"); true }
+            ("view", word) => { settings.set_detailed(word == "detailed"); true }
             ("card-name", chosen) => card_name_kept(chosen).map(|chosen| settings.set_card_name(chosen.into())).is_some(),
             ("card-name-ask", word) => { settings.set_card_name_no_ask(word == "off"); true }
             _ => false,
@@ -585,6 +556,8 @@ fn a_backup_carries_only_its_own_settings() {
     assert!(!backup_setting_ok("auto-finalize-contacts=invalid"));
     assert!(!backup_setting_ok("received=0"));
     assert!(!backup_setting_ok("delivery=unknown"));
+    assert!(backup_setting_ok("view=detailed") && backup_setting_ok("view=simple"));
+    assert!(!backup_setting_ok("view=on"));
     assert!(!backup_setting_ok("card-name=a\nb"));
 }
 
@@ -613,6 +586,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     values.insert("miner", if settings.get_miner_enabled() { "on" } else { "off" }.into());
     if let Some(least) = live::miner::least_kept(settings.get_miner_least().as_str()) { values.insert("miner-least", least); }
     if let Some(rig) = live::miner::rig_kept(settings.get_miner_rig().as_str()) { values.insert("miner-rig", rig); }
+    values.insert("view", if settings.get_detailed() { "detailed" } else if settings.get_view_news() { "new" } else { "simple" }.into());
     values.insert("till", if settings.get_till_enabled() { "on" } else { "off" }.into());
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
@@ -654,6 +628,10 @@ fn merge_ui_preferences(path: &Path, before: &UiPreferences, desired: &UiPrefere
                 latest.remove(key);
             }
         }
+    }
+    // The view is always written: its absence means a file of an earlier version.
+    if let Some(view) = desired.get("view") {
+        latest.entry("view").or_insert_with(|| view.clone());
     }
     // Convert legacy palettes without overriding a newer choice on disk.
     if desired.contains_key("look") {
@@ -711,7 +689,7 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     onboarding.set_pending(true);
     onboarding.set_key_due(true);
     assert!(app.global::<Settings>().invoke_save());
-    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=2111110110000111:2"));
+    assert!(std::fs::read_to_string(&path)?.lines().any(|line| line == "first-start=21111101100001111:2"));
     let saved = std::fs::read_to_string(&path)?;
     std::fs::write(&path, format!("{saved}\ninterface=instrument\n"))?;
     let again = App::new()?;
@@ -745,7 +723,12 @@ fn the_first_start_answers_outlive_a_restart_until_they_are_used() -> Result<(),
     read_first_start(&odd, "210000000011");
     assert_eq!(prefs.get_mode(), 2);
     assert!(prefs.get_redo());
+    // written before meek: its tick stays on; written after, it is what was chosen
+    let ways = odd.global::<ui::ConnectionCheck>();
+    read_first_start(&odd, "30000000000000000:2");
+    assert!(!ways.get_try_meek());
     read_first_start(&odd, "3000000000000000:2");
+    assert!(ways.get_try_meek());
     assert_eq!(prefs.get_mode(), 3);
     assert_eq!(prefs.get_for_wallet(), 2);
     Ok(())
@@ -942,6 +925,10 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut screenshots: Option<&'static str> = None;
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
+        // Versions up to 0.6.5 had one view and wrote no word of it. A file of
+        // this version has the word from its first save (`merge_ui_preferences`).
+        let mut lines = text.lines().map(str::trim);
+        app.global::<Settings>().set_view_news(lines.clone().any(|line| line.starts_with("lang=")) && !lines.any(|line| line.starts_with("view=")));
         for line in text.lines().take(UI_FIELDS.len()) {
             match line.trim() {
                 word if word.starts_with("lang=") => language = word.strip_prefix("lang=").and_then(language::known),
@@ -966,6 +953,8 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                         app.global::<Settings>().set_miner_rig(rig.into());
                     }
                 }
+                "view=detailed" => app.global::<Settings>().set_detailed(true),
+                "view=new" => app.global::<Settings>().set_view_news(true),
                 "till=on" => app.global::<Settings>().set_till_enabled(true),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),
@@ -1091,7 +1080,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
 /// The scripts that pack the Windows installer, the APK and the Linux and
 /// macOS packages read it here, so the window and the package it came in
 /// cannot name different versions.
-pub const APP_VERSION: &str = "0.6.5";
+pub const APP_VERSION: &str = "0.6.5T";
 
 /// Prevent line breaks within grouped numbers such as "4 143 734".
 pub(crate) fn whole_numbers(text: &str) -> String {

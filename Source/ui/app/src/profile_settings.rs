@@ -13,7 +13,7 @@ thread_local! {
     // One live wallet per UI event loop. Detached windows never own this state.
     static UNAVAILABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static ACTIVE: RefCell<Option<Active>> = const { RefCell::new(None) };
-    // 0.5.9: settings from a transfer file, for the wallet restored with it
+    // Settings from a transfer file, for the wallet restored with it
     static WAITING: RefCell<Option<(PathBuf, Vec<String>)>> = const { RefCell::new(None) };
 }
 
@@ -140,7 +140,7 @@ pub(super) fn save(values: &UiPreferences) -> io::Result<()> {
     })
 }
 
-/// 0.5.9: a copy of this wallet was checked: remember when it was made. An
+/// A copy of this wallet was checked: remember when it was made. An
 /// older copy checked later does not move the date back.
 pub(super) fn copy_checked_now(app: &App, made: u64) {
     if !bound() || made <= copy_checked() { return; }
@@ -274,7 +274,7 @@ fn alias_history_and_backup_are_bound_to_the_open_wallet() -> Result<(), Box<dyn
     assert!(settings.get_previous_card_name().is_empty());
     let second_name = settings.get_card_name();
     assert_ne!(second_name, "Earlier");
-    // 0.5.9: what a transfer file brought waits for its own wallet, once
+    // What a transfer file brought waits for its own wallet, once
     keep_for(first.clone(), vec!["card-name=Moved".into(), "requisites=collapsed".into(), "tor=off".into()]);
     settings.set_requisites_collapsed(false);
     open(&app, Some(&second), &b);

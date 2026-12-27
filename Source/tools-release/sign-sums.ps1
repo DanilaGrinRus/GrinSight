@@ -7,7 +7,9 @@ param(
     [ValidatePattern('\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z')][string]$ExpectedMacSourceTree,
     [Parameter(Mandatory)][string]$PrivateKey,
     [Parameter(Mandatory)][string]$PublicKeyDer,
-    [string]$OpenSsl = 'openssl'
+    [string]$OpenSsl = 'openssl',
+    # The Mac package of this version comes out in a release of its own.
+    [switch]$WithoutMac
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,7 +42,7 @@ if ($numericVersion -ge [Version]'0.5.6') {
 }
 $macTarget = if ($numericVersion -gt [Version]'0.5.0' -or
     ($numericVersion -eq [Version]'0.5.0' -and $ReleaseVersion -cne '0.5.0')) { 'macos-arm64' } else { 'macos-universal' }
-$required.Add("$prefix-$macTarget.dmg", $macTarget)
+if (!$WithoutMac) { $required.Add("$prefix-$macTarget.dmg", $macTarget) }
 foreach ($line in ($content -split '\r?\n')) {
     if ($line -cnotmatch '\A([A-Fa-f0-9]{64}) [ *]([A-Za-z0-9_\-][A-Za-z0-9_.\-]{0,159})\z') {
         throw 'Malformed SHA256SUMS.txt entry.'
@@ -56,18 +58,22 @@ foreach ($line in ($content -split '\r?\n')) {
     if ((Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash -ine $sum) {
         throw "Release file SHA-256 differs: $name"
     }
+    if ($WithoutMac -and $name.EndsWith('.dmg')) { throw "A release without a Mac package lists one: $name" }
     if ($required.ContainsKey($name)) {
         $target = $required[$name]
         [void]$required.Remove($name)
     } elseif ($name -ceq "$prefix-android-x86_64.apk") {
         $target = 'android-x86_64'
+    } elseif ($name -ceq "$prefix-macos-x64.dmg" -and $macTarget -eq 'macos-arm64') {
+        # a Mac with an Intel processor: a package of its own, not in every release
+        $target = 'macos-x64'
     } elseif ($name -ceq 'PKGBUILD') {
         $target = 'linux-x86_64'
     } else {
         $target = 'source'
     }
     $tree = $ExpectedSourceTree
-    if ($target -eq $macTarget -and $ExpectedMacSourceTree) { $tree = $ExpectedMacSourceTree }
+    if ($target -in $macTarget, 'macos-x64' -and $ExpectedMacSourceTree) { $tree = $ExpectedMacSourceTree }
     $record = Get-Item -LiteralPath (Join-Path $release.FullName "$name.build.txt")
     if ($record.Name -cne "$name.build.txt" -or $record.PSIsContainer -or $record.Length -gt 512 -or
         ($record.Attributes -band [IO.FileAttributes]::ReparsePoint)) {

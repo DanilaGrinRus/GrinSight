@@ -44,7 +44,7 @@ pub(super) fn wire(app: &App) {
         let key = with(|f| f.chat.clone()).unwrap_or_default();
         for_contact(&app, &key);
     });
-    // 0.5.3B: a contact chosen in Receive by its place in the list
+    // A contact chosen in Receive by its place in the list
     let weak = app.as_weak();
     app.global::<crate::ui::InvoiceFor>().on_choose(move |index| {
         let Some(app) = weak.upgrade() else { return };
@@ -118,7 +118,7 @@ pub(super) fn receive(app: &App, envelope: String) {
             Err(e) => return sheet_error(app, error(&e)),
         };
         let Some(slate) = reply else { return sheet_error(app, malformed()); };
-        show_out(app, tr("Reply", "Ответ"), tr("Return this Slatepack to the payer. They sign and submit the payment.", "Передайте этот Slatepack плательщику. Он подпишет платёж и отправит его в сеть."), &slate, false);
+        show_out(app, tr("Reply", "Ответ"), tr("Return this Slatepack to the payer. They confirm and submit the payment.", "Передайте этот Slatepack плательщику. Он подтвердит платёж и отправит его в сеть."), &slate, false);
     });
 }
 
@@ -186,7 +186,7 @@ pub(super) fn paid(app: &App, flow: &InvoiceFlow, paid: &Value) {
 pub(super) fn show_payment_text(app: &App, op: String, result: &Value) {
     let Some(slate) = result.get("slate").and_then(Value::as_str).filter(|s| is_reply(s)) else { return sheet_error(app, malformed()); };
     with(|f| { f.invoice = None; f.send = Some(SendFlow { op, slate_id: text(result, "slate_id") }); });
-    show_out(app, tr("Payment text", "Текст платежа"), tr("Send the payment text to the recipient, then paste their reply to sign.", "Передайте текст платежа получателю, затем вставьте его ответ для подписи."), slate, true);
+    show_out(app, tr("Payment text", "Текст платежа"), tr("Send the payment text to the recipient, then paste their reply to confirm the payment.", "Передайте текст платежа получателю, затем вставьте его ответ, чтобы подтвердить платёж."), slate, true);
 }
 
 #[cfg(test)]
@@ -309,60 +309,11 @@ mod tests {
 
 // A chat request opens the ordinary send form. Its ID ties replies to the
 // card; the resulting transfer carries no request ID.
-const ASK: &str = "grinsight:ask?v=1&";
-const ANSWER: &str = "grinsight:ask-answer?v=1&";
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Ask {
-    pub(crate) id: String,
-    pub(crate) value: u64,
-}
-
-fn pairs(rest: &str) -> Option<HashMap<&str, &str>> {
-    let mut map = HashMap::new();
-    for pair in rest.split('&') {
-        let (name, value) = pair.split_once('=')?;
-        if map.insert(name, value).is_some() { return None; }
-    }
-    Some(map)
-}
-
-fn is_id(id: &str) -> bool {
-    id.len() == 16 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-}
-
-pub(crate) fn read_ask(text: &str) -> Option<Ask> {
-    let map = pairs(text.trim().strip_prefix(ASK)?)?;
-    let id = *map.get("id")?;
-    let value = map.get("a")?.parse::<u64>().ok().filter(|v| *v > 0)?;
-    (is_id(id) && map.len() == 2).then(|| Ask { id: id.to_owned(), value })
-}
-
-/// An answer to a request: its id and "declined" or "cancelled".
-pub(crate) fn read_answer(text: &str) -> Option<(String, &'static str)> {
-    let map = pairs(text.trim().strip_prefix(ANSWER)?)?;
-    let id = *map.get("id")?;
-    let said = match *map.get("s")? { "declined" => "declined", "cancelled" => "cancelled", _ => return None };
-    (is_id(id) && map.len() == 2).then(|| (id.to_owned(), said))
-}
-
-pub(super) fn ask_link(id: &str, value: u64) -> String { format!("{ASK}id={id}&a={value}") }
-fn answer_link(id: &str, said: &str) -> String { format!("{ANSWER}id={id}&s={said}") }
-
-pub(super) fn new_id(key: &str, value: u64) -> String {
-    use std::hash::BuildHasher;
-    let state = std::collections::hash_map::RandomState::new();
-    format!("{:016x}", state.hash_one((key, value, std::time::SystemTime::now(), std::process::id())))
-}
-
-/// The exact amount for the send window: no rounding.
-pub(crate) fn exact(value: u64) -> String {
-    let whole = value / 1_000_000_000;
-    let part = value % 1_000_000_000;
-    if part == 0 { return whole.to_string(); }
-    let digits = format!("{part:09}");
-    format!("{whole}.{}", digits.trim_end_matches('0'))
-}
+pub(super) use fly_ui_rules::asks::{ask_link, new_id, read_answer, read_ask};
+pub(crate) use fly_ui_rules::asks::exact;
+use fly_ui_rules::asks::answer_link;
+#[cfg(test)]
+use fly_ui_rules::asks::Ask;
 
 /// Whether a contact can be asked in the conversation.
 pub(super) fn by_chat(app: &App, key: &str) -> bool {

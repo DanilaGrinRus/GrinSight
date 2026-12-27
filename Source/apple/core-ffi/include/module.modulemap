@@ -1,0 +1,4 @@
+module CGrinSight {
+    header "grinsight_core.h"
+    export *
+}

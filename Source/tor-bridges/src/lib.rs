@@ -171,7 +171,7 @@ impl TorBridges {
     }
 
     pub fn bootstrap_timeout(&self, ordinary: std::time::Duration) -> std::time::Duration {
-        if self.lines.iter().any(|line| transport_of(line) == Some("snowflake")) {
+        if self.lines.iter().any(|line| matches!(transport_of(line), Some("snowflake" | "meek_lite"))) {
             ordinary.max(std::time::Duration::from_secs(300))
         } else {
             ordinary

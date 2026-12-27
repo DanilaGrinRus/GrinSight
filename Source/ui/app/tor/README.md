@@ -11,6 +11,19 @@ The bundle is fetched and checked by `get-tor-bridge-programs.ps1`: its
 SHA-256 against the published list, the list's signature against the key of
 the Tor Browser developers (EF6E286DDA85EA2A4BA7DE684E2C6E8793298290).
 
+`newer_bridges.json` goes before the bundle where it has a list of its own:
+
+- `snowflake`: the bridges of the bundle with two more domain fronts,
+  `www.phpmyadmin.net` and `cdn.kde.org`, from the list the Tor Project gave for
+  China on 26.12.2026 (`bridges.torproject.org/moat/circumvention/map`). That
+  list as a whole failed four tries of four on Testnet on 27.12.2026: its
+  `cdn.zk.mk` broke off the TLS connection. Lists without it came up in four
+  tries of seven, the rest ran out of time: Snowflake depends on volunteers;
+- `meek`: the bridge of the bundle with its fingerprint. Arti takes no bridge
+  without one, and the bundle does not name it. The fingerprint was learned with
+  the bundle's own Tor on 26.12.2026; its SHA-1 is the hashed fingerprint of
+  `UnredactedMeek1` in the public Tor directory (Onionoo).
+
 To renew the lists, take the file from a newer bundle checked the same way
 and put it here; the test `the_built_in_bridges_are_those_of_the_bundle`
 names the size of the file and how many bridges of each kind it holds, and

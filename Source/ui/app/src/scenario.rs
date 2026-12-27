@@ -592,7 +592,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<bool, String> {
     app.invoke_words_closed();
     run.close_to_main(&app);
     run.check("closing drops the words from the window", app.get_words().row_count() == 0, "");
-    // 0.5.0: the message key for the password; brought back into the same wallet it changes nothing
+    // The message key for the password; brought back into the same wallet it changes nothing
     app.set_sheet(26);
     app.invoke_show_key("wrong-scenario-password".into());
     run.pump(&app, SLOW, |a| !a.get_sheet_busy() && (a.get_sheet() == 25 || !a.get_sheet_error().is_empty()));

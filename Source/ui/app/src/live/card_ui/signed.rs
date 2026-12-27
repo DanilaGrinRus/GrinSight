@@ -113,7 +113,7 @@ fn read(value: &Value, testnet: bool) -> Option<Preview> {
         details.push('\n');
         details.push_str(tr("The name mixes alphabets. Check the identity carefully.", "В имени смешаны алфавиты. Внимательно сверьте личность."));
     }
-    // 0.5.8: a card of a saved contact says first what it would change
+    // A card of a saved contact says first what it would change
     let update = update::words(value.get("saved"), serial)?;
     let refused = value.pointer("/saved/order").and_then(Value::as_str).is_some_and(|order| matches!(order, "older" | "conflict"));
     let mut legacy = Vec::new();

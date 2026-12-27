@@ -8,7 +8,7 @@ pub(super) fn wire(app: &App) {
         let Some(app) = weak.upgrade() else { return };
         let Some(row) = usize::try_from(index).ok().and_then(|i| with(|f| f.op_rows.get(i).cloned())) else { return };
         let row = match row {
-            // 0.5.2B: the invoice as it was issued, to pass on again; its answer is pasted below it
+            // The invoice as it was issued, to pass on again; its answer is pasted below it
             OpRef::Waiting { slate, invoice: true, .. } => {
                 let Some(client) = client() else { return };
                 let id = slate.clone();
@@ -59,7 +59,7 @@ pub(super) fn wire(app: &App) {
             OpRef::Waiting { .. } | OpRef::None => {}
         }
     });
-    // 0.4.9C: a payment that is not finished is stopped from its own line
+    // A payment that is not finished is stopped from its own line
     let weak = app.as_weak();
     app.global::<crate::ui::OpCancel>().on_run(move |index| {
         let Some(app) = weak.upgrade() else { return };

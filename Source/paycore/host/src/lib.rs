@@ -207,18 +207,18 @@ struct HostParams {
     new_password: Option<Secret>,
     #[serde(default)]
     mnemonic: Option<Secret>,
-    /// 0.5.0 `host.identity.import`: the message key brought from another wallet.
+    /// `host.identity.import`: the message key brought from another wallet.
     #[serde(default)]
     nsec: Option<Secret>,
     #[serde(default)]
     network: Option<String>,
     #[serde(default)]
     words: Option<Secret>,
-    /// 0.5.3 `host.profile.delete`: the owner says the 24 words are written
+    /// `host.profile.delete`: the owner says the 24 words are written
     /// down, in place of typing two of them.
     #[serde(default)]
     words_kept: bool,
-    /// 0.5.2 `host.profile.create`: 12, 18 or 24 words; 24 when not said.
+    /// `host.profile.create`: 12, 18 or 24 words; 24 when not said.
     #[serde(default)]
     word_count: Option<u8>,
     #[serde(default)]
@@ -798,7 +798,7 @@ fn random<const N: usize>() -> Result<Zeroizing<[u8; N]>, HostFail> {
     Ok(bytes)
 }
 
-/// 0.5.2: a new seed for 12, 18 or 24 words: 16, 24 or 32 bytes of entropy,
+/// A new seed for 12, 18 or 24 words: 16, 24 or 32 bytes of entropy,
 /// as grin-wallet keeps them. 24 words when nothing is said.
 fn new_seed(words: Option<u8>) -> Result<Zeroizing<Vec<u8>>, HostFail> {
     Ok(match words.unwrap_or(24) {
@@ -848,7 +848,7 @@ fn short_password(p: &Option<Secret>) -> bool {
 /// through `host.miner.payouts`, which asks for the password.
 const PAYOUTS: &str = "paycore.onion.payouts";
 
-/// 0.5.0: the message key (Nostr identity) leaves or enters the wallet only
+/// The message key (Nostr identity) leaves or enters the wallet only
 /// for the password, as the 24 words are shown. The window asks the host;
 /// these two requests of the wallet process are not taken from it directly.
 pub(crate) fn identity_direct(method: &str) -> bool {
@@ -1453,7 +1453,7 @@ impl Host {
         }
         let gate = self.places.tor.clone();
         let refresh = gate.route().is_some_and(|saved| next.refreshes_check_of(&saved));
-        // 0.5.4A: only a helper whose own route changes is started anew.
+        // Only a helper whose own route changes is started anew.
         let kept = gate.route().map_or_else(Kept::default, |old| kept_helpers(&old, &next, gate.keeps_chain(&next)));
         let path_to_save = path.clone();
         let install = move || {
@@ -2000,7 +2000,7 @@ impl Host {
         self.check_profile_replacement()?;
         let lease = self.lease()?;
         let pass = password(&p.password, "password")?;
-        // 0.5.3: two of the words, or the owner's word that all 24 are
+        // Two of the words, or the owner's word that all 24 are
         // written down; the password is asked either way
         if p.words.is_none() && !p.words_kept {
             return Err(bad_params("words or words_kept: missing"));
@@ -2346,7 +2346,7 @@ fn same_glaux_policy(old: &connection::Route, new: &connection::Route) -> bool {
         && (new.way == connection::Way::Direct || (old.way.uses_tor() && new.way.uses_tor()))
 }
 
-/// 0.5.4A: which helpers a saved change of the connection leaves running.
+/// Which helpers a saved change of the connection leaves running.
 /// A helper is kept only when everything it was started with is the same in
 /// both routes; whatever is in doubt starts it anew, for a helper that is
 /// kept goes on as it was started - directly, if that is how it ran.

@@ -76,6 +76,9 @@ pub struct Served {
     pub output_heights: Mutex<Vec<u8>>,
     /// Requests for blocks received.
     pub blocks_asked: AtomicUsize,
+    /// When it was asked for a block.
+    pub block_reads: Mutex<Vec<std::time::Instant>>,
+    /// When it was asked for anything else of size.
     pub bulk_reads: Mutex<Vec<std::time::Instant>>,
     /// Send blocks with a range proof changed.
     pub bend_blocks: AtomicBool,
@@ -204,7 +207,7 @@ impl ChainAdapter for Served {
         Ok(None)
     }
     fn get_block(&self, hash: Hash, _: &PeerInfo) -> Option<core::Block> {
-        self.bulk_reads.lock().ok()?.push(std::time::Instant::now());
+        self.block_reads.lock().ok()?.push(std::time::Instant::now());
         self.blocks_asked.fetch_add(1, Ordering::Relaxed);
         if self.mute_blocks.load(Ordering::Relaxed) {
             return None;
@@ -549,6 +552,7 @@ impl Node {
             max_output_height: AtomicU8::new(u8::MAX),
             output_heights: Mutex::new(Vec::new()),
             blocks_asked: AtomicUsize::new(0),
+            block_reads: Mutex::default(),
             bulk_reads: Mutex::default(),
             bend_blocks: AtomicBool::new(false),
             mute_blocks: AtomicBool::new(false),

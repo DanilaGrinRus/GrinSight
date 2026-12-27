@@ -54,6 +54,7 @@ struct Rows {
 }
 
 fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: bool) -> Rows {
+    let detailed = app.global::<crate::ui::Settings>().get_detailed();
     let count = view.sends.len().saturating_add(view.incoming.len())
         .saturating_add(view.found.len()).saturating_add(view.spent_elsewhere.len())
         .saturating_add(view.past.len());
@@ -104,7 +105,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
         let sub = if tor_failed { format!("{} · {sub}", tr("Did not get through Tor", "Не дошёл через Tor")) } else { sub };
         let pending_post = matches!(action, OpRef::Signed { waiting: true, .. });
         // A payment to itself has no recipient to wait for, and one that did not get through Tor waits for a retry.
-        let way = if own_one || tor_failed || history_catching_up { None } else { payment_steps::outgoing(row, now) };
+        let way = if own_one || tor_failed || history_catching_up { None } else { payment_steps::outgoing(row, now, detailed) };
         let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
         let time = op_time(row.exact_kernel_height(), row.made, matches!(row.state.as_str(), "prepared" | "finalized" | "unknown" | "awaiting_chain" | "contested"));
         add(time, action, row.state == "confirmed" || row.kernel_height.is_some(), OpLine {
@@ -155,13 +156,13 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             continue;
         }
         // the reply made to it is kept by the wallet and can be shown again
-        // 0.5.2B: not in a block yet: the wait can be given up (a payment
+        // Not in a block yet: the wait can be given up (a payment
         // that still comes is found by the scan all the same)
         let action = if !row.abandoned && !row.in_chain() && !row.slate_id.is_empty() {
             OpRef::Waiting { slate: row.slate_id.clone(), reply: row.reply_kept, invoice: row.invoice }
         } else if !row.abandoned && row.reply_kept { OpRef::Reply(row.slate_id.clone()) } else { OpRef::None };
         let (label, tone) = incoming_words(row, view.history_tip, view.k_conf, history_catching_up);
-        // 0.5.0: a payment a contact delivered carries the contact's name
+        // A payment a contact delivered carries the contact's name
         let sender: SharedString = row.from.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default().into();
         let sub = if let Some(fee) = row.fee {
             format!("{label} · {}", fill(
@@ -169,7 +170,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
                 &[&amount(fee)],
             ))
         } else { label };
-        let way = payment_steps::incoming(row, history_catching_up);
+        let way = payment_steps::incoming(row, history_catching_up, detailed);
         let step = |i: usize| way.as_ref().and_then(|way| way.steps.get(i)).map(|(text, state)| crate::ui::PaymentStep { text: text.into(), state: *state }).unwrap_or_default();
         add(op_time(row.kernel_height, row.made, !row.abandoned && !row.in_chain()), action, true, OpLine {
             who: if row.orkoswap { "OrkoSwap".into() } else if sender.is_empty() { tr("Incoming", "Входящий").into() } else { sender.clone() },
@@ -221,7 +222,7 @@ fn rows(app: &App, f: &mut Flow, view: &View, now: u64, history_catching_up: boo
             ..Default::default()
         });
     }
-    // 0.5.9: what a transfer file brought. A record of the past: it waits for
+    // What a transfer file brought. A record of the past: it waits for
     // nothing, changes no balance and has no action.
     for row in &view.past {
         let sender = row.contact.as_deref().and_then(|key| contact_name(&f.contacts, key)).unwrap_or_default();
@@ -275,7 +276,7 @@ pub(super) fn show(
     };
     let mut lines = Vec::with_capacity(order.len());
     let mut refs = Vec::with_capacity(order.len());
-    // 0.5.3B: the journal's tiles: the last 30 days in and out, what is under way
+    // The journal's tiles: the last 30 days in and out, what is under way
     let (mut came, mut went, mut under_way) = (0u64, 0u64, 0i32);
     for Position { time, index, action, moved } in order {
         let Some(line) = details.get_mut(index) else { continue };
@@ -323,7 +324,7 @@ pub(super) fn show(
         }
     }
     mark_feed_days(&mut lines);
-    // 0.5.2: the terminal's own list: only the payments to OrkoSwap and from it
+    // The terminal's own list: only the payments to OrkoSwap and from it
     let funding: Vec<crate::ui::FundingRow> = lines
         .iter()
         .filter(|op| op.who.as_str() == "OrkoSwap")

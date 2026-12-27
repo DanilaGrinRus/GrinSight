@@ -1,0 +1,2062 @@
+{
+  "30 days: +{} · −{} GRIN": {
+    "de": "30 Tage: +{} · −{} GRIN",
+    "es": "30 días: +{} · −{} GRIN",
+    "fr": "30 jours : +{} · −{} GRIN",
+    "ja": "30 日間: +{} · −{} GRIN",
+    "ko": "30일: +{} · −{} GRIN",
+    "ru": "30 дней: +{} · −{} GRIN",
+    "tr": "30 gün: +{} · −{} GRIN",
+    "zh": "30 天：+{} · −{} GRIN"
+  },
+  "A Slatepack, a payment request, an invoice or an address. The wallet reads it and shows the payment before you confirm anything.": {
+    "de": "Ein Slatepack, eine Zahlungsanforderung, eine Rechnung oder eine Adresse. Die Wallet liest den Text und zeigt die Zahlung, bevor Sie etwas genehmigen.",
+    "es": "Un Slatepack, una solicitud de pago, una factura o una dirección. El monedero lo lee y muestra el pago antes de que autorices nada.",
+    "fr": "Un Slatepack, une demande de paiement, une facture ou une adresse. Le portefeuille le lit et montre le paiement avant que vous ne validiez quoi que ce soit.",
+    "ja": "Slatepack、支払いリクエスト、請求書、またはアドレス。ウォレットが読み取り、確定する前に支払いを表示します。",
+    "ko": "Slatepack, 결제 요청, 청구서 또는 주소입니다. 지갑이 읽고 결제를 보여 준 뒤에야 승인합니다.",
+    "ru": "Slatepack, запрос платежа, счёт или адрес. Кошелёк прочитает его и покажет платёж, прежде чем вы что-то подтвердите.",
+    "tr": "Slatepack, ödeme isteği, fatura ya da adres. Cüzdan onu okur ve siz izin vermeden önce ödemeyi gösterir.",
+    "zh": "Slatepack、付款请求、账单或地址。钱包会先读取并显示付款，之后才由您批准。"
+  },
+  "A payment confirmed now waits until Tor works again. To send it now, choose another connection for the wallet first.": {
+    "de": "Eine jetzt genehmigte Zahlung wartet, bis Tor wieder funktioniert. Um sie sofort zu senden, wählen Sie zuerst eine andere Verbindung für die Wallet.",
+    "es": "Un pago autorizado ahora espera a que Tor vuelva a funcionar. Para enviarlo ya, elige antes otra conexión para el monedero.",
+    "fr": "Un paiement validé maintenant attend que Tor refonctionne. Pour l’envoyer tout de suite, choisissez d’abord une autre connexion pour le portefeuille.",
+    "ja": "今確定した支払いは Tor が復旧するまで待機します。すぐに送るには、先にウォレットの別の接続を選んでください。",
+    "ko": "지금 승인한 결제는 Tor가 다시 작동할 때까지 기다립니다. 바로 보내려면 먼저 지갑의 다른 연결을 선택하세요.",
+    "ru": "Подтверждённый сейчас платёж будет ждать, пока Tor снова заработает. Чтобы отправить его сразу, сначала выберите для кошелька другое подключение.",
+    "tr": "Şimdi izin verilen ödeme Tor yeniden çalışana kadar bekler. Hemen göndermek için önce cüzdana başka bir bağlantı seçin.",
+    "zh": "现在批准的付款会等到 Tor 恢复工作。若要立即发送，请先为钱包选择其他连接。"
+  },
+  "A payment waits for you: accept or decline it": {
+    "de": "Eine Zahlung wartet auf dich: annehmen oder ablehnen",
+    "es": "Un pago le espera: acéptelo o rechácelo",
+    "fr": "Un paiement vous attend : acceptez-le ou refusez-le",
+    "ja": "支払いがあなたを待っています。受け取るか断るかを選んでください",
+    "ko": "결제가 기다리고 있습니다: 수락하거나 거절하세요",
+    "ru": "Платёж ждёт вас: примите его или отклоните",
+    "tr": "Bir ödeme sizi bekliyor: kabul edin veya reddedin",
+    "zh": "有一笔付款等待您：接受或拒绝"
+  },
+  "A short password is easy to guess for whoever gets a copy of the wallet's files.": {
+    "de": "Ein kurzes Passwort ist leicht zu erraten, wenn jemand eine Kopie der Wallet-Dateien erhält.",
+    "es": "Una contraseña corta es fácil de adivinar para quien consiga una copia de los archivos del monedero.",
+    "fr": "Un mot de passe court est facile à deviner pour qui obtient une copie des fichiers du portefeuille.",
+    "ja": "ウォレットのファイルのコピーを入手した人は、短いパスワードを簡単に推測できます。",
+    "ko": "지갑 파일의 사본을 얻은 사람은 짧은 비밀번호를 쉽게 알아낼 수 있습니다.",
+    "ru": "Короткий пароль легко подобрать тому, у кого окажется копия файлов кошелька.",
+    "tr": "Cüzdan dosyalarının bir kopyasını ele geçiren kişi kısa parolayı kolayca bulabilir.",
+    "zh": "如果有人拿到钱包文件的副本，短密码很容易被猜出。"
+  },
+  "A trouble this version does not know": {
+    "de": "Eine Störung, die diese Version nicht kennt",
+    "es": "Un problema que esta versión no conoce",
+    "fr": "Un problème que cette version ne connaît pas",
+    "ja": "このバージョンが知らない問題",
+    "ko": "이 버전이 알지 못하는 문제",
+    "ru": "Неполадка, которой эта версия не знает",
+    "tr": "Bu sürümün bilmediği bir sorun",
+    "zh": "此版本不认识的问题"
+  },
+  "Accepting costs nothing. The money arrives when the sender confirms the payment and it is in a block.": {
+    "de": "Das Annehmen kostet nichts. Das Geld kommt an, wenn der Absender die Zahlung genehmigt und sie in einem Block steht.",
+    "es": "Aceptar no cuesta nada. El dinero llega cuando el remitente autoriza el pago y este entra en un bloque.",
+    "fr": "Accepter ne coûte rien. L’argent arrive quand l’expéditeur valide le paiement et qu’il est dans un bloc.",
+    "ja": "受け取りに費用はかかりません。送信者が支払いを確定し、ブロックに入ると着金します。",
+    "ko": "수락에는 비용이 들지 않습니다. 보내는 사람이 결제를 승인하고 블록에 들어가면 돈이 도착합니다.",
+    "ru": "Принять ничего не стоит. Деньги придут, когда отправитель подтвердит платёж и тот попадёт в блок.",
+    "tr": "Kabul etmek ücretsizdir. Para, gönderen ödemeye izin verip ödeme bir bloğa girince gelir.",
+    "zh": "接受不需要任何费用。付款人批准付款并进入区块后，资金到账。"
+  },
+  "Allow a password shorter than 12 characters": {
+    "de": "Passwort mit weniger als 12 Zeichen erlauben",
+    "es": "Permitir una contraseña de menos de 12 caracteres",
+    "fr": "Autoriser un mot de passe de moins de 12 caractères",
+    "ja": "12 文字未満のパスワードを許可",
+    "ko": "12자보다 짧은 비밀번호 허용",
+    "ru": "Разрешить пароль короче 12 символов",
+    "tr": "12 karakterden kısa parolaya izin ver",
+    "zh": "允许少于 12 个字符的密码"
+  },
+  "Another window was opened meanwhile. Open the text once more.": {
+    "de": "Inzwischen wurde ein anderes Fenster geöffnet. Öffnen Sie den Text noch einmal.",
+    "es": "Mientras tanto se abrió otra ventana. Abra el texto de nuevo.",
+    "fr": "Une autre fenêtre a été ouverte entre-temps. Ouvrez le texte encore une fois.",
+    "ja": "その間に別のウィンドウが開きました。テキストをもう一度開いてください。",
+    "ko": "그사이 다른 창이 열렸습니다. 텍스트를 다시 여세요.",
+    "ru": "Тем временем открылось другое окно. Откройте текст ещё раз.",
+    "tr": "Bu arada başka bir pencere açıldı. Metni yeniden açın.",
+    "zh": "其间打开了另一个窗口。请再次打开该文本。"
+  },
+  "Anyone: an invoice as a Slatepack": {
+    "de": "Beliebig: eine Rechnung als Slatepack",
+    "es": "Cualquiera: una factura como Slatepack",
+    "fr": "N’importe qui : une facture en Slatepack",
+    "ja": "誰でも：Slatepack の請求書",
+    "ko": "누구나: Slatepack 청구서",
+    "ru": "Любой: счёт в виде Slatepack",
+    "tr": "Herkes: Slatepack biçiminde fatura",
+    "zh": "任何人：Slatepack 形式的账单"
+  },
+  "Block the contact": {
+    "de": "Kontakt blockieren",
+    "es": "Bloquear el contacto",
+    "fr": "Bloquer le contact",
+    "ja": "連絡先をブロック",
+    "ko": "연락처 차단",
+    "ru": "Заблокировать контакт",
+    "tr": "Kişiyi engelle",
+    "zh": "屏蔽此联系人"
+  },
+  "Blocks, messages and payments go over Tor. The wallet first checks which way gets through; until then nothing is loaded.": {
+    "de": "Blöcke, Nachrichten und Zahlungen gehen über Tor. Die Wallet prüft zuerst, welcher Weg durchkommt; bis dahin wird nichts geladen.",
+    "es": "Los bloques, los mensajes y los pagos van por Tor. El monedero comprueba primero qué vía funciona; hasta entonces no se carga nada.",
+    "fr": "Les blocs, les messages et les paiements passent par Tor. Le portefeuille vérifie d’abord quelle voie fonctionne ; d’ici là, rien n’est chargé.",
+    "ja": "ブロック、メッセージ、支払いはすべて Tor を通ります。ウォレットはまず通じる経路を確認し、それまでは何も読み込みません。",
+    "ko": "블록, 메시지, 결제가 모두 Tor로 갑니다. 지갑이 먼저 어떤 경로가 되는지 확인하며, 그 전에는 아무것도 불러오지 않습니다.",
+    "ru": "Блоки, сообщения и платежи идут через Tor. Сначала кошелёк проверит, какой путь работает; до этого ничего не загружается.",
+    "tr": "Bloklar, mesajlar ve ödemeler Tor üzerinden gider. Cüzdan önce hangi yolun çalıştığını denetler; o zamana dek hiçbir şey yüklenmez.",
+    "zh": "区块、消息和付款都通过 Tor。钱包会先检查哪条途径可用；在此之前不加载任何数据。"
+  },
+  "Bridge lines, one a line": {
+    "de": "Bridge-Zeilen, eine pro Zeile",
+    "es": "Líneas de puentes, una por línea",
+    "fr": "Lignes de ponts, une par ligne",
+    "ja": "ブリッジ行（1 行に 1 つ）",
+    "ko": "브리지 줄, 한 줄에 하나씩",
+    "ru": "Строки мостов, по одной",
+    "tr": "Köprü satırları, her satıra bir tane",
+    "zh": "网桥行，每行一个"
+  },
+  "Catching up": {
+    "de": "Holt auf",
+    "es": "Poniéndose al día",
+    "fr": "Rattrape la chaîne",
+    "ja": "追いつき中",
+    "ko": "따라잡는 중",
+    "ru": "Догоняет цепь",
+    "tr": "Zinciri yakalıyor",
+    "zh": "正在追赶"
+  },
+  "Category": {
+    "de": "Kategorie",
+    "es": "Categoría",
+    "fr": "Catégorie",
+    "ja": "カテゴリー",
+    "ko": "분류",
+    "ru": "Раздел",
+    "tr": "Kategori",
+    "zh": "类别"
+  },
+  "Check and use": {
+    "de": "Prüfen und verwenden",
+    "es": "Comprobar y usar",
+    "fr": "Vérifier et utiliser",
+    "ja": "確認して使う",
+    "ko": "확인하고 사용",
+    "ru": "Проверить и использовать",
+    "tr": "Denetle ve kullan",
+    "zh": "检查并使用"
+  },
+  "Check the relay addresses.": {
+    "de": "Prüfen Sie die Relay-Adressen.",
+    "es": "Revisa las direcciones de los relés.",
+    "fr": "Vérifiez les adresses des relais.",
+    "ja": "リレーのアドレスを確認してください。",
+    "ko": "릴레이 주소를 확인하세요.",
+    "ru": "Проверьте адреса реле.",
+    "tr": "Röle adreslerini kontrol edin.",
+    "zh": "请检查中继地址。"
+  },
+  "Check the relays": {
+    "de": "Relays prüfen",
+    "es": "Comprobar los relés",
+    "fr": "Vérifier les relais",
+    "ja": "リレーを確認",
+    "ko": "릴레이 확인",
+    "ru": "Проверить реле",
+    "tr": "Röleleri denetle",
+    "zh": "检查中继"
+  },
+  "Check the words": {
+    "de": "Wörter prüfen",
+    "es": "Comprobar las palabras",
+    "fr": "Vérifier les mots",
+    "ja": "単語を確認",
+    "ko": "단어 확인",
+    "ru": "Проверьте слова",
+    "tr": "Kelimeleri denetle",
+    "zh": "核对恢复词"
+  },
+  "Checked: you compared the six words with this contact.": {
+    "de": "Geprüft: Sie haben die sechs Wörter mit diesem Kontakt verglichen.",
+    "es": "Comprobado: comparaste las seis palabras con este contacto.",
+    "fr": "Vérifié : vous avez comparé les six mots avec ce contact.",
+    "ja": "確認済み：この連絡先と 6 つの単語を照合しました。",
+    "ko": "확인됨: 이 연락처와 여섯 단어를 비교했습니다.",
+    "ru": "Проверен: вы сверили шесть слов с этим контактом.",
+    "tr": "Denetlendi: bu kişiyle altı kelimeyi karşılaştırdınız.",
+    "zh": "已核对：您已与此联系人比对六个词。"
+  },
+  "Choose a listing": {
+    "de": "Wählen Sie eine Anzeige",
+    "es": "Elige un anuncio",
+    "fr": "Choisissez une annonce",
+    "ja": "掲載を選んでください",
+    "ko": "게시물을 선택하세요",
+    "ru": "Выберите объявление",
+    "tr": "Bir ilan seçin",
+    "zh": "选择一条公告"
+  },
+  "Choose how to connect first: then payments can come to the address.": {
+    "de": "Wählen Sie zuerst die Verbindung: Danach können Zahlungen an die Adresse kommen.",
+    "es": "Elige primero la conexión: después podrán llegar pagos a la dirección.",
+    "fr": "Choisissez d’abord la connexion : les paiements pourront ensuite arriver à l’adresse.",
+    "ja": "先に接続方法を選んでください。その後、アドレスへの支払いが届くようになります。",
+    "ko": "먼저 연결 방법을 선택하세요. 그러면 주소로 결제가 올 수 있습니다.",
+    "ru": "Сначала выберите подключение: после этого платежи смогут приходить на адрес.",
+    "tr": "Önce bağlantıyı seçin: sonra adrese ödeme gelebilir.",
+    "zh": "请先选择连接方式：之后付款才能到达该地址。"
+  },
+  "Choose the connection": {
+    "de": "Verbindung wählen",
+    "es": "Elegir la conexión",
+    "fr": "Choisir la connexion",
+    "ja": "接続を選ぶ",
+    "ko": "연결 선택",
+    "ru": "Выбрать подключение",
+    "tr": "Bağlantıyı seç",
+    "zh": "选择连接"
+  },
+  "Close the interrupted payment": {
+    "de": "Unterbrochene Zahlung schließen",
+    "es": "Cerrar el pago interrumpido",
+    "fr": "Fermer le paiement interrompu",
+    "ja": "中断した支払いを閉じる",
+    "ko": "중단된 결제 닫기",
+    "ru": "Закрыть прерванный платёж",
+    "tr": "Yarıda kalan ödemeyi kapat",
+    "zh": "关闭中断的付款"
+  },
+  "Collected. The money is on its way to one output.": {
+    "de": "Gesammelt. Das Geld ist unterwegs zu einem Output.",
+    "es": "Reunido. El dinero va camino de una sola salida.",
+    "fr": "Rassemblé. L’argent est en route vers une seule sortie.",
+    "ja": "まとめました。お金は一つのアウトプットに向かっています。",
+    "ko": "모았습니다. 돈이 하나의 출력으로 이동 중입니다.",
+    "ru": "Собрано. Деньги в пути на один выход.",
+    "tr": "Toplandı. Para tek bir çıktıya doğru yolda.",
+    "zh": "已归集。资金正在转入一个输出。"
+  },
+  "Comes back": {
+    "de": "Kommt zurück",
+    "es": "Vuelve",
+    "fr": "Revient",
+    "ja": "戻る金額",
+    "ko": "돌아오는 금액",
+    "ru": "Вернётся",
+    "tr": "Geri gelecek",
+    "zh": "将退回"
+  },
+  "Confirm the choice": {
+    "de": "Auswahl bestätigen",
+    "es": "Confirmar la elección",
+    "fr": "Confirmer le choix",
+    "ja": "選択を確定",
+    "ko": "선택 확인",
+    "ru": "Подтвердить выбор",
+    "tr": "Seçimi onayla",
+    "zh": "确认选择"
+  },
+  "Confirmations until received": {
+    "de": "Netzwerkbestätigungen bis „empfangen“",
+    "es": "Confirmaciones de la red hasta «recibido»",
+    "fr": "Confirmations du réseau avant « reçu »",
+    "ja": "「受取済み」までの承認数",
+    "ko": "받음으로 표시할 네트워크 확인 수",
+    "ru": "Подтверждений сети до «получено»",
+    "tr": "“Alındı” için gereken ağ onayı",
+    "zh": "视为已收到所需的确认数"
+  },
+  "Contacts the wallet has stay as they are; messages come back marked “from the archive”.": {
+    "de": "Kontakte, die die Wallet schon hat, bleiben unverändert; Nachrichten kommen mit dem Vermerk „aus dem Archiv“ zurück.",
+    "es": "Los contactos que ya tiene el monedero quedan como están; los mensajes vuelven con la marca «del archivo».",
+    "fr": "Les contacts déjà présents restent tels quels ; les messages reviennent avec la mention « des archives ».",
+    "ja": "ウォレットにある連絡先はそのままです。メッセージは「アーカイブから」と表示されて戻ります。",
+    "ko": "지갑에 이미 있는 연락처는 그대로이며, 메시지는 “보관함에서” 표시와 함께 돌아옵니다.",
+    "ru": "Контакты, которые уже есть в кошельке, не меняются; сообщения возвращаются с пометкой «из архива».",
+    "tr": "Cüzdandaki kişiler olduğu gibi kalır; mesajlar “arşivden” işaretiyle geri gelir.",
+    "zh": "钱包中已有的联系人保持不变；消息恢复后会标注“来自存档”。"
+  },
+  "Copies": {
+    "de": "Kopien",
+    "es": "Copias",
+    "fr": "Copies",
+    "ja": "コピー",
+    "ko": "사본",
+    "ru": "Копии",
+    "tr": "Kopyalar",
+    "zh": "副本"
+  },
+  "Could not switch to this wallet.": {
+    "de": "Der Wechsel zu dieser Wallet ist fehlgeschlagen.",
+    "es": "No se pudo cambiar a este monedero.",
+    "fr": "Impossible de passer à ce portefeuille.",
+    "ja": "このウォレットに切り替えられませんでした。",
+    "ko": "이 지갑으로 전환하지 못했습니다.",
+    "ru": "Не удалось перейти на этот кошелёк.",
+    "tr": "Bu cüzdana geçilemedi.",
+    "zh": "无法切换到此钱包。"
+  },
+  "Create a card": {
+    "de": "Karte erstellen",
+    "es": "Crear una tarjeta",
+    "fr": "Créer une carte",
+    "ja": "カードを作成",
+    "ko": "명함 만들기",
+    "ru": "Создать визитку",
+    "tr": "Kart oluştur",
+    "zh": "创建名片"
+  },
+  "Create a message key to write to people and to be paid by contacts.": {
+    "de": "Erstellen Sie einen Nachrichtenschlüssel, um zu schreiben und von Kontakten bezahlt zu werden.",
+    "es": "Crea una clave de mensajes para escribir a otros y cobrar de tus contactos.",
+    "fr": "Créez une clé de messagerie pour écrire et être payé par vos contacts.",
+    "ja": "メッセージ鍵を作成すると、やり取りや連絡先からの受け取りができます。",
+    "ko": "메시지 키를 만들면 대화하고 연락처에게서 결제를 받을 수 있습니다.",
+    "ru": "Создайте ключ сообщений, чтобы переписываться и получать платежи от контактов.",
+    "tr": "Yazışmak ve kişilerden ödeme almak için bir mesaj anahtarı oluşturun.",
+    "zh": "创建消息密钥，即可与人通信并接收联系人的付款。"
+  },
+  "Direction": {
+    "de": "Richtung",
+    "es": "Dirección",
+    "fr": "Sens",
+    "ja": "方向",
+    "ko": "방향",
+    "ru": "Направление",
+    "tr": "Yön",
+    "zh": "方向"
+  },
+  "Each part by itself": {
+    "de": "Jeder Teil einzeln",
+    "es": "Cada parte por separado",
+    "fr": "Chaque partie séparément",
+    "ja": "部分ごとに個別",
+    "ko": "부분별로 따로",
+    "ru": "Каждая часть отдельно",
+    "tr": "Her parça ayrı ayrı",
+    "zh": "各部分单独设置"
+  },
+  "Everyone can read a listing. Do not write your words, passwords or your home address in it.": {
+    "de": "Eine Anzeige kann jeder lesen. Schreiben Sie keine Wörter, Passwörter oder Ihre Wohnadresse hinein.",
+    "es": "Cualquiera puede leer un anuncio. No escribas tus palabras, contraseñas ni tu domicilio.",
+    "fr": "Tout le monde peut lire une annonce. N’y écrivez ni vos mots, ni vos mots de passe, ni votre adresse.",
+    "ja": "掲載は誰でも読めます。復元用の単語、パスワード、自宅の住所を書かないでください。",
+    "ko": "게시물은 누구나 읽을 수 있습니다. 복구 단어, 비밀번호, 집 주소를 적지 마세요.",
+    "ru": "Объявление может прочитать каждый. Не пишите в нём слова, пароли и домашний адрес.",
+    "tr": "İlanı herkes okuyabilir. Kelimelerinizi, parolalarınızı ya da ev adresinizi yazmayın.",
+    "zh": "任何人都能阅读公告。请勿写入恢复词、密码或家庭住址。"
+  },
+  "Exchange fee": {
+    "de": "Gebühr der Börse",
+    "es": "Comisión del intercambio",
+    "fr": "Frais de l’échange",
+    "ja": "取引所の手数料",
+    "ko": "거래소 수수료",
+    "ru": "Комиссия биржи",
+    "tr": "Borsa ücreti",
+    "zh": "交易所手续费"
+  },
+  "Fee, GRIN": {
+    "de": "Gebühr, GRIN",
+    "es": "Comisión, GRIN",
+    "fr": "Frais, GRIN",
+    "ja": "手数料、GRIN",
+    "ko": "수수료, GRIN",
+    "ru": "Комиссия, GRIN",
+    "tr": "Ücret, GRIN",
+    "zh": "手续费，GRIN"
+  },
+  "Hidden payments: {}": {
+    "de": "Ausgeblendete Zahlungen: {}",
+    "es": "Pagos ocultos: {}",
+    "fr": "Paiements masqués : {}",
+    "ja": "非表示の支払い: {}",
+    "ko": "숨긴 결제: {}",
+    "ru": "Скрыто платежей: {}",
+    "tr": "Gizlenen ödemeler: {}",
+    "zh": "已隐藏付款：{}"
+  },
+  "Hide finished payments from the list": {
+    "de": "Abgeschlossene Zahlungen in der Liste ausblenden",
+    "es": "Ocultar los pagos terminados de la lista",
+    "fr": "Masquer les paiements terminés de la liste",
+    "ja": "完了した支払いを一覧から隠す",
+    "ko": "완료된 결제를 목록에서 숨기기",
+    "ru": "Скрыть завершённые платежи из списка",
+    "tr": "Tamamlanan ödemeleri listeden gizle",
+    "zh": "从列表中隐藏已完成的付款"
+  },
+  "Hide this author": {
+    "de": "Diesen Autor ausblenden",
+    "es": "Ocultar a este autor",
+    "fr": "Masquer cet auteur",
+    "ja": "この投稿者を非表示",
+    "ko": "이 작성자 숨기기",
+    "ru": "Скрыть этого автора",
+    "tr": "Bu yazarı gizle",
+    "zh": "隐藏此作者"
+  },
+  "Home": {
+    "de": "Übersicht",
+    "es": "Inicio",
+    "fr": "Accueil",
+    "ja": "ホーム",
+    "ko": "홈",
+    "ru": "Главная",
+    "tr": "Ana sayfa",
+    "zh": "首页"
+  },
+  "I am sure this payment was not confirmed": {
+    "de": "Ich bin sicher, dass diese Zahlung nicht genehmigt wurde",
+    "es": "Estoy seguro de que este pago no se autorizó",
+    "fr": "Je suis sûr que ce paiement n’a pas été validé",
+    "ja": "この支払いが確定されていないことは確かです",
+    "ko": "이 결제가 승인되지 않았음을 확신합니다",
+    "ru": "Я уверен, что этот платёж не подтверждали",
+    "tr": "Bu ödemeye izin verilmediğinden eminim",
+    "zh": "我确定这笔付款未被批准"
+  },
+  "I checked the name and the key above": {
+    "de": "Ich habe den Namen und den Schlüssel oben geprüft",
+    "es": "He comprobado el nombre y la clave de arriba",
+    "fr": "J’ai vérifié le nom et la clé ci-dessus",
+    "ja": "上の名前と鍵を確認しました",
+    "ko": "위의 이름과 키를 확인했습니다",
+    "ru": "Имя и ключ выше я проверил",
+    "tr": "Yukarıdaki adı ve anahtarı denetledim",
+    "zh": "我已核对上方的名称和密钥"
+  },
+  "I have a transfer file with contacts and messages": {
+    "de": "Ich habe eine Übertragungsdatei mit Kontakten und Nachrichten",
+    "es": "Tengo un archivo de traspaso con contactos y mensajes",
+    "fr": "J’ai un fichier de transfert avec contacts et messages",
+    "ja": "連絡先とメッセージの入った移行ファイルがあります",
+    "ko": "연락처와 메시지가 든 이전 파일이 있습니다",
+    "ru": "У меня есть файл переноса с контактами и сообщениями",
+    "tr": "Kişiler ve mesajlar içeren bir aktarım dosyam var",
+    "zh": "我有包含联系人和消息的迁移文件"
+  },
+  "I know that the exchange may take a fee that is not shown here": {
+    "de": "Mir ist klar, dass die Börse eine hier nicht gezeigte Gebühr erheben kann",
+    "es": "Entiendo que el intercambio puede cobrar una comisión que no se muestra aquí",
+    "fr": "Je sais que l’échange peut prélever des frais non affichés ici",
+    "ja": "ここに表示されない手数料を取引所が取る場合があることを理解しています",
+    "ko": "여기에 표시되지 않은 수수료를 거래소가 받을 수 있음을 압니다",
+    "ru": "Я понимаю, что биржа может взять комиссию, которая здесь не показана",
+    "tr": "Borsanın burada gösterilmeyen bir ücret alabileceğini biliyorum",
+    "zh": "我了解交易所可能收取此处未显示的手续费"
+  },
+  "If the file holds a message key and you give the wallet's password, that key takes the place of the one here.": {
+    "de": "Enthält die Datei einen Nachrichtenschlüssel und gibst du das Wallet-Passwort ein, ersetzt er den hiesigen.",
+    "es": "Si el archivo contiene una clave de mensajes y usted da la contraseña del monedero, esa clave sustituye a la de aquí.",
+    "fr": "Si le fichier contient une clé de messages et que vous donnez le mot de passe du portefeuille, elle remplace celle d’ici.",
+    "ja": "ファイルにメッセージ鍵があり、ウォレットのパスワードを入力すると、その鍵がここの鍵と置き換わります。",
+    "ko": "파일에 메시지 키가 있고 지갑 비밀번호를 입력하면, 그 키가 이곳의 키를 대체합니다.",
+    "ru": "Если в файле есть ключ сообщений и вы введёте пароль кошелька, этот ключ заменит здешний.",
+    "tr": "Dosyada mesaj anahtarı varsa ve cüzdan parolasını girerseniz, o anahtar buradakinin yerini alır.",
+    "zh": "如果文件中含有消息密钥，并且您输入了钱包密码，该密钥将取代这里的密钥。"
+  },
+  "In the chain by block": {
+    "de": "In der Chain spätestens bei Block",
+    "es": "En la cadena, a más tardar en el bloque",
+    "fr": "Dans la chaîne au plus tard au bloc",
+    "ja": "チェーンにあり（遅くともこのブロック）",
+    "ko": "체인에 있음(늦어도 이 블록)",
+    "ru": "В цепи к блоку",
+    "tr": "En geç bu blokta zincirde",
+    "zh": "最迟在此区块已上链"
+  },
+  "Include my Grin address": {
+    "de": "Meine Grin-Adresse angeben",
+    "es": "Incluir mi dirección Grin",
+    "fr": "Inclure mon adresse Grin",
+    "ja": "自分のGrinアドレスを含める",
+    "ko": "내 Grin 주소 포함",
+    "ru": "Указать мой адрес Grin",
+    "tr": "Grin adresimi ekle",
+    "zh": "包含我的 Grin 地址"
+  },
+  "Invoice for {} GRIN": {
+    "de": "Rechnung über {} GRIN",
+    "es": "Factura por {} GRIN",
+    "fr": "Facture de {} GRIN",
+    "ja": "{} GRIN の請求書",
+    "ko": "{} GRIN 청구서",
+    "ru": "Счёт на {} GRIN",
+    "tr": "{} GRIN tutarında fatura",
+    "zh": "{} GRIN 的账单"
+  },
+  "Issue": {
+    "de": "Ausgabe",
+    "es": "Emisión",
+    "fr": "Édition",
+    "ja": "発行番号",
+    "ko": "발행",
+    "ru": "Выпуск",
+    "tr": "Sayı",
+    "zh": "版次"
+  },
+  "Last recorded at block {}": {
+    "de": "Zuletzt erfasst bei Block {}",
+    "es": "Último registro en el bloque {}",
+    "fr": "Dernier relevé au bloc {}",
+    "ja": "ブロック {} 時点の記録",
+    "ko": "블록 {} 기준 기록",
+    "ru": "По данным на блоке {}",
+    "tr": "Son kayıt: blok {}",
+    "zh": "最近记录于区块 {}"
+  },
+  "Latest payments": {
+    "de": "Letzte Zahlungen",
+    "es": "Últimos pagos",
+    "fr": "Derniers paiements",
+    "ja": "最近の支払い",
+    "ko": "최근 결제",
+    "ru": "Последние платежи",
+    "tr": "Son ödemeler",
+    "zh": "最近付款"
+  },
+  "Line {}:": {
+    "de": "Zeile {}:",
+    "es": "Línea {}:",
+    "fr": "Ligne {} :",
+    "ja": "{} 行目：",
+    "ko": "{}번째 줄:",
+    "ru": "Строка {}:",
+    "tr": "Satır {}:",
+    "zh": "第 {} 行："
+  },
+  "Look at the state on this page and at OrkoSwap before you try again.": {
+    "de": "Sehen Sie sich den Stand auf dieser Seite und bei OrkoSwap an, bevor Sie es erneut versuchen.",
+    "es": "Mira el estado en esta página y en OrkoSwap antes de volver a intentarlo.",
+    "fr": "Regardez l’état sur cette page et sur OrkoSwap avant de réessayer.",
+    "ja": "再試行の前に、このページと OrkoSwap で状態を確認してください。",
+    "ko": "다시 시도하기 전에 이 페이지와 OrkoSwap에서 상태를 확인하세요.",
+    "ru": "Прежде чем пробовать снова, посмотрите состояние на этой странице и на OrkoSwap.",
+    "tr": "Yeniden denemeden önce bu sayfadaki ve OrkoSwap’taki duruma bakın.",
+    "zh": "重试前请查看此页面和 OrkoSwap 上的状态。"
+  },
+  "Look-alike or hidden letters in this name: compare the address.": {
+    "de": "Ähnliche oder versteckte Buchstaben in diesem Namen: Vergleichen Sie die Adresse.",
+    "es": "Hay letras parecidas u ocultas en este nombre: compara la dirección.",
+    "fr": "Lettres semblables ou cachées dans ce nom : comparez l’adresse.",
+    "ja": "この名前には似た文字または隠れた文字があります。アドレスを照合してください。",
+    "ko": "이 이름에 비슷하거나 숨은 글자가 있습니다. 주소를 비교하세요.",
+    "ru": "В этом имени похожие или скрытые буквы: сверьте адрес.",
+    "tr": "Bu adda benzer ya da gizli harfler var: adresi karşılaştırın.",
+    "zh": "此名称中有相似或隐藏的字符：请核对地址。"
+  },
+  "Looks through the chain for coins of these words that this wallet does not know yet.": {
+    "de": "Durchsucht die Chain nach Coins dieser Wörter, die diese Wallet noch nicht kennt.",
+    "es": "Busca en la cadena monedas de estas palabras que este monedero aún no conoce.",
+    "fr": "Cherche dans la chaîne les pièces de ces mots que ce portefeuille ne connaît pas encore.",
+    "ja": "これらの単語に属し、このウォレットがまだ知らないコインをチェーンから探します。",
+    "ko": "이 단어에 속하지만 지갑이 아직 모르는 코인을 체인에서 찾습니다.",
+    "ru": "Ищет в цепи монеты этих слов, о которых кошелёк ещё не знает.",
+    "tr": "Bu kelimelere ait olup cüzdanın henüz bilmediği coinleri zincirde arar.",
+    "zh": "在链中查找属于这些词但此钱包尚不知道的币。"
+  },
+  "Market": {
+    "de": "Markt",
+    "es": "Mercado",
+    "fr": "Marché",
+    "ja": "市場",
+    "ko": "시장",
+    "ru": "Рынок",
+    "tr": "Piyasa",
+    "zh": "市场"
+  },
+  "Measure": {
+    "de": "Messen",
+    "es": "Medir",
+    "fr": "Mesurer",
+    "ja": "計測",
+    "ko": "측정",
+    "ru": "Измерить",
+    "tr": "Ölç",
+    "zh": "测速"
+  },
+  "Messages are off": {
+    "de": "Nachrichten sind ausgeschaltet",
+    "es": "Los mensajes están desactivados",
+    "fr": "Les messages sont désactivés",
+    "ja": "メッセージはオフ",
+    "ko": "메시지가 꺼져 있음",
+    "ru": "Сообщения выключены",
+    "tr": "Mesajlar kapalı",
+    "zh": "消息已关闭"
+  },
+  "Messages are on": {
+    "de": "Nachrichten sind eingeschaltet",
+    "es": "Los mensajes están activados",
+    "fr": "Les messages sont activés",
+    "ja": "メッセージはオン",
+    "ko": "메시지가 켜져 있음",
+    "ru": "Сообщения включены",
+    "tr": "Mesajlar açık",
+    "zh": "消息已开启"
+  },
+  "My recovery words are written down and I can find them": {
+    "de": "Meine Wiederherstellungswörter sind aufgeschrieben und ich finde sie wieder",
+    "es": "Tengo mis palabras de recuperación escritas y sé dónde están",
+    "fr": "Mes mots de récupération sont écrits et je sais où ils sont",
+    "ja": "復元用の単語を書き留めてあり、保管場所も分かります",
+    "ko": "복구 단어를 적어 두었고 어디 있는지 압니다",
+    "ru": "Слова для восстановления записаны, и я знаю, где они",
+    "tr": "Kurtarma kelimelerim yazılı ve nerede olduklarını biliyorum",
+    "zh": "我已写下恢复词，并且能找到它们"
+  },
+  "New message": {
+    "de": "Neue Nachricht",
+    "es": "Mensaje nuevo",
+    "fr": "Nouveau message",
+    "ja": "新しいメッセージ",
+    "ko": "새 메시지",
+    "ru": "Новое сообщение",
+    "tr": "Yeni mesaj",
+    "zh": "新消息"
+  },
+  "New replies on the board": {
+    "de": "Neue Antworten am Brett",
+    "es": "Respuestas nuevas en el tablón",
+    "fr": "Nouvelles réponses sur le tableau",
+    "ja": "掲示板に新しい返信があります",
+    "ko": "게시판에 새 답글이 있습니다",
+    "ru": "Новые отклики на доске",
+    "tr": "Panoda yeni yanıtlar var",
+    "zh": "公告板有新回复"
+  },
+  "Next way": {
+    "de": "Nächster Weg",
+    "es": "Siguiente vía",
+    "fr": "Voie suivante",
+    "ja": "次の方法",
+    "ko": "다음 방법",
+    "ru": "Следующий способ",
+    "tr": "Sonraki yol",
+    "zh": "下一种方式"
+  },
+  "No data about the chain yet": {
+    "de": "Noch keine Daten zur Chain",
+    "es": "Aún no hay datos de la cadena",
+    "fr": "Pas encore de données sur la chaîne",
+    "ja": "チェーンの情報はまだありません",
+    "ko": "아직 체인 정보가 없습니다",
+    "ru": "О цепи пока нет данных",
+    "tr": "Zincir hakkında henüz veri yok",
+    "zh": "尚无链的数据"
+  },
+  "No file chosen": {
+    "de": "Keine Datei gewählt",
+    "es": "Ningún archivo elegido",
+    "fr": "Aucun fichier choisi",
+    "ja": "ファイルが選択されていません",
+    "ko": "선택한 파일 없음",
+    "ru": "Файл не выбран",
+    "tr": "Dosya seçilmedi",
+    "zh": "未选择文件"
+  },
+  "Nodes and relays will see the address of this computer. Payments to addresses still go over Tor.": {
+    "de": "Knoten und Relays sehen dann die Adresse dieses Computers. Zahlungen an Adressen gehen weiterhin über Tor.",
+    "es": "Los nodos y los relays verán la dirección de este ordenador. Los pagos a direcciones siguen yendo por Tor.",
+    "fr": "Les nœuds et les relays verront l’adresse de cet ordinateur. Les paiements aux adresses passent toujours par Tor.",
+    "ja": "ノードと relays にこのコンピューターのアドレスが見えるようになります。アドレスへの支払いは引き続き Tor 経由です。",
+    "ko": "노드와 relays가 이 컴퓨터의 주소를 보게 됩니다. 주소로 보내는 결제는 계속 Tor로 갑니다.",
+    "ru": "Узлы и реле увидят адрес этого компьютера. Платежи на адреса по-прежнему идут через Tor.",
+    "tr": "Düğümler ve relays bu bilgisayarın adresini görecek. Adreslere ödemeler yine Tor üzerinden gider.",
+    "zh": "节点和 relays 将看到这台电脑的地址。发往地址的付款仍通过 Tor。"
+  },
+  "Nodes, relays and services will see the address of this computer. Payments to your address over Tor will not arrive.": {
+    "de": "Knoten, Relays und Dienste sehen dann die Adresse dieses Computers. Zahlungen über Tor an Ihre Adresse kommen nicht an.",
+    "es": "Los nodos, los relays y los servicios verán la dirección de este ordenador. Los pagos por Tor a tu dirección no llegarán.",
+    "fr": "Les nœuds, les relays et les services verront l’adresse de cet ordinateur. Les paiements par Tor à votre adresse n’arriveront pas.",
+    "ja": "ノード、relays、サービスにこのコンピューターのアドレスが見えるようになります。Tor 経由であなたのアドレスへ送られる支払いは届きません。",
+    "ko": "노드, relays, 서비스가 이 컴퓨터의 주소를 보게 됩니다. Tor를 통해 내 주소로 보내는 결제는 도착하지 않습니다.",
+    "ru": "Узлы, реле и службы увидят адрес этого компьютера. Платежи на ваш адрес через Tor приходить не будут.",
+    "tr": "Düğümler, relays ve hizmetler bu bilgisayarın adresini görecek. Tor üzerinden adresinize yapılan ödemeler gelmeyecek.",
+    "zh": "节点、relays 和服务将看到这台电脑的地址。通过 Tor 发往您地址的付款将无法到达。"
+  },
+  "Not checked yet: compare six words with this contact, by voice or in person.": {
+    "de": "Noch nicht geprüft: Vergleichen Sie sechs Wörter mit diesem Kontakt, telefonisch oder persönlich.",
+    "es": "Aún sin comprobar: compara seis palabras con este contacto, de viva voz o en persona.",
+    "fr": "Pas encore vérifié : comparez six mots avec ce contact, de vive voix ou en personne.",
+    "ja": "未確認：電話または対面で、この連絡先と 6 つの単語を照合してください。",
+    "ko": "아직 확인하지 않음: 통화나 직접 만나서 이 연락처와 여섯 단어를 비교하세요.",
+    "ru": "Ещё не проверен: сверьте шесть слов с этим контактом голосом или при встрече.",
+    "tr": "Henüz denetlenmedi: bu kişiyle altı kelimeyi sesli ya da yüz yüze karşılaştırın.",
+    "zh": "尚未核对：请通过语音或当面与此联系人比对六个词。"
+  },
+  "Not chosen yet": {
+    "de": "Noch nicht gewählt",
+    "es": "Aún sin elegir",
+    "fr": "Pas encore choisi",
+    "ja": "まだ選択されていません",
+    "ko": "아직 선택하지 않음",
+    "ru": "Ещё не выбрано",
+    "tr": "Henüz seçilmedi",
+    "zh": "尚未选择"
+  },
+  "Nothing came yet.": {
+    "de": "Noch ist nichts gekommen.",
+    "es": "Todavía no ha llegado nada.",
+    "fr": "Rien n’est encore arrivé.",
+    "ja": "まだ何も届いていません。",
+    "ko": "아직 온 것이 없습니다.",
+    "ru": "Пока ничего не приходило.",
+    "tr": "Henüz bir şey gelmedi.",
+    "zh": "还没有任何通知。"
+  },
+  "Notices": {
+    "de": "Hinweise",
+    "es": "Avisos",
+    "fr": "Avis",
+    "ja": "お知らせ",
+    "ko": "알림",
+    "ru": "Уведомления",
+    "tr": "Bildirimler",
+    "zh": "通知"
+  },
+  "Notifications of the system": {
+    "de": "Mitteilungen des Systems",
+    "es": "Notificaciones del sistema",
+    "fr": "Notifications du système",
+    "ja": "システムの通知",
+    "ko": "시스템 알림",
+    "ru": "Уведомления системы",
+    "tr": "Sistem bildirimleri",
+    "zh": "系统通知"
+  },
+  "Now": {
+    "de": "Jetzt",
+    "es": "Ahora",
+    "fr": "Actuellement",
+    "ja": "現在",
+    "ko": "현재",
+    "ru": "Сейчас",
+    "tr": "Şu anda",
+    "zh": "当前"
+  },
+  "Open orders and funds stay at OrkoSwap. Only this wallet stops talking to it.": {
+    "de": "Offene Aufträge und Guthaben bleiben bei OrkoSwap. Nur diese Wallet spricht nicht mehr mit ihr.",
+    "es": "Las órdenes abiertas y los fondos siguen en OrkoSwap. Solo este monedero deja de comunicarse.",
+    "fr": "Les ordres ouverts et les fonds restent sur OrkoSwap. Seul ce portefeuille cesse de lui parler.",
+    "ja": "未約定の注文と資金は OrkoSwap に残ります。このウォレットが通信をやめるだけです。",
+    "ko": "미체결 주문과 자금은 OrkoSwap에 남습니다. 이 지갑만 통신을 멈춥니다.",
+    "ru": "Открытые заявки и средства останутся на OrkoSwap. Этот кошелёк лишь перестанет к ней обращаться.",
+    "tr": "Açık emirler ve para OrkoSwap’ta kalır. Yalnızca bu cüzdan onunla iletişimi keser.",
+    "zh": "未完成的订单和资金仍留在 OrkoSwap。只是此钱包不再与其通信。"
+  },
+  "Opening the wallet…": {
+    "de": "Wallet wird geöffnet…",
+    "es": "Abriendo el monedero…",
+    "fr": "Ouverture du portefeuille…",
+    "ja": "ウォレットを開いています…",
+    "ko": "지갑을 여는 중…",
+    "ru": "Открываем кошелёк…",
+    "tr": "Cüzdan açılıyor…",
+    "zh": "正在打开钱包…"
+  },
+  "Order of listings": {
+    "de": "Reihenfolge der Anzeigen",
+    "es": "Orden de los anuncios",
+    "fr": "Ordre des annonces",
+    "ja": "並び順",
+    "ko": "정렬 순서",
+    "ru": "Порядок объявлений",
+    "tr": "İlan sırası",
+    "zh": "排序方式"
+  },
+  "OrkoSwap will see the address of this computer.": {
+    "de": "OrkoSwap sieht dann die Adresse dieses Computers.",
+    "es": "OrkoSwap verá la dirección de este ordenador.",
+    "fr": "OrkoSwap verra l’adresse de cet ordinateur.",
+    "ja": "OrkoSwap にこのコンピューターのアドレスが見えるようになります。",
+    "ko": "OrkoSwap이 이 컴퓨터의 주소를 보게 됩니다.",
+    "ru": "OrkoSwap увидит адрес этого компьютера.",
+    "tr": "OrkoSwap bu bilgisayarın adresini görecek.",
+    "zh": "OrkoSwap 将看到这台电脑的地址。"
+  },
+  "Other programs too": {
+    "de": "Auch aus anderen Programmen",
+    "es": "También de otros programas",
+    "fr": "Aussi d’autres programmes",
+    "ja": "他のプログラムも含める",
+    "ko": "다른 프로그램도 포함",
+    "ru": "И из других программ",
+    "tr": "Diğer programlar da",
+    "zh": "包括其他程序"
+  },
+  "Other users of this computer can read the wallet's folder.": {
+    "de": "Andere Benutzer dieses Computers können den Ordner der Wallet lesen.",
+    "es": "Otros usuarios de este ordenador pueden leer la carpeta del monedero.",
+    "fr": "D’autres utilisateurs de cet ordinateur peuvent lire le dossier du portefeuille.",
+    "ja": "このコンピューターの他のユーザーがウォレットのフォルダーを読めます。",
+    "ko": "이 컴퓨터의 다른 사용자가 지갑 폴더를 읽을 수 있습니다.",
+    "ru": "Папку кошелька могут прочитать другие пользователи этого компьютера.",
+    "tr": "Bu bilgisayarın diğer kullanıcıları cüzdan klasörünü okuyabilir.",
+    "zh": "这台电脑的其他用户可以读取钱包文件夹。"
+  },
+  "Paste at least one bridge line.": {
+    "de": "Fügen Sie mindestens eine Bridge-Zeile ein.",
+    "es": "Pega al menos una línea de puente.",
+    "fr": "Collez au moins une ligne de pont.",
+    "ja": "ブリッジ行を 1 つ以上貼り付けてください。",
+    "ko": "브리지 줄을 하나 이상 붙여 넣으세요.",
+    "ru": "Вставьте хотя бы одну строку моста.",
+    "tr": "En az bir köprü satırı yapıştırın.",
+    "zh": "请至少粘贴一行网桥。"
+  },
+  "Payment accepted.": {
+    "de": "Zahlung angenommen.",
+    "es": "Pago aceptado.",
+    "fr": "Paiement accepté.",
+    "ja": "支払いを受け入れました。",
+    "ko": "결제를 수락했습니다.",
+    "ru": "Платёж принят.",
+    "tr": "Ödeme kabul edildi.",
+    "zh": "已接受付款。"
+  },
+  "Payments to your address come over Tor. Blocks and messages are loaded directly: nodes and relays see the address of this computer, not whom you pay.": {
+    "de": "Zahlungen an Ihre Adresse kommen über Tor. Blöcke und Nachrichten werden direkt geladen: Knoten und Relays sehen die Adresse dieses Computers, aber nicht, wen Sie bezahlen.",
+    "es": "Los pagos a tu dirección llegan por Tor. Los bloques y los mensajes se cargan directamente: los nodos y los relays ven la dirección de este ordenador, no a quién pagas.",
+    "fr": "Les paiements à votre adresse arrivent par Tor. Les blocs et les messages sont chargés directement : les nœuds et les relays voient l’adresse de cet ordinateur, pas à qui vous payez.",
+    "ja": "あなたのアドレスへの支払いは Tor 経由で届きます。ブロックとメッセージは直接読み込みます。ノードと relays にはこのコンピューターのアドレスが見えますが、支払い先は見えません。",
+    "ko": "내 주소로 오는 결제는 Tor로 도착합니다. 블록과 메시지는 직접 불러옵니다. 노드와 relays는 이 컴퓨터의 주소를 보지만 누구에게 결제하는지는 모릅니다.",
+    "ru": "Платежи на ваш адрес приходят через Tor. Блоки и сообщения загружаются напрямую: узлы и реле видят адрес этого компьютера, но не то, кому вы платите.",
+    "tr": "Adresinize ödemeler Tor üzerinden gelir. Bloklar ve mesajlar doğrudan yüklenir: düğümler ve relays bu bilgisayarın adresini görür, kime ödediğinizi görmez.",
+    "zh": "发往您地址的付款通过 Tor 到达。区块和消息直接加载：节点和 relays 能看到这台电脑的地址，但看不到您付款给谁。"
+  },
+  "Price, GRIN (optional)": {
+    "de": "Preis, GRIN (optional)",
+    "es": "Precio, GRIN (opcional)",
+    "fr": "Prix, GRIN (facultatif)",
+    "ja": "価格、GRIN（任意）",
+    "ko": "가격, GRIN(선택)",
+    "ru": "Цена, GRIN (необязательно)",
+    "tr": "Fiyat, GRIN (isteğe bağlı)",
+    "zh": "价格，GRIN（可选）"
+  },
+  "Ready while another window was open: {}. Look for it in the payments.": {
+    "de": "Fertig, während ein anderes Fenster offen war: {}. Sie finden es bei den Zahlungen.",
+    "es": "Listo mientras había otra ventana abierta: {}. Búsquelo en los pagos.",
+    "fr": "Prêt pendant qu’une autre fenêtre était ouverte : {}. Retrouvez-le dans les paiements.",
+    "ja": "別のウィンドウが開いている間に準備できました: {}。支払いの一覧で確認してください。",
+    "ko": "다른 창이 열려 있는 동안 준비됨: {}. 결제에서 찾아보세요.",
+    "ru": "Готово, пока было открыто другое окно: {}. Найдите это в платежах.",
+    "tr": "Başka bir pencere açıkken hazırlandı: {}. Ödemelerde bulabilirsiniz.",
+    "zh": "在另一个窗口打开时已准备好：{}。请在付款中查看。"
+  },
+  "Refresh": {
+    "de": "Aktualisieren",
+    "es": "Actualizar",
+    "fr": "Actualiser",
+    "ja": "更新",
+    "ko": "새로 고침",
+    "ru": "Обновить",
+    "tr": "Yenile",
+    "zh": "刷新"
+  },
+  "Relays will see the address of this computer.": {
+    "de": "Relays sehen dann die Adresse dieses Computers.",
+    "es": "Los relays verán la dirección de este ordenador.",
+    "fr": "Les relays verront l’adresse de cet ordinateur.",
+    "ja": "relays にこのコンピューターのアドレスが見えるようになります。",
+    "ko": "relays가 이 컴퓨터의 주소를 보게 됩니다.",
+    "ru": "Реле увидят адрес этого компьютера.",
+    "tr": "relays bu bilgisayarın adresini görecek.",
+    "zh": "relays 将看到这台电脑的地址。"
+  },
+  "Remove from saved": {
+    "de": "Aus den Gemerkten entfernen",
+    "es": "Quitar de guardados",
+    "fr": "Retirer des favoris",
+    "ja": "保存から外す",
+    "ko": "저장 목록에서 제거",
+    "ru": "Убрать из избранного",
+    "tr": "Kaydedilenlerden çıkar",
+    "zh": "从收藏中移除"
+  },
+  "Route": {
+    "de": "Route",
+    "es": "Ruta",
+    "fr": "Itinéraire",
+    "ja": "経路",
+    "ko": "경로",
+    "ru": "Маршрут",
+    "tr": "Yol",
+    "zh": "路由"
+  },
+  "Save the payments to a file": {
+    "de": "Zahlungen in eine Datei speichern",
+    "es": "Guardar los pagos en un archivo",
+    "fr": "Enregistrer les paiements dans un fichier",
+    "ja": "支払いをファイルに保存",
+    "ko": "결제를 파일로 저장",
+    "ru": "Сохранить платежи в файл",
+    "tr": "Ödemeleri dosyaya kaydet",
+    "zh": "将付款保存到文件"
+  },
+  "Saved. Compare the six check words with this person before you pay.": {
+    "de": "Gespeichert. Vergleiche vor dem Bezahlen die sechs Prüfwörter mit dieser Person.",
+    "es": "Guardado. Antes de pagar, compare con esta persona las seis palabras de control.",
+    "fr": "Enregistré. Comparez les six mots de contrôle avec cette personne avant de payer.",
+    "ja": "保存しました。支払う前に、この人と6つの確認用の単語を照合してください。",
+    "ko": "저장했습니다. 결제하기 전에 이 사람과 여섯 개의 확인 단어를 비교하세요.",
+    "ru": "Сохранено. Перед оплатой сверьте с этим человеком шесть слов.",
+    "tr": "Kaydedildi. Ödemeden önce altı kontrol sözcüğünü bu kişiyle karşılaştırın.",
+    "zh": "已保存。付款前请与此人核对六个校验词。"
+  },
+  "Send directly: relays see the address of this computer": {
+    "de": "Direkt senden: Relays sehen die Adresse dieses Computers",
+    "es": "Enviar directamente: los relays ven la dirección de este ordenador",
+    "fr": "Envoyer en direct : les relays voient l’adresse de cet ordinateur",
+    "ja": "直接送信：relays にこのコンピューターのアドレスが見えます",
+    "ko": "직접 보내기: relays가 이 컴퓨터의 주소를 봅니다",
+    "ru": "Отправить напрямую: реле увидят адрес этого компьютера",
+    "tr": "Doğrudan gönder: relays bu bilgisayarın adresini görür",
+    "zh": "直接发送：relays 能看到这台电脑的地址"
+  },
+  "Send the money back to yourself…": {
+    "de": "Geld an sich selbst zurücksenden…",
+    "es": "Devolverte el dinero…",
+    "fr": "Vous renvoyer l’argent…",
+    "ja": "お金を自分に戻す…",
+    "ko": "돈을 자신에게 되돌리기…",
+    "ru": "Вернуть деньги себе…",
+    "tr": "Parayı kendinize geri gönderin…",
+    "zh": "将资金退回给自己…"
+  },
+  "Sent over Tor. The wallet at the address has to answer.": {
+    "de": "Über Tor gesendet. Nun muss die Wallet an der Adresse antworten.",
+    "es": "Enviado por Tor. Ahora debe responder el monedero de esa dirección.",
+    "fr": "Envoyé par Tor. Le portefeuille à cette adresse doit répondre.",
+    "ja": "Tor で送信しました。アドレスのウォレットの応答を待ちます。",
+    "ko": "Tor로 보냈습니다. 이제 그 주소의 지갑이 답해야 합니다.",
+    "ru": "Отправлено через Tor. Теперь должен ответить кошелёк по этому адресу.",
+    "tr": "Tor üzerinden gönderildi. Adresteki cüzdanın yanıt vermesi gerekiyor.",
+    "zh": "已通过 Tor 发送。需等待该地址的钱包回复。"
+  },
+  "Show the QR code": {
+    "de": "QR-Code anzeigen",
+    "es": "Mostrar el código QR",
+    "fr": "Afficher le code QR",
+    "ja": "QR コードを表示",
+    "ko": "QR 코드 표시",
+    "ru": "Показать QR-код",
+    "tr": "QR kodunu göster",
+    "zh": "显示二维码"
+  },
+  "Show the recovery words": {
+    "de": "Wiederherstellungswörter anzeigen",
+    "es": "Mostrar las palabras de recuperación",
+    "fr": "Afficher les mots de récupération",
+    "ja": "復元用の単語を表示",
+    "ko": "복구 단어 표시",
+    "ru": "Показать слова для восстановления",
+    "tr": "Kurtarma kelimelerini göster",
+    "zh": "显示恢复词"
+  },
+  "Showing 512 contacts.": {
+    "de": "512 Kontakte werden angezeigt.",
+    "es": "Se muestran 512 contactos.",
+    "fr": "512 contacts affichés.",
+    "ja": "512 件の連絡先を表示しています。",
+    "ko": "연락처 512개를 표시합니다.",
+    "ru": "Показаны 512 контактов.",
+    "tr": "512 kişi gösteriliyor.",
+    "zh": "显示 512 个联系人。"
+  },
+  "Shown when the window is not in front. They name no person, no sum and no message.": {
+    "de": "Erscheinen, wenn das Fenster nicht vorn ist. Sie nennen weder Person noch Betrag noch Nachricht.",
+    "es": "Se muestran cuando la ventana no está delante. No nombran a nadie, ni sumas, ni mensajes.",
+    "fr": "Affichées quand la fenêtre n’est pas au premier plan. Elles ne citent ni personne, ni somme, ni message.",
+    "ja": "ウィンドウが前面にないときに表示されます。人名、金額、メッセージの内容は含まれません。",
+    "ko": "창이 앞에 있지 않을 때 표시됩니다. 사람, 금액, 메시지 내용은 나오지 않습니다.",
+    "ru": "Появляются, когда окно не на переднем плане. В них нет ни имён, ни сумм, ни текста сообщений.",
+    "tr": "Pencere önde değilken gösterilir. Kişi, tutar veya mesaj içeriği yazılmaz.",
+    "zh": "窗口不在最前面时显示。其中不包含姓名、金额或消息内容。"
+  },
+  "Sign in to move funds.": {
+    "de": "Melden Sie sich an, um Guthaben zu bewegen.",
+    "es": "Inicia sesión para mover fondos.",
+    "fr": "Connectez-vous pour déplacer des fonds.",
+    "ja": "資金を動かすにはサインインしてください。",
+    "ko": "자금을 옮기려면 로그인하세요.",
+    "ru": "Войдите, чтобы вводить и выводить средства.",
+    "tr": "Para taşımak için oturum açın.",
+    "zh": "登录后即可转移资金。"
+  },
+  "Signed in to OrkoSwap": {
+    "de": "Bei OrkoSwap angemeldet",
+    "es": "Sesión iniciada en OrkoSwap",
+    "fr": "Connecté à OrkoSwap",
+    "ja": "OrkoSwap にサインイン済み",
+    "ko": "OrkoSwap에 로그인됨",
+    "ru": "Вы вошли в OrkoSwap",
+    "tr": "OrkoSwap oturumu açık",
+    "zh": "已登录 OrkoSwap"
+  },
+  "Something in the wallet waits for you": {
+    "de": "In der Wallet wartet etwas auf dich",
+    "es": "Algo le espera en el monedero",
+    "fr": "Quelque chose vous attend dans le portefeuille",
+    "ja": "ウォレットであなたの対応を待っているものがあります",
+    "ko": "지갑에서 확인을 기다리는 일이 있습니다",
+    "ru": "В кошельке что-то ждёт вас",
+    "tr": "Cüzdanda sizi bekleyen bir şey var",
+    "zh": "钱包中有事项等待您处理"
+  },
+  "Starting the wallet…": {
+    "de": "Wallet wird gestartet…",
+    "es": "Iniciando el monedero…",
+    "fr": "Démarrage du portefeuille…",
+    "ja": "ウォレットを起動しています…",
+    "ko": "지갑을 시작하는 중…",
+    "ru": "Запускаем кошелёк…",
+    "tr": "Cüzdan başlatılıyor…",
+    "zh": "正在启动钱包…"
+  },
+  "Stay offline for now": {
+    "de": "Vorerst offline bleiben",
+    "es": "Seguir sin conexión por ahora",
+    "fr": "Rester hors ligne pour l’instant",
+    "ja": "今はオフラインのまま",
+    "ko": "지금은 오프라인으로 두기",
+    "ru": "Пока без сети",
+    "tr": "Şimdilik çevrimdışı kal",
+    "zh": "暂时保持离线"
+  },
+  "Stop waiting": {
+    "de": "Nicht mehr warten",
+    "es": "Dejar de esperar",
+    "fr": "Ne plus attendre",
+    "ja": "待つのをやめる",
+    "ko": "그만 기다리기",
+    "ru": "Больше не ждать",
+    "tr": "Beklemeyi bırak",
+    "zh": "停止等待"
+  },
+  "Testnet coins have no value: this network is for trying things out.": {
+    "de": "Testnet-Coins haben keinen Wert: Dieses Netz dient zum Ausprobieren.",
+    "es": "Las monedas de Testnet no tienen valor: esta red es para probar.",
+    "fr": "Les pièces Testnet n’ont pas de valeur : ce réseau sert à essayer.",
+    "ja": "Testnet のコインに価値はありません。試すためのネットワークです。",
+    "ko": "Testnet 코인은 가치가 없습니다. 이 네트워크는 시험용입니다.",
+    "ru": "Монеты Testnet ничего не стоят: эта сеть для проб.",
+    "tr": "Testnet coinlerinin değeri yoktur: bu ağ deneme içindir.",
+    "zh": "Testnet 的币没有价值：该网络仅用于试用。"
+  },
+  "The amount is below the minimum deposit.": {
+    "de": "Der Betrag liegt unter der Mindesteinzahlung.",
+    "es": "El importe es inferior al depósito mínimo.",
+    "fr": "Le montant est inférieur au dépôt minimum.",
+    "ja": "金額が最低入金額を下回っています。",
+    "ko": "금액이 최소 입금액보다 적습니다.",
+    "ru": "Сумма меньше минимальной для ввода.",
+    "tr": "Tutar en az yatırma tutarının altında.",
+    "zh": "金额低于最低充值额。"
+  },
+  "The board and the exchange, if they are on, will connect directly too and see your IP. You can turn each off under Connection.": {
+    "de": "Das Brett und die Börse verbinden sich, falls eingeschaltet, ebenfalls direkt und sehen Ihre IP. Beide lassen sich unter „Verbindung“ einzeln ausschalten.",
+    "es": "El tablón y el intercambio, si están activados, también se conectarán directamente y verán su IP. Puede desactivar cada uno en «Conexión».",
+    "fr": "Le tableau et la bourse, s’ils sont activés, se connecteront aussi directement et verront votre IP. Vous pouvez désactiver chacun sous « Connexion ».",
+    "ja": "掲示板と取引所がオンの場合、これらも直接接続し、あなたの IP を知ることになります。「接続」でそれぞれオフにできます。",
+    "ko": "게시판과 거래소가 켜져 있으면 이들도 직접 연결되어 사용자의 IP를 보게 됩니다. ‘연결’에서 각각 끌 수 있습니다.",
+    "ru": "Доска и биржа, если они включены, тоже подключатся напрямую и увидят ваш IP. Каждую можно выключить на странице «Связь».",
+    "tr": "Pano ve borsa açıksa onlar da doğrudan bağlanır ve IP adresinizi görür. Her birini Bağlantı sayfasında kapatabilirsiniz.",
+    "zh": "公告板和交易所若已开启，也会直接连接并看到您的 IP。您可以在“连接”中分别关闭它们。"
+  },
+  "The board needs your permission to work without Tor: its relays will see your IP.": {
+    "de": "Das Brett braucht Ihre Erlaubnis, ohne Tor zu arbeiten: Seine Relays sehen dann Ihre IP.",
+    "es": "El tablón necesita su permiso para funcionar sin Tor: sus relés verán su IP.",
+    "fr": "Le tableau a besoin de votre autorisation pour fonctionner sans Tor : ses relais verront votre IP.",
+    "ja": "掲示板を Tor なしで動かすには許可が必要です。掲示板のリレーにあなたの IP が見えます。",
+    "ko": "게시판이 Tor 없이 작동하려면 허락이 필요합니다. 게시판의 릴레이가 사용자의 IP를 보게 됩니다.",
+    "ru": "Доске нужно ваше разрешение на работу без Tor: её реле увидят ваш IP.",
+    "tr": "Panonun Tor olmadan çalışması için izniniz gerekir: aktarıcıları IP adresinizi görür.",
+    "zh": "公告板需要您的许可才能在不使用 Tor 的情况下工作：其中继会看到您的 IP。"
+  },
+  "The connection was changed elsewhere. Look at it and choose again.": {
+    "de": "Die Verbindung wurde an anderer Stelle geändert. Sehen Sie nach und wählen Sie erneut.",
+    "es": "La conexión se cambió en otro lugar. Revísala y elige de nuevo.",
+    "fr": "La connexion a été modifiée ailleurs. Vérifiez-la et choisissez de nouveau.",
+    "ja": "接続は別の場所で変更されました。確認して選び直してください。",
+    "ko": "연결이 다른 곳에서 변경되었습니다. 확인하고 다시 선택하세요.",
+    "ru": "Подключение изменили в другом месте. Посмотрите его и выберите ещё раз.",
+    "tr": "Bağlantı başka bir yerde değiştirildi. Bakıp yeniden seçin.",
+    "zh": "连接已在别处更改。请查看后重新选择。"
+  },
+  "The conversation with this contact is deleted too.": {
+    "de": "Die Unterhaltung mit diesem Kontakt wird ebenfalls gelöscht.",
+    "es": "También se borra la conversación con este contacto.",
+    "fr": "La conversation avec ce contact est aussi supprimée.",
+    "ja": "この連絡先との会話も削除されます。",
+    "ko": "이 연락처와의 대화도 삭제됩니다.",
+    "ru": "Переписка с этим контактом тоже удалится.",
+    "tr": "Bu kişiyle olan konuşma da silinir.",
+    "zh": "与此联系人的对话也会被删除。"
+  },
+  "The earlier payment is cancelled, its money is free. The new one was not made:": {
+    "de": "Die frühere Zahlung ist storniert, ihr Geld ist frei. Die neue wurde nicht erstellt:",
+    "es": "El pago anterior está cancelado y su dinero libre. El nuevo no se creó:",
+    "fr": "L’ancien paiement est annulé, son argent est libre. Le nouveau n’a pas été créé :",
+    "ja": "以前の支払いは取り消され、お金は解放されました。新しい支払いは作成されていません：",
+    "ko": "이전 결제는 취소되어 돈이 풀렸습니다. 새 결제는 만들어지지 않았습니다:",
+    "ru": "Прежний платёж отменён, его деньги свободны. Новый не создан:",
+    "tr": "Önceki ödeme iptal edildi, parası serbest. Yenisi oluşturulmadı:",
+    "zh": "之前的付款已取消，资金已释放。新付款未创建："
+  },
+  "The fastest way. Nodes, relays and services see the address of this computer. Payments go by contact or by text.": {
+    "de": "Der schnellste Weg. Knoten, Relays und Dienste sehen die Adresse dieses Computers. Zahlungen gehen über Kontakte oder als Text.",
+    "es": "La forma más rápida. Los nodos, los relays y los servicios ven la dirección de este ordenador. Los pagos van por contacto o por texto.",
+    "fr": "Le plus rapide. Les nœuds, les relays et les services voient l’adresse de cet ordinateur. Les paiements passent par les contacts ou par texte.",
+    "ja": "最も速い方法です。ノード、relays、サービスにこのコンピューターのアドレスが見えます。支払いは連絡先またはテキストで行います。",
+    "ko": "가장 빠른 방법입니다. 노드, relays, 서비스가 이 컴퓨터의 주소를 봅니다. 결제는 연락처나 텍스트로 합니다.",
+    "ru": "Самый быстрый способ. Узлы, реле и службы видят адрес этого компьютера. Платежи идут через контакты или текстом.",
+    "tr": "En hızlı yol. Düğümler, relays ve hizmetler bu bilgisayarın adresini görür. Ödemeler kişiler üzerinden ya da metinle yapılır.",
+    "zh": "最快的方式。节点、relays 和服务能看到这台电脑的地址。付款通过联系人或文本进行。"
+  },
+  "The file is read.": {
+    "de": "Die Datei ist gelesen.",
+    "es": "El archivo se ha leído.",
+    "fr": "Le fichier est lu.",
+    "ja": "ファイルを読み込みました。",
+    "ko": "파일을 읽었습니다.",
+    "ru": "Файл прочитан.",
+    "tr": "Dosya okundu.",
+    "zh": "文件已读取。"
+  },
+  "The file with your nodes could not be read.": {
+    "de": "Die Datei mit Ihren Knoten konnte nicht gelesen werden.",
+    "es": "No se pudo leer el archivo de tus nodos.",
+    "fr": "Le fichier de vos nœuds n’a pas pu être lu.",
+    "ja": "自分のノードのファイルを読み取れませんでした。",
+    "ko": "내 노드 파일을 읽지 못했습니다.",
+    "ru": "Файл с вашими узлами не удалось прочитать.",
+    "tr": "Düğümlerinizin dosyası okunamadı.",
+    "zh": "无法读取您的节点文件。"
+  },
+  "The group or your contacts changed. Look at it again.": {
+    "de": "Die Gruppe oder Ihre Kontakte haben sich geändert. Sehen Sie noch einmal nach.",
+    "es": "El grupo o tus contactos han cambiado. Míralo de nuevo.",
+    "fr": "Le groupe ou vos contacts ont changé. Regardez à nouveau.",
+    "ja": "グループまたは連絡先が変わりました。もう一度確認してください。",
+    "ko": "그룹이나 연락처가 바뀌었습니다. 다시 확인하세요.",
+    "ru": "Группа или ваши контакты изменились. Посмотрите ещё раз.",
+    "tr": "Grup veya kişileriniz değişti. Yeniden bakın.",
+    "zh": "群组或您的联系人已更改。请重新查看。"
+  },
+  "The guard notices when the wallet's files were replaced by an older copy. Open this copy only if you put it here yourself: a payment made after that copy may be unknown to it.": {
+    "de": "Der Schutz erkennt, wenn die Dateien der Wallet durch eine ältere Kopie ersetzt wurden. Öffnen Sie diese Kopie nur, wenn Sie sie selbst hierher gelegt haben: Eine spätere Zahlung ist ihr womöglich nicht bekannt.",
+    "es": "La protección detecta si los archivos del monedero se sustituyeron por una copia anterior. Abre esta copia solo si la pusiste tú: puede desconocer un pago hecho después.",
+    "fr": "La protection remarque quand les fichiers du portefeuille ont été remplacés par une copie plus ancienne. N’ouvrez cette copie que si vous l’avez placée ici vous-même : elle peut ignorer un paiement fait après elle.",
+    "ja": "保護機能は、ウォレットのファイルが古いコピーに置き換えられたことを検知します。ご自身で置いたコピーの場合だけ開いてください。その後の支払いをこのコピーは知らない可能性があります。",
+    "ko": "보호 장치는 지갑 파일이 더 오래된 사본으로 바뀌면 알아차립니다. 직접 여기에 둔 사본일 때만 여세요. 그 뒤에 한 결제를 이 사본은 모를 수 있습니다.",
+    "ru": "Защита замечает, если файлы кошелька заменили более старой копией. Открывайте эту копию, только если положили её сюда сами: о платеже, сделанном после неё, она может не знать.",
+    "tr": "Koruma, cüzdan dosyalarının daha eski bir kopyayla değiştirildiğini fark eder. Bu kopyayı yalnızca buraya kendiniz koyduysanız açın: sonradan yapılan bir ödemeyi bilmeyebilir.",
+    "zh": "当钱包文件被较旧的副本替换时，保护机制会发现。仅当这个副本是您自己放在这里时才打开它：它可能不知道之后进行的付款。"
+  },
+  "The market has not been read yet.": {
+    "de": "Der Markt wurde noch nicht gelesen.",
+    "es": "Aún no se ha leído el mercado.",
+    "fr": "Le marché n’a pas encore été lu.",
+    "ja": "市場はまだ読み込まれていません。",
+    "ko": "아직 시장을 읽지 않았습니다.",
+    "ru": "Рынок ещё не прочитан.",
+    "tr": "Piyasa henüz okunmadı.",
+    "zh": "尚未读取市场。"
+  },
+  "The offer of the exchange has run out. Nothing was signed.": {
+    "de": "Das Angebot der Börse ist abgelaufen. Es wurde nichts signiert.",
+    "es": "La oferta del intercambio ha caducado. No se firmó nada.",
+    "fr": "L’offre de l’échange a expiré. Rien n’a été signé.",
+    "ja": "取引所の提示は期限切れです。何も署名されていません。",
+    "ko": "거래소의 제안이 만료되었습니다. 아무것도 서명되지 않았습니다.",
+    "ru": "Срок предложения биржи истёк. Ничего не подписано.",
+    "tr": "Borsanın teklifi sona erdi. Hiçbir şey imzalanmadı.",
+    "zh": "交易所的报价已过期。未签署任何内容。"
+  },
+  "The password is short. A longer one protects the wallet's files better.": {
+    "de": "Das Passwort ist kurz. Ein längeres schützt die Wallet-Dateien besser.",
+    "es": "La contraseña es corta. Una más larga protege mejor los archivos del monedero.",
+    "fr": "Le mot de passe est court. Un plus long protège mieux les fichiers du portefeuille.",
+    "ja": "パスワードが短いです。長いほうがウォレットのファイルをよりよく守れます。",
+    "ko": "비밀번호가 짧습니다. 더 길면 지갑 파일을 더 잘 보호합니다.",
+    "ru": "Пароль короткий. Длинный лучше защищает файлы кошелька.",
+    "tr": "Parola kısa. Daha uzun bir parola cüzdan dosyalarını daha iyi korur.",
+    "zh": "密码较短。更长的密码能更好地保护钱包文件。"
+  },
+  "The payment cut short is cancelled first, then the same sum goes to the same contact.": {
+    "de": "Zuerst wird die unterbrochene Zahlung storniert, dann geht derselbe Betrag an denselben Kontakt.",
+    "es": "Primero se cancela el pago interrumpido y luego va el mismo importe al mismo contacto.",
+    "fr": "Le paiement interrompu est d’abord annulé, puis la même somme part au même contact.",
+    "ja": "中断した支払いを先に取り消し、同じ金額を同じ連絡先に送ります。",
+    "ko": "중단된 결제를 먼저 취소한 뒤 같은 금액을 같은 연락처로 보냅니다.",
+    "ru": "Сначала отменится прерванный платёж, затем та же сумма уйдёт тому же контакту.",
+    "tr": "Önce yarıda kalan ödeme iptal edilir, sonra aynı tutar aynı kişiye gider.",
+    "zh": "会先取消中断的付款，然后向同一联系人发送相同金额。"
+  },
+  "The payments could not be read. The wallet tries again.": {
+    "de": "Die Zahlungen konnten nicht gelesen werden. Die Wallet versucht es erneut.",
+    "es": "No se pudieron leer los pagos. El monedero lo intenta de nuevo.",
+    "fr": "Les paiements n’ont pas pu être lus. Le portefeuille réessaie.",
+    "ja": "支払いを読み取れませんでした。ウォレットが再試行します。",
+    "ko": "결제를 읽지 못했습니다. 지갑이 다시 시도합니다.",
+    "ru": "Платежи не удалось прочитать. Кошелёк пробует снова.",
+    "tr": "Ödemeler okunamadı. Cüzdan yeniden deniyor.",
+    "zh": "无法读取付款。钱包正在重试。"
+  },
+  "The program that checks the chain stopped. The wallet starts it again.": {
+    "de": "Das Programm zur Prüfung der Chain wurde beendet. Die Wallet startet es neu.",
+    "es": "El programa que comprueba la cadena se detuvo. El monedero lo inicia de nuevo.",
+    "fr": "Le programme qui vérifie la chaîne s’est arrêté. Le portefeuille le relance.",
+    "ja": "チェーンを検証するプログラムが停止しました。ウォレットが再起動します。",
+    "ko": "체인을 확인하는 프로그램이 멈췄습니다. 지갑이 다시 시작합니다.",
+    "ru": "Программа проверки цепи остановилась. Кошелёк запускает её снова.",
+    "tr": "Zinciri denetleyen program durdu. Cüzdan onu yeniden başlatıyor.",
+    "zh": "检查链的程序已停止。钱包正在重新启动它。"
+  },
+  "The publication is under way.": {
+    "de": "Die Veröffentlichung läuft.",
+    "es": "Se está publicando.",
+    "fr": "La publication est en cours.",
+    "ja": "公開処理中です。",
+    "ko": "게시하는 중입니다.",
+    "ru": "Объявление публикуется.",
+    "tr": "Yayımlanıyor.",
+    "zh": "正在发布。"
+  },
+  "The request was ready while another window was open and is not kept. Create it again.": {
+    "de": "Die Anforderung war fertig, während ein anderes Fenster offen war, und wird nicht aufbewahrt. Erstellen Sie sie erneut.",
+    "es": "La solicitud estuvo lista mientras había otra ventana abierta y no se guarda. Créela de nuevo.",
+    "fr": "La demande était prête pendant qu’une autre fenêtre était ouverte et n’est pas conservée. Créez-la à nouveau.",
+    "ja": "別のウィンドウが開いている間に依頼が作成されましたが、保存されていません。もう一度作成してください。",
+    "ko": "다른 창이 열려 있는 동안 요청이 준비되었지만 저장되지 않았습니다. 다시 만드세요.",
+    "ru": "Запрос был готов, пока было открыто другое окно, и не сохранён. Создайте его ещё раз.",
+    "tr": "İstek başka bir pencere açıkken hazırlandı ve saklanmadı. Yeniden oluşturun.",
+    "zh": "在另一个窗口打开时请求已准备好，但未保存。请重新创建。"
+  },
+  "The reserve is released and the recipient's reply will no longer be taken.": {
+    "de": "Die Reserve wird freigegeben und die Antwort des Empfängers nicht mehr angenommen.",
+    "es": "Se libera la reserva y ya no se aceptará la respuesta del destinatario.",
+    "fr": "La réserve est libérée et la réponse du destinataire ne sera plus acceptée.",
+    "ja": "確保分が解放され、受取人の返信は受け付けられなくなります。",
+    "ko": "예약이 풀리고 받는 사람의 답장은 더 이상 받지 않습니다.",
+    "ru": "Резерв снимется, ответ получателя больше не примут.",
+    "tr": "Ayrılan para serbest kalır ve alıcının yanıtı artık kabul edilmez.",
+    "zh": "预留资金将被释放，收款人的回复将不再被接受。"
+  },
+  "The service will see the address of this computer.": {
+    "de": "Der Dienst sieht dann die Adresse dieses Computers.",
+    "es": "El servicio verá la dirección de este ordenador.",
+    "fr": "Le service verra l’adresse de cet ordinateur.",
+    "ja": "サービスにこのコンピューターのアドレスが見えるようになります。",
+    "ko": "서비스가 이 컴퓨터의 주소를 보게 됩니다.",
+    "ru": "Сервис увидит адрес этого компьютера.",
+    "tr": "Hizmet bu bilgisayarın adresini görecek.",
+    "zh": "该服务将看到这台电脑的地址。"
+  },
+  "The settings could not be saved.": {
+    "de": "Die Einstellungen konnten nicht gespeichert werden.",
+    "es": "No se pudieron guardar los ajustes.",
+    "fr": "Les réglages n’ont pas pu être enregistrés.",
+    "ja": "設定を保存できませんでした。",
+    "ko": "설정을 저장하지 못했습니다.",
+    "ru": "Настройки не удалось сохранить.",
+    "tr": "Ayarlar kaydedilemedi.",
+    "zh": "无法保存设置。"
+  },
+  "The settings in the file were not taken.": {
+    "de": "Die Einstellungen aus der Datei wurden nicht übernommen.",
+    "es": "No se han tomado los ajustes del archivo.",
+    "fr": "Les réglages du fichier n’ont pas été repris.",
+    "ja": "ファイル内の設定は取り込みませんでした。",
+    "ko": "파일의 설정은 적용하지 않았습니다.",
+    "ru": "Настройки из файла не взяты.",
+    "tr": "Dosyadaki ayarlar alınmadı.",
+    "zh": "未采用文件中的设置。"
+  },
+  "The state of the exchange could not be read. The wallet tries again.": {
+    "de": "Der Stand der Börse konnte nicht gelesen werden. Die Wallet versucht es erneut.",
+    "es": "No se pudo leer el estado del intercambio. El monedero lo intenta de nuevo.",
+    "fr": "L’état de l’échange n’a pas pu être lu. Le portefeuille réessaie.",
+    "ja": "取引所の状態を読み取れませんでした。ウォレットが再試行します。",
+    "ko": "거래소 상태를 읽지 못했습니다. 지갑이 다시 시도합니다.",
+    "ru": "Состояние биржи не удалось прочитать. Кошелёк пробует снова.",
+    "tr": "Borsanın durumu okunamadı. Cüzdan yeniden deniyor.",
+    "zh": "无法读取交易所状态。钱包正在重试。"
+  },
+  "The system does not allow GrinSight to show notifications. Allow it in System Settings.": {
+    "de": "Das System erlaubt GrinSight keine Mitteilungen. Erlaube sie in den Systemeinstellungen.",
+    "es": "El sistema no permite que GrinSight muestre notificaciones. Permítalo en Ajustes del Sistema.",
+    "fr": "Le système n’autorise pas GrinSight à afficher des notifications. Autorisez-le dans les Réglages Système.",
+    "ja": "システムがGrinSightの通知を許可していません。システム設定で許可してください。",
+    "ko": "시스템이 GrinSight의 알림 표시를 허용하지 않습니다. 시스템 설정에서 허용하세요.",
+    "ru": "Система не разрешает GrinSight показывать уведомления. Разрешите это в Системных настройках.",
+    "tr": "Sistem, GrinSight'ın bildirim göstermesine izin vermiyor. Sistem Ayarları'nda izin verin.",
+    "zh": "系统不允许 GrinSight 显示通知。请在系统设置中允许。"
+  },
+  "The wallet checks the amount and the fee in the reply, then confirms by itself while it is open.": {
+    "de": "Die Wallet prüft Betrag und Gebühr in der Antwort und genehmigt selbst, solange sie geöffnet ist.",
+    "es": "El monedero comprueba el importe y la comisión en la respuesta y autoriza solo mientras está abierto.",
+    "fr": "Le portefeuille vérifie le montant et les frais dans la réponse, puis valide lui-même tant qu’il est ouvert.",
+    "ja": "ウォレットは開いている間、返信の金額と手数料を照合して自動で確定します。",
+    "ko": "지갑이 열려 있는 동안 답장의 금액과 수수료를 확인하고 스스로 승인합니다.",
+    "ru": "Кошелёк сверит сумму и комиссию в ответе и подтвердит сам, пока открыт.",
+    "tr": "Cüzdan açıkken yanıttaki tutarı ve ücreti denetler, sonra kendisi izin verir.",
+    "zh": "钱包在打开状态下会核对回复中的金额和手续费，然后自行批准。"
+  },
+  "The wallet did not answer in time, so the result is unknown. Look at the payment's state before trying again.": {
+    "de": "Die Wallet hat nicht rechtzeitig geantwortet, das Ergebnis ist unbekannt. Sehen Sie den Stand der Zahlung an, bevor Sie es erneut versuchen.",
+    "es": "El monedero no respondió a tiempo y el resultado se desconoce. Mira el estado del pago antes de volver a intentarlo.",
+    "fr": "Le portefeuille n’a pas répondu à temps, le résultat est inconnu. Regardez l’état du paiement avant de réessayer.",
+    "ja": "ウォレットが時間内に応答せず、結果は不明です。再試行の前に支払いの状態を確認してください。",
+    "ko": "지갑이 제때 응답하지 않아 결과를 알 수 없습니다. 다시 시도하기 전에 결제 상태를 확인하세요.",
+    "ru": "Кошелёк не ответил вовремя, поэтому результат неизвестен. Посмотрите состояние платежа, прежде чем пробовать снова.",
+    "tr": "Cüzdan zamanında yanıt vermedi, sonuç bilinmiyor. Yeniden denemeden önce ödemenin durumuna bakın.",
+    "zh": "钱包未及时响应，结果未知。重试前请查看付款状态。"
+  },
+  "The wallet did not answer in time, so the result is unknown. Read the same invoice again: the wallet gives the same reply and pays nothing twice.": {
+    "de": "Die Wallet hat nicht rechtzeitig geantwortet, das Ergebnis ist unbekannt. Lesen Sie dieselbe Rechnung noch einmal: Die Wallet gibt dieselbe Antwort und zahlt nicht doppelt.",
+    "es": "El monedero no respondió a tiempo y el resultado se desconoce. Lee la misma factura otra vez: el monedero da la misma respuesta y no paga dos veces.",
+    "fr": "Le portefeuille n’a pas répondu à temps, le résultat est inconnu. Relisez la même facture : le portefeuille redonne la même réponse et ne paie pas deux fois.",
+    "ja": "ウォレットが時間内に応答せず、結果は不明です。同じ請求書をもう一度読み込んでください。同じ返信が出て、二重に支払われることはありません。",
+    "ko": "지갑이 제때 응답하지 않아 결과를 알 수 없습니다. 같은 청구서를 다시 읽으세요. 지갑은 같은 답장을 주고 두 번 결제하지 않습니다.",
+    "ru": "Кошелёк не ответил вовремя, поэтому результат неизвестен. Прочитайте тот же счёт ещё раз: кошелёк выдаст тот же ответ и дважды не заплатит.",
+    "tr": "Cüzdan zamanında yanıt vermedi, sonuç bilinmiyor. Aynı faturayı yeniden okuyun: cüzdan aynı yanıtı verir ve iki kez ödemez.",
+    "zh": "钱包未及时响应，结果未知。请再次读取同一张账单：钱包会给出相同的回复，不会重复付款。"
+  },
+  "The wallet did not answer in time. It is not known whether the payment is confirmed: look at its state in the payments. Do not send it again.": {
+    "de": "Die Wallet hat nicht rechtzeitig geantwortet. Ob die Zahlung genehmigt ist, ist unbekannt: Sehen Sie ihren Stand in den Zahlungen nach. Senden Sie sie nicht noch einmal.",
+    "es": "El monedero no respondió a tiempo. No se sabe si el pago quedó autorizado: mira su estado en los pagos. No lo envíes otra vez.",
+    "fr": "Le portefeuille n’a pas répondu à temps. On ne sait pas si le paiement est validé : regardez son état dans les paiements. Ne l’envoyez pas de nouveau.",
+    "ja": "ウォレットが時間内に応答しませんでした。支払いが確定したかは不明です。支払い一覧で状態を確認し、再送信しないでください。",
+    "ko": "지갑이 제때 응답하지 않았습니다. 결제가 승인되었는지 알 수 없으니 결제 목록에서 상태를 확인하세요. 다시 보내지 마세요.",
+    "ru": "Кошелёк не ответил вовремя. Подтверждён ли платёж, неизвестно: посмотрите его состояние в операциях. Не отправляйте его снова.",
+    "tr": "Cüzdan zamanında yanıt vermedi. Ödemeye izin verilip verilmediği bilinmiyor: durumuna ödemelerden bakın. Yeniden göndermeyin.",
+    "zh": "钱包未及时响应。无法确定付款是否已批准：请在付款列表中查看其状态。不要再次发送。"
+  },
+  "The wallet did not answer in time. Look at the board before trying again.": {
+    "de": "Die Wallet hat nicht rechtzeitig geantwortet. Sehen Sie in die Anzeigen, bevor Sie es erneut versuchen.",
+    "es": "El monedero no respondió a tiempo. Mira el tablón antes de volver a intentarlo.",
+    "fr": "Le portefeuille n’a pas répondu à temps. Regardez les annonces avant de réessayer.",
+    "ja": "ウォレットが時間内に応答しませんでした。再試行の前に掲示板を確認してください。",
+    "ko": "지갑이 제때 응답하지 않았습니다. 다시 시도하기 전에 게시판을 확인하세요.",
+    "ru": "Кошелёк не ответил вовремя. Посмотрите доску, прежде чем пробовать снова.",
+    "tr": "Cüzdan zamanında yanıt vermedi. Yeniden denemeden önce ilan panosuna bakın.",
+    "zh": "钱包未及时响应。重试前请查看公告板。"
+  },
+  "The wallet did not answer in time. Look at the npub above before trying again.": {
+    "de": "Die Wallet hat nicht rechtzeitig geantwortet. Sehen Sie sich den npub oben an, bevor Sie es erneut versuchen.",
+    "es": "El monedero no respondió a tiempo. Mira el npub de arriba antes de volver a intentarlo.",
+    "fr": "Le portefeuille n’a pas répondu à temps. Regardez le npub ci-dessus avant de réessayer.",
+    "ja": "ウォレットが時間内に応答しませんでした。再試行の前に上の npub を確認してください。",
+    "ko": "지갑이 제때 응답하지 않았습니다. 다시 시도하기 전에 위의 npub를 확인하세요.",
+    "ru": "Кошелёк не ответил вовремя. Посмотрите на npub выше, прежде чем пробовать снова.",
+    "tr": "Cüzdan zamanında yanıt vermedi. Yeniden denemeden önce yukarıdaki npub değerine bakın.",
+    "zh": "钱包未及时响应。重试前请查看上方的 npub。"
+  },
+  "The wallet did not answer in time. The message may be on its way: look at the conversation before sending it again.": {
+    "de": "Die Wallet hat nicht rechtzeitig geantwortet. Die Nachricht ist womöglich unterwegs: Sehen Sie in die Unterhaltung, bevor Sie sie erneut senden.",
+    "es": "El monedero no respondió a tiempo. El mensaje puede estar en camino: mira la conversación antes de enviarlo otra vez.",
+    "fr": "Le portefeuille n’a pas répondu à temps. Le message est peut-être parti : regardez la conversation avant de le renvoyer.",
+    "ja": "ウォレットが時間内に応答しませんでした。メッセージは送信済みかもしれません。再送する前に会話を確認してください。",
+    "ko": "지갑이 제때 응답하지 않았습니다. 메시지가 이미 나갔을 수 있으니 다시 보내기 전에 대화를 확인하세요.",
+    "ru": "Кошелёк не ответил вовремя. Сообщение могло уйти: посмотрите переписку, прежде чем отправлять его снова.",
+    "tr": "Cüzdan zamanında yanıt vermedi. Mesaj yola çıkmış olabilir: yeniden göndermeden önce konuşmaya bakın.",
+    "zh": "钱包未及时响应。消息可能已发出：再次发送前请查看对话。"
+  },
+  "The wallet folder chosen earlier is missing or damaged.": {
+    "de": "Der zuvor gewählte Wallet-Ordner fehlt oder ist beschädigt.",
+    "es": "La carpeta de la billetera elegida antes falta o está dañada.",
+    "fr": "Le dossier du portefeuille choisi auparavant est introuvable ou endommagé.",
+    "ja": "以前に選んだウォレットのフォルダーが見つからないか、壊れています。",
+    "ko": "이전에 선택한 지갑 폴더가 없거나 손상되었습니다.",
+    "ru": "Выбранная ранее папка кошелька не найдена или повреждена.",
+    "tr": "Daha önce seçilen cüzdan klasörü eksik veya hasarlı.",
+    "zh": "之前选择的钱包文件夹丢失或已损坏。"
+  },
+  "The wallet gives you a text. Pass it to the recipient any way you like and paste their reply.": {
+    "de": "Die Wallet gibt Ihnen einen Text. Leiten Sie ihn auf beliebigem Weg an den Empfänger weiter und fügen Sie die Antwort ein.",
+    "es": "El monedero te da un texto. Entrégalo al destinatario como quieras y pega su respuesta.",
+    "fr": "Le portefeuille vous donne un texte. Transmettez-le au destinataire comme vous voulez et collez sa réponse.",
+    "ja": "ウォレットがテキストを出します。好きな方法で受取人に渡し、返信を貼り付けてください。",
+    "ko": "지갑이 텍스트를 줍니다. 원하는 방법으로 받는 사람에게 전하고 답장을 붙여 넣으세요.",
+    "ru": "Кошелёк даст вам текст. Передайте его получателю любым способом и вставьте его ответ.",
+    "tr": "Cüzdan size bir metin verir. Bunu alıcıya dilediğiniz yolla iletin ve yanıtını yapıştırın.",
+    "zh": "钱包会给您一段文本。用任意方式转交给收款人，然后粘贴其回复。"
+  },
+  "The wallet opens and shows what it knows. Nothing is loaded and nothing is sent.": {
+    "de": "Die Wallet öffnet sich und zeigt, was sie weiß. Es wird nichts geladen und nichts gesendet.",
+    "es": "El monedero se abre y muestra lo que sabe. No se carga ni se envía nada.",
+    "fr": "Le portefeuille s’ouvre et montre ce qu’il sait. Rien n’est chargé ni envoyé.",
+    "ja": "ウォレットは開き、手元の情報を表示します。読み込みも送信もしません。",
+    "ko": "지갑이 열리고 알고 있는 내용을 보여 줍니다. 아무것도 불러오거나 보내지 않습니다.",
+    "ru": "Кошелёк откроется и покажет то, что знает. Ничего не загружается и не отправляется.",
+    "tr": "Cüzdan açılır ve bildiklerini gösterir. Hiçbir şey yüklenmez ve gönderilmez.",
+    "zh": "钱包会打开并显示已知内容。不加载也不发送任何数据。"
+  },
+  "The wallet prepares the payment and gives you its text. You confirm it when the recipient has replied.": {
+    "de": "Die Wallet bereitet die Zahlung vor und gibt Ihnen ihren Text. Sie genehmigen sie, wenn der Empfänger geantwortet hat.",
+    "es": "El monedero prepara el pago y te da su texto. Lo autorizas cuando el destinatario haya respondido.",
+    "fr": "Le portefeuille prépare le paiement et vous donne son texte. Vous le validez quand le destinataire a répondu.",
+    "ja": "ウォレットが支払いを準備し、テキストを出します。受取人が返信したら確定します。",
+    "ko": "지갑이 결제를 준비하고 텍스트를 줍니다. 받는 사람이 답하면 승인합니다.",
+    "ru": "Кошелёк подготовит платёж и даст его текст. Вы подтвердите его, когда получатель ответит.",
+    "tr": "Cüzdan ödemeyi hazırlar ve metnini verir. Alıcı yanıt verince izin verirsiniz.",
+    "zh": "钱包会准备付款并给您文本。收款人回复后由您批准。"
+  },
+  "The wallet process stopped. Unlock again and check the payments before repeating anything.": {
+    "de": "Der Wallet-Prozess wurde beendet. Entsperren Sie die Wallet erneut und prüfen Sie die Zahlungen, bevor Sie etwas wiederholen.",
+    "es": "El proceso del monedero se detuvo. Desbloquéalo de nuevo y revisa los pagos antes de repetir nada.",
+    "fr": "Le processus du portefeuille s’est arrêté. Déverrouillez-le de nouveau et vérifiez les paiements avant de répéter quoi que ce soit.",
+    "ja": "ウォレットのプロセスが停止しました。もう一度ロックを解除し、操作を繰り返す前に支払いを確認してください。",
+    "ko": "지갑 프로세스가 멈췄습니다. 다시 잠금을 풀고, 무엇이든 반복하기 전에 결제를 확인하세요.",
+    "ru": "Процесс кошелька остановился. Войдите снова и проверьте платежи, прежде чем что-то повторять.",
+    "tr": "Cüzdan süreci durdu. Yeniden açın ve bir şeyi tekrarlamadan önce ödemeleri denetleyin.",
+    "zh": "钱包进程已停止。请重新解锁，并在重复任何操作前检查付款。"
+  },
+  "The wallet stops waiting for this payment. If the sender completes it anyway, the money is still found in the chain.": {
+    "de": "Die Wallet wartet nicht länger auf diese Zahlung. Schließt der Absender sie dennoch ab, wird das Geld trotzdem in der Chain gefunden.",
+    "es": "El monedero deja de esperar este pago. Si el remitente lo completa de todos modos, el dinero se encontrará en la cadena.",
+    "fr": "Le portefeuille n’attend plus ce paiement. Si l’expéditeur le termine quand même, l’argent sera retrouvé dans la chaîne.",
+    "ja": "ウォレットはこの支払いを待つのをやめます。送信者がそれでも完了した場合、お金はチェーンで見つかります。",
+    "ko": "지갑이 이 결제를 더 이상 기다리지 않습니다. 보내는 사람이 그래도 완료하면 돈은 체인에서 찾습니다.",
+    "ru": "Кошелёк перестанет ждать этот платёж. Если отправитель всё же завершит его, деньги найдутся в цепи.",
+    "tr": "Cüzdan bu ödemeyi beklemeyi bırakır. Gönderen yine de tamamlarsa para zincirde bulunur.",
+    "zh": "钱包将不再等待这笔付款。如果付款人仍然完成，资金依然会在链中找到。"
+  },
+  "The wallet you chose in the previous version is unavailable. Nothing was changed.": {
+    "de": "Die in der bisherigen Version gewählte Wallet ist nicht verfügbar. Es wurde nichts geändert.",
+    "es": "El monedero que elegiste en la versión anterior no está disponible. No se cambió nada.",
+    "fr": "Le portefeuille choisi dans la version précédente est indisponible. Rien n’a été modifié.",
+    "ja": "以前のバージョンで選んだウォレットは利用できません。何も変更していません。",
+    "ko": "이전 버전에서 선택한 지갑을 사용할 수 없습니다. 바뀐 것은 없습니다.",
+    "ru": "Кошелёк, выбранный в прежней версии, недоступен. Ничего не изменено.",
+    "tr": "Önceki sürümde seçtiğiniz cüzdana ulaşılamıyor. Hiçbir şey değiştirilmedi.",
+    "zh": "您在旧版中选择的钱包不可用。未作任何更改。"
+  },
+  "The wallet's files are deleted from this computer. The money stays in the chain: only the recovery words bring it back. Contacts, messages and the history are brought back only by a transfer file.": {
+    "de": "Die Dateien der Wallet werden von diesem Computer gelöscht. Das Geld bleibt in der Chain: Nur die Wiederherstellungswörter bringen es zurück. Kontakte, Nachrichten und Verlauf bringt nur eine Übertragungsdatei zurück.",
+    "es": "Los archivos del monedero se borran de este ordenador. El dinero sigue en la cadena: solo las palabras de recuperación lo devuelven. Los contactos, los mensajes y el historial solo vuelven con un archivo de traspaso.",
+    "fr": "Les fichiers du portefeuille sont supprimés de cet ordinateur. L’argent reste dans la chaîne : seuls les mots de récupération le ramènent. Les contacts, les messages et l’historique ne reviennent qu’avec un fichier de transfert.",
+    "ja": "ウォレットのファイルはこのコンピューターから削除されます。お金はチェーンに残り、復元用の単語でのみ取り戻せます。連絡先、メッセージ、履歴は移行ファイルでのみ戻せます。",
+    "ko": "지갑 파일이 이 컴퓨터에서 삭제됩니다. 돈은 체인에 남으며 복구 단어로만 되찾을 수 있습니다. 연락처, 메시지, 기록은 이전 파일로만 되돌릴 수 있습니다.",
+    "ru": "Файлы кошелька удалятся с этого компьютера. Деньги останутся в цепи: вернуть их можно только словами для восстановления. Контакты, сообщения и историю вернёт только файл переноса.",
+    "tr": "Cüzdan dosyaları bu bilgisayardan silinir. Para zincirde kalır: yalnızca kurtarma kelimeleri geri getirir. Kişiler, mesajlar ve geçmiş yalnızca aktarım dosyasıyla geri gelir.",
+    "zh": "钱包文件将从这台电脑删除。资金仍在链上：只有恢复词能找回。联系人、消息和历史只能通过迁移文件恢复。"
+  },
+  "The words differ: do not pay to this address. Ask the contact for their card again, another way.": {
+    "de": "Die Wörter unterscheiden sich: Zahlen Sie nicht an diese Adresse. Bitten Sie den Kontakt auf anderem Weg erneut um seine Karte.",
+    "es": "Las palabras no coinciden: no pagues a esta dirección. Pide de nuevo su tarjeta al contacto por otro medio.",
+    "fr": "Les mots diffèrent : ne payez pas à cette adresse. Redemandez sa carte au contact par un autre moyen.",
+    "ja": "単語が一致しません。このアドレスに支払わないでください。別の方法で連絡先にカードをもう一度頼んでください。",
+    "ko": "단어가 다릅니다. 이 주소로 결제하지 마세요. 다른 방법으로 연락처에게 카드를 다시 요청하세요.",
+    "ru": "Слова не совпали: не платите на этот адрес. Попросите у контакта визитку заново, другим способом.",
+    "tr": "Kelimeler farklı: bu adrese ödeme yapmayın. Kişiden kartını başka bir yolla yeniden isteyin.",
+    "zh": "六个词不一致：不要向此地址付款。请通过其他方式向联系人重新索取名片。"
+  },
+  "There are no coins to show.": {
+    "de": "Keine Coins vorhanden.",
+    "es": "No hay monedas que mostrar.",
+    "fr": "Aucune pièce à afficher.",
+    "ja": "表示するコインはありません。",
+    "ko": "표시할 코인이 없습니다.",
+    "ru": "Монет пока нет.",
+    "tr": "Gösterilecek coin yok.",
+    "zh": "没有可显示的币。"
+  },
+  "There are no contacts with a working channel yet. Add one under People.": {
+    "de": "Es gibt noch keine Kontakte mit funktionierendem Kanal. Fügen Sie unter „Leute“ einen hinzu.",
+    "es": "Aún no hay contactos con un canal activo. Añade uno en «Personas».",
+    "fr": "Aucun contact n’a encore de canal actif. Ajoutez-en un dans « Personnes ».",
+    "ja": "利用できる経路を持つ連絡先がまだありません。「人々」で追加してください。",
+    "ko": "사용할 수 있는 채널이 있는 연락처가 아직 없습니다. “사람들”에서 추가하세요.",
+    "ru": "Контактов с рабочим каналом пока нет. Добавьте контакт в разделе «Люди».",
+    "tr": "Çalışan kanalı olan kişi henüz yok. “Kişiler” bölümünden ekleyin.",
+    "zh": "尚无可用通道的联系人。请在“联系人”中添加。"
+  },
+  "There is news in the wallet": {
+    "de": "In der Wallet gibt es Neues",
+    "es": "Hay novedades en el monedero",
+    "fr": "Il y a du nouveau dans le portefeuille",
+    "ja": "ウォレットに新しいお知らせがあります",
+    "ko": "지갑에 새로운 소식이 있습니다",
+    "ru": "В кошельке есть новости",
+    "tr": "Cüzdanda yeni bir şey var",
+    "zh": "钱包中有新消息"
+  },
+  "These words are the wallet. Whoever has them has the money. Write them on paper, in this order, and keep it away from other people. They are not copied to the clipboard.": {
+    "de": "Diese Wörter sind die Wallet. Wer sie hat, hat das Geld. Schreiben Sie sie in dieser Reihenfolge auf Papier und bewahren Sie es vor anderen geschützt auf. In die Zwischenablage werden sie nicht kopiert.",
+    "es": "Estas palabras son el monedero. Quien las tiene, tiene el dinero. Escríbelas en papel, en este orden, y guárdalo lejos de otras personas. No se copian al portapapeles.",
+    "fr": "Ces mots sont le portefeuille. Qui les possède possède l’argent. Écrivez-les sur papier, dans cet ordre, et gardez-le à l’abri des autres. Ils ne sont pas copiés dans le presse-papiers.",
+    "ja": "これらの単語がウォレットそのものです。持っている人がお金を持ちます。この順番で紙に書き、他人の目に触れない所に保管してください。クリップボードにはコピーされません。",
+    "ko": "이 단어가 곧 지갑입니다. 단어를 가진 사람이 돈을 가집니다. 이 순서대로 종이에 적어 다른 사람이 볼 수 없는 곳에 보관하세요. 클립보드에 복사되지 않습니다.",
+    "ru": "Эти слова и есть кошелёк. У кого они есть, у того и деньги. Запишите их на бумаге в этом порядке и храните подальше от других людей. В буфер обмена они не копируются.",
+    "tr": "Bu kelimeler cüzdanın kendisidir. Kimdeyse para ondadır. Bu sırayla kâğıda yazın ve başkalarından uzak tutun. Panoya kopyalanmazlar.",
+    "zh": "这些词就是钱包。谁拥有它们，谁就拥有资金。请按此顺序写在纸上，并妥善保管，不要让他人看到。它们不会被复制到剪贴板。"
+  },
+  "They differ": {
+    "de": "Sie unterscheiden sich",
+    "es": "No coinciden",
+    "fr": "Ils diffèrent",
+    "ja": "一致しない",
+    "ko": "다릅니다",
+    "ru": "Они разные",
+    "tr": "Farklılar",
+    "zh": "不一致"
+  },
+  "This contact is in the list already.": {
+    "de": "Dieser Kontakt steht schon in der Liste.",
+    "es": "Este contacto ya está en la lista.",
+    "fr": "Ce contact est déjà dans la liste.",
+    "ja": "この連絡先は既に一覧にあります。",
+    "ko": "이 연락처는 이미 목록에 있습니다.",
+    "ru": "Этот контакт уже есть в списке.",
+    "tr": "Bu kişi zaten listede.",
+    "zh": "此联系人已在列表中。"
+  },
+  "This copy of the program has no board.": {
+    "de": "Diese Kopie des Programms hat kein Anzeigenbrett.",
+    "es": "Esta copia del programa no tiene tablón.",
+    "fr": "Cette copie du programme n’a pas d’annonces.",
+    "ja": "このプログラムには掲示板がありません。",
+    "ko": "이 프로그램 사본에는 게시판이 없습니다.",
+    "ru": "В этой копии программы нет доски.",
+    "tr": "Programın bu kopyasında ilan panosu yok.",
+    "zh": "此程序副本没有公告板。"
+  },
+  "This copy of the program has no exchange.": {
+    "de": "Diese Kopie des Programms hat keine Börse.",
+    "es": "Esta copia del programa no tiene intercambio.",
+    "fr": "Cette copie du programme n’a pas d’échange.",
+    "ja": "このプログラムには取引所がありません。",
+    "ko": "이 프로그램 사본에는 거래소가 없습니다.",
+    "ru": "В этой копии программы нет биржи.",
+    "tr": "Programın bu kopyasında borsa yok.",
+    "zh": "此程序副本没有交易所。"
+  },
+  "This invoice would take too many small outputs at once.": {
+    "de": "Diese Rechnung bräuchte zu viele kleine Outputs auf einmal.",
+    "es": "Esta factura necesitaría demasiadas salidas pequeñas a la vez.",
+    "fr": "Cette facture demanderait trop de petites sorties à la fois.",
+    "ja": "この請求書には一度に多すぎる少額の出力が必要です。",
+    "ko": "이 청구서에는 작은 출력이 한 번에 너무 많이 필요합니다.",
+    "ru": "Для этого счёта понадобилось бы сразу слишком много мелких монет.",
+    "tr": "Bu fatura aynı anda çok fazla küçük çıktı gerektirir.",
+    "zh": "支付此账单需要一次使用过多的小额输出。"
+  },
+  "This is a recipient's reply, but no payment here waits for it.": {
+    "de": "Das ist die Antwort eines Empfängers, aber keine Zahlung hier wartet darauf.",
+    "es": "Es la respuesta de un destinatario, pero ningún pago la espera aquí.",
+    "fr": "C’est la réponse d’un destinataire, mais aucun paiement ne l’attend ici.",
+    "ja": "受取人の返信ですが、それを待っている支払いはありません。",
+    "ko": "받는 사람의 답장이지만 이를 기다리는 결제가 없습니다.",
+    "ru": "Это ответ получателя, но ни один платёж здесь его не ждёт.",
+    "tr": "Bu bir alıcının yanıtı, ama burada onu bekleyen ödeme yok.",
+    "zh": "这是收款人的回复，但这里没有等待它的付款。"
+  },
+  "This is not a contact book": {
+    "de": "Das ist kein Kontaktbuch",
+    "es": "Esto no es una libreta de contactos",
+    "fr": "Ce n’est pas un carnet de contacts",
+    "ja": "これは連絡先ファイルではありません",
+    "ko": "연락처 파일이 아닙니다",
+    "ru": "Это не книга контактов",
+    "tr": "Bu bir kişi defteri değil",
+    "zh": "这不是联系人簿"
+  },
+  "This is not a text the wallet can open: a Slatepack, a payment request or an address.": {
+    "de": "Diesen Text kann die Wallet nicht öffnen: Nötig ist ein Slatepack, eine Zahlungsanforderung oder eine Adresse.",
+    "es": "El monedero no puede abrir este texto: hace falta un Slatepack, una solicitud de pago o una dirección.",
+    "fr": "Le portefeuille ne peut pas ouvrir ce texte : il faut un Slatepack, une demande de paiement ou une adresse.",
+    "ja": "ウォレットが開けないテキストです。Slatepack、支払いリクエスト、またはアドレスが必要です。",
+    "ko": "지갑이 열 수 없는 텍스트입니다. Slatepack, 결제 요청 또는 주소가 필요합니다.",
+    "ru": "Такой текст кошелёк не откроет: нужен Slatepack, запрос платежа или адрес.",
+    "tr": "Cüzdan bu metni açamaz: Slatepack, ödeme isteği ya da adres gerekir.",
+    "zh": "钱包无法打开此文本：需要 Slatepack、付款请求或地址。"
+  },
+  "This payment is no longer in the list.": {
+    "de": "Diese Zahlung steht nicht mehr in der Liste.",
+    "es": "Este pago ya no está en la lista.",
+    "fr": "Ce paiement n’est plus dans la liste.",
+    "ja": "この支払いは一覧にありません。",
+    "ko": "이 결제는 더 이상 목록에 없습니다.",
+    "ru": "Этого платежа больше нет в списке.",
+    "tr": "Bu ödeme artık listede yok.",
+    "zh": "此付款已不在列表中。"
+  },
+  "To an address": {
+    "de": "An eine Adresse",
+    "es": "A una dirección",
+    "fr": "À une adresse",
+    "ja": "アドレスへ",
+    "ko": "주소로",
+    "ru": "На адрес",
+    "tr": "Bir adrese",
+    "zh": "到地址"
+  },
+  "Too many bridge lines: 32 at most.": {
+    "de": "Zu viele Bridge-Zeilen: höchstens 32.",
+    "es": "Demasiadas líneas de puentes: 32 como máximo.",
+    "fr": "Trop de lignes de ponts : 32 au plus.",
+    "ja": "ブリッジ行が多すぎます。最大 32 行です。",
+    "ko": "브리지 줄이 너무 많습니다. 최대 32줄입니다.",
+    "ru": "Слишком много строк мостов: не больше 32.",
+    "tr": "Çok fazla köprü satırı: en çok 32.",
+    "zh": "网桥行过多：最多 32 行。"
+  },
+  "Tor for payments": {
+    "de": "Tor für Zahlungen",
+    "es": "Tor para los pagos",
+    "fr": "Tor pour les paiements",
+    "ja": "支払いに Tor を使う",
+    "ko": "결제에 Tor 사용",
+    "ru": "Tor для платежей",
+    "tr": "Ödemeler için Tor",
+    "zh": "付款使用 Tor"
+  },
+  "Tor for payments, the rest directly": {
+    "de": "Tor für Zahlungen, alles andere direkt",
+    "es": "Tor para los pagos, lo demás directo",
+    "fr": "Tor pour les paiements, le reste en direct",
+    "ja": "支払いは Tor、その他は直接",
+    "ko": "결제는 Tor, 나머지는 직접 연결",
+    "ru": "Tor для платежей, остальное напрямую",
+    "tr": "Ödemeler Tor ile, geri kalanı doğrudan",
+    "zh": "付款使用 Tor，其余直接连接"
+  },
+  "Tor through Snowflake": {
+    "de": "Tor über Snowflake",
+    "es": "Tor por Snowflake",
+    "fr": "Tor par Snowflake",
+    "ja": "Snowflake 経由の Tor",
+    "ko": "Snowflake를 통한 Tor",
+    "ru": "Tor через Snowflake",
+    "tr": "Snowflake ile Tor",
+    "zh": "通过 Snowflake 的 Tor"
+  },
+  "Tor through WebTunnel": {
+    "de": "Tor über WebTunnel",
+    "es": "Tor por WebTunnel",
+    "fr": "Tor par WebTunnel",
+    "ja": "WebTunnel 経由の Tor",
+    "ko": "WebTunnel을 통한 Tor",
+    "ru": "Tor через WebTunnel",
+    "tr": "WebTunnel ile Tor",
+    "zh": "通过 WebTunnel 的 Tor"
+  },
+  "Tor through meek": {
+    "de": "Tor über meek",
+    "es": "Tor por meek",
+    "fr": "Tor par meek",
+    "ja": "meek 経由の Tor",
+    "ko": "meek를 통한 Tor",
+    "ru": "Tor через meek",
+    "tr": "meek ile Tor",
+    "zh": "通过 meek 的 Tor"
+  },
+  "Tor through obfs4 bridges": {
+    "de": "Tor über obfs4-Bridges",
+    "es": "Tor por puentes obfs4",
+    "fr": "Tor par des ponts obfs4",
+    "ja": "obfs4 ブリッジ経由の Tor",
+    "ko": "obfs4 브리지를 통한 Tor",
+    "ru": "Tor через мосты obfs4",
+    "tr": "obfs4 köprüleriyle Tor",
+    "zh": "通过 obfs4 网桥的 Tor"
+  },
+  "Tor through your own bridges": {
+    "de": "Tor über eigene Bridges",
+    "es": "Tor por tus propios puentes",
+    "fr": "Tor par vos propres ponts",
+    "ja": "自分のブリッジ経由の Tor",
+    "ko": "내 브리지를 통한 Tor",
+    "ru": "Tor через ваши мосты",
+    "tr": "Kendi köprülerinizle Tor",
+    "zh": "通过自有网桥的 Tor"
+  },
+  "Turn auto-receive off": {
+    "de": "Automatischen Empfang ausschalten",
+    "es": "Desactivar la recepción automática",
+    "fr": "Désactiver la réception automatique",
+    "ja": "自動受け取りをオフ",
+    "ko": "자동 수신 끄기",
+    "ru": "Выключить автоприём",
+    "tr": "Otomatik almayı kapat",
+    "zh": "关闭自动接收"
+  },
+  "Turn auto-receive on": {
+    "de": "Automatischen Empfang einschalten",
+    "es": "Activar la recepción automática",
+    "fr": "Activer la réception automatique",
+    "ja": "自動受け取りをオン",
+    "ko": "자동 수신 켜기",
+    "ru": "Включить автоприём",
+    "tr": "Otomatik almayı aç",
+    "zh": "开启自动接收"
+  },
+  "Turn on the exchange": {
+    "de": "Börse einschalten",
+    "es": "Activar el intercambio",
+    "fr": "Activer l’échange",
+    "ja": "取引所をオンにする",
+    "ko": "거래소 켜기",
+    "ru": "Включить биржу",
+    "tr": "Borsayı aç",
+    "zh": "开启交易所"
+  },
+  "Turn the exchange off": {
+    "de": "Börse ausschalten",
+    "es": "Desactivar el intercambio",
+    "fr": "Désactiver l’échange",
+    "ja": "取引所をオフにする",
+    "ko": "거래소 끄기",
+    "ru": "Выключить биржу",
+    "tr": "Borsayı kapat",
+    "zh": "关闭交易所"
+  },
+  "Type 12, 18 or 24 words separated by spaces. Capital letters and extra spaces do not matter.": {
+    "de": "Geben Sie 12, 18 oder 24 Wörter mit Leerzeichen getrennt ein. Großbuchstaben und zusätzliche Leerzeichen spielen keine Rolle.",
+    "es": "Escribe 12, 18 o 24 palabras separadas por espacios. Las mayúsculas y los espacios de más no importan.",
+    "fr": "Saisissez 12, 18 ou 24 mots séparés par des espaces. Les majuscules et les espaces en trop n’ont pas d’importance.",
+    "ja": "12、18、または 24 個の単語を空白で区切って入力してください。大文字や余分な空白は影響しません。",
+    "ko": "단어 12, 18 또는 24개를 공백으로 구분해 입력하세요. 대문자나 여분의 공백은 상관없습니다.",
+    "ru": "Впишите 12, 18 или 24 слова через пробел. Заглавные буквы и лишние пробелы не важны.",
+    "tr": "12, 18 ya da 24 kelimeyi boşlukla ayırarak yazın. Büyük harfler ve fazla boşluklar önemli değildir.",
+    "zh": "输入 12、18 或 24 个词，用空格分隔。大小写和多余空格不影响。"
+  },
+  "Type it into the other wallet. Whoever has this key reads and writes messages as you; it moves no money. It is not copied to the clipboard.": {
+    "de": "Geben Sie ihn in der anderen Wallet ein. Wer diesen Schlüssel hat, liest und schreibt Nachrichten in Ihrem Namen; Geld bewegt er nicht. In die Zwischenablage wird er nicht kopiert.",
+    "es": "Escríbela en el otro monedero. Quien tiene esta clave lee y escribe mensajes como tú; no mueve dinero. No se copia al portapapeles.",
+    "fr": "Saisissez-la dans l’autre portefeuille. Qui a cette clé lit et écrit des messages en votre nom ; elle ne déplace pas d’argent. Elle n’est pas copiée dans le presse-papiers.",
+    "ja": "もう一方のウォレットに入力してください。この鍵を持つ人はあなたとしてメッセージを読み書きできますが、お金は動かせません。クリップボードにはコピーされません。",
+    "ko": "다른 지갑에 직접 입력하세요. 이 키를 가진 사람은 내 이름으로 메시지를 읽고 쓸 수 있지만 돈은 옮기지 못합니다. 클립보드에 복사되지 않습니다.",
+    "ru": "Впишите его в другом кошельке. У кого есть этот ключ, тот читает и пишет сообщения от вашего имени; деньги он не двигает. В буфер обмена ключ не копируется.",
+    "tr": "Diğer cüzdana yazın. Bu anahtara sahip olan sizin adınıza mesaj okur ve yazar; para taşımaz. Panoya kopyalanmaz.",
+    "zh": "请在另一个钱包中输入。拥有此密钥的人可以您的身份读写消息；它不能动用资金。它不会被复制到剪贴板。"
+  },
+  "Type three of the words, so that a mistake on the paper is found now.": {
+    "de": "Geben Sie drei der Wörter ein, damit ein Fehler auf dem Papier jetzt auffällt.",
+    "es": "Escribe tres de las palabras para detectar ahora un error en el papel.",
+    "fr": "Saisissez trois des mots pour repérer dès maintenant une erreur sur le papier.",
+    "ja": "紙の書き間違いを今見つけるため、単語を 3 つ入力してください。",
+    "ko": "종이에 잘못 적은 것을 지금 찾을 수 있도록 단어 세 개를 입력하세요.",
+    "ru": "Впишите три слова, чтобы ошибка на бумаге нашлась сейчас.",
+    "tr": "Kâğıttaki bir hata şimdi bulunsun diye kelimelerden üçünü yazın.",
+    "zh": "请输入其中三个词，以便现在就发现纸上的错误。"
+  },
+  "Version": {
+    "de": "Version",
+    "es": "Versión",
+    "fr": "Version",
+    "ja": "バージョン",
+    "ko": "버전",
+    "ru": "Версия",
+    "tr": "Sürüm",
+    "zh": "版本"
+  },
+  "Version {} is out": {
+    "de": "Version {} ist erschienen",
+    "es": "Ya está la versión {}",
+    "fr": "La version {} est sortie",
+    "ja": "バージョン {} が公開されました",
+    "ko": "버전 {}이(가) 나왔습니다",
+    "ru": "Вышла версия {}",
+    "tr": "Sürüm {} çıktı",
+    "zh": "版本 {} 已发布"
+  },
+  "Wallet No. {}": {
+    "de": "Wallet Nr. {}",
+    "es": "Monedero n.º {}",
+    "fr": "Portefeuille n° {}",
+    "ja": "ウォレット {}",
+    "ko": "지갑 {}",
+    "ru": "Кошелёк № {}",
+    "tr": "Cüzdan {}",
+    "zh": "钱包 {}"
+  },
+  "Wallet password, to take the message key of the file (optional)": {
+    "de": "Wallet-Passwort, um den Nachrichtenschlüssel der Datei zu übernehmen (optional)",
+    "es": "Contraseña del monedero, para tomar la clave de mensajes del archivo (opcional)",
+    "fr": "Mot de passe du portefeuille, pour reprendre la clé de messages du fichier (facultatif)",
+    "ja": "ウォレットのパスワード（ファイルのメッセージ鍵を取り込む場合のみ）",
+    "ko": "지갑 비밀번호, 파일의 메시지 키를 가져오려면 입력(선택 사항)",
+    "ru": "Пароль кошелька, чтобы взять ключ сообщений из файла (необязательно)",
+    "tr": "Cüzdan parolası, dosyadaki mesaj anahtarını almak için (isteğe bağlı)",
+    "zh": "钱包密码，用于采用文件中的消息密钥（可选）"
+  },
+  "What you have typed is kept on this computer until you publish it.": {
+    "de": "Das Eingegebene bleibt auf diesem Computer gespeichert, bis du es veröffentlichst.",
+    "es": "Lo que ha escrito se guarda en este ordenador hasta que lo publique.",
+    "fr": "Ce que vous avez saisi est conservé sur cet ordinateur jusqu’à la publication.",
+    "ja": "入力した内容は、公開するまでこのコンピューターに保存されます。",
+    "ko": "입력한 내용은 게시할 때까지 이 컴퓨터에 보관됩니다.",
+    "ru": "Набранное хранится на этом компьютере, пока вы его не опубликуете.",
+    "tr": "Yazdıklarınız, siz yayımlayana kadar bu bilgisayarda saklanır.",
+    "zh": "您输入的内容会保存在这台电脑上，直到您发布为止。"
+  },
+  "What you were looking at has changed. Read it again.": {
+    "de": "Was Sie angesehen haben, hat sich geändert. Lesen Sie es erneut.",
+    "es": "Lo que estabas viendo ha cambiado. Léelo de nuevo.",
+    "fr": "Ce que vous regardiez a changé. Relisez-le.",
+    "ja": "表示していた内容が変わりました。もう一度確認してください。",
+    "ko": "보고 있던 내용이 바뀌었습니다. 다시 읽어 보세요.",
+    "ru": "То, что вы читали, изменилось. Прочитайте ещё раз.",
+    "tr": "Baktığınız içerik değişti. Yeniden okuyun.",
+    "zh": "您查看的内容已更改。请重新阅读。"
+  },
+  "When the wallet at this address answers, the payment appears under “Waiting for you”, where you confirm it. If Tor does not reach it, pass this same text by hand.": {
+    "de": "Wenn die Wallet an dieser Adresse antwortet, erscheint die Zahlung unter „Wartet auf Sie“ und Sie genehmigen sie dort. Erreicht Tor sie nicht, geben Sie denselben Text von Hand weiter.",
+    "es": "Cuando el monedero de esta dirección responda, el pago aparecerá en «Pendiente de ti», donde lo autorizas. Si Tor no llega, entrega este mismo texto a mano.",
+    "fr": "Quand le portefeuille à cette adresse répond, le paiement apparaît dans « En attente de votre action », où vous le validez. Si Tor ne l’atteint pas, transmettez ce même texte à la main.",
+    "ja": "このアドレスのウォレットが応答すると、支払いが「あなたの対応待ち」に表示され、そこで確定します。Tor で届かない場合は、同じテキストを手渡してください。",
+    "ko": "이 주소의 지갑이 답하면 결제가 “처리 대기”에 나타나고 거기서 승인합니다. Tor로 닿지 않으면 같은 텍스트를 직접 전하세요.",
+    "ru": "Когда кошелёк по этому адресу ответит, платёж появится в «Ждут вас», там вы его подтвердите. Если Tor до него не дойдёт, передайте этот же текст вручную.",
+    "tr": "Bu adresteki cüzdan yanıt verince ödeme “Sizi bekleyenler” altında görünür ve orada izin verirsiniz. Tor ona ulaşamazsa aynı metni elle iletin.",
+    "zh": "当该地址的钱包回复后，付款会出现在“待您处理”中，由您批准。如果 Tor 无法到达，请手动转交同一段文本。"
+  },
+  "Whether payments to the address arrive is not known yet.": {
+    "de": "Ob Zahlungen an die Adresse ankommen, ist noch nicht bekannt.",
+    "es": "Aún no se sabe si llegan pagos a la dirección.",
+    "fr": "On ne sait pas encore si les paiements arrivent à l’adresse.",
+    "ja": "アドレスへの支払いが届くかどうかは、まだ分かりません。",
+    "ko": "주소로 결제가 도착하는지 아직 알 수 없습니다.",
+    "ru": "Приходят ли платежи на адрес, пока неизвестно.",
+    "tr": "Adrese ödeme gelip gelmediği henüz bilinmiyor.",
+    "zh": "尚不清楚发往该地址的付款能否到达。"
+  },
+  "With whom": {
+    "de": "Mit wem",
+    "es": "Con quién",
+    "fr": "Avec qui",
+    "ja": "相手",
+    "ko": "상대",
+    "ru": "С кем",
+    "tr": "Kiminle",
+    "zh": "对方"
+  },
+  "You can change this later under Connection.": {
+    "de": "Das können Sie später unter „Verbindung“ ändern.",
+    "es": "Puedes cambiarlo más tarde en «Conexión».",
+    "fr": "Vous pourrez changer cela plus tard dans « Connexion ».",
+    "ja": "後で「接続」から変更できます。",
+    "ko": "나중에 “연결”에서 바꿀 수 있습니다.",
+    "ru": "Это можно изменить позже в разделе «Связь».",
+    "tr": "Bunu sonra “Bağlantı” bölümünden değiştirebilirsiniz.",
+    "zh": "以后可以在“连接”中更改。"
+  },
+  "You work without Tor, so the payment is not carried to the address by itself. Choose “By hand” and pass the text on, or a contact.": {
+    "de": "Sie arbeiten ohne Tor, daher gelangt die Zahlung nicht von selbst zur Adresse. Wählen Sie „Manuell“ und geben Sie den Text weiter, oder wählen Sie einen Kontakt.",
+    "es": "Trabajas sin Tor, así que el pago no llega solo a la dirección. Elige «Manual» y entrega el texto, o elige un contacto.",
+    "fr": "Vous travaillez sans Tor : le paiement n’arrive pas tout seul à l’adresse. Choisissez « Manuellement » et transmettez le texte, ou choisissez un contact.",
+    "ja": "Tor を使っていないため、支払いは自動ではアドレスに届きません。「手動」を選んでテキストを渡すか、連絡先を選んでください。",
+    "ko": "Tor 없이 사용 중이라 결제가 주소로 자동 전달되지 않습니다. “수동”을 골라 텍스트를 전하거나 연락처를 선택하세요.",
+    "ru": "Вы работаете без Tor, поэтому платёж сам до адреса не дойдёт. Выберите «Вручную» и передайте текст или выберите контакт.",
+    "tr": "Tor olmadan çalıştığınız için ödeme adrese kendiliğinden ulaşmaz. “Elle” seçeneğiyle metni iletin ya da bir kişi seçin.",
+    "zh": "您未使用 Tor，因此付款不会自动送达该地址。请选择“手动”并转交文本，或选择联系人。"
+  },
+  "You work without Tor. Payments go by contact or by text.": {
+    "de": "Sie arbeiten ohne Tor. Zahlungen gehen über Kontakte oder als Text.",
+    "es": "Trabajas sin Tor. Los pagos van por contacto o por texto.",
+    "fr": "Vous travaillez sans Tor. Les paiements passent par les contacts ou par texte.",
+    "ja": "Tor を使わずに利用中です。支払いは連絡先またはテキストで行います。",
+    "ko": "Tor 없이 사용 중입니다. 결제는 연락처나 텍스트로 합니다.",
+    "ru": "Вы работаете без Tor. Платежи идут через контакты или текстом.",
+    "tr": "Tor olmadan çalışıyorsunuz. Ödemeler kişiler üzerinden ya da metinle yapılır.",
+    "zh": "您未使用 Tor。付款通过联系人或文本进行。"
+  },
+  "Your invoice": {
+    "de": "Ihre Rechnung",
+    "es": "Tu factura",
+    "fr": "Votre facture",
+    "ja": "あなたの請求書",
+    "ko": "내 청구서",
+    "ru": "Ваш счёт",
+    "tr": "Faturanız",
+    "zh": "您的账单"
+  },
+  "Your name for messages and contact cards (npub). The recovery words do not bring it back: to keep it in another wallet, carry it there. It moves no money, but whoever has it reads and writes messages as you.": {
+    "de": "Ihr Name für Nachrichten und Kontaktkarten (npub). Die Wiederherstellungswörter bringen ihn nicht zurück: Um ihn in einer anderen Wallet zu behalten, übertragen Sie ihn dorthin. Geld bewegt er nicht, aber wer ihn hat, liest und schreibt Nachrichten in Ihrem Namen.",
+    "es": "Tu nombre para mensajes y tarjetas de contacto (npub). Las palabras de recuperación no la devuelven: para tenerla en otro monedero, llévala allí. No mueve dinero, pero quien la tiene lee y escribe como tú.",
+    "fr": "Votre nom pour les messages et les cartes de contact (npub). Les mots de récupération ne la ramènent pas : pour la garder dans un autre portefeuille, transférez-la. Elle ne déplace pas d’argent, mais qui l’a lit et écrit en votre nom.",
+    "ja": "メッセージと連絡先カードで使うあなたの名前（npub）です。復元用の単語では戻せません。別のウォレットで使うには移してください。お金は動かせませんが、持っている人はあなたとして読み書きできます。",
+    "ko": "메시지와 연락처 카드에 쓰는 내 이름(npub)입니다. 복구 단어로는 되찾을 수 없으니 다른 지갑에서 쓰려면 옮기세요. 돈은 옮기지 못하지만 가진 사람은 내 이름으로 메시지를 읽고 씁니다.",
+    "ru": "Ваше имя для сообщений и визиток (npub). Слова для восстановления его не вернут: чтобы он был в другом кошельке, перенесите его туда. Деньги он не двигает, но у кого он есть, тот читает и пишет от вашего имени.",
+    "tr": "Mesajlar ve kişi kartları için adınız (npub). Kurtarma kelimeleri onu geri getirmez: başka cüzdanda kullanmak için oraya taşıyın. Para taşımaz, ama ona sahip olan sizin adınıza okur ve yazar.",
+    "zh": "您用于消息和联系人名片的身份（npub）。恢复词无法找回它：要在另一个钱包中使用，请转移过去。它不能动用资金，但拥有它的人可以您的身份读写消息。"
+  },
+  "done": {
+    "de": "erledigt",
+    "es": "hecho",
+    "fr": "fait",
+    "ja": "完了",
+    "ko": "완료",
+    "ru": "готово",
+    "tr": "tamam",
+    "zh": "已完成"
+  },
+  "none, according to OrkoSwap": {
+    "de": "keine, laut OrkoSwap",
+    "es": "ninguna, según OrkoSwap",
+    "fr": "aucuns, selon OrkoSwap",
+    "ja": "なし（OrkoSwap による）",
+    "ko": "없음(OrkoSwap 기준)",
+    "ru": "нет, по данным OrkoSwap",
+    "tr": "yok, OrkoSwap’a göre",
+    "zh": "无（据 OrkoSwap）"
+  },
+  "not delivered": {
+    "de": "nicht zugestellt",
+    "es": "no entregado",
+    "fr": "non distribué",
+    "ja": "未配信",
+    "ko": "전달되지 않음",
+    "ru": "не доставлено",
+    "tr": "iletilmedi",
+    "zh": "未送达"
+  },
+  "not done yet": {
+    "de": "noch nicht erledigt",
+    "es": "aún sin hacer",
+    "fr": "pas encore fait",
+    "ja": "未完了",
+    "ko": "아직 안 함",
+    "ru": "ещё не сделано",
+    "tr": "henüz yapılmadı",
+    "zh": "尚未完成"
+  },
+  "not known yet": {
+    "de": "noch nicht bekannt",
+    "es": "aún no se sabe",
+    "fr": "pas encore connu",
+    "ja": "まだ不明",
+    "ko": "아직 알 수 없음",
+    "ru": "пока неизвестно",
+    "tr": "henüz bilinmiyor",
+    "zh": "尚不清楚"
+  },
+  "not told by OrkoSwap": {
+    "de": "von OrkoSwap nicht angegeben",
+    "es": "OrkoSwap no la indica",
+    "fr": "non indiqués par OrkoSwap",
+    "ja": "OrkoSwap から示されていません",
+    "ko": "OrkoSwap이 알려 주지 않음",
+    "ru": "OrkoSwap её не сообщает",
+    "tr": "OrkoSwap bildirmiyor",
+    "zh": "OrkoSwap 未告知"
+  },
+  "still ahead": {
+    "de": "steht noch aus",
+    "es": "pendiente",
+    "fr": "à venir",
+    "ja": "これから",
+    "ko": "아직 남음",
+    "ru": "ещё впереди",
+    "tr": "sırada",
+    "zh": "尚未开始"
+  },
+  "stopped here": {
+    "de": "hier angehalten",
+    "es": "detenido aquí",
+    "fr": "arrêté ici",
+    "ja": "ここで停止",
+    "ko": "여기서 멈춤",
+    "ru": "остановилось здесь",
+    "tr": "burada durdu",
+    "zh": "在此停止"
+  },
+  "taken by the relay": {
+    "de": "vom Relay angenommen",
+    "es": "recibido por el relay",
+    "fr": "reçu par le relay",
+    "ja": "relay が受信",
+    "ko": "relay가 받음",
+    "ru": "принято реле",
+    "tr": "relay aldı",
+    "zh": "relay 已接收"
+  },
+  "the balance is hidden": {
+    "de": "Guthaben ausgeblendet",
+    "es": "saldo oculto",
+    "fr": "solde masqué",
+    "ja": "残高は非表示",
+    "ko": "잔액 숨김",
+    "ru": "баланс скрыт",
+    "tr": "bakiye gizli",
+    "zh": "余额已隐藏"
+  },
+  "the line is too long.": {
+    "de": "die Zeile ist zu lang.",
+    "es": "la línea es demasiado larga.",
+    "fr": "la ligne est trop longue.",
+    "ja": "行が長すぎます。",
+    "ko": "줄이 너무 깁니다.",
+    "ru": "строка слишком длинная.",
+    "tr": "satır çok uzun.",
+    "zh": "该行过长。"
+  },
+  "this is not a WebTunnel bridge.": {
+    "de": "das ist keine WebTunnel-Bridge.",
+    "es": "esto no es un puente WebTunnel.",
+    "fr": "ce n’est pas un pont WebTunnel.",
+    "ja": "WebTunnel ブリッジではありません。",
+    "ko": "WebTunnel 브리지가 아닙니다.",
+    "ru": "это не мост WebTunnel.",
+    "tr": "bu bir WebTunnel köprüsü değil.",
+    "zh": "这不是 WebTunnel 网桥。"
+  },
+  "this is not a bridge line.": {
+    "de": "das ist keine Bridge-Zeile.",
+    "es": "esto no es una línea de puente.",
+    "fr": "ce n’est pas une ligne de pont.",
+    "ja": "ブリッジ行ではありません。",
+    "ko": "브리지 줄이 아닙니다.",
+    "ru": "это не строка моста.",
+    "tr": "bu bir köprü satırı değil.",
+    "zh": "这不是网桥行。"
+  },
+  "under way": {
+    "de": "läuft",
+    "es": "en curso",
+    "fr": "en cours",
+    "ja": "進行中",
+    "ko": "진행 중",
+    "ru": "идёт",
+    "tr": "sürüyor",
+    "zh": "进行中"
+  },
+  "waiting for the connection": {
+    "de": "wartet auf die Verbindung",
+    "es": "esperando la conexión",
+    "fr": "en attente de la connexion",
+    "ja": "接続を待っています",
+    "ko": "연결 대기 중",
+    "ru": "ждёт подключения",
+    "tr": "bağlantı bekleniyor",
+    "zh": "等待连接"
+  },
+  "your move": {
+    "de": "Sie sind dran",
+    "es": "te toca a ti",
+    "fr": "à vous d’agir",
+    "ja": "あなたの番です",
+    "ko": "내 차례",
+    "ru": "ваш ход",
+    "tr": "sıra sizde",
+    "zh": "轮到您"
+  }
+}

@@ -19,6 +19,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     check.set_uses_tor(true);
     check.set_route_profile(0);
     check.set_glaux_paused(true);
+    app.global::<crate::ui::Settings>().set_detailed(true);
     check.set_center_open(true);
     app.show()?;
     window.set_size(slint::PhysicalSize::new(1280, 850));
@@ -53,6 +54,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     paint();
     app.set_page(1);
     paint();
+    app.global::<crate::ui::Settings>().set_detailed(true);
     check.set_center_open(true);
     paint();
     button("Show addresses")?;
@@ -80,7 +82,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     Ok(())
 }
 
-/// 0.5.2: the owner pastes a WebTunnel line taken from a web page; a
+/// The owner pastes a WebTunnel line taken from a web page; a
 /// background check that ends meanwhile does not cover the editor.
 #[test]
 fn a_background_result_waits_behind_the_bridge_editor() -> Result<(), Box<dyn std::error::Error>> {
@@ -574,10 +576,10 @@ fn the_dashboard_waits_for_each_setup_answer() {
 
 #[test]
 fn an_open_wallet_can_repeat_the_check_on_every_saved_route() -> TestResult {
-    for way in ["pending", "direct", "tor", "obfs4", "snowflake", "webtunnel", "own"] {
+    for way in ["pending", "direct", "tor", "obfs4", "snowflake", "meek", "webtunnel", "own"] {
         let bridges = match way {
             "webtunnel" => WEBTUNNEL,
-            "obfs4" | "snowflake" | "own" => "saved recipe",
+            "obfs4" | "snowflake" | "meek" | "own" => "saved recipe",
             _ => "",
         };
         let status = HostStatus::read(&json!({
@@ -668,7 +670,7 @@ fn success_card_is_visible_until_exactly_ten_seconds() -> Result<(), Box<dyn std
     Ok(())
 }
 
-/// 0.5.3: what `moat-webtunnel` printed is kept only as good WebTunnel lines.
+/// What `moat-webtunnel` printed is kept only as good WebTunnel lines.
 #[test]
 fn fetched_webtunnel_lines_are_read_with_their_country() {
     let out = format!("{WEBTUNNEL}\ncountry=ru\n");
@@ -681,20 +683,20 @@ fn fetched_webtunnel_lines_are_read_with_their_country() {
 fn saved_route_and_blocking_answer_define_a_bounded_attempt_order() {
     let sequence = |saved, blocked, available| plan(saved, blocked, available)
         .into_iter().map(|way| (way.mode, way.seconds)).collect::<Vec<_>>();
-    assert_eq!(sequence(None, false, true), [(Mode::Direct, 120), (Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
-    assert_eq!(sequence(None, true, true), [(Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
+    assert_eq!(sequence(None, false, true), [(Mode::Direct, 120), (Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::Meek, 300)]);
+    assert_eq!(sequence(None, true, true), [(Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::Meek, 300)]);
     // The last successful built-in recipe is not a manual override.
-    for mode in [Mode::Direct, Mode::Obfs4, Mode::Snowflake, Mode::WebTunnel] {
+    for mode in [Mode::Direct, Mode::Obfs4, Mode::Snowflake, Mode::WebTunnel, Mode::Meek] {
         for blocked in [false, true] {
             assert_eq!(sequence(Some(mode), blocked, true), sequence(None, blocked, true));
         }
     }
     let selected = plan(None, false, true).into_iter()
-        .filter(|a| ticked([false, true, false, true], a.mode))
+        .filter(|a| ticked([false, true, false, true, false], a.mode))
         .map(|a| a.mode).collect::<Vec<_>>();
     assert_eq!(selected, [Mode::WebTunnel, Mode::Obfs4]);
     assert_eq!(sequence(None, false, false), [(Mode::Direct, 120)]);
-    assert_eq!(sequence(Some(Mode::Direct), true, true), [(Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300)]);
+    assert_eq!(sequence(Some(Mode::Direct), true, true), [(Mode::WebTunnel, 180), (Mode::Obfs4, 150), (Mode::Snowflake, 300), (Mode::Meek, 300)]);
     assert_eq!(sequence(Some(Mode::Own), false, true), [(Mode::Own, 180)]);
     assert!(sequence(None, true, false).is_empty());
 }

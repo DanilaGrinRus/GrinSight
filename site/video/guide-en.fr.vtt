@@ -1,754 +1,1413 @@
 WEBVTT
 
-00:00:00.280 --> 00:00:07.300
-Configurons le portefeuille, puis voyons
-comment recevoir et envoyer un paiement.
+00:00:00.450 --> 00:00:03.377
+Ouvrez le site de GrinSight
+et allez dans « Download ».
 
-00:00:08.030 --> 00:00:11.939
-Sur le site, choisissez votre
-système dans les téléchargements.
+00:00:03.377 --> 00:00:04.683
+Choisissez votre système.
 
-00:00:11.939 --> 00:00:15.613
-Pour Windows, prenez le programme
-d’installation standard.
+00:00:05.783 --> 00:00:07.295
+Mieux vaut vérifier le fichier.
 
-00:00:16.322 --> 00:00:21.709
-Ouvrez la vérification du téléchargement
-et sélectionnez le fichier reçu.
+00:00:07.295 --> 00:00:09.563
+Ouvrez « Check your
+download » et choisissez-le.
 
-00:00:21.709 --> 00:00:25.529
-Si la somme de contrôle
-diffère, arrêtez-vous.
+00:00:10.663 --> 00:00:13.020
+Le navigateur le compare
+à la liste de la version.
 
-00:00:26.238 --> 00:00:29.261
-Une version récente peut
-être peu téléchargée.
+00:00:13.020 --> 00:00:14.777
+Le fichier reste sur votre ordinateur.
 
-00:00:29.261 --> 00:00:33.733
-Un éditeur inconnu peut déclencher une
-alerte. Vérifiez d’abord la provenance.
+00:00:15.877 --> 00:00:18.690
+Si les sommes de contrôle ne correspondent
+pas, ne lancez pas le fichier.
 
-00:00:34.447 --> 00:00:39.784
-Comparez le fichier aux informations
-de publication sur le site du projet.
+00:00:18.690 --> 00:00:20.400
+Téléchargez-le à nouveau
+depuis le même site.
 
-00:00:39.784 --> 00:00:43.592
-En cas d’écart ou de menace,
-ne l’exécutez pas.
+00:00:22.420 --> 00:00:26.195
+Au premier lancement, Windows peut
+signaler que l’éditeur est inconnu.
 
-00:00:44.322 --> 00:00:49.010
-Ouvrez les informations complémentaires
-uniquement pour une alerte de réputation
+00:00:26.195 --> 00:00:28.800
+GrinSight n’a pas encore
+de certificat Microsoft.
 
-00:00:49.010 --> 00:00:53.654
-sur un fichier fiable et vérifié. Si le
-blocage persiste, gardez la protection.
+00:00:29.900 --> 00:00:33.305
+Vérifiez d’abord le fichier sur le
+site, comme dans la leçon précédente.
 
-00:00:54.363 --> 00:00:58.515
-Sur un Mac avec puce Apple,
-ouvrez l’image disque vérifiée.
+00:00:34.405 --> 00:00:37.116
+Si les sommes correspondent, cliquez
+sur « Informations complémentaires »,
 
-00:00:58.515 --> 00:01:02.345
-Glissez l’application dans
-Applications et lancez-la.
+00:00:37.116 --> 00:00:38.308
+puis sur « Exécuter quand même ».
 
-00:01:03.072 --> 00:01:06.013
+00:00:39.408 --> 00:00:42.965
+Si Windows signale un virus ou
+bloque le fichier, arrêtez-vous.
+
+00:00:42.965 --> 00:00:44.744
+Ne désactivez pas la protection.
+
+00:00:46.760 --> 00:00:48.929
+Il vous faut un Mac avec une puce Apple.
+
+00:00:48.929 --> 00:00:52.314
+Ouvrez l’image disque et placez
+GrinSight dans « Applications ».
+
+00:00:53.414 --> 00:00:55.914
 Le système peut ne pas
-reconnaître le développeur.
+reconnaître le développeur :
 
-00:01:06.013 --> 00:01:09.992
-Si l’application est signalée comme
-endommagée ou dangereuse, arrêtez-vous.
+00:00:55.914 --> 00:00:57.885
+le programme n’a pas de certificat Apple.
 
-00:01:10.697 --> 00:01:15.025
-Si seul le développeur est inconnu
-et que le fichier est fiable,
+00:00:58.985 --> 00:01:01.790
+Si le fichier est vérifié,
+ouvrez les réglages du système,
 
-00:01:15.025 --> 00:01:19.505
-autorisez cette application seule
-dans Confidentialité et sécurité.
+00:01:01.790 --> 00:01:03.359
+« Confidentialité et sécurité ».
 
-00:01:20.238 --> 00:01:24.008
-Prenez le paquet deb pour
-Ubuntu ou rpm pour Fedora.
+00:01:03.359 --> 00:01:04.738
+N’autorisez que ce programme.
 
-00:01:24.008 --> 00:01:28.045
-Vérifiez-le et ouvrez-le avec
-le gestionnaire de paquets.
+00:01:05.838 --> 00:01:09.190
+Si le système dit que le fichier
+est endommagé, ne le lancez pas.
 
-00:01:28.780 --> 00:01:34.028
-Vérifiez la compatibilité Android.
-Téléchargez le paquet sur le
+00:01:11.190 --> 00:01:14.987
+Pour Debian et Ubuntu, prenez le
+paquet deb, pour Fedora, le rpm.
 
-00:01:34.028 --> 00:01:39.463
-site du projet, vérifiez-le,
-ouvrez-le et suivez les instructions.
+00:01:14.987 --> 00:01:18.496
+Les systèmes plus anciens ont
+leur propre version compatible.
 
-00:01:40.197 --> 00:01:44.945
-Sous Windows, suivez les étapes
-d’installation et ouvrez l’application.
+00:01:19.596 --> 00:01:22.309
+Vérifiez le fichier et ouvrez-le
+avec votre gestionnaire de paquets.
 
-00:01:44.945 --> 00:01:47.879
-Choisissez votre langue et continuez.
+00:01:23.409 --> 00:01:26.874
+Sur Android, téléchargez le
+fichier apk depuis le site.
 
-00:01:48.613 --> 00:01:50.758
-Vous débutez avec Grin ?
+00:01:26.874 --> 00:01:29.102
+Il faut Android huit ou plus récent.
 
-00:01:50.758 --> 00:01:54.933
-La deuxième option explique le
-fonctionnement des paiements.
+00:01:30.202 --> 00:01:33.499
+Pour mettre à jour, installez la
+nouvelle version par-dessus l’ancienne.
 
-00:01:55.655 --> 00:01:59.147
-À la fin, trois modes de
-paiement apparaissent.
+00:01:33.499 --> 00:01:34.944
+Ne supprimez pas le programme :
 
-00:01:59.147 --> 00:02:02.300
-Continuez avec le bouton en bas à droite.
+00:01:34.944 --> 00:01:36.931
+ses données pourraient
+disparaître avec lui.
 
-00:02:03.030 --> 00:02:05.491
-Trois options réseau sont proposées.
+00:01:38.950 --> 00:01:40.382
+Choisissez une langue.
 
-00:02:05.491 --> 00:02:08.637
-La première fait passer
-tous les services par Tor.
+00:01:40.382 --> 00:01:43.370
+Le portefeuille demande
+si vous connaissez Grin.
 
-00:02:09.363 --> 00:02:12.766
-La deuxième réserve Tor
-aux paiements par adresse.
+00:01:44.470 --> 00:01:46.665
+Sinon, appuyez sur « Non, explique-moi ».
 
-00:02:12.766 --> 00:02:16.371
-La synchronisation et Nostr
-se connectent directement.
+00:01:46.665 --> 00:01:49.016
+Les trois cartes prennent
+environ une minute.
 
-00:02:17.072 --> 00:02:20.977
-La troisième permet de choisir
-un trajet par service.
+00:01:50.116 --> 00:01:50.947
+L’essentiel :
 
-00:02:20.977 --> 00:02:24.992
-En connexion directe,
-le serveur voit votre adresse IP.
+00:01:50.947 --> 00:01:53.438
+un paiement en Grin est une conversation.
 
-00:02:25.697 --> 00:02:30.084
-En bas, créez un portefeuille
-ou choisissez la
+00:01:53.438 --> 00:01:56.166
+Le destinataire répond,
+et l’expéditeur signe.
 
-00:02:30.084 --> 00:02:34.255
-restauration avec vos mots de récupération.
+00:01:57.266 --> 00:01:58.796
+Appuyez ensuite sur « Vers les réglages ».
 
-00:02:34.988 --> 00:02:38.883
-Pour un nouveau portefeuille,
-saisissez deux fois le mot de passe.
+00:02:00.820 --> 00:02:03.531
+Le portefeuille propose plusieurs
+façons de se connecter.
 
-00:02:38.883 --> 00:02:41.858
-Ici, la phrase de
-récupération compte 24 mots.
+00:02:03.531 --> 00:02:06.242
+La plus courante est « Paiements
+par adresse uniquement ».
 
-00:02:42.572 --> 00:02:47.188
-Notez chaque mot avec son numéro.
-Gardez le papier en lieu sûr.
+00:02:07.342 --> 00:02:10.119
+Les blocs et les messages passent
+en direct, c’est plus rapide.
 
-00:02:47.188 --> 00:02:51.130
-Ne communiquez jamais votre
-phrase de récupération.
+00:02:10.119 --> 00:02:11.334
+Mais les nœuds, les relais,
 
-00:02:51.863 --> 00:02:55.865
-Retrouvez les mots demandés
-par numéro sur le papier.
+00:02:11.334 --> 00:02:14.285
+les annonces et la plateforme
+d’échange voient votre adresse réseau.
 
-00:02:55.865 --> 00:02:59.521
-Remplissez les cases et
-lancez la vérification.
+00:02:15.385 --> 00:02:17.814
+Pour la masquer, choisissez
+« Tor sauf GlauxMail ».
 
-00:03:00.238 --> 00:03:04.364
-Choisissez le nombre de mots,
-saisissez-les dans l’ordre
+00:02:17.814 --> 00:02:18.655
+Ce sera plus lent.
 
-00:03:04.364 --> 00:03:08.433
-dans l’application et définissez
-un mot de passe local.
+00:02:19.755 --> 00:02:22.720
+« Choisir par service » vous laisse
+décider pour chaque service.
 
-00:03:09.155 --> 00:03:14.186
-Si d’anciennes pièces manquent après
-restauration, vérifiez la synchronisation.
+00:02:22.720 --> 00:02:24.362
+Vous pourrez tout changer plus tard.
 
-00:03:14.186 --> 00:03:17.713
-Lancez la recherche de
-pièces et attendez la fin.
+00:02:26.380 --> 00:02:28.384
+Appuyez sur « Créer un portefeuille ».
 
-00:03:18.447 --> 00:03:21.995
-Après connexion, attendez
-la fin de la vérification.
+00:02:28.384 --> 00:02:31.158
+Inventez un mot de passe
+d’au moins douze caractères.
 
-00:03:21.995 --> 00:03:25.492
-La barre au-dessus du solde
-indique la progression.
+00:02:31.158 --> 00:02:33.316
+Il ouvre le portefeuille sur cet appareil.
 
-00:03:26.197 --> 00:03:30.933
-La vérification de la chaîne et la
-recherche de pièces sont distinctes.
+00:02:34.416 --> 00:02:36.000
+Appuyez sur « Afficher les mots ».
 
-00:03:30.933 --> 00:03:35.917
-Après restauration, attendez la fin de
-la recherche pour consulter le solde.
+00:02:36.000 --> 00:02:37.900
+Assurez-vous que personne ne voit l’écran.
 
-00:03:36.655 --> 00:03:38.715
-Pour voir le détail du solde,
+00:02:39.000 --> 00:02:41.154
+Notez les mots sur papier, dans l’ordre.
 
-00:03:38.715 --> 00:03:42.063
-ouvrez la gestion des pièces
-sous le montant disponible.
+00:02:41.154 --> 00:02:43.623
+Celui qui connaît ces
+mots dispose de l’argent.
 
-00:03:42.780 --> 00:03:45.999
-Chaque ligne indique un montant et un état.
+00:02:44.723 --> 00:02:47.093
+Le portefeuille demande
+trois mots par leur numéro.
 
-00:03:45.999 --> 00:03:49.550
-La dernière pièce est ici
-réservée à un paiement.
+00:02:47.093 --> 00:02:50.010
+Saisissez-les d’après votre feuille
+et appuyez sur « Vérifier ».
 
-00:03:50.280 --> 00:03:54.091
-Pour exclure une pièce de la
-sélection automatique, choisissez Ne
+00:02:51.110 --> 00:02:54.548
+Ne gardez pas les mots dans un téléphone
+et ne les envoyez jamais à personne,
 
-00:03:54.091 --> 00:03:57.813
-pas dépenser sur sa ligne.
-Vérifiez le marquage avant de payer.
+00:02:54.548 --> 00:02:55.605
+pas même à l’assistance.
 
-00:03:58.530 --> 00:04:02.409
-Pour utiliser certaines pièces,
-ouvrez le formulaire d’envoi.
+00:02:57.610 --> 00:03:00.449
+Appuyez sur « Restaurer un
+portefeuille à partir de mots ».
 
-00:04:02.409 --> 00:04:06.288
-En bas, choisissez Sélectionner
-et cochez les lignes voulues.
+00:03:00.449 --> 00:03:02.105
+Indiquez combien de mots vous avez.
 
-00:04:06.988 --> 00:04:14.021
-L’œil près du solde masque le montant.
-Appuyez à nouveau pour l’afficher.
+00:03:03.205 --> 00:03:06.355
+Saisissez les mots dans l’ordre et choisissez
+un nouveau mot de passe pour cet appareil.
 
-00:04:14.738 --> 00:04:20.833
-Pour recevoir un paiement, choisissez
-Recevoir à droite sous le solde de l’accueil.
+00:03:07.455 --> 00:03:09.836
+Le portefeuille retrouve
+vos pièces tout seul.
 
-00:04:21.572 --> 00:04:26.059
-Dans l’onglet adresse, copiez votre
-adresse et transmettez-la à l’expéditeur.
+00:03:09.836 --> 00:03:11.811
+Cela prend en général quelques minutes.
 
-00:04:26.059 --> 00:04:29.217
-Vous pouvez aussi lui
-montrer le code à scanner.
+00:03:12.911 --> 00:03:14.199
+S’il manque d’anciennes pièces,
 
-00:04:29.947 --> 00:04:33.182
-Pour recevoir par adresse,
-gardez le portefeuille ouvert
+00:03:14.199 --> 00:03:17.135
+attendez la fin de la vérification et
+appuyez sur « Trouver des pièces ».
 
-00:04:33.182 --> 00:04:36.504
-et connecté durant l’échange
-entre les deux portefeuilles.
+00:03:18.235 --> 00:03:20.292
+Les mots ne rendent que les pièces.
 
-00:04:37.238 --> 00:04:41.201
-En mode manuel, cherchez la
-demande dans les notifications.
+00:03:20.292 --> 00:03:23.720
+Un fichier de transfert rend
+les contacts et les messages ;
 
-00:04:41.201 --> 00:04:44.383
-Sélectionnez Accepter pour voir les détails.
+00:03:23.720 --> 00:03:25.663
+une autre leçon lui est consacrée.
 
-00:04:45.113 --> 00:04:49.714
-Comparez le montant à celui convenu.
-Acceptez si tout correspond.
+00:03:27.670 --> 00:03:31.726
+Après la connexion, le portefeuille
+se compare au réseau Grin.
 
-00:04:49.714 --> 00:04:52.920
-En cas de doute, contactez l’expéditeur.
+00:03:31.726 --> 00:03:33.592
+Attendez « Tout fonctionne ».
 
-00:04:53.655 --> 00:04:57.475
-En attente d’un bloc signifie
-que le paiement est en cours.
+00:03:34.692 --> 00:03:38.618
+La première fois, cela prend quelques
+minutes, ensuite moins d’une en général.
 
-00:04:57.475 --> 00:05:00.387
-Suivez-le dans la liste des transactions.
+00:03:39.718 --> 00:03:42.451
+La grande somme est ce que vous
+pouvez dépenser maintenant.
 
-00:05:01.113 --> 00:05:06.433
-À vous d’envoyer. Choisissez Envoyer,
-puis le mode de paiement.
+00:03:42.451 --> 00:03:44.820
+À côté figure ce qui est
+réservé pour des paiements.
 
-00:05:07.155 --> 00:05:11.369
-Le premier onglet affiche les
-contacts, le deuxième utilise
+00:03:45.920 --> 00:03:48.476
+S’il est écrit « Il y a des
+problèmes », appuyez dessus.
 
-00:05:11.369 --> 00:05:15.637
-une adresse via Tor et le
-troisième permet l’échange manuel.
+00:03:48.476 --> 00:03:51.076
+Le portefeuille vous dit ce
+qui s’est passé et quoi faire.
 
-00:05:16.363 --> 00:05:19.299
-Collez l’adresse et saisissez le montant.
+00:03:53.100 --> 00:03:57.327
+À gauche, la somme et les deux boutons
+principaux, « Envoyer » et « Recevoir ».
 
-00:05:19.299 --> 00:05:23.295
-Comparez l’adresse collée à celle
-fournie par le destinataire.
+00:03:57.327 --> 00:03:59.335
+La liste des paiements est en dessous.
 
-00:05:24.030 --> 00:05:31.113
-Vérifiez si les frais sont déduits du
-montant saisi. Cela change la somme reçue.
+00:04:00.435 --> 00:04:02.406
+À droite, « En attente de votre action ».
 
-00:05:31.822 --> 00:05:34.858
-Envoyez la demande et attendez la réponse.
+00:04:02.406 --> 00:04:04.517
+On y trouve tout ce que
+vous devez décider :
 
-00:05:34.858 --> 00:05:39.342
-Si votre signature est requise,
-cherchez Signer dans les notifications.
+00:04:04.517 --> 00:04:06.441
+paiements, cartes de contact et demandes.
 
-00:05:40.072 --> 00:05:44.306
-Vérifiez le destinataire,
-le montant et les frais.
+00:04:07.541 --> 00:04:10.890
+Le bouton « Décisions » montre ce
+que vous avez accepté et refusé.
 
-00:05:44.306 --> 00:05:48.667
-Anna reçoit ici 0,5 GRIN.
-Le total inclut les frais.
+00:04:11.990 --> 00:04:15.271
+L’œil à côté du solde masque les sommes
+quand il y a du monde autour de vous.
 
-00:05:49.405 --> 00:05:53.038
-Si tout est correct,
-choisissez Signer et envoyer.
+00:04:16.371 --> 00:04:19.507
+En partant, verrouillez le
+portefeuille avec le cadenas en haut.
 
-00:05:53.038 --> 00:05:55.938
-En cas d’erreur, annulez le paiement.
+00:04:21.530 --> 00:04:22.846
+Appuyez sur « Recevoir ».
 
-00:05:56.655 --> 00:06:00.049
-Trouvez le paiement dans
-toutes les transactions.
+00:04:22.846 --> 00:04:25.782
+Dans « Mon adresse », copiez
+l’adresse ou montrez le code.
 
-00:06:00.049 --> 00:06:03.950
-Avant de réessayer, vérifiez
-l’état du paiement en attente.
+00:04:26.882 --> 00:04:28.397
+Gardez le portefeuille ouvert :
 
-00:06:04.655 --> 00:06:07.553
-En mode manuel, copiez tout le message du
+00:04:28.397 --> 00:04:31.333
+un paiement à l’adresse arrive
+par Tor et demande une réponse.
 
-00:06:07.553 --> 00:06:10.712
-champ supérieur et
-envoyez-le au destinataire.
+00:04:32.433 --> 00:04:35.723
+Quand il arrive, il apparaît dans
+« En attente de votre action ».
 
-00:06:11.447 --> 00:06:16.453
-Le destinataire ouvre Recevoir,
-colle et traite le message,
+00:04:35.723 --> 00:04:38.016
+L’expéditeur attend
+environ quarante secondes.
 
-00:06:16.453 --> 00:06:20.130
-puis renvoie sa réponse à l’expéditeur.
+00:04:39.116 --> 00:04:41.725
+Vérifiez la somme et l’expéditeur,
+puis appuyez sur « Accepter ».
 
-00:06:20.863 --> 00:06:24.562
-Collez la réponse dans le
-champ du bas et continuez.
+00:04:41.725 --> 00:04:43.227
+C’est l’expéditeur qui paie les frais.
 
-00:06:24.562 --> 00:06:27.658
-Vérifiez encore le total avant de signer.
+00:04:44.327 --> 00:04:46.461
+Vous pourrez dépenser
+l’argent quand le paiement
 
-00:06:28.363 --> 00:06:33.007
-Pour régler une facture,
-ouvrez l’onglet central de Recevoir.
+00:04:46.461 --> 00:04:48.377
+sera dans un bloc et
+aura ses confirmations.
 
-00:06:33.007 --> 00:06:36.521
-Attention, vous allez envoyer de l’argent.
+00:04:50.390 --> 00:04:52.262
+Envoyons un demi-grin à Anna.
 
-00:06:37.238 --> 00:06:41.990
-Collez la facture et vérifiez
-le bénéficiaire et le montant.
+00:04:52.262 --> 00:04:53.635
+Il y a trois étapes :
 
-00:06:41.990 --> 00:06:44.908
-Refusez toute demande inconnue.
+00:04:53.635 --> 00:04:55.882
+à qui, combien, et une vérification.
 
-00:06:45.613 --> 00:06:51.370
-Dans la liste des transactions,
-ouvrez le paiement préparé mais non signé.
+00:04:56.982 --> 00:04:59.150
+Sur l’écran principal,
+appuyez sur « Envoyer ».
 
-00:06:51.370 --> 00:06:55.021
-Vérifiez si une annulation est possible.
+00:05:00.250 --> 00:05:03.097
+Choisissez un contact ou collez
+une adresse de portefeuille.
 
-00:06:55.738 --> 00:07:00.131
-En cas de doute, maintenez la
-réservation jusqu’à confirmation.
+00:05:04.197 --> 00:05:08.914
+Le portefeuille choisit lui-même le mode
+d’acheminement et l’indique sous le champ.
 
-00:07:00.131 --> 00:07:04.470
-Annuler un brouillon ne peut pas
-annuler un transfert terminé.
+00:05:08.914 --> 00:05:11.273
+Le lien en dessous ouvre les autres modes.
 
-00:07:05.197 --> 00:07:11.542
-Appuyez sur le plus des contacts. Collez
-une fiche ou chargez-la depuis un fichier.
+00:05:12.373 --> 00:05:13.553
+Saisissez le montant.
 
-00:07:12.280 --> 00:07:15.320
-Contrôlez le nom,
-la clé publique de messagerie
+00:05:13.553 --> 00:05:17.573
+Le portefeuille affiche aussitôt les
+frais, ce que reçoit Anna et le total.
 
-00:07:15.320 --> 00:07:18.262
-et l’adresse de paiement avant d’enregistrer.
+00:05:18.673 --> 00:05:22.934
+Avant un gros paiement, comparez les six
+mots de contrôle avec votre contact,
 
-00:07:18.988 --> 00:07:23.505
-Choisissez un contact.
-La conversation s’ouvre à droite,
+00:05:22.934 --> 00:05:24.355
+par exemple par téléphone.
 
-00:07:23.505 --> 00:07:27.083
-avec le bouton de paiement à côté du nom.
+00:05:25.455 --> 00:05:27.070
+Appuyez sur « Suivant : vérifier ».
 
-00:07:27.822 --> 00:07:31.475
-Enregistrez l’adresse et la clé publique.
+00:05:27.070 --> 00:05:30.076
+Regardez encore une fois à qui vous
+payez et combien, puis envoyez.
 
-00:07:31.475 --> 00:07:37.404
-Comparez les six mots de contrôle par un
-canal connu, par exemple au téléphone.
+00:05:31.176 --> 00:05:32.757
+Anna a sept jours pour répondre.
 
-00:07:38.113 --> 00:07:41.086
-Les six mots vérifient le contact.
+00:05:32.757 --> 00:05:35.582
+Laissez votre portefeuille
+déverrouillé pendant l’attente.
 
-00:07:41.086 --> 00:07:46.345
-Vos mots de récupération restent secrets,
-même pour vérifier une identité.
+00:05:35.582 --> 00:05:37.689
+Sinon, la réponse ne
+pourra pas être signée.
 
-00:07:47.072 --> 00:07:50.119
-Ouvrez la conversation, écrivez dans le champ
+00:05:38.789 --> 00:05:41.295
+La réponse apparaît dans « En
+attente de votre action ».
 
-00:07:50.119 --> 00:07:53.267
-du bas et appuyez sur le
-bouton d’envoi voisin.
+00:05:41.295 --> 00:05:42.393
+Appuyez sur « Examiner ».
 
-00:07:53.988 --> 00:08:01.033
-Le bouton à côté du nom ouvre le
-formulaire de paiement pour ce contact.
+00:05:43.493 --> 00:05:46.002
+Vérifiez le destinataire
+et le total à dépenser.
 
-00:08:01.738 --> 00:08:03.950
-Vérifiez le nom et le montant.
+00:05:46.002 --> 00:05:48.460
+Si quelque chose ne va
+pas, annulez le paiement.
 
-00:08:03.950 --> 00:08:07.808
-Pour changer de destinataire,
-choisissez Modifier avant l’envoi.
+00:05:49.560 --> 00:05:52.280
+Si tout est juste, appuyez
+sur « Signer et envoyer ».
 
-00:08:08.530 --> 00:08:11.710
-Les relais transmettent les
-messages entre portefeuilles.
+00:05:53.380 --> 00:05:54.860
+Le paiement est sur le réseau.
 
-00:08:11.710 --> 00:08:15.575
-Ouvrez les réglages de connexion sous
-vos coordonnées et choisissez Nostr.
+00:05:54.860 --> 00:05:56.294
+Il ne manque plus qu’un bloc.
 
-00:08:16.280 --> 00:08:21.518
-La première liste de relais sert aux
-paiements, la seconde aux messages.
+00:05:56.294 --> 00:05:57.965
+Ne l’envoyez pas une deuxième fois.
 
-00:08:21.518 --> 00:08:25.150
-Notez les adresses avant toute modification.
+00:05:59.980 --> 00:06:04.235
+Si Tor et Nostr sont indisponibles, un paiement
+peut être transmis sous forme de texte.
 
-00:08:25.863 --> 00:08:28.506
-Choisissez le mode de connexion aux relais,
+00:06:04.235 --> 00:06:05.783
+Ce texte s’appelle un Slatepack.
 
-00:08:28.506 --> 00:08:31.508
-enregistrez et testez la
-réception avec un message.
+00:06:06.883 --> 00:06:08.013
+Dans la fenêtre d’envoi,
 
-00:08:32.238 --> 00:08:35.364
-Dans Messages, ouvrez
-Groupes puis Nouveau groupe.
+00:06:08.013 --> 00:06:11.359
+appuyez sur « Autre mode d’acheminement »
+et choisissez « Manuellement ».
 
-00:08:35.364 --> 00:08:38.008
-Ajoutez des membres depuis vos contacts.
+00:06:11.359 --> 00:06:12.308
+Saisissez le montant.
 
-00:08:38.738 --> 00:08:43.100
-Choisissez au moins deux contacts.
+00:06:13.408 --> 00:06:17.151
+Copiez tout le texte et transmettez-le au
+destinataire par le moyen de votre choix.
+
+00:06:18.251 --> 00:06:20.213
+Le destinataire le colle
+dans « Recevoir »,
+
+00:06:20.213 --> 00:06:22.353
+« Texte du paiement », et
+vous donne la réponse.
+
+00:06:23.453 --> 00:06:27.051
+Collez la réponse, appuyez sur
+« Suivant », vérifiez la somme et signez.
+
+00:06:27.051 --> 00:06:29.516
+Ne fermez pas le portefeuille
+avant d’avoir signé.
+
+00:06:31.540 --> 00:06:33.800
+Appuyez sur « Recevoir » et
+ouvrez « Demander des GRIN ».
+
+00:06:34.900 --> 00:06:37.497
+Saisissez le montant et choisissez
+à qui vous le demandez.
+
+00:06:37.497 --> 00:06:39.038
+Appuyez sur « Envoyer la demande ».
+
+00:06:40.138 --> 00:06:43.508
+Si vous ne choisissez personne, vous obtenez
+une facture que n’importe qui peut payer.
+
+00:06:44.608 --> 00:06:46.548
+Gardez le portefeuille
+ouvert jusqu’à ce que la
+
+00:06:46.548 --> 00:06:48.488
+réponse arrive et que la
+facture soit finalisée.
+
+00:06:50.510 --> 00:06:51.950
+On vous a envoyé une facture.
+
+00:06:51.950 --> 00:06:54.735
+Appuyez sur « Recevoir » et
+ouvrez « Texte du paiement ».
+
+00:06:54.735 --> 00:06:55.503
+Collez le texte.
+
+00:06:56.603 --> 00:07:01.001
+Le portefeuille affiche le montant de la
+facture, les frais et le total à dépenser.
+
+00:07:02.101 --> 00:07:04.368
+Une facture ne dit pas qui l’a émise.
+
+00:07:04.368 --> 00:07:06.933
+Ne payez qu’une facture
+que vous attendiez.
+
+00:07:08.033 --> 00:07:10.720
+Si tout est juste, appuyez
+sur « Signer le paiement ».
+
+00:07:10.720 --> 00:07:12.967
+En cas de doute, appuyez
+sur « Ne payez pas ».
+
+00:07:14.980 --> 00:07:17.707
+Ouvrez « Tous les paiements »
+et choisissez un paiement.
+
+00:07:17.707 --> 00:07:19.621
+Les étapes montrent à qui c’est le tour.
+
+00:07:20.721 --> 00:07:23.424
+Tant que vous n’avez pas signé,
+le paiement peut être annulé.
+
+00:07:23.424 --> 00:07:26.388
+Appuyez sur « Annuler le paiement »,
+et l’argent n’est plus réservé.
+
+00:07:27.488 --> 00:07:30.030
+Une fois signé, il ne
+peut plus être annulé :
+
+00:07:30.030 --> 00:07:31.743
+le paiement est sur le réseau.
+
+00:07:31.743 --> 00:07:32.682
+Attendez un bloc.
+
+00:07:33.782 --> 00:07:36.694
+Si l’issue n’est pas claire, ne
+payez pas une deuxième fois.
+
+00:07:36.694 --> 00:07:38.078
+Vérifiez d’abord ce paiement.
+
+00:07:40.090 --> 00:07:42.342
+Le solde est fait de pièces distinctes.
+
+00:07:42.342 --> 00:07:45.102
+Dans « Trouver ou faire »,
+tapez le mot pièces :
+
+00:07:45.102 --> 00:07:46.735
+« Gérer les pièces » s’ouvre.
+
+00:07:47.835 --> 00:07:51.056
+Chaque pièce affiche sa
+somme, son bloc et son état.
+
+00:07:52.156 --> 00:07:53.796
+Marquez une pièce « Ne pas dépenser »,
+
+00:07:53.796 --> 00:07:56.108
+et le portefeuille ne l’utilisera
+pas dans un paiement.
+
+00:07:57.208 --> 00:08:00.032
+Beaucoup de petites pièces peuvent
+être réunies en une seule.
+
+00:08:00.032 --> 00:08:01.444
+Cela coûte des frais de réseau.
+
+00:08:03.450 --> 00:08:06.098
+Une carte de contact permet aux autres
+de vous écrire et de vous payer.
+
+00:08:06.098 --> 00:08:07.421
+Appuyez sur « Ma carte de contact ».
+
+00:08:08.522 --> 00:08:10.340
+Choisissez ce qu’elle contient :
+
+00:08:10.340 --> 00:08:11.993
+nom, clé de message, adresse.
+
+00:08:11.993 --> 00:08:13.866
+Signez-la avec votre mot de passe.
+
+00:08:14.966 --> 00:08:18.521
+Montrez le code en personne, ou
+copiez la carte et envoyez-la.
+
+00:08:19.621 --> 00:08:22.852
+Si des inconnus ont obtenu la carte,
+choisissez « Changer le code ».
+
+00:08:22.852 --> 00:08:25.333
+L’ancien code n’acceptera
+plus de nouvelles demandes.
+
+00:08:27.340 --> 00:08:29.231
+Appuyez sur le plus à
+côté de « Personnes ».
+
+00:08:29.231 --> 00:08:30.786
+Collez la carte qu’on vous a envoyée.
+
+00:08:31.886 --> 00:08:33.664
+Vérifiez le nom et
+appuyez sur « Ajouter ».
+
+00:08:33.664 --> 00:08:35.685
+Vous pouvez écrire à cette
+personne tout de suite.
+
+00:08:36.785 --> 00:08:40.036
+L’adresse de paiement apparaît quand
+la personne répond à votre carte.
+
+00:08:41.136 --> 00:08:43.996
+Avant un gros paiement,
+comparez les six mots.
+
+00:08:43.996 --> 00:08:45.456
+C’est la leçon suivante.
+
+00:08:47.480 --> 00:08:50.543
+N’importe qui peut écrire
+n’importe quel nom sur une carte.
+
+00:08:50.543 --> 00:08:52.891
+Six mots montrent que
+c’est la bonne personne.
+
+00:08:53.991 --> 00:08:57.016
+Ouvrez le contact et appuyez
+sur « Vérifier les six mots ».
+
+00:08:57.016 --> 00:08:58.881
+Appelez la personne ou rencontrez-la.
+
+00:08:59.981 --> 00:09:01.602
+Lisez-vous les mots l’un à l’autre.
+
+00:09:01.602 --> 00:09:03.628
+Ne les envoyez pas dans
+la même conversation.
+
+00:09:04.728 --> 00:09:08.576
+Appuyez sur « Tous identiques », et le
+contact porte la mention « Vérifié ».
+
+00:09:08.576 --> 00:09:11.875
+Si les mots diffèrent, appuyez sur
+« Différents » et ne payez pas.
+
+00:09:12.975 --> 00:09:14.860
+Ce ne sont pas vos mots de récupération.
+
+00:09:14.860 --> 00:09:16.699
+Ceux-là, ne les dites jamais à personne.
+
+00:09:18.710 --> 00:09:21.135
+Ouvrez « Personnes » et
+choisissez un contact.
+
+00:09:21.135 --> 00:09:22.477
+Écrivez un message en bas.
+
+00:09:23.577 --> 00:09:24.956
+Les messages sont chiffrés.
+
+00:09:24.956 --> 00:09:27.763
+Les relais les transmettent
+mais ne peuvent pas les lire.
+
+00:09:28.863 --> 00:09:30.962
+Pour payer, appuyez sur
+« Envoyer des GRIN ».
+
+00:09:30.962 --> 00:09:32.422
+Le destinataire est déjà choisi.
+
+00:09:33.522 --> 00:09:35.929
+Pour demander de l’argent,
+appuyez sur « Demander ».
+
+00:09:37.930 --> 00:09:39.466
+Dans « Personnes », appuyez
+sur « Nouveau groupe ».
+
+00:09:40.566 --> 00:09:42.186
+Cochez au moins deux personnes.
+
+00:09:42.186 --> 00:09:43.300
 Le nom est facultatif.
 
-00:08:43.100 --> 00:08:47.858
-Les groupes sont réservés au texte.
-Pour payer, passez en privé.
+00:09:44.400 --> 00:09:47.255
+Écrivez le premier message et
+appuyez sur « Créer et envoyer ».
 
-00:08:48.572 --> 00:08:52.069
-Pour revoir les réglages,
-ouvrez l’assistant en
+00:09:48.355 --> 00:09:49.879
+Un groupe ne sert qu’au texte.
 
-00:08:52.069 --> 00:08:55.567
-haut de la fenêtre et
-choisissez les paiements.
+00:09:49.879 --> 00:09:52.781
+Pour payer, ouvrez la conversation
+avec une seule personne.
 
-00:08:56.280 --> 00:09:00.117
-L’acceptation automatique concerne
-les contacts Nostr vérifiés.
+00:09:54.800 --> 00:09:57.195
+Ouvrez « Paramètres »,
+section « Paiements ».
 
-00:09:00.117 --> 00:09:03.150
-Les autres paiements
-nécessitent votre accord.
+00:09:58.295 --> 00:10:00.470
+« Réception automatique »
+accepte les paiements des
 
-00:09:03.863 --> 00:09:07.179
-La signature automatique est activée ici.
+00:10:00.470 --> 00:10:02.561
+contacts que vous avez
+vérifiés par les six mots.
 
-00:09:07.179 --> 00:09:11.083
-Désactivez-la pour examiner
-chaque envoi vous-même.
+00:10:02.561 --> 00:10:03.858
+Tous les autres vous attendent.
 
-00:09:11.822 --> 00:09:16.130
-Les mots de récupération ne restaurent
-ni la clé de messagerie ni les contacts.
+00:10:04.958 --> 00:10:08.051
+Le portefeuille peut aussi
+signer les réponses tout seul.
 
-00:09:16.130 --> 00:09:19.105
-Ouvrez la rubrique de
-récupération des réglages.
+00:10:08.051 --> 00:10:10.238
+Il vérifie d’abord la somme et les frais.
 
-00:09:19.822 --> 00:09:24.790
-Protégez la clé par mot de passe.
-Exportez les contacts séparément,
+00:10:11.338 --> 00:10:14.446
+Si vous voulez décider à chaque
+fois, désactivez les deux.
 
-00:09:24.790 --> 00:09:29.192
-avec ou sans conversations,
-et protégez aussi le fichier.
+00:10:16.470 --> 00:10:18.654
+Les mots de récupération
+rendent les pièces.
 
-00:09:29.905 --> 00:09:35.750
-GlauxMail relie directement les portefeuilles
-sans relais. Ouvrez-le sous le solde.
+00:10:18.654 --> 00:10:22.390
+Les contacts, les messages et l’historique
+sont dans un fichier de transfert.
 
-00:09:36.488 --> 00:09:39.247
-Commencez par le test de connexion.
+00:10:23.490 --> 00:10:26.856
+Ouvrez « Paramètres », « Récupération »,
+« Fichier de transfert du profil ».
 
-00:09:39.247 --> 00:09:44.383
-Choisissez le réseau adapté et attendez le
-résultat avant de créer une invitation.
+00:10:27.956 --> 00:10:29.756
+Saisissez le mot de
+passe du portefeuille et
 
-00:09:45.113 --> 00:09:49.364
-Dans les invitations, fixez une
-durée et créez l’invitation.
+00:10:29.756 --> 00:10:31.637
+inventez un autre mot de
+passe pour le fichier.
 
-00:09:49.364 --> 00:09:53.071
-Partagez-la uniquement avec
-la personne concernée.
+00:10:32.737 --> 00:10:34.758
+Vérifiez la copie tout de suite.
 
-00:09:53.780 --> 00:09:57.725
-Vous pouvez proposer une connexion
-directe depuis la conversation.
+00:10:34.758 --> 00:10:38.678
+Le portefeuille dit si elle est
+lisible et ce qui y manque déjà.
 
-00:09:57.725 --> 00:10:01.025
-Vérifiez d’abord quelle
-adresse réseau sera visible.
+00:10:39.778 --> 00:10:42.157
+Gardez le fichier et son
+mot de passe séparément.
 
-00:10:01.738 --> 00:10:05.236
-À réception d’une invitation,
-contrôlez l’identité de l’expéditeur.
+00:10:42.157 --> 00:10:43.966
+Vos mots de récupération n’y sont pas.
 
-00:10:05.236 --> 00:10:07.533
-En cas de doute, choisissez Plus tard.
+00:10:45.970 --> 00:10:48.942
+Sur le nouvel appareil, choisissez « Restaurer
+un portefeuille à partir de mots ».
 
-00:10:08.238 --> 00:10:12.980
-Si un paiement bloque, vérifiez
-Tor et Nostr sous vos coordonnées.
+00:10:50.042 --> 00:10:52.935
+Saisissez les mots et activez « J’ai
+aussi un fichier de transfert (.gst) ».
 
-00:10:12.980 --> 00:10:16.308
-Le test de connexion est au même endroit.
+00:10:54.035 --> 00:10:56.559
+Choisissez le fichier et
+saisissez son mot de passe.
 
-00:10:17.030 --> 00:10:20.598
-Si Tor échoue, ouvrez les
-paramètres des ponts.
+00:10:56.559 --> 00:11:00.179
+Les contacts, les messages, les groupes
+et les anciens paiements reviennent.
 
-00:10:20.598 --> 00:10:24.988
-Changez de mode de connexion,
-enregistrez et refaites le test.
+00:11:01.279 --> 00:11:01.952
+Les annonces,
 
-00:10:25.697 --> 00:10:28.914
-Ouvrez le centre de connexion en haut du fil.
+00:11:01.952 --> 00:11:05.703
+la plateforme d’échange et la clé GlauxMail
+ne reviennent pas avec le fichier.
 
-00:10:28.914 --> 00:10:32.804
-Consultez les pairs Grin pour
-vérifier la synchronisation.
+00:11:06.803 --> 00:11:09.533
+N’utilisez pas un même portefeuille
+sur deux appareils à la fois.
 
-00:10:33.530 --> 00:10:38.025
-Comparez le débit et le temps de réponse.
-Ouvrez les seuils.
+00:11:11.530 --> 00:11:15.068
+Ouvrez « Paramètres », « Sécurité »,
+« Mot de passe et mots ».
 
-00:10:38.025 --> 00:10:42.350
-Le débit est évalué pendant
-les téléchargements soutenus.
+00:11:16.168 --> 00:11:20.250
+Pour changer le mot de passe, saisissez
+l’actuel, puis deux fois le nouveau.
 
-00:10:43.072 --> 00:10:45.983
-Choisissez de remplacer les pairs lents.
+00:11:20.250 --> 00:11:22.052
+Il faut au moins douze caractères.
 
-00:10:45.983 --> 00:10:50.254
-Gardez la connexion actuelle jusqu’à
-ce que la nouvelle soit prête.
+00:11:23.152 --> 00:11:25.211
+Vos mots de récupération
+restent les mêmes.
 
-00:10:50.988 --> 00:10:54.250
-Ouvrez les journaux de session
-dans le centre de connexion.
+00:11:26.311 --> 00:11:29.903
+Si vous avez perdu la feuille où sont notés
+les mots, vous pouvez les revoir ici.
 
-00:10:54.250 --> 00:10:57.045
-Cherchez l’événement par
-problème ou par trajet.
+00:11:29.903 --> 00:11:30.955
+Il faut le mot de passe.
 
-00:10:57.780 --> 00:11:02.343
-Choisissez Exporter. Omettez les
-adresses des pairs sauf nécessité.
+00:11:32.055 --> 00:11:34.528
+Un mot de passe oublié ne
+peut pas être retrouvé.
 
-00:11:02.343 --> 00:11:06.063
-Relisez le texte avant de
-l’envoyer à l’assistance.
+00:11:34.528 --> 00:11:36.209
+Seuls les mots peuvent vous aider.
 
-00:11:06.780 --> 00:11:09.789
-Dans Activité, ouvrez les petites annonces.
+00:11:38.230 --> 00:11:40.371
+Appuyez sur « Centre réseau » en haut.
 
-00:11:09.789 --> 00:11:12.850
-Activez le module à la première utilisation.
+00:11:40.371 --> 00:11:42.951
+L’onglet « Schéma » montre
+tous les services :
 
-00:11:13.572 --> 00:11:17.834
-Lisez les conditions. Les membres
-publient eux-mêmes leurs annonces.
+00:11:42.951 --> 00:11:45.531
+synchronisation, paiements
+par adresse, Nostr,
 
-00:11:17.834 --> 00:11:20.917
-Le portefeuille ne vérifie pas les vendeurs.
+00:11:45.531 --> 00:11:47.946
+annonces, plateforme
+d’échange et GlauxMail.
 
-00:11:21.655 --> 00:11:24.637
-Choisissez une catégorie
-ou lancez une recherche.
+00:11:49.046 --> 00:11:51.166
+À droite, vous voyez comment
+chacun est connecté :
 
-00:11:24.637 --> 00:11:27.387
-Ouvrez une annonce et sélectionnez Répondre.
+00:11:51.166 --> 00:11:52.788
+Direct, sans intermédiaire, ou par Tor.
 
-00:11:28.113 --> 00:11:31.142
-Écrivez à l’auteur dans la discussion.
+00:11:53.888 --> 00:11:56.215
+Appuyez sur cette mention et
+choisissez une autre voie.
 
-00:11:31.142 --> 00:11:36.095
-Convenez des conditions avant de payer.
-Répondre ne transfère aucun fonds.
+00:11:56.215 --> 00:11:58.126
+Vous pouvez désactiver
+ici les annonces ou la
 
-00:11:36.822 --> 00:11:40.555
-Pour publier une offre, choisissez
-Nouvelle annonce en haut à droite.
+00:11:58.126 --> 00:12:00.204
+plateforme d’échange si
+vous n’en avez pas besoin.
 
-00:11:41.280 --> 00:11:45.433
-Choisissez une catégorie,
-ajoutez un titre et une description.
+00:12:01.304 --> 00:12:04.896
+En direct, c’est plus rapide, mais
+l’autre côté voit votre adresse réseau.
 
-00:11:45.433 --> 00:11:48.375
-Fixez un prix ou laissez-le à négocier.
+00:12:04.896 --> 00:12:06.667
+Tor la masque, mais il est plus lent.
 
-00:11:49.113 --> 00:11:51.531
-Retirez les informations privées.
+00:12:07.767 --> 00:12:10.904
+Travailler sans Tor n’est pas
+une erreur, c’est votre choix.
 
-00:11:51.531 --> 00:11:55.158
-Choisissez qui peut répondre
-et confirmez la publication.
+00:12:10.904 --> 00:12:14.400
+Mais sans lui, les paiements à votre
+adresse ne peuvent pas arriver.
 
-00:11:55.863 --> 00:12:00.783
-Dans Mes annonces, consultez les réponses,
-prolongez une annonce ou retirez-la.
+00:12:16.420 --> 00:12:18.914
+Si Tor ne se connecte pas,
+il est peut-être bloqué.
 
-00:12:01.488 --> 00:12:05.314
-L’annuaire recense les personnes
-qui ont choisi d’y figurer.
+00:12:18.914 --> 00:12:20.161
+Les ponts sont là pour ça.
 
-00:12:05.314 --> 00:12:09.470
-Pour vous inscrire, ouvrez le
-formulaire de publication du contact.
+00:12:21.261 --> 00:12:24.010
+Ouvrez « Centre réseau »,
+onglet « Ponts Tor ».
 
-00:12:10.197 --> 00:12:13.184
-Indiquez un nom et une brève description.
+00:12:24.010 --> 00:12:27.732
+En haut, « Configuration pas à
+pas » essaie les moyens un par un.
 
-00:12:13.184 --> 00:12:16.754
-Publiez uniquement ce que
-des inconnus peuvent voir.
+00:12:28.832 --> 00:12:30.711
+Vous pouvez choisir vous-même :
 
-00:12:17.488 --> 00:12:20.425
-Ouvrez la plateforme d’échange dans Activité.
+00:12:30.711 --> 00:12:32.531
+obfs4, Snowflake ou WebTunnel.
 
-00:12:20.425 --> 00:12:23.883
-OrkoSwap est un service distinct
-avec son propre compte.
+00:12:32.531 --> 00:12:33.940
+Snowflake est plus lent.
 
-00:12:24.613 --> 00:12:27.474
-Lisez l’avertissement avant l’activation.
+00:12:35.040 --> 00:12:37.554
+Appuyez sur « Tester Tor »
+et attendez la réponse.
 
-00:12:27.474 --> 00:12:31.458
-Les fonds sur la plateforme sont
-conservés hors du portefeuille.
+00:12:37.554 --> 00:12:40.709
+Le premier démarrage par un pont
+peut prendre plusieurs minutes.
 
-00:12:32.197 --> 00:12:36.110
-Utilisez vos identifiants de
-plateforme et un code à usage unique.
+00:12:42.720 --> 00:12:46.496
+Les relais transmettent les messages
+et les paiements à vos contacts.
 
-00:12:36.110 --> 00:12:38.905
-La phrase de récupération est inutile ici.
+00:12:46.496 --> 00:12:48.169
+Ils n’en voient pas le contenu.
 
-00:12:39.613 --> 00:12:45.295
-Sélectionnez la paire en haut à gauche
-et vérifiez la devise de cotation.
+00:12:49.269 --> 00:12:51.221
+Ouvrez « Centre réseau »,
+« Relais Nostr ».
 
-00:12:46.030 --> 00:12:49.698
-Achat et vente sont côte à côte.
-Vérifiez le sens,
+00:12:51.221 --> 00:12:55.126
+Les paiements et les discussions peuvent en
+utiliser de différents, jusqu’à cinq chacun.
 
-00:12:49.698 --> 00:12:53.850
-le prix limite, la quantité et
-le total avant de confirmer.
+00:12:56.226 --> 00:12:57.713
+Appuyez sur « Tester les relais ».
 
-00:12:54.572 --> 00:12:57.909
-Dans Mes ordres, demandez l’annulation d’un
+00:12:57.713 --> 00:12:59.880
+Ceux qui répondent affichent
+leur délai de réponse.
 
-00:12:57.909 --> 00:13:01.304
-ordre encore ouvert et vérifiez le résultat.
+00:13:00.980 --> 00:13:03.939
+Si vous êtes perdu, appuyez sur le
+bouton « Par défaut » et enregistrez.
 
-00:13:02.030 --> 00:13:05.959
-À droite figurent les soldes du
-portefeuille et de la plateforme.
+00:13:05.950 --> 00:13:09.234
+Le portefeuille reçoit les blocs des
+nœuds Grin et les vérifie lui-même.
 
-00:13:05.959 --> 00:13:09.425
-Choisissez Dépôt ou Retrait
-selon le sens du transfert.
+00:13:10.334 --> 00:13:12.521
+Ouvrez « Centre réseau »,
+onglet « Nœuds ».
 
-00:13:10.155 --> 00:13:13.302
-Vérifiez la devise, le montant et les frais.
+00:13:12.521 --> 00:13:15.106
+On y voit la vitesse, le
+délai de réponse et l’état.
 
-00:13:13.302 --> 00:13:17.700
-Après confirmation, consultez l’état
-du transfert avant de réessayer.
+00:13:16.206 --> 00:13:19.651
+Si le chargement est lent, appuyez
+sur « Remplacer les lents ».
 
-00:13:18.405 --> 00:13:22.594
-Dans cette version, les échanges
-atomiques sont annoncés pour plus tard.
+00:13:20.751 --> 00:13:23.291
+L’ancien nœud reste jusqu’à
+ce qu’un nouveau soit trouvé.
 
-00:13:22.594 --> 00:13:25.450
-Cet onglet ne permet pas encore d’échanger.
+00:13:25.310 --> 00:13:28.767
+GlauxMail relie deux portefeuilles
+directement, sans relais.
 
-00:13:26.155 --> 00:13:30.700
-Dans les réglages de sécurité,
-choisissez de modifier le mot de passe.
+00:13:28.767 --> 00:13:30.240
+C’est un moyen de secours.
 
-00:13:31.405 --> 00:13:35.262
-Saisissez le mot de passe actuel,
-puis deux fois le nouveau.
+00:13:31.340 --> 00:13:32.897
+Il fonctionne en dehors de Tor.
 
-00:13:35.262 --> 00:13:38.875
-Confirmez.
-Les mots de récupération restent identiques.
+00:13:32.897 --> 00:13:36.158
+Une personne qui a votre invitation
+peut voir votre adresse réseau.
 
-00:13:39.613 --> 00:13:43.302
-Dans Apparence, changez
-de thème ou de langue et
+00:13:37.258 --> 00:13:40.380
+Ouvrez la conversation avec un
+contact et proposez GlauxMail.
 
-00:13:43.302 --> 00:13:46.933
-passez de la vue classique
-à la vue adaptative.
+00:13:40.380 --> 00:13:41.237
+Il doit accepter.
 
-00:13:47.655 --> 00:13:50.855
-Dans le fil, cherchez sous
-les paiements en attente.
+00:13:42.337 --> 00:13:44.662
+Les deux portefeuilles
+doivent être ouverts.
 
-00:13:50.855 --> 00:13:54.637
-Essayez de saisir le nom d’un
-contact dans la barre de recherche.
+00:13:44.662 --> 00:13:47.504
+Vous pouvez désactiver GlauxMail
+dans le centre réseau.
 
-00:13:55.363 --> 00:13:59.077
-Sur téléphone, utilisez les onglets du bas.
+00:13:49.500 --> 00:13:51.044
+Regardez l’indication en haut.
 
-00:13:59.077 --> 00:14:04.633
-L’accueil sert aux paiements et l’onglet
-suivant affiche les transactions.
+00:13:51.044 --> 00:13:53.833
+S’il est écrit « Il y a des
+problèmes », appuyez dessus.
 
-00:14:05.363 --> 00:14:11.608
-Dans Messages, choisissez un contact. Appuyez
-sur le signe plus pour en ajouter un.
+00:13:54.933 --> 00:13:57.899
+Chaque problème est nommé,
+avec sa cause et un conseil.
 
-00:14:12.322 --> 00:14:16.586
-Dans Plus, vous trouverez les réglages,
-la gestion des pièces et l’aide.
+00:13:58.999 --> 00:14:00.996
+Le plus souvent, il suffit
+d’attendre une minute,
 
-00:14:16.586 --> 00:14:19.592
-Vous pouvez effectuer votre premier paiement.
+00:14:00.996 --> 00:14:03.513
+de vérifier votre connexion
+internet ou de changer de pont Tor.
+
+00:14:04.613 --> 00:14:07.051
+Si un paiement est bloqué,
+ne le refaites pas.
+
+00:14:07.051 --> 00:14:10.267
+Ouvrez « Tous les paiements » et
+regardez à qui c’est le tour.
+
+00:14:12.290 --> 00:14:14.812
+Le journal est utile quand
+vous demandez de l’aide.
+
+00:14:14.812 --> 00:14:16.994
+Ouvrez « Centre réseau »,
+onglet « Journal ».
+
+00:14:18.094 --> 00:14:20.033
+Voici les événements de cette session.
+
+00:14:20.033 --> 00:14:24.258
+Choisissez « Tous les événements »,
+« Synchronisation », « Routes » ou « Problèmes ».
+
+00:14:25.358 --> 00:14:28.520
+Appuyez sur « Exporter » pour les enregistrer
+dans un fichier, ou sur « Copier ».
+
+00:14:29.620 --> 00:14:32.362
+S’il y a une case sur les
+adresses des nœuds, décochez-la.
+
+00:14:32.362 --> 00:14:34.314
+Le fichier n’en a généralement pas besoin.
+
+00:14:35.414 --> 00:14:38.304
+Le journal disparaît quand vous
+verrouillez le portefeuille.
+
+00:14:38.304 --> 00:14:39.299
+Enregistrez-le avant.
+
+00:14:40.399 --> 00:14:42.300
+Relisez le fichier avant de l’envoyer.
+
+00:14:42.300 --> 00:14:45.662
+Personne ne doit jamais vous demander
+vos mots ni votre mot de passe.
+
+00:14:47.680 --> 00:14:48.710
+Ouvrez « Annonces ».
+
+00:14:48.710 --> 00:14:51.358
+Ici, on achète, on vend et
+on échange contre des GRIN.
+
+00:14:52.458 --> 00:14:55.887
+Cherchez avec des mots, choisissez
+une rubrique et un lieu.
+
+00:14:55.887 --> 00:14:57.830
+Une recherche peut être mémorisée.
+
+00:14:58.930 --> 00:15:01.150
+Appuyez sur « Répondre »
+et écrivez à l’auteur.
+
+00:15:01.150 --> 00:15:02.907
+Une réponse ne transfère pas d’argent.
+
+00:15:04.007 --> 00:15:07.212
+Le service d’annonces ne garde pas
+d’argent et ne vérifie pas les vendeurs.
+
+00:15:07.212 --> 00:15:09.531
+Ne payez pas de grosses sommes
+d’avance à des inconnus.
+
+00:15:11.550 --> 00:15:13.283
+Dans les annonces, appuyez
+sur « Nouvelle annonce ».
+
+00:15:14.383 --> 00:15:18.867
+Choisissez une rubrique et une icône, écrivez
+un titre, une description et un prix.
+
+00:15:19.967 --> 00:15:21.952
+Indiquez le type d’échange :
+
+00:15:21.952 --> 00:15:25.579
+en ligne contre crypto, troc
+en ligne ou en personne.
+
+00:15:26.679 --> 00:15:28.336
+Tout le monde verra l’annonce.
+
+00:15:28.336 --> 00:15:30.903
+N’y mettez ni votre
+téléphone ni votre adresse.
+
+00:15:30.903 --> 00:15:32.186
+Appuyez sur « Publier ».
+
+00:15:33.286 --> 00:15:36.748
+Une fois la vente faite, indiquez-le dans
+« Mon suivi », et l’annonce est retirée.
+
+00:15:38.750 --> 00:15:41.271
+Une fois d’accord dans la conversation,
+appuyez sur « Conclure un accord ».
+
+00:15:42.371 --> 00:15:44.746
+Notez la somme et les conditions :
+
+00:15:44.746 --> 00:15:46.306
+quoi, quand et comment.
+
+00:15:47.406 --> 00:15:49.567
+L’acheteur paie directement
+depuis l’accord.
+
+00:15:49.567 --> 00:15:51.440
+Le portefeuille y rattache ce paiement.
+
+00:15:52.540 --> 00:15:56.070
+« Payée » n’apparaît qu’après des
+confirmations dans la chaîne.
+
+00:15:56.070 --> 00:15:58.111
+Ne remettez pas la marchandise avant.
+
+00:15:59.211 --> 00:16:00.607
+L’accord est conservé sur votre appareil.
+
+00:16:00.607 --> 00:16:02.701
+En cas de litige, le service
+d’annonces ne peut pas vous aider.
+
+00:16:04.710 --> 00:16:07.078
+Voici des personnes qui ont
+choisi d’être trouvées.
+
+00:16:07.078 --> 00:16:09.082
+Ouvrez « Personnes »,
+« Carnet d’adresses ».
+
+00:16:10.182 --> 00:16:13.158
+Appuyez sur « Voir tous les contacts
+publiés » et cherchez par nom.
+
+00:16:14.258 --> 00:16:17.123
+Pour vous ajouter, choisissez
+« Publier mon contact ».
+
+00:16:17.123 --> 00:16:19.623
+Votre clé et votre adresse
+ne sont pas publiées.
+
+00:16:20.723 --> 00:16:22.153
+Un nom peut être faux.
+
+00:16:22.153 --> 00:16:24.454
+Comparez les six mots avant de payer.
+
+00:16:26.470 --> 00:16:28.091
+OrkoSwap est un service distinct.
+
+00:16:28.091 --> 00:16:29.378
+Pendant que vous négociez,
+
+00:16:29.378 --> 00:16:32.477
+c’est la plateforme qui détient
+l’argent, pas votre portefeuille.
+
+00:16:33.577 --> 00:16:36.237
+Ouvrez « Marchés » et
+appuyez sur « S’inscrire ».
+
+00:16:36.237 --> 00:16:39.164
+Conservez le nom et le mot
+de passe, et activez la 2FA.
+
+00:16:40.264 --> 00:16:42.914
+Appuyez ensuite sur « Se
+connecter » et saisissez le nom,
+
+00:16:42.914 --> 00:16:44.330
+le mot de passe et le code 2FA.
+
+00:16:45.430 --> 00:16:48.036
+La plateforme n’a pas besoin
+de vos mots de récupération.
+
+00:16:48.036 --> 00:16:49.204
+Ne les y saisissez jamais.
+
+00:16:51.230 --> 00:16:52.741
+Choisissez une paire et un sens :
+
+00:16:52.741 --> 00:16:53.762
+« Achat » ou « Vente ».
+
+00:16:54.862 --> 00:16:56.482
+Fixez le prix et la quantité.
+
+00:16:56.482 --> 00:16:59.558
+Appuyez sur un prix du carnet
+d’ordres pour le reprendre.
+
+00:17:00.658 --> 00:17:04.722
+Appuyez sur « Vérifier l’ordre », contrôlez
+le total et appuyez sur « Passer l’ordre ».
+
+00:17:05.822 --> 00:17:11.011
+Si l’issue est inconnue, cherchez
+d’abord ce qu’est devenu cet ordre.
+
+00:17:11.011 --> 00:17:13.086
+N’en passez pas un deuxième.
+
+00:17:15.100 --> 00:17:17.336
+Pour alimenter votre
+compte sur la plateforme,
+
+00:17:17.336 --> 00:17:19.668
+appuyez sur « Déposer »
+et saisissez le montant.
+
+00:17:19.668 --> 00:17:20.572
+Confirmez le dépôt.
+
+00:17:21.672 --> 00:17:24.396
+Pour récupérer l’argent,
+appuyez sur « Retirer ».
+
+00:17:24.396 --> 00:17:26.193
+Il vous faut un nouveau code 2FA.
+
+00:17:27.293 --> 00:17:29.012
+Vérifiez les frais avant de confirmer.
+
+00:17:30.112 --> 00:17:33.520
+Suivez le transfert et ne le refaites
+pas tant qu’il n’est pas terminé.
+
+00:17:34.620 --> 00:17:37.943
+Ne gardez pas sur la plateforme plus
+que ce qu’il vous faut pour négocier.
+
+00:17:39.960 --> 00:17:43.685
+Ouvrez « Paramètres », « Paiements »
+et cochez « Activer le mode caisse ».
+
+00:17:44.785 --> 00:17:47.511
+Appuyez sur « Recevoir »,
+« Ouvrir la caisse ».
+
+00:17:47.511 --> 00:17:49.725
+Saisissez la somme et ce qu’elle règle.
+
+00:17:50.825 --> 00:17:52.824
+Appuyez sur « Montrer à l’acheteur ».
+
+00:17:52.824 --> 00:17:55.822
+L’acheteur scanne le code et
+paie exactement cette somme.
+
+00:17:56.922 --> 00:17:58.774
+Quand le paiement arrive, acceptez-le.
+
+00:17:58.774 --> 00:18:01.764
+Le portefeuille de l’acheteur
+attend environ quarante secondes.
+
+00:18:02.864 --> 00:18:05.248
+Ne remettez la marchandise
+qu’après le mot « Payée ».
+
+00:18:05.248 --> 00:18:06.837
+Cela peut prendre plusieurs minutes.
+
+00:18:07.937 --> 00:18:10.457
+« Accepter sans appuyer »
+vous évite le bouton.
+
+00:18:10.457 --> 00:18:13.660
+Il faut votre mot de passe, à
+nouveau après chaque connexion.
+
+00:18:15.650 --> 00:18:16.921
+GrinSight ne mine pas.
+
+00:18:16.921 --> 00:18:18.909
+Il reçoit ce qu’un pool vous verse.
+
+00:18:18.909 --> 00:18:21.616
+Activez la section de
+minage dans les paramètres.
+
+00:18:22.716 --> 00:18:23.453
+Dans « Pools »,
+
+00:18:23.453 --> 00:18:26.816
+choisissez un pool et copiez ses
+réglages dans votre logiciel de minage.
+
+00:18:26.816 --> 00:18:28.106
+Votre adresse y figure déjà.
+
+00:18:29.206 --> 00:18:31.591
+Pour recevoir les versements
+sans vous en occuper,
+
+00:18:31.591 --> 00:18:35.425
+choisissez « Accepter les versements
+automatiquement » et fixez la somme minimale.
+
+00:18:36.525 --> 00:18:38.209
+Le portefeuille doit être ouvert.
+
+00:18:38.209 --> 00:18:42.021
+Il accepte un paiement de quiconque
+connaît l’adresse, pas seulement du pool.
+
+00:18:43.121 --> 00:18:46.557
+« Revenus » calcule votre gain
+une fois l’électricité déduite.
+
+00:18:46.557 --> 00:18:48.683
+C’est une estimation, pas une promesse.
+
+00:18:50.680 --> 00:18:52.491
+Ouvrez « Paramètres », « Apparence ».
+
+00:18:53.591 --> 00:18:54.816
+Choisissez une couleur.
+
+00:18:54.816 --> 00:18:57.215
+La langue se change ici
+aussi ; il y en a neuf.
+
+00:18:58.315 --> 00:19:02.143
+Dans « Tuiles de l’accueil », décidez
+quoi afficher et dans quel ordre.
+
+00:19:02.143 --> 00:19:05.493
+Par exemple les annonces, la
+plateforme d’échange ou la caisse.
+
+00:19:06.593 --> 00:19:08.707
+« En attente de votre
+action » reste toujours là,
+
+00:19:08.707 --> 00:19:10.440
+pour que vous ne manquiez aucun paiement.
+
+00:19:12.440 --> 00:19:15.059
+Écrivez ici ce qu’il vous faut.
+
+00:19:15.059 --> 00:19:17.351
+Par exemple : pay Anna 1.5.
+
+00:19:17.351 --> 00:19:19.233
+Le montant en chiffres.
+
+00:19:20.333 --> 00:19:23.328
+Le portefeuille ouvre l’envoi
+avec le nom et la somme.
+
+00:19:23.328 --> 00:19:24.798
+Il n’envoie rien tout seul.
+
+00:19:25.898 --> 00:19:28.019
+Vous pouvez coller ici
+n’importe quel texte :
+
+00:19:28.019 --> 00:19:29.817
+une adresse, une carte ou un paiement.
+
+00:19:29.817 --> 00:19:31.569
+Le portefeuille vous dit ce que c’est.
+
+00:19:32.669 --> 00:19:36.307
+Sur Windows et Linux, le bouton à
+côté lit un code dans une image.
+
+00:19:38.300 --> 00:19:40.350
+Sur un téléphone, les
+sections sont en bas :
+
+00:19:40.350 --> 00:19:43.584
+« Portefeuille », « Personnes »,
+« Annonces », « Marchés » et « Plus ».
+
+00:19:44.684 --> 00:19:47.726
+« Plus » contient les paramètres,
+le centre réseau et l’aide.
+
+00:19:48.826 --> 00:19:52.246
+Les mots de récupération se tapent sur
+les touches du portefeuille lui-même.
+
+00:19:52.246 --> 00:19:54.156
+Le clavier du téléphone
+ne les voit jamais.
+
+00:19:55.256 --> 00:19:58.568
+Pendant que vous attendez un paiement,
+ne fermez pas le portefeuille.
+
+00:19:58.568 --> 00:20:00.697
+Un portefeuille fermé
+ne peut pas l’accepter.

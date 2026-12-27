@@ -16,8 +16,13 @@ BASE = f"https://github.com/{REPO}"
 KEY = bytes.fromhex("a58e7e2953b6c71c0cfa27e82d0f6193c18b49efa78f8948ab13cba5cc3d0160")
 SUMS = "SHA256SUMS.txt"
 SIG = SUMS + ".sig"
+# From 0.6.5T a release may have no Mac package. The page then offers the last one that has it.
+MAC = "macos-arm64.dmg"
+MAC_OPTIONAL_FROM = (0, 6, 5, "T")
+# A package of its own for a Mac with an Intel processor, not in every release.
+INTEL = "macos-x64.dmg"
 SUFFIXES = (
-    "windows-x64-setup.exe", "windows-x64-portable.exe", "macos-arm64.dmg",
+    "windows-x64-setup.exe", "windows-x64-portable.exe", MAC,
     "linux-amd64.deb", "linux-x86_64.rpm", "linux-x86_64.tar.gz",
     "android-arm64.apk",
 )
@@ -51,6 +56,28 @@ def latest():
     return json.loads(download(f"https://api.github.com/{endpoint}", 1024 * 1024))
 
 
+def last_with_mac(ver):
+    endpoint = f"repos/{REPO}/releases?per_page=30"
+    if os.environ.get("GH_TOKEN"):
+        found = json.loads(subprocess.check_output(["gh", "api", endpoint], timeout=40))
+    else:
+        found = json.loads(download(f"https://api.github.com/{endpoint}", 8 * 1024 * 1024))
+    return newest_with_mac(found, ver)
+
+
+def newest_with_mac(releases, ver):
+    fits = {}
+    for release in releases:
+        old = release["tag_name"].removeprefix("v")
+        if (release["draft"] or release["prerelease"]
+                or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+[A-Z]?", old) or version(old) >= version(ver)):
+            continue
+        if any(asset["name"] == f"GrinSight-{old}-{MAC}" for asset in release["assets"]):
+            fits[version(old)] = release
+    require(fits, "No earlier release with a Mac package")
+    return fits[max(fits)]
+
+
 def authenticate(data, signature):
     require(len(signature) == 64, "Invalid signature length")
     with tempfile.TemporaryDirectory() as tmp:
@@ -80,6 +107,11 @@ def verified(release, read=download):
         name = asset["name"]
         require(name not in files, "Duplicate release asset")
         files[name] = asset
+    mac = f"GrinSight-{ver}-{MAC}"
+    if version(ver) >= MAC_OPTIONAL_FROM and mac not in files:
+        names.discard(mac)
+    if f"GrinSight-{ver}-{INTEL}" in files:
+        names.add(f"GrinSight-{ver}-{INTEL}")
     for name in names | {SUMS, SIG}:
         asset = files.get(name)
         require(asset and asset["state"] == "uploaded" and
@@ -124,15 +156,24 @@ def linux_variants(html):
     return html[:match.start()] + platform + layout + html[match.end():]
 
 
-def render(html, ver, packages, ru):
+def render(html, ver, packages, ru, mac=None):
+    """`mac` is (version, digest, size) when the Mac package comes from an earlier release."""
     old = re.search(r'<meta name="gs-version" content="([^"]+)">', html)[1]
     require(version(ver) >= version(old), "Latest release is older than the site")
     if version(old) < LINUX_COMPAT_FROM <= version(ver):
         html = linux_variants(html)
+    if f"GrinSight-{ver}-{INTEL}" in packages:
+        title = "macOS 11 и новее · Intel" if ru else "macOS 11+ · Intel"
+        html, count = re.subn(r'<div class="package"><a class="asset" href="[^"]*-macos-arm64\.dmg".*?</a></div>',
+                              lambda m: f'{m[0]}<h3>{title}</h3>{m[0].replace(MAC, INTEL)}', html, flags=re.S)
+        require(count == 1, "Missing Mac download block")
     tag_url = f"{BASE}/releases/tag/v{ver}"
     before = f"{BASE}/releases/download/v{old}/"
     after = f"{BASE}/releases/download/v{ver}/"
     seen = set()
+    require((mac is None) == (f"GrinSight-{ver}-{MAC}" in packages), "Mac package: one source expected")
+    if mac:
+        packages = {**packages, f"GrinSight-{ver}-{MAC}": mac[1:]}
 
     def replace_package(match):
         url, middle, tail = match.groups()
@@ -141,7 +182,10 @@ def render(html, ver, packages, ru):
         require(name in packages and name not in seen, "Unexpected package: " + name)
         seen.add(name)
         digest, size = packages[name]
-        return (f'<a class="asset" href="{after}{name}" data-sha="{digest}"' +
+        link = after + name
+        if mac and name == f"GrinSight-{ver}-{MAC}":
+            link = f"{BASE}/releases/download/v{mac[0]}/GrinSight-{mac[0]}-{MAC}"
+        return (f'<a class="asset" href="{link}" data-sha="{digest}"' +
                 middle + size_label(size, ru) + tail)
 
     pattern = (r'<a class="asset" href="([^"]+)" data-sha="[a-f0-9]{64}"'
@@ -165,7 +209,14 @@ def render(html, ver, packages, ru):
     if ver != old:
         # Only the download UI tracks latest. Preserve dated lessons and changelog.
         html = html.replace('href="#new" class="version"', f'href="{tag_url}" class="version"')
-    require(html.count(after) == len(packages) + 2 and tag_url in html, "Bad release links")
+    if mac:
+        note = (f"Для Mac пока версия {mac[0]}. Её контрольная сумма и подпись лежат на " if ru
+                else f"The Mac version is still {mac[0]}. Its checksum and signature are on ")
+        page = "странице того выпуска" if ru else "the page of that release"
+        html, count = re.subn(r'(<div class="platform" id="os-1"><h3>[^<]+</h3>)',
+                              lambda m: f'{m[1]}<p class="micro">{note}<a href="{BASE}/releases/tag/v{mac[0]}">{page}</a>.</p>', html)
+        require(count == 1, "Missing Mac download block")
+    require(html.count(after) == len(packages) + 2 - bool(mac) and tag_url in html, "Bad release links")
     return html
 
 
@@ -173,6 +224,10 @@ def build():
     for attempt in range(3):
         try:
             ver, packages = verified(latest())
+            mac = None
+            if f"GrinSight-{ver}-{MAC}" not in packages:
+                old, earlier = verified(last_with_mac(ver))
+                mac = (old, *earlier[f"GrinSight-{old}-{MAC}"])
             break
         except (OSError, KeyError, ValueError, subprocess.SubprocessError) as exc:
             if attempt == 2:
@@ -182,7 +237,7 @@ def build():
     pages = {}
     for rel in ("index.html", "en/index.html"):
         path = SITE / rel
-        pages[path] = render(path.read_text(encoding="utf-8"), ver, packages, rel == "index.html")
+        pages[path] = render(path.read_text(encoding="utf-8"), ver, packages, rel == "index.html", mac)
     for path, html in pages.items():
         path.write_text(html, encoding="utf-8", newline="\n")
     print(f"Verified Ed25519 and {len(packages)} SHA-256 digests for v{ver}. Rendered RU and EN.")

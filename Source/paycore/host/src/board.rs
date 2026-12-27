@@ -44,9 +44,9 @@ const RESTART: Duration = Duration::from_secs(10);
 /// The longest pause before a failed board process is started again.
 const LONGEST_RESTART: Duration = Duration::from_secs(120);
 const DOMAIN: &[u8] = b"GrinSight classifieds v1";
-/// 0.5.2B: an own contact is renewed when it has less than this left.
+/// An own contact is renewed when it has less than this left.
 const RENEW_AHEAD: u64 = 3 * 24 * 3600;
-/// 0.5.2B: and tried at most this often, whatever the answer was.
+/// And tried at most this often, whatever the answer was.
 const RENEW_EVERY: Duration = Duration::from_secs(3600);
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -71,15 +71,15 @@ struct Saved {
     // during the relay replay window, in the same encrypted snapshot.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     retired_replies: BTreeMap<String, u64>,
-    /// 0.5.2B: contacts taken from a person of the address book, by the key
+    /// Contacts taken from a person of the address book, by the key
     /// of the contact. Not written while empty: a file without it reads as before.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     links: BTreeMap<String, Link>,
-    /// 0.5.2B: the copy of the contact book on Nostr. Not written while it
+    /// The copy of the contact book on Nostr. Not written while it
     /// was never switched on.
     #[serde(default, skip_serializing_if = "BackupState::untouched")]
     backup: BackupState,
-    /// 0.5.4A: reply keys the owner confirmed for a direct connection, see
+    /// Reply keys the owner confirmed for a direct connection, see
     /// `direct_inbox`. Not written while empty: a file without it reads as before.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     direct_inbox: BTreeSet<String>,
@@ -121,13 +121,13 @@ impl BackupState {
     }
 }
 
-/// 0.5.2B: a changed book is written after a random wait of one to six
+/// A changed book is written after a random wait of one to six
 /// hours, so that the time of a copy does not follow the conversation that
 /// changed the book.
 const BACKUP_WAIT_MIN: u64 = 3600;
 const BACKUP_WAIT_SPREAD: u64 = 5 * 3600;
 
-/// 0.5.2B: what a read of the copies is for.
+/// What a read of the copies is for.
 enum BackupRead {
     /// The owner looks for a copy: its cards the book lacks are offered.
     Offer,
@@ -136,7 +136,7 @@ enum BackupRead {
     Merge { cards: Vec<crate::backup::Card>, hash: String },
 }
 
-/// 0.5.2B: the copy as the window sees it.
+/// The copy as the window sees it.
 #[derive(Default)]
 struct BackupView {
     state: &'static str,
@@ -158,7 +158,7 @@ struct BackupView {
     cards: Option<(Vec<crate::backup::Card>, String)>,
 }
 
-/// 0.5.2B: the person of the address book a contact came from, and the name
+/// The person of the address book a contact came from, and the name
 /// last offered from there, so that a refused name is not offered again.
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -168,7 +168,7 @@ struct Link {
     offered: String,
 }
 
-/// 0.5.2B: the most contacts followed on the board.
+/// The most contacts followed on the board.
 const MAX_LINKS: usize = 200;
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -223,13 +223,13 @@ struct Chat {
     /// not read a file that has it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     accepted: bool,
-    /// 0.5.0: an incoming message the owner has not had on screen yet. Not
+    /// An incoming message the owner has not had on screen yet. Not
     /// written while false, so a file with every message seen reads as before.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     unseen: bool,
 }
 
-/// 0.5.0: incoming messages not yet on screen.
+/// Incoming messages not yet on screen.
 fn unseen(messages: &[Chat]) -> usize {
     messages.iter().filter(|message| message.incoming && message.unseen).count()
 }
@@ -300,7 +300,7 @@ enum Job {
     Done,
 }
 
-/// 0.5.2: what the board process has been through, for the owner to see
+/// What the board process has been through, for the owner to see
 /// when the feed does not come: nothing of the listings or keys in it.
 #[derive(Default)]
 struct Diag {
@@ -365,13 +365,13 @@ pub(super) struct Service {
     last_background_was_inbox: bool,
     diag: Diag,
     next_renew: Instant,
-    /// 0.5.2B: the keys of the copy, from the seed; never written anywhere.
+    /// The keys of the copy, from the seed; never written anywhere.
     backup_keys: Option<crate::backup::Keys>,
     backup_queued: Option<(Job, Request)>,
     backup: BackupView,
 }
 
-/// 0.5.2B: the own published contact that has less than three days left:
+/// The own published contact that has less than three days left:
 /// not withdrawn, sent once already, not waiting for a publication.
 // The encrypted snapshot can also contain a card from a test board.
 // Require its signed event on the current board before automatic renewal.
@@ -385,7 +385,7 @@ fn renewal_due(own: &BTreeMap<String, Own>, feed: &[Listing], time: u64) -> Opti
         .map(|(id, _)| id.clone())
 }
 
-/// 0.5.2B: the contacts of the wallet by key: the name and the address.
+/// The contacts of the wallet by key: the name and the address.
 pub(super) fn contact_names(list: &Value) -> BTreeMap<String, (String, Option<String>)> {
     list.get("contacts").and_then(Value::as_array).into_iter().flatten().filter_map(|contact| {
         let key = contact.get("key").and_then(Value::as_str)?;
@@ -1252,7 +1252,7 @@ impl Service {
         Ok(json!({"admitted":sender}))
     }
 
-    /// 0.5.0: the conversation on screen: its incoming messages are seen.
+    /// The conversation on screen: its incoming messages are seen.
     /// Without `thread`, the one conversation of a saved listing.
     fn seen(&mut self, params: &Value) -> Result<Value, HostFail> {
         let id = text(params, "id")?;
@@ -1452,7 +1452,7 @@ impl Service {
         Ok(result)
     }
 
-    /// 0.5.2B: the names the linked people now have on the board, where they
+    /// The names the linked people now have on the board, where they
     /// differ from the contact's and were not refused before.
     fn contact_updates(&self, bridge: &mut HostBridge) -> Result<Value, HostFail> {
         if self.saved.links.is_empty() { return Ok(json!({"updates":[]})); }
@@ -1471,7 +1471,7 @@ impl Service {
         Ok(json!({"updates":updates}))
     }
 
-    /// 0.5.2B: the owner's answer to a name offered from the board: the new
+    /// The owner's answer to a name offered from the board: the new
     /// name goes to the contact, or is not offered again.
     fn contact_update(&mut self, bridge: &mut HostBridge, params: &Value) -> Result<Value, HostFail> {
         let key = text(params, "key")?.to_owned();
@@ -1730,7 +1730,7 @@ impl Service {
             (Job::Feed {others, ..}, Response::Error {..}) => {
                 if self.selected_scope == others { self.diag.feed = Some((Instant::now(), "unavailable".to_owned())); }
                 if let Some(state) = self.feed_read.get_mut(usize::from(others)) { *state = Some(false); }
-                // 0.5.2B: no relay answered in time: asked again soon, not in 45 seconds
+                // No relay answered in time: asked again soon, not in 45 seconds
                 let time = Instant::now();
                 if let Some(at) = self.next_feed.get_mut(usize::from(others)) {
                     *at = time.checked_add(FEED_RETRY).unwrap_or(time);
@@ -1799,7 +1799,7 @@ impl Service {
         None
     }
 
-    /// 0.5.2B: the owner's published contact lives 30 days like a listing;
+    /// The owner's published contact lives 30 days like a listing;
     /// the wallet renews it before then, through Tor only: going direct
     /// needs the owner's word each time.
     fn renew_contact(&mut self) {
@@ -1817,20 +1817,20 @@ impl Service {
         let _ = self.queue_edit("extend", id, false);
     }
 
-    /// 0.5.2B: whether the board process is wanted for the copy: switched
+    /// Whether the board process is wanted for the copy: switched
     /// on, an erase owed to the relays, or a look asked for.
     fn backup_wanted(&self) -> bool {
         self.backup_keys.is_some() && (self.saved.backup.enabled || self.saved.backup.forget
             || self.backup_queued.is_some() || matches!(self.backup.state, "looking" | "writing" | "erasing"))
     }
 
-    /// 0.5.2B: the copy goes through Tor only, on a process that is up.
+    /// The copy goes through Tor only, on a process that is up.
     fn backup_ready(&self) -> bool {
         matches!(self.process, Process::Ready(_))
             && matches!(self.active_config.as_ref().map(|config| &config.route), Some(Route::Tor { .. }))
     }
 
-    /// 0.5.2B: the cards of the book, as a copy holds them.
+    /// The cards of the book, as a copy holds them.
     fn book_cards(bridge: &mut HostBridge) -> Result<Vec<crate::backup::Card>, HostFail> {
         let list = through_bridge(bridge, "paycore.contacts.list", json!({}))?;
         // The copy is of Nostr contacts: a GlauxMail one comes back by its invitation only.
@@ -1850,7 +1850,7 @@ impl Service {
         hex(&Sha256::digest(&text))
     }
 
-    /// 0.5.2B: the newest copy that opens, of those the relays returned.
+    /// The newest copy that opens, of those the relays returned.
     fn newest_copy(&self, copies: &[fly_paycore_board_pipe::BackupCopy]) -> Option<(crate::backup::Plain, u64)> {
         let keys = self.backup_keys.as_ref()?;
         copies.iter().filter_map(|copy| crate::backup::open(keys, &copy.content).map(|plain| (plain, copy.created_at)))
@@ -1962,7 +1962,7 @@ impl Service {
         Some(Request::BackupWrite { key: Key(*keys.sign), d: keys.d.clone(), content, created_at: created, forget, direct_confirmed: false })
     }
 
-    /// 0.5.2B: the next thing the copy needs, from what is saved and what
+    /// The next thing the copy needs, from what is saved and what
     /// the window last told of the book; run from `poll` and from the window.
     fn backup_step(&mut self) {
         if let Some(at) = self.backup.queued_at {
@@ -2047,7 +2047,7 @@ impl Service {
         Ok(())
     }
 
-    /// 0.5.2B: the window's actions on the copy, and its state. The window
+    /// The window's actions on the copy, and its state. The window
     /// also tells the cards of the book, which a later write takes.
     fn backup_call(&mut self, bridge: &mut HostBridge, params: &Value) -> Result<Value, HostFail> {
         let action = params.get("action").and_then(Value::as_str).unwrap_or("status");

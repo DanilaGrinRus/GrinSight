@@ -138,6 +138,8 @@ fn phone_tabs_payments_and_settings_by_pointer() -> UiResult {
     app.set_page(1);
     app.set_testnet(true);
     app.set_live(true);
+    // the tabs of Receive belong to the detailed view
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.show()?;
     window.set_size(PhysicalSize::new(360, 800));
     for (name, sheet) in [("Send", 1), ("Receive", 4), ("Find coins", 22)] {
@@ -222,6 +224,7 @@ fn network_submenus_by_pointer() -> UiResult {
         app.set_live(true);
         app.show()?;
         window.set_size(PhysicalSize::new(width, height));
+        app.global::<crate::ui::Settings>().set_detailed(true);
         let center = app.global::<ConnectionCheck>();
         if phone {
             click(&app, "More")?;
@@ -401,7 +404,7 @@ fn connection_and_bridges_are_separate_login_targets() -> UiResult {
         tap(&app, tor);
         assert!(bridges.get(), "{lang}");
         assert_eq!(app.get_sheet(), 12);
-        for (method, mode) in [("obfs4", 1), ("Snowflake", 2), ("WebTunnel", 4)] {
+        for (method, mode) in [("obfs4", 1), ("Snowflake", 2), ("WebTunnel", 4), ("meek", 5)] {
             let tab = control(&app, method)?;
             assert!(tab.size().width >= 44.);
             tap(&app, tab);

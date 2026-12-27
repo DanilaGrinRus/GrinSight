@@ -48,7 +48,7 @@ final class PaymentNoticeText {
         return language;
     }
 
-    // 0.5.0: replies about listings of the board
+    // Replies about listings of the board
     static String boardChannel(String code) {
         switch (code) {
             case "ru": return "Доска объявлений";

@@ -1,4 +1,4 @@
-//! 0.5.4A: which reply keys may be asked for over a direct connection.
+//! Which reply keys may be asked for over a direct connection.
 //!
 //! A subscription for replies names the key of the listing. Over a direct
 //! connection the relay sees the device's address next to that key, so a

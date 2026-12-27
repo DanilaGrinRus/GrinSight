@@ -816,7 +816,8 @@ fn a_message_goes_through_a_punched_path_when_no_tcp_address_answers() -> TestRe
             let addr = tcp.local_addr().checked()?;
             match std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, addr.port())) {
                 Ok(_) => return Ok(addr),
-                Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => continue,
+                // Windows also keeps ranges of ports for itself (WSL, Hyper-V)
+                Err(e) if matches!(e.kind(), std::io::ErrorKind::AddrInUse | std::io::ErrorKind::PermissionDenied) => continue,
                 Err(e) => return Err(TestFailure::new(e)),
             }
         }

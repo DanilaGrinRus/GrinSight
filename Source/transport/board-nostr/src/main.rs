@@ -29,13 +29,13 @@ use std::{
 
 const RECORD_KIND: Kind = Kind::Custom(30078);
 const LOOK_BUDGET: Duration = Duration::from_secs(5);
-/// 0.5.2: one relay's answer to the feed. Over Tor a circuit to a relay
+/// One relay's answer to the feed. Over Tor a circuit to a relay
 /// that was just added takes longer than five seconds to come up.
 const FEED_BUDGET_TOR: Duration = Duration::from_secs(20);
 const WRITE_BUDGET: Duration = Duration::from_secs(7);
-// 0.5.3B: a publication answers within this, under the pipe's 45 s
+// A publication answers within this, under the pipe's 45 s
 const PUBLISH_BUDGET: Duration = Duration::from_secs(38);
-/// 0.5.2B: how long a relay's last answer to the feed stands in for it.
+/// How long a relay's last answer to the feed stands in for it.
 const ANSWER_KEPT: Duration = Duration::from_secs(3600);
 const MAX_RELAYS: usize = 16;
 
@@ -55,17 +55,17 @@ struct Board {
     last_record_lookup: Instant,
     pages: Vec<Listing>,
     page_others: bool,
-    /// 0.5.2B: each relay's last full answer to the feed, by scope: a relay
+    /// Each relay's last full answer to the feed, by scope: a relay
     /// that does not answer in time keeps its listings for an hour, so one
     /// quick relay with few listings does not empty the board.
     answers: BTreeMap<(bool, RelayUrl), (Instant, Vec<Event>)>,
-    /// 0.5.2B: published events some relays have not yet taken: sent again
+    /// Published events some relays have not yet taken: sent again
     /// to those relays, more rarely each time, while the process runs.
     resend: Vec<Resend>,
     delivered: BTreeSet<String>,
     delivery_order: std::collections::VecDeque<String>,
     inbox_before: BTreeMap<PublicKey, (u64, usize)>,
-    /// 0.5.2B: the copy of the contact book goes on a client of its own,
+    /// The copy of the contact book goes on a client of its own,
     /// through Tor streams isolated from the board's, made when first needed.
     tor: Option<fly_tor::SharedTor>,
     relays: Vec<String>,
@@ -335,7 +335,7 @@ impl Board {
     }
 
     async fn publish(&mut self, update: ListingEdit) -> Response {
-        // 0.5.3B: the whole call has CALL_BUDGET (45 s) in the pipe; the
+        // The whole call has CALL_BUDGET (45 s) in the pipe; the
         // tries below stop in time to answer within it
         let deadline = Instant::now().checked_add(PUBLISH_BUDGET);
         let ListingEdit { edit,key,identifier,draft,locale,published_at,previous } = update;
@@ -375,7 +375,7 @@ impl Board {
         Response::Published { status, deletion, listing: view }
     }
 
-    /// 0.5.2B: sends to every relay; those that did not take the event are
+    /// Sends to every relay; those that did not take the event are
     /// tried again later. Accepted when at least one relay took it.
     /// Bound all attempts, including setup. A fast refusal must not spin.
     async fn send_everywhere(&mut self, event: Event, deadline: Option<Instant>) -> Delivery {
@@ -412,7 +412,7 @@ impl Board {
         status
     }
 
-    /// 0.5.2B: one more try for published events some relays lack.
+    /// One more try for published events some relays lack.
     async fn resend_due(&mut self) {
         let now = Instant::now();
         if !self.resend.iter().any(|item| item.next <= now) { return; }
@@ -531,7 +531,7 @@ impl Board {
         }
     }
 
-    /// 0.5.2B: the client of the copy, made on first use: its own relay
+    /// The client of the copy, made on first use: its own relay
     /// connections, its own Tor circuits, larger events than the board's.
     async fn backup_client(&mut self) -> Client {
         if let Some(client) = &self.backup {
@@ -736,7 +736,7 @@ fn collect_listings(events: impl Iterator<Item = Event>, coordinate: &str, other
     items
 }
 
-/// 0.5.2B: the client of the copy of the contact book.
+/// The client of the copy of the contact book.
 fn backup_client(tor: Option<&fly_tor::SharedTor>) -> Client {
     let mut limits = nostr_sdk::relay::RelayLimits::default();
     limits.messages.max_size = Some(65_536);
@@ -748,12 +748,12 @@ fn backup_client(tor: Option<&fly_tor::SharedTor>) -> Client {
     }
 }
 
-/// 0.5.2B: a `d` tag of a copy: 32 lowercase hex characters.
+/// A `d` tag of a copy: 32 lowercase hex characters.
 fn backup_d(d: &str) -> bool {
     d.len() == 32 && d.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// 0.5.2B: an event is a copy of ours: its kind, author and only `d` tag,
+/// An event is a copy of ours: its kind, author and only `d` tag,
 /// a signature that holds, no time far ahead and no more than its size.
 fn backup_event(event: &Event, author: &PublicKey, d: &str, now: u64) -> bool {
     let tags: Vec<_> = event.tags.iter().map(Tag::as_slice).collect();
@@ -798,7 +798,7 @@ fn withdrawal_preserves_time_for_the_listing() {
     assert!(remaining(None).is_zero());
 }
 
-/// 0.5.2B: the relays that took an event.
+/// The relays that took an event.
 fn acknowledged(output: SendEventOutput) -> BTreeSet<RelayUrl> {
     output.success.into_iter()
         .filter_map(|(url, status)| status.is_ack().then_some(url)).collect()
@@ -811,7 +811,7 @@ async fn send_output(client: &Client, event: &Event) -> BTreeSet<RelayUrl> {
     }
 }
 
-/// 0.5.2B: a published event, the relays that took it, and its next try.
+/// A published event, the relays that took it, and its next try.
 struct Resend {
     event: Event,
     taken: BTreeSet<RelayUrl>,

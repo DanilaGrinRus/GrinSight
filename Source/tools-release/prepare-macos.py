@@ -1,4 +1,5 @@
 """Explicit network preparation for a fresh macOS builder. Never run by build-macos.sh."""
+import argparse
 import hashlib
 import json
 import os
@@ -32,10 +33,18 @@ def fetch(base, directory, name, digest):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--without-skia", action="store_true", help="the SwiftUI window needs only the Tor archive")
+    without_skia = parser.parse_args().without_skia
     target = subprocess.check_output(
         ["awk", "-v", "field=mac", "-f", SOURCE / "package-version.awk", SOURCE / "ui/app/src/lib.rs"],
         text=True).strip()
-    if target not in ("macos-arm64", "macos-universal"):
+    arch = os.getenv("GRINSIGHT_MAC_ARCH") or "arm64"
+    if arch not in ("arm64", "x86_64"):
+        raise ValueError(f"Unknown macOS processor: {arch}")
+    if arch == "x86_64":
+        target = "macos-x64"
+    if target not in ("macos-arm64", "macos-x64", "macos-universal"):
         raise ValueError(f"Unknown macOS target: {target}")
     cache = Path.home() / ".cache/grinsight"
     skia = json.loads((SOURCE / "skia-pins.json").read_text(encoding="utf-8"))
@@ -45,11 +54,13 @@ def main():
     version = tor["version"]
     if not all(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value) for value in (tag, version)):
         raise ValueError("Invalid pinned archive version")
-    architectures = ("aarch64", "x86_64") if target == "macos-universal" else ("aarch64",)
+    architectures = {"macos-arm64": ("aarch64",), "macos-x64": ("x86_64",),
+                     "macos-universal": ("aarch64", "x86_64")}[target]
     for arch in architectures:
-        pin = skia["archives"][f"{arch}-apple-darwin"]
-        fetch(f"https://github.com/rust-skia/skia-binaries/releases/download/{tag}",
-              Path(os.getenv("GRINSIGHT_SKIA_CACHE", cache / "skia")) / tag, pin["name"], pin["sha256"])
+        if not without_skia:
+            pin = skia["archives"][f"{arch}-apple-darwin"]
+            fetch(f"https://github.com/rust-skia/skia-binaries/releases/download/{tag}",
+                  Path(os.getenv("GRINSIGHT_SKIA_CACHE", cache / "skia")) / tag, pin["name"], pin["sha256"])
         fetch(f"https://archive.torproject.org/tor-package-archive/torbrowser/{version}",
               Path(os.getenv("GRINSIGHT_TOR_BUNDLE_DIR", cache / "tor")),
               f"tor-expert-bundle-macos-{arch}-{version}.tar.gz", tor[f"macos-{arch}"])

@@ -22,7 +22,7 @@ py -3.15 Source/tools-audit/release-cargo-sources.py verify --trusted-fingerprin
 
 ## Windows x64
 
-Place the [Skia 0.157.0 archive](https://github.com/rust-skia/skia-binaries/releases/tag/0.157.0) named for `x86_64-pc-windows-msvc` in `Source/skia-pins.json` under `%GRINSIGHT_SKIA_CACHE%\0.157.0`. The default cache is `C:\DHW\.toolchain\skia`. Use the packaging or screen-check script to stage a verified local copy before Cargo runs. The crate can fetch binaries independently of Cargo's offline setting.
+Place the [Skia 0.157.0 archive](https://github.com/rust-skia/skia-binaries/releases/tag/0.157.0) named for `x86_64-pc-windows-msvc` in `Source/skia-pins.json` under `%GRINSIGHT_SKIA_CACHE%\0.157.0`. The default cache is `.toolchain\skia` beside `Source`; set `GRINSIGHT_TOOLS` to keep the tools elsewhere. Use the packaging or screen-check script to stage a verified local copy before Cargo runs. The crate can fetch binaries independently of Cargo's offline setting.
 
 The UI uses dynamic CRT. The other Rust programs retain static CRT. Supply the Microsoft VC143 x64 redistributable from Visual Studio 2022 Build Tools, folder `VC\Redist\MSVC\14.44.35112\x64\Microsoft.VC143.CRT`. Set `GRINSIGHT_VC_REDIST` to the exact directory if it is elsewhere. Only the three files pinned in `Source/tools-release/windows-crt.ps1` go next to the UI. For an update, check Microsoft's signatures, review direct and transitive imports, then update the hashes and recheck both packages on a clean system.
 
@@ -32,7 +32,7 @@ Use the archives in `Source/skia-pins.json` for the exact desktop targets. Set `
 
 | Builder | Default Skia cache | Default Tor directory | Skia targets |
 |---|---|---|---|
-| GrinSightBuild | `/mnt/c/DHW/.toolchain/skia` | `/root` | `x86_64-unknown-linux-gnu` |
+| GrinSightBuild | `<tools>/skia` | `/root` | `x86_64-unknown-linux-gnu` |
 | macOS | `$HOME/.cache/grinsight/skia` | `$HOME/.cache/grinsight/tor` | `aarch64-apple-darwin`, plus `x86_64-apple-darwin` for universal releases |
 
 `Source/tools-release/stage-skia.py` is the Unix counterpart to `Source/stage-skia.ps1`. Both read the same pins. Cargo's offline switch alone does not prevent downloads by a dependency's build script. The compiler receives a local `file://` template into a verified directory. A changed input or staged archive stops the build even on a cache hit.

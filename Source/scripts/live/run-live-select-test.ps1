@@ -20,9 +20,9 @@
 # In the data directory, tips.state keeps the number of the last asking, the confirmed time and unsettled
 # claims between runs.
 #
-# Run from any folder:   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-select-test.ps1
-# One network only:      ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-select-test.ps1 -Network main      (or test)
-# A node of your own:    ... -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-select-test.ps1 -Network test -Peer 192.168.1.5:13414
+# Run from the checkout:   powershell -ExecutionPolicy Bypass -File Source\scripts\live\run-live-select-test.ps1
+# One network only:      ... -File Source\scripts\live\run-live-select-test.ps1 -Network main      (or test)
+# A node of your own:    ... -File Source\scripts\live\run-live-select-test.ps1 -Network test -Peer 192.168.1.5:13414
 #                        (with one node only, the sign "nodes of fewer than three networks" is up: every new
 #                        tip is then asked about, which is what the program should do)
 # Builds the program first (a few minutes if it was not built before). Uses the vendored crates; downloads

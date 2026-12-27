@@ -12,6 +12,8 @@ final class HostFrame extends ByteArrayOutputStream {
     // Both the paycore runner and the board use this serialized event envelope.
     private static final byte[] EVENT = "{\"jsonrpc\":\"2.0\",\"method\":\"paycore.event\",\"params\":"
             .getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] CHAIN_FIRST = "{\"source\":\"chain\",".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] CHAIN_LAST = ",\"source\":\"chain\"}}".getBytes(StandardCharsets.US_ASCII);
 
     private final int limit;
 
@@ -57,6 +59,19 @@ final class HostFrame extends ByteArrayOutputStream {
         if (count < EVENT.length) return false;
         for (int i = 0; i < EVENT.length; i++) {
             if (buf[i] != EVENT[i]) return false;
+        }
+        return true;
+    }
+
+    /** A wallet event about the chain alone: `"source":"chain"` first or last in its params. */
+    synchronized boolean isChainEvent() {
+        return isWalletEvent() && (holds(CHAIN_FIRST, EVENT.length) || holds(CHAIN_LAST, count - CHAIN_LAST.length));
+    }
+
+    private boolean holds(byte[] part, int at) {
+        if (at < 0 || at + part.length > count) return false;
+        for (int i = 0; i < part.length; i++) {
+            if (buf[at + i] != part[i]) return false;
         }
         return true;
     }

@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "apple/core-ffi",
     "chain/fly-chain",
     "onion",
     "paycore/host",
@@ -8,6 +9,7 @@ members = [
     "transport/exchange-orkoswap",
     "transport/mailbox-nostr",
     "ui/app",
+    "ui/rules",
 ]
 # Library/test workspaces retain independent testing and feature selection.
 exclude = [

@@ -10,6 +10,10 @@ mod timeline;
 mod watch;
 pub(crate) use timeline::{phase_steps, phase_summary, Steps};
 pub(crate) use watch::Watch;
+pub(crate) use fly_ui_rules::trouble::{restart_offered, Entry, Journal, Kind, Trouble};
+use fly_ui_rules::trouble::{Report, Signs};
+#[cfg(test)]
+use fly_ui_rules::trouble::{ReportEntry, KEPT, NOT_SENT, SHOWN};
 
 use crate::{fill, tr};
 #[cfg(not(target_os = "android"))]
@@ -48,22 +52,7 @@ fn layout_notice_row(notice: Notice) -> Row {
     row(tr("Wallet storage", "Файлы кошелька"), text.into(), tone)
 }
 
-/// One of the wallet's helper processes as `host.status` describes it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Part {
-    pub configured: bool,
-    /// `none`, `starting`, `ready`, `down`.
-    pub phase: String,
-    /// Why the process does not work, in its own words.
-    pub error: String,
-    /// What a working process says about itself, in its own words. The
-    /// delivery process names what hinders it; the chain process describes
-    /// its whole state, hindered or not.
-    pub problem: String,
-    pub starts: u64,
-    /// Failures of the process in a row, as the host counts them.
-    pub failures: u64,
-}
+pub(crate) use fly_ui_rules::trouble::Helper as Part;
 
 /// The search for outputs older than the wallet's blocks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1006,17 +995,9 @@ pub(crate) fn address_words_ru(said: &str) -> String {
     format!("пришло на адрес: {}", out.join(", "))
 }
 
-/// How the chain process begins its account when a transaction could not
-/// be sent (`fly-chain`, `node.rs`).
-const NOT_SENT: &str = "a transaction is not sent: ";
-
 /// The chain process's words about a transaction it could not send, if it
 /// says so now.
-pub(crate) fn not_sent(f: &Facts) -> Option<String> {
-    let said = f.chain.problem.strip_prefix(NOT_SENT)?;
-    let end = said.find("; headers verified").unwrap_or(said.len());
-    Some(said.get(..end).unwrap_or(said).to_string())
-}
+pub(crate) fn not_sent(f: &Facts) -> Option<String> { fly_ui_rules::trouble::not_sent(&f.chain.problem).map(str::to_owned) }
 
 /// A pre-signing warning based on observed failures. Tor for broadcasts
 /// starts on demand, so a missing warning cannot prove readiness.
@@ -1210,6 +1191,8 @@ pub(crate) fn tor_tones(f: &Facts) -> (i32, i32, i32) {
     } else {
         match f.onion.phase.as_str() {
             "listening" => 1,
+            // as in `address_line`: connected, but something keeps the address from being reached
+            "up" if !f.onion.problem.is_empty() && !f.onion.problem.contains("being announced") => 2,
             "up" | "starting" | "none" => 3,
             _ => 2,
         }
@@ -1238,76 +1221,6 @@ pub(crate) fn address_line(f: &Facts) -> (String, bool) {
     (words.to_string(), good)
 }
 
-/// What can be wrong, as far as the wallet process tells.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
-    NoAnswer,
-    OfflineConnection,
-    RelayProbeFallback,
-    LegacyBridgesUnreadable,
-    NoChain,
-    ChainDown,
-    /// The chain process was let go because it did not answer in time.
-    ChainSilent,
-    /// The chain process failed several times in a row.
-    ChainFailing,
-    /// Another process holds the chain files.
-    ChainHeld,
-    NotSent,
-    DeliveryDown,
-    /// The delivery process failed several times in a row.
-    DeliveryFailing,
-    DeliveryProblem,
-    /// Some relays do not answer; delivery goes through the others.
-    RelaysPartly,
-    AutoReceiveSetup,
-    /// More key branches than the risk budget (100) were opened.
-    BranchBudget,
-    /// Another wallet is using the same recovery words.
-    KeysElsewhere,
-    /// Tor for the wallet's address does not work.
-    AddressTor,
-    /// Tor for the wallet's address has not announced it for a while.
-    AddressQuiet,
-    /// A payment sent to an address through Tor did not get through.
-    TorSend,
-    HistoryRead,
-    AnchorStorage,
-    ArchiveStorage,
-    ContactsRead,
-    PaymentCommand,
-    MessageSend,
-    /// The chain process is up and no Grin node has been connected for a while.
-    NoPeers,
-    /// Nodes are connected and the check has not moved for a while.
-    SyncStalled,
-    /// The chain process paused for lack of free disk space.
-    DiskSpace,
-    /// This device's clock is far from the time of public nodes.
-    ClockFar,
-}
-
-impl Kind {
-    pub(crate) fn is_command(self) -> bool {
-        matches!(self, Self::PaymentCommand | Self::MessageSend)
-    }
-
-    /// Whether it is named in the header and counted. What the owner chose,
-    /// what the wallet mends by itself and advice without a hurry stay in the
-    /// problem log only: nothing the owner needs is broken by them.
-    pub(crate) fn needs_owner(self) -> bool {
-        !matches!(self, Self::OfflineConnection | Self::RelayProbeFallback | Self::RelaysPartly
-            | Self::ChainDown | Self::ChainSilent | Self::DeliveryDown | Self::BranchBudget)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Trouble {
-    pub kind: Kind,
-    /// The process's own words, already cleaned for showing; may be empty.
-    pub detail: String,
-}
-
 /// Distance from the starting point reported by the chain, when available.
 pub(crate) fn point_gap(f: &Facts) -> Option<u64> {
     if !f.answered || f.chain.phase != "ready" {
@@ -1326,106 +1239,13 @@ pub(crate) fn point_gap(f: &Facts) -> Option<u64> {
 /// Offer a new starting point beyond this distance in blocks.
 pub(crate) const POINT_OLD: u64 = 30_000;
 
-/// So many failures of a helper process in a row are no longer "it restarts by itself".
-const FAILING_AFTER: u64 = 3;
-
-/// How the chain process says that this device's clock is wrong (`fly-chain`, `node/report.rs`).
-const CLOCK_FAR: &str = "this computer's clock is far from the time of public nodes";
-
-/// The chain process is up and says that the clock of this device is wrong.
-pub(crate) fn clock_far(f: &Facts) -> bool {
-    f.chain.configured && f.chain.phase == "ready" && f.chain.problem.contains(CLOCK_FAR)
-}
-
-/// How the chain process says that another one has its files (`fly-chain`, `node.rs`).
-const CHAIN_HELD: &str = "another chain process has the header file open";
-/// How the host says that it let the chain process go for silence (`paycore/host`, `chain.rs`).
-const CHAIN_SILENT: &str = "the chain process did not answer in time";
-
-/// Only offer a restart when it could release a stale lock or recover an unresponsive service.
-pub(crate) fn restart_offered(kind: Kind) -> bool {
-    matches!(kind, Kind::NoAnswer | Kind::ChainHeld | Kind::ChainFailing)
-}
-
-/// What is wrong right now.
+/// What is wrong right now. The rule names it; the free space that is missing
+/// gets its words here.
 pub(crate) fn troubles(f: &Facts) -> Vec<Trouble> {
-    let one = |kind, detail: &str| Trouble { kind, detail: detail.into() };
-    if !f.answered {
-        return vec![one(Kind::NoAnswer, "")];
-    }
-    let mut out = Vec::new();
-    if f.legacy_bridges_unreadable {
-        out.push(one(Kind::LegacyBridgesUnreadable, ""));
-    }
-    if f.history_read == Some(false) {
-        out.push(one(Kind::HistoryRead, ""));
-    }
-    if f.checkpoint.gpu_storage_failure == Some(true) {
-        out.push(one(Kind::AnchorStorage, ""));
-    }
-    if f.checkpoint.archive_storage_failure == Some(true) {
-        out.push(one(Kind::ArchiveStorage, ""));
-    }
-    if f.contacts_read == Some(false) {
-        out.push(one(Kind::ContactsRead, ""));
-    }
-    if !f.chain.configured {
-        out.push(one(Kind::NoChain, ""));
-    } else if f.chain.problem.contains(CHAIN_HELD) || f.chain.error.contains(CHAIN_HELD) {
-        // the chain process stays up and says so; it does not try again by itself
-        out.push(one(Kind::ChainHeld, ""));
-    } else if f.chain.phase == "down" {
-        if f.chain.failures >= FAILING_AFTER {
-            out.push(one(Kind::ChainFailing, &f.chain.error));
-        } else if f.chain.error.contains(CHAIN_SILENT) {
-            out.push(one(Kind::ChainSilent, ""));
-        } else {
-            out.push(one(Kind::ChainDown, &f.chain.error));
-        }
-    } else if f.chain.phase == "starting" && f.chain.failures >= FAILING_AFTER {
-        // one more attempt is not yet a recovery
-        out.push(one(Kind::ChainFailing, &f.chain.error));
-    } else if let Some(why) = not_sent(f) {
-        out.push(one(Kind::NotSent, &why));
-    }
-    // The rest of what a working chain process says is its state, not a
-    // trouble: it is shown whole in the synchronisation block (`chain_words`).
-    // Two of its pauses need the owner and are named: no free space, and a
-    // wrong clock. Stalls that take time to tell are the `Watch`'s.
-    if let Some(space) = f.genesis.space_row() {
-        out.push(one(Kind::DiskSpace, &space.value));
-    }
-    if clock_far(f) {
-        out.push(one(Kind::ClockFar, ""));
-    }
-    if f.transport.configured && !f.nostr_off {
-        if f.transport.phase == "down" {
-            let kind = if f.transport.failures >= FAILING_AFTER { Kind::DeliveryFailing } else { Kind::DeliveryDown };
-            out.push(one(kind, &f.transport.error));
-        } else if f.transport.phase == "starting" && f.transport.failures >= FAILING_AFTER {
-            out.push(one(Kind::DeliveryFailing, &f.transport.error));
-        } else if !f.transport.problem.is_empty() {
-            out.push(one(Kind::DeliveryProblem, &f.transport.problem));
-        } else if f.transport.phase == "ready" && !f.transport_notice.is_empty() {
-            out.push(one(Kind::RelaysPartly, &f.transport_notice));
-        }
-    }
-    if !f.auto_receive_error.is_empty() {
-        out.push(one(Kind::AutoReceiveSetup, &f.auto_receive_error));
-    }
-    if f.branch_budget_exceeded {
-        out.push(one(Kind::BranchBudget, ""));
-    }
-    if f.keys_used_elsewhere {
-        out.push(one(Kind::KeysElsewhere, ""));
-    }
-    if !f.tor_off && f.onion.configured && f.onion.phase == "failed" {
-        out.push(one(Kind::AddressTor, &f.onion.problem));
-    }
-    for why in &f.onion_failed {
-        let trouble = one(Kind::TorSend, why);
-        if !out.contains(&trouble) {
-            out.push(trouble);
+    let mut out = fly_ui_rules::trouble::troubles(&f.signs());
+    for trouble in &mut out {
+        if trouble.kind == Kind::DiskSpace {
+            trouble.detail = f.genesis.space_row().map(|space| space.value).unwrap_or_default();
         }
     }
     out
@@ -1557,234 +1377,26 @@ pub(crate) fn words(kind: Kind) -> (&'static str, &'static str) {
     }
 }
 
-/// A trouble as it was seen: when it began and whether it is still there.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Entry {
-    pub at: u64,
-    pub trouble: Trouble,
-    pub open: bool,
+impl Report for Facts {
+    fn signs(&self) -> Signs {
+        Signs {
+            answered: self.answered, history_read: self.history_read, contacts_read: self.contacts_read,
+            anchor_failed: self.checkpoint.gpu_storage_failure, archive_failed: self.checkpoint.archive_storage_failure,
+            chain: self.chain.clone(), transport: self.transport.clone(), transport_notice: self.transport_notice.clone(),
+            onion: self.onion.clone(), onion_failed: self.onion_failed.clone(), auto_receive_error: self.auto_receive_error.clone(),
+            wallet_info_answered: self.wallet_info_answered, branch_budget_exceeded: self.branch_budget_exceeded, keys_used_elsewhere: self.keys_used_elsewhere,
+            tor_off: self.tor_off, nostr_off: self.nostr_off, legacy_bridges_unreadable: self.legacy_bridges_unreadable,
+            no_space: self.genesis.space.is_some(), verified: self.genesis.progress.as_ref().map(|progress| progress.verified),
+            status_answered: self.status_answered, state: self.state.clone(), wallet_height: self.wallet_height, selected_height: self.selected_height,
+            steps: self.sync_steps.as_ref().map(|steps| steps.marks).unwrap_or_default(),
+            search: self.search.as_ref().map(|search| (search.state.clone(), search.next, search.pieces)),
+            peers: self.peer_discovery.as_ref().map(|peers| (peers.connected, peers.tor)),
+        }
+    }
 }
 
-/// Session summary for one known failure. Only the category and its timeline
-/// are retained here; process output and payment/contact data stay out.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct ReportEntry {
-    pub kind: Kind,
-    pub first_at: u64,
-    /// Start of the latest episode, independent of polling frequency.
-    pub last_at: u64,
-    pub resolved_at: Option<u64>,
-    pub episodes: u32,
-    // Current distinct failures of this kind in the last successful snapshot.
-    // The detail cards can be evicted while a source is unreachable.
-    instances: usize,
-}
-
-/// The helper processes in one line for the error report. Nothing a process
-/// or another wallet wrote goes into it: a phase is one of the known words
-/// or "other", the rest are counts. Only what changes rarely is in it,
-/// so the report does not move under a reader.
-pub(crate) fn services_line(f: &Facts) -> String {
-    fn phase(word: &str) -> &'static str {
-        match word {
-            "none" => "none",
-            "starting" => "starting",
-            "ready" => "ready",
-            "down" => "down",
-            "up" => "up",
-            "listening" => "listening",
-            "failed" => "failed",
-            "" => "unknown",
-            _ => "other",
-        }
-    }
-    let part = |p: &Part| if p.configured {
-        format!("{}, starts {}, failures {}", phase(&p.phase), p.starts, p.failures)
-    } else {
-        "not set up".to_string()
-    };
-    let tor = if f.tor_off { "off" } else if f.onion.configured { phase(&f.onion.phase) } else { "not set up" };
-    format!("chain {}; delivery {}; Tor {tor}", part(&f.chain), part(&f.transport))
-}
-
-/// The troubles of this session, oldest first, no more than `KEPT`.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct Journal {
-    pub(crate) last_ui_failure: Option<u64>,
-    /// The state of the helper processes at the last answer of the host,
-    /// for the error report: fixed words and counts only.
-    pub(crate) services: String,
-    entries: Vec<Entry>,
-    // At most one record per enum variant, regardless of session duration.
-    report: Vec<ReportEntry>,
-    active_count: usize,
-    // New issues waiting for the log reader.
-    fresh: Vec<Trouble>,
-}
-
-/// How many troubles are remembered.
-pub(crate) const KEPT: usize = 24;
-/// How many of them the main screen shows.
-pub(crate) const SHOWN: usize = 3;
-
-impl Journal {
-    #[cfg(any(test, feature = "qa-tools"))]
-    /// A complete snapshot (fixtures and previews).
-    pub(crate) fn note(&mut self, now: u64, current: &[Trouble]) {
-        self.record(now, current, |kind| !kind.is_command());
-    }
-
-    /// Silence from a failed RPC supplies no evidence that its previous
-    /// problem cleared. The two connection choices come from local UI state.
-    pub(crate) fn note_observed(&mut self, now: u64, current: &[Trouble], facts: &Facts) {
-        if facts.answered {
-            self.services = services_line(facts);
-        }
-        // While a failing service is started again it has no reason to give:
-        // the trouble stays the one already written, not a new one each time.
-        let mut current = current.to_vec();
-        for trouble in &mut current {
-            if trouble.detail.is_empty() && matches!(trouble.kind, Kind::ChainFailing | Kind::DeliveryFailing) {
-                if let Some(open) = self.entries.iter().rev().find(|e| e.open && e.trouble.kind == trouble.kind) {
-                    trouble.detail.clone_from(&open.trouble.detail);
-                }
-            }
-        }
-        self.record(now, &current, |kind| match kind {
-            Kind::NoAnswer | Kind::OfflineConnection | Kind::RelayProbeFallback => true,
-            Kind::HistoryRead => facts.history_read.is_some(),
-            Kind::AnchorStorage => facts.answered && facts.checkpoint.gpu_storage_failure.is_some(),
-            Kind::ArchiveStorage => facts.answered && facts.checkpoint.archive_storage_failure.is_some(),
-            Kind::ContactsRead => facts.contacts_read.is_some(),
-            Kind::AutoReceiveSetup | Kind::BranchBudget | Kind::KeysElsewhere => facts.answered && facts.wallet_info_answered,
-            Kind::NotSent => facts.answered && facts.chain.phase == "ready",
-            Kind::DeliveryProblem | Kind::RelaysPartly => facts.answered && (facts.nostr_off || !facts.transport.configured
-                || facts.transport.phase == "ready"),
-            Kind::AddressTor | Kind::AddressQuiet | Kind::TorSend => facts.answered
-                && (!facts.onion.configured || !facts.onion.phase.is_empty()),
-            Kind::PaymentCommand | Kind::MessageSend => false,
-            Kind::NoPeers | Kind::SyncStalled => Watch::observed(facts),
-            _ => facts.answered,
-        });
-    }
-
-    /// A payment/message command has a result only when explicitly attempted.
-    pub(crate) fn operation(&mut self, now: u64, kind: Kind, failed: bool) {
-        debug_assert!(kind.is_command());
-        let result = Trouble { kind, detail: String::new() };
-        self.record(now, if failed { std::slice::from_ref(&result) } else { &[] }, |k| k == kind);
-    }
-
-    fn record(&mut self, now: u64, current: &[Trouble], observed: impl Fn(Kind) -> bool) {
-        for entry in &mut self.entries {
-            if entry.open && observed(entry.trouble.kind) && !current.contains(&entry.trouble) {
-                entry.open = false;
-            }
-        }
-        for row in &mut self.report {
-            if row.resolved_at.is_none() && observed(row.kind) && !current.iter().any(|t| t.kind == row.kind) {
-                row.resolved_at = Some(now.max(row.last_at));
-            }
-        }
-        for trouble in current {
-            if !self.entries.iter().any(|e| e.open && &e.trouble == trouble) {
-                self.entries.push(Entry { at: now, trouble: trouble.clone(), open: true });
-                if self.fresh.len() < KEPT { self.fresh.push(trouble.clone()); }
-            }
-            if trouble.kind == Kind::OfflineConnection {
-                continue; // The owner chose to use saved data.
-            }
-            if let Some(row) = self.report.iter_mut().find(|r| r.kind == trouble.kind) {
-                if let Some(end) = row.resolved_at.take() {
-                    row.last_at = now.max(end);
-                    row.episodes = row.episodes.saturating_add(1);
-                }
-            } else {
-                self.report.push(ReportEntry {
-                    kind: trouble.kind, first_at: now, last_at: now, resolved_at: None, episodes: 1,
-                    instances: 0,
-                });
-            }
-        }
-        for row in &mut self.report {
-            if observed(row.kind) || current.iter().any(|t| t.kind == row.kind) {
-                row.instances = self.entries.iter().filter(|e| e.open && e.trouble.kind == row.kind).count();
-            }
-        }
-        self.active_count = self.report.iter().filter(|row| row.kind.needs_owner())
-            .fold(0, |count, row| count.saturating_add(row.instances));
-        self.trim_entries();
-    }
-
-    fn trim_entries(&mut self) {
-        let mut extra = self.entries.len().saturating_sub(KEPT);
-        if extra == 0 { return; }
-        // Retire old closed cards first.
-        self.entries.retain(|entry| {
-            if extra > 0 && !entry.open {
-                extra = extra.saturating_sub(1);
-                return false;
-            }
-            true
-        });
-        if extra == 0 { return; }
-        // More than KEPT simultaneous failures. Preserve the most recent
-        // representative of each kind so its action remains reachable.
-        let mut protected = Vec::new();
-        for (index, entry) in self.entries.iter().enumerate().rev() {
-            if !protected.iter().any(|(kind, _)| kind == &entry.trouble.kind) {
-                protected.push((entry.trouble.kind, index));
-                if protected.len() == KEPT { break; }
-            }
-        }
-        let mut index = 0usize;
-        self.entries.retain(|_| {
-            let keep = extra == 0 || protected.iter().any(|(_, i)| *i == index);
-            index = index.saturating_add(1);
-            if !keep { extra = extra.saturating_sub(1); }
-            keep
-        });
-    }
-
-    /// Drain issues that began since the previous read.
-    pub(crate) fn take_fresh(&mut self) -> Vec<Trouble> {
-        std::mem::take(&mut self.fresh)
-    }
-
-    /// Unresolved first, most recent change first within either group.
-    pub(crate) fn report(&self) -> Vec<&ReportEntry> {
-        let mut rows: Vec<_> = self.report.iter().collect();
-        rows.sort_by_key(|r| (r.resolved_at.is_some(), std::cmp::Reverse(r.resolved_at.unwrap_or(r.last_at))));
-        rows
-    }
-
-    /// The newest first.
-    pub(crate) fn newest(&self) -> impl Iterator<Item = &Entry> {
-        self.entries.iter().rev().take(SHOWN)
-    }
-
-    /// A resolved problem can be newer than one that still needs attention.
-    pub(crate) fn featured(&self) -> Option<&Entry> {
-        self.entries.iter().rev().find(|entry| entry.open).or_else(|| self.entries.last())
-    }
-
-    pub(crate) fn len(&self) -> usize {
-        self.entries.len()
-    }
-
-    /// What the header says instead of "Everything works": the newest problem
-    /// that needs the owner, or that the owner chose to stay offline.
-    pub(crate) fn headline(&self) -> Option<Kind> {
-        let open = |wanted: fn(Kind) -> bool| self.entries.iter().rev()
-            .find(|entry| entry.open && wanted(entry.trouble.kind)).map(|entry| entry.trouble.kind);
-        open(Kind::needs_owner).or_else(|| open(|kind| kind == Kind::OfflineConnection))
-    }
-
-    /// The current count is independent of the retained session history.
-    pub(crate) fn active_count(&self) -> usize {
-        self.active_count
-    }
-}
+#[cfg(test)]
+pub(crate) fn services_line(f: &Facts) -> String { fly_ui_rules::trouble::services_line(&f.signs()) }
 
 #[cfg(test)]
 mod tests;

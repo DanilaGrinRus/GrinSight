@@ -1,4 +1,4 @@
-//! 0.5.3 (D7): signs outside the letters (box drawing «╙╓», a heart, a smile)
+//! Signs outside the letters (box drawing «╙╓», a heart, a smile)
 //! typed with Alt and the number pad get into a message and are drawn.
 
 use slint::platform::software_renderer::MinimalSoftwareWindow;

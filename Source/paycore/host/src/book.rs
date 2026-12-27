@@ -1,4 +1,4 @@
-//! 0.5.2: sealing the owner's contact book with a password of its own.
+//! Sealing the owner's contact book with a password of its own.
 //!
 //! A book with conversations holds private words and amounts, so the window
 //! may ask for it to be sealed before it is written where the owner chooses.

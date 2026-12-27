@@ -19,14 +19,14 @@ export struct ChatLine {
     warn: bool,
     // O75: 0 a message, 1 a payment to the contact (`text` says it, `state`
     // where it is), 2 the day the lines below it are of
-    // 0.5.2: 3 an invitation to GlauxMail (`text` is the invitation)
-    // 0.5.2B: 4 a request for GRIN still open, 5 one paid, declined or
+    // 3 an invitation to GlauxMail (`text` is the invitation)
+    // 4 a request for GRIN still open, 5 one paid, declined or
     // cancelled (`text` says it, `state` where it is, `link` is the request)
     kind: int,
     link: string,
 }
 
-// 0.5.2B: the answers to a request for GRIN in a conversation; the program
+// The answers to a request for GRIN in a conversation; the program
 // knows whose conversation it is.
 export global PayRequest {
     callback pay(string);
@@ -36,7 +36,7 @@ export global PayRequest {
 
 export enum PaymentPhase { none, cancelled, syncing, recorded, review, sign, signing, tor-failed, relayed, queued, reply, issuer, accepted, broadcast, confirming, abandoned, invoice, reply-saved, pending, found, external, copied }
 
-// 0.6.0: one step of a payment's way. state: 0 ahead, 1 done, 2 under way
+// One step of a payment's way. state: 0 ahead, 1 done, 2 under way
 // and the owner's move, 3 under way and somebody else is waited for, 4 the
 // step the payment stopped at.
 export struct PaymentStep { text: string, state: int }
@@ -81,13 +81,13 @@ export struct OpLine {
     cancelled: bool,
     // An unsigned payment which the owner can cancel.
     cancel: bool,
-    // 0.5.2B: the day it belongs to, as the feed groups it ("Today", a date,
+    // The day it belongs to, as the feed groups it ("Today", a date,
     // "Under way" for one not in a block yet)
     day: string,
     // An earlier row of this day already heads the same direction.
     continues-day: bool,
     continues-contact-day: bool,
-    // 0.5.3B: sent over Tor and not taken there: «retry» and «show the text»
+    // Sent over Tor and not taken there: «retry» and «show the text»
     tor-failed: bool,
     retry-pending: bool,
     retry-note: string,
@@ -117,13 +117,13 @@ export component PaymentDiagnostics inherits Rectangle {
                 root.phase == PaymentPhase.syncing ? @tr("Wait for the wallet to finish checking the chain.") :
                 root.phase == PaymentPhase.recorded ? @tr("Recorded on chain. No further action needed.") :
                 root.phase == PaymentPhase.review ? @tr("Check the chain and confirm with the other party before repeating this payment.") :
-                root.phase == PaymentPhase.sign ? @tr("Reply received. Review and sign it in the wallet.") :
-                root.phase == PaymentPhase.signing ? @tr("Reply received. Keep the wallet unlocked for signing.") :
+                root.phase == PaymentPhase.sign ? @tr("Reply received. Review and confirm the payment in the wallet.") :
+                root.phase == PaymentPhase.signing ? @tr("Reply received. Keep the wallet unlocked until the payment is confirmed by you or by the wallet.") :
                 root.phase == PaymentPhase.tor-failed ? @tr("Check Tor, then retry the same payment or share its Slatepack.") :
                 root.phase == PaymentPhase.relayed ? @tr("Delivery acknowledged. Waiting for the recipient to reply.") :
                 root.phase == PaymentPhase.queued ? @tr("Waiting for delivery confirmation. Check the connection.") :
                 root.phase == PaymentPhase.reply ? @tr("Waiting for a reply. For manual payments, exchange Slatepacks with the recipient.") :
-                root.phase == PaymentPhase.issuer ? @tr("Make sure the invoice issuer has your signed reply.") :
+                root.phase == PaymentPhase.issuer ? @tr("Make sure the invoice issuer has your reply.") :
                 root.phase == PaymentPhase.accepted ? @tr("A node accepted the transaction. Wait for inclusion in a block.") :
                 root.phase == PaymentPhase.broadcast ? @tr("No broadcast receipt yet. Check connectivity before taking further action.") :
                 root.phase == PaymentPhase.confirming ? @tr("In a block. Wait for the wallet to confirm receipt.") :
@@ -203,7 +203,7 @@ export component ChatBox inherits VerticalLayout {
     }
     out property <bool> has-draft: root.draft != "";
     private property <string> submitted;
-    // 0.4.9A: the newest message stays in view. The binding of the scroll
+    // The newest message stays in view. The binding of the scroll
     // position is gone once the owner scrolls by hand, so it is set again:
     // always after the owner's own message, after another one only when the
     // conversation was at its end already (reading older lines is not broken).
@@ -346,7 +346,7 @@ export component ChatBox inherits VerticalLayout {
                             }
                         }
                     }
-                    // 0.5.2: an invitation to a direct channel, sent as a message
+                    // An invitation to a direct channel, sent as a message
                     if l.kind == 3: Rectangle {
                         max-width: list.width * 0.9;
                         border-radius: Theme.corner(12px);
@@ -375,7 +375,7 @@ export component ChatBox inherits VerticalLayout {
                             }
                         }
                     }
-                    // 0.5.2B: a request for GRIN: the payer pays or declines, the one who asked can cancel
+                    // A request for GRIN: the payer pays or declines, the one who asked can cancel
                     if l.kind == 4 || l.kind == 5: Rectangle {
                         max-width: list.width * 0.9;
                         border-radius: Theme.corner(12px);
@@ -559,7 +559,7 @@ export component ContactPhraseFeedback inherits Text {
         : root.phrase == 5 ? @tr("The phrase check is unavailable")
         : root.phrase == 6 ? @tr("Both wallets need a Nostr key and a Grin address. Save the contact’s two details before checking.")
         : "";
-    color: root.phrase == 3 ? #FF786F : root.phrase <= 2 ? Theme.muted : Theme.warn;
+    color: root.phrase == 3 ? Theme.danger-strong : root.phrase <= 2 ? Theme.muted : Theme.warn;
     font-size: 13px;
     wrap: word-wrap;
     min-width: 0px;
@@ -567,7 +567,7 @@ export component ContactPhraseFeedback inherits Text {
     accessible-label: root.text;
 }
 
-// 0.5.2: after the automatic check matched, the wallet offers the owner to
+// After the automatic check matched, the wallet offers the owner to
 // confirm it; "Later" puts it off for this contact until the app restarts
 export component ContactConfirmOffer inherits VerticalLayout {
     in property <int> phrase;
@@ -595,7 +595,7 @@ export component ContactConfirmOffer inherits VerticalLayout {
 
 export component ContactCheckAction inherits Rectangle {
     in property <int> phrase;
-    // 0.5.2: the shield says what is known: details matched, or confirmed
+    // The shield says what is known: details matched, or confirmed
     in property <bool> checked;
     callback compare();
     private property <bool> active-result: root.phrase == 1 || root.phrase == 3;
@@ -606,7 +606,7 @@ export component ContactCheckAction inherits Rectangle {
         size: S;
         accessible-label: root.phrase == 1 ? @tr("Checking the phrase…") : @tr("check code does not match — check the address");
         enabled: root.phrase != 1;
-        ink: root.phrase == 1 ? Theme.muted : #FF786F;
+        ink: root.phrase == 1 ? Theme.muted : Theme.danger-strong;
         clicked => { if root.phrase != 1 { root.compare(); } }
     }
     if !root.active-result: IconBtn {
@@ -707,7 +707,7 @@ export component ChatPage inherits Rectangle {
                     min-width: 0px;
                     spacing: 2px;
                     Text { text: root.name; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
-                    if root.show-manual-check && root.mismatch: Text { text: "! " + @tr("check code does not match — check the address"); color: #FF786F; font-size: 12px; overflow: elide; }
+                    if root.show-manual-check && root.mismatch: Text { text: "! " + @tr("check code does not match — check the address"); color: Theme.danger-strong; font-size: 12px; overflow: elide; }
                     if root.show-manual-check && root.checked && !root.mismatch: Text {
                         text: "✓ " + @tr("Contact verified");
                         color: Theme.state-ok;
@@ -961,7 +961,7 @@ export component OpsPage inherits Rectangle {
     callback unhide();
     callback settings();
     callback lock();
-    // 0.5.3B «Journal»: the tiles, and a payment Tor did not take sent again
+    // The tiles, and a payment Tor did not take sent again
     in property <string> came;
     in property <string> went;
     in property <int> under-way;
@@ -1046,7 +1046,7 @@ export component OpsPage inherits Rectangle {
                 }
             }
         }
-        // 0.5.3B: four tiles: 30 days in, 30 days out, under way, hidden
+        // Four tiles: 30 days in, 30 days out, under way, hidden
         if root.wide: HorizontalLayout {
             spacing: 12px;
             Rectangle {
@@ -1158,7 +1158,7 @@ export component OpsPage inherits Rectangle {
                         alignment: start;
                         if root.ops.length == 0: Muted { text: root.hidden-count > 0 ? @tr("Everything is hidden") : @tr("No payments yet"); }
                         for op[i] in root.ops: VerticalLayout {
-                            // 0.5.3B: a line with the day where the day changes
+                            // A line with the day where the day changes
                             // under a filter the day is named by its first line that is seen (audit 30 A1)
                             if root.seen(op) && op.day != "" && (i == 0 || root.ops[i - 1].day != op.day || (!root.seen(root.ops[i - 1]) && root.heads-day(i, root.filter, root.who, root.query))): HorizontalLayout {
                                 padding-top: 12px;
@@ -1303,7 +1303,7 @@ export component ProfileTransferSheet inherits Sheet {
     in property <string> error;
     in property <string> done-note;
     in-out property <string> path;
-    // 0.5.9: 0 saves a new file, 1 checks one that is there
+    // 0 saves a new file, 1 checks one that is there
     in-out property <int> mode;
     // what the check found: the lines to show, and whether the file is of another wallet
     in property <[string]> found;
@@ -1426,7 +1426,7 @@ export component SecuritySheet inherits Sheet {
     in property <string> done-note;
     callback change(string, string, string);
     callback words(string);
-    // 0.5.3: the name of this wallet, kept by the window only
+    // The name of this wallet, kept by the window only
     in-out property <string> wallet-label;
     callback rename(string);
     // deleting the wallet: the password and the owner's word that the 24
@@ -1611,7 +1611,7 @@ export component SecuritySheet inherits Sheet {
     if root.done-note != "": Text { text: root.done-note; color: Theme.accent; font-size: 14px; wrap: word-wrap; }
 }
 
-// 0.5.2: the message key, kept with recovery: shown for the password, or
+// The message key, kept with recovery: shown for the password, or
 // brought from another wallet. A page never captured, like the 24 words.
 export component MessageKeySheet inherits Sheet {
     in property <bool> busy;
@@ -1689,7 +1689,7 @@ export component WordsSheet inherits Sheet {
     if root.copied: Text { text: Theme.caution + @tr("Other apps can read the clipboard. GrinSight clears it after one minute if the words are still there."); color: Theme.warn; font-size: 14px; wrap: word-wrap; }
 }
 
-// 0.5.0: the secret of the message key, shown for the password; closing the
+// The secret of the message key, shown for the password; closing the
 // window drops it. A page never captured, like the 24 words.
 export component KeySheet inherits Sheet {
     in property <string> key;
@@ -1731,7 +1731,7 @@ export component OwnSheet inherits Sheet {
 }
 
 // How Tor is reached: directly, or through bridges where Tor is blocked.
-// 0 directly, 1 built-in obfs4, 2 Snowflake, 3 custom lines, 4 WebTunnel.
+// 0 directly, 1 built-in obfs4, 2 Snowflake, 3 custom lines, 4 WebTunnel, 5 meek.
 export component TorSheet inherits Sheet {
     in-out property <int> mode;
     in-out property <string> own;
@@ -1740,7 +1740,7 @@ export component TorSheet inherits Sheet {
     in property <string> error;
     in property <string> done-note;
     callback save(int, string);
-    // 0.4.9A: with the wallet open, the Nostr relays are the second tab
+    // With the wallet open, the Nostr relays are the second tab
     in property <bool> with-nostr;
     callback to-nostr();
     title: root.with-nostr ? @tr("Network: Tor and Nostr") : @tr("How Tor is reached");
@@ -1778,11 +1778,15 @@ export component TorSheet inherits Sheet {
             text: "Snowflake"; selected: root.mode == 2; clicked => { root.pick-mode(2); }
         }
         tunnel-mode := Segment {
-            row: root.split-ways ? 1 : 0; col: root.split-ways ? 0 : 3; colspan: root.split-ways ? 3 : 1;
+            row: root.split-ways ? 1 : 0; col: root.split-ways ? 0 : 3; colspan: root.split-ways ? 2 : 1;
             text: "WebTunnel"; selected: root.mode == 4; clicked => { root.pick-mode(4); }
         }
+        Segment {
+            row: root.split-ways ? 1 : 0; col: root.split-ways ? 2 : 4; colspan: root.split-ways ? 2 : 1;
+            text: "meek"; selected: root.mode == 5; clicked => { root.pick-mode(5); }
+        }
         custom-mode := Segment {
-            row: root.split-ways ? 1 : 0; col: root.split-ways ? 3 : 4; colspan: root.split-ways ? 3 : 1;
+            row: root.split-ways ? 1 : 0; col: root.split-ways ? 4 : 5; colspan: root.split-ways ? 2 : 1;
             text: @tr("My own"); wrap-label: true; selected: root.mode == 3; clicked => { root.pick-mode(3); }
         }
     }
@@ -1791,6 +1795,7 @@ export component TorSheet inherits Sheet {
         text: root.mode == 0 ? @tr("Directly — the ordinary way")
             : root.mode == 1 ? @tr("Through built-in obfs4 bridges — the first thing to try")
             : root.mode == 2 ? @tr("Through Snowflake — when obfs4 does not get through")
+            : root.mode == 5 ? @tr("Through meek — very slow, when nothing else gets through")
             : root.mode == 4 && ConnectionCheck.managed ? @tr("Saved bridges fill the empty field automatically. Check the connection to use them. If the field is empty, the check requests bridges from the Tor Project.")
             : root.mode == 4 ? @tr("Request WebTunnel bridges at bridges.torproject.org. Paste one complete line per bridge, including url=https://…")
             : @tr("One bridge a line, as Tor gives them. Fresh ones: bridges.torproject.org, or the Telegram bot @GetBridgesBot.");
@@ -1827,7 +1832,7 @@ export component TorSheet inherits Sheet {
     }
     if root.mode == 3 || root.mode == 4: TextBox { label: @tr("My bridges"); hint: root.mode == 4 ? "webtunnel … url=https://…" : "obfs4 203.0.113.7:443 0123…CDEF cert=… iat-mode=0"; text <=> root.own; box-height: 84px; }
     if root.mode != 0 && !root.has-program: Text { text: @tr("The Tor bridge helper (lyrebird) is missing from this build."); color: Theme.warn; font-size: 13px; wrap: word-wrap; }
-    // 0.4.9A: the chain syncs directly unless the owner asks for Tor here;
+    // The chain syncs directly unless the owner asks for Tor here;
     // payments and messages use Tor either way
     if root.with-nostr && ConnectionCheck.managed && ConnectionCheck.uses-tor && ConnectionCheck.route-profile == 0: chain-sync-tor := WalletCheckBox {
         text: @tr("Sync the Grin chain through Tor too");

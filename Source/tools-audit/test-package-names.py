@@ -96,8 +96,8 @@ def linux_names(release):
     ]), release)
 
 
-def macos_names(release):
-    naming = lines("build-macos.sh", r"(package_mark=|\[\[ .*package_mark=|DMG=)")
+def macos_names(release, script="build-macos.sh"):
+    naming = lines(script, r"(package_mark=|\[\[ .*package_mark=|DMG=)")
     return shell_names("\n".join([
         "set -euo pipefail", "VER=9.9.9 mac_target=macos-arm64 OUT=out", *naming,
         'printf "%s\\n" "${DMG#out/}"',
@@ -161,9 +161,10 @@ class PackageNames(unittest.TestCase):
 
     @unittest.skipUnless(BASH, "needs bash")
     def test_macos(self):
-        for release in (True, False):
-            with self.subTest(release=release):
-                self.check(macos_names(release), release, ["GrinSight-9.9.9-macos-arm64.dmg"])
+        for script in ("build-macos.sh", "build-macos-swiftui.sh"):
+            for release in (True, False):
+                with self.subTest(script=script, release=release):
+                    self.check(macos_names(release, script), release, ["GrinSight-9.9.9-macos-arm64.dmg"])
 
 
 if __name__ == "__main__":

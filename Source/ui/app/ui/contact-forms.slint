@@ -673,7 +673,7 @@ export component ContactSheet inherits Sheet {
     init => { if root.name != "" || root.npub != "" || root.address != "" { root.by-hand = true; } }
     private property <bool> form: root.editing || root.card-filled || root.by-hand || root.duplicate != "";
     private property <bool> other-ways;
-    // 0.5.0: the files of the wallet's folder a card can be taken from
+    // The files of the wallet's folder a card can be taken from
     private property <bool> card-picking: false;
     private property <[string]> card-files;
     in property <bool> card-filled;
@@ -705,7 +705,7 @@ export component ContactSheet inherits Sheet {
     in-out property <string> name;
     in-out property <string> npub;
     in-out property <string> address;
-    // 0.5.0: opened to compare the check code: the check is the whole window,
+    // Opened to compare the check code: the check is the whole window,
     // the fields of the contact are one press away
     in-out property <bool> comparing;
     private property <bool> check-only: root.comparing && root.editing;
@@ -751,7 +751,7 @@ export component ContactSheet inherits Sheet {
             clicked => { root.other-ways = !root.other-ways; root.card-picking = false; }
         }
     }
-    // 0.5.0: a card someone saved as a file and passed on, from the wallet's folder
+    // A card someone saved as a file and passed on, from the wallet's folder
     if !root.editing && root.other-ways && Files.reachable: Btn {
         size: S;
         text: root.card-picking ? @tr("Close the list") : @tr("From a file");
@@ -872,7 +872,7 @@ export component ContactSheet inherits Sheet {
                 font-weight: 700;
                 wrap: word-wrap;
             }
-            // 0.5.2: the automatic check passed; the owner confirms it in one step
+            // The automatic check passed; the owner confirms it in one step
             if root.can-compare && !root.checked && !root.mismatch-reported && root.phrase == 2: Rectangle {
                 border-radius: Theme.corner(10px);
                 border-width: 1px;

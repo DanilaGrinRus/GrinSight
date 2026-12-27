@@ -1,5 +1,6 @@
 //! Keep the displayed fee tied to the entered amount, flags and inputs.
 use super::{amount, amount_error, chosen_params, client, fill, json, say, sheet_error, spawn, tr, with, App, ComponentHandle, SharedString, Value, QUICK, REFRESH};
+use fly_ui_rules::send::{limit_precision, memo_amount, memo_matches, share_amount, Quote, FULL_SHARE};
 use std::time::{Duration, Instant};
 
 #[derive(Clone, PartialEq, Eq)]
@@ -35,31 +36,6 @@ impl Request {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-struct Quote {
-    entered: u64,
-    amount: u64,
-    fee: u64,
-    debit: u64,
-}
-
-impl Quote {
-    fn read(value: &Value, request: &Request) -> Option<Self> {
-        let number = |key| value.get(key).and_then(Value::as_str)?.parse::<u64>().ok();
-        let quote = Self { entered: number("entered")?, amount: number("amount")?, fee: number("fee")?, debit: number("debit")? };
-        let entered = if request.includes_fee { quote.debit } else { quote.amount };
-        if quote.amount == 0
-            || quote.amount.checked_add(quote.fee) != Some(quote.debit)
-            || entered != quote.entered
-            || entered > request.entered
-            || (entered != request.entered && !request.auto_fee)
-        {
-            return None;
-        }
-        Some(quote)
-    }
-}
-
 #[derive(Default)]
 pub(super) struct Preview {
     requested: Option<Request>,
@@ -87,56 +63,6 @@ pub(super) fn attach(app: &App) {
         // Start immediately. read() already coalesces intermediate edits.
         if let Some(app) = weak.upgrade() { update(&app, false); }
     });
-}
-
-fn limit_precision(typed: &str) -> String {
-    let mut after_separator = false;
-    let mut digits = 0u8;
-    typed.chars().filter(|ch| {
-        if matches!(*ch, '.' | ',') {
-            after_separator = true;
-        }
-        if after_separator && ch.is_ascii_digit() {
-            digits = digits.saturating_add(1);
-            return digits <= 9;
-        }
-        true
-    }).collect()
-}
-
-/// 0.5.3: a MEMO of an exchange such as Gate: the decimals of the amount,
-/// one to nine digits (GRIN has nine places).
-fn memo_digits(memo: &str) -> Option<&str> {
-    let memo = memo.trim();
-    (1..=9).contains(&memo.len()).then_some(memo).filter(|m| m.bytes().all(|b| b.is_ascii_digit()))
-}
-
-/// The amount with the whole GRIN as typed and the MEMO as its decimals;
-/// empty when the MEMO cannot be decimals of a GRIN amount.
-fn memo_amount(amount: &str, memo: &str) -> String {
-    let Some(memo) = memo_digits(memo) else { return String::new() };
-    let whole = amount.trim().split(['.', ',']).next().unwrap_or("")
-        .replace([' ', '\u{00A0}', '\u{202F}'], "");
-    if !whole.bytes().all(|b| b.is_ascii_digit()) { return String::new(); }
-    let whole = whole.trim_start_matches('0');
-    format!("{}.{memo}", if whole.is_empty() { "0" } else { whole })
-}
-
-/// Whether the decimals of the amount are exactly the MEMO, digit for digit.
-fn memo_matches(amount: &str, memo: &str) -> bool {
-    let Some(memo) = memo_digits(memo) else { return false };
-    let mut parts = amount.trim().splitn(2, ['.', ',']);
-    let whole = parts.next().unwrap_or("");
-    let decimals = parts.next().unwrap_or("");
-    !whole.is_empty() && whole.bytes().all(|b| b.is_ascii_digit()) && decimals == memo
-}
-
-const FULL_SHARE: u64 = 100 * fly_safe_display::NANO;
-
-fn share_amount(available: u64, share: u64) -> Option<u64> {
-    if share > FULL_SHARE { return None; }
-    let product = u128::from(available).checked_mul(u128::from(share))?;
-    u64::try_from(product.checked_div(u128::from(FULL_SHARE))?).ok()
 }
 
 fn use_share(app: &App, typed: &str) -> bool {
@@ -263,7 +189,7 @@ fn read(app: &App) {
             return;
         }
         let quote = match result {
-            Ok(value) => Quote::read(&value, &request),
+            Ok(value) => Quote::read(&value, request.entered, request.includes_fee, request.auto_fee),
             Err(error) => {
                 with(|f| f.send_fee.retry_after = Instant::now().checked_add(REFRESH));
                 return clear(app, &say(&error));
@@ -330,15 +256,6 @@ pub(super) fn approve(app: &App, entered: u64, params: &mut Value) -> bool {
 
 #[cfg(test)]
 #[test]
-fn quote_rejects_numbers_that_do_not_match_the_form() {
-    let request = Request { entered: 1_000, inputs: None, includes_fee: true, auto_fee: true, retry: None };
-    let result = json!({"entered": "1000", "amount": "850", "fee": "150", "debit": "1000"});
-    assert_eq!(Quote::read(&result, &request), Some(Quote { entered: 1_000, amount: 850, fee: 150, debit: 1_000 }));
-    assert_eq!(Quote::read(&result, &Request { includes_fee: false, ..request.clone() }), None);
-    assert_eq!(Quote::read(&result, &Request { entered: 2_000, auto_fee: false, ..request }), None);
-}
-
-#[test]
 fn fee_edits_invalidate_the_previous_result_without_waiting() -> Result<(), Box<dyn std::error::Error>> {
     crate::keys_tests::window()?;
     let app = App::new()?;
@@ -392,39 +309,4 @@ fn failed_quote_does_not_stall_an_unchanged_form() {
     assert!(!preview.covers(Some(&request), retry_after.unwrap_or(now)));
     preview.reading = true;
     assert!(preview.covers(Some(&request), retry_after.unwrap_or(now)));
-}
-
-#[test]
-fn limits_only_the_fraction_of_a_typed_or_pasted_amount() {
-    assert_eq!(limit_precision("05"), "05");
-    assert_eq!(limit_precision("0005"), "0005");
-    assert_eq!(limit_precision("0,1325124855"), "0,132512485");
-    // 0.5.3: Gate's MEMO is the decimals of the amount
-    assert_eq!(memo_amount("10", "722413"), "10.722413");
-    assert_eq!(memo_amount("10.5", "722413"), "10.722413");
-    assert_eq!(memo_amount("", "722413"), "0.722413");
-    assert_eq!(memo_amount("010", "1598438"), "10.1598438");
-    assert_eq!(memo_amount("10", "1234567890"), "", "ten digits do not fit nine places");
-    assert_eq!(memo_amount("10", "72a413"), "");
-    assert_eq!(memo_amount("1a2", "123"), "");
-    assert_eq!(memo_amount("10\u{202F}001.00", "03"), "10001.03");
-    assert!(memo_matches("10.722413", "722413"));
-    assert!(memo_matches("10,722413", "722413"));
-    assert!(!memo_matches("10.7224130", "722413"), "a zero more is another amount to the exchange's eye");
-    assert!(!memo_matches("10.72241", "722413"));
-    assert!(!memo_matches(".722413", "722413"));
-    assert!(!memo_matches("10.722413", ""));
-    assert_eq!(limit_precision("12 345.12345678961"), "12 345.123456789");
-    assert_eq!(limit_precision("123456789012"), "123456789012");
-    assert_eq!(limit_precision("1.1234567890e3"), "1.123456789e");
-}
-
-#[test]
-fn balance_shares_round_down_to_a_nanogrin() {
-    let balance = 8_312_879_942;
-    assert_eq!(share_amount(balance, 10 * fly_safe_display::NANO), Some(831_287_994));
-    assert_eq!(share_amount(balance, 25 * fly_safe_display::NANO), Some(2_078_219_985));
-    assert_eq!(share_amount(11, 37_500_000_000), Some(4));
-    assert_eq!(share_amount(u64::MAX, FULL_SHARE), Some(u64::MAX));
-    assert_eq!(share_amount(balance, FULL_SHARE.saturating_add(1)), None);
 }

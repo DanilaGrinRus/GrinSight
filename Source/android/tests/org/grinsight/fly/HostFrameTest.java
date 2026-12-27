@@ -20,6 +20,12 @@ final class HostFrameTest {
         frame.write("{\"jsonrpc\":\"2.0\",\"method\":\"paycore.event\",\"params\":{\"source\":\"board\"}}"
                 .getBytes(StandardCharsets.UTF_8));
         assert frame.isWalletEvent();
+        assert !frame.isChainEvent();
+        for (String params : new String[] {"{\"source\":\"chain\",\"event\":{}}", "{\"event\":{},\"source\":\"chain\"}"}) {
+            frame.reset();
+            frame.write(("{\"jsonrpc\":\"2.0\",\"method\":\"paycore.event\",\"params\":" + params + "}").getBytes(StandardCharsets.UTF_8));
+            assert frame.isChainEvent();
+        }
         InputStream last = frame.readBuffer();
         frame.close();
         for (int b; (b = last.read()) >= 0;) assert b == 0;

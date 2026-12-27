@@ -1,4 +1,4 @@
-//! 0.5.8: a card of a contact already saved is an update of that record, and
+//! A card of a contact already saved is an update of that record, and
 //! the owner is told so before accepting it: which issue replaces which, and
 //! what differs. The host says this; the window only puts it in words.
 use super::*;

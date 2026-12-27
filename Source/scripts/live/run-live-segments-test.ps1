@@ -20,8 +20,8 @@
 # A request a node will not answer is ignored by it: "no answer" for a height means that node does not
 # give that height.
 #
-# Run from any folder:
-#   powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-segments-test.ps1
+# Run from the checkout:
+#   powershell -ExecutionPolicy Bypass -File Source\scripts\live\run-live-segments-test.ps1
 # The test network:  ... -Network test        (it can run while another live test is going on the main
 #                    network, and the other way round: the two networks have different nodes)
 # Nodes of your own: ... -Peer 34.29.132.45:3414

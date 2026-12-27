@@ -1,4 +1,4 @@
-//! 0.5.3 (D4): a new wallet made in a small window over the open one.
+//! A new wallet made in a small window over the open one.
 //!
 //! The new wallet's own process is started beside the open wallet's, for
 //! the next free folder; it makes the wallet, gives its words, takes three
@@ -95,7 +95,7 @@ pub(super) fn wire(app: &App) {
     window.on_by_words(move || {
         let Some(app) = weak.upgrade() else { return };
         close(&app);
-        // 0.5.3B: a free folder, and there the page of restoring from the words
+        // A free folder, and there the page of restoring from the words
         with(|f| f.switch_to = Some((0, OpenMode::Restore)));
         app.invoke_leave();
     });

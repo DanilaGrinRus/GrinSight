@@ -2,14 +2,28 @@
 use std::net::SocketAddr;
 
 pub(crate) const BUILT_IN: &str = include_str!("../../ui/app/tor/pt_config.json");
+/// Lists newer than the bundle's, and the meek bridge with its fingerprint:
+/// see `ui/app/tor/README.md`.
+const NEWER: &str = include_str!("../../ui/app/tor/newer_bridges.json");
 pub(crate) const HEAD: &str = "# GrinSight: ";
 pub(crate) const MAX_LINES: usize = 32;
 pub(crate) const MAX_LINE: usize = 2048;
 
-/// The built-in bridges of one kind (`obfs4`, `snowflake`).
+/// The built-in bridges of one kind (`obfs4`, `snowflake`, `meek`).
 pub(crate) fn built_in(kind: &str) -> Vec<String> {
-    let Ok(all) = serde_json::from_str::<serde_json::Value>(BUILT_IN) else { return Vec::new() };
-    let lines = all.get("bridges").and_then(|b| b.get(kind)).and_then(|k| k.as_array()).cloned().unwrap_or_default();
+    let newer = listed(NEWER, "", kind);
+    if newer.is_empty() { listed(BUILT_IN, "/bridges", kind) } else { newer }
+}
+
+/// Whether these are the built-in bridges of one kind, as they are now or
+/// as the bundle has them: a choice saved earlier keeps its name.
+pub(crate) fn is_built_in(kind: &str, lines: &[&str]) -> bool {
+    !lines.is_empty() && (*lines == *built_in(kind) || *lines == *listed(BUILT_IN, "/bridges", kind))
+}
+
+fn listed(text: &str, place: &str, kind: &str) -> Vec<String> {
+    let Ok(all) = serde_json::from_str::<serde_json::Value>(text) else { return Vec::new() };
+    let lines = all.pointer(place).and_then(|b| b.get(kind)).and_then(|k| k.as_array()).cloned().unwrap_or_default();
     lines.iter().filter_map(|l| l.as_str()).filter(|l| looks_like_a_bridge(l)).map(str::to_string).collect()
 }
 
@@ -70,6 +84,7 @@ pub(crate) fn is_webtunnel_bridge(line: &str) -> bool {
         && url::Url::parse(endpoint).is_ok_and(|url| url.has_host() && url.fragment().is_none() && url.port() != Some(0))
 }
 
-pub(crate) fn uses_snowflake(text: &str) -> bool {
-    bridge_lines(text).any(|line| transport_name(line) == Some("snowflake"))
+/// Snowflake and meek take minutes to bring Tor up.
+pub(crate) fn starts_slowly(text: &str) -> bool {
+    bridge_lines(text).any(|line| matches!(transport_name(line), Some("snowflake" | "meek_lite")))
 }

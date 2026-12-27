@@ -23,7 +23,7 @@ fn spending_buttons_wait_and_only_the_user_initiates_signing() -> Result<(), Box
     app.show()?;
     app.window().set_size(slint::PhysicalSize::new(1200, 900));
     let calls = Rc::new(Cell::new(0_u32));
-    for (sheet, label) in [(3, "Sign and send"), (10, "Sign the payment")] {
+    for (sheet, label) in [(3, "Confirm and send"), (10, "Confirm the payment")] {
         let observed = calls.clone();
         if sheet == 3 {
             app.on_sign(move || observed.set(observed.get().saturating_add(1)));
@@ -196,7 +196,7 @@ fn a_signature_asked_while_a_block_comes_in_is_made_when_the_block_is_in() -> Re
     said(&app, SigningWait::Ready, chain("at_tip", 119, 119));
     assert!(pending().is_none());
     assert!(!app.get_sheet_busy());
-    assert!(app.get_sheet_error().contains("nothing was signed"), "{}", app.get_sheet_error());
+    assert!(app.get_sheet_error().contains("nothing was confirmed"), "{}", app.get_sheet_error());
     assert_eq!(asked(), ["aa", "bb", "invoice one"], "an agreement that grew old signs nothing");
     // agreed to again at the tip, it is signed
     app.set_sheet_error("".into());

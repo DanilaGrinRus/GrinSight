@@ -2,7 +2,7 @@
 # arm64 APK, installs that APK on the emulator (an x86_64 image runs it
 # through its translation of arm64 code), starts it and saves the process
 # list and the error log into <WorkRoot>\out\android-<time>\.
-# 0.5.0: the x86_64 APK is no longer built unless asked for (-WithX86_64):
+# The x86_64 APK is no longer built unless asked for (-WithX86_64):
 # it was built only for the start check, and the check now runs the APK
 # that is published.
 # The programs are packed as lib*.so: the app's native library folder is the
@@ -14,12 +14,13 @@
 # The default (also -StagedLayout for old callers) builds four UI stages
 # with a memory-based job limit. -MonolithicLayout is only for local comparisons.
 # -WorkRoot (or GRINSIGHT_ANDROID_WORK) is the folder with android-link-stub,
-# probe-debug.keystore, the Android targets and out; C:\DHW\ui-probe by default.
+# probe-debug.keystore, the Android targets and out; .build\android by default.
+# The Android SDK and Skia come from GRINSIGHT_TOOLS, see tools-release\tools-root.ps1.
 param([switch]$NoBuild, [switch]$CoreOnly, [switch]$PackageOnly, [switch]$WithX86_64, [switch]$UnsignedCandidate,
       [string]$SigningPasswordFile,
       [string]$SkiaCacheDirectory = $env:GRINSIGHT_ANDROID_SKIA_CACHE,
       [string]$OutputDirectory,
-      [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { 'C:\DHW\ui-probe' }),
+      [string]$WorkRoot = $(if ($env:GRINSIGHT_ANDROID_WORK) { $env:GRINSIGHT_ANDROID_WORK } else { Join-Path (Split-Path -Parent $PSScriptRoot) '.build\android' }),
       [switch]$LocalXT, [switch]$M51Acceptance, [switch]$StagedLayout, [switch]$MonolithicLayout)
 if (($StagedLayout -or $MonolithicLayout) -and ($NoBuild -or $CoreOnly)) {
     throw 'Selecting a layout requires a UI build. Omit -NoBuild and -CoreOnly.'
@@ -56,6 +57,7 @@ $env:GRINSIGHT_ANDROID_STORE_PASS = $null
 $env:GRINSIGHT_ANDROID_KEY_PASS = $null
 $ErrorActionPreference = 'Continue'
 $core = $PSScriptRoot
+. (Join-Path $core 'tools-release\tools-root.ps1')
 $root = $WorkRoot
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $out = Join-Path $root "out\android-$stamp"
@@ -78,7 +80,7 @@ if ($env:GRINSIGHT_RELEASE_SOURCE_TREE -and !$CoreOnly) {
 
 if (!$NoBuild -and !$CoreOnly) {
     if ([string]::IsNullOrWhiteSpace($SkiaCacheDirectory)) {
-        $SkiaCacheDirectory = 'C:\DHW\.toolchain\android-skia'
+        $SkiaCacheDirectory = Get-GrinSightTools 'android-skia'
     }
     if (!(Test-Path -LiteralPath "$core\vendor-crates" -PathType Container)) {
         throw 'The Android UI build requires vendor-crates for offline dependency resolution.'
@@ -93,7 +95,7 @@ if (!$NoBuild -and !$CoreOnly) {
     catch { throw "Android Skia preparation failed: $($_.Exception.Message)" }
 }
 
-$sdk = 'C:\DHW\.toolchain\android-sdk'
+$sdk = Get-GrinSightTools 'android-sdk'
 $ndk = Join-Path $sdk 'ndk\30.0.16248370'
 $bt = Join-Path $sdk 'build-tools\37.0.0'
 $jar = Join-Path $sdk 'platforms\android-37.2\android.jar'
@@ -535,7 +537,7 @@ if (!$PackageOnly) {
 }
 if (!$OutputDirectory) {
     $id = [Guid]::NewGuid().ToString('N').Substring(0, 8)
-    $OutputDirectory = "C:\DHW\dist\android-$version-$stamp-$id"
+    $OutputDirectory = Join-Path (Split-Path -Parent $PSScriptRoot) "dist\android-$version-$stamp-$id"
 }
 $destination = [IO.Directory]::CreateDirectory($OutputDirectory).FullName
 $releaseNames = @()

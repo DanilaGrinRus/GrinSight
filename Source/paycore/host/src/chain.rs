@@ -52,7 +52,7 @@ pub struct TorSet {
     /// Grows with every change of the bridges the host is told of. The Tor
     /// of the address is started anew when it has moved.
     turn: std::sync::atomic::AtomicU64,
-    /// 0.5.4A: the same for the Nostr helpers, whose route can change
+    /// The same for the Nostr helpers, whose route can change
     /// without the bridges and stay when the address's Tor does not.
     nostr_turn: std::sync::atomic::AtomicU64,
     /// Service and chain restarts differ when a temporary feed is promoted.
@@ -85,7 +85,7 @@ impl TorSet {
         self.route.lock().unwrap_or_else(|error| error.into_inner()).as_ref().map(|route| route.way)
     }
 
-    /// 0.5.3B: whether Tor has come up on the route as it is now.
+    /// Whether Tor has come up on the route as it is now.
     pub(crate) fn tor_up(&self) -> bool {
         self.up.load(std::sync::atomic::Ordering::SeqCst)
     }
@@ -115,7 +115,7 @@ impl TorSet {
         self.install_route(route, Kept::default());
     }
 
-    /// 0.5.4A: a helper named in `kept` was started with settings this
+    /// A helper named in `kept` was started with settings this
     /// route does not change: its turn stays, and it is not started anew.
     pub(crate) fn install_route(&self, route: Route, kept: Kept) {
         let mut current = self.route.lock().unwrap_or_else(|error| error.into_inner());
@@ -219,7 +219,7 @@ pub fn bridges_turn(switch: &TorSwitch) -> u64 {
     switch.turn.load(std::sync::atomic::Ordering::SeqCst)
 }
 
-/// 0.5.4A: which change of the Nostr route is the latest. It moves with
+/// Which change of the Nostr route is the latest. It moves with
 /// the bridges and with every setting a Nostr helper is started with.
 pub(crate) fn nostr_turn(switch: &TorSwitch) -> u64 {
     switch.nostr_turn.load(std::sync::atomic::Ordering::SeqCst)
@@ -915,7 +915,7 @@ mod tests {
         Ok(())
     }
 
-    /// 0.5.4A: a route change moves the turn of the helpers it names and
+    /// A route change moves the turn of the helpers it names and
     /// of no other; the same route again moves none. A check refresh moves
     /// none whatever is named, and a replaced route moves them all.
     #[test]

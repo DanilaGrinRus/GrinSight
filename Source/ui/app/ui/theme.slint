@@ -1,39 +1,52 @@
 export enum ThemeName { instrument }
 // Old saved words are mapped in Rust: "vivid" and "mono" read as Honey,
-// "cyan" and "ice" as Emerald.
-export enum Tint { honey, mono, emerald, aurora }
+// "emerald", "cyan" and "ice" as Forest.
+export enum Tint { aurora, forest, day, honey }
 
 struct Palette {
     bg: color, card: color, line: color, strong: color,
     text: color, muted: color, accent: color, ink: color,
-    low: color, high: color, shade: color,
+    low: color, high: color, shade: color, disabled: color,
 }
 
 export global Theme {
     in-out property <ThemeName> name: ThemeName.instrument;
     in-out property <Tint> tint: Tint.aurora;
     out property <bool> aurora: root.tint == Tint.aurora;
+    // the one light theme: dark words, no gloss, and signals of its own
+    private property <bool> light: root.tint == Tint.day;
 
     // The picker uses the same colours as the actual surfaces.
     pure function colours(t: Tint) -> Palette {
-        if t == Tint.emerald {
+        if t == Tint.forest {
             return {
-                bg: #0a171b, card: #12272f, line: #2b5560, strong: #427481,
-                text: #ecf9fa, muted: #a5c3c8, accent: #70e1ff, ink: #032033,
-                low: #0a3932, high: #172e51, shade: #287a9e,
+                bg: #0a1f15, card: #113021, line: #28543b, strong: #57996f,
+                text: #f3f7ee, muted: #a8c6b1, accent: #a9d68c, ink: #0b2110,
+                low: #0f3d2b, high: #194525, shade: #3f7f48,
+                disabled: #678a74,
+            };
+        }
+        if t == Tint.day {
+            return {
+                bg: #f5ecc2, card: #fffaf0, line: #dccf9f, strong: #8a7f5a,
+                text: #0b2f40, muted: #4d6069, accent: #064f6e, ink: #fffaf0,
+                low: #efe3ad, high: #fbdca8, shade: #a86200,
+                disabled: #717c7e,
             };
         }
         if t == Tint.aurora {
             return {
-                bg: #0e1723, card: #192536, line: #3a4b61, strong: #5c718a,
+                bg: #0e1723, card: #192536, line: #3a4b61, strong: #748ba6,
                 text: #f4f7ff, muted: #becde0, accent: #ffc61a, ink: #1a1300,
                 low: #10433f, high: #473368, shade: #8c6008,
+                disabled: #6c798b,
             };
         }
         return {
             bg: #0e0f10, card: #1b1c1e, line: #303236, strong: #4d5055,
             text: #f5f6f7, muted: #adb0b5, accent: #ffbf32, ink: #211500,
             low: #1d180e, high: #2a2212, shade: #90590c,
+            disabled: #adb0b5.mix(#1b1c1e, 0.34),
         };
     }
     private property <Palette> palette: root.colours(root.tint);
@@ -44,15 +57,16 @@ export global Theme {
         return @linear-gradient(68deg, root.colours(t).low, root.colours(t).card 35%, root.colours(t).accent);
     }
     // Only the trim is translucent. Content remains opaque over the wallet.
-    out property <brush> backdrop: root.aurora
+    out property <brush> backdrop: root.light ? @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high)
+        : root.aurora
         ? @linear-gradient(61deg, root.palette.low, #11353a 18%, #101e2e 43%, #151a2c 61%, #2d2549 83%, root.palette.high)
-        : root.tint == Tint.emerald
-            ? @linear-gradient(61deg, root.palette.low, root.bg 40%, #0b1822 65%, root.palette.high)
-            : @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high);
-    out property <brush> glass: root.aurora
+        : @linear-gradient(61deg, root.palette.low, root.bg 40%, root.bg 65%, root.palette.high);
+    out property <brush> glass: root.light ? @linear-gradient(111deg, #ffffff66, #ffffff38 38%, #ffffff4d 76%, #ffffff66)
+        : root.aurora
         ? @linear-gradient(111deg, #c4ffef1e, #bbcfea0b 35%, #b9aeff12 75%, #eeeaff1a)
         : @linear-gradient(111deg, #ffffff10, #ffffff06 38%, #ffffff0b 76%, root.accent.with-alpha(0.075));
-    out property <brush> rail: root.aurora
+    out property <brush> rail: root.light ? @linear-gradient(108deg, #ffffff59, #ffffff33 70%, #ffffff1a)
+        : root.aurora
         ? @linear-gradient(105deg, #e6fff923, #b8f5ff09 65%, #0c1a3033)
         : @linear-gradient(108deg, root.accent.with-alpha(0.085), #ffffff07 70%, #0000000e);
     out property <brush> sheet: root.aurora
@@ -61,41 +75,114 @@ export global Theme {
     out property <color> shade: root.palette.shade;
     out property <color> bg: root.palette.bg;
     out property <color> card: root.palette.card;
+    // the two ends of the page behind the cards, where words lie too
+    out property <color> page-low: root.palette.low;
+    out property <color> page-high: root.palette.high;
     out property <color> line: root.palette.line;
     out property <color> text: root.palette.text;
     out property <color> muted: root.palette.muted;
     out property <color> accent: root.palette.accent;
     out property <color> on-accent: root.palette.ink;
+    // Secondary links and quiet buttons. In Aurora and Forest the accent is kept for
+    // the main button, the chosen tab and what waits for the owner.
+    out property <color> link: root.aurora || root.tint == Tint.forest ? root.text : root.accent;
     out property <color> soft: root.accent.with-alpha(0.12);
     out property <color> line-strong: root.palette.strong;
     out property <color> disabled-bg: root.card.mix(root.bg, 0.3);
-    out property <color> disabled-fg: root.muted.mix(root.card, 0.34);
+    out property <color> disabled-fg: root.palette.disabled;
+    // `accent` is for words, frames and small marks, with `on-accent` over it.
+    // The main button has a fill, words and an edge of its own.
+    out property <color> accent-fill: root.light ? #f99d1b : root.tint == Tint.forest ? #7cc576 : root.accent;
+    out property <color> on-fill: root.light ? #0b2f40 : root.on-accent;
+    out property <color> fill-edge: root.light ? #a86200 : transparent;
     // A stronger tint only on the balance, with opaque stops behind the digits.
-    out property <brush> balance-panel: root.aurora
+    out property <brush> balance-panel: root.light ? @linear-gradient(113deg, root.card, root.card)
+        : root.aurora
         ? @linear-gradient(113deg, #143d3e, root.card 52%, #352b53)
         : @linear-gradient(113deg, root.card.mix(root.palette.low, 0.46), root.card 51%, root.accent.mix(root.card, 0.085));
     public pure function corner(r: length) -> length {
         return min(r, 14px);
     }
-    // the colours of a state: the same in every theme, so that a mark says
-    // how things stand and not which theme is chosen (O44)
-    out property <color> state-ok: #3DDC97;
-    out property <color> outgoing: #c5cedb;
-    out property <color> state-busy: #5AB0FF;
-    out property <color> state-alert: #FF8A3D;
+    // The colours of a state: the same in every dark theme, so that a mark says
+    // how things stand and not which theme is chosen (O44). The light theme has
+    // darker ones of the same meaning: the usual ones do not read on paper.
+    out property <color> state-ok: root.light ? #0a6e44 : #3DDC97;
+    out property <color> outgoing: root.light ? #4d6069 : #c5cedb;
+    out property <color> state-busy: root.light ? #0a62a8 : #5AB0FF;
+    out property <color> state-alert: root.light ? #a84400 : #FF8A3D;
     out property <color> state-off: root.muted;
     out property <string> caution: "!  ";
-    out property <color> failure: #FF9A9E;
+    out property <color> failure: root.light ? #b3262f : #FF9A9E;
     out property <color> warn: root.state-alert;
     out property <color> warn-soft: root.warn.with-alpha(0.13);
+    out property <color> warn-well: root.light ? #fbe9c4 : #2A2108;
+    out property <color> verified-well: root.light ? #0a6e441a : #3DDC971A;
+    // errors and dangerous buttons
+    out property <color> danger-text: root.light ? #b3262f : #FF9A9E;
+    out property <color> danger-strong: root.light ? #b3262f : #FF786F;
+    out property <color> danger-fill: root.light ? #b3262f : #D93A40;
+    out property <color> on-danger: white;
+    out property <color> danger-line: root.light ? #c9767a : #7A2E33;
+    out property <color> step-broken: root.light ? #b3262f : #E5534B;
+    // the two ways of the connection: through Tor, and directly
+    out property <color> route-tor: root.light ? #6a3fb5 : #bc9aff;
+    out property <color> route-tor-line: root.light ? #6a3fb5 : #b494f2;
+    out property <color> route-tor-soft: root.light ? #6a3fb5 : #baa4f5;
+    out property <color> route-tor-bright: root.light ? #6a3fb5 : #c4a4ff;
+    out property <color> route-tor-mark: root.light ? #6a3fb5 : #aa89ed;
+    out property <color> route-direct: root.light ? #0a6a66 : #62dcd4;
+    out property <color> route-direct-line: root.light ? #0a6a66 : #48d6c6;
+    out property <color> route-direct-soft: root.light ? #0a6a66 : #63d3cb;
+    out property <color> route-direct-well: root.light ? #0a6a6615 : #4fdbce15;
+    // the signs of the board and the exchange, the kinds of listings, a sale
+    out property <color> module-board: root.tint == Tint.honey ? root.accent : root.muted;
+    out property <color> module-swap: root.tint == Tint.honey ? root.accent : root.muted;
+    out property <color> kind-services: root.light ? #6a3fb5 : #B48CFF;
+    out property <color> kind-jobs: root.light ? #a84400 : #FF9A5A;
+    out property <color> market-sell: root.light ? #b3262f : #FF8A8A;
+    // the name of the wallet
+    out property <color> brand: root.light ? root.text : #F5B800;
+    out property <color> brand-shine: root.light ? root.accent : #FFF6CC;
+    out property <color> words-shine: root.light ? root.text : #FFFFFF;
+    // the dimmed page under a window
+    out property <color> scrim: root.light ? #0b2f4066 : #000000a0;
+    out property <color> scrim-deep: root.light ? #0b2f4080 : #000000b0;
+    out property <color> scrim-popover: root.light ? #0b2f4059 : #00000099;
+    out property <color> scrim-ways: root.light ? #0b2f4059 : #05060899;
+    out property <color> window-edge: root.aurora ? root.line-strong : root.line;
+    out property <color> wave: root.aurora ? #cdb6ff : root.accent;
+    // shadows under floating panels
+    out property <color> cast: root.light ? #0b2f4026 : #00000066;
+    out property <color> cast-float: root.light ? #0b2f4033 : #00000080;
+    out property <color> cast-panel: root.light ? #0b2f4033 : #00000099;
+    out property <color> cast-knob: root.light ? #0b2f4026 : #00000050;
+    // the light on the rims of buttons and switches
+    out property <color> hairline: root.light ? #0b2f401a : #ffffff25;
+    out property <color> swatch-edge: root.light ? #0b2f4040 : #ffffff36;
+    out property <bool> has-header-shine: root.aurora;
+    out property <brush> header-shine: @linear-gradient(90deg, #defcee99, #ffffff18 44%, #eee7ff88);
+    out property <brush> press-depth: root.light ? @linear-gradient(180deg, #0b2f4026 0%, #0b2f400d 14%, #0b2f4005 100%)
+        : @linear-gradient(180deg, #00000054 0%, #00000022 14%, #0000000a 85%, #ffffff15 100%);
+    out property <brush> gloss-bright: root.light ? transparent
+        : @linear-gradient(180deg, #ffffff98 0%, #ffffff42 4%, #ffffff09 47%, #00000010 93%, #00000062 100%);
+    out property <brush> gloss: root.light ? transparent
+        : @linear-gradient(180deg, #ffffff36 0%, #ffffff16 5%, #ffffff08 87%, #00000042 100%);
+    out property <brush> gloss-hover: root.light ? #0b2f400d
+        : @linear-gradient(180deg, #ffffff4c 0%, #ffffff20 5%, #ffffff08 87%, #00000042 100%);
+    out property <brush> switch-groove: root.light ? @linear-gradient(180deg, #0b2f4026 0%, #0b2f4005 20%, #0b2f4000 100%)
+        : @linear-gradient(180deg, #00000053 0%, #00000008 20%, #ffffff08 88%, #ffffff39 100%);
+    out property <brush> knob: @linear-gradient(180deg, #ffffff, #d2d9e1);
+    out property <color> knob-edge: root.light ? #8a7f5a : #ccd4dc;
     public pure function label-for(t: Tint) -> string {
         return t == Tint.aurora ? @tr("Aurora")
-            : t == Tint.emerald ? @tr("Emerald and Ice") : @tr("B/W and Honey");
+            : t == Tint.forest ? @tr("Forest")
+            : t == Tint.day ? @tr("Day") : @tr("B/W and Honey");
     }
     out property <string> tint-label: root.label-for(root.tint);
     public function next-tint() {
-        tint = tint == Tint.aurora ? Tint.honey
-            : tint == Tint.emerald ? Tint.aurora : Tint.emerald;
+        tint = tint == Tint.aurora ? Tint.forest
+            : tint == Tint.forest ? Tint.day
+            : tint == Tint.day ? Tint.honey : Tint.aurora;
     }
 
     public function next() {
@@ -104,10 +191,10 @@ export global Theme {
     }
 }
 
-// 0.4.9A: the scale of the chain check on the main screen. It runs from the
+// The scale of the chain check on the main screen. It runs from the
 // block the wallet stood at when it was opened (at least a day of blocks) to
 // the tip it checks against; `at` is where the wallet stands, 0 to 1.
-// 0.4.9C: several wallets side by side. Each is a profile folder with its
+// Several wallets side by side. Each is a profile folder with its
 // own password; the page of the password says which one it opens and
 // lists the others. `pick` opens another, `add` makes room for a new one.
 export struct WalletSlot {
@@ -117,7 +204,7 @@ export struct WalletSlot {
     current: bool,
 }
 
-// 0.5.3: a wallet found in an archive of a clean installation
+// A wallet found in an archive of a clean installation
 export struct ArchivedWallet {
     // the date its files last changed
     date: string,
@@ -139,14 +226,14 @@ export global Wallets {
     in-out property <bool> current-unavailable;
     // the number of the wallet this page opens; it may not exist yet
     in-out property <int> current: 1;
-    // 0.5.3: the names the owner gave, by number (empty: none); the folders keep their numbers
+    // The names the owner gave, by number (empty: none); the folders keep their numbers
     in-out property <[string]> names;
     // a wallet as the window names it: "Savings (2)", or "Wallet 2" with no name
     public pure function title(number: int) -> string {
         return root.names[number] != "" ? root.names[number] + " (" + number + ")" : @tr("Wallet {}", number);
     }
     in-out property <bool> can-add;
-    // 0.5.3: the window to rename the open wallet, from the menu on its name
+    // The window to rename the open wallet, from the menu on its name
     in-out property <bool> renaming;
     in-out property <bool> open;
     in-out property <bool> failed;
@@ -169,7 +256,7 @@ export global Gauge {
     in-out property <string> to;
     in-out property <float> at;
     in-out property <bool> good;
-    // 0.5.3: how long this opening has gone on, until the first «Verified»;
+    // How long this opening has gone on, until the first «Verified»;
     // after it, how long that took. Beside the mark, whatever is shown there.
     in-out property <string> clock;
     in-out property <bool> timing;
@@ -178,7 +265,7 @@ export global Gauge {
     in-out property <string> elapsed;
 }
 
-// 0.4.9A: the parts of the money under the large amount, as numbers in
+// The parts of the money under the large amount, as numbers in
 // cells. `known` is false while the balance is unavailable.
 export global Money {
     // Presentation only. Preserve the choice when the dashboard changes layout
@@ -196,9 +283,12 @@ export global Money {
     in-out property <bool> has-reserved;
     in-out property <bool> has-maturing;
     in-out property <bool> has-kept;
+    // The parts that cannot be spent now, opened by a press on the amount (simple view)
+    in-out property <bool> parts-open;
+    out property <bool> has-parts: root.known && !root.concealed && (root.has-reserved || root.has-maturing || root.has-kept);
 }
 
-// 0.5.9: a text the command line recognised, on its way to the window that
+// A text the command line recognised, on its way to the window that
 // reads it. The window takes it when it opens and empties it.
 export global Pasted {
     in-out property <string> address;
@@ -208,21 +298,21 @@ export global Pasted {
     pure callback kind(string) -> int;
 }
 
-// 0.4.9A: whom «Ask for GRIN» was pressed for: the invoice window names
+// Whom «Ask for GRIN» was pressed for: the invoice window names
 // them and starts with the amount. Empty from the main «Receive».
 export global InvoiceFor {
     in-out property <string> name;
     in-out property <string> contact-key;
     in-out property <string> address;
-    // 0.5.2B: the contact can be asked in the conversation
+    // The contact can be asked in the conversation
     in-out property <bool> by-chat;
     callback choose-current();
-    // 0.5.3B: a contact by its place in the list
+    // A contact by its place in the list
     callback choose(int);
     callback issue(string);
 }
 
-// 0.4.9A: the two lamps of the main screen, as the program judges them
+// The two lamps of the main screen, as the program judges them
 // (sync::tor_lamp, sync::nostr_lamp): a tone (0 off, 3 coming up, 1
 // working, 2 needs attention) and a word.
 export global Lamps {
@@ -242,10 +332,11 @@ export global Lamps {
     in-out property <string> tor-hint;
     in-out property <string> nostr-hint;
     // Tor goes through Snowflake: slow, and Nostr can take minutes to connect
-    in-out property <bool> snowflake;
+    // Snowflake or meek while Tor goes through it, otherwise empty
+    in-out property <string> slow-bridge;
 }
 
-// 0.4.9A: the wallet is being closed: the wallet process first finishes
+// The wallet is being closed: the wallet process first finishes
 // the step of synchronisation it is in, which can take a while
 export global Session {
     in-out property <bool> locking;
@@ -265,7 +356,7 @@ export global Device {
 export global Files {
     // save the text as a new file; the answer is a line to show
     pure callback save(string) -> string;
-    // 0.5.1: save a contact card ("card") or the QR code of a text ("qr")
+    // Save a contact card ("card") or the QR code of a text ("qr")
     // where the owner chooses; the answer comes in export-note
     callback export(string, string);
     in-out property <string> export-kind;
@@ -296,20 +387,20 @@ export global Words {
     pure callback apart(string) -> [string];
     // the words without the last of them
     pure callback fewer(string) -> string;
-    // 0.5.1G: the 24 numbered cells of a computer after one of them got
+    // The 24 numbered cells of a computer after one of them got
     // this text. One word stays in its cell; a list is spread over the
     // cells from that one on, and a list of all 24 from the first. Numbers
     // and commas between the words are dropped.
     pure callback spread([string], int, string) -> [string];
     // the cells as one line, in their order, as the wallet takes the words
     pure callback joined([string]) -> string;
-    // 0.5.2: the cells for 12, 18 or 24 words, keeping what was typed
+    // The cells for 12, 18 or 24 words, keeping what was typed
     pure callback resized([string], int) -> [string];
-    // 0.5.2: how many words a pasted text has
+    // How many words a pasted text has
     pure callback listed(string) -> int;
 }
 
-// 0.5.9: a transfer file brought in together with the recovery words. Its
+// A transfer file brought in together with the recovery words. Its
 // password lives here only while the page is open.
 export global CopyIn {
     in property <bool> available: true;
@@ -324,7 +415,7 @@ export global CopyIn {
     callback choose();
 }
 
-// 0.4.9C: a payment that is not finished is stopped from its own line in
+// A payment that is not finished is stopped from its own line in
 // the lists of payments. The line asks first: a button in view is easy to
 // hit by accident. One question at a time.
 export global OpCancel {
@@ -407,15 +498,20 @@ export global Settings {
         root.choose-language = false;
         root.save();
     }
+    // How much the windows show at once. It changes only what is shown:
+    // no setting, service, consent or payment depends on it.
+    in-out property <bool> detailed: false;
+    // An earlier version was here: the main screen says once that the view is simpler now
+    in-out property <bool> view-news: false;
     // payments are passed on by hand even when delivery over Tor works
     in-out property <bool> by-hand: false;
     in-out property <bool> auto-finalize-contacts: true;
-    // 0.5.3B: a contact just added opens on its check code, unless the owner says not to
+    // A contact just added opens on its check code, unless the owner says not to
     in-out property <bool> compare-new: true;
-    // 0.5.3B: the notices are kept in their journals, but no counters show
+    // The notices are kept in their journals, but no counters show
     in-out property <bool> notices-muted: false;
     in-out property <bool> other-coins-enabled: false;
-    // 0.6.1: the till is for those who sell; nothing of it is shown until it is switched on
+    // The till is for those who sell; nothing of it is shown until it is switched on
     in-out property <bool> till-enabled: false;
     // The page for payouts of a mining pool; the smallest payout to take, in GRIN
     in-out property <bool> miner-enabled: false;
@@ -441,13 +537,13 @@ export global Settings {
     callback screen-is-closed() -> bool;
     in-out property <bool> requisites-collapsed: true;
     in-out property <bool> problems-collapsed: false;
-    // 0.5.2: the owner hid the first-steps card
+    // The owner hid the first-steps card
     in-out property <bool> first-steps-hidden: false;
     // set once the words of a new wallet were shown; not kept between launches
     in-out property <bool> first-steps-due: false;
-    // 0.5.2A: the owner closed the first window for good
+    // The owner closed the first window for good
     in-out property <bool> welcome-done: false;
-    // 0.5.3 (D1): the name on the owner's contact card, kept between
+    // The name on the owner's contact card, kept between
     // launches ("" until chosen), and whether to stop asking for one
     in-out property <string> card-name;
     in-out property <bool> card-name-no-ask: false;
@@ -557,12 +653,12 @@ export global Glaux {
     callback add(string, string);
     callback issue(int);
     callback list-invitations();
-    // 0.5.2: the wallet goes through Tor; the owner agreed to run beside it
+    // The wallet goes through Tor; the owner agreed to run beside it
     in-out property <bool> tor-route;
     in-out property <bool> beside-tor;
     // what the owner ticked before enabling the listener
     in-out property <bool> allow-beside-tor;
-    // 0.5.2: a direct channel through a conversation. The owner offers one
+    // A direct channel through a conversation. The owner offers one
     // (`channel-*`): the wallet sends its invitation as a message. One that
     // came as a message is reviewed (`offer-*`) and can be answered with the
     // owner's own.

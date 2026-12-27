@@ -24,7 +24,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
                 let row = view.sends.iter().find(|s| &s.op == op);
                 let who = row.map_or_else(|| tr("Recipient", "Получатель").into(), |row| payee(f, row));
                 let value = row.map_or(0, |s| s.amount);
-                Waiting { who: who.into(), what: fill(tr("replied to the payment of {} GRIN — your signature is needed", "ответил на платёж {} GRIN — нужна ваша подпись"), &[&amount(value)]).into(), action: tr("Look", "Посмотреть").into(), second: "".into() }
+                Waiting { who: who.into(), what: fill(tr("replied to the payment of {} GRIN — you need to confirm", "ответил на платёж {} GRIN — нужно ваше подтверждение"), &[&amount(value)]).into(), action: tr("Look", "Посмотреть").into(), second: "".into() }
             }
             Wait::Reply(op) => {
                 let value = view.sends.iter().find(|s| &s.op == op).map_or(0, |s| s.amount);
@@ -38,9 +38,9 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
             }
             Wait::Locked { amount: value, session_expired, .. } => {
                 let what = if *session_expired {
-                    tr("The signing session for {} GRIN ended. Review the payment before starting a new exchange.", "Сеанс подписи платежа на {} GRIN завершён. Проверьте операцию перед новым обменом.")
+                    tr("The exchange for the payment of {} GRIN was cut short. Review the payment before starting a new exchange.", "Обмен по платежу на {} GRIN прервался. Проверьте операцию перед новым обменом.")
                 } else {
-                    tr("of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be signed, the money is reserved", "{} GRIN подготовлен до восстановления кошелька из старой копии — подписать его нельзя, деньги в резерве")
+                    tr("of {} GRIN was prepared before the wallet was restored from an older copy — it cannot be confirmed, the money is reserved", "{} GRIN подготовлен до восстановления кошелька из старой копии — подтвердить его нельзя, деньги в резерве")
                 };
                 Waiting { who: tr("Payment", "Платёж").into(), what: fill(what, &[&amount(*value)]).into(), action: tr("Review payment", "Проверить платёж").into(), second: "".into() }
             }
@@ -65,7 +65,7 @@ pub(super) fn show(app: &App, f: &mut Flow, view: &View, mut waits: Vec<Wait>) -
             }
             Wait::Unsent(op) => {
                 let value = view.sends.iter().find(|s| &s.op == op).map_or(0, |s| s.amount);
-                Waiting { who: tr("Payment", "Платёж").into(), what: fill(tr("of {} GRIN is signed, but Tor did not come up and it has not gone to the network — choose what to do", "{} GRIN подписан, но Tor не поднялся и в сеть он не ушёл — выберите, что делать"), &[&amount(value)]).into(), action: tr("What to do", "Что делать").into(), second: "".into() }
+                Waiting { who: tr("Payment", "Платёж").into(), what: fill(tr("of {} GRIN is ready, but Tor did not come up and it has not gone to the network — choose what to do", "{} GRIN готов, но Tor не поднялся и в сеть платёж не ушёл — выберите, что делать"), &[&amount(value)]).into(), action: tr("What to do", "Что делать").into(), second: "".into() }
             }
             // through Tor nobody vouches for the sender, and their wallet
             // waits for the answer in an open connection: said in the row

@@ -3,88 +3,31 @@ use super::*;
 use crate::ui::{PeerRow, PeerTools};
 
 fn sorted(rows: &[Value], sort: i32) -> Vec<PeerRow> {
+    use fly_ui_rules::peers;
     // Columns 0..5 use their natural direction. A repeated click reverses
     // it, still leaving peers without a measured response at the bottom.
-    let key = match sort % 6 {
-        1 => "down",
-        2 => "up",
-        3 => "delay",
-        4 => "height",
-        5 => "age",
-        _ => "address",
-    };
-    let mut values: Vec<_> = rows.iter().collect();
-    if key == "address" {
-        values.sort_by_cached_key(|v| {
-            let addr = v["address"].as_str().unwrap_or_default();
-            (
-                addr.strip_prefix('#').and_then(|s| s.parse::<usize>().ok()),
-                addr.parse::<std::net::SocketAddr>().ok(),
-                addr.to_owned(),
-            )
-        });
-        if sort >= 6 {
-            values.reverse();
-        }
-    } else {
-        values.sort_by_key(|v| {
-            let n = v[key].as_u64().filter(|&n| key != "height" || n > 0);
-            (
-                n.is_none(),
-                n.map(|n| if sort >= 6 { n } else { u64::MAX.saturating_sub(n) }),
-            )
-        });
-    }
-    let total = |k: &str| rows.iter().map(|v| nano(&v[k]) as f64).sum::<f64>() / 1024.;
-    let total_down = SharedString::from(format!("{:.1}", total("down")));
-    let total_up = SharedString::from(format!("{:.1}", total("up")));
-    let can_replace = rows
-        .iter()
-        .any(|v| v["onion"] != true && matches!(v["state"].as_str(), Some("delay" | "rate")));
-    values
-        .into_iter()
-        .map(|v| {
-            let rate = |k: &str| format!("{:.1}", nano(&v[k]) as f64 / 1024.0);
-            let age = nano(&v["age"]);
-            PeerRow {
-                address: v["address"].as_str().unwrap_or_default().into(),
-                total_down: total_down.clone(),
-                total_up: total_up.clone(),
-                can_replace,
-                volume: format!(
-                    "{}{}  ·  ↓ {}   ↑ {} KiB / {} s",
-                    if v["onion"] == true {
-                        "Tor · .onion"
-                    } else if v["tor"] == true {
-                        "Tor · IP"
-                    } else {
-                        "IP"
-                    },
-                    if v["pibd"] == true { " · PIBD" } else { "" },
-                    rate("received"),
-                    rate("sent"),
-                    nano(&v["window"])
-                )
-                .into(),
-                down: rate("down").into(),
-                up: rate("up").into(),
-                delay: v["delay"]
-                    .as_u64()
-                    .map(|ms| format!("{ms} ms"))
-                    .unwrap_or_else(|| "—".into())
-                    .into(),
-                height_label: v["height"]
-                    .as_u64()
-                    .filter(|n| *n > 0)
-                    .map(|n| n.to_string())
-                    .unwrap_or_else(|| "—".into())
-                    .into(),
-                age: format!("{:02}:{:02}:{:02}", age / 3600, age / 60 % 60, age % 60).into(),
-                role: v["role"].as_str().unwrap_or_default().into(),
-                state: v["state"].as_str().unwrap_or_default().into(),
-            }
-        })
-        .collect()
+    let total_down = SharedString::from(peers::total(rows, "down"));
+    let total_up = SharedString::from(peers::total(rows, "up"));
+    let can_replace = peers::can_replace(rows);
+    let dash = |n: Option<String>| n.unwrap_or_else(|| "—".into());
+    peers::sorted(rows, u32::try_from(sort).unwrap_or(0)).into_iter().map(|peer| PeerRow {
+        address: peer.address.into(),
+        total_down: total_down.clone(),
+        total_up: total_up.clone(),
+        can_replace,
+        volume: format!(
+            "{}{}  ·  ↓ {}   ↑ {} KiB / {} s",
+            if peer.onion { "Tor · .onion" } else if peer.tor { "Tor · IP" } else { "IP" },
+            if peer.pibd { " · PIBD" } else { "" }, peer.received, peer.sent, peer.window
+        ).into(),
+        down: peer.down.into(),
+        up: peer.up.into(),
+        delay: dash(peer.delay.map(|ms| format!("{ms} ms"))).into(),
+        height_label: dash(peer.height.map(|n| n.to_string())).into(),
+        age: format!("{:02}:{:02}:{:02}", peer.age / 3600, peer.age / 60 % 60, peer.age % 60).into(),
+        role: peer.role.into(),
+        state: peer.state.into(),
+    }).collect()
 }
 
 pub(super) fn wire(app: &App) {

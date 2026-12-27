@@ -4,7 +4,7 @@ use super::*;
 
 /// Returns whether the history still catches up, and the payments of each conversation.
 pub(super) fn chat_payments(app: &App, view: &View, coming: bool, now: u64) -> (bool, std::collections::BTreeMap<String, Vec<Plaque>>) {
-    // 0.5.3: the lines of payments follow the chain line of the instrument
+    // The lines of payments follow the chain line of the instrument
     // panel. A block on its way in (`coming`: one or two blocks behind just
     // after the tip) is not "catching up", and a round whose history could not
     // be read keeps what the lines said before: otherwise every received
@@ -98,7 +98,7 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     ));
     app.set_needs_signed_invite(model(f.contacts.iter().map(|c| c.needs_signed_invite).collect()));
     app.set_contact_names(model(f.contacts.iter().map(|c| SharedString::from(c.shown.as_str())).collect()));
-    // 0.6.0: Send offers first the contacts the owner paid last
+    // Send offers first the contacts the owner paid last
     let keys: Vec<&str> = f.contacts.iter().map(|c| c.key.as_str()).collect();
     app.set_send_recent(model(recent_payees(&view.sends, &keys, |key| {
         // the linked GlauxMail record of a person is shown as the person
@@ -160,7 +160,7 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
         }
     }).collect();
     app.set_unread_contacts(rows.iter().map(|c| c.unread).fold(0, i32::saturating_add));
-    // 0.5.3B: a conversation with more unread than before is a notice
+    // A conversation with more unread than before is a notice
     if view.contacts_known {
         let seen: Vec<(String, String, i32, String)> = contacts.iter().zip(rows.iter())
             .map(|(c, row)| (c.key.clone(), row.name.to_string(), row.unread, row.last.to_string())).collect();
@@ -168,7 +168,7 @@ pub(super) fn show_list(app: &App, f: &mut Flow, view: &mut View, payments: std:
     }
     contact_routes::show(app, f, &mut rows);
     app.set_contacts(model(rows));
-    // 0.5.3B: the keys go with the list: the window must not read the state again from here
+    // The keys go with the list: the window must not read the state again from here
     address_book::set_keys(contacts);
     let chat_index = open_chat.as_ref()
         .and_then(|key| contacts.iter().position(|contact| &contact.key == key))

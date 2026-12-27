@@ -6,6 +6,7 @@ set -euo pipefail
 say() { echo "$(date +%H:%M:%S) $*"; }
 OLD=/srv/buster
 SOURCE=$(cd -- "$(dirname -- "$0")" && pwd -P)
+TOOLS=${GRINSIGHT_TOOLS:-$(dirname -- "$SOURCE")/.toolchain}
 PHASE=${1:-all}
 case "$PHASE" in all|core|check-ui) ;; *) echo 'expected all, core or check-ui' >&2; exit 2;; esac
 qa_out=${GRINSIGHT_LINUX_QA_OUT:-}
@@ -135,7 +136,7 @@ if [[ $PHASE != core ]]; then
   desktop_bin="$OLD/root/.rustup/toolchains/$RUSTUP_TOOLCHAIN-x86_64-unknown-linux-gnu/bin"
   [[ -x "$desktop_bin/cargo" ]] || { say "Missing pinned toolchain for the Skia window"; exit 1; }
   SKIA_BINARIES_URL=$(python3 "$SRC/tools-release/stage-skia.py" \
-    --cache "${GRINSIGHT_SKIA_CACHE:-/mnt/c/DHW/.toolchain/skia}" \
+    --cache "${GRINSIGHT_SKIA_CACHE:-$TOOLS/skia}" \
     --stage "$CACHE/skia" --receipt "$WORK/SKIA-INPUTS.txt" x86_64-unknown-linux-gnu)
   cat "$WORK/SKIA-INPUTS.txt"
 fi
@@ -247,7 +248,7 @@ for edition in skia compat; do
   artifacts+=("$(basename "$DEB")" "$RELEASE_RPM" "$TGZ" "$recipe")
 done
 (cd "$OUT" && sha256sum -- "${artifacts[@]}" > SHA256SUMS.txt)
-PUBLISH=/mnt/c/DHW/dist
+PUBLISH=${GRINSIGHT_PUBLISH:-$(dirname -- "$SOURCE")/dist}
 mkdir -p -- "$PUBLISH"
 DEST=$(mktemp -d "$PUBLISH/linux-$VER-$STAMP.XXXXXXXX")
 (cd "$OUT" && cp -- "${artifacts[@]}" SHA256SUMS.txt "$DEST/")

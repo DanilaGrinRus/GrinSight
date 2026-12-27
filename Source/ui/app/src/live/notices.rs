@@ -1,4 +1,4 @@
-//! 0.5.3B: the notices of this session, by where they come from: the address
+//! The notices of this session, by where they come from: the address
 //! book (0), the contacts (1), the listings (2). Each kind has its journal in
 //! the block under the conversations and a counter of what is not seen yet.
 //! Nothing is written to disk; with the notices off, they are still kept in

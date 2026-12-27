@@ -33,7 +33,7 @@ pub(super) fn wire(app: &App) {
                     refresh(app);
                     let payer = app.global::<crate::ui::InvoiceFor>().get_name();
                     let title = if payer.is_empty() { tr("Invoice to pass on", "Счёт для передачи").to_string() } else { fill(tr("Invoice: {}", "Счёт: {}"), &[payer.as_str()]) };
-                    let mut about = tr("Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and signs its part. The money is yours when the payment is in a block.", "Передайте этот текст тому, кто платит. Его ответ вставьте ниже: кошелёк сверит его с этим счётом и подпишет свою часть. Деньги ваши, когда платёж попадёт в блок.").to_string();
+                    let mut about = tr("Pass this text to whoever pays you. Paste their answer below: the wallet checks it against this invoice and completes the payment. The money is yours when the payment is in a block.", "Передайте этот текст тому, кто платит. Его ответ вставьте ниже: кошелёк сверит его с этим счётом и завершит платёж. Деньги ваши, когда платёж попадёт в блок.").to_string();
                     if rechecked {
                         about.push(' ');
                         about.push_str(tr("The wallet is still looking for its earlier coins after a restore. This invoice will be checked again; if its key turns out to be in use already, the invoice is cancelled and you are told in Notifications.", "Кошелёк ещё ищет прежние монеты после восстановления. Этот счёт будет перепроверен; если его ключ окажется уже занят, счёт отменится, а в «Уведомлениях» появится сообщение."));

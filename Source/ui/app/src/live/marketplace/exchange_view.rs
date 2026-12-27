@@ -2,34 +2,7 @@
 //! Orders and funding requests remain in the controller.
 use super::*;
 
-pub(super) fn safe_decimal(value: &str) -> Option<&str> {
-    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
-    if value.len() > 32
-        || whole.is_empty()
-        || (value.contains('.') && fraction.is_empty())
-        || !whole.bytes().all(|byte| byte.is_ascii_digit())
-        || !fraction.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return None;
-    }
-    Some(value)
-}
-
-pub(super) fn safe_asset(value: &str) -> Option<&str> {
-    (!value.is_empty()
-        && value.len() <= 12
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit()))
-    .then_some(value)
-}
-
-pub(super) fn market_name(value: &str) -> Option<&str> {
-    let (base, quote) = value.split_once('-')?;
-    safe_asset(base)?;
-    safe_asset(quote)?;
-    (base == "GRIN" && quote != "GRIN").then_some(value)
-}
+pub(super) use fly_ui_rules::market::{fresh_book, market_name, safe_asset, safe_decimal};
 
 pub(super) fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<ExchangeQuote> {
     let market = market_name(field(value, "name"))?;
@@ -83,12 +56,6 @@ pub(super) fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<E
         ask: shown("best_ask").into(),
         checked: checked_at.map(crate::sync::clock).unwrap_or_default().into(),
     })
-}
-
-// Allow one minute between public reads plus time for a slow response.
-pub(super) fn fresh_book(detail: &Value, now: u64) -> bool {
-    detail.get("checked_at").and_then(Value::as_u64)
-        .is_some_and(|at| at != 0 && at <= now && now.saturating_sub(at) <= 90)
 }
 
 /// Fills the tables of the market the owner is looking at: the chosen one,
@@ -147,21 +114,8 @@ pub(super) fn show_market(app: &App) {
 }
 
 pub(super) fn listing_quote(price: &str, quote: &ExchangeQuote) -> Option<String> {
-    let rate = safe_decimal(&quote.rate)?;
-    let (whole, fraction) = rate.split_once('.').unwrap_or((rate, ""));
-    let coefficient = format!("{whole}{fraction}").parse::<u128>().ok()?;
-    let listing = u128::from(parse_amount(&price.replace('\u{202f}', "")).ok()?);
-    let product = listing.checked_mul(coefficient)?;
-    let places = fraction.len().saturating_add(9);
-    let digits = format!("{product:0width$}", width = places.saturating_add(1));
-    let (whole, fraction) = digits.split_at_checked(digits.len().saturating_sub(places))?;
-    let shown = fraction.get(..fraction.len().min(8))?.trim_end_matches('0');
-    let sum = if shown.is_empty() {
-        whole.to_owned()
-    } else {
-        format!("{whole}.{shown}")
-    };
-    Some(format!("≈ {sum} {} · OrkoSwap · {}", quote.asset, quote.at))
+    let sum = fly_ui_rules::market::worth(&price.replace('\u{202f}', ""), &quote.rate);
+    (!sum.is_empty()).then(|| format!("≈ {sum} {} · OrkoSwap · {}", quote.asset, quote.at))
 }
 
 fn exchange_operation(value: &Value) -> &'static str {
@@ -513,7 +467,7 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
             })
         })
         .collect::<Vec<_>>();
-    // 0.5.1: the tile on the main page: the last price, in USDT where the exchange has it
+    // The tile on the main page: the last price, in USDT where the exchange has it
     let tile = quotes.iter().filter(|quote| !quote.last.is_empty())
         .min_by_key(|quote| u8::from(quote.asset.as_str() != "USDT"))
         .map(|quote| format!("{} {}", quote.last, quote.asset))
@@ -529,7 +483,7 @@ pub(super) fn show_exchange(app: &App, value: &Value) {
     m.set_exchange_held(model(if signed_in { held } else { Vec::new() }));
     m.set_exchange_balances(model(if signed_in { balances } else { Vec::new() }));
     show_market(app);
-    // 0.5.2: a request that waited for the exchange goes now, if it can
+    // A request that waited for the exchange goes now, if it can
     send_pending_funding(app);
 }
 

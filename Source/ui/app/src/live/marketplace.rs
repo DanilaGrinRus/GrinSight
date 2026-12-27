@@ -8,6 +8,7 @@ use crate::ui::{
 use crate::{fill, model, tr};
 use fly_paycore_board_pipe::{listing_body_limit, location_tag, lower, place_suggestions, reply_fits,
     valid_listing_tag, MAX_REPLY_BYTES, MAX_REPLY_CHARS};
+use fly_ui_rules::route::direct_step;
 use fly_safe_display::{amount, foreign_line, foreign_text, parse_amount, NAME_CHARS};
 use slint::{Model, SharedString};
 use std::cell::RefCell;
@@ -1009,14 +1010,6 @@ pub(super) fn direct_adds_a_service(app: &App) -> bool {
     let m = app.global::<Marketplace>();
     (m.get_board_available() && m.get_board_enabled() && m.get_board_route() != "direct")
         || (m.get_exchange_available() && m.get_exchange_enabled() && m.get_exchange_route() != "direct")
-}
-
-/// What to do with a permission still wanted: (keep waiting, give it now).
-/// A service that is off stays off.
-fn direct_step(on: bool, allowed: bool, asks: bool, busy: bool) -> (bool, bool) {
-    if !on || allowed { return (false, false); }
-    let now = asks && !busy;
-    (!now, now)
 }
 
 fn grant_direct(app: &App) {

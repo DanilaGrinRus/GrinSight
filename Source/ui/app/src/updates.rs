@@ -97,7 +97,7 @@ fn remove_package(dir: &Path, filename: &str) {
     }
 }
 
-/// 0.5.0: a macOS package may stand under either of two names.
+/// A macOS package may stand under either of two names.
 fn remove_ready(dir: &Path, asset: Asset, version: &str) {
     for name in asset.filenames(version).unwrap_or_default() {
         remove_package(dir, &name);

@@ -36,7 +36,7 @@ pub struct Place {
     pub also: &'static [&'static str],
 }
 
-/// 0.5.2: countries and the cities listings most often name. A name in any
+/// Countries and the cities listings most often name. A name in any
 /// language, or another spelling, gives the same tag, so a listing written
 /// in one language is found by a search in another.
 pub const PLACES: &[Place] = &[

@@ -1,0 +1,72 @@
+import XCTest
+@testable import GrinSightKit
+
+/// The contact book: what is sealed, what comes back, and that a failure in the
+/// middle says what was done.
+final class BookTests: XCTestCase {
+    private static let npub = "npub10xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqpkge6d"
+    private static let key = String(repeating: "a", count: 64)
+
+    private func contact() throws -> Contact {
+        try XCTUnwrap(Contact(["key": .string(Self.key), "name": ["text": "Ada"], "raw_name": "Ada", "npub": .string(Self.npub), "active": true]))
+    }
+
+    private static func answers(_ method: String, _ params: JSONValue) -> FakeHost.Answer {
+        switch method {
+        case "paycore.contacts.list": return .result(["contacts": [["key": .string(key), "chat_only": false]]])
+        case "paycore.messages.list": return .result(["messages": [["id": .string(String(repeating: "b", count: 64)), "dir": "in", "at": 5, "text": "hello"]]])
+        case "host.book.seal": return .result(["piece": "sealed"])
+        case "paycore.identity.get": return .result(["npub": "npub1own"])
+        case "paycore.contacts.add": return .result(["added": true])
+        case "paycore.messages.archive": return .result(["added": 1])
+        default: return .refusal("unexpected")
+        }
+    }
+
+    func testABookGoesOutAndComesBack() async throws {
+        let host = FakeHost(Self.answers)
+        let wallet = Wallet(host: await connected(host))
+        let ada = try contact()
+        let file = try await wallet.book(contacts: [ada], own: nil, payments: [:], network: .main, password: nil)
+        XCTAssertEqual(ContactBook.isSealed(file), false)
+        let taken = try await wallet.take(book: file, password: nil, walletPassword: nil, shown: [], network: .main, unnamed: "Contact {}")
+        XCTAssertEqual([UInt64(taken.added), taken.messages], [1, 1])
+        XCTAssertNil(taken.key)
+        let sealed = try await wallet.book(contacts: [ada], own: nil, payments: nil, network: .main, password: SecretBytes("p"))
+        XCTAssertEqual(ContactBook.isSealed(sealed), true)
+        XCTAssertEqual(host.params("host.book.seal").first?["password"], "p")
+    }
+
+    func testAFailureInTheMiddleSaysWhatWasDone() async throws {
+        let host = FakeHost(Self.answers)
+        let wallet = Wallet(host: await connected(host))
+        let file = try await wallet.book(contacts: [try contact()], own: nil, payments: [:], network: .main, password: nil)
+        let stopping = FakeHost { method, params in method == "paycore.messages.archive" ? .refusal("busy") : Self.answers(method, params) }
+        do {
+            _ = try await Wallet(host: await connected(stopping)).take(book: file, password: nil, walletPassword: nil, shown: [], network: .main, unnamed: "Contact {}")
+            XCTFail("the wallet was busy")
+        } catch let stopped as ContactBook.Stopped {
+            XCTAssertEqual(stopped.taken.added, 1)
+            XCTAssertEqual((stopped.why as? HostError)?.name, "busy")
+        }
+    }
+
+    func testTwoAddressesAreNotOnePerson() async throws {
+        let host = FakeHost { _, _ in .result([:]) }
+        let one = try XCTUnwrap(Contact(["key": "a", "address_key": "1"]))
+        let other = try XCTUnwrap(Contact(["key": "b", "address_key": "2", "glaux": true]))
+        do {
+            try await Wallet(host: await connected(host)).link(one, other, true)
+            XCTFail("the addresses differ")
+        } catch { XCTAssertEqual(error as? RuleError, RuleError("other_address")) }
+        XCTAssertEqual(host.asked, [])
+    }
+
+    func testAMeasurementNamesNoSecret() {
+        let line = "obfs4 192.0.2.7:443 0123456789ABCDEF0123456789ABCDEF01234567 cert=secret iat-mode=0"
+        XCTAssertEqual(Measure.bridges(TorCheck.Choice(way: .own, lines: line)).map(\.label), ["obfs4 · 192.0.2.7:443"])
+        XCTAssertEqual(Measure.state(["phase": "relays", "rows": [["url": "wss://a", "ms": 12], ["url": "wss://b", "ms": .null]]]),
+                       .relays([Measure.RelayTime(url: "wss://a", milliseconds: 12), Measure.RelayTime(url: "wss://b", milliseconds: nil)]))
+        XCTAssertEqual(Rules.listingIcons().count, 40)
+    }
+}

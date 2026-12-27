@@ -349,7 +349,7 @@ pub(super) struct Service {
     file: Option<ExchangeFile>,
     direct_grant: ModuleDirectGrant,
     direct_address: ModuleDirectGrant,
-    // 0.5.2: the owner chose to reach the exchange only directly, without Tor,
+    // The owner chose to reach the exchange only directly, without Tor,
     // whatever way the wallet itself goes; the wallet's own traffic is not touched
     direct_only: ModuleDirectGrant,
     witness: Option<[u8; 16]>,
@@ -833,7 +833,7 @@ impl Service {
                         "order":self.trading_can_start() && self.saved.pending_order.is_none() && self.order.is_none(),
                         "confirm_order":draft.is_some() && self.trading_can_start(),
                         "orders":ready && self.signed_in},
-            // 0.5.2: whether a deposit or a withdrawal can be opened, apart from the
+            // Whether a deposit or a withdrawal can be opened, apart from the
             // work of a moment (the market is read again every minute, and the
             // buttons must not come and go with it), and why not
             "funding":self.funding(amount_min.is_some()),
@@ -1237,7 +1237,7 @@ impl Service {
         let entered: Amount = field(params, "amount")?
             .parse()
             .map_err(|_| bad_params("amount"))?;
-        // 0.5.2: "all": the wallet's whole spendable sum, the network fee
+        // "all": the wallet's whole spendable sum, the network fee
         // taken out of it, as "Send all" does
         let all = yes(params, "all");
         let minimum = self.asset_amount("min_deposit");

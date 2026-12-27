@@ -172,7 +172,7 @@ fn setup_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     Ok(())
 }
 
-/// 0.5.3: the first start before any wallet (`GRINSIGHT_SNAPSHOT_FIRST=1`):
+/// The first start before any wallet (`GRINSIGHT_SNAPSHOT_FIRST=1`):
 /// the language, the greeting, the three cards and the choices, wide and on
 /// a phone. Russian unless another language is asked for.
 fn first_start_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
@@ -250,7 +250,7 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     app.set_sheet(0);
     app.set_waiting(model(Vec::new()));
     app.set_ops(model(vec![
-        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for your signature", "ждёт вашей подписи").into(), amount: "−0.50".into(), tone: 2, show: true, cancel: true, cancelled: false },
+        Op { who: name(tr("Anna", "Аня")), sub: tr("waiting for you to confirm", "ждёт вашего подтверждения").into(), amount: "−0.50".into(), tone: 2, show: true, cancel: true, cancelled: false },
         Op { who: name(tr("Paul", "Павел")), sub: tr("in the network, waiting for a block", "в сети, ждёт блока").into(), amount: "−2.00".into(), tone: 2, show: true, cancel: false, cancelled: false },
         Op { who: tr("Incoming", "Входящий").into(), sub: tr("in block 4 118 590", "в блоке 4 118 590").into(), amount: "+0.06".into(), tone: 1, show: false, cancel: false, cancelled: false },
     ]));
@@ -292,14 +292,14 @@ fn phone_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> R
     Ok(())
 }
 
-/// 0.5.2A «Лента»: the main screen, the help and the finds of the line and
+/// The main screen, the help and the finds of the line and
 /// the four steps of the first window, in four languages and three widths.
 fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Result<(), String> {
     app.show().map_err(|e| e.to_string())?;
     live::wire_composer_helpers(app);
     live::wire_commands(app);
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    app.global::<Theme>().set_tint(ui::Tint::Mono);
+    app.global::<Theme>().set_tint(ui::Tint::Honey);
     app.global::<Device>().set_phone(false);
     let market = app.global::<ui::Marketplace>();
     market.set_board_available(true);
@@ -321,7 +321,7 @@ fn flow_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path) -> Re
             commands.set_open(false);
             commands.set_text("".into());
             shot("home")?;
-            // 0.5.2B: the feed by days, and the chain being checked
+            // The feed by days, and the chain being checked
             let gauge = app.global::<ui::Gauge>();
             let line = |who: &str, amount: &str, incoming: bool, day: &str| ui::OpLine {
                 who: who.into(), sub: tr("in a block", "в блоке").into(), amount: amount.into(),
@@ -370,10 +370,10 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
 
     app.show().map_err(|e| e.to_string())?;
     live::wire_composer_helpers(app);
-    // 0.5.2: the wallet draws only Прибор now, in its tints
+    // The wallet draws only Прибор now, in its tints
     app.global::<Theme>().set_name(ThemeName::Instrument);
-    // 0.5.2A «Лента»: this build draws the stream, in black and white
-    app.global::<Theme>().set_tint(ui::Tint::Mono);
+    // This build draws the stream, in black and white
+    app.global::<Theme>().set_tint(ui::Tint::Honey);
     let market = app.global::<ui::Marketplace>();
     let id = SharedString::from("01".repeat(32));
     for language in ["en", "ru"] {
@@ -518,12 +518,12 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             // the exchange is drawn in the theme its tab lives in
             app.global::<Theme>().set_name(ThemeName::Instrument);
             shot("exchange-summary")?;
-            // 0.5.1: the price tile and the modules window
+            // The price tile and the modules window
             market.set_price_line("0.0213 USDT".into());
             market.set_modules_open(true);
             market.set_modules_view(1);
             shot("modules-board")?;
-            // 0.5.2: the board in its window: the feed with its filters,
+            // The board in its window: the feed with its filters,
             // the owner's listings, a reply thread and a new listing
             market.set_tab(1);
             market.set_feed(model(vec![
@@ -560,7 +560,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 },
             ]));
             shot("modules-feed")?;
-            // 0.5.3: the board while Tor is still starting, with the button
+            // The board while Tor is still starting, with the button
             // that asks the relays again; and the board switched off
             let feed = market.get_feed();
             market.set_feed(model(Vec::new()));
@@ -581,7 +581,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_board_diag(SharedString::new());
             market.set_feed_state("ready".into());
             market.set_feed(feed);
-            // 0.5.2: the address book of the board and a contact for it
+            // The address book of the board and a contact for it
             market.set_people(true);
             shot("modules-people")?;
             market.set_compose_kind("people".into());
@@ -607,7 +607,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
             market.set_tab(1);
             market.set_modules_open(false);
             shot("price-tile")?;
-            // 0.5.1G: before signing in: Sign in, Have a look and Make an
+            // Before signing in: Sign in, Have a look and Make an
             // account; the compact sign-in window; How it works
             market.set_signed_in(false);
             market.set_can_login(true);
@@ -634,7 +634,7 @@ fn marketplace_screens(app: &App, window: &Rc<MinimalSoftwareWindow>, dir: &Path
                 glaux.set_also("[2a01:4f8:c0c:1::7]:41873".into());
                 glaux.set_punch("ready".into());
                 glaux.set_outside_udp("203.0.113.7:52011".into());
-                // 0.5.2: a direct channel offered from a conversation, one that
+                // A direct channel offered from a conversation, one that
                 // came in it, and the invitation as a card of the conversation
                 glaux.set_channel_name(tr("Anna", "Анна").into());
                 glaux.set_channel_ask(true);
@@ -843,7 +843,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
     }
     window.set_size(PhysicalSize::new(WIDTH.saturating_mul(scale()), height().saturating_mul(scale())));
     app.show().map_err(|e| e.to_string())?;
-    // 0.4.9A: Прибор is the only theme; its colours are drawn below
+    // Прибор is the only theme; its colours are drawn below
     let tag = if args.host.is_some() { "live-" } else { "" };
     if args.host.is_none() {
         fill_sample_sheets(&app);
@@ -950,7 +950,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         news.set_telegram_url("https://t.me/grinsightwallet".into());
         news.set_site_url("https://danilagrinrus.github.io/GrinSight/".into());
         news.set_site_en_url("https://danilagrinrus.github.io/GrinSight/en/".into());
-        // 0.4.9A: the program does not update itself: the release page by hand
+        // The program does not update itself: the release page by hand
         news.set_menu_open(true);
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("phone-update-manual.bmp"))?;
@@ -1013,7 +1013,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         draw(&window, &dir.join(format!("{tag}{what}-instrument.bmp")))?;
     }
     // Прибор in its other colours
-    for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Aurora, "aurora"), (ui::Tint::Emerald, "emerald")] {
+    for (tint, name) in [(ui::Tint::Honey, "honey"), (ui::Tint::Aurora, "aurora"), (ui::Tint::Day, "day"), (ui::Tint::Forest, "forest")] {
         app.global::<Theme>().set_tint(tint);
         for (page, sheet, what) in [(0, 0, "login"), (1, 0, "main"), (1, 1, "send"), (1, 16, "settings")] {
             app.set_page(page);
@@ -1024,7 +1024,7 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         }
     }
     app.set_sheet(0);
-    app.global::<Theme>().set_tint(ui::Tint::Emerald);
+    app.global::<Theme>().set_tint(ui::Tint::Forest);
     // «Ask for GRIN» next to a contact, and «Send GRIN» with a contact chosen
     app.set_page(1);
     app.global::<ui::InvoiceFor>().set_name(tr("Anna", "Аня").into());
@@ -1044,10 +1044,10 @@ pub fn run(dir: &Path, args: &Args) -> Result<(), String> {
         let lamps = app.global::<ui::Lamps>();
         lamps.set_nostr_tone(3);
         lamps.set_nostr_hint(SharedString::new());
-        live::slow_tor(&app, true);
+        live::slow_tor(&app, Some("Snowflake"));
         slint::platform::update_timers_and_animations();
         draw(&window, &dir.join("main-snowflake.bmp"))?;
-        live::slow_tor(&app, false);
+        live::slow_tor(&app, None);
         show_sync(&app, &sample_facts(), &sample_journal());
     }
     if args.host.is_none() {
@@ -1324,7 +1324,7 @@ fn review_sync_progress() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.6.0: the payment details window shows the way of the payment in steps.
+/// The payment details window shows the way of the payment in steps.
 /// Pictures of three moments, with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
@@ -1360,45 +1360,45 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
             ("steps-waiting", line(
                 tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
-                 step(tr("Waiting for the recipient's reply until 29.12 14:30", "Ждём ответ получателя до 29.12 14:30"), 3),
-                 step(tr("Your signature", "Ваша подпись"), 0),
+                 step(tr("Waiting for a reply until 29.12 14:30. The recipient has to open their wallet", "Ждём ответа до 29.12 14:30. Получателю нужно открыть кошелёк"), 3),
+                 step(tr("Confirming the reply", "Подтверждение ответа"), 0),
                  step(tr("The Grin network", "Сеть Grin"), 0),
                  step(tr("In a block", "В блоке"), 0)],
-                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                tr("2.00 GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),
                 true, "2.00")),
             ("steps-yours", line(
-                tr("waiting for your signature", "ждёт вашей подписи"),
+                tr("waiting for you to confirm", "ждёт вашего подтверждения"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
                  step(tr("The recipient replied", "Получатель ответил"), 1),
-                 step(tr("Your signature is needed", "Нужна ваша подпись"), 2),
+                 step(tr("You need to confirm", "Нужно ваше подтверждение"), 2),
                  step(tr("The Grin network", "Сеть Grin"), 0),
                  step(tr("In a block", "В блоке"), 0)],
-                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                tr("2.00 GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),
                 true, "2.00")),
             ("steps-network", line(
-                tr("Signed · in the network", "Подписано · в сети"),
+                tr("On its way · in the network", "В пути · в сети"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
                  step(tr("The recipient replied", "Получатель ответил"), 1),
-                 step(tr("Signed", "Подписано"), 1),
+                 step(tr("Reply confirmed", "Ответ подтверждён"), 1),
                  step(tr("Handed to the Grin network", "Передано в сеть Grin"), 1),
-                 step(tr("Waiting for a block", "Ждём блок"), 3)],
+                 step(tr("On its way. It usually takes a few minutes", "В пути. Обычно это несколько минут"), 3)],
                 tr("2.00 GRIN is in reserve until the payment is in a block.", "В резерве 2.00 GRIN, пока платёж не попадёт в блок."),
                 false, "2.00")),
             ("steps-expired", line(
                 tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
                 [step(tr("Sent to the recipient", "Отправлено получателю"), 1),
                  step(tr("The recipient did not reply by 29.12 14:30", "Получатель не ответил до 29.12 14:30"), 4),
-                 step(tr("Your signature", "Ваша подпись"), 0),
+                 step(tr("Confirming the reply", "Подтверждение ответа"), 0),
                  step(tr("The Grin network", "Сеть Grin"), 0),
                  step(tr("In a block", "В блоке"), 0)],
-                tr("2.00 GRIN is in reserve. Until the payment is signed, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подписан, его можно отменить."),
+                tr("2.00 GRIN is in reserve. Until the payment is confirmed by you or by the wallet, you can cancel it.", "В резерве 2.00 GRIN. Пока платёж не подтвердили вы или сам кошелёк, его можно отменить."),
                 true, "2.00")),
             ("steps-incoming", ui::OpLine {
                 incoming: true, amount: "+1.50".into(), cancel: false,
                 ..line(
                     tr("not in a block yet", "ещё не в блоке"),
                     [step(tr("You replied to the payment", "Вы ответили на платёж"), 1),
-                     step(tr("Waiting for the sender to sign the payment and hand it to the network", "Ждём, пока отправитель подпишет платёж и передаст его в сеть"), 3),
+                     step(tr("Waiting for the sender to confirm the payment and hand it to the network", "Ждём, пока отправитель подтвердит платёж и передаст его в сеть"), 3),
                      step(tr("In a block", "В блоке"), 0),
                      ui::PaymentStep::default(), ui::PaymentStep::default()],
                     tr("The money arrives when the payment is in a block.", "Деньги придут, когда платёж попадёт в блок."),
@@ -1420,7 +1420,7 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
                 let shown = |text: &str| i_slint_backend_testing::ElementHandle::find_by_accessible_label(&app, text).next().is_some();
                 assert!(shown(row.step_3.text.as_str()) && shown(row.steps_note.as_str()), "{lang} {width} {name}");
                 // the review before signing is offered only where the move is the owner's
-                assert_eq!(shown(tr("Review and sign", "Проверить и подписать")), *name == "steps-yours", "{lang} {width} {name}");
+                assert_eq!(shown(tr("Review and confirm", "Проверить и подтвердить")), *name == "steps-yours", "{lang} {width} {name}");
             }
             app.set_op_detail(-1);
         }
@@ -1428,8 +1428,121 @@ fn review_payment_steps() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.6.0: the main screen on a phone says the whole state in one word.
+/// The main screen on a phone says the whole state in one word.
 /// Pictures of the three states, with synthetic data and no host.
+/// Six screens in each theme, on a phone and on a computer
+#[cfg(all(test, feature = "layout-audit"))]
+#[test]
+#[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
+fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = std::path::PathBuf::from(std::env::var_os("GRINSIGHT_REVIEW_DIR").ok_or("review directory")?);
+    std::fs::create_dir_all(&dir)?;
+    let window = crate::keys_tests::window()?;
+    let app = App::new()?;
+    app.global::<ui::Qr>().on_picture(|text| crate::live::qr_picture(&text));
+    app.show()?;
+    set_language(&app, "ru");
+    fill_sample(&app);
+    fill_sample_sheets(&app);
+    app.global::<Theme>().set_name(ThemeName::Instrument);
+    app.global::<ui::Welcome>().set_open(false);
+    app.global::<ui::Settings>().set_first_steps_hidden(true);
+    app.set_wallet_name("Основной".into());
+    app.set_network("Testnet".into());
+    app.set_address_full(crate::SAMPLE_ADDRESS.into());
+    app.set_page(1);
+    app.set_verified_good(true);
+    app.set_verified_chip("Синхронизирован".into());
+    app.set_tor_on(true);
+    app.set_nostr_on(true);
+    app.set_addr_good(true);
+    app.set_addr_tone(1);
+    app.set_link_good(true);
+    app.set_waiting(model(vec![ui::Waiting { who: "Аня".into(), what: "5 GRIN".into(), action: "Проверить".into(), second: "".into() }]));
+    app.set_all_ops(model([("Борис", "+12.00"), ("Аня", "−1.50"), ("Вера", "+0.75")].into_iter().map(|(who, amount)| ui::OpLine {
+        who: who.into(), sub: "В блоке".into(), amount: amount.into(), incoming: amount.starts_with('+'), day: "Сегодня".into(),
+        ..Default::default()
+    }).collect()));
+    let lamps = app.global::<ui::Lamps>();
+    lamps.set_tor("Подключено".into());
+    lamps.set_tor_tone(1);
+    lamps.set_nostr("Подключено".into());
+    lamps.set_nostr_tone(1);
+    lamps.set_nostr_configured("direct".into());
+    lamps.set_nostr_route("direct".into());
+    lamps.set_chain_running(true);
+    lamps.set_chain_verified(true);
+    let check = app.global::<ui::ConnectionCheck>();
+    check.set_available(true);
+    check.set_uses_tor(true);
+    check.set_route_profile(2);
+    check.set_nostr_direct(true);
+    let market = app.global::<ui::Marketplace>();
+    market.set_board_available(true);
+    market.set_board_enabled(true);
+    market.set_board_phase("ready".into());
+    market.set_board_route("tor".into());
+    market.set_feed_state("ready".into());
+    market.set_exchange_available(true);
+    market.set_exchange_enabled(true);
+    market.set_exchange_ready(true);
+    market.set_exchange_phase("ready".into());
+    market.set_exchange_route("direct".into());
+    market.set_signed_in(true);
+    market.set_can_trade(true);
+    market.set_can_order(true);
+    market.set_can_deposit(true);
+    market.set_can_withdraw(true);
+    sample_market(&market);
+    let listing = |id: &str, title: &str, text: &str, category: &str, price: &str, place: &str| ui::Listing {
+        id: id.repeat(32).into(), title: title.into(), description: text.into(), category: category.into(),
+        price: price.into(), place: place.into(), search: title.into(), ..Default::default()
+    };
+    market.set_feed(model(vec![
+        listing("02", "Меняю GRIN на BTC", "До 1000 GRIN по рыночному курсу.", "trade", "", "Бангкок"),
+        listing("03", "Настольная лампа", "Рабочая лампа с регулируемой стойкой.", "sell", "0.50", "Москва"),
+        listing("04", "Ремонт велосипедов", "Приеду со своим инструментом.", "services", "12", "Казань"),
+    ]));
+    for (name, tint) in [("aurora", ui::Tint::Aurora), ("forest", ui::Tint::Forest), ("day", ui::Tint::Day)] {
+        app.global::<Theme>().set_tint(tint);
+        for (width, height) in [(360, 800), (1280, 860)] {
+            app.global::<Device>().set_phone(width == 360);
+            window.set_size(PhysicalSize::new(width, height));
+            let shot = |what: &str| {
+                // the switches and the marks reach their colours
+                for _ in 0..6 {
+                    slint::platform::update_timers_and_animations();
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                }
+                draw(&window, &dir.join(format!("{name}-{width}-{what}.bmp")))
+            };
+            shot("1-main")?;
+            // a window opened over another returns to it: each is closed first
+            for (sheet, what) in [(1, "2-send"), (4, "3-receive")] {
+                app.set_sheet(sheet);
+                shot(what)?;
+                app.set_sheet(0);
+                for _ in 0..3 { slint::platform::update_timers_and_animations(); }
+                assert_eq!(app.get_sheet(), 0, "{name} {width} {what}");
+            }
+            app.global::<crate::ui::Settings>().set_detailed(true);
+            check.set_center_open(true);
+            shot("4-map")?;
+            check.set_center_open(false);
+            market.set_modules_open(true);
+            market.set_modules_view(1);
+            market.set_tab(1);
+            shot("5-board")?;
+            market.set_tab(0);
+            market.set_modules_open(false);
+            market.set_exchange_open(true);
+            shot("6-exchange")?;
+            market.set_exchange_open(false);
+        }
+    }
+    Ok(())
+}
+
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
@@ -1508,7 +1621,7 @@ fn review_home() -> Result<(), Box<dyn std::error::Error>> {
             shot("home-checking")?;
             assert!(label(tr("Checking the chain", "Сверяется с сетью")) && !label(tr("Everything works", "Всё работает")), "{lang} {width}");
         }
-        // 0.6.0: the same word in the header of a wide window
+        // The same word in the header of a wide window
         app.global::<Device>().set_phone(false);
         window.set_size(PhysicalSize::new(1440, 900));
         for (name, good, problems, word) in [
@@ -1583,7 +1696,7 @@ fn review_website() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.6.0: the details window names what an owner reads; the numbers of the
+/// The details window names what an owner reads; the numbers of the
 /// proofs and the checkpoint files wait behind a button each.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
@@ -1669,7 +1782,7 @@ fn review_details() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.5.9: the transfer file window saves a copy or checks one. Pictures of
+/// The transfer file window saves a copy or checks one. Pictures of
 /// both modes and of what a check shows, with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
@@ -1740,7 +1853,7 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
             app.set_sheet(0);
             for _ in 0..3 { slint::platform::update_timers_and_animations(); }
             assert_eq!((app.get_transfer_mode(), app.get_transfer_path().is_empty()), (0, true), "{lang} {width}");
-            // 0.5.9: the file goes in on the page of the words
+            // The file goes in on the page of the words
             let copy = app.global::<ui::CopyIn>();
             app.set_page(3);
             shot("restore-words")?;
@@ -1777,7 +1890,7 @@ fn review_transfer_check() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.6.1: deals in a conversation of the board, with made-up payments.
+/// Deals in a conversation of the board, with made-up payments.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
@@ -1948,7 +2061,7 @@ fn review_deals() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.6.1: the page of the till in each of its states, with made-up orders.
+/// The page of the till in each of its states, with made-up orders.
 #[cfg(all(test, feature = "layout-audit"))]
 #[test]
 #[ignore = "run in its own process with GRINSIGHT_REVIEW_DIR"]
@@ -2152,7 +2265,7 @@ fn review_miner() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// 0.5.9: a text pasted into the command line is named in one row, and
+/// A text pasted into the command line is named in one row, and
 /// picking the row opens the window that reads it. Pictures for review and
 /// the checks of what opens, with synthetic data and no host.
 #[cfg(all(test, feature = "layout-audit"))]
@@ -2211,7 +2324,7 @@ fn review_pasted_line() -> Result<(), Box<dyn std::error::Error>> {
             settle();
             assert_eq!(app.get_sheet(), 0);
             assert!(!commands.get_text().is_empty());
-            // 0.5.9: a code from a picture. What the wallet knows is in the line, not opened;
+            // A code from a picture. What the wallet knows is in the line, not opened;
             // words that would be a command, and what is no code, are only told
             #[cfg(not(any(target_os = "android", target_os = "macos")))]
             {
@@ -2350,7 +2463,7 @@ fn review_responsive_wallet() -> Result<(), Box<dyn std::error::Error>> {
             amount: amount.into(), incoming: amount.starts_with('+'), day: tr("Today","Сегодня").into(),
             ..Default::default()
         }).collect()));
-        for (scheme,tint) in [("aurora",ui::Tint::Aurora), ("honey",ui::Tint::Honey), ("ice",ui::Tint::Emerald)] {
+        for (scheme,tint) in [("aurora",ui::Tint::Aurora), ("forest",ui::Tint::Forest), ("day",ui::Tint::Day), ("honey",ui::Tint::Honey)] {
             theme.set_tint(tint);
             for (width,height) in [(360,800),(600,850),(760,850),(1000,850),(1440,900)] {
                 app.global::<Device>().set_phone(width == 360);

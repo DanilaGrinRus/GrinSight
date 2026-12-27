@@ -150,7 +150,7 @@ if ($cleanup -notmatch 'SamePath\(ProgramDir, RemoveBackslashUnlessRoot\(Registe
     $cleanup -match '\b(Exec|DelTree|RenameFile|RegDeleteKeyIncludingSubkeys)\(') {
     throw 'Uninstall must remove only unchanged shortcuts recorded for the installation being removed.'
 }
-# 0.5.3: a clean installation touches the data folders only when the owner
+# A clean installation touches the data folders only when the owner
 # chose it in an interactive setup; deleting asks once more, No by default.
 $install = $code.Substring($step, $code.IndexOf('procedure DeinitializeSetup;') - $step)
 if ($code -notmatch 'if WizardSilent or IsUpdate or \(OldDataPage = nil\) or \(OldDataPage.SelectedValueIndex = 0\) then\s+Exit;' -or

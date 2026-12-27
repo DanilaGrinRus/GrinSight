@@ -67,7 +67,7 @@ struct Settings {
     /// The owner's own STUN servers; none means the public ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     stun: Option<Vec<String>>,
-    /// 0.5.2: the owner agreed that the listener runs while the wallet goes
+    /// The owner agreed that the listener runs while the wallet goes
     /// through Tor: contacts with an invitation see this computer's address;
     /// the chain, the relays and payments to a grin1 address keep to Tor.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1341,7 +1341,7 @@ mod invitation_tests {
         Ok(())
     }
 
-    /// 0.5.2: the consent to run beside Tor is kept only when given, so a
+    /// The consent to run beside Tor is kept only when given, so a
     /// file without it still reads in earlier versions.
     #[test]
     fn offline_blocks_glaux_and_failed_setup_does_not_grant_direct_access() -> TestResult {

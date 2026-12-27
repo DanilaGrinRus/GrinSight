@@ -4,7 +4,7 @@
 # collects the state and applies the blocks; the wallet - a throw-away profile created for this run, with
 # nothing in it - follows the chain block by block to the tip. No funds are involved, nothing is sent.
 #
-# Run from any folder:  powershell -ExecutionPolicy Bypass -File C:\DHW\GrinSight\repo\Source\scripts\live\run-live-chain-host-test.ps1
+# Run from the checkout:  powershell -ExecutionPolicy Bypass -File Source\scripts\live\run-live-chain-host-test.ps1
 # Builds the chain program first. Uses the vendored crates; downloads nothing. Writes one log next to this
 # script. If target\live-headers\test holds the files of an earlier live run (headers, state, blocks), a
 # copy of them is put into the chain process's own directory inside the throw-away profile: the program

@@ -23,6 +23,7 @@ pub(crate) enum Way {
     Tor,
     Obfs4,
     Snowflake,
+    Meek,
     WebTunnel,
     Own,
     Direct,
@@ -37,7 +38,7 @@ pub(crate) enum Migration {
 
 impl Way {
     pub(crate) const fn uses_tor(self) -> bool {
-        matches!(self, Self::Tor | Self::Obfs4 | Self::Snowflake | Self::WebTunnel | Self::Own)
+        matches!(self, Self::Tor | Self::Obfs4 | Self::Snowflake | Self::Meek | Self::WebTunnel | Self::Own)
     }
 
     pub(crate) const fn name(self) -> &'static str {
@@ -46,6 +47,7 @@ impl Way {
             Self::Tor => "tor",
             Self::Obfs4 => "obfs4",
             Self::Snowflake => "snowflake",
+            Self::Meek => "meek",
             Self::WebTunnel => "webtunnel",
             Self::Own => "own",
             Self::Direct => "direct",
@@ -483,13 +485,15 @@ impl Route {
             Way::Pending => self.bridges.is_empty() && self.checked.is_none() && self.direct_consent.is_none(),
             Way::Direct => self.bridges.is_empty() && self.checked.is_none() && self.direct_consent.is_some_and(|time| time > 0),
             Way::Tor => self.bridges.is_empty() && self.direct_consent.is_none(),
-            Way::Obfs4 | Way::Snowflake | Way::WebTunnel | Way::Own =>
+            Way::Obfs4 | Way::Snowflake | Way::Meek | Way::WebTunnel | Way::Own =>
                 self.direct_consent.is_none() && valid_bridge_set(self.way, &self.bridges),
         }
     }
 }
 
 fn valid_bridge_set(way: Way, text: &str) -> bool {
+    // the program for bridges calls its meek transport meek_lite
+    let transport = if way == Way::Meek { "meek_lite" } else { way.name() };
     let mut lines = wallet_file::bridge_lines(text).peekable();
     lines.peek().is_some() && lines.enumerate().all(|(index, line)| {
         index < wallet_file::MAX_LINES && line.len() <= wallet_file::MAX_LINE
@@ -497,13 +501,13 @@ fn valid_bridge_set(way: Way, text: &str) -> bool {
                 wallet_file::is_webtunnel_bridge(line)
             } else {
                 wallet_file::looks_like_a_bridge(line)
-                    && (way == Way::Own || wallet_file::transport_name(line) == Some(way.name()))
+                    && (way == Way::Own || wallet_file::transport_name(line) == Some(transport))
             }
     })
 }
 
 pub(crate) fn bridge_start_seconds(text: &str, ordinary: u32) -> u32 {
-    if wallet_file::uses_snowflake(text) {
+    if wallet_file::starts_slowly(text) {
         ordinary.max(300)
     } else {
         ordinary
@@ -619,8 +623,9 @@ fn legacy_bridges(directory: &Path) -> Result<(Way, String), ()> {
         return if label.is_some() { Err(()) } else { Ok((Way::Tor, String::new())) };
     }
     let way = match label {
-        Some("obfs4") if lines == wallet_file::built_in("obfs4") => Way::Obfs4,
-        Some("snowflake") if lines == wallet_file::built_in("snowflake") => Way::Snowflake,
+        Some("obfs4") if wallet_file::is_built_in("obfs4", &lines) => Way::Obfs4,
+        Some("snowflake") if wallet_file::is_built_in("snowflake", &lines) => Way::Snowflake,
+        Some("meek") if wallet_file::is_built_in("meek", &lines) => Way::Meek,
         Some("webtunnel") if lines.iter().all(|line| wallet_file::is_webtunnel_bridge(line)) => Way::WebTunnel,
         Some("webtunnel") => return Err(()),
         _ => Way::Own,
@@ -722,6 +727,9 @@ mod tests {
         assert!(Route::tor(Way::Snowflake, obfs4, 2, None).is_none());
         assert!(Route::tor(Way::Own, "# comments only\n".into(), 2, None).is_none());
         assert_eq!(bridge_start_seconds(&wallet_file::built_in("snowflake").join("\n"), 180), 300);
+        let meek = wallet_file::built_in("meek").join("\n");
+        assert_eq!(bridge_start_seconds(&meek, 180), 300);
+        assert!(valid_bridge_set(Way::Meek, &meek) && !valid_bridge_set(Way::Snowflake, &meek));
         std::fs::write(&path, r#"{"version":1,"way":"tor","bridges":"","checked":null,"direct_consent":null,"revision":3,"migration":"unreadable_bridges"}"#)?;
         assert_eq!(load(&path).way, Way::Pending);
         assert_eq!(load(&path).revision, 3);

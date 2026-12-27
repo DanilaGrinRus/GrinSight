@@ -277,7 +277,7 @@ export component TextBox inherits VerticalLayout {
     in property <bool> read-only: false;
     in-out property <string> text;
     in property <length> box-height: 140px;
-    // 0.5.2: words people write (a listing's description), in the window's
+    // Words people write (a listing's description), in the window's
     // own font; without it the box is for slatepack text, in a fixed font
     in property <bool> prose: false;
     // the text can be saved to, or taken from, a file of the wallet's folder
@@ -542,10 +542,10 @@ component SheetHeader inherits Rectangle {
         width: root.width - 2px;
         height: heading-row.y + heading-row.height + 4px;
         background: Theme.glass;
-        if Theme.aurora: Rectangle {
+        if Theme.has-header-shine: Rectangle {
             y: 0px;
             height: 1px;
-            background: @linear-gradient(90deg, #defcee99, #ffffff18 44%, #eee7ff88);
+            background: Theme.header-shine;
         }
     }
     heading-row := HorizontalLayout {
@@ -636,7 +636,7 @@ component SheetFooter inherits VerticalLayout {
         detail: root.footer-total;
         enabled: root.footer-enabled;
         busy: root.footer-busy;
-        busy-text: @tr("Signing…");
+        busy-text: @tr("Confirming…");
         hold-to-activate: root.footer-hold;
         clicked => { root.footer-action(); }
     }
@@ -663,10 +663,10 @@ export component Sheet inherits Rectangle {
     in property <length> row-spacing: 10px;
     in property <bool> can-close: true;
     in property <bool> close-icon;
-    // 0.5.3B: an explanation behind a «?» by the cross, in a window of its own
+    // An explanation behind a «?» by the cross, in a window of its own
     in property <string> help-title;
     in property <string> help-text;
-    // 0.5.3B: a way back to the window this one was opened from, before the title
+    // A way back to the window this one was opened from, before the title
     in property <bool> back-navigates;
     in property <string> back-label;
     callback go-back();
@@ -701,7 +701,7 @@ export component Sheet inherits Rectangle {
     // A phone: the window comes up from the bottom edge, as wide as the screen.
     private property <bool> phone-sheet: Device.phone && !root.full-page;
     private property <length> bottom-gap: root.phone-sheet && root.footer-label == "" ? 22px : 6px;
-    background: root.full-page ? Theme.bg : #000000a0;
+    background: root.full-page ? Theme.bg : Theme.scrim;
     TouchArea { }
     panel := Card {
         width: root.phone-sheet ? root.width : min(root.card-width, root.full-page ? root.width : root.width - 24px);
@@ -711,7 +711,7 @@ export component Sheet inherits Rectangle {
         border-bottom-left-radius: root.phone-sheet ? 0px : self.border-radius;
         border-bottom-right-radius: root.phone-sheet ? 0px : self.border-radius;
         background: Theme.sheet;
-        edge: Theme.aurora ? #94a8c4 : Theme.line;
+        edge: Theme.window-edge;
         border-width: root.full-page ? 0px : 1px;
         clip: true;
         header := SheetHeader {
@@ -803,11 +803,11 @@ export component SignSheet inherits Sheet {
     in property <bool> bridges-offered;
     callback try-bridges();
     callback cancel-payment();
-    property <string> sign-text: root.busy ? @tr("Signing…") : root.tor-doubt != "" ? @tr("Sign and wait for Tor") : @tr("Sign and send");
+    property <string> sign-text: root.busy ? @tr("Confirming…") : root.tor-doubt != "" ? @tr("Confirm and wait for Tor") : @tr("Confirm and send");
     private property <bool> pin-sign: Device.phone && root.tor-doubt == "";
-    title: @tr("Sign the payment");
+    title: @tr("Confirm the payment");
     title-icon: Icons.shield;
-    footer-label: root.pin-sign ? @tr("Sign and send") : "";
+    footer-label: root.pin-sign ? @tr("Confirm and send") : "";
     footer-total: root.total + " GRIN";
     footer-hint: root.pin-sign ? @tr("Hold for a second so you don't press it by accident") : "";
     footer-cancel: root.pin-sign && root.can-cancel ? @tr("Cancel payment") : "";
@@ -837,7 +837,7 @@ export component SignSheet inherits Sheet {
     if root.who-groups.length > 0: AddressLine { groups: root.who-groups; copyable: false; }
     if root.who-note != "": Text { text: Theme.caution + root.who-note; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
     if root.chain-wait != "" && !root.chain-soon: Text { text: root.chain-wait; color: Theme.muted; font-size: 14px; wrap: word-wrap; }
-    if root.chain-wait != "" && root.chain-soon: Muted { text: @tr("A new block is being added. You can agree now: the wallet signs in a few seconds, when the block is in."); font-size: 13px; wrap: word-wrap; }
+    if root.chain-wait != "" && root.chain-soon: Muted { text: @tr("A new block is being added. You can confirm now: the wallet finishes in a few seconds, when the block is in."); font-size: 13px; wrap: word-wrap; }
     if root.tor-doubt != "": Rectangle {
         background: Theme.bg;
         border-radius: Theme.corner(10px);
@@ -846,7 +846,7 @@ export component SignSheet inherits Sheet {
             spacing: 10px;
             if root.tor-doubt != "": Text { text: Theme.caution + root.tor-doubt; color: Theme.warn; font-size: 13px; wrap: word-wrap; }
             if root.bridges-offered: Btn { size: S; text: @tr("Try through Tor bridges"); clicked => { if (!root.busy) { root.try-bridges(); } } }
-            if root.tor-doubt != "": Btn { text: @tr("Sign, and send this one directly"); enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign-direct(); } } }
+            if root.tor-doubt != "": Btn { text: @tr("Confirm, and send this one directly"); enabled: root.can-sign; clicked => { if (root.can-sign) { root.sign-direct(); } } }
             if root.tor-doubt != "": Btn { kind: danger; text: @tr("Switch Tor off for all payments"); clicked => { if (!root.busy) { root.tor-off(); } } }
         }
     }
@@ -953,7 +953,7 @@ export component ShortPasswordChoice inherits VerticalLayout {
     }
 }
 
-// 0.5.2: how many words a wallet is written with: 12, 18 or 24.
+// How many words a wallet is written with: 12, 18 or 24.
 export component WordCountChoice inherits VerticalLayout {
     in-out property <int> count: 24;
     in property <bool> enabled: true;
@@ -979,7 +979,7 @@ export component CreatePage inherits Rectangle {
     in property <bool> busy;
     in-out property <string> error;
     in property <[int]> ask;
-    // 0.5.2: 12, 18 or 24 words for the new wallet
+    // 12, 18 or 24 words for the new wallet
     in-out property <int> word-count: 24;
     callback make(string, string, bool);
     callback check(string, string, string);
@@ -1152,7 +1152,7 @@ export component CreatePage inherits Rectangle {
     }
 }
 
-// 0.5.1G: one of the 24 numbered cells of a computer. What is typed or
+// One of the 24 numbered cells of a computer. What is typed or
 // pasted goes to the form as a whole (Words.spread), which may put it over
 // several cells; the cell then shows what the form keeps for it.
 component WordCell inherits HorizontalLayout {
@@ -1210,12 +1210,12 @@ component WordCell inherits HorizontalLayout {
     }
 }
 
-// 0.5.1G: the 24 words on a computer: numbered cells in their order. A list
+// The 24 words on a computer: numbered cells in their order. A list
 // pasted into any cell is spread over the cells by itself, a list of all 24
 // from the first cell; numbers and commas in it are dropped.
 export component WordGrid inherits VerticalLayout {
     in-out property <[string]> cells;
-    // 0.5.2: 12, 18 or 24
+    // 12, 18 or 24
     in-out property <int> count: 24;
     in property <bool> enabled: true;
     property <int> cols: root.width >= 460px ? 4 : 3;
@@ -1250,7 +1250,7 @@ export component WordGrid inherits VerticalLayout {
             focus-at: root.focus-at;
             focus-ask: root.focus-ask;
             put(text) => {
-                // 0.5.2: a whole list of another length sets the number of words by itself
+                // A whole list of another length sets the number of words by itself
                 let listed = Words.listed(text);
                 if (listed == 12 || listed == 18 || listed == 24) && listed != root.count {
                     root.count = listed;
@@ -1280,10 +1280,10 @@ export component RestorePage inherits Rectangle {
     in-out property <bool> own-keys: Device.phone;
     property <string> typing;
     private property <[string]> entered: Words.apart(root.words);
-    // 0.5.1G: the numbered cells of a computer; the words are their line
+    // The numbered cells of a computer; the words are their line
     property <[string]> cells: ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""];
     changed cells => { root.words = Words.joined(root.cells); }
-    // 0.5.2: 12, 18 or 24 words
+    // 12, 18 or 24 words
     property <int> count: 24;
     // on the phone the words are not in the cells: new cells would erase them
     changed count => { if !Device.phone { root.cells = Words.resized(root.cells, root.count); } }
@@ -1413,7 +1413,7 @@ export component RestorePage inherits Rectangle {
             }
             if CopyIn.available && CopyIn.open: WalletCheckBox {
                 text: @tr("Bring the settings of the window too");
-                detail: @tr("Language, look, payment rules such as automatic signing for contacts, and the name on your card. All wallets on this device share them, except the name.");
+                detail: @tr("Language, look, payment rules such as confirming contacts' replies automatically, and the name on your card. All wallets on this device share them, except the name.");
                 enabled: !root.busy;
                 checked <=> CopyIn.settings;
             }

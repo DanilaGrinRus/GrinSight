@@ -1,12 +1,11 @@
 # Compile an installer from a portable runtime. Installation checks require a
 # clean Windows test account or Windows Sandbox and explicit opt-in.
-param([string]$Pack = '', [string]$RuntimeDirectory = '',
-      [string]$OutputDirectory = 'C:\DHW\dist',
+param([Parameter(Mandatory)][string]$RuntimeDirectory,
+      [string]$OutputDirectory = (Join-Path (Split-Path -Parent $PSScriptRoot) 'dist'),
       [string]$QaUi = '', [switch]$IsolatedInstallCheck)
 if ($IsolatedInstallCheck -and (!$QaUi -or !(Test-Path -LiteralPath $QaUi -PathType Leaf))) { throw 'Provide -QaUi built with qa-tools.' }
 $ErrorActionPreference = 'Continue'
 $core = $PSScriptRoot
-$dist = 'C:\DHW\dist'
 . (Join-Path $PSScriptRoot 'package-version.ps1')
 $packageVersion = Get-GrinSightPackageVersion
 $version = $packageVersion.display
@@ -14,20 +13,7 @@ $appId = '{5C098D7D-3200-4C3C-8D58-419A276DC6CF}'
 $mark = Get-GrinSightPackageMark
 $name = "GrinSight-$version$mark-windows-x64-setup"
 
-if ($RuntimeDirectory) {
-    $src = (Get-Item -LiteralPath $RuntimeDirectory -ErrorAction Stop).FullName
-} else {
-    if (-not $Pack) {
-        $Pack = Get-ChildItem -LiteralPath $dist -Directory |
-            Where-Object { $_.Name -match '^GrinSight-\d{8}-\d{4}$' } |
-            Sort-Object Name | Select-Object -Last 1 -ExpandProperty Name
-    }
-    if ($Pack -notmatch '^GrinSight-\d{8}-\d{4}$') {
-        Write-Host 'No portable folder found. Run run-portable.ps1 or specify -RuntimeDirectory.'
-        exit 2
-    }
-    $src = Join-Path $dist $Pack
-}
+$src = (Get-Item -LiteralPath $RuntimeDirectory -ErrorAction Stop).FullName
 $stage = Join-Path $OutputDirectory ("$name-" + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $stage -ErrorAction Stop
 $log = Join-Path $stage "build.log"

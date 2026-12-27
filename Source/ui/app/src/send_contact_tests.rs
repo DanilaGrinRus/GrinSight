@@ -176,6 +176,79 @@ fn picking_a_person_inside_send_goes_on_to_the_amount_without_sending() -> Resul
     Ok(())
 }
 
+/// Paying a contact directly shows who sees the IP address, also on the last
+/// step, and one press takes this payment over Tor. The setting stays as it was,
+/// and the next contact starts from it again.
+#[test]
+fn one_payment_can_go_over_tor_without_touching_the_setting() -> Result<(), Box<dyn std::error::Error>> {
+    use crate::ui::{ContactEndpoint, ContactRoutes, Lamps};
+    let screen = Screen::new()?;
+    for (phone, w, h) in [(true, 360, 810), (false, 1280, 960)] {
+        let app = screen.show(phone, w, h)?;
+        crate::set_language(&app, "en");
+        app.set_nostr_on(true);
+        app.set_tor_address(true);
+        app.set_addr_good(true);
+        app.set_contact_names(crate::model(vec!["Ada".into(), "Boris".into()]));
+        app.set_glaux_contacts(crate::model(vec![false, false]));
+        app.set_send_quote_ready(true);
+        app.set_send_amount("1.25".into());
+        let lamps = app.global::<Lamps>();
+        lamps.set_nostr_tone(1);
+        lamps.set_nostr_configured("direct".into());
+        lamps.set_nostr_route("direct".into());
+        let row = ContactEndpoint {
+            key: "a".into(), peer: -1, nostr: true, verified: true, address_verified: true, pay_ready: true,
+            address: crate::SAMPLE_ADDRESS.into(), ..Default::default()
+        };
+        app.global::<ContactRoutes>().set_rows(crate::model(vec![row.clone(), ContactEndpoint { key: "b".into(), ..row.clone() }]));
+        let before = crate::ui_preferences(&app);
+        app.set_send_to(0);
+        screen.draw(w, h);
+        let note = || element(&app, "SendSheet::way-note").ok().and_then(|it| it.accessible_label()).unwrap_or_default();
+        assert!(note().contains("The relay sees your IP address."), "{w}: {}", note());
+        // Tor not ready: no button and no alarm
+        app.set_addr_good(false);
+        screen.draw(w, h);
+        assert!(element(&app, "SendSheet::tor-this-time").is_err());
+        app.set_addr_good(true);
+        for _ in 0..2 {
+            if let Ok(next) = element(&app, "SendSheet::send-next") { next.invoke_accessible_default_action(); }
+            if let Ok(next) = element(&app, "SendSheet::send-check") { next.invoke_accessible_default_action(); }
+            screen.draw(w, h);
+        }
+        assert!(note().contains("The relay sees your IP address."), "{w}: said on the last step too");
+        element(&app, "SendSheet::tor-this-time")?.invoke_accessible_default_action();
+        screen.draw(w, h);
+        assert!(note().contains("must be open now") && !note().contains("IP address"), "{w}: {}", note());
+        assert!(element(&app, "SendSheet::tor-this-time").is_err());
+        assert_eq!(crate::ui_preferences(&app), before, "no setting changes");
+        assert_eq!(app.global::<Lamps>().get_nostr_payment_route(), "direct");
+        app.set_send_to(1);
+        // the change of the person is handled by the event loop
+        screen.draw(w, h);
+        slint::platform::update_timers_and_animations();
+        screen.draw(w, h);
+        if let Ok(next) = element(&app, "SendSheet::send-next") { next.invoke_accessible_default_action(); }
+        screen.draw(w, h);
+        assert!(note().contains("The relay sees your IP address."), "{w}: the next payment starts from the setting: {}", note());
+        // GlauxMail with a fallback: what counts is whether this contact can be reached over I2P
+        let mail = app.global::<Glaux>();
+        mail.set_route("auto".into());
+        mail.set_i2p("own".into());
+        mail.set_i2p_state("ready".into());
+        app.set_glaux_contacts(crate::model(vec![false, true]));
+        app.global::<ContactRoutes>().set_rows(crate::model(vec![row.clone(), ContactEndpoint { key: "b".into(), glaux: true, ..row.clone() }]));
+        screen.draw(w, h);
+        assert!(note().contains("This contact may see your IP address."), "{w}: {}", note());
+        app.global::<ContactRoutes>().set_rows(crate::model(vec![row.clone(), ContactEndpoint { key: "b".into(), glaux: true, i2p: true, ..row }]));
+        screen.draw(w, h);
+        assert!(!note().contains("IP address"), "{w}: {}", note());
+        app.hide()?;
+    }
+    Ok(())
+}
+
 #[test]
 fn linked_contact_selects_one_explicit_payment_channel_even_with_a_neighbour_off() -> Result<(), Box<dyn std::error::Error>> {
     use crate::ui::{ContactEndpoint, ContactRoutes};
@@ -258,7 +331,7 @@ fn explicit_tor_from_a_contact_is_consumed_once_and_never_follows_a_new_recipien
     Ok(())
 }
 
-/// 0.6.0: before a name is typed, Send offers the contacts paid last, newest
+/// Before a name is typed, Send offers the contacts paid last, newest
 /// first; where nobody was paid yet, the first five of the list as before.
 #[test]
 fn send_offers_first_the_contacts_paid_last() -> Result<(), Box<dyn std::error::Error>> {
@@ -342,7 +415,7 @@ impl Screen {
         app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
         app.set_page(4);
         app.set_sheet(1);
-        // 0.6.0: these tests are of the ways of delivery by name, which are one press away
+        // These tests are of the ways of delivery by name, which are one press away
         app.set_send_ways_open(true);
         app.set_tor_on(true);
         app.set_nostr_on(false);
@@ -500,7 +573,7 @@ fn contact_search_accepts_text_from_the_picker_field() -> Result<(), Box<dyn std
     Ok(())
 }
 
-/// 0.6.0: the first step asks whom in one field. A name opens the list of
+/// The first step asks whom in one field. A name opens the list of
 /// contacts filtered by it, an address is taken as the address, and the ways
 /// of delivery by name stay folded until asked for.
 #[test]
@@ -718,7 +791,7 @@ fn fee_controls_and_preview_fit_phone_and_require_a_quote() -> Result<(), Box<dy
     use std::cell::Cell;
     let screen = Screen::new()?;
     let (width, height) = (360, 860);
-    // 0.5.3: tall enough that the fee block under the MEMO link is laid out
+    // Tall enough that the fee block under the MEMO link is laid out
     let app = screen.show(true, width, height)?;
     let calls = Rc::new(Cell::new(0u32));
     let seen = calls.clone();

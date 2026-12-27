@@ -1,4 +1,4 @@
-//! 0.5.1: a contact card or a QR code saved where its owner chooses: the
+//! A contact card or a QR code saved where its owner chooses: the
 //! system's "Save as" window on Windows, macOS and Linux (zenity or kdialog),
 //! the system's choice of a place on Android (`export_android`). Where no such
 //! window can be shown, the file goes to the user's Downloads folder and the
@@ -9,7 +9,7 @@
 #[cfg(not(target_os = "android"))]
 mod desktop;
 #[cfg(not(target_os = "android"))]
-pub(crate) use desktop::{choose, choose_existing, downloads, fixed_folder, run, Choice, ON_MAIN_THREAD};
+pub(crate) use desktop::{choose, choose_existing, choose_folder, downloads, fixed_folder, run, Choice, ON_MAIN_THREAD};
 #[cfg(all(not(target_os = "android"), any(test, feature = "qa-tools")))]
 pub(crate) use desktop::use_folder;
 
@@ -53,7 +53,7 @@ pub(crate) fn prepare(kind: &str, text: &str) -> Option<Export> {
                 kind_words: "Text",
             })
         }
-        // 0.5.2: the contact book: public cards, one a line
+        // The contact book: public cards, one a line
         "book" | "network" => {
             let text = text.trim();
             (!text.is_empty() && text.len() <= MAX_BOOK).then(|| Export {
@@ -97,6 +97,13 @@ mod tests {
         assert!(prepare("qr", &"a".repeat(3000)).is_none());
 
         Ok(())
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn the_system_names_the_downloads_folder() {
+        let dir = super::downloads();
+        assert!(dir.is_some_and(|dir| dir.is_absolute() && dir.is_dir()));
     }
 
     #[test]

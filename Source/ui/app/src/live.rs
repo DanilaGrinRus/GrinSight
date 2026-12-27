@@ -15,6 +15,8 @@ use crate::ui::{App, ChatLine, Contact, Op, OpLine, Waiting};
 use crate::{fill, fill_common, model, name, note, tr};
 use fly_host_link::{CallError, Client, Host};
 use fly_safe_display::{address, address_of_key, amount, foreign_line, foreign_text, key_of_address, parse_amount, recipient, AmountError, Recipient, MESSAGE_CHARS, NAME_CHARS};
+use fly_ui_rules::chain::SigningWait;
+use fly_ui_rules::payment::{confirmations, hidden, op_time, to_self, FoundRow, FoundState, IncomingRow, IncomingState, Need, PastRow, Return, SendRow, SendState, Tone};
 use serde_json::{json, Value};
 use slint::{ComponentHandle, Model, SharedString, Timer, TimerMode};
 use std::cell::RefCell;
@@ -207,20 +209,7 @@ struct ContactRec {
 /// contact is its number in the list, by hand is -1.
 const TO_ADDRESS: i32 = -2;
 
-/// An incoming payment the transport brought, waiting for a yes or a no.
-#[derive(Clone)]
-struct Incoming {
-    id: String,
-    slate: String,
-    from: String,
-    expires_at: Option<u64>,
-}
-
-impl Incoming {
-    fn active_at(&self, now: u64) -> bool {
-        self.expires_at.is_none_or(|deadline| deadline > now)
-    }
-}
+use fly_ui_rules::approval::Incoming;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ReplyDelivery {
@@ -268,134 +257,15 @@ enum Wait {
     KernelHistory { op: String, bytes: u64 },
 }
 
-/// One outgoing operation, as the wallet's history gives it.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct SendRow {
-    op: String,
-    state: String,
-    amount: u64,
-    fee: u64,
-    // Value of held inputs, not the transfer plus its fee. Older hosts omit it.
-    reserved: Option<u64>,
-    /// The recipient's reply is held by the wallet and waits for a signature.
-    held: bool,
-    /// The payment of an invoice.
-    invoice: bool,
-    /// Prepared and locked after a detected rollback.
-    locked: bool,
-    session_expired: bool,
-    /// The contact it was sent to, when it went through the transport.
-    to: Option<String>,
-    orkoswap: bool,
-    /// The block its kernel was seen in.
-    kernel_height: Option<u64>,
-    kernel_excess: Option<String>,
-    kernel_from_history: bool,
-    kernel_height_bound: bool,
-    can_close_signing: bool,
-    can_return_interrupted: bool,
-    kernel_history_bytes: Option<u64>,
-    kernel_history_reading: bool,
-    kernel_history_uncovered: bool,
-    /// The wallet signed it and keeps the final text.
-    signed: bool,
-    /// The block the wallet stood at when it was prepared.
-    made: Option<u64>,
-    /// The number of the payment's slate, as the wallet gives it.
-    slate_id: String,
-    /// K197: the payment this one replaces, and the payment under way
-    /// that replaces this one.
-    replaces: Option<String>,
-    replaced_by: Option<String>,
-    /// K198: the owner agreed to the direct way for this payment.
-    direct: bool,
-    delivery: Option<String>,
-    /// When the request sent to the contact stops waiting (Unix seconds).
-    /// Older hosts omit it.
-    delivery_until: Option<u64>,
-    manual_reply: bool,
-    broadcast_accepted: bool,
-    broadcast_pending: bool,
-    auto_finalizing_seconds: Option<u64>,
-}
-
-impl SendRow {
-    fn closeable_interruption(&self) -> bool {
-        self.can_close_signing && self.state == "unknown" && self.kernel_height.is_none()
-            && !self.invoice && !self.locked && self.replaced_by.is_none()
-    }
-
-    fn exact_kernel_height(&self) -> Option<u64> {
-        self.kernel_height.filter(|_| !self.kernel_height_bound)
-    }
-}
-
 /// K197: what is said of a payment the owner takes back, and of the
 /// payment that takes it back - instead of the state's usual words.
 /// `None`: the usual words stand.
 fn back_words(row: &SendRow, sends: &[SendRow]) -> Option<&'static str> {
-    let ended = matches!(row.state.as_str(), "contested" | "dead");
-    if ended && row.replaces.as_ref().is_some_and(|original|
-        sends.iter().any(|payment| &payment.op == original && payment.state == "confirmed"))
-    {
-        return Some(tr("did not work: the payment reached a block first", "не вышло: платёж попал в блок раньше"));
-    }
-    if row.replaced_by.is_some() && row.state == "finalized" {
-        return Some(tr("being taken back — one of the two will be in a block", "отзывается — в блок попадёт один из двух"));
-    }
-    if ended && sends.iter().any(|x| x.replaces.as_deref() == Some(row.op.as_str()) && x.state == "confirmed") {
-        return Some(tr("taken back — the money is yours again", "отозван — деньги снова ваши"));
-    }
-    None
-}
-
-/// K196: the numbers of the payments this wallet made to itself - sent
-/// and received under one number. Such a payment has one line, not two.
-fn to_self(sends: &[SendRow], incoming: &[IncomingRow]) -> std::collections::BTreeSet<String> {
-    sends.iter().filter(|s| !s.slate_id.is_empty() && incoming.iter().any(|i| i.slate_id == s.slate_id)).map(|s| s.slate_id.clone()).collect()
-}
-
-/// An incoming payment as the wallet lists it.
-#[derive(Clone, Debug, Default)]
-struct IncomingRow {
-    value: u64,
-    orkoswap: bool,
-    fee: Option<u64>,
-    abandoned: bool,
-    /// Its key is already used by an output on the chain: it was cancelled.
-    key_reused: bool,
-    /// Handed out while the wallet still looks for its earlier coins.
-    rechecking: bool,
-    session_expired: bool,
-    signature_unknown: bool,
-    can_close_signing: bool,
-    status: String,
-    slate_id: String,
-    /// The block its kernel was seen in.
-    kernel_height: Option<u64>,
-    /// Its block passed while the wallet was away, and the search for old
-    /// outputs found the money: in the chain by this block at the latest.
-    found_by: Option<u64>,
-    /// That block is deep enough for "received", with the wallet at the tip.
-    found_settled: bool,
-    kernel_excess: Option<String>,
-    /// The reply made to it is kept by the wallet.
-    reply_kept: bool,
-    /// K200: the sender's text is kept by the wallet.
-    request_kept: bool,
-    /// The invoice was issued locally and can be reopened.
-    invoice: bool,
-    /// The block the wallet stood at when it was answered.
-    made: Option<u64>,
-    /// Sender identified by the delivery service, if known.
-    from: Option<String>,
-}
-
-impl IncomingRow {
-    /// Whether its money is in the chain, by its own block or by the search.
-    fn in_chain(&self) -> bool {
-        self.kernel_height.is_some() || self.found_by.is_some()
-    }
+    Return::of(row, sends).map(|state| match state {
+        Return::TooLate => tr("did not work: the payment reached a block first", "не вышло: платёж попал в блок раньше"),
+        Return::UnderWay => tr("being taken back — one of the two will be in a block", "отзывается — в блок попадёт один из двух"),
+        Return::Done => tr("taken back — the money is yours again", "отозван — деньги снова ваши"),
+    })
 }
 
 /// The wallet journal alone has no sender identity. Keep the delivery
@@ -446,37 +316,6 @@ impl Receipt {
     }
 }
 
-/// Money of the wallet's own that came with no record of a payment (K194):
-/// taken by unattended receive, by another copy of the wallet, or found by
-/// the search for old money.
-#[derive(Clone, Debug, Default)]
-struct FoundRow {
-    commit: String,
-    value: u64,
-    /// The block it is in; found by the search, a block by which it was there.
-    height: u64,
-    by_search: bool,
-    coinbase: bool,
-    /// Taken by itself from a sender who is no contact: a payout.
-    payout: bool,
-}
-
-/// 0.5.9: a payment brought in from a transfer file. It is a record only.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct PastRow {
-    op: String,
-    slate_id: String,
-    incoming: bool,
-    invoice: bool,
-    value: u64,
-    fee: Option<u64>,
-    contact: Option<String>,
-    excess: Option<String>,
-    height: Option<u64>,
-    /// The block is only one by which the payment was there.
-    height_bound: bool,
-}
-
 /// One unspent output of the wallet, as the wallet lists it (K195).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct OutRow {
@@ -520,32 +359,31 @@ fn chosen_params(outputs: &[OutRow], picked: &std::collections::BTreeSet<String>
     Ok(Some((chosen.iter().map(|o| o.commit.clone()).collect(), marked)))
 }
 
-/// What is said of such money (O49): how deep it lies, as for an incoming
-/// payment, and that no payment record stands for it; found by the search,
-/// by which block it was in the chain.
+/// What is said of money with no payment record (O49): how deep it lies, as
+/// for an incoming payment; found by the search, by which block it was in the
+/// chain.
 fn found_words(row: &FoundRow, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, i32) {
-    if row.by_search {
-        return (fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(row.height)]), 1);
-    }
     let kind = if row.coinbase { tr("a block reward", "награда за блок") } else { tr("no payment record", "без записи о платеже") };
-    if catching_up {
-        return (fill(tr("in a block · the wallet is catching up with the tip · {}", "в блоке · кошелёк догоняет вершину · {}"), &[kind]), 0);
-    }
-    match confirmations(Some(row.height), tip) {
+    let (state, tone) = FoundState::in_history(row, tip, k_conf, catching_up);
+    let words = match state {
+        FoundState::FoundBy(height) => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(height)]),
+        FoundState::CatchingUp => fill(tr("in a block · the wallet is catching up with the tip · {}", "в блоке · кошелёк догоняет вершину · {}"), &[kind]),
         // Show the block height after the required confirmations.
-        Some(have) if have >= k_conf.max(1) && row.coinbase => (fill(tr("a block reward · in block {}", "награда за блок · в блоке {}"), &[&crate::sync::spaced(row.height)]), 1),
-        Some(have) if have >= k_conf.max(1) => (fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(row.height)]), 1),
-        Some(have) => (fill(tr("in a block · confirmations: {} of {} · {}", "в блоке · подтверждений: {} из {} · {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf.max(1)), kind]), 2),
-        None => (fill(tr("in a block · {}", "в блоке · {}"), &[kind]), 2),
-    }
+        FoundState::Settled(height) if row.coinbase => fill(tr("a block reward · in block {}", "награда за блок · в блоке {}"), &[&crate::sync::spaced(height)]),
+        FoundState::Settled(height) => fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(height)]),
+        FoundState::Gaining(have, need) => fill(tr("in a block · confirmations: {} of {} · {}", "в блоке · подтверждений: {} из {} · {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(need), kind]),
+        FoundState::InBlock => fill(tr("in a block · {}", "в блоке · {}"), &[kind]),
+    };
+    (words, shade(tone))
 }
 
-/// Whether the owner hid an operation in this window (O50): one that
-/// stands at or below the block the history was hidden through. What is
-/// still under way stands above every block and so is never hidden; with
-/// no such block nothing is.
-fn hidden(time: u64, through: u64) -> bool {
-    through != 0 && time <= through
+/// The tone of a line as the window's markup numbers it.
+fn shade(tone: Tone) -> i32 {
+    match tone {
+        Tone::Plain => 0,
+        Tone::Good => 1,
+        Tone::Open => 2,
+    }
 }
 
 fn same_history_record(a: &OpLine, b: &OpLine) -> bool {
@@ -575,85 +413,39 @@ fn a_history_refresh_keeps_the_exact_open_record_or_closes_it() {
     assert!(!same_history_record(&send, &receive));
 }
 
-/// Where an operation stands in time among the others (O49): the block it
-/// is in; one that is in no block yet but still under way stands above
-/// everything; one that ended without a block stands where it was made.
-fn op_time(in_block: Option<u64>, made: Option<u64>, under_way: bool) -> u64 {
-    match (in_block, under_way) {
-        (Some(height), _) => height,
-        (None, true) => u64::MAX,
-        (None, false) => made.unwrap_or(0),
-    }
-}
-
-/// How many confirmations a payment seen in block `kernel` has when the
-/// wallet stands at block `tip`: the block it is in counts as the first.
-fn confirmations(kernel: Option<u64>, tip: Option<u64>) -> Option<u64> {
-    let (kernel, tip) = (kernel?, tip?);
-    Some(tip.checked_sub(kernel)?.saturating_add(1))
-}
-
 /// The line under an incoming payment (K190): the word the wallet gives
-/// it, and how many confirmations it has of how many it needs.
-///
-/// While the wallet is catching up with the tip it vouches for no status,
-/// and a payment that is in a block is not said to be unconfirmed (O44):
-/// the line says where it is and that the wallet is catching up.
+/// it, and how many confirmations it has of how many it needs. Which state it
+/// is in is decided by the shared rule.
 fn incoming_words(row: &IncomingRow, tip: Option<u64>, k_conf: u64, catching_up: bool) -> (String, i32) {
-    if row.signature_unknown && !row.in_chain() {
-        if row.can_close_signing {
-            return (interrupted_signing().into(), 2);
-        }
-        return (tr("Check this invoice. Its signing result is unknown.", "Требуется проверка счёта. Исход подписи неизвестен.").into(), 2);
-    }
-    if row.key_reused && !row.in_chain() {
-        return (tr("cancelled: its key is already used by another copy of this wallet. Issue it again.", "отменён: его ключ уже использован другой копией этого кошелька. Выставьте заново.").into(), 2);
-    }
-    if row.abandoned && !row.in_chain() {
-        return (tr("abandoned", "брошен").into(), 0);
-    }
-    if row.session_expired && !row.in_chain() {
-        return (tr("Invoice session ended. Check the payment before issuing a new invoice.", "Сеанс счёта завершён. Проверьте платёж, прежде чем выставить новый счёт.").into(), 2);
-    }
-    if catching_up && row.in_chain() {
-        return (tr("in a block · the wallet is catching up with the tip", "в блоке · кошелёк догоняет вершину").into(), 0);
-    }
-    if let (None, Some(by)) = (row.kernel_height, row.found_by) {
-        return (fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(by)]), if row.found_settled { 1 } else { 2 });
-    }
-    let have = confirmations(row.kernel_height, tip);
-    match (row.status.as_str(), have) {
-        ("confirmed", Some(_)) => (fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]), 1),
-        // it came after its draft was closed: the search vouches for it
-        (_, Some(_)) if row.found_settled => (fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]), 1),
-        ("confirmed", None) => (tr("received", "получено").into(), 1),
-        ("preliminary", Some(have)) if have < k_conf => (fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(k_conf)]), 2),
-        ("preliminary", _) => (tr("preliminary", "предварительно").into(), 2),
-        _ if row.rechecking => (tr("not in a block yet · checked again once the wallet has found its earlier coins", "ещё не в блоке · будет перепроверен, когда кошелёк найдёт прежние монеты").into(), 2),
-        _ => (tr("not in a block yet", "ещё не в блоке").into(), 2),
-    }
+    let (state, tone) = IncomingState::in_history(row, tip, k_conf, catching_up);
+    let words = match state {
+        IncomingState::Interrupted => interrupted_signing().into(),
+        IncomingState::SigningUnknown => tr("Check this invoice. It is not known whether its payment went through.", "Требуется проверка счёта. Неизвестно, прошла ли оплата.").into(),
+        IncomingState::KeyReused => tr("cancelled: its key is already used by another copy of this wallet. Issue it again.", "отменён: его ключ уже использован другой копией этого кошелька. Выставьте заново.").into(),
+        IncomingState::Abandoned => tr("abandoned", "брошен").into(),
+        IncomingState::SessionEnded => tr("Invoice session ended. Check the payment before issuing a new invoice.", "Сеанс счёта завершён. Проверьте платёж, прежде чем выставить новый счёт.").into(),
+        IncomingState::CatchingUp => tr("in a block · the wallet is catching up with the tip", "в блоке · кошелёк догоняет вершину").into(),
+        IncomingState::FoundBy(height) => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(height)]),
+        IncomingState::Settled(height) => fill(tr("received · in block {}", "получено · в блоке {}"), &[&crate::sync::spaced(height)]),
+        IncomingState::Received => tr("received", "получено").into(),
+        IncomingState::Gaining(have, need) => fill(tr("in a block · confirmations: {} of {}", "в блоке · подтверждений: {} из {}"), &[&crate::sync::spaced(have), &crate::sync::spaced(need)]),
+        IncomingState::Preliminary => tr("preliminary", "предварительно").into(),
+        IncomingState::Rechecking => tr("not in a block yet · checked again once the wallet has found its earlier coins", "ещё не в блоке · будет перепроверен, когда кошелёк найдёт прежние монеты").into(),
+        IncomingState::NotInBlock => tr("not in a block yet", "ещё не в блоке").into(),
+    };
+    (words, shade(tone))
 }
 
 /// What a payment waits for from the user, if anything. Every payment that
 /// holds money in reserve without a signature has a line with a way out of
 /// it: nothing prepared is left without one.
 fn wait_of(row: &SendRow) -> Option<Wait> {
-    if row.state == "awaiting_chain" && row.held {
-        return Some(Wait::Sign(row.op.clone()));
-    }
-    // Unsigned, and another copy of the wallet spent its input.
-    let unsigned = row.state == "contested" && !row.signed && (row.locked || row.session_expired);
-    if row.state != "prepared" && !unsigned {
-        return None;
-    }
-    Some(if row.locked || row.session_expired {
-        Wait::Locked { op: row.op.clone(), amount: row.amount, session_expired: row.session_expired }
-    } else if row.held {
-        Wait::Sign(row.op.clone())
-    } else if row.to.is_some() {
-        Wait::Sent(row.op.clone())
-    } else {
-        Wait::Reply(row.op.clone())
+    let op = row.op.clone();
+    Need::of(row).map(|need| match need {
+        Need::Confirm => Wait::Sign(op),
+        Need::Reply => Wait::Reply(op),
+        Need::Contact => Wait::Sent(op),
+        Need::Locked => Wait::Locked { op, amount: row.amount, session_expired: row.session_expired },
     })
 }
 
@@ -1250,103 +1042,70 @@ fn payee(f: &Flow, row: &SendRow) -> String {
         .unwrap_or_else(|| tr("Payment", "Отправка").into())
 }
 
-fn send_state(state: &str, invoice: bool, locked: bool) -> (&'static str, i32) {
+/// The words for a state with no place in the chain to name.
+fn send_words(state: SendState) -> &'static str {
     match state {
-        // prepared before a rollback: the wallet no longer knows whether it
-        // was signed afterwards, and says neither "waiting" nor "cancelled"
-        "prepared" if locked => (tr("from before the restore — cannot be signed, the money is reserved", "до восстановления — подписать нельзя, деньги в резерве"), 2),
-        "released" => (tr("reserve released manually; a prior signature is still possible", "резерв снят вручную, платёж мог быть подписан ранее"), 2),
-        // the transaction of a paid invoice is with whoever issued it: this
-        // wallet does not send it anywhere
-        "finalized" if invoice => (tr("signed — whoever issued the invoice sends it to the network", "подписан — в сеть его отправляет тот, кто выставил счёт"), 2),
-        "prepared" => (tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"), 2),
-        "cancelled" => (tr("cancelled", "отменён"), 0),
-        "unknown" => (tr("Signing outcome unknown. Check this payment before trying again.", "Исход подписи неизвестен. Проверьте платёж перед повторной попыткой."), 2),
-        "awaiting_chain" => (tr("Waiting for the verified chain to sign. Funds are reserved.", "Ждём проверенную цепь, чтобы подписать платёж. Средства в резерве."), 2),
-        "finalized" => (tr("signed, going to the network", "подписан, уходит в сеть"), 2),
-        "confirmed" => (tr("in a block", "в блоке"), 0),
-        "contested" => (tr("contested — check it", "спорный — проверьте"), 2),
-        "dead" => (tr("failed", "не прошёл"), 2),
-        _ => (tr("state unknown", "состояние неизвестно"), 2),
+        SendState::BeforeRestore => tr("from before the restore — cannot be confirmed, the money is reserved", "до восстановления — подтвердить нельзя, деньги в резерве"),
+        SendState::Released => tr("reserve released manually; the payment may still go through", "резерв снят вручную, платёж всё ещё мог уйти"),
+        SendState::WithIssuer => tr("you confirmed — whoever issued the invoice sends it to the network", "вы подтвердили — в сеть платёж отправляет тот, кто выставил счёт"),
+        SendState::Prepared => tr("prepared, waiting for the reply", "подготовлен, ждёт ответа"),
+        SendState::Cancelled => tr("cancelled", "отменён"),
+        SendState::OutcomeUnknown => tr("It is not known whether this payment went out. Check it before trying again.", "Неизвестно, ушёл ли платёж. Проверьте его, прежде чем платить снова."),
+        SendState::AwaitsChain => tr("The wallet is checking the chain and will then finish. Funds are reserved.", "Кошелёк проверяет цепь, затем закончит платёж. Средства в резерве."),
+        SendState::Signed => tr("going to the network", "уходит в сеть"),
+        SendState::InBlock | SendState::ProvedAtLeast(_) | SendState::FoundBy(_) | SendState::Proved(_) | SendState::Settled(_) | SendState::Gaining(_) =>
+            tr("in a block", "в блоке"),
+        SendState::Contested => tr("contested — check it", "спорный — проверьте"),
+        SendState::Failed => tr("failed", "не прошёл"),
+        SendState::Interrupted => interrupted_signing(),
+        SendState::SessionEnded => tr("The exchange was cut short. Check this payment before starting a new Slatepack.", "Обмен прервался. Проверьте платёж перед новым обменом Slatepack."),
+        SendState::AwaitsOwner => tr("waiting for you to confirm", "ждёт вашего подтверждения"),
+        SendState::AwaitsWallet => tr("The wallet will confirm it itself", "Кошелёк подтвердит сам"),
+        SendState::InNetwork => tr("On its way · in the network", "В пути · в сети"),
+        SendState::Uncovered => tr("Could not verify this payment. Part of the kernel history is missing.", "Не удалось проверить платёж. Часть истории ядер недоступна."),
+        SendState::ReadingHistory => tr("Checking payment in kernel history…", "Ищем подтверждение платежа в истории…"),
+        SendState::Unrecognised => tr("state unknown", "состояние неизвестно"),
     }
+}
+
+#[cfg(test)]
+fn send_state(state: &str, invoice: bool, locked: bool) -> (&'static str, i32) {
+    let (state, tone) = SendState::named(state, invoice, locked);
+    (send_words(state), shade(tone))
 }
 
 fn interrupted_signing() -> &'static str {
-    tr("Signing interrupted. No result was issued.", "Подпись прервалась. Результат не выдан.")
+    tr("The payment was interrupted before it was confirmed. Nothing went out.", "Платёж прервался до подтверждения. Ничего не отправлено.")
 }
 
+#[cfg(test)]
 fn outgoing_words(row: &SendRow) -> (&'static str, i32) {
-    if row.closeable_interruption() {
-        return (interrupted_signing(), 2);
-    }
-    if row.state == "prepared" && row.session_expired {
-        return (tr("Signing session ended. Check this payment before starting a new Slatepack.", "Сеанс подписи завершён. Проверьте платёж перед новым обменом Slatepack."), 2);
-    }
-    if row.state == "prepared" && !row.locked {
-        if row.manual_reply {
-            return (tr("waiting for your signature", "ждёт вашей подписи"), 2);
-        }
-        if row.held {
-            return (tr("We sign the reply", "Подпишем ответ сами"), 2);
-        }
-    }
-    if row.state == "finalized" && !row.invoice && row.broadcast_accepted {
-        return (tr("Signed · in the network", "Подписано · в сети"), 2);
-    }
-    send_state(&row.state, row.invoice, row.locked)
+    let (state, tone) = SendState::of(row);
+    (send_words(state), shade(tone))
 }
 
 fn outgoing_caption(row: &SendRow, tip: Option<u64>, k_conf: u64) -> (String, i32) {
-    if row.kernel_history_uncovered && row.kernel_height.is_none() {
-        return (tr("Could not verify this payment. Part of the kernel history is missing.", "Не удалось проверить платёж. Часть истории ядер недоступна.").into(), 2);
-    }
-    let (default, tone) = outgoing_words(row);
-    let sub = match confirmations(row.kernel_height, tip).filter(|_| row.state == "confirmed") {
-        Some(have) if row.kernel_from_history && row.kernel_height_bound =>
-            fill(tr("Kernel proved in history · at least {} confirmations", "Ядро доказано по истории · не менее {} подтверждений"), &[&crate::sync::spaced(have.saturating_sub(1))]),
-        Some(_) if row.kernel_height_bound => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
-        Some(have) if row.kernel_from_history =>
-            fill(tr("Kernel proved in history · confirmations: {}", "Ядро доказано по истории · подтверждений: {}"), &[&crate::sync::spaced(have)]),
-        Some(have) if have >= k_conf.max(1) => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(row.kernel_height.unwrap_or_default())]),
-        Some(have) => fill(tr("in a block · confirmations: {}", "в блоке · подтверждений: {}"), &[&crate::sync::spaced(have)]),
-        _ if row.kernel_history_reading =>
-            tr("Checking payment in kernel history…", "Ищем подтверждение платежа в истории…").to_string(),
-        None => default.to_string(),
+    let (state, tone) = SendState::in_history(row, tip, k_conf);
+    let sub = match state {
+        SendState::ProvedAtLeast(have) => fill(tr("Kernel proved in history · at least {} confirmations", "Ядро доказано по истории · не менее {} подтверждений"), &[&crate::sync::spaced(have)]),
+        SendState::FoundBy(height) => fill(tr("found by the search for old money · in the chain by block {}", "найдено поиском давних денег · в цепи к блоку {}"), &[&crate::sync::spaced(height)]),
+        SendState::Proved(have) => fill(tr("Kernel proved in history · confirmations: {}", "Ядро доказано по истории · подтверждений: {}"), &[&crate::sync::spaced(have)]),
+        SendState::Settled(height) => fill(tr("in block {}", "в блоке {}"), &[&crate::sync::spaced(height)]),
+        SendState::Gaining(have) => fill(tr("in a block · confirmations: {}", "в блоке · подтверждений: {}"), &[&crate::sync::spaced(have)]),
+        other => send_words(other).to_string(),
     };
-    (sub, tone)
+    (sub, shade(tone))
 }
 
 /// One message as the host gave it: from the wallet, time, words, state.
 type Said = (bool, u64, String, String);
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum SigningWait {
-    Ready,
-    #[default]
-    Connection,
-    CatchUp,
-    Comparison,
-    Preliminary,
-    Time,
-    Recovery,
+/// The words for what the wallet waits for before it signs.
+trait SigningWords {
+    fn words(self) -> &'static str;
 }
 
-impl SigningWait {
-    fn read(status: &Value) -> Self {
-        match status.get("signing_wait") {
-            Some(Value::Null) => Self::Ready,
-            Some(Value::String(reason)) => match reason.as_str() {
-                "catch_up" => Self::CatchUp,
-                "comparison" => Self::Comparison,
-                "preliminary" => Self::Preliminary,
-                "time" => Self::Time,
-                "recovery" => Self::Recovery,
-                _ => Self::Connection,
-            },
-            _ => Self::Connection,
-        }
-    }
-
+impl SigningWords for SigningWait {
     fn words(self) -> &'static str {
         match self {
             Self::Ready => "",
@@ -1361,9 +1120,7 @@ impl SigningWait {
 }
 
 fn signing_wait_error(error: &CallError) -> bool {
-    matches!(error, CallError::Rpc { name, message, .. } if name == "refused" && matches!(message.as_str(),
-        "waiting for a verified chain before signing" | "wallet state is not on the selected chain tip"
-            | "the selected chain changed" | "the search for old outputs is not over"))
+    matches!(error, CallError::Rpc { name, message, .. } if fly_ui_rules::send::waits_for_chain(name, message))
 }
 
 fn wait_for_signing_chain(app: &App) {
@@ -1396,8 +1153,8 @@ pub(crate) fn held_line(reserved: u64, immature: u64, kept: u64) -> String {
 fn sign_doubt_words(why: &str) -> String {
     fill(
         tr(
-            "{}. A payment signed now may wait until Tor works again. You can sign and wait; sign and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not sign yet.",
-            "{}. Платёж, подписанный сейчас, может ждать, пока Tor заработает. Можно подписать и ждать; подписать и разрешить этому одному платежу уйти напрямую — тогда нода увидит адрес вашего устройства; выключить Tor для всех платежей; или пока не подписывать.",
+            "{}. A payment confirmed now may wait until Tor works again. You can confirm and wait; confirm and let this one payment go directly — the node then sees the address of your device; switch Tor off for all payments; or not confirm yet.",
+            "{}. Если подтвердить сейчас, платёж может ждать, пока Tor заработает. Можно подтвердить и ждать; подтвердить и разрешить этому одному платежу уйти напрямую — тогда нода увидит адрес вашего устройства; выключить Tor для всех платежей; или пока не подтверждать.",
         ),
         &[why],
     )
@@ -1463,7 +1220,7 @@ const SIGNED_NOTICE_TIME: Duration = Duration::from_secs(8);
 
 fn show_signed_notice(app: &App, id: String, now: Instant) {
     with(|f| f.signed_invoice_notice = Some((id, now.checked_add(SIGNED_NOTICE_TIME).unwrap_or(now))));
-    app.set_signed_notice(tr("Transaction signed. Track its submission and confirmations in Payments.", "Транзакция подписана. Отправку и подтверждения можно проверить в операциях.").into());
+    app.set_signed_notice(tr("The invoice payment is complete and goes to the network. Track it and its block confirmations in Payments.", "Оплата счёта завершена, платёж уходит в сеть. Отправку и подтверждения сети можно проверить в операциях.").into());
 }
 
 fn expire_signed_notice(app: &App, now: Instant, incoming: &[IncomingRow]) {
@@ -1895,7 +1652,7 @@ fn install_rest(app: &App) {
                             } else if tor_request.is_some() {
                                 tr("The reply was saved. Tor did not confirm it queued the reply. Pass this Slatepack to the sender by hand.", "Ответ сохранён. Tor не подтвердил, что взял его к отправке. Передайте этот Slatepack отправителю вручную.")
                             } else {
-                                tr("Pass this text to the sender. The money arrives when they sign the payment and the transaction is in a block.", "Передайте этот текст отправителю. Деньги придут, когда он подпишет платёж и транзакция попадёт в блок.")
+                                tr("Pass this text to the sender. The money arrives when they confirm the payment and it is in a block.", "Передайте этот текст отправителю. Деньги придут, когда он подтвердит платёж и тот попадёт в блок.")
                             };
                             show_out(app, tr("Reply to the sender", "Ответ отправителю"), help, &s2, false);
                         }
@@ -2039,9 +1796,9 @@ fn install_rest(app: &App) {
             (Wait::Reply(op), false) | (Wait::Sent(op), _) => cancel_op(&app, op, false, true),
             (Wait::Locked { op, amount: value, session_expired }, _) => {
                 let why = if session_expired {
-                    tr("The wallet closed before a signed result for {} GRIN was saved in this profile. This Slatepack can no longer be signed. Check the original payment and its reserve before starting another exchange.", "В этом профиле не сохранился подписанный результат платежа на {} GRIN до закрытия кошелька. Этот Slatepack больше нельзя подписать. Проверьте исходный платёж и его резерв перед новым обменом.")
+                    tr("The wallet closed before the result of the payment of {} GRIN was saved in this profile. This Slatepack can no longer be used. Check the original payment and its reserve before starting another exchange.", "Кошелёк закрылся раньше, чем сохранил в этом профиле результат платежа на {} GRIN. Этот Slatepack больше не пригоден. Проверьте исходный платёж и его резерв перед новым обменом.")
                 } else {
-                    tr("A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was signed after that copy was taken, so it will not sign it and keeps the money in reserve.", "Платёж {} GRIN был подготовлен до того, как этот кошелёк восстановили из старой копии. Кошелёк больше не знает, подписывали ли его после снятия копии, поэтому не подписывает его и держит деньги в резерве.")
+                    tr("A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was confirmed after that copy was taken, so it will not confirm it again and keeps the money in reserve.", "Платёж {} GRIN был подготовлен до того, как этот кошелёк восстановили из старой копии. Кошелёк больше не знает, подтверждали ли его после снятия копии, поэтому не подтвердит его повторно и держит деньги в резерве.")
                 };
                 app.set_rel_note(fill(why, &[&amount(value)]).into());
                 with(|f| f.release = Some(op));
@@ -2170,7 +1927,7 @@ fn cancel_op(app: &App, op: String, release: bool, listed: bool) {
 /// [`say`] for letting a payment go.
 fn say_cancel(err: &CallError) -> String {
     match err {
-        CallError::Rpc { name, .. } if name == "refused" => tr("The wallet will not let this payment go: it is already signed, already cancelled, or locked after a restore. Look at it in the payments", "Кошелёк не отпускает этот платёж: он уже подписан, уже отменён или заблокирован после восстановления. Посмотрите его в операциях").into(),
+        CallError::Rpc { name, .. } if name == "refused" => tr("The wallet will not let this payment go: it is already confirmed, already cancelled, or locked after a restore. Look at it in the payments", "Кошелёк не отпускает этот платёж: вы или кошелёк его уже подтвердили, он отменён или заблокирован после восстановления. Посмотрите его в операциях").into(),
         _ => say(err),
     }
 }
@@ -2208,16 +1965,16 @@ fn reopen_by_hand(app: &App, op: String) {
 #[allow(non_snake_case)]
 fn WAITING_NOTE() -> &'static str {
     tr(
-        "Signed, not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient as proof that you signed.",
-        "Подписан, но в блок ещё не попал. Кошелёк сам отправляет его через Tor снова. Если Tor не поднимается, выберите ниже: ждать Tor и попробовать ещё раз; отправить этот один платёж напрямую — тогда нода увидит адрес вашего устройства; или выключить Tor для всех операций, чтобы не выбирать каждый раз. Этот текст можно передать получателю как подтверждение вашей подписи.",
+        "The payment is ready but not in a block yet. The wallet keeps sending it through Tor by itself. If Tor does not come up, choose below: wait for Tor and try again; send this one payment directly — the node then sees the address of your device; or switch Tor off for everything, so that you are not asked again. This text can be passed to the recipient to show that your part is done.",
+        "Платёж готов, но в блок ещё не попал. Кошелёк сам отправляет его через Tor снова. Если Tor не поднимается, выберите ниже: ждать Tor и попробовать ещё раз; отправить этот один платёж напрямую — тогда нода увидит адрес вашего устройства; или выключить Tor для всех операций, чтобы не выбирать каждый раз. Этот текст можно передать получателю: он покажет, что ваша часть сделана.",
     )
 }
 
 fn waiting_signed_note() -> &'static str {
     if !connection::managed() { return WAITING_NOTE(); }
     tr(
-        "Signed and waiting for a block. You can share this text as proof of your signature.",
-        "Платёж подписан и ждёт блока. Этот текст можно передать как подтверждение подписи.",
+        "Waiting for a block. You can share this text to show that your part is done.",
+        "Ждём блок. Этот текст можно передать: он покажет, что ваша часть сделана.",
     )
 }
 
@@ -2233,13 +1990,13 @@ fn show_signed(app: &App, op: String, waiting: bool) {
         let Some(slate) = text(&result, "slate").filter(|t| !t.is_empty()) else {
             return app.set_wait_note(tr("The wallet did not give the payment's text", "Кошелёк не выдал текст платежа").into());
         };
-        let note = if waiting { waiting_signed_note() } else { tr("The final text of this payment, with your signature.", "Итоговый текст этого платежа, с вашей подписью.") };
+        let note = if waiting { waiting_signed_note() } else { tr("The final text of this payment.", "Итоговый текст этого платежа.") };
         let number = |key| result.get(key).and_then(Value::as_str)?.parse::<u64>().ok();
         let note = match (number("amount"), number("fee")) {
             (Some(received), Some(fee)) => format!("{}\n{note}", recipient_and_fee(received, fee)),
             _ => note.to_string(),
         };
-        show_out(app, tr("Signed payment", "Подписанный платёж"), &note, &slate, false);
+        show_out(app, tr("Final text of the payment", "Итоговый текст платежа"), &note, &slate, false);
         // K198: an agreement given once is kept with the payment and is not asked for again
         let agreed = with(|f| f.direct_ops.contains(&op));
         with(|f| f.resend = waiting.then_some(op));

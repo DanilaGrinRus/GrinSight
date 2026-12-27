@@ -11,7 +11,7 @@ import { FlowSigns } from "flow.slint";
 import { Marketplace } from "marketplace.slint";
 import { WalletNameButton } from "wallet-name.slint";
 
-// 0.4.9A: how far the wallet has checked the chain, as a ruler: the marked
+// How far the wallet has checked the chain, as a ruler: the marked
 // part is checked, the mark is where the wallet stands, the right end is the tip.
 export component ChainGauge inherits Rectangle {
     private property <color> ink: Gauge.good ? Theme.accent : Theme.warn;
@@ -122,7 +122,7 @@ export component PaymentDelivery inherits VerticalLayout {
     }
     HorizontalLayout {
         spacing: 8px;
-        // 0.5.2: the Tor / By hand choice is gone from here: Send asks how to
+        // The Tor / By hand choice is gone from here: Send asks how to
         // deliver each payment, and "always by hand" is in Settings, Payments
         if Glaux.available: glaux-button := Btn {
             text: "GlauxMail";
@@ -145,7 +145,7 @@ export component PaymentDelivery inherits VerticalLayout {
     }
 }
 
-// 0.4.9C: the phone. One page shows one of four parts, picked in the bar
+// The phone. One page shows one of four parts, picked in the bar
 // at the bottom: the wallet, its payments, its contacts, everything else.
 // The header says whose wallet it is, where it stands with the chain in
 // one word, and locks it.
@@ -191,7 +191,7 @@ export component PhoneTop inherits HorizontalLayout {
         spacing: 1px;
         horizontal-stretch: 1;
         min-width: 0px;
-        // 0.5.3: the name opens the wallet's menu, as on a computer
+        // The name opens the wallet's menu, as on a computer
         if root.wallet-name != "": WalletNameButton { text: root.wallet-name; ink: Theme.text; font-size: root.width < 438px ? 15px : 16px; font-weight: 700; tall: 30px; }
         Text { text: root.network; color: Theme.muted; font-size: root.wallet-name != "" ? 12px : 14px; font-weight: 600; }
     }
@@ -231,11 +231,32 @@ export component BalanceSurface inherits Card {
             viewbox-width: 300;
             viewbox-height: 160;
             commands: "M 0 114 C 93 114 75 30 176 30 C 230 30 241 68 300 42";
-            stroke: (Theme.aurora ? #cdb6ff : Theme.accent).with-alpha(0.10 - i * 0.009);
+            stroke: Theme.wave.with-alpha(0.10 - i * 0.009);
             stroke-width: 1px;
             fill: transparent;
         }
     }
+}
+
+// Simple view: the amount itself opens what cannot be spent now and why.
+export component HeldToggle inherits VerticalLayout {
+    alignment: center;
+    if !Settings.detailed && Money.has-parts: held-toggle := Btn {
+        size: S; kind: text; link-arrow: false; text: "";
+        leading-icon: Money.parts-open ? Icons.chevron-up : Icons.chevron-down;
+        accessible-label: @tr("What cannot be spent now");
+        accessible-checkable: true;
+        accessible-checked: Money.parts-open;
+        clicked => { Money.parts-open = !Money.parts-open; }
+    }
+}
+
+export component HeldParts inherits VerticalLayout {
+    spacing: 4px;
+    if Money.has-reserved: held-reserve := Text { text: @tr("in reserve") + " " + Money.reserved + " GRIN"; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+    if Money.has-reserved: Muted { text: @tr("Held by unfinished payments. If a payment can still be cancelled, cancelling it returns the money."); font-size: 13px; wrap: word-wrap; }
+    if Money.has-maturing: Text { text: @tr("maturing") + " " + Money.maturing + " GRIN"; color: Theme.text; font-size: 14px; wrap: word-wrap; }
+    if Money.has-kept: Text { text: @tr("not to be spent") + " " + Money.kept + " GRIN"; color: Theme.text; font-size: 14px; wrap: word-wrap; }
 }
 
 // Keep the complete balance and the currency on one line, including nanoGRIN.
@@ -255,11 +276,13 @@ export component BalanceAmount inherits HorizontalLayout {
         font-size: max(12px, root.digit-size);
         font-weight: 500;
         vertical-alignment: center;
+        if !Settings.detailed && Money.has-parts: TouchArea { mouse-cursor: pointer; clicked => { Money.parts-open = !Money.parts-open; } }
     }
     VerticalLayout {
         alignment: center;
         unit := GrinSign { size: max(12px, root.digit-size * 0.88); tint: Theme.muted; }
     }
+    HeldToggle {}
 }
 
 export component PhoneBalance inherits VerticalLayout {
@@ -276,20 +299,21 @@ export component PhoneBalance inherits VerticalLayout {
         BalanceEye { }
     }
     BalanceAmount { amount: Money.display(root.balance); maximum: 44px; }
-    if !Money.concealed && Money.known && (Money.has-reserved || Money.has-maturing): HorizontalLayout {
+    if !Settings.detailed && Money.has-parts && Money.parts-open: HeldParts {}
+    if Settings.detailed && !Money.concealed && Money.known && (Money.has-reserved || Money.has-maturing): HorizontalLayout {
         spacing: 8px;
         alignment: start;
         if Money.has-reserved: Chip { fg: Theme.muted; fill: Theme.soft; text: Money.reserved + " " + @tr("in reserve"); height: 26px; }
         if Money.has-maturing: Chip { text: Money.maturing + " " + @tr("maturing"); fg: Theme.muted; fill: Theme.soft; height: 26px; }
     }
-    if !Money.concealed && root.incoming != "": HorizontalLayout {
+    if !Money.concealed && root.incoming != "" && (Settings.detailed || !Money.has-parts): HorizontalLayout {
         spacing: 8px;
         VerticalLayout { alignment: start; padding-top: 5px; Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Theme.muted; } }
         Text { text: root.incoming; color: Theme.muted; font-size: 14px; wrap: word-wrap; min-width: 0px; horizontal-stretch: 1; }
     }
     if Money.known && Money.searching: Muted { text: @tr("The search for your money is still running: the amount can grow."); font-size: 13px; wrap: word-wrap; color: Theme.muted; }
     if !Money.concealed && !Money.known && root.balance-note != "": Muted { text: root.balance-note; font-size: 14px; wrap: word-wrap; }
-    // 0.6.0: the address, the card and the coins are one quiet step away,
+    // The address, the card and the coins are one quiet step away,
     // not buttons beside the amount
     HorizontalLayout {
         spacing: 8px;
@@ -315,7 +339,7 @@ export component PhoneNavItem inherits Rectangle {
     in property <string> sign;
     in property <string> label;
     in property <bool> on;
-    // 0.5.0: new messages waiting behind the item
+    // New messages waiting behind the item
     in property <int> count;
     callback clicked();
     horizontal-stretch: 1;

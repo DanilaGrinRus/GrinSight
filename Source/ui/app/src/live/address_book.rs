@@ -1,4 +1,4 @@
-//! 0.5.3: the address book in a small window of its own, on a computer.
+//! The address book in a small window of its own, on a computer.
 //!
 //! It shows the contacts the main window shows, with the same search; a
 //! name opens its conversation in the main window, «Add» the main window's
@@ -18,13 +18,13 @@ thread_local! {
     static OPEN: RefCell<Option<AddressBookWindow>> = const { RefCell::new(None) };
     // Only a sheet opened by this exact book may bring it back.
     static PARENT: RefCell<Option<(slint::Weak<AddressBookWindow>, Child)>> = const { RefCell::new(None) };
-    // 0.5.3B: the people the window read itself, with this wallet's own contact
+    // The people the window read itself, with this wallet's own contact
     static READ: RefCell<Vec<crate::ui::Listing>> = const { RefCell::new(Vec::new()) };
-    // 0.5.3B: the state of Tor and of the board followed while the window is open
+    // The state of Tor and of the board followed while the window is open
     static WATCH: RefCell<Option<slint::Timer>> = const { RefCell::new(None) };
 }
 
-/// 0.5.3B: what the buttons of the window wait for: Tor, the Nostr relays.
+/// What the buttons of the window wait for: Tor, the Nostr relays.
 fn show_board_state(app: &App, w: &AddressBookWindow) {
     w.set_request_count(i32::try_from(app.global::<ChatRequests>().get_incoming().row_count()).unwrap_or_default());
     let m = app.global::<Marketplace>();
@@ -41,7 +41,7 @@ fn show_board_state(app: &App, w: &AddressBookWindow) {
     w.set_board_wait(m.get_board_wait());
 }
 
-/// 0.5.3B: what the window read of the board for itself.
+/// What the window read of the board for itself.
 pub(super) fn set_people(app: &App, people: Vec<crate::ui::Listing>) {
     READ.with(|read| *read.borrow_mut() = people);
     refresh(app);
@@ -54,7 +54,7 @@ pub(super) fn hide_author(app: &App, author: &str) {
 
 pub(super) fn is_open() -> bool { visible_book().is_some() }
 
-/// 0.5.3B: the people of the board (published contacts), and its state:
+/// The people of the board (published contacts), and its state:
 /// those the window read, then those of the board's feed, each once.
 fn show_people(app: &App, w: &AddressBookWindow) {
     let m = app.global::<Marketplace>();
@@ -792,7 +792,7 @@ mod tests {
         book.window().dispatch_event(slint::platform::WindowEvent::PointerReleased { position, button });
     }
 
-    /// 0.5.3B: the Goblin part is drawn, empty and with what was found, and pressed.
+    /// The Goblin part is drawn, empty and with what was found, and pressed.
     #[test]
     fn the_goblin_part_is_drawn() -> Result<(), Box<dyn std::error::Error>> {
         use slint::platform::software_renderer::PremultipliedRgbaColor;

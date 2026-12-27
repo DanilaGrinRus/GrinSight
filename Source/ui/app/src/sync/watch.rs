@@ -1,126 +1,24 @@
-//! Tells a wait from a stall. The window remembers what it last saw move in
-//! the chain process's own report and since when no node is connected. It
-//! guesses nothing, restarts nothing and changes no rule of readiness: after
-//! a while it names the stall as a trouble, with the time it began.
+//! The stalls of the shared rule, each with the time it began in words.
 use super::{clock, Facts, Kind, Trouble};
 use crate::{fill, tr};
-
-/// A direct connection without one node for this long is a trouble.
-pub(crate) const NO_PEERS_AFTER: u64 = 2 * 60;
-/// Through Tor the first node takes longer to reach.
-pub(crate) const NO_PEERS_AFTER_TOR: u64 = 5 * 60;
-/// Connected and behind the tip, with nothing in the report changing for
-/// this long.
-pub(crate) const STALLED_AFTER: u64 = 15 * 60;
-/// Tor for the wallet's address that has neither announced it nor failed
-/// for this long.
-pub(crate) const ADDRESS_AFTER: u64 = 10 * 60;
-
-/// Everything in the report that changes while the check moves.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct Mark {
-    wallet_height: Option<u64>,
-    selected_height: Option<u64>,
-    verified: Option<u64>,
-    steps: [Option<u64>; 6],
-    search: Option<(String, Option<u64>, u64)>,
-    starts: u64,
-    said: String,
-}
-
-impl Mark {
-    fn of(f: &Facts) -> Self {
-        Self {
-            wallet_height: f.wallet_height,
-            selected_height: f.selected_height,
-            verified: f.genesis.progress.as_ref().map(|progress| progress.verified),
-            steps: f.sync_steps.as_ref().map(|steps| steps.marks).unwrap_or_default(),
-            search: f.search.as_ref().map(|search| (search.state.clone(), search.next, search.pieces)),
-            starts: f.chain.starts,
-            said: f.chain.problem.clone(),
-        }
-    }
-}
+use fly_ui_rules::trouble::Report;
+#[cfg(test)]
+pub(crate) use fly_ui_rules::trouble::{ADDRESS_AFTER, NO_PEERS_AFTER, NO_PEERS_AFTER_TOR, STALLED_AFTER};
 
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Watch {
-    seen: Option<(Mark, u64)>,
-    peerless_since: Option<u64>,
-    unannounced_since: Option<u64>,
-}
+pub(crate) struct Watch(fly_ui_rules::trouble::Watch);
 
 impl Watch {
-    /// Whether this refresh says anything about the chain's nodes and
-    /// progress. Without it an earlier stall is neither confirmed nor over.
-    pub(crate) fn observed(f: &Facts) -> bool {
-        f.answered && f.chain.configured && f.chain.phase == "ready"
-    }
+    #[cfg(test)]
+    fn observed(f: &Facts) -> bool { fly_ui_rules::trouble::Watch::observed(&f.signs()) }
 
     /// The stalls of this refresh. `offline`: the owner chose to stay
     /// offline, which is said by its own trouble.
     pub(crate) fn observe(&mut self, now: u64, f: &Facts, offline: bool) -> Vec<Trouble> {
-        let mut out = self.address(now, f, offline);
-        if !Self::observed(f) || offline {
-            self.seen = None;
-            self.peerless_since = None;
-            return out;
-        }
-        let peerless = f.peer_discovery.as_ref().filter(|peers| peers.connected == 0);
-        match peerless {
-            Some(peers) => {
-                let since = *self.peerless_since.get_or_insert(now);
-                let limit = if peers.tor { NO_PEERS_AFTER_TOR } else { NO_PEERS_AFTER };
-                if now.saturating_sub(since) >= limit {
-                    out.push(Trouble { kind: Kind::NoPeers, detail: fill(tr("since {}", "с {}"), &[&clock(since)]) });
-                }
-            }
-            None => self.peerless_since = None,
-        }
-        let mark = Mark::of(f);
-        let moved_at = match &self.seen {
-            Some((last, at)) if *last == mark => *at,
-            _ => now,
-        };
-        self.seen = Some((mark, moved_at));
-        // A pause the chain process explains, and a wallet at the tip, are
-        // not stalls. Without nodes the trouble above already says why.
-        let waiting = f.status_answered && f.state.as_deref().is_some_and(|state| state != "at_tip")
-            && peerless.is_none() && f.genesis.space.is_none() && !super::clock_far(f);
-        if waiting && now.saturating_sub(moved_at) >= STALLED_AFTER {
-            out.push(Trouble {
-                kind: Kind::SyncStalled,
-                detail: fill(tr("last progress at {}", "последнее продвижение в {}"), &[&clock(moved_at)]),
-            });
-        }
-        out
-    }
-}
-
-impl Watch {
-    /// Tor for the wallet's address that stays between "started" and
-    /// "announced". A failure is another trouble, named at once.
-    fn address(&mut self, now: u64, f: &Facts, offline: bool) -> Vec<Trouble> {
-        if offline || f.tor_off || (f.answered && !f.onion.configured) {
-            self.unannounced_since = None;
-            return Vec::new();
-        }
-        if !f.answered {
-            // silence neither confirms the wait nor ends it
-            return Vec::new();
-        }
-        match f.onion.phase.as_str() {
-            // "none" is a wallet without a Tor process, a locked one for example
-            "starting" | "up" => {
-                let since = *self.unannounced_since.get_or_insert(now);
-                if now.saturating_sub(since) >= ADDRESS_AFTER {
-                    return vec![Trouble { kind: Kind::AddressQuiet, detail: fill(tr("since {}", "с {}"), &[&clock(since)]) }];
-                }
-            }
-            // the status of the Tor process was not read this time
-            "" => {}
-            _ => self.unannounced_since = None,
-        }
-        Vec::new()
+        self.0.observe(now, &f.signs(), offline).into_iter().map(|stall| {
+            let words = if stall.kind == Kind::SyncStalled { tr("last progress at {}", "последнее продвижение в {}") } else { tr("since {}", "с {}") };
+            Trouble { kind: stall.kind, detail: fill(words, &[&clock(stall.since)]) }
+        }).collect()
     }
 }
 

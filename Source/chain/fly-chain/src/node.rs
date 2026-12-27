@@ -100,13 +100,11 @@ const RETRY_FIRST: Duration = Duration::from_secs(5);
 const RETRY_MAX: Duration = Duration::from_secs(300);
 const DNS_ROUND: Duration = Duration::from_secs(30);
 const TICK: Duration = Duration::from_millis(200);
-const REQUEST_GAP: Duration = Duration::from_millis(260);
 
 /// A quota that matured during housekeeping needs one immediate round.
 /// A deadline already considered by that round must not cause a busy loop.
-fn next_housekeeping_wait(last_round: Instant, now: Instant, requests: impl Iterator<Item = Instant>) -> Duration {
-    requests.filter_map(|sent| sent.checked_add(REQUEST_GAP))
-        .filter(|deadline| *deadline > last_round)
+fn next_housekeeping_wait(last_round: Instant, now: Instant, deadlines: impl Iterator<Item = Instant>) -> Duration {
+    deadlines.filter(|deadline| *deadline > last_round)
         .map(|deadline| deadline.saturating_duration_since(now))
         .min().unwrap_or(TICK).min(TICK)
 }
@@ -494,7 +492,7 @@ struct Link {
     meter: peer_panel::Meter,
     discovery_ticket: Arc<AtomicBool>,
     addresses_after: Option<Instant>,
-    last_bulk: Option<Instant>,
+    pace: pace::Pace,
     addr: SocketAddr,
     peer: Arc<Peer>,
     work: u64,
@@ -590,6 +588,9 @@ impl Pending {
     }
 }
 
+mod pace;
+pub(crate) use pace::BODY_GAP;
+use pace::REQUEST_GAP;
 mod phases;
 mod stages;
 
@@ -1348,7 +1349,8 @@ fn run_generation(
             // Still service inbound events and cancellation between sum batches.
             Duration::ZERO
         } else {
-            next_housekeeping_wait(last_round, Instant::now(), node.links.iter().filter_map(|link| link.last_bulk))
+            let now = Instant::now();
+            next_housekeeping_wait(last_round, now, node.links.iter().flat_map(|link| link.pace.deadlines(now)))
         };
         let received = inbox.recv_timeout(wait);
         let service_at = Instant::now();
@@ -1579,11 +1581,11 @@ mod tests {
         let sent = Instant::now();
         let deadline = sent + REQUEST_GAP;
         let early = deadline - Duration::from_millis(2);
-        assert_eq!(next_housekeeping_wait(sent, early, std::iter::once(sent)), Duration::from_millis(2));
-        assert_eq!(next_housekeeping_wait(early, deadline, std::iter::once(sent)), Duration::ZERO);
-        assert_eq!(next_housekeeping_wait(deadline, deadline, std::iter::once(sent)), TICK);
+        assert_eq!(next_housekeeping_wait(sent, early, std::iter::once(deadline)), Duration::from_millis(2));
+        assert_eq!(next_housekeeping_wait(early, deadline, std::iter::once(deadline)), Duration::ZERO);
+        assert_eq!(next_housekeeping_wait(deadline, deadline, std::iter::once(deadline)), TICK);
         assert_eq!(next_housekeeping_wait(sent, sent, std::iter::empty()), TICK);
-        assert_eq!(next_housekeeping_wait(sent, sent, std::iter::once(sent)), TICK);
+        assert_eq!(next_housekeeping_wait(sent, sent, std::iter::once(deadline)), TICK);
     }
 
     #[test]

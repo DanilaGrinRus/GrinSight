@@ -40,7 +40,7 @@ mod contact_phrase;
 pub mod ports;
 pub use onion::{OnionFactory, ONION_HOLD, ONION_MAX_ASKS, ONION_MAX_EXPECTED, ONION_MIN_AMOUNT, ONION_POST_WITHIN};
 pub mod runner;
-// 0.5.3: the methods of `Bridge`, by what they do; each file holds one `impl Bridge`.
+// The methods of `Bridge`, by what they do; each file holds one `impl Bridge`.
 mod setup;
 mod person;
 pub use person::{ContactChannel, PersonRoutes, PERSON_I2P};
@@ -76,7 +76,7 @@ const DELIVERY_SLICE: Duration = Duration::from_secs(2);
 /// does not keep the interface waiting.
 pub const MAX_CHAIN_STEPS: usize = 64;
 /// Most pieces of the old outputs read in one `paycore.chain.sync`.
-/// 0.5.2: empty pieces come at once, without the network, so a round may
+/// Empty pieces come at once, without the network, so a round may
 /// read many; the round's time budget still bounds it.
 pub const MAX_OLD_PIECES: usize = 256;
 /// Time one sync round may spend waiting for the next verified block or
@@ -493,7 +493,7 @@ pub struct Bridge<D: Dir, G: Guard, K: Keychain> {
     /// Slates cross the bridge as Slatepack text instead of going through
     /// the `SlateCodec` port.
     slatepack: bool,
-    /// 0.5.1: switch unattended receive on by itself for a profile whose
+    /// Switch unattended receive on by itself for a profile whose
     /// owner never chose. The product sets it; tests choose for themselves.
     auto_receive_default: bool,
     /// A failed default-setting write is retried at most once per interval.

@@ -109,7 +109,7 @@ fn the_incoming_amount_uses_the_larger_chip_size() {
 /// The phone's keyboard is asked not to suggest or learn what is typed
 /// into the fields for wallet words: the three words checked after
 /// creation (plain input without suggestions) and the 24 words of a restore.
-/// 0.5.3: deleting a wallet asks for no words, only that they are kept.
+/// Deleting a wallet asks for no words, only that they are kept.
 #[test]
 fn fields_for_wallet_words_ask_the_keyboard_not_to_learn_them() {
     let flows = include_str!("../../ui/flows.slint");
@@ -131,7 +131,7 @@ fn fields_for_wallet_words_ask_the_keyboard_not_to_learn_them() {
     assert!(own.iter().all(|line| line.contains("&& Device.phone:")), "{own:?}");
     assert!(flows.contains("in-out property <bool> own-keys: Device.phone;"));
     assert!(flows.contains("if !root.own-keys && Device.phone: TextBox {"));
-    // 0.5.1G: a computer has 24 numbered cells, each asking the same
+    // A computer has 24 numbered cells, each asking the same
     assert!(flows.contains("if !root.own-keys && !Device.phone: restore-grid := WordGrid {"));
     let cell = &flows[flows.find("component WordCell").unwrap_or(0)..flows.find("export component WordGrid").unwrap_or(0)];
     assert!(cell.contains(&format!("input-method-hints: {quiet};")), "the numbered cells for the words");
@@ -164,7 +164,7 @@ fn a_new_block_is_not_catching_up() {
     // no answer in a round says nothing and forgets nothing
     assert!(!new_block(&mut seen, &crate::sync::Facts::default(), after(9)));
     assert!(new_block(&mut seen, &facts("behind", Some(100), Some(101)), after(10)));
-    // 0.5.3: a few seconds after the tip a higher block is not yet vouched for
+    // A few seconds after the tip a higher block is not yet vouched for
     let mut timeless = facts("behind", Some(100), Some(101));
     timeless.confirmed_time = None;
     assert!(settling(&seen, &timeless, after(11)) && !settling(&seen, &timeless, after(20)));
@@ -202,7 +202,7 @@ fn a_new_block_is_not_catching_up() {
     for wait in [SigningWait::Ready, SigningWait::CatchUp, SigningWait::Connection] {
         assert!(calm_block(true, wait, false) && !calm_block(false, wait, false));
     }
-    // 0.5.3: right after the tip, a preliminary answer or a time not given yet is the same block
+    // Right after the tip, a preliminary answer or a time not given yet is the same block
     for wait in [SigningWait::Preliminary, SigningWait::Time] {
         assert!(calm_block(true, wait, true) && !calm_block(false, wait, true));
     }

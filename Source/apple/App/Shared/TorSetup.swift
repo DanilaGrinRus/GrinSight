@@ -1,0 +1,358 @@
+import GrinSightKit
+import Observation
+import SwiftUI
+
+/// The check of the connection for one open wallet: it follows the job in the
+/// background and gives the wallet a route that answered twice. The wallet
+/// process decides whether it takes it.
+@MainActor
+@Observable
+final class TorSetup {
+    private(set) var state = TorCheck.State.none
+    private(set) var applying = false
+    /// The first setup is being checked, or a route chosen a moment ago.
+    private(set) var isSetup = false
+    /// What happened with the route found; empty for nothing.
+    private(set) var error = ""
+    var options = TorCheck.Options()
+
+    @ObservationIgnored private weak var session: Session?
+    @ObservationIgnored private var loop: Task<Void, Never>?
+
+    init(_ session: Session) {
+        self.session = session
+        options.blocked = session.settings["tor_blocked"] == "on"
+    }
+
+    var isRunning: Bool {
+        if case .running = state { return true }
+        return applying
+    }
+
+    var startsPlain: Bool { session.map { TorCheck.startsPlain(options, profile: $0.profile) } ?? false }
+
+    /// `choice`: only this way; otherwise the ticked ones in turn.
+    func check(setup: Bool, choice: TorCheck.Choice? = nil) {
+        guard let session, let connection = session.connection, !applying else { return }
+        loop?.cancel()
+        error = ""
+        isSetup = setup
+        do {
+            try TorCheck.start(session.place, profile: session.profile, connection: connection, network: session.network, options: options,
+                               choice: choice, torUp: session.receiving.address == .ready)
+        } catch {
+            state = .failed((error as? RuleError)?.code ?? "internal")
+            Task { await self.revokeTemporarySync() }
+            return
+        }
+        state = TorCheck.state()
+        loop = Task { [weak self] in await self?.follow() }
+    }
+
+    private func follow() async {
+        var renewed = ContinuousClock.now
+        while !Task.isCancelled {
+            state = TorCheck.state()
+            switch state {
+            case .running:
+                if let session, let connection = session.connection, connection.isPending, connection.temporarySync, ContinuousClock.now - renewed >= .seconds(30) {
+                    renewed = ContinuousClock.now
+                    await session.wallet.renewTemporarySync(connection)
+                }
+            case .found(let found):
+                if found.apply == .now { await apply(found) }
+                return
+            case .failed:
+                await revokeTemporarySync()
+                return
+            case .none: return
+            }
+            do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+        }
+    }
+
+    func apply(_ found: TorCheck.Found) async {
+        guard let session, !session.ended, !applying else { return }
+        applying = true
+        defer { applying = false }
+        do {
+            session.changed(try await session.wallet.apply(found, profile: session.profile))
+            error = ""
+        } catch {
+            self.error = L("Could not confirm the saved route. Check the active settings.")
+            session.refresh()
+            await revokeTemporarySync()
+        }
+    }
+
+    /// Direct loading of blocks was agreed to for the time of the check only.
+    private func revokeTemporarySync() async {
+        guard let session, !session.ended, let connection = session.connection, connection.isPending, connection.temporarySync else { return }
+        if let now = try? await session.wallet.stopTemporarySync() { session.changed(now) }
+    }
+
+    /// The owner stops the check. The route in use stays. `revoking` is off
+    /// when another route takes its place at once: two writes would meet.
+    func stop(revoking: Bool = true) {
+        loop?.cancel()
+        TorCheck.stop()
+        state = .none
+        if revoking { Task { await self.revokeTemporarySync() } }
+    }
+
+    /// With the session: nothing of it goes on.
+    func end() {
+        loop?.cancel()
+        TorCheck.stop()
+        state = .none
+        session = nil
+    }
+
+    func remember(blocked: Bool) {
+        options.blocked = blocked
+        session?.save("tor_blocked", blocked ? "on" : "off")
+    }
+}
+
+extension Say {
+    static func way(_ way: TorWay?) -> String {
+        switch way {
+        case .tor: return L("Tor without bridges")
+        case .obfs4: return L("obfs4 bridges")
+        case .snowflake: return "Snowflake"
+        case .webtunnel: return "WebTunnel"
+        case .meek: return "meek"
+        case .own: return L("your bridges")
+        case nil: return L("state unknown")
+        }
+    }
+
+    static func progress(_ run: TorCheck.Running) -> String {
+        switch run.step {
+        case "asking": return L("WebTunnel: asking the Tor Project for bridges…")
+        case "relays": return L("Nostr relays")
+        case "again": return L("Checking {} again for stability", way(run.way))
+        default: return L("Trying: {}", way(run.way))
+        }
+    }
+
+    static func checkFailure(_ code: String) -> String {
+        switch code {
+        case "no_reply": return L("No Tor route passed both Grin checks.")
+        case "bridge_program": return L("The Tor bridge program could not start on this device.")
+        case "download": return L("No WebTunnel bridges. Paste a bridge or allow a download.")
+        case "no_ways": return L("Tick at least one way.")
+        case "no_lines", "too_many_lines", "line_too_long", "not_a_bridge", "not_webtunnel": return bridgeLines(code, line: nil)
+        default: return L("The connection check could not start.")
+        }
+    }
+
+    static func bridgeLines(_ code: String, line: UInt64?) -> String {
+        let place = line.map { L("Line {}:", String($0)) + " " } ?? ""
+        switch code {
+        case "no_lines": return L("Paste at least one bridge line.")
+        case "too_many_lines": return L("Too many bridge lines: 32 at most.")
+        case "line_too_long": return place + L("the line is too long.")
+        case "not_webtunnel": return place + L("this is not a WebTunnel bridge.")
+        default: return place + L("this is not a bridge line.")
+        }
+    }
+
+    static func found(_ found: TorCheck.Found) -> String {
+        if found.total > 0 && found.answered == 0 {
+            return L("Tor via {} · Grin confirmed twice; no Nostr relay confirmed twice", way(found.way))
+        }
+        return L("Tor via {} · node checked", way(found.way)) + (found.total > 0 ? " · Nostr \(found.answered)/\(found.total)" : "")
+    }
+}
+
+/// The check as it goes, and what it came to.
+struct TorCheckView: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        let tor = session.tor
+        VStack(alignment: .leading, spacing: 8) {
+            switch tor.state {
+            case .none: EmptyView()
+            case .running(let run):
+                Text(Say.progress(run)).fixedSize(horizontal: false, vertical: true)
+                ProgressView(value: run.share).frame(maxWidth: 360)
+                Hint(L("{} s of {} s", String(run.seconds), String(run.limit)))
+                HStack {
+                    Button(L("Next way")) { TorCheck.skip() }
+                    Button(L("Cancel")) { tor.stop() }
+                }
+            case .found(let found):
+                Text(Say.found(found)).fixedSize(horizontal: false, vertical: true)
+                if found.way == .snowflake || found.way == .meek, found.total > 0 {
+                    Hint(L("Tor goes through {}. It is slower: connecting to Nostr can take 3 to 5 minutes, and payments may take longer to go out.", Say.way(found.way)))
+                }
+                if found.apply == .ask && session.connection?.isDirect == true {
+                    WorkButton(L("Tor is available again via {}. Back to Tor?", Say.way(found.way))) { await tor.apply(found) }
+                }
+            case .failed(let code):
+                ErrorLine(text: Say.checkFailure(code))
+            }
+            if tor.applying { ProgressView().controlSize(.small) }
+            ErrorLine(text: tor.error)
+        }
+    }
+}
+
+/// Which ways to Tor are tried, and in which order.
+struct WaysView: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        @Bindable var tor = session.tor
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle(L("Start with bridges where Tor is blocked"), isOn: Binding(get: { tor.options.blocked }, set: { tor.remember(blocked: $0) }))
+            ForEach([TorWay.tor, .webtunnel, .obfs4, .snowflake, .meek]) { way in
+                Toggle(way == .tor ? L("Tor directly") : Say.way(way), isOn: Binding(
+                    get: { tor.options.ways.contains(way) },
+                    set: { if $0 { tor.options.ways.insert(way) } else { tor.options.ways.remove(way) } }))
+            }
+            if tor.options.ways.contains(.webtunnel) {
+                Toggle(L("Allow direct WebTunnel download if Tor is unavailable (reveals IP)"), isOn: $tor.options.download)
+            }
+            if tor.options.ways.isEmpty { Hint(L("Tick at least one way.")) }
+        }
+        .disabled(tor.isRunning)
+    }
+}
+
+/// One way of the owner's choice, with lines of their own where it takes them.
+struct BridgesView: View {
+    @Environment(Session.self) private var session
+    @State private var way = TorWay.tor
+    @State private var lines = ""
+    @State private var error = ""
+    @State private var measuring: String?
+    @State private var times: [String: String] = [:]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker(L("Bridges"), selection: $way) {
+                ForEach(TorWay.allCases) { Text($0 == .tor ? L("Tor without bridges") : Say.way($0)).tag($0) }
+            }
+            if way.takesLines {
+                TextField(L("Bridge lines, one a line"), text: $lines, axis: .vertical)
+                    .lineLimit(3...8).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).autocorrectionDisabled()
+                Hint(L("Get a fresh WebTunnel or obfs4 bridge at bridges.torproject.org or from @GetBridgesBot on Telegram. Paste the full bridge line and check again."))
+            }
+            ForEach(Measure.bridges(TorCheck.Choice(way: way, lines: lines))) { bridge($0) }
+            ErrorLine(text: error)
+            Button(L("Check and use")) { check() }.disabled(session.tor.isRunning)
+        }
+        .onAppear { fill() }
+        .onChange(of: way) { fill() }
+        .onDisappear { if measuring != nil { Measure.stop() } }
+    }
+
+    private func bridge(_ bridge: Measure.Bridge) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(bridge.label).lineLimit(1)
+                if let said = times[bridge.line] { Hint(said) }
+            }
+            Spacer()
+            if measuring == bridge.line {
+                ProgressView().controlSize(.small)
+                Button(L("Cancel")) { Measure.stop() }
+            } else {
+                Button(L("Measure")) { measure(bridge) }.disabled(measuring != nil || session.tor.isRunning)
+            }
+            if way.takesLines { Button(L("Make first")) { makeFirst(bridge) }.disabled(session.tor.isRunning) }
+            Button(L("Use only this bridge")) {
+                // a built-in line on its own is a line of the owner's choice
+                session.tor.check(setup: session.connection?.isPending == true, choice: TorCheck.Choice(way: way == .webtunnel ? .webtunnel : .own, lines: bridge.line))
+            }
+            .disabled(session.tor.isRunning || measuring != nil)
+        }
+        .controlSize(.small)
+    }
+
+    private func makeFirst(_ bridge: Measure.Bridge) {
+        let rest = Measure.bridges(TorCheck.Choice(way: way, lines: lines)).map(\.line).filter { $0 != bridge.line }
+        lines = ([bridge.line] + rest).joined(separator: "\n")
+    }
+
+    /// A real handshake with a Grin node through this bridge alone. The route
+    /// in use stays.
+    private func measure(_ bridge: Measure.Bridge) {
+        guard let connection = session.connection else { return }
+        do { try Measure.start(session.place, connection: connection, network: session.network, line: bridge.line) } catch {
+            times[bridge.line] = Say.checkFailure((error as? RuleError)?.code ?? "")
+            return
+        }
+        measuring = bridge.line
+        Task {
+            while case .running = Measure.state(), !session.ended { try? await Task.sleep(for: .milliseconds(500)) }
+            if case .bridge(let time, let why) = Measure.state() {
+                times[bridge.line] = time.map { L("Grin via Tor · {} ms", String($0)) } ?? (why == "no_reply" ? L("No Grin node replied.") : Say.checkFailure(why))
+            }
+            measuring = nil
+        }
+    }
+
+    /// The lines in use belong to their way only.
+    private func fill() {
+        error = ""
+        lines = ""
+        if way == .webtunnel { lines = TorCheck.keptLines(session.place) ?? "" }
+        if let connection = session.connection, connection.way == way.rawValue, way.takesLines {
+            lines = connection.bridges.split(separator: "\n").filter { !$0.hasPrefix("#") }.joined(separator: "\n")
+        }
+    }
+
+    private func check() {
+        let choice = TorCheck.Choice(way: way, lines: way.takesLines ? lines : "")
+        // WebTunnel without lines asks the Tor Project for them
+        if way.takesLines, !(way == .webtunnel && lines.isEmpty) {
+            let read = TorCheck.read(choice)
+            if let wrong = read.wrong {
+                error = Say.bridgeLines(wrong, line: read.line)
+                return
+            }
+        }
+        error = ""
+        session.tor.check(setup: session.connection?.isPending == true, choice: choice)
+    }
+}
+
+/// A wallet whose route is not proved yet: how the check goes, and what can be
+/// done when it found nothing.
+struct SetupCard: View {
+    @Environment(Session.self) private var session
+    @State private var error = ""
+
+    var body: some View {
+        let tor = session.tor
+        VStack(alignment: .leading, spacing: 10) {
+            Text(tor.isRunning ? L("Checking the connection…") : L("No connection")).font(.headline)
+            TorCheckView()
+            if !tor.isRunning {
+                HStack {
+                    WorkButton(L("Check again")) { await again() }.disabled(tor.options.ways.isEmpty)
+                    Button(L("Enter a new bridge…")) { session.page = .connection }
+                    WorkButton(L("Work without Tor"), prominent: false) { error = await session.choose(.direct) ?? "" }
+                }
+                Hint(L("Without Tor, Grin nodes and Nostr relays see your IP address. Receiving at a grin1 address requires Tor. Contact payments and manual Slatepack are available.") + " " + Say.servicesToo)
+            }
+            ErrorLine(text: error)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .carded(radius: 12)
+    }
+
+    private func again() async {
+        guard let connection = session.connection else { return }
+        do {
+            session.changed(try await session.wallet.repeatCheck(from: connection))
+            error = ""
+            session.tor.check(setup: true)
+        } catch { self.error = Say.error(error) }
+    }
+}

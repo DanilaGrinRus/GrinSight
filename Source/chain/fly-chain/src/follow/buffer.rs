@@ -209,7 +209,7 @@ impl BodyQueue {
             dir: dir.into(),
             inline_limit: INLINE_LIMIT,
             net,
-            schedule: Schedule::counted(&crate::schedule::BLOCKS),
+            schedule: Schedule::counted(&crate::schedule::BLOCKS).with_gap(crate::node::BODY_GAP),
             requested_hashes: BTreeMap::new(),
             workers: None,
             wake: None,

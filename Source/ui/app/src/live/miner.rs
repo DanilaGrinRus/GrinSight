@@ -7,8 +7,6 @@ use crate::ui::{Miner, MinerIncome, MinerPayout, Settings};
 
 /// More rows than this are only in the file.
 const SHOWN: usize = 100;
-/// Blocks of a day: one a minute.
-const DAY: u64 = 1440;
 const GRIN: u64 = 1_000_000_000;
 /// The pages the window may open, in the order of its buttons.
 const PAGES: [&str; 6] = [
@@ -47,30 +45,10 @@ pub(crate) fn least_kept(typed: &str) -> Option<String> {
     parse_amount(typed).ok().filter(|sum| *sum >= GRIN).map(plain)
 }
 
-/// A number as people type it: digits with a point or a comma.
-fn number(typed: &str) -> Option<f64> {
-    let typed = typed.trim();
-    // "2,800" and "2.800" may be two thousand eight hundred or less than three: not guessed
-    if typed.split_once([',', '.']).is_some_and(|(whole, rest)| rest.len() == 3 && !matches!(whole, "" | "0")) {
-        return None;
-    }
-    digits(typed)
-}
-
-/// A number whose point is known to be a point: the rate of the exchange.
-fn digits(typed: &str) -> Option<f64> {
-    let typed = typed.trim().replace(',', ".").replace([' ', '\u{202f}', '\u{a0}'], "");
-    let plain = !typed.is_empty() && typed.len() <= 16 && typed.bytes().any(|b| b.is_ascii_digit())
-        && typed.bytes().all(|b| b.is_ascii_digit() || b == b'.');
-    typed.parse::<f64>().ok().filter(|n| plain && n.is_finite())
-}
-
-/// The device as it is kept in the settings: three numbers or empty places.
-pub(crate) fn rig_kept(text: &str) -> Option<String> {
-    let parts: Vec<_> = text.split(';').map(str::trim).collect();
-    (parts.len() == 3 && parts.iter().any(|p| !p.is_empty()) && parts.iter().all(|p| p.is_empty() || number(p).is_some()))
-        .then(|| parts.join(";"))
-}
+pub(crate) use fly_ui_rules::mining::rig_kept;
+use fly_ui_rules::mining::{came, graphs_a_block, number, settled as in_chain, within};
+#[cfg(test)]
+use fly_ui_rules::mining::{moment, sum, DAY};
 
 fn show_rig(app: &App) {
     let miner = app.global::<Miner>();
@@ -81,47 +59,12 @@ fn show_rig(app: &App) {
     }
 }
 
-/// Graphs one block takes on average: a graph holds a cycle of 42 edges once
-/// in 42, and a cycle found in Cuckatoo32 counts for its weight of 16384
-/// (`consensus::C32_GRAPH_WEIGHT`).
-fn graphs_a_block(difficulty: f64) -> f64 {
-    difficulty * 42.0 / 16384.0
-}
-
-/// A sum of money or coins: two places, four for a small one, and three
-/// digits that say something for a very small one (a price in BTC).
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // bounded below
-fn sum(n: f64) -> String {
-    if n != 0.0 && n.abs() < 0.01 {
-        let places = (2.0 - n.abs().log10().floor()).clamp(4.0, 12.0) as usize;
-        return format!("{n:.places$}");
-    }
-    if n.abs() < 1.0 { format!("{n:.4}") } else { format!("{n:.2}") }
-}
-
-/// What a device brings in a day of 86,400 seconds with 60 GRIN a block, and
-/// what its electricity costs. Empty fields leave their lines out.
 fn income(speed: &str, watts: &str, kwh: &str, price: &str, difficulty: f64) -> MinerIncome {
-    let mut told = MinerIncome::default();
-    let mut read = |typed: &str, as_number: fn(&str) -> Option<f64>| {
-        let n = as_number(typed);
-        told.wrong |= n.is_none() && !typed.trim().is_empty();
-        n
-    };
-    let (speed, watts, kwh, price) = (read(speed, number), read(watts, number), read(kwh, number), read(price, digits));
-    let Some(speed) = speed.filter(|n| *n > 0.0 && !told.wrong && difficulty > 0.0) else { return told };
-    let coins = speed * 86_400.0 / graphs_a_block(difficulty) * 60.0;
-    told.grin_day = sum(coins).into();
-    told.grin_month = sum(coins * 30.0).into();
-    let Some(power) = watts.zip(kwh).map(|(watts, kwh)| watts * 24.0 / 1000.0 * kwh) else { return told };
-    told.power_day = sum(power).into();
-    if power > 0.0 { told.break_even = sum(power / coins).into(); }
-    if let Some(price) = price {
-        let left = coins * price - power;
-        told.loss = left < 0.0;
-        told.result = sum(left.abs()).into();
+    let told = fly_ui_rules::mining::income(speed, watts, kwh, price, difficulty);
+    MinerIncome {
+        wrong: told.wrong, loss: told.loss, grin_day: told.grin_day.into(), grin_month: told.grin_month.into(), power_day: told.power_day.into(),
+        break_even: told.break_even.into(), result: told.result.into(),
     }
-    told
 }
 
 pub(super) fn clear(app: &App) {
@@ -140,27 +83,7 @@ pub(super) fn clear(app: &App) {
     miner.set_difficulty(0.0);
 }
 
-/// When a payout came. One found by the search is known only to be older than
-/// the block it is told with, so it has no day and is in no sum.
-fn came(row: &FoundRow, tip: Option<u64>, now: u64) -> Option<u64> {
-    (!row.by_search).then(|| moment(row.height, tip, now)).flatten()
-}
-
-/// The moment of a block, counted back from the tip by a block a minute.
-fn moment(height: u64, tip: Option<u64>, now: u64) -> Option<u64> {
-    now.checked_sub(tip?.checked_sub(height)?.checked_mul(60)?)
-}
-
-/// What came in the blocks of the last `days`.
-fn within(rows: &[FoundRow], tip: Option<u64>, days: u64) -> u64 {
-    let Some(tip) = tip else { return 0 };
-    rows.iter().filter(|row| !row.by_search && tip.saturating_sub(row.height) < days.saturating_mul(DAY))
-        .fold(0, |sum, row| sum.saturating_add(row.value))
-}
-
-fn settled(row: &FoundRow, page: &Page) -> bool {
-    row.by_search || page.current && confirmations(Some(row.height), page.tip).is_some_and(|have| have >= page.k_conf)
-}
+fn settled(row: &FoundRow, page: &Page) -> bool { in_chain(row, page.tip, page.k_conf, page.current) }
 
 fn words(row: &FoundRow, page: &Page) -> String {
     if row.by_search || !page.current {

@@ -28,7 +28,7 @@ mod slates;
 mod state;
 pub mod trace;
 pub mod transfer;
-// 0.5.3: the methods of `Core`, by what they do; each file holds one `impl Core`.
+// The methods of `Core`, by what they do; each file holds one `impl Core`.
 mod lifecycle;
 mod identity;
 mod messages;
@@ -398,7 +398,7 @@ pub struct Core<D: Dir, G: Guard, K: Keychain> {
     /// K196: how many of its smallest outputs a payment takes along on
     /// the owner's standing word; 0: none. In memory only.
     gather: usize,
-    /// 0.5.3 (audit K1): standard keys `m/0/0/n` of these words turned up on
+    /// Standard keys `m/0/0/n` of these words turned up on
     /// the chain that this journal did not hand out: the words are in use in
     /// another wallet as well. In memory: told once per opening.
     keys_elsewhere: bool,
@@ -526,7 +526,7 @@ pub enum MessageState {
     RelayAccepted,
     /// Its delivery window closed before a relay accepted it.
     Expired,
-    /// 0.5.2: brought back from the owner's contact book; only shown.
+    /// Brought back from the owner's contact book; only shown.
     Archived,
 }
 

@@ -73,7 +73,7 @@ fn phone_signing_requires_a_hold_for_pointer_input() -> Result<(), Box<dyn std::
     app.on_sign(move || count.set(count.get().saturating_add(1)));
     app.show()?;
     window.set_size(PhysicalSize::new(360, 720));
-    let sign = button(&app, "Sign and send")?;
+    let sign = button(&app, "Confirm and send")?;
     let origin = sign.absolute_position();
     let size = sign.size();
     let position = LogicalPosition::new(origin.x + size.width / 2., origin.y + size.height / 2.);
@@ -96,7 +96,7 @@ fn phone_signing_requires_a_hold_for_pointer_input() -> Result<(), Box<dyn std::
     app.set_signing_wait("".into());
     app.global::<Device>().set_phone(false);
     window.set_size(PhysicalSize::new(1280, 800));
-    button(&app, "Sign and send")?.mock_single_click(PointerEventButton::Left);
+    button(&app, "Confirm and send")?.mock_single_click(PointerEventButton::Left);
     assert_eq!(calls.get(), 3, "desktop signing still uses one click");
     app.hide()?;
     Ok(())
@@ -368,7 +368,7 @@ fn phone_login_and_contact_actions_stay_in_their_rows() -> Result<(), Box<dyn st
         assert_eq!(control.size().height, 44.);
         assert!(control.absolute_position().y + control.size().height < restore.absolute_position().y);
     }
-    // 0.5.3B: the network is chosen in the window of the connection, under «More»
+    // The network is chosen in the window of the connection, under «More»
     let setup = app.global::<crate::ui::Onboarding>();
     button(&app, "Connection")?.invoke_accessible_default_action();
     slint::platform::update_timers_and_animations();
@@ -431,7 +431,7 @@ fn dashboard_help_sits_by_settings_and_opens_the_walkthrough() -> Result<(), Box
         }
         control.invoke_accessible_default_action();
         assert!(guide.get_open());
-        // 0.5.1: questions, each with an answer; the shown ones have a title
+        // Questions, each with an answer; the shown ones have a title
         use slint::Model;
         let topics: Vec<_> = guide.get_topics().iter().filter(|t| t.shown).collect();
         assert!(topics.len() >= 10);
@@ -667,7 +667,7 @@ fn recovery_keeps_the_message_key_and_the_contact_book() -> Result<(), Box<dyn s
     app.show()?;
     window.set_size(PhysicalSize::new(1280, 960));
     button(&app, "Recovery")?.invoke_accessible_default_action();
-    // 0.5.2: the checkpoint tools of earlier versions are gone
+    // The checkpoint tools of earlier versions are gone
     for gone in ["Make a starting point", "Choose a comparison point", "Save checkpoint to one file…",
         "Return to the release checkpoint", "Verify from the first block myself"] {
         assert!(button(&app, gone).is_err(), "{gone} is still offered");
@@ -728,9 +728,9 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
                 }
                 assert!(close.y + dismiss.size().height <= scroll.absolute_position().y);
                 if sheet == 16 {
-                    // 0.4.9A: the colour of Прибор and Language: one row of equal buttons
+                    // The colour of Прибор and Language: one row of equal buttons
                     let choices: Vec<_> = ElementHandle::find_by_element_id(&app, "SettingsSheet::tile").collect();
-                    assert_eq!(choices.len(), 3);
+                    assert_eq!(choices.len(), 4);
                     for pair in choices.windows(2) {
                         let (a, b) = (pair.first().checked()?, pair.get(1).checked()?);
                         assert!(a.absolute_position().x + a.size().width <= b.absolute_position().x ||
@@ -815,7 +815,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
     window.set_size(PhysicalSize::new(1280, 1100));
     app.set_sheet(16);
     let theme = app.global::<Theme>();
-    // 0.4.9A: Прибор is the only theme; the choice is its colour
+    // Прибор is the only theme; the choice is its colour
     theme.set_name(ThemeName::Instrument);
     theme.set_tint(crate::ui::Tint::Aurora);
     let saves = Rc::new(Cell::new(0u32));
@@ -827,7 +827,7 @@ fn settings_and_security_scroll_vertically_with_the_close_button_pinned() -> Res
     });
     by_id(&app, "SettingsSheet::tile")?;
     ElementHandle::find_by_element_id(&app, "SettingsSheet::tile").nth(1).checked()?.invoke_accessible_default_action();
-    assert_eq!((theme.get_name(), theme.get_tint()), (ThemeName::Instrument, crate::ui::Tint::Honey));
+    assert_eq!((theme.get_name(), theme.get_tint()), (ThemeName::Instrument, crate::ui::Tint::Forest));
     by_id(&app, "SettingsSheet::language-row")?.invoke_accessible_default_action();
     assert!(settings.get_choose_language());
     button(&app, "Français")?.invoke_accessible_default_action();
@@ -965,7 +965,7 @@ fn package01_header_fits_on_three_pages_in_each_language() -> Result<(), Box<dyn
                 let left = current.absolute_position().x;
                 let right = left + current.size().width;
                 assert!(left >= 0. && right <= f32::from(width), "{language}/{page}/{width}: {left}..{right}");
-                // 0.5.3B: a wide Прибор has the updates in its strip below
+                // A wide Прибор has the updates in its strip below
                 let below = page == 1;
                 assert!(below || current.absolute_position().y < 96.);
                 current.invoke_accessible_default_action();
@@ -1060,7 +1060,7 @@ fn update_menu_links_are_clickable_and_installation_is_disabled() -> Result<(), 
     assert_eq!(open_website.accessible_enabled(), Some(false));
     open_website.invoke_accessible_default_action();
     assert_eq!(destination.get(), None);
-    // 0.4.9A: no update from inside the program: the release page instead
+    // No update from inside the program: the release page instead
     assert!(button(&app, "Update").is_err());
     button(&app, "Open release page")?;
     news.set_version("".into());

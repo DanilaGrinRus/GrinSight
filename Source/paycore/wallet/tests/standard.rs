@@ -409,7 +409,7 @@ fn money_spent_elsewhere_is_listed_by_block() -> TestResult {
     Ok(())
 }
 
-/// 0.5.3B (the owner's report): words that another wallet gave standard keys
+/// Words that another wallet gave standard keys
 /// far above 65535 (m/0/0/27231054 was seen). Those indexes are the other
 /// wallet's range and do not move the counter: it starts below, so the wallet
 /// can collect such outputs onto a standard key of its own, pay with change,
