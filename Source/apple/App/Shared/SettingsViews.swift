@@ -15,6 +15,13 @@ struct SettingsView: View {
         var id: String { rawValue }
     }
 
+    /// A number the owner chose in another version stays among the choices.
+    private static func confirmations(with chosen: String?) -> [String] {
+        var counts: [UInt64] = [1, 3, 6, 10, 20, 60]
+        if let chosen = chosen.flatMap({ UInt64($0) }), !counts.contains(chosen) { counts.append(chosen) }
+        return counts.sorted().map { String($0) }
+    }
+
     /// A page that takes payments by itself is hidden only with that turned
     /// off: a refusal leaves the page with its button.
     private func part(_ key: String, end: @escaping @MainActor () async throws -> Void) -> Binding<Bool> {
@@ -53,6 +60,10 @@ struct SettingsView: View {
                 Button(L("Updates")) { window = .updates }
             }
             Section(L("Payments")) {
+                if all || session.byHandOnly {
+                    Toggle(L("Always send by hand"), isOn: Binding(get: { session.byHandOnly }, set: { session.save("delivery", $0 ? "hand" : "tor") }))
+                    Hint(L("Every payment is a Slatepack text you pass on yourself; the wallet delivers none by itself. Receiving does not change."))
+                }
                 Toggle(L("Confirm contacts' replies automatically"), isOn: Binding(
                     get: { session.confirmsItself }, set: { session.save("auto-finalize-contacts", $0 ? "on" : "off") }))
                 Hint(L("The wallet checks the amount and the fee in the reply, then confirms by itself while it is open."))
@@ -64,7 +75,7 @@ struct SettingsView: View {
                 }
                 if all || (session.settings["received"] ?? "10") != "10" {
                     Picker(L("Confirmations until received"), selection: Binding(get: { session.settings["received"] ?? "10" }, set: { confirmations($0) })) {
-                        ForEach(["1", "3", "6", "10", "20", "60"], id: \.self) { Text(verbatim: $0).tag($0) }
+                        ForEach(Self.confirmations(with: session.settings["received"]), id: \.self) { Text(verbatim: $0).tag($0) }
                     }
                 }
                 if all { Button(L("My coins")) { window = .coins } }
@@ -410,6 +421,7 @@ struct CopiesView: View {
                 WorkButton(L("Save a copy")) { await save() }
             }
             Section(L("Check a copy")) {
+                Hint(lastCopy)
                 HStack {
                     Text(checkPath.isEmpty ? L("No file chosen") : (checkPath as NSString).lastPathComponent).lineLimit(1).truncationMode(.middle)
                     Spacer()
@@ -422,6 +434,14 @@ struct CopiesView: View {
             }
         }
         .formStyle(.grouped)
+    }
+
+    private var lastCopy: String {
+        guard let made = session.copyChecked else { return L("No copy of this wallet has been checked yet.") }
+        let day = { (date: Date) in UInt64(max(date.timeIntervalSince1970, 0)) / 86_400 }
+        let (today, then) = (day(Date()), day(made))
+        let date = Words.date(made, time: false)
+        return today > then ? L("Last checked copy: made {}, {} days ago.", date, String(today - then)) : L("Last checked copy: made {}, today.", date)
     }
 
     @ViewBuilder private func result(_ copy: Wallet.Copy) -> some View {
@@ -467,6 +487,10 @@ struct CopiesView: View {
             return
         }
         checkError = ""
-        do { found = try await session.wallet.verifyCopy(at: checkPath, password: password) } catch { checkError = Say.error(error) }
+        do {
+            let copy = try await session.wallet.verifyCopy(at: checkPath, password: password)
+            found = copy
+            session.checked(copy: copy)
+        } catch { checkError = Say.error(error) }
     }
 }

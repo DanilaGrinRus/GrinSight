@@ -16,9 +16,9 @@ const DEFAULT_RELAY: &str = "wss://relay.floonet.dev";
 const BRIDGES: &str = "tor-bridges.txt";
 const SETTINGS: &str = "ui.txt";
 /// What this window may write among the settings it shares with the other one.
-const SHARED: &[&str] = &["lang", "tint", "received", "gather", "delivery", "auto-finalize-contacts", "notices", "tor", "nostr", "direct", "view", "welcome", "tor_blocked", "till", "miner", "miner-least", "miner-rig", "other-coins"];
+const SHARED: &[&str] = &["lang", "tint", "look", "received", "gather", "delivery", "auto-finalize-contacts", "notices", "tor", "nostr", "direct", "view", "welcome", "tor_blocked", "till", "miner", "miner-least", "miner-rig", "other-coins"];
 /// Kept inside the wallet's own folder, once it is open.
-const PERSONAL: &[&str] = &["history-hidden", "copy-checked", "card-name", "ip-notice"];
+const PERSONAL: &[&str] = &["history-hidden", "copy-checked", "card-name", "card-name-ask", "ip-notice"];
 /// The reminder of a password change whose answer was lost.
 const PASSWORD_MARK: &str = "password-change-pending";
 
@@ -362,6 +362,69 @@ mod tests {
         lock.lock()?;
         assert_eq!(ask("place.settings", json!({"first":first, "set":{"lang":"fr"}})), Err("busy"));
         assert_eq!(ask("place.settings", json!({"first":first}))?, json!({"lang":"ru"}));
+        Ok(())
+    }
+
+    /// The files a 0.6.5 with the Slint window leaves, every line it can write.
+    #[test]
+    fn a_profile_of_0_6_5_opens_with_everything_it_had() -> Res {
+        const UI: &str = "auto-finalize-contacts=off\nboard-default=done\ncard-name-ask=on\ncompare-new=off\nconnection_checked=1797000000\nconnection_way=obfs4\n\
+            delivery=hand\ndirect=on\ndirect_no_ask=on\nexchange-default=done\nfirst-steps=hidden\ngather=on\nhome-tiles=-8,3,2,-1,4,7\ninactive_relays=[[\"wss://off.example\",true,false]]\n\
+            interface=flow\nlang=tr\nlook=ice\nminer=on\nminer-least=50.00\nminer-rig=36;2800;0,1\nnostr=off\nnotices=off\nother-coins=on\nproblems=collapsed\nreceived=15\n\
+            requisites=collapsed\ntheme=ice\ntill=on\ntint=honey\ntor=on\ntor_blocked=on\nwelcome=done\n";
+        const BRIDGES_TEXT: &str = "# grinsight obfs4\nobfs4 192.0.2.7:443 0123456789ABCDEF0123456789ABCDEF01234567 cert=x iat-mode=0\n";
+        let root = tempfile::tempdir()?;
+        let data = root.path();
+        let first = data.join("profile");
+        wallet(&first, "main")?;
+        wallet(&data.join("profile-2"), "test")?;
+        ask("place.name", json!({"first":first, "number":2, "name":"Shop"}))?;
+        ask("place.choose", json!({"first":first, "number":2}))?;
+        let scope = format!("ui-{}", "a".repeat(32));
+        fs::create_dir(first.join(&scope))?;
+        let relays = crate::relay_preferences::RelayPreferences::with_lists(false, "wss://pay.example", "wss://chat.example", "127.0.0.1:9050", true)?.to_value().to_string();
+        let files = [
+            (data.join(SETTINGS), UI.to_owned()), (data.join(BRIDGES), BRIDGES_TEXT.to_owned()), (data.join("nostr-route.json"), relays),
+            (data.join(crate::own_nodes::FILE), "https://node.example.org:3413\n".to_owned()),
+            (first.join(&scope).join("main.txt"), "card-name=Ada\ncard-name-ask=off\ncopy-checked=1797000000\nhistory-hidden=4100000\nip-notice=accepted-v1\n".to_owned()),
+        ];
+        for (file, text) in &files { fs::write(file, text)?; }
+        let same = || -> Res {
+            for (file, text) in &files { assert_eq!(&fs::read_to_string(file)?, text, "{}", file.display()); }
+            Ok(())
+        };
+
+        // the first look and the start of the wallet process change nothing
+        let list = ask("place.wallets", json!({"first":first}))?;
+        assert_eq!((list["chosen"].as_u64(), list["wallets"][1]["name"].as_str()), (Some(2), Some("Shop")));
+        let read = ask("place.settings", json!({"first":first}))?;
+        for (key, value) in [("lang", "tr"), ("tint", "honey"), ("look", "ice"), ("received", "15"), ("gather", "on"), ("delivery", "hand"), ("auto-finalize-contacts", "off"), ("notices", "off"),
+            ("nostr", "off"), ("tor", "on"), ("direct", "on"), ("tor_blocked", "on"), ("till", "on"), ("miner", "on"), ("miner-least", "50.00"), ("miner-rig", "36;2800;0,1"),
+            ("other-coins", "on"), ("welcome", "done")] {
+            assert_eq!(read[key], value, "{key}");
+        }
+        assert_eq!(read.get("view"), None, "0.6.5 had one view: the window says so once");
+        let base = json!(["--profile", "x", "--chain", "chain", "--transport", "mailbox", "--relay", "wss://relay.example"]);
+        let launch = ask("place.launch", json!({"first":first, "number":1, "base":base}))?;
+        let said: Vec<&str> = launch["args"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        assert!(said.contains(&"--nostr-off") && said.contains(&"--chain-direct-post") && !said.contains(&"--chain-no-tor"), "{said:?}");
+        assert!(said.windows(2).any(|pair| pair[0] == "--tor-bridges" && Path::new(pair[1]) == data.join(BRIDGES)));
+        let route = ask("network.relays", json!({"first":first}))?;
+        assert_eq!((&route["payments"], &route["chats"], &route["base"]["socks_proxy"]), (&json!(["wss://pay.example"]), &json!(["wss://chat.example"]), &json!("127.0.0.1:9050")));
+        assert_eq!(ask("network.nodes", json!({"first":first}))?, "https://node.example.org:3413\n");
+        let own = json!({"profile":first, "scope":scope, "network":"main"});
+        assert_eq!(ask("place.personal", own.clone())?, json!({"card-name":"Ada", "card-name-ask":"off", "copy-checked":"1797000000", "history-hidden":"4100000", "ip-notice":"accepted-v1"}));
+        same()?;
+
+        // one change is one line; everything else stays as it was written
+        ask("place.settings", json!({"first":first, "set":{"tint":"day"}}))?;
+        let lines = |text: &str| text.lines().filter(|line| !line.starts_with("tint=")).map(str::to_owned).collect::<Vec<_>>();
+        let now = fs::read_to_string(data.join(SETTINGS))?;
+        assert!(lines(&now) == lines(UI) && now.contains("tint=day"), "{now}");
+        let mut change = own;
+        change["set"] = json!({"copy-checked":"1797500000"});
+        ask("place.personal", change)?;
+        assert!(fs::read_to_string(&files[4].0)?.contains("card-name-ask=off"));
         Ok(())
     }
 

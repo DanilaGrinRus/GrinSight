@@ -148,7 +148,7 @@ final class Session {
     var note = ""
 
     @ObservationIgnored private let scope: String?
-    @ObservationIgnored private var personal: [String: String] = [:]
+    private var personal: [String: String] = [:]
     @ObservationIgnored private var delivered: JSONValue = []
     @ObservationIgnored private var seen: [String: UInt64] = [:]
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -496,7 +496,22 @@ final class Session {
     /// off, and both windows keep it in the same line.
     var detailed: Bool { settings["view"] == "detailed" }
     /// Said once to those who come from a version with one view.
-    var viewIsNew: Bool { settings["view"] == "new" || (settings["view"] == nil && settings["welcome"] == "done") }
+    var viewIsNew: Bool { settings["view"] == "new" || (settings["view"] == nil && settings["lang"] != nil) }
+
+    /// The owner passes every payment on as a text: nothing is delivered by
+    /// the wallet itself, to a contact or over Tor.
+    var byHandOnly: Bool { settings["delivery"] == "hand" }
+
+    /// When the last checked copy of this wallet was made.
+    var copyChecked: Date? { personal["copy-checked"].flatMap { UInt64($0) }.flatMap { $0 > 0 ? Date(timeIntervalSince1970: TimeInterval($0)) : nil } }
+
+    /// An older copy checked later does not move the date back.
+    func checked(copy: Wallet.Copy) {
+        guard let scope, copy.isOfThisWallet == true, copy.made > copyChecked ?? .distantPast else { return }
+        do {
+            personal = try Place.personal(profile: profile, scope: scope, network: network, ["copy-checked": String(UInt64(copy.made.timeIntervalSince1970))])
+        } catch { note = Say.error(error) }
+    }
 
     /// The name of the owner's own card, as it was given last.
     var cardName: String { personal["card-name"] ?? "" }

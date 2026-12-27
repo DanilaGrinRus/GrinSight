@@ -65,6 +65,7 @@ struct SendView: View {
     /// What an exchange tells deposits apart by.
     @State private var memo = ""
 
+    private var handOnly: Bool { session.byHandOnly && replacing == nil }
     private var usesMemo: Bool { way != .contact && !memo.isEmpty }
     private var payable: [Contact] { session.contacts.filter { $0.active && !$0.leftAddress } }
     private var withoutTor: Bool { session.torOff || session.connection?.isDirect == true }
@@ -73,7 +74,13 @@ struct SendView: View {
         Panel(title: L("Send")) {
             if let deal = start.deal { Hint(L("Deal {}", String(deal.number)) + " · " + Say.sum(deal) + (deal.terms.isEmpty ? "" : " · " + deal.terms)) }
             if replacing != nil { Hint(L("The payment cut short is cancelled first, then the same sum goes to the same contact.")) }
-            Picker(L("Send"), selection: $way) { ForEach(Way.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden().disabled(replacing != nil)
+            if handOnly {
+                Hint(L("Delivery is set to “By hand” on the main screen: contacts and Tor are not offered here."))
+                Button(L("Allow delivery to contacts")) {
+                    session.save("delivery", "tor")
+                    fill()
+                }
+            } else { Picker(L("Send"), selection: $way) { ForEach(Way.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden().disabled(replacing != nil) }
             recipient.disabled(replacing != nil)
             // the sum of a deal is paid as it was agreed on
             TextField(L("Amount, GRIN"), text: $typedAmount)
@@ -227,7 +234,10 @@ struct SendView: View {
         contactKey = start.contact
         confirmsItself = session.confirmsItself
         replacing = start.replacing
-        if start.contact != nil { way = .contact } else if !start.address.isEmpty { way = .address } else { way = payable.isEmpty ? .address : .contact }
+        if handOnly {
+            way = .byHand
+            if let contact = session.contact(start.contact), !contact.leftAddress, let address = contact.address { typedAddress = address.full }
+        } else if start.contact != nil { way = .contact } else if !start.address.isEmpty { way = .address } else { way = payable.isEmpty ? .address : .contact }
     }
 
     private func share(_ percent: String) {
@@ -895,7 +905,8 @@ struct PaymentView: View {
             }
             if payment.actions.contains("retry"), let op = payment.op, let contact = session.contact(payment.contact) {
                 Button(L("Send again")) { session.sheet = .send(Session.SendStart(contact: contact.key, amount: payment.amountText, replacing: op)) }
-                    .disabled(!contact.active || contact.leftAddress)
+                    // it goes by the contact's channel, which "by hand" rules out
+                    .disabled(!contact.active || contact.leftAddress || session.byHandOnly)
             }
             if payment.actions.contains("release"), let need = session.history.needs.first(where: { $0.op == payment.op && $0.code == "locked" }) {
                 Button(L("Review payment")) { session.sheet = .release(need) }
