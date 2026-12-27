@@ -67,7 +67,7 @@ struct Palette: Sendable {
                                 backdrop: [(0x10433F, 0), (0x11353A, 0.18), (0x101E2E, 0.43), (0x151A2C, 0.61), (0x2D2549, 0.83), (0x473368, 1)],
                                 swatch: [(0x26CFAA, 0), (0x4C9CBB, 0.42), (0x9772F1, 0.78), (0xC4A3FF, 1)])
     static let forest = Palette(bg: 0x0A1F15, card: 0x113021, line: 0x28543B, strong: 0x57996F, text: 0xF3F7EE, muted: 0xA8C6B1, accent: 0xA9D68C, ink: 0x0B2110,
-                                low: 0x0F3D2B, high: 0x1D4D2A, disabled: 0x678A74, button: 0x7CC576)
+                                low: 0x0F3D2B, high: 0x194525, disabled: 0x678A74, button: 0x7CC576)
     static let day = Palette(bg: 0xF5ECC2, card: 0xFFFAF0, line: 0xDCCF9F, strong: 0x8A7F5A, text: 0x0B2F40, muted: 0x4D6069, accent: 0x064F6E, ink: 0xFFFAF0,
                              low: 0xEFE3AD, high: 0xFBDCA8, disabled: 0x717C7E, light: true)
     static let honey = Palette(bg: 0x0E0F10, card: 0x1B1C1E, line: 0x303236, strong: 0x4D5055, text: 0xF5F6F7, muted: 0xADB0B5, accent: 0xFFBF32, ink: 0x211500,
