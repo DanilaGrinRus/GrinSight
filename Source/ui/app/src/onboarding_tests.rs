@@ -551,6 +551,7 @@ fn setup_separates_network_choices_and_waits_for_consent() -> Result<(), Box<dyn
     market.on_network_center(move |id| {
         if let Some(app) = owner.upgrade() {
             app.global::<Marketplace>().set_center_service(id);
+            app.global::<crate::ui::Settings>().set_detailed(true);
             app.global::<ConnectionCheck>().set_center_open(true);
         }
     });

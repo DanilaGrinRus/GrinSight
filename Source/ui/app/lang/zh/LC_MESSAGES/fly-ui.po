@@ -12473,3 +12473,21 @@ msgstr "此联系人可能会看到您的 IP 地址。"
 
 msgid "Send this one over Tor"
 msgstr "这一笔通过 Tor 发送"
+
+msgid "The wallet is simpler now. Everything it had is in the detailed view."
+msgstr "钱包变得更简单了。原有的全部内容都在详细视图中。"
+
+msgid "Bring back the detailed view"
+msgstr "恢复详细视图"
+
+msgid "Fix it"
+msgstr "修复"
+
+msgid "All details"
+msgstr "全部详情"
+
+msgid "More settings"
+msgstr "更多设置"
+
+msgid "Fewer settings"
+msgstr "收起设置"

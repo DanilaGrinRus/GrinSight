@@ -12473,3 +12473,21 @@ msgstr "Dieser Kontakt kann Ihre IP-Adresse sehen."
 
 msgid "Send this one over Tor"
 msgstr "Diese über Tor senden"
+
+msgid "The wallet is simpler now. Everything it had is in the detailed view."
+msgstr "Die Wallet ist jetzt einfacher. Alles Bisherige finden Sie in der ausführlichen Ansicht."
+
+msgid "Bring back the detailed view"
+msgstr "Ausführliche Ansicht zurückholen"
+
+msgid "Fix it"
+msgstr "Beheben"
+
+msgid "All details"
+msgstr "Alle Details"
+
+msgid "More settings"
+msgstr "Weitere Einstellungen"
+
+msgid "Fewer settings"
+msgstr "Weniger Einstellungen"

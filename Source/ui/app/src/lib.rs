@@ -624,7 +624,7 @@ fn ui_preferences(app: &App) -> UiPreferences {
     values.insert("miner", if settings.get_miner_enabled() { "on" } else { "off" }.into());
     if let Some(least) = live::miner::least_kept(settings.get_miner_least().as_str()) { values.insert("miner-least", least); }
     if let Some(rig) = live::miner::rig_kept(settings.get_miner_rig().as_str()) { values.insert("miner-rig", rig); }
-    values.insert("view", if settings.get_detailed() { "detailed" } else { "simple" }.into());
+    values.insert("view", if settings.get_detailed() { "detailed" } else if settings.get_view_news() { "new" } else { "simple" }.into());
     values.insert("till", if settings.get_till_enabled() { "on" } else { "off" }.into());
     values.insert("other-coins", if settings.get_other_coins_enabled() { "on" } else { "off" }.into());
     if settings.get_first_steps_hidden() { values.insert("first-steps", "hidden".into()); }
@@ -954,6 +954,9 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
     let mut screenshots: Option<&'static str> = None;
     if let Some(text) = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok()) {
         network_policy = NetworkPolicy::from_saved(&parse_ui_preferences(&text));
+        // versions up to 0.6.5 had one view and wrote no word of it
+        let mut lines = text.lines().map(str::trim);
+        app.global::<Settings>().set_view_news(lines.clone().any(|line| line == "welcome=done") && !lines.any(|line| line.starts_with("view=")));
         for line in text.lines().take(UI_FIELDS.len()) {
             match line.trim() {
                 word if word.starts_with("lang=") => language = word.strip_prefix("lang=").and_then(language::known),
@@ -979,6 +982,7 @@ fn wire_settings(app: &App, path: Option<PathBuf>) -> NetworkSettings {
                     }
                 }
                 "view=detailed" => app.global::<Settings>().set_detailed(true),
+                "view=new" => app.global::<Settings>().set_view_news(true),
                 "till=on" => app.global::<Settings>().set_till_enabled(true),
                 "other-coins=on" => app.global::<Settings>().set_other_coins_enabled(true),
                 "first-steps=hidden" => app.global::<Settings>().set_first_steps_hidden(true),

@@ -12473,3 +12473,21 @@ msgstr "Bu kişi IP adresinizi görebilir."
 
 msgid "Send this one over Tor"
 msgstr "Bunu Tor ile gönder"
+
+msgid "The wallet is simpler now. Everything it had is in the detailed view."
+msgstr "Cüzdan artık daha sade. Önceki her şey ayrıntılı görünümde."
+
+msgid "Bring back the detailed view"
+msgstr "Ayrıntılı görünüme dön"
+
+msgid "Fix it"
+msgstr "Düzelt"
+
+msgid "All details"
+msgstr "Tüm ayrıntılar"
+
+msgid "More settings"
+msgstr "Diğer ayarlar"
+
+msgid "Fewer settings"
+msgstr "Daha az ayar"

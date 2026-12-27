@@ -224,6 +224,7 @@ fn network_submenus_by_pointer() -> UiResult {
         app.set_live(true);
         app.show()?;
         window.set_size(PhysicalSize::new(width, height));
+        app.global::<crate::ui::Settings>().set_detailed(true);
         let center = app.global::<ConnectionCheck>();
         if phone {
             click(&app, "More")?;

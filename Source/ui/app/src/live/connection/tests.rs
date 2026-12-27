@@ -19,6 +19,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     check.set_uses_tor(true);
     check.set_route_profile(0);
     check.set_glaux_paused(true);
+    app.global::<crate::ui::Settings>().set_detailed(true);
     check.set_center_open(true);
     app.show()?;
     window.set_size(slint::PhysicalSize::new(1280, 850));
@@ -53,6 +54,7 @@ fn center_session_mask_paused_mail_and_relay_retry() -> Result<(), Box<dyn std::
     paint();
     app.set_page(1);
     paint();
+    app.global::<crate::ui::Settings>().set_detailed(true);
     check.set_center_open(true);
     paint();
     button("Show addresses")?;

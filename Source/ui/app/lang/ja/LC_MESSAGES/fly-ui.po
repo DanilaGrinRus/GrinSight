@@ -12473,3 +12473,21 @@ msgstr "この連絡先にあなたのIPアドレスが見えることがあり�
 
 msgid "Send this one over Tor"
 msgstr "この支払いだけTorで送る"
+
+msgid "The wallet is simpler now. Everything it had is in the detailed view."
+msgstr "ウォレットがシンプルになりました。これまでの内容はすべて詳細表示にあります。"
+
+msgid "Bring back the detailed view"
+msgstr "詳細表示に戻す"
+
+msgid "Fix it"
+msgstr "直す"
+
+msgid "All details"
+msgstr "すべての詳細"
+
+msgid "More settings"
+msgstr "その他の設定"
+
+msgid "Fewer settings"
+msgstr "設定を減らす"

@@ -12473,3 +12473,21 @@ msgstr "이 연락처가 내 IP 주소를 보게 될 수 있습니다."
 
 msgid "Send this one over Tor"
 msgstr "이 결제만 Tor로 보내기"
+
+msgid "The wallet is simpler now. Everything it had is in the detailed view."
+msgstr "지갑이 더 단순해졌습니다. 기존의 모든 내용은 자세한 보기에 있습니다."
+
+msgid "Bring back the detailed view"
+msgstr "자세한 보기로 되돌리기"
+
+msgid "Fix it"
+msgstr "해결하기"
+
+msgid "All details"
+msgstr "모든 세부 정보"
+
+msgid "More settings"
+msgstr "설정 더 보기"
+
+msgid "Fewer settings"
+msgstr "설정 줄이기"

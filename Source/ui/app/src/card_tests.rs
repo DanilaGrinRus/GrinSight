@@ -1381,6 +1381,7 @@ fn reading_older_messages_keeps_the_new_arrival_unread_until_scrolling_back() ->
     assert!(!app.get_chat_pane_visible());
     activity.set_open(-1);
     let connection = app.global::<crate::ui::ConnectionCheck>();
+    app.global::<crate::ui::Settings>().set_detailed(true);
     connection.set_center_open(true);
     assert!(!app.get_chat_pane_visible());
     connection.set_center_open(false);
@@ -1587,6 +1588,7 @@ fn desktop_conversation_spans_the_deck_and_all_contacts_remain_selectable() -> R
     let width = 1280;
     let app = screen.open(width)?;
     crate::set_language(&app, "en");
+    app.global::<crate::ui::Settings>().set_detailed(true);
     app.set_contacts(crate::model(["Ana", "Boris", "Chris"].into_iter().map(|name| crate::ui::Contact {
         name: name.into(),
         unread: if name == "Boris" { 2 } else { 0 },
@@ -1976,6 +1978,7 @@ fn desktop_shows_every_sync_stage_without_inner_scrolling() -> Result<(), Box<dy
     for width in [980, 1140, 1280] {
         let app = screen.open(width)?;
         crate::set_language(&app, "en");
+        app.global::<crate::ui::Settings>().set_detailed(true);
         app.set_verified_good(false);
         app.set_verified_chip("SEARCHING".into());
         app.set_search_progress(0.81);
@@ -2102,6 +2105,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
     for width in [1280u16, 360] {
         let app = screen.open(width)?;
         crate::set_language(&app, "en");
+        app.global::<crate::ui::Settings>().set_detailed(true);
         app.global::<crate::ui::Theme>().set_name(crate::ui::ThemeName::Instrument);
         app.global::<crate::ui::Gauge>().set_shown(true);
         screen.paint(width);
@@ -2185,6 +2189,7 @@ fn instrument_keeps_the_connection_card_one_press_away() -> Result<(), Box<dyn s
         if width == 1280 {
             screen.window.set_size(PhysicalSize::new(width.into(), 620));
         }
+        app.global::<crate::ui::Settings>().set_detailed(true);
         screen.paint(width);
         let settings = element(&app, if width == 360 { "CenterHeader::compact-setup" } else { "CenterHeader::wide-setup" })?;
         let header_y = settings.absolute_position().y;
@@ -3426,6 +3431,7 @@ fn center_owns_keyboard_until_escape() -> Result<(), Box<dyn std::error::Error>>
     theme.set_name(crate::ui::ThemeName::Instrument);
     let center = app.global::<crate::ui::ConnectionCheck>();
     let commands = app.global::<crate::ui::Commands>();
+    app.global::<crate::ui::Settings>().set_detailed(true);
     center.set_center_open(true);
     screen.paint(1280);
     let focus = commands.get_focus_ask();

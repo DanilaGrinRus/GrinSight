@@ -1525,6 +1525,7 @@ fn review_themes() -> Result<(), Box<dyn std::error::Error>> {
                 for _ in 0..3 { slint::platform::update_timers_and_animations(); }
                 assert_eq!(app.get_sheet(), 0, "{name} {width} {what}");
             }
+            app.global::<crate::ui::Settings>().set_detailed(true);
             check.set_center_open(true);
             shot("4-map")?;
             check.set_center_open(false);

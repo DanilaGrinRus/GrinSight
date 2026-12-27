@@ -187,6 +187,7 @@ fn record_map_requests(app: &App) -> std::rc::Rc<std::cell::Cell<i32>> {
     app.global::<Marketplace>().on_network_center(move |service| {
         record.set(service);
         if let Some(app) = weak.upgrade() {
+            app.global::<crate::ui::Settings>().set_detailed(true);
             app.global::<crate::ui::ConnectionCheck>().set_center_open(true);
         }
     });

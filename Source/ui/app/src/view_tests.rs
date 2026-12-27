@@ -235,3 +235,122 @@ fn the_simple_main_screen_is_calm() -> Result<(), Box<dyn std::error::Error>> {
     app.hide()?;
     Ok(())
 }
+
+/// The simple network center says the state and offers a repair when something
+/// is broken; the map and every switch are one press further, and Back returns.
+#[test]
+fn the_simple_center_says_the_state_and_leads_to_everything() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::the_simple_center_says_the_state_and_leads_to_everything");
+    use crate::ui::{ConnectionCheck, Lamps, Marketplace};
+    let window = crate::keys_tests::window()?;
+    for width in [360u32, 1280] {
+        let app = App::new()?;
+        crate::set_language(&app, "en");
+        app.set_live(true);
+        app.set_page(1);
+        app.show()?;
+        window.set_size(slint::PhysicalSize::new(width, 800));
+        let lamps = app.global::<Lamps>();
+        lamps.set_chain_running(true);
+        lamps.set_tor_tone(1);
+        lamps.set_nostr_tone(1);
+        app.global::<ConnectionCheck>().set_center_open(true);
+        crate::keys_tests::draw(&window);
+        let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+        let press = |id: &str| -> Result<(), Box<dyn std::error::Error>> {
+            by_id(id).ok_or_else(|| format!("{width}: no {id}"))?.invoke_accessible_default_action();
+            crate::keys_tests::draw(&window);
+            Ok(())
+        };
+        assert!(by_id("Dashboard::center-word").is_some() && by_id("Dashboard::center-map").is_none(), "{width}");
+        assert!(by_id("Dashboard::center-repair").is_none(), "{width}: nothing is broken");
+        // working without Tor is the owner's choice and needs no repair
+        app.set_tor_on(false);
+        lamps.set_tor_tone(2);
+        crate::keys_tests::draw(&window);
+        assert!(by_id("Dashboard::center-repair").is_none(), "{width}: Tor is off by choice");
+        app.set_tor_on(true);
+        crate::keys_tests::draw(&window);
+        if let Some(dir) = std::env::var_os("GRINSIGHT_ACTIVITY_SHOT") {
+            crate::set_language(&app, "ru");
+            crate::snapshot::draw(&window, &std::path::Path::new(&dir).join(format!("center-{width}.bmp")))?;
+            crate::set_language(&app, "en");
+            crate::keys_tests::draw(&window);
+        }
+        press("Dashboard::center-repair")?;
+        assert!(by_id("Dashboard::center-word").is_none(), "{width}: the bridges are open");
+        crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        press("Dashboard::center-everything")?;
+        assert!(by_id("Dashboard::center-map").is_some(), "{width}: everything is one press away");
+        crate::package01_tests::button(&app, "Back")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert!(by_id("Dashboard::center-word").is_some() && app.global::<ConnectionCheck>().get_center_open(), "{width}: Back returns to the state");
+        // a service that asks for a permission opens the place where it is given
+        app.global::<Marketplace>().set_center_service(2);
+        crate::keys_tests::draw(&window);
+        assert!(by_id("Dashboard::center-map").is_some(), "{width}");
+        app.hide()?;
+    }
+    Ok(())
+}
+
+/// Rare settings wait behind one press; one that was changed stays in sight.
+/// Those who come from a version with one view are told once, in a line.
+#[test]
+fn rare_settings_are_one_press_away_and_the_change_is_said_once() -> Result<(), Box<dyn std::error::Error>> {
+    crate::package01_tests::own_process!("view_tests::rare_settings_are_one_press_away_and_the_change_is_said_once");
+    let window = crate::keys_tests::window()?;
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("ui.txt");
+    std::fs::write(&path, "lang=en\nwelcome=done\n")?;
+    let app = App::new()?;
+    crate::wire_settings(&app, Some(path.clone()));
+    app.set_live(true);
+    app.set_page(1);
+    app.show()?;
+    let settings = app.global::<Settings>();
+    let by_id = |id: &str| ElementHandle::find_by_element_id(&app, id).next();
+    let shows = |label: &str| ElementHandle::find_by_accessible_label(&app, label).next().is_some();
+    for width in [360u32, 1280] {
+        // tall enough for the whole section: what is scrolled away is not looked for
+        window.set_size(slint::PhysicalSize::new(width, 2000));
+        crate::keys_tests::draw(&window);
+        assert!(by_id("ViewNews::view-back").is_some(), "{width}: said after the update");
+        app.set_sheet(16);
+        crate::keys_tests::draw(&window);
+        // the main screen has a link of the same name: the category is the last one
+        ElementHandle::find_by_accessible_label(&app, "Payments")
+            .filter(|item| matches!(item.accessible_role(), Some(i_slint_backend_testing::AccessibleRole::Button | i_slint_backend_testing::AccessibleRole::RadioButton))).last().ok_or("no payments")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert!(!shows("Always send by hand") && !shows("Show addresses for other networks"), "{width}");
+        assert!(shows("Turn on point of sale mode"), "{width}: the point of sale is not hidden: {:?}",
+            ElementHandle::find_by_element_type_name(&app, "Text").filter_map(|text| text.accessible_label()).collect::<Vec<_>>());
+        by_id("SettingsSheet::more-settings").ok_or("no way to the rest")?.invoke_accessible_default_action();
+        crate::keys_tests::draw(&window);
+        assert!(shows("Always send by hand") && shows("Show addresses for other networks"), "{width}");
+        by_id("SettingsSheet::more-settings").ok_or("no way back")?.invoke_accessible_default_action();
+        settings.set_by_hand(true);
+        crate::keys_tests::draw(&window);
+        assert!(shows("Always send by hand"), "{width}: a changed setting stays in sight");
+        settings.set_by_hand(false);
+        settings.set_detailed(true);
+        crate::keys_tests::draw(&window);
+        assert!(shows("Always send by hand") && by_id("SettingsSheet::more-settings").is_none(), "{width}");
+        settings.set_detailed(false);
+        app.set_sheet(0);
+        crate::keys_tests::draw(&window);
+    }
+    by_id("ViewNews::view-fine").ok_or("no answer")?.invoke_accessible_default_action();
+    crate::keys_tests::draw(&window);
+    assert!(by_id("ViewNews::view-back").is_none() && !settings.get_detailed());
+    let again = App::new()?;
+    crate::wire_settings(&again, Some(path.clone()));
+    assert!(!again.global::<Settings>().get_view_news(), "answered once");
+    // a new wallet had no other view to miss
+    let fresh = App::new()?;
+    crate::wire_settings(&fresh, Some(dir.path().join("new.txt")));
+    assert!(!fresh.global::<Settings>().get_view_news() && !fresh.global::<Settings>().get_detailed());
+    app.hide()?;
+    Ok(())
+}

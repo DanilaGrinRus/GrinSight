@@ -6462,7 +6462,7 @@ msgid "The board and the exchange, if they are on, will connect directly too and
 msgstr "Доска и биржа, если они включены, тоже будут работать напрямую и увидят ваш IP. Каждую можно выключить в центре связи."
 
 msgid "always on"
-msgstr "всегда на экране"
+msgstr "всегда"
 
 msgid "Wallet view"
 msgstr "Вид кошелька"
@@ -6505,3 +6505,21 @@ msgstr "Этот контакт может увидеть ваш IP-адрес."
 
 msgid "Send this one over Tor"
 msgstr "Отправить этот через Tor"
+
+msgid "The wallet is simpler now. Everything it had is in the detailed view."
+msgstr "Кошелёк стал проще. Все подробности — в подробном виде."
+
+msgid "Bring back the detailed view"
+msgstr "Вернуть подробный"
+
+msgid "Fix it"
+msgstr "Исправить"
+
+msgid "All details"
+msgstr "Все подробности"
+
+msgid "More settings"
+msgstr "Ещё настройки"
+
+msgid "Fewer settings"
+msgstr "Скрыть редкие настройки"
