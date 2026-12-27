@@ -98,6 +98,76 @@ struct RoutesView: View {
     }
 }
 
+/// Each relay of the owner: switched off for a while, and how fast it answers.
+private struct RelayRows: View {
+    @Environment(Session.self) private var session
+    let relays: Relays
+    let turn: @MainActor (String, Bool) async -> Void
+    @State private var times: [String: UInt64?] = [:]
+    @State private var measuring = false
+    @State private var note = ""
+
+    private var all: [String] {
+        var urls: [String] = []
+        for url in relays.payments + relays.chats + relays.off.map(\.url) where !urls.contains(url) { urls.append(url) }
+        return urls
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(all, id: \.self) { url in
+                let off = relays.off.first { $0.url == url }
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(url).lineLimit(1).truncationMode(.middle)
+                        Hint(roles(url, off) + time(url))
+                    }
+                    Spacer()
+                    WorkButton(off == nil ? L("Switch off") : L("Switch on"), prominent: false) { await turn(url, off != nil) }
+                }
+            }
+            HStack {
+                Button(measuring ? L("Checking…") : L("Check the relays")) { measure() }.disabled(measuring || session.tor.isRunning)
+                if measuring { Button(L("Cancel")) { Measure.stop() } }
+            }
+            if !note.isEmpty { Hint(note) }
+        }
+        .onDisappear { if measuring { Measure.stop() } }
+    }
+
+    private func roles(_ url: String, _ off: Relays.Off?) -> String {
+        if off != nil { return L("Off") }
+        return [relays.payments.contains(url) ? L("Payments") : nil, relays.chats.contains(url) ? L("Messages") : nil].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func time(_ url: String) -> String {
+        guard let answer = times[Self.plain(url)] else { return "" }
+        return " · " + (answer.map { L("{} ms", String($0)) } ?? L("no answer"))
+    }
+
+    private static func plain(_ url: String) -> String { url.hasSuffix("/") ? String(url.dropLast()) : url }
+
+    private func measure() {
+        guard let connection = session.connection else { return }
+        times = [:]
+        note = ""
+        do { try Measure.start(session.place, connection: connection, network: session.network, line: nil) } catch {
+            note = L("Wait for Nostr to connect.")
+            return
+        }
+        measuring = true
+        Task {
+            while case .running = Measure.state(), !session.ended { try? await Task.sleep(for: .milliseconds(500)) }
+            // the answer is of the route that was asked, and of no other
+            if case .relays(let rows) = Measure.state(), session.connection?.revision == connection.revision {
+                for row in rows ?? [] { times[Self.plain(row.url)] = .some(row.milliseconds) }
+                note = rows?.isEmpty == false ? L("WSS handshake time") : L("Relay check failed.")
+            }
+            measuring = false
+        }
+    }
+}
+
 /// The servers of messages, and whether messages go at all.
 struct RelaysView: View {
     @Environment(Session.self) private var session
@@ -133,6 +203,7 @@ struct RelaysView: View {
                 field(L("Chat relays"), L("For messages, use a relay you share with your contacts. Enter up to five wss:// addresses, separated by commas. Leave blank for the default."), $chats)
                 if session.connection.map({ $0.isDirect || $0.nostrDirect }) == true { Hint(L("Direct connections show your IP to the relay.")) }
                 WorkButton(L("Save")) { await save(relays) }
+                if on { RelayRows(relays: relays) { url, state in await turn(relays, url, state) } }
             }
             if !note.isEmpty { Hint(note) }
             ErrorLine(text: error)
@@ -166,6 +237,17 @@ struct RelaysView: View {
             show(saved)
             if on { try await session.wallet.apply(messages: true, saved) }
             note = L("Saved")
+        } catch { self.error = Say.relays(error) }
+        session.refresh()
+    }
+
+    private func turn(_ relays: Relays, _ url: String, _ state: Bool) async {
+        error = ""
+        note = ""
+        do {
+            let saved = try session.place.turn(url, on: state, in: relays)
+            show(saved)
+            try await session.wallet.apply(messages: true, saved)
         } catch { self.error = Say.relays(error) }
         session.refresh()
     }
@@ -217,6 +299,8 @@ extension Say {
         switch error.code {
         case "relay": return L("Check the relay addresses.")
         case "changed": return L("Nostr settings changed in another window. Reopen the editor and try again.")
+        case "last_relay": return L("Assign each enabled relay a role. Keep at least one relay per role.")
+        case "relays_full": return L("Up to five relays per role.")
         case "relays_not_applied": return L("Nostr settings could not be applied. Try again.")
         case "too_many_nodes": return L("At most 4 nodes")
         case "node": return L("Each line is one address starting with https://")

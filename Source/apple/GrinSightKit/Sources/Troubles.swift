@@ -29,7 +29,7 @@ public struct Troubles: Sendable, Equatable {
     /// A part of the connection that changed its state.
     public struct Move: Sendable, Equatable {
         public let at: Date
-        /// `chain`, `messages`, `address`, `nodes`.
+        /// `chain`, `messages`, `address`, `nodes`, `board`, `exchange`, `mail`.
         public let part: String
         /// `ready`, `working`, `trouble`, `off`.
         public let tone: String

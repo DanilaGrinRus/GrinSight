@@ -34,12 +34,21 @@ public struct Relays: Sendable, Equatable {
     let base: JSONValue
     /// The file is there and cannot be read.
     public let unreadable: Bool
+    /// Switched off for a while; each comes back to the roles it had.
+    public let off: [Off]
+
+    public struct Off: Sendable, Equatable {
+        public let url: String
+        public let payments: Bool
+        public let chats: Bool
+    }
 
     init(_ read: JSONValue) {
         payments = read["payments"].array.compactMap(\.string)
         chats = read["chats"].array.compactMap(\.string)
         base = read["base"]
         unreadable = read["unreadable"].isTrue
+        off = read["off"].array.compactMap { row in row["url"].filled.map { Off(url: $0, payments: row["pay"].isTrue, chats: row["chat"].isTrue) } }
     }
 }
 
@@ -49,6 +58,11 @@ extension Place {
     /// Saves the lists; the wallet process has to be told of them after that.
     public func save(_ relays: Relays, payments: String, chats: String) throws -> Relays {
         Relays(try Rules.call("network.save_relays", ["first": .string(first), "base": relays.base, "payments": .string(payments), "chats": .string(chats)]))
+    }
+
+    /// One relay out of both lists, or back into them.
+    public func turn(_ relay: String, on: Bool, in relays: Relays) throws -> Relays {
+        Relays(try Rules.call("network.switch_relay", ["first": .string(first), "base": relays.base, "url": .string(relay), "on": .bool(on)]))
     }
 
     /// The owner's own nodes, one address a line.

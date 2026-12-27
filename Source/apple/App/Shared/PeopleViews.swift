@@ -261,6 +261,9 @@ struct ContactView: View {
                 Divider()
                 check(contact)
                 Divider()
+                if !contact.isGlaux {
+                    if unchanged(contact) { LinkedChannels(contact: contact) } else if contact.linkedKey != nil { Hint(L("Save changes first. Changing the address separates the contacts.")) }
+                }
                 BlockButton(contact: contact)
                 if removing {
                     Hint(L("The conversation with this contact is deleted too."))
@@ -277,6 +280,10 @@ struct ContactView: View {
             name = contact?.name.text ?? ""
             address = contact?.address?.full ?? ""
         }
+    }
+
+    private func unchanged(_ contact: Contact) -> Bool {
+        name == contact.name.text && address.trimmingCharacters(in: .whitespacesAndNewlines) == contact.address?.full ?? ""
     }
 
     /// Six words, read aloud by both. A changed address takes the mark off.

@@ -243,6 +243,7 @@ final class Session {
         difficulty = look.difficulty ?? difficulty
         points = look.points ?? points
         peersConnected = look.peers ?? peersConnected
+        boardUnseen = look.boardUnseen ?? boardUnseen
         receiving = Receiving.of(connection: connection, torOff: torOff, onion: onion, transport: transport, hasKey: npub != nil, auto: look.auto)
         for (key, count) in look.unread { unread[key] = count > (seen[key] ?? 0) ? count - (seen[key] ?? 0) : 0 }
         delivered = Self.updated(delivered, [])
@@ -267,7 +268,6 @@ final class Session {
         } catch {
             if !ended { historyStale = true }
         }
-        if first == false, let board = try? await wallet.board(), !ended { boardUnseen = board.enabled ? board.unseen : 0 }
         await linkMade()
         judge(look, contacts: people != nil)
         // from the second look on: the first one has not asked for everything
@@ -406,6 +406,7 @@ final class Session {
         loop?.cancel()
         tor.end()
         Place.stopNews()
+        Measure.stop()
         sheet = nil
         home = .empty
         history = .empty

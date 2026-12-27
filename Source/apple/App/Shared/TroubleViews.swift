@@ -82,8 +82,15 @@ extension Say {
         case "chain": return L("Grin network")
         case "messages": return L("Messages")
         case "nodes": return L("Nodes")
+        case "board": return L("Board")
+        case "exchange": return L("Exchange")
+        case "mail": return "GlauxMail"
         default: return L("Your address")
         }
+    }
+
+    static func move(_ move: Troubles.Move) -> String {
+        Words.date(move.at, time: true) + " · " + part(move.part) + ": " + tone(move.tone) + (move.detail.isEmpty ? "" : " · " + move.detail)
     }
 
     static func tone(_ tone: String) -> String {
@@ -127,6 +134,7 @@ struct TroublesView: View {
     @Environment(Session.self) private var session
     @State private var part = Part.now
     @State private var log: [LoggedError] = []
+    @State private var error = ""
 
     enum Part: String, CaseIterable, Identifiable {
         case now, report, log, moves
@@ -153,11 +161,19 @@ struct TroublesView: View {
                 if troubles.report.isEmpty { Hint(L("No errors to report.")) } else {
                     ForEach(Array(troubles.report.enumerated()), id: \.offset) { _, row in Line(Say.trouble(row.kind).title, Say.timing(row)) }
                     if !troubles.services.isEmpty { Line(L("Services at the last check"), troubles.services) }
-                    CopyButton(text: Say.report(troubles))
+                    HStack {
+                        CopyButton(text: Say.report(troubles))
+                        save(Say.report(troubles), "grinsight-problems.txt")
+                    }
                 }
             case .log:
                 Hint(L("Every error of this session once, with how many times it came. Kept only until the wallet is closed; nothing is sent anywhere."))
-                if log.isEmpty { Hint(L("No errors in this session.")) } else { CopyButton(text: Say.log(log)) }
+                if log.isEmpty { Hint(L("No errors in this session.")) } else {
+                    HStack {
+                        CopyButton(text: Say.log(log))
+                        save(Say.log(log), "grinsight-log.txt")
+                    }
+                }
                 ForEach(Array(log.enumerated()), id: \.offset) { _, line in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(line.source + (line.count > 1 ? " ×" + String(line.count) : "") + " · " + Words.date(line.last, time: true)).font(.caption.bold())
@@ -166,13 +182,18 @@ struct TroublesView: View {
                     .accessibilityElement(children: .combine)
                 }
             case .moves:
-                if troubles.moves.isEmpty { Hint(L("Not checked")) }
+                if troubles.moves.isEmpty { Hint(L("Not checked")) } else { save(troubles.moves.map(Say.move).joined(separator: "\n"), "grinsight-network.txt") }
                 ForEach(Array(troubles.moves.enumerated()), id: \.offset) { _, move in
                     Line(Words.date(move.at, time: true) + " · " + Say.part(move.part), Say.tone(move.tone) + (move.detail.isEmpty ? "" : " · " + move.detail))
                 }
             }
+            ErrorLine(text: error)
         }
         .task(id: part) { log = Troubles.log() }
+    }
+
+    private func save(_ text: String, _ name: String) -> some View {
+        WorkButton(L("Save to a file"), prominent: false) { error = await Platform.save(Data((text + "\n").utf8), name: name) ?? "" }
     }
 
     private func row(_ entry: Troubles.Entry, _ troubles: Troubles) -> some View {

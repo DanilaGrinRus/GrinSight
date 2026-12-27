@@ -149,6 +149,8 @@ public struct Wallet: Sendable {
         /// Grin nodes the wallet is connected to.
         public var peers: UInt64?
         public var unread: [String: UInt64] = [:]
+        /// Replies on the board the owner has not seen; `nil`: not known.
+        public var boardUnseen: UInt64?
         /// What was answered, for the rules that look for troubles.
         var answers: [String: JSONValue] = [:]
     }
@@ -168,6 +170,12 @@ public struct Wallet: Sendable {
         if let point = args["checkpoint"], point.isObject {
             look.peers = point["peer_discovery"]["connected"].uint
             look.points = (try? Rules.call("point.view", ["checkpoint": point, "status": status?.raw ?? .null])).map(Points.init)
+        }
+        if !first {
+            // the states of the services, for the history of the connection
+            let board = try? await host.call("host.board.status")
+            look.boardUnseen = board.map { $0["enabled"].isTrue ? $0["unseen"].uint ?? 0 : 0 }
+            args["services"] = ["board": board ?? .null, "exchange": (try? await host.call("host.exchange.status")) ?? .null, "mail": (try? await host.call("host.glaux.status")) ?? .null]
         }
         args["search"] = (try? await host.call("paycore.search.status")) ?? .null
         look.home = Home((try? Rules.call("view.home", .object(args))) ?? .null)
@@ -918,6 +926,8 @@ public struct Wallet: Sendable {
         public let created: UInt64
         /// The price in nanogrin, to sort by.
         public let price: UInt64?
+        /// The name of its picture.
+        public let icon: String
 
         init?(_ value: JSONValue) {
             guard let id = value["id"].filled, id.utf8.count == 64 else { return nil }
@@ -938,6 +948,7 @@ public struct Wallet: Sendable {
             unseen = value["unseen"].uint ?? 0
             tags = Rules.clean(value["tags"].array.prefix(8).compactMap(\.string).filter { $0 != "grinsight" }.map { "#" + $0 }.joined(separator: " "), as: .line).text
             created = value["created_at"].uint ?? 0
+            icon = value["icon"].filled ?? "other"
             price = value["price"].filled.flatMap { try? Rules.amount(typed: $0) }.flatMap { UInt64($0.nano) }
         }
     }
@@ -1036,6 +1047,9 @@ public struct Wallet: Sendable {
             public let text: String
             /// `text`, `contact_card`, `glaux_offer`.
             public let kind: String
+            /// Where the wallet of a GlauxMail invitation is reached; `nil`: it is
+            /// no invitation this version can check.
+            public let destinations: String?
             public let accepted: Bool?
             /// A card that was accepted or declined.
             public let reviewed: Bool
@@ -1086,10 +1100,11 @@ public struct Wallet: Sendable {
         if kind == "contact_card", case .plain(let card)? = try? Rules.card(raw, network: network) {
             text = [card.name, card.address?.full, card.npub].compactMap { $0 }.joined(separator: "\n")
         }
+        let destinations = kind == "glaux_offer" ? (try? Rules.call("mail.offer", ["text": .string(raw)]))?.filled : nil
         var accepted: Bool?
         if row["delivery"].string == "accepted" { accepted = true }
         if row["delivery"].string == "refused" { accepted = false }
-        return Dialog.Line(id: id, mine: !row["incoming"].isTrue, text: text, kind: kind, accepted: accepted, reviewed: row["reviewed"].isTrue,
+        return Dialog.Line(id: id, mine: !row["incoming"].isTrue, text: text, kind: kind, destinations: destinations, accepted: accepted, reviewed: row["reviewed"].isTrue,
                            unseen: row["incoming"].isTrue && row["unseen"].isTrue)
     }
 

@@ -226,6 +226,8 @@ struct BridgesView: View {
     @State private var way = TorWay.tor
     @State private var lines = ""
     @State private var error = ""
+    @State private var measuring: String?
+    @State private var times: [String: String] = [:]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -237,11 +239,59 @@ struct BridgesView: View {
                     .lineLimit(3...8).textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced)).autocorrectionDisabled()
                 Hint(L("Get a fresh WebTunnel or obfs4 bridge at bridges.torproject.org or from @GetBridgesBot on Telegram. Paste the full bridge line and check again."))
             }
+            ForEach(Measure.bridges(TorCheck.Choice(way: way, lines: lines))) { bridge($0) }
             ErrorLine(text: error)
             Button(L("Check and use")) { check() }.disabled(session.tor.isRunning)
         }
         .onAppear { fill() }
         .onChange(of: way) { fill() }
+        .onDisappear { if measuring != nil { Measure.stop() } }
+    }
+
+    private func bridge(_ bridge: Measure.Bridge) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(bridge.label).lineLimit(1)
+                if let said = times[bridge.line] { Hint(said) }
+            }
+            Spacer()
+            if measuring == bridge.line {
+                ProgressView().controlSize(.small)
+                Button(L("Cancel")) { Measure.stop() }
+            } else {
+                Button(L("Measure")) { measure(bridge) }.disabled(measuring != nil || session.tor.isRunning)
+            }
+            if way.takesLines { Button(L("Make first")) { makeFirst(bridge) }.disabled(session.tor.isRunning) }
+            Button(L("Use only this bridge")) {
+                // a built-in line on its own is a line of the owner's choice
+                session.tor.check(setup: session.connection?.isPending == true, choice: TorCheck.Choice(way: way == .webtunnel ? .webtunnel : .own, lines: bridge.line))
+            }
+            .disabled(session.tor.isRunning || measuring != nil)
+        }
+        .controlSize(.small)
+    }
+
+    private func makeFirst(_ bridge: Measure.Bridge) {
+        let rest = Measure.bridges(TorCheck.Choice(way: way, lines: lines)).map(\.line).filter { $0 != bridge.line }
+        lines = ([bridge.line] + rest).joined(separator: "\n")
+    }
+
+    /// A real handshake with a Grin node through this bridge alone. The route
+    /// in use stays.
+    private func measure(_ bridge: Measure.Bridge) {
+        guard let connection = session.connection else { return }
+        do { try Measure.start(session.place, connection: connection, network: session.network, line: bridge.line) } catch {
+            times[bridge.line] = Say.checkFailure((error as? RuleError)?.code ?? "")
+            return
+        }
+        measuring = bridge.line
+        Task {
+            while case .running = Measure.state(), !session.ended { try? await Task.sleep(for: .milliseconds(500)) }
+            if case .bridge(let time, let why) = Measure.state() {
+                times[bridge.line] = time.map { L("Grin via Tor · {} ms", String($0)) } ?? (why == "no_reply" ? L("No Grin node replied.") : Say.checkFailure(why))
+            }
+            measuring = nil
+        }
     }
 
     /// The lines in use belong to their way only.

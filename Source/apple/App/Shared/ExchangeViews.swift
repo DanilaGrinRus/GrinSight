@@ -21,8 +21,11 @@ final class ExchangeModel {
     @ObservationIgnored private var lastQuery: UInt64 = 0
 
     func follow(_ session: Session) async {
+        // a request that waited is not sent behind the owner's back
+        defer { drop() }
         while !Task.isCancelled && !session.ended {
             await read(session)
+            await sendKept(session)
             await askNext(session)
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
         }
@@ -70,6 +73,53 @@ final class ExchangeModel {
     }
 
     func refresh() { manual = true }
+
+    // ----- a request for a transfer that the exchange cannot take yet
+
+    enum Waiting: Equatable { case none, deposit, withdrawal, expired }
+
+    /// It goes at the first chance and only asks for a review: nothing moves
+    /// before the owner confirms what the review shows.
+    private(set) var waiting = Waiting.none
+    @ObservationIgnored private var kept: (amount: String, all: Bool, code: SecretBytes?, at: ContinuousClock.Instant)?
+
+    func keepDeposit(_ amount: String, all: Bool) {
+        drop()
+        kept = (amount: amount, all: all, code: nil, at: .now)
+        waiting = .deposit
+    }
+
+    /// The code is wiped with the request, at the latest after 25 seconds.
+    func keepWithdrawal(_ amount: String, code: SecretBytes) {
+        drop()
+        kept = (amount: amount, all: false, code: code, at: .now)
+        waiting = .withdrawal
+    }
+
+    func drop() {
+        kept?.code?.wipe()
+        kept = nil
+        waiting = .none
+    }
+
+    private func sendKept(_ session: Session) async {
+        guard let kept else { return }
+        guard let status, status.signedIn else { return drop() }
+        if kept.code != nil, ContinuousClock.now - kept.at > .seconds(25) {
+            drop()
+            waiting = .expired
+            return
+        }
+        guard !stale, status.phase == "ready", !status.busy, status.can(kept.code == nil ? "deposit" : "withdraw") else { return }
+        self.kept = nil
+        waiting = .none
+        if let code = kept.code {
+            defer { code.wipe() }
+            await act(session, sends: true) { try await session.wallet.prepareWithdrawal(kept.amount, code: code) }
+        } else {
+            await act(session) { try await session.wallet.prepareDeposit(kept.amount, all: kept.all) }
+        }
+    }
 
     /// `sends`: the exchange may have got it although no answer came.
     @discardableResult
@@ -629,9 +679,13 @@ private struct FundsPart: View {
                 if let least = status.minimumDeposit { Hint(L("Minimum deposit") + " " + least + " GRIN") }
                 WorkButton(L("Review deposit")) {
                     let everything = !whole.isEmpty && typed == whole
+                    guard status.can("deposit") else {
+                        await model.act(session) { model.keepDeposit(try Rules.exchangeGrin(typed: typed), all: everything) }
+                        return
+                    }
                     if await model.act(session, { try await session.wallet.prepareDeposit(try Rules.exchangeGrin(typed: typed), all: everything) }) { typed = "" }
                 }
-                .disabled(!status.can("deposit") || typed.isEmpty)
+                .disabled(typed.isEmpty || waits || status.funding == "test_network")
                 Divider()
                 Text(L("Withdraw funds")).font(.headline)
                 HStack {
@@ -645,12 +699,19 @@ private struct FundsPart: View {
                     }
                 }
                 PasswordField(L("Fresh 2FA code"), text: $code)
-                WorkButton(L("Review withdrawal")) { await withdraw() }.disabled(!status.can("withdraw") || out.isEmpty || code.isEmpty)
+                WorkButton(L("Review withdrawal")) { await withdraw() }.disabled(out.isEmpty || code.isEmpty || waits || status.funding == "test_network")
+                if waits {
+                    Hint(L("The exchange cannot take it right now. The wallet will send the request as soon as it can, then you confirm it."))
+                    Button(L("Cancel the request")) { model.drop() }
+                }
+                if model.waiting == .expired { Hint(L("The 2FA code grew too old while waiting. Enter a fresh one.")) }
                 Divider()
                 OtherCoins(model: model, status: status)
             }
         }
     }
+
+    private var waits: Bool { model.waiting == .deposit || model.waiting == .withdrawal }
 
     private func withdraw() async {
         guard Rules.isCode(code) else {
@@ -658,6 +719,12 @@ private struct FundsPart: View {
             return
         }
         let secret = taken($code)
+        guard status.can("withdraw") else {
+            // the model wipes the code when it is sent, too old or not wanted
+            if await model.act(session, { model.keepWithdrawal(try Rules.exchangeGrin(typed: out), code: secret.copy()) }) { out = "" }
+            secret.wipe()
+            return
+        }
         defer { secret.wipe() }
         if await model.act(session, sends: true, { try await session.wallet.prepareWithdrawal(try Rules.exchangeGrin(typed: out), code: secret) }) { out = "" }
     }

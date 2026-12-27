@@ -288,6 +288,18 @@ extension Wallet {
         try mine(await host.call("host.contact_v2.show", ["audience": "personal", "new_invitation": true, "expected_handle": .string(handle)]), publicly: false)
     }
 
+    /// An ordinary card with a code of its own, good for so many requests;
+    /// `nil`: for any number. Other cards and codes stay as they are.
+    public func limitedCard(name: String, npub: String, address: Rules.Address?, requests limit: UInt64?, network: Network) async throws -> String {
+        let status = try await host.call("host.chat_requests", ["action": "status"])
+        guard status["mode"].string == "card", let epoch = status["epoch"].filled else { throw RuleError("card_mode") }
+        guard !status["cards_full"].isTrue else { throw RuleError("cards_full") }
+        let answer = try await host.call("host.chat_requests", ["action": "issue", "limit": limit.map(JSONValue.unsigned) ?? "unlimited", "epoch": .string(epoch)])
+        guard let link = try Rules.call("card.limited", ["answer": answer, "name": .string(name), "npub": .string(npub), "address": .string(address?.full ?? ""),
+                                                         "network": .string(network.rawValue)]).string else { throw RuleError("card_unavailable") }
+        return link
+    }
+
     public func cardRelays() async throws -> [String] {
         Array(try await host.call("host.contact_v2.relays")["relays"].array.compactMap(\.string).prefix(3))
     }

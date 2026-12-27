@@ -90,11 +90,14 @@ struct BoardView: View {
 
     private func list(_ board: Wallet.Board) -> some View {
         List(shown, selection: $chosen) { row in
-            VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                ListingIcon(name: row.icon)
+                VStack(alignment: .leading, spacing: 2) {
                 Text(row.title).lineLimit(1)
                 Text([row.priceText.map { $0 + " GRIN" }, Say.kind(row.kind), row.place, session.dealBook?.sold.contains(row.id) == true ? L("Sold") : nil]
                     .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(Paint.muted)
+                }
             }
             .badge(Int(clamping: row.unseen))
             .tag(row.id)
@@ -281,6 +284,7 @@ struct ListingView: View {
     @State private var agreed = false
     @State private var sharing = false
     @State private var cardName = ""
+    @State private var mail: Mail?
 
     private var isSold: Bool { session.dealBook?.sold.contains(listing.id) == true }
 
@@ -374,9 +378,11 @@ struct ListingView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if line.kind == "contact_card" { Text(L("Contact card")).font(.callout.bold()) }
                 if line.kind == "glaux_offer" { Text(line.mine ? L("You offered GlauxMail") : L("Contact offers GlauxMail")).font(.callout.bold()) }
+                if let destinations = line.destinations { Text(destinations).font(.system(.caption, design: .monospaced)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                 if !line.text.isEmpty { Text(line.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                 if line.mine, line.accepted != true { Text(line.accepted == false ? L("Relay refused the reply") : L("Relay acknowledgement is missing")).font(.caption2).foregroundStyle(Paint.muted) }
-                if !line.mine && line.kind == "contact_card" && !line.reviewed {
+                // an invitation is taken only when it says where it leads
+                if !line.mine && !line.reviewed && (line.kind == "contact_card" || line.destinations != nil) {
                     HStack {
                         WorkButton(L("Accept")) { await accept(line, dialog) }
                         WorkButton(L("Decline"), prominent: false) { await act { try await session.wallet.declineCard(line, listing: listing, dialog: dialog) } }
@@ -404,7 +410,9 @@ struct ListingView: View {
                 }
             }
             .disabled(dialog.lines.isEmpty)
+            Button(L("Offer GlauxMail")) { Task { await offer() } }.disabled(dialog.lines.isEmpty || !mayPublish)
         }
+        if let mail { invitation(mail, dialog).panelled() }
         if sharing {
             HStack {
                 TextField(L("Name on the card"), text: $cardName).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
@@ -419,6 +427,33 @@ struct ListingView: View {
         }
     }
 
+    /// An invitation is of one route and one day; what the other side learns of
+    /// this computer is said before it is sent.
+    private func invitation(_ mail: Mail, _ dialog: Wallet.Dialog) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(L("Offer GlauxMail")).font(.headline)
+            switch mail.route {
+            case .i2p: Hint(["I2P", L("1 day")].joined(separator: " · "))
+            case .auto: Hint(L("Direct fallback can reveal your IP. Invitations can include your IP even when I2P is ready.") + " · " + L("1 day"))
+            case .direct: Hint(L("The other person will see your computer's IP address and port. Valid for 1 day."))
+            }
+            HStack {
+                WorkButton(L("Send invitation")) {
+                    await act { try await session.wallet.offerMail(mail.route, listing: listing, dialog: dialog, agreed: agreement) }
+                    self.mail = nil
+                }
+                Button(L("Cancel")) { self.mail = nil }
+            }
+        }
+    }
+
+    private func offer() async {
+        do {
+            let read = try await session.wallet.mail()
+            if read.canInvite { mail = read } else { session.sheet = .mail(nil) }
+        } catch { self.error = Say.board(error) }
+    }
+
     private var current: Wallet.Dialog? { dialogs.list.first { $0.id == dialog } ?? dialogs.list.first }
 
     /// A direct publication needs the owner's word; over Tor none is given.
@@ -431,6 +466,7 @@ struct ListingView: View {
         olderBefore = nil
         draft = ""
         note = ""
+        mail = nil
     }
 
     private func follow() async {
@@ -459,7 +495,13 @@ struct ListingView: View {
 
     private func accept(_ line: Wallet.Dialog.Line, _ dialog: Wallet.Dialog) async {
         await act {
-            if let name = try await session.wallet.acceptCard(line, listing: listing, dialog: dialog) {
+            let saved: String?
+            if line.kind == "contact_card" {
+                saved = try await session.wallet.acceptCard(line, listing: listing, dialog: dialog)
+            } else {
+                saved = try await session.wallet.acceptMail(line, listing: listing, dialog: dialog)
+            }
+            if let name = saved {
                 note = L("You already have a contact with a name that looks the same. This one is saved as “{}”. Check the name before you pay.", Rules.clean(name, as: .name).text)
             } else { note = L("Saved. Compare the six check words with this person before you pay.") }
         }
@@ -505,6 +547,11 @@ struct DraftView: View {
             TextField(L("Description"), text: $draft.text, axis: .vertical).lineLimit(3...8).textFieldStyle(.roundedBorder)
             TextField(L("Price, GRIN (optional)"), text: $draft.price).textFieldStyle(.roundedBorder)
             TextField(L("Place (optional)"), text: $draft.place).textFieldStyle(.roundedBorder)
+            Picker(L("Listing icon"), selection: $draft.icon) {
+                Text(L("Other")).tag("")
+                ForEach(Rules.listingIcons().filter { $0 != "other" }, id: \.self) { Text(Say.icon($0)).tag($0) }
+            }
+            if !draft.icon.isEmpty { ListingIcon(name: draft.icon) }
             TextField(L("Your own hashtags"), text: $draft.tags).textFieldStyle(.roundedBorder)
             Hint(L("Everyone can read a listing. Do not write your words, passwords or your home address in it."))
             Hint(L("What you have typed is kept on this computer until you publish it."))

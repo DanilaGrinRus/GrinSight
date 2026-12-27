@@ -50,6 +50,57 @@ struct RequestsRow: View {
 }
 
 /// Who may ask for a chat, who did, and who is not heard.
+/// A card with a code of its own for so many requests: for a page or a group
+/// where the permanent code does not belong.
+private struct LimitedCard: View {
+    @Environment(Session.self) private var session
+    @State private var typed = "1"
+    @State private var unlimited = false
+    @State private var withAddress = true
+    @State private var link = ""
+    @State private var error = ""
+
+    private var count: UInt64? { UInt64(typed.trimmingCharacters(in: .whitespaces)).flatMap { (1...2_147_483_647).contains($0) ? $0 : nil } }
+
+    var body: some View {
+        DisclosureGroup(L("Request limit")) {
+            VStack(alignment: .leading, spacing: 8) {
+                if link.isEmpty {
+                    TextField(L("Number of requests"), text: $typed).textFieldStyle(.roundedBorder).frame(maxWidth: 160).disabled(unlimited)
+                    if !unlimited && count == nil { Hint(L("Enter a whole number from 1 to 2147483647.")) }
+                    Toggle(L("Unlimited"), isOn: $unlimited)
+                    Toggle(L("Include my Grin address"), isOn: $withAddress)
+                    WorkButton(L("Create a card"), prominent: false) { await make() }.disabled((!unlimited && count == nil) || session.npub == nil)
+                } else {
+                    HStack {
+                        Spacer()
+                        QRCode(text: link).frame(width: 220, height: 220)
+                        Spacer()
+                    }
+                    CopyButton(text: link)
+                    Hint(L("Copies of this card use the same code. Reopen the card to create a new invitation."))
+                }
+                ErrorLine(text: error)
+            }
+            .padding(.top, 8)
+        }
+    }
+
+    private func make() async {
+        guard let npub = session.npub else { return }
+        do {
+            let own = try? await session.wallet.myCard(publicly: false)
+            let name = session.cardName.isEmpty ? own?.name ?? "GrinSight" : session.cardName
+            link = try await session.wallet.limitedCard(name: name.isEmpty ? "GrinSight" : name, npub: npub, address: withAddress ? session.address : nil,
+                                                        requests: unlimited ? nil : count, network: session.network)
+            error = ""
+        } catch let rule as RuleError where rule.code == "cards_full" {
+            error = L("All 128 codes are active. Wait for one to run out or revoke all invitations.")
+        } catch { self.error = Say.error(error) }
+        session.refresh()
+    }
+}
+
 struct RequestsView: View {
     @Environment(Session.self) private var session
     @State private var asked: String?
@@ -62,6 +113,7 @@ struct RequestsView: View {
                 Hint(session.npub == nil ? L("Create a message key first") : L("Checking…"))
             } else {
                 mode(requests)
+                if requests.mode == "card" { LimitedCard() }
                 ErrorLine(text: error)
                 Divider()
                 Text(L("Incoming") + " · " + String(requests.incoming.count)).font(.headline)

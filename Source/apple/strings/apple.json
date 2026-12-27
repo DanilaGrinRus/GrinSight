@@ -159,6 +159,16 @@
     "tr": "Röle adreslerini kontrol edin.",
     "zh": "请检查中继地址。"
   },
+  "Check the relays": {
+    "de": "Relays prüfen",
+    "es": "Comprobar los relés",
+    "fr": "Vérifier les relais",
+    "ja": "リレーを確認",
+    "ko": "릴레이 확인",
+    "ru": "Проверить реле",
+    "tr": "Röleleri denetle",
+    "zh": "检查中继"
+  },
   "Check the words": {
     "de": "Wörter prüfen",
     "es": "Comprobar las palabras",
@@ -259,6 +269,16 @@
     "tr": "“Alındı” için gereken ağ onayı",
     "zh": "视为已收到所需的确认数"
   },
+  "Contacts the wallet has stay as they are; messages come back marked “from the archive”.": {
+    "de": "Kontakte, die die Wallet schon hat, bleiben unverändert; Nachrichten kommen mit dem Vermerk „aus dem Archiv“ zurück.",
+    "es": "Los contactos que ya tiene el monedero quedan como están; los mensajes vuelven con la marca «del archivo».",
+    "fr": "Les contacts déjà présents restent tels quels ; les messages reviennent avec la mention « des archives ».",
+    "ja": "ウォレットにある連絡先はそのままです。メッセージは「アーカイブから」と表示されて戻ります。",
+    "ko": "지갑에 이미 있는 연락처는 그대로이며, 메시지는 “보관함에서” 표시와 함께 돌아옵니다.",
+    "ru": "Контакты, которые уже есть в кошельке, не меняются; сообщения возвращаются с пометкой «из архива».",
+    "tr": "Cüzdandaki kişiler olduğu gibi kalır; mesajlar “arşivden” işaretiyle geri gelir.",
+    "zh": "钱包中已有的联系人保持不变；消息恢复后会标注“来自存档”。"
+  },
   "Copies": {
     "de": "Kopien",
     "es": "Copias",
@@ -278,6 +298,16 @@
     "ru": "Не удалось перейти на этот кошелёк.",
     "tr": "Bu cüzdana geçilemedi.",
     "zh": "无法切换到此钱包。"
+  },
+  "Create a card": {
+    "de": "Karte erstellen",
+    "es": "Crear una tarjeta",
+    "fr": "Créer une carte",
+    "ja": "カードを作成",
+    "ko": "명함 만들기",
+    "ru": "Создать визитку",
+    "tr": "Kart oluştur",
+    "zh": "创建名片"
   },
   "Create a message key to write to people and to be paid by contacts.": {
     "de": "Erstellen Sie einen Nachrichtenschlüssel, um zu schreiben und von Kontakten bezahlt zu werden.",
@@ -419,6 +449,16 @@
     "tr": "Borsanın burada gösterilmeyen bir ücret alabileceğini biliyorum",
     "zh": "我了解交易所可能收取此处未显示的手续费"
   },
+  "If the file holds a message key and you give the wallet's password, that key takes the place of the one here.": {
+    "de": "Enthält die Datei einen Nachrichtenschlüssel und gibst du das Wallet-Passwort ein, ersetzt er den hiesigen.",
+    "es": "Si el archivo contiene una clave de mensajes y usted da la contraseña del monedero, esa clave sustituye a la de aquí.",
+    "fr": "Si le fichier contient une clé de messages et que vous donnez le mot de passe du portefeuille, elle remplace celle d’ici.",
+    "ja": "ファイルにメッセージ鍵があり、ウォレットのパスワードを入力すると、その鍵がここの鍵と置き換わります。",
+    "ko": "파일에 메시지 키가 있고 지갑 비밀번호를 입력하면, 그 키가 이곳의 키를 대체합니다.",
+    "ru": "Если в файле есть ключ сообщений и вы введёте пароль кошелька, этот ключ заменит здешний.",
+    "tr": "Dosyada mesaj anahtarı varsa ve cüzdan parolasını girerseniz, o anahtar buradakinin yerini alır.",
+    "zh": "如果文件中含有消息密钥，并且您输入了钱包密码，该密钥将取代这里的密钥。"
+  },
   "In the chain by block": {
     "de": "In der Chain spätestens bei Block",
     "es": "En la cadena, a más tardar en el bloque",
@@ -428,6 +468,16 @@
     "ru": "В цепи к блоку",
     "tr": "En geç bu blokta zincirde",
     "zh": "最迟在此区块已上链"
+  },
+  "Include my Grin address": {
+    "de": "Meine Grin-Adresse angeben",
+    "es": "Incluir mi dirección Grin",
+    "fr": "Inclure mon adresse Grin",
+    "ja": "自分のGrinアドレスを含める",
+    "ko": "내 Grin 주소 포함",
+    "ru": "Указать мой адрес Grin",
+    "tr": "Grin adresimi ekle",
+    "zh": "包含我的 Grin 地址"
   },
   "Invoice for {} GRIN": {
     "de": "Rechnung über {} GRIN",
@@ -518,6 +568,16 @@
     "ru": "Рынок",
     "tr": "Piyasa",
     "zh": "市场"
+  },
+  "Measure": {
+    "de": "Messen",
+    "es": "Medir",
+    "fr": "Mesurer",
+    "ja": "計測",
+    "ko": "측정",
+    "ru": "Измерить",
+    "tr": "Ölç",
+    "zh": "测速"
   },
   "Messages are off": {
     "de": "Nachrichten sind ausgeschaltet",
@@ -1029,6 +1089,16 @@
     "tr": "En hızlı yol. Düğümler, relays ve hizmetler bu bilgisayarın adresini görür. Ödemeler kişiler üzerinden ya da metinle yapılır.",
     "zh": "最快的方式。节点、relays 和服务能看到这台电脑的地址。付款通过联系人或文本进行。"
   },
+  "The file is read.": {
+    "de": "Die Datei ist gelesen.",
+    "es": "El archivo se ha leído.",
+    "fr": "Le fichier est lu.",
+    "ja": "ファイルを読み込みました。",
+    "ko": "파일을 읽었습니다.",
+    "ru": "Файл прочитан.",
+    "tr": "Dosya okundu.",
+    "zh": "文件已读取。"
+  },
   "The file with your nodes could not be read.": {
     "de": "Die Datei mit Ihren Knoten konnte nicht gelesen werden.",
     "es": "No se pudo leer el archivo de tus nodos.",
@@ -1158,6 +1228,16 @@
     "ru": "Настройки не удалось сохранить.",
     "tr": "Ayarlar kaydedilemedi.",
     "zh": "无法保存设置。"
+  },
+  "The settings in the file were not taken.": {
+    "de": "Die Einstellungen aus der Datei wurden nicht übernommen.",
+    "es": "No se han tomado los ajustes del archivo.",
+    "fr": "Les réglages du fichier n’ont pas été repris.",
+    "ja": "ファイル内の設定は取り込みませんでした。",
+    "ko": "파일의 설정은 적용하지 않았습니다.",
+    "ru": "Настройки из файла не взяты.",
+    "tr": "Dosyadaki ayarlar alınmadı.",
+    "zh": "未采用文件中的设置。"
   },
   "The state of the exchange could not be read. The wallet tries again.": {
     "de": "Der Stand der Börse konnte nicht gelesen werden. Die Wallet versucht es erneut.",
@@ -1429,6 +1509,16 @@
     "tr": "Bu bir alıcının yanıtı, ama burada onu bekleyen ödeme yok.",
     "zh": "这是收款人的回复，但这里没有等待它的付款。"
   },
+  "This is not a contact book": {
+    "de": "Das ist kein Kontaktbuch",
+    "es": "Esto no es una libreta de contactos",
+    "fr": "Ce n’est pas un carnet de contacts",
+    "ja": "これは連絡先ファイルではありません",
+    "ko": "연락처 파일이 아닙니다",
+    "ru": "Это не книга контактов",
+    "tr": "Bu bir kişi defteri değil",
+    "zh": "这不是联系人簿"
+  },
   "This is not a text the wallet can open: a Slatepack, a payment request or an address.": {
     "de": "Diesen Text kann die Wallet nicht öffnen: Nötig ist ein Slatepack, eine Zahlungsanforderung oder eine Adresse.",
     "es": "El monedero no puede abrir este texto: hace falta un Slatepack, una solicitud de pago o una dirección.",
@@ -1638,6 +1728,16 @@
     "ru": "Кошелёк № {}",
     "tr": "Cüzdan {}",
     "zh": "钱包 {}"
+  },
+  "Wallet password, to take the message key of the file (optional)": {
+    "de": "Wallet-Passwort, um den Nachrichtenschlüssel der Datei zu übernehmen (optional)",
+    "es": "Contraseña del monedero, para tomar la clave de mensajes del archivo (opcional)",
+    "fr": "Mot de passe du portefeuille, pour reprendre la clé de messages du fichier (facultatif)",
+    "ja": "ウォレットのパスワード（ファイルのメッセージ鍵を取り込む場合のみ）",
+    "ko": "지갑 비밀번호, 파일의 메시지 키를 가져오려면 입력(선택 사항)",
+    "ru": "Пароль кошелька, чтобы взять ключ сообщений из файла (необязательно)",
+    "tr": "Cüzdan parolası, dosyadaki mesaj anahtarını almak için (isteğe bağlı)",
+    "zh": "钱包密码，用于采用文件中的消息密钥（可选）"
   },
   "What you have typed is kept on this computer until you publish it.": {
     "de": "Das Eingegebene bleibt auf diesem Computer gespeichert, bis du es veröffentlichst.",

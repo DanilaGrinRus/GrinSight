@@ -439,6 +439,7 @@ struct CopiesView: View {
                 if let found { result(found) }
                 WorkButton(L("Check"), prominent: false) { await check() }
             }
+            BookSections()
         }
         .themedForm()
     }

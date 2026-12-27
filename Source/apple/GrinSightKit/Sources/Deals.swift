@@ -84,8 +84,9 @@ public struct StoredDraft: Sendable, Equatable {
     public var price = ""
     public var place = ""
     public var tags = ""
-    /// This window does not change these two and does not lose them.
-    var icon = ""
+    /// The name of the picture; empty: none was chosen.
+    public var icon = ""
+    /// This window does not change it and does not lose it.
     var negotiable = false
 
     public init() {}
@@ -109,6 +110,7 @@ public struct StoredDraft: Sendable, Equatable {
         category = listing.kind
         price = (listing.priceText ?? "").replacingOccurrences(of: "\u{202F}", with: "")
         place = listing.place
+        icon = listing.icon
         tags = listing.tags.replacingOccurrences(of: "#", with: "").split(separator: " ").joined(separator: ",")
     }
 
