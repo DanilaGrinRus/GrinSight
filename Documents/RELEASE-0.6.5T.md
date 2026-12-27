@@ -26,6 +26,14 @@
 - **Видно, кто подтвердит.** Перед отправкой контакту сказано, сделает ли это кошелёк сам, когда придёт ответ.
 - **«Отправить этот через Tor».** Если получатель или реле увидят ваш IP, окно скажет об этом до последнего шага. Кнопка рядом отправит через Tor только этот платёж. Она видна, если у контакта есть адрес и Tor готов.
 
+### Новое окно для Mac
+
+Окно для Mac написано заново на SwiftUI, с системными меню, полями и списками. Кошелёк, связь и ядро платежей прежние. Нужны Apple silicon и macOS 14 или новее, для macOS 11–13 остаётся версия 0.6.5.
+
+- Платежи, люди, группы, доска, биржа, касса, выплаты майнерам и GlauxMail есть и в новом окне.
+- Системные уведомления выключены, пока вы их не включите. Имён и сумм в них нет.
+- Пока нет графика цены на бирже, добавления контактов списком и подсказок места на доске. Слова и ключи в новом окне не копируются в буфер.
+
 ### Темы
 
 Четыре темы: «Сияние», тёмно-зелёный «Лес», светлый «День» и прежняя «ЧБ и мёд». «Изумруд и лёд» заменён «Лесом». Тема по умолчанию прежняя.
@@ -42,13 +50,13 @@
 
 ### Обновление
 
-Пакета для Mac в этом выпуске нет: окно для Mac мы пишем заново, оно выйдет отдельно. Пользуйтесь версией 0.6.5.
+На Mac плитки главной, размер и место окна не переносятся, остальные настройки сохраняются.
 
 Профиль 0.6.5 открывается как есть, и его можно снова открыть в 0.6.5. Формат профиля не менялся. Темы «Лес» и «День» прежняя версия не знает и покажет «Сияние».
 
 ### Проверка и ограничения
 
-Тесты кошелька, цепи, доставки и интерфейса проходят. Вживую пока не проверены: возврат из свёрнутого окна на телефоне, скорость загрузки, мост meek из Китая и отправка одного платежа через Tor. Новые фразы на восьми языках не проверяли носители. Независимого аудита не было.
+Тесты кошелька, цепи, доставки и интерфейса проходят. Вживую пока не проверены: возврат из свёрнутого окна на телефоне, скорость загрузки, мост meek из Китая, отправка одного платежа через Tor и новое окно на настоящем Mac. Новые фразы на восьми языках не проверяли носители. Независимого аудита не было.
 
 Известное ограничение прежнее: посторонний может на время занять места приёма через Tor, и платежи по адресу не пройдут, пока он не отключится. Украсть монеты так нельзя. Примите платёж через Nostr или Slatepack.
 
@@ -76,6 +84,14 @@ The new view is on from the start. One press brings the former one back: Setting
 - **You see who confirms.** Before a payment to a contact, the window says whether the wallet will do it by itself when the reply arrives.
 - **“Send this one over Tor”.** If the recipient or the relay will see your IP, the window says so up to the last step. The button beside it sends only this payment over Tor. It appears when the contact has an address and Tor is ready.
 
+### A new window for the Mac
+
+The Mac window is written anew in SwiftUI, with the system's own menus, fields and lists. The wallet, the connection and the payment core are the same. It needs Apple silicon and macOS 14 or later; for macOS 11–13, version 0.6.5 remains.
+
+- Payments, people, groups, the board, the exchange, the till, miner payouts and GlauxMail are all there.
+- System notifications are off until you turn them on. They carry no names or sums.
+- Not there yet: a price chart on the exchange, adding contacts as a list, and place suggestions on the board. Words and keys are not copied to the clipboard in the new window.
+
 ### Themes
 
 Four themes: Aurora, the dark green Forest, the light Day and the former B/W and Honey. Forest replaces Emerald and Ice. The default theme is the same.
@@ -92,12 +108,12 @@ Four themes: Aurora, the dark green Forest, the light Day and the former B/W and
 
 ### Updating
 
-This release has no Mac package: we are writing a new window for the Mac, and it will come out separately. Keep using 0.6.5.
+On the Mac the home tiles and the size and place of the window are not carried over; the other settings are kept.
 
 A 0.6.5 profile opens as it is and can be opened in 0.6.5 again. The profile format has not changed. The former version does not know the Forest and Day themes and shows Aurora.
 
 ### Checks and limits
 
-The tests of the wallet, chain, delivery and interface pass. Not yet tried live: returning from a minimised window on a phone, download speed, the meek bridge from China, and sending one payment over Tor. No native speaker has checked the new phrases in eight languages. There has been no independent audit.
+The tests of the wallet, chain, delivery and interface pass. Not yet tried live: returning from a minimised window on a phone, download speed, the meek bridge from China, sending one payment over Tor, and the new window on a real Mac. No native speaker has checked the new phrases in eight languages. There has been no independent audit.
 
 The known limit remains: a stranger can occupy the places for receiving over Tor for a while, and payments to your address do not arrive until they disconnect. Coins cannot be stolen this way. Receive the payment over Nostr or as a Slatepack.

@@ -11,11 +11,9 @@ From the [0.6.5T release](https://github.com/DanilaGrinRus/GrinSight/releases/ta
 | System | Example for one file |
 | --- | --- |
 | Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.5T-windows-x64-setup.exe` |
-| macOS | `shasum -a 256 GrinSight-0.6.5-macos-arm64.dmg` |
+| macOS | `shasum -a 256 GrinSight-0.6.5T-macos-arm64.dmg` |
 | Linux | `sha256sum GrinSight-0.6.5T-linux-amd64.deb` |
 | Android ARM64 (PowerShell) | `Get-FileHash -Algorithm SHA256 -LiteralPath .\GrinSight-0.6.5T-android-arm64.apk` |
-
-The Mac version is still 0.6.5. Take its package, checksum list and signature from the [0.6.5 release](https://github.com/DanilaGrinRus/GrinSight/releases/tag/v0.6.5).
 
 Substitute the name of the package you downloaded. Compare all 64 characters with the line for **that exact file** in `SHA256SUMS.txt`. Letter case does not matter. If they differ, stop and check that the package and list are from the same release.
 
