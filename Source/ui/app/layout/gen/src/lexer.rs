@@ -104,6 +104,8 @@ pub fn plain(ident: &str) -> &str {
 
 /// Print the code again. `pub (super)` becomes `pub`, because the parts now
 /// live in different crates; numbers of strings and resources become names.
+/// Slint counts its layout variables through the whole program; here each
+/// piece counts its own, or one new row would rename the variables of all.
 pub fn print(text: &str, names: &Names) -> Result<Printed, String> {
     let t = tokens(text)?;
     let mut p = Printed { text: String::with_capacity(text.len()), ..Default::default() };
@@ -111,6 +113,7 @@ pub fn print(text: &str, names: &Names) -> Result<Printed, String> {
     let mut i = 0;
     let mut line_end = true;
     let mut depth = 0_i32;
+    let mut layouts: HashMap<&str, usize> = HashMap::new();
     while i < t.len() {
         let tok = &t[i];
         if tok.spaced && !line_end {
@@ -131,6 +134,14 @@ pub fn print(text: &str, names: &Names) -> Result<Printed, String> {
             p.text.push_str(name);
             i += 1;
             continue;
+        }
+        if let Some(number) = plain(tok.text).strip_prefix("layout_info_") {
+            if number.bytes().all(|b| b.is_ascii_digit()) {
+                let next = layouts.len();
+                p.text.push_str(&format!("r#layout_info_{}", layouts.entry(number).or_insert(next)));
+                i += 1;
+                continue;
+            }
         }
         p.text.push_str(tok.text);
         match tok.text {
@@ -200,6 +211,13 @@ mod tests {
         assert_eq!(items.len(), 3);
         assert!(items[0].ends_with("} ;") || items[0].ends_with("}\n;"));
         assert!(items[1].starts_with("impl") && items[2].starts_with("const"));
+    }
+
+    #[test]
+    fn layout_variables_are_counted_from_zero() {
+        let n = Names::default();
+        let s = "let r#layout_info_9 = 1 ; f (layout_info_12 , r#layout_info_9 , layout_info_v)";
+        assert_eq!(text(s, &n), "let r#layout_info_0 = 1 ;\nf (r#layout_info_1 , r#layout_info_0 , layout_info_v)\n");
     }
 
     #[test]

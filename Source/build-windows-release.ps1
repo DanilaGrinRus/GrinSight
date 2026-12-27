@@ -74,6 +74,8 @@ try {
                     $receipt = Join-Path $stage 'SKIA-INPUTS.txt'
                     $skiaEnvironment = Set-GrinSightWindowsSkia -StageDirectory (Join-Path $cargoRoot 'skia') -Receipt $receipt
                     Get-Content -LiteralPath $receipt
+                    & py -3 "$source\ui\app\layout\generate.py" --target $windowsTarget --locked
+                    if ($LASTEXITCODE -ne 0) { throw 'Generating the window code failed.' }
                     # Build the QA driver first, then restore the production binary in Cargo's output.
                     & cargo build --offline --locked --release --target $windowsTarget --bin fly-ui --features qa-tools --jobs $limit --timings
                     if ($LASTEXITCODE -ne 0) { throw 'QA driver build failed' }
@@ -85,7 +87,7 @@ try {
                 if ($LASTEXITCODE -ne 0) { throw "Build failed: $($job.bin)" }
                 Write-Host "$($job.bin) jobs=$limit seconds=$([int]$watch.Elapsed.TotalSeconds)"
                 if ($ui) {
-                    & py -3 "$source\ui\app\layout\stages\check.py" --dep-info "$env:CARGO_TARGET_DIR\$windowsTarget\release\fly-ui.d"
+                    & py -3 "$source\ui\app\layout\check.py" --dep-info "$env:CARGO_TARGET_DIR\$windowsTarget\release\fly-ui.d"
                     if ($LASTEXITCODE -ne 0) { throw 'Slint layout check failed.' }
                 }
             } finally { Pop-Location }

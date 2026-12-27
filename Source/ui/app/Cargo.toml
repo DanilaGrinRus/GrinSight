@@ -19,9 +19,8 @@ path = "src/main.rs"
 qa-tools = []
 # The Debian 10 package uses Slint software and must not link the newer Skia ABI.
 linux-skia = ["slint/renderer-skia", "dep:skia-bindings"]
-default = ["staged-layout"]
+default = []
 layout-audit = ["fly-ui-layout/layout-audit"]
-staged-layout = ["fly-ui-layout/staged-layout"]
 
 [dev-dependencies]
 i-slint-backend-testing = "=1.19.1"

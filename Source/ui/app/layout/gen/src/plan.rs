@@ -3,7 +3,6 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub struct Graph {
-    pub names: Vec<String>,
     pub size: Vec<usize>,
     pub deps: Vec<BTreeSet<usize>>,
 }
@@ -50,7 +49,7 @@ fn reach(from: usize, e: &HashMap<usize, BTreeSet<usize>>) -> BTreeSet<usize> {
 /// Merge small components until `count` crates are left. The price of a merge
 /// is the code that will be compiled in vain after an edit.
 pub fn make(g: &Graph, count: usize, limit: usize) -> Vec<usize> {
-    let mut of: Vec<usize> = (0..g.names.len()).collect();
+    let mut of: Vec<usize> = (0..g.size.len()).collect();
     loop {
         let mut groups = Groups::new();
         for (i, x) in of.iter().enumerate() {
@@ -112,7 +111,6 @@ mod tests {
     fn a_merge_never_closes_a_ring() {
         // 0 <- 1 <- 2, and 3 stands alone
         let g = Graph {
-            names: ["a", "b", "c", "d"].map(String::from).to_vec(),
             size: vec![1, 100, 1, 1],
             deps: vec![[].into(), [0].into(), [1].into(), [].into()],
         };

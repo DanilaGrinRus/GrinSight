@@ -61,9 +61,9 @@ Keep the same Android work directory between builds. Cargo watches the path in `
 
 ## UI compilation
 
-The default `fly-ui` features build the Slint layout in four ordered crates. The Android, Windows, Linux and macOS build scripts select a job limit from available memory, reserving extra space for UI code generation. Before packaging, `Source/ui/app/layout/stages/check.py` reads the final binary's Cargo dependency file to select the generated sources. Missing or mixed stages, changed components, window implementations or exports stop the build. Keep the generated sources and the matching `.d` file together.
+`Source/ui/app/layout/generate.py` compiles the Slint files and writes the window code as separate crates before Cargo starts. The division into crates is in Git; the code is not. Cargo refuses window code older than its `.slint` files. Release scripts pass `--locked`, so the division must match the checkout. The Android, Windows, Linux and macOS build scripts select a job limit from available memory, reserving extra space for UI code generation. Before packaging, `Source/ui/app/layout/check.py` reads the final binary's Cargo dependency file and compares the crates with Slint's original output. Missing or mixed crates, changed components, window implementations or exports stop the build. Keep the generated sources and the matching `.d` file together.
 
-Local Android `-NoBuild` requires a previous successful standard UI build with a matching library digest for every requested ABI. Omit it after switching modes or upgrading from the previous build script. Use `-MonolithicLayout` only for local comparisons. Release builds always compile and verify the staged layout.
+Local Android `-NoBuild` requires a previous successful standard UI build with a matching library digest for every requested ABI. Omit it after switching modes or upgrading from the previous build script. Release builds always generate and verify the window code.
 
 ## Reviewing a dependency change
 

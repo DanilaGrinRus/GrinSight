@@ -1,18 +1,26 @@
-//! `fly-ui-gen <ui/app> <parts> [--audit]`: compile the Slint files once and
-//! lay the Rust code out as crates. A file is written only when its text has
-//! changed, so Cargo rebuilds only what an edit really touched.
+//! `fly-ui-gen <ui/app> [--target <triple>] [--audit] [--locked | --divide]`: compile the
+//! Slint files once and lay the Rust code out as crates in `layout/parts`.
+//! A file is written only when its text has changed, so Cargo rebuilds only
+//! what an edit really touched.
+//!
+//! The division into crates (plan.txt, the manifests and the size settings in
+//! Source/Cargo.toml) is one for all systems and lives in git. The code itself
+//! differs between systems and does not. `--locked` never touches the former;
+//! `--divide` makes it again even if the old one still fits.
+mod code;
+#[path = "../../inputs.rs"]
+mod inputs;
 mod lexer;
 mod plan;
 
-use lexer::{print, Names, Printed};
-use quote::ToTokens;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use code::Code;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::{env, error::Error, fs, path::Path, time::Instant};
-use syn::{parse_quote, Expr, ImplItem, Item};
 
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
+pub type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
 const CRATES: usize = 48;
 const LIMIT: usize = 3_500_000;
+const STYLES: [&str; 3] = ["fluent", "material", "cupertino"];
 
 /// The parts that are worth several frontend threads each.
 const LARGE: [&str; 3] = ["fly_ui_window_app", "fly_ui_base", "fly_ui"];
@@ -43,140 +51,74 @@ fn main() -> Result<()> {
             return compile(rustc, rest);
         }
     }
-    let [_, app, parts, rest @ ..] = args.as_slice() else {
-        return Err("usage: fly-ui-gen <ui/app> <parts> [--audit]".into());
-    };
-    let (app, parts) = (std::path::absolute(app)?, std::path::absolute(parts)?);
+    const USAGE: &str = "usage: fly-ui-gen <ui/app> [--target <triple>] [--audit] [--locked | --divide]";
+    let [_, app, rest @ ..] = args.as_slice() else { return Err(USAGE.into()) };
+    let (mut audit, mut locked, mut divide) = (false, false, false);
+    let mut target = if cfg!(target_vendor = "apple") { "apple" } else { "" };
+    let mut rest = rest.iter();
+    while let Some(a) = rest.next() {
+        match a.as_str() {
+            "--audit" => audit = true,
+            "--locked" => locked = true,
+            "--divide" => divide = true,
+            "--target" => target = rest.next().ok_or(USAGE)?,
+            _ => return Err(USAGE.into()),
+        }
+    }
+    let app = std::path::absolute(app)?;
+    let style = inputs::style(target);
+    let parts = app.join("layout/parts");
     let start = Instant::now();
     // Cargo gives these to a build script; Slint reads them.
     env::set_var("CARGO_PKG_NAME", "fly-ui");
     env::set_var("CARGO_MANIFEST_DIR", app.join("layout"));
     env::set_var("CARGO_CFG_TARGET_FAMILY", if cfg!(windows) { "windows" } else { "unix" });
-    env::set_var("TARGET", if cfg!(windows) { "x86_64-pc-windows-msvc" } else { "x86_64-unknown-linux-gnu" });
-    let config = slint_build::CompilerConfiguration::new()
-        .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles)
-        .with_debug_info(rest.iter().any(|a| a == "--audit"))
-        .with_bundled_translations(app.join("lang"))
-        .with_default_translation_context(slint_build::DefaultTranslationContext::None);
-    fs::create_dir_all(&parts)?;
     // Nothing to do if this very program has seen the same files before.
-    let seen = parts.join("inputs.txt");
-    let mut inputs = format!("{rest:?}\n");
-    let own = env::current_exe()?;
-    for p in [&own, &app.join("ui"), &app.join("lang"), &app.join("images"), &app.join("fonts")] {
-        fingerprint(p, &mut inputs)?;
-    }
-    if fs::read_to_string(&seen).is_ok_and(|old| old == inputs) {
-        println!("unchanged {:.1}s", start.elapsed().as_secs_f32());
+    let seen = parts.join(format!("inputs-{style}.txt"));
+    let own = inputs::hash(&fs::read(env::current_exe()?)?);
+    let now = format!("generator {own:016x}\n{}", inputs::list(&app, audit)?);
+    if !divide && fs::read_to_string(&seen).is_ok_and(|old| old == now) {
+        println!("{style}: unchanged {:.1}s", start.elapsed().as_secs_f32());
         return Ok(());
     }
     let _ = fs::remove_file(&seen);
-    let raw = parts.join("app.rs");
-    slint_build::compile_with_output_path(app.join("ui/app.slint"), &raw, config)?;
-    let compiled = start.elapsed();
-    let report = split(&fs::read_to_string(&raw)?, &parts)?;
-    fs::write(seen, inputs)?;
-    println!("slint {:.1}s split {:.1}s {report}", compiled.as_secs_f32(), (start.elapsed() - compiled).as_secs_f32());
+    let code = slint(&app, style, audit)?;
+    let mut division = Division::load(&parts)?;
+    let why = division.misfit(&code).or(divide.then(|| "asked to".to_owned()));
+    if let Some(why) = why {
+        if locked {
+            return Err(format!("{why}; run layout/generate.py without --locked and commit the new division").into());
+        }
+        println!("dividing again for all systems: {why}");
+        let others: Vec<Code> = std::thread::scope(|scope| {
+            let jobs: Vec<_> = STYLES
+                .iter()
+                .filter(|s| **s != style)
+                .map(|s| scope.spawn(|| slint(&app, s, audit)))
+                .collect();
+            jobs.into_iter().map(|j| j.join().map_err(|_| "the generator stopped")?).collect::<Result<_>>()
+        })?;
+        let all: Vec<&Code> = std::iter::once(&code).chain(&others).collect();
+        division = Division::make(&all, &division)?;
+        division.save(&parts, &app.join("../../Cargo.toml"))?;
+    }
+    let changed = lay_out(&code, &division, &parts, style)?;
+    fs::write(seen, now)?;
+    println!("{style}: {} crates, changed {} in {:.1}s: {}", division.needs.len(), changed.len(), start.elapsed().as_secs_f32(), changed.join(" "));
     Ok(())
 }
 
-fn fingerprint(path: &Path, out: &mut String) -> Result<()> {
-    if path.is_dir() {
-        let mut inside = fs::read_dir(path)?.map(|e| e.map(|e| e.path())).collect::<std::io::Result<Vec<_>>>()?;
-        inside.sort();
-        return inside.iter().try_for_each(|p| fingerprint(p, out));
-    }
-    let hash = fs::read(path)?.iter().fold(0xcbf2_9ce4_8422_2325, |h: u64, b| (h ^ u64::from(*b)).wrapping_mul(0x100_0000_01b3));
-    out.push_str(&format!("{hash:016x} {}\n", path.display()));
-    Ok(())
-}
-
-fn cut<'a>(s: &'a str, marker: &str) -> Result<(&'a str, &'a str)> {
-    Ok(s.split_at(s.find(marker).ok_or_else(|| format!("unexpected Slint layout, missing {marker}"))?))
-}
-
-fn fnv(text: &str) -> u64 {
-    text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3))
-}
-
-struct Shared {
-    common: String,
-    windows: String,
-    names: Names,
-    /// Text of each string's translations, in Slint's order
-    strings: Vec<String>,
-}
-
-// Global implementations mention the window handles and belong to the last
-// crate. The table of translations is taken apart: every crate keeps its own.
-fn shared(body: &str) -> Result<Shared> {
-    let mut s = Shared { common: String::new(), windows: String::new(), names: Names::default(), strings: Vec::new() };
-    let mut table = false;
-    for mut item in syn::parse_file(body)?.items {
-        let mut last = false;
-        match &mut item {
-            Item::Struct(x) => {
-                x.vis = parse_quote!(pub);
-                for field in &mut x.fields {
-                    field.vis = parse_quote!(pub);
-                }
-            }
-            Item::Static(x) => {
-                x.vis = parse_quote!(pub);
-                let old = x.ident.to_string();
-                if old.starts_with("SLINT_EMBEDDED_RESOURCE_") {
-                    let name = format!("SLINT_RESOURCE_{:016X}", fnv(&x.expr.to_token_stream().to_string()));
-                    if s.names.resources.values().any(|v| *v == name) {
-                        return Err("the same resource twice".into());
-                    }
-                    s.names.resources.insert(old, name);
-                }
-            }
-            Item::Const(x) if x.ident == "_SLINT_TRANSLATED_STRINGS" => {
-                let Expr::Reference(r) = &*x.expr else { return Err("unknown translation table".into()) };
-                let Expr::Array(a) = &*r.expr else { return Err("unknown translation table".into()) };
-                s.strings = a.elems.iter().map(|e| e.to_token_stream().to_string()).collect();
-                table = true;
-                continue;
-            }
-            Item::Const(x) => x.vis = parse_quote!(pub),
-            Item::Impl(i) => {
-                if let Some((_, path, _)) = &i.trait_ {
-                    last = path.segments.last().is_some_and(|p| p.ident == "Global");
-                } else {
-                    for method in &mut i.items {
-                        if let ImplItem::Fn(f) = method {
-                            f.vis = parse_quote!(pub);
-                        }
-                    }
-                }
-            }
-            _ => {}
-        }
-        let dest = if last { &mut s.windows } else { &mut s.common };
-        dest.push_str(&item.to_token_stream().to_string());
-        dest.push('\n');
-    }
-    if !table || s.windows.is_empty() {
-        return Err("missing translations or global implementations".into());
-    }
-    let mut seen: HashMap<u64, &str> = HashMap::new();
-    for text in &s.strings {
-        let hash = fnv(text);
-        if seen.insert(hash, text).is_some_and(|other| other != text) {
-            return Err("two translations share a name".into());
-        }
-        s.names.strings.push(format!("_T_{hash:016X}"));
-    }
-    Ok(s)
-}
-
-fn statics(used: &BTreeSet<usize>, s: &Shared) -> String {
-    let lines: BTreeSet<String> = used
-        .iter()
-        .map(|i| format!("static {} : & [sp :: Option < & str >] = {} ;\n", s.names.strings[*i], s.strings[*i]))
-        .collect();
-    lines.into_iter().collect()
+fn slint(app: &Path, style: &str, audit: bool) -> Result<Code> {
+    let config = slint_build::CompilerConfiguration::new()
+        .embed_resources(slint_build::EmbedResourcesKind::EmbedFiles)
+        .with_style(style.to_owned())
+        .with_debug_info(audit)
+        .with_bundled_translations(app.join("lang"))
+        .with_default_translation_context(slint_build::DefaultTranslationContext::None);
+    // Left in place: check.py compares the parts with it.
+    let raw = app.join(format!("layout/parts/slint-{style}.rs"));
+    slint_build::compile_with_output_path(app.join("ui/app.slint"), &raw, config).map_err(|e| e.to_string())?;
+    Code::read(&fs::read_to_string(&raw)?, app)
 }
 
 fn write(path: &Path, text: &str) -> Result<bool> {
@@ -188,228 +130,210 @@ fn write(path: &Path, text: &str) -> Result<bool> {
     Ok(true)
 }
 
-fn manifest(name: &str, deps: &[String]) -> String {
-    let mut m = format!(
-        "[package]\nname = \"fly-ui-{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\
-         license = \"GPL-3.0-only\"\n\n[lib]\npath = \"lib.rs\"\ndoctest = false\ntest = false\n\n[dependencies]\n\
-         slint = {{ version = \"=1.19.1\", default-features = false, features = [\"std\", \"compat-1-2\"] }}\n"
-    );
-    for d in deps {
-        m.push_str(&format!("fly-ui-{d} = {{ path = \"../{d}\" }}\n"));
-    }
-    m
+/// Which component lives in which crate, and which crates each crate uses.
+struct Division {
+    /// component -> the component its crate is named after
+    leader: BTreeMap<String, String>,
+    needs: BTreeMap<String, BTreeSet<String>>,
 }
 
-fn split(generated: &str, parts: &Path) -> Result<String> {
-    let (start, components) = cut(generated, "     mod sc_")?;
-    let last = components.rfind("\n     use sc_").ok_or("missing component import")?;
-    let (components, rest) = components.split_at(last + components[last..].find(";\n").ok_or("bad import")? + 2);
-    let (windows, tail) = cut(rest, "     pub struct SharedGlobals ")?;
-    let (tail, exports) = cut(tail, "\n     }\n # [allow (unused_imports)] pub use slint_generated")?;
-    let (header, declarations) = cut(start, "     # [derive ")?;
-    let shared = shared(&format!("{declarations}\n{tail}"))?;
-    let show = |text: &str| print(text, &shared.names);
-    let header = show(header)?.text;
+fn title(leader: &str) -> String {
+    let n = leader.trim_start_matches("sc_").trim_end_matches("_root_1");
+    format!("part-{}", n.to_lowercase().replace('_', "-"))
+}
 
-    // whole components, in Slint's own order
-    let mut names: Vec<String> = Vec::new();
-    let mut texts = Vec::new();
-    let mut left = components;
-    while !left.is_empty() {
-        let (module, import) = cut(left, "\n     use sc_")?;
-        let (import, next) = import.split_once(";\n").ok_or("missing use")?;
-        let name = module
-            .strip_prefix("     mod ")
-            .and_then(|m| m.split_whitespace().next())
-            .ok_or("unrecognized Slint component")?;
-        if import.trim() != format!("use {name} :: *") || names.iter().any(|n| n == name) {
-            return Err(format!("duplicate or mismatched Slint component {name}").into());
-        }
-        names.push(name.to_owned());
-        texts.push(module);
-        left = next;
-    }
-    let mut printed: Vec<Option<std::result::Result<Printed, String>>> = texts.iter().map(|_| None).collect();
-    let size = texts.len().div_ceil(8);
-    std::thread::scope(|scope| {
-        for (from, to) in texts.chunks(size).zip(printed.chunks_mut(size)) {
-            scope.spawn(|| from.iter().zip(to).for_each(|(a, b)| *b = Some(show(a))));
-        }
-    });
-    let printed = printed.into_iter().map(|p| p.unwrap()).collect::<std::result::Result<Vec<_>, _>>()?;
+fn dependency(line: &str) -> Option<&str> {
+    line.strip_prefix("fly-ui-")?.split_once(" = { path").map(|(n, _)| n)
+}
 
-    let mut own: HashMap<&str, usize> = HashMap::new();
-    for (i, p) in printed.iter().enumerate() {
-        for s in &p.structs {
-            if own.insert(s, i).is_some_and(|old| old != i) {
-                return Err(format!("two components define {s}").into());
+impl Division {
+    fn load(parts: &Path) -> Result<Division> {
+        let leader: BTreeMap<String, String> = fs::read_to_string(parts.join("plan.txt"))
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|l| l.split_once(' ').map(|(a, b)| (a.to_owned(), b.to_owned())))
+            .collect();
+        let mut needs = BTreeMap::new();
+        for entry in fs::read_dir(parts).into_iter().flatten() {
+            let entry = entry?;
+            if let Ok(m) = fs::read_to_string(entry.path().join("Cargo.toml")) {
+                let on = m.lines().filter_map(dependency).map(str::to_owned).collect();
+                needs.insert(entry.file_name().to_string_lossy().into_owned(), on);
             }
         }
+        Ok(Division { leader, needs })
     }
-    let needs = |ids: &HashSet<String>| -> BTreeSet<usize> { ids.iter().filter_map(|i| own.get(i.as_str()).copied()).collect() };
-    let mut deps = Vec::new();
-    for (i, p) in printed.iter().enumerate() {
-        let mut d = needs(&p.idents);
-        d.remove(&i);
-        if d.iter().any(|x| *x > i) {
-            return Err(format!("{} uses a later component", names[i]).into());
-        }
-        deps.push(d);
-    }
-    let graph = plan::Graph { names, size: printed.iter().map(|p| p.text.len()).collect(), deps };
 
-    // Keep yesterday's division while it still fits: a stable crate is a
-    // reusable crate. A new component starts in a crate of its own.
-    let file = parts.join("plan.txt");
-    let old: HashMap<String, String> = fs::read_to_string(&file)
-        .unwrap_or_default()
-        .lines()
-        .filter_map(|l| l.split_once(' ').map(|(a, b)| (a.to_owned(), b.to_owned())))
-        .collect();
-    let index: HashMap<&str, usize> = graph.names.iter().enumerate().map(|(i, n)| (n.as_str(), i)).collect();
-    let mut of: Vec<usize> = (0..graph.names.len()).collect();
-    let mut leader: HashMap<&str, usize> = HashMap::new();
-    let fresh = graph.names.iter().filter(|n| !old.contains_key(*n)).count();
-    for (i, n) in graph.names.iter().enumerate() {
-        if let Some(group) = old.get(n) {
-            of[i] = *leader.entry(group).or_insert_with(|| index.get(group.as_str()).copied().unwrap_or(i));
+    /// What this code needs from the division: crate -> crates.
+    fn wanted(&self, code: &Code) -> Option<BTreeMap<String, BTreeSet<String>>> {
+        let home = |c: &String| self.leader.get(c).map(|l| title(l));
+        let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for c in &code.components {
+            let own = home(&c.name)?;
+            let on = c.needs.iter().map(home).collect::<Option<BTreeSet<_>>>()?;
+            out.entry(own.clone()).or_default().extend(on.into_iter().filter(|x| *x != own));
         }
+        for w in &code.windows {
+            out.insert(w.name.clone(), w.needs.iter().map(home).collect::<Option<_>>()?);
+        }
+        out.values_mut().for_each(|on| {
+            on.insert("base".into());
+        });
+        let mut all: BTreeSet<String> = code.windows.iter().map(|w| w.name.clone()).collect();
+        all.insert("base".into());
+        out.insert("windows".into(), all);
+        out.insert("base".into(), BTreeSet::new());
+        Some(out)
     }
-    let mut kept = true;
-    let order = match plan::ordered(&graph, &of) {
-        Some(o) if fresh <= graph.names.len() / 10 => o,
-        _ => {
-            kept = false;
+
+    fn misfit(&self, code: &Code) -> Option<String> {
+        if let Some(c) = code.components.iter().find(|c| !self.leader.contains_key(&c.name)) {
+            return Some(format!("{} is a new component", c.name));
+        }
+        self.wanted(code)?.iter().find_map(|(name, on)| match self.needs.get(name) {
+            None => Some(format!("{name} is a new crate")),
+            Some(old) => on.difference(old).next().map(|n| format!("{name} now uses {n}")),
+        })
+    }
+
+    /// Keep yesterday's groups while they still fit: a stable crate is a
+    /// reusable crate. A new component starts in a crate of its own.
+    fn make(all: &[&Code], old: &Division) -> Result<Division> {
+        let mut size: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut deps: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for c in all.iter().flat_map(|c| &c.components) {
+            let s = size.entry(&c.name).or_default();
+            *s = c.text.len().max(*s);
+            deps.entry(&c.name).or_default().extend(c.needs.iter().map(String::as_str));
+        }
+        // one order that suits every system
+        let mut order: Vec<&str> = Vec::new();
+        let mut placed: HashSet<&str> = HashSet::new();
+        while order.len() < deps.len() {
+            let before = order.len();
+            for (name, on) in &deps {
+                if !placed.contains(name) && on.iter().all(|d| placed.contains(d)) {
+                    order.push(name);
+                    placed.insert(name);
+                }
+            }
+            if order.len() == before {
+                return Err("components need each other in a ring".into());
+            }
+        }
+        let index: HashMap<&str, usize> = order.iter().enumerate().map(|(i, n)| (*n, i)).collect();
+        let graph = plan::Graph {
+            size: order.iter().map(|n| size[n]).collect(),
+            deps: order.iter().map(|n| deps[n].iter().map(|d| index[d]).collect()).collect(),
+        };
+        let mut of: Vec<usize> = (0..order.len()).collect();
+        let mut first: HashMap<&str, usize> = HashMap::new();
+        let fresh = order.iter().filter(|n| !old.leader.contains_key(**n)).count();
+        for (i, n) in order.iter().enumerate() {
+            if let Some(group) = old.leader.get(*n) {
+                of[i] = *first.entry(group).or_insert_with(|| index.get(group.as_str()).copied().unwrap_or(i));
+            }
+        }
+        if fresh > order.len() / 10 || plan::ordered(&graph, &of).is_none() {
             of = plan::make(&graph, CRATES, LIMIT);
-            plan::ordered(&graph, &of).ok_or("components need each other in a ring")?
+            plan::ordered(&graph, &of).ok_or("components need each other in a ring")?;
         }
-    };
-    let title = |g: usize| {
-        let n = graph.names[g].trim_start_matches("sc_").trim_end_matches("_root_1");
-        format!("part-{}", n.to_lowercase().replace('_', "-"))
-    };
-    let titles: HashSet<String> = order.iter().map(|(g, _)| title(*g)).collect();
-    if titles.len() != order.len() {
-        return Err("two parts share a name".into());
-    }
-    write(&file, &graph.names.iter().zip(&of).map(|(n, g)| format!("{n} {}\n", graph.names[*g])).collect::<String>())?;
-
-    let mut changed = Vec::new();
-    let mut put = |name: &str, body: String, deps: Vec<String>| -> Result<()> {
-        let a = write(&parts.join(name).join("Cargo.toml"), &manifest(name, &deps))?;
-        if write(&parts.join(name).join("lib.rs"), &body)? || a {
-            changed.push(name.to_owned());
+        let leader: BTreeMap<String, String> =
+            order.iter().zip(&of).map(|(n, g)| ((*n).to_owned(), order[*g].to_owned())).collect();
+        let leaders: BTreeSet<&String> = leader.values().collect();
+        if leaders.iter().map(|l| title(l)).collect::<HashSet<_>>().len() != leaders.len() {
+            return Err("two parts share a name".into());
         }
-        Ok(())
-    };
-    let top = "#![deny(unsafe_code)]\n";
-    let end = "}\npub use self::slint_generatedApp::*;\n";
-
-    let common = show(&shared.common)?;
-    let strings = statics(&common.strings, &shared);
-    put("base", format!("{top}{header}{strings}{}{end}", common.text), Vec::new())?;
-
-    let imports = |deps: &[String]| -> String {
-        deps.iter().map(|d| format!("use fly_ui_{} :: *;\n", d.replace('-', "_"))).collect()
-    };
-    for (g, d) in &order {
-        let mut on = vec!["base".to_owned()];
-        on.extend(d.iter().map(|x| title(*x)));
-        let members: Vec<usize> = (0..of.len()).filter(|i| of[*i] == *g).collect();
-        let used: BTreeSet<usize> = members.iter().flat_map(|i| printed[*i].strings.iter().copied()).collect();
-        let mut body = format!("{top}{header}{}{}", imports(&on), statics(&used, &shared));
-        for i in members {
-            body.push_str(&printed[i].text);
-            body.push_str(&format!("pub use {} :: *;\n", graph.names[i]));
-        }
-        body.push_str(end);
-        put(&title(*g), body, on)?;
-    }
-
-    // Windows that never mention each other are compiled side by side.
-    let last = show(&format!("{}\n{windows}", shared.windows))?;
-    let mut items = Vec::new();
-    let mut from = 0;
-    for end in &last.ends {
-        items.push(show(&last.text[from..*end])?);
-        from = *end;
-    }
-    if !last.text[from..].trim().is_empty() {
-        return Err("unfinished item after the windows".into());
-    }
-    let mut home: HashMap<&str, usize> = HashMap::new();
-    for (i, p) in items.iter().enumerate() {
-        for s in &p.structs {
-            if home.insert(s, i).is_some() {
-                return Err(format!("two windows define {s}").into());
+        let mut new = Division { leader, needs: BTreeMap::new() };
+        for code in all {
+            for (name, on) in new.wanted(code).ok_or("a component without a crate")? {
+                new.needs.entry(name).or_default().extend(on);
             }
         }
+        Ok(new)
     }
-    let mut set: Vec<usize> = (0..items.len()).collect();
-    fn root(set: &mut [usize], mut i: usize) -> usize {
-        while set[i] != i {
-            set[i] = set[set[i]];
-            i = set[i];
-        }
-        i
-    }
-    for (i, p) in items.iter().enumerate() {
-        for other in p.idents.iter().filter_map(|n| home.get(n.as_str())) {
-            let (a, b) = (root(&mut set, i), root(&mut set, *other));
-            set[a.max(b)] = a.min(b);
-        }
-    }
-    let mut windows_of: std::collections::BTreeMap<usize, Vec<usize>> = Default::default();
-    for i in 0..items.len() {
-        windows_of.entry(root(&mut set, i)).or_default().push(i);
-    }
-    let string_of: HashMap<&str, usize> = shared.names.strings.iter().enumerate().map(|(i, n)| (n.as_str(), i)).collect();
-    let mut handles = vec!["base".to_owned()];
-    let mut widest = 0;
-    for members in windows_of.values() {
-        // named after its handle, the one struct that is not internal
-        let handle = members
-            .iter()
-            .flat_map(|i| &items[*i].structs)
-            .filter(|s| !s.starts_with("Inner") && home.contains_key(format!("Inner{s}").as_str()))
-            .min()
-            .ok_or("a window without a handle")?;
-        let ids: HashSet<String> = members.iter().flat_map(|i| items[*i].idents.iter().cloned()).collect();
-        let used = ids.iter().filter_map(|n| string_of.get(n.as_str()).copied()).collect();
-        let mut on = vec!["base".to_owned()];
-        on.extend(needs(&ids).iter().map(|i| title(of[*i])).collect::<BTreeSet<_>>());
-        let mut body = format!("{top}{header}{}{}", imports(&on), statics(&used, &shared));
-        for i in members {
-            body.push_str(&items[*i].text);
-        }
-        body.push_str(end);
-        widest = widest.max(body.len());
-        let name = format!("window-{}", handle.to_lowercase());
-        put(&name, body, on)?;
-        handles.push(name);
-    }
-    let all = imports(&handles).replace("use fly_ui_", "pub use fly_ui_");
-    let count = handles.len() - 1;
-    put("windows", format!("{top}{header}{all}{}", show(exports)?.text), handles)?;
 
-    // the longest chain is the floor for the build time
-    let mut longest: HashMap<usize, usize> = HashMap::new();
-    let weight = |g: usize| (0..of.len()).filter(|i| of[*i] == g).map(|i| graph.size[i]).sum::<usize>();
-    for (g, d) in &order {
-        let before = d.iter().map(|x| longest[x]).max().unwrap_or(0);
-        longest.insert(*g, before + weight(*g));
+    fn save(&self, parts: &Path, workspace: &Path) -> Result<()> {
+        for (name, on) in &self.needs {
+            let mut m = format!(
+                "[package]\nname = \"fly-ui-{name}\"\nversion = \"0.1.0\"\nedition = \"2021\"\npublish = false\n\
+                 license = \"GPL-3.0-only\"\n\n[lib]\npath = \"lib.rs\"\ndoctest = false\ntest = false\n\n[dependencies]\n\
+                 slint = {{ version = \"=1.19.1\", default-features = false, features = [\"std\", \"compat-1-2\"] }}\n"
+            );
+            on.iter().for_each(|d| m.push_str(&format!("fly-ui-{d} = {{ path = \"../{d}\" }}\n")));
+            write(&parts.join(name).join("Cargo.toml"), &m)?;
+            write(
+                &parts.join(name).join("lib.rs"),
+                "// Written by layout/generate.py, a file for each system's scroll bars.\n#![deny(unsafe_code)]\n\
+                 #[cfg(target_os = \"android\")]\ninclude!(\"material.rs\");\n\
+                 #[cfg(target_vendor = \"apple\")]\ninclude!(\"cupertino.rs\");\n\
+                 #[cfg(not(any(target_os = \"android\", target_vendor = \"apple\")))]\ninclude!(\"fluent.rs\");\n",
+            )?;
+        }
+        // A crate that is gone takes along only what was written here.
+        for entry in fs::read_dir(parts)? {
+            let entry = entry?;
+            if entry.path().is_dir() && !self.needs.contains_key(&*entry.file_name().to_string_lossy()) {
+                for file in ["Cargo.toml", "lib.rs", "fluent.rs", "material.rs", "cupertino.rs"] {
+                    let _ = fs::remove_file(entry.path().join(file));
+                }
+                fs::remove_dir(entry.path())?;
+            }
+        }
+        let text: String = self.leader.iter().map(|(n, g)| format!("{n} {g}\n")).collect();
+        write(&parts.join("plan.txt"), &text)?;
+        // Generated code: built for size in a release, without debug data
+        // and without rustc's per-item memory in development.
+        const FROM: &str = "# fly-ui-gen writes from here\n";
+        const TO: &str = "# fly-ui-gen writes to here\n";
+        let old = fs::read_to_string(workspace)?.replace("\r\n", "\n");
+        let (head, rest) = old.split_once(FROM).ok_or("no place for the size settings in Cargo.toml")?;
+        let (_, tail) = rest.split_once(TO).ok_or("no place for the size settings in Cargo.toml")?;
+        let names: Vec<String> =
+            self.needs.keys().map(|n| format!("fly-ui-{n}")).chain(["fly-ui-layout".to_owned()]).collect();
+        let mut new = format!("{head}{FROM}[profile.dev.package]\n");
+        for n in &names {
+            let units = if n == "fly-ui-window-app" { ", codegen-units = 256" } else { "" };
+            new.push_str(&format!("{n} = {{ incremental = false, debug = 0{units} }}\n"));
+        }
+        new.push_str("\n[profile.release.package]\n");
+        names.iter().for_each(|n| new.push_str(&format!("{n} = {{ opt-level = \"z\" }}\n")));
+        write(workspace, &(new + TO + tail))?;
+        println!("the division has changed: Cargo.lock follows with `cargo metadata --offline`");
+        Ok(())
     }
-    let mb = |x: usize| x as f64 / 1e6;
-    Ok(format!(
-        "crates {} plan {} components {:.1} MB longest chain {:.1} MB base {:.1} MB windows {:.1} MB in {count}, largest {:.1} MB\nchanged {}: {}",
-        order.len(),
-        if kept { "kept" } else { "new" },
-        mb(graph.size.iter().sum()),
-        mb(longest.values().copied().max().unwrap_or(0)),
-        mb(common.text.len()),
-        mb(last.text.len()),
-        mb(widest),
-        changed.len(),
-        changed.join(" ")
-    ))
+}
+
+fn lay_out(code: &Code, division: &Division, parts: &Path, style: &str) -> Result<Vec<String>> {
+    let mut changed = Vec::new();
+    for (name, on) in &division.needs {
+        let uses = |word: &str| -> String {
+            on.iter().map(|d| format!("{word} fly_ui_{} :: *;\n", d.replace('-', "_"))).collect()
+        };
+        let mut body = code.header.clone();
+        if name == "windows" {
+            body.push_str(&uses("pub use"));
+            body.push_str(&code.exports);
+        } else {
+            body.push_str(&uses("use"));
+            if name == "base" {
+                body.push_str(&code.base);
+            } else if let Some(w) = code.windows.iter().find(|w| w.name == *name) {
+                body.push_str(&w.text);
+            } else {
+                let inside: Vec<_> =
+                    code.components.iter().filter(|c| title(&division.leader[&c.name]) == *name).collect();
+                let used = inside.iter().flat_map(|c| c.strings.iter().copied()).collect();
+                body.push_str(&code::statics(used, &code.strings));
+                for c in inside {
+                    body.push_str(&format!("{}pub use {} :: *;\n", c.text, c.name));
+                }
+            }
+            body.push_str("}\npub use self::slint_generatedApp::*;\n");
+        }
+        if write(&parts.join(name).join(format!("{style}.rs")), &body)? {
+            changed.push(name.clone());
+        }
+    }
+    Ok(changed)
 }

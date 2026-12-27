@@ -1,2 +1,7 @@
-/parts/
+# The division into crates is kept; the code itself is written by generate.py.
+/parts/*.rs
+/parts/inputs-*.txt
+/parts/*/fluent.rs
+/parts/*/material.rs
+/parts/*/cupertino.rs
 /gen/target/

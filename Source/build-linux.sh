@@ -139,6 +139,9 @@ if [[ $PHASE != core ]]; then
     --cache "${GRINSIGHT_SKIA_CACHE:-$TOOLS/skia}" \
     --stage "$CACHE/skia" --receipt "$WORK/SKIA-INPUTS.txt" x86_64-unknown-linux-gnu)
   cat "$WORK/SKIA-INPUTS.txt"
+  say "generating the window code"
+  PATH="$desktop_bin:$PATH" CARGO_TARGET_DIR="$CACHE/desktop" CARGO_HOME="$CACHE/desktop-cargo" \
+    python3 "$SRC/ui/app/layout/generate.py" --target x86_64-unknown-linux-gnu --locked
 fi
 if [[ $PHASE == all ]]; then
   pins="$SRC/tools-release/tor-bundle.txt"
@@ -176,7 +179,7 @@ chroot "$OLD" bash -c 'set -e; export PATH=/root/.cargo/bin:$PATH CARGO_TARGET_D
   b ui/app --jobs "$6" --bin fly-ui' bash "$PHASE" "$CHROOT_WORK" "$host_features_csv" "$with_exchange" "$core_jobs" "$ui_jobs" "$CHROOT_CACHE"
 if [[ $PHASE == core ]]; then say "core phase complete"; exit 0; fi
 
-layout_check="$SRC/ui/app/layout/stages/check.py"
+layout_check="$SRC/ui/app/layout/check.py"
 python3 "$layout_check" --dep-info "$CACHE/target/release/fly-ui.d"
 
 say "compatibility scenario on Debian 10"
