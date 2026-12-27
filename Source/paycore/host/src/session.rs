@@ -53,14 +53,20 @@ pub(crate) struct Places {
 /// password; `password` - the password alone, so that a profile copied
 /// with its guard directory is not noticed as moved.
 pub(crate) fn guard_binding(places: &Places) -> &'static str {
-    if cfg!(windows) {
-        "os_user"
-    } else if places.device_key.is_some() {
-        "device"
-    } else if cfg!(target_os = "android") {
-        "unavailable"
-    } else {
-        "password"
+    binding(cfg!(windows), DEVICE_KEY_REQUIRED, places.device_key.is_some())
+}
+
+/// A phone keeps a key for the guard. Without it the wallet does not open:
+/// a guard tied to the password alone would come over with a copy of the
+/// profile and say nothing (K140, ADR-074).
+const DEVICE_KEY_REQUIRED: bool = cfg!(any(target_os = "android", target_os = "ios"));
+
+fn binding(os_user: bool, required: bool, has_key: bool) -> &'static str {
+    match (os_user, has_key, required) {
+        (true, ..) => "os_user",
+        (_, true, _) => "device",
+        (_, false, true) => "unavailable",
+        (_, false, false) => "password",
     }
 }
 
@@ -427,9 +433,12 @@ mod wrap {
 }
 
 fn guard(places: &Places, secrets: &Secrets, reset: bool) -> Result<(OsGuard, Origin), Fail> {
-    #[cfg(target_os = "android")]
-    if places.device_key.is_none() {
-        return Err(other("Android Keystore is unavailable. Restart the wallet after unlocking the device."));
+    if DEVICE_KEY_REQUIRED && places.device_key.is_none() {
+        return Err(other(if cfg!(target_os = "ios") {
+            "The Keychain of this device is unavailable. Restart the wallet after unlocking the device."
+        } else {
+            "Android Keystore is unavailable. Restart the wallet after unlocking the device."
+        }));
     }
     let dir = guard_path(places, &secrets.instance).map_err(|_| other("the guard location could not be determined"))?;
     make_private_dir(&dir).map_err(|_| other("the guard directory could not be made"))?;
@@ -657,4 +666,22 @@ pub(crate) fn open(
             own_point,
         },
     ))
+}
+
+#[cfg(test)]
+mod device_key_tests {
+    use super::binding;
+
+    #[test]
+    fn a_phone_without_its_key_is_not_bound_to_the_password() {
+        for (os_user, required, has_key, says) in [
+            (true, false, false, "os_user"),
+            (false, true, true, "device"),
+            (false, false, true, "device"),
+            (false, true, false, "unavailable"),
+            (false, false, false, "password"),
+        ] {
+            assert_eq!(binding(os_user, required, has_key), says, "{os_user} {required} {has_key}");
+        }
+    }
 }
