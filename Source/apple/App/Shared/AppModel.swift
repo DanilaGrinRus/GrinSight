@@ -26,6 +26,7 @@ final class AppModel {
     /// `false`: there is no wallet in the chosen place yet.
     private(set) var hasProfile = true
     private(set) var session: Session?
+    let updates = Updates()
     private(set) var busy = false
     private(set) var language = Language.en
     /// The rollback guard was refused: the page offers a new one.
@@ -112,6 +113,7 @@ final class AppModel {
             hasProfile = status.profile != "none"
             wallets = try? place.wallets()
             listen(process.client, turn)
+            updates.begin(place, profile: status.connection?.profile ?? 0)
             if (try? Place.passwordMark(.pending, profile: profile)) == true { loginNote = Self.passwordUnsure }
             phase = .locked
         } catch {
@@ -207,7 +209,7 @@ final class AppModel {
                 password.wipe()
                 _ = try? Place.passwordMark(.clear, profile: profile)
                 loginNote = ""
-                let session = Session(wallet: wallet, place: place, profile: profile, status: status)
+                let session = Session(wallet: wallet, place: place, profile: profile, status: status, updates: updates)
                 self.session = session
                 phase = .opening
                 if await session.open() {

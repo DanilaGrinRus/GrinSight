@@ -57,6 +57,7 @@ struct LoginView: View {
 
     var body: some View {
         Front(title: "GrinSight") {
+            UpdateLine()
             walletPicker
             if !model.loginNote.isEmpty { Hint(model.loginNote) }
             if model.hasProfile {

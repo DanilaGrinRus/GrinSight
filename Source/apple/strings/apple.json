@@ -39,6 +39,16 @@
     "tr": "Bir kişi kartı. Şimdilik pencerenin önceki sürümünde açın.",
     "zh": "联系人名片。目前请在旧版窗口中打开。"
   },
+  "A payment confirmed now waits until Tor works again. To send it now, choose another connection for the wallet first.": {
+    "de": "Eine jetzt genehmigte Zahlung wartet, bis Tor wieder funktioniert. Um sie sofort zu senden, wählen Sie zuerst eine andere Verbindung für die Wallet.",
+    "es": "Un pago autorizado ahora espera a que Tor vuelva a funcionar. Para enviarlo ya, elige antes otra conexión para el monedero.",
+    "fr": "Un paiement validé maintenant attend que Tor refonctionne. Pour l’envoyer tout de suite, choisissez d’abord une autre connexion pour le portefeuille.",
+    "ja": "今確定した支払いは Tor が復旧するまで待機します。すぐに送るには、先にウォレットの別の接続を選んでください。",
+    "ko": "지금 승인한 결제는 Tor가 다시 작동할 때까지 기다립니다. 바로 보내려면 먼저 지갑의 다른 연결을 선택하세요.",
+    "ru": "Подтверждённый сейчас платёж будет ждать, пока Tor снова заработает. Чтобы отправить его сразу, сначала выберите для кошелька другое подключение.",
+    "tr": "Şimdi izin verilen ödeme Tor yeniden çalışana kadar bekler. Hemen göndermek için önce cüzdana başka bir bağlantı seçin.",
+    "zh": "现在批准的付款会等到 Tor 恢复工作。若要立即发送，请先为钱包选择其他连接。"
+  },
   "A payment of {} GRIN was prepared before this wallet was restored from an older copy. The wallet no longer knows whether it was confirmed after that copy was taken, so it will not confirm it again and keeps the money in reserve.": {
     "de": "Eine Zahlung von {} GRIN wurde vorbereitet, bevor diese Wallet aus einer älteren Kopie wiederhergestellt wurde. Die Wallet weiß nicht mehr, ob sie danach genehmigt wurde. Daher genehmigt sie sie nicht noch einmal und hält das Geld in Reserve.",
     "es": "Un pago de {} GRIN se preparó antes de restaurar este monedero desde una copia antigua. El monedero ya no sabe si se autorizó después de esa copia, así que no lo autorizará de nuevo y mantiene el dinero en reserva.",
@@ -119,6 +129,26 @@
     "tr": "Herkes: Slatepack biçiminde fatura",
     "zh": "任何人：Slatepack 形式的账单"
   },
+  "Blocks, messages and payments go over Tor. The wallet first checks which way gets through; until then nothing is loaded.": {
+    "de": "Blöcke, Nachrichten und Zahlungen gehen über Tor. Die Wallet prüft zuerst, welcher Weg durchkommt; bis dahin wird nichts geladen.",
+    "es": "Los bloques, los mensajes y los pagos van por Tor. El monedero comprueba primero qué vía funciona; hasta entonces no se carga nada.",
+    "fr": "Les blocs, les messages et les paiements passent par Tor. Le portefeuille vérifie d’abord quelle voie fonctionne ; d’ici là, rien n’est chargé.",
+    "ja": "ブロック、メッセージ、支払いはすべて Tor を通ります。ウォレットはまず通じる経路を確認し、それまでは何も読み込みません。",
+    "ko": "블록, 메시지, 결제가 모두 Tor로 갑니다. 지갑이 먼저 어떤 경로가 되는지 확인하며, 그 전에는 아무것도 불러오지 않습니다.",
+    "ru": "Блоки, сообщения и платежи идут через Tor. Сначала кошелёк проверит, какой путь работает; до этого ничего не загружается.",
+    "tr": "Bloklar, mesajlar ve ödemeler Tor üzerinden gider. Cüzdan önce hangi yolun çalıştığını denetler; o zamana dek hiçbir şey yüklenmez.",
+    "zh": "区块、消息和付款都通过 Tor。钱包会先检查哪条途径可用；在此之前不加载任何数据。"
+  },
+  "Bridge lines, one a line": {
+    "de": "Bridge-Zeilen, eine pro Zeile",
+    "es": "Líneas de puentes, una por línea",
+    "fr": "Lignes de ponts, une par ligne",
+    "ja": "ブリッジ行（1 行に 1 つ）",
+    "ko": "브리지 줄, 한 줄에 하나씩",
+    "ru": "Строки мостов, по одной",
+    "tr": "Köprü satırları, her satıra bir tane",
+    "zh": "网桥行，每行一个"
+  },
   "Bring back the detailed view": {
     "de": "Ausführliche Ansicht zurückholen",
     "es": "Volver a la vista detallada",
@@ -158,6 +188,16 @@
     "ru": "Раздел",
     "tr": "Kategori",
     "zh": "类别"
+  },
+  "Check and use": {
+    "de": "Prüfen und verwenden",
+    "es": "Comprobar y usar",
+    "fr": "Vérifier et utiliser",
+    "ja": "確認して使う",
+    "ko": "확인하고 사용",
+    "ru": "Проверить и использовать",
+    "tr": "Denetle ve kullan",
+    "zh": "检查并使用"
   },
   "Check the words": {
     "de": "Wörter prüfen",
@@ -208,6 +248,16 @@
     "ru": "Сначала выберите подключение: после этого платежи смогут приходить на адрес.",
     "tr": "Önce bağlantıyı seçin: sonra adrese ödeme gelebilir.",
     "zh": "请先选择连接方式：之后付款才能到达该地址。"
+  },
+  "Choose the connection": {
+    "de": "Verbindung wählen",
+    "es": "Elegir la conexión",
+    "fr": "Choisir la connexion",
+    "ja": "接続を選ぶ",
+    "ko": "연결 선택",
+    "ru": "Выбрать подключение",
+    "tr": "Bağlantıyı seç",
+    "zh": "选择连接"
   },
   "Close the interrupted payment": {
     "de": "Unterbrochene Zahlung schließen",
@@ -549,6 +599,16 @@
     "tr": "Son ödemeler",
     "zh": "最近付款"
   },
+  "Line {}:": {
+    "de": "Zeile {}:",
+    "es": "Línea {}:",
+    "fr": "Ligne {} :",
+    "ja": "{} 行目：",
+    "ko": "{}번째 줄:",
+    "ru": "Строка {}:",
+    "tr": "Satır {}:",
+    "zh": "第 {} 行："
+  },
   "Look-alike or hidden letters in this name: compare the address.": {
     "de": "Ähnliche oder versteckte Buchstaben in diesem Namen: Vergleichen Sie die Adresse.",
     "es": "Hay letras parecidas u ocultas en este nombre: compara la dirección.",
@@ -588,6 +648,16 @@
     "ru": "Слова для восстановления записаны, и я знаю, где они",
     "tr": "Kurtarma kelimelerim yazılı ve nerede olduklarını biliyorum",
     "zh": "我已写下恢复词，并且能找到它们"
+  },
+  "Next way": {
+    "de": "Nächster Weg",
+    "es": "Siguiente vía",
+    "fr": "Voie suivante",
+    "ja": "次の方法",
+    "ko": "다음 방법",
+    "ru": "Следующий способ",
+    "tr": "Sonraki yol",
+    "zh": "下一种方式"
   },
   "No data about the chain yet": {
     "de": "Noch keine Daten zur Chain",
@@ -758,6 +828,16 @@
     "ru": "Передайте этот текст тому, кто платит. Его ответ вставьте ниже: кошелёк сверит его с этим счётом и завершит платёж. Деньги ваши, когда платёж попадёт в блок.",
     "tr": "Bu metni size ödeme yapacak kişiye iletin. Yanıtını aşağıya yapıştırın: cüzdan onu bu faturayla karşılaştırır ve ödemeyi tamamlar. Ödeme bir bloğa girince para sizindir.",
     "zh": "把这段文本交给付款人，并将对方的答复粘贴到下方：钱包会与此账单核对并完成付款。付款进入区块后，钱就是您的。"
+  },
+  "Paste at least one bridge line.": {
+    "de": "Fügen Sie mindestens eine Bridge-Zeile ein.",
+    "es": "Pega al menos una línea de puente.",
+    "fr": "Collez au moins une ligne de pont.",
+    "ja": "ブリッジ行を 1 つ以上貼り付けてください。",
+    "ko": "브리지 줄을 하나 이상 붙여 넣으세요.",
+    "ru": "Вставьте хотя бы одну строку моста.",
+    "tr": "En az bir köprü satırı yapıştırın.",
+    "zh": "请至少粘贴一行网桥。"
   },
   "Payment accepted.": {
     "de": "Zahlung angenommen.",
@@ -1029,6 +1109,16 @@
     "tr": "Bu kişiyle olan konuşma da silinir.",
     "zh": "与此联系人的对话也会被删除。"
   },
+  "The earlier payment is cancelled, its money is free. The new one was not made:": {
+    "de": "Die frühere Zahlung ist storniert, ihr Geld ist frei. Die neue wurde nicht erstellt:",
+    "es": "El pago anterior está cancelado y su dinero libre. El nuevo no se creó:",
+    "fr": "L’ancien paiement est annulé, son argent est libre. Le nouveau n’a pas été créé :",
+    "ja": "以前の支払いは取り消され、お金は解放されました。新しい支払いは作成されていません：",
+    "ko": "이전 결제는 취소되어 돈이 풀렸습니다. 새 결제는 만들어지지 않았습니다:",
+    "ru": "Прежний платёж отменён, его деньги свободны. Новый не создан:",
+    "tr": "Önceki ödeme iptal edildi, parası serbest. Yenisi oluşturulmadı:",
+    "zh": "之前的付款已取消，资金已释放。新付款未创建："
+  },
   "The exchange for the payment of {} GRIN was cut short. Review the payment before starting a new exchange.": {
     "de": "Der Austausch zur Zahlung von {} GRIN wurde unterbrochen. Prüfen Sie die Zahlung, bevor Sie einen neuen Austausch beginnen.",
     "es": "El intercambio del pago de {} GRIN se interrumpió. Revisa el pago antes de iniciar un nuevo intercambio.",
@@ -1128,6 +1218,16 @@
     "ru": "Пароль короткий. Длинный лучше защищает файлы кошелька.",
     "tr": "Parola kısa. Daha uzun bir parola cüzdan dosyalarını daha iyi korur.",
     "zh": "密码较短。更长的密码能更好地保护钱包文件。"
+  },
+  "The payment cut short is cancelled first, then the same sum goes to the same contact.": {
+    "de": "Zuerst wird die unterbrochene Zahlung storniert, dann geht derselbe Betrag an denselben Kontakt.",
+    "es": "Primero se cancela el pago interrumpido y luego va el mismo importe al mismo contacto.",
+    "fr": "Le paiement interrompu est d’abord annulé, puis la même somme part au même contact.",
+    "ja": "中断した支払いを先に取り消し、同じ金額を同じ連絡先に送ります。",
+    "ko": "중단된 결제를 먼저 취소한 뒤 같은 금액을 같은 연락처로 보냅니다.",
+    "ru": "Сначала отменится прерванный платёж, затем та же сумма уйдёт тому же контакту.",
+    "tr": "Önce yarıda kalan ödeme iptal edilir, sonra aynı tutar aynı kişiye gider.",
+    "zh": "会先取消中断的付款，然后向同一联系人发送相同金额。"
   },
   "The payment is here: accept it": {
     "de": "Die Zahlung ist da: Nehmen Sie sie an",
@@ -1579,15 +1679,15 @@
     "tr": "Bir adrese",
     "zh": "到地址"
   },
-  "Tor does not connect. Bridges are set in the previous version of the window for now.": {
-    "de": "Tor verbindet sich nicht. Bridges werden vorerst in der bisherigen Version des Fensters eingestellt.",
-    "es": "Tor no se conecta. Los puentes se configuran por ahora en la versión anterior de la ventana.",
-    "fr": "Tor ne se connecte pas. Les ponts se règlent pour l’instant dans la version précédente de la fenêtre.",
-    "ja": "Tor が接続できません。ブリッジの設定は、当面は以前のバージョンのウィンドウで行います。",
-    "ko": "Tor가 연결되지 않습니다. 브리지는 당분간 이전 버전의 창에서 설정합니다.",
-    "ru": "Tor не подключается. Мосты пока настраиваются в прежней версии окна.",
-    "tr": "Tor bağlanmıyor. Köprüler şimdilik pencerenin önceki sürümünde ayarlanır.",
-    "zh": "Tor 无法连接。网桥目前仍在旧版窗口中设置。"
+  "Too many bridge lines: 32 at most.": {
+    "de": "Zu viele Bridge-Zeilen: höchstens 32.",
+    "es": "Demasiadas líneas de puentes: 32 como máximo.",
+    "fr": "Trop de lignes de ponts : 32 au plus.",
+    "ja": "ブリッジ行が多すぎます。最大 32 行です。",
+    "ko": "브리지 줄이 너무 많습니다. 최대 32줄입니다.",
+    "ru": "Слишком много строк мостов: не больше 32.",
+    "tr": "Çok fazla köprü satırı: en çok 32.",
+    "zh": "网桥行过多：最多 32 行。"
   },
   "Tor for payments": {
     "de": "Tor für Zahlungen",
@@ -1718,6 +1818,16 @@
     "ru": "Версия",
     "tr": "Sürüm",
     "zh": "版本"
+  },
+  "Version {} is out": {
+    "de": "Version {} ist erschienen",
+    "es": "Ya está la versión {}",
+    "fr": "La version {} est sortie",
+    "ja": "バージョン {} が公開されました",
+    "ko": "버전 {}이(가) 나왔습니다",
+    "ru": "Вышла версия {}",
+    "tr": "Sürüm {} çıktı",
+    "zh": "版本 {} 已发布"
   },
   "Waiting for a payment. Keep the wallet open.": {
     "de": "Warten auf eine Zahlung. Lassen Sie die Wallet geöffnet.",
@@ -1998,6 +2108,36 @@
     "ru": "принято реле",
     "tr": "relay aldı",
     "zh": "relay 已接收"
+  },
+  "the line is too long.": {
+    "de": "die Zeile ist zu lang.",
+    "es": "la línea es demasiado larga.",
+    "fr": "la ligne est trop longue.",
+    "ja": "行が長すぎます。",
+    "ko": "줄이 너무 깁니다.",
+    "ru": "строка слишком длинная.",
+    "tr": "satır çok uzun.",
+    "zh": "该行过长。"
+  },
+  "this is not a WebTunnel bridge.": {
+    "de": "das ist keine WebTunnel-Bridge.",
+    "es": "esto no es un puente WebTunnel.",
+    "fr": "ce n’est pas un pont WebTunnel.",
+    "ja": "WebTunnel ブリッジではありません。",
+    "ko": "WebTunnel 브리지가 아닙니다.",
+    "ru": "это не мост WebTunnel.",
+    "tr": "bu bir WebTunnel köprüsü değil.",
+    "zh": "这不是 WebTunnel 网桥。"
+  },
+  "this is not a bridge line.": {
+    "de": "das ist keine Bridge-Zeile.",
+    "es": "esto no es una línea de puente.",
+    "fr": "ce n’est pas une ligne de pont.",
+    "ja": "ブリッジ行ではありません。",
+    "ko": "브리지 줄이 아닙니다.",
+    "ru": "это не строка моста.",
+    "tr": "bu bir köprü satırı değil.",
+    "zh": "这不是网桥行。"
   },
   "under way": {
     "de": "läuft",

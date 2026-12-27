@@ -11,7 +11,7 @@ struct SettingsView: View {
     @State private var more = false
 
     enum Window: String, Identifiable {
-        case password, words, coins, delete
+        case password, words, coins, delete, updates
         var id: String { rawValue }
     }
 
@@ -34,6 +34,7 @@ struct SettingsView: View {
                     ForEach(Language.allCases) { Text($0.title).tag($0) }
                 }
                 LabeledContent(L("Version"), value: Platform.version)
+                Button(L("Updates")) { window = .updates }
             }
             Section(L("Payments")) {
                 Toggle(L("Confirm contacts' replies automatically"), isOn: Binding(
@@ -73,6 +74,7 @@ struct SettingsView: View {
             case .words: ShowWordsView()
             case .coins: CoinsView()
             case .delete: DeleteView()
+            case .updates: UpdatesView()
             }
         }
     }

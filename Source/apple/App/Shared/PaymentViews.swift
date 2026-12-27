@@ -55,14 +55,16 @@ struct SendView: View {
     @State private var sending = false
     /// Tor instead of the contact's channel, for this payment only.
     @State private var overTor = false
+    @State private var replacing: String?
 
     private var payable: [Contact] { session.contacts.filter { $0.active && !$0.leftAddress } }
     private var withoutTor: Bool { session.torOff || session.connection?.isDirect == true }
 
     var body: some View {
         Panel(title: L("Send")) {
-            Picker(L("Send"), selection: $way) { ForEach(Way.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden()
-            recipient
+            if replacing != nil { Hint(L("The payment cut short is cancelled first, then the same sum goes to the same contact.")) }
+            Picker(L("Send"), selection: $way) { ForEach(Way.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented).labelsHidden().disabled(replacing != nil)
+            recipient.disabled(replacing != nil)
             TextField(L("Amount, GRIN"), text: $typedAmount)
                 .textFieldStyle(.roundedBorder)
                 .onChange(of: typedAmount) { _, typed in
@@ -176,6 +178,7 @@ struct SendView: View {
         typedAddress = start.address
         contactKey = start.contact
         confirmsItself = session.confirmsItself
+        replacing = start.replacing
         if start.contact != nil { way = .contact } else if !start.address.isEmpty { way = .address } else { way = payable.isEmpty ? .address : .contact }
     }
 
@@ -228,7 +231,12 @@ struct SendView: View {
         sending = true
         error = ""
         defer { sending = false }
-        switch await session.wallet.submit(form, price: price) {
+        switch await session.wallet.submit(form, price: price, replacing: replacing) {
+        case .refusedAfterCancel(let why):
+            replacing = nil
+            error = L("The earlier payment is cancelled, its money is free. The new one was not made:") + " " + Say.error(why)
+            self.price = nil
+            priced = nil
         case .refused(let why):
             error = Say.error(why)
             self.price = nil
@@ -298,6 +306,7 @@ struct ConfirmView: View {
                 Line(L("Network fee"), review.feeText + " GRIN")
                 Line(L("Total debit"), review.totalText + " GRIN", strong: true)
                 Hint(L("Once you confirm, the payment cannot be cancelled. Keep the wallet unlocked until then."))
+                if let doubt { torDoubt(doubt) }
                 if !session.home.ready { Hint(Say.wait(session.home.wait)) }
                 ErrorLine(text: error)
                 if !unsure {
@@ -317,6 +326,27 @@ struct ConfirmView: View {
         }
         .task { await read() }
         .interactiveDismissDisabled(working)
+    }
+
+    /// Why a payment confirmed now may not go out at once. No doubt here is
+    /// no proof: the Tor of the chain program starts only with a payment.
+    private var doubt: String? {
+        guard !session.torOff, let connection = session.connection, !connection.isDirect else { return nil }
+        if session.home.notSent { return L("An earlier payment could not be sent through Tor and is still waiting") }
+        let relaysDown = !connection.nostrDirect && session.transport.configured && session.transport.phase == "down"
+        return relaysDown || session.receiving.address == .failed ? L("Tor is not working on this device now") : nil
+    }
+
+    /// The wallet sends every payment by its chosen way and no other: a way
+    /// around Tor is a choice for the whole wallet, made on its own page.
+    private func torDoubt(_ doubt: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Hint(doubt + ". " + L("A payment confirmed now waits until Tor works again. To send it now, choose another connection for the wallet first."))
+            Button(L("Choose the connection")) {
+                session.sheet = nil
+                session.page = .connection
+            }
+        }
     }
 
     @ViewBuilder private func who(_ who: Wallet.Review.Who) -> some View {
@@ -804,6 +834,10 @@ struct PaymentView: View {
                 sure("close", L("Close the interrupted payment"), L("The payment was interrupted before it was confirmed. Nothing went out.")) {
                     await run { try await session.wallet.closeInterrupted(payment) }
                 }
+            }
+            if payment.actions.contains("retry"), let op = payment.op, let contact = session.contact(payment.contact) {
+                Button(L("Send again")) { session.sheet = .send(Session.SendStart(contact: contact.key, amount: payment.amountText, replacing: op)) }
+                    .disabled(!contact.active || contact.leftAddress)
             }
             if payment.actions.contains("release"), let need = session.history.needs.first(where: { $0.op == payment.op && $0.code == "locked" }) {
                 Button(L("Review payment")) { session.sheet = .release(need) }

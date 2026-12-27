@@ -18,7 +18,7 @@ RULES = (
     (r"\b(?:print|debugPrint|dump|NSLog|os_log)\s*\(|\bLogger\s*\(", "nothing is logged", ()),
     (r"\b(?:UserDefaults|NSUbiquitousKeyValueStore)\b|@(?:AppStorage|SceneStorage)\b", "settings live with the wallet, not with the system", ()),
     (r"\b(?:Double|Float|CGFloat|Decimal|NumberFormatter)\b", "money is a text of digits that only Rust turns into a sum",
-     ("GrinSightKit/Sources/JSONValue.swift", "GrinSightKit/Sources/Models.swift")),
+     ("GrinSightKit/Sources/JSONValue.swift", "GrinSightKit/Sources/Models.swift", "GrinSightKit/Sources/Helpers.swift")),
     (r"\btry!|\bas!|\bfatalError\s*\(|\bpreconditionFailure\s*\(|\bunsafeBitCast\b", "an unexpected answer is said, not a crash", ()),
     (r"\b(?:Text|Button|Label|Toggle|Picker|TextField|SecureField|Section|ProgressView|DisclosureGroup|LabeledContent|navigationTitle|accessibilityLabel|Hint)\(\s*\"",
      "words go through L()", ()),

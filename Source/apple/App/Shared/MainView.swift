@@ -125,6 +125,8 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                UpdateLine()
+                if session.connection?.isPending == true { SetupCard() }
                 if session.viewIsNew { viewNews }
                 balance
                 HStack {

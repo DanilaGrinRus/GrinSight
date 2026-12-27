@@ -300,12 +300,16 @@ public struct Wallet: Sendable {
         case recovered(op: String)
         /// Certainly nothing was made.
         case refused(HostError)
+        /// The payment cut short is cancelled, and the new one was not made.
+        case refusedAfterCancel(HostError)
         /// The answer was lost. A payment may exist: the owner looks at the
         /// payments before another try, and nothing is repeated here.
         case unknown
     }
 
-    public func submit(_ form: SendForm, price: Price) async -> Submission {
+    /// `replacing`: a payment cut short by a lock. It is cancelled first, and
+    /// one that cannot be cancelled is not replaced.
+    public func submit(_ form: SendForm, price: Price, replacing: String? = nil) async -> Submission {
         let op: String
         do {
             let intent = try await host.call("paycore.send.intent")
@@ -315,6 +319,12 @@ public struct Wallet: Sendable {
         } catch {
             // nothing was asked to be prepared yet
             return .refused(error as? HostError ?? .gone)
+        }
+        if let replacing {
+            do { try await cancel(op: replacing) } catch {
+                // a lost answer may have cancelled it: the payments say so
+                return .refused(error as? HostError ?? .gone)
+            }
         }
         var params = form.priceParams
         params["intent_id"] = .string(op)
@@ -338,7 +348,7 @@ public struct Wallet: Sendable {
             prepared = try await host.call("paycore.send.prepare", .object(params), wait: .sign)
         } catch {
             guard let error = error as? HostError, Rules.nothingWasPrepared(error) else { return .unknown }
-            return .refused(error)
+            return replacing == nil ? .refused(error) : .refusedAfterCancel(error)
         }
         guard prepared["op"].string == op else { return .unknown }
         if prepared["replayed"].isTrue { return .recovered(op: op) }

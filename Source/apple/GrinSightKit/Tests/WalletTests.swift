@@ -131,4 +131,48 @@ final class WalletTests: XCTestCase {
         XCTAssertEqual(params["expected_revision"].uint, 1)
         XCTAssertEqual(params["consent"], true)
     }
+
+    func testAPaymentCutShortIsCancelledBeforeAnotherTakesItsPlace() async throws {
+        let cases: [(FakeHost.Answer, Int)] = [(.result([:]), 1), (.refusal("refused"), 0), (.end, 0)]
+        for (cancelled, prepares) in cases {
+            let host = FakeHost { method, _ in
+                switch method {
+                case "paycore.send.quote": return .result(Self.quote)
+                case "paycore.send.intent": return .result(["intent_id": .string(Self.op)])
+                case "paycore.send.cancel": return cancelled
+                default: return .refusal("insufficient_funds")
+                }
+            }
+            let wallet = Wallet(host: await connected(host))
+            let form = try self.form()
+            let made = await wallet.submit(form, price: try await wallet.price(form), replacing: "old")
+            XCTAssertEqual(host.asked.filter { $0 == "paycore.send.prepare" }.count, prepares)
+            XCTAssertEqual(host.params("paycore.send.cancel"), [["op": "old"]])
+            switch made {
+            case .refusedAfterCancel: XCTAssertEqual(prepares, 1)
+            case .refused: XCTAssertEqual(prepares, 0)
+            default: XCTFail("\(made)")
+            }
+        }
+    }
+
+    func testOnlyARouteTheWalletNamesAsCheckedIsTaken() async throws {
+        let read: JSONValue = ["phase": "found", "way": "obfs4", "answered": 1, "total": 2, "apply": "now",
+                               "params": ["action": "tor", "way": "obfs4", "bridges": "x", "verified_relays": ["a"]]]
+        guard case .found(let found) = TorCheck.state(read) else { return XCTFail("not found") }
+        XCTAssertEqual(found.apply, .now)
+        let good: [String: JSONValue] = ["way": "obfs4", "bridges": "x", "checked": 5, "verified_relays": ["a"]]
+        let cases: [(String, JSONValue)] = [("", .null), ("way", "tor"), ("bridges", "y"), ("checked", .null), ("verified_relays", ["b"])]
+        for (key, value) in cases {
+            var answer = good
+            if !key.isEmpty { answer[key] = value }
+            let said = answer
+            let host = FakeHost { _, _ in .result(.object(said)) }
+            let wallet = Wallet(host: await connected(host))
+            let taken = try? await wallet.apply(found, profile: "/nonexistent/profile")
+            XCTAssertEqual(taken != nil, key.isEmpty, key)
+        }
+        XCTAssertEqual(TorCheck.state(["phase": "a_phase_of_tomorrow"]), .none)
+        XCTAssertEqual(TorCheck.state(["phase": "failed", "why": "no_reply"]), .failed("no_reply"))
+    }
 }

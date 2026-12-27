@@ -12,9 +12,21 @@ struct ConnectionChoice: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text(L("How should the wallet go online?")).font(.title.bold()).accessibilityAddTraits(.isHeader)
                 Hint(L("You can change this later under Connection."))
-                option(L("Tor for payments"), L("Payments to your address come over Tor. Blocks and messages are loaded directly: nodes and relays see the address of this computer, not whom you pay."), .torForPayments)
-                option(L("Work without Tor"), L("The fastest way. Nodes, relays and services see the address of this computer. Payments go by contact or by text."), .direct)
-                option(L("Stay offline for now"), L("The wallet opens and shows what it knows. Nothing is loaded and nothing is sent."), .offline)
+                option(L("Tor for payments"), L("Payments to your address come over Tor. Blocks and messages are loaded directly: nodes and relays see the address of this computer, not whom you pay."), prominent: true) {
+                    // bare Tor needs no proof first; bridges do
+                    if session.tor.options.blocked { return await prove(everything: false) }
+                    return await session.choose(.torForPayments)
+                }
+                option(L("everything through Tor"), L("Blocks, messages and payments go over Tor. The wallet first checks which way gets through; until then nothing is loaded."), prominent: false) {
+                    await prove(everything: true)
+                }
+                option(L("Work without Tor"), L("The fastest way. Nodes, relays and services see the address of this computer. Payments go by contact or by text."), prominent: false) {
+                    await session.choose(.direct)
+                }
+                option(L("Stay offline for now"), L("The wallet opens and shows what it knows. Nothing is loaded and nothing is sent."), prominent: false) {
+                    await session.choose(.offline)
+                }
+                DisclosureGroup(L("What to check")) { WaysView().padding(.top, 8) }
                 ErrorLine(text: error)
             }
             .frame(maxWidth: 560, alignment: .leading)
@@ -23,15 +35,24 @@ struct ConnectionChoice: View {
         }
     }
 
-    private func option(_ title: String, _ about: String, _ route: Wallet.Route) -> some View {
+    private func option(_ title: String, _ about: String, prominent: Bool, _ choose: @escaping @MainActor () async -> String?) -> some View {
         Card {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).fontWeight(.semibold)
                 Hint(about)
             }
             Spacer()
-            WorkButton(L("Choose"), prominent: route == .torForPayments) { error = await session.choose(route) ?? "" }
+            WorkButton(L("Choose"), prominent: prominent) { error = await choose() ?? "" }
         }
+    }
+
+    private func prove(everything: Bool) async -> String? {
+        guard let connection = session.connection else { return L("The connection preference could not be saved.") }
+        do {
+            session.changed(try await session.wallet.prepareTor(everything: everything, from: connection))
+            session.tor.check(setup: true)
+            return nil
+        } catch { return Say.error(error) }
     }
 }
 
@@ -40,7 +61,12 @@ extension Session {
     func choose(_ route: Wallet.Route) async -> String? {
         guard let connection else { return L("The connection preference could not be saved.") }
         do {
-            changed(try await wallet.choose(route, from: connection))
+            tor.stop(revoking: false)
+            let now = try await wallet.choose(route, from: connection)
+            changed(now)
+            if route == .direct || route == .torForPayments { await wallet.allowServicesDirectly() }
+            // the chosen route still needs its first real answer
+            if route == .torForPayments, !now.isChecked { tor.check(setup: false) }
             return nil
         } catch let error as HostError where error.name == "connection_changed" {
             refresh()
@@ -109,6 +135,15 @@ struct ConnectionView: View {
                 }
                 ErrorLine(text: error)
             }
+            Section(L("Tor")) {
+                TorCheckView()
+                if session.connection?.isPending != true || session.connection?.asked == true {
+                    Button(L("Check the connection")) { session.tor.check(setup: session.connection?.isPending == true) }
+                        .disabled(session.tor.isRunning || session.tor.options.ways.isEmpty)
+                    DisclosureGroup(L("What to check")) { WaysView().padding(.top, 8) }
+                    BridgesView()
+                }
+            }
             Section(L("State")) {
                 LabeledContent(L("Grin network"), value: Say.mark(session.home) + (Say.markDetail(session.home).isEmpty ? "" : " · " + Say.markDetail(session.home)))
                 LabeledContent(L("Your address"), value: receiving(session.receiving.address))
@@ -153,7 +188,7 @@ struct ConnectionView: View {
         if session.chain.configured, session.chain.phase == "down" { trouble(L("The program that checks the chain stopped. The wallet starts it again."), session.chain) }
         if !session.chain.configured, session.connection != nil { Hint(L("The network check is missing")) }
         if session.transport.configured, session.transport.phase == "down" { trouble(L("Message delivery stopped"), session.transport) }
-        if session.receiving.address == .failed { trouble(L("Tor does not connect. Bridges are set in the previous version of the window for now."), session.onion) }
+        if session.receiving.address == .failed { trouble(L("Tor is not working"), session.onion) }
     }
 
     @ViewBuilder private func trouble(_ words: String, _ part: Part) -> some View {

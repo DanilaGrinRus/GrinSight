@@ -36,6 +36,8 @@ public struct Home: Sendable, Equatable {
     public let balance: Balance?
     /// What the wallet waits for before it signs; empty when for nothing.
     public let wait: String
+    /// An earlier transaction could not be sent and still waits.
+    public let notSent: Bool
     /// It waits only for the block on its way in.
     public let soon: Bool
     let memory: JSONValue
@@ -52,6 +54,7 @@ public struct Home: Sendable, Equatable {
         share = value["gauge"]["share"].share
         wait = value["wait"].string ?? "connection"
         soon = value["soon"].isTrue
+        notSent = value["not_sent"].isTrue
         memory = value["memory"]
         let money = value["balance"]
         balance = money.isObject ? Balance(
@@ -280,6 +283,13 @@ public struct Connection: Sendable, Equatable {
     public let asked: Bool
     public let nostrDirect: Bool
     public let syncOverTor: Bool
+    /// The route answered a check, on this network and with these relays.
+    public let isChecked: Bool
+    /// Blocks load directly only while a first check runs.
+    public let temporarySync: Bool
+    /// Bridge lines, which can be private: shown only in their editor.
+    public let bridges: String
+    let raw: JSONValue
 
     public init?(_ value: JSONValue) {
         guard let way = value["way"].filled else { return nil }
@@ -289,6 +299,10 @@ public struct Connection: Sendable, Equatable {
         asked = value["asked"].isTrue
         nostrDirect = value["nostr_direct"].isTrue
         syncOverTor = value["sync_over_tor"].isTrue
+        isChecked = (value["checked"].uint ?? 0) > 0
+        temporarySync = value["temporary_sync"].isTrue
+        bridges = value["bridges"].string ?? ""
+        raw = value
     }
 
     public var isPending: Bool { way == "pending" }

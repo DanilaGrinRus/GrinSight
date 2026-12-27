@@ -34,6 +34,9 @@ enum Platform {
         copied = nil
     }
 
+    /// Shows a page in the browser of the system. Only after a press.
+    static func open(_ page: URL) { NSWorkspace.shared.open(page) }
+
     static func pasted() -> String? { NSPasteboard.general.string(forType: .string) }
 
     private static func kind(_ ending: String) -> UTType { UTType(filenameExtension: ending) ?? .data }

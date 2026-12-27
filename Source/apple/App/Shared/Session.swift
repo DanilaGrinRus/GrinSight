@@ -39,6 +39,8 @@ final class Session {
         var contact: String?
         var address = ""
         var amount = ""
+        /// The payment cut short that this one takes the place of.
+        var replacing: String?
     }
 
     /// A text to pass on, and what may come back for it.
@@ -65,8 +67,11 @@ final class Session {
 
     let wallet: Wallet
     let network: Network
-    @ObservationIgnored private let place: Place
-    @ObservationIgnored private let profile: String
+    @ObservationIgnored let place: Place
+    @ObservationIgnored let profile: String
+    @ObservationIgnored private let updates: Updates
+    /// The check of the connection, for this wallet only.
+    @ObservationIgnored private(set) lazy var tor = TorSetup(self)
 
     private(set) var home = Home.empty
     private(set) var history = History.empty
@@ -104,7 +109,8 @@ final class Session {
     @ObservationIgnored private var reading = false
     @ObservationIgnored private(set) var ended = false
 
-    init(wallet: Wallet, place: Place, profile: String, status: Wallet.Status) {
+    init(wallet: Wallet, place: Place, profile: String, status: Wallet.Status, updates: Updates) {
+        self.updates = updates
         self.wallet = wallet
         self.place = place
         self.profile = profile
@@ -143,6 +149,7 @@ final class Session {
         while !ended {
             poked = false
             await read(first: false)
+            if !ended { updates.look(connection: connection, verified: home.good) }
             // three seconds, or at once after something the owner did
             for _ in 0..<12 where !poked && !ended { try? await Task.sleep(for: .milliseconds(250)) }
         }
@@ -227,6 +234,8 @@ final class Session {
     func end() {
         ended = true
         loop?.cancel()
+        tor.end()
+        Place.stopNews()
         sheet = nil
         home = .empty
         history = .empty
