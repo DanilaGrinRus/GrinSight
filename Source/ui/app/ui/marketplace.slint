@@ -1344,6 +1344,17 @@ component BoardMine inherits VerticalLayout {
     for row in root.rows: MyListingRow { listing: row; }
 }
 
+component PublishBtn inherits Btn {
+    text: Marketplace.people ? @tr("Publish my contact") : @tr("New listing");
+    leading-icon: Icons.plus; kind: BtnKind.primary; size: S;
+    enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
+    clicked => {
+        Marketplace.publish-state = ""; Marketplace.publication-token = "";
+        Marketplace.compose-kind = Marketplace.people ? "people" : "";
+        Marketplace.compose = true;
+    }
+}
+
 export component BoardPanel inherits Card {
     in property <bool> personal;
     // In the modules window the panel scrolls its own list
@@ -1385,22 +1396,12 @@ export component BoardPanel inherits Card {
                 enabled: !Marketplace.relays-asked && Marketplace.board-wait == "";
                 clicked => { Marketplace.ask-relays(); }
             }
-            Btn {
-                text: Marketplace.people ? @tr("Publish my contact") : @tr("New listing");
-                leading-icon: Icons.plus; kind: BtnKind.primary; size: S;
-                horizontal-stretch: root.stacked ? 1 : 0;
-                enabled: Marketplace.board-phase == "ready" && !Marketplace.board-busy;
-                clicked => {
-                    Marketplace.publish-state = ""; Marketplace.publication-token = "";
-                    Marketplace.compose-kind = Marketplace.people ? "people" : "";
-                    Marketplace.compose = true;
-                }
-            }
+            if root.stacked: Rectangle { horizontal-stretch: 1; }
+            if root.stacked: ModuleRoute { service: 5; }
+            if !root.stacked: PublishBtn { }
         }
-        if root.stacked && Marketplace.board-enabled: HorizontalLayout {
-            alignment: end;
-            ModuleRoute { service: 5; }
-        }
+        // a phone gives the button a row of its own: its words are long in some languages
+        if root.stacked && Marketplace.board-enabled: PublishBtn { }
         if Marketplace.board-enabled: BoardTabs { compact: root.stacked; }
         if Marketplace.board-available && (!Marketplace.board-enabled || !root.stacked): HorizontalLayout {
             alignment: start;
