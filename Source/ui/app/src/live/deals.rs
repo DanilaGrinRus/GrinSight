@@ -4,7 +4,7 @@
 use super::table::{csv, plain, save_table};
 use super::*;
 use crate::ui::{DealOffer, DealRow, Listing, ListingDraft, Marketplace, SavedSearch};
-use fly_ui_rules::sale::{given_up, pays_by, Deal, Standing};
+use fly_ui_rules::sale::{pays_by, Deal, Standing};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct Search {

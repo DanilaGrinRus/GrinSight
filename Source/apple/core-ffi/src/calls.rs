@@ -219,6 +219,8 @@ fn dispatch(name: &str, args: &Value) -> Answer {
             Some(place) => crate::place::answer(place, args),
             None => match name.split_once('.') {
                 Some(("group", rest)) => crate::group::answer(rest, args),
+                Some(("board", rest)) => crate::board::answer(rest, args),
+                Some(("book", rest)) => crate::book::answer(rest, args),
                 Some(("point", rest)) => crate::point::answer(rest, args),
                 Some(("sale", rest)) => crate::sale::answer(rest, args),
                 Some(("mail", rest)) => crate::mail::answer(rest, args),

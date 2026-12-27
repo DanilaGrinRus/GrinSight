@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 /// The relay a copy uses for messages until the owner picks another.
 const DEFAULT_RELAY: &str = "wss://relay.floonet.dev";
 const BRIDGES: &str = "tor-bridges.txt";
-const SETTINGS: &str = "ui.txt";
+pub(crate) const SETTINGS: &str = "ui.txt";
 /// What this window may write among the settings it shares with the other one.
 const SHARED: &[&str] = &["lang", "tint", "look", "received", "gather", "delivery", "auto-finalize-contacts", "notices", "tor", "nostr", "direct", "view", "welcome", "tor_blocked", "till", "miner", "miner-least", "miner-rig", "other-coins"];
 /// Kept inside the wallet's own folder, once it is open.
@@ -204,7 +204,7 @@ fn personal_file(args: &Value) -> Result<PathBuf, &'static str> {
     Ok(path(args, "profile")?.join(scope).join(file))
 }
 
-fn read_settings(file: &Path) -> io::Result<Vec<String>> {
+pub(crate) fn read_settings(file: &Path) -> io::Result<Vec<String>> {
     match fs::symlink_metadata(file) {
         Ok(meta) if !meta.is_file() || meta.len() > 64 * 1024 => Err(io::ErrorKind::InvalidData.into()),
         Ok(_) => Ok(fs::read_to_string(file)?.lines().map(str::to_owned).collect()),
@@ -213,7 +213,7 @@ fn read_settings(file: &Path) -> io::Result<Vec<String>> {
     }
 }
 
-fn lookup<'a>(lines: &'a [String], key: &str) -> Option<&'a str> {
+pub(crate) fn lookup<'a>(lines: &'a [String], key: &str) -> Option<&'a str> {
     // the last line wins, as for the Slint window
     lines.iter().rev().find_map(|line| line.trim().split_once('=').filter(|(name, _)| *name == key).map(|(_, value)| value))
 }
@@ -244,7 +244,7 @@ pub(crate) fn settings_lock(folder: &Path) -> io::Result<fs::File> {
 
 /// Under the lock both windows take, against the latest text on disk, whole
 /// or not at all.
-fn write_settings(file: &Path, changes: &serde_json::Map<String, Value>) -> io::Result<Vec<String>> {
+pub(crate) fn write_settings(file: &Path, changes: &serde_json::Map<String, Value>) -> io::Result<Vec<String>> {
     use io::Write;
     let folder = file.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(folder)?;

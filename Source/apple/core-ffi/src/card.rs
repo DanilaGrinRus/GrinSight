@@ -18,6 +18,16 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
         "read" => read(text(args, "text")?, testnet()?),
         "review" => review(said()?, testnet()?, false).ok_or("card_unreadable"),
         "move" => movement(said()?, testnet()?).ok_or("card_unreadable"),
+        // an ordinary card with a code for so many requests, as the wallet issued it
+        "limited" => {
+            let issued = said()?.get("issued").ok_or("card_unavailable")?;
+            let code = issued.get("code").and_then(Value::as_str).filter(|code| token(code)).ok_or("card_unavailable")?;
+            let card = contact_card::card_text(text(args, "name")?, text(args, "npub")?, text(args, "address")?, testnet()?).ok_or("card_unavailable")?;
+            let link = format!("{card}&invite={code}");
+            // what cannot be read back is not given out
+            if contact_card::paste(&link, testnet()?).ok().and_then(|card| card.invite).as_deref() != Some(code) { return Err("card_unavailable"); }
+            Ok(json!(link))
+        }
         "mine" => mine(said()?, flag(args, "public")).ok_or("card_unavailable"),
         "people" => people(said()?).ok_or("card_unreadable"),
         "routes" => routes(said()?, text(args, "id")?).ok_or("card_unreadable"),
@@ -307,6 +317,15 @@ mod tests {
         assert_eq!((old["name"].as_str(), old["npub"].as_str(), old["invite"].as_str().map(str::len)), (Some("Anna"), Some(NPUB), Some(32)));
         assert_eq!(ask_read("hello"), Err("not_a_card"));
         Ok(())
+    }
+
+    #[test]
+    fn a_card_with_a_code_reads_back() {
+        let made = |code: &str| ask("card.limited", json!({ "network": "main", "name": "Ada", "npub": fly_safe_display::npub_of_key(&[1; 32]), "address": "", "answer": { "issued": { "id": "x", "code": code } } }));
+        let code = "ab".repeat(16);
+        let link = made(&code).unwrap_or(Value::Null);
+        assert_eq!(ask("card.read", json!({ "network": "main", "text": link })).map(|card| card["invite"].clone()), Ok(json!(code)));
+        assert_eq!(made("short"), Err("card_unavailable"));
     }
 
     #[test]

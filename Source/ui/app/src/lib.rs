@@ -44,6 +44,7 @@ mod secret_clipboard;
 mod wallets;
 mod profile_settings;
 mod words;
+mod book_text;
 mod commands;
 mod recognise;
 #[cfg(test)]

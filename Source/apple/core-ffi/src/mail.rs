@@ -11,6 +11,12 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
         "status" => status(args.get("status").cloned().ok_or("bad_call")?),
         "configure" => mail::configure_route(text(args, "route")?, flag(args, "enabled"), said("listen"), said("advertise")).ok_or("addresses"),
         "invitation" => Ok(json!(mail::signed_invite(text(args, "text")?.trim()))),
+        // where the wallet of a signed invitation is reached: read before it is taken
+        "offer" => {
+            let card = text(args, "text")?.trim();
+            if !mail::signed_invite(card) { return Err("invitation"); }
+            Ok(json!(mail::card_destinations(card)))
+        }
         "issued" => {
             let card = text(args, "card")?;
             if !mail::issued_for(card, text(args, "route")?) { return Err("invitation"); }

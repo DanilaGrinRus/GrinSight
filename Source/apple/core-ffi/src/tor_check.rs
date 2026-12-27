@@ -46,6 +46,16 @@ pub(crate) fn answer(name: &str, args: &Value) -> Answer {
         "own" => own(args),
         "keep" => keep(args),
         "webtunnel" => webtunnel(args),
+        // the lines of a way one by one, each by a name that gives nothing private away
+        "list" => Ok(Value::Array(lines(mode(text(args, "way")?).ok_or("bad_call")?, text(args, "lines")?).into_iter().map(|line| json!({ "label": label(&line), "line": line })).collect())),
+        "measure" => measure(args),
+        "measured" => Ok(MEASURE.lock().map_err(|_| "internal")?.as_ref().map_or(json!({ "phase": "none" }), |job| {
+            job.said.lock().ok().and_then(|said| said.clone()).unwrap_or_else(|| json!({ "phase": "running", "seconds": job.began.elapsed().as_secs() }))
+        })),
+        "measure_stop" => {
+            *MEASURE.lock().map_err(|_| "internal")? = None;
+            Ok(Value::Null)
+        }
         _ => Err("unknown_call"),
     }
 }
@@ -458,6 +468,142 @@ fn probe(check: &Check, state: &Path, cache: &Path, bridges: &Path, seconds: u64
     }
 }
 
+// ----- how fast one bridge or each relay answers. The route in use stays.
+
+/// One measurement at a time; a dropped one tells its thread to end.
+struct Measure { stop: Arc<AtomicBool>, began: Instant, said: Arc<Mutex<Option<Value>>> }
+
+static MEASURE: Mutex<Option<Measure>> = Mutex::new(None);
+
+impl Drop for Measure {
+    fn drop(&mut self) { self.stop.store(true, Ordering::Release); }
+}
+
+fn lines(mode: Mode, own: &str) -> Vec<String> {
+    match mode {
+        Mode::Obfs4 => tor::built_in("obfs4"),
+        Mode::Snowflake => tor::built_in("snowflake"),
+        Mode::Meek => tor::built_in("meek"),
+        Mode::WebTunnel | Mode::Own => tor::bridge_lines(own).take(tor::MAX_LINES).map(str::to_owned).collect(),
+        Mode::Direct => Vec::new(),
+    }
+}
+
+/// The kind of a bridge and its address: never a fingerprint, a certificate or
+/// the page of a WebTunnel.
+fn label(line: &str) -> String {
+    let mut words = line.split_ascii_whitespace().filter(|word| *word != "Bridge");
+    let first = words.next().unwrap_or_default();
+    let address = first.parse::<std::net::SocketAddr>().ok().or_else(|| words.next()?.parse().ok());
+    let kind = match first { "webtunnel" => "WebTunnel", "snowflake" => "Snowflake", "meek_lite" => "meek", "obfs4" => "obfs4", _ => "Tor" };
+    address.map_or_else(|| kind.into(), |address| format!("{kind} · {address}"))
+}
+
+/// `line`: one bridge, timed by a real handshake with a Grin node through it
+/// alone; without it, each relay in use over the route in use.
+fn measure(args: &Value) -> Answer {
+    let scratch = crate::place::settings_folder(args)?;
+    let mut route = Route::read(args.get("status").ok_or("bad_call")?, text(args, "network")?).ok_or("connection")?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let said = Arc::new(Mutex::new(None));
+    let job = Measure { stop: stop.clone(), began: Instant::now(), said: said.clone() };
+    let work: Box<dyn FnOnce() -> Value + Send> = if let Some(line) = args.get("line").and_then(Value::as_str) {
+        let line_mode = if line.trim_start().starts_with("webtunnel") { Mode::WebTunnel } else { Mode::Own };
+        let recipe = tor::file_text(line_mode, line).map_err(code)?;
+        let chain = crate::place::path(args, "chain")?;
+        if !chain.is_file() { return Err("no_chain"); }
+        // only the network of Grin is asked: no relay learns of a trial
+        route.relays = Vec::new();
+        let seconds = budget(if tor::starts_slowly(&recipe) { Mode::Snowflake } else { line_mode });
+        let check = Check { chain, transport: None, scratch, route, chosen: None, kept: None, ways: VecDeque::new(), download: false, tor_up: false };
+        Box::new(move || {
+            let shared = Shared::default();
+            let shared = Arc::new(shared);
+            let watched = shared.clone();
+            let ended = Arc::new(AtomicBool::new(false));
+            let over = ended.clone();
+            // the probe looks at its own flag, which follows the one of this measurement
+            let _ = std::thread::Builder::new().name("measure-stop".into()).spawn(move || {
+                while !over.load(Ordering::Acquire) {
+                    if stop.load(Ordering::Acquire) { watched.stop.store(true, Ordering::Release); return; }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            });
+            let began = Instant::now();
+            let found = one_bridge(&check, &recipe, seconds, &shared);
+            ended.store(true, Ordering::Release);
+            let ms = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
+            match found {
+                Ok(true) => json!({ "phase": "bridge", "ms": ms }),
+                Ok(false) => json!({ "phase": "bridge", "ms": null, "why": "no_reply" }),
+                Err(Stop::Program) => json!({ "phase": "bridge", "ms": null, "why": "bridge_program" }),
+                Err(Stop::Why(_)) => json!({ "phase": "bridge", "ms": null, "why": "setup" }),
+            }
+        })
+    } else {
+        let transport = crate::place::path(args, "transport")?;
+        if !transport.is_file() { return Err("no_transport"); }
+        let status = args.get("status").ok_or("bad_call")?;
+        let relays = addresses(status.get("probe_relays").ok_or("connection")?, MAX_RELAYS).ok_or("connection")?;
+        let direct = route.way == "direct" || flag(status, "nostr_direct");
+        if !flag(status, "nostr_enabled") || relays.is_empty() || route.way == "pending" { return Err("not_connected"); }
+        let seconds = if direct { 30 } else { budget(route.mode.ok_or("connection")?) };
+        Box::new(move || relay_times(&transport, &scratch, &route.bridges, &relays, direct, seconds, &stop)
+            .map_or_else(|| json!({ "phase": "relays", "rows": null }), |rows| json!({ "phase": "relays", "rows": rows })))
+    };
+    let mut held = MEASURE.lock().map_err(|_| "internal")?;
+    *held = None;
+    std::thread::Builder::new().name("measure".into()).spawn(move || {
+        let done = work();
+        if let Ok(mut said) = said.lock() { *said = Some(done); }
+    }).map_err(|_| "internal")?;
+    *held = Some(job);
+    Ok(Value::Null)
+}
+
+/// A Tor of its own, with nothing kept from other checks: the time is honest.
+fn one_bridge(check: &Check, recipe: &str, seconds: u64, shared: &Shared) -> Result<bool, Stop> {
+    private_dirs(&check.scratch)?;
+    let state = tempfile::Builder::new().prefix("grinsight-bridge-").tempdir_in(&check.scratch)?;
+    let file = state.path().join(tor::FILE);
+    fs::write(&file, recipe.as_bytes())?;
+    Ok(probe(check, state.path(), &state.path().join("cache"), &file, seconds, shared)?.node)
+}
+
+fn relay_times(program: &Path, scratch: &Path, bridges: &str, relays: &[String], direct: bool, seconds: u64, stop: &AtomicBool) -> Option<Vec<Value>> {
+    private_dirs(scratch).ok()?;
+    let state = tempfile::Builder::new().prefix("grinsight-relays-").tempdir_in(scratch).ok()?;
+    let (file, list) = (state.path().join(tor::FILE), state.path().join("relays"));
+    fs::write(&file, if direct { "" } else { bridges }).ok()?;
+    fs::write(&list, relays.join("\n")).ok()?;
+    let seconds_said = seconds.to_string();
+    let mode = if direct { "measure-direct-relays" } else { "measure-tor-relays" };
+    let mut probe = Probe::start(program, &[OsStr::new(mode), state.path().as_os_str(), file.as_os_str(), OsStr::new(&seconds_said)], &list, state.path().join("results"), false).ok()?;
+    let began = Instant::now();
+    while !stop.load(Ordering::Acquire) && began.elapsed() < Duration::from_secs(seconds.saturating_add(30)) {
+        if let Some(status) = probe.child.try_wait().ok()? {
+            if !status.success() { return None; }
+            let mut said = String::new();
+            File::open(&probe.receipt).ok()?.take(256).read_to_string(&mut said).ok()?;
+            return Some(times(&said, relays));
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    None
+}
+
+/// Lines of `bit ms`: which relay of the list, and how long its handshake
+/// took; 0 for one that did not answer.
+fn times(said: &str, relays: &[String]) -> Vec<Value> {
+    said.lines().filter_map(|line| {
+        let (bit, ms) = line.split_once(' ')?;
+        let (bit, ms) = (bit.parse::<u16>().ok()?, ms.parse::<u64>().ok()?);
+        if !bit.is_power_of_two() || ms > 300_000 { return None; }
+        let url = relays.get(bit.trailing_zeros() as usize)?;
+        Some(json!({ "url": url, "ms": (ms > 0).then_some(ms) }))
+    }).collect()
+}
+
 // ----- the bridges
 
 fn code(error: OwnError) -> &'static str {
@@ -659,5 +805,15 @@ mod tests {
         assert_eq!(fs::read_to_string(root.path().join("tor-bridges.txt"))?, "# GrinSight: webtunnel\nx\n");
         assert_eq!(ask("tor.keep", json!({"profile": profile, "bridges": "a\0b"})), Err("bad_call"));
         Ok(())
+    }
+
+    #[test]
+    fn a_bridge_is_named_without_its_secrets_and_a_relay_by_its_place() {
+        let line = "Bridge obfs4 192.0.2.7:443 0123456789ABCDEF0123456789ABCDEF01234567 cert=secret iat-mode=0";
+        assert_eq!(label(line), "obfs4 · 192.0.2.7:443");
+        assert_eq!(label("webtunnel 192.0.2.8:443 AA url=https://a.example/secret"), "WebTunnel · 192.0.2.8:443");
+        let relays = ["wss://a.example".to_owned(), "wss://b.example".to_owned()];
+        assert_eq!(times("1 250\n2 0\n4 9\n3 9\nx\n", &relays), [json!({ "url": "wss://a.example", "ms": 250 }), json!({ "url": "wss://b.example", "ms": null })]);
+        assert_eq!(answer("measured", &json!({})), Ok(json!({ "phase": "none" })));
     }
 }

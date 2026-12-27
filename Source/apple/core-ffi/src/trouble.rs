@@ -111,7 +111,7 @@ impl Memory {
         if offline { current.push(Trouble { kind: Kind::OfflineConnection, detail: String::new() }); }
         if is(args, "/fallback") { current.push(Trouble { kind: Kind::RelayProbeFallback, detail: String::new() }); }
         self.journal.note_observed(now, &current, &signs);
-        self.watch_moves(now, &signs, args.pointer("/checkpoint/peer_discovery"));
+        self.watch_moves(now, &signs, args.pointer("/checkpoint/peer_discovery"), args.get("services").unwrap_or(&Value::Null));
         let named = |trouble: &Trouble| {
             let since = matches!(trouble.kind, Kind::NoPeers | Kind::AddressQuiet | Kind::SyncStalled).then(|| trouble.detail.parse::<u64>().ok()).flatten();
             json!({ "kind": trouble.kind.code(), "detail": if since.is_some() { "" } else { trouble.detail.as_str() }, "since": since })
@@ -139,7 +139,7 @@ impl Memory {
 
     /// One line for each change of a part, the last state of which is compared
     /// even when another part changed in between.
-    fn watch_moves(&mut self, now: u64, signs: &Signs, peers: Option<&Value>) {
+    fn watch_moves(&mut self, now: u64, signs: &Signs, peers: Option<&Value>, services: &Value) {
         if !signs.answered { return; }
         let process = |part: &Helper| match part.phase.as_str() {
             _ if !part.configured => "off",
@@ -161,12 +161,32 @@ impl Memory {
             format!("{}/{} · {}", count(peers, "/connected").unwrap_or(0), count(peers, "/known").unwrap_or(0), if is(peers, "/tor") { "Tor" } else { "IP" })
         }).unwrap_or_default();
         let nodes = match signs.peers { Some((0, _)) => "working", Some(_) => "ready", None => "" };
-        for (part, tone) in [("chain", process(&chain)), ("messages", if signs.nostr_off { "off" } else { process(&signs.transport) }), ("address", tor), ("nodes", nodes)] {
+        for (part, tone) in [("chain", process(&chain)), ("messages", if signs.nostr_off { "off" } else { process(&signs.transport) }), ("address", tor), ("nodes", nodes),
+            ("board", service(services.get("board"))), ("exchange", service(services.get("exchange"))), ("mail", mail(services.get("mail")))] {
             if tone.is_empty() || self.moves.iter().rev().find(|step| step.part == part).is_some_and(|step| step.tone == tone) { continue; }
             self.moves.push(Move { at: now, part, tone, detail: route(part) });
             if self.moves.len() > MOVES { self.moves.remove(0); }
         }
     }
+}
+
+/// The board or the exchange, by its own status; empty while it is not known.
+fn service(status: Option<&Value>) -> &'static str {
+    let Some(status) = status.filter(|status| status.is_object() && is(status, "/available")) else { return "" };
+    if !is(status, "/enabled") { return "off"; }
+    match status.get("phase").and_then(Value::as_str).unwrap_or_default() {
+        "ready" => "ready",
+        "starting" | "consent" => "working",
+        "" => "",
+        _ => "trouble",
+    }
+}
+
+fn mail(status: Option<&Value>) -> &'static str {
+    let Some(status) = status.filter(|status| status.is_object()) else { return "" };
+    if !is(status, "/enabled") { return "off"; }
+    if status.get("problem").and_then(Value::as_str).is_some_and(|said| !said.is_empty()) { return "trouble"; }
+    if status.get("route").and_then(Value::as_str) == Some("i2p") && status.get("i2p_state").and_then(Value::as_str) != Some("ready") { "working" } else { "ready" }
 }
 
 #[cfg(test)]
@@ -187,6 +207,17 @@ mod tests {
         let seen = memory.look(10, &args(10, json!({ "status": status, "onion": { "phase": "failed" } })));
         assert_eq!((seen["active"].as_u64(), &seen["headline"], seen["entries"].as_array().map(Vec::len)), (Some(0), &Value::Null, Some(0)));
         assert!(seen["moves"].as_array().is_some_and(|moves| moves.iter().any(|step| step["part"] == "address" && step["tone"] == "off")));
+    }
+
+    #[test]
+    fn services_have_a_history_too() {
+        let mut memory = Memory::default();
+        let with = |phase: &str| args(1, json!({ "services": { "board": { "available": true, "enabled": true, "phase": phase }, "exchange": { "available": true, "enabled": false }, "mail": null } }));
+        memory.look(1, &with("starting"));
+        memory.look(2, &with("ready"));
+        let seen = memory.look(3, &with("ready"));
+        let of = |part: &str| seen["moves"].as_array().into_iter().flatten().filter(|step| step["part"] == part).filter_map(|step| step["tone"].as_str()).collect::<Vec<_>>();
+        assert_eq!((of("board"), of("exchange"), of("mail")), (vec!["ready", "working"], vec!["off"], vec![]));
     }
 
     #[test]

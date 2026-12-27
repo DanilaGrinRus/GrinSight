@@ -35,12 +35,17 @@ mod tor;
 #[allow(dead_code)]
 #[path = "../../../ui/app/src/contact_card.rs"]
 mod contact_card;
+#[allow(dead_code)]
+#[path = "../../../ui/app/src/book_text.rs"]
+mod book_text;
 #[path = "../../../ui/app/src/own_nodes.rs"]
 mod own_nodes;
 #[allow(dead_code, clippy::indexing_slicing, clippy::string_slice)]
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
 
+mod board;
+mod book;
 mod calls;
 mod card;
 mod exchange;
