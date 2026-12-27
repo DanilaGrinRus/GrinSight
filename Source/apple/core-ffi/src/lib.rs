@@ -38,6 +38,7 @@ mod contact_card;
 
 mod calls;
 mod card;
+mod exchange;
 mod helper;
 mod place;
 mod release;

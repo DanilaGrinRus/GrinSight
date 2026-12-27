@@ -86,7 +86,10 @@ fn every_method_of_the_swiftui_window_is_known() -> TestResult {
     let mut lost = Vec::new();
     for method in &methods {
         // asked with nothing in it: a known method refuses that or does no harm here
-        if unknown(&host.call(method, json!({}))?) { lost.push(method.clone()); }
+        // the exchange has these only for somebody who is signed in, and says "not found" otherwise
+        let signed_in_only = method.strip_prefix("host.exchange.")
+            .is_some_and(|name| include_str!("../../src/exchange.rs").contains(&format!("\"{name}\" if self.signed_in =>")));
+        if !signed_in_only && unknown(&host.call(method, json!({}))?) { lost.push(method.clone()); }
         if *host.ok("host.status", json!({}))?.get_or_null("profile") != "unlocked" {
             host.ok("host.unlock", json!({"password": PASS}))?;
         }

@@ -2,34 +2,7 @@
 //! Orders and funding requests remain in the controller.
 use super::*;
 
-pub(super) fn safe_decimal(value: &str) -> Option<&str> {
-    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
-    if value.len() > 32
-        || whole.is_empty()
-        || (value.contains('.') && fraction.is_empty())
-        || !whole.bytes().all(|byte| byte.is_ascii_digit())
-        || !fraction.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return None;
-    }
-    Some(value)
-}
-
-pub(super) fn safe_asset(value: &str) -> Option<&str> {
-    (!value.is_empty()
-        && value.len() <= 12
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit()))
-    .then_some(value)
-}
-
-pub(super) fn market_name(value: &str) -> Option<&str> {
-    let (base, quote) = value.split_once('-')?;
-    safe_asset(base)?;
-    safe_asset(quote)?;
-    (base == "GRIN" && quote != "GRIN").then_some(value)
-}
+pub(super) use fly_ui_rules::market::{fresh_book, market_name, safe_asset, safe_decimal};
 
 pub(super) fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<ExchangeQuote> {
     let market = market_name(field(value, "name"))?;
@@ -83,12 +56,6 @@ pub(super) fn quote(value: &Value, detail: Option<&Value>, now: u64) -> Option<E
         ask: shown("best_ask").into(),
         checked: checked_at.map(crate::sync::clock).unwrap_or_default().into(),
     })
-}
-
-// Allow one minute between public reads plus time for a slow response.
-pub(super) fn fresh_book(detail: &Value, now: u64) -> bool {
-    detail.get("checked_at").and_then(Value::as_u64)
-        .is_some_and(|at| at != 0 && at <= now && now.saturating_sub(at) <= 90)
 }
 
 /// Fills the tables of the market the owner is looking at: the chosen one,

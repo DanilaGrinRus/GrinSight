@@ -1,0 +1,352 @@
+//! The exchange's numbers: prices, the order book, what an order comes to.
+//! Text in, text out, in whole steps of twelve places. A share of the funds is
+//! cut, a cost is taken up to the next step. Nothing here sends an order. The exchange and the wallet process have
+//! their own checks of what the owner confirms.
+use serde_json::Value;
+
+/// The exchange pipe carries amounts with twelve places.
+const PLACES: usize = 12;
+const SCALE: u128 = 1_000_000_000_000;
+/// Levels shown on each side of the book.
+const LEVELS: usize = 12;
+const TRADES: usize = 30;
+/// The price line is drawn in a box of this width.
+pub const LINE_WIDTH: u128 = 600;
+const LINE_TOP: u128 = 6;
+const LINE_ROOM: u128 = 68;
+/// The height of that box.
+pub const LINE_HEIGHT: u128 = 80;
+
+/// One level of the book, as text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Level {
+    /// The price of one GRIN.
+    pub price: String,
+    /// GRIN at this price.
+    pub qty: String,
+    /// What everything up to this level costs.
+    pub sum: String,
+    /// The depth up to this level, in thousandths of the deeper side.
+    pub share: i32,
+}
+
+/// The order book of one market.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Book {
+    /// Farthest from the last price first, as the book is read downwards.
+    pub asks: Vec<Level>,
+    /// Nearest to the last price first.
+    pub bids: Vec<Level>,
+    /// The share of the buy side in the whole book, in thousandths.
+    pub buy_share: i32,
+}
+
+/// One trade on the exchange.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trade {
+    /// In seconds.
+    pub time: u64,
+    /// GRIN was bought.
+    pub buy: bool,
+    /// The price of one GRIN.
+    pub price: String,
+    /// GRIN traded.
+    pub qty: String,
+}
+
+/// The newest trades, and the points of a price line: the oldest on the left.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tape {
+    /// The newest first.
+    pub rows: Vec<Trade>,
+    /// Points inside [`LINE_WIDTH`] by [`LINE_HEIGHT`], from the top left corner.
+    pub line: Vec<(u128, u128)>,
+}
+
+fn field<'a>(value: &'a Value, key: &str) -> &'a str { value.get(key).and_then(Value::as_str).unwrap_or_default() }
+
+/// A plain decimal number of the exchange, or nothing.
+pub fn safe_decimal(value: &str) -> Option<&str> {
+    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
+    if value.len() > 32
+        || whole.is_empty()
+        || (value.contains('.') && fraction.is_empty())
+        || !whole.bytes().all(|byte| byte.is_ascii_digit())
+        || !fraction.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    Some(value)
+}
+
+/// The short name of an asset, or nothing.
+pub fn safe_asset(value: &str) -> Option<&str> {
+    (!value.is_empty()
+        && value.len() <= 12
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit()))
+    .then_some(value)
+}
+
+/// A market of GRIN against another asset, or nothing.
+pub fn market_name(value: &str) -> Option<&str> {
+    let (base, quote) = value.split_once('-')?;
+    safe_asset(base)?;
+    safe_asset(quote)?;
+    (base == "GRIN" && quote != "GRIN").then_some(value)
+}
+
+fn units(value: &str) -> Option<u128> {
+    let value = safe_decimal(value)?;
+    let (whole, fraction) = value.split_once('.').unwrap_or((value, ""));
+    let pad = PLACES.checked_sub(fraction.len())?;
+    format!("{whole}{fraction}{}", "0".repeat(pad)).parse().ok()
+}
+
+fn grouped(whole: &str) -> String {
+    let mut out = String::new();
+    for (index, digit) in whole.chars().enumerate() {
+        let left = whole.len().saturating_sub(index);
+        if index > 0 && left.checked_rem(3) == Some(0) {
+            out.push('\u{202f}');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+/// Units as text with exactly `keep` places: cut, never rounded up.
+fn fixed(units: u128, keep: usize, group: bool) -> String {
+    let whole = units.checked_div(SCALE).unwrap_or(0).to_string();
+    let rest = units.checked_rem(SCALE).unwrap_or(0);
+    let fraction = format!("{rest:012}");
+    let shown = fraction.get(..keep.min(PLACES)).unwrap_or("");
+    let whole = if group { grouped(&whole) } else { whole };
+    if shown.is_empty() {
+        whole
+    } else {
+        format!("{whole}.{shown}")
+    }
+}
+
+fn needed(units: u128) -> usize {
+    let rest = units.checked_rem(SCALE).unwrap_or(0);
+    format!("{rest:012}").trim_end_matches('0').len()
+}
+
+/// Places a price of this market is shown with: eight for BTC, as on the
+/// exchange, otherwise as many as its prices need, from four to eight.
+fn price_places(asset: &str, prices: impl Iterator<Item = u128>) -> usize {
+    if asset == "BTC" {
+        return 8;
+    }
+    prices.map(needed).max().unwrap_or(0).clamp(4, 8)
+}
+
+/// A price of the market as plain text that can go back into a form.
+pub fn price_text(value: &str, asset: &str) -> Option<String> {
+    let price = units(value)?;
+    Some(fixed(price, price_places(asset, [price].into_iter()), false))
+}
+
+fn quantity(units: u128) -> String {
+    fixed(units, 3, true)
+}
+
+fn thousandths(part: u128, whole: u128) -> i32 {
+    let share = part
+        .checked_mul(1_000)
+        .and_then(|value| value.checked_div(whole))
+        .unwrap_or(0)
+        .min(1_000);
+    i32::try_from(share).unwrap_or(0)
+}
+
+fn levels(detail: &Value, key: &str) -> Vec<(u128, u128)> {
+    detail
+        .get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(1_000)
+        .filter_map(|level| Some((units(field(level, "price"))?, units(field(level, "qty"))?)))
+        .filter(|(price, qty)| *price > 0 && *qty > 0)
+        .collect()
+}
+
+fn total(levels: &[(u128, u128)]) -> u128 {
+    levels
+        .iter()
+        .fold(0u128, |sum, (_, qty)| sum.saturating_add(*qty))
+}
+
+fn rows(levels: &[(u128, u128)], places: usize, widest: u128) -> Vec<Level> {
+    let mut held = 0u128;
+    let mut cost = Some(0u128);
+    levels
+        .iter()
+        .take(LEVELS)
+        .map(|(price, qty)| {
+            held = held.saturating_add(*qty);
+            cost = cost.and_then(|sum| {
+                price
+                    .checked_mul(*qty)?
+                    .checked_div(SCALE)?
+                    .checked_add(sum)
+            });
+            Level {
+                price: fixed(*price, places, false),
+                qty: quantity(*qty),
+                sum: cost
+                    .map(|sum| fixed(sum, places, false))
+                    .unwrap_or_default(),
+                share: thousandths(held, widest),
+            }
+        })
+        .collect()
+}
+
+/// The book as `host.exchange.market` gave it; `None` for an empty one.
+pub fn book(detail: &Value, asset: &str) -> Option<Book> {
+    let asks = levels(detail, "asks");
+    let bids = levels(detail, "bids");
+    if asks.is_empty() && bids.is_empty() {
+        return None;
+    }
+    let places = price_places(asset, asks.iter().chain(&bids).map(|(price, _)| *price));
+    let near = |side: &[(u128, u128)]| total(side.get(..LEVELS.min(side.len())).unwrap_or(side));
+    let widest = near(&asks).max(near(&bids));
+    let mut ask_rows = rows(&asks, places, widest);
+    ask_rows.reverse();
+    let bought = total(&bids);
+    Some(Book {
+        asks: ask_rows,
+        bids: rows(&bids, places, widest),
+        buy_share: thousandths(bought, bought.saturating_add(total(&asks))),
+    })
+}
+
+fn line(prices: &[u128]) -> Vec<(u128, u128)> {
+    let (Some(low), Some(high)) = (prices.iter().min(), prices.iter().max()) else { return Vec::new() };
+    let Some(steps) = u128::try_from(prices.len()).ok().and_then(|count| count.checked_sub(1)).filter(|steps| *steps > 0) else { return Vec::new() };
+    let spread = high.saturating_sub(*low);
+    prices.iter().enumerate().map(|(index, price)| {
+        let across = u128::try_from(index).ok().and_then(|index| index.checked_mul(LINE_WIDTH)).and_then(|value| value.checked_div(steps)).unwrap_or(0);
+        let below = high.saturating_sub(*price).checked_mul(LINE_ROOM).and_then(|value| value.checked_div(spread))
+            .unwrap_or(LINE_ROOM.checked_div(2).unwrap_or(0));
+        (across, LINE_TOP.saturating_add(below))
+    }).collect()
+}
+
+/// The newest trades as `host.exchange.market` gave them.
+pub fn tape(detail: &Value, asset: &str) -> Tape {
+    let trades: Vec<(u64, bool, u128, u128)> = detail
+        .get("trades")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .take(TRADES)
+        .filter_map(|trade| {
+            let side = match field(trade, "side") {
+                "buy" => true,
+                "sell" => false,
+                _ => return None,
+            };
+            let time = trade.get("time").and_then(Value::as_u64)?;
+            Some((
+                time,
+                side,
+                units(field(trade, "price"))?,
+                units(field(trade, "qty"))?,
+            ))
+        })
+        .filter(|(time, _, price, qty)| *time > 0 && *price > 0 && *qty > 0)
+        .collect();
+    let places = price_places(asset, trades.iter().map(|(_, _, price, _)| *price));
+    let rows = trades
+        .iter()
+        .map(|(time, buy, price, qty)| {
+            Trade {
+                time: *time,
+                buy: *buy,
+                price: fixed(*price, places, false),
+                qty: quantity(*qty),
+            }
+        })
+        .collect();
+    let oldest_first: Vec<u128> = trades.iter().rev().map(|(_, _, price, _)| *price).collect();
+    Tape {
+        rows,
+        line: line(&oldest_first),
+    }
+}
+
+/// What an order of this price and quantity costs or brings, in the quote
+/// asset. Empty until both numbers are valid.
+pub fn order_total(price: &str, quantity: &str, asset: &str) -> String {
+    let total = units(price)
+        .zip(units(quantity))
+        .and_then(|(price, quantity)| price.checked_mul(quantity)?.checked_add(SCALE - 1)?.checked_div(SCALE));
+    total
+        // Match LimitOrder::total. A total may need more places than the unit price.
+        .map(|total| fixed(total, needed(total).max(price_places(asset, [total].into_iter())), false))
+        .unwrap_or_default()
+}
+
+/// The quantity that spends this share of the funds: GRIN when selling, the
+/// quote asset at this price when buying. Cut to six places, never rounded up.
+pub fn order_part(funds: &str, percent: i32, price: &str, buy: bool) -> String {
+    let part = units(funds)
+        .zip(u128::try_from(percent).ok())
+        .filter(|(_, percent)| (1..=100).contains(percent))
+        .and_then(|(funds, percent)| funds.checked_mul(percent)?.checked_div(100));
+    let quantity = if buy {
+        part.zip(units(price))
+            .and_then(|(funds, price)| funds.checked_mul(SCALE)?.checked_div(price))
+    } else {
+        part
+    };
+    let Some(quantity) = quantity.filter(|quantity| *quantity > 0) else {
+        return String::new();
+    };
+    let text = fixed(quantity, 6, false);
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// Whether a book read at `checked_at` may still be shown: a minute between
+/// two reads, and time for a slow answer.
+pub fn fresh_book(detail: &Value, now: u64) -> bool {
+    detail.get("checked_at").and_then(Value::as_u64).is_some_and(|at| at != 0 && at <= now && now.saturating_sub(at) <= 90)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_share_never_exceeds_the_funds_and_a_cost_is_never_shown_too_low() {
+        assert_eq!(order_part("0.000081", 100, "0.00000028", true), "289.285714");
+        assert_eq!(order_total("0.00000028", "289.285714", "BTC"), "0.00008100");
+        assert_eq!((order_part("1", 101, "", false), order_part("x", 50, "", false)), (String::new(), String::new()));
+        for odd in ["", ".5", "1.", "-1", "1e3", "1,5", "0.1234567890123"] { assert_eq!(order_total(odd, "1", "BTC"), "", "{odd}"); }
+    }
+
+    #[test]
+    fn an_old_book_and_an_unknown_market_are_not_shown() {
+        assert!(fresh_book(&json!({"checked_at": 100}), 190) && !fresh_book(&json!({"checked_at": 100}), 191));
+        assert!(!fresh_book(&json!({"checked_at": 100}), 99) && !fresh_book(&json!({}), 1));
+        assert_eq!(market_name("GRIN-BTC"), Some("GRIN-BTC"));
+        for odd in ["BTC-GRIN", "GRIN-GRIN", "GRIN", "GRIN-btc", "GRIN-BTC-X"] { assert_eq!(market_name(odd), None, "{odd}"); }
+    }
+
+    #[test]
+    fn the_line_goes_from_the_oldest_trade_to_the_newest() {
+        let detail = json!({"trades": [{"time": 3, "side": "buy", "price": "3", "qty": "1"}, {"time": 2, "side": "sell", "price": "1", "qty": "1"}, {"time": 1, "side": "sideways", "price": "1", "qty": "1"}]});
+        let tape = tape(&detail, "USDT");
+        assert_eq!((tape.rows.len(), tape.line), (2, vec![(0, 74), (600, 6)]));
+        let one = json!({"trades": [{"time": 3, "side": "buy", "price": "3", "qty": "1"}]});
+        assert!(super::tape(&one, "USDT").line.is_empty());
+    }
+}

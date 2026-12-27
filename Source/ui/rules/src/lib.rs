@@ -22,6 +22,7 @@ pub mod channel;
 pub mod commands;
 pub mod coverage;
 pub mod launch;
+pub mod market;
 pub mod payment;
 pub mod recognise;
 pub mod send;
