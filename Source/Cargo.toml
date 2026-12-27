@@ -125,6 +125,11 @@ incremental = false
 debug = 0
 codegen-units = 256
 
+[profile.dev.package.fly-ui-window-app]
+incremental = false
+debug = 0
+codegen-units = 256
+
 [profile.release]
 overflow-checks = true
 
