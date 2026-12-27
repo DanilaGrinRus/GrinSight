@@ -1,0 +1,323 @@
+//! Where the wallet's files are and how its process is started, by the very
+//! files the Slint window uses (`app_layout.rs`, `wallets.rs`). Nothing here
+//! opens a wallet, reads a key or talks to the network.
+
+use crate::calls::{text, Answer};
+use crate::{app_layout, wallets};
+use fly_ui_rules::launch::chosen_args;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// The relay a copy uses for messages until the owner picks another.
+const DEFAULT_RELAY: &str = "wss://relay.floonet.dev";
+const BRIDGES: &str = "tor-bridges.txt";
+const SETTINGS: &str = "ui.txt";
+/// What this window may write among the settings it shares with the other one.
+const SHARED: &[&str] = &["lang", "tint", "received", "gather", "delivery", "auto-finalize-contacts", "notices", "tor", "nostr", "direct", "view", "welcome"];
+/// Kept inside the wallet's own folder, once it is open.
+const PERSONAL: &[&str] = &["history-hidden", "copy-checked", "card-name", "ip-notice"];
+/// The reminder of a password change whose answer was lost.
+const PASSWORD_MARK: &str = "password-change-pending";
+
+pub(crate) fn answer(name: &str, args: &Value) -> Answer {
+    match name {
+        "open" => open(args),
+        "wallets" => wallet_list(args),
+        "choose" => {
+            wallets::choose(&first(args)?, slot(args)?).map_err(|_| "not_saved")?;
+            wallet_list(args)
+        }
+        "name" => {
+            wallets::rename(&first(args)?, slot(args)?, text(args, "name")?).map_err(|_| "not_saved")?;
+            wallet_list(args)
+        }
+        "launch" => launch(args),
+        "settings" => settings(&settings_file(&first(args)?)?, args, SHARED),
+        "personal" => settings(&personal_file(args)?, args, PERSONAL),
+        "password_mark" => password_mark(args),
+        _ => Err("unknown_call"),
+    }
+}
+
+fn path(args: &Value, key: &str) -> Result<PathBuf, &'static str> {
+    let path = PathBuf::from(text(args, key)?);
+    if path.is_absolute() { Ok(path) } else { Err("bad_call") }
+}
+
+fn first(args: &Value) -> Result<PathBuf, &'static str> { path(args, "first") }
+
+fn slot(args: &Value) -> Result<u32, &'static str> {
+    args.get("number").and_then(Value::as_u64).and_then(|n| u32::try_from(n).ok())
+        .filter(|n| (1..=wallets::MOST).contains(n)).ok_or("bad_call")
+}
+
+fn shown(path: &Path) -> String { path.to_string_lossy().into_owned() }
+
+/// The arguments for everything switched on, from the programs that are there.
+fn base_args(programs: &Path, profile: &Path, guard: &app_layout::GuardRoots) -> Result<(PathBuf, Vec<String>), &'static str> {
+    let program = |name: &str| {
+        let file = programs.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+        file.is_file().then_some(file)
+    };
+    let host = program("grinsight-host").ok_or("no_host")?;
+    let mut args = vec!["--profile".to_string(), shown(profile)];
+    for (flag, name) in [("--chain", "grinsight-chain"), ("--onion", "grinsight-onion"), ("--transport", "grinsight-mailbox")] {
+        if let Some(file) = program(name) { args.extend([flag.to_string(), shown(&file)]); }
+    }
+    if args.iter().any(|a| a == "--transport") { args.extend(["--relay".to_string(), DEFAULT_RELAY.to_string()]); }
+    args.extend(["--guard-dir".to_string(), shown(&guard.primary)]);
+    if let Some(previous) = &guard.previous {
+        args.extend(["--previous-guard-dir".to_string(), shown(previous)]);
+    }
+    Ok((host, args))
+}
+
+/// `programs`: the folder with the wallet's programs. Decides where the
+/// profile and the guard live, before anything is read or started.
+fn open(args: &Value) -> Answer {
+    let programs = path(args, "programs")?;
+    let os = std::env::consts::OS;
+    let layout = app_layout::desktop(os, true, None).map_err(|_| "layout")?;
+    let mut profile = layout.data.ok_or("layout")?.join("profile");
+    let mut guard = layout.guard;
+    // a folder of wallets the owner brought in and chose in the other window
+    if let Some(selected) = app_layout::ProfileSearch::remembered(os).map_err(|_| "profile_choice")? {
+        profile = selected.profile;
+        guard = selected.guard;
+    }
+    let (host, base) = base_args(&programs, &profile, &guard)?;
+    Ok(json!({
+        "host": shown(&host), "base": base, "first": shown(&profile), "number": wallets::chosen(&profile),
+        "folder": profile.parent().map(shown),
+        "notice": layout.notice.map(|notice| match notice {
+            app_layout::Notice::Occupied => "occupied",
+            app_layout::Notice::Deferred => "deferred",
+            app_layout::Notice::SharedGuards => "shared_guards",
+        }),
+    }))
+}
+
+fn wallet_list(args: &Value) -> Answer {
+    let first = first(args)?;
+    let names = wallets::names(&first);
+    let list: Vec<Value> = wallets::list(&first).into_iter().map(|slot| json!({
+        "number": slot.number, "network": slot.network, "name": names.get(&slot.number),
+    })).collect();
+    Ok(json!({ "chosen": wallets::chosen(&first), "wallets": list, "free": wallets::free(&first) }))
+}
+
+/// The arguments of the wallet process for one wallet, with the owner's saved
+/// choices about the network in them.
+fn launch(args: &Value) -> Answer {
+    let first = first(args)?;
+    let mut base: Vec<String> = args.get("base").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(Value::as_str).map(str::to_owned).collect();
+    let profile = wallets::folder(&first, slot(args)?).ok_or("bad_call")?;
+    if !wallets::point(&mut base, &profile) { return Err("bad_call"); }
+    if let Some(folder) = profile.parent() {
+        base.extend(["--tor-bridges".to_string(), shown(&folder.join(BRIDGES))]);
+    }
+    // the choices about the network are not guessed: unreadable is said
+    let saved = read_settings(&settings_file(&first)?).map_err(|_| "settings_unreadable")?;
+    let is = |key: &str, word: &str| lookup(&saved, key) == Some(word);
+    Ok(json!({ "args": chosen_args(&base, is("direct", "on"), is("tor", "off"), is("nostr", "off")), "profile": shown(&profile) }))
+}
+
+fn settings_file(first: &Path) -> Result<PathBuf, &'static str> {
+    first.parent().map(|dir| dir.join(SETTINGS)).ok_or("bad_call")
+}
+
+/// As `profile_settings.rs` of the Slint window has it: the folder is named by
+/// the open wallet itself, never by its number.
+fn personal_file(args: &Value) -> Result<PathBuf, &'static str> {
+    let scope = text(args, "scope")?;
+    let id = scope.strip_prefix("ui-").ok_or("bad_call")?;
+    if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) { return Err("bad_call"); }
+    let file = match text(args, "network")? { "main" => "main.txt", "test" => "test.txt", _ => return Err("bad_call") };
+    Ok(path(args, "profile")?.join(scope).join(file))
+}
+
+fn read_settings(file: &Path) -> io::Result<Vec<String>> {
+    match fs::symlink_metadata(file) {
+        Ok(meta) if !meta.is_file() || meta.len() > 64 * 1024 => Err(io::ErrorKind::InvalidData.into()),
+        Ok(_) => Ok(fs::read_to_string(file)?.lines().map(str::to_owned).collect()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
+}
+
+fn lookup<'a>(lines: &'a [String], key: &str) -> Option<&'a str> {
+    // the last line wins, as for the Slint window
+    lines.iter().rev().find_map(|line| line.trim().split_once('=').filter(|(name, _)| *name == key).map(|(_, value)| value))
+}
+
+/// Reads the settings, and with `set` changes some: a text for a value, null
+/// to take it away. Every line this window does not know is kept.
+fn settings(file: &Path, args: &Value, known: &[&str]) -> Answer {
+    let changes = args.get("set").and_then(Value::as_object);
+    let mut lines = read_settings(file).map_err(|_| "settings_unreadable")?;
+    if let Some(changes) = changes {
+        for (key, value) in changes {
+            let fits = value.as_str().is_none_or(|v| v.len() <= 200 && !v.contains(['\n', '\r', '\0']));
+            if !known.contains(&key.as_str()) || !(value.is_null() || value.is_string()) || !fits { return Err("bad_call"); }
+        }
+        lines = write_settings(file, changes).map_err(|e| if e.kind() == io::ErrorKind::WouldBlock { "busy" } else { "not_saved" })?;
+    }
+    let read: BTreeMap<&str, &str> = known.iter().filter_map(|key| Some((*key, lookup(&lines, key)?))).collect();
+    Ok(json!(read))
+}
+
+/// Under the lock both windows take, against the latest text on disk, whole
+/// or not at all.
+fn write_settings(file: &Path, changes: &serde_json::Map<String, Value>) -> io::Result<Vec<String>> {
+    use io::Write;
+    let folder = file.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    fs::create_dir_all(folder)?;
+    let lock = fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(folder.join("ui.lock"))?;
+    lock.try_lock().map_err(|_| io::Error::from(io::ErrorKind::WouldBlock))?;
+    let mut lines = read_settings(file)?;
+    lines.retain(|line| line.trim().split_once('=').is_none_or(|(key, _)| !changes.contains_key(key)));
+    lines.extend(changes.iter().filter_map(|(key, value)| Some(format!("{key}={}", value.as_str()?))));
+    let mut fresh = tempfile::Builder::new().prefix(".ui-").tempfile_in(folder)?;
+    for line in &lines { writeln!(fresh, "{line}")?; }
+    fresh.as_file().sync_all()?;
+    fresh.persist(file).map_err(|e| e.error)?;
+    #[cfg(unix)]
+    fs::File::open(folder)?.sync_all()?;
+    drop(lock);
+    Ok(lines)
+}
+
+/// `action`: `begin` before a change of the password, `clear` once its answer
+/// is known, `pending` to ask. A lost answer leaves the mark, and the page of
+/// the password says to try the new password first.
+fn password_mark(args: &Value) -> Answer {
+    let profile = path(args, "profile")?;
+    let is_file = |path: &Path| fs::symlink_metadata(path).is_ok_and(|m| m.is_file());
+    if !is_file(&profile.join("profile.json")) { return Err("no_profile"); }
+    let mark = profile.join(PASSWORD_MARK);
+    let pending = fs::symlink_metadata(&mark).is_ok_and(|m| m.is_file() && m.len() == 0);
+    match text(args, "action")? {
+        "pending" => {}
+        "begin" => {
+            let file = tempfile::NamedTempFile::new_in(&profile).map_err(|_| "not_saved")?;
+            file.as_file().sync_all().map_err(|_| "not_saved")?;
+            file.persist_noclobber(&mark).map_err(|_| "not_saved")?;
+            return Ok(json!(true));
+        }
+        "clear" => {
+            if pending { fs::remove_file(&mark).map_err(|_| "not_saved")?; }
+            return Ok(json!(false));
+        }
+        _ => return Err("bad_call"),
+    }
+    Ok(json!(pending))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::calls::ask;
+
+    type Res = Result<(), Box<dyn std::error::Error>>;
+
+    fn wallet(dir: &Path, network: &str) -> io::Result<()> {
+        fs::create_dir_all(dir)?;
+        fs::write(dir.join("profile.json"), format!("{{\"format\":\"grinsight-fly-profile\",\"network\":\"{network}\"}}"))
+    }
+
+    #[test]
+    fn the_process_is_started_with_what_is_there() -> Res {
+        let root = tempfile::tempdir()?;
+        let programs = root.path().join("bin");
+        fs::create_dir(&programs)?;
+        let guard = app_layout::GuardRoots::single(root.path().join("guard"));
+        assert_eq!(base_args(&programs, root.path(), &guard).err(), Some("no_host"));
+        let add = |name: &str| fs::write(programs.join(format!("{name}{}", std::env::consts::EXE_SUFFIX)), b"");
+        add("grinsight-host")?;
+        add("grinsight-chain")?;
+        let (_, args) = base_args(&programs, &root.path().join("profile"), &guard)?;
+        assert!(args.iter().any(|a| a == "--chain") && !args.iter().any(|a| a == "--relay" || a == "--onion"));
+        add("grinsight-mailbox")?;
+        let (_, args) = base_args(&programs, &root.path().join("profile"), &guard)?;
+        assert!(args.windows(2).any(|pair| pair == ["--relay", DEFAULT_RELAY]) && args.iter().any(|a| a == "--guard-dir"));
+
+        let first = root.path().join("profile");
+        fs::write(root.path().join("ui.txt"), "tor=off\nnostr=off\n")?;
+        let launch = ask("place.launch", json!({"first":first, "number":2, "base":args}))?;
+        let said: Vec<&str> = launch["args"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        assert!(said.windows(2).any(|pair| pair[0] == "--profile" && pair[1].ends_with("profile-2")), "{said:?}");
+        assert!(said.contains(&"--chain-no-tor") && said.contains(&"--nostr-off") && said.contains(&"--tor-bridges"));
+        fs::write(root.path().join("ui.txt"), b"lang=\xff")?;
+        assert_eq!(ask("place.launch", json!({"first":first, "number":1, "base":args})), Err("settings_unreadable"));
+        assert_eq!(ask("place.launch", json!({"first":first, "number":21, "base":args})), Err("bad_call"));
+        assert_eq!(ask("place.launch", json!({"first":"profile", "number":1, "base":args})), Err("bad_call"));
+        Ok(())
+    }
+
+    #[test]
+    fn the_wallets_and_their_names_are_those_of_the_other_window() -> Res {
+        let root = tempfile::tempdir()?;
+        let first = root.path().join("profile");
+        wallet(&first, "main")?;
+        wallet(&root.path().join("profile-3"), "test")?;
+        let list = ask("place.wallets", json!({"first":first}))?;
+        assert_eq!((list["chosen"].as_u64(), list["free"].as_u64(), list["wallets"].as_array().map(Vec::len)), (Some(1), Some(2), Some(2)));
+        let list = ask("place.choose", json!({"first":first, "number":3}))?;
+        assert_eq!(list["chosen"].as_u64(), Some(3));
+        let list = ask("place.name", json!({"first":first, "number":3, "name":" Savings\n"}))?;
+        assert_eq!((list["wallets"][1]["name"].as_str(), list["wallets"][1]["network"].as_str()), (Some("Savings"), Some("test")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_change_keeps_what_the_other_window_wrote() -> Res {
+        let root = tempfile::tempdir()?;
+        let first = root.path().join("profile");
+        let file = root.path().join("ui.txt");
+        fs::write(&file, "home-tiles=1,2,3,4,7,8\nlang=de\na-key-of-tomorrow=x\n")?;
+        let read = ask("place.settings", json!({"first":first, "set":{"lang":"ru", "received":"12"}}))?;
+        assert_eq!(read, json!({"lang":"ru", "received":"12"}));
+        let kept = fs::read_to_string(&file)?;
+        assert!(kept.contains("home-tiles=1,2,3,4,7,8") && kept.contains("a-key-of-tomorrow=x") && !kept.contains("lang=de"));
+        assert_eq!(ask("place.settings", json!({"first":first, "set":{"received":null}}))?, json!({"lang":"ru"}));
+        for bad in [json!({"home-tiles":"1"}), json!({"lang":"a\nb"}), json!({"lang":7})] {
+            assert_eq!(ask("place.settings", json!({"first":first, "set":bad})), Err("bad_call"));
+        }
+        let lock = fs::OpenOptions::new().read(true).write(true).open(root.path().join("ui.lock"))?;
+        lock.lock()?;
+        assert_eq!(ask("place.settings", json!({"first":first, "set":{"lang":"fr"}})), Err("busy"));
+        assert_eq!(ask("place.settings", json!({"first":first}))?, json!({"lang":"ru"}));
+        Ok(())
+    }
+
+    #[test]
+    fn the_wallet_keeps_its_own_settings_in_its_own_folder() -> Res {
+        let root = tempfile::tempdir()?;
+        let profile = root.path().join("profile");
+        wallet(&profile, "test")?;
+        let scope = format!("ui-{}", "ab".repeat(16));
+        let ask_for = |scope: &str, set: Value| ask("place.personal", json!({"profile":profile, "scope":scope, "network":"test", "set":set}));
+        assert_eq!(ask_for(&scope, json!({"history-hidden":"42"}))?, json!({"history-hidden":"42"}));
+        assert!(profile.join(&scope).join("test.txt").is_file());
+        assert_eq!(ask_for("ui-../../x", Value::Null), Err("bad_call"));
+        assert_eq!(ask_for(&scope, json!({"lang":"ru"})), Err("bad_call"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_lost_answer_about_the_password_leaves_its_mark() -> Res {
+        let root = tempfile::tempdir()?;
+        let profile = root.path().join("profile");
+        let mark = |action: &str| ask("place.password_mark", json!({"profile":profile, "action":action}));
+        assert_eq!(mark("begin"), Err("no_profile"));
+        wallet(&profile, "main")?;
+        assert_eq!((mark("pending"), mark("begin"), mark("pending")), (Ok(json!(false)), Ok(json!(true)), Ok(json!(true))));
+        assert_eq!(mark("begin"), Err("not_saved"), "one change at a time");
+        assert_eq!((mark("clear"), mark("pending")), (Ok(json!(false)), Ok(json!(false))));
+        Ok(())
+    }
+}

@@ -1,0 +1,21 @@
+[package]
+name = "grinsight-core-ffi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "The C interface of GrinSight for a window written in Swift: display rules and where the wallet's files are, no host, no network"
+
+[lib]
+name = "grinsight_core_ffi"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+fly-safe-display = { path = "../../ui/safe-display" }
+fly-ui-rules = { path = "../../ui/rules" }
+serde_json = "1"
+tempfile = "3"
+zeroize = "1"
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.6", features = ["fs", "process"] }

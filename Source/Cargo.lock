@@ -4760,6 +4760,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "grinsight-core-ffi"
+version = "0.1.0"
+dependencies = [
+ "fly-safe-display",
+ "fly-ui-rules",
+ "rustix 1.1.6",
+ "serde_json",
+ "tempfile",
+ "zeroize",
+]
+
+[[package]]
 name = "group"
 version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
