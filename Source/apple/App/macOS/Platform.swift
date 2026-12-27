@@ -1,0 +1,118 @@
+import AppKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+typealias SideBySide = HSplitView
+
+/// What only the system of this device can do: the clipboard, the windows for
+/// files, a window closed to recording.
+@MainActor
+enum Platform {
+    private static var copied: Int?
+
+    static var version: String {
+        let info = Bundle.main.infoDictionary
+        return info?["GrinSightRelease"] as? String ?? info?["CFBundleShortVersionString"] as? String ?? "—"
+    }
+
+    /// On this computer only, and for five minutes. Secrets never come here.
+    static func copy(_ text: String) {
+        let board = NSPasteboard.general
+        board.prepareForNewContents(with: .currentHostOnly)
+        board.setString(text, forType: .string)
+        let mine = board.changeCount
+        copied = mine
+        Task {
+            try? await Task.sleep(for: .seconds(300))
+            if copied == mine { clearCopied() }
+        }
+    }
+
+    /// Takes away what this window copied, unless something else is there now.
+    static func clearCopied() {
+        if let copied, NSPasteboard.general.changeCount == copied { NSPasteboard.general.clearContents() }
+        copied = nil
+    }
+
+    static func pasted() -> String? { NSPasteboard.general.string(forType: .string) }
+
+    private static func kind(_ ending: String) -> UTType { UTType(filenameExtension: ending) ?? .data }
+
+    static func chooseFile(ending: String) async -> String? {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [kind(ending)]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        return await panel.begin() == .OK ? panel.url?.path : nil
+    }
+
+    /// Where a new file goes. The wallet writes it itself and never over
+    /// another file: one that is there is refused by it.
+    static func chooseDestination(name: String) async -> String? {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.allowedContentTypes = [kind((name as NSString).pathExtension)]
+        panel.canCreateDirectories = true
+        return await panel.begin() == .OK ? panel.url?.path : nil
+    }
+
+    /// Saves public text; gives the words of a failure.
+    static func save(_ data: Data, name: String) async -> String? {
+        guard let path = await chooseDestination(name: name) else { return nil }
+        do {
+            try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+            return nil
+        } catch { return L("The file could not be written") }
+    }
+
+    /// A text file the owner chose, no longer than any text the wallet reads.
+    static func readText() async -> String? {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        guard await panel.begin() == .OK, let url = panel.url, let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: 128 * 1024) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+}
+
+extension View {
+    /// Closes the window to screenshots and screen recording while this is on
+    /// it: the words of a wallet and the places where they are typed.
+    func privateScreen() -> some View { background(PrivateWindow().accessibilityHidden(true)) }
+}
+
+private struct PrivateWindow: NSViewRepresentable {
+    final class Marker: NSView {
+        private weak var closed: NSWindow?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window !== closed {
+                Marker.letGo(closed)
+                closed = window
+                Marker.hold(window)
+            }
+        }
+
+        // several of these can stand in one window
+        private static var holds: [ObjectIdentifier: Int] = [:]
+
+        private static func hold(_ window: NSWindow?) {
+            guard let window else { return }
+            holds[ObjectIdentifier(window), default: 0] += 1
+            window.sharingType = .none
+        }
+
+        private static func letGo(_ window: NSWindow?) {
+            guard let window else { return }
+            let left = (holds[ObjectIdentifier(window)] ?? 1) - 1
+            holds[ObjectIdentifier(window)] = left > 0 ? left : nil
+            if left <= 0 { window.sharingType = .readOnly }
+        }
+    }
+
+    func makeNSView(context: Context) -> Marker { Marker() }
+    func updateNSView(_ view: Marker, context: Context) {}
+}

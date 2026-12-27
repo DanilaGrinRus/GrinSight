@@ -1,0 +1,210 @@
+import GrinSightKit
+import SwiftUI
+
+/// The first question of a new wallet: how to connect. Nothing goes out before
+/// it is answered, and every answer is a good one.
+struct ConnectionChoice: View {
+    @Environment(Session.self) private var session
+    @State private var error = ""
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(L("How should the wallet go online?")).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                Hint(L("You can change this later under Connection."))
+                option(L("Tor for payments"), L("Payments to your address come over Tor. Blocks and messages are loaded directly: nodes and relays see the address of this computer, not whom you pay."), .torForPayments)
+                option(L("Work without Tor"), L("The fastest way. Nodes, relays and services see the address of this computer. Payments go by contact or by text."), .direct)
+                option(L("Stay offline for now"), L("The wallet opens and shows what it knows. Nothing is loaded and nothing is sent."), .offline)
+                ErrorLine(text: error)
+            }
+            .frame(maxWidth: 560, alignment: .leading)
+            .padding(32)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func option(_ title: String, _ about: String, _ route: Wallet.Route) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).fontWeight(.semibold)
+                Hint(about)
+            }
+            Spacer()
+            WorkButton(L("Choose"), prominent: route == .torForPayments) { error = await session.choose(route) ?? "" }
+        }
+    }
+}
+
+extension Session {
+    /// The route the owner chose; gives the words of a refusal.
+    func choose(_ route: Wallet.Route) async -> String? {
+        guard let connection else { return L("The connection preference could not be saved.") }
+        do {
+            changed(try await wallet.choose(route, from: connection))
+            return nil
+        } catch let error as HostError where error.name == "connection_changed" {
+            refresh()
+            return L("The connection was changed elsewhere. Look at it and choose again.")
+        } catch { return Say.error(error) }
+    }
+}
+
+struct ConnectionView: View {
+    @Environment(Session.self) private var session
+    @State private var error = ""
+    @State private var asking: Wallet.Route?
+    /// Simple view: the state first, the rest one press further.
+    @State private var everything = false
+
+    var body: some View {
+        if session.detailed || everything || session.connection?.isPending == true { full } else { simple }
+    }
+
+    private var simple: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                FourStates()
+                HStack {
+                    if broken { Button(L("Fix it")) { everything = true }.buttonStyle(.borderedProminent) }
+                    Button(L("All details")) { everything = true }
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 560, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private var broken: Bool {
+        session.receiving.address == .failed || session.receiving.messages == .failed || (session.chain.configured && session.chain.phase == "down")
+    }
+
+    private var full: some View {
+        Form {
+            Section(L("Connection")) {
+                LabeledContent(L("Now"), value: session.connection.map { Say.way($0) } ?? L("state unknown"))
+                if let connection = session.connection {
+                    if connection.isPending {
+                        button(L("Tor for payments"), .torForPayments)
+                        button(L("Work without Tor"), .direct)
+                    } else if connection.isDirect {
+                        Hint(L("You work without Tor. Payments go by contact or by text."))
+                    } else {
+                        if connection.profile != 1 { button(L("everything through Tor"), .everythingOverTor) }
+                        if connection.profile != 2 { button(L("Tor for payments, the rest directly"), .torForPayments) }
+                        button(L("Work without Tor"), .direct)
+                    }
+                }
+                if let asking {
+                    Hint(asking == .direct
+                        ? L("Nodes, relays and services will see the address of this computer. Payments to your address over Tor will not arrive.")
+                        : L("Nodes and relays will see the address of this computer. Payments to addresses still go over Tor."))
+                    HStack {
+                        WorkButton(L("Confirm the choice")) {
+                            error = await session.choose(asking) ?? ""
+                            self.asking = nil
+                        }
+                        Button(L("Back")) { self.asking = nil }
+                    }
+                }
+                ErrorLine(text: error)
+            }
+            Section(L("State")) {
+                LabeledContent(L("Grin network"), value: Say.mark(session.home) + (Say.markDetail(session.home).isEmpty ? "" : " · " + Say.markDetail(session.home)))
+                LabeledContent(L("Your address"), value: receiving(session.receiving.address))
+                LabeledContent(L("Messages"), value: receiving(session.receiving.messages))
+                troubles
+            }
+            Section(L("Search for old money")) {
+                Hint(L("Looks through the chain for coins of these words that this wallet does not know yet."))
+                WorkButton(L("Try again"), prominent: false) {
+                    do {
+                        try await session.wallet.searchOldMoney()
+                        error = ""
+                    } catch { self.error = Say.error(error) }
+                    session.refresh()
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func button(_ title: String, _ route: Wallet.Route) -> some View {
+        Button(title) {
+            // going over Tor more than before needs no second word
+            if route == .everythingOverTor { Task { error = await session.choose(route) ?? "" } } else { asking = route }
+        }
+    }
+
+    private func receiving(_ state: Receiving.State) -> String {
+        switch state {
+        case .ready: return L("Ready")
+        case .connecting: return L("connecting")
+        case .failed: return L("not connected")
+        case .withoutTor: return L("without Tor")
+        case .notChosen: return L("Not chosen yet")
+        case .unknown: return L("not known yet")
+        }
+    }
+
+    /// Only what really stopped, by its name, with the process's own words for
+    /// a report. A choice of the owner is not listed.
+    @ViewBuilder private var troubles: some View {
+        if session.chain.configured, session.chain.phase == "down" { trouble(L("The program that checks the chain stopped. The wallet starts it again."), session.chain) }
+        if !session.chain.configured, session.connection != nil { Hint(L("The network check is missing")) }
+        if session.transport.configured, session.transport.phase == "down" { trouble(L("Message delivery stopped"), session.transport) }
+        if session.receiving.address == .failed { trouble(L("Tor does not connect. Bridges are set in the previous version of the window for now."), session.onion) }
+    }
+
+    @ViewBuilder private func trouble(_ words: String, _ part: Part) -> some View {
+        Text(words).fixedSize(horizontal: false, vertical: true)
+        if !part.problem.isEmpty { Text(part.problem).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+    }
+}
+
+/// What the wallet rests on, in four lines. Off by choice is not a fault.
+struct FourStates: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Line(L("Grin network"), session.home.good || session.home.calm ? L("checked") : Say.mark(session.home))
+            Line(L("Your address"), address)
+            Line(L("Messages"), messages)
+            Line(L("Privacy"), privacy)
+        }
+        .padding(14)
+        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var address: String {
+        switch session.receiving.address {
+        case .ready: return L("reachable")
+        case .connecting, .failed: return L("not reachable yet")
+        case .withoutTor: return L("off")
+        case .notChosen: return L("Not chosen yet")
+        case .unknown: return L("not known yet")
+        }
+    }
+
+    private var messages: String {
+        switch session.receiving.messages {
+        case .ready: return L("working")
+        case .connecting: return L("connecting")
+        case .failed: return L("not working")
+        case .withoutTor: return L("off")
+        case .notChosen: return L("Not chosen yet")
+        case .unknown: return session.npub == nil ? L("off") : L("not known yet")
+        }
+    }
+
+    private var privacy: String {
+        guard let connection = session.connection, !connection.isPending else { return L("Not chosen yet") }
+        if connection.isDirect || session.torOff { return L("without Tor") }
+        if session.receiving.address == .failed { return L("Tor is not working") }
+        if session.receiving.address != .ready { return L("Tor is connecting") }
+        if connection.nostrDirect || !connection.syncOverTor { return L("some connections are direct") }
+        // a straight channel to a contact can go outside Tor
+        return connection.profile == 1 && !session.contacts.contains(where: \.isGlaux) ? L("everything through Tor") : L("through Tor")
+    }
+}

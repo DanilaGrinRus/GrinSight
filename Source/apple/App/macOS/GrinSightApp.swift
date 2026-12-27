@@ -1,0 +1,88 @@
+import AppKit
+import SwiftUI
+
+@main
+struct GrinSightApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+
+    init() {
+        // the self-check of a package: the window's library and words load,
+        // no profile is read and nothing is started
+        if ProcessInfo.processInfo.arguments.dropFirst().elementsEqual(["--check-install"]) { exit(SelfCheck.run()) }
+    }
+
+    var body: some Scene {
+        Window("GrinSight", id: "main") {
+            RootView()
+                .environment(delegate.model)
+                .frame(minWidth: 760, minHeight: 520)
+        }
+        .defaultSize(width: 1040, height: 720)
+        .commands { WalletCommands(model: delegate.model) }
+    }
+}
+
+struct WalletCommands: Commands {
+    let model: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button(L("Send")) { model.session?.sheet = .send(Session.SendStart()) }
+                .keyboardShortcut("n")
+                .disabled(model.phase != .open)
+            Button(L("Receive")) { model.session?.sheet = .receive }
+                .keyboardShortcut("r")
+                .disabled(model.phase != .open)
+            Button(L("Paste a text")) { model.session?.sheet = .read(Platform.pasted() ?? "") }
+                .keyboardShortcut("v", modifiers: [.command, .shift])
+                .disabled(model.phase != .open)
+            Divider()
+            Button(L("Lock the wallet")) { Task { await model.lock() } }
+                .keyboardShortcut("l")
+                .disabled(model.phase != .open)
+        }
+    }
+}
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let model = AppModel()
+    private var stopping = false
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSWindow.allowsAutomaticWindowTabbing = false
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+
+    /// The wallet locks its profile before the window's process ends; a wallet
+    /// that does not end in time is ended (`HostProcess.stop`).
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if stopping { return .terminateLater }
+        stopping = true
+        Task {
+            await model.stop()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+}
+
+@MainActor
+enum SelfCheck {
+    /// 0 when the rules answer and the words of every language are there.
+    static func run() -> Int32 {
+        guard SelfCheckRules.answer() else {
+            FileHandle.standardError.write(Data("GrinSight: the rules do not answer\n".utf8))
+            return 1
+        }
+        for language in Language.allCases where language != .en {
+            Words.use(language)
+            if Words.say("Send") == "Send" {
+                FileHandle.standardError.write(Data("GrinSight: no words for \(language.rawValue)\n".utf8))
+                return 1
+            }
+        }
+        return 0
+    }
+}

@@ -1,0 +1,361 @@
+import Foundation
+import GrinSightKit
+import Observation
+
+/// The state of the window. It holds no password and no words: they pass
+/// through a view for one request and are wiped (ADR-073). Everything of an
+/// open wallet lives in `Session` and goes with it.
+@MainActor
+@Observable
+final class AppModel {
+    enum Phase: Equatable {
+        case starting
+        /// The wallet process did not start; the reason is said.
+        case broken(String)
+        case locked
+        case create
+        case restore
+        /// Unlocked, reading the wallet for the first time.
+        case opening
+        case open
+    }
+
+    private(set) var phase = Phase.starting
+    private(set) var wallets: Place.Wallets?
+    private(set) var current: UInt64 = 1
+    /// `false`: there is no wallet in the chosen place yet.
+    private(set) var hasProfile = true
+    private(set) var session: Session?
+    private(set) var busy = false
+    private(set) var language = Language.en
+    /// The rollback guard was refused: the page offers a new one.
+    private(set) var guardRefused = false
+    var loginError = ""
+    var loginNote = ""
+
+    /// The words to write down, and what they are confirmed with. Kept in
+    /// bytes until three words are typed back, then wiped.
+    private(set) var backup: Backup?
+
+    @ObservationIgnored private var place: Place?
+    @ObservationIgnored private var process: HostProcess?
+    @ObservationIgnored private var wallet: Wallet?
+    @ObservationIgnored private var profile = ""
+    @ObservationIgnored private var notes: Task<Void, Never>?
+    @ObservationIgnored private var generation = 0
+
+    init() {
+        Words.use(.ofSystem)
+        language = Words.language
+    }
+
+    // ----- start and end
+
+    /// The folder with the wallet's programs, inside the bundle.
+    static var programs: URL {
+        let program = Bundle.main.executableURL ?? URL(fileURLWithPath: ProcessInfo.processInfo.arguments.first ?? "/")
+        return program.resolvingSymlinksInPath().deletingLastPathComponent().appendingPathComponent("bin", isDirectory: true)
+    }
+
+    func start() async {
+        guard phase == .starting else { return }
+        do {
+            let programs = Self.programs
+            // an old folder can be moved to its present name here: off the window's thread
+            let place = try await Task.detached { try Place.open(programs: programs) }.value
+            self.place = place
+            if let saved = try? place.settings()["lang"], let language = Language(rawValue: saved) { use(language) }
+            loginNote = notice(place.notice)
+            let list = try place.wallets()
+            wallets = list
+            await run(list.chosen)
+        } catch {
+            phase = .broken(Say.error(error))
+        }
+    }
+
+    private func notice(_ code: String?) -> String {
+        switch code {
+        case "occupied": return L("The new wallet folder belongs to another installation. Using the previous folder.")
+        case "deferred": return L("The wallet folder move is paused. Close other copies and restart GrinSight.")
+        default: return ""
+        }
+    }
+
+    /// Starts the wallet process for one wallet, in place of the one before.
+    private func run(_ number: UInt64) async {
+        guard let place else { return }
+        generation += 1
+        let turn = generation
+        busy = true
+        defer { if turn == generation { busy = false } }
+        notes?.cancel()
+        wallet = nil
+        if let process {
+            self.process = nil
+            await process.stop()
+        }
+        guard turn == generation else { return }
+        var started: HostProcess?
+        do {
+            let launch = try place.launch(number)
+            let process = try HostProcess(program: place.host, arguments: launch.arguments)
+            started = process
+            await process.client.start()
+            let wallet = Wallet(host: process.client)
+            let status = try await wallet.status()
+            guard turn == generation else { return await process.stop() }
+            self.process = process
+            self.wallet = wallet
+            profile = launch.profile
+            current = number
+            hasProfile = status.profile != "none"
+            wallets = try? place.wallets()
+            listen(process.client, turn)
+            if (try? Place.passwordMark(.pending, profile: profile)) == true { loginNote = Self.passwordUnsure }
+            phase = .locked
+        } catch {
+            // one that started and did not answer would keep the profile taken
+            await started?.stop()
+            guard turn == generation else { return }
+            phase = .broken(L("The wallet did not start:") + " " + Say.error(error))
+        }
+    }
+
+    /// What the wallet says by itself, and the end of its process.
+    private func listen(_ client: HostClient, _ turn: Int) {
+        notes = Task { [weak self] in
+            for await note in client.notes { self?.session?.heard(note) }
+            guard !Task.isCancelled else { return }
+            await self?.lost(turn)
+        }
+    }
+
+    /// The process ended without being asked to. Nothing is repeated: a call
+    /// that was under way has ended with "not running", its result unknown.
+    private func lost(_ turn: Int) async {
+        guard turn == generation, process != nil else { return }
+        let wasOpen = session != nil
+        close()
+        await run(current)
+        if wasOpen { loginError = L("The wallet process stopped. Unlock again and check the payments before repeating anything.") }
+    }
+
+    /// Before the program ends: the wallet locks its profile and exits.
+    func stop() async {
+        generation += 1
+        close()
+        dropBackup()
+        notes?.cancel()
+        wallet = nil
+        if let process {
+            self.process = nil
+            await process.stop()
+        }
+    }
+
+    func retry() async {
+        phase = .starting
+        if place == nil { await start() } else { await run(current) }
+    }
+
+    // ----- which wallet
+
+    func choose(_ number: UInt64) async {
+        guard phase == .locked, !busy, number != current, let place else { return }
+        loginError = ""
+        loginNote = ""
+        guardRefused = false
+        do {
+            wallets = try place.choose(number)
+            await run(number)
+        } catch {
+            loginError = L("Could not switch to this wallet.")
+        }
+    }
+
+    func rename(_ number: UInt64, _ name: String) {
+        guard let place else { return }
+        do { wallets = try place.name(number, name) } catch { session?.note = L("The name could not be saved.") }
+    }
+
+    func title(_ slot: Place.Slot) -> String { slot.name ?? L("Wallet No. {}", String(slot.number)) }
+
+    var currentTitle: String {
+        wallets?.list.first(where: { $0.number == current }).map { title($0) } ?? L("Wallet No. {}", String(current))
+    }
+
+    // ----- opening and closing
+
+    static var passwordUnsure: String { L("Password change unconfirmed. Try the new password first, then the previous one.") }
+
+    /// Takes the password over and wipes it.
+    func unlock(_ password: SecretBytes, newGuard: Bool = false) async {
+        guard phase == .locked, !busy, let wallet, let place else { return password.wipe() }
+        busy = true
+        loginError = ""
+        guardRefused = false
+        defer { busy = false }
+        do {
+            let opened = try await wallet.unlock(password: password, newGuard: newGuard)
+            switch opened {
+            case .backup(let words):
+                backup = Backup(words: words, password: password)
+                phase = .create
+                return
+            case .open(let status):
+                password.wipe()
+                _ = try? Place.passwordMark(.clear, profile: profile)
+                loginNote = ""
+                let session = Session(wallet: wallet, place: place, profile: profile, status: status)
+                self.session = session
+                phase = .opening
+                if await session.open() {
+                    if self.session === session { phase = .open }
+                } else if self.session === session {
+                    await lock()
+                    loginError = L("The wallet did not answer. Try again.")
+                }
+            }
+        } catch {
+            password.wipe()
+            if case .refused(let name, _, _)? = error as? HostError, name == "guard" { guardRefused = true }
+            loginError = Say.error(error)
+        }
+    }
+
+    /// Closes the wallet. Everything it showed goes at once; the wallet
+    /// process says when it is locked, and one that does not is ended.
+    func lock() async {
+        guard session != nil else { return }
+        close()
+        phase = .locked
+        guard let wallet else { return }
+        busy = true
+        do {
+            try await wallet.lock()
+            busy = false
+        } catch {
+            await run(current)
+        }
+    }
+
+    private func close() {
+        session?.end()
+        session = nil
+        Platform.clearCopied()
+    }
+
+    /// The owner deleted the open wallet: only the empty place is left.
+    func deleted() async {
+        close()
+        rename(current, "")
+        await run(current)
+    }
+
+    // ----- a new wallet
+
+    func startCreate() { if phase == .locked, !hasProfile { loginError = ""; phase = .create } }
+    func startRestore() { if phase == .locked, !hasProfile { loginError = ""; phase = .restore } }
+
+    /// The next free place, for one more wallet.
+    func addWallet() async {
+        guard let free = wallets?.free else { return }
+        await choose(free)
+    }
+
+    func back() {
+        guard !busy else { return }
+        dropBackup()
+        phase = .locked
+    }
+
+    func create(password: SecretBytes, network: Network, words: Int, allowShort: Bool) async throws {
+        guard phase == .create, let wallet else { throw HostError.gone }
+        busy = true
+        defer { busy = false }
+        let list = try await wallet.create(password: password, network: network, words: words, allowShort: allowShort)
+        hasProfile = true
+        backup = Backup(words: list, password: password)
+    }
+
+    /// Three words typed back. The wallet itself holds them against its own.
+    func confirmBackup(_ typed: [String]) async throws {
+        guard let backup, let wallet else { throw HostError.gone }
+        if let wrong = backup.firstWrong(typed) { throw BackupError.word(wrong) }
+        busy = true
+        defer { busy = false }
+        let numbered = backup.numbered(typed)
+        defer { numbered.wipe() }
+        try await wallet.completeBackup(password: backup.password, numbered: numbered)
+        dropBackup()
+        wallets = try? place?.wallets()
+        loginNote = L("Wallet created. Unlock it with the password.")
+        phase = .locked
+    }
+
+    func restore(words: SecretBytes, password: SecretBytes, network: Network, allowShort: Bool, copy: Wallet.TransferFile?) async throws {
+        guard phase == .restore, let wallet else { throw HostError.gone }
+        busy = true
+        defer { busy = false }
+        let done = try await wallet.restore(words: words, password: password, network: network, allowShort: allowShort, copy: copy)
+        hasProfile = true
+        wallets = try? place?.wallets()
+        if copy != nil, let contacts = done["contacts"].uint, let messages = done["messages"].uint, let payments = done["payments"].uint, let groups = done["groups"].uint {
+            loginNote = L("Wallet restored. From the copy: contacts {} · messages {} · payments {} · groups {}. Unlock it with the password.",
+                          String(contacts), String(messages), String(payments), String(groups))
+        } else {
+            loginNote = L("Wallet restored. Unlock it with the password — it then finds its money in the chain.")
+        }
+        phase = .locked
+    }
+
+    private func dropBackup() {
+        backup?.password.wipe()
+        backup = nil
+    }
+
+    // ----- settings shared with the other window
+
+    func use(_ language: Language) {
+        Words.use(language)
+        self.language = language
+    }
+
+    func save(language: Language) {
+        use(language)
+        do { _ = try place?.settings(["lang": language.rawValue]) } catch { loginError = Say.error(error) }
+    }
+}
+
+enum BackupError: Error, Equatable {
+    /// This word, by its number on the paper, does not match.
+    case word(Int)
+}
+
+/// The words of a wallet just made, until three of them are typed back.
+struct Backup {
+    let words: [String]
+    let password: SecretBytes
+    /// The numbers asked for, from one, in order.
+    let asked: [Int]
+
+    init(words: [String], password: SecretBytes) {
+        self.words = words
+        self.password = password
+        asked = Array(Array(1...max(words.count, 3)).shuffled().prefix(3)).sorted()
+    }
+
+    private static func plain(_ word: String) -> String { word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+
+    func firstWrong(_ typed: [String]) -> Int? {
+        for (index, number) in asked.enumerated() {
+            guard typed.indices.contains(index), words.indices.contains(number - 1), Self.plain(typed[index]) == words[number - 1] else { return number }
+        }
+        return nil
+    }
+
+    func numbered(_ typed: [String]) -> SecretBytes {
+        SecretBytes(zip(asked, typed).map { "\($0) \(Self.plain($1))" }.joined(separator: " "))
+    }
+}

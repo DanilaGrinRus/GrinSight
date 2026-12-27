@@ -1,0 +1,363 @@
+import Foundation
+import GrinSightKit
+import Observation
+
+/// One open wallet. It is made at the unlock and dropped at the lock, so
+/// nothing of one wallet can be shown for another.
+@MainActor
+@Observable
+final class Session {
+    /// A window over the page. One at a time.
+    enum Sheet: Identifiable, Equatable {
+        case send(SendStart)
+        case receive
+        /// Look at a payment and confirm it. `reply` is the recipient's text.
+        case confirm(op: String, reply: String?)
+        case passOn(PassOn)
+        case incoming(Wallet.Incoming, Approval?)
+        case bill(Wallet.Bill)
+        case payment(String)
+        case release(Need)
+        case read(String)
+
+        var id: String {
+            switch self {
+            case .send: return "send"
+            case .receive: return "receive"
+            case .confirm(let op, _): return "confirm:" + op
+            case .passOn(let text): return "pass:" + text.id.uuidString
+            case .incoming(let incoming, let approval): return "in:" + (approval?.id ?? incoming.slateID ?? "text")
+            case .bill: return "bill"
+            case .payment(let id): return "payment:" + id
+            case .release(let need): return "release:" + need.op
+            case .read: return "read"
+            }
+        }
+    }
+
+    struct SendStart: Equatable {
+        var contact: String?
+        var address = ""
+        var amount = ""
+    }
+
+    /// A text to pass on, and what may come back for it.
+    struct PassOn: Equatable {
+        enum Answer: Equatable {
+            case none
+            /// The recipient's reply to this payment.
+            case payment(op: String, slateID: String?)
+            /// The payer's answer to an invoice made here.
+            case invoice(slateID: String)
+        }
+        let id = UUID()
+        var title: String
+        var note: String
+        var text: String
+        var answer = Answer.none
+        /// It went over Tor and its answer is waited for.
+        var waitsForTor = false
+        /// It can be sent over Tor (again).
+        var torOp: String?
+        /// The payer's own text can be shown next to the reply.
+        var senderSlateID: String?
+    }
+
+    let wallet: Wallet
+    let network: Network
+    @ObservationIgnored private let place: Place
+    @ObservationIgnored private let profile: String
+
+    private(set) var home = Home.empty
+    private(set) var history = History.empty
+    /// The payments could not be read in the last round: older ones are shown.
+    private(set) var historyStale = false
+    private(set) var contacts: [Contact] = []
+    private(set) var address: Rules.Address?
+    private(set) var npub: String?
+    private(set) var connection: Connection?
+    private(set) var receiving = Receiving(address: .unknown, messages: .unknown, auto: nil)
+    private(set) var approvals: [Approval] = []
+    private(set) var unread: [String: UInt64] = [:]
+    private(set) var tillAuto: Bool?
+    /// The payments that wait at the address, by their exact sum.
+    private(set) var tillAsks: [String: UInt64] = [:]
+    private(set) var chain = Part.absent
+    private(set) var transport = Part.absent
+    private(set) var onion = Part.absent
+    private(set) var torOff = false
+    private(set) var shortPassword = false
+    private(set) var storageShared = false
+    private(set) var settings: [String: String] = [:]
+
+    var sheet: Sheet?
+    var page: Page? = .home
+    /// One line over the page: what just happened, or why something did not.
+    var note = ""
+
+    @ObservationIgnored private let scope: String?
+    @ObservationIgnored private var personal: [String: String] = [:]
+    @ObservationIgnored private var delivered: JSONValue = []
+    @ObservationIgnored private var seen: [String: UInt64] = [:]
+    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var poked = false
+    @ObservationIgnored private var reading = false
+    @ObservationIgnored private(set) var ended = false
+
+    init(wallet: Wallet, place: Place, profile: String, status: Wallet.Status) {
+        self.wallet = wallet
+        self.place = place
+        self.profile = profile
+        network = status.network ?? .main
+        connection = status.connection
+        scope = status.scope
+        shortPassword = status.shortPassword
+        storageShared = status.storageShared
+        settings = (try? place.settings()) ?? [:]
+        if let scope { personal = (try? Place.personal(profile: profile, scope: scope, network: network)) ?? [:] }
+    }
+
+    // ----- reading
+
+    private static var clock: UInt64 { UInt64(max(ProcessInfo.processInfo.systemUptime, 0) * 1000) }
+
+    /// The first look. The wallet answers between its rounds with the chain,
+    /// so a slow first round can outlast one reading.
+    func open() async -> Bool {
+        for _ in 0..<10 {
+            if ended { return false }
+            await read(first: true)
+            if home.balance != nil {
+                // the wallet keeps these two only while it is open
+                if let count = settings["received"].flatMap({ UInt64($0) }), count > 0 { try? await wallet.setConfirmations(min(count, 1000)) }
+                if settings["gather"] == "on" { try? await wallet.setGather(true) }
+                loop = Task { [weak self] in await self?.follow() }
+                return true
+            }
+            try? await Task.sleep(for: .seconds(2))
+        }
+        return false
+    }
+
+    private func follow() async {
+        while !ended {
+            poked = false
+            await read(first: false)
+            // three seconds, or at once after something the owner did
+            for _ in 0..<12 where !poked && !ended { try? await Task.sleep(for: .milliseconds(250)) }
+        }
+    }
+
+    func refresh() { poked = true }
+
+    private func read(first: Bool) async {
+        guard !reading, !ended else { return }
+        reading = true
+        defer { reading = false }
+        let look = await wallet.look(first: first, memory: home.memoryForNextLook, clock: Self.clock)
+        guard !ended else { return }
+        home = look.home
+        if let status = look.status {
+            connection = status.connection ?? connection
+            chain = status.chain
+            transport = status.transport
+            torOff = status.torOff
+            shortPassword = status.shortPassword
+            storageShared = status.storageShared
+        }
+        onion = look.onion
+        address = look.address ?? address
+        npub = look.npub ?? npub
+        tillAuto = look.tillAuto
+        tillAsks = look.askSums
+        receiving = Receiving.of(connection: connection, torOff: torOff, onion: onion, transport: transport, hasKey: npub != nil, auto: look.auto)
+        for (key, count) in look.unread { unread[key] = count > (seen[key] ?? 0) ? count - (seen[key] ?? 0) : 0 }
+        delivered = Self.updated(delivered, [])
+        approvals = Self.approvals(delivered) + look.asks
+
+        if let people = try? await wallet.contacts(now: Date()), !ended { contacts = people }
+        do {
+            let read = try await wallet.history(contacts: contacts, torFailed: look.torFailed, catchingUp: !(home.good || home.calm),
+                                                hidden: UInt64(personal["history-hidden"] ?? "") ?? 0, now: Date())
+            guard !ended else { return }
+            history = read
+            historyStale = false
+        } catch {
+            if !ended { historyStale = true }
+        }
+    }
+
+    // ----- what the wallet says by itself
+
+    func heard(_ note: HostNote) {
+        guard !ended else { return }
+        switch note {
+        case .event(let source, let event):
+            if source == "events" {
+                delivered = Self.updated(delivered, [event])
+                let asks = approvals.filter { if case .tor = $0.way { return true } else { return false } }
+                approvals = Self.approvals(delivered) + asks
+            }
+            refresh()
+        case .dropped:
+            refresh()
+        }
+    }
+
+    private static func updated(_ waiting: JSONValue, _ events: [JSONValue]) -> JSONValue {
+        let now = UInt64(max(Date().timeIntervalSince1970, 0))
+        return (try? Rules.call("approvals.update", ["waiting": waiting, "events": .array(events), "now": .unsigned(now)])) ?? waiting
+    }
+
+    private static func approvals(_ waiting: JSONValue) -> [Approval] {
+        waiting.array.compactMap { row in
+            guard let id = row["id"].filled, let slate = row["slate"].filled else { return nil }
+            return Approval(way: .delivery(id), slate: slate, from: row["from"].filled)
+        }
+    }
+
+    /// It was answered or declined: it is not offered again.
+    func settled(_ approval: Approval) {
+        if case .delivery(let id) = approval.way { delivered = .array(delivered.array.filter { $0["id"].string != id }) }
+        approvals.removeAll { $0.id == approval.id }
+        refresh()
+    }
+
+    /// The end of the session: nothing read after this is shown.
+    func end() {
+        ended = true
+        loop?.cancel()
+        sheet = nil
+        home = .empty
+        history = .empty
+        contacts = []
+        approvals = []
+        address = nil
+        npub = nil
+        note = ""
+    }
+
+    // ----- people
+
+    func contact(_ key: String?) -> Contact? { key.flatMap { key in contacts.first { $0.key == key } } }
+
+    func read(messagesOf contact: Contact) {
+        seen[contact.key, default: 0] += unread[contact.key] ?? 0
+        unread[contact.key] = 0
+    }
+
+    var unreadTotal: Int { Int(clamping: unread.values.reduce(0, +)) }
+
+    // ----- the texts somebody gave
+
+    /// Reads a pasted text and opens the window it belongs to.
+    func open(text: String) async {
+        let (kind, pack) = Rules.recognise(text)
+        do {
+            switch kind {
+            case .address:
+                let address = try Rules.address(typed: pack, network: network)
+                sheet = .send(SendStart(address: address.full))
+            case .requestReply:
+                let reply = try await wallet.answerRequest(pack)
+                sheet = .passOn(PassOn(title: L("Reply"), note: L("Return this Slatepack to the payer. They confirm and submit the payment."), text: reply))
+            case .payment:
+                if pack.hasPrefix("GRINSIGHT-REQUEST-1:") {
+                    try await open(bill: pack, isRequest: true)
+                } else {
+                    try await open(slate: pack, approval: nil)
+                }
+            default:
+                note = L("This is not a text the wallet can open: a Slatepack, a payment request or an address.")
+            }
+        } catch {
+            note = kind == .address ? Say.address(error) : Say.error(error)
+        }
+        refresh()
+    }
+
+    func open(_ approval: Approval) async {
+        do { try await open(slate: approval.slate, approval: approval) } catch { note = Say.error(error) }
+    }
+
+    private func open(slate: String, approval: Approval?) async throws {
+        let read = try await wallet.read(slate: slate, from: contact(approval?.from))
+        switch read.stage {
+        case "S1":
+            sheet = .incoming(read, approval)
+        case "I1" where approval == nil:
+            try await open(bill: slate, isRequest: false)
+        case "I1":
+            note = L("This is an invoice. It is paid by its text: “Receive”, then paste the text.")
+        case "S2" where approval == nil:
+            let waiting = history.payments.first { $0.slate == read.slateID && !$0.incoming && ($0.actions.contains("show_request") || $0.actions.contains("confirm")) }
+            guard let op = waiting?.op else {
+                note = L("This is a recipient's reply, but no payment here waits for it.")
+                return
+            }
+            sheet = .confirm(op: op, reply: slate)
+        case "I2" where approval == nil:
+            guard let id = read.slateID else { throw RuleError("not_a_payment") }
+            try await wallet.finishInvoice(slateID: id, answer: slate)
+            sheet = nil
+            note = L("The invoice payment is complete and goes to the network. Track it and its block confirmations in Payments.")
+        default:
+            throw RuleError("not_a_payment")
+        }
+    }
+
+    private func open(bill text: String, isRequest: Bool) async throws {
+        let bill = try await wallet.reviewBill(text, isRequest: isRequest)
+        if !isRequest, let op = bill.recordedOp {
+            // paid before: its reply is given again, and nothing is paid twice
+            sheet = .passOn(PassOn(title: L("Saved reply — send it to the invoice issuer"), note: Self.invoiceReplyNote, text: try await wallet.paidInvoiceText(op: op)))
+        } else {
+            sheet = .bill(bill)
+        }
+    }
+
+    static var invoiceReplyNote: String {
+        L("Send this text to whoever issued the invoice. They complete the payment and send it to the network; until then the money stays reserved. If the text is lost, read the same invoice again: the wallet gives this reply again and pays nothing twice.")
+    }
+
+    // ----- settings
+
+    /// The detailed view shows everything at once. It switches nothing on or
+    /// off, and both windows keep it in the same line.
+    var detailed: Bool { settings["view"] == "detailed" }
+    /// Said once to those who come from a version with one view.
+    var viewIsNew: Bool { settings["view"] == "new" || (settings["view"] == nil && settings["welcome"] == "done") }
+
+    var confirmsItself: Bool { settings["auto-finalize-contacts"] != "off" }
+
+    func save(_ key: String, _ value: String?) {
+        do { settings = try place.settings([key: value]) } catch { note = Say.error(error) }
+    }
+
+    func hideHistory(through block: UInt64?) {
+        guard let scope else { return }
+        do {
+            personal = try Place.personal(profile: profile, scope: scope, network: network, ["history-hidden": block.map { String($0) }])
+        } catch { note = Say.error(error) }
+        refresh()
+    }
+
+    func changed(_ connection: Connection) {
+        self.connection = connection
+        refresh()
+    }
+
+    /// Marks the change before it is asked for: a lost answer is said on the
+    /// page of the password.
+    func changePassword(old: SecretBytes, new: SecretBytes) async throws -> Wallet.PasswordChange {
+        try Place.passwordMark(.begin, profile: profile)
+        do {
+            let done = try await wallet.changePassword(old: old, new: new)
+            if done == .done { _ = try? Place.passwordMark(.clear, profile: profile) }
+            return done
+        } catch {
+            _ = try? Place.passwordMark(.clear, profile: profile)
+            throw error
+        }
+    }
+}
