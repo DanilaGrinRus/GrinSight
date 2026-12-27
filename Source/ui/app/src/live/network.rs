@@ -17,60 +17,11 @@ pub(super) fn own_dir() -> Option<std::path::PathBuf> {
     with(|f| f.profile.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf)))
 }
 
-pub(super) const OWN_NODES: &str = "own-nodes.txt";
-
-pub(super) fn read_option(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
-    match std::fs::symlink_metadata(path) {
-        Ok(m) if m.file_type().is_file() => std::fs::read(path).map(Some),
-        Ok(_) => Err(std::io::ErrorKind::InvalidData.into()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
-    }
-}
+pub(super) use crate::own_nodes::{sync as sync_own_at, FILE as OWN_NODES};
 
 pub(super) fn sync_own_files() -> std::io::Result<()> {
     let profile = with(|f| f.profile.clone()).ok_or(std::io::ErrorKind::NotFound)?;
     sync_own_at(&profile)
-}
-
-pub(super) fn sync_own_at(profile: &Path) -> std::io::Result<()> {
-    use std::{fs, io::ErrorKind};
-    let dir = profile.parent().ok_or(ErrorKind::InvalidInput)?;
-    let wanted = read_option(&dir.join(OWN_NODES))?;
-    let entries = match fs::read_dir(profile) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(()), // before creation
-        Err(e) => return Err(e),
-    };
-    for entry in entries {
-        let entry = entry?;
-        let name = entry.file_name();
-        let Some(id) = name.to_str().and_then(|n| n.strip_prefix("wallet-")) else { continue };
-        if id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) || !entry.file_type()?.is_dir() { continue; }
-        let chain = profile.join(format!("chain-{id}"));
-        match fs::symlink_metadata(&chain) {
-            Ok(m) if !m.file_type().is_dir() => return Err(ErrorKind::InvalidData.into()),
-            Ok(_) => {}
-            Err(e) if e.kind() == ErrorKind::NotFound => {
-                if wanted.is_none() { continue; }
-                let mut builder = fs::DirBuilder::new();
-                #[cfg(unix)]
-                { use std::os::unix::fs::DirBuilderExt; builder.mode(0o700); }
-                builder.recursive(false).create(&chain)?;
-            }
-            Err(e) => return Err(e),
-        }
-        {
-            let path = chain.join(OWN_NODES);
-            let existing = read_option(&path)?;
-            if existing == wanted { continue; }
-            match &wanted {
-                Some(bytes) => fs::write(&path, bytes)?,
-                None => fs::remove_file(&path)?,
-            }
-        }
-    }
-    Ok(())
 }
 
 /// The notes under «Chain starting point» and «Own nodes».
@@ -85,16 +36,10 @@ pub(super) fn own_notes(app: &App) {
 
 /// The user's nodes: one `https://` address a line, at most 4.
 pub(super) fn check_nodes(text: &str) -> Result<String, &'static str> {
-    let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).collect();
-    if lines.len() > 4 {
-        return Err(tr("At most 4 nodes", "Не больше 4 нод"));
-    }
-    for l in &lines {
-        if !l.starts_with("https://") || l.len() > 200 || l.chars().any(char::is_whitespace) || l.len() <= "https://".len() {
-            return Err(tr("Each line is one address starting with https://", "Каждая строка — один адрес, начинается с https://"));
-        }
-    }
-    Ok(lines.iter().map(|l| format!("{l}\n")).collect())
+    crate::own_nodes::check(text).map_err(|bad| match bad {
+        crate::own_nodes::Bad::Many => tr("At most 4 nodes", "Не больше 4 нод"),
+        crate::own_nodes::Bad::Address => tr("Each line is one address starting with https://", "Каждая строка — один адрес, начинается с https://"),
+    })
 }
 
 /// Accept only the authenticated host's completed save receipt.

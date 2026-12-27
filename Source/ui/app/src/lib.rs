@@ -83,6 +83,7 @@ mod qr_read;
 mod release_news;
 #[path = "../../../paycore/host/src/relay_preferences.rs"]
 mod relay_preferences;
+mod own_nodes;
 mod sync;
 #[cfg(not(target_os = "android"))]
 #[path = "../../../paycore/host/src/app_layout.rs"]

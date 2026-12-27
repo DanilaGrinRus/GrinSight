@@ -120,6 +120,8 @@ fn launch(args: &Value) -> Answer {
     if let Some(folder) = profile.parent() {
         base.extend(["--tor-bridges".to_string(), shown(&folder.join(BRIDGES))]);
     }
+    // wallets made since the last change get the owner's own nodes too
+    crate::own_nodes::sync(&profile).map_err(|_| "nodes_unreadable")?;
     // the choices about the network are not guessed: unreadable is said
     let saved = read_settings(&settings_file(&first)?).map_err(|_| "settings_unreadable")?;
     let is = |key: &str, word: &str| lookup(&saved, key) == Some(word);
@@ -175,14 +177,21 @@ fn settings(file: &Path, args: &Value, known: &[&str]) -> Answer {
     Ok(json!(read))
 }
 
+/// The lock both windows take for a change of the files next to the profile.
+pub(crate) fn settings_lock(folder: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(folder)?;
+    let lock = fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(folder.join("ui.lock"))?;
+    lock.try_lock().map_err(|_| io::Error::from(io::ErrorKind::WouldBlock))?;
+    Ok(lock)
+}
+
 /// Under the lock both windows take, against the latest text on disk, whole
 /// or not at all.
 fn write_settings(file: &Path, changes: &serde_json::Map<String, Value>) -> io::Result<Vec<String>> {
     use io::Write;
     let folder = file.parent().ok_or(io::ErrorKind::InvalidInput)?;
     fs::create_dir_all(folder)?;
-    let lock = fs::OpenOptions::new().create(true).truncate(false).read(true).write(true).open(folder.join("ui.lock"))?;
-    lock.try_lock().map_err(|_| io::Error::from(io::ErrorKind::WouldBlock))?;
+    let lock = settings_lock(folder)?;
     let mut lines = read_settings(file)?;
     lines.retain(|line| line.trim().split_once('=').is_none_or(|(key, _)| !changes.contains_key(key)));
     lines.extend(changes.iter().filter_map(|(key, value)| Some(format!("{key}={}", value.as_str()?))));

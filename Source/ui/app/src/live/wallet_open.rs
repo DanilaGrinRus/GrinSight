@@ -358,18 +358,8 @@ pub(super) fn wire_options(app: &App, notes: Notes) {
             Ok(n) => n,
             Err(e) => return app.set_sheet_error(e.into()),
         };
-        let _ = std::fs::create_dir_all(&dir);
-        {
-            let at = dir.join(OWN_NODES);
-            let body = &nodes;
-            let done = if body.is_empty() {
-                if at.exists() { std::fs::remove_file(&at) } else { Ok(()) }
-            } else {
-                std::fs::write(&at, body)
-            };
-            if done.is_err() {
-                return app.set_sheet_error(tr("The file could not be written", "Файл не записался").into());
-            }
+        if crate::own_nodes::write(&dir, &nodes).is_err() {
+            return app.set_sheet_error(tr("The file could not be written", "Файл не записался").into());
         }
         if sync_own_files().is_err() {
             return app.set_sheet_error(tr("Chain options could not be applied", "Не удалось применить настройки цепи").into());
