@@ -80,7 +80,8 @@ final class WalletTests: XCTestCase {
         XCTAssertEqual(said, .waits)
         XCTAssertEqual(asked, once)
         (said, _) = await confirm(.refusal("conflict"))
-        XCTAssertEqual(said, .refused(.refused(name: "conflict", code: -32011, reason: "")))
+        // a wallet that names no reason leaves the words of the answer itself
+        XCTAssertEqual(said, .refused(.refused(name: "conflict", code: -32011, reason: "refused")))
     }
 
     func testAnInvoiceIsPaidWithinWhatWasShown() async throws {
