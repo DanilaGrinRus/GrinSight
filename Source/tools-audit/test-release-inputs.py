@@ -43,7 +43,7 @@ class ReleaseInputs(unittest.TestCase):
                 self.assertEqual(
                     {cmd[i + 1] for i, arg in enumerate(cmd) if arg == "--sync"},
                     {str(vendor.SOURCE / name / "Cargo.toml")
-                     for name in ("tools-board/board-key", "transport/nostr")},
+                     for name in ("tools-board/board-key", "transport/nostr", "ui/app/layout/gen")},
                 )
                 Path(cmd[-1]).mkdir()
             with patch.object(vendor.subprocess, "run", side_effect=run):

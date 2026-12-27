@@ -70,7 +70,7 @@
 ### Сборка и системы
 
 - [Открытие окна на компьютере](adr/desktop-renderer.ru.md) · [Skia и Visual C++ в Windows](adr/windows-skia-crt.ru.md) · [Два комплекта для Linux](adr/linux-renderers.ru.md) · [Сетевые помощники на Android](adr/ADR-056-android-helper-start.ru.md)
-- [Зависимости и совместимость](adr/Dependency-refresh-054A.ru.md) · [Сборка окна по частям](../ui/app/layout/stages/NOTES.ru.md)
+- [Зависимости и совместимость](adr/Dependency-refresh-054A.ru.md) · [Сборка окна по частям](../ui/app/layout/NOTES.ru.md)
 - [Проверки 0.4.9 с намеренными поломками](<adr/Проверки 0.4.9 — правила и поломки.md>)
 
 Ссылки на папку `Проверки` в старых решениях ведут в рабочее место автора, в репозитории её нет.

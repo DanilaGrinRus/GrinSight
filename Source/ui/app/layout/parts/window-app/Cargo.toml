@@ -1,0 +1,56 @@
+[package]
+name = "fly-ui-window-app"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "GPL-3.0-only"
+
+[lib]
+path = "lib.rs"
+doctest = false
+test = false
+
+[dependencies]
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2"] }
+fly-ui-base = { path = "../base" }
+fly-ui-part-activityjournal = { path = "../part-activityjournal" }
+fly-ui-part-boardcompose = { path = "../part-boardcompose" }
+fly-ui-part-boardthread = { path = "../part-boardthread" }
+fly-ui-part-chatbox = { path = "../part-chatbox" }
+fly-ui-part-chatpage = { path = "../part-chatpage" }
+fly-ui-part-choice = { path = "../part-choice" }
+fly-ui-part-connectionsetupcard = { path = "../part-connectionsetupcard" }
+fly-ui-part-contactcardface = { path = "../part-contactcardface" }
+fly-ui-part-contactissuev2 = { path = "../part-contactissuev2" }
+fly-ui-part-contactmovev2 = { path = "../part-contactmovev2" }
+fly-ui-part-contactpreviewv2 = { path = "../part-contactpreviewv2" }
+fly-ui-part-contactscard = { path = "../part-contactscard" }
+fly-ui-part-contactsheet = { path = "../part-contactsheet" }
+fly-ui-part-contactssheet = { path = "../part-contactssheet" }
+fly-ui-part-createpage = { path = "../part-createpage" }
+fly-ui-part-dashboard = { path = "../part-dashboard" }
+fly-ui-part-dealssheet = { path = "../part-dealssheet" }
+fly-ui-part-exchangesheet = { path = "../part-exchangesheet" }
+fly-ui-part-formerror = { path = "../part-formerror" }
+fly-ui-part-fundingsteps = { path = "../part-fundingsteps" }
+fly-ui-part-glauxofferconfirmation = { path = "../part-glauxofferconfirmation" }
+fly-ui-part-glauxsheet = { path = "../part-glauxsheet" }
+fly-ui-part-linkcard = { path = "../part-linkcard" }
+fly-ui-part-login = { path = "../part-login" }
+fly-ui-part-minersheet = { path = "../part-minersheet" }
+fly-ui-part-moduleswindow = { path = "../part-moduleswindow" }
+fly-ui-part-newwalletsheet = { path = "../part-newwalletsheet" }
+fly-ui-part-onboardingwindow = { path = "../part-onboardingwindow" }
+fly-ui-part-placepicker = { path = "../part-placepicker" }
+fly-ui-part-receivesheet = { path = "../part-receivesheet" }
+fly-ui-part-relayoptions = { path = "../part-relayoptions" }
+fly-ui-part-requisitescard = { path = "../part-requisitescard" }
+fly-ui-part-securitysheet = { path = "../part-securitysheet" }
+fly-ui-part-sendcontactpicker = { path = "../part-sendcontactpicker" }
+fly-ui-part-settingssheet = { path = "../part-settingssheet" }
+fly-ui-part-switchrow = { path = "../part-switchrow" }
+fly-ui-part-syncsheet = { path = "../part-syncsheet" }
+fly-ui-part-textbox = { path = "../part-textbox" }
+fly-ui-part-tillsheet = { path = "../part-tillsheet" }
+fly-ui-part-walletactions = { path = "../part-walletactions" }
+fly-ui-part-welcomesheet = { path = "../part-welcomesheet" }
