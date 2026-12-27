@@ -21,6 +21,7 @@ pub mod chain;
 pub mod channel;
 pub mod commands;
 pub mod coverage;
+pub mod group;
 pub mod launch;
 pub mod market;
 pub mod payment;
